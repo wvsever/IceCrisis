@@ -1,0 +1,7 @@
+# Rescuer correction — review candidate
+
+Refs #16. Inspected main `cf690040c43f4b3bd0de3ab5d8fc80cace0e8bc9`, issue #16, both previous rescuer candidates and the original idle/action artwork. The original stocky orange-suited rescuer with a white shoulder cross, blue helmet goggles, dark radio, dark gloves, silver bands, dark boots and metal harness hardware is the visual authority.
+
+The 16 generated poses were produced as one master, separated, background pixels suppressed, high-opacity foreground restored, and uniformly resampled 1.12× into two 1600×1200 RGBA sheets. The source-cell margins were 2–15 pixels; output margins are at least 31 pixels. Standing frames share a 540px cell baseline; jump and swim use separate indicative vertical offsets. The two swimming poses are horizontal with differing arm positions, the sink is feet-down and the dive is head-first and articulated. The six walk poses are distinct but natural alternating foot contact and loop continuity need independent review; a structural pass does not establish animation quality. Actual runtime anchors and gameplay scale have not been verified. The scale contact sheet and light/dark GIFs are indicative previews, not engine screenshots or verified scale comparisons.
+
+The manifest order is preserved and all sixteen cells are distinct. See validation.json for cell bounds, opacity distribution and SHA-256/Git blob hashes. This package is candidate-only; no promotion to assets/ is requested. The source reference files and other roles are unchanged.
