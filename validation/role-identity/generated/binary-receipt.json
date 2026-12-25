@@ -1,0 +1,265 @@
+{
+  "source_head": "da635b129b412b2a540cf18fede0e324927512f2",
+  "source_main": "ea6320b3f2a3f0c456c04546bf9cb2377e6915ea",
+  "objects": {
+    "validation/role-identity/generated/canonical-structural.json": {
+      "bytes": 45793,
+      "sha256": "f0c1390abd330116db892ba6e6a83a01be6235233950f8ebea1556739d4092f3",
+      "git_blob_sha": "e730c3abe2647b0e2a5234dca4d58e2b263c9d1a",
+      "returned_sha": "e730c3abe2647b0e2a5234dca4d58e2b263c9d1a",
+      "verified": true
+    },
+    "validation/role-identity/generated/canonical-structural.log": {
+      "bytes": 782,
+      "sha256": "53e3120d87aef3a7745cd180f48a2ff15f3cb8e0fb7926cdf6bbc2044b69de93",
+      "git_blob_sha": "108723884dd357f4d3460d684bb3358bfb6c14e3",
+      "returned_sha": "108723884dd357f4d3460d684bb3358bfb6c14e3",
+      "verified": true
+    },
+    "validation/role-identity/generated/cross-role-desktop-dark.png": {
+      "bytes": 52376,
+      "sha256": "92dbb1f23a1f39341a970163905f4be69fde8e460ab9ec46e2f65e3ff053b5c3",
+      "git_blob_sha": "9b6367081353e42635caa3fc4aa1d9ceac051f33",
+      "returned_sha": "9b6367081353e42635caa3fc4aa1d9ceac051f33",
+      "verified": true
+    },
+    "validation/role-identity/generated/cross-role-desktop-light.png": {
+      "bytes": 54103,
+      "sha256": "2745bf9ac34839d4537f826b2d32c6609e1544d541b15c737bc00232c80d43a5",
+      "git_blob_sha": "deac767308439fb9ca01f770c088bcf13d54f09d",
+      "returned_sha": "deac767308439fb9ca01f770c088bcf13d54f09d",
+      "verified": true
+    },
+    "validation/role-identity/generated/cross-role-desktop-water.png": {
+      "bytes": 52923,
+      "sha256": "0c0872ffbe02d389f8b67ce4c6c351232bb4f7e783ee77827043d78bb5ee624e",
+      "git_blob_sha": "6075e7362adb5e3075cf3905d2f7d152c752d2dc",
+      "returned_sha": "6075e7362adb5e3075cf3905d2f7d152c752d2dc",
+      "verified": true
+    },
+    "validation/role-identity/generated/cross-role-mobile-dark.png": {
+      "bytes": 62297,
+      "sha256": "c235258a56ff460a879f631d196451dbc705d8c9ad1a06b39d5d0c6421406058",
+      "git_blob_sha": "5efcfc59b51668360017ed0a78673f2236c21be6",
+      "returned_sha": "5efcfc59b51668360017ed0a78673f2236c21be6",
+      "verified": true
+    },
+    "validation/role-identity/generated/cross-role-mobile-light.png": {
+      "bytes": 64133,
+      "sha256": "ff42a292fb5fbeb76857e181411a914dc24099173e2308fd5775df8e4b6af0f9",
+      "git_blob_sha": "8f53e9f7e1bccafe05d02d180c8dedafd2360968",
+      "returned_sha": "8f53e9f7e1bccafe05d02d180c8dedafd2360968",
+      "verified": true
+    },
+    "validation/role-identity/generated/cross-role-mobile-water.png": {
+      "bytes": 63026,
+      "sha256": "e4761512758a9664d01023ea926164fae05577213a7f8d4a001b11b918464a3a",
+      "git_blob_sha": "1da88441d302c7bf571c3eb0fca719352aff7459",
+      "returned_sha": "1da88441d302c7bf571c3eb0fca719352aff7459",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-desktop-complete.gif": {
+      "bytes": 100491,
+      "sha256": "c5399624c1fc69a8e8cb4c63628f5838049e77e88f1a4d7341fc72c6a4aeceef",
+      "git_blob_sha": "94718f5d8f854a64b6deb690ff57556fe83f692f",
+      "returned_sha": "94718f5d8f854a64b6deb690ff57556fe83f692f",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-desktop-dark.png": {
+      "bytes": 168152,
+      "sha256": "d41455e587a9c2d73d8943284585dd828e9b24ff25abec96a68746d3d3139548",
+      "git_blob_sha": "6dac27a4cb6bd3a7de5654ae1a815a33f55d6fcd",
+      "returned_sha": "6dac27a4cb6bd3a7de5654ae1a815a33f55d6fcd",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-desktop-light.png": {
+      "bytes": 179681,
+      "sha256": "c3c18acaa1bbb96ccf247bf3545b0162d30ce313d15bf166726c9a4bf15bc85f",
+      "git_blob_sha": "c784f5e6d444a576d42b72afcdb6836406dda0de",
+      "returned_sha": "c784f5e6d444a576d42b72afcdb6836406dda0de",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-desktop-swim.gif": {
+      "bytes": 11768,
+      "sha256": "882308ca0aba54690a045be556bbd5aaf7be76773baec9bf74cf4c3a156e9603",
+      "git_blob_sha": "440ea45c458c6a9423bc1b9fa955ceef0ec6686a",
+      "returned_sha": "440ea45c458c6a9423bc1b9fa955ceef0ec6686a",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-desktop-walk.gif": {
+      "bytes": 35711,
+      "sha256": "2d185f492f1efc462666ef6156f3fa908d353e55ef674b687bc6534f07aa2a93",
+      "git_blob_sha": "d70e4005595acc1b57be0a06306ca7a966029316",
+      "returned_sha": "d70e4005595acc1b57be0a06306ca7a966029316",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-desktop-water-transition.gif": {
+      "bytes": 31877,
+      "sha256": "2372f34867a8a71541460ee209b132178c42cd78890dd9b7f35c4bb065b0c2ce",
+      "git_blob_sha": "37a958fb5b5e383369913229c5a5c9a2ddfd869b",
+      "returned_sha": "37a958fb5b5e383369913229c5a5c9a2ddfd869b",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-desktop-water.png": {
+      "bytes": 172293,
+      "sha256": "6a3692636aacc089f9e57eec951c13b0f69d5561a297c2e97f3da45167f99eaf",
+      "git_blob_sha": "a19668d0d7934e313a417c32edd2549fbaf58acd",
+      "returned_sha": "a19668d0d7934e313a417c32edd2549fbaf58acd",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-mobile-complete.gif": {
+      "bytes": 117829,
+      "sha256": "9e7150cb1c153097aa68ac5894abbf5836bd4c047243f6e754cb7dfca1d2a399",
+      "git_blob_sha": "a5b47d507ea33084dbe7c751c790c1940a3c768a",
+      "returned_sha": "a5b47d507ea33084dbe7c751c790c1940a3c768a",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-mobile-dark.png": {
+      "bytes": 200949,
+      "sha256": "b97146bbee093f573cedd1081497fd13010fbeda0e65370cbf7ecff9171afb7e",
+      "git_blob_sha": "9fc787ffb8dbb63813803183bbad556d2bab9d37",
+      "returned_sha": "9fc787ffb8dbb63813803183bbad556d2bab9d37",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-mobile-light.png": {
+      "bytes": 214098,
+      "sha256": "283cc5382d5bf54bcf4824e53ab6c8ce7bb87788ca21e9bd63976c531ae0df06",
+      "git_blob_sha": "8bf0e5e69562e1ab3da794fa707b408f4a01d703",
+      "returned_sha": "8bf0e5e69562e1ab3da794fa707b408f4a01d703",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-mobile-swim.gif": {
+      "bytes": 13874,
+      "sha256": "c0b94c1e2f96677baf7e48d54cc2654d5e56dfc26195382c2e1d39f07c12eac6",
+      "git_blob_sha": "9e581f526b05b73e303acff7a5b3decc68d98434",
+      "returned_sha": "9e581f526b05b73e303acff7a5b3decc68d98434",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-mobile-walk.gif": {
+      "bytes": 41779,
+      "sha256": "b1d8c6728bb209ed5183845accbb29826a936caa54e4e09eccfd133801001793",
+      "git_blob_sha": "79492cb044f286dcf8a36728a1744fc8500cf5f8",
+      "returned_sha": "79492cb044f286dcf8a36728a1744fc8500cf5f8",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-mobile-water-transition.gif": {
+      "bytes": 37461,
+      "sha256": "8f1c22a3aa43c65d4b9270d85407cc9cfeb66d057f1b658fda4820a9ebd9a267",
+      "git_blob_sha": "3401bc75566d82903eedce0f038e14c90cf75cd5",
+      "returned_sha": "3401bc75566d82903eedce0f038e14c90cf75cd5",
+      "verified": true
+    },
+    "validation/role-identity/generated/lead-mobile-water.png": {
+      "bytes": 205752,
+      "sha256": "5273cba736240e21e73830c82def2617d09a524e793ee9bfdde8dc06b88a2292",
+      "git_blob_sha": "b6767eb59cb3e0b34a38a275a40db6f35cec4795",
+      "returned_sha": "b6767eb59cb3e0b34a38a275a40db6f35cec4795",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-desktop-complete.gif": {
+      "bytes": 106909,
+      "sha256": "3ea43a8b9d35a230712a9d74e42c9eac73cdfdee81fc23ef4f6d6488f41684f4",
+      "git_blob_sha": "287ba11fc74295559423016c16563758a5d2d4fb",
+      "returned_sha": "287ba11fc74295559423016c16563758a5d2d4fb",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-desktop-dark.png": {
+      "bytes": 185642,
+      "sha256": "7c0b9b3be15fd1ba2c530ec823319fc607a8400e4add79c1e38d2a3ed991fd6b",
+      "git_blob_sha": "a86759a0e96b3c1a912b57c972aee8b753c4fc9a",
+      "returned_sha": "a86759a0e96b3c1a912b57c972aee8b753c4fc9a",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-desktop-light.png": {
+      "bytes": 190043,
+      "sha256": "58bf6102bb4a53c918774de24c3d8e2717d742802b149509fcd56f36dd4f18d6",
+      "git_blob_sha": "49e659f96c60b1180e456fec56f2fbf426e0a96f",
+      "returned_sha": "49e659f96c60b1180e456fec56f2fbf426e0a96f",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-desktop-swim.gif": {
+      "bytes": 9620,
+      "sha256": "57dd97b7f7a515c6b1b88e5f3f004b943b6715ed1a5da5fc447c0e20bca997d3",
+      "git_blob_sha": "e9bc6234dc9cc8422de8c64ab98a0cc1133c7d78",
+      "returned_sha": "e9bc6234dc9cc8422de8c64ab98a0cc1133c7d78",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-desktop-walk.gif": {
+      "bytes": 43103,
+      "sha256": "24135630db20bff3411acd15ca5b6db77d65da76563b02724433384e8028ba94",
+      "git_blob_sha": "72da23f94aaad38313669bc8dfa3db8bcf4b24bd",
+      "returned_sha": "72da23f94aaad38313669bc8dfa3db8bcf4b24bd",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-desktop-water-transition.gif": {
+      "bytes": 26862,
+      "sha256": "55832c200de3cc7d1f4ab734bde9e4bbde9634ed6cbe2a4845be8763fcf36737",
+      "git_blob_sha": "9ac1230dda4782644462a22c1547be3976740ae9",
+      "returned_sha": "9ac1230dda4782644462a22c1547be3976740ae9",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-desktop-water.png": {
+      "bytes": 186096,
+      "sha256": "16dbbd36d8d155f9659ef7ae30a67ba7c7e6001c489568b22bf06e6d319458e0",
+      "git_blob_sha": "389c854ad76757c25d7979510074f1810ba4164b",
+      "returned_sha": "389c854ad76757c25d7979510074f1810ba4164b",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-mobile-complete.gif": {
+      "bytes": 125176,
+      "sha256": "929e3e5820b421d72ad53be36503dd6208bfb389d7796b848614ceafa73194ad",
+      "git_blob_sha": "1e61f7545416e08bcb13240f941ab8451e3475fe",
+      "returned_sha": "1e61f7545416e08bcb13240f941ab8451e3475fe",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-mobile-dark.png": {
+      "bytes": 220069,
+      "sha256": "c1416bcd68f22afb6ab952dec825122eec6a14a0984335f7f5451897ea845289",
+      "git_blob_sha": "4f90cf061c500cf362a3c567aafe319db2763bbf",
+      "returned_sha": "4f90cf061c500cf362a3c567aafe319db2763bbf",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-mobile-light.png": {
+      "bytes": 225470,
+      "sha256": "131bb76df28732421ba1c5b67ea6e188d9bc36385bee4cb5cf21f27fb6e19bf3",
+      "git_blob_sha": "1e4b942e26dc9624a7eb4b2f83ba32c03e23ff26",
+      "returned_sha": "1e4b942e26dc9624a7eb4b2f83ba32c03e23ff26",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-mobile-swim.gif": {
+      "bytes": 11246,
+      "sha256": "d6ddbec0d6ad4e598ee537c4bd67173a9b2820c4b23890329f2b291f0b0cb0e8",
+      "git_blob_sha": "6d1e2e4d465210677841e33941f9bfbe0c58e303",
+      "returned_sha": "6d1e2e4d465210677841e33941f9bfbe0c58e303",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-mobile-walk.gif": {
+      "bytes": 50533,
+      "sha256": "bbf3200f4de159d23cc94c366add5903d7c3970c1292d3373a25944d4e7892fc",
+      "git_blob_sha": "4c5a8bcc95f4d12aa9b750be9070aa1b5cb4a189",
+      "returned_sha": "4c5a8bcc95f4d12aa9b750be9070aa1b5cb4a189",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-mobile-water-transition.gif": {
+      "bytes": 31322,
+      "sha256": "e6efc08417a774c1d2f71c1773af046344e1974095c65cc1884b2d423ecc7a9e",
+      "git_blob_sha": "a51262c068b17269fa851883968ada25ec24e751",
+      "returned_sha": "a51262c068b17269fa851883968ada25ec24e751",
+      "verified": true
+    },
+    "validation/role-identity/generated/project-manager-mobile-water.png": {
+      "bytes": 220579,
+      "sha256": "749a096965b7d88e0bb365378cc6a7a90ca15514787b2e9d9da8af076c394df0",
+      "git_blob_sha": "b4809d3860b151bfb561cf74e6e5a5cd5d8190dc",
+      "returned_sha": "b4809d3860b151bfb561cf74e6e5a5cd5d8190dc",
+      "verified": true
+    },
+    "validation/role-identity/generated/review.json": {
+      "bytes": 160182,
+      "sha256": "1620ac98ef973b5b74e3ea74cde583a59cb93f3d6dfb14555a595278ae1ef6c4",
+      "git_blob_sha": "0c20b34495e505c135599c278d5cf2079821b10e",
+      "returned_sha": "0c20b34495e505c135599c278d5cf2079821b10e",
+      "verified": true
+    }
+  }
+}
