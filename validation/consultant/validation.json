@@ -1,0 +1,120 @@
+{
+  "scope": "Consultant Sheet A only; scoped structural checks, not artistic acceptance",
+  "status": "draft",
+  "sheet": "candidates/characters/consultant-a.png",
+  "dimensions": [
+    1448,
+    1086
+  ],
+  "mode": "RGBA",
+  "format": "PNG",
+  "errors": [],
+  "frames": [
+    {
+      "index": 0,
+      "name": "idle",
+      "alpha_bbox": [
+        56,
+        27,
+        305,
+        521
+      ],
+      "clear_margin_px": 22
+    },
+    {
+      "index": 1,
+      "name": "walk0",
+      "alpha_bbox": [
+        35,
+        40,
+        326,
+        521
+      ],
+      "clear_margin_px": 22
+    },
+    {
+      "index": 2,
+      "name": "walk1",
+      "alpha_bbox": [
+        39,
+        42,
+        323,
+        521
+      ],
+      "clear_margin_px": 22
+    },
+    {
+      "index": 3,
+      "name": "walk2",
+      "alpha_bbox": [
+        73,
+        43,
+        288,
+        521
+      ],
+      "clear_margin_px": 22
+    },
+    {
+      "index": 4,
+      "name": "walk3",
+      "alpha_bbox": [
+        22,
+        42,
+        340,
+        521
+      ],
+      "clear_margin_px": 22
+    },
+    {
+      "index": 5,
+      "name": "walk4",
+      "alpha_bbox": [
+        59,
+        45,
+        303,
+        521
+      ],
+      "clear_margin_px": 22
+    },
+    {
+      "index": 6,
+      "name": "walk5",
+      "alpha_bbox": [
+        63,
+        51,
+        298,
+        521
+      ],
+      "clear_margin_px": 22
+    },
+    {
+      "index": 7,
+      "name": "tense",
+      "alpha_bbox": [
+        28,
+        78,
+        334,
+        521
+      ],
+      "clear_margin_px": 22
+    }
+  ],
+  "sha256": "0411f235fb9ff4b70868eb298d3084e65333c5b03c5114a4304ba8b835cee838",
+  "git_blob_sha": "a9126ab7e5f689ef87ab907f6347c97a7950adbc",
+  "bytes": 1421219,
+  "preview": {
+    "path": "validation/consultant/walking-preview.gif",
+    "sha256": "3f832ae45e98a108dfd9d4e191191673841289a8c4c9c8e436eec1b23f54a30e",
+    "git_blob_sha": "97ded5bd0ee0078d11e43133da1468cdb3ea37dc",
+    "bytes": 128508
+  },
+  "missing": [
+    "characters/consultant-b.png"
+  ],
+  "limitations": [
+    "Role identity inferred from unlabeled reference sheet (sunglasses and scarf).",
+    "Walking continuity not independently accepted.",
+    "Sheet B generation did not maintain costume and was excluded.",
+    "Not approved for runtime assets."
+  ]
+}
