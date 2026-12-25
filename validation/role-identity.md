@@ -59,3 +59,34 @@ Binary transfer: Python encoded the actual PNG/GIF/report bytes to Base64 and co
 - Run tools/validate.py against candidates, interpret unrelated missing sheets separately. Independent QA must approve exact hashes before changing final assets. Current final PM and lead still constitute a release blocker.
 - Auditor agent may evaluate the historical clipboard PM art as reference only; no automatic overwrite of auditor candidates. Colleague agent should stop generating duplicate beanie art pending confirmation.
 - Both new lead PNGs and walking/swimming GIFs are included. PM art is reused without a second transfer because it already exists as exact Git objects. Fresh PM-specific animation previews and repository-wide validation remain pending. Do not close the overall artwork QA issue #16.
+
+
+## Independent follow-up — 2026-12-25
+
+Reviewed PR #17 head `76a4afad93c9e778de0741a086059707b1927abe` against current main `cf690040c43f4b3bd0de3ab5d8fc80cace0e8bc9`. Directly viewed original idle and action PNGs, the labelled desktop introduction and all four actual candidate PNGs, not just prior reports. Main has no gameplay implementation source. The original orange-tie PM and headset Operations designs match the labels; the manifest's lead alias remains inferred. The colleague maritime design is a hypothesis, not an authoritative assignment; the accepted beanie cub is retained, but its runtime binding is also unconfirmed. See [issue #16 colleague evidence](https://github.com/wvsever/IceCrisis/issues/16#issuecomment-8075861190).
+
+### Fresh binary and pixel audit
+
+Decoded exact committed Base64 payloads in the authenticated connector runtime. Independently computed SHA-256 and Git blob SHA-1 (standard abc test vectors passed); all eight binary Git hashes matched the reported object IDs. Separately inflated PNG IDAT data and reversed PNG scanline filters to inspect actual RGBA pixels. Every cell has nonzero foreground and clear alpha-zero borders; all eight decoded cell fingerprints per sheet differ. This is an independent structural cross-check, not execution of tools/validate.py.
+
+| Sheet | Min alpha-zero margin | Occupied cells | Fully opaque share of nonzero alpha pixels (per-cell range) | Alpha >=250 share |
+|---|---:|---:|---:|---:|
+| lead-a | 34 px | 8 | 80.3–83.4% | 83.7–86.5% |
+| lead-b | 29 px | 8 | 80.6–82.9% | 83.9–85.9% |
+| project-manager-a | 35 px | 8 | 73.5–79.9% | 91.4–93.3% |
+| project-manager-b | 35 px | 8 | 68.1–79.4% | 90.6–93.5% |
+
+Lead A ground bounds end at y=509 in every 544px cell; PM A bounds end at y=564 in every 600px cell. First three B poses retain those baselines; jump and water poses intentionally differ. Lead B shows two horizontal strokes, upright sinking and downward articulated dive; PM B similarly has distinguishable poses. The PM idle is taller relative to its cell than lead idle (500/600 vs 362/544 px); runtime scaling/anchors need explicit verification. Some walking phases look very similar; independent loop review remains necessary. The partially transparent pixels include near-opaque material and antialiasing but must still be inspected on light/dark backgrounds; no claim that every nonzero alpha pixel is opaque.
+
+| Binary path (relative to repository) | Bytes | SHA-256 | Git blob SHA-1 |
+|---|---:|---|---|
+| candidates/characters/lead-a.png | 944220 | 04aa24e7120c0f0a6b2539f8e5ec57510bae3bd5d28304cb5d3bbc08bea80ae4 | 973a5f6e2cbdb0b6b6ef0a8ede9006e27a989925 |
+| candidates/characters/lead-b.png | 1020192 | ee1841cb98c7f27137a08861a4844b27f20f08d97b2df950199e5b8c9d57734d | 56732a2c2733d435b5631404464f4a9084385823 |
+| candidates/characters/project-manager-a.png | 1442219 | a838aecf7c2467df8ee9913afa847c42c0ec038df2c14a0f47da82e7ed3b31ff | c3987a0ecba52c6ea90f22dc54ddd992efa6e2c0 |
+| candidates/characters/project-manager-b.png | 1179868 | adb9aeb42106d397035fd852844f8d09a8a2197abf12299cc8d60311cb091943 | bae184e0645a2ac8e6412ea5a13fed865b676199 |
+| validation/role-identity/lead-gameplay-dark.png | 168502 | ac1bc7c45fdf0aeba4f1bfb291bfc9cff4d388243d8239e219428de8018c2dd5 | 6a4e549e149ab47057d2c5b1a3251e96022a84e9 |
+| validation/role-identity/lead-gameplay-light.png | 180389 | 7a59193d9daaf495d02e6b851904a3679fc7bd22b1a1d7b5622136745684bb64 | 99eb7b8f275b7eb7b0c6312e5f05953da15e09fe |
+| validation/role-identity/lead-swimming.gif | 11623 | e5a6e36a6380fe2d86a3c57840980ed215d5f2b45c03cb24ab6357310dcd3cff | 4979b712f9257661c2872a893486ebd1aef37624 |
+| validation/role-identity/lead-walking.gif | 35178 | 5d503c9afd5564068ad97b16c0e41b56648a132fffd02939689b18da3eaa5416 | 5d43f337edd4835538785f4e1232354ac76d7376 |
+
+No binary was regenerated or retransferred in this follow-up: all eight verified Git objects are preserved byte-for-byte, including both accepted orange-tie sheets from main. The Python environment could not resolve github.com and the connector exposes binary Base64 in a separate runtime with no lossless file bridge to Python. Accordingly, the repository validator, new PM and full-sequence GIFs, mobile/desktop comparisons against auditor/developer, and actual engine playback remain outstanding. Do not equate this pixel audit with independent final acceptance. The PR remains draft and issue #16 must remain open.
