@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 from PIL import Image
@@ -151,13 +152,13 @@ def main():
     root = args.root.resolve()
     if git(root, "rev-parse", "HEAD").decode().strip() != args.expected_head:
         p.error("Checkout does not match expected head")
-    if git(root, "status", "--porcelain", "--untracked-files=no"):
-        p.error("Tracked files differ from committed head")
+    if git(root, "status", "--porcelain", "--untracked-files=no") or git(root, "status", "--porcelain", "--untracked-files=all", "--", "assets", "candidates", "manifest.json"):
+        p.error("Artwork inputs differ from committed head")
     manifest = json.loads((root / "manifest.json").read_text())
     changed = None
     roles = set(args.role)
     if args.base:
-        if not __import__("re").fullmatch(r"[0-9a-f]{40}", args.base):
+        if not re.fullmatch(r"[0-9a-f]{40}", args.base):
             p.error("Base must be a full commit SHA")
         changed = set(git(root, "diff", "--name-only", "-z", "--no-renames", f"{args.base}...{args.expected_head}").decode().split("\0")) - {""}
         roles |= affected_roles(changed, role_names(manifest))

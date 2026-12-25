@@ -40,7 +40,7 @@ jobs:
           args=(--expected-head "$HEAD_SHA" --out "$RUNNER_TEMP/artwork-qa")
           if [[ -n "$BASE_SHA" ]]; then args+=(--base "$BASE_SHA"); fi
           if [[ -n "$MANUAL_ROLE" ]]; then args+=(--role "$MANUAL_ROLE"); fi
-          python tools/artwork_factory.py "\${args[@]}"
+          python tools/artwork_factory.py "${args[@]}"
       - name: Upload exact-head review evidence
         if: always()
         uses: actions/upload-artifact@v4

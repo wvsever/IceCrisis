@@ -1,10 +1,12 @@
 """Regression tests use synthetic artwork only."""
 import io
+import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image, ImageDraw
-from artwork_factory import affected_roles, load_cells
+from artwork_factory import affected_roles, run
 from publish_artwork import scoped_files
 from retrieve_artwork import retrieve
 from validate import check
@@ -43,6 +45,39 @@ class FactoryTests(unittest.TestCase):
             Image.new("RGBA", (32, 32)).save(p)
             with self.assertRaises(ValueError):
                 scoped_files("lead", [f"candidates/characters/lead-a.png={p}"])
+
+    def test_end_to_end_candidate_pair_and_evidence_only_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            directory = root / "candidates" / "characters"
+            directory.mkdir(parents=True)
+            frames_a = ["idle", *[f"walk{i}" for i in range(6)], "tense"]
+            frames_b = ["alert0", "alert1", "cheer", "jump", "swim0", "swim1", "sink", "dive"]
+            manifest = {"minimum_dimensions": [160, 80], "minimum_clear_margin_px": 4,
+                        "sheets": {f"characters/lead-{s}.png": {"columns": 4, "rows": 2, "frames": frames}
+                                   for s, frames in (("a", frames_a), ("b", frames_b))}}
+            (root / "manifest.json").write_text(json.dumps(manifest))
+            for sheet in "ab":
+                im = Image.new("RGBA", (160, 80))
+                draw = ImageDraw.Draw(im)
+                for i in range(8):
+                    x, y = (i % 4) * 40, (i // 4) * 40
+                    draw.rectangle((x+5, y+5, x+30, y+30), fill=(20+i*25, 30, 200 if sheet == "a" else 80, 255))
+                im.save(directory / f"lead-{sheet}.png")
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(root), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                            "commit", "-qm", "test"], check=True)
+            out = root / "evidence"
+            self.assertEqual(run(root, out, {"lead"}, {"candidates/characters/lead-b.png"}, 32, 16, False), 0)
+            report = json.loads((out / "report.json").read_text())
+            self.assertEqual(len(report["roles"]["lead"]["previews"]), 9)
+            with Image.open(out / "lead" / "complete-desktop.gif") as gif:
+                self.assertEqual(gif.n_frames, 16)
+            # Exercise the evidence-only and missing-sheet gates without overwriting prior evidence.
+            self.assertEqual(run(root, root / "docs-only", {"lead"}, {"validation/lead/README.md"}, 32, 16, False), 1)
+            (directory / "lead-b.png").unlink()
+            self.assertEqual(run(root, root / "missing", {"lead"}, {"candidates/characters/lead-a.png"}, 32, 16, False), 1)
 
 
 if __name__ == "__main__":
