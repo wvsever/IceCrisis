@@ -1,0 +1,103 @@
+{
+  "status": "partial_draft",
+  "sheets": [
+    {
+      "file": "characters/developer-a.png",
+      "sprites": 8,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "min_clear_margin_px": 22,
+      "scale": 0.726,
+      "source": "a_clean_png_sprite_sheet_a_transparent_checkerboa.png"
+    },
+    {
+      "file": "characters/developer-b.png",
+      "sprites": 8,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "min_clear_margin_px": 22,
+      "scale": 0.726,
+      "source": "a_clean_sprite_sheet_png_composite_on_a_transpar.png"
+    },
+    {
+      "file": "characters/rescuer-a.png",
+      "sprites": 8,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "min_clear_margin_px": 22,
+      "scale": 0.772,
+      "source": "a_clean_transparent_background_sprite_sheet_char.png"
+    },
+    {
+      "file": "characters/rescuer-b.png",
+      "sprites": 8,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "min_clear_margin_px": 22,
+      "scale": 0.772,
+      "source": "a_clean_png_sprite_sheet_with_no_background_tra.png"
+    },
+    {
+      "file": "environment/floes-wide.png",
+      "sprites": 8,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "min_clear_margin_px": 22,
+      "scale": 0.941,
+      "source": "a_clean_png_sprite_sheet_style_composite_on_a_tran.png"
+    },
+    {
+      "file": "environment/floes-tall.png",
+      "sprites": 8,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "min_clear_margin_px": 22,
+      "scale": 0.958,
+      "source": "a_clean_png_sprite_sheet_style_image_on_a_transpar.png"
+    },
+    {
+      "file": "environment/berg-wide.png",
+      "sprites": 3,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "min_clear_margin_px": 27,
+      "scale": 1,
+      "source": "a_clean_transparent_background_png_sprite_sheet_r.png"
+    },
+    {
+      "file": "environment/berg-tall.png",
+      "sprites": 3,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "min_clear_margin_px": 22,
+      "scale": 0.996,
+      "source": "a_clean_png_sprite_sheet_asset_illustration_on_a_t.png"
+    }
+  ],
+  "requested_sheets": 22,
+  "requested_sprites": 168
+}

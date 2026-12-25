@@ -1,2 +1,36 @@
-# IceCrisis
-Ice Crisis
+# Ice Crisis 2.3 — asset repository
+
+Standalone asset repository for Ice Crisis, separate from the game engine. No agent briefs or game code.
+
+**Import complete:** The 15 PNG sheets (seven originals, eight candidates) and six JPG reference screenshots of the starter archive are present, unchanged, and verified against their expected SHA-256 and size. All eight candidates pass structural validation; see `validation/candidates.json`. No sheet has been accepted into `assets/` yet, and 14 of the 22 target sheets are still missing. The archive itself must not be committed.
+
+## Layout
+
+- `references/pack-2.3/`: seven original reference sprite sheets.
+- `references/game-2.2/`: six reference screenshots, not runtime assets.
+- `candidates/`: eight existing draft sprite sheets and their original documentation.
+- `assets/`: reviewed final sheets, organised by characters, environment and UI.
+- `manifest.json`: canonical sheet names, grids and frame order.
+- `source-checksums.json`: expected exact source files from the starter archive.
+- `tools/import_sources.py`: checksum-verified source import.
+- `tools/validate.py`: structural sprite validation.
+
+## Import
+
+Already done; these steps repeat it. With Python 3.10+ and the original `ice-crisis-2.3-assets-starter.zip`:
+
+```sh
+python tools/import_sources.py /path/to/ice-crisis-2.3-assets-starter.zip
+python tools/import_sources.py --verify-only
+python -m pip install -r requirements.txt
+python tools/validate.py --root candidates
+git add references candidates
+git commit -m "Import original and candidate artwork"
+git push
+```
+
+The archive holds eight candidate sheets (54 occupied cells); the second pack target is 22 sheets (168 occupied cells). The remaining 14 sheets are missing. The manifest's `candidate_available` field denotes availability in the starter archive, not current Git contents or approval.
+
+Candidates have known clothing continuity, gait, clipping and perspective limitations. Do not copy them into the final asset directories without review. Structural validation does not establish native resolution provenance, animation continuity, artistic quality or in-game readiness.
+
+After import, `python tools/validate.py --root assets` requires all 22 final sheets and initially fails because none have been accepted. Keep original references unchanged and do not include screenshots or unaccepted candidates in the runtime game asset path.
