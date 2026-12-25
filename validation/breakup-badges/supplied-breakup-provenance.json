@@ -1,0 +1,145 @@
+{
+  "generation_id": "0df743ba-7c44-46f2-bf2b-3445f6c2f2cb",
+  "original_native_dimensions": [
+    1448,
+    1086
+  ],
+  "source_sha256": "1fe996da5de8da51273aa7e26e50c6590237d08f08a0caaf87e3aeff1f475bdf",
+  "candidate_sha256": "8c0c15b6d592b5978f854ac4a22f241176a7c47257cbc4b334271568e0f0fb6c",
+  "processing": "Subject alpha remapped from 228\u2013239; tiny disconnected components under 30 pixels removed; individual clusters extracted and centered; row-uniform downscale only; original canvas dimensions preserved. No new drawing or frame duplication.",
+  "frames": [
+    {
+      "frame": "wide-large-pieces",
+      "source_region": [
+        0,
+        0,
+        484,
+        470
+      ],
+      "source_sprite_dimensions": [
+        450,
+        291
+      ],
+      "scale": 0.9644444444444444,
+      "position": [
+        24,
+        131
+      ],
+      "size": [
+        434,
+        280
+      ]
+    },
+    {
+      "frame": "wide-smaller-pieces",
+      "source_region": [
+        484,
+        0,
+        960,
+        470
+      ],
+      "source_sprite_dimensions": [
+        436,
+        255
+      ],
+      "scale": 0.9644444444444444,
+      "position": [
+        513,
+        149
+      ],
+      "size": [
+        420,
+        245
+      ]
+    },
+    {
+      "frame": "wide-small-remains",
+      "source_region": [
+        960,
+        0,
+        1448,
+        470
+      ],
+      "source_sprite_dimensions": [
+        426,
+        196
+      ],
+      "scale": 0.9644444444444444,
+      "position": [
+        1001,
+        177
+      ],
+      "size": [
+        410,
+        189
+      ]
+    },
+    {
+      "frame": "tall-large-pieces",
+      "source_region": [
+        0,
+        470,
+        490,
+        1086
+      ],
+      "source_sprite_dimensions": [
+        378,
+        505
+      ],
+      "scale": 0.9801980198019802,
+      "position": [
+        56,
+        567
+      ],
+      "size": [
+        370,
+        495
+      ]
+    },
+    {
+      "frame": "tall-smaller-pieces",
+      "source_region": [
+        490,
+        470,
+        980,
+        1086
+      ],
+      "source_sprite_dimensions": [
+        343,
+        473
+      ],
+      "scale": 0.9801980198019802,
+      "position": [
+        555,
+        583
+      ],
+      "size": [
+        336,
+        463
+      ]
+    },
+    {
+      "frame": "tall-small-remains",
+      "source_region": [
+        980,
+        470,
+        1448,
+        1086
+      ],
+      "source_sprite_dimensions": [
+        262,
+        401
+      ],
+      "scale": 0.9801980198019802,
+      "position": [
+        1078,
+        618
+      ],
+      "size": [
+        256,
+        393
+      ]
+    }
+  ],
+  "status": "candidate-only; independent review pending"
+}

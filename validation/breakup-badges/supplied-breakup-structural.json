@@ -1,0 +1,117 @@
+{
+  "scope": "manifest-equivalent per-sheet structural check (repository validator logic reproduced; full repository validator not run)",
+  "file": "breakup.png",
+  "dimensions": [
+    1448,
+    1086
+  ],
+  "mode": "RGBA",
+  "sha256": "8c0c15b6d592b5978f854ac4a22f241176a7c47257cbc4b334271568e0f0fb6c",
+  "errors": [],
+  "frames": [
+    {
+      "index": 0,
+      "name": "wide-large-pieces",
+      "cell": [
+        0,
+        0,
+        482,
+        543
+      ],
+      "alpha_bbox": [
+        24,
+        131,
+        458,
+        411
+      ],
+      "clear_margin_px": 24
+    },
+    {
+      "index": 1,
+      "name": "wide-smaller-pieces",
+      "cell": [
+        482,
+        0,
+        965,
+        543
+      ],
+      "alpha_bbox": [
+        31,
+        149,
+        451,
+        394
+      ],
+      "clear_margin_px": 31
+    },
+    {
+      "index": 2,
+      "name": "wide-small-remains",
+      "cell": [
+        965,
+        0,
+        1448,
+        543
+      ],
+      "alpha_bbox": [
+        36,
+        177,
+        446,
+        366
+      ],
+      "clear_margin_px": 36
+    },
+    {
+      "index": 3,
+      "name": "tall-large-pieces",
+      "cell": [
+        0,
+        543,
+        482,
+        1086
+      ],
+      "alpha_bbox": [
+        56,
+        24,
+        426,
+        519
+      ],
+      "clear_margin_px": 24
+    },
+    {
+      "index": 4,
+      "name": "tall-smaller-pieces",
+      "cell": [
+        482,
+        543,
+        965,
+        1086
+      ],
+      "alpha_bbox": [
+        73,
+        40,
+        409,
+        503
+      ],
+      "clear_margin_px": 40
+    },
+    {
+      "index": 5,
+      "name": "tall-small-remains",
+      "cell": [
+        965,
+        543,
+        1448,
+        1086
+      ],
+      "alpha_bbox": [
+        113,
+        75,
+        369,
+        468
+      ],
+      "clear_margin_px": 75
+    }
+  ],
+  "minimum_margin": 24,
+  "unique_frames": 6
+}

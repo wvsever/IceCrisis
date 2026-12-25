@@ -1,0 +1,292 @@
+{
+  "generation_id": "c9a6931b-b8ff-413b-9c7e-30b2a1c15559",
+  "native_dimensions": [
+    1448,
+    1086
+  ],
+  "source_sha256": "9c5d2cdd74dea839684dbb55da03d0f4a247cfe74ba3a16dabf94b17fca2324a",
+  "candidate_sha256": "3d0d6c3f0582c8faaa2a815ee44da002b9ccca25090d057db4ff24516d22665f",
+  "processing": "Twelve large connected subject regions identified at alpha >=180; alpha remapped from 180\u2013250, isolated components excluded; uniformly downscaled to fit cell clearance, never upscaled; centered on original-size RGBA canvas.",
+  "frames": [
+    {
+      "index": 0,
+      "name": "paw-shield",
+      "source_bbox": [
+        57,
+        15,
+        364,
+        343
+      ],
+      "native_sprite_size": [
+        307,
+        328
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        33,
+        22
+      ],
+      "render_size": [
+        296,
+        317
+      ]
+    },
+    {
+      "index": 1,
+      "name": "star-iceberg",
+      "source_bbox": [
+        398,
+        15,
+        706,
+        343
+      ],
+      "native_sprite_size": [
+        308,
+        328
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        394,
+        22
+      ],
+      "render_size": [
+        297,
+        317
+      ]
+    },
+    {
+      "index": 2,
+      "name": "laptop-floe",
+      "source_bbox": [
+        741,
+        15,
+        1047,
+        342
+      ],
+      "native_sprite_size": [
+        306,
+        327
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        757,
+        23
+      ],
+      "render_size": [
+        295,
+        316
+      ]
+    },
+    {
+      "index": 3,
+      "name": "cracked-ice-stack",
+      "source_bbox": [
+        1080,
+        15,
+        1390,
+        343
+      ],
+      "native_sprite_size": [
+        310,
+        328
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        1117,
+        22
+      ],
+      "render_size": [
+        299,
+        317
+      ]
+    },
+    {
+      "index": 4,
+      "name": "thermometer-melting-ice",
+      "source_bbox": [
+        56,
+        364,
+        364,
+        689
+      ],
+      "native_sprite_size": [
+        308,
+        325
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        32,
+        386
+      ],
+      "render_size": [
+        297,
+        314
+      ]
+    },
+    {
+      "index": 5,
+      "name": "last-floe-sunset",
+      "source_bbox": [
+        398,
+        364,
+        707,
+        689
+      ],
+      "native_sprite_size": [
+        309,
+        325
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        394,
+        386
+      ],
+      "render_size": [
+        298,
+        314
+      ]
+    },
+    {
+      "index": 6,
+      "name": "stopwatch",
+      "source_bbox": [
+        741,
+        364,
+        1048,
+        688
+      ],
+      "native_sprite_size": [
+        307,
+        324
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        757,
+        386
+      ],
+      "render_size": [
+        296,
+        313
+      ]
+    },
+    {
+      "index": 7,
+      "name": "full-rescue-raft",
+      "source_bbox": [
+        1080,
+        364,
+        1390,
+        689
+      ],
+      "native_sprite_size": [
+        310,
+        325
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        1117,
+        386
+      ],
+      "render_size": [
+        299,
+        314
+      ]
+    },
+    {
+      "index": 8,
+      "name": "meeting-table-ice",
+      "source_bbox": [
+        56,
+        707,
+        364,
+        1035
+      ],
+      "native_sprite_size": [
+        308,
+        328
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        32,
+        746
+      ],
+      "render_size": [
+        297,
+        317
+      ]
+    },
+    {
+      "index": 9,
+      "name": "closed-cooler",
+      "source_bbox": [
+        398,
+        708,
+        707,
+        1036
+      ],
+      "native_sprite_size": [
+        309,
+        328
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        394,
+        746
+      ],
+      "render_size": [
+        298,
+        317
+      ]
+    },
+    {
+      "index": 10,
+      "name": "footprints-floes",
+      "source_bbox": [
+        741,
+        706,
+        1048,
+        1035
+      ],
+      "native_sprite_size": [
+        307,
+        329
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        757,
+        746
+      ],
+      "render_size": [
+        296,
+        318
+      ]
+    },
+    {
+      "index": 11,
+      "name": "coffee-cracking-ice",
+      "source_bbox": [
+        1080,
+        707,
+        1390,
+        1036
+      ],
+      "native_sprite_size": [
+        310,
+        329
+      ],
+      "scale": 0.9665653495440729,
+      "position": [
+        1117,
+        746
+      ],
+      "render_size": [
+        299,
+        318
+      ]
+    }
+  ],
+  "review_status": "candidate; independent visual review required",
+  "known_deviations": [
+    "Sunset includes water within enclosed shield motif, not outside. Stopwatch and thermometer include conventional dial marks. Steam is contained within coffee icon."
+  ]
+}
