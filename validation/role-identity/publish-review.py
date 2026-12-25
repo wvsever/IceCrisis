@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -107,8 +108,19 @@ def main():
     if api(REF)["object"]["sha"] != head or api("/git/refs/heads/main")["object"]["sha"] != main_sha:
         raise RuntimeError("Main or PR head moved")
     api(REF,"PATCH",{"sha":commit,"force":False})
-    if api(REF)["object"]["sha"] != commit:
-        raise RuntimeError("Published ref mismatch")
+    # A successful PATCH may briefly be followed by a stale GET. Do not retry
+    # the mutation or force-push; only re-read the ref, with a bounded delay.
+    for attempt in range(6):
+        observed = api(REF)["object"]["sha"]
+        if observed == commit:
+            break
+        if observed != head:
+            raise RuntimeError("Branch moved to another commit after publication")
+        time.sleep(2 ** attempt)
+    else:
+        raise RuntimeError("Published ref not visible after bounded readback")
+    if api("/git/commits/" + commit)["tree"]["sha"] != new_tree:
+        raise RuntimeError("Committed tree differs from verified tree")
     for rel, rec in objects.items():
         data = read_blob(actual[rel])
         if hashlib.sha256(data).hexdigest() != rec["sha256"]:
