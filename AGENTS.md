@@ -73,3 +73,24 @@ Fetch each committed path at the new commit SHA and verify its Git blob SHA matc
 Include source/base revision, binary paths and verified blob SHAs, validation results, visual evidence and any unresolved limitations in the PR description. Link the relevant issue; do not close a broader QA issue merely because a single workstream is submitted. Never promote unapproved artwork.
 
 The Python helper performs preparation, blob upload (optional direct API), and SHA verification. Tree/commit/ref/PR operations are intentionally separate so an agent can use the authorized GitHub connector and check the scope at each step. A blob creation alone is not a PR or proof of inclusion in the repository tree.
+
+## Batch publishing from an authenticated Python environment
+
+Use `tools/publish_artwork.py` to publish a complete character pair and optional role-specific review evidence in one verified transaction sequence. It discovers an existing GH_TOKEN/GITHUB_TOKEN or authenticated GitHub CLI session; it does not print credentials. Run from a trusted environment that has both the actual local files and authorized GitHub API access. A chat connector alone does not provide Python credentials or a lossless filesystem-to-connector bridge.
+
+Example (replace the pinned revisions with the current inspected main and draft head; reconcile stale branches first):
+
+```sh
+python tools/publish_artwork.py \
+  --role colleague --branch artwork/colleague-review-draft \
+  --expected-main MAIN_COMMIT --pr 23 --expected-head PR_HEAD \
+  --title "Publish colleague candidate artwork" \
+  --notes "Independent visual QA outstanding" \
+  --file candidates/characters/colleague-a.png=/local/colleague-a.png \
+  --file candidates/characters/colleague-b.png=/local/colleague-b.png \
+  --file validation/colleague/walk.gif=/local/walk.gif \
+  --file validation/colleague/swim.gif=/local/swim.gif \
+  --dry-run
+````
+
+Remove `--dry-run` only after local structural validation, review of the paths and hashes, and verification of authenticated access. Omit both `--pr` and `--expected-head` for a new dedicated artwork branch. The publisher verifies the full bytes retrieved from the blob API, then verifies committed tree paths and branch/PR head. It restricts destinations to the assigned character candidates and validation directory. It does not merge or promote artwork. Signature checks and hashes are not sprite validation; continue to use the manifest validator and independent QA. The API sequence is not globally atomic: if a request fails after branch creation/update, inspect the remote branch and PR before retrying. Never force-push to recover.
