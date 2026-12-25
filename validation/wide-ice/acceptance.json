@@ -1,0 +1,222 @@
+{
+ "status": "accepted",
+ "date": "2026-12-25",
+ "reviewer": "Claude (did not generate the artwork; did make the correction below)",
+ "accepted_sprites": 11,
+ "method": "tools/validate.py, a separate pixel check, every sprite enlarged on dark and magenta, and both sheets in the unchanged game 2.2 with only its picture files swapped (Chromium, 1440x810).",
+ "game_test": {
+  "fps_desktop": 60,
+  "repeat": "24 of 24 runs with the new pictures at 60 FPS without errors; one renderer crash in an earlier run did not come back",
+  "test_export_bytes_webp": 205704
+ },
+ "review": {
+  "outline": "pass: the same outline in every stage of a shape",
+  "damage": "pass: wet patches, then cracks, then crumbling edges",
+  "perspective": "pass: constant",
+  "surface": "pass: flat enough to stand on",
+  "edges": "pass: no left-over background"
+ },
+ "sheets": {
+  "assets/environment/floes-wide.png": {
+   "candidate_sha256": "acf29eb6a1d83f751e2cf848ace0cacb933d9bd73fda91a9280ae37833d36a6c",
+   "accepted_sha256": "3a72804d9229c5c98e0089d7e64b18bb37a09c17772d4c0725d654e06ba00da5",
+   "size": [
+    1448,
+    1086
+   ],
+   "mode": "RGBA",
+   "grid": [
+    4,
+    2
+   ],
+   "corrections": [
+    "588 loose pixels around the floes removed. Nothing else changed."
+   ],
+   "limits": [
+    "Shape B has deep bays: bears near the edge can appear to stand over water, because the game treats a floe as an ellipse."
+   ],
+   "frames": [
+    {
+     "index": 0,
+     "name": "A-intact",
+     "alpha_bbox": [
+      22,
+      199,
+      339,
+      343
+     ],
+     "clear_margin_px": 22,
+     "area_px": 34766,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 1,
+     "name": "A-melting",
+     "alpha_bbox": [
+      22,
+      201,
+      340,
+      342
+     ],
+     "clear_margin_px": 22,
+     "area_px": 34103,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 2,
+     "name": "A-cracked",
+     "alpha_bbox": [
+      23,
+      202,
+      339,
+      341
+     ],
+     "clear_margin_px": 23,
+     "area_px": 33329,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 3,
+     "name": "A-critical",
+     "alpha_bbox": [
+      22,
+      203,
+      340,
+      339
+     ],
+     "clear_margin_px": 22,
+     "area_px": 31520,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 4,
+     "name": "B-intact",
+     "alpha_bbox": [
+      23,
+      183,
+      339,
+      359
+     ],
+     "clear_margin_px": 23,
+     "area_px": 40162,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 5,
+     "name": "B-melting",
+     "alpha_bbox": [
+      22,
+      184,
+      339,
+      358
+     ],
+     "clear_margin_px": 22,
+     "area_px": 39414,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 6,
+     "name": "B-cracked",
+     "alpha_bbox": [
+      24,
+      184,
+      338,
+      358
+     ],
+     "clear_margin_px": 24,
+     "area_px": 38352,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 7,
+     "name": "B-critical",
+     "alpha_bbox": [
+      24,
+      190,
+      338,
+      353
+     ],
+     "clear_margin_px": 24,
+     "area_px": 35126,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    }
+   ]
+  },
+  "assets/environment/berg-wide.png": {
+   "candidate_sha256": "e3f076d988cd2b046fcfc31d75cb4968e44d88212b70acb3723803e9a60eaeb1",
+   "accepted_sha256": "e3f076d988cd2b046fcfc31d75cb4968e44d88212b70acb3723803e9a60eaeb1",
+   "size": [
+    1448,
+    1086
+   ],
+   "mode": "RGBA",
+   "grid": [
+    2,
+    2
+   ],
+   "corrections": [],
+   "limits": [
+    "A flat floe without a peak, as the brief asked. Game 2.2 shows an iceberg with peaks in level 5; choosing this one changes that look."
+   ],
+   "frames": [
+    {
+     "index": 0,
+     "name": "melting",
+     "alpha_bbox": [
+      28,
+      135,
+      695,
+      408
+     ],
+     "clear_margin_px": 28,
+     "area_px": 131077,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 1,
+     "name": "cracked",
+     "alpha_bbox": [
+      28,
+      135,
+      695,
+      408
+     ],
+     "clear_margin_px": 28,
+     "area_px": 131331,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    },
+    {
+     "index": 2,
+     "name": "critical",
+     "alpha_bbox": [
+      27,
+      137,
+      697,
+      406
+     ],
+     "clear_margin_px": 27,
+     "area_px": 128025,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0
+    }
+   ]
+  }
+ },
+ "not_accepted": {
+  "candidates/environment/floes-tall.png": "Landscape, about 305 x 225 px; the phone layout of the game needs upright floes, about 5 wide to 6 high. The brief asked for the wrong shape. The outline of shape A also changes between stages.",
+  "candidates/environment/berg-tall.png": "Landscape for the same reason.",
+  "candidates/characters/developer-a.png, developer-b.png": "No trousers or boots.",
+  "candidates/characters/rescuer-a.png": "Glasses and bare paws, unlike rescuer-b.",
+  "candidates/characters/rescuer-b.png": "Usable by itself; waits for a matching rescuer-a."
+ }
+}
