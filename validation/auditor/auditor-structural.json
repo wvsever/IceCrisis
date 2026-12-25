@@ -1,0 +1,314 @@
+{
+  "scope": "structural only; manifest rules reproduced from tools/validate.py",
+  "source": "Generated 4x4 artwork based on main references/pack-2.3/characters/idle-characters.png; isolated connected silhouettes; dive derived by rotating swim1 -42 degrees; common scale; padded RGBA canvas.",
+  "sheets": {
+    "characters/auditor-a.png": {
+      "dimensions": [
+        1600,
+        1088
+      ],
+      "errors": [],
+      "sha256": "6f0fe88f8ccc0b773055693ee3cb811274b76ef4a051d0889f308be1f1527492",
+      "frames": [
+        {
+          "index": 0,
+          "name": "idle",
+          "cell": [
+            0,
+            0,
+            400,
+            544
+          ],
+          "alpha_bbox": [
+            96,
+            126,
+            303,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "bb35f32747f53c665ad1f486d32f09c2289f6f3de1a70defec0aae7c21e53d7e"
+        },
+        {
+          "index": 1,
+          "name": "walk0",
+          "cell": [
+            400,
+            0,
+            800,
+            544
+          ],
+          "alpha_bbox": [
+            86,
+            133,
+            313,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "526b074f70b5725d2d6868ff7fd73f207191fc523a00fb748961c17d109dfa0e"
+        },
+        {
+          "index": 2,
+          "name": "walk1",
+          "cell": [
+            800,
+            0,
+            1200,
+            544
+          ],
+          "alpha_bbox": [
+            90,
+            139,
+            309,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "2c4f784f5f8a8348119489629fec53979a304bdfaa08fc28f90900efa782c9e8"
+        },
+        {
+          "index": 3,
+          "name": "walk2",
+          "cell": [
+            1200,
+            0,
+            1600,
+            544
+          ],
+          "alpha_bbox": [
+            74,
+            143,
+            325,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "57a3cc17e3bbb9ae32cdf587f7371a394d40de8b708b963f7f0f45d458b8b4c2"
+        },
+        {
+          "index": 4,
+          "name": "walk3",
+          "cell": [
+            0,
+            544,
+            400,
+            1088
+          ],
+          "alpha_bbox": [
+            75,
+            141,
+            324,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "761ca3dea315fdc5f3d5e58e189f6ff4eeaa4752104b18690e822c9a88bff362"
+        },
+        {
+          "index": 5,
+          "name": "walk4",
+          "cell": [
+            400,
+            544,
+            800,
+            1088
+          ],
+          "alpha_bbox": [
+            93,
+            148,
+            307,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "576b53b190d55bbaca20946d1c666fc348ed0b0fd1bfb9d83d19a5caa4d7fe38"
+        },
+        {
+          "index": 6,
+          "name": "walk5",
+          "cell": [
+            800,
+            544,
+            1200,
+            1088
+          ],
+          "alpha_bbox": [
+            108,
+            157,
+            292,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "84c9a0a38c775a62eefa94a92335ca8555c87074ecc71243cd35fe9bab8a4810"
+        },
+        {
+          "index": 7,
+          "name": "tense",
+          "cell": [
+            1200,
+            544,
+            1600,
+            1088
+          ],
+          "alpha_bbox": [
+            85,
+            157,
+            314,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "a8187e47ecb21d8a48c84c9f52a82c60331153448d7ecca208a9a585b5b9a9c2"
+        }
+      ]
+    },
+    "characters/auditor-b.png": {
+      "dimensions": [
+        1600,
+        1088
+      ],
+      "errors": [],
+      "sha256": "588102328927efb1840e03d18f3594a8b9baf4651968e336c0ce89efdc25bbe5",
+      "frames": [
+        {
+          "index": 0,
+          "name": "alert0",
+          "cell": [
+            0,
+            0,
+            400,
+            544
+          ],
+          "alpha_bbox": [
+            91,
+            133,
+            308,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "302a5077fb1bfa605c933422bfd7d87a74f11dfd420522ecbcd4f880476ef228"
+        },
+        {
+          "index": 1,
+          "name": "alert1",
+          "cell": [
+            400,
+            0,
+            800,
+            544
+          ],
+          "alpha_bbox": [
+            61,
+            137,
+            339,
+            470
+          ],
+          "clear_margin_px": 61,
+          "cropped_sha256": "9ec8f11bdfd95aa3a16247cd3a6f53292eaa0f3253afdd0a1cc32a157573dc8d"
+        },
+        {
+          "index": 2,
+          "name": "cheer",
+          "cell": [
+            800,
+            0,
+            1200,
+            544
+          ],
+          "alpha_bbox": [
+            82,
+            139,
+            317,
+            470
+          ],
+          "clear_margin_px": 74,
+          "cropped_sha256": "13daf0deac6b2ae1c55354108c86afc23dbc30823398c65261ac0630fa174569"
+        },
+        {
+          "index": 3,
+          "name": "jump",
+          "cell": [
+            1200,
+            0,
+            1600,
+            544
+          ],
+          "alpha_bbox": [
+            77,
+            107,
+            323,
+            410
+          ],
+          "clear_margin_px": 77,
+          "cropped_sha256": "9848154dfec06d15e4bef49bbe2cf9ed91b3b361520bbb89cafa45c5098b8d37"
+        },
+        {
+          "index": 4,
+          "name": "swim0",
+          "cell": [
+            0,
+            544,
+            400,
+            1088
+          ],
+          "alpha_bbox": [
+            30,
+            203,
+            370,
+            418
+          ],
+          "clear_margin_px": 30,
+          "cropped_sha256": "274d90fce7d9fd0009eff50bacb12c1f6b2d767d81b6207d56b7f642c7a10ba6"
+        },
+        {
+          "index": 5,
+          "name": "swim1",
+          "cell": [
+            400,
+            544,
+            800,
+            1088
+          ],
+          "alpha_bbox": [
+            26,
+            233,
+            373,
+            388
+          ],
+          "clear_margin_px": 26,
+          "cropped_sha256": "5459cb98bc4538eb4cc78dfd9023af40bd458093a30d217dfaec9a74518ebda0"
+        },
+        {
+          "index": 6,
+          "name": "sink",
+          "cell": [
+            800,
+            544,
+            1200,
+            1088
+          ],
+          "alpha_bbox": [
+            98,
+            184,
+            301,
+            500
+          ],
+          "clear_margin_px": 44,
+          "cropped_sha256": "f965e63c266d98849385aea5622d62905c8adf0cb08532ef2bcb96f365a3d4b8"
+        },
+        {
+          "index": 7,
+          "name": "dive",
+          "cell": [
+            1200,
+            544,
+            1600,
+            1088
+          ],
+          "alpha_bbox": [
+            56,
+            189,
+            343,
+            432
+          ],
+          "clear_margin_px": 56,
+          "cropped_sha256": "8a4d98fb9a2db5a4269b421c971ac24b92997ee4a1b1dc9eb6971eed0a178780"
+        }
+      ]
+    }
+  }
+}
