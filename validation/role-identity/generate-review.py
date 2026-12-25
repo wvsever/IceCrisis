@@ -78,15 +78,23 @@ def main():
             ):
                 qa.loop([frames[name] for name in sequence], out / f"{role}-{scale}-{label}.gif",
                         height, qa.BACKGROUNDS["water"], ms)
-    for role in ("developer", "cub"):
+    comparators = {
+        "auditor (candidate)": ("candidates", "auditor", "10ed5f2af13a220ee5c16324df9529f430e7f219"),
+        "developer": ("assets", "developer", "f5a0a4105f3473ce7044fbf5e02a927eaa4d685f"),
+        "cub": ("assets", "cub", "b2e6190fc9dedefcc92f771b414a6ac0177335bb"),
+    }
+    for label, (folder, role, expected) in comparators.items():
         relative = f"characters/{role}-a.png"
-        path = ROOT / "assets" / relative
-        groups[role] = load(path, manifest["sheets"][relative])
-        records[f"assets/{relative}"] = qa.digest(path)
+        path = ROOT / folder / relative
+        record = qa.digest(path)
+        if record["git_blob"] != expected:
+            raise ValueError(f"Comparison source changed: {folder}/{relative}")
+        groups[label] = load(path, manifest["sheets"][relative])
+        records[f"{folder}/{relative}"] = record
     for scale, height in (("desktop", args.desktop_cell_height), ("mobile", args.mobile_cell_height)):
         for bgname, bg in qa.BACKGROUNDS.items():
             qa.contact_sheet([frames["idle"] for frames in groups.values()], list(groups),
-                             out / f"cross-role-{scale}-{bgname}.png", height, bg, 4)
+                             out / f"cross-role-{scale}-{bgname}.png", height, bg, len(groups))
     output = {"scope": "exact-hash structural diagnostics and representative previews only",
               "runtime_scale_verified": False, "canonical_exit_code": run.returncode,
               "records": records, "outputs": {
