@@ -1,0 +1,161 @@
+{
+  "status": "PARTIAL_CANDIDATE_ONLY",
+  "manifest_blob_sha": "c99f0e8381e42baad9cdbdf06fd474cd63940f11",
+  "scope": "Equivalent per-sheet structural checks from tools/validate.py; no artistic acceptance or full repository validation",
+  "sheet": "characters/colleague-a.png",
+  "dimensions": [
+    1448,
+    1086
+  ],
+  "mode": "RGBA",
+  "errors": [],
+  "frames": [
+    {
+      "index": 0,
+      "name": "idle",
+      "cell": [
+        0,
+        0,
+        362,
+        543
+      ],
+      "alpha_bbox": [
+        65,
+        82,
+        296,
+        511
+      ],
+      "clear_margin_px": 32
+    },
+    {
+      "index": 1,
+      "name": "walk0",
+      "cell": [
+        362,
+        0,
+        724,
+        543
+      ],
+      "alpha_bbox": [
+        50,
+        82,
+        312,
+        511
+      ],
+      "clear_margin_px": 32
+    },
+    {
+      "index": 2,
+      "name": "walk1",
+      "cell": [
+        724,
+        0,
+        1086,
+        543
+      ],
+      "alpha_bbox": [
+        74,
+        87,
+        287,
+        511
+      ],
+      "clear_margin_px": 32
+    },
+    {
+      "index": 3,
+      "name": "walk2",
+      "cell": [
+        1086,
+        0,
+        1448,
+        543
+      ],
+      "alpha_bbox": [
+        63,
+        83,
+        299,
+        511
+      ],
+      "clear_margin_px": 32
+    },
+    {
+      "index": 4,
+      "name": "walk3",
+      "cell": [
+        0,
+        543,
+        362,
+        1086
+      ],
+      "alpha_bbox": [
+        26,
+        83,
+        335,
+        511
+      ],
+      "clear_margin_px": 26
+    },
+    {
+      "index": 5,
+      "name": "walk4",
+      "cell": [
+        362,
+        543,
+        724,
+        1086
+      ],
+      "alpha_bbox": [
+        70,
+        85,
+        291,
+        511
+      ],
+      "clear_margin_px": 32
+    },
+    {
+      "index": 6,
+      "name": "walk5",
+      "cell": [
+        724,
+        543,
+        1086,
+        1086
+      ],
+      "alpha_bbox": [
+        72,
+        84,
+        289,
+        511
+      ],
+      "clear_margin_px": 32
+    },
+    {
+      "index": 7,
+      "name": "tense",
+      "cell": [
+        1086,
+        543,
+        1448,
+        1086
+      ],
+      "alpha_bbox": [
+        34,
+        107,
+        328,
+        511
+      ],
+      "clear_margin_px": 32
+    }
+  ],
+  "sha256": "fc5ec63c3edde6bd1dc2bbe44d78aa71e6f744a58c2769df17faba6e5246ee2c",
+  "missing": [
+    "characters/colleague-b.png"
+  ],
+  "notes": [
+    "Original render 1774x887; frames recentered on 1448x1086 transparent sheet without scaling.",
+    "Largest alpha component retained with a two-pixel dilation and original alpha; residual edge defects and clipping not excluded.",
+    "Role inferred from unlabeled reference art.",
+    "Walking cycle and body anchor continuity require visual/gameplay review; exact duplicate check does not prove correct gait.",
+    "Action renders rejected due to character and wardrobe differences. No pull request created."
+  ]
+}
