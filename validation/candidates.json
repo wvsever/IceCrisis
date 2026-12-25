@@ -1,0 +1,1018 @@
+{
+  "root": "candidates",
+  "scope": "structural only",
+  "sheets": {
+    "characters/rescuer-a.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "idle",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            90,
+            135,
+            271,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 1,
+          "name": "walk0",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            72,
+            135,
+            290,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 2,
+          "name": "walk1",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            86,
+            141,
+            275,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 3,
+          "name": "walk2",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            88,
+            139,
+            274,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 4,
+          "name": "walk3",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            68,
+            128,
+            294,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 5,
+          "name": "walk4",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            84,
+            137,
+            277,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 6,
+          "name": "walk5",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            87,
+            138,
+            275,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 7,
+          "name": "tense",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            57,
+            175,
+            304,
+            521
+          ],
+          "clear_margin_px": 22
+        }
+      ],
+      "sha256": "7bb3d90242114b878c168bba74733f310215027927a999fff5c4185f6e65155a"
+    },
+    "characters/rescuer-b.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "alert0",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            71,
+            143,
+            291,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 1,
+          "name": "alert1",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            69,
+            147,
+            292,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 2,
+          "name": "cheer",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            74,
+            140,
+            287,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 3,
+          "name": "jump",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            69,
+            119,
+            293,
+            424
+          ],
+          "clear_margin_px": 69
+        },
+        {
+          "index": 4,
+          "name": "swim0",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            56,
+            84,
+            306,
+            458
+          ],
+          "clear_margin_px": 56
+        },
+        {
+          "index": 5,
+          "name": "swim1",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            77,
+            86,
+            284,
+            457
+          ],
+          "clear_margin_px": 77
+        },
+        {
+          "index": 6,
+          "name": "sink",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            81,
+            91,
+            280,
+            451
+          ],
+          "clear_margin_px": 81
+        },
+        {
+          "index": 7,
+          "name": "dive",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            22,
+            195,
+            340,
+            348
+          ],
+          "clear_margin_px": 22
+        }
+      ],
+      "sha256": "c144dc8bbcdf09a28f8f8def6ca2b8ca00a91718c7ad5bd3dbcbd290af09c6b3"
+    },
+    "characters/developer-a.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "idle",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            91,
+            176,
+            270,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 1,
+          "name": "walk0",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            81,
+            187,
+            281,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 2,
+          "name": "walk1",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            88,
+            186,
+            274,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 3,
+          "name": "walk2",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            92,
+            189,
+            269,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 4,
+          "name": "walk3",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            70,
+            185,
+            292,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 5,
+          "name": "walk4",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            91,
+            188,
+            271,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 6,
+          "name": "walk5",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            92,
+            189,
+            269,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 7,
+          "name": "tense",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            61,
+            201,
+            300,
+            521
+          ],
+          "clear_margin_px": 22
+        }
+      ],
+      "sha256": "b296e7de93bc89273b61ac3c16de94ffb38a51c455006ea3215a62c776a8b17c"
+    },
+    "characters/developer-b.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "alert0",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            75,
+            198,
+            287,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 1,
+          "name": "alert1",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            75,
+            182,
+            286,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 2,
+          "name": "cheer",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            82,
+            172,
+            280,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 3,
+          "name": "jump",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            61,
+            141,
+            301,
+            401
+          ],
+          "clear_margin_px": 61
+        },
+        {
+          "index": 4,
+          "name": "swim0",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            52,
+            98,
+            309,
+            444
+          ],
+          "clear_margin_px": 52
+        },
+        {
+          "index": 5,
+          "name": "swim1",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            76,
+            100,
+            285,
+            443
+          ],
+          "clear_margin_px": 76
+        },
+        {
+          "index": 6,
+          "name": "sink",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            89,
+            101,
+            272,
+            442
+          ],
+          "clear_margin_px": 89
+        },
+        {
+          "index": 7,
+          "name": "dive",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            22,
+            187,
+            340,
+            356
+          ],
+          "clear_margin_px": 22
+        }
+      ],
+      "sha256": "6323d4330f4273e7a42088f79b27a25045769bf03a7a1b27cbfdcc05d9388b0d"
+    },
+    "environment/floes-wide.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "A-intact",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            22,
+            199,
+            339,
+            343
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 1,
+          "name": "A-melting",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            22,
+            201,
+            340,
+            342
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 2,
+          "name": "A-cracked",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            23,
+            202,
+            339,
+            341
+          ],
+          "clear_margin_px": 23
+        },
+        {
+          "index": 3,
+          "name": "A-critical",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            22,
+            203,
+            340,
+            339
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 4,
+          "name": "B-intact",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            23,
+            183,
+            339,
+            359
+          ],
+          "clear_margin_px": 23
+        },
+        {
+          "index": 5,
+          "name": "B-melting",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            22,
+            184,
+            339,
+            358
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 6,
+          "name": "B-cracked",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            24,
+            184,
+            338,
+            358
+          ],
+          "clear_margin_px": 24
+        },
+        {
+          "index": 7,
+          "name": "B-critical",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            24,
+            190,
+            338,
+            353
+          ],
+          "clear_margin_px": 24
+        }
+      ],
+      "sha256": "acf29eb6a1d83f751e2cf848ace0cacb933d9bd73fda91a9280ae37833d36a6c"
+    },
+    "environment/berg-wide.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "melting",
+          "cell": [
+            0,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            28,
+            135,
+            695,
+            408
+          ],
+          "clear_margin_px": 28
+        },
+        {
+          "index": 1,
+          "name": "cracked",
+          "cell": [
+            724,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            28,
+            135,
+            695,
+            408
+          ],
+          "clear_margin_px": 28
+        },
+        {
+          "index": 2,
+          "name": "critical",
+          "cell": [
+            0,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            27,
+            137,
+            697,
+            406
+          ],
+          "clear_margin_px": 27
+        },
+        {
+          "index": 3,
+          "name": null,
+          "cell": [
+            724,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": null
+        }
+      ],
+      "sha256": "e3f076d988cd2b046fcfc31d75cb4968e44d88212b70acb3723803e9a60eaeb1"
+    },
+    "environment/floes-tall.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "A-intact",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            27,
+            157,
+            334,
+            386
+          ],
+          "clear_margin_px": 27
+        },
+        {
+          "index": 1,
+          "name": "A-melting",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            26,
+            160,
+            336,
+            382
+          ],
+          "clear_margin_px": 26
+        },
+        {
+          "index": 2,
+          "name": "A-cracked",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            28,
+            166,
+            333,
+            376
+          ],
+          "clear_margin_px": 28
+        },
+        {
+          "index": 3,
+          "name": "A-critical",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            22,
+            169,
+            340,
+            373
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 4,
+          "name": "B-intact",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            33,
+            145,
+            328,
+            397
+          ],
+          "clear_margin_px": 33
+        },
+        {
+          "index": 5,
+          "name": "B-melting",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            38,
+            147,
+            324,
+            396
+          ],
+          "clear_margin_px": 38
+        },
+        {
+          "index": 6,
+          "name": "B-cracked",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            34,
+            149,
+            328,
+            393
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 7,
+          "name": "B-critical",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            25,
+            149,
+            336,
+            394
+          ],
+          "clear_margin_px": 25
+        }
+      ],
+      "sha256": "cbc3989f7dc2817fb59f7933a56115ecf5904b4e23ef443c109147aa22b383e6"
+    },
+    "environment/berg-tall.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "melting",
+          "cell": [
+            0,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            28,
+            79,
+            695,
+            463
+          ],
+          "clear_margin_px": 28
+        },
+        {
+          "index": 1,
+          "name": "cracked",
+          "cell": [
+            724,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            24,
+            78,
+            700,
+            464
+          ],
+          "clear_margin_px": 24
+        },
+        {
+          "index": 2,
+          "name": "critical",
+          "cell": [
+            0,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            22,
+            84,
+            702,
+            458
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 3,
+          "name": null,
+          "cell": [
+            724,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": null
+        }
+      ],
+      "sha256": "84dacd288156e19f2d115fe9624ecf80f173ac6ae8033d05ebdefdb65ca5167b"
+    }
+  },
+  "missing": [
+    "characters/lead-a.png",
+    "characters/lead-b.png",
+    "characters/consultant-a.png",
+    "characters/consultant-b.png",
+    "characters/colleague-a.png",
+    "characters/colleague-b.png",
+    "characters/project-manager-a.png",
+    "characters/project-manager-b.png",
+    "characters/auditor-a.png",
+    "characters/auditor-b.png",
+    "characters/cub-a.png",
+    "characters/cub-b.png",
+    "environment/breakup.png",
+    "ui/achievement-badges.png"
+  ],
+  "unexpected": [],
+  "summary": {
+    "present": 8,
+    "structurally_passing": 8,
+    "failed": 0,
+    "missing": 14,
+    "unexpected": 0
+  }
+}

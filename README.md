@@ -2,7 +2,7 @@
 
 Standalone asset repository for Ice Crisis, separate from the game engine. No agent briefs or game code.
 
-**Import pending:** This bootstrap commit establishes the directory layout, expected sprite manifest, original-source checksums and validation tools. The 15 PNG sheets and six JPG reference screenshots are not yet present. The starter archive contains these exact files, and the import tool verifies every source against its expected SHA-256 and size before copying. The archive itself must not be committed.
+**Import complete:** The 15 PNG sheets (seven originals, eight candidates) and six JPG reference screenshots of the starter archive are present, unchanged, and verified against their expected SHA-256 and size. All eight candidates pass structural validation; see `validation/candidates.json`. No sheet has been accepted into `assets/` yet, and 14 of the 22 target sheets are still missing. The archive itself must not be committed.
 
 ## Layout
 
@@ -17,7 +17,7 @@ Standalone asset repository for Ice Crisis, separate from the game engine. No ag
 
 ## Import
 
-With Python 3.10+ and the original `ice-crisis-2.3-assets-starter.zip`:
+Already done; these steps repeat it. With Python 3.10+ and the original `ice-crisis-2.3-assets-starter.zip`:
 
 ```sh
 python tools/import_sources.py /path/to/ice-crisis-2.3-assets-starter.zip
