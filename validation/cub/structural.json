@@ -1,0 +1,297 @@
+{
+  "scope": "structural only; cub sheets",
+  "sheets": {
+    "cub-a.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "idle",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            93,
+            117,
+            269,
+            470
+          ],
+          "clear_margin_px": 73
+        },
+        {
+          "index": 1,
+          "name": "walk0",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            84,
+            122,
+            277,
+            470
+          ],
+          "clear_margin_px": 73
+        },
+        {
+          "index": 2,
+          "name": "walk1",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            80,
+            127,
+            281,
+            470
+          ],
+          "clear_margin_px": 73
+        },
+        {
+          "index": 3,
+          "name": "walk2",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            89,
+            129,
+            272,
+            470
+          ],
+          "clear_margin_px": 73
+        },
+        {
+          "index": 4,
+          "name": "walk3",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            88,
+            130,
+            274,
+            470
+          ],
+          "clear_margin_px": 73
+        },
+        {
+          "index": 5,
+          "name": "walk4",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            92,
+            135,
+            270,
+            470
+          ],
+          "clear_margin_px": 73
+        },
+        {
+          "index": 6,
+          "name": "walk5",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            95,
+            131,
+            266,
+            470
+          ],
+          "clear_margin_px": 73
+        },
+        {
+          "index": 7,
+          "name": "tense",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            84,
+            135,
+            277,
+            470
+          ],
+          "clear_margin_px": 73
+        }
+      ],
+      "sha256": "5283861fa15b7dbd7a9c9ce341ebe23dcf4952705f3fb4af4ab328e9ab85237c",
+      "git_blob_sha": "b2e6190fc9dedefcc92f771b414a6ac0177335bb"
+    },
+    "cub-b.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "alert0",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            86,
+            114,
+            275,
+            470
+          ],
+          "clear_margin_px": 73
+        },
+        {
+          "index": 1,
+          "name": "alert1",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            70,
+            109,
+            292,
+            470
+          ],
+          "clear_margin_px": 70
+        },
+        {
+          "index": 2,
+          "name": "cheer",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            65,
+            105,
+            296,
+            470
+          ],
+          "clear_margin_px": 65
+        },
+        {
+          "index": 3,
+          "name": "jump",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            63,
+            80,
+            298,
+            395
+          ],
+          "clear_margin_px": 63
+        },
+        {
+          "index": 4,
+          "name": "swim0",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            26,
+            164,
+            335,
+            365
+          ],
+          "clear_margin_px": 26
+        },
+        {
+          "index": 5,
+          "name": "swim1",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            40,
+            148,
+            322,
+            365
+          ],
+          "clear_margin_px": 40
+        },
+        {
+          "index": 6,
+          "name": "sink",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            56,
+            143,
+            306,
+            470
+          ],
+          "clear_margin_px": 56
+        },
+        {
+          "index": 7,
+          "name": "dive",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            38,
+            164,
+            324,
+            420
+          ],
+          "clear_margin_px": 38
+        }
+      ],
+      "sha256": "c3e0544cb19397c5e4677b76441e421398e44c449ae5821fa0f3bf1365c00f60",
+      "git_blob_sha": "46b570224ea0690584888b91c6e9b69e3a6a8e48"
+    }
+  },
+  "summary": {
+    "present": 2,
+    "structurally_passing": 2,
+    "failed": 0,
+    "distinct_frames": 16
+  }
+}
