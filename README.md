@@ -2,7 +2,7 @@
 
 Standalone asset repository for Ice Crisis, separate from the game engine. No agent briefs or game code.
 
-**Import complete:** The 15 PNG sheets (seven originals, eight candidates) and six JPG reference screenshots of the starter archive are present, unchanged, and verified against their expected SHA-256 and size. All eight candidates pass structural validation; see `validation/candidates.json`. No sheet has been accepted into `assets/` yet, and 14 of the 22 target sheets are still missing. The archive itself must not be committed.
+**Import complete:** The 15 PNG sheets (seven originals, eight candidates) and six JPG reference screenshots of the starter archive are present, unchanged, and verified against their expected SHA-256 and size. All eight candidates pass structural validation; see `validation/candidates.json`. Two sheets are accepted in `assets/`: `environment/breakup.png` and `ui/achievement-badges.png` (18 sprites; see `validation/breakup-badges/acceptance.json`). The versions as supplied stay in `candidates/`. The 12 sheets of the other six bear roles are still missing. The archive itself must not be committed.
 
 ## Layout
 
@@ -33,4 +33,4 @@ The archive holds eight candidate sheets (54 occupied cells); the second pack ta
 
 Candidates have known clothing continuity, gait, clipping and perspective limitations. Do not copy them into the final asset directories without review. Structural validation does not establish native resolution provenance, animation continuity, artistic quality or in-game readiness.
 
-After import, `python tools/validate.py --root assets` requires all 22 final sheets and initially fails because none have been accepted. Keep original references unchanged and do not include screenshots or unaccepted candidates in the runtime game asset path.
+After import, `python tools/validate.py --root assets` requires all 22 final sheets and fails until all are accepted. Keep original references unchanged and do not include screenshots or unaccepted candidates in the runtime game asset path.

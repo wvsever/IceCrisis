@@ -1,0 +1,974 @@
+{
+ "status": "accepted",
+ "issues": [
+  2,
+  3
+ ],
+ "date": "2026-12-25",
+ "reviewer": "Claude (did not generate the artwork; did make the corrections below)",
+ "accepted_sprites": 18,
+ "method": "tools/validate.py, a separate pixel check, every sprite enlarged on dark and magenta, the break-up as a sequence, the badges at 64, 56 and 32 px, and both sheets in the unchanged game 2.2 with only its picture files swapped (Chromium, 1440x810 and 390x844 at double density).",
+ "game_test": {
+  "fps_desktop": 60,
+  "fps_phone_layout": 60,
+  "note": "Emulated phone layout on a computer without a graphics card; no real phone was used.",
+  "test_export_bytes": {
+   "breakup_wide_webp": 43918,
+   "breakup_tall_webp": 45336,
+   "twelve_badges_136px_webp": 106298
+  }
+ },
+ "sheets": {
+  "assets/environment/breakup.png": {
+   "candidate_sha256": "8c0c15b6d592b5978f854ac4a22f241176a7c47257cbc4b334271568e0f0fb6c",
+   "accepted_sha256": "9bd7713d4ead323daabdc87cc80d6ead66bc4906f56145b24ccced04d0df1fab",
+   "size": [
+    1448,
+    1086
+   ],
+   "mode": "RGBA",
+   "grid": [
+    3,
+    2
+   ],
+   "corrections": [
+    "White background left between pieces made transparent, inside the hand-drawn outlines below; 1,827 of 453,477 solid pixels, 42 of them outside the outlines at edges.",
+    "Half-transparent haze around small pieces removed; half-transparent edge pixels take the colour of the adjacent ice.",
+    "Loose specks removed. No ice was drawn, moved or scaled."
+   ],
+   "review": {
+    "fragmentation": "pass: large pieces, smaller pieces, small remains",
+    "ice_loss": "pass: solid area falls in each step in both rows",
+    "perspective": "pass: constant per row; the tall row is upright like the tall floes of the game",
+    "limits": [
+     "The pieces are redrawn per stage, so single pieces cannot be followed from stage to stage; not noticeable at game speed.",
+     "In wide-smaller-pieces and the large stages neighbouring pieces still touch in places.",
+     "The centre of tall-small-remains lies about 13 px left of the other tall stages, about 3 px in the game."
+    ]
+   },
+   "frames": [
+    {
+     "index": 0,
+     "name": "wide-large-pieces",
+     "alpha_bbox": [
+      25,
+      131,
+      458,
+      410
+     ],
+     "clear_margin_px": 24,
+     "area_px": 88398,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      245.5,
+      266.4
+     ]
+    },
+    {
+     "index": 1,
+     "name": "wide-smaller-pieces",
+     "alpha_bbox": [
+      31,
+      149,
+      451,
+      393
+     ],
+     "clear_margin_px": 31,
+     "area_px": 70642,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      240.7,
+      266.5
+     ]
+    },
+    {
+     "index": 2,
+     "name": "wide-small-remains",
+     "alpha_bbox": [
+      38,
+      177,
+      446,
+      366
+     ],
+     "clear_margin_px": 37,
+     "area_px": 32934,
+     "pieces_over_100px": 8,
+     "specks_under_30px": 0,
+     "centroid": [
+      235.2,
+      267.2
+     ]
+    },
+    {
+     "index": 3,
+     "name": "tall-large-pieces",
+     "alpha_bbox": [
+      56,
+      24,
+      426,
+      519
+     ],
+     "clear_margin_px": 24,
+     "area_px": 127456,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      234.8,
+      257.7
+     ]
+    },
+    {
+     "index": 4,
+     "name": "tall-smaller-pieces",
+     "alpha_bbox": [
+      74,
+      40,
+      409,
+      503
+     ],
+     "clear_margin_px": 40,
+     "area_px": 99984,
+     "pieces_over_100px": 3,
+     "specks_under_30px": 0,
+     "centroid": [
+      236.5,
+      255.3
+     ]
+    },
+    {
+     "index": 5,
+     "name": "tall-small-remains",
+     "alpha_bbox": [
+      113,
+      75,
+      369,
+      468
+     ],
+     "clear_margin_px": 75,
+     "area_px": 36702,
+     "pieces_over_100px": 11,
+     "specks_under_30px": 0,
+     "centroid": [
+      222.0,
+      252.3
+     ]
+    }
+   ],
+   "generation_id": "0df743ba-7c44-46f2-bf2b-3445f6c2f2cb",
+   "candidate_git_blob": "a3ca00ccbd769617b1c28a0ee1475e950c5a9c8c"
+  },
+  "assets/ui/achievement-badges.png": {
+   "candidate_sha256": "3d0d6c3f0582c8faaa2a815ee44da002b9ccca25090d057db4ff24516d22665f",
+   "accepted_sha256": "ec2db5c3cb9204bceb3c0990e2bd1693a5a71235bd0a18ede556f295cb022daf",
+   "size": [
+    1448,
+    1086
+   ],
+   "mode": "RGBA",
+   "grid": [
+    4,
+    3
+   ],
+   "corrections": [
+    "Unreadable generated glyphs removed from the stopwatch and thermometer dials (3,114 pixels); tick marks kept.",
+    "77 loose pixels around the badges removed."
+   ],
+   "review": {
+    "alignment": "pass: same frame, size and centre in all twelve",
+    "readability": "pass: every motif recognisable at 64 and 56 px (the sizes of the game) and at 32 px",
+    "consistency": "pass: same metal, laurel, ice and light as the first badges",
+    "limits": [
+     "The frame is a shield, the first twelve use hexagons and rounds.",
+     "The paw badge resembles the first paw badge; the frame tells them apart.",
+     "The sunset badge shows water and the coffee badge steam, inside the shield."
+    ]
+   },
+   "frames": [
+    {
+     "index": 0,
+     "name": "paw-shield",
+     "alpha_bbox": [
+      33,
+      22,
+      329,
+      339
+     ],
+     "clear_margin_px": 22,
+     "area_px": 67140,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      180.1,
+      171.2
+     ]
+    },
+    {
+     "index": 1,
+     "name": "star-iceberg",
+     "alpha_bbox": [
+      32,
+      22,
+      329,
+      339
+     ],
+     "clear_margin_px": 22,
+     "area_px": 67414,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      180.0,
+      171.5
+     ]
+    },
+    {
+     "index": 2,
+     "name": "laptop-floe",
+     "alpha_bbox": [
+      33,
+      23,
+      328,
+      339
+     ],
+     "clear_margin_px": 23,
+     "area_px": 67070,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      179.9,
+      172.1
+     ]
+    },
+    {
+     "index": 3,
+     "name": "cracked-ice-stack",
+     "alpha_bbox": [
+      31,
+      22,
+      330,
+      339
+     ],
+     "clear_margin_px": 22,
+     "area_px": 67753,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      179.9,
+      171.5
+     ]
+    },
+    {
+     "index": 4,
+     "name": "thermometer-melting-ice",
+     "alpha_bbox": [
+      32,
+      24,
+      329,
+      338
+     ],
+     "clear_margin_px": 24,
+     "area_px": 66909,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      180.2,
+      172.1
+     ]
+    },
+    {
+     "index": 5,
+     "name": "last-floe-sunset",
+     "alpha_bbox": [
+      32,
+      24,
+      330,
+      338
+     ],
+     "clear_margin_px": 24,
+     "area_px": 67075,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      180.1,
+      172.5
+     ]
+    },
+    {
+     "index": 6,
+     "name": "stopwatch",
+     "alpha_bbox": [
+      33,
+      24,
+      329,
+      337
+     ],
+     "clear_margin_px": 24,
+     "area_px": 66525,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      180.4,
+      171.8
+     ]
+    },
+    {
+     "index": 7,
+     "name": "full-rescue-raft",
+     "alpha_bbox": [
+      31,
+      24,
+      330,
+      338
+     ],
+     "clear_margin_px": 24,
+     "area_px": 67501,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      179.7,
+      172.5
+     ]
+    },
+    {
+     "index": 8,
+     "name": "meeting-table-ice",
+     "alpha_bbox": [
+      32,
+      22,
+      329,
+      339
+     ],
+     "clear_margin_px": 22,
+     "area_px": 67261,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      180.1,
+      170.9
+     ]
+    },
+    {
+     "index": 9,
+     "name": "closed-cooler",
+     "alpha_bbox": [
+      32,
+      22,
+      330,
+      339
+     ],
+     "clear_margin_px": 22,
+     "area_px": 67378,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      180.1,
+      171.6
+     ]
+    },
+    {
+     "index": 10,
+     "name": "footprints-floes",
+     "alpha_bbox": [
+      33,
+      22,
+      329,
+      340
+     ],
+     "clear_margin_px": 22,
+     "area_px": 67118,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      180.7,
+      172.0
+     ]
+    },
+    {
+     "index": 11,
+     "name": "coffee-cracking-ice",
+     "alpha_bbox": [
+      31,
+      22,
+      330,
+      340
+     ],
+     "clear_margin_px": 22,
+     "area_px": 68288,
+     "pieces_over_100px": 1,
+     "specks_under_30px": 0,
+     "centroid": [
+      179.7,
+      171.5
+     ]
+    }
+   ],
+   "generation_id": "c9a6931b-b8ff-413b-9c7e-30b2a1c15559",
+   "candidate_git_blob": "eec1c6ca339f63757a3e66cc2b824d9a84096cea"
+  }
+ },
+ "breakup_background_outlines": [
+  [
+   [
+    299,
+    361
+   ],
+   [
+    302,
+    365
+   ],
+   [
+    308,
+    372
+   ],
+   [
+    310,
+    379
+   ],
+   [
+    301,
+    384
+   ],
+   [
+    300,
+    372
+   ]
+  ],
+  [
+   [
+    249,
+    303
+   ],
+   [
+    256,
+    301
+   ],
+   [
+    253,
+    308
+   ],
+   [
+    251,
+    308
+   ]
+  ],
+  [
+   [
+    376,
+    173
+   ],
+   [
+    383,
+    173
+   ],
+   [
+    381,
+    182
+   ],
+   [
+    378,
+    192
+   ],
+   [
+    376,
+    199
+   ],
+   [
+    374,
+    199
+   ],
+   [
+    376,
+    186
+   ]
+  ],
+  [
+   [
+    708,
+    249
+   ],
+   [
+    717,
+    261
+   ],
+   [
+    714,
+    267
+   ],
+   [
+    711,
+    279
+   ],
+   [
+    696,
+    277
+   ],
+   [
+    697,
+    272
+   ],
+   [
+    703,
+    266
+   ],
+   [
+    709,
+    262
+   ]
+  ],
+  [
+   [
+    784,
+    338
+   ],
+   [
+    791,
+    344
+   ],
+   [
+    791,
+    349
+   ],
+   [
+    795,
+    354
+   ],
+   [
+    786,
+    355
+   ],
+   [
+    785,
+    351
+   ]
+  ],
+  [
+   [
+    610,
+    337
+   ],
+   [
+    608,
+    345
+   ],
+   [
+    608,
+    356
+   ],
+   [
+    597,
+    351
+   ],
+   [
+    600,
+    346
+   ],
+   [
+    605,
+    343
+   ]
+  ],
+  [
+   [
+    892,
+    282
+   ],
+   [
+    898,
+    285
+   ],
+   [
+    902,
+    288
+   ],
+   [
+    902,
+    291
+   ],
+   [
+    894,
+    292
+   ]
+  ],
+  [
+   [
+    700,
+    613
+   ],
+   [
+    706,
+    617
+   ],
+   [
+    705,
+    631
+   ],
+   [
+    702,
+    631
+   ]
+  ],
+  [
+   [
+    702,
+    633
+   ],
+   [
+    705,
+    633
+   ],
+   [
+    705,
+    639
+   ],
+   [
+    703,
+    639
+   ]
+  ],
+  [
+   [
+    702,
+    644
+   ],
+   [
+    705,
+    644
+   ],
+   [
+    705,
+    657
+   ],
+   [
+    702,
+    657
+   ]
+  ],
+  [
+   [
+    697,
+    693
+   ],
+   [
+    700,
+    693
+   ],
+   [
+    700,
+    700
+   ],
+   [
+    697,
+    700
+   ]
+  ],
+  [
+   [
+    740,
+    731
+   ],
+   [
+    745,
+    746
+   ],
+   [
+    753,
+    749
+   ],
+   [
+    757,
+    762
+   ],
+   [
+    760,
+    768
+   ],
+   [
+    748,
+    775
+   ],
+   [
+    739,
+    783
+   ],
+   [
+    735,
+    790
+   ],
+   [
+    730,
+    795
+   ],
+   [
+    723,
+    795
+   ],
+   [
+    725,
+    789
+   ],
+   [
+    735,
+    777
+   ],
+   [
+    745,
+    769
+   ],
+   [
+    744,
+    748
+   ]
+  ],
+  [
+   [
+    841,
+    766
+   ],
+   [
+    849,
+    765
+   ],
+   [
+    852,
+    780
+   ],
+   [
+    860,
+    790
+   ],
+   [
+    858,
+    795
+   ],
+   [
+    849,
+    782
+   ],
+   [
+    843,
+    773
+   ]
+  ],
+  [
+   [
+    731,
+    862
+   ],
+   [
+    734,
+    869
+   ],
+   [
+    737,
+    877
+   ],
+   [
+    738,
+    884
+   ],
+   [
+    740,
+    893
+   ],
+   [
+    740,
+    896
+   ],
+   [
+    734,
+    897
+   ],
+   [
+    735,
+    887
+   ],
+   [
+    734,
+    877
+   ],
+   [
+    731,
+    868
+   ]
+  ],
+  [
+   [
+    593,
+    858
+   ],
+   [
+    601,
+    860
+   ],
+   [
+    610,
+    866
+   ],
+   [
+    614,
+    873
+   ],
+   [
+    625,
+    881
+   ],
+   [
+    633,
+    883
+   ],
+   [
+    633,
+    894
+   ],
+   [
+    628,
+    905
+   ],
+   [
+    626,
+    914
+   ],
+   [
+    618,
+    919
+   ],
+   [
+    610,
+    915
+   ],
+   [
+    618,
+    899
+   ],
+   [
+    618,
+    888
+   ],
+   [
+    614,
+    880
+   ],
+   [
+    610,
+    874
+   ],
+   [
+    601,
+    868
+   ],
+   [
+    593,
+    865
+   ]
+  ],
+  [
+   [
+    759,
+    911
+   ],
+   [
+    765,
+    911
+   ],
+   [
+    773,
+    918
+   ],
+   [
+    777,
+    927
+   ],
+   [
+    778,
+    935
+   ],
+   [
+    775,
+    935
+   ],
+   [
+    774,
+    927
+   ],
+   [
+    767,
+    920
+   ],
+   [
+    759,
+    913
+   ]
+  ],
+  [
+   [
+    1214,
+    866
+   ],
+   [
+    1219,
+    871
+   ],
+   [
+    1211,
+    880
+   ],
+   [
+    1205,
+    876
+   ],
+   [
+    1204,
+    873
+   ]
+  ],
+  [
+   [
+    1262,
+    249
+   ],
+   [
+    1278,
+    249
+   ],
+   [
+    1278,
+    255
+   ],
+   [
+    1270,
+    254
+   ],
+   [
+    1262,
+    257
+   ]
+  ],
+  [
+   [
+    1236,
+    712
+   ],
+   [
+    1242,
+    708
+   ],
+   [
+    1249,
+    703
+   ],
+   [
+    1251,
+    716
+   ],
+   [
+    1238,
+    722
+   ]
+  ]
+ ],
+ "transfer": {
+  "method": "Base64 temporary File Library bridge to GitHub binary blob API",
+  "integrity": "Returned Git blob IDs exactly match locally computed Git blob IDs for both original PNGs."
+ }
+}
