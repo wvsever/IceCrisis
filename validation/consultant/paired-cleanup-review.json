@@ -1,0 +1,311 @@
+{
+  "base": "7fc97661e9fe1c0bb5c59ad0fecebe99d63128a6",
+  "disposition": "REQUIRES_CORRECTION",
+  "processing": "Read exact PR PNGs; verified Git object SHA-1; removed only detached 8-connected components of <=3 pixels with max alpha <=64. No opaque body, connected edges, pose or anchor alterations. PNG encode/decode pixel equality verified. All newly uploaded blobs verified against calculated Git SHA-1. Preview is a fixed 64x96 pixel nearest-neighbor simulation, not engine playback. Prior reports describe pre-cleanup bytes.",
+  "artisticRemaining": [
+    "gait alternation",
+    "swimming phase distinction",
+    "interior opacity artistic review",
+    "runtime waterline/anchor check"
+  ],
+  "sheets": [
+    {
+      "sheet": "a",
+      "source": "a9126ab7e5f689ef87ab907f6347c97a7950adbc",
+      "final": "36b5983b9607fc4ab62aaf8b8ed6d9af33dcb59a",
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "cells": [
+        {
+          "cell": 0,
+          "removedDetachedLowAlphaPixels": 3,
+          "componentsBefore": 5,
+          "nonzero": 85950,
+          "opaque": 268,
+          "core": 75913,
+          "corePartial": 618,
+          "alphaBounds": [
+            56,
+            27,
+            305,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 1,
+          "removedDetachedLowAlphaPixels": 4,
+          "componentsBefore": 8,
+          "nonzero": 86072,
+          "opaque": 248,
+          "core": 74295,
+          "corePartial": 1132,
+          "alphaBounds": [
+            35,
+            40,
+            326,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 2,
+          "removedDetachedLowAlphaPixels": 7,
+          "componentsBefore": 9,
+          "nonzero": 80250,
+          "opaque": 246,
+          "core": 69682,
+          "corePartial": 1082,
+          "alphaBounds": [
+            39,
+            42,
+            323,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 3,
+          "removedDetachedLowAlphaPixels": 5,
+          "componentsBefore": 7,
+          "nonzero": 64506,
+          "opaque": 209,
+          "core": 56471,
+          "corePartial": 611,
+          "alphaBounds": [
+            73,
+            43,
+            288,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 4,
+          "removedDetachedLowAlphaPixels": 3,
+          "componentsBefore": 5,
+          "nonzero": 78856,
+          "opaque": 231,
+          "core": 67571,
+          "corePartial": 863,
+          "alphaBounds": [
+            22,
+            42,
+            340,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 5,
+          "removedDetachedLowAlphaPixels": 9,
+          "componentsBefore": 8,
+          "nonzero": 69590,
+          "opaque": 200,
+          "core": 60724,
+          "corePartial": 668,
+          "alphaBounds": [
+            59,
+            45,
+            303,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 6,
+          "removedDetachedLowAlphaPixels": 6,
+          "componentsBefore": 8,
+          "nonzero": 67323,
+          "opaque": 171,
+          "core": 58789,
+          "corePartial": 701,
+          "alphaBounds": [
+            63,
+            51,
+            298,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 7,
+          "removedDetachedLowAlphaPixels": 7,
+          "componentsBefore": 7,
+          "nonzero": 88668,
+          "opaque": 249,
+          "core": 77763,
+          "corePartial": 611,
+          "alphaBounds": [
+            28,
+            78,
+            334,
+            521
+          ],
+          "margin": 22
+        }
+      ]
+    },
+    {
+      "sheet": "b",
+      "source": "991218c4b231dc6e3ae2308d38529cc16766dc32",
+      "final": "9ed48dfc2f5ea43419905203658e497254d7bc4a",
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "cells": [
+        {
+          "cell": 0,
+          "removedDetachedLowAlphaPixels": 45,
+          "componentsBefore": 39,
+          "nonzero": 83870,
+          "opaque": 73738,
+          "core": 73895,
+          "corePartial": 468,
+          "alphaBounds": [
+            22,
+            70,
+            340,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 1,
+          "removedDetachedLowAlphaPixels": 21,
+          "componentsBefore": 19,
+          "nonzero": 75475,
+          "opaque": 65726,
+          "core": 65554,
+          "corePartial": 396,
+          "alphaBounds": [
+            22,
+            101,
+            340,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 2,
+          "removedDetachedLowAlphaPixels": 39,
+          "componentsBefore": 31,
+          "nonzero": 90778,
+          "opaque": 79453,
+          "core": 79817,
+          "corePartial": 518,
+          "alphaBounds": [
+            30,
+            22,
+            331,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 3,
+          "removedDetachedLowAlphaPixels": 34,
+          "componentsBefore": 25,
+          "nonzero": 81399,
+          "opaque": 71045,
+          "core": 71256,
+          "corePartial": 508,
+          "alphaBounds": [
+            23,
+            31,
+            340,
+            454
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 4,
+          "removedDetachedLowAlphaPixels": 8,
+          "componentsBefore": 7,
+          "nonzero": 30604,
+          "opaque": 25396,
+          "core": 25272,
+          "corePartial": 229,
+          "alphaBounds": [
+            23,
+            206,
+            339,
+            387
+          ],
+          "margin": 23
+        },
+        {
+          "cell": 5,
+          "removedDetachedLowAlphaPixels": 10,
+          "componentsBefore": 11,
+          "nonzero": 33194,
+          "opaque": 27456,
+          "core": 27740,
+          "corePartial": 435,
+          "alphaBounds": [
+            22,
+            198,
+            339,
+            395
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 6,
+          "removedDetachedLowAlphaPixels": 40,
+          "componentsBefore": 29,
+          "nonzero": 76917,
+          "opaque": 65224,
+          "core": 66504,
+          "corePartial": 1219,
+          "alphaBounds": [
+            42,
+            69,
+            320,
+            521
+          ],
+          "margin": 22
+        },
+        {
+          "cell": 7,
+          "removedDetachedLowAlphaPixels": 10,
+          "componentsBefore": 7,
+          "nonzero": 45959,
+          "opaque": 40012,
+          "core": 39828,
+          "corePartial": 208,
+          "alphaBounds": [
+            22,
+            145,
+            339,
+            448
+          ],
+          "margin": 22
+        }
+      ]
+    }
+  ],
+  "previewEntries": [
+    {
+      "path": "validation/consultant/complete-preview.gif",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "44684adeb69308952f27086d1a2812ac07950ae0"
+    },
+    {
+      "path": "validation/consultant/walking-cleaned-preview.gif",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b02188ebfbaca3fccb10b9e64e4c3e5c0176b3da"
+    },
+    {
+      "path": "validation/consultant/swimming-cleaned-preview.gif",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c6aca4666e913d36447aa09302a5af2ab219edba"
+    }
+  ]
+}
