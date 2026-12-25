@@ -1,0 +1,361 @@
+{
+  "schema_version": 1,
+  "minimum_dimensions": [
+    1448,
+    1086
+  ],
+  "minimum_clear_margin_px": 20,
+  "mode": "RGBA",
+  "format": "PNG",
+  "grid_rule": "row-major; cell bounds floor(i * dimension / grid_count); unused cells fully transparent",
+  "target_sheet_count": 22,
+  "target_occupied_cells": 168,
+  "sheets": {
+    "characters/rescuer-a.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "idle",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4",
+        "walk5",
+        "tense"
+      ],
+      "candidate_available": true,
+      "initial_status": "candidate-only"
+    },
+    "characters/rescuer-b.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "alert0",
+        "alert1",
+        "cheer",
+        "jump",
+        "swim0",
+        "swim1",
+        "sink",
+        "dive"
+      ],
+      "candidate_available": true,
+      "initial_status": "candidate-only"
+    },
+    "characters/lead-a.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "idle",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4",
+        "walk5",
+        "tense"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/lead-b.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "alert0",
+        "alert1",
+        "cheer",
+        "jump",
+        "swim0",
+        "swim1",
+        "sink",
+        "dive"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/developer-a.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "idle",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4",
+        "walk5",
+        "tense"
+      ],
+      "candidate_available": true,
+      "initial_status": "candidate-only"
+    },
+    "characters/developer-b.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "alert0",
+        "alert1",
+        "cheer",
+        "jump",
+        "swim0",
+        "swim1",
+        "sink",
+        "dive"
+      ],
+      "candidate_available": true,
+      "initial_status": "candidate-only"
+    },
+    "characters/consultant-a.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "idle",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4",
+        "walk5",
+        "tense"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/consultant-b.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "alert0",
+        "alert1",
+        "cheer",
+        "jump",
+        "swim0",
+        "swim1",
+        "sink",
+        "dive"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/colleague-a.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "idle",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4",
+        "walk5",
+        "tense"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/colleague-b.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "alert0",
+        "alert1",
+        "cheer",
+        "jump",
+        "swim0",
+        "swim1",
+        "sink",
+        "dive"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/project-manager-a.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "idle",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4",
+        "walk5",
+        "tense"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/project-manager-b.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "alert0",
+        "alert1",
+        "cheer",
+        "jump",
+        "swim0",
+        "swim1",
+        "sink",
+        "dive"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/auditor-a.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "idle",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4",
+        "walk5",
+        "tense"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/auditor-b.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "alert0",
+        "alert1",
+        "cheer",
+        "jump",
+        "swim0",
+        "swim1",
+        "sink",
+        "dive"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/cub-a.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "idle",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4",
+        "walk5",
+        "tense"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "characters/cub-b.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "alert0",
+        "alert1",
+        "cheer",
+        "jump",
+        "swim0",
+        "swim1",
+        "sink",
+        "dive"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "environment/floes-wide.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "A-intact",
+        "A-melting",
+        "A-cracked",
+        "A-critical",
+        "B-intact",
+        "B-melting",
+        "B-cracked",
+        "B-critical"
+      ],
+      "candidate_available": true,
+      "initial_status": "candidate-only"
+    },
+    "environment/berg-wide.png": {
+      "columns": 2,
+      "rows": 2,
+      "frames": [
+        "melting",
+        "cracked",
+        "critical",
+        null
+      ],
+      "candidate_available": true,
+      "initial_status": "candidate-only"
+    },
+    "environment/floes-tall.png": {
+      "columns": 4,
+      "rows": 2,
+      "frames": [
+        "A-intact",
+        "A-melting",
+        "A-cracked",
+        "A-critical",
+        "B-intact",
+        "B-melting",
+        "B-cracked",
+        "B-critical"
+      ],
+      "candidate_available": true,
+      "initial_status": "candidate-only"
+    },
+    "environment/berg-tall.png": {
+      "columns": 2,
+      "rows": 2,
+      "frames": [
+        "melting",
+        "cracked",
+        "critical",
+        null
+      ],
+      "candidate_available": true,
+      "initial_status": "candidate-only"
+    },
+    "environment/breakup.png": {
+      "columns": 3,
+      "rows": 2,
+      "frames": [
+        "wide-large-pieces",
+        "wide-smaller-pieces",
+        "wide-small-remains",
+        "tall-large-pieces",
+        "tall-smaller-pieces",
+        "tall-small-remains"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    },
+    "ui/achievement-badges.png": {
+      "columns": 4,
+      "rows": 3,
+      "frames": [
+        "paw-shield",
+        "star-iceberg",
+        "laptop-floe",
+        "cracked-ice-stack",
+        "thermometer-melting-ice",
+        "last-floe-sunset",
+        "stopwatch",
+        "full-rescue-raft",
+        "meeting-table-ice",
+        "closed-cooler",
+        "footprints-floes",
+        "coffee-cracking-ice"
+      ],
+      "candidate_available": false,
+      "initial_status": "missing"
+    }
+  }
+}

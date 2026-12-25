@@ -1,0 +1,102 @@
+{
+  "references/game-2.2/README.md": {
+    "sha256": "77d4faa448fe64c6ee34b376f39628464c0a2545d20acf452e3fe86afe9d85c2",
+    "bytes": 154
+  },
+  "references/game-2.2/desktop-chromium-02-introduction.jpg": {
+    "sha256": "63d6f08b3518366866fe4e8f3ca246baa2d681414bedf015d90a5081006a2a88",
+    "bytes": 126504
+  },
+  "references/game-2.2/desktop-chromium-04-level1.jpg": {
+    "sha256": "ca6be7104c1a241256dd80f61e0c6dd3956182c08985828bbe12d2c02308e50d",
+    "bytes": 167108
+  },
+  "references/game-2.2/desktop-chromium-11-underwater.jpg": {
+    "sha256": "412a67d339bd269afa063a6cb08202df058d2050bf3b42847d721480da03e876",
+    "bytes": 102920
+  },
+  "references/game-2.2/desktop-chromium-12-evacuation.jpg": {
+    "sha256": "b2ed33bd10eeb76a2310e621651a052ef10ee2c7e2a627baca7df74522552ebe",
+    "bytes": 165469
+  },
+  "references/game-2.2/desktop-chromium-17-achievements.jpg": {
+    "sha256": "3e837534b6f5611522b698a00a79074f6407af0bedffb7f79605e8d0bb82f212",
+    "bytes": 127724
+  },
+  "references/game-2.2/mobile-webkit-04-level1.jpg": {
+    "sha256": "e4a635d30e993c9da35619239f62e145d290ed1e08ec948bd0546e04578996bc",
+    "bytes": 176500
+  },
+  "references/pack-2.3/README.md": {
+    "sha256": "fca46692158ada1bafdc96d3e697a19096a676b266263752f86adb54a4d831e8",
+    "bytes": 1454
+  },
+  "references/pack-2.3/characters/action-poses.png": {
+    "sha256": "588478df322b7137174d4252d6cf14902c537d796068d2a308027a6b57b2bcf5",
+    "bytes": 1983828
+  },
+  "references/pack-2.3/characters/idle-characters.png": {
+    "sha256": "34f1d5f2ed6b95163943a99b2142e8271a8cbc6a436b94ea221eaf99a0e8e4f0",
+    "bytes": 2105766
+  },
+  "references/pack-2.3/environment/surface-ice.png": {
+    "sha256": "7626c2ee501cdfc2bc0bd09ec80d1a3d3c2908720f42b31ae563e67b8156af8c",
+    "bytes": 1967362
+  },
+  "references/pack-2.3/environment/underwater-ice.png": {
+    "sha256": "4646f13fe6290deeef9560303bdd11099fa85bf3a40bf163925441b6cd8e4098",
+    "bytes": 1778242
+  },
+  "references/pack-2.3/equipment/rescue-vessel-and-props.png": {
+    "sha256": "9e9b95a0600bb2e4c39c7951fbdce6392f23cf993e225567c17cda707ba42d92",
+    "bytes": 1924283
+  },
+  "references/pack-2.3/ui/achievement-badges.png": {
+    "sha256": "6f9f85442442a6d71419c963aae5ec958c6aad3f18462fa5a0afc2beb4a574db",
+    "bytes": 3174686
+  },
+  "references/pack-2.3/ui/gameplay-markers.png": {
+    "sha256": "9d78ea00e1aab7beb8cc168baab3671c1f62c7c9e9758c87e69e8e3f6795fae2",
+    "bytes": 2179176
+  },
+  "candidates/README.md": {
+    "sha256": "0316c94348850559dc6ba71b2cedc687d91c7cccbcaf12a12fbfef8f2a236cec",
+    "bytes": 3872
+  },
+  "candidates/characters/developer-a.png": {
+    "sha256": "b296e7de93bc89273b61ac3c16de94ffb38a51c455006ea3215a62c776a8b17c",
+    "bytes": 868175
+  },
+  "candidates/characters/developer-b.png": {
+    "sha256": "6323d4330f4273e7a42088f79b27a25045769bf03a7a1b27cbfdcc05d9388b0d",
+    "bytes": 785189
+  },
+  "candidates/characters/rescuer-a.png": {
+    "sha256": "7bb3d90242114b878c168bba74733f310215027927a999fff5c4185f6e65155a",
+    "bytes": 1072559
+  },
+  "candidates/characters/rescuer-b.png": {
+    "sha256": "c144dc8bbcdf09a28f8f8def6ca2b8ca00a91718c7ad5bd3dbcbd290af09c6b3",
+    "bytes": 899046
+  },
+  "candidates/environment/berg-tall.png": {
+    "sha256": "84dacd288156e19f2d115fe9624ecf80f173ac6ae8033d05ebdefdb65ca5167b",
+    "bytes": 1241373
+  },
+  "candidates/environment/berg-wide.png": {
+    "sha256": "e3f076d988cd2b046fcfc31d75cb4968e44d88212b70acb3723803e9a60eaeb1",
+    "bytes": 835864
+  },
+  "candidates/environment/floes-tall.png": {
+    "sha256": "cbc3989f7dc2817fb59f7933a56115ecf5904b4e23ef443c109147aa22b383e6",
+    "bytes": 961229
+  },
+  "candidates/environment/floes-wide.png": {
+    "sha256": "acf29eb6a1d83f751e2cf848ace0cacb933d9bd73fda91a9280ae37833d36a6c",
+    "bytes": 692732
+  },
+  "candidates/manifest.json": {
+    "sha256": "f754840f15464d3097409cd2b90e73a0293cccbdbd18fd0e2de8baa44137b6da",
+    "bytes": 2364
+  }
+}
