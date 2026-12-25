@@ -94,3 +94,22 @@ python tools/publish_artwork.py \
 ````
 
 Remove `--dry-run` only after local structural validation, review of the paths and hashes, and verification of authenticated access. Omit both `--pr` and `--expected-head` for a new dedicated artwork branch. The publisher verifies the full bytes retrieved from the blob API, then verifies committed tree paths and branch/PR head. It restricts destinations to the assigned character candidates and validation directory. It does not merge or promote artwork. Signature checks and hashes are not sprite validation; continue to use the manifest validator and independent QA. The API sequence is not globally atomic: if a request fails after branch creation/update, inspect the remote branch and PR before retrying. Never force-push to recover.
+
+
+## Exact-head Artwork Factory QA
+
+Run the repository's read-only GitHub Actions workflow **Artwork QA** on every PR. It checks out the precise PR head (not the synthetic merge commit), infers character roles from changed candidate paths or role-specific validation paths, rejects evidence-only submissions and missing A/B pairs, runs the canonical structural check for each targeted sheet, measures opacity/anchors, and generates walking, swimming and complete GIFs at representative desktop/mobile cell sizes. Cross-role contact sheets identify the source folder and hashes; they are simulations, not runtime captures. Evidence is uploaded as a workflow artifact keyed by the exact commit. No write permission, automatic promotion, or artwork approval is granted to CI. An unrelated tooling PR runs tests and inventory without imposing a full-corpus completeness gate. Inventory includes missing sheets; use the repository-wide validator for release readiness.
+
+For a local checkout with exact committed files:
+
+```sh
+python -m pip install -r requirements.txt
+python tools/artwork_factory.py --expected-head "$(git rev-parse HEAD)" --role lead --role project-manager --out /tmp/ice-qa
+python tools/retrieve_artwork.py --commit FULL_COMMIT_SHA --path candidates/characters/lead-a.png --out /tmp/lead-a.png
+```
+
+The retrieval script also accepts --repo wvsever/IceCrisis for an authenticated REST environment. It verifies the actual Git object hash and prints SHA-256 without overwriting an existing output file.
+
+The batch publisher now performs canonical structural validation of the actual local bytes even in dry-run mode (install Pillow first), reuses verified content-addressed blobs, and avoids redundant commits for identical retries. It does not provide a bridge from an isolated Python sandbox to the chat connector. Keep new artwork publication in an authenticated environment that can access actual generated files; do not copy/truncate large Base64 strings. If a previous attempt created a branch but failed to open the PR, inspect the branch and its exact tree before recovering the PR; never force-push. Existing branch updates use a pinned head check plus non-force update; GitHub REST does not supply a true compare-and-swap lease for this endpoint.
+
+CI artifacts are evidence for review, not committed replacement binaries. Where a PR requires permanent previews, publish the downloaded exact-head artifact bytes with the authorized publisher after checking their report and hashes. Do not mistake a successful structural check for independent artistic acceptance.

@@ -3,6 +3,7 @@
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -59,6 +60,10 @@ class API:
 
 
 def scoped_files(role, specs):
+    from validate import ROOT, check
+    manifest = json.loads((ROOT / 'manifest.json').read_text())
+    if f'characters/{role}-a.png' not in manifest['sheets']:
+        raise ValueError('Unknown canonical character role')
     if not re.fullmatch(r"[a-z][a-z-]*", role):
         raise ValueError("Invalid character role")
     result = {}
@@ -78,6 +83,11 @@ def scoped_files(role, specs):
         result[dest] = data
     if not all(f"candidates/characters/{role}-{s}.png" in result for s in "ab"):
         raise ValueError("Both candidate sheets are required")
+    for sheet in 'ab':
+        relative = f'characters/{role}-{sheet}.png'
+        errors, _ = check(io.BytesIO(result[f'candidates/{relative}']), manifest['sheets'][relative], manifest)
+        if errors:
+            raise ValueError(f'{relative}: ' + '; '.join(errors))
     return result
 
 
@@ -106,8 +116,8 @@ def publish(api, args, files):
     if main != args.expected_main:
         raise ValueError("main changed; reconcile and pin the new revision")
     branch = quote(args.branch, safe="/")
-    if args.branch == "main" or not args.branch.startswith("artwork/"):
-        raise ValueError("Use a dedicated artwork/ branch")
+    if args.branch == "main" or not args.branch.startswith(("artwork/", "art/")):
+        raise ValueError("Use a dedicated artwork/ or art/ branch")
     existing = api.get(f"pulls/{args.pr}") if args.pr else None
     if existing:
         if (existing["state"] != "open" or not existing["draft"] or existing["base"]["ref"] != "main"
@@ -135,17 +145,24 @@ def publish(api, args, files):
     records, entries = {}, []
     for path, data in files.items():
         meta = digest(data)
-        response = api.call("POST", "git/blobs", {"content": base64.b64encode(data).decode("ascii"), "encoding": "base64"})
-        if response.get("sha") != meta["sha"]:
-            raise ValueError(f"Upload SHA mismatch: {path}")
-        verify_blob(api, meta["sha"], data)
+        # Reuse an existing verified content-addressed object when possible.
+        try:
+            verify_blob(api, meta["sha"], data)
+        except ValueError as exc:
+            if "HTTP 404" not in str(exc):
+                raise
+            response = api.call("POST", "git/blobs", {"content": base64.b64encode(data).decode("ascii"), "encoding": "base64"})
+            if response.get("sha") != meta["sha"]:
+                raise ValueError(f"Upload SHA mismatch: {path}")
+            verify_blob(api, meta["sha"], data)
         records[path] = meta
         entries.append({"path": path, "mode": "100644", "type": "blob", "sha": meta["sha"]})
     new_tree = api.call("POST", "git/trees", {"base_tree": tree, "tree": entries})["sha"]
-    commit = api.call("POST", "git/commits", {"message": args.title, "tree": new_tree, "parents": [parent]})["sha"]
+    unchanged = new_tree == tree
+    commit = parent if unchanged else api.call("POST", "git/commits", {"message": args.title, "tree": new_tree, "parents": [parent]})["sha"]
     # Verify the committed path bindings before publishing the branch.
     committed = api.get(f"git/commits/{commit}")
-    if committed["tree"]["sha"] != new_tree or [p["sha"] for p in committed["parents"]] != [parent]:
+    if committed["tree"]["sha"] != new_tree or (not unchanged and [p["sha"] for p in committed["parents"]] != [parent]):
         raise ValueError("Commit tree or parent mismatch")
     for path, meta in records.items():
         item = tree_entry(api, new_tree, path)
@@ -156,8 +173,11 @@ def publish(api, args, files):
     if existing:
         if api.get(f"git/ref/heads/{branch}")["object"]["sha"] != parent:
             raise ValueError("Branch changed before publication")
-        api.call("PATCH", f"git/refs/heads/{branch}", {"sha": commit, "force": False})
+        if not unchanged:
+            api.call("PATCH", f"git/refs/heads/{branch}", {"sha": commit, "force": False})
     else:
+        if unchanged:
+            raise ValueError("No candidate changes relative to main; refusing empty PR")
         api.call("POST", "git/refs", {"ref": f"refs/heads/{args.branch}", "sha": commit})
     if api.get(f"git/ref/heads/{branch}")["object"]["sha"] != commit:
         raise ValueError("Published branch verification failed")
@@ -168,7 +188,7 @@ def publish(api, args, files):
         current = api.get(f"pulls/{args.pr}")
         if current["head"]["sha"] != commit or not current["draft"]:
             raise ValueError("Existing PR changed; inspect before updating description")
-        pr = api.call("PATCH", f"pulls/{args.pr}", {"body": evidence + "\n\n---\nEarlier PR notes (historical):\n\n" + (current.get("body") or "")})
+        pr = current if unchanged and evidence in (current.get("body") or "") else api.call("PATCH", f"pulls/{args.pr}", {"body": evidence + "\n\n---\nEarlier PR notes (historical):\n\n" + (current.get("body") or "")})
     else:
         pr = api.call("POST", "pulls", {"title": args.title, "head": args.branch, "base": "main",
                       "draft": True, "body": evidence})
