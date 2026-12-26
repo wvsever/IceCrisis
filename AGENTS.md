@@ -74,9 +74,13 @@ Include source/base revision, binary paths and verified blob SHAs, validation re
 
 The Python helper performs preparation, blob upload (optional direct API), and SHA verification. Tree/commit/ref/PR operations are intentionally separate so an agent can use the authorized GitHub connector and check the scope at each step. A blob creation alone is not a PR or proof of inclusion in the repository tree.
 
+## GitHub connector-first publication and Actions fallback
+
+Agents must use the GitHub connector for repository access, branch and workflow creation, PR creation or updates, and verification. When the connector cannot losslessly transfer actual binary bytes from Python, use it to create a dedicated temporary GitHub Actions build branch. Inside the trusted runner only, use GitHub's automatically issued job token (`github.token`, exposed to Python as `GITHUB_TOKEN`) with `contents: write` and no PR write permission to generate or retrieve the actual full-resolution artwork, validate it, publish verified Git blobs and create or safely update the scoped candidate branch. Agents must never request, extract or handle credentials. Verify SHA-1, SHA-256, byte readback and committed paths; then create or update the draft PR through the connector. Keep temporary workflows off main and out of artwork PRs. Never substitute unavailable artwork or claim publication before verification. See [PR #27](https://github.com/wvsever/IceCrisis/pull/27) and [successful run 51859061217](https://github.com/wvsever/IceCrisis/actions/runs/51859061217) for the tested binary publication route; the PR was opened through the connector.
+
 ## Batch publishing from an authenticated Python environment
 
-Use `tools/publish_artwork.py` to publish a complete character pair and optional role-specific review evidence in one verified transaction sequence. It discovers an existing GH_TOKEN/GITHUB_TOKEN or authenticated GitHub CLI session; it does not print credentials. Run from a trusted environment that has both the actual local files and authorized GitHub API access. A chat connector alone does not provide Python credentials or a lossless filesystem-to-connector bridge.
+Use `tools/publish_artwork.py` to publish one or more complete character pairs, explicit environment/UI sheets and scoped review evidence in one verified branch transaction. It discovers an existing GH_TOKEN/GITHUB_TOKEN or authenticated GitHub CLI session; it does not print credentials. Run from a trusted environment that has both the actual local files and authorized GitHub API access. A chat connector alone does not provide Python credentials or a lossless filesystem-to-connector bridge.
 
 Example (replace the pinned revisions with the current inspected main and draft head; reconcile stale branches first):
 
@@ -93,4 +97,29 @@ python tools/publish_artwork.py \
   --dry-run
 ````
 
-Remove `--dry-run` only after local structural validation, review of the paths and hashes, and verification of authenticated access. Omit both `--pr` and `--expected-head` for a new dedicated artwork branch. The publisher verifies the full bytes retrieved from the blob API, then verifies committed tree paths and branch/PR head. It restricts destinations to the assigned character candidates and validation directory. It does not merge or promote artwork. Signature checks and hashes are not sprite validation; continue to use the manifest validator and independent QA. The API sequence is not globally atomic: if a request fails after branch creation/update, inspect the remote branch and PR before retrying. Never force-push to recover.
+Remove `--dry-run` only after local structural validation, review of the paths and hashes, and verification of authenticated access. Omit both `--pr` and `--expected-head` for a new dedicated artwork branch. For interrupted branch-only publication, inspect the existing branch and retry with its exact `--expected-head`; use `--pr` only for an existing draft to be verified, not modified. The publisher verifies the full bytes retrieved from the blob API, then verifies committed tree paths and branch head; PR writes are connector-only. It restricts destinations to the assigned character candidates and validation directory. It does not merge or promote artwork. Signature checks and hashes are not sprite validation; continue to use the manifest validator and independent QA. The API sequence is not globally atomic: if a request fails after branch creation/update, inspect the remote branch and PR before retrying. Never force-push to recover.
+
+
+## Exact-head Artwork Factory QA
+
+Run the repository's read-only GitHub Actions workflow **Artwork QA** on every PR. It checks out the precise PR head (not the synthetic merge commit), infers character roles and canonical environment/UI sheets from changed paths or known validation groups, rejects evidence-only submissions and missing A/B pairs, runs the canonical structural check for each targeted sheet, measures opacity/anchors, and generates walking, swimming and complete GIFs at representative desktop/mobile cell sizes. Cross-role contact sheets identify the source folder and hashes; they are simulations, not runtime captures. Evidence is uploaded as a workflow artifact keyed by the exact commit. No write permission, automatic promotion, or artwork approval is granted to CI. Changed final asset paths are also structurally checked; unknown artwork paths and changed immutable reference images fail closed. Environment sheets get deterioration GIFs and UI sheets get contact sheets. An unrelated tooling PR runs tests and inventory without imposing a full-corpus completeness gate. Inventory includes missing sheets; use the repository-wide validator for release readiness.
+
+For a local checkout with exact committed files:
+
+```sh
+python -m pip install -r requirements.txt
+python tools/artwork_factory.py --expected-head "$(git rev-parse HEAD)" --role lead --role project-manager --out /tmp/ice-qa
+python tools/retrieve_artwork.py --commit FULL_COMMIT_SHA --path candidates/characters/lead-a.png --out /tmp/lead-a.png
+```
+
+The retrieval script also accepts --repo wvsever/IceCrisis for an authenticated REST environment. It verifies the actual Git object hash and prints SHA-256 without overwriting an existing output file.
+
+The batch publisher now performs canonical structural validation of the actual local bytes even in dry-run mode (install Pillow first), reuses verified content-addressed blobs, and avoids redundant commits for identical retries. It does not provide a bridge from an isolated Python sandbox to the chat connector. Keep new artwork publication in an authenticated environment that can access actual generated files; do not copy/truncate large Base64 strings. If a previous attempt created a branch but failed to open the PR, inspect the branch and its exact tree before recovering the PR; never force-push. Existing branch updates use a pinned head check plus non-force update; GitHub REST does not supply a true compare-and-swap lease for this endpoint.
+
+CI artifacts are evidence for review, not committed replacement binaries. Where a PR requires permanent previews, publish the downloaded exact-head artifact bytes with the authorized publisher after checking their report and hashes. Do not mistake a successful structural check for independent artistic acceptance.
+
+## Scoped branch publication
+
+Repeat `--role` for multi-role pairs (e.g. `--role lead --role project-manager`) or `--sheet environment/floes-tall.png --sheet environment/berg-tall.png` for non-character work. Supply all declared candidate files. The publisher always operates branch-only; it never creates or updates PRs. Use its verified JSON receipt with the GitHub connector. Repeat after interruption only with the inspected expected head. No automatic force or promotion. Non-force REST ref update plus pre/post head checks prevents normal competing forward commits from being overwritten, but REST does not provide an atomic compare-and-swap lease for branch rewinds. Manual QA can request `--sheet environment/floes-tall.png` explicitly. Structural acceptance is not artistic or runtime approval.
+
+The publisher checks its local manifest Git blob against pinned main before writing any blob; previously committed in-scope review scripts/logs are preserved but cannot be supplied as publication inputs. Retrieval refuses symlinks, executable files, and text/LFS pointers masquerading as PNG/GIF/JPEG binaries.
