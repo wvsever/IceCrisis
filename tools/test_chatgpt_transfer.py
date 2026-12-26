@@ -2,6 +2,8 @@ import argparse
 import base64
 import json
 import tempfile
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from chatgpt_transfer import PART, prepare, reconstruct
@@ -24,6 +26,10 @@ class TransferTests(unittest.TestCase):
         for j, _ in enumerate(m["files"][0]["parts"]):
             (stage / f"parts/000/{j:03}.bin").write_bytes(base64.b64decode("".join(lines[j*8:j*8+8]),validate=True))
         return data, stage
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for Code Mode recipe tests")
+    def test_connector_staging(self):
+        subprocess.run([shutil.which("node"), str(Path(__file__).with_name("test_chatgpt_transfer_connector.js"))], check=True)
 
     def test_roundtrip(self):
         for size in (1, 3, PART, PART+17, 5*1024*1024, 25*1024*1024):
