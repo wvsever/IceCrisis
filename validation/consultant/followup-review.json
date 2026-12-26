@@ -1,0 +1,159 @@
+{
+  "scope": "Consultant action candidate, not runtime acceptance",
+  "status": "REQUIRES_CORRECTION",
+  "base_main": "30606e61702eab20c273a2ade0990d51b423f345",
+  "prior_pr": 14,
+  "sheet_a": {
+    "path": "candidates/characters/consultant-a.png",
+    "git_blob_sha": "a9126ab7e5f689ef87ab907f6347c97a7950adbc",
+    "decision": "preserve existing candidate; alternative generation has substantially more alpha contamination; original walking perspective and gait still need independent acceptance"
+  },
+  "sheet_b": {
+    "path": "candidates/characters/consultant-b.png",
+    "mode": "RGBA",
+    "dimensions": [
+      1448,
+      1086
+    ],
+    "frame_count": 8,
+    "frames": [
+      {
+        "frame": "alert0",
+        "bounds": [
+          22,
+          70,
+          340,
+          521
+        ],
+        "margin_px": 22,
+        "core_pixels": 76907,
+        "core_alpha_lt_250": 2052,
+        "core_alpha_lt_128": 34,
+        "components": 75,
+        "largest_component_pixels": 83759
+      },
+      {
+        "frame": "alert1",
+        "bounds": [
+          22,
+          101,
+          340,
+          521
+        ],
+        "margin_px": 22,
+        "core_pixels": 68671,
+        "core_alpha_lt_250": 1909,
+        "core_alpha_lt_128": 77,
+        "components": 63,
+        "largest_component_pixels": 75413
+      },
+      {
+        "frame": "cheer",
+        "bounds": [
+          30,
+          22,
+          331,
+          521
+        ],
+        "margin_px": 22,
+        "core_pixels": 83155,
+        "core_alpha_lt_250": 2350,
+        "core_alpha_lt_128": 31,
+        "components": 90,
+        "largest_component_pixels": 90645
+      },
+      {
+        "frame": "jump",
+        "bounds": [
+          22,
+          31,
+          340,
+          456
+        ],
+        "margin_px": 22,
+        "core_pixels": 74834,
+        "core_alpha_lt_250": 2408,
+        "core_alpha_lt_128": 72,
+        "components": 82,
+        "largest_component_pixels": 81316
+      },
+      {
+        "frame": "swim0",
+        "bounds": [
+          23,
+          206,
+          339,
+          387
+        ],
+        "margin_px": 23,
+        "core_pixels": 26893,
+        "core_alpha_lt_250": 929,
+        "core_alpha_lt_128": 22,
+        "components": 22,
+        "largest_component_pixels": 30584
+      },
+      {
+        "frame": "swim1",
+        "bounds": [
+          22,
+          198,
+          339,
+          395
+        ],
+        "margin_px": 22,
+        "core_pixels": 29402,
+        "core_alpha_lt_250": 1254,
+        "core_alpha_lt_128": 32,
+        "components": 47,
+        "largest_component_pixels": 33142
+      },
+      {
+        "frame": "sink",
+        "bounds": [
+          42,
+          69,
+          320,
+          521
+        ],
+        "margin_px": 22,
+        "core_pixels": 70394,
+        "core_alpha_lt_250": 3735,
+        "core_alpha_lt_128": 268,
+        "components": 71,
+        "largest_component_pixels": 76828
+      },
+      {
+        "frame": "dive",
+        "bounds": [
+          22,
+          145,
+          339,
+          448
+        ],
+        "margin_px": 22,
+        "core_pixels": 41781,
+        "core_alpha_lt_250": 1007,
+        "core_alpha_lt_128": 5,
+        "components": 44,
+        "largest_component_pixels": 45913
+      }
+    ],
+    "structural_errors": []
+  },
+  "artistic_review": {
+    "identity": "Black sunglasses, thick charcoal fringed scarf, dark overcoat, dark trousers and black winter boots; consistent with original idle sheet bottom-left design. Role inference from artwork rather than authoritative labelled screenshot.",
+    "strengths": [
+      "Eight visually distinct action states; sunglasses, coat, scarf and footwear maintained.",
+      "Horizontal swimming and articulated head-down diving; airborne jump has a raised anchor."
+    ],
+    "remaining": [
+      "The two swimming poses are too similar in the forward arm extension for strong stroke alternation at reduced scale.",
+      "Horizontal swimming width is constrained by the portrait cell; actual engine scale and waterline must be reviewed.",
+      "Sheet A gait and torso perspective have not been independently accepted.",
+      "Alpha diagnostics distinguish interior erosion proxy from edge pixels; inspection is still required, especially sink.",
+      "Reduced-scale comparisons are fixed cell-size simulations, not verified live gameplay.",
+      "Complete sixteen-frame GIF cannot be assembled locally without original Sheet A binary."
+    ]
+  },
+  "promotion": "Do not copy into assets/characters/ or mark PR ready before outstanding artistic acceptance."
+}
