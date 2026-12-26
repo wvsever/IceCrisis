@@ -1,0 +1,212 @@
+{
+  "base": "b55cebb47ba2f733e1f0f104e9b2c212eac5805d",
+  "changed": [
+    "alert1",
+    "cheer",
+    "swim1 isolated pixels"
+  ],
+  "removed_isolated_pixels": 306,
+  "sheets": {
+    "auditor-a.png": {
+      "bytes": 1223298,
+      "sha": "a5e2ae8eca51eed4015df076ca1bd93a62c81670",
+      "sha256": "82d8401bffdd57ab7601e964bce23d537412186ac541bfb715182afa921624cb",
+      "size": [
+        2176,
+        1088
+      ],
+      "cells": [
+        {
+          "frame": "idle",
+          "bbox": [
+            134,
+            123,
+            411,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9539
+        },
+        {
+          "frame": "walk0",
+          "bbox": [
+            102,
+            116,
+            442,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9417
+        },
+        {
+          "frame": "walk1",
+          "bbox": [
+            126,
+            127,
+            418,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9507
+        },
+        {
+          "frame": "walk2",
+          "bbox": [
+            124,
+            130,
+            420,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9461
+        },
+        {
+          "frame": "walk3",
+          "bbox": [
+            122,
+            120,
+            423,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.941
+        },
+        {
+          "frame": "walk4",
+          "bbox": [
+            129,
+            124,
+            415,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9476
+        },
+        {
+          "frame": "walk5",
+          "bbox": [
+            130,
+            115,
+            415,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.943
+        },
+        {
+          "frame": "tense",
+          "bbox": [
+            110,
+            130,
+            434,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9509
+        }
+      ]
+    },
+    "auditor-b.png": {
+      "bytes": 1180164,
+      "sha": "ed5607431f4b20447b5c42613e495b1939773451",
+      "sha256": "d996f06b57776c7c9d6383a52ed3dd51ef0c18e56d52b42637fbaa0b035866e8",
+      "size": [
+        2176,
+        1088
+      ],
+      "cells": [
+        {
+          "frame": "alert0",
+          "bbox": [
+            124,
+            142,
+            419,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9466
+        },
+        {
+          "frame": "alert1",
+          "bbox": [
+            134,
+            129,
+            409,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9737
+        },
+        {
+          "frame": "cheer",
+          "bbox": [
+            137,
+            150,
+            406,
+            510
+          ],
+          "margin": 34,
+          "core_opaque_fraction": 0.9758
+        },
+        {
+          "frame": "jump",
+          "bbox": [
+            113,
+            88,
+            431,
+            435
+          ],
+          "margin": 88,
+          "core_opaque_fraction": 0.9421
+        },
+        {
+          "frame": "swim0",
+          "bbox": [
+            38,
+            260,
+            505,
+            474
+          ],
+          "margin": 38,
+          "core_opaque_fraction": 0.9498
+        },
+        {
+          "frame": "swim1",
+          "bbox": [
+            42,
+            240,
+            502,
+            470
+          ],
+          "margin": 42,
+          "core_opaque_fraction": 0.9389
+        },
+        {
+          "frame": "sink",
+          "bbox": [
+            144,
+            142,
+            399,
+            520
+          ],
+          "margin": 24,
+          "core_opaque_fraction": 0.9435
+        },
+        {
+          "frame": "dive",
+          "bbox": [
+            50,
+            134,
+            493,
+            520
+          ],
+          "margin": 24,
+          "core_opaque_fraction": 0.9392
+        }
+      ]
+    }
+  },
+  "limitations": "Generated alert and cheer replacement poses; walking unchanged, actual engine unavailable. GIFs are fixed-cell-size simulations, not runtime captures.",
+  "normalization": "New alert1 and cheer fitted to original frame height, 12% horizontal broadening for stockier silhouette; fixed center and 510 exclusive standing baseline. High-alpha core corrected, tiny disconnected components removed from swim1.",
+  "preserved": "A exact bytes; B alert0, jump, swim0, sink, dive exact pixels."
+}
