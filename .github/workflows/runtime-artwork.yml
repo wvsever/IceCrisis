@@ -10,6 +10,8 @@ on:
       - 'tools/test_optimize_artwork.py'
       - 'tools/package_runtime_artwork.py'
       - 'tools/test_package_runtime_artwork.py'
+      - 'tools/verify_runtime_distribution.py'
+      - 'tools/test_verify_runtime_distribution.py'
       - 'tools/validate.py'
       - 'requirements.txt'
       - '.github/workflows/runtime-artwork.yml'
@@ -23,6 +25,8 @@ on:
       - 'tools/package_runtime_artwork.py'
       - 'tools/test_optimize_artwork.py'
       - 'tools/test_package_runtime_artwork.py'
+      - 'tools/verify_runtime_distribution.py'
+      - 'tools/test_verify_runtime_distribution.py'
       - 'tools/validate.py'
       - 'requirements.txt'
       - '.github/workflows/runtime-artwork.yml'
@@ -60,6 +64,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tools -p 'test_optimize_artwork.py'
       - run: python -m unittest discover -s tools -p 'test_package_runtime_artwork.py'
+      - run: python -m unittest discover -s tools -p 'test_verify_runtime_distribution.py'
       - name: Build and verify provisional variants
         shell: bash
         run: |
@@ -76,6 +81,27 @@ jobs:
           set -euo pipefail
           python tools/package_runtime_artwork.py --expected-head "$HEAD_SHA" \
             --generated "$RUNNER_TEMP/runtime-artwork" --out "$RUNNER_TEMP/runtime-distribution" --channel "$CHANNEL"
+      - name: Independent consumer verification of every package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, os, subprocess, sys
+          from pathlib import Path
+          folder = Path(os.environ["RUNNER_TEMP"])/"runtime-distribution"
+          index = folder/"distribution-index.json"
+          raw = index.read_bytes()
+          pin = hashlib.sha256(raw).hexdigest()
+          print("Distribution index SHA-256:", pin, flush=True)
+          for package in json.loads(raw)["packages"]:
+              if package["available"]:
+                  subprocess.run([sys.executable,"tools/verify_runtime_distribution.py",
+                      "--index",str(index),"--archive",str(folder/package["path"]),
+                      "--canonical","manifest.json","--policy","runtime-profiles.json",
+                      "--expected-head",os.environ["HEAD_SHA"],"--expected-index-sha256",pin,
+                      "--profile",package["profile"],"--format",package["format"],
+                      "--allow-partial","--allow-review"],check=True)
+          PY
       - uses: actions/upload-artifact@v4
         if: success()
         with:
