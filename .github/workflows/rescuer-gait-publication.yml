@@ -1,0 +1,162 @@
+name: Publish visually inspected rescuer gait candidate
+on:
+  push:
+    branches: [build/rescuer-gait-publication-b11f1d7]
+permissions:
+  contents: write
+  pull-requests: read
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'b11f1d73b546cc99f71da94219ef44be16fc57cd'
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt Pillow==12.3.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: rescuer-gait-study
+          run-id: 51917478725
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/study
+      - name: Reproduce reviewed candidate and verify exact RGBA pixels
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/final"
+          PYTHONPATH=tools python - <<'PY'
+          from pathlib import Path
+          from PIL import Image,ImageDraw,ImageFilter,ImageChops
+          import math,os,hashlib,shutil,json
+          from artwork_qa import cell_bounds, contact_sheet, loop, BACKGROUNDS, alpha_metrics
+          from validate import check
+          out=Path(os.environ["RUNNER_TEMP"])/"final"
+          source=Path("candidates/characters/rescuer-a.png")
+          study_path=Path(os.environ["RUNNER_TEMP"])/"study"/"rescuer-a.png"
+          def digest(p):
+              data=p.read_bytes()
+              return {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"git_blob_sha":hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest()}
+          assert digest(source)["git_blob_sha"]=="db38dd63e90b1e7139c83d1e3c7d01c68bcf3baa"
+          assert digest(study_path)["sha256"]=="135895f4196511cbb1857ef6db8e37b26a9df86b6c7f4e735c749956300c472b"
+          im=Image.open(source); study=Image.open(study_path); im.load(); study.load()
+          assert im.size==study.size==(1600,1200) and im.mode==study.mode=="RGBA"
+          def bounds(i):return (i%4*400,i//4*600,(i%4+1)*400,(i//4+1)*600)
+          def cell(i):return im.crop(bounds(i))
+          def trial(i):return study.crop(bounds(i))
+          def mask_poly(poly, blur=.7):
+              mask=Image.new("L",(400,600)); ImageDraw.Draw(mask).polygon(poly,fill=255);return mask.filter(ImageFilter.GaussianBlur(blur))
+          def cut(layer,poly,blur=.6):
+              layer=layer.copy();layer.putalpha(ImageChops.multiply(layer.getchannel("A"),mask_poly(poly,blur)));return layer
+          def trim(layer,poly):
+              layer=layer.copy();layer.putalpha(ImageChops.multiply(layer.getchannel("A"),ImageChops.invert(mask_poly(poly,.65))));return layer
+          def warp(layer,pivot,center,angle,sx=1,sy=1):
+              px,py=pivot;tx,ty=center;co=math.cos(math.radians(angle));si=math.sin(math.radians(angle))
+              return layer.transform(layer.size,Image.Transform.AFFINE,(co/sx,-si/sx,px+(-co*tx+si*ty)/sx,si/sy,co/sy,py-(si*tx+co*ty)/sy),resample=Image.Resampling.BICUBIC)
+          def upper(source):
+              layer=source.copy(); mask=Image.new("L",source.size);d=ImageDraw.Draw(mask)
+              for y in range(source.height):
+                  d.line((0,y,399,y),fill=round(255*min(1,max(0,(454-y)/10))))
+                  d.line((150,y,254,y),fill=round(255*min(1,max(0,(465-y)/10))))
+                  d.line((90,y,158,y),fill=max(round(255*min(1,max(0,(454-y)/10))),round(255*min(1,max(0,(462-y)/5)))))
+              layer.putalpha(ImageChops.multiply(layer.getchannel("A"),mask));return layer
+          revised={3:trial(3),4:trim(trial(4),[(184,464),(192,460),(196,503),(172,503),(174,488),(181,476)]),5:trim(trial(5),[(191,464),(199,460),(201,498),(183,498),(184,484),(190,473)])}
+          def fabric_bridge(layer,box,poly,source_box):
+              patch=cell(0).crop(source_box).resize((box[2]-box[0],box[3]-box[1]),Image.Resampling.BICUBIC)
+              back=Image.new("RGBA",(400,600));back.paste(patch,box[:2]);back.putalpha(ImageChops.multiply(back.getchannel("A"),mask_poly(poly,1)))
+              back.alpha_composite(layer);return back
+          revised[3]=fabric_bridge(revised[3],(130,438,158,470),[(133,441),(146,441),(155,453),(155,466),(140,466),(137,458)],(151,453,179,485))
+          idle=cell(0);far=cut(idle,[(215,416),(261,416),(265,438),(266,458),(276,480),(294,510),(295,550),(202,550),(202,510),(208,465),(218,438)])
+          vertical=Image.new("L",idle.size);d=ImageDraw.Draw(vertical)
+          for y in range(600):d.line((0,y,399,y),fill=round(255*min(1,max(0,(y-416)/9))))
+          far.putalpha(ImageChops.multiply(far.getchannel("A"),vertical));far=warp(far,(238,429),(228,429),-8)
+          b=far.getchannel("A").getbbox();tmp=Image.new("RGBA",far.size);tmp.paste(far,(0,540-b[3]));far=tmp
+          contact=cell(1)
+          near=cut(contact,[(173,414),(211,409),(237,421),(247,453),(251,477),(289,486),(306,511),(300,539),(201,549),(190,516),(177,480),(163,454),(159,435)])
+          near=warp(near,(190,425),(188,425),4,.96,.78)
+          walk5=Image.new("RGBA",idle.size);walk5.alpha_composite(far);walk5.alpha_composite(near);walk5.alpha_composite(upper(contact));revised[6]=walk5
+          revised[4]=trim(revised[4],[(193,463),(202,459),(204,476),(190,477),(192,470)])
+          revised[5]=trim(revised[5],[(186,471),(192,465),(194,493),(180,493),(181,484)])
+          revised[6]=trim(revised[6],[(124,444),(136,443),(145,448),(157,451),(168,454),(168,470),(123,470)])
+          result=im.copy()
+          for i,c in revised.items():result.paste(c,bounds(i)[:2])
+          assert hashlib.sha256(result.tobytes()).hexdigest()=="960153b60ec05b59ef671bdc048a367c4461b4a081bdfe0bfba38b426888261f","Locally inspected RGBA mismatch"
+          target=out/"rescuer-a.png";result.save(target)
+          assert Image.open(target).tobytes()==result.tobytes()
+          source_b=Path("candidates/characters/rescuer-b.png")
+          assert digest(source_b)["git_blob_sha"]=="bd658870409564ca96725e856af079694970c021"
+          shutil.copyfile(source_b,out/"rescuer-b.png")
+          assert all(result.crop(bounds(i)).tobytes()==im.crop(bounds(i)).tobytes() for i in [0,1,2,7])
+          manifest=json.loads(Path("manifest.json").read_text())
+          previous,current={},{}
+          sheet_report={}
+          for suffix in "ab":
+              path=out/f"rescuer-{suffix}.png"; rel=f"characters/rescuer-{suffix}.png";spec=manifest["sheets"][rel]
+              errors,frames=check(path,spec,manifest);assert not errors,errors
+              old=Image.open(Path("candidates")/rel);new=Image.open(path)
+              sheet_report["candidates/"+rel]={**digest(path),"frames":frames}
+              for i,name in enumerate(spec["frames"]):
+                  previous[name]=old.crop(cell_bounds(*old.size,4,2,i))
+                  current[name]=new.crop(cell_bounds(*new.size,4,2,i))
+          order=list(current);assert len(order)==16 and len({hashlib.sha256(c.tobytes()).hexdigest() for c in current.values()})==16
+          assert all(current[f"walk{i}"].getchannel("A").getbbox()[3]==540 for i in range(6))
+          assert all(previous[name].tobytes()==current[name].tobytes() for name in order if name not in ("walk2","walk3","walk4","walk5"))
+          for label,seq,ms in [("walking",order[1:7],150),("swimming",["swim0","swim1"],300),("complete",order,200)]:
+              for bg in ("light","dark"):
+                  loop([current[k] for k in seq],out/f"{label}-{bg}.gif",138,BACKGROUNDS[bg],ms)
+              for scale,height in (("desktop",96),("mobile",48)):
+                  loop([current[k] for k in seq],out/f"{label}-{scale}.gif",height,BACKGROUNDS["water"],ms)
+          contact_sheet(list(current.values()),order,out/"indicative-scale.png",138,BACKGROUNDS["light"],8)
+          roles=[]
+          for role in ("developer","cub"):
+              path=Path(f"assets/characters/{role}-a.png")
+              if path.is_file():
+                  other=Image.open(path).convert("RGBA");roles.append((role,other.crop(cell_bounds(*other.size,4,2,0)),digest(path)))
+          for scale,height in (("desktop",96),("mobile",48)):
+              for bg in ("light","dark"):
+                  contact_sheet([previous[k] for k in order]+[current[k] for k in order]+[c for _,c,_ in roles],
+                      ["old "+k for k in order]+["new "+k for k in order]+[r+" final" for r,_,_ in roles],out/f"comparison-{scale}-{bg}.png",height,BACKGROUNDS[bg],8)
+          names=order[1:7]
+          for bg in ("light","dark"):
+              contact_sheet([previous[k] for k in names]+[current[k] for k in names],
+                  ["old "+k for k in names]+["new "+k for k in names],out/f"gait-detail-{bg}.png",600,BACKGROUNDS[bg],6)
+          # Historical anchor-detail image is retained, not relabelled as current.
+          metrics={k:{"before":alpha_metrics(previous[k],connected=True),"after":alpha_metrics(current[k],connected=True)} for k in order}
+          report={"source_head":"b11f1d73b546cc99f71da94219ef44be16fc57cd","main":"087212919480c50025f409e3fe9f1801daf06dcc","study_artifact_id":17900530133,"study_sha256":digest(study_path)["sha256"],"reviewed_rgba_sha256":hashlib.sha256(result.tobytes()).hexdigest(),"method":"Independent textured near/far leg articulation and targeted seam/fringe repairs, using existing rescuer texture; not a new hand-painted master. Near contact and loading retained; far swing, far contact/load, near recovery changed. Original action sheet byte identical.","sheets":sheet_report,"frames":metrics,"binaries":{p.name:digest(p) for p in sorted(out.iterdir()) if p.suffix in (".png",".gif")},"comparators":{r:d for r,_,d in roles},"structural_pass":True,"limitations":["Independent artistic acceptance required; stance/swing stiffness and arm counter-swing need review.","Representative desktop/mobile cell-size simulations, not runtime screenshots.","Original source clipping cannot be reversed; no runtime waterline/anchor validation."]}
+          (out/"gait-refinement.json").write_text(json.dumps(report,indent=2)+"\n")
+          for name in ("validation.json","anchor-refinement.json"):
+              historical=json.loads((Path("validation/rescuer")/name).read_text())
+              historical["historical_source_report"]=True
+              historical["superseded_for_current_binary_hashes_by"]="gait-refinement.json"
+              (out/name).write_text(json.dumps(historical,indent=2)+"\n")
+          (out/"README.md").write_text("# Rescuer gait candidate refinement\n\nRefs #16. Pinned source: b11f1d73b546cc99f71da94219ef44be16fc57cd. Main: 087212919480c50025f409e3fe9f1801daf06dcc.\n\nRetained idle, walk0, walk1, tense and all B poses exactly. Independently rearticulated walk2/3/4/5 using the existing high-resolution clothing textures and individually transformed legs, followed by localized fabric and alpha-edge repair. Walk3 depicts far-foot contact, walk4 far-foot loading, walk5 near-foot recovery. This is a candidate compositing/rigging correction, not a fully painted redraw. See gait-refinement.json for current hashes and diagnostics; anchor-refinement.json and validation.json are historical. The anchor-detail image is historical.\n\nBoth candidate sheets passed the canonical validator. Light/dark and representative desktop/mobile evidence includes accepted developer and cub comparisons. These are simulations, not runtime screenshots. Remaining artistic concerns include some stiffness, hip seams and arm counter-swing; independent artistic review and engine validation required. No promotion to assets.\n")
+          PY
+      - name: Publish exact verified binary bytes to existing draft PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/final"
+          args=(--role rescuer --branch artwork/rescuer-qa-correction --expected-main '087212919480c50025f409e3fe9f1801daf06dcc' --pr 22 --expected-head 'b11f1d73b546cc99f71da94219ef44be16fc57cd' --title 'Correct rescuer alternate-foot gait and regenerate review previews' --notes 'Candidate textured articulation with exact reviewed RGBA match; independent artistic acceptance outstanding')
+          for file in "$dir"/*; do
+            name="$(basename "$file")"
+            case "$name" in
+              rescuer-a.png|rescuer-b.png) dest="candidates/characters/$name";;
+              *) dest="validation/rescuer/$name";;
+            esac
+            case "$name" in *.png|*.gif) python tools/transfer_binary.py hash "$file";; esac
+            args+=(--file "$dest=$file")
+          done
+          python tools/publish_artwork.py "${args[@]}" --dry-run
+          python tools/publish_artwork.py "${args[@]}" | tee "$dir/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rescuer-gait-final
+          path: ${{ runner.temp }}/final
