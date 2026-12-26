@@ -26,6 +26,8 @@ def run(out):
                     page.on("pageerror",lambda e: errors.append(str(e)))
                     page.goto(f"http://127.0.0.1:{server.server_port}/")
                     page.wait_for_selector("body[data-ready=true]")
+                    page.locator("#scale").fill("48" if label=="mobile" else "96")
+                    page.locator("#scale").dispatch_event("change")
                     def snapshot(name):
                         path=out/"screenshots"/f"{label}-{name}.png"
                         path.parent.mkdir(parents=True,exist_ok=True)
@@ -58,6 +60,8 @@ def run(out):
                         page.select_option("#bg",bg)
                         snapshot(bg)
                     page.select_option("#view","ice")
+                    page.locator("#probe").fill("10")
+                    page.locator("#probe").dispatch_event("change")
                     page.select_option("#sequence","A")
                     for i in range(4):
                         snapshot(f"ice-A-{i}")

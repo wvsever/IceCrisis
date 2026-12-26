@@ -59,12 +59,21 @@ def validate_contract(m):
         raise ValueError("Unexpected canonical inventory")
     if sum(f is not None for s in specs.values() for f in s["frames"]) != 168:
         raise ValueError("Unexpected occupied cell count")
+    environment_order = {
+        "environment/floes-wide.png": [f"{p}-{s}" for p in "AB" for s in ("intact","melting","cracked","critical")],
+        "environment/floes-tall.png": [f"{p}-{s}" for p in "AB" for s in ("intact","melting","cracked","critical")],
+        "environment/berg-wide.png": ["melting","cracked","critical",None],
+        "environment/berg-tall.png": ["melting","cracked","critical",None],
+        "environment/breakup.png": [f"{p}-{s}" for p in ("wide","tall") for s in ("large-pieces","smaller-pieces","small-remains")],
+    }
     for name, spec in specs.items():
         f = spec["frames"]
         if len(f) != spec["rows"] * spec["columns"] or len(set(x for x in f if x is not None)) != sum(x is not None for x in f):
             raise ValueError(f"Invalid frame grid: {name}")
         if name.startswith("characters/") and (f != (A if name.endswith("-a.png") else B) or (spec["columns"], spec["rows"]) != (4,2)):
             raise ValueError(f"Incorrect canonical character order: {name}")
+        if name in environment_order and f != environment_order[name]:
+            raise ValueError(f"Incorrect deterioration order: {name}")
 
 def disposition(name, receipt):
     if receipt["git_blob_sha"] in REJECTED:
@@ -100,6 +109,7 @@ def build(root, out, commit):
                                    "anchors": None, "timing": None, "waterline": None},
               "roles": ROLES, "canonical": {}, "references": {}, "errors": []}
     pairs = {}
+    pair_hashes = {}
     for name, spec in m["sheets"].items():
         entry = {"occupied_cells": sum(f is not None for f in spec["frames"]), "variants": {},
                  "owner": name.split("/")[0] if not name.startswith("characters/") else name.split("/")[1][:-6]}
@@ -140,6 +150,12 @@ def build(root, out, commit):
                 if name.startswith("characters/"):
                     role = name.split("/")[1][:-6]
                     pairs.setdefault((folder,role),{}).update(cells)
+                    for key, cell in cells.items():
+                        crop=cell.crop(cell.getchannel("A").getbbox())
+                        clean=Image.new("RGBA",crop.size)
+                        clean.alpha_composite(crop)
+                        digest=hashlib.sha256(str(clean.size).encode()+clean.tobytes()).hexdigest()
+                        pair_hashes.setdefault((folder,role),{}).setdefault(digest,[]).append(key)
                     groups = {"sheet": list(cells)}
                     if name.endswith("-a.png"):
                         groups["walk"] = A[1:7]
@@ -159,6 +175,7 @@ def build(root, out, commit):
                 rec["error"] = str(exc)
                 report["errors"].append(f"{full}: {exc}")
         entry["availability"] = "FINAL_PATH" if "assets" in entry["variants"] else "CANDIDATE_ONLY" if entry["variants"] else "MISSING"
+    report["duplicate_pose_flags"] = [{"folder":folder,"role":role,"frames":names} for (folder,role), hashes in pair_hashes.items() for names in hashes.values() if len(names)>1]
     for (folder, role), cells in pairs.items():
         if set(cells) == set(A+B):
             p = out/"previews"/folder/f"{role}-complete.gif"

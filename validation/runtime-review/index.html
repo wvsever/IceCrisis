@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ice Crisis artwork simulation</title>
 <style>
-*{box-sizing:border-box}body{font:15px system-ui;margin:16px;background:#eef3f8;color:#14243a}h1{font-size:22px}label{display:inline-flex;gap:6px;align-items:center;margin:5px}select,input,button{font:inherit;max-width:100%}#controls{background:white;padding:10px;border-radius:8px}#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-top:12px}.tile{background:white;border:1px solid #aebdcb;padding:8px;border-radius:6px;overflow:hidden}.tile canvas{width:100%;height:auto;display:block}.tile p{overflow-wrap:anywhere;margin:4px 0;font-size:12px}.refs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px}.refs img{width:100%;height:auto}#commit{overflow-wrap:anywhere}
+*{box-sizing:border-box}body{font:15px system-ui;margin:16px;background:#eef3f8;color:#14243a}h1{font-size:22px}label{display:inline-flex;gap:6px;align-items:center;margin:5px}select,input,button{font:inherit;max-width:100%}#controls{background:white;padding:10px;border-radius:8px}#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin-top:12px}.tile{background:white;border:1px solid #aebdcb;padding:8px;border-radius:6px;overflow:hidden}.tile canvas{width:240px;max-width:100%;height:auto;display:block;margin:auto}.tile p{overflow-wrap:anywhere;margin:4px 0;font-size:12px}.refs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px}.refs img{width:100%;height:auto}#commit{overflow-wrap:anywhere}
 </style>
 <h1>Ice Crisis 2.3 — SIMULATION ONLY</h1>
 <p id="commit"></p><p>Cell-preserving rendering. Overlays are geometric proxies, not engine anchors, semantic feet, waterlines or collision polygons. Runtime verification and release promotion are blocked.</p>
@@ -55,7 +55,15 @@ function tile(label,rec,key,reference){
    ctx.strokeStyle="#e11d48";ctx.strokeRect(dx+b[0]*f,dy+b[1]*f,(b[2]-b[0])*f,(b[3]-b[1])*f);
    ctx.beginPath();ctx.moveTo(dx,dy+dh);ctx.lineTo(dx+dw,dy+dh);ctx.moveTo(120,dy);ctx.lineTo(120,dy+dh);ctx.stroke();
    if(reference&&reference.bbox){ctx.strokeStyle="#16a34a";const y0=dy+reference.bottom_fraction*dh;ctx.beginPath();ctx.moveTo(dx,y0);ctx.lineTo(dx+dw,y0);ctx.stroke()}
-   if($("view").value==="ice"){const px=dx+dw*Number($("probe").value)/100;ctx.fillStyle="#f72585";ctx.beginPath();ctx.arc(px,dy+dh*.5,4,0,Math.PI*2);ctx.fill()}
+   if($("view").value==="ice"){
+    const px=dx+dw*Number($("probe").value)/100,py=dy+dh*.5;
+    const bear=variants("characters/developer-a.png")[0],idle=bear?.frames_by_name?.idle;
+    if(idle&&image(bear.path)){
+     const [a,c,b,d]=idle.cell, bb=idle.bbox, z=48/(d-c);
+     ctx.drawImage(image(bear.path),a,c,b-a,d-c,px-(bb[0]+bb[2])*z/2,py-bb[3]*z,(b-a)*z,(d-c)*z);
+    }
+    ctx.fillStyle="#f72585";ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill();
+   }
   }
  }else{ctx.fillStyle="#ffcc66";ctx.font="14px sans-serif";ctx.fillText("Missing / unavailable",12,110)}
  const desc=document.createElement("p");desc.textContent=rec?rec.path+" · "+key+" · "+rec.artistic.status+" · "+rec.git_blob_sha.slice(0,12):"No structurally valid sheet for "+key;div.append(desc);
