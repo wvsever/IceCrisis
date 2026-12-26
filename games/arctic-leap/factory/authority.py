@@ -16,6 +16,7 @@ from pathlib import Path
 from publish_candidate import (describe, check_dependencies, lookup, read_remote, MANIFEST, MAX_TOTAL, MAX_FILE,
                                optional_ref, exact_directory, verify_commit, digest, _project_candidate)
 from verify_acceptance import canonical, strict_json
+from authority_witness import WitnessGuard, WitnessError
 
 # Only bounded, fixed-cardinality counters; never store user text, credentials,
 # capabilities, request identifiers or candidate contents in telemetry.
@@ -64,9 +65,12 @@ def need(ok, code):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
-def initialize(path, manifest, producers):
+def initialize(path, manifest, producers, *, witness=None, witness_epoch=None):
     """Explicit offline provisioning. Never implicitly recreate missing state."""
     path = Path(path)
+    need((witness is None)==(witness_epoch is None),"WITNESS_CONFIGURATION_MISMATCH")
+    guard=WitnessGuard(witness,witness_epoch) if witness is not None else None
+    genesis=guard.genesis() if guard else None
     need(not path.exists(), "STATE_ALREADY_EXISTS")
     import os
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -74,11 +78,16 @@ def initialize(path, manifest, producers):
     with closing(sqlite3.connect(path)) as db:
         with db:
             db.executescript(SCHEMA)
-            db.execute("INSERT INTO meta VALUES (1,2,?,?,0)",
-                       (sha(manifest), sha(canonical(sorted(producers)))))
+            db.execute("INSERT INTO meta VALUES (1,?,?,?,0)",
+                       (3 if guard else 2,sha(manifest),sha(canonical(sorted(producers)))))
+            if guard:
+                db.execute("CREATE TABLE witness_checkpoint (epoch TEXT PRIMARY KEY, "
+                           "sequence INTEGER NOT NULL CHECK(sequence>=0), token TEXT NOT NULL)")
+                db.execute("INSERT INTO witness_checkpoint VALUES (?,?,?)",(witness_epoch,*genesis))
 
 class Authority:
-    def __init__(self, path, manifest, producers, read_api, clock=None, validator=None):
+    def __init__(self, path, manifest, producers, read_api, clock=None, validator=None, *,
+                 witness=None, witness_epoch=None):
         self.path = Path(path).resolve()
         self.manifest = bytes(manifest)
         self.specs = {s["id"]: s for s in strict_json(self.manifest)["assets"]}
@@ -88,6 +97,23 @@ class Authority:
         self.clock = clock or (lambda: time.time_ns() // 1_000_000)
         # Dependency injection is for trusted deployment/test code only.
         self.validator = validator
+        need((witness is None)==(witness_epoch is None),"WITNESS_CONFIGURATION_MISMATCH")
+        self.witness=WitnessGuard(witness,witness_epoch) if witness is not None else None
+
+    def check_binding(self, db, meta):
+        need(meta is not None and meta["inventory"] == sha(self.manifest)
+             and meta["policy"] == sha(canonical(sorted(self.producers))),"STATE_BINDING_MISMATCH")
+        need(meta["version"] in (2,3),"STATE_BINDING_MISMATCH")
+        need((meta["version"]==3)==(self.witness is not None),"WITNESS_CONFIGURATION_MISMATCH")
+        return self.witness.check(db) if self.witness else None
+
+    def commit_checked(self,db,previous,changes):
+        if self.witness:
+            if db.total_changes!=changes:
+                self.witness.before_commit(db,previous)
+            else:
+                need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
+        db.commit()
 
     @contextmanager
     def transaction(self):
@@ -99,8 +125,8 @@ class Authority:
             db.execute("PRAGMA synchronous=FULL")
             db.execute("BEGIN IMMEDIATE")
             meta = db.execute("SELECT * FROM meta WHERE id=1").fetchone()
-            need(meta is not None and meta["version"] == 2 and meta["inventory"] == sha(self.manifest)
-                 and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
+            previous=self.check_binding(db,meta)
+            changes=db.total_changes
             db.execute("SAVEPOINT operation")
             try:
                 yield db
@@ -112,9 +138,13 @@ class Authority:
                 db.execute("UPDATE meta SET last_time=max(last_time,?) WHERE id=1", (observed,))
                 if exc.code in REJECTION_COUNTERS:
                     self.count(db, REJECTION_COUNTERS[exc.code])
-                db.commit()
+                self.commit_checked(db,previous,changes)
                 raise
-            db.commit()
+            self.commit_checked(db,previous,changes)
+        except WitnessError as exc:
+            if db is not None:
+                db.rollback()
+            raise Refused(str(exc)) from None
         except sqlite3.Error:
             if db is not None:
                 db.rollback()
@@ -703,7 +733,8 @@ class Authority:
             need(db.execute("SELECT count(*) FROM requests").fetchone()[0]==events+published,"STATE_CORRUPT")
             return {"status":"local-state-verified","leaseEvents":events,"publications":published,
                     "projections":projected,"pendingProjections":pending,"remoteRefIntegrity":"not-verified",
-                    "externalBackupFreshness":"not-verified"}
+                    "externalBackupFreshness":"not-verified",
+                    "witnessCheckpoint":"matched-at-observation" if self.witness else "not-configured"}
 
     def telemetry(self):
         """Read-only observation of durable successful state; no invented failure counts."""
@@ -712,8 +743,7 @@ class Authority:
                 db.row_factory=sqlite3.Row
                 db.execute("BEGIN")
                 meta=db.execute("SELECT * FROM meta WHERE id=1").fetchone()
-                need(meta is not None and meta["version"] == 2 and meta["inventory"] == sha(self.manifest)
-                     and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
+                previous=self.check_binding(db,meta)
                 now=self.clock()
                 need(type(now) is int and now > 0 and now >= meta["last_time"], "CLOCK_UNAVAILABLE")
                 leases=[row for asset in sorted(self.specs) if (row:=self.lease(db,asset)) is not None]
@@ -725,7 +755,10 @@ class Authority:
                 counters={r["name"]:r["count"] for r in db.execute("SELECT * FROM counters")}
                 durations={r["kind"]:{"count":r["count"],"meanMs":round(r["total"]/r["count"],3),
                                       "maxMs":r["maximum"]} for r in db.execute("SELECT * FROM durations")}
+                if self.witness:
+                    need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
                 return {"status":"observed-local-authority","observedAtMs":now,
+                        "witnessCheckpoint": "matched-at-observation" if self.witness else "not-configured",
                         "counterScope":"committed local authority observations; failed storage and unobserved external requests excluded",
                         "activeLeases":sum(self.active(row,now) for row in leases),
                         "expiredLeases":sum(not row["released"] and now >= row["expiry"] for row in leases),
@@ -735,5 +768,7 @@ class Authority:
                            "claimContention","recoveryOperations","requestConflicts","revisionConflicts","projectionConflicts","clockFailures")},
                         "publicationLatency":durations.get("publication"),
                         "projectionLatency":durations.get("projection"),"strandedStates":None}
+        except WitnessError as exc:
+            raise Refused(str(exc)) from None
         except sqlite3.Error:
             raise Refused("STATE_UNAVAILABLE") from None

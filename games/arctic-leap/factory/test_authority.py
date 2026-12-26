@@ -224,5 +224,108 @@ class AuthorityTests(unittest.TestCase):
                 self.submit()
         self.assertEqual(self.submit()["status"],"authority-committed")
 
+
+class RestorationWitnessTests(unittest.TestCase):
+    class Witness:
+        """Synthetic linearizable adapter; never production infrastructure."""
+        def __init__(self):
+            self.epoch="e"*64
+            self.value=(0,"a"*64)
+            self.lock=threading.Lock()
+            self.failure=None
+        def read(self,epoch):
+            with self.lock:
+                if epoch!=self.epoch or self.failure=="read":
+                    raise OSError("unavailable")
+                return self.value
+        def advance(self,epoch,expected,successor):
+            with self.lock:
+                if epoch!=self.epoch or self.failure=="before":
+                    raise OSError("unavailable")
+                if self.value!=expected:
+                    return self.value
+                self.value=successor
+                if self.failure=="after":
+                    raise OSError("response lost")
+                return self.value
+
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"authority.db"
+        self.witness=self.Witness()
+        self.config={"witness":self.witness,"witness_epoch":self.witness.epoch}
+        a.initialize(self.path,MANIFEST,[1,2],**self.config)
+        self.store=self.open(self.path)
+    def open(self,path):
+        return a.Authority(path,MANIFEST,[1,2],API(),lambda:1000000,**self.config)
+    def claim(self,store,request="1"*32):
+        return store.change(1,"iceberg",request,b"a"*32,"claim",ttl=60)
+    def copy(self,name):
+        import shutil
+        target=Path(self.tmp.name)/name
+        shutil.copyfile(self.path,target)
+        return target
+    def test_coherent_stale_restore_is_refused_even_on_reads(self):
+        backup=self.copy("backup.db")
+        receipt=self.claim(self.store)
+        self.assertEqual(self.store.status(1,"1"*32),receipt)
+        stale=self.open(backup)
+        for operation in (lambda: stale.audit_state(),lambda: stale.telemetry(),
+                          lambda: stale.status(1,"1"*32),lambda: self.claim(stale)):
+            with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+                operation()
+        self.assertEqual(self.store.status(1,"1"*32),receipt)
+    def test_witnessed_store_cannot_fall_back_to_local_mode(self):
+        unwitnessed=a.Authority(self.path,MANIFEST,[1,2],API(),lambda:1000000)
+        with self.assertRaisesRegex(a.Refused,"WITNESS_CONFIGURATION_MISMATCH"):
+            unwitnessed.audit_state()
+        with self.assertRaisesRegex(a.Refused,"WITNESS_CONFIGURATION_MISMATCH"):
+            unwitnessed.telemetry()
+    def test_unavailable_witness_and_pre_advance_failure_allow_safe_retry(self):
+        self.witness.failure="read"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_UNAVAILABLE"):
+            self.claim(self.store)
+        self.witness.failure="before"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_ADVANCE_UNCERTAIN"):
+            self.claim(self.store)
+        self.assertEqual(self.witness.value[0],0)
+        self.witness.failure=None
+        self.assertEqual(self.claim(self.store)["fence"],1)
+    def test_lost_advance_response_fences_old_local_state(self):
+        self.witness.failure="after"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_ADVANCE_UNCERTAIN"):
+            self.claim(self.store)
+        self.assertEqual(self.witness.value[0],1)
+        self.witness.failure=None
+        for operation in (lambda: self.claim(self.store),lambda: self.store.audit_state()):
+            with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+                operation()
+    def test_competing_copies_cannot_both_commit(self):
+        other=self.open(self.copy("other.db"))
+        barrier=threading.Barrier(2)
+        original=self.witness.advance
+        def advance(*args):
+            barrier.wait(timeout=5)
+            return original(*args)
+        with patch.object(self.witness,"advance",side_effect=advance):
+            def attempt(store):
+                try:
+                    return self.claim(store)
+                except a.Refused as exc:
+                    return exc.code
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(attempt,(self.store,other)))
+        self.assertEqual(sum(isinstance(x,dict) for x in results),1)
+        self.assertIn("WITNESS_STATE_DIVERGED",results)
+        self.assertEqual(self.witness.value[0],1)
+    def test_interrupted_local_transaction_before_advance(self):
+        with self.assertRaises(RuntimeError):
+            with self.store.transaction() as db:
+                self.store.now(db)
+                raise RuntimeError("interrupted")
+        self.assertEqual(self.witness.value[0],0)
+        self.assertEqual(self.claim(self.store)["fence"],1)
+
 if __name__=="__main__":
     unittest.main()
