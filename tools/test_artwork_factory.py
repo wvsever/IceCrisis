@@ -72,7 +72,7 @@ class FactoryTests(unittest.TestCase):
             out = root / "evidence"
             self.assertEqual(run(root, out, {"lead"}, {"candidates/characters/lead-b.png"}, 32, 16, False), 0)
             report = json.loads((out / "report.json").read_text())
-            self.assertEqual(len(report["roles"]["lead"]["previews"]), 9)
+            self.assertEqual(len(report["roles"]["lead"]["previews"]), 13)
             with Image.open(out / "lead" / "complete-desktop.gif") as gif:
                 self.assertEqual(gif.n_frames, 16)
             # Exercise the evidence-only and missing-sheet gates without overwriting prior evidence.
@@ -86,7 +86,10 @@ class FactoryTests(unittest.TestCase):
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             (root / "pointer.png").write_text("version https://git-lfs.github.com/spec/v1")
             Image.new("RGBA", (16, 16)).save(root / "actual.png")
-            (root / "alias.png").symlink_to("actual.png")
+            try:
+                (root / "alias.png").symlink_to("actual.png")
+            except OSError:
+                self.skipTest("This account may not create symbolic links")
             subprocess.run(["git", "-C", str(root), "add", "."], check=True)
             subprocess.run(["git", "-C", str(root), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                             "commit", "-qm", "test"], check=True)

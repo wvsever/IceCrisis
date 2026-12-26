@@ -5,6 +5,7 @@ on:
     paths: ['transfer-inbox/**']
 permissions:
   contents: write
+  actions: write  # only to start the checks on the published branch
 concurrency:
   group: artwork-transfer-${{ github.ref }}
   cancel-in-progress: false
@@ -46,6 +47,18 @@ jobs:
           main="$(git -C trusted rev-parse HEAD)"
           python -c 'import json, os; m=json.load(open("stage/transfer-inbox/manifest.json")); expected="refs/heads/transfer/"+m["id"]; raise SystemExit(0 if os.environ["GITHUB_REF"]==expected else "Transfer id/ref mismatch")'
           python trusted/tools/chatgpt_transfer.py publish --stage stage/transfer-inbox --out "$RUNNER_TEMP/reconstructed" --expected-main "$main" | tee "$RUNNER_TEMP/transfer-receipt.json"
+      - name: Start the checks on the published branch
+        # A push by the job token does not start them, and an empty commit should not be needed.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="$(python -c 'import json; print(json.load(open("stage/transfer-inbox/manifest.json"))["branch"])')"
+          for check in artwork-qa.yml runtime-review.yml; do
+            gh workflow run "$check" --repo "$GITHUB_REPOSITORY" --ref "$branch" ||
+              echo "::warning title=Checks not started::Start $check by hand on $branch"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: artwork-transfer-receipt-${{ github.sha }}

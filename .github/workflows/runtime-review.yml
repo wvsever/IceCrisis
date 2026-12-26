@@ -10,6 +10,9 @@ on:
         type: string
 permissions:
   contents: read
+concurrency:
+  group: runtime-review-${{ github.event.pull_request.number || inputs.artwork_sha || github.ref }}
+  cancel-in-progress: true
 jobs:
   simulation:
     runs-on: ubuntu-24.04
