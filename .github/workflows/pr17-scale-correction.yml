@@ -1,0 +1,35 @@
+name: PR 17 Operations scale correction
+on:
+  push:
+    branches:
+      - art/role-identity-reconciliation-16
+    paths:
+      - .github/workflows/pr17-scale-correction.yml
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: pr17-role-review
+  cancel-in-progress: false
+jobs:
+  correct:
+    if: github.repository == 'wvsever/IceCrisis'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Uniform scale and before/after evidence
+        run: python validation/role-identity/scale-correction.py --out "$RUNNER_TEMP/role-review"
+      - name: Canonical validation and previews
+        run: python validation/role-identity/generate-review.py --out "$RUNNER_TEMP/role-review"
+      - name: Publish corrected PNGs and review evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python validation/role-identity/publish-scale-correction.py "$RUNNER_TEMP/role-review"
