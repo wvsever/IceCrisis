@@ -1,0 +1,6 @@
+OK      characters/consultant-a.png: no findings; check it by eye
+VIEW    build-consultant/output/look/consultant-a-full-dark.jpg
+VIEW    build-consultant/output/look/consultant-a-full-magenta.jpg
+OK      characters/consultant-b.png: no findings; check it by eye
+VIEW    build-consultant/output/look/consultant-b-full-dark.jpg
+VIEW    build-consultant/output/look/consultant-b-full-magenta.jpg
