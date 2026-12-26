@@ -9,6 +9,7 @@ import struct
 import subprocess
 import sys
 import zlib
+from contact_metrics import read_contacts
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = Path(__file__).with_name("visual_render.py")
@@ -106,7 +107,7 @@ def make_fixture(path):
     inverse_tip[13] = -.5
     inverse = add(identity + inverse_tip, "f", "MAT4", 5126, 2)
     time = add([0, .5, 1], "f", "SCALAR", 5126, 3, [0], [1])
-    motion = add([0, .5, 0, 0, 1, 0, 0, .5, 0], "f", "VEC3", 5126, 3)
+    motion = add([0, .5, 0, .25, 1, 0, 0, .5, 0], "f", "VEC3", 5126, 3)
     # An embedded asymmetric RGB checker verifies actual texture decoding.
     pixels = bytes([0, 230, 70, 30, 20, 90, 230, 0, 30, 200, 80, 240, 230, 40])
     image = (b"\x89PNG\r\n\x1a\n" +
@@ -128,7 +129,10 @@ def make_fixture(path):
            "skins": [{"joints": [1, 2], "skeleton": 1, "inverseBindMatrices": inverse}],
            "scenes": [{"nodes": [0, 1]}], "scene": 0,
            "animations": [{"name": "fixture-motion", "samplers": [{"input": time, "output": motion}],
-                           "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}]}]}
+                           "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}],
+                           "extras": {"arcticLeapContacts": [
+                               {"joint": "fixture-root", "intervals": [[0, 1]]},
+                               {"joint": "fixture-tip", "intervals": [[0, 1]]}]}}]}
     data = json.dumps(doc, separators=(",", ":")).encode()
     data += b" " * ((-len(data)) % 4)
     payload.extend(b"\0" * ((-len(payload)) % 4))
@@ -137,8 +141,19 @@ def make_fixture(path):
                      + struct.pack("<I4s", len(payload), b"BIN\0") + payload)
 
 
+def verify_imported_scale(dimensions, bounds):
+    require(isinstance(bounds,list) and len(bounds)==2 and all(isinstance(v,list) and len(v)==3 for v in bounds),
+            "Missing imported bind/rest scale evidence")
+    expected = [dimensions[0], dimensions[2], dimensions[1]]
+    measured = [bounds[1][k]-bounds[0][k] for k in range(3)]
+    require(all(math.isfinite(a) and math.isfinite(b) and a>0 and b>0 and abs(a-b)<=max(.0001,.01*a)
+                for a,b in zip(expected,measured)),
+            "Imported bind/rest dimensions disagree with canonical dimensions: "+str(expected)+" vs "+str(measured))
+    return {"expectedBlenderMetres":expected,"measuredBlenderMetres":measured,"status":"passed"}
+
 def run_model(blender, glb, sha, descriptor, out, fixture=False):
     require(glb.is_file() and not glb.is_symlink() and digest(glb) == sha, "GLB digest mismatch")
+    descriptor=dict(descriptor,contacts=read_contacts(glb,descriptor["clips"],descriptor["origin"],fixture))
     descriptor_path = out.parent / (out.name + ".input.json")
     descriptor_path.write_text(json.dumps(descriptor))
     cmd = [str(blender), "--background", "--factory-startup", "--disable-autoexec",
@@ -151,6 +166,8 @@ def run_model(blender, glb, sha, descriptor, out, fixture=False):
     require(result["runtimeSHA256"] == sha and result["fixture"] == fixture, "Render identity mismatch")
     require(result["artisticAcceptance"] is False and result["runtimeAcceptance"] is False,
             "Renderer must never accept artwork")
+    result["scaleVerification"] = verify_imported_scale(descriptor["dimensions"],result["bindBoundsBlenderCoordinates"])
+    require(result["importedMeshObjects"], "No authored mesh evidence")
     for item in result["images"]:
         path = (out / item).resolve()
         require(path.is_relative_to(out.resolve()), "Unexpected render path")
@@ -238,6 +255,14 @@ def main():
     result = run_model(args.blender, fixture_glb, digest(fixture_glb), fixture, args.out / "fixture", True)
     require(result["rigs"] >= 1 and len(result["textures"]) >= 1,
             "Fixture must import skeletal rig and embedded texture")
+    require(len(result["importedMeshObjects"]) == 1 and len(result["excludedBoneDisplayHelpers"]) >= 1,
+            "Fixture did not distinguish authored mesh from bone display helper")
+    try:
+        verify_imported_scale([2,1,2],[[-1,-1,-1],[1,1,1]])
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Wrong vertical scale fixture was accepted")
     motion = result["clips"][0]
     require(motion["sampleMetrics"]["maxVertexExcursionMetres"] > .05 and motion["sampleMetrics"]["maxVertexStepMetres"] > .001,
             "Fixture skin animation did not move evaluated vertices")
@@ -247,6 +272,15 @@ def main():
             "Fixture joint did not move")
     require(motion["sampleMetrics"]["sampleCount"] >= 24 and motion["sampleMetrics"]["maxBoneEndpointStepMetres"] > 0,
             "Continuous motion sampling did not exercise the rig")
+    contacts=motion["sampleMetrics"]["footContacts"]
+    require(motion["sampleMetrics"]["footContactStatus"]=="measured-authored-markers",
+            "Fixture contact intervals not measured")
+    by_joint={r["joint"]:r for r in contacts}
+    require(by_joint["fixture-root"]["maxHorizontalExcursionMetres"]<.001
+            and by_joint["fixture-root"]["maxAbsoluteHeightMetres"]<.001
+            and by_joint["fixture-tip"]["maxHorizontalExcursionMetres"]>.1
+            and by_joint["fixture-tip"]["maxHeightAboveGroundMetres"]>.5,
+            "Fixture failed to distinguish planted contact from sliding/lifting")
     entries.append({"id": "PROCEDURAL QA FIXTURE — NOT ARTWORK", "revision": "fixture",
                     "path": "fixture", "render": result})
     fixture_glb.unlink()

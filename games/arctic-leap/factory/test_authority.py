@@ -132,6 +132,46 @@ class AuthorityTests(unittest.TestCase):
         self.assertEqual(store.telemetry()["claimContention"],0)
         self.assertEqual(store.telemetry()["successes"],0)
 
+    def test_durable_latency_buckets_quantiles_and_legacy_coverage(self):
+        from unittest.mock import patch
+        # Deterministic isolated observations, not live performance results.
+        with self.store.transaction() as db:
+            for ms in [1]*50+[11]*45+[51]*4+[400000]:
+                with patch("authority.time.monotonic_ns",return_value=ms*1_000_000):
+                    self.store.duration(db,"publication",0)
+            # Old v2 aggregate without corresponding histogram counters.
+            db.execute("INSERT INTO durations VALUES ('projection',1,5,5)")
+        metrics=self.store.telemetry()
+        latency=metrics["publicationLatency"]
+        self.assertEqual(latency["count"],100)
+        self.assertEqual(latency["histogramSamples"],100)
+        self.assertTrue(latency["histogramComplete"])
+        self.assertEqual([latency["p50UpperBoundMs"],latency["p95UpperBoundMs"],
+                          latency["p99UpperBoundMs"]],[1,20,100])
+        self.assertEqual(latency["maxMs"],400000)
+        legacy=metrics["projectionLatency"]
+        self.assertEqual(legacy["meanMs"],5)
+        self.assertEqual(legacy["histogramSamples"],0)
+        self.assertFalse(legacy["histogramComplete"])
+        self.assertIsNone(legacy["p50UpperBoundMs"])
+        with self.assertRaises(RuntimeError):
+            with self.store.transaction() as db:
+                self.store.duration(db,"publication",0)
+                raise RuntimeError("interrupted metric transaction")
+        self.assertEqual(self.store.telemetry()["publicationLatency"],latency)
+
+    def test_successful_lease_latency_excludes_replay_and_refusal(self):
+        from unittest.mock import patch
+        with patch("authority.time.monotonic_ns",side_effect=[0,5_000_000,0]):
+            original=self.claim()
+            self.assertEqual(self.claim(),original)
+        claim=self.store.telemetry()["claimLatency"]
+        self.assertEqual(claim["count"],1)
+        self.assertEqual(claim["p95UpperBoundMs"],5)
+        with self.assertRaisesRegex(a.Refused,"CLAIM_CONTENTION"):
+            self.claim(actor=2,request="3"*32,cap=b"b"*32)
+        self.assertEqual(self.store.telemetry()["claimLatency"],claim)
+
     def test_concurrent_duplicate_publication(self):
         self.claim()
         barrier=threading.Barrier(2)

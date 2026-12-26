@@ -208,8 +208,10 @@ class Server(http.server.ThreadingHTTPServer):
     daemon_threads=True
     request_queue_size=8
     allow_reuse_address=False
-    def __init__(self,address,interface):
+    def __init__(self,address,interface,*,tls_context=None,handshake_timeout=10):
         self.interface=interface
+        self.tls_context=tls_context
+        self.handshake_timeout=handshake_timeout
         self.slots=threading.BoundedSemaphore(2)
         super().__init__(address,Handler)
     def process_request(self,request,address):
@@ -223,6 +225,20 @@ class Server(http.server.ThreadingHTTPServer):
             raise
     def process_request_thread(self,request,address):
         try:
+            # The listening socket must remain plain: SSLSocket.accept() would
+            # otherwise handshake on the single accept loop before admission.
+            if self.tls_context is not None:
+                try:
+                    request.settimeout(self.handshake_timeout)
+                    request=self.tls_context.wrap_socket(request,server_side=True,
+                                                         do_handshake_on_connect=False)
+                    request.do_handshake()
+                except OSError:
+                    self.shutdown_request(request)
+                    return
+                except BaseException:
+                    self.shutdown_request(request)
+                    raise
             super().process_request_thread(request,address)
         finally:
             self.slots.release()
@@ -267,8 +283,7 @@ def main():
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version=ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert,key)
-    with Server(("127.0.0.1",args.port),ProducerInterface(authority)) as server:
-        server.socket=context.wrap_socket(server.socket,server_side=True)
+    with Server(("127.0.0.1",args.port),ProducerInterface(authority),tls_context=context) as server:
         server.serve_forever()
 
 if __name__=="__main__":

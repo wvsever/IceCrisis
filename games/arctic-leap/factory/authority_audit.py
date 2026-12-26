@@ -19,7 +19,9 @@ def main():
     parser.add_argument("--expected-head",required=True)
     parser.add_argument("--remote",action="store_true")
     parser.add_argument("--limit",type=int,default=100)
+    parser.add_argument("--after-request",help="Immutable request cursor from preceding remote page")
     args=parser.parse_args()
+    need(args.after_request is None or args.remote,"INVALID_CURSOR")
     need(re.fullmatch(r"[a-f0-9]{40}",args.expected_head)
          and subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()==args.expected_head,
          "UNTRUSTED_CHECKOUT")
@@ -35,7 +37,7 @@ def main():
     if args.remote:
         credential=os.environ.get("ARCTIC_LEAP_READ_TOKEN")
         need(credential and TOKEN.fullmatch(credential),"READ_CREDENTIAL_UNAVAILABLE")
-        result["remoteReconciliation"]=authority.reconcile_projections(ReadOnlyAPI(REPO,credential),args.limit)
+        result["remoteReconciliation"]=authority.reconcile_projections(ReadOnlyAPI(REPO,credential),args.limit,args.after_request)
     print(json.dumps(result,indent=2))
     remote=result["remoteReconciliation"]
     if remote and (not remote["complete"] or any(

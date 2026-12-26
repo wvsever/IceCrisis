@@ -237,6 +237,39 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(store.pending_projections(),[])
             self.assertGreaterEqual(store.telemetry()["recoveryOperations"],1)
 
+    def test_remote_reconciliation_paginates_without_hiding_later_records(self):
+        from authority import Authority, initialize, Refused
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo"
+            root.mkdir()
+            api=LocalGitAPI(root)
+            path=Path(tmp)/"private.db"
+            initialize(path,MANIFEST,[1,2])
+            store=Authority(path,MANIFEST,[1,2],api,lambda:1000000)
+            base=api.main()
+            # Deliberately insert in the opposite order to immutable request keys.
+            for asset,claim_id,request in (("game-hud","1"*32,"e"*32),
+                                           ("ice-floe-a","3"*32,"2"*32)):
+                _,files=fixture(asset)
+                claim=store.change(1,asset,claim_id,b"a"*32,"claim")
+                store.submit(1,asset,request,b"a"*32,claim["fence"],base,files)
+            first=store.reconcile_projections(api,limit=1)
+            self.assertEqual(first["totalPublications"],2)
+            self.assertEqual(first["findings"][0]["requestId"],"2"*32)
+            self.assertEqual(first["nextCursor"],"2"*32)
+            self.assertEqual(first["remainingAfterPage"],1)
+            self.assertFalse(first["complete"])
+            second=store.reconcile_projections(api,limit=1,after=first["nextCursor"])
+            self.assertEqual(second["findings"][0]["requestId"],"e"*32)
+            self.assertIsNone(second["nextCursor"])
+            self.assertEqual(second["remainingAfterPage"],0)
+            self.assertFalse(second["complete"])
+            self.assertFalse(second["crossPageAtomic"])
+            self.assertTrue(store.reconcile_projections(api,limit=2)["complete"])
+            with self.assertRaisesRegex(Refused,"INVALID_CURSOR"):
+                store.reconcile_projections(api,limit=1,after="f"*32)
+            self.assertEqual(api.ref_writes,0)
+
     def test_unrecorded_identical_branch_is_not_adopted(self):
         from authority import Authority, initialize, Refused
         with tempfile.TemporaryDirectory() as tmp:
