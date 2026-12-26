@@ -1,4 +1,4 @@
-name: Rescuer articulated gait study v2
+name: Rescuer articulated gait study v3
 on:
   push:
     branches: [build/rescuer-gait-study-8bc2166]
@@ -80,9 +80,12 @@ jobs:
               layer=cells[name].copy()
               fade=Image.new("L",layer.size); d=ImageDraw.Draw(fade)
               for y in range(layer.height):
-                  d.line((0,y,layer.width-1,y),fill=round(255*min(1,max(0,(448-y)/10))))
-                  if name == "walk0" and y < 458:
-                      d.line((90,y,158,y),fill=max(round(255*min(1,max(0,(448-y)/10))), round(255*min(1,max(0,(458-y)/5)))))
+                  d.line((0,y,layer.width-1,y),fill=round(255*min(1,max(0,(454-y)/10))))
+                  d.line((150,y,254,y),fill=round(255*min(1,max(0,(465-y)/10))))
+                  if name == "walk0" and y < 462:
+                      d.line((90,y,158,y),fill=max(round(255*min(1,max(0,(454-y)/10))), round(255*min(1,max(0,(462-y)/5)))))
+                  if name == "walk5" and y < 465:
+                      d.line((253,y,310,y),fill=max(round(255*min(1,max(0,(454-y)/10))), round(255*min(1,max(0,(465-y)/5)))))
               layer.putalpha(ImageChops.multiply(layer.getchannel("A"),fade))
               return layer
           # Each leg is articulated separately; the near-side shoulder/arm stays in the source upper pose.
@@ -101,6 +104,27 @@ jobs:
               frame.alpha_composite(place(far,(238,429),(228,429),*f))
               frame.alpha_composite(place(near,(199,429),(193,429),*n))
               frame.alpha_composite(upper(top))
+              # Repair only narrow vertical discontinuities between existing hip/thigh pixels.
+              pixels=frame.load(); original=frame.copy(); src=original.load(); texture=idle.load()
+              for x in range(145,256):
+                  y=434
+                  while y<469:
+                      if src[x,y][3]>=235:
+                          y+=1
+                          continue
+                      start=y
+                      while y<478 and src[x,y][3]<235:
+                          y+=1
+                      end=y
+                      if start<=434 or end>=478 or end-start>25 or src[x,start-1][3]<235 or src[x,end][3]<235:
+                          continue
+                      top_pixel=src[x,start-1]; bottom_pixel=src[x,end]
+                      for yy in range(start,end):
+                          ratio=(yy-start+1)/(end-start+1)
+                          tex=texture[150+(x-145)%45,461+(yy-434)%13]
+                          hi=texture[150+(x-145)%45,461+(yy-433)%13]
+                          rgb=tuple(max(0,min(255,round(top_pixel[k]*(1-ratio)+bottom_pixel[k]*ratio+(tex[k]-hi[k])*0.35))) for k in range(3))
+                          pixels[x,yy]=(*rgb, min(top_pixel[3],bottom_pixel[3]))
               revised[name]=frame
           result=im.copy()
           for i,name in enumerate(spec["frames"]):
@@ -129,7 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/gait"
-          args=(--role rescuer --branch artwork/rescuer-gait-study-v2-8bc2166 --expected-main '37ab7194cdd8e037e6b6900cc16f821e66b3d2fb' --title 'Refined trouser and boot articulation study without glove fragments' --notes 'Study only. No PR or promotion. Do not substitute unless visual review passes.')
+          args=(--role rescuer --branch artwork/rescuer-gait-study-v3-8bc2166 --expected-main '37ab7194cdd8e037e6b6900cc16f821e66b3d2fb' --title 'Third rescuer gait study with targeted waist seam repair' --notes 'Study only. No PR or promotion. Do not substitute unless visual review passes.')
           for file in "$dir"/*; do
             name="$(basename "$file")"
             case "$name" in
