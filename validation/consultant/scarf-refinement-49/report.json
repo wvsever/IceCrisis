@@ -1,0 +1,49 @@
+{
+  "scope": "Colour-only refinement of swim0/swim1. Reciprocal stroke remains outstanding.",
+  "base": "351655e9277d52059bef1beb97bb89ab53018809",
+  "previous_head": "d0f6dc7ea5af8100cf0e06f04f70889f32c9a25b",
+  "a_sha256": "ba36c981b28cb73f9458090d210507d7f727162fe950725beb15e625b6c85df2",
+  "b_before_sha256": "55a5b7aafbf2670364e8e6bf639472d1f777bfe7e1b22c1473c5838b115790a4",
+  "b_after_sha256": "a43093808d1aa2b9b47437c010c7d9ea5ef01943630b4b164457ec09b391de3e",
+  "b_after_git_blob": "987e7a8aeffb6eb7ca0183c73e87aa17fd7b1c0d",
+  "bytes": 1486383,
+  "dimensions": [
+    2944,
+    1086
+  ],
+  "validator": "python tools/artwork_findings.py refined/consultant-a.png refined/consultant-b.png --out refined/look",
+  "findings": 0,
+  "alpha_changed_pixels": 0,
+  "protected_frames_pixel_identical": 6,
+  "changed_pixels": {
+    "swim0": 11068,
+    "swim1": 10411
+  },
+  "minimum_margins_px": [
+    22,
+    22,
+    22,
+    31,
+    38,
+    33,
+    22,
+    95
+  ],
+  "sample_median_red_minus_blue": {
+    "reference": 4,
+    "swim0_before": 15,
+    "swim0_after": 6,
+    "swim1_before": 17,
+    "swim1_after": 6
+  },
+  "evidence_sha256": {
+    "dark": "006796fb84cababdeef966446d01ef25b815c4b90fd15f30fa89057e0cdcdb01",
+    "magenta": "e421a56001e03978030c0adb000817bf55781203d4e275eb52275f0037b694cf",
+    "gif": "d34ee0114974ad7bc5a8d5129a35fde408c8fe4a7657167a7f6d624efce77ce9"
+  },
+  "limitations": [
+    "Reciprocal strokes and kick mechanics not corrected; rejected new generations.",
+    "Actual game-engine compatibility not verified.",
+    "Sampled colour comparison is not proof of uniform fabric appearance in all lighting conditions."
+  ]
+}
