@@ -1,0 +1,70 @@
+name: Arctic Leap visual QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/candidates/**'
+      - 'games/arctic-leap/factory/**'
+      - '.github/workflows/arctic-leap-visual.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-leap-visual-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+      BLENDER_VERSION: '4.5.14'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Validate exact head before rendering
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          BASE="${BASE_SHA:-$(git merge-base origin/main HEAD)}"
+          node games/arctic-leap/factory/validate.cjs "$HEAD_SHA" "$BASE" "$RUNNER_TEMP/arctic-structural"
+      - name: Install versioned Blender CPU renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          url="https://download.blender.org/release/Blender4.5"
+          curl --fail --location --retry 2 --max-time 180 "$url/$archive" -o "$archive"
+          curl --fail --location --retry 2 --max-time 60 "$url/blender-$BLENDER_VERSION.sha256" -o blender.sha256
+          awk -v file="$archive" '$2 == file || $2 == "*" file {print}' blender.sha256 > selected.sha256
+          test "$(wc -l < selected.sha256)" -eq 1
+          sha256sum --check selected.sha256
+          tar -xJf "$archive"
+          "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --version
+      - name: Render procedural fixture and impacted models
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/factory/visual_qa.py \
+            --blender "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" \
+            --structural "$RUNNER_TEMP/arctic-structural/readiness.json" \
+            --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-visual"
+      - name: Upload exact-head visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-visual-${{ env.HEAD_SHA }}
+          path: |
+            ${{ runner.temp }}/arctic-visual
+            ${{ runner.temp }}/arctic-structural
+          if-no-files-found: warn
+          retention-days: 30

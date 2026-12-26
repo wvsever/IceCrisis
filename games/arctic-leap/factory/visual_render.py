@@ -1,0 +1,344 @@
+"""Blender-only, read-only GLB visual evidence worker; never opens submitted .blend."""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import sys
+
+import bpy
+from mathutils import Vector
+
+FPS = 24
+
+
+def arguments():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--glb", type=Path, required=True)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--descriptor", type=Path, required=True)
+    parser.add_argument("--fixture", action="store_true")
+    return parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def aim(obj, point):
+    obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+
+def world_bounds(meshes):
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    points = []
+    for obj in meshes:
+        evaluated = obj.evaluated_get(deps)
+        points.extend(evaluated.matrix_world @ Vector(v) for v in evaluated.bound_box)
+    require(points, "Imported GLB has no mesh bounds")
+    return [[min(p[i] for p in points) for i in range(3)],
+            [max(p[i] for p in points) for i in range(3)]]
+
+
+def emission(name, color):
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    nodes.clear()
+    output = nodes.new("ShaderNodeOutputMaterial")
+    shader = nodes.new("ShaderNodeEmission")
+    shader.inputs["Color"].default_value = (*color, 1)
+    shader.inputs["Strength"].default_value = 1.5
+    material.node_tree.links.new(shader.outputs[0], output.inputs["Surface"])
+    return material
+
+
+def lines(name, segments, material, thickness):
+    data = bpy.data.curves.new(name, "CURVE")
+    data.dimensions = "3D"
+    data.bevel_depth = thickness
+    data.bevel_resolution = 0
+    for segment in segments:
+        spline = data.splines.new("POLY")
+        spline.points.add(len(segment) - 1)
+        for point, coordinate in zip(spline.points, segment):
+            point.co = (*coordinate, 1)
+    obj = bpy.data.objects.new(name, data)
+    bpy.context.scene.collection.objects.link(obj)
+    data.materials.append(material)
+    return obj
+
+
+def collision_lines(collision):
+    # glTF coordinates -> Blender coordinates. The collider is metadata, not
+    # a simulation or a claim that Rapier uses these dimensions.
+    x, y, z = collision["center"]
+    center = Vector((x, -z, y))
+    sx, sy, sz = collision["size"]
+    rx, ry, rz = sx / 2, sz / 2, sy / 2
+    if collision["type"] == "box":
+        vertices = [center + Vector((a * rx, b * ry, c * rz))
+                    for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
+        return [[a, b] for i, a in enumerate(vertices)
+                for b in vertices[i + 1:]
+                if sum(abs(a[k] - b[k]) > 1e-8 for k in range(3)) == 1]
+    # Elliptical envelope when the declared diameters differ; only a proxy.
+    cap = min(rz, max(rx, ry))
+    shaft = rz - cap
+    segments = []
+    for theta in [i * math.pi / 12 for i in range(24)]:
+        curve = []
+        for j in range(13):
+            angle = -math.pi / 2 + j * math.pi / 12
+            height = cap * math.sin(angle)
+            if j == 6:
+                curve.append(center + Vector((rx * math.cos(theta), ry * math.sin(theta), -shaft)))
+                curve.append(center + Vector((rx * math.cos(theta), ry * math.sin(theta), shaft)))
+            else:
+                curve.append(center + Vector((rx * math.cos(angle) * math.cos(theta),
+                                               ry * math.cos(angle) * math.sin(theta),
+                                               height + math.copysign(shaft, height))))
+        segments.append(curve)
+    return segments
+
+
+def animation_sources():
+    result = []
+    for obj in bpy.context.scene.objects:
+        for holder in (obj, getattr(obj.data, "shape_keys", None)):
+            ad = getattr(holder, "animation_data", None)
+            if ad and (ad.action or ad.nla_tracks):
+                result.append((holder, ad, ad.action, getattr(ad, "action_slot", None)))
+    return result
+
+
+def mute_all(sources):
+    for _, ad, _, _ in sources:
+        ad.action = None
+        ad.use_nla = True
+        for track in ad.nla_tracks:
+            track.is_solo = False
+            track.mute = True
+
+
+def match_name(name, clip):
+    return name == clip or name.startswith(clip + "_") or name.startswith(clip + ".")
+
+
+def activate_clip(sources, clip):
+    mute_all(sources)
+    ranges = []
+    for _, ad, original, slot in sources:
+        tracks = [t for t in ad.nla_tracks if t.name == clip]
+        if not tracks:
+            tracks = [t for t in ad.nla_tracks if any(
+                s.action and match_name(s.action.name, clip) for s in t.strips)]
+        require(len(tracks) <= 1, "Ambiguous NLA mapping for " + clip)
+        if tracks:
+            tracks[0].mute = False
+            ranges.extend((s.frame_start, s.frame_end) for s in tracks[0].strips)
+        elif original and match_name(original.name, clip):
+            ad.action = original
+            if slot is not None:
+                ad.action_slot = slot
+            ranges.append(tuple(original.frame_range))
+    require(ranges, "Imported animation unavailable: " + clip)
+    start, end = min(v[0] for v in ranges), max(v[1] for v in ranges)
+    require(math.isfinite(start) and math.isfinite(end) and end > start,
+            "Invalid imported animation range: " + clip)
+    return start, end
+
+
+def main():
+    args = arguments()
+    descriptor = json.loads(args.descriptor.read_text())
+    require(hashlib.sha256(args.glb.read_bytes()).hexdigest() == args.sha256,
+            "Runtime file checksum changed before render")
+    args.out.mkdir(parents=True, exist_ok=False)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.fps = FPS
+    bpy.ops.import_scene.gltf(filepath=str(args.glb))
+    for obj in list(scene.objects):
+        if obj.type in {"CAMERA", "LIGHT"}:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    meshes = [o for o in scene.objects if o.type == "MESH"]
+    rigs = [o for o in scene.objects if o.type == "ARMATURE"]
+    sources = animation_sources()
+    # Capture initial imported transforms; reset before each independent clip.
+    transforms = {o.name: o.matrix_basis.copy() for o in scene.objects}
+    pose_transforms = [(b, b.matrix_basis.copy()) for rig in rigs for b in rig.pose.bones]
+    shape_values = [(k, k.value) for o in meshes if o.data.shape_keys
+                    for k in o.data.shape_keys.key_blocks]
+    require(sum(len(rig.pose.bones) for rig in rigs) <= 256, "Visual QA bone cap exceeded")
+
+    def reset():
+        mute_all(sources)
+        for obj in scene.objects:
+            if obj.name in transforms:
+                obj.matrix_basis = transforms[obj.name]
+        for bone, transform in pose_transforms:
+            bone.matrix_basis = transform
+        for key, value in shape_values:
+            key.value = value
+        scene.frame_set(0)
+
+    reset()
+    bounds = world_bounds(meshes)
+    extent = descriptor["frameExtent"]
+    require(isinstance(extent, (float, int)) and math.isfinite(extent) and extent > 0,
+            "Invalid framing extent")
+    center = Vector((0, 0, descriptor["dimensions"][1] / 2
+                     if descriptor["origin"] == "ground-center" else 0))
+    if args.fixture:
+        center = Vector([(a + b) / 2 for a, b in zip(*bounds)])
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 4 if args.fixture else 8
+    scene.cycles.use_denoising = True
+    scene.cycles.seed = 0
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 4
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = False
+    scene.view_settings.view_transform = "AgX"
+    scene.world = bpy.data.worlds.new("QA Arctic daylight")
+    scene.world.use_nodes = True
+    bg = scene.world.node_tree.nodes.get("Background")
+    bg.inputs[0].default_value = (0.32, 0.45, 0.60, 1)
+    bg.inputs[1].default_value = 0.6
+    for name, direction, energy, size, color in [
+        ("key", (3, -4, 6), 450, 3, (0.93, 0.97, 1.0)),
+        ("fill", (-4, -1, 3), 220, 4, (0.70, 0.82, 1.0)),
+        ("rim", (1, 4, 5), 500, 3, (1.0, 0.92, 0.80)),
+    ]:
+        light = bpy.data.lights.new(name, "AREA")
+        light.energy = energy * extent * extent
+        light.shape = "DISK"
+        light.size = size * extent
+        light.color = color
+        obj = bpy.data.objects.new(name, light)
+        scene.collection.objects.link(obj)
+        obj.location = center + Vector(direction) * extent / 2
+        aim(obj, center)
+    camera_data = bpy.data.cameras.new("QA camera")
+    camera = bpy.data.objects.new("QA camera", camera_data)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    camera_data.clip_start = max(0.0001, extent / 1000)
+    camera_data.clip_end = extent * 30
+    rendered = []
+
+    def render(relative, direction, size, ortho=False):
+        target = args.out / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        camera.location = center + Vector(direction).normalized() * extent * (3.0 if ortho else 3.2)
+        aim(camera, center)
+        camera_data.type = "ORTHO" if ortho else "PERSP"
+        camera_data.ortho_scale = extent * 1.55
+        camera_data.lens = 45
+        scene.render.resolution_x, scene.render.resolution_y = size
+        scene.render.filepath = str(target)
+        bpy.ops.render.render(write_still=True)
+        require(target.is_file() and target.stat().st_size > 100, "Missing rendered PNG")
+        rendered.append(relative)
+
+    # Export actual imported texture previews, not material thumbnails from filenames.
+    imported_images = [i for i in bpy.data.images if i.source == "FILE" and i.size[0] and i.size[1]]
+    require(len(imported_images) <= 32, "Visual QA texture count cap exceeded")
+    texture_info = []
+    for index, image in enumerate(imported_images):
+        copy = image.copy()
+        width, height = image.size
+        scale = min(1, 512 / max(width, height))
+        copy.scale(max(1, round(width * scale)), max(1, round(height * scale)))
+        target = args.out / "textures" / ("%03d.png" % index)
+        target.parent.mkdir(exist_ok=True)
+        copy.filepath_raw = str(target)
+        copy.file_format = "PNG"
+        copy.save()
+        require(target.is_file(), "Missing texture preview")
+        texture_info.append({"name": image.name, "size": [width, height],
+                             "colorSpace": image.colorspace_settings.name,
+                             "path": str(target.relative_to(args.out))})
+        bpy.data.images.remove(copy)
+
+    still_size = (256, 256) if args.fixture else (1024, 1024)
+    for name, direction, ortho in [
+        ("front", (0, -1, 0), True), ("rear", (0, 1, 0), True),
+        ("left", (-1, 0, 0), True), ("right", (1, 0, 0), True),
+        ("perspective", (3, -4, 2), False), ("gameplay", (0, 4, 2.8), False),
+    ]:
+        render(name + ".png", direction, still_size, ortho)
+    turn_count = 3 if args.fixture else 8
+    for frame in range(turn_count):
+        angle = 2 * math.pi * frame / turn_count
+        render("turntable/%03d.png" % frame, (math.sin(angle), -math.cos(angle), .35), still_size)
+
+    def wire_on():
+        result = []
+        for mesh in meshes:
+            modifier = mesh.modifiers.new("QA topology only", "WIREFRAME")
+            modifier.thickness = extent * .0018
+            modifier.use_even_offset = False
+            modifier.use_replace = True
+            result.append((mesh, modifier))
+        return result
+
+    wires = wire_on()
+    render("topology.png", (3, -4, 2), still_size)
+    if descriptor.get("collision"):
+        overlay = lines("QA declared collider", collision_lines(descriptor["collision"]),
+                        emission("QA collider", (0.1, 0.9, 0.8)), extent * .005)
+        render("collision.png", (3, -4, 2), still_size)
+        bpy.data.objects.remove(overlay, do_unlink=True)
+    for mesh, modifier in wires:
+        mesh.modifiers.remove(modifier)
+    if rigs:
+        for mesh in meshes:
+            mesh.hide_render = True
+        segments = [[rig.matrix_world @ bone.head, rig.matrix_world @ bone.tail]
+                    for rig in rigs for bone in rig.pose.bones]
+        skeleton = lines("QA skeleton", segments, emission("QA bone", (0.95, .25, .08)), extent * .005)
+        render("skeleton.png", (3, -4, 2), still_size)
+        bpy.data.objects.remove(skeleton, do_unlink=True)
+        for mesh in meshes:
+            mesh.hide_render = False
+
+    clips = []
+    for index, (clip, expected_duration) in enumerate(sorted(descriptor["clips"].items())):
+        reset()
+        start, end = activate_clip(sources, clip)
+        duration = (end - start) / FPS
+        require(abs(duration - expected_duration) <= max(.15, expected_duration * .05),
+                "Imported duration disagrees with structural duration: " + clip)
+        count = 3 if args.fixture else 8
+        frames = []
+        for i in range(count):
+            frame = start + (end - start) * i / (count - 1)
+            scene.frame_set(math.floor(frame), subframe=frame - math.floor(frame))
+            bpy.context.view_layer.update()
+            relative = "animations/%03d/%03d.png" % (index, i)
+            render(relative, (3, -4, 1.6), (256, 256) if args.fixture else (640, 480))
+            frames.append({"timeSeconds": (frame - start) / FPS, "image": relative,
+                           "bounds": world_bounds(meshes),
+                           "bones": [{"rig": rig.name, "bone": b.name,
+                                      "head": list(rig.matrix_world @ b.head),
+                                      "tail": list(rig.matrix_world @ b.tail)}
+                                     for rig in rigs for b in rig.pose.bones]})
+        clips.append({"name": clip, "duration": duration, "frames": frames})
+    result = {"runtimeSHA256": args.sha256, "blenderVersion": bpy.app.version_string,
+              "fixture": args.fixture, "boundsBlenderCoordinates": bounds,
+              "frameExtent": extent, "images": rendered, "textures": texture_info,
+              "rigs": len(rigs), "clips": clips, "artisticAcceptance": False,
+              "runtimeAcceptance": False}
+    (args.out / "render.json").write_text(json.dumps(result, indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()
