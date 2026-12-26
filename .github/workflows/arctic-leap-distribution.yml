@@ -1,0 +1,25 @@
+name: Arctic Leap preview distribution QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/factory/**'
+      - '.github/workflows/arctic-leap-distribution.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact head
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$HEAD"
+      - name: Test reproducible package and independent integrity checks
+        working-directory: games/arctic-leap/factory
+        run: python3 -m unittest -v test_runtime_preview
