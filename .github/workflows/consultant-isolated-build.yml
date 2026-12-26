@@ -1,0 +1,25 @@
+name: Consultant isolated build v2
+on:
+  push:
+    branches:
+      - 'artwork-build/consultant-swim-v2-c74513a'
+permissions:
+  contents: write
+jobs:
+  compose:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python build-consultant/compose.py
+      - name: Save exact build outputs to isolated branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add build-consultant/output
+          git commit -m 'Save validated consultant v2 build for visual inspection'
+          git push origin HEAD:refs/heads/artwork-build/consultant-swim-v2-c74513a
