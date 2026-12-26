@@ -9,6 +9,7 @@ import time
 
 import bpy
 from mathutils import Vector
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from visual_render import (aim, world_bounds, activate_clip, mute_all,
                            collision_lines, lines, emission)
 
