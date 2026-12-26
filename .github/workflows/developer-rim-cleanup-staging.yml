@@ -1,0 +1,88 @@
+name: Developer rim cleanup staging
+on:
+  push:
+    branches:
+      - artwork-build/developer-rim-cleanup-20261226
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b5f66b8753538bf9f36783f6c3c66c6367b1b39a
+          persist-credentials: false
+      - run: python -m pip install -r requirements.txt
+      - name: Clean original alpha only and validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/developer-clean/look
+          python - <<'PY'
+          import sys, shutil, hashlib
+          from pathlib import Path
+          from PIL import Image, ImageFilter
+          sys.path.insert(0, 'tools')
+          from artwork_findings import look_at_cell
+          src=Path('assets/characters')
+          dest=Path('/tmp/developer-clean')
+          original=Image.open(src/'developer-a.png').convert('RGBA')
+          result=original.copy()
+          w,h=original.size
+          for i,name in enumerate(('idle','walk0','walk1','walk2','walk3','walk4','walk5','tense')):
+              box=(i%4*w//4,i//4*h//2,(i%4+1)*w//4,(i//4+1)*h//2)
+              cell=original.crop(box)
+              alpha=cell.getchannel('A')
+              core=alpha.point(lambda x: 255 if x>=200 else 0)
+              near=core.filter(ImageFilter.MaxFilter(3))
+              middle=core.filter(ImageFilter.MaxFilter(5))
+              av=list(alpha.getdata()); nv=list(near.getdata()); mv=list(middle.getdata())
+              # Retain original RGB and opaque anatomy, and taper only the
+              # translucent fringe. Distances are measured from original opaque pixels.
+              # Pick the least restrictive taper passing the unchanged QA test.
+              variants=((1.0,0.65),(1.0,0.35),(1.0,0.12),(0.85,0.0),(0.55,0.0))
+              for inner,outer in variants:
+                  changed=cell.copy()
+                  new_alpha=Image.new('L',cell.size)
+                  new_alpha.putdata([a if a>=200 else round(a*inner) if n else round(a*outer) if m else 0 for a,n,m in zip(av,nv,mv)])
+                  changed.putalpha(new_alpha)
+                  if not look_at_cell(changed):
+                      break
+              else:
+                  raise RuntimeError(f'{name}: unable to remove warnings without changing opaque pixels')
+              print(name, 'before=',look_at_cell(cell),'after=',look_at_cell(changed),'taper=',(inner,outer),'changed_alpha_pixels=',sum(x!=y for x,y in zip(av,new_alpha.getdata())))
+              assert changed.convert('RGB').tobytes()==cell.convert('RGB').tobytes()
+              assert all(x==y for x,y in zip(av,new_alpha.getdata()) if x>=200)
+              result.paste(changed,box[:2])
+          result.save(dest/'developer-a.png', optimize=True)
+          shutil.copyfile(src/'developer-b.png',dest/'developer-b.png')
+          assert (src/'developer-b.png').read_bytes()==(dest/'developer-b.png').read_bytes()
+          print('base tree',__import__('subprocess').check_output(['git','rev-parse','HEAD^{tree}'],text=True).strip())
+          PY
+          python tools/artwork_findings.py /tmp/developer-clean/developer-a.png /tmp/developer-clean/developer-b.png --out /tmp/developer-clean/look | tee /tmp/developer-clean/findings.txt
+          if grep -E '^(WARNING|ERROR)' /tmp/developer-clean/findings.txt; then exit 1; fi
+          cmp assets/characters/developer-b.png /tmp/developer-clean/developer-b.png
+          git diff --exit-code
+      - name: Stage verified blobs for visual review (no branch publication)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import base64, hashlib, json, os, subprocess
+          from pathlib import Path
+          root=Path('/tmp/developer-clean')
+          for path in [root/'developer-a.png',root/'developer-b.png',*sorted((root/'look').glob('*.jpg'))]:
+              receipt=json.loads(subprocess.check_output(['python','tools/transfer_binary.py','upload',str(path)],text=True))
+              data=path.read_bytes()
+              sha=hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+              response=json.loads(subprocess.check_output(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/git/blobs/{sha}'],text=True))
+              assert response['sha']==sha and base64.b64decode(response['content'])==data
+              print('STAGED',path.name,sha,hashlib.sha256(data).hexdigest(),len(data),json.dumps(receipt),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: developer-rim-full-size-review
+          path: /tmp/developer-clean/
