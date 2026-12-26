@@ -79,6 +79,19 @@ function positions(j,bin,index) {
   const off=(v.byteOffset||0)+(a.byteOffset||0), stride=v.byteStride||12;
   return Array.from({length:a.count},(_,i)=>[0,1,2].map(k=>bin.readFloatLE(off+i*stride+k*4)));
 }
+function indexedTriangles(j,bin,index,points) {
+  const a=j.accessors[index],v=j.bufferViews[a.bufferView];
+  check(a.type==='SCALAR' && !a.sparse && [5121,5123,5125].includes(a.componentType) && a.count%3===0,'Unsupported triangle index accessor');
+  const size={5121:1,5123:2,5125:4}[a.componentType], off=(v.byteOffset||0)+(a.byteOffset||0);
+  const get=i=>bin.readUIntLE(off+i*size,size);
+  for(let i=0;i<a.count;i+=3){
+    const [x,y,z]=[get(i),get(i+1),get(i+2)].map(k=>points[k]);
+    check(x&&y&&z,'Index outside vertex range');
+    const u=y.map((n,k)=>n-x[k]),w=z.map((n,k)=>n-x[k]);
+    const cross=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
+    check(cross.some(n=>n!==0),'Zero-area triangle');
+  }
+}
 async function inspectModel(bytes,spec,m) {
   const {json:j,bin}=parseGlb(bytes);
   const report=await validator.validateBytes(new Uint8Array(bytes),{format:'glb',maxIssues:200,severityOverrides:{ACCESSOR_INDEX_TRIANGLE_DEGENERATE:0}});
@@ -100,8 +113,10 @@ async function inspectModel(bytes,spec,m) {
       triangles+=j.accessors[p.indices].count/3;drawCalls++;
       check(triangles<=spec.maxTriangles && drawCalls<=manifest.budgets.maxDrawCallsPerModel,'Geometry/draw-call budget exceeded');
       vertices+=j.accessors[p.attributes.POSITION].count;check(vertices<=1000000,'Vertex budget exceeded');
-      for(const q of positions(j,bin,p.attributes.POSITION)) for(let k=0;k<3;k++){
-        const x=w[k]*q[0]+w[k+4]*q[1]+w[k+8]*q[2]+w[k+12];
+      const points=positions(j,bin,p.attributes.POSITION).map(q=>[0,1,2].map(k=>w[k]*q[0]+w[k+4]*q[1]+w[k+8]*q[2]+w[k+12]));
+      indexedTriangles(j,bin,p.indices,points);
+      for(const q of points) for(let k=0;k<3;k++){
+        const x=q[k];
         check(Number.isFinite(x),'Non-finite position');lo[k]=Math.min(lo[k],x);hi[k]=Math.max(hi[k],x);
       }
     }
