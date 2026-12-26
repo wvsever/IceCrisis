@@ -10199,5 +10199,7 @@
     "Independent artistic acceptance required; stance/swing stiffness and arm counter-swing need review.",
     "Representative desktop/mobile cell-size simulations, not runtime screenshots.",
     "Original source clipping cannot be reversed; no runtime waterline/anchor validation."
-  ]
+  ],
+  "historical_source_report": true,
+  "superseded_for_current_binary_hashes_by": "seam-refinement.json"
 }
