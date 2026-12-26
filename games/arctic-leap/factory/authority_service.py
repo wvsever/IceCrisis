@@ -142,7 +142,7 @@ def http_status(code):
         return 401
     if code=="REQUEST_NOT_FOUND":
         return 404
-    if code in {"AUTHENTICATION_UNAVAILABLE","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
+    if code in {"AUTHENTICATION_UNAVAILABLE","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","STATE_CORRUPT","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
         return 503
     if code in {"CLAIM_CONTENTION","STALE_FENCE","LEASE_INACTIVE","REQUEST_CONFLICT","REVISION_ALREADY_PUBLISHED","STALE_BASE","STALE_INVENTORY"}:
         return 409
@@ -262,7 +262,8 @@ def main():
     credential=os.environ.get("ARCTIC_LEAP_READ_TOKEN")
     need(credential and TOKEN.fullmatch(credential),"READ_CREDENTIAL_UNAVAILABLE")
     authority=Authority(db,(HERE/"manifest.json").read_bytes(),policy["producerIds"],ReadOnlyAPI(REPO,credential))
-    authority.telemetry() # Fail startup if authoritative storage is unavailable.
+    authority.audit_state() # Fail startup on inconsistent history or receipts.
+    authority.telemetry() # Fail startup if authoritative storage or clock is unavailable.
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version=ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert,key)

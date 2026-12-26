@@ -34,6 +34,12 @@ CREATE TABLE leases (asset TEXT PRIMARY KEY, actor INTEGER NOT NULL, fence INTEG
                      capability TEXT NOT NULL, expiry INTEGER NOT NULL, released INTEGER NOT NULL);
 CREATE TABLE requests (id TEXT PRIMARY KEY, actor INTEGER NOT NULL, fingerprint TEXT NOT NULL,
                        receipt BLOB NOT NULL);
+CREATE TABLE lease_events (asset TEXT NOT NULL, fence INTEGER NOT NULL CHECK(fence>0),
+                           request TEXT UNIQUE NOT NULL REFERENCES requests(id),
+                           event BLOB NOT NULL, event_hash TEXT NOT NULL,
+                           PRIMARY KEY(asset,fence));
+CREATE TABLE used_capabilities (asset TEXT NOT NULL, capability TEXT NOT NULL,
+                                PRIMARY KEY(asset,capability));
 CREATE TABLE publications (asset TEXT NOT NULL, revision TEXT NOT NULL, request TEXT UNIQUE NOT NULL,
                            receipt BLOB NOT NULL, PRIMARY KEY(asset, revision),
                            FOREIGN KEY(request) REFERENCES requests(id));
@@ -68,7 +74,7 @@ def initialize(path, manifest, producers):
     with closing(sqlite3.connect(path)) as db:
         with db:
             db.executescript(SCHEMA)
-            db.execute("INSERT INTO meta VALUES (1,1,?,?,0)",
+            db.execute("INSERT INTO meta VALUES (1,2,?,?,0)",
                        (sha(manifest), sha(canonical(sorted(producers)))))
 
 class Authority:
@@ -93,7 +99,7 @@ class Authority:
             db.execute("PRAGMA synchronous=FULL")
             db.execute("BEGIN IMMEDIATE")
             meta = db.execute("SELECT * FROM meta WHERE id=1").fetchone()
-            need(meta is not None and meta["version"] == 1 and meta["inventory"] == sha(self.manifest)
+            need(meta is not None and meta["version"] == 2 and meta["inventory"] == sha(self.manifest)
                  and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
             db.execute("SAVEPOINT operation")
             try:
@@ -173,8 +179,107 @@ class Authority:
         db.execute("INSERT INTO requests VALUES (?,?,?,?)", (request, actor, fingerprint, canonical(receipt)))
 
     @staticmethod
-    def lease(db, asset):
-        return db.execute("SELECT * FROM leases WHERE asset=?", (asset,)).fetchone()
+    def decode_event(row):
+        try:
+            event=strict_json(row["event"])
+            need(isinstance(event,dict) and set(event)=={
+                "version","asset","fence","requestId","actorId","action",
+                "capabilitySHA256","expiresAtMs","decidedAtMs","previousSHA256","ttl"},"STATE_CORRUPT")
+            need(canonical(event)==row["event"] and sha(row["event"])==row["event_hash"]
+                 and event["version"]==1 and event["asset"]==row["asset"]
+                 and event["fence"]==row["fence"] and event["requestId"]==row["request"],
+                 "STATE_CORRUPT")
+            need(type(event["fence"]) is int and event["fence"]>0
+                 and type(event["actorId"]) is int and event["actorId"]>0
+                 and isinstance(event["capabilitySHA256"],str)
+                 and re.fullmatch(r"[a-f0-9]{64}",event["capabilitySHA256"])
+                 and isinstance(event["requestId"],str) and re.fullmatch(r"[a-f0-9]{32}",event["requestId"])
+                 and event["action"] in ("claim","renew","release")
+                 and type(event["ttl"]) is int and 60<=event["ttl"]<=86400
+                 and type(event["decidedAtMs"]) is int and event["decidedAtMs"]>0
+                 and type(event["expiresAtMs"]) is int
+                 and (event["previousSHA256"] is None or
+                      isinstance(event["previousSHA256"],str) and re.fullmatch(r"[a-f0-9]{64}",event["previousSHA256"])),
+                 "STATE_CORRUPT")
+            return event
+        except (ValueError,TypeError,KeyError,RecursionError) as exc:
+            if isinstance(exc,Refused):
+                raise
+            raise Refused("STATE_CORRUPT") from None
+
+    @staticmethod
+    def event_receipt(event):
+        return {key:event[key] for key in ("version","action","asset","actorId","requestId",
+                                           "fence","expiresAtMs","decidedAtMs")}
+
+    @classmethod
+    def lease(cls, db, asset):
+        """Check the mutable cache against its append-only event head and request."""
+        row=db.execute("SELECT * FROM leases WHERE asset=?",(asset,)).fetchone()
+        last=db.execute("SELECT * FROM lease_events WHERE asset=? ORDER BY fence DESC LIMIT 1",(asset,)).fetchone()
+        need((row is None)==(last is None),"STATE_CORRUPT")
+        if row is None:
+            need(db.execute("SELECT 1 FROM used_capabilities WHERE asset=?",(asset,)).fetchone() is None,
+                 "STATE_CORRUPT")
+            return None
+        event=cls.decode_event(last)
+        request=db.execute("SELECT actor,receipt,fingerprint FROM requests WHERE id=?",(last["request"],)).fetchone()
+        generation=None if event["action"]=="claim" else event["fence"]-1
+        fingerprint=sha(canonical([event["actorId"],asset,event["action"],event["capabilitySHA256"],[generation,event["ttl"]]]))
+        need(request is not None and request["actor"]==event["actorId"]
+             and request["receipt"]==canonical(cls.event_receipt(event)) and request["fingerprint"]==fingerprint
+             and row["fence"]==event["fence"] and row["actor"]==event["actorId"]
+             and row["capability"]==event["capabilitySHA256"] and row["expiry"]==event["expiresAtMs"]
+             and row["released"]==int(event["action"]=="release")
+             and db.execute("SELECT 1 FROM used_capabilities WHERE asset=? AND capability=?",
+                            (asset,row["capability"])).fetchone() is not None,
+             "STATE_CORRUPT")
+        if event["fence"]==1:
+            need(event["action"]=="claim" and event["previousSHA256"] is None,"STATE_CORRUPT")
+        else:
+            previous=db.execute("SELECT event_hash FROM lease_events WHERE asset=? AND fence=?",
+                                (asset,event["fence"]-1)).fetchone()
+            need(previous is not None and event["previousSHA256"]==previous["event_hash"],"STATE_CORRUPT")
+        return row
+
+    def audit_lease_history(self, db, asset):
+        """Replay the entire history; not a substitute for an external backup witness."""
+        current=self.lease(db,asset)
+        previous=None
+        previous_hash=None
+        seen_caps=set()
+        count=0
+        for row in db.execute("SELECT * FROM lease_events WHERE asset=? ORDER BY fence",(asset,)):
+            event=self.decode_event(row)
+            count+=1
+            need(event["fence"]==count and event["previousSHA256"]==previous_hash
+                 and event["actorId"] in self.producers,"STATE_CORRUPT")
+            now=event["decidedAtMs"]
+            cap=event["capabilitySHA256"]
+            action=event["action"]
+            if previous:
+                need(now>=previous["decidedAtMs"],"STATE_CORRUPT")
+            active=previous is not None and previous["action"]!="release" and now<previous["expiresAtMs"]
+            if action=="claim":
+                need(not active and cap not in seen_caps and event["expiresAtMs"]==now+event["ttl"]*1000,
+                     "STATE_CORRUPT")
+                seen_caps.add(cap)
+            else:
+                need(active and event["actorId"]==previous["actorId"] and cap==previous["capabilitySHA256"],
+                     "STATE_CORRUPT")
+                expiry=now if action=="release" else max(now+event["ttl"]*1000,previous["expiresAtMs"])
+                need(event["expiresAtMs"]==expiry,"STATE_CORRUPT")
+            request=db.execute("SELECT actor,receipt,fingerprint FROM requests WHERE id=?",(event["requestId"],)).fetchone()
+            generation=None if action=="claim" else event["fence"]-1
+            fp=sha(canonical([event["actorId"],asset,action,cap,[generation,event["ttl"]]]))
+            need(request is not None and request["actor"]==event["actorId"]
+                 and request["receipt"]==canonical(self.event_receipt(event)) and request["fingerprint"]==fp,
+                 "STATE_CORRUPT")
+            previous,previous_hash=event,row["event_hash"]
+        recorded_caps={r["capability"] for r in db.execute("SELECT capability FROM used_capabilities WHERE asset=?",(asset,))}
+        need(recorded_caps==seen_caps and (current is None if count==0 else current["fence"]==count),
+             "STATE_CORRUPT")
+        return count
 
     @staticmethod
     def active(row, now):
@@ -215,13 +320,14 @@ class Authority:
         cap, fingerprint = self.request(actor, asset, request, capability, action, [generation, ttl])
         with self.transaction() as db:
             now = self.now(db)
+            row = self.lease(db, asset)
             old = self.replay(db, request, actor, fingerprint)
             if old is not None:
                 return old
-            row = self.lease(db, asset)
             if action == "claim":
                 need(not self.active(row, now), "CLAIM_CONTENTION")
-                need(row is None or row["capability"] != cap, "FRESH_CAPABILITY_REQUIRED")
+                need(db.execute("SELECT 1 FROM used_capabilities WHERE asset=? AND capability=?",
+                                (asset,cap)).fetchone() is None,"FRESH_CAPABILITY_REQUIRED")
             else:
                 row = self.fence(db, asset, actor, generation, cap, now)
             fence = row["fence"] + 1 if row else 1
@@ -233,6 +339,12 @@ class Authority:
             receipt = {"version":1,"action":action,"asset":asset,"actorId":actor,"requestId":request,
                        "fence":fence,"expiresAtMs":expiry,"decidedAtMs":now}
             self.record(db, request, actor, fingerprint, receipt)
+            prior=db.execute("SELECT event_hash FROM lease_events WHERE asset=? AND fence=?",(asset,fence-1)).fetchone()
+            event=dict(receipt,capabilitySHA256=cap,ttl=ttl,previousSHA256=prior["event_hash"] if prior else None)
+            raw=canonical(event)
+            db.execute("INSERT INTO lease_events VALUES (?,?,?,?,?)",(asset,fence,request,raw,sha(raw)))
+            if action=="claim":
+                db.execute("INSERT INTO used_capabilities VALUES (?,?)",(asset,cap))
             return receipt
 
     def submit(self, actor, asset, request, capability, generation, base, files):
@@ -432,6 +544,63 @@ class Authority:
         need(optional_ref(api,branch) == head,"PROJECTION_REF_CHANGED")
         return {"authority":receipt,"gitProjection":projected}
 
+    def audit_state(self):
+        """Operator-only consistent local audit; no Git writes or remote claims."""
+        with self.transaction() as db:
+            need(db.execute("PRAGMA quick_check").fetchall()[0][0]=="ok"
+                 and not db.execute("PRAGMA foreign_key_check").fetchall(),"STATE_CORRUPT")
+            for table in ("leases","lease_events","used_capabilities","publications"):
+                need(all(r["asset"] in self.specs for r in db.execute("SELECT DISTINCT asset FROM "+table)),
+                     "STATE_CORRUPT")
+            events=sum(self.audit_lease_history(db,asset) for asset in sorted(self.specs))
+            published=0
+            projected=0
+            pending=0
+            for row in db.execute("SELECT p.asset,p.revision,p.request,p.receipt,r.receipt AS original,r.actor "
+                                  "FROM publications p JOIN requests r ON p.request=r.id"):
+                receipt=strict_json(row["receipt"])
+                need(row["receipt"]==row["original"] and receipt["requestId"]==row["request"]
+                     and receipt["actorId"]==row["actor"] and receipt["asset"]==row["asset"]
+                     and receipt["revision"]==row["revision"] and receipt["inventorySHA256"]==sha(self.manifest)
+                     and receipt["status"]=="authority-committed","STATE_CORRUPT")
+                files={f["name"]:sha(f["data"]) for f in db.execute("SELECT name,data FROM files WHERE request=?",(row["request"],))}
+                need(files==receipt["files"],"STATE_CORRUPT")
+                event_row=db.execute("SELECT * FROM lease_events WHERE asset=? AND fence=?",
+                                     (row["asset"],receipt["fence"])).fetchone()
+                need(event_row is not None,"STATE_CORRUPT")
+                event=self.decode_event(event_row)
+                need(event["actorId"]==receipt["actorId"] and event["action"]!="release"
+                     and event["decidedAtMs"]<=receipt["decidedAtMs"]<event["expiresAtMs"],"STATE_CORRUPT")
+                later=db.execute("SELECT * FROM lease_events WHERE asset=? AND fence=?",
+                                 (row["asset"],receipt["fence"]+1)).fetchone()
+                if later:
+                    need(receipt["decidedAtMs"]<=self.decode_event(later)["decidedAtMs"],"STATE_CORRUPT")
+                intent_row=db.execute("SELECT intent FROM projection_intents WHERE request=?",(row["request"],)).fetchone()
+                projection_row=db.execute("SELECT receipt FROM projections WHERE request=?",(row["request"],)).fetchone()
+                if intent_row:
+                    intent=strict_json(intent_row["intent"])
+                    expected={"version":1,"requestId":row["request"],"authorityReceiptSHA256":sha(row["receipt"]),
+                              "branch":"arctic-leap/candidate/"+row["asset"]+"/"+row["revision"],"base":receipt["base"]}
+                    need(set(intent)==set(expected)|{"commit","tree"} and all(intent[k]==v for k,v in expected.items())
+                         and all(isinstance(intent[k],str) and re.fullmatch(r"[a-f0-9]{40}",intent[k]) for k in ("commit","tree")),
+                         "STATE_CORRUPT")
+                if projection_row:
+                    need(intent_row is not None,"STATE_CORRUPT")
+                    projection=strict_json(projection_row["receipt"])
+                    git=projection["git"]
+                    need(projection["requestId"]==row["request"] and projection["authorityReceiptSHA256"]==sha(row["receipt"])
+                         and all(git[k]==intent[k] for k in ("commit","tree","base","branch"))
+                         and git["revision"]==row["revision"] and git["status"]=="candidate-bytes-verified",
+                         "STATE_CORRUPT")
+                    projected+=1
+                else:
+                    pending+=1
+                published+=1
+            need(db.execute("SELECT count(*) FROM requests").fetchone()[0]==events+published,"STATE_CORRUPT")
+            return {"status":"local-state-verified","leaseEvents":events,"publications":published,
+                    "projections":projected,"pendingProjections":pending,"remoteRefIntegrity":"not-verified",
+                    "externalBackupFreshness":"not-verified"}
+
     def telemetry(self):
         """Read-only observation of durable successful state; no invented failure counts."""
         try:
@@ -439,7 +608,7 @@ class Authority:
                 db.row_factory=sqlite3.Row
                 db.execute("BEGIN")
                 meta=db.execute("SELECT * FROM meta WHERE id=1").fetchone()
-                need(meta is not None and meta["version"] == 1 and meta["inventory"] == sha(self.manifest)
+                need(meta is not None and meta["version"] == 2 and meta["inventory"] == sha(self.manifest)
                      and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
                 now=self.clock()
                 need(type(now) is int and now > 0 and now >= meta["last_time"], "CLOCK_UNAVAILABLE")

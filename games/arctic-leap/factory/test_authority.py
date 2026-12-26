@@ -145,6 +145,55 @@ class AuthorityTests(unittest.TestCase):
         self.assertEqual(self.store.telemetry()["publicationLatency"]["count"],1)
         self.assertEqual(self.store.pending_projections(),["2"*32])
 
+    def test_history_replay_and_capability_reuse_after_intervening_claim(self):
+        self.claim()
+        self.store.change(1,"iceberg","3"*32,self.cap,"release",1)
+        self.claim(2,"4"*32,b"b"*32)
+        self.store.change(2,"iceberg","5"*32,b"b"*32,"release",3)
+        with self.assertRaisesRegex(a.Refused,"FRESH_CAPABILITY_REQUIRED"):
+            self.claim(1,"6"*32,self.cap)
+        self.assertEqual(self.store.audit_state()["leaseEvents"],4)
+
+    def test_corrupt_mutable_lease_cache_cannot_grant_authority(self):
+        import sqlite3
+        self.claim()
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE leases SET actor=2,fence=9")
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.check(2,"iceberg",9,self.cap)
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.audit_state()
+
+    def test_deleted_lease_cache_cannot_reissue_first_fence(self):
+        import sqlite3
+        self.claim()
+        with sqlite3.connect(self.path) as db:
+            db.execute("DELETE FROM leases")
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.claim(2,"3"*32,b"b"*32)
+
+    def test_historical_event_corruption_detected(self):
+        import sqlite3
+        self.claim()
+        self.store.change(1,"iceberg","3"*32,self.cap,"renew",1)
+        self.store.change(1,"iceberg","4"*32,self.cap,"renew",2)
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE lease_events SET event=? WHERE fence=1",(b'{}',))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.audit_state()
+
+    def test_audit_checks_publication_bytes_and_lease_history(self):
+        import sqlite3
+        self.claim()
+        self.submit()
+        result=self.store.audit_state()
+        self.assertEqual((result["leaseEvents"],result["publications"],result["pendingProjections"]),(1,1,1))
+        self.assertEqual(result["externalBackupFreshness"],"not-verified")
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE files SET data=? WHERE name='model.glb'",(b'corrupt',))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.audit_state()
+
     def test_transaction_rolls_back_on_interruption(self):
         self.claim()
         with patch.object(self.store,"record",side_effect=RuntimeError("interrupted")):

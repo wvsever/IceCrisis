@@ -163,6 +163,12 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid file name"):
             p.describe({"candidate.json": json.dumps(m).encode(), "hud.png": b, "HUD.png": b}, {"game-hud": spec})
 
+    def test_duplicate_descriptor_properties_refused(self):
+        files=fixture()
+        files["candidate.json"]=files["candidate.json"].replace(b'{"id":',b'{"id":"wrong","id":',1)
+        with self.assertRaisesRegex(ValueError,"Duplicate JSON property"):
+            p.describe(files,{"iceberg":ASSET})
+
     def test_oversized_descriptor(self):
         self.files["candidate.json"] = b"x" * 65537
         with self.assertRaisesRegex(ValueError, "oversized"):

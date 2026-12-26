@@ -90,3 +90,23 @@ The producer interface is tested over ephemeral loopback HTTP in CI with
 injected synthetic identities, separately from TLS and real GitHub access.
 Live TLS, real GitHub identities, isolated parser execution and protected
 projection remain activation criteria under #70.
+
+## State-integrity checks (schema version 2)
+
+Every lease transition appends a canonical event linked to the preceding event
+digest and to its immutable request receipt, in the same transaction that
+updates the current lease cache. A capability digest cannot be reused for a new
+claim for the same asset, including after intervening claims. Normal lease
+operations compare the cache to its event head and associated request. The
+operator-only audit_state() replays complete lease histories and checks
+publication bytes, their originating lease events, request accounting and
+projection records. The isolated service checks this audit before listening.
+Canonical descriptor parsing rejects duplicate JSON properties; validator
+subprocess output is not forwarded into authority service logs.
+
+The new schema is intentionally not an automatic migration of earlier draft
+databases. No production DB was created. Hash-linked records detect many
+accidental inconsistencies, not a fully privileged database rewrite or a
+coherent stale backup. The audit explicitly does not certify external backup
+freshness or live Git ref integrity. Production still requires an independent
+monotonic storage/restore witness and an operator-controlled migration protocol.

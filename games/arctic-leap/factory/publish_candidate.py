@@ -83,7 +83,10 @@ def load_local(directory):
 
 def describe(files, specs):
     require("candidate.json" in files and len(files["candidate.json"]) <= 65536, "Missing or oversized descriptor")
-    m = json.loads(files["candidate.json"])
+    # Match the authority's strict parsing rules before handing bytes to Node.
+    # Local import avoids a module initialization cycle.
+    from verify_acceptance import strict_json
+    m = strict_json(files["candidate.json"])
     require(isinstance(m, dict), "Invalid descriptor")
     asset = m.get("id")
     rev = m.get("revision")
@@ -128,7 +131,8 @@ def validate_snapshot(files, m, spec):
         env = {k: v for k, v in os.environ.items() if k in {"PATH", "SYSTEMROOT", "LANG", "LC_ALL"}}
         subprocess.run(["node", "--max-old-space-size=768", "-e",
             "require('./validate.cjs').validateCandidate(process.argv[1],JSON.parse(process.argv[2])).catch(e=>{console.error(e.message);process.exitCode=1;})",
-            str(directory), json.dumps(spec)], cwd=HERE, env=env, check=True, timeout=120)
+            str(directory), json.dumps(spec)], cwd=HERE, env=env, check=True, timeout=120,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def check_dependencies(api, tree, files, specs, validate=validate_snapshot):
