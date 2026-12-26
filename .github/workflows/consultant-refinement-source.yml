@@ -17,12 +17,9 @@ jobs:
           test "$(git hash-object candidates/characters/consultant-b.png)" = ee149b1f5b665d48ff34614e7d4bfdef422d9eaf
       - uses: actions/upload-artifact@v4
         with:
-          name: consultant-originals
+          name: consultant-validation-tools
           path: |
-            candidates/characters/consultant-a.png
-            candidates/characters/consultant-b.png
-            manifest.json
+            tools/artwork_qa.py
             tools/artwork_findings.py
-            tools/transfer_binary.py
-            tools/chatgpt_transfer.py
+            manifest.json
           if-no-files-found: error
