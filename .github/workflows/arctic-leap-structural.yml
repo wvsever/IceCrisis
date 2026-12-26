@@ -35,7 +35,7 @@ jobs:
         run: npm test
       - name: Integrated candidate lifecycle (isolated synthetic Git repository)
         working-directory: games/arctic-leap/factory
-        run: python3 -m unittest -v test_integrated_lifecycle
+        run: python3 -m unittest -v test_integrated_lifecycle test_projection_recovery
       - name: Validate exact head and inventory
         shell: bash
         run: |
