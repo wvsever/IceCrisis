@@ -10,6 +10,7 @@ import time
 import bpy
 from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
+from scene_scale import require_scale
 from visual_render import (aim, world_bounds, activate_clip, mute_all,
                            collision_lines, lines, emission)
 
@@ -56,7 +57,20 @@ def import_model(root, row):
     model = dict(row=row, parent=parent, meshes=meshes, rigs=rigs, sources=sources,
                  transforms=transforms, bones=bones, shape=shape)
     reset(model)
-    model["bounds"] = world_bounds(meshes)
+    # glTF structural bounds describe base geometry in world transforms.
+    # Measure imported bind/rest geometry independently, not a sampled pose.
+    previous = [(rig, rig.data.pose_position) for rig in rigs]
+    try:
+        for rig, _ in previous:
+            rig.data.pose_position = "REST"
+        bpy.context.view_layer.update()
+        model["bounds"] = world_bounds(meshes)
+    finally:
+        for rig, value in previous:
+            rig.data.pose_position = value
+        bpy.context.view_layer.update()
+    lo, hi = model["bounds"]
+    require_scale(row["canonicalDimensionsMetres"], [hi[i]-lo[i] for i in range(3)])
     return model
 
 def reset(model):
@@ -253,6 +267,7 @@ def main():
     result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
               "frames":frames,"materialSwatches":swatches,
               "restDimensionsMetres":{k:list(size(v)) for k,v in models.items()},
+              "scaleVerification":"canonical versus imported bind/rest dimensions passed",
               "placement":{"floeTopMetres":freeboard,"gapMetres":gap,"floeCenterDistanceMetres":distance,
                            "scaling":"none","physics":"not-simulated"},
               "elapsedSeconds":time.monotonic()-started,"artisticAcceptance":False,"runtimeAcceptance":False,

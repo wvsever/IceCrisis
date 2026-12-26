@@ -11,6 +11,7 @@ import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
+from scene_scale import require_scale
 
 HERE = Path(__file__).resolve().parent
 REQUIRED = {"polar-bear-cub", "arctic-fish", "ice-floe-a", "ice-floe-b", "iceberg", "snow", "ice", "water"}
@@ -48,7 +49,25 @@ def build_fixture(blender, folder):
 def render(blender, source, selection, out, head, synthetic):
     started = time.monotonic()
     check_selection(selection)
-    report, objects = preview.build(source, selection)
+    metrics = {}
+    def capture(files, descriptor, spec):
+        # Same canonical validator and isolated exact-byte snapshot as
+        # runtime_preview.validate_snapshot; retain the validated model dimensions.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / descriptor["revision"]
+            folder.mkdir()
+            for name, data in files.items():
+                (folder / name).write_bytes(data)
+            env = {k:v for k,v in os.environ.items() if k in {"PATH","SYSTEMROOT","LANG","LC_ALL"}}
+            raw = subprocess.check_output(["node","--max-old-space-size=768","-e",
+                "require('./validate.cjs').validateCandidate(process.argv[1],JSON.parse(process.argv[2])).then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.message);process.exitCode=1;})",
+                str(folder),json.dumps(spec)],cwd=HERE,env=env,timeout=120)
+            result = preview.parse(raw)
+        require(result["id"] == descriptor["id"] and result["revision"] == descriptor["revision"],
+                "Canonical validator identity mismatch")
+        if spec["kind"] == "model":
+            metrics[descriptor["id"]] = result["metrics"]["dimensions"]
+    report, objects = preview.build(source, selection, validate=capture)
     rows = {r["id"]: r for r in report["assets"]}
     require(REQUIRED <= set(rows), "Required scene assets not verified")
     # Read only exact descriptor bytes for collision metadata; runtime package
@@ -63,6 +82,8 @@ def render(blender, source, selection, out, head, synthetic):
         raw = descriptors.blob(entries[p], 65536)
         require(preview.sha(raw) == row["descriptorSHA256"], "Scene descriptor changed")
         row["collision"] = preview.parse(raw).get("collision")
+        if row["kind"] == "model":
+            row["canonicalDimensionsMetres"] = metrics[k]
         assets.append(row)
     out.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix="arctic-scene-") as tmp:
@@ -86,6 +107,10 @@ def render(blender, source, selection, out, head, synthetic):
                 and rendered["runtimeAcceptance"] is False,"Scene evidence identity mismatch")
         require({f["bearClip"] for f in rendered["frames"]} == EXPECTED_FRAMES
                 and len(rendered["frames"])==len(EXPECTED_FRAMES),"Incomplete scene moments")
+        require(set(rendered["restDimensionsMetres"]) == {k for k in REQUIRED if SPECS[k]["kind"] == "model"},
+                "Incomplete imported dimension evidence")
+        for k, dimensions in rendered["restDimensionsMetres"].items():
+            require_scale(metrics[k], dimensions)
         files = [f for f in rendered["frames"]] + [rendered["materialSwatches"]]
         files += [f["collisionOverlay"] for f in rendered["frames"] if "collisionOverlay" in f]
         require(len(files)==7,"Missing material or collision evidence")
@@ -131,6 +156,13 @@ def main():
                 pass
             else:
                 raise ValueError("Malformed selection accepted")
+        require_scale([.2,.2,.6],[.2,.6,.2])
+        try:
+            require_scale([.2,.2,.6],[1.9,2,2])
+        except ValueError:
+            pass
+        else:
+            raise ValueError("Wrong imported fish scale accepted")
         with tempfile.TemporaryDirectory() as tmp:
             source,selection=build_fixture(args.blender.resolve(),Path(tmp))
             render(args.blender.resolve(),source,selection,args.out.resolve(),args.head,True)
