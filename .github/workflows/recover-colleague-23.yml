@@ -1,0 +1,28 @@
+name: Recover exact colleague artwork
+on:
+  push:
+    branches: [tools/recover-colleague-23]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python tools/recover_colleague23.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: colleague-exact-recovery-receipt
+          path: ${{ runner.temp }}/colleague-recovery/receipt.json
+          if-no-files-found: warn
