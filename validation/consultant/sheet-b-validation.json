@@ -1,0 +1,195 @@
+{
+  "scope": "candidate Sheet B only; scoped equivalent of tools/validate.py check, no repository-wide validation",
+  "status": "structurally passing candidate",
+  "format": "PNG",
+  "mode": "RGBA",
+  "dimensions": [
+    1448,
+    1086
+  ],
+  "errors": [],
+  "frames": [
+    {
+      "index": 0,
+      "name": "alert0",
+      "cell": [
+        0,
+        0,
+        362,
+        543
+      ],
+      "alpha_bbox": [
+        22,
+        70,
+        340,
+        521
+      ],
+      "clear_margin_px": 22,
+      "cropped_sha256": "2d5f5fe1be0e6d712de84f6c3e83c28dbda312ad77c9594af9e64237d1033c59"
+    },
+    {
+      "index": 1,
+      "name": "alert1",
+      "cell": [
+        362,
+        0,
+        724,
+        543
+      ],
+      "alpha_bbox": [
+        22,
+        101,
+        340,
+        521
+      ],
+      "clear_margin_px": 22,
+      "cropped_sha256": "04ae304a7b6026c92a45315dadf4b9ea7caeddf8d5ef90c249f1c1dcb50cb83f"
+    },
+    {
+      "index": 2,
+      "name": "cheer",
+      "cell": [
+        724,
+        0,
+        1086,
+        543
+      ],
+      "alpha_bbox": [
+        30,
+        22,
+        331,
+        521
+      ],
+      "clear_margin_px": 22,
+      "cropped_sha256": "26ce2e19c8e6e6f365b1596fc495d6d4330a9a7c8e76e13b1977237e3d8f4ea5"
+    },
+    {
+      "index": 3,
+      "name": "jump",
+      "cell": [
+        1086,
+        0,
+        1448,
+        543
+      ],
+      "alpha_bbox": [
+        22,
+        31,
+        340,
+        456
+      ],
+      "clear_margin_px": 22,
+      "cropped_sha256": "0a9288f42b1c8d93ea9cc7383211db210033d37b23e6239dfc8901ee88fea473"
+    },
+    {
+      "index": 4,
+      "name": "swim0",
+      "cell": [
+        0,
+        543,
+        362,
+        1086
+      ],
+      "alpha_bbox": [
+        23,
+        206,
+        339,
+        387
+      ],
+      "clear_margin_px": 23,
+      "cropped_sha256": "8a2d9d7b552b06b64b3f3b8f7595bc6721c957fadb0c6dd6b56e5c6f36638755"
+    },
+    {
+      "index": 5,
+      "name": "swim1",
+      "cell": [
+        362,
+        543,
+        724,
+        1086
+      ],
+      "alpha_bbox": [
+        22,
+        198,
+        339,
+        395
+      ],
+      "clear_margin_px": 22,
+      "cropped_sha256": "34839726bfb5651cd9723591c9c95a1212ee71751f2b9731128ec94ba090bd83"
+    },
+    {
+      "index": 6,
+      "name": "sink",
+      "cell": [
+        724,
+        543,
+        1086,
+        1086
+      ],
+      "alpha_bbox": [
+        42,
+        69,
+        320,
+        521
+      ],
+      "clear_margin_px": 22,
+      "cropped_sha256": "bb36900013a23f0a1fd4dc01c7807f1034ec439e91f1775366e34f8a6e14e65d"
+    },
+    {
+      "index": 7,
+      "name": "dive",
+      "cell": [
+        1086,
+        543,
+        1448,
+        1086
+      ],
+      "alpha_bbox": [
+        22,
+        145,
+        339,
+        448
+      ],
+      "clear_margin_px": 22,
+      "cropped_sha256": "9c17ef101e1e3924a58d93a8c3fff6e0002e0c5f49474afe3e4766cac72c3540"
+    }
+  ],
+  "minimum_clear_margin_px": 22,
+  "files": [
+    {
+      "path": "candidates/characters/consultant-b.png",
+      "bytes": 1243361,
+      "sha256": "0e505382649c0045b89586f9997fde5be0c41c3940eaa4b96149a7b10a233b02",
+      "git_blob_sha": "991218c4b231dc6e3ae2308d38529cc16766dc32",
+      "base64_roundtrip_verified": true
+    },
+    {
+      "path": "validation/consultant/swimming-preview.gif",
+      "bytes": 4769,
+      "sha256": "cb9e79f6b2059249dd7f288791cd1e8129f3c8255de07a9832580ec217f25429",
+      "git_blob_sha": "9d9890d5920f16c6ffe467e4b92f767a7b1f8c1b",
+      "base64_roundtrip_verified": true
+    },
+    {
+      "path": "validation/consultant/action-preview.gif",
+      "bytes": 30005,
+      "sha256": "80c0344d0f387771dbbf06fe779c48bdefecd6ed709bfa4338dd5046baf4ff8a",
+      "git_blob_sha": "146bfaacaeb878bd9d79a1ef961bb2d9a3f0ee16",
+      "base64_roundtrip_verified": true
+    },
+    {
+      "path": "validation/consultant/scale-review-96px.png",
+      "bytes": 49112,
+      "sha256": "942b244a053a51f24fd8ce12506bd22b90ab24a47955f8b1b91e0bd4a3f1c1fb",
+      "git_blob_sha": "6ccca557c03bd3ab587892877438d032abce960b",
+      "base64_roundtrip_verified": true
+    }
+  ],
+  "limitations": [
+    "PR #14 was already merged; no new PR or repository changes made.",
+    "Sheet A remains unchanged and is not included in this archive.",
+    "Scale review is illustrative (96px cell height); actual game scale unavailable in the asset repository.",
+    "Swimming poses are visually similar and require animation continuity review; wide poses are reduced to fit fixed cells.",
+    "Artistic acceptance and byte-for-byte GitHub verification of new files remain outstanding."
+  ]
+}
