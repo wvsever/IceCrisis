@@ -16,3 +16,7 @@ Eight frames are a sampled preview, not continuous high-frame-rate animation cer
 
 ## Resource limits
 Four revisions maximum, 240 estimated production render frames, 32 embedded texture previews, 256 bones, four CPU threads, ten minutes per model and 30 minutes per workflow. Fail closed if a batch exceeds limits; split PRs rather than skipping assets. CI generates review evidence, not production substitutes. The private engine remains untouched.
+
+
+## Takeover verification increment
+The previously inspected fixture artifact (run 51954832062, head e727a3448998b2d592a7f554746d89d110912e15) exercised node translation only, no rigs or textures, and topology contrast was poor. The replacement procedural fixture has two joints, actual skin weights, embedded texture and animated tip deformation. It requires imported rig and texture evidence, changed evaluated mesh bounds and joint endpoints, and samples evaluated poses at approximately 24 Hz, independently of sparse preview renders. Reports maximum per-sample bounding and joint-endpoint deltas and end-to-start deltas. Topology rendering uses a contrasting material override. These are diagnostic metrics, not classification of clipping or animation quality; loop deltas are not defects for intentionally non-looping clips. Foot-contact and slip require explicit authored contact markers and remain unmeasured; historical retrieval and independently pinned Blender digest remain outstanding. No production acceptance.

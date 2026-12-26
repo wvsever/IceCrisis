@@ -284,17 +284,22 @@ def main():
         result = []
         for mesh in meshes:
             modifier = mesh.modifiers.new("QA topology only", "WIREFRAME")
-            modifier.thickness = extent * .0018
+            modifier.thickness = extent * .004
             modifier.use_even_offset = False
             modifier.use_replace = True
             result.append((mesh, modifier))
         return result
 
     wires = wire_on()
+    # Use a contrasting emission override: the original material could make
+    # a thin pale wire practically invisible against the Arctic background.
+    wire_material = emission("QA dark wire", (.015, .025, .04))
+    bpy.context.view_layer.material_override = wire_material
     render("topology.png", (3, -4, 2), still_size)
+    bpy.context.view_layer.material_override = None
     if descriptor.get("collision"):
         overlay = lines("QA declared collider", collision_lines(descriptor["collision"]),
-                        emission("QA collider", (0.1, 0.9, 0.8)), extent * .005)
+                        emission("QA collider", (1.0, 0.25, 0.04)), extent * .008)
         render("collision.png", (3, -4, 2), still_size)
         bpy.data.objects.remove(overlay, do_unlink=True)
     for mesh, modifier in wires:
@@ -317,7 +322,36 @@ def main():
         duration = (end - start) / FPS
         require(abs(duration - expected_duration) <= max(.15, expected_duration * .05),
                 "Imported duration disagrees with structural duration: " + clip)
-        count = 3 if args.fixture else 8
+        # Sample evaluated poses at native frame cadence independently of
+        # sparse rendered review frames. Report measurements, not acceptance.
+        sample_count = math.ceil(end - start) + 1
+        require(2 <= sample_count <= 3000, "Motion sampling cap exceeded")
+        first = previous = None
+        max_bounds_step = max_bone_step = 0.0
+        for i in range(sample_count):
+            f = start + (end - start) * i / (sample_count - 1)
+            scene.frame_set(math.floor(f), subframe=f - math.floor(f))
+            bpy.context.view_layer.update()
+            bounds_sample = world_bounds(meshes)
+            endpoints = [list(rig.matrix_world @ endpoint) for rig in rigs
+                         for bone in rig.pose.bones for endpoint in (bone.head, bone.tail)]
+            current = (bounds_sample, endpoints)
+            require(all(math.isfinite(x) for group in current for point in group for x in point),
+                    "Non-finite animated pose")
+            if first is None:
+                first = current
+            if previous is not None:
+                max_bounds_step = max(max_bounds_step, *(math.dist(a, b) for a, b in zip(previous[0], current[0])))
+                max_bone_step = max([max_bone_step] + [math.dist(a, b) for a, b in zip(previous[1], current[1])])
+            previous = current
+        sample_metrics = {"sampleCount": sample_count, "sampleRateHz": (sample_count - 1) / duration,
+                          "maxBoundsStepMetres": max_bounds_step, "maxBoneEndpointStepMetres": max_bone_step,
+                          "loopBoundsDeltaMetres": max(math.dist(a, b) for a, b in zip(first[0], previous[0])),
+                          "loopBoneEndpointDeltaMetres": max([0.0] + [math.dist(a, b) for a, b in zip(first[1], previous[1])]),
+                          "footContactStatus": "not-measured-no-authored-contact-markers",
+                          "clippingStatus": "not-measured",
+                          "interpretation": "Motion indicators only; no automatic discontinuity or artistic acceptance."}
+        count = 13 if args.fixture else 8
         frames = []
         for i in range(count):
             frame = start + (end - start) * i / (count - 1)
@@ -331,7 +365,7 @@ def main():
                                       "head": list(rig.matrix_world @ b.head),
                                       "tail": list(rig.matrix_world @ b.tail)}
                                      for rig in rigs for b in rig.pose.bones]})
-        clips.append({"name": clip, "duration": duration, "frames": frames})
+        clips.append({"name": clip, "duration": duration, "frames": frames, "sampleMetrics": sample_metrics})
     result = {"runtimeSHA256": args.sha256, "blenderVersion": bpy.app.version_string,
               "fixture": args.fixture, "boundsBlenderCoordinates": bounds,
               "frameExtent": extent, "images": rendered, "textures": texture_info,

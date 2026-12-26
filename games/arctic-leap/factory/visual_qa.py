@@ -80,7 +80,7 @@ def apng(paths, destination, delay_ms):
 
 
 def make_fixture(path):
-    """Procedural animated tetrahedron, never written to candidates or assets."""
+    """Procedural skinned and textured tetrahedron, never candidate artwork."""
     payload = bytearray()
     views, accessors = [], []
 
@@ -98,15 +98,37 @@ def make_fixture(path):
     position = add([-1, -.5, -1, 1, -.5, -1, 0, -.5, 1, 0, .5, 0],
                    "f", "VEC3", 5126, 4, [-1, -.5, -1], [1, .5, 1])
     indices = add([0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3], "H", "SCALAR", 5123, 12)
+    uv = add([0, 0, 1, 0, .5, 1, .5, .5], "f", "VEC2", 5126, 4)
+    joints = add([0, 0, 0, 0] * 3 + [1, 0, 0, 0], "B", "VEC4", 5121, 4)
+    weights = add([1, 0, 0, 0] * 4, "f", "VEC4", 5126, 4)
+    identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    inverse_tip = identity.copy()
+    inverse_tip[13] = -.5
+    inverse = add(identity + inverse_tip, "f", "MAT4", 5126, 2)
     time = add([0, .5, 1], "f", "SCALAR", 5126, 3, [0], [1])
-    motion = add([0, 0, 0, 0, .5, 0, 0, 0, 0], "f", "VEC3", 5126, 3)
+    motion = add([0, .5, 0, 0, 1, 0, 0, .5, 0], "f", "VEC3", 5126, 3)
+    # An embedded asymmetric RGB checker verifies actual texture decoding.
+    pixels = bytes([0, 230, 70, 30, 20, 90, 230, 0, 30, 200, 80, 240, 230, 40])
+    image = (b"\x89PNG\r\n\x1a\n" +
+             png_chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)) +
+             png_chunk(b"IDAT", zlib.compress(pixels)) + png_chunk(b"IEND", b""))
+    payload.extend(b"\0" * ((-len(payload)) % 4))
+    views.append({"buffer": 0, "byteOffset": len(payload), "byteLength": len(image)})
+    payload.extend(image)
     doc = {"asset": {"version": "2.0", "generator": "PROCEDURAL QA FIXTURE — NOT ARTWORK"},
            "buffers": [{"byteLength": len(payload)}], "bufferViews": views, "accessors": accessors,
-           "materials": [{"pbrMetallicRoughness": {"baseColorFactor": [.3, .7, .8, 1], "metallicFactor": 0}}],
-           "meshes": [{"primitives": [{"attributes": {"POSITION": position}, "indices": indices, "material": 0}]}],
-           "nodes": [{"mesh": 0, "name": "fixture"}], "scenes": [{"nodes": [0]}], "scene": 0,
+           "images": [{"bufferView": len(views)-1, "mimeType": "image/png", "name": "fixture-checker"}],
+           "textures": [{"source": 0}],
+           "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": .7}}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": position, "TEXCOORD_0": uv,
+               "JOINTS_0": joints, "WEIGHTS_0": weights}, "indices": indices, "material": 0}]}],
+           "nodes": [{"mesh": 0, "skin": 0, "name": "fixture"},
+                     {"name": "fixture-root", "children": [2]},
+                     {"name": "fixture-tip", "translation": [0, .5, 0]}],
+           "skins": [{"joints": [1, 2], "skeleton": 1, "inverseBindMatrices": inverse}],
+           "scenes": [{"nodes": [0, 1]}], "scene": 0,
            "animations": [{"name": "fixture-motion", "samplers": [{"input": time, "output": motion}],
-                           "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}]}]}
+                           "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}]}]}
     data = json.dumps(doc, separators=(",", ":")).encode()
     data += b" " * ((-len(data)) % 4)
     payload.extend(b"\0" * ((-len(payload)) % 4))
@@ -140,7 +162,7 @@ def run_model(blender, glb, sha, descriptor, out, fixture=False):
             "Incomplete animation evidence")
     for i, clip in enumerate(result["clips"]):
         frames = [out / f["image"] for f in clip["frames"]]
-        require(len(frames) == (3 if fixture else 8), "Incomplete clip frames")
+        require(len(frames) == (13 if fixture else 8), "Incomplete clip frames")
         apng(frames, out / "animations" / ("%03d.png" % i),
              clip["duration"] * 1000 / (len(frames) - 1))
         clip["preview"] = "animations/%03d.png" % i
@@ -200,6 +222,8 @@ def main():
     require(len(candidates) <= 4, "Visual batch exceeds four models; split candidate PR")
     estimated = sum(17 + 8 * len(c["metrics"]["clips"]) for c in candidates)
     require(estimated <= 240, "Visual batch exceeds 240 render frames; split candidate PR")
+    require(sum(math.ceil(d * 24) + 1 for c in candidates for d in c["metrics"]["clips"].values()) <= 6000,
+            "Visual batch exceeds 6000 motion samples; split candidate PR")
     manifest = json.loads((ROOT / "factory" / "manifest.json").read_text())
     specs = {a["id"]: a for a in manifest["assets"]}
     extents = {}
@@ -211,8 +235,15 @@ def main():
     fixture = {"origin": "center", "dimensions": [2, 1, 2], "frameExtent": 2,
                "clips": {"fixture-motion": 1}, "collision": {"type": "box", "center": [0, 0, 0], "size": [2, 1, 2]}}
     result = run_model(args.blender, fixture_glb, digest(fixture_glb), fixture, args.out / "fixture", True)
-    require(result["clips"][0]["frames"][1]["bounds"] != result["clips"][0]["frames"][0]["bounds"],
-            "Fixture animation did not move imported geometry")
+    require(result["rigs"] >= 1 and len(result["textures"]) >= 1,
+            "Fixture must import skeletal rig and embedded texture")
+    motion = result["clips"][0]
+    require(motion["frames"][6]["bounds"] != motion["frames"][0]["bounds"],
+            "Fixture skin animation did not deform imported geometry")
+    require(motion["frames"][6]["bones"] != motion["frames"][0]["bones"],
+            "Fixture joint did not move")
+    require(motion["sampleMetrics"]["sampleCount"] >= 24 and motion["sampleMetrics"]["maxBoneEndpointStepMetres"] > 0,
+            "Continuous motion sampling did not exercise the rig")
     entries.append({"id": "PROCEDURAL QA FIXTURE — NOT ARTWORK", "revision": "fixture",
                     "path": "fixture", "render": result})
     fixture_glb.unlink()
