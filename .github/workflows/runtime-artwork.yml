@@ -8,6 +8,21 @@ on:
       - 'runtime-profiles.json'
       - 'tools/optimize_artwork.py'
       - 'tools/test_optimize_artwork.py'
+      - 'tools/package_runtime_artwork.py'
+      - 'tools/test_package_runtime_artwork.py'
+      - 'tools/validate.py'
+      - 'requirements.txt'
+      - '.github/workflows/runtime-artwork.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'assets/**'
+      - 'manifest.json'
+      - 'runtime-profiles.json'
+      - 'tools/optimize_artwork.py'
+      - 'tools/package_runtime_artwork.py'
+      - 'tools/test_optimize_artwork.py'
+      - 'tools/test_package_runtime_artwork.py'
       - 'tools/validate.py'
       - 'requirements.txt'
       - '.github/workflows/runtime-artwork.yml'
@@ -44,6 +59,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tools -p 'test_optimize_artwork.py'
+      - run: python -m unittest discover -s tools -p 'test_package_runtime_artwork.py'
       - name: Build and verify provisional variants
         shell: bash
         run: |
@@ -52,6 +68,21 @@ jobs:
           if [[ "$CANDIDATE_PREVIEW" == true ]]; then args+=(--source candidate-preview); fi
           if [[ "$REQUIRE_COMPLETE" == true ]]; then args+=(--require-complete); fi
           python tools/optimize_artwork.py "${args[@]}"
+      - name: Assemble verified profile and codec bundles
+        shell: bash
+        env:
+          CHANNEL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || 'review' }}
+        run: |
+          set -euo pipefail
+          python tools/package_runtime_artwork.py --expected-head "$HEAD_SHA" \
+            --generated "$RUNNER_TEMP/runtime-artwork" --out "$RUNNER_TEMP/runtime-distribution" --channel "$CHANNEL"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: runtime-distribution-${{ github.run_id }}-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/runtime-distribution
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: success()
         with:
