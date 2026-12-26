@@ -74,6 +74,10 @@ Include source/base revision, binary paths and verified blob SHAs, validation re
 
 The Python helper performs preparation, blob upload (optional direct API), and SHA verification. Tree/commit/ref/PR operations are intentionally separate so an agent can use the authorized GitHub connector and check the scope at each step. A blob creation alone is not a PR or proof of inclusion in the repository tree.
 
+## GitHub connector-first publication and Actions fallback
+
+Agents must use the GitHub connector for repository access, branch and workflow creation, PR creation or updates, and verification. When the connector cannot losslessly transfer actual binary bytes from Python, use it to create a dedicated temporary GitHub Actions build branch. Inside the trusted runner only, use GitHub's automatically issued job token (`github.token`, exposed to Python as `GITHUB_TOKEN`) with `contents: write` and no PR write permission to generate or retrieve the actual full-resolution artwork, validate it, publish verified Git blobs and create or safely update the scoped candidate branch. Agents must never request, extract or handle credentials. Verify SHA-1, SHA-256, byte readback and committed paths; then create or update the draft PR through the connector. Keep temporary workflows off main and out of artwork PRs. Never substitute unavailable artwork or claim publication before verification. See [PR #27](https://github.com/wvsever/IceCrisis/pull/27) and [successful run 51859061217](https://github.com/wvsever/IceCrisis/actions/runs/51859061217) for the tested binary publication route; the PR was opened through the connector.
+
 ## Batch publishing from an authenticated Python environment
 
 Use `tools/publish_artwork.py` to publish a complete character pair and optional role-specific review evidence in one verified transaction sequence. It discovers an existing GH_TOKEN/GITHUB_TOKEN or authenticated GitHub CLI session; it does not print credentials. Run from a trusted environment that has both the actual local files and authorized GitHub API access. A chat connector alone does not provide Python credentials or a lossless filesystem-to-connector bridge.
