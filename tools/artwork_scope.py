@@ -60,6 +60,14 @@ def allowed_publication_path(path, required, prefixes, exact):
     p = PurePosixPath(path)
     return p.suffix.lower() in {".png", ".gif", ".jpg", ".jpeg", ".json", ".md", ".txt"} and any(path.startswith(prefix) for prefix in prefixes)
 
+    
+def allowed_existing_path(path, required, prefixes, exact):
+    # Historical in-scope review/build scripts and logs may be preserved,
+    # but never added or replaced by the binary publisher.
+    return (allowed_publication_path(path, required, prefixes, exact) or
+            (safe_relative(path) and PurePosixPath(path).suffix.lower() in {".py", ".log"}
+             and any(path.startswith(prefix) for prefix in prefixes)))
+
 
 def changed_sheet_scope(manifest, changed, manual=()):
     """Return canonical non-character/asset paths and explicit coverage errors.

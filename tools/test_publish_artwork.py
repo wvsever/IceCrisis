@@ -5,6 +5,7 @@ import io
 import json
 import unittest
 from types import SimpleNamespace
+from pathlib import Path
 from PIL import Image, ImageDraw
 from publish_artwork import publish, digest
 
@@ -27,7 +28,10 @@ class FakeAPI:
     def __init__(self):
         self.blobs, self.trees, self.commits, self.refs = {}, {}, {}, {}
         self.writes = []
-        self.root = self.make_tree({})
+        manifest = (Path(__file__).resolve().parents[1] / "manifest.json").read_bytes()
+        sha = digest(manifest)["sha"]
+        self.blobs[sha] = manifest
+        self.root = self.make_tree({"manifest.json": sha})
         self.commits[self.main] = {"sha": self.main, "tree": {"sha": self.root}, "parents": []}
         self.refs["main"] = self.main
         self.fail_create = False
@@ -71,7 +75,7 @@ class FakeAPI:
         if path.startswith("compare/"):
             head = path.split("...")[-1]
             return {"merge_base_commit": {"sha": self.main}, "total_commits": 1,
-                    "files": [{"filename": p, "status": "added"} for p in self.trees[self.commits[head]["tree"]["sha"]]]}
+                    "files": [{"filename": p, "status": "added"} for p in self.trees[self.commits[head]["tree"]["sha"]] if p != "manifest.json"]}
         raise AssertionError(path)
 
     def call(self, method, path, body=None):
@@ -162,3 +166,27 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Read-back mismatch"):
             publish(api, self.args(), self.files)
         self.assertFalse(any("refs" in path for _, path in api.writes))
+
+    def test_pinned_main_manifest_guard(self):
+        api = FakeAPI()
+        different = b"{}"
+        sha = digest(different)["sha"]
+        api.blobs[sha] = different
+        api.commits[api.main]["tree"]["sha"] = api.make_tree({"manifest.json": sha})
+        with self.assertRaisesRegex(ValueError, "manifest differs"):
+            publish(api, self.args(), self.files)
+        self.assertFalse(api.writes)
+
+    def test_preserve_existing_review_script_without_authorizing_write(self):
+        api = FakeAPI()
+        first = publish(api, self.args(), self.files)
+        old = api.commits[first["commit"]]["tree"]["sha"]
+        script = b"print('historical review')"
+        sha = digest(script)["sha"]
+        api.blobs[sha] = script
+        newtree = api.make_tree({**api.trees[old], "validation/role-identity/generate.py": sha})
+        previous = api.call("POST", "git/commits", {"message": "historical script", "tree": newtree, "parents": [first["commit"]]})["sha"]
+        api.refs["artwork/factory-test"] = previous
+        self.assertTrue(publish(api, self.args(previous), self.files)["unchanged"])
+        with self.assertRaisesRegex(ValueError, "out-of-scope"):
+            publish(api, self.args(previous), {**self.files, "validation/role-identity/generate.py": script})

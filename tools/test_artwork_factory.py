@@ -1,6 +1,7 @@
 """Regression tests use synthetic artwork only."""
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -78,6 +79,27 @@ class FactoryTests(unittest.TestCase):
             self.assertEqual(run(root, root / "docs-only", {"lead"}, {"validation/lead/README.md"}, 32, 16, False), 1)
             (directory / "lead-b.png").unlink()
             self.assertEqual(run(root, root / "missing", {"lead"}, {"candidates/characters/lead-a.png"}, 32, 16, False), 1)
+
+    def test_retrieve_rejects_text_pointer_and_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "pointer.png").write_text("version https://git-lfs.github.com/spec/v1")
+            Image.new("RGBA", (16, 16)).save(root / "actual.png")
+            (root / "alias.png").symlink_to("actual.png")
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(root), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                            "commit", "-qm", "test"], check=True)
+            commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+            old = Path.cwd()
+            try:
+                os.chdir(root)
+                self.assertEqual(retrieve(commit, "actual.png")[0], (root / "actual.png").read_bytes())
+                for path in ("pointer.png", "alias.png"):
+                    with self.assertRaises(ValueError):
+                        retrieve(commit, path)
+            finally:
+                os.chdir(old)
 
 
 if __name__ == "__main__":

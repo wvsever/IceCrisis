@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
-from artwork_scope import publication_scope, allowed_publication_path
+from artwork_scope import publication_scope, allowed_publication_path, allowed_existing_path
 
 
 def digest(data):
@@ -152,7 +152,8 @@ def publish(api, args, files):
     current head. Never infer ownership from a name or force a ref update.
     """
     from validate import ROOT
-    manifest = json.loads((ROOT / "manifest.json").read_text())
+    manifest_bytes = (ROOT / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_bytes)
     roles = [args.role] if isinstance(args.role, str) else args.role
     required, prefixes, exact = publication_scope(manifest, roles, args.sheet)
     if required - set(files) or any(not allowed_publication_path(p, required, prefixes, exact) for p in files):
@@ -162,6 +163,9 @@ def publish(api, args, files):
     main = api.get("git/ref/heads/main")["object"]["sha"]
     if main != args.expected_main:
         raise ValueError("main changed; reconcile and pin the new revision")
+    manifest_entry = tree_entry(api, api.get(f"git/commits/{main}")["tree"]["sha"], "manifest.json")
+    if manifest_entry.get("mode") != "100644" or manifest_entry.get("sha") != digest(manifest_bytes)["sha"]:
+        raise ValueError("Local manifest differs from pinned main; reconcile tooling first")
     if not re.fullmatch(r"(?:artwork|art)/[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9][A-Za-z0-9_.-]*)*", args.branch) or ".." in args.branch or args.branch.endswith(".lock"):
         raise ValueError("Use a dedicated artwork/ or art/ branch")
     branch = quote(args.branch, safe="/")
@@ -186,7 +190,7 @@ def publish(api, args, files):
             raise ValueError("Existing branch is not based on pinned main; reconcile first")
         if comparison.get("total_commits", 0) > 250 or len(comparison.get("files", [])) >= 300:
             raise ValueError("Existing branch comparison may be incomplete")
-        if any(not allowed_publication_path(f["filename"], required, prefixes, exact)
+        if any(not allowed_existing_path(f["filename"], required, prefixes, exact)
                or f.get("status") in {"removed", "renamed"} for f in comparison["files"]):
             raise ValueError("Existing branch contains unrelated, removed or renamed files")
     else:

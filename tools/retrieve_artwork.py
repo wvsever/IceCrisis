@@ -16,13 +16,23 @@ def retrieve(commit, path, api=None):
     if p.is_absolute() or p.as_posix() != path or ".." in p.parts or p.suffix.lower() not in {".png", ".gif", ".jpg", ".jpeg"}:
         raise ValueError("Expected a repository-relative binary path")
     if api is None:
+        listing = subprocess.check_output(["git", "ls-tree", "--full-tree", "-z", commit, "--", path])
+        entries = listing.rstrip(b"\0").split(b"\0")
+        if len(entries) != 1 or b"\t" not in entries[0]:
+            raise ValueError("Committed binary path not found")
+        header, name = entries[0].split(b"\t", 1)
+        if name.decode() != path or header.split()[0] != b"100644":
+            raise ValueError("Expected regular nonexecutable committed binary")
         sha = subprocess.check_output(["git", "rev-parse", f"{commit}:{path}"], text=True).strip()
         data = subprocess.check_output(["git", "cat-file", "blob", sha])
     else:
         obj = api.get(f"git/commits/{commit}")
         if obj["sha"] != commit:
             raise ValueError("Commit identity mismatch")
-        sha = tree_entry(api, obj["tree"]["sha"], path)["sha"]
+        entry = tree_entry(api, obj["tree"]["sha"], path)
+        if entry.get("mode") != "100644":
+            raise ValueError("Expected regular nonexecutable committed binary")
+        sha = entry["sha"]
         blob = api.get(f"git/blobs/{sha}")
         if blob["sha"] != sha or blob["encoding"] != "base64":
             raise ValueError("Unexpected blob response")
@@ -32,6 +42,10 @@ def retrieve(commit, path, api=None):
     meta = digest(data)
     if meta["sha"] != sha:
         raise ValueError("Git object checksum mismatch")
+    signatures = {".png": (b"\x89PNG\r\n\x1a\n",), ".gif": (b"GIF87a", b"GIF89a"),
+                  ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8\xff",)}
+    if not data.startswith(signatures[p.suffix.lower()]):
+        raise ValueError("Committed content is not the expected binary format (possibly LFS pointer)")
     return data, {"commit": commit, "path": path, **meta}
 
 
