@@ -6,6 +6,7 @@ const cp = require('node:child_process');
 const validator = require('gltf-validator');
 const manifest = require('./manifest.json');
 const nonmodel = require('./nonmodel.cjs');
+const {surfaceDiagnostics}=require('./surface_diagnostics.cjs');
 const root = path.resolve(__dirname, '..');
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const check = (v,m) => { if (!v) throw new Error(m); };
@@ -104,6 +105,7 @@ async function inspectModel(bytes,spec,m) {
   check(j.materials?.length && j.meshes?.length,'Missing mesh or materials');
   const lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
   let triangles=0,drawCalls=0,skinned=0,vertices=0;
+  const surfaceQA=[];
   const active=new Set(), visited=new Set();
   function visit(index,parent,depth){
     check(depth<128 && !active.has(index) && !visited.has(index),'Invalid scene hierarchy');
@@ -118,6 +120,7 @@ async function inspectModel(bytes,spec,m) {
       vertices+=j.accessors[p.attributes.POSITION].count;check(vertices<=1000000,'Vertex budget exceeded');
       const points=positions(j,bin,p.attributes.POSITION).map(q=>[0,1,2].map(k=>w[k]*q[0]+w[k+4]*q[1]+w[k+8]*q[2]+w[k+12]));
       indexedTriangles(j,bin,p.indices,points);
+      surfaceQA.push({node:index,mesh:n.mesh,primitive:j.meshes[n.mesh].primitives.indexOf(p),...surfaceDiagnostics(j,bin,p,points)});
       for(const q of points) for(let k=0;k<3;k++){
         const x=q[k];
         check(Number.isFinite(x),'Non-finite position');lo[k]=Math.min(lo[k],x);hi[k]=Math.max(hi[k],x);
@@ -149,7 +152,7 @@ async function inspectModel(bytes,spec,m) {
     textureBytes+=Math.ceil(width*height*4*4/3);
   }
   check(textureBytes<=manifest.budgets.maxTextureMemoryBytes,'Texture memory limit');
-  return {dimensions,triangles,drawCalls,textureBytes,clips,khronos:report.issues};
+  return {dimensions,triangles,drawCalls,textureBytes,clips,surfaceQA,khronos:report.issues};
 }
 function walk(dir) {
   return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{
