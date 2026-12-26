@@ -239,8 +239,10 @@ def main():
     require(result["rigs"] >= 1 and len(result["textures"]) >= 1,
             "Fixture must import skeletal rig and embedded texture")
     motion = result["clips"][0]
-    require(motion["frames"][6]["bounds"] != motion["frames"][0]["bounds"],
-            "Fixture skin animation did not deform imported geometry")
+    require(motion["sampleMetrics"]["maxVertexExcursionMetres"] > .05 and motion["sampleMetrics"]["maxVertexStepMetres"] > .001,
+            "Fixture skin animation did not move evaluated vertices")
+    require(motion["sampleMetrics"]["loopVertexDeltaMetres"] < .001,
+            "Fixture skin animation failed to return to its initial vertex pose")
     require(motion["frames"][6]["bones"] != motion["frames"][0]["bones"],
             "Fixture joint did not move")
     require(motion["sampleMetrics"]["sampleCount"] >= 24 and motion["sampleMetrics"]["maxBoneEndpointStepMetres"] > 0,

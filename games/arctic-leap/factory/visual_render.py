@@ -32,7 +32,7 @@ def aim(obj, point):
     obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
 
 
-def world_bounds(meshes):
+def world_geometry(meshes):
     # Evaluated object.bound_box can remain stale across armature deformation.
     # Measure actual evaluated vertices, including modifier output, in world space.
     bpy.context.view_layer.update()
@@ -40,7 +40,8 @@ def world_bounds(meshes):
     lo = np.full(3, np.inf)
     hi = np.full(3, -np.inf)
     count = 0
-    for obj in meshes:
+    points = []
+    for obj in sorted(meshes, key=lambda x: x.name):
         evaluated = obj.evaluated_get(deps)
         mesh = evaluated.to_mesh()
         try:
@@ -56,10 +57,15 @@ def world_bounds(meshes):
             require(np.isfinite(world).all(), "Nonfinite evaluated vertex")
             lo = np.minimum(lo, world.min(axis=0))
             hi = np.maximum(hi, world.max(axis=0))
+            points.append(world)
         finally:
             evaluated.to_mesh_clear()
     require(count > 0, "Imported GLB has no mesh vertices")
-    return [lo.tolist(), hi.tolist()]
+    return [lo.tolist(), hi.tolist()], np.concatenate(points, axis=0)
+
+
+def world_bounds(meshes):
+    return world_geometry(meshes)[0]
 
 
 def emission(name, color):
@@ -349,12 +355,13 @@ def main():
         sample_count = math.ceil(end - start) + 1
         require(2 <= sample_count <= 3000, "Motion sampling cap exceeded")
         first = previous = None
-        max_bounds_step = max_bone_step = 0.0
+        first_vertices = previous_vertices = None
+        max_bounds_step = max_bone_step = max_vertex_step = max_vertex_excursion = 0.0
         for i in range(sample_count):
             f = start + (end - start) * i / (sample_count - 1)
             scene.frame_set(math.floor(f), subframe=f - math.floor(f))
             bpy.context.view_layer.update()
-            bounds_sample = world_bounds(meshes)
+            bounds_sample, vertices = world_geometry(meshes)
             endpoints = [list(rig.matrix_world @ endpoint) for rig in rigs
                          for bone in rig.pose.bones for endpoint in (bone.head, bone.tail)]
             current = (bounds_sample, endpoints)
@@ -362,12 +369,20 @@ def main():
                     "Non-finite animated pose")
             if first is None:
                 first = current
+                first_vertices = vertices
+            require(vertices.shape == first_vertices.shape, "Animated vertex topology changed")
+            max_vertex_excursion = max(max_vertex_excursion, float(np.linalg.norm(vertices-first_vertices, axis=1).max()))
+            if previous_vertices is not None:
+                max_vertex_step = max(max_vertex_step, float(np.linalg.norm(vertices-previous_vertices, axis=1).max()))
+            previous_vertices = vertices
             if previous is not None:
                 max_bounds_step = max(max_bounds_step, *(math.dist(a, b) for a, b in zip(previous[0], current[0])))
                 max_bone_step = max([max_bone_step] + [math.dist(a, b) for a, b in zip(previous[1], current[1])])
             previous = current
         sample_metrics = {"sampleCount": sample_count, "sampleRateHz": (sample_count - 1) / duration,
                           "maxBoundsStepMetres": max_bounds_step, "maxBoneEndpointStepMetres": max_bone_step,
+                          "maxVertexStepMetres": max_vertex_step, "maxVertexExcursionMetres": max_vertex_excursion,
+                          "loopVertexDeltaMetres": float(np.linalg.norm(previous_vertices-first_vertices, axis=1).max()),
                           "loopBoundsDeltaMetres": max(math.dist(a, b) for a, b in zip(first[0], previous[0])),
                           "loopBoneEndpointDeltaMetres": max([0.0] + [math.dist(a, b) for a, b in zip(first[1], previous[1])]),
                           "footContactStatus": "not-measured-no-authored-contact-markers",
