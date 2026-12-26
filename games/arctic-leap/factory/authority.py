@@ -10,10 +10,11 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 from pathlib import Path
 
-from publish_candidate import describe, check_dependencies, lookup, read_remote, MANIFEST, MAX_TOTAL, MAX_FILE
+from publish_candidate import (describe, check_dependencies, lookup, read_remote, MANIFEST, MAX_TOTAL, MAX_FILE,
+                               optional_ref, exact_directory, verify_commit, digest, _project_candidate)
 from verify_acceptance import canonical, strict_json
 
 SCHEMA = """
@@ -28,6 +29,8 @@ CREATE TABLE publications (asset TEXT NOT NULL, revision TEXT NOT NULL, request 
                            FOREIGN KEY(request) REFERENCES requests(id));
 CREATE TABLE files (request TEXT NOT NULL REFERENCES publications(request), name TEXT NOT NULL,
                     data BLOB NOT NULL, PRIMARY KEY(request,name));
+CREATE TABLE projections (request TEXT PRIMARY KEY REFERENCES publications(request),
+                          receipt BLOB NOT NULL);
 """
 class Refused(ValueError):
     def __init__(self, code):
@@ -48,10 +51,11 @@ def initialize(path, manifest, producers):
     import os
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
-    with sqlite3.connect(path) as db:
-        db.executescript(SCHEMA)
-        db.execute("INSERT INTO meta VALUES (1,1,?,?,0)",
-                   (sha(manifest), sha(canonical(sorted(producers)))))
+    with closing(sqlite3.connect(path)) as db:
+        with db:
+            db.executescript(SCHEMA)
+            db.execute("INSERT INTO meta VALUES (1,1,?,?,0)",
+                       (sha(manifest), sha(canonical(sorted(producers)))))
 
 class Authority:
     def __init__(self, path, manifest, producers, read_api, clock=None, validator=None):
@@ -77,7 +81,17 @@ class Authority:
             meta = db.execute("SELECT * FROM meta WHERE id=1").fetchone()
             need(meta is not None and meta["version"] == 1 and meta["inventory"] == sha(self.manifest)
                  and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
-            yield db
+            db.execute("SAVEPOINT operation")
+            try:
+                yield db
+            except Refused:
+                # A rejected operation must not undo the observed clock high-water
+                # mark. Roll back domain writes, retain the writer lock and clock.
+                observed = db.execute("SELECT last_time FROM meta WHERE id=1").fetchone()[0]
+                db.execute("ROLLBACK TO operation")
+                db.execute("UPDATE meta SET last_time=max(last_time,?) WHERE id=1", (observed,))
+                db.commit()
+                raise
             db.commit()
         except sqlite3.Error:
             if db is not None:
@@ -192,7 +206,7 @@ class Authority:
             isinstance(k,str) and type(v) is bytes and 0 < len(v) <= MAX_FILE for k,v in files.items())
             and sum(map(len,files.values())) <= MAX_TOTAL, "INVALID_FILES")
         files = dict(files)
-        descriptor, _, _ = describe(files, self.specs)
+        descriptor, _, candidate_path = describe(files, self.specs)
         need(descriptor["id"] == asset, "WRONG_ASSET")
         revision = descriptor["revision"]
         hashes = {k:sha(v) for k,v in files.items()}
@@ -208,6 +222,7 @@ class Authority:
         need(self.api.get("git/ref/heads/main")["object"]["sha"] == base, "STALE_BASE")
         tree = self.api.get("git/commits/"+base)["tree"]["sha"]
         need(read_remote(self.api,lookup(self.api,tree,MANIFEST)) == self.manifest, "STALE_INVENTORY")
+        need(lookup(self.api,tree,candidate_path) is None, "REVISION_ALREADY_ON_BASE")
         check_dependencies(self.api,tree,files,self.specs,**({"validate":self.validator} if self.validator else {}))
         # Single serialized decision: lease mutation, receipt and durable exact bytes
         # are in the same database. No Git reference is mutated in this operation.
@@ -239,9 +254,102 @@ class Authority:
     def publication_bytes(self, request):
         """Trusted projection worker only, not a producer endpoint."""
         with self.transaction() as db:
-            row = db.execute("SELECT receipt FROM publications WHERE request=?",(request,)).fetchone()
+            row = db.execute("SELECT p.asset,p.revision,p.receipt,r.receipt AS original FROM publications p "
+                             "JOIN requests r ON p.request=r.id WHERE p.request=?",(request,)).fetchone()
             need(row is not None,"REQUEST_NOT_FOUND")
             receipt = strict_json(row["receipt"])
+            need(row["receipt"] == row["original"] and receipt["requestId"] == request
+                 and receipt["asset"] == row["asset"] and receipt["revision"] == row["revision"]
+                 and receipt["status"] == "authority-committed" and receipt["inventorySHA256"] == sha(self.manifest),
+                 "STATE_CORRUPT")
             files = {r["name"]:r["data"] for r in db.execute("SELECT name,data FROM files WHERE request=?",(request,))}
             need({k:sha(v) for k,v in files.items()} == receipt["files"],"STATE_CORRUPT")
             return receipt, files
+
+    def projection(self, request):
+        with self.transaction() as db:
+            row = db.execute("SELECT receipt FROM projections WHERE request=?", (request,)).fetchone()
+            return strict_json(row["receipt"]) if row else None
+
+    def publication_status(self, actor, request):
+        receipt = self.status(actor, request)
+        need(receipt.get("status") == "authority-committed", "NOT_A_PUBLICATION")
+        return {"authority":receipt,"gitProjection":self.projection(request)}
+
+    def project(self, request, write_api):
+        """Trusted worker only. Not a producer RPC or enabled production CLI.
+
+        Authority decisions survive Git outages; projection of an already accepted
+        decision is not a new production operation and never needs a live lease.
+        """
+        receipt, files = self.publication_bytes(request)
+        branch = "arctic-leap/candidate/"+receipt["asset"]+"/"+receipt["revision"]
+        previous = self.projection(request)
+        if previous is not None:
+            need(optional_ref(write_api,branch) == previous["git"]["commit"], "PROJECTION_REF_CHANGED")
+        git = _project_candidate(write_api, receipt["base"], files, self.manifest,
+                                 require_current=False)
+        need(git["status"] == "candidate-bytes-verified" and git["branch"] == branch
+             and git["revision"] == receipt["revision"] and git["base"] == receipt["base"],
+             "PROJECTION_MISMATCH")
+        result = {"version":1,"requestId":request,"authorityReceiptSHA256":sha(canonical(receipt)),"git":git}
+        with self.transaction() as db:
+            row = db.execute("SELECT receipt FROM projections WHERE request=?",(request,)).fetchone()
+            if row:
+                need(row["receipt"] == canonical(result), "PROJECTION_CONFLICT")
+            else:
+                need(optional_ref(write_api,branch) == git["commit"], "PROJECTION_REF_CHANGED")
+                db.execute("INSERT INTO projections VALUES (?,?)",(request,canonical(result)))
+        return result
+
+    def verify_publication(self, api, asset, revision, base, head, actor):
+        """Read exact authoritative bytes and recorded projection; no Git writes."""
+        with self.transaction() as db:
+            row = db.execute("SELECT request FROM publications WHERE asset=? AND revision=?",(asset,revision)).fetchone()
+            need(row is not None,"PUBLICATION_RECEIPT_MISSING")
+            request = row["request"]
+        receipt, files = self.publication_bytes(request)
+        projected = self.projection(request)
+        need(projected is not None,"PROJECTION_PENDING")
+        need(receipt["base"] == base and receipt["actorId"] == actor
+             and receipt["asset"] == asset and receipt["revision"] == revision
+             and projected["requestId"] == request and projected["authorityReceiptSHA256"] == sha(canonical(receipt)),
+             "PUBLICATION_BINDING_MISMATCH")
+        git = projected["git"]
+        branch = "arctic-leap/candidate/"+asset+"/"+revision
+        need(git["branch"] == branch and git["commit"] == head and git["base"] == base
+             and git["revision"] == revision and optional_ref(api,branch) == head, "PROJECTION_REF_CHANGED")
+        commit = api.get("git/commits/"+head)
+        need(commit["sha"] == head and commit["tree"]["sha"] == git["tree"]
+             and [p["sha"] for p in commit["parents"]] == [base], "PROJECTION_BINDING_MISMATCH")
+        _, _, path = describe(files,self.specs)
+        scoped = exact_directory(api,git["tree"],path,files)
+        records = {p:digest(data) for p,data in scoped.items()}
+        need(records == git["verified"], "PROJECTION_BINDING_MISMATCH")
+        verify_commit(api,head,git["tree"],records,scoped)
+        need(optional_ref(api,branch) == head,"PROJECTION_REF_CHANGED")
+        return {"authority":receipt,"gitProjection":projected}
+
+    def telemetry(self):
+        """Read-only observation of durable successful state; no invented failure counts."""
+        try:
+            with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=15)) as db:
+                db.row_factory=sqlite3.Row
+                db.execute("BEGIN")
+                meta=db.execute("SELECT * FROM meta WHERE id=1").fetchone()
+                need(meta is not None and meta["version"] == 1 and meta["inventory"] == sha(self.manifest)
+                     and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
+                now=self.clock()
+                need(type(now) is int and now > 0 and now >= meta["last_time"], "CLOCK_UNAVAILABLE")
+                leases=list(db.execute("SELECT * FROM leases"))
+                committed=db.execute("SELECT count(*) FROM publications").fetchone()[0]
+                projected=db.execute("SELECT count(*) FROM projections").fetchone()[0]
+                need(projected <= committed,"STATE_CORRUPT")
+                return {"status":"observed-local-authority","observedAtMs":now,
+                        "activeLeases":sum(self.active(row,now) for row in leases),
+                        "expiredLeases":sum(not row["released"] and now >= row["expiry"] for row in leases),
+                        "successes":committed,"gitProjections":projected,"pendingProjections":committed-projected,
+                        "staleRejections":None,"authorizationFailures":None,"duplicateSuppression":None,
+                        "claimContention":None,"recoveryOperations":None,"publicationLatency":None,"strandedStates":None}
+        except sqlite3.Error:
+            raise Refused("STATE_UNAVAILABLE") from None

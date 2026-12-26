@@ -25,7 +25,7 @@ class AuthorityTests(unittest.TestCase):
     def claim(self,actor=1,request="1"*32,cap=None):
         return self.store.change(actor,"iceberg",request,cap or self.cap,"claim",ttl=60)
     def submit(self,request="2"*32,fence=1,validate=None):
-        with patch.object(a,"lookup"),patch.object(a,"read_remote",return_value=MANIFEST),patch.object(a,"check_dependencies",side_effect=validate):
+        with patch.object(a,"lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==a.MANIFEST else None),patch.object(a,"read_remote",return_value=MANIFEST),patch.object(a,"check_dependencies",side_effect=validate):
             return self.store.submit(1,"iceberg",request,self.cap,fence,MAIN,fixture())
     def test_contention(self):
         barrier=threading.Barrier(2)
@@ -107,6 +107,38 @@ class AuthorityTests(unittest.TestCase):
         self.now-=1
         with self.assertRaisesRegex(a.Refused,"CLOCK_UNAVAILABLE"):
             self.store.discover(1)
+    def test_rejected_expiry_retains_clock_high_water(self):
+        self.claim()
+        self.now+=60000
+        with self.assertRaisesRegex(a.Refused,"LEASE_INACTIVE"):
+            self.store.check(1,"iceberg",1,self.cap)
+        self.now-=1
+        with self.assertRaisesRegex(a.Refused,"CLOCK_UNAVAILABLE"):
+            self.store.check(1,"iceberg",1,self.cap)
+
+    def test_independent_assets_and_durable_telemetry(self):
+        import json
+        manifest=json.dumps({"assets":[{"id":"iceberg"},{"id":"fish"}]}).encode()
+        path=Path(self.tmp.name)/"second.db"
+        a.initialize(path,manifest,[1,2])
+        store=a.Authority(path,manifest,[1,2],API(),lambda:self.now)
+        with ThreadPoolExecutor(2) as pool:
+            futures=[pool.submit(store.change,i,asset,str(i)*32,bytes([i])*32,"claim") for i,asset in [(1,"iceberg"),(2,"fish")]]
+            self.assertEqual({f.result()["asset"] for f in futures},{"iceberg","fish"})
+        self.assertEqual(store.telemetry()["activeLeases"],2)
+        self.assertIsNone(store.telemetry()["claimContention"])
+        self.assertEqual(store.telemetry()["successes"],0)
+
+    def test_concurrent_duplicate_publication(self):
+        self.claim()
+        barrier=threading.Barrier(2)
+        with patch.object(a,"lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==a.MANIFEST else None),patch.object(a,"read_remote",return_value=MANIFEST),patch.object(a,"check_dependencies",side_effect=lambda *args,**kwargs:barrier.wait(timeout=10)):
+            with ThreadPoolExecutor(2) as pool:
+                futures=[pool.submit(self.store.submit,1,"iceberg","2"*32,self.cap,1,MAIN,fixture()) for _ in range(2)]
+                self.assertEqual(futures[0].result(),futures[1].result())
+        self.assertEqual(self.store.telemetry()["successes"],1)
+        self.assertEqual(self.store.telemetry()["pendingProjections"],1)
+
     def test_transaction_rolls_back_on_interruption(self):
         self.claim()
         with patch.object(self.store,"record",side_effect=RuntimeError("interrupted")):

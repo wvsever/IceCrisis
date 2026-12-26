@@ -77,7 +77,7 @@ def claims_snapshot(api, specs):
     return {asset: store.receipt(asset, *store.read(asset), now) for asset in specs}
 
 def assemble(head, inventory_sha, specs, revisions, tree_findings, structural, duration,
-             validator_exit, claims=None, pending=None, observations=None):
+             validator_exit, claims=None, pending=None, observations=None, authority_observations=None):
     need(structural.get("head") == head and structural.get("base") == head,
          "Structural report is not a full exact-head run")
     need(isinstance(structural.get("findings"), list) and isinstance(structural.get("validated"), list),
@@ -140,11 +140,12 @@ def assemble(head, inventory_sha, specs, revisions, tree_findings, structural, d
                        "verifiedArtisticAcceptances": 0, "verifiedRuntimeAcceptances": 0,
                        "productionReadyAssets": 0},
             "findings": findings, "observations": observations or [],
+            "claimObservationSource": "legacy-cooperative-git-refs" if claims is not None else "unavailable",
             "telemetry": {"scope": "current-full-structural-run", "durationSeconds": round(duration, 3),
                           "processedRevisions": len(checked), "validatedRevisionsPerSecond": round(len(checked)/duration, 6) if duration > 0 else None,
                           "validatorExitCode": validator_exit, "findingCount": len(findings),
                           "historicalLatency": None, "historicalRecoveryOutcomes": None,
-                          "authoritativePublication": {"status":"unavailable", "successes":None,
+                          "authoritativePublication": authority_observations if authority_observations is not None else {"status":"unavailable", "successes":None,
                           "staleRejections":None,"authorizationFailures":None,"duplicateSuppression":None,
                           "claimContention":None,"recoveryOperations":None,"publicationLatency":None,
                           "strandedStates":None}},
@@ -174,6 +175,8 @@ def main():
     parser.add_argument("--head", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--no-remote", action="store_true", help="Offline inventory only; remote fields remain unknown")
+    parser.add_argument("--authority-db", type=Path, help="Operator-only trusted database, never supply to untrusted PR CI")
+    parser.add_argument("--trusted-policy", type=Path, help="Operator-only policy for local authority observation")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     source = GitSource(args.head)
@@ -212,8 +215,19 @@ def main():
             claims = claims_snapshot(api, specs)
         except (ValueError, KeyError, TypeError, OSError) as exc:
             observations.append("Claim snapshot unavailable: "+str(exc))
+    authority_observations = None
+    if args.authority_db or args.trusted_policy:
+        need(args.authority_db is not None and args.trusted_policy is not None, "Authority DB and policy must be paired")
+        try:
+            from authority import Authority
+            from verify_acceptance import load_policy
+            need(0 < args.trusted_policy.stat().st_size <= 65536, "Policy size limit")
+            policy = load_policy(args.trusted_policy.read_bytes())
+            authority_observations = Authority(args.authority_db,raw,policy["producerIds"],None).telemetry()
+        except (ValueError, KeyError, TypeError, OSError):
+            observations.append("Trusted authority observation unavailable; do not infer zero events")
     report = assemble(args.head, hashlib.sha256(raw).hexdigest(), specs, revisions, tree_findings,
-                      structural, duration, rc, claims, pending, observations)
+                      structural, duration, rc, claims, pending, observations, authority_observations)
     (args.out/"readiness.json").write_bytes(canonical(report))
     md = summary(report)
     (args.out/"readiness.md").write_text(md, encoding="utf-8")

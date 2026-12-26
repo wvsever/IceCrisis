@@ -157,7 +157,7 @@ def select_review(reviews, expected, allowed, forbidden):
     return sorted(accepted, key=lambda x: x["reviewId"])
 
 
-def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
+def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir, authority=None):
     need(numeric_id(pr) and SHA.fullmatch(head) and ID.fullmatch(asset) and HEX.fullmatch(revision) and gate in GATES, "Invalid receipt identity")
     policy = load_policy(policy_raw)
     rule = policy["gates"][gate]
@@ -168,7 +168,7 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
         need(numeric_id(info["user"]["id"]), "Missing PR author identity")
         need(info["user"]["id"] in policy["producerIds"], "PR author is not an authorized producer")
     check_pr(info)
-    need(False, "AUTHORITY_UNAVAILABLE: no trusted publication receipt verifier deployed")
+    need(authority is not None, "AUTHORITY_UNAVAILABLE: operator-trusted publication authority required")
     forbidden = set(policy["producerIds"]) | {info["user"]["id"]}
     need(not forbidden.intersection(rule["reviewerIds"]), "Gate reviewer overlaps producer or PR author")
     commit = api.get("git/commits/" + head)
@@ -195,6 +195,7 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
     changes = api.get("pulls/" + str(pr) + "/files?per_page=100")
     need(isinstance(changes, list) and len(changes) < 100 and {f["filename"] for f in changes} == expected_paths
          and all(f["status"] == "added" for f in changes), "PR is not a single complete new candidate revision")
+    publication = authority.verify_publication(api, asset, revision, base, head, info["user"]["id"])
     evidence = local_hashes(evidence_dir, rule["requiredEvidence"])
     expected = receipt_payload(pr, head, asset, revision, gate, None, sha(raw), files, evidence,
                                rule["criteriaSHA256"], sha(policy_raw), base=base, inventory_hash=sha(inventory_raw))
@@ -206,7 +207,10 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
     current = api.get("pulls/" + str(pr))
     check_pr(current)
     need(current["base"]["sha"] == base and current["user"]["id"] == info["user"]["id"], "PR base or author changed")
+    need(authority.verify_publication(api, asset, revision, base, head, info["user"]["id"]) == publication,
+         "Authoritative publication changed during verification")
     return {"status": "authenticated-review-receipt-verified", "binding": expected, "reviews": accepted,
+            "publicationAuthority": publication,
             "promotionAuthorized": False, "otherGatesVerified": False,
             "limitations": "Receipt verifies GitHub review identity and evidence binding, not evidence truth or runtime performance."}
 
@@ -220,10 +224,18 @@ def main():
     parser.add_argument("--gate", choices=GATES, required=True)
     parser.add_argument("--trusted-policy", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--authority-db", type=Path, required=True,
+                        help="Operator-trusted local authority database; never from candidate checkout")
     args = parser.parse_args()
     need(0 < args.trusted_policy.stat().st_size <= 65536, "Policy size limit")
     policy = args.trusted_policy.read_bytes()
-    result = verify(API(REPO, token()), args.pr, args.head, args.asset, args.revision, args.gate, policy, args.evidence)
+    from authority import Authority
+    api = API(REPO, token())
+    info = api.get("pulls/" + str(args.pr))
+    base_tree = api.get("git/commits/" + info["base"]["sha"])["tree"]["sha"]
+    manifest = blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536)
+    authority = Authority(args.authority_db, manifest, load_policy(policy)["producerIds"], api)
+    result = verify(api, args.pr, args.head, args.asset, args.revision, args.gate, policy, args.evidence, authority)
     print(json.dumps(result, indent=2))
 
 

@@ -188,9 +188,15 @@ def exact_directory(api, tree, path, files):
 
 def publish(api, expected_main, files, manifest_bytes, validate=validate_snapshot):
     require(not isinstance(api, API), "AUTHORITY_UNAVAILABLE: direct production Git publication disabled")
+    return _project_candidate(api, expected_main, files, manifest_bytes, validate=validate)
+
+
+def _project_candidate(api, expected_main, files, manifest_bytes, validate=validate_snapshot, *, require_current=True):
+    """Trusted projection implementation; private name is not an authorization boundary."""
     require(SHA.fullmatch(expected_main), "Invalid pinned main")
-    main = api.get("git/ref/heads/main")["object"]["sha"]
-    require(main == expected_main, "main changed; reconcile first")
+    main = expected_main
+    if require_current:
+        require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main changed; reconcile first")
     base_tree = api.get("git/commits/" + main)["tree"]["sha"]
     require(read_remote(api, lookup(api, base_tree, MANIFEST)) == manifest_bytes, "Manifest differs from pinned main")
     specs = {s["id"]: s for s in json.loads(manifest_bytes)["assets"]}
@@ -229,7 +235,8 @@ def publish(api, expected_main, files, manifest_bytes, validate=validate_snapsho
         exact_directory(api, new_tree, path, files)
         verify_commit(api, commit, new_tree, records, scoped)
     verify_candidate(commit)
-    require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main changed before publication")
+    if require_current:
+        require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main changed before publication")
     if existing is None:
         try:
             api.call("POST", "git/refs", {"ref": "refs/heads/" + branch, "sha": commit})
@@ -243,7 +250,8 @@ def publish(api, expected_main, files, manifest_bytes, validate=validate_snapsho
     require(optional_ref(api, branch) == commit, "Branch changed during publication")
     verify_candidate(commit)
     require(optional_ref(api, branch) == commit, "Branch changed during readback")
-    require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main advanced after publication; reconcile before PR")
+    if require_current:
+        require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main advanced after publication; reconcile before PR")
     return {"status": "candidate-bytes-verified", "base": main, "branch": branch, "commit": commit,
             "tree": new_tree, "revision": m["revision"], "verified": records,
             "structuralAcceptance": False, "artisticAcceptance": False, "runtimeAcceptance": False,
@@ -263,10 +271,7 @@ def main():
         validate_snapshot(files, m, spec)
         print(json.dumps({"status": "local-preflight-only", "path": path, "verified": {k: digest(v) for k,v in files.items()}}, indent=2))
         return
-    require(False, "AUTHORITY_UNAVAILABLE: production publication is disabled until a protected authority is deployed")
-    require(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() == args.expected_main, "Run from pinned main checkout")
-    require(not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no", "--", "games/arctic-leap/factory", "tools"], cwd=ROOT, text=True).strip(), "Modified factory/tool checkout")
-    print(json.dumps(publish(API("wvsever/IceCrisis", token()), args.expected_main, files, manifest_bytes), indent=2))
+    raise ValueError("AUTHORITY_UNAVAILABLE: production publication is disabled until a protected authority is deployed")
 
 
 if __name__ == "__main__":

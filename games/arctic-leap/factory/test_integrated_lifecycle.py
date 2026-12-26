@@ -175,6 +175,45 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
             self.assertEqual(preview.verify_package(first, digest, api.main()), report)
 
+    def test_authoritative_projection_lost_response_and_exact_receipt(self):
+        from authority import Authority, initialize, Refused
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo"
+            root.mkdir()
+            api=LocalGitAPI(root)
+            path=Path(tmp)/"private.db"
+            initialize(path,MANIFEST,[1,2])
+            now=[1000000]
+            store=Authority(path,MANIFEST,[1,2],api,lambda:now[0])
+            base=api.main()
+            revision,files=fixture("game-hud")
+            claim=store.change(1,"game-hud","1"*32,b"a"*32,"claim",ttl=60)
+            receipt=store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],base,files)
+            self.assertEqual(api.ref_writes,0)
+            now[0]+=60000
+            store.change(2,"game-hud","3"*32,b"b"*32,"claim")
+            # Authority receipt was committed before expiry; downstream recovery
+            # is not permission for the old producer to submit a second revision.
+            api.git("commit","--allow-empty","-m","Advance isolated main")
+            api.lose_response=True
+            with patch.object(store,"transaction",wraps=store.transaction):
+                projected=store.project("2"*32,api)
+            self.assertEqual(api.ref_writes,1)
+            self.assertEqual(store.project("2"*32,api),projected)
+            self.assertEqual(api.ref_writes,1)
+            head=projected["git"]["commit"]
+            self.assertEqual(store.verify_publication(api,"game-hud",revision,base,head,1)["authority"],receipt)
+            with self.assertRaisesRegex(Refused,"PUBLICATION_BINDING_MISMATCH"):
+                store.verify_publication(api,"game-hud",revision,api.main(),head,1)
+            branch=projected["git"]["branch"]
+            api.git("update-ref","refs/heads/"+branch,api.main(),head)
+            with self.assertRaisesRegex(Refused,"PROJECTION_REF_CHANGED"):
+                store.verify_publication(api,"game-hud",revision,base,head,1)
+            with self.assertRaisesRegex(Refused,"PROJECTION_REF_CHANGED"):
+                store.project("2"*32,api)
+            self.assertEqual(store.telemetry()["gitProjections"],1)
+
     def test_conflicting_closure_refused_before_any_new_ref(self):
         with tempfile.TemporaryDirectory() as tmp:
             api = LocalGitAPI(Path(tmp))

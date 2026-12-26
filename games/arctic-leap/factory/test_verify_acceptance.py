@@ -77,6 +77,16 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not an authorized producer"):
             v.verify(API(), 1, HEAD, "iceberg", H, "artistic", json.dumps(self.policy()), None)
 
+    def test_authorized_producer_without_authority_still_refused(self):
+        class API:
+            def get(self, path):
+                if path != "pulls/1":
+                    raise AssertionError("Unexpected candidate fetch")
+                return {"state":"open","head":{"sha":HEAD,"repo":{"full_name":v.REPO}},
+                        "base":{"sha":"c"*40,"ref":"main","repo":{"full_name":v.REPO}},"user":{"id":1}}
+        with self.assertRaisesRegex(ValueError,"AUTHORITY_UNAVAILABLE"):
+            v.verify(API(),1,HEAD,"iceberg",H,"artistic",json.dumps(self.policy()),None)
+
     def test_legacy_receipt_cannot_be_replayed(self):
         legacy = dict(PAYLOAD, reviewerId=2, version=1)
         del legacy["base"]
