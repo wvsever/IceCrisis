@@ -1,0 +1,3 @@
+# Colleague exact payload recovery
+
+The prior draft submission and local reconciliation are historical records of the original transfer failure. Nine original files (two candidate PNGs, three animation GIFs, two comparison PNGs, and two JSON reports) were recovered from saved Base64 payloads, independently matched against the complete saved ZIP before transfer, and matched exact recorded byte lengths, SHA-1 Git blob identifiers and SHA-256 checksums before publication. No regeneration or substitution. Adult olive-coat/orange-scarf art direction is owner-approved; independent artistic approval and runtime identity/scale verification remain outstanding. Review the exact-head Artwork QA workflow and publication receipt; do not promote automatically.
