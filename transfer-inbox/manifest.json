@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "berg-smooth-01",
+  "main": "f14d1753209f518b1c9557a294d4cd7a58c1a663",
+  "head": null,
+  "pr": null,
+  "branch": "artwork/berg-smooth-transfer-test",
+  "roles": [],
+  "sheets": [
+    "environment/berg-tall.png"
+  ],
+  "title": "Refine mobile iceberg geometry using lossless transfer gateway",
+  "files": [
+    {
+      "path": "candidates/environment/berg-tall.png",
+      "payload": "000.b64.txt",
+      "meta": {
+        "bytes": 696203,
+        "sha256": "285877efb9ad6b5f9c0d2b5da7d08043a26df5cc66159674f906b1b2d26e7d25",
+        "sha": "334cad229a42a8b786988292752b009244e5045d"
+      },
+      "parts": [
+        {
+          "bytes": 393216,
+          "sha256": "88eb7a8dd4f62b97df67c83e3520be5311f377520a76569103a74ec69e794807",
+          "sha": "826b6d032b59b5fa67cf1a268f59086640e6de8d"
+        },
+        {
+          "bytes": 302987,
+          "sha256": "ef277175a41d394ddebdd3496eb42ca961ddcba2a8dd490eea4298fa23264aaa",
+          "sha": "bfb099f5c2e1240c5bbdc7845e74b2fbbd0d8fa1"
+        }
+      ]
+    },
+    {
+      "path": "validation/mobile-ice/smooth-berg-comparison.png",
+      "payload": "001.b64.txt",
+      "meta": {
+        "bytes": 201917,
+        "sha256": "90ea8293011edf4bcc1dc5b2114f4d8954c3e9115bd9ac4612f1d2f0d0c50a9d",
+        "sha": "6c6937c52f69ce6ef3deab364b88d408a816c0a8"
+      },
+      "parts": [
+        {
+          "bytes": 201917,
+          "sha256": "90ea8293011edf4bcc1dc5b2114f4d8954c3e9115bd9ac4612f1d2f0d0c50a9d",
+          "sha": "6c6937c52f69ce6ef3deab364b88d408a816c0a8"
+        }
+      ]
+    },
+    {
+      "path": "validation/mobile-ice/smooth-berg-deterioration.gif",
+      "payload": "002.b64.txt",
+      "meta": {
+        "bytes": 42078,
+        "sha256": "48f0f210c1669a3c85bc4728f8e04641b1177d7c641b2b5194e41a49ef8b4594",
+        "sha": "6c430c97545f599c10649b9ea2c3a4b9ff0612a6"
+      },
+      "parts": [
+        {
+          "bytes": 42078,
+          "sha256": "48f0f210c1669a3c85bc4728f8e04641b1177d7c641b2b5194e41a49ef8b4594",
+          "sha": "6c430c97545f599c10649b9ea2c3a4b9ff0612a6"
+        }
+      ]
+    },
+    {
+      "path": "validation/mobile-ice/smooth-berg-report.json",
+      "payload": "003.b64.txt",
+      "meta": {
+        "bytes": 1066,
+        "sha256": "92595a48da89fb6282429c6dc6f3db0db83f0ed38fec2f6d813b63abc72004d4",
+        "sha": "e82f3b322543a6f127ab1da171f69b260a2d15d4"
+      },
+      "parts": [
+        {
+          "bytes": 1066,
+          "sha256": "92595a48da89fb6282429c6dc6f3db0db83f0ed38fec2f6d813b63abc72004d4",
+          "sha": "e82f3b322543a6f127ab1da171f69b260a2d15d4"
+        }
+      ]
+    }
+  ]
+}

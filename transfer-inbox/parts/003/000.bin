@@ -1,0 +1,36 @@
+{
+  "scope": "candidate geometry correction; not artistic or runtime acceptance",
+  "main": "f14d1753209f518b1c9557a294d4cd7a58c1a663",
+  "current_main_blob": "1844ae9c5bd832202cefe0e37d742e772d2cab48",
+  "recovered_historical_source_blob": "efae1c3e73d3bf47ac3ea0a761e7dd4b36e122b9",
+  "method": "Common affine horizontal shear and smooth monotone vertical mapping with premultiplied-alpha resampling. Historical source, not a pixel edit of current main. Preserve texture and reduce distorted walls.",
+  "comparison": "Historical source vs refined; display-scale simulation, not engine capture. Current main inspected separately.",
+  "candidate": {
+    "bytes": 696203,
+    "sha256": "285877efb9ad6b5f9c0d2b5da7d08043a26df5cc66159674f906b1b2d26e7d25",
+    "sha": "334cad229a42a8b786988292752b009244e5045d"
+  },
+  "bounds": [
+    [
+      184,
+      52,
+      539,
+      489
+    ],
+    [
+      184,
+      52,
+      539,
+      489
+    ],
+    [
+      184,
+      52,
+      539,
+      489
+    ],
+    null
+  ],
+  "minimum_margin": 52,
+  "independent_review": "required"
+}
