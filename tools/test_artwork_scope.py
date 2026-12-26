@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from PIL import Image, ImageDraw
 from artwork_factory import run
-from artwork_scope import changed_sheet_scope, publication_scope, allowed_publication_path
+from artwork_scope import changed_sheet_scope, moved_away, publication_scope, allowed_publication_path
 from publish_artwork import scoped_files
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +23,14 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(targets, {"candidates/environment/floes-tall.png", "assets/ui/achievement-badges.png",
                                    "assets/characters/lead-a.png", "assets/characters/lead-b.png"})
         self.assertEqual(len(errors), 3)
+
+    def test_only_a_whole_unchanged_pair_counts_as_moved(self):
+        lead = {"assets/characters/lead-a.png": "1", "assets/characters/lead-b.png": "2"}
+        manager = {"assets/characters/project-manager-a.png": "1", "assets/characters/project-manager-b.png": "2"}
+        self.assertEqual(moved_away(lead, manager), set(lead))
+        self.assertEqual(moved_away(lead, {}), set())
+        self.assertEqual(moved_away(lead, {**manager, "assets/characters/project-manager-b.png": "3"}), set())
+        self.assertEqual(moved_away(lead, {**manager, "assets/characters/lead-b.png": "2"}), set())
 
     def test_environment_evidence_only(self):
         targets, errors = changed_sheet_scope(MANIFEST, {"validation/mobile-ice/report.json"})
@@ -64,8 +72,8 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(run(root, out, set(), targets, 32, 16, False), 0)
             report = json.loads((out / "report.json").read_text())
             self.assertEqual(set(report["sheets"]), targets)
-            self.assertEqual(len(report["sheets"]["candidates/environment/berg-tall.png"]["previews"]), 8)
-            self.assertEqual(len(report["sheets"]["candidates/ui/achievement-badges.png"]["previews"]), 6)
+            self.assertEqual(len(report["sheets"]["candidates/environment/berg-tall.png"]["previews"]), 10)
+            self.assertEqual(len(report["sheets"]["candidates/ui/achievement-badges.png"]["previews"]), 8)
             # Corrupt the unused cell; the gate must fail instead of returning inventory-only success.
             path = root / "candidates/environment/berg-tall.png"
             with Image.open(path) as im:

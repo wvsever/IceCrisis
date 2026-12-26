@@ -24,6 +24,10 @@ class RuntimeReviewTests(unittest.TestCase):
         self.assertEqual(disposition(name,{"git_blob_sha":"0"*40})["status"],"UNVERIFIED")
     def test_rejected_role_mapping(self):
         self.assertEqual(disposition("assets/characters/project-manager-a.png",{"git_blob_sha":"0f9abed3e0b0406886c1e352680cec49e97c6436"})["status"],"REJECTED")
+        self.assertEqual(disposition("assets/characters/lead-a.png",{"git_blob_sha":"c3987a0ecba52c6ea90f22dc54ddd992efa6e2c0"})["status"],"REJECTED")
+    def test_corrected_role_mapping(self):
+        self.assertEqual(disposition("assets/characters/auditor-a.png",{"git_blob_sha":"0f9abed3e0b0406886c1e352680cec49e97c6436"})["status"],"UNVERIFIED")
+        self.assertEqual(disposition("assets/characters/project-manager-a.png",{"git_blob_sha":"c3987a0ecba52c6ea90f22dc54ddd992efa6e2c0"})["status"],"UNVERIFIED")
     def test_ice_sequences(self):
         f=self.manifest["sheets"]["environment/floes-tall.png"]["frames"]
         self.assertEqual(sequences("environment/floes-tall.png",f)["B"],f[4:])

@@ -7,10 +7,11 @@ import re
 import subprocess
 from pathlib import Path
 from PIL import Image
+from artwork_findings import full_size_views, look_at_pair, look_at_sheet, misfiled, publish
 from artwork_qa import alpha_metrics, cell_bounds, contact_sheet, loop, BACKGROUNDS
 from validate import check
 from transfer_binary import metadata
-from artwork_scope import changed_sheet_scope, role_paths
+from artwork_scope import changed_sheet_scope, moved_away, role_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,7 +53,7 @@ def inventory(root, manifest):
     return result
 
 
-def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, sheets=()):
+def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, sheets=(), moved=()):
     manifest = json.loads((root / "manifest.json").read_text())
     known = role_names(manifest)
     if not set(roles).issubset(known):
@@ -60,6 +61,7 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
     if min(desktop, mobile) < 1:
         raise ValueError("Preview sizes must be positive")
     targets, coverage_errors = changed_sheet_scope(manifest, changed, sheets)
+    targets -= set(moved)
     if changed is not None:
         # A final asset promotion is not a candidate-only submission.
         roles = {role for role in roles if not (
@@ -72,7 +74,8 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
               "preview_cell_heights_px": {"desktop": desktop, "mobile": mobile},
               "scale_limit": "Representative cell-scale simulation; runtime destination rectangles not available",
               "anchor_limit": "Bounding-box geometry, not semantic feet or waterline",
-              "roles": {}, "sheets": {}, "errors": coverage_errors, "inventory": inventory(root, manifest), "comparisons": {}}
+              "roles": {}, "sheets": {}, "errors": coverage_errors, "warnings": [], "inventory": inventory(root, manifest), "comparisons": {}}
+    report["errors"].extend(misfiled(report["inventory"]))
     for role in sorted(set(roles)):
         role_out = out / role
         role_out.mkdir(exist_ok=True)
@@ -97,8 +100,12 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
                 sheet["opacity_and_anchors"] = {name: alpha_metrics(cell, connected=connected)
                                                 for name, cell in current.items()}
                 cells.update(current)
+                report["warnings"].extend(look_at_sheet(full.removeprefix("candidates/"), current))
+                for view in full_size_views(path, role_out / path.stem):
+                    entry["previews"][view.relative_to(out).as_posix()] = metadata(view.read_bytes())
             except (OSError, ValueError) as exc:
                 entry["errors"].append(f"{full}: {exc}")
+        report["warnings"].extend(look_at_pair(role, cells))
         order = ["idle", *[f"walk{i}" for i in range(6)], "tense", "alert0", "alert1", "cheer", "jump", "swim0", "swim1", "sink", "dive"]
         if not entry["errors"] and set(cells) == set(order):
             for name, seq, ms in (("walking", order[1:7], 150), ("swimming", ["swim0", "swim1"], 300), ("complete", order, 200)):
@@ -113,6 +120,7 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
         elif not entry["errors"]:
             entry["errors"].append("Canonical 16-frame sequence incomplete")
         report["errors"].extend(f"{role}: {e}" for e in entry["errors"])
+    pairs = {}
     for full in sorted(targets):
         path = root / full
         entry = report["sheets"][full] = {"errors": [], "previews": {}}
@@ -130,6 +138,12 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
                     output = out / "sheets" / full.removesuffix(".png")
                     output.mkdir(parents=True, exist_ok=True)
                     names = list(cells)
+                    name = full.split("/", 1)[1]
+                    report["warnings"].extend(look_at_sheet(name, cells))
+                    for view in full_size_views(path, output / path.stem):
+                        entry["previews"][view.relative_to(out).as_posix()] = metadata(view.read_bytes())
+                    if name.startswith("characters/"):
+                        pairs.setdefault(path.stem[:-2], {}).update(cells)
                     for scale, size in (("desktop", desktop), ("mobile", mobile)):
                         for bg, color in BACKGROUNDS.items():
                             target = output / f"{scale}-{bg}.png"
@@ -150,6 +164,8 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
                 except (OSError, ValueError) as exc:
                     entry["errors"].append(str(exc))
         report["errors"].extend(f"{full}: {e}" for e in entry["errors"])
+    for role, cells in pairs.items():
+        report["warnings"].extend(look_at_pair(role, cells))
     report["coverage"] = {"character_roles": sorted(roles), "other_sheets": sorted(targets),
                           "mode": "targeted" if roles or targets or report["errors"] else "inventory-only"}
     # Compare one explicitly sourced idle per role. Targeted candidates take precedence;
@@ -180,8 +196,14 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({"commit": report["commit"], "roles": sorted(roles), "coverage": report["coverage"],
                       "canonical_sheets_present": sum(bool(v) for v in report["inventory"].values()),
-                      "canonical_sheets_total": len(report["inventory"]), "errors": report["errors"]}, indent=2))
+                      "canonical_sheets_total": len(report["inventory"]), "errors": report["errors"], "warnings": report["warnings"]}, indent=2))
+    publish(report)
     return int(bool(report["errors"]))
+
+
+def asset_blobs(root, commit):
+    rows = git(root, "ls-tree", "-r", "-z", commit, "--", "assets").decode().split("\0")
+    return {row.split("\t", 1)[1]: row.split()[2] for row in rows if row}
 
 
 def main():
@@ -202,14 +224,16 @@ def main():
     if git(root, "status", "--porcelain", "--untracked-files=no") or git(root, "status", "--porcelain", "--untracked-files=all", "--", "assets", "candidates", "manifest.json"):
         p.error("Artwork inputs differ from committed head")
     manifest = json.loads((root / "manifest.json").read_text())
-    changed = None
+    changed, moved = None, set()
     roles = set(args.role)
     if args.base:
         if not re.fullmatch(r"[0-9a-f]{40}", args.base):
             p.error("Base must be a full commit SHA")
         changed = set(git(root, "diff", "--name-only", "-z", "--no-renames", f"{args.base}...{args.expected_head}").decode().split("\0")) - {""}
+        start = git(root, "merge-base", args.base, args.expected_head).decode().strip()
+        moved = moved_away(asset_blobs(root, start), asset_blobs(root, args.expected_head))
         roles |= affected_roles(changed, role_names(manifest))
-    return run(root, args.out, roles, changed, args.desktop, args.mobile, not args.skip_components, args.sheet)
+    return run(root, args.out, roles, changed, args.desktop, args.mobile, not args.skip_components, args.sheet, moved)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,23 @@ def role_paths(role):
     return {f"characters/{role}-{s}.png" for s in "ab"}
 
 
+def moved_away(before, after):
+    """Final sheets of a role that left as a whole pair, byte for byte, for another role.
+
+    Both arguments map asset paths to Git blob IDs. A deleted or half-moved pair,
+    or one whose bytes changed, is not returned and stays an error.
+    """
+    moved = set()
+    for path in before:
+        if not path.startswith("assets/characters/") or not path.endswith("-a.png"):
+            continue
+        pair = {path, path[:-6] + "-b.png"}
+        kept = {blob for name, blob in after.items() if name.startswith("assets/characters/")}
+        if pair <= set(before) and not pair & set(after) and {before[p] for p in pair} <= kept:
+            moved |= pair
+    return moved
+
+
 def evidence_prefixes(roles, sheets):
     prefixes = {f"validation/{role}/" for role in roles}
     if {"lead", "project-manager"} <= set(roles):
