@@ -167,6 +167,24 @@ async function validateCandidate(dir,spec){
   check(s.length>12 && s.toString('ascii',0,7)==='BLENDER','Invalid/unverified Blender source header (uncompressed source required)');
   return {id:m.id,revision:m.revision,dependencies:m.dependencies,metrics:await inspectModel(b,spec,m)};
 }
+// Validate each root independently: the inventory may contain alternatives,
+ // but one distributable dependency closure may select only one revision per ID.
+function dependencyClosure(rootKey,deps){
+  const active=new Set(),done=new Set(),chosen=new Map();
+  function visit(key){
+    const [id,rev]=key.split(':');
+    check(!active.has(key),'Dependency cycle: '+key);
+    check(!chosen.has(id)||chosen.get(id)===rev,'Conflicting dependency revisions: '+id);
+    chosen.set(id,rev);
+    if(done.has(key))return;
+    check(deps.has(key),'Missing dependency '+key);
+    active.add(key);
+    for(const d of deps.get(key))visit(d.id+':'+d.revision);
+    active.delete(key);done.add(key);
+  }
+  visit(rootKey);
+  return chosen;
+}
 async function main(){
   const [head,base,out]=process.argv.slice(2);
   check(/^[a-f0-9]{40}$/.test(head)&&/^[a-f0-9]{40}$/.test(base)&&out,'Usage: validate.cjs HEAD BASE OUTPUT');
@@ -181,7 +199,7 @@ async function main(){
       const parts=p.split('/');
       if(parts.length!==7)fail(p,'Unexpected candidate path');
       else targets.add(parts.slice(0,6).join('/'));
-      const prior=git('ls-tree',base,'--',p);
+      const prior=git('ls-tree',base,'--',parts.length===7?parts.slice(0,6).join('/'):p);
       if(prior)fail(p,'Existing candidate revisions immutable');
     }
   }
@@ -211,13 +229,9 @@ async function main(){
     catch(e){fail(dir,e);}
   }
   for(const [key,ds] of deps)for(const d of ds)if(!known.has(d.id+':'+d.revision))fail(key,'Missing dependency '+d.id+':'+d.revision);
-  function cycle(key,stack=new Set(),done=new Set()){
-    if(stack.has(key))throw new Error('Dependency cycle: '+key);
-    if(done.has(key))return;stack.add(key);
-    for(const d of deps.get(key)||[])cycle(d.id+':'+d.revision,stack,done);
-    stack.delete(key);done.add(key);
+  for(const key of deps.keys()){
+    try{dependencyClosure(key,deps);}catch(e){fail(key,e);}
   }
-  try{const done=new Set();for(const key of deps.keys())cycle(key,new Set(),done);}catch(e){fail('dependencies',e);}
   let expanded=true;
   while(expanded){expanded=false;for(const [key,ds] of deps){
     const [id,rev]=key.split(':'), spec=known.get(key), target='games/arctic-leap/candidates/'+spec.category+'/'+id+'/'+rev;
@@ -243,5 +257,5 @@ async function main(){
   for(const f of findings)console.error('::error::'+(f.path+': '+f.message).replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A'));
   process.exitCode=findings.length?1:0;
 }
-module.exports={hash,revision,metadata,parseGlb,inspectModel,validateCandidate};
+module.exports={hash,revision,metadata,parseGlb,inspectModel,validateCandidate,dependencyClosure};
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});

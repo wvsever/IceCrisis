@@ -133,6 +133,7 @@ def validate_snapshot(files, m, spec):
 
 def check_dependencies(api, tree, files, specs, validate=validate_snapshot):
     seen, active = set(), set()
+    chosen = {}
     total = 0
 
     def visit(snapshot, expected=None):
@@ -141,6 +142,7 @@ def check_dependencies(api, tree, files, specs, validate=validate_snapshot):
         key = (m["id"], m["revision"])
         require(expected is None or expected == key, "Dependency descriptor identity mismatch")
         require(key not in active, "Dependency cycle")
+        require(chosen.setdefault(key[0], key[1]) == key[1], "Conflicting dependency revisions: " + key[0])
         if key in seen:
             return
         require(len(seen) + len(active) < MAX_REVISIONS, "Dependency count limit")
@@ -151,6 +153,7 @@ def check_dependencies(api, tree, files, specs, validate=validate_snapshot):
         for d in m["dependencies"]:
             k = (d["id"], d["revision"])
             require(k not in active, "Dependency cycle")
+            require(chosen.setdefault(k[0], k[1]) == k[1], "Conflicting dependency revisions: " + k[0])
             if k in seen:
                 continue
             dep = PREFIX + specs[k[0]]["category"] + "/" + k[0] + "/" + k[1]
