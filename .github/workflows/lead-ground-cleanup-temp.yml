@@ -1,0 +1,69 @@
+name: Lead ground cleanup (temporary)
+on:
+  push:
+    branches: ['build/lead-ground-cleanup-16']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b5f66b8753538bf9f36783f6c3c66c6367b1b39a
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Remove ground pixels without redrawing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lead-clean"
+          cp candidates/characters/lead-b.png "$RUNNER_TEMP/lead-clean/"
+          python - <<'PY'
+          from PIL import Image, ImageFilter
+          import os, pathlib
+          original = Image.open("candidates/characters/lead-a.png").convert("RGBA")
+          assert original.size == (2432,1088)
+          result = original.copy()
+          # Restrict the cleanup to the photographed ground band. The source
+          # sole and boot RGB remain unchanged; preserve its one-pixel AA edge.
+          for frame in range(8):
+              x0, y0 = (frame % 4)*608, (frame // 4)*544
+              cell = original.crop((x0,y0,x0+608,y0+544))
+              alpha = cell.getchannel("A")
+              core = alpha.point(lambda a: 255 if a >= 220 else 0)
+              edge = core.filter(ImageFilter.MaxFilter(3))
+              pixels = cell.load()
+              a = alpha.load()
+              e = edge.load()
+              count = 0
+              for y in range(482, 544):
+                  for x in range(608):
+                      if a[x,y] and not e[x,y]:
+                          r,g,b,_ = pixels[x,y]
+                          pixels[x,y] = (r,g,b,0)
+                          count += 1
+              assert count > 0, frame
+              print(f"frame {frame}: removed {count} ground pixels")
+              result.paste(cell,(x0,y0))
+          assert original.crop((0,0,2432,482)).tobytes() == result.crop((0,0,2432,482)).tobytes()
+          assert original.crop((0,544,2432,1026)).tobytes() == result.crop((0,544,2432,1026)).tobytes()
+          result.save(pathlib.Path(os.environ["RUNNER_TEMP"])/"lead-clean/lead-a.png")
+          PY
+          python tools/artwork_findings.py "$RUNNER_TEMP/lead-clean/lead-a.png" "$RUNNER_TEMP/lead-clean/lead-b.png" --out "$RUNNER_TEMP/lead-clean/look" | tee "$RUNNER_TEMP/lead-clean/findings.txt"
+          if grep -E '^(WARNING|ERROR)' "$RUNNER_TEMP/lead-clean/findings.txt"; then exit 1; fi
+          cmp candidates/characters/lead-b.png "$RUNNER_TEMP/lead-clean/lead-b.png"
+      - name: Full-size review evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-ground-cleanup-look
+          path: ${{ runner.temp }}/lead-clean/
+      - name: Publish verified artwork branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python tools/publish_artwork.py --role lead --branch artwork/lead-ground-cleanup-16 --expected-main b5f66b8753538bf9f36783f6c3c66c6367b1b39a --title "Remove grey ground patches from lead walking sheet" --notes "Ground-only alpha cleanup; sheet B unchanged. Independent visual QA pending." --file candidates/characters/lead-a.png="$RUNNER_TEMP/lead-clean/lead-a.png" --file candidates/characters/lead-b.png="$RUNNER_TEMP/lead-clean/lead-b.png" | tee "$RUNNER_TEMP/lead-clean/receipt.json"
