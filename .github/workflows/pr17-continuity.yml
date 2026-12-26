@@ -54,3 +54,5 @@ jobs:
             esac
           done
           python tools/publish_artwork.py --role lead --role project-manager --branch art/role-identity-reconciliation-16 --expected-main f14d1753209f518b1c9557a294d4cd7a58c1a663 --expected-head b52015105e79657e92f2b2a04d7bde0348152074 --pr 17 --title "Align Operations idle and action costume with six-frame gait (Refs #16)" --notes "Preserve walking cells and PM bytes; independent artistic approval outstanding" "${files[@]}"
+
+# Trigger scoped continuity assembly.
