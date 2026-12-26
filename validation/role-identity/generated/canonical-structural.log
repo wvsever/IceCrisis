@@ -1,0 +1,23 @@
+PASS characters/rescuer-a.png
+PASS characters/rescuer-b.png
+PASS characters/lead-a.png
+PASS characters/lead-b.png
+PASS characters/developer-a.png
+PASS characters/developer-b.png
+PASS characters/consultant-a.png
+MISSING characters/consultant-b.png
+PASS characters/colleague-a.png
+MISSING characters/colleague-b.png
+PASS characters/project-manager-a.png
+PASS characters/project-manager-b.png
+PASS characters/auditor-a.png
+PASS characters/auditor-b.png
+MISSING characters/cub-a.png
+MISSING characters/cub-b.png
+PASS environment/floes-wide.png
+PASS environment/berg-wide.png
+PASS environment/floes-tall.png
+PASS environment/berg-tall.png
+PASS environment/breakup.png
+PASS ui/achievement-badges.png
+{"present": 18, "structurally_passing": 18, "failed": 0, "missing": 4, "unexpected": 0}

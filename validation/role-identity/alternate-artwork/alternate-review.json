@@ -1,0 +1,158 @@
+{
+  "scope": "Alternate Operations A artwork for visual review only, not canonical replacement. Local manifest-contract checks; not actual engine execution or final acceptance.",
+  "source": {
+    "bytes": 1394104,
+    "sha256": "f2606e5e1bd3c3eaf7032ea4e5a94443550f43f2d980c30c57744f15f3989ec2",
+    "sha": "6ca5645ac2128ca963c94c10e962b0ceea1044ee"
+  },
+  "source_dimensions": [
+    2432,
+    1088
+  ],
+  "frame_order": [
+    "idle",
+    "walk0",
+    "walk1",
+    "walk2",
+    "walk3",
+    "walk4",
+    "walk5",
+    "tense"
+  ],
+  "structural_errors": [],
+  "records": [
+    {
+      "name": "idle",
+      "bbox": [
+        191,
+        102,
+        416,
+        510
+      ],
+      "margin": 34,
+      "ground_bottom": 510,
+      "opaque_pct": 88.9254,
+      "interior_alpha_below_128_pct": 0.1139,
+      "interior_alpha_below_250_pct": 2.5871,
+      "cell_sha256": "844ebb0c51f071e7b49b65f86860d91d14a4809944cd0771869c7b9af5727270"
+    },
+    {
+      "name": "walk0",
+      "bbox": [
+        164,
+        104,
+        444,
+        510
+      ],
+      "margin": 34,
+      "ground_bottom": 510,
+      "opaque_pct": 86.2133,
+      "interior_alpha_below_128_pct": 0.0468,
+      "interior_alpha_below_250_pct": 2.3056,
+      "cell_sha256": "651b23d27d2c084b2193cc47a7e9fe7dfcd51086a932e668c570b263a8c0bc38"
+    },
+    {
+      "name": "walk1",
+      "bbox": [
+        184,
+        105,
+        424,
+        510
+      ],
+      "margin": 34,
+      "ground_bottom": 510,
+      "opaque_pct": 87.1071,
+      "interior_alpha_below_128_pct": 0.0,
+      "interior_alpha_below_250_pct": 1.8459,
+      "cell_sha256": "ad9d3ef5b446b06cdec126f07283be0a171ab1776db6da18732a805091f78f0b"
+    },
+    {
+      "name": "walk2",
+      "bbox": [
+        168,
+        106,
+        439,
+        510
+      ],
+      "margin": 34,
+      "ground_bottom": 510,
+      "opaque_pct": 88.7267,
+      "interior_alpha_below_128_pct": 0.0,
+      "interior_alpha_below_250_pct": 1.3188,
+      "cell_sha256": "9aefaf998c22e4edba4bc780922bbe1da78ba98ed8aeee0e83696de7aaa908b8"
+    },
+    {
+      "name": "walk3",
+      "bbox": [
+        156,
+        106,
+        452,
+        510
+      ],
+      "margin": 34,
+      "ground_bottom": 510,
+      "opaque_pct": 86.1296,
+      "interior_alpha_below_128_pct": 0.0031,
+      "interior_alpha_below_250_pct": 1.994,
+      "cell_sha256": "629e8d70bf5f16d1b18dad7fc01359616317324a98549c1fe9b61859f47c8588"
+    },
+    {
+      "name": "walk4",
+      "bbox": [
+        184,
+        107,
+        423,
+        510
+      ],
+      "margin": 34,
+      "ground_bottom": 510,
+      "opaque_pct": 87.7646,
+      "interior_alpha_below_128_pct": 0.0072,
+      "interior_alpha_below_250_pct": 1.7594,
+      "cell_sha256": "0a3c4013f1403f00e50c192be6dd4496731932bd9de614784a04ae2aa335d8c5"
+    },
+    {
+      "name": "walk5",
+      "bbox": [
+        187,
+        107,
+        421,
+        510
+      ],
+      "margin": 34,
+      "ground_bottom": 510,
+      "opaque_pct": 89.1433,
+      "interior_alpha_below_128_pct": 0.0153,
+      "interior_alpha_below_250_pct": 1.3528,
+      "cell_sha256": "b5757ff20a7c9ae986101cf9f7d51cb97d00b4db2413d0bfcc284deb8496f577"
+    },
+    {
+      "name": "tense",
+      "bbox": [
+        151,
+        136,
+        456,
+        510
+      ],
+      "margin": 34,
+      "ground_bottom": 510,
+      "opaque_pct": 87.8418,
+      "interior_alpha_below_128_pct": 0.0,
+      "interior_alpha_below_250_pct": 1.6147,
+      "cell_sha256": "b65b74f4ca2b46bc42bb77a27c3e5f5f13dc7313a63ac1b13d865f1c663b1ec7"
+    }
+  ],
+  "preservation": "Current PR canonical A/B and all PM artwork unchanged. Proposed design requires matching B and independent gait/continuity QA.",
+  "simulated_previews": {
+    "lead-alternate-mobile-walk.gif": {
+      "bytes": 50282,
+      "sha256": "4242a674f279f927c82e7e5e247b41396bd30d428e70a23903b161857f46883f",
+      "sha": "ab54f5b19630c2ebcd287879131895d1c2acb917"
+    },
+    "lead-alternate-desktop-walk.gif": {
+      "bytes": 42718,
+      "sha256": "c5cb945cec1bb22652a8c33e4543f544e78cfcd929c0fda947787e907ef555be",
+      "sha": "f5f3fdabc72006bf24e613154309cde1fb5b1dcf"
+    }
+  }
+}

@@ -1,0 +1,207 @@
+{
+  "scope": "conservative chromatic fringe refinement only; no pose, geometry, alpha or runtime changes",
+  "source_head": "add6270acf1f2244c5cf9902735c829d2412eec7",
+  "source_main": "37ab7194cdd8e037e6b6900cc16f821e66b3d2fb",
+  "sheets": {
+    "lead-a": {
+      "before": {
+        "sha256": "3c7e4ca0596e68aa6ebbc8f0437b24525797059736208b62a9fbdbf029412fa3",
+        "git_blob": "811212329735ad2807dcbee61e1403eba18833f7"
+      },
+      "after": {
+        "sha256": "bc715396e443ba4d62bc28ea2243c46ede7962354676ea5ed90d06b4003b3214",
+        "git_blob": "0f87efd0904fdedf4f297ef6d1aeed9f852c2217"
+      },
+      "frames": [
+        {
+          "frame": "idle",
+          "corrected_edge_rgb_pixels": 69,
+          "alpha_unchanged": true,
+          "bbox": [
+            180,
+            105,
+            428,
+            510
+          ]
+        },
+        {
+          "frame": "walk0",
+          "corrected_edge_rgb_pixels": 87,
+          "alpha_unchanged": true,
+          "bbox": [
+            156,
+            109,
+            452,
+            510
+          ]
+        },
+        {
+          "frame": "walk1",
+          "corrected_edge_rgb_pixels": 80,
+          "alpha_unchanged": true,
+          "bbox": [
+            157,
+            112,
+            449,
+            510
+          ]
+        },
+        {
+          "frame": "walk2",
+          "corrected_edge_rgb_pixels": 70,
+          "alpha_unchanged": true,
+          "bbox": [
+            140,
+            121,
+            466,
+            510
+          ]
+        },
+        {
+          "frame": "walk3",
+          "corrected_edge_rgb_pixels": 90,
+          "alpha_unchanged": true,
+          "bbox": [
+            148,
+            114,
+            459,
+            510
+          ]
+        },
+        {
+          "frame": "walk4",
+          "corrected_edge_rgb_pixels": 50,
+          "alpha_unchanged": true,
+          "bbox": [
+            173,
+            116,
+            435,
+            510
+          ]
+        },
+        {
+          "frame": "walk5",
+          "corrected_edge_rgb_pixels": 59,
+          "alpha_unchanged": true,
+          "bbox": [
+            182,
+            109,
+            426,
+            510
+          ]
+        },
+        {
+          "frame": "tense",
+          "corrected_edge_rgb_pixels": 79,
+          "alpha_unchanged": true,
+          "bbox": [
+            133,
+            140,
+            476,
+            510
+          ]
+        }
+      ]
+    },
+    "lead-b": {
+      "before": {
+        "sha256": "64f6630d0bc9186d011b847a8780613a6b8cb47a35f89d3e4fc844cd2aa9926e",
+        "git_blob": "a1fe120454b377242fc19b1de6c0c3db3756788c"
+      },
+      "after": {
+        "sha256": "c10a890ae42f7a6d69ca892136a04ec2a2c7207d595205a7cd966787861b7bdb",
+        "git_blob": "88f54c9411e428ffac37b2b3b8ab10aef4151c8d"
+      },
+      "frames": [
+        {
+          "frame": "alert0",
+          "corrected_edge_rgb_pixels": 72,
+          "alpha_unchanged": true,
+          "bbox": [
+            144,
+            100,
+            464,
+            510
+          ]
+        },
+        {
+          "frame": "alert1",
+          "corrected_edge_rgb_pixels": 71,
+          "alpha_unchanged": true,
+          "bbox": [
+            166,
+            107,
+            442,
+            510
+          ]
+        },
+        {
+          "frame": "cheer",
+          "corrected_edge_rgb_pixels": 77,
+          "alpha_unchanged": true,
+          "bbox": [
+            139,
+            116,
+            468,
+            510
+          ]
+        },
+        {
+          "frame": "jump",
+          "corrected_edge_rgb_pixels": 64,
+          "alpha_unchanged": true,
+          "bbox": [
+            134,
+            31,
+            474,
+            405
+          ]
+        },
+        {
+          "frame": "swim0",
+          "corrected_edge_rgb_pixels": 63,
+          "alpha_unchanged": true,
+          "bbox": [
+            32,
+            176,
+            576,
+            393
+          ]
+        },
+        {
+          "frame": "swim1",
+          "corrected_edge_rgb_pixels": 64,
+          "alpha_unchanged": true,
+          "bbox": [
+            44,
+            164,
+            564,
+            406
+          ]
+        },
+        {
+          "frame": "sink",
+          "corrected_edge_rgb_pixels": 90,
+          "alpha_unchanged": true,
+          "bbox": [
+            121,
+            82,
+            485,
+            501
+          ]
+        },
+        {
+          "frame": "dive",
+          "corrected_edge_rgb_pixels": 89,
+          "alpha_unchanged": true,
+          "bbox": [
+            53,
+            113,
+            555,
+            493
+          ]
+        }
+      ]
+    }
+  }
+}
