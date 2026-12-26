@@ -1,0 +1,11 @@
+{
+  "name": "arctic-leap-asset-factory",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "test": "node --test test.cjs"
+  },
+  "dependencies": {
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}
