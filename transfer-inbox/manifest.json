@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "rescuer-redraw-1226",
+  "main": "63e5bc55dd79afed684af1a8c36e092bf8ebfd62",
+  "head": null,
+  "pr": null,
+  "branch": "artwork/rescuer-redraw-1226",
+  "roles": [
+    "rescuer"
+  ],
+  "sheets": [],
+  "title": "Redraw rescuer candidate artwork",
+  "files": [
+    {
+      "path": "candidates/characters/rescuer-a.png",
+      "payload": "000.b64.txt",
+      "meta": {
+        "bytes": 1370684,
+        "sha256": "a28f10a6b71dabb9c6df4c88c4e505e843a034594e976df32221327fa28c2592",
+        "sha": "342420251ff2ae66b6e70d7acec6251644b480c6"
+      },
+      "parts": [
+        {
+          "bytes": 393216,
+          "sha256": "e771fdb4c7345cc84ce16b1dcf8b77ebc1b05fbaf3ad996a7ea2492ea396e56b",
+          "sha": "ba335505afa40f4d550a747afdb4e5cbb639d057"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "963b4a15e57407b6a30265c4b75c6c64bdf5952d820c9a9fb44544e8e6f469ad",
+          "sha": "c2b1e470199dfa56fbbabd817a59864b2fd31df5"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "76de5f098b3d8d95cf9ab0ddabcda0f70d9c7c151039c4c167c5116a9d849bd7",
+          "sha": "d8ea5afbaa9373c0e427d4140f302bd54b0b81c0"
+        },
+        {
+          "bytes": 191036,
+          "sha256": "463cc0463f32d8318d526ec418ea742b870c58490ce213ad8194f2ec4472dabc",
+          "sha": "e7bf50f35b7670d3cbc009d061b512d65bd71e6c"
+        }
+      ]
+    },
+    {
+      "path": "candidates/characters/rescuer-b.png",
+      "payload": "001.b64.txt",
+      "meta": {
+        "bytes": 1191131,
+        "sha256": "b93361b531688d6d8d4c12e237ba75c74358f89eb94f2f4961539830df4c2f0c",
+        "sha": "45aa87f6741fc8828666153824ae4b1f636b549c"
+      },
+      "parts": [
+        {
+          "bytes": 393216,
+          "sha256": "cd5868a7b6c0d35362904662d9a48335a276bc4420d5dd4abf14b3c30f387c6f",
+          "sha": "d729b01c09366a84633d49c3b784409efe5a2303"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "79649f0025613e7d0f5ed09637b03ac04929d159e9f18a20693aa775c7a629ea",
+          "sha": "cd2f0ce0d33a00e9c556d702364d67295ad43611"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "002f4e1131570b1af4c07a909204171e201cfcfa71924d4669b437bd7564061a",
+          "sha": "e152dbca4d358aaa76bda104e0af51f882898fc5"
+        },
+        {
+          "bytes": 11483,
+          "sha256": "7b9b28abe6b7cfb8d6605ffb268ce31fa781e6cb4e5162d9b18d562627d05f69",
+          "sha": "55a28c7b66da0664fbd8579696e2d4cc9d7e7093"
+        }
+      ]
+    }
+  ]
+}
