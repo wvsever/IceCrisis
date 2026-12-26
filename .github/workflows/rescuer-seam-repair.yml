@@ -1,0 +1,150 @@
+name: Rescuer localized gait seam repair
+on:
+  push:
+    branches: [build/rescuer-seam-repair-142de24]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '142de24ded7ffa31123d7e7734aa4b6be51aff5d'
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt Pillow==12.3.0
+      - name: Repair localized cutout artifacts and regenerate scoped evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/final"
+          PYTHONPATH=tools python - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageChops, ImageDraw
+          import os, hashlib, shutil, json, math
+          from artwork_qa import cell_bounds, contact_sheet, loop, BACKGROUNDS, alpha_metrics
+          from validate import check
+          out=Path(os.environ["RUNNER_TEMP"])/"final"
+          def digest(p):
+              data=p.read_bytes()
+              return {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"git_blob_sha":hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest()}
+          source=Path("candidates/characters/rescuer-a.png")
+          source_b=Path("candidates/characters/rescuer-b.png")
+          assert digest(source)["git_blob_sha"]=="c8a2b0736c450660b89b219802ebda8372560231"
+          assert digest(source_b)["git_blob_sha"]=="bd658870409564ca96725e856af079694970c021"
+          im=Image.open(source); im.load()
+          assert im.size==(1600,1200) and im.mode=="RGBA"
+          def bounds(i):return (i%4*400,i//4*600,(i%4+1)*400,(i//4+1)*600)
+          def cut_contour(cell, knots, xmin, xmax):
+              # Explicit localized silhouette trim; no resampling or opaque fill.
+              # Alpha is attenuated only to the left of the reviewed contour.
+              result=cell.copy()
+              for (y0,x0),(y1,x1) in zip(knots,knots[1:]):
+                  for y in range(y0,y1):
+                      edge=x0+(x1-x0)*(y-y0)/(y1-y0)
+                      strength=min(1.,(y-knots[0][0]+1)/3,(knots[-1][0]-y)/3)
+                      for x in range(xmin,xmax):
+                          old=cell.getpixel((x,y))
+                          if not old[3]:continue
+                          coverage=max(0.,min(1.,(x-edge+0.75)/1.5))
+                          a=round(old[3]*(1-strength*(1-coverage)))
+                          if a<old[3]:
+                              result.putpixel((x,y),(*old[:3],a) if a else (0,0,0,0))
+              return result
+          edits={
+              3: ([(449,130),(453,137),(457,140),(465,142),(470,141),(475,136)],120,150),
+              6: ([(445,144),(448,151),(452,157),(458,164),(463,168),(469,171),(473,171)],120,178)
+          }
+          result=im.copy(); patches={}
+          for i,(knots,xmin,xmax) in edits.items():
+              original=im.crop(bounds(i))
+              repaired=cut_contour(original,knots,xmin,xmax)
+              changed=sum(a!=b for a,b in zip(original.getdata(),repaired.getdata()))
+              assert 10<changed<1200,(i,changed)
+              assert original.getchannel("A").getbbox()==repaired.getchannel("A").getbbox()
+              assert all(b[3]<=a[3] for a,b in zip(original.getdata(),repaired.getdata()))
+              result.paste(repaired,bounds(i)[:2])
+              patches[f"walk{i-1}"]={"changed_pixels":changed,"contour_yx":knots,"x_range":[xmin,xmax]}
+          assert all(result.crop(bounds(i)).tobytes()==im.crop(bounds(i)).tobytes() for i in range(8) if i not in edits)
+          target=out/"rescuer-a.png"; result.save(target)
+          assert Image.open(target).tobytes()==result.tobytes()
+          shutil.copyfile(source_b,out/"rescuer-b.png")
+          manifest=json.loads(Path("manifest.json").read_text())
+          previous,current,sheets={},{},{}
+          for suffix in "ab":
+              path=out/f"rescuer-{suffix}.png"; rel=f"characters/rescuer-{suffix}.png"; spec=manifest["sheets"][rel]
+              errors,frames=check(path,spec,manifest);assert not errors,errors
+              old=Image.open(Path("candidates")/rel);new=Image.open(path)
+              sheets["candidates/"+rel]={**digest(path),"frames":frames}
+              for i,name in enumerate(spec["frames"]):
+                  previous[name]=old.crop(cell_bounds(*old.size,4,2,i))
+                  current[name]=new.crop(cell_bounds(*new.size,4,2,i))
+          order=list(current);assert len(order)==16 and len({hashlib.sha256(c.tobytes()).hexdigest() for c in current.values()})==16
+          assert all(current[f"walk{i}"].getchannel("A").getbbox()[3]==540 for i in range(6))
+          assert all(previous[k].tobytes()==current[k].tobytes() for k in order if k not in patches)
+          for label,seq,ms in [("walking",order[1:7],150),("swimming",["swim0","swim1"],300),("complete",order,200)]:
+              for bg in ("light","dark"):
+                  loop([current[k] for k in seq],out/f"{label}-{bg}.gif",138,BACKGROUNDS[bg],ms)
+              for scale,height in (("desktop",96),("mobile",48)):
+                  loop([current[k] for k in seq],out/f"{label}-{scale}.gif",height,BACKGROUNDS["water"],ms)
+          contact_sheet(list(current.values()),order,out/"indicative-scale.png",138,BACKGROUNDS["light"],8)
+          roles=[]
+          for role in ("developer","cub"):
+              path=Path(f"assets/characters/{role}-a.png")
+              if path.is_file():
+                  other=Image.open(path).convert("RGBA");roles.append((role,other.crop(cell_bounds(*other.size,4,2,0)),digest(path)))
+          for scale,height in (("desktop",96),("mobile",48)):
+              for bg in ("light","dark"):
+                  contact_sheet([previous[k] for k in order]+[current[k] for k in order]+[c for _,c,_ in roles],
+                      ["old "+k for k in order]+["new "+k for k in order]+[r+" final" for r,_,_ in roles],out/f"comparison-{scale}-{bg}.png",height,BACKGROUNDS[bg],8)
+          names=order[1:7]
+          for bg in ("light","dark"):
+              contact_sheet([previous[k] for k in names]+[current[k] for k in names],
+                  ["old "+k for k in names]+["new "+k for k in names],out/f"gait-detail-{bg}.png",600,BACKGROUNDS[bg],6)
+              canvas=Image.new("RGB",(960,340),BACKGROUNDS[bg])
+              draw=ImageDraw.Draw(canvas)
+              for j,k in enumerate(("walk2","walk5")):
+                  for row,frames in enumerate((previous,current)):
+                      c=frames[k].crop((75,395,315,545))
+                      at=(j*480,row*170)
+                      canvas.paste(c,at,c)
+                      draw.text((at[0]+245,at[1]+15),("before " if row==0 else "after ")+k,fill="white" if bg=="dark" else "black")
+              canvas.save(out/f"seam-detail-{bg}.png")
+          report={"source_head":"142de24ded7ffa31123d7e7734aa4b6be51aff5d","main":"c02fc38f1bf6f1c3bd8c1e56e5ae9faf5c28f209","method":"Localized alpha contour trimming of the cutout spur in walk2 and fabric protrusion below the glove in walk5, with a 1.5 px antialias transition; no global opacity alteration, recoloring, resampling, or new gait claims.","patches":patches,"sheets":sheets,"frames":{k:{"before":alpha_metrics(previous[k],connected=True),"after":alpha_metrics(current[k],connected=True)} for k in order},"binaries":{p.name:digest(p) for p in sorted(out.iterdir()) if p.suffix in (".png",".gif")},"comparators":{r:d for r,_,d in roles},"structural_pass":True,"limitations":["Existing textured articulation retained; residual stiffness and counter-swing require artistic review.","Representative desktop/mobile cell sizes, not runtime screenshots.","Original source clipping cannot be reversed; no runtime waterline or semantic anchor validation."]}
+          (out/"seam-refinement.json").write_text(json.dumps(report,indent=2)+"\n")
+          for name in ("validation.json","anchor-refinement.json","gait-refinement.json"):
+              historical=json.loads((Path("validation/rescuer")/name).read_text())
+              historical["historical_source_report"]=True
+              historical["superseded_for_current_binary_hashes_by"]="seam-refinement.json"
+              (out/name).write_text(json.dumps(historical,indent=2)+"\n")
+          (out/"README.md").write_text("# Rescuer localized seam refinement\n\nRefs #16. Pinned source: 142de24ded7ffa31123d7e7734aa4b6be51aff5d. Main: c02fc38f1bf6f1c3bd8c1e56e5ae9faf5c28f209.\n\nOnly walk2 and walk5 alpha contours were locally trimmed to reduce visible cutout artifacts. The previous gait articulation, all other frames, character identity, 540 px walking baseline and Sheet B bytes are preserved. No new gait or artistic acceptance claim. See seam-refinement.json and seam-detail light/dark images; preceding reports and anchor-detail are historical.\n\nBoth candidate sheets passed the canonical validator. All walking, swimming and full GIF previews refreshed. Scale comparisons are simulations, not runtime screenshots. Independent artistic and runtime validation remain outstanding. No promotion to assets.\n")
+          PY
+      - name: Publish verified bytes to pinned rescuer draft
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/final"
+          args=(--role rescuer --branch artwork/rescuer-qa-correction --expected-main 'c02fc38f1bf6f1c3bd8c1e56e5ae9faf5c28f209' --pr 22 --expected-head '142de24ded7ffa31123d7e7734aa4b6be51aff5d' --title 'Repair rescuer gait cutout seams and refresh exact-byte previews' --notes 'Localized contour correction; independent artistic acceptance outstanding')
+          for file in "$dir"/*; do
+            name="$(basename "$file")"
+            case "$name" in
+              rescuer-a.png|rescuer-b.png) dest="candidates/characters/$name";;
+              *) dest="validation/rescuer/$name";;
+            esac
+            case "$name" in *.png|*.gif) python tools/transfer_binary.py hash "$file";; esac
+            args+=(--file "$dest=$file")
+          done
+          python tools/publish_artwork.py "${args[@]}" --dry-run
+          python tools/publish_artwork.py "${args[@]}" | tee "$dir/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rescuer-seam-refinement
+          path: ${{ runner.temp }}/final
