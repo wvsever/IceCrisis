@@ -1,0 +1,86 @@
+name: Arctic Leap isolated source verification
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/factory/**'
+      - '.github/workflows/arctic-leap-source-verification.yml'
+  workflow_dispatch:
+    inputs:
+      asset:
+        description: 'Canonical model ID (empty for synthetic regression)'
+        type: string
+      revision:
+        description: 'Exact committed candidate revision'
+        type: string
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Restore checksum-addressed Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Verify exact checkout and acquire pinned tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          if ! command -v bwrap; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d /tmp/arctic-blender.XXXXXXXX)"
+          chmod 755 "$install_root"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Rigged editable-master lifecycle (synthetic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/factory/rigged_lifecycle.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-source/rigged-lifecycle.json"
+      - name: Verify real editable fixture masters and reject a defective master
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/factory/source_verify.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-source/fixture.json"
+      - name: Verify explicitly selected immutable production candidate
+        if: github.event_name == 'workflow_dispatch' && (inputs.asset != '' || inputs.revision != '')
+        env:
+          ASSET: ${{ inputs.asset }}
+          REVISION: ${{ inputs.revision }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$ASSET" && test -n "$REVISION"
+          python3 games/arctic-leap/factory/source_verify.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --asset "$ASSET" --revision "$REVISION" --out "$RUNNER_TEMP/arctic-source/production.json"
+      - name: Remove temporary Blender installation
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${BLENDER_DIR:-}" == /tmp/arctic-blender.*/blender-* ]]; then
+            rm -rf -- "$(dirname "$BLENDER_DIR")"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-source-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-source
+          if-no-files-found: error
