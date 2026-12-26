@@ -1,0 +1,28 @@
+name: Colleague exact source export
+on:
+  push:
+    branches: [build/colleague-source-export-33-e747548]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e747548aba896efbe96e535c08fcd9f726b8912f
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "e747548aba896efbe96e535c08fcd9f726b8912f"
+          mkdir -p /tmp/colleague-source
+          cp -a manifest.json AGENTS.md tools requirements.txt /tmp/colleague-source/
+          mkdir -p /tmp/colleague-source/candidates/characters /tmp/colleague-source/assets/characters
+          cp candidates/characters/colleague-?.png /tmp/colleague-source/candidates/characters/
+          cp assets/characters/*-a.png /tmp/colleague-source/assets/characters/
+          cp -a validation/colleague /tmp/colleague-source/
+          sha256sum candidates/characters/colleague-?.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: colleague-exact-source-e747548aba896efbe96e535c08fcd9f726b8912f
+          path: /tmp/colleague-source/
+          if-no-files-found: error
