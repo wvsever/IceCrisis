@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Read-only, exact-head operational inventory; never confers acceptance."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+from runtime_preview import GitSource, parse, canonical, HEX, ID, PREFIX
+from publish_candidate import API, token
+
+HERE = Path(__file__).resolve().parent
+REPO = "wvsever/IceCrisis"
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def inventory_paths(source, specs):
+    """Read identities from the committed Git tree, not a mutable working directory."""
+    entries = source.git("ls-tree", "-r", "-z", source.head, "--", PREFIX)
+    revisions = {k: {} for k in specs}
+    findings = []
+    for line in entries.split(b"\0"):
+        if not line:
+            continue
+        meta, raw = line.split(b"\t", 1)
+        path = raw.decode("utf-8")
+        mode, kind, oid = meta.decode("ascii").split()
+        if path.endswith("/README.md"):
+            continue
+        parts = path[len(PREFIX):].split("/")
+        if (len(parts) != 4 or parts[1] not in specs or
+                specs[parts[1]]["category"] != parts[0] or not HEX.fullmatch(parts[2])
+                or mode != "100644" or kind != "blob"):
+            findings.append({"path": path, "message": "Unexpected committed candidate entry"})
+            continue
+        _, asset, rev, filename = parts
+        revisions[asset].setdefault(rev, {})[filename] = oid
+    return revisions, findings
+
+def open_prs(api, specs):
+    data = api.get("pulls?state=open&per_page=100")
+    need(isinstance(data, list) and len(data) < 100, "Open PR listing incomplete")
+    rows = {k: [] for k in specs}
+    prefix = "arctic-leap/candidate/"
+    for pr in data:
+        head = pr["head"]
+        ref = head["ref"]
+        if not ref.startswith(prefix):
+            continue
+        parts = ref[len(prefix):].split("/")
+        need(len(parts) == 2 and parts[0] in specs and HEX.fullmatch(parts[1]),
+             "Malformed candidate PR branch")
+        need((head["repo"] or {}).get("full_name", "").lower() == REPO.lower(),
+             "Candidate PR from unexpected repository")
+        need(pr["base"]["ref"] == "main" and
+             re.fullmatch(r"[a-f0-9]{40}", head["sha"]), "Unexpected candidate PR base/head")
+        rows[parts[0]].append({"number": pr["number"], "revision": parts[1],
+                              "head": head["sha"], "draft": bool(pr["draft"])})
+    return rows
+
+def claims_snapshot(api, specs):
+    # Reuse the lease parser when the independent lease PR has been integrated.
+    try:
+        from claims import LeaseStore
+    except ModuleNotFoundError as exc:
+        if exc.name != "claims":
+            raise
+        return None
+    store = LeaseStore(api, specs, set())
+    now = int(time.time())  # observational runner time, never an allocation decision
+    return {asset: store.receipt(asset, *store.read(asset), now) for asset in specs}
+
+def assemble(head, inventory_sha, specs, revisions, tree_findings, structural, duration,
+             validator_exit, claims=None, pending=None, observations=None):
+    need(structural.get("head") == head and structural.get("base") == head,
+         "Structural report is not a full exact-head run")
+    need(isinstance(structural.get("findings"), list) and isinstance(structural.get("validated"), list),
+         "Malformed structural report")
+    findings = list(tree_findings) + structural["findings"]
+    checked = {}
+    for item in structural["validated"]:
+        key = (item["id"], item["revision"])
+        need(key not in checked and key[0] in specs and key[1] in revisions[key[0]],
+             "Structural evidence identifies unknown or duplicate revision")
+        checked[key] = item
+    clean = validator_exit == 0 and not findings
+    rows = []
+    for asset, spec in sorted(specs.items()):
+        candidates = []
+        for revision, files in sorted(revisions[asset].items()):
+            item = checked.get((asset, revision))
+            state = "validated-current-head" if clean and item else (
+                "validated-with-global-findings" if item else "not-verified")
+            candidates.append({"revision": revision, "gitBlobs": files,
+                               "publication": "committed-candidate",
+                               "publicationReceipt": "not-verified",
+                               "structural": state,
+                               "dependencyIntegrity": "no-findings-in-structural-run" if clean and item else "not-verified",
+                               "dependencies": item.get("dependencies", []) if item else None,
+                               "visualEvidence": "not-verified",
+                               "artisticFindings": None,
+                               "artisticAcceptance": "not-verified",
+                               "runtimeAcceptance": "not-verified",
+                               "optimization": "not-verified",
+                               "distribution": "not-verified"})
+        rows.append({"id": asset, "category": spec["category"], "kind": spec["kind"],
+                     "required": spec["required"], "candidates": candidates,
+                     "claim": claims[asset] if claims is not None else {"status": "unavailable"},
+                     "openCandidatePRs": pending[asset] if pending is not None else None,
+                     "productionReady": False})
+    required = [x for x in rows if x["required"]]
+    missing = [x["id"] for x in required if not x["candidates"]]
+    blockers = ["Independent artistic acceptance not verified",
+                "Independent runtime acceptance and actual Keystone engine performance not verified",
+                "Production promotion authority not enabled",
+                "Runtime optimization and distribution acceptance not verified",
+                "Historical publication/claim failure and recovery telemetry not available"]
+    if missing:
+        blockers.insert(0, "Missing committed candidates: " + ", ".join(missing))
+    if not clean:
+        blockers.append("Structural run incomplete or findings present")
+    if claims is None:
+        blockers.append("Claim status unavailable")
+    if pending is None:
+        blockers.append("Open candidate PR inventory unavailable")
+    return {"version": 1, "type": "operational-readiness-not-release", "head": head,
+            "inventorySHA256": inventory_sha, "assets": rows,
+            "totals": {"requiredAssets": len(required), "missingAssets": len(missing),
+                       "committedRevisions": sum(len(a["candidates"]) for a in rows),
+                       "validatedRevisions": len(checked) if clean else 0,
+                       "activeClaims": None if claims is None else sum(a["status"] == "active" for a in claims.values()),
+                       "expiredClaims": None if claims is None else sum(a["status"] == "expired" for a in claims.values()),
+                       "verifiedArtisticAcceptances": 0, "verifiedRuntimeAcceptances": 0,
+                       "productionReadyAssets": 0},
+            "findings": findings, "observations": observations or [],
+            "telemetry": {"scope": "current-full-structural-run", "durationSeconds": round(duration, 3),
+                          "processedRevisions": len(checked), "validatedRevisionsPerSecond": round(len(checked)/duration, 6) if duration > 0 else None,
+                          "validatorExitCode": validator_exit, "findingCount": len(findings),
+                          "historicalLatency": None, "historicalRecoveryOutcomes": None},
+            "missingRequiredAssets": missing, "blockers": blockers, "releaseReady": False}
+
+def summary(report):
+    t = report["totals"]
+    lines = ["# Arctic Leap operational readiness", "", "Head: `"+report["head"]+"`",
+             "", "**Release ready: NO**", "",
+             "Required assets: "+str(t["requiredAssets"]),
+             "Missing committed candidates: "+str(t["missingAssets"]),
+             "Verified structural revisions: "+str(t["validatedRevisions"]),
+             "Verified artistic/runtime acceptance: 0 / 0",
+             "", "| Asset | Category | Revisions | Structural | Claim | Candidate PRs |",
+             "|---|---|---:|---|---|---:|"]
+    for row in report["assets"]:
+        statuses = sorted({c["structural"] for c in row["candidates"]})
+        prs = row["openCandidatePRs"]
+        lines.append("| "+row["id"]+" | "+row["category"]+" | "+str(len(row["candidates"]))+
+                     " | "+(", ".join(statuses) or "missing")+" | "+row["claim"]["status"]+
+                     " | "+("unavailable" if prs is None else str(len(prs)))+" |")
+    lines += ["", "## Blockers", *("- "+b for b in report["blockers"])]
+    return "\n".join(lines)+"\n"
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--head", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--no-remote", action="store_true", help="Offline inventory only; remote fields remain unknown")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    source = GitSource(args.head)
+    need(not source.git("status", "--porcelain", "--untracked-files=no", "--",
+                        "games/arctic-leap/factory", "tools").strip(), "Modified factory checkout")
+    raw = source.inventory()
+    inventory = parse(raw)
+    specs = {s["id"]: s for s in inventory["assets"]}
+    need(len(specs) == len(inventory["assets"]) and all(ID.fullmatch(k) for k in specs), "Invalid inventory")
+    revisions, tree_findings = inventory_paths(source, specs)
+    start = time.monotonic()
+    structural_out = args.out / "structural"
+    command = ["node", str(HERE/"validate.cjs"), args.head, args.head, str(structural_out.resolve())]
+    try:
+        run = subprocess.run(command, cwd=source.root, timeout=600)
+        rc = run.returncode
+    except subprocess.TimeoutExpired:
+        rc = 124
+    duration = time.monotonic()-start
+    path = structural_out/"readiness.json"
+    if path.exists():
+        structural = parse(path.read_bytes())
+    else:
+        structural = {"head": args.head, "base": args.head, "validated": [],
+                      "findings": [{"path":"structural", "message":"Full structural run produced no report"}]}
+    observations = []
+    claims = pending = None
+    if not args.no_remote:
+        try:
+            api = API(REPO, token())
+            pending = open_prs(api, specs)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            observations.append("Open candidate PR inventory unavailable: "+str(exc))
+        try:
+            api = API(REPO, token())
+            claims = claims_snapshot(api, specs)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            observations.append("Claim snapshot unavailable: "+str(exc))
+    report = assemble(args.head, hashlib.sha256(raw).hexdigest(), specs, revisions, tree_findings,
+                      structural, duration, rc, claims, pending, observations)
+    (args.out/"readiness.json").write_bytes(canonical(report))
+    md = summary(report)
+    (args.out/"readiness.md").write_text(md, encoding="utf-8")
+    print(md)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+            stream.write(md)
+    return 1 if rc or report["findings"] else 0
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+        print("Readiness report refused: "+str(exc), file=sys.stderr)
+        sys.exit(1)
