@@ -1,0 +1,58 @@
+name: Arctic Leap integrated scene preview QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/factory/**'
+      - '.github/workflows/arctic-leap-scene-preview.yml'
+  workflow_dispatch:
+    inputs:
+      selection:
+        description: 'JSON map of canonical asset IDs to exact revisions (empty for synthetic regression)'
+        type: string
+permissions:
+  contents: read
+jobs:
+  scene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Acquire pinned Blender and verify checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+      - name: Render integrated synthetic scene and verify package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/factory/scene_preview.py --blender "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-scene/fixture"
+      - name: Render explicitly selected production revisions
+        if: github.event_name == 'workflow_dispatch' && inputs.selection != ''
+        env:
+          SELECTION: ${{ inputs.selection }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$SELECTION" > "$RUNNER_TEMP/scene-selection.json"
+          python3 games/arctic-leap/factory/scene_preview.py --blender "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --head "$HEAD_SHA" --selection "$RUNNER_TEMP/scene-selection.json" --out "$RUNNER_TEMP/arctic-scene/production"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-scene-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-scene
+          if-no-files-found: error

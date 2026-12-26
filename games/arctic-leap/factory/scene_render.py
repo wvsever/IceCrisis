@@ -1,0 +1,264 @@
+"""Blender-only scene review. No submitted .blend is opened."""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import sys
+import time
+
+import bpy
+from mathutils import Vector
+from visual_render import (aim, world_bounds, activate_clip, mute_all,
+                           collision_lines, lines, emission)
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def verified_path(root, entry):
+    p = root / entry["path"]
+    require(p.resolve().is_relative_to(root.resolve()) and p.is_file()
+            and sha(p) == entry["sha256"], "Runtime evidence digest mismatch")
+    return p
+
+def import_model(root, row):
+    prior = {o.as_pointer() for o in bpy.context.scene.objects}
+    bpy.ops.import_scene.gltf(filepath=str(verified_path(root, row["runtime"][0])))
+    objects = [o for o in bpy.context.scene.objects if o.as_pointer() not in prior]
+    for o in list(objects):
+        if o.type in {"CAMERA", "LIGHT"}:
+            objects.remove(o)
+            bpy.data.objects.remove(o, do_unlink=True)
+    meshes = [o for o in objects if o.type == "MESH"]
+    rigs = [o for o in objects if o.type == "ARMATURE"]
+    require(meshes, "Model has no imported meshes")
+    parent = bpy.data.objects.new("Review placement " + row["id"], None)
+    bpy.context.scene.collection.objects.link(parent)
+    for o in objects:
+        if o.parent is None:
+            world = o.matrix_world.copy()
+            o.parent = parent
+            o.matrix_world = world
+    sources = []
+    for obj in objects:
+        for holder in (obj, getattr(obj.data, "shape_keys", None)):
+            ad = getattr(holder, "animation_data", None)
+            if ad and (ad.action or ad.nla_tracks):
+                sources.append((holder, ad, ad.action, getattr(ad, "action_slot", None)))
+    transforms = [(o, o.matrix_basis.copy()) for o in objects]
+    bones = [(b, b.matrix_basis.copy()) for rig in rigs for b in rig.pose.bones]
+    shape = [(k, k.value) for o in meshes if o.data.shape_keys for k in o.data.shape_keys.key_blocks]
+    model = dict(row=row, parent=parent, meshes=meshes, rigs=rigs, sources=sources,
+                 transforms=transforms, bones=bones, shape=shape)
+    reset(model)
+    model["bounds"] = world_bounds(meshes)
+    return model
+
+def reset(model):
+    mute_all(model["sources"])
+    for o, transform in model["transforms"]:
+        o.matrix_basis = transform
+    for bone, transform in model["bones"]:
+        bone.matrix_basis = transform
+    for k, value in model["shape"]:
+        k.value = value
+    bpy.context.scene.frame_set(0)
+    bpy.context.view_layer.update()
+
+def size(model):
+    lo, hi = model["bounds"]
+    return Vector(hi) - Vector(lo)
+
+def center_xy(model):
+    lo, hi = model["bounds"]
+    return ((lo[0]+hi[0])/2, (lo[1]+hi[1])/2)
+
+def place(model, x, y, z, anchor="bottom"):
+    lo, hi = model["bounds"]
+    cx, cy = center_xy(model)
+    base = {"bottom": lo[2], "top": hi[2], "center": (lo[2]+hi[2])/2}[anchor]
+    model["parent"].location = (x-cx, y-cy, z-base)
+    bpy.context.view_layer.update()
+
+def freeze(model, clip, phase):
+    reset(model)
+    start, end = activate_clip(model["sources"], clip)
+    frame = start + (end-start)*phase
+    bpy.context.scene.frame_set(math.floor(frame), subframe=frame-math.floor(frame))
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    copies = []
+    for obj in model["meshes"]:
+        evaluated = obj.evaluated_get(deps)
+        mesh = bpy.data.meshes.new_from_object(evaluated, preserve_all_data_layers=True, depsgraph=deps)
+        copy = bpy.data.objects.new("Sampled pose " + obj.name, mesh)
+        bpy.context.scene.collection.objects.link(copy)
+        copy.matrix_world = evaluated.matrix_world.copy()
+        copy.hide_render = False
+        obj.hide_render = True
+        copies.append(copy)
+    return copies
+
+def clear(copies):
+    for o in copies:
+        mesh = o.data
+        bpy.data.objects.remove(o, do_unlink=True)
+        bpy.data.meshes.remove(mesh)
+
+def pbr(root, row):
+    mat = bpy.data.materials.new("Review material " + row["id"])
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = nodes.get("Principled BSDF")
+    for entry in row["runtime"]:
+        role = entry["role"]
+        image = bpy.data.images.load(str(verified_path(root, entry)), check_existing=False)
+        image.colorspace_settings.name = "sRGB" if role == "base-color" else "Non-Color"
+        node = nodes.new("ShaderNodeTexImage")
+        node.image = image
+        if role == "normal":
+            normal = nodes.new("ShaderNodeNormalMap")
+            links.new(node.outputs["Color"], normal.inputs["Color"])
+            links.new(normal.outputs["Normal"], shader.inputs["Normal"])
+        else:
+            links.new(node.outputs["Color"], shader.inputs[{"base-color":"Base Color",
+                      "roughness":"Roughness","metallic":"Metallic"}[role]])
+    return mat
+
+def plane(name, location, edge, material):
+    bpy.ops.mesh.primitive_plane_add(size=edge, location=location)
+    o = bpy.context.object
+    o.name = name
+    o.data.materials.append(material)
+    return o
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    started = time.monotonic()
+    config = json.loads(args.input.read_text())
+    root = args.input.parent
+    args.out.mkdir(exist_ok=False)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.fps = 24
+    model_rows = [r for r in config["assets"] if r["kind"] == "model"]
+    material_rows = [r for r in config["assets"] if r["kind"] == "material"]
+    models = {r["id"]: import_model(root, r) for r in model_rows}
+    materials = {r["id"]: pbr(root, r) for r in material_rows}
+    require(sum(len(o.data.vertices) for m in models.values() for o in m["meshes"]) <= 1000000,
+            "Integrated vertex budget exceeded")
+    require(sum(len(r.pose.bones) for m in models.values() for r in m["rigs"]) <= 256,
+            "Integrated bone budget exceeded")
+    bear, fish, a, b, iceberg = (models[k] for k in
+        ("polar-bear-cub","arctic-fish","ice-floe-a","ice-floe-b","iceberg"))
+    freeboard = .25
+    gap = .8
+    distance = size(a).x/2 + size(b).x/2 + gap
+    place(a, 0, 0, freeboard, "top")
+    place(b, distance, 0, freeboard, "top")
+    depth = max(size(a).y, size(b).y)
+    place(iceberg, distance/2, depth/2 + size(iceberg).y/2 + 5, -.5)
+    extent = max(distance + max(size(a).x,size(b).x), depth, 3)
+    ocean_extent = max(extent*8, size(iceberg).length*3)
+    plane("Water review surface", (distance/2, 0, 0), ocean_extent, materials["water"])
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 4 if config["synthetic"] else 8
+    scene.cycles.use_denoising = True
+    scene.cycles.seed = 0
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 4
+    scene.render.resolution_x = 320 if config["synthetic"] else 960
+    scene.render.resolution_y = 240 if config["synthetic"] else 540
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.view_settings.view_transform = "AgX"
+    scene.world = bpy.data.worlds.new("Review Arctic sky")
+    scene.world.use_nodes = True
+    bg = scene.world.node_tree.nodes.get("Background")
+    bg.inputs[0].default_value = (.32,.45,.60,1)
+    bg.inputs[1].default_value = .6
+    target = Vector((distance/2,0,freeboard+.5))
+    sun_data = bpy.data.lights.new("Polar daylight", "SUN")
+    sun_data.energy = 2.0
+    sun_data.angle = math.radians(8)
+    sun = bpy.data.objects.new("Polar daylight",sun_data)
+    scene.collection.objects.link(sun)
+    sun.location = target + Vector((3,-4,6))
+    aim(sun,target)
+    camera_data = bpy.data.cameras.new("Review camera")
+    camera = bpy.data.objects.new("Review camera",camera_data)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    camera_data.lens = 35
+    camera_data.clip_start = .01
+    camera_data.clip_end = max(ocean_extent*3,100)
+    frames = []
+    def render(name, direction, focus=target, scale=extent):
+        camera.location = focus + Vector(direction).normalized()*scale*1.6
+        aim(camera, focus)
+        p = args.out / (name+".png")
+        scene.render.filepath = str(p)
+        bpy.ops.render.render(write_still=True)
+        require(p.is_file() and p.stat().st_size>100, "Missing scene render")
+        return {"file":p.name,"sha256":sha(p)}
+    # Deliberate authored review placements, not a physical jump simulation.
+    moments = [("crouch",0,.5,0,"swim",.5),
+               ("launch",.15,.5,.5,"leap",.2),
+               ("airborne",.5,.5,1.1,"leap",.5),
+               ("catch",.7,.5,.8,"leap",.7),
+               ("land",1,.5,0,"leap",1)]
+    for clip, progress, phase, height, fish_clip, fish_phase in moments:
+        place(bear,distance*progress,0,freeboard+height)
+        # A fixed fish trajectory for review only; never scales or edits authored geometry.
+        place(fish,distance*.7,-.15,freeboard+.6 if clip in {"airborne","catch"} else .2,"center")
+        bear_pose = freeze(bear,clip,phase)
+        fish_pose = freeze(fish,fish_clip,fish_phase)
+        bear_bounds, fish_bounds = world_bounds(bear_pose), world_bounds(fish_pose)
+        row = dict(render(clip,(.45,-1,.75)), bearClip=clip,bearPhase=phase,
+                   fishClip=fish_clip,fishPhase=fish_phase,bearBounds= bear_bounds,fishBounds=fish_bounds,
+                   bearBoundsClearanceAboveFloeTop= bear_bounds[0][2]-freeboard,
+                   placementOnly=True)
+        if clip=="catch":
+            overlays = []
+            mat = emission("Collision review proxy",(1,.25,.04))
+            for model in (a,b,bear):
+                collider = model["row"].get("collision")
+                if collider:
+                    offset = model["parent"].location.copy()
+                    segments = [[Vector(p)+offset for p in s] for s in collision_lines(collider)]
+                    overlays.append(lines("Declared collision proxy",segments,mat,extent*.003))
+            row["collisionOverlay"] = render("catch-collision",(.45,-1,.75))
+            for o in overlays:
+                bpy.data.objects.remove(o,do_unlink=True)
+        frames.append(row)
+        clear(bear_pose+fish_pose)
+    # Separate material swatches; do not override the supplied model materials.
+    for obj in list(scene.objects):
+        if obj.type=="MESH":
+            obj.hide_render=True
+    plane("Snow review swatch",(-.6,0,0),1,materials["snow"])
+    plane("Ice review swatch",(.6,0,0),1,materials["ice"])
+    plane("Water review swatch",(0,-1.2,0),1,materials["water"])
+    swatches = render("material-swatches",(0,-.8,1.5),Vector((0,-.4,0)),2.6)
+    result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
+              "frames":frames,"materialSwatches":swatches,
+              "restDimensionsMetres":{k:list(size(v)) for k,v in models.items()},
+              "placement":{"floeTopMetres":freeboard,"gapMetres":gap,"floeCenterDistanceMetres":distance,
+                           "scaling":"none","physics":"not-simulated"},
+              "elapsedSeconds":time.monotonic()-started,"artisticAcceptance":False,"runtimeAcceptance":False,
+              "limitations":["AABB clearance is not contact or collision detection",
+                "Sampled poses and review placements are not a physical animation sequence",
+                "Effects and audio not rendered; no private engine performance measurement"]}
+    (args.out/"render.json").write_text(json.dumps(result,indent=2,allow_nan=False))
+
+if __name__=="__main__":
+    main()
