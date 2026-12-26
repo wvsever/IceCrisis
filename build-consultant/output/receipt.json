@@ -1,0 +1,12 @@
+{
+  "consultant-a.png": {
+    "git_blob_sha": "391269dad9a7fc9f9fb1548d24b2f2ab924a913f",
+    "sha256": "ba36c981b28cb73f9458090d210507d7f727162fe950725beb15e625b6c85df2",
+    "bytes": 1433723
+  },
+  "consultant-b.png": {
+    "git_blob_sha": "ee149b1f5b665d48ff34614e7d4bfdef422d9eaf",
+    "sha256": "55a5b7aafbf2670364e8e6bf639472d1f777bfe7e1b22c1473c5838b115790a4",
+    "bytes": 1515769
+  }
+}
