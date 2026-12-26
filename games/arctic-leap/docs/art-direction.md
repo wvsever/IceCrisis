@@ -1,0 +1,20 @@
+# Art direction — realistic 3D
+
+A wildlife-documentary aesthetic with readable arcade mechanics. Avoid low-poly faceting, exaggerated cartoon anatomy, upright clothed bears, sprite billboards masquerading as 3D characters and excessively glossy plastic ice.
+
+## Hero
+Natural young polar bear, four legs, realistic weight distribution and articulated paws, ears, eyes and muzzle. No clothing. Use a rigged, anatomically consistent model, believable fur with affordable cards/texture shading and wetness material variation. Verify silhouette from front, side, rear and elevated gameplay camera.
+
+## Environment
+Deep blue ocean with restrained wave motion, foam and physically plausible reflections. Snow-covered ice with blue translucent-looking edges, surface roughness, cracks and irregular rounded outlines. Distant icebergs and atmospheric depth. Use physically based materials and affordable approximations rather than requiring expensive real-time refraction or full fur simulation.
+
+## Wildlife
+Start with a silver Arctic fish with plausible fins, eyes and tail articulation. Show readable pre-leap water ripples and jumping splashes. Rare fish may be differentiated by natural size or colour and a UI cue; avoid magical-looking animals in the baseline.
+
+## Lighting
+First slice: clear polar daylight, natural shadows and high contrast between bear and water. Later: golden dawn, snowstorm, polar night/aurora. Weather must not obscure essential landing cues.
+
+## Motion
+Action-oriented clips: idle, walk, trot/run, crouch/charge, launch, airborne, reach/catch, land, swim, climb and optional dive. Keep continuous poses and paw contact, avoid foot sliding and disconnected limbs. Use the same model/rig/materials across clips. Gameplay and slow-motion timing must remain consistent.
+
+Existing approved 2D artwork may inform palette or UI; it is not a substitute for rigged 3D models. Reference art must be documented and rights cleared.
