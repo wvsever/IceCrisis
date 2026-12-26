@@ -26,6 +26,7 @@ def inspect():
     started = time.monotonic()
     bpy.ops.wm.open_mainfile(filepath=str(master), load_ui=False, use_scripts=False)
     open_seconds = time.monotonic() - started
+    require(not bpy.app.autoexec_fail, "Embedded automatic script requested")
     require(not bpy.data.libraries, "Linked external Blender libraries forbidden")
     require(not bpy.data.texts, "Embedded text/script datablocks forbidden by verification profile")
     for group in (bpy.data.objects, bpy.data.materials, bpy.data.meshes,
@@ -96,6 +97,7 @@ def inspect():
     require(hashlib.sha256(master.read_bytes()).hexdigest() == source_hash, "Source changed")
     result = {"sourceSHA256": source_hash, "reexportSHA256": hashlib.sha256(output.read_bytes()).hexdigest(),
               "asset": args.asset, "blenderVersion": bpy.app.version_string,
+              "blenderVersionTuple": list(bpy.app.version),
               "meshObjects": mesh_rows, "bones": sum(len(r.data.bones) for r in rigs),
               "editableClipNames": sorted(actual), "images": images,
               "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": time.monotonic() - started}}

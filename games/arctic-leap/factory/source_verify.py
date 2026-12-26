@@ -76,7 +76,7 @@ def verify(blender, spec, descriptor, files):
             require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit, "Invalid sandbox output")
         data = exported.read_bytes()
         result = json.loads(evidence.read_text())
-        require(result["asset"] == spec["id"] and result["blenderVersion"] == "4.5.14" and
+        require(result["asset"] == spec["id"] and result["blenderVersionTuple"] == [4, 5, 14] and
                 result["sourceSHA256"] == digest(source) and result["reexportSHA256"] == digest(data),
                 "Source evidence identity mismatch")
         require(master.read_bytes() == source, "Master modified")
