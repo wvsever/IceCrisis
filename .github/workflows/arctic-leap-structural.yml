@@ -33,6 +33,9 @@ jobs:
       - name: Contract tests
         working-directory: games/arctic-leap/factory
         run: npm test
+      - name: Integrated candidate lifecycle (isolated synthetic Git repository)
+        working-directory: games/arctic-leap/factory
+        run: python3 -m unittest -v test_integrated_lifecycle
       - name: Validate exact head and inventory
         shell: bash
         run: |
