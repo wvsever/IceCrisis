@@ -39,7 +39,7 @@ jobs:
           node games/arctic-leap/factory/validate.cjs "$HEAD_SHA" "$BASE" "$RUNNER_TEMP/arctic-structural"
       - name: Test archive acquisition and checksum enforcement
         working-directory: games/arctic-leap/factory
-        run: python3 -m unittest -v test_blender_archive
+        run: python3 -m unittest -v test_blender_archive test_contact_metrics
       - name: Install versioned Blender CPU renderer
         shell: bash
         run: |

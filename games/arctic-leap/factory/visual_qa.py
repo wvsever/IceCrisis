@@ -9,6 +9,7 @@ import struct
 import subprocess
 import sys
 import zlib
+from contact_metrics import read_contacts
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = Path(__file__).with_name("visual_render.py")
@@ -106,7 +107,7 @@ def make_fixture(path):
     inverse_tip[13] = -.5
     inverse = add(identity + inverse_tip, "f", "MAT4", 5126, 2)
     time = add([0, .5, 1], "f", "SCALAR", 5126, 3, [0], [1])
-    motion = add([0, .5, 0, 0, 1, 0, 0, .5, 0], "f", "VEC3", 5126, 3)
+    motion = add([0, .5, 0, .25, 1, 0, 0, .5, 0], "f", "VEC3", 5126, 3)
     # An embedded asymmetric RGB checker verifies actual texture decoding.
     pixels = bytes([0, 230, 70, 30, 20, 90, 230, 0, 30, 200, 80, 240, 230, 40])
     image = (b"\x89PNG\r\n\x1a\n" +
@@ -128,7 +129,10 @@ def make_fixture(path):
            "skins": [{"joints": [1, 2], "skeleton": 1, "inverseBindMatrices": inverse}],
            "scenes": [{"nodes": [0, 1]}], "scene": 0,
            "animations": [{"name": "fixture-motion", "samplers": [{"input": time, "output": motion}],
-                           "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}]}]}
+                           "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}],
+                           "extras": {"arcticLeapContacts": [
+                               {"joint": "fixture-root", "intervals": [[0, 1]]},
+                               {"joint": "fixture-tip", "intervals": [[0, 1]]}]}}]}
     data = json.dumps(doc, separators=(",", ":")).encode()
     data += b" " * ((-len(data)) % 4)
     payload.extend(b"\0" * ((-len(payload)) % 4))
@@ -139,6 +143,7 @@ def make_fixture(path):
 
 def run_model(blender, glb, sha, descriptor, out, fixture=False):
     require(glb.is_file() and not glb.is_symlink() and digest(glb) == sha, "GLB digest mismatch")
+    descriptor=dict(descriptor,contacts=read_contacts(glb,descriptor["clips"],descriptor["origin"],fixture))
     descriptor_path = out.parent / (out.name + ".input.json")
     descriptor_path.write_text(json.dumps(descriptor))
     cmd = [str(blender), "--background", "--factory-startup", "--disable-autoexec",
@@ -247,6 +252,15 @@ def main():
             "Fixture joint did not move")
     require(motion["sampleMetrics"]["sampleCount"] >= 24 and motion["sampleMetrics"]["maxBoneEndpointStepMetres"] > 0,
             "Continuous motion sampling did not exercise the rig")
+    contacts=motion["sampleMetrics"]["footContacts"]
+    require(motion["sampleMetrics"]["footContactStatus"]=="measured-authored-markers",
+            "Fixture contact intervals not measured")
+    by_joint={r["joint"]:r for r in contacts}
+    require(by_joint["fixture-root"]["maxHorizontalExcursionMetres"]<.001
+            and by_joint["fixture-root"]["maxAbsoluteHeightMetres"]<.001
+            and by_joint["fixture-tip"]["maxHorizontalExcursionMetres"]>.1
+            and by_joint["fixture-tip"]["maxHeightAboveGroundMetres"]>.5,
+            "Fixture failed to distinguish planted contact from sliding/lifting")
     entries.append({"id": "PROCEDURAL QA FIXTURE — NOT ARTWORK", "revision": "fixture",
                     "path": "fixture", "render": result})
     fixture_glb.unlink()

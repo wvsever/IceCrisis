@@ -9,6 +9,8 @@ import sys
 import bpy
 import numpy as np
 from mathutils import Vector
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from contact_metrics import measure_contacts
 
 FPS = 24
 
@@ -354,6 +356,13 @@ def main():
         # sparse rendered review frames. Report measurements, not acceptance.
         sample_count = math.ceil(end - start) + 1
         require(2 <= sample_count <= 3000, "Motion sampling cap exceeded")
+        markers=descriptor.get("contacts",{}).get(clip,[])
+        marker_bones={}
+        for marker in markers:
+            matches=[(rig,bone) for rig in rigs for bone in rig.pose.bones if bone.name==marker["joint"]]
+            require(len(matches)==1,"Authored contact joint missing or ambiguous after import")
+            marker_bones[marker["joint"]]=matches[0]
+        contact_samples=[]
         first = previous = None
         first_vertices = previous_vertices = None
         max_bounds_step = max_bone_step = max_vertex_step = max_vertex_excursion = 0.0
@@ -364,6 +373,9 @@ def main():
             bounds_sample, vertices = world_geometry(meshes)
             endpoints = [list(rig.matrix_world @ endpoint) for rig in rigs
                          for bone in rig.pose.bones for endpoint in (bone.head, bone.tail)]
+            if markers:
+                contact_samples.append(((f-start)/FPS,{name:list(rig.matrix_world @ bone.head)
+                                      for name,(rig,bone) in marker_bones.items()}))
             current = (bounds_sample, endpoints)
             require(all(math.isfinite(x) for group in current for point in group for x in point),
                     "Non-finite animated pose")
@@ -385,7 +397,7 @@ def main():
                           "loopVertexDeltaMetres": float(np.linalg.norm(previous_vertices-first_vertices, axis=1).max()),
                           "loopBoundsDeltaMetres": max(math.dist(a, b) for a, b in zip(first[0], previous[0])),
                           "loopBoneEndpointDeltaMetres": max([0.0] + [math.dist(a, b) for a, b in zip(first[1], previous[1])]),
-                          "footContactStatus": "not-measured-no-authored-contact-markers",
+                          **measure_contacts(markers,contact_samples),
                           "clippingStatus": "not-measured",
                           "interpretation": "Motion indicators only; no automatic discontinuity or artistic acceptance."}
         count = 13 if args.fixture else 8
