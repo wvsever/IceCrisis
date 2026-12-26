@@ -23,7 +23,9 @@ class DistributionTests(unittest.TestCase):
         self.spec = {"columns":2,"rows":1,"frames":["idle","walk"]}
         self.source = self.root/"assets"/self.name
         self.source.parent.mkdir(parents=True)
-        im = Image.new("RGBA",(40,20),(10,20,30,255))
+        im = Image.new("RGBA",(40,20))
+        im.paste((10,20,30,255),(3,3,17,17))
+        im.paste((30,20,10,200),(23,3,37,17))
         im.save(self.source)
         self.master = {"sheets":{self.name:self.spec,"characters/b.png":self.spec}}
         self.rules = {"limits":{"characters":[20,10]},"max_sheet_bytes":100000,
