@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ice Crisis artwork simulation</title>
+<style>
+*{box-sizing:border-box}body{font:15px system-ui;margin:16px;background:#eef3f8;color:#14243a}h1{font-size:22px}label{display:inline-flex;gap:6px;align-items:center;margin:5px}select,input,button{font:inherit;max-width:100%}#controls{background:white;padding:10px;border-radius:8px}#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin-top:12px}.tile{background:white;border:1px solid #aebdcb;padding:8px;border-radius:6px;overflow:hidden}.tile canvas{width:240px;max-width:100%;height:auto;display:block;margin:auto}.tile p{overflow-wrap:anywhere;margin:4px 0;font-size:12px}.refs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px}.refs img{width:100%;height:auto}#commit{overflow-wrap:anywhere}
+/* Responsive reference captions and controls must never force horizontal overflow. */
+#controls{display:flex;flex-wrap:wrap;align-items:center;min-width:0}label{max-width:100%;min-width:0;flex-wrap:wrap}select{min-width:0;max-width:100%}#sequence{max-width:min(100%,270px)}figure{margin:0;min-width:0;overflow-wrap:anywhere}figcaption{overflow-wrap:anywhere}.refs>*{min-width:0}strong{overflow-wrap:anywhere}@media(max-width:600px){#gallery,.refs{grid-template-columns:minmax(0,1fr)}#controls label{max-width:100%;width:100%}#controls input[type=range]{max-width:100%}}
+</style>
+<h1>Ice Crisis 2.3 — SIMULATION ONLY</h1>
+<p id="commit"></p><p>Cell-preserving rendering. Overlays are geometric proxies, not engine anchors, semantic feet, waterlines or collision polygons. Runtime verification and release promotion are blocked.</p>
+<div id="controls">
+<label>View <select id="view"><option value="characters">Characters</option><option value="ice">Ice formations</option><option value="ui">Badges</option></select></label>
+<label>Role <select id="role"><option value="all">All</option></select></label>
+<label>Versions <select id="versions"><option value="compare">Compare final and candidate</option><option value="preferred">Prefer candidate</option><option value="final">Final paths only</option></select></label>
+<label>Sequence <select id="sequence"><option value="complete">Complete</option><option value="idle">Idle</option><option value="walk">Walking</option><option value="transition">Stand → walk → jump → swim → sink → dive</option><option value="swim">Swimming</option><option value="A">Floe A</option><option value="B">Floe B</option></select></label>
+<label>Cell height <input id="scale" type="number" min="24" max="200" value="96"></label>
+<label>Frame ms <input id="timing" type="number" min="50" max="2000" value="200"></label>
+<label>Background <select id="bg"><option value="water">Water colour</option><option value="light">Light</option><option value="dark">Dark</option><option value="desktop">Desktop screenshot</option><option value="mobile">Mobile screenshot</option><option value="underwater">Underwater screenshot</option></select></label>
+<label><input id="anchors" type="checkbox" checked> Geometric overlays</label>
+<label>Boundary probe (illustrative) <input id="probe" type="range" min="0" max="100" value="50"></label>
+<button id="play" type="button" aria-pressed="false">Play</button><button id="step">Step</button><button id="reset">Reset</button>
+</div>
+<p id="phase" aria-live="polite"></p><div id="gallery"></div>
+<h2>Immutable reference artwork and gameplay screenshots</h2><p>Whole references only; no assumed frame mappings.</p><div class="refs" id="refs"></div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const A=["idle","walk0","walk1","walk2","walk3","walk4","walk5","tense"];
+const B=["alert0","alert1","cheer","jump","swim0","swim1","sink","dive"];
+const transition=["idle",...A.slice(1,7),"jump","swim0","swim1","sink","dive"];
+let data, index=0, timer=null, images=new Map(), ready=false;
+const shot={desktop:"references/game-2.2/desktop-chromium-04-level1.jpg",mobile:"references/game-2.2/mobile-webkit-04-level1.jpg",underwater:"references/game-2.2/desktop-chromium-11-underwater.jpg"};
+function image(path){return images.get(path)}
+function variants(name){
+ const e=data.canonical[name]; if(!e)return [];
+ const v=e.variants, list=[v.assets,v.candidates].filter(x=>x&&x.structural==="PASS");
+ return $("versions").value==="final"?list.filter(x=>x.path.startsWith("assets/")):$("versions").value==="preferred"?list.slice(-1):list;
+}
+function characterFrames(){
+ return ({idle:["idle"],walk:A.slice(1,7),swim:["swim0","swim1"],transition})[$("sequence").value]||A.concat(B);
+}
+function tile(label,rec,key,reference){
+ const div=document.createElement("article");div.className="tile";
+ const title=document.createElement("strong");title.textContent=label;div.append(title);
+ const canvas=document.createElement("canvas");canvas.width=240;canvas.height=220;div.append(canvas);
+ const ctx=canvas.getContext("2d"), bg=$("bg").value;
+ ctx.fillStyle=({light:"#f4f6fa",dark:"#111a2a",water:"#2f6991"})[bg]||"#2f6991";ctx.fillRect(0,0,240,220);
+ if(shot[bg]&&image(shot[bg]))ctx.drawImage(image(shot[bg]),0,0,240,220);
+ const fr=rec&&rec.frames_by_name[key], img=rec&&image(rec.path);
+ div.dataset.frame=key;div.dataset.path=rec?rec.path:"missing";
+ if(fr&&img){
+  const [x,y,x1,y1]=fr.cell,w=x1-x,h=y1-y,scale=Math.max(24,Math.min(200,Number($("scale").value)||96))/h;
+  const f=Math.min(scale,226/w), dw=w*f,dh=h*f, dx=120-dw/2,dy=110-dh/2;
+  ctx.drawImage(img,x,y,w,h,dx,dy,dw,dh);
+  if($("anchors").checked){
+   const b=fr.bbox;ctx.strokeStyle="#ffb000";ctx.strokeRect(dx,dy,dw,dh);
+   ctx.strokeStyle="#e11d48";ctx.strokeRect(dx+b[0]*f,dy+b[1]*f,(b[2]-b[0])*f,(b[3]-b[1])*f);
+   ctx.beginPath();ctx.moveTo(dx,dy+dh);ctx.lineTo(dx+dw,dy+dh);ctx.moveTo(120,dy);ctx.lineTo(120,dy+dh);ctx.stroke();
+   if(reference&&reference.bbox){ctx.strokeStyle="#16a34a";const y0=dy+reference.bottom_fraction*dh;ctx.beginPath();ctx.moveTo(dx,y0);ctx.lineTo(dx+dw,y0);ctx.stroke()}
+   if($("view").value==="ice"){
+    const px=dx+dw*Number($("probe").value)/100,py=dy+dh*.5;
+    const bear=variants("characters/developer-a.png")[0],idle=bear?.frames_by_name?.idle;
+    if(idle&&image(bear.path)){
+     const [a,c,b,d]=idle.cell, bb=idle.bbox, z=48/(d-c);
+     ctx.drawImage(image(bear.path),a,c,b-a,d-c,px-(bb[0]+bb[2])*z/2,py-bb[3]*z,(b-a)*z,(d-c)*z);
+    }
+    ctx.fillStyle="#f72585";ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill();
+   }
+  }
+ }else{ctx.fillStyle="#ffcc66";ctx.font="14px sans-serif";ctx.fillText("Missing / unavailable",12,110)}
+ const desc=document.createElement("p");desc.textContent=rec?rec.path+" · "+key+" · "+rec.artistic.status+" · "+rec.git_blob_sha.slice(0,12):"No structurally valid sheet for "+key;div.append(desc);
+ if(fr){const p=document.createElement("p");p.textContent="Alpha bottom "+fr.bottom_fraction+" · opaque "+fr.opaque_pct+"% · interior <230 alpha "+fr.interior_below_230_pct+"%";div.append(p)}
+ $("gallery").append(div);
+}
+function render(){
+ $("gallery").replaceChildren();const view=$("view").value;let key="";
+ if(view==="characters"){
+  const seq=characterFrames();key=seq[index%seq.length];
+  for(const role of data.roles.filter(r=>$("role").value==="all"||$("role").value===r)){
+   const prefix="characters/"+role, name=prefix+(A.includes(key)?"-a.png":"-b.png"), list=variants(name);
+   if(!list.length)tile(role,null,key);
+   for(const rec of list){const folder=rec.path.split("/")[0],idle=data.canonical[prefix+"-a.png"].variants[folder]?.frames_by_name?.idle;tile(role,rec,key,idle)}
+  }
+ }else{
+  for(const [name,e] of Object.entries(data.canonical)){
+   if(view==="ice"&&!name.startsWith("environment/")||view==="ui"&&!name.startsWith("ui/"))continue;
+   const list=variants(name);
+   if(!list.length){tile(name,null,"unavailable");continue}
+   for(const rec of list){
+    let seq=Object.keys(rec.frames_by_name);
+    if(name.includes("floes"))seq=seq.filter(k=>k.startsWith(($("sequence").value==="B"?"B":"A")+"-"));
+    if(name.includes("breakup"))seq=seq.filter(k=>k.startsWith(($("sequence").value==="B"?"tall":"wide")+"-"));
+    tile(name,rec,seq[index%seq.length],rec.frames_by_name[seq[0]]);
+   }
+  }
+  key="sequence step "+index;
+ }
+ $("phase").textContent=key;
+ $("phase").dataset.index=String(index);
+}
+function stop(){if(timer!==null)clearInterval(timer);timer=null;$("play").textContent="Play";$("play").setAttribute("aria-pressed","false")}
+function step(){index++;render()}
+function reset(){index=0;render()}
+function start(){if(timer!==null)clearInterval(timer);timer=setInterval(step,Math.max(50,Math.min(2000,Number($("timing").value)||200)));$("play").textContent="Pause";$("play").setAttribute("aria-pressed","true")}
+function play(){if(timer!==null){stop();return}start()}
+async function init(){
+ data=await fetch("report.json").then(r=>{if(!r.ok)throw Error("report unavailable");return r.json()});
+ $("commit").textContent="Artwork commit "+data.commit;
+ for(const role of data.roles){const o=document.createElement("option");o.value=o.textContent=role;$("role").append(o)}
+ const paths=[...Object.keys(data.references),...Object.values(data.canonical).flatMap(e=>Object.values(e.variants).filter(r=>r.structural==="PASS").map(r=>r.path))];
+ await Promise.all(paths.map(path=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>{images.set(path,im);resolve()};im.onerror=()=>reject(Error("Image load failed: "+path));im.src=path})));
+ for(const path of Object.keys(data.references)){const figure=document.createElement("figure"),caption=document.createElement("figcaption");caption.textContent=path;const im=image(path);im.alt=path;figure.append(im,caption);$("refs").append(figure)}
+ for(const id of ["view","role","versions","sequence","scale","bg","anchors","probe"])$(id).addEventListener("change",()=>{stop();reset()});
+ $("timing").addEventListener("change",()=>{if(timer!==null)start()});
+ $("play").onclick=play;$("step").onclick=()=>{stop();step()};$("reset").onclick=()=>{stop();reset()};
+ render();ready=true;document.body.dataset.ready="true";
+}
+init().catch(e=>{document.body.dataset.ready="error";$("phase").textContent=e.message;throw e});
+</script></html>
