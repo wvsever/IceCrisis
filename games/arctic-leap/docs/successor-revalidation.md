@@ -26,9 +26,13 @@ Every new base requires new evidence. Acceptance rechecks the exact stored
 attestation and current independent review; dismissals invalidate reuse.
 No Git mutation or new lease is granted.
 
-The append-only attestation table is included in explicit new provisioning.
-Existing draft databases lacking the table must not be silently migrated:
-successor operations refuse. Migration, a deployed operator interface,
+The append-only attestation table is included in explicit new provisioning,
+schema v4 (local isolated) or v5 (witnessed isolated). Earlier v2/v3 databases
+retain prior operations but successor operations refuse until an explicit
+migration exists. Missing tables in v4/v5 fail closed. Local audit checks
+canonical receipt digest, original publication/projection binding, closure
+shape and review receipt digests. It does not certify current remote reviews
+or privileged tamper resistance; live acceptance rechecks both. Migration, a deployed operator interface,
 independent witness infrastructure and protected repository enforcement
 remain outstanding. Full validation on each verification is deliberately
 conservative and not a throughput optimization. No production activation.

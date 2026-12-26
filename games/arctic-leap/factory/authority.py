@@ -82,7 +82,7 @@ def initialize(path, manifest, producers, *, witness=None, witness_epoch=None):
         with db:
             db.executescript(SCHEMA)
             db.execute("INSERT INTO meta VALUES (1,?,?,?,0)",
-                       (3 if guard else 2,sha(manifest),sha(canonical(sorted(producers)))))
+                       (5 if guard else 4,sha(manifest),sha(canonical(sorted(producers)))))
             if guard:
                 db.execute("CREATE TABLE witness_checkpoint (epoch TEXT PRIMARY KEY, "
                            "sequence INTEGER NOT NULL CHECK(sequence>=0), token TEXT NOT NULL)")
@@ -106,8 +106,11 @@ class Authority:
     def check_binding(self, db, meta):
         need(meta is not None and meta["inventory"] == sha(self.manifest)
              and meta["policy"] == sha(canonical(sorted(self.producers))),"STATE_BINDING_MISMATCH")
-        need(meta["version"] in (2,3),"STATE_BINDING_MISMATCH")
-        need((meta["version"]==3)==(self.witness is not None),"WITNESS_CONFIGURATION_MISMATCH")
+        need(meta["version"] in (2,3,4,5),"STATE_BINDING_MISMATCH")
+        need((meta["version"] in (3,5))==(self.witness is not None),"WITNESS_CONFIGURATION_MISMATCH")
+        if meta["version"] in (4,5):
+            need(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='successor_attestations'").fetchone()
+                 is not None,"STATE_CORRUPT")
         return self.witness.check(db) if self.witness else None
 
     def commit_checked(self,db,previous,changes):
@@ -766,7 +769,10 @@ class Authority:
                     pending+=1
                 published+=1
             need(db.execute("SELECT count(*) FROM requests").fetchone()[0]==events+published,"STATE_CORRUPT")
+            from successor_revalidation import audit_attestations
+            successor_count=audit_attestations(self,db)
             return {"status":"local-state-verified","leaseEvents":events,"publications":published,
+                    "successorAttestations":successor_count,
                     "projections":projected,"pendingProjections":pending,"remoteRefIntegrity":"not-verified",
                     "externalBackupFreshness":"not-verified",
                     "witnessCheckpoint":"matched-at-observation" if self.witness else "not-configured"}

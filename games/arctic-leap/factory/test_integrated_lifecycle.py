@@ -240,7 +240,7 @@ class LifecycleTests(unittest.TestCase):
     def test_successor_revalidation_requires_new_independent_exact_base_review(self):
         from authority import Authority, initialize
         from successor_revalidation import prepare,record,verify_for_acceptance
-        from verify_acceptance import REPO,GATES
+        from verify_acceptance import REPO,GATES,receipt_payload,verify,sha
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/"repo"
@@ -270,6 +270,9 @@ class LifecycleTests(unittest.TestCase):
                             "user":{"id":1}}
                 if path=="pulls/1/reviews?per_page=100":
                     return list(reviews)
+                if path=="pulls/1/files?per_page=100":
+                    _,_,candidate_path=pub.describe(files,SPECS)
+                    return [{"filename":candidate_path+"/"+name,"status":"added"} for name in files]
                 return old_get(path)
             args=(store,api,1,"game-hud",revision,base,head,1,policy)
             with patch.object(api,"get",side_effect=get):
@@ -295,6 +298,22 @@ class LifecycleTests(unittest.TestCase):
                 self.assertEqual(result["gitProjection"],projected)
                 self.assertEqual(result["successorRevalidation"],attestation)
                 self.assertEqual(api.ref_writes,1)
+                # Full acceptance still requires a separate exact-new-base gate approval.
+                evidence=Path(tmp)/"evidence"
+                evidence.mkdir()
+                (evidence/"qa.json").write_bytes(b"synthetic evidence")
+                gate_payload=receipt_payload(1,head,"game-hud",revision,"structural",None,
+                    sha(files["candidate.json"]),{k:sha(v) for k,v in files.items() if k!="candidate.json"},
+                    {"qa.json":sha(b"synthetic evidence")},"a"*64,sha(policy),
+                    base=base,inventory_hash=sha(MANIFEST))
+                reviews.append(review(3,dict(gate_payload,base=old)))
+                with self.assertRaisesRegex(ValueError,"No current"):
+                    verify(api,1,head,"game-hud",revision,"structural",policy,evidence,store)
+                reviews[-1]=review(3,gate_payload)
+                gate=verify(api,1,head,"game-hud",revision,"structural",policy,evidence,store)
+                self.assertEqual(gate["publicationAuthority"]["successorRevalidation"],attestation)
+                self.assertFalse(gate["promotionAuthorized"])
+                self.assertEqual(store.audit_state()["successorAttestations"],1)
                 reviews[0]["state"]="DISMISSED"
                 with self.assertRaisesRegex(ValueError,"No current"):
                     verify_for_acceptance(*args)
@@ -306,6 +325,11 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(store.projection("2"*32),projected)
             with store.read_transaction() as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM successor_attestations").fetchone()[0],1)
+            # Corrupt an immutable attestation and require the local audit to refuse.
+            with store.transaction() as db:
+                db.execute("UPDATE successor_attestations SET receipt=?",(b"{}",))
+            with self.assertRaisesRegex(ValueError,"STATE_CORRUPT"):
+                store.audit_state()
 
     def test_unrecorded_identical_branch_is_not_adopted(self):
         from authority import Authority, initialize, Refused
