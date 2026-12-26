@@ -34,7 +34,7 @@ def run(out):
                         page.locator("#gallery").screenshot(path=str(path))
                         return metadata(path.read_bytes())
                     assert page.locator("#gallery .tile").count()>=8
-                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate("({viewport:innerWidth, width:document.documentElement.scrollWidth, overflowing:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,10).map(e=>e.tagName+'#'+e.id)})")
                     page.select_option("#sequence","transition")
                     expected=["idle",*[f"walk{i}" for i in range(6)],"jump","swim0","swim1","sink","dive"]
                     for i,key in enumerate(expected):
@@ -60,7 +60,7 @@ def run(out):
                         page.select_option("#bg",bg)
                         snapshot(bg)
                     page.select_option("#view","ice")
-                    page.locator("#probe").fill("10")
+                    page.locator("#probe").evaluate("(el) => { el.value = 10; }")
                     page.locator("#probe").dispatch_event("change")
                     page.select_option("#sequence","A")
                     for i in range(4):
@@ -73,7 +73,7 @@ def run(out):
                     page.select_option("#view","ui")
                     assert page.locator(".tile").count()>=1
                     assert not errors,errors
-                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate("({viewport:innerWidth, width:document.documentElement.scrollWidth, overflowing:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,10).map(e=>e.tagName+'#'+e.id)})")
                     cases.append({"viewport":viewport,"browser":label,"status":"PASS","standing":standing,"swimming":swimming})
                 finally:
                     browser.close()

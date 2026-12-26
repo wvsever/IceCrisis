@@ -1,7 +1,7 @@
 # Runtime integration and acceptance — simulation only
 
 Refs #16; baseline main 087212919480c50025f409e3fe9f1801daf06dcc (PR #27 merge).
-The complete tree and root README establish that this is a standalone artwork repository. Game 2.2 screenshots are visual references, not executable assets. No game repository, engine, loader, configuration or collision contract was supplied. No production bindings or assets are changed.
+The complete tree and root README establish that this is a standalone artwork repository. Game 2.2 screenshots are visual references, not executable assets. The project owner confirms that the authoritative game engine resides in a separate private Bitbucket repository. This separation is intentional, not an artwork repository defect. The GitHub artwork repository must remain independent of private game code and credentials. No access to that engine was provided to this review. No production bindings or assets are changed.
 
 ## Reproduce
 
@@ -33,5 +33,9 @@ Baseline: 20/22 present, 152/168 represented, 12 final-path, 8 candidate-only; c
 | Runtime owner | Anchors, timing, waterline, underwater | Per-state engine anchor/destination transform, timing trace, land-to-water and deterioration/breakup capture on desktop and mobile, verified no clipping or foot/anchor drift beyond agreed tolerances |
 | Independent QA | Foreground opacity, continuity, cross-role scale | Review alpha metrics and light/dark composites; distinguish antialiasing from interior holes; verify exact byte receipt and actual runtime captures |
 | Release owner | Promotion gate | All 22/168 present, binary integrity and structural checks passed, exact-hash independent art acceptance, pinned runtime verification and explicit authorization for each promoted asset |
+
+## Cross-repository handoff
+
+The artwork PR can pass its own structural, artistic and simulation gates without private engine access. Actual runtime acceptance is a separate downstream integration gate owned by the private Bitbucket project. The game owner should import explicitly approved artwork by pinned GitHub commit and SHA-256, run the real game regression there, and retain an evidence receipt with engine revision, artwork revision, exact sheet hashes, desktop/mobile results and known limitations. Share only explicitly authorized non-sensitive evidence; do not copy private source, credentials, internal URLs, or proprietary configuration into this public GitHub repository. The public workflow must not authenticate to Bitbucket. Any optional export of sanitized role bindings, anchor transforms, collision geometry or timing requires separate authorization. Until then the public harness remains simulation-only.
 
 No collision polygon, role binding, waterline or scale is inferred from screenshots. Until runtime owner supplies the missing dependencies, runtime verification is BLOCKED and promotion NOT_AUTHORIZED for every sheet. Simulation evidence is useful for review only. The harness deliberately does not claim that its pink probe, alpha rectangle or green line equals a walkable surface. Actual polygon overlay and collision assertions are future work requiring the authoritative engine export; do not fabricate it.

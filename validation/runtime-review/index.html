@@ -3,6 +3,8 @@
 <title>Ice Crisis artwork simulation</title>
 <style>
 *{box-sizing:border-box}body{font:15px system-ui;margin:16px;background:#eef3f8;color:#14243a}h1{font-size:22px}label{display:inline-flex;gap:6px;align-items:center;margin:5px}select,input,button{font:inherit;max-width:100%}#controls{background:white;padding:10px;border-radius:8px}#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin-top:12px}.tile{background:white;border:1px solid #aebdcb;padding:8px;border-radius:6px;overflow:hidden}.tile canvas{width:240px;max-width:100%;height:auto;display:block;margin:auto}.tile p{overflow-wrap:anywhere;margin:4px 0;font-size:12px}.refs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px}.refs img{width:100%;height:auto}#commit{overflow-wrap:anywhere}
+/* Responsive reference captions and controls must never force horizontal overflow. */
+#controls{display:flex;flex-wrap:wrap;align-items:center;min-width:0}label{max-width:100%;min-width:0;flex-wrap:wrap}select{min-width:0;max-width:100%}#sequence{max-width:min(100%,270px)}figure{margin:0;min-width:0;overflow-wrap:anywhere}figcaption{overflow-wrap:anywhere}.refs>*{min-width:0}strong{overflow-wrap:anywhere}@media(max-width:600px){#gallery,.refs{grid-template-columns:minmax(0,1fr)}#controls label{max-width:100%;width:100%}#controls input[type=range]{max-width:100%}}
 </style>
 <h1>Ice Crisis 2.3 — SIMULATION ONLY</h1>
 <p id="commit"></p><p>Cell-preserving rendering. Overlays are geometric proxies, not engine anchors, semantic feet, waterlines or collision polygons. Runtime verification and release promotion are blocked.</p>
