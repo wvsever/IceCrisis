@@ -1,0 +1,52 @@
+name: Consultant pose publication
+on:
+  push:
+    branches: ['artwork-build/consultant-source-c8cf366']
+    paths:
+      - '.github/workflows/consultant-pose-publication.yml'
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install numpy==2.3.5 scipy==1.17.0 opencv-python-headless==4.13.0.92 Pillow==12.3.0
+      - name: Reproduce reviewed full-resolution candidate pixels
+        run: |
+          python tools/consultant_pose_correction.py candidates/characters /tmp/consultant-output
+          cat /tmp/consultant-output/pose-correction.json
+      - name: Canonical validation and verified scoped publication
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python tools/publish_artwork.py \
+            --role consultant --branch art/consultant-animation-followup \
+            --expected-main 37ab7194cdd8e037e6b6900cc16f821e66b3d2fb \
+            --expected-head c8cf366add5dcd803ad85bac70ae10c881b7376b --pr 19 \
+            --title "Refine consultant contact, passing and swimming stroke poses" \
+            --notes "Localized limb articulation from verified original PNGs; not independent artistic acceptance. Runtime waterline and anchors unverified." \
+            --file candidates/characters/consultant-a.png=/tmp/consultant-output/consultant-a.png \
+            --file candidates/characters/consultant-b.png=/tmp/consultant-output/consultant-b.png \
+            --file validation/consultant/pose-correction.json=/tmp/consultant-output/pose-correction.json \
+            --file validation/consultant/pose-walk-desktop.gif=/tmp/consultant-output/walk-96.gif \
+            --file validation/consultant/pose-walk-mobile.gif=/tmp/consultant-output/walk-48.gif \
+            --file validation/consultant/pose-swim-desktop.gif=/tmp/consultant-output/swim-96.gif \
+            --file validation/consultant/pose-swim-mobile.gif=/tmp/consultant-output/swim-48.gif \
+            --file validation/consultant/pose-complete-desktop.gif=/tmp/consultant-output/complete-96.gif \
+            --file validation/consultant/pose-complete-mobile.gif=/tmp/consultant-output/complete-48.gif
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consultant-pose-correction-output
+          path: /tmp/consultant-output/
+          if-no-files-found: warn
+          retention-days: 7
