@@ -116,7 +116,8 @@ def assemble(head, inventory_sha, specs, revisions, tree_findings, structural, d
                      "productionReady": False})
     required = [x for x in rows if x["required"]]
     missing = [x["id"] for x in required if not x["candidates"]]
-    blockers = ["Independent artistic acceptance not verified",
+    blockers = ["Authoritative production publication and protected repository enforcement not deployed",
+                "Independent artistic acceptance not verified",
                 "Independent runtime acceptance and actual Keystone engine performance not verified",
                 "Production promotion authority not enabled",
                 "Runtime optimization and distribution acceptance not verified",
@@ -142,7 +143,11 @@ def assemble(head, inventory_sha, specs, revisions, tree_findings, structural, d
             "telemetry": {"scope": "current-full-structural-run", "durationSeconds": round(duration, 3),
                           "processedRevisions": len(checked), "validatedRevisionsPerSecond": round(len(checked)/duration, 6) if duration > 0 else None,
                           "validatorExitCode": validator_exit, "findingCount": len(findings),
-                          "historicalLatency": None, "historicalRecoveryOutcomes": None},
+                          "historicalLatency": None, "historicalRecoveryOutcomes": None,
+                          "authoritativePublication": {"status":"unavailable", "successes":None,
+                          "staleRejections":None,"authorizationFailures":None,"duplicateSuppression":None,
+                          "claimContention":None,"recoveryOperations":None,"publicationLatency":None,
+                          "strandedStates":None}},
             "missingRequiredAssets": missing, "blockers": blockers, "releaseReady": False}
 
 def summary(report):

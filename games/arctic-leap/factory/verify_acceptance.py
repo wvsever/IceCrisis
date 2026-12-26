@@ -168,6 +168,7 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
         need(numeric_id(info["user"]["id"]), "Missing PR author identity")
         need(info["user"]["id"] in policy["producerIds"], "PR author is not an authorized producer")
     check_pr(info)
+    need(False, "AUTHORITY_UNAVAILABLE: no trusted publication receipt verifier deployed")
     forbidden = set(policy["producerIds"]) | {info["user"]["id"]}
     need(not forbidden.intersection(rule["reviewerIds"]), "Gate reviewer overlaps producer or PR author")
     commit = api.get("git/commits/" + head)

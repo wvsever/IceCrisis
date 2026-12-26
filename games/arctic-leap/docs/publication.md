@@ -1,5 +1,7 @@
 # Immutable candidate publication — first increment
 
+**Production stop:** direct Git publication is disabled pending deployment of the protected transactional authority. The historical instructions below describe the isolated transaction implementation, not permission to publish. Preflight remains available. See [authority deployment boundary](production-authority.md).
+
 Run from the latest, trusted main checkout with the canonical validator dependency installed. Use an authorized GitHub CLI session or securely provisioned job token, never credentials extracted from a connector. Run:
 
     python3 games/arctic-leap/factory/publish_candidate.py /absolute/candidate-directory --expected-main MAIN_SHA

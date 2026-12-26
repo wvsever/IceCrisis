@@ -187,6 +187,7 @@ def exact_directory(api, tree, path, files):
 
 
 def publish(api, expected_main, files, manifest_bytes, validate=validate_snapshot):
+    require(not isinstance(api, API), "AUTHORITY_UNAVAILABLE: direct production Git publication disabled")
     require(SHA.fullmatch(expected_main), "Invalid pinned main")
     main = api.get("git/ref/heads/main")["object"]["sha"]
     require(main == expected_main, "main changed; reconcile first")
@@ -262,6 +263,7 @@ def main():
         validate_snapshot(files, m, spec)
         print(json.dumps({"status": "local-preflight-only", "path": path, "verified": {k: digest(v) for k,v in files.items()}}, indent=2))
         return
+    require(False, "AUTHORITY_UNAVAILABLE: production publication is disabled until a protected authority is deployed")
     require(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() == args.expected_main, "Run from pinned main checkout")
     require(not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no", "--", "games/arctic-leap/factory", "tools"], cwd=ROOT, text=True).strip(), "Modified factory/tool checkout")
     print(json.dumps(publish(API("wvsever/IceCrisis", token()), args.expected_main, files, manifest_bytes), indent=2))
