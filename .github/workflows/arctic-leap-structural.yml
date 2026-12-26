@@ -1,0 +1,49 @@
+name: Arctic Leap structural QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/**'
+      - '.github/workflows/arctic-leap-structural.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-leap-structural-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  structural:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Install pinned validator
+        working-directory: games/arctic-leap/factory
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Contract tests
+        working-directory: games/arctic-leap/factory
+        run: npm test
+      - name: Validate exact head and inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="${BASE_SHA:-$(git merge-base origin/main HEAD)}"
+          node games/arctic-leap/factory/validate.cjs "$HEAD_SHA" "$BASE" "$RUNNER_TEMP/arctic-leap"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-structural-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-leap
+          if-no-files-found: warn
+          retention-days: 30
