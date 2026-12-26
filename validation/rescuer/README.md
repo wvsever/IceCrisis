@@ -1,7 +1,7 @@
-# Rescuer candidate refinement
+# Rescuer gait candidate refinement
 
-Refs #16. Pinned source: 86b14897f3ff31057164b33a5cfe5a96c26f7508. Current main: 37ab7194cdd8e037e6b6900cc16f821e66b3d2fb.
+Refs #16. Pinned source: b11f1d73b546cc99f71da94219ef44be16fc57cd. Main: 087212919480c50025f409e3fe9f1801daf06dcc.
 
-Lossless integer translations of walk0, walk3, walk4, walk5 and both swim cells reduce estimated face-anchor drift; ground baseline preserved for standing/walking. No pose repaint, resampling, or opacity changes. Untouched frames are pixel-identical. Canonical structural check passed for both generated sheets. See anchor-refinement.json for exact binary hashes, alpha and geometry measurements, and previous validation.json for historical source-generation evidence.
+Retained idle, walk0, walk1, tense and all B poses exactly. Independently rearticulated walk2/3/4/5 using the existing high-resolution clothing textures and individually transformed legs, followed by localized fabric and alpha-edge repair. Walk3 depicts far-foot contact, walk4 far-foot loading, walk5 near-foot recovery. This is a candidate compositing/rigging correction, not a fully painted redraw. See gait-refinement.json for current hashes and diagnostics; anchor-refinement.json and validation.json are historical. The anchor-detail image is historical.
 
-Light/dark and representative desktop/mobile previews are simulations, not runtime screenshots. Alternating foot contact is still a material defect and requires genuinely redrawn poses. No artistic acceptance or promotion is implied.
+Both candidate sheets passed the canonical validator. Light/dark and representative desktop/mobile evidence includes accepted developer and cub comparisons. These are simulations, not runtime screenshots. Remaining artistic concerns include some stiffness, hip seams and arm counter-swing; independent artistic review and engine validation required. No promotion to assets.

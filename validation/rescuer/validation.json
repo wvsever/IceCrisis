@@ -381,5 +381,5 @@
     }
   },
   "historical_source_report": true,
-  "superseded_for_current_binary_hashes_by": "anchor-refinement.json"
+  "superseded_for_current_binary_hashes_by": "gait-refinement.json"
 }
