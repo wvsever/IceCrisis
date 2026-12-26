@@ -194,6 +194,29 @@ class AuthorityTests(unittest.TestCase):
         with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
             self.store.audit_state()
 
+    def test_corrupt_request_receipt_refused_on_status_and_retry(self):
+        import sqlite3
+        self.claim()
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE requests SET receipt=? WHERE id=?",(b'{}',"1"*32))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.status(1,"1"*32)
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.claim()
+
+    def test_corrupt_publication_fingerprint_refused_on_status(self):
+        import sqlite3
+        self.claim()
+        self.submit()
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE requests SET fingerprint=? WHERE id=?",("0"*64,"2"*32))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.status(1,"2"*32)
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.publication_bytes("2"*32)
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.audit_state()
+
     def test_transaction_rolls_back_on_interruption(self):
         self.claim()
         with patch.object(self.store,"record",side_effect=RuntimeError("interrupted")):

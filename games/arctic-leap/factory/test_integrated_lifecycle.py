@@ -191,6 +191,7 @@ class LifecycleTests(unittest.TestCase):
             claim=store.change(1,"game-hud","1"*32,b"a"*32,"claim",ttl=60)
             receipt=store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],base,files)
             self.assertEqual(api.ref_writes,0)
+            self.assertEqual(store.reconcile_projections(api)["findings"][0]["status"],"unprepared-no-ref")
             now[0]+=60000
             store.change(2,"game-hud","3"*32,b"b"*32,"claim")
             # Authority receipt was committed before expiry; downstream recovery
@@ -212,16 +213,22 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(store.pending_projections(),["2"*32])
             self.assertIsNotNone(store.projection_intent("2"*32))
             self.assertIsNone(store.projection("2"*32))
+            observation=store.reconcile_projections(api)["findings"][0]
+            self.assertEqual(observation["status"],"prepared-ref-exact-verified")
+            self.assertFalse(observation["baseCurrent"])
             projected=store.project("2"*32,api)
             self.assertEqual(api.ref_writes,1)
             self.assertEqual(store.project("2"*32,api),projected)
             self.assertEqual(api.ref_writes,1)
             head=projected["git"]["commit"]
             self.assertEqual(store.verify_publication(api,"game-hud",revision,base,head,1)["authority"],receipt)
+            self.assertEqual(store.reconcile_projections(api)["findings"][0]["status"],"completed-exact-verified")
+            self.assertEqual(store.audit_state()["projections"],1)
             with self.assertRaisesRegex(Refused,"PUBLICATION_BINDING_MISMATCH"):
                 store.verify_publication(api,"game-hud",revision,api.main(),head,1)
             branch=projected["git"]["branch"]
             api.git("update-ref","refs/heads/"+branch,api.main(),head)
+            self.assertEqual(store.reconcile_projections(api)["findings"][0]["status"],"completed-ref-conflict")
             with self.assertRaisesRegex(Refused,"PROJECTION_REF_CHANGED"):
                 store.verify_publication(api,"game-hud",revision,base,head,1)
             with self.assertRaisesRegex(Refused,"PROJECTION_REF_CHANGED"):
@@ -244,6 +251,7 @@ class LifecycleTests(unittest.TestCase):
             claim=store.change(1,"game-hud","1"*32,b"a"*32,"claim")
             store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],base,files)
             rogue=pub.publish(api,base,files,MANIFEST)
+            self.assertEqual(store.reconcile_projections(api)["findings"][0]["status"],"unrecorded-ref-conflict")
             with self.assertRaisesRegex(Refused,"UNRECORDED_PROJECTION_REF"):
                 store.project("2"*32,api)
             self.assertIsNone(store.projection_intent("2"*32))

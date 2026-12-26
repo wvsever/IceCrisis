@@ -110,3 +110,23 @@ accidental inconsistencies, not a fully privileged database rewrite or a
 coherent stale backup. The audit explicitly does not certify external backup
 freshness or live Git ref integrity. Production still requires an independent
 monotonic storage/restore witness and an operator-controlled migration protocol.
+
+### Operator reconciliation (read-only)
+
+From a verified trusted checkout, with external private DB and policy:
+
+    python3 authority_audit.py --db /private/authority.db --policy /private/policy.json --expected-head VERIFIED_HEAD
+    python3 authority_audit.py --db /private/authority.db --policy /private/policy.json --expected-head VERIFIED_HEAD --remote --limit 100
+
+Remote mode requires only ARCTIC_LEAP_READ_TOKEN. It distinguishes unprepared
+decisions with no ref, prepared intents with no ref, exact prepared refs
+awaiting final receipt, exact completed refs, missing completed refs and
+conflicts. It records whether the original base is still current, verifies
+exact committed bytes for observed matching refs, and refuses a changed local
+snapshot or main during reconciliation. It never writes or repairs Git refs.
+Exit 2 indicates outstanding/incomplete remote reconciliation; an unavailable
+audit is an error. Observations are bounded and non-atomic across Git refs; an
+unrecorded ref with no corresponding local publication is not enumerated.
+Neither an exact ref nor a clean audit authorizes production or proves backup
+freshness. Treat the output as operator evidence, not an acceptance receipt.
+Readiness with a trusted authority DB now includes the local state audit.

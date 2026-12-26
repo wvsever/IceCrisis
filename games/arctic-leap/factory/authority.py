@@ -165,14 +165,53 @@ class Authority:
         cap = sha(capability)
         return cap, sha(canonical([actor, asset, action, cap, fields]))
 
-    @staticmethod
-    def replay(db, request, actor, fingerprint):
+    def checked_request(self, db, row):
+        """Refuse inconsistent historical receipts before returning them to callers."""
+        try:
+            receipt=strict_json(row["receipt"])
+            need(isinstance(receipt,dict) and canonical(receipt)==row["receipt"]
+                 and receipt["requestId"]==row["id"] and receipt["actorId"]==row["actor"],
+                 "STATE_CORRUPT")
+            if receipt.get("status")=="authority-committed":
+                publication=db.execute("SELECT asset,revision,receipt FROM publications WHERE request=?",(row["id"],)).fetchone()
+                need(publication is not None and publication["receipt"]==row["receipt"]
+                     and publication["asset"]==receipt["asset"] and publication["revision"]==receipt["revision"]
+                     and receipt["inventorySHA256"]==sha(self.manifest),"STATE_CORRUPT")
+                event_row=db.execute("SELECT * FROM lease_events WHERE asset=? AND fence=?",
+                                     (receipt["asset"],receipt["fence"])).fetchone()
+                need(event_row is not None,"STATE_CORRUPT")
+                event=self.decode_event(event_row)
+                need(event["actorId"]==receipt["actorId"] and event["action"]!="release"
+                     and event["decidedAtMs"]<=receipt["decidedAtMs"]<event["expiresAtMs"],"STATE_CORRUPT")
+                later=db.execute("SELECT * FROM lease_events WHERE asset=? AND fence=?",
+                                 (receipt["asset"],receipt["fence"]+1)).fetchone()
+                if later:
+                    need(receipt["decidedAtMs"]<=self.decode_event(later)["decidedAtMs"],"STATE_CORRUPT")
+                fp=sha(canonical([receipt["actorId"],receipt["asset"],"publish",event["capabilitySHA256"],
+                                  [receipt["fence"],receipt["base"],receipt["files"]]]))
+                need(row["fingerprint"]==fp,"STATE_CORRUPT")
+            else:
+                event_row=db.execute("SELECT * FROM lease_events WHERE request=?",(row["id"],)).fetchone()
+                need(event_row is not None,"STATE_CORRUPT")
+                event=self.decode_event(event_row)
+                generation=None if event["action"]=="claim" else event["fence"]-1
+                fp=sha(canonical([event["actorId"],event["asset"],event["action"],event["capabilitySHA256"],
+                                  [generation,event["ttl"]]]))
+                need(receipt==self.event_receipt(event) and row["fingerprint"]==fp,"STATE_CORRUPT")
+            return receipt
+        except (ValueError,TypeError,KeyError,RecursionError) as exc:
+            if isinstance(exc,Refused):
+                raise
+            raise Refused("STATE_CORRUPT") from None
+
+    def replay(self, db, request, actor, fingerprint):
         row = db.execute("SELECT * FROM requests WHERE id=?", (request,)).fetchone()
         if row is None:
             return None
         need(row["actor"] == actor and secrets.compare_digest(row["fingerprint"], fingerprint), "REQUEST_CONFLICT")
-        Authority.count(db, "duplicateSuppression")
-        return strict_json(row["receipt"])
+        receipt=self.checked_request(db,row)
+        self.count(db, "duplicateSuppression")
+        return receipt
 
     @staticmethod
     def record(db, request, actor, fingerprint, receipt):
@@ -398,21 +437,17 @@ class Authority:
     def status(self, actor, request):
         self.actor(actor)
         with self.transaction() as db:
-            row = db.execute("SELECT actor,receipt FROM requests WHERE id=?",(request,)).fetchone()
+            row = db.execute("SELECT * FROM requests WHERE id=?",(request,)).fetchone()
             need(row is not None and row["actor"] == actor,"REQUEST_NOT_FOUND")
-            return strict_json(row["receipt"])
+            return self.checked_request(db,row)
 
     def publication_bytes(self, request):
         """Trusted projection worker only, not a producer endpoint."""
         with self.transaction() as db:
-            row = db.execute("SELECT p.asset,p.revision,p.receipt,r.receipt AS original FROM publications p "
-                             "JOIN requests r ON p.request=r.id WHERE p.request=?",(request,)).fetchone()
+            row=db.execute("SELECT * FROM requests WHERE id=?",(request,)).fetchone()
             need(row is not None,"REQUEST_NOT_FOUND")
-            receipt = strict_json(row["receipt"])
-            need(row["receipt"] == row["original"] and receipt["requestId"] == request
-                 and receipt["asset"] == row["asset"] and receipt["revision"] == row["revision"]
-                 and receipt["status"] == "authority-committed" and receipt["inventorySHA256"] == sha(self.manifest),
-                 "STATE_CORRUPT")
+            receipt=self.checked_request(db,row)
+            need(receipt.get("status")=="authority-committed","NOT_A_PUBLICATION")
             files = {r["name"]:r["data"] for r in db.execute("SELECT name,data FROM files WHERE request=?",(request,))}
             need({k:sha(v) for k,v in files.items()} == receipt["files"],"STATE_CORRUPT")
             return receipt, files
@@ -544,10 +579,79 @@ class Authority:
         need(optional_ref(api,branch) == head,"PROJECTION_REF_CHANGED")
         return {"authority":receipt,"gitProjection":projected}
 
+    def reconciliation_snapshot(self, limit):
+        need(type(limit) is int and 1<=limit<=1000,"INVALID_LIMIT")
+        with self.transaction() as db:
+            total=db.execute("SELECT count(*) FROM publications").fetchone()[0]
+            rows=[]
+            for row in db.execute("SELECT p.request,p.asset,p.revision,p.receipt,i.intent,g.receipt AS projection "
+                                  "FROM publications p LEFT JOIN projection_intents i ON p.request=i.request "
+                                  "LEFT JOIN projections g ON p.request=g.request ORDER BY p.rowid LIMIT ?",(limit,)):
+                receipt=self.checked_request(db,db.execute("SELECT * FROM requests WHERE id=?",(row["request"],)).fetchone())
+                rows.append({"requestId":row["request"],"asset":row["asset"],"revision":row["revision"],
+                             "base":receipt["base"],"actorId":receipt["actorId"],
+                             "intent":strict_json(row["intent"]) if row["intent"] else None,
+                             "projection":strict_json(row["projection"]) if row["projection"] else None})
+            return total,rows
+
+    def reconcile_projections(self, api, limit=100):
+        """Bounded, read-only remote diagnostics. Never authorizes ref repair."""
+        total,rows=self.reconciliation_snapshot(limit)
+        main=api.get("git/ref/heads/main")["object"]["sha"]
+        need(isinstance(main,str) and re.fullmatch(r"[a-f0-9]{40}",main),"REMOTE_STATE_UNAVAILABLE")
+        findings=[]
+        for row in rows:
+            branch="arctic-leap/candidate/"+row["asset"]+"/"+row["revision"]
+            result={"requestId":row["requestId"],"asset":row["asset"],"revision":row["revision"],
+                    "branch":branch,"base":row["base"],"baseCurrent":row["base"]==main}
+            try:
+                ref=optional_ref(api,branch)
+                intent=row["intent"]
+                projection=row["projection"]
+                if projection is not None:
+                    if ref is None:
+                        status="completed-ref-missing"
+                    elif intent is None or ref!=intent["commit"]:
+                        status="completed-ref-conflict"
+                    else:
+                        self.verify_publication(api,row["asset"],row["revision"],row["base"],ref,row["actorId"])
+                        status="completed-exact-verified"
+                elif intent is None:
+                    status="unprepared-no-ref" if ref is None else "unrecorded-ref-conflict"
+                elif ref is None:
+                    status="prepared-no-ref"
+                elif ref!=intent["commit"]:
+                    status="prepared-ref-conflict"
+                else:
+                    receipt,files=self.publication_bytes(row["requestId"])
+                    commit=api.get("git/commits/"+ref)
+                    need(commit["sha"]==ref and commit["tree"]["sha"]==intent["tree"]
+                         and [p["sha"] for p in commit["parents"]]==[row["base"]],"PROJECTION_BINDING_MISMATCH")
+                    _,_,path=describe(files,self.specs)
+                    scoped=exact_directory(api,intent["tree"],path,files)
+                    verify_commit(api,ref,intent["tree"],{p:digest(data) for p,data in scoped.items()},scoped)
+                    need(optional_ref(api,branch)==ref,"PROJECTION_REF_CHANGED")
+                    status="prepared-ref-exact-verified"
+            except (ValueError,KeyError,TypeError,OSError) as exc:
+                status="remote-verification-refused"
+                # Never relay arbitrary transport exceptions into public evidence.
+                result["errorCode"]=exc.code if isinstance(exc,Refused) else "REMOTE_VERIFICATION_UNAVAILABLE"
+            result["status"]=status
+            result["observedRef"]=ref if "ref" in locals() else None
+            findings.append(result)
+            if "ref" in locals():
+                del ref
+        need(self.reconciliation_snapshot(limit)==(total,rows)
+             and api.get("git/ref/heads/main")["object"]["sha"]==main,"RECONCILIATION_CHANGED")
+        return {"status":"observed-bounded-reconciliation","main":main,"totalPublications":total,
+                "observedPublications":len(rows),"complete":len(rows)==total,"findings":findings,
+                "orphanRefInventory":"not-enumerated","authorizationEnforced":False,
+                "externalBackupFreshness":"not-verified","repairAuthorized":False}
+
     def audit_state(self):
         """Operator-only consistent local audit; no Git writes or remote claims."""
         with self.transaction() as db:
-            need(db.execute("PRAGMA quick_check").fetchall()[0][0]=="ok"
+            need([r[0] for r in db.execute("PRAGMA quick_check")]==["ok"]
                  and not db.execute("PRAGMA foreign_key_check").fetchall(),"STATE_CORRUPT")
             for table in ("leases","lease_events","used_capabilities","publications"):
                 need(all(r["asset"] in self.specs for r in db.execute("SELECT DISTINCT asset FROM "+table)),
@@ -558,7 +662,7 @@ class Authority:
             pending=0
             for row in db.execute("SELECT p.asset,p.revision,p.request,p.receipt,r.receipt AS original,r.actor "
                                   "FROM publications p JOIN requests r ON p.request=r.id"):
-                receipt=strict_json(row["receipt"])
+                receipt=self.checked_request(db,db.execute("SELECT * FROM requests WHERE id=?",(row["request"],)).fetchone())
                 need(row["receipt"]==row["original"] and receipt["requestId"]==row["request"]
                      and receipt["actorId"]==row["actor"] and receipt["asset"]==row["asset"]
                      and receipt["revision"]==row["revision"] and receipt["inventorySHA256"]==sha(self.manifest)
@@ -612,7 +716,8 @@ class Authority:
                      and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
                 now=self.clock()
                 need(type(now) is int and now > 0 and now >= meta["last_time"], "CLOCK_UNAVAILABLE")
-                leases=list(db.execute("SELECT * FROM leases"))
+                leases=[row for asset in sorted(self.specs) if (row:=self.lease(db,asset)) is not None]
+                need(len(leases)==db.execute("SELECT count(*) FROM leases").fetchone()[0],"STATE_CORRUPT")
                 committed=db.execute("SELECT count(*) FROM publications").fetchone()[0]
                 projected=db.execute("SELECT count(*) FROM projections").fetchone()[0]
                 intents=db.execute("SELECT count(*) FROM projection_intents").fetchone()[0]

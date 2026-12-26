@@ -223,7 +223,9 @@ def main():
             from verify_acceptance import load_policy
             need(0 < args.trusted_policy.stat().st_size <= 65536, "Policy size limit")
             policy = load_policy(args.trusted_policy.read_bytes())
-            authority_observations = Authority(args.authority_db,raw,policy["producerIds"],None).telemetry()
+            authority = Authority(args.authority_db,raw,policy["producerIds"],None)
+            audit = authority.audit_state()
+            authority_observations = dict(authority.telemetry(),localStateAudit=audit)
         except (ValueError, KeyError, TypeError, OSError):
             observations.append("Trusted authority observation unavailable; do not infer zero events")
     report = assemble(args.head, hashlib.sha256(raw).hexdigest(), specs, revisions, tree_findings,
