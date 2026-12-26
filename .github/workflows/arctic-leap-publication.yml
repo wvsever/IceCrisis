@@ -1,0 +1,27 @@
+name: Arctic Leap publication QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/factory/**'
+      - 'tools/publish_artwork.py'
+      - 'tools/transfer_binary.py'
+      - '.github/workflows/arctic-leap-publication.yml'
+permissions:
+  contents: read
+jobs:
+  publication:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - name: Test publication transaction without credentials
+        working-directory: games/arctic-leap/factory
+        run: python3 -m unittest -v test_publish_candidate
