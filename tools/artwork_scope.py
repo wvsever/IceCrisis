@@ -80,8 +80,14 @@ def changed_sheet_scope(manifest, changed, manual=()):
         if folder in {"assets", "candidates"} and relative in sheets:
             if folder == "assets" or not relative.startswith("characters/"):
                 targets.add(path)
-        elif folder in {"assets", "candidates", "references"} and PurePosixPath(path).suffix.lower() in IMAGE_EXTENSIONS:
-            errors.append(f"Uncovered or immutable artwork change: {path}")
+                if folder == "assets" and relative.startswith("characters/"):
+                    role = relative.split("/")[1].removesuffix(".png")[:-2]
+                    targets.update(f"assets/{p}" for p in role_paths(role) if p in sheets)
+        elif folder in {"assets", "candidates"}:
+            if path not in {"candidates/README.md", "candidates/manifest.json"} and PurePosixPath(path).name != ".gitkeep":
+                errors.append(f"Uncovered or noncanonical artwork change: {path}")
+        elif folder == "references" and PurePosixPath(path).suffix.lower() in IMAGE_EXTENSIONS:
+            errors.append(f"Immutable reference artwork change: {path}")
     # Evidence-only PRs must not pass merely because they target a non-character group.
     for group, members in ENV_GROUPS.items():
         members = set(members).intersection(sheets)

@@ -60,9 +60,32 @@ class API:
         return self.call("GET", path)
 
 
-def scoped_files(roles, specs, sheets=(), manifest=None):
-    from validate import ROOT, check
+def validate_bytes(dest, data, required, manifest):
+    from validate import check
     from PIL import Image
+    if not data or len(data) > 100 * 1024 * 1024:
+        raise ValueError(f"Empty or oversized artifact: {dest}")
+    if dest in required:
+        relative = dest.removeprefix("candidates/")
+        errors, _ = check(io.BytesIO(data), manifest["sheets"][relative], manifest)
+        if errors:
+            raise ValueError(f"{relative}: " + "; ".join(errors))
+    elif Path(dest).suffix.lower() in {".png", ".gif", ".jpg", ".jpeg"}:
+        formats = {".png": "PNG", ".gif": "GIF", ".jpg": "JPEG", ".jpeg": "JPEG"}
+        with Image.open(io.BytesIO(data)) as im:
+            if im.format != formats[Path(dest).suffix.lower()]:
+                raise ValueError(f"Unexpected image format: {dest}")
+            for frame in range(getattr(im, "n_frames", 1)):
+                im.seek(frame)
+                im.load()
+    elif dest.endswith(".json"):
+        json.loads(data)
+    else:
+        data.decode("utf-8")
+
+
+def scoped_files(roles, specs, sheets=(), manifest=None):
+    from validate import ROOT
     if manifest is None:
         manifest = json.loads((ROOT / "manifest.json").read_text())
     roles = [roles] if isinstance(roles, str) else roles
@@ -73,25 +96,7 @@ def scoped_files(roles, specs, sheets=(), manifest=None):
         if not sep or not allowed_publication_path(dest, required, prefixes, exact) or dest in result:
             raise ValueError(f"Invalid, duplicate or out-of-scope destination: {dest}")
         data = Path(source).read_bytes()
-        if not data or len(data) > 100 * 1024 * 1024:
-            raise ValueError(f"Empty or oversized artifact: {dest}")
-        if dest in required:
-            relative = dest.removeprefix("candidates/")
-            errors, _ = check(io.BytesIO(data), manifest["sheets"][relative], manifest)
-            if errors:
-                raise ValueError(f"{relative}: " + "; ".join(errors))
-        elif Path(dest).suffix.lower() in {".png", ".gif", ".jpg", ".jpeg"}:
-            formats = {".png": "PNG", ".gif": "GIF", ".jpg": "JPEG", ".jpeg": "JPEG"}
-            with Image.open(io.BytesIO(data)) as im:
-                if im.format != formats[Path(dest).suffix.lower()]:
-                    raise ValueError(f"Unexpected image format: {dest}")
-                for frame in range(getattr(im, "n_frames", 1)):
-                    im.seek(frame)
-                    im.load()
-        elif dest.endswith(".json"):
-            json.loads(data)
-        else:
-            data.decode("utf-8")
+        validate_bytes(dest, data, required, manifest)
         result[dest] = data
     missing = required - set(result)
     if missing:
@@ -151,6 +156,8 @@ def publish(api, args, files):
     required, prefixes, exact = publication_scope(manifest, roles, args.sheet)
     if required - set(files) or any(not allowed_publication_path(p, required, prefixes, exact) for p in files):
         raise ValueError("Incomplete or out-of-scope publication")
+    for path, data in files.items():
+        validate_bytes(path, data, required, manifest)
     main = api.get("git/ref/heads/main")["object"]["sha"]
     if main != args.expected_main:
         raise ValueError("main changed; reconcile and pin the new revision")
@@ -232,7 +239,7 @@ def publish(api, args, files):
     return {"branch": args.branch, "base": main, "commit": commit, "tree": new_tree,
             "unchanged": unchanged, "existing_pr": args.pr, "verified": records,
             "next_action": "Verify receipt and create/update draft PR using the GitHub connector",
-            "notes": args.notes}
+            "notes": args.notes, "issue": args.issue}
 
 
 def main():
