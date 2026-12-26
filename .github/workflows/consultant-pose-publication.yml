@@ -9,7 +9,7 @@ permissions:
   pull-requests: read
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       OPENBLAS_NUM_THREADS: '1'
     steps:
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.13.5'
+          python-version: '3.13'
       - run: python -m pip install numpy==2.3.5 scipy==1.17.0 opencv-python-headless==4.13.0.92 Pillow==12.3.0
       - name: Reproduce reviewed full-resolution candidate pixels
         run: |
