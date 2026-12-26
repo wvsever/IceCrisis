@@ -1,0 +1,109 @@
+import base64
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from authority import Authority, Refused, initialize
+from authority_service import ProducerInterface, Server, authenticate, files_from_wire, ReadOnlyAPI
+from authority_client import invoke
+from test_publish_candidate import MANIFEST, MAIN, fixture
+
+class API:
+    def get(self,path):
+        if path=="git/ref/heads/main":
+            return {"object":{"sha":MAIN}}
+        return {"tree":{"sha":"b"*40}}
+
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db=Path(self.tmp.name)/"db"
+        initialize(self.db,MANIFEST,[1,2])
+        self.store=Authority(self.db,MANIFEST,[1,2],API(),lambda:1000000)
+        def identity(header):
+            if header=="Bearer test-one":
+                return 1
+            if header=="Bearer test-two":
+                return 2
+            raise Refused("UNAUTHORIZED")
+        self.interface=ProducerInterface(self.store,identity)
+        self.server=Server(("127.0.0.1",0),self.interface)
+        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True)
+        self.thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.thread.join,2)
+        self.addCleanup(self.server.shutdown)
+    def call(self,operation,body,header="Bearer test-one",raw=None):
+        c=http.client.HTTPConnection("127.0.0.1",self.server.server_port,timeout=10)
+        try:
+            c.request("POST","/v1/"+operation,body=json.dumps(body) if raw is None else raw,
+                      headers={"Content-Type":"application/json","Authorization":header})
+            response=c.getresponse()
+            return response.status,json.loads(response.read())
+        finally:
+            c.close()
+    def claim(self):
+        return {"asset":"iceberg","requestId":"1"*32,"capability":"aa"*32,"ttl":60}
+    def test_authentication_scope_and_request_replay(self):
+        claim=self.claim()
+        status,result=self.call("claim",claim)
+        self.assertEqual(status,200)
+        self.assertEqual(result["result"]["actorId"],1)
+        self.assertEqual(self.call("claim",claim)[1],result)
+        self.assertEqual(self.call("status",{"requestId":"1"*32},"Bearer test-two")[0],404)
+        self.assertEqual(self.call("claim",dict(claim,actorId=2))[1]["code"],"INVALID_REQUEST")
+        self.assertEqual(self.call("claim",claim,"Bearer test-two")[1]["code"],"REQUEST_CONFLICT")
+        self.assertEqual(self.call("discover",{},"Bearer invalid")[0],401)
+        self.assertEqual(self.store.telemetry()["authorizationFailures"],1)
+    def test_submit_and_recover_exact_receipt(self):
+        self.assertEqual(self.call("claim",self.claim())[0],200)
+        body={"asset":"iceberg","requestId":"2"*32,"capability":"aa"*32,"fence":1,"base":MAIN,
+              "files":{k:base64.b64encode(v).decode() for k,v in fixture().items()}}
+        with patch("authority.lookup",side_effect=lambda api,tree,path: {"manifest":True} if path.endswith("manifest.json") else None),patch("authority.read_remote",return_value=MANIFEST),patch("authority.check_dependencies"):
+            status,result=self.call("submit",body)
+            self.assertEqual(status,200)
+            self.assertEqual(self.call("submit",body)[1],result)
+        receipt=self.call("publication-status",{"requestId":"2"*32})[1]["result"]
+        self.assertEqual(receipt["authority"],result["result"])
+        self.assertIsNone(receipt["gitProjection"])
+        self.assertEqual(self.call("project",{"requestId":"2"*32})[1]["code"],"UNKNOWN_OPERATION")
+    def test_malformed_and_duplicate_fields(self):
+        self.assertEqual(self.call("discover",{},raw='{"x":1,"x":2}')[1]["code"],"INVALID_REQUEST")
+        self.assertEqual(self.call("check",{"asset":"iceberg","capability":"bad","fence":1})[1]["code"],"INVALID_CAPABILITY")
+        with self.assertRaisesRegex(Refused,"INVALID_FILES"):
+            files_from_wire({"../secret":"YQ=="})
+        with self.assertRaisesRegex(Refused,"INVALID_FILES"):
+            files_from_wire({"x":"not base64"})
+    def test_errors_never_expose_private_messages(self):
+        with patch.object(self.store,"discover",side_effect=ValueError("private secret must not appear")):
+            status,result=self.call("discover",{})
+        self.assertEqual(status,503)
+        self.assertEqual(result,{"ok":False,"code":"OPERATION_FAILED_RECONCILE"})
+    def test_no_producer_write_api(self):
+        with self.assertRaisesRegex(Refused,"UNAUTHORIZED"):
+            ReadOnlyAPI("wvsever/IceCrisis","x").call("POST","git/refs",{})
+    def test_identity_authenticates_fixed_github_endpoint(self):
+        from unittest.mock import MagicMock
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.read.return_value=b'{"id":42,"type":"User"}'
+        with patch("authority_service.opener") as factory:
+            factory.return_value.open.return_value=response
+            self.assertEqual(authenticate("Bearer "+"a"*30),42)
+            req=factory.return_value.open.call_args.args[0]
+            self.assertEqual(req.full_url,"https://api.github.com/user")
+            response.read.return_value=b'{"id":42,"type":"Bot"}'
+            with self.assertRaisesRegex(Refused,"UNAUTHORIZED"):
+                authenticate("Bearer "+"a"*30)
+    def test_client_rejects_non_https_and_credentialed_urls(self):
+        for endpoint in ("http://example.invalid","https://user@example.invalid","https://example.invalid/?x=y"):
+            with self.assertRaisesRegex(Refused,"INVALID_ENDPOINT"):
+                invoke(endpoint,"a"*30,"discover",{})
+
+if __name__=="__main__":
+    unittest.main()

@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Isolated TLS producer transport for the Arctic Leap authority.
+
+Operator controlled; no production deployment or Git write credential here.
+Only exact operation schemas are accepted. Identity comes from GitHub /user.
+"""
+import argparse
+import base64
+import binascii
+import http.server
+import json
+import os
+from pathlib import Path
+import re
+import ssl
+import stat
+import subprocess
+import threading
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
+
+from authority import Authority, Refused, need
+from publish_candidate import API, HERE, ROOT, MAX_FILE, MAX_TOTAL
+from verify_acceptance import REPO, load_policy, numeric_id, strict_json
+
+MAX_BODY = ((MAX_TOTAL+2)//3)*4 + 65536
+MAX_RESPONSE = 1024*1024
+TOKEN = re.compile(r"[A-Za-z0-9_]{20,512}")
+ID = re.compile(r"[a-f0-9]{32}")
+CAP = re.compile(r"[a-f0-9]{64}")
+FIELDS = {
+    "discover":set(),
+    "claim":{"asset","requestId","capability","ttl"},
+    "renew":{"asset","requestId","capability","ttl","fence"},
+    "release":{"asset","requestId","capability","ttl","fence"},
+    "check":{"asset","capability","fence"},
+    "submit":{"asset","requestId","capability","fence","base","files"},
+    "status":{"requestId"},
+    "publication-status":{"requestId"},
+}
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+def opener():
+    # Do not forward credentials through inherited proxies or redirects.
+    return build_opener(ProxyHandler({}), NoRedirect())
+
+def authenticate(authorization):
+    if not isinstance(authorization,str) or not authorization.startswith("Bearer "):
+        raise Refused("UNAUTHORIZED")
+    token=authorization[7:]
+    need(TOKEN.fullmatch(token),"UNAUTHORIZED")
+    request=Request("https://api.github.com/user",headers={
+        "Authorization":"Bearer "+token,
+        "Accept":"application/vnd.github+json",
+        "X-GitHub-Api-Version":"2022-11-28",
+        "Cache-Control":"no-cache"})
+    try:
+        with opener().open(request,timeout=20) as response:
+            raw=response.read(65537)
+        need(len(raw)<=65536,"AUTHENTICATION_UNAVAILABLE")
+        user=strict_json(raw)
+        need(isinstance(user,dict) and user.get("type")=="User" and numeric_id(user.get("id")),"UNAUTHORIZED")
+        return user["id"]
+    except HTTPError as exc:
+        raise Refused("UNAUTHORIZED" if exc.code==401 else "AUTHENTICATION_UNAVAILABLE") from None
+    except (OSError,URLError,ValueError,TypeError) as exc:
+        if isinstance(exc,Refused):
+            raise
+        raise Refused("AUTHENTICATION_UNAVAILABLE") from None
+
+class ReadOnlyAPI(API):
+    def call(self, method, path, body=None):
+        need(method=="GET" and body is None,"UNAUTHORIZED")
+        return super().call(method,path,body)
+
+def capability(body):
+    value=body.get("capability")
+    need(isinstance(value,str) and CAP.fullmatch(value),"INVALID_CAPABILITY")
+    return bytes.fromhex(value)
+
+def files_from_wire(value):
+    need(type(value) is dict and 0<len(value)<=11,"INVALID_FILES")
+    out={}
+    total=0
+    for name,encoded in value.items():
+        need(isinstance(name,str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*",name)
+             and len(name)<=255 and isinstance(encoded,str)
+             and 0<len(encoded)<=((MAX_FILE+2)//3)*4,"INVALID_FILES")
+        try:
+            data=base64.b64decode(encoded,validate=True)
+        except (ValueError,binascii.Error):
+            raise Refused("INVALID_FILES") from None
+        total+=len(data)
+        need(0<len(data)<=MAX_FILE and total<=MAX_TOTAL,"INVALID_FILES")
+        out[name]=data
+    return out
+
+class ProducerInterface:
+    def __init__(self, authority, identity=authenticate):
+        self.authority=authority
+        self.identity=identity
+
+    def actor(self, authorization):
+        try:
+            actor=self.identity(authorization)
+        except Refused as exc:
+            self.authority.observe_rejection(exc.code)
+            raise
+        self.authority.actor(actor)
+        return actor
+
+    def dispatch(self, actor, operation, body):
+        self.authority.actor(actor)
+        need(operation in FIELDS,"UNKNOWN_OPERATION")
+        need(type(body) is dict and set(body)==FIELDS[operation],"INVALID_REQUEST")
+        if "requestId" in body:
+            need(isinstance(body["requestId"],str) and ID.fullmatch(body["requestId"]),"INVALID_REQUEST")
+        if "asset" in body:
+            need(isinstance(body["asset"],str),"UNKNOWN_ASSET")
+        if operation=="discover":
+            return {"assets":self.authority.discover(actor),"eligibility":"lease-observation-only"}
+        if operation=="status":
+            return self.authority.status(actor,body["requestId"])
+        if operation=="publication-status":
+            return self.authority.publication_status(actor,body["requestId"])
+        secret=capability(body)
+        if operation in ("claim","renew","release"):
+            return self.authority.change(actor,body["asset"],body["requestId"],secret,
+                                         operation,body.get("fence"),body["ttl"])
+        if operation=="check":
+            return self.authority.check(actor,body["asset"],body["fence"],secret)
+        if operation=="submit":
+            return self.authority.submit(actor,body["asset"],body["requestId"],secret,
+                                         body["fence"],body["base"],files_from_wire(body["files"]))
+        raise Refused("UNKNOWN_OPERATION")
+
+def http_status(code):
+    if code=="UNAUTHORIZED":
+        return 401
+    if code=="REQUEST_NOT_FOUND":
+        return 404
+    if code in {"AUTHENTICATION_UNAVAILABLE","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
+        return 503
+    if code in {"CLAIM_CONTENTION","STALE_FENCE","LEASE_INACTIVE","REQUEST_CONFLICT","REVISION_ALREADY_PUBLISHED","STALE_BASE","STALE_INVENTORY"}:
+        return 409
+    return 400
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version="HTTP/1.0"
+    server_version="ArcticLeapAuthority"
+    sys_version=""
+    def setup(self):
+        self.request.settimeout(30)
+        super().setup()
+    def log_message(self,*args):
+        # Paths, headers, body, exception messages and credentials never logged.
+        pass
+    def reply(self,status,body):
+        self.close_connection=True
+        raw=json.dumps(body,separators=(",",":"),ensure_ascii=True).encode("ascii")
+        if len(raw)>MAX_RESPONSE:
+            status=503
+            raw=b'{"ok":false,"code":"OPERATION_FAILED_RECONCILE"}'
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type","application/json")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Connection","close")
+            self.send_header("Content-Length",str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        except OSError:
+            pass # A lost response must be recovered with the same request ID.
+    def do_POST(self):
+        try:
+            operation=self.path.removeprefix("/v1/")
+            need(self.path=="/v1/"+operation and operation in FIELDS,"UNKNOWN_OPERATION")
+            need(not self.headers.get_all("Transfer-Encoding"),"INVALID_REQUEST")
+            length=self.headers.get_all("Content-Length") or []
+            need(len(length)==1 and re.fullmatch(r"[0-9]{1,10}",length[0]),"INVALID_REQUEST")
+            size=int(length[0])
+            limit=MAX_BODY if operation=="submit" else 65536
+            need(0<size<=limit,"INVALID_REQUEST")
+            need(self.headers.get_all("Content-Type")==["application/json"],"INVALID_REQUEST")
+            authorization=self.headers.get_all("Authorization") or []
+            need(len(authorization)==1,"UNAUTHORIZED")
+            actor=self.server.interface.actor(authorization[0])
+            raw=self.rfile.read(size)
+            need(len(raw)==size,"INVALID_REQUEST")
+            try:
+                body=strict_json(raw)
+            except (ValueError,TypeError,RecursionError):
+                raise Refused("INVALID_REQUEST") from None
+            result=self.server.interface.dispatch(actor,operation,body)
+            self.reply(200,{"ok":True,"result":result})
+        except Refused as exc:
+            self.reply(http_status(exc.code),{"ok":False,"code":exc.code})
+        except Exception:
+            # Never echo arbitrary GitHub/validation/database exceptions.
+            self.reply(503,{"ok":False,"code":"OPERATION_FAILED_RECONCILE"})
+    def do_GET(self):
+        self.reply(405,{"ok":False,"code":"UNKNOWN_OPERATION"})
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads=True
+    request_queue_size=8
+    allow_reuse_address=False
+    def __init__(self,address,interface):
+        self.interface=interface
+        self.slots=threading.BoundedSemaphore(2)
+        super().__init__(address,Handler)
+    def process_request(self,request,address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request,address)
+        except BaseException:
+            self.slots.release()
+            raise
+    def process_request_thread(self,request,address):
+        try:
+            super().process_request_thread(request,address)
+        finally:
+            self.slots.release()
+    def handle_error(self,request,address):
+        pass # No untrusted exception details in logs.
+
+def private_external(path, *, secret=False):
+    path=Path(path)
+    need(path.is_absolute() and not path.is_symlink(),"INVALID_OPERATOR_PATH")
+    resolved=path.resolve(strict=True)
+    need(not resolved.is_relative_to(ROOT.resolve()),"INVALID_OPERATOR_PATH")
+    mode=resolved.stat().st_mode
+    need(stat.S_ISREG(mode) and (not secret or mode & 0o077==0),"INVALID_OPERATOR_PATH")
+    return resolved
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db",type=Path,required=True)
+    parser.add_argument("--policy",type=Path,required=True)
+    parser.add_argument("--cert",type=Path,required=True)
+    parser.add_argument("--key",type=Path,required=True)
+    parser.add_argument("--expected-head",required=True)
+    parser.add_argument("--port",type=int,default=9443)
+    parser.add_argument("--isolated-test-service",action="store_true",required=True)
+    args=parser.parse_args()
+    need(re.fullmatch(r"[a-f0-9]{40}",args.expected_head) and
+         subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()==args.expected_head,
+         "UNTRUSTED_CHECKOUT")
+    need(not subprocess.check_output(["git","status","--porcelain","--untracked-files=all","--",
+         "games/arctic-leap/factory","tools"],cwd=ROOT,text=True).strip(),"UNTRUSTED_CHECKOUT")
+    db=private_external(args.db,secret=True)
+    policy_path=private_external(args.policy,secret=True)
+    need(0<policy_path.stat().st_size<=65536,"INVALID_POLICY")
+    policy=load_policy(policy_path.read_bytes())
+    cert=private_external(args.cert)
+    key=private_external(args.key,secret=True)
+    credential=os.environ.get("ARCTIC_LEAP_READ_TOKEN")
+    need(credential and TOKEN.fullmatch(credential),"READ_CREDENTIAL_UNAVAILABLE")
+    authority=Authority(db,(HERE/"manifest.json").read_bytes(),policy["producerIds"],ReadOnlyAPI(REPO,credential))
+    authority.telemetry() # Fail startup if authoritative storage is unavailable.
+    context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version=ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(cert,key)
+    with Server(("127.0.0.1",args.port),ProducerInterface(authority)) as server:
+        server.socket=context.wrap_socket(server.socket,server_side=True)
+        server.serve_forever()
+
+if __name__=="__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        raise SystemExit("Service refused; inspect trusted configuration without exposing credentials.") from None

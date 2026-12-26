@@ -7,7 +7,7 @@ The service-side Authority core uses an explicitly provisioned private SQLite da
 
 An authenticated adapter must derive the numeric actor from verified credentials, never request JSON. It must own the policy, database, validator code, read-only GitHub credential and clock. Producers must have no access to the DB, service process or privileged Git credential. Never execute candidate code. The optional validator and clock dependencies are service-only test seams, not request parameters. The DB contains private capability digests, not secrets. Treat administrators and backup operators as trusted; restore from stale backups requires a separate fencing/recovery protocol.
 
-## Interface (internal Python methods, no network endpoint yet)
+## Internal authority methods and isolated producer interface
 - discover(actor): observational per-asset state; reconcile inventory and open PRs separately.
 - change(actor, asset, request, capability, action, generation, ttl): claim/renew/release. Requests are random 32-hex identifiers; capabilities are random private 32-byte values; preserve across retry. Claim uses a fresh capability, renew/release use exact generation.
 - check(actor, asset, generation, capability): current authority snapshot, not an authorization for a later Git write.
@@ -16,14 +16,14 @@ An authenticated adapter must derive the numeric actor from verified credentials
 - publication_bytes(request): trusted worker only; verify durable bytes against receipt.
 - project(request, write_api): trusted worker only; project an already committed receipt from the pinned base. Before creating the Git ref, persist an immutable projection intent binding the exact commit SHA, tree, base, branch and authority receipt. Never adopt an unrecorded ref even when its bytes match. Concurrent workers use the winning intent; lost ref responses and crashes before the final receipt recover from that intent. Record a separate immutable projection receipt. A recorded branch deletion or change is refused, not silently repaired. Later expiry/reassignment does not revoke a decision already committed; stale producers cannot submit a new decision.
 - publication_status(actor, request): original receipt and recorded projection, if available.
-- verify_publication(api, asset, revision, base, head, actor): read back exact bytes and require the bound authority record, projected branch, exact commit and parent. Acceptance verifier requires this trusted check in addition to independent reviews. No producer-facing network interface is deployed.
+- verify_publication(api, asset, revision, base, head, actor): read back exact bytes and require the bound authority record, projected branch, exact commit and parent. Acceptance verifier requires this trusted check in addition to independent reviews. An isolated producer HTTPS interface is implemented; none is deployed.
 - pending_projections(limit): bounded deterministic operator recovery inventory; includes accepted decisions without a completed projection.
 - telemetry(): read-only local database observation of active/expired leases, committed/projected/pending decisions, prepared/unprepared projections, durable contention, stale/authorization rejections, duplicate suppression, recovery intent reuse, conflicts and successful operation latency (count, mean and max). Counters cover observed local transactions only; storage outages, external authentication failures not delivered to the core, unobserved Git writes, global success rates and genuinely stranded states remain unverified. A zero is not proof no external attempts occurred. Trusted readiness invocations may provide --authority-db and --trusted-policy; never give these to untrusted PR CI.
 
 Errors: UNAUTHORIZED (obtain authorized identity); CLAIM_CONTENTION (discover again); LEASE_INACTIVE/STALE_FENCE (reconcile, never reuse stale fence); INVALID_CAPABILITY (use correct private capability); REQUEST_CONFLICT (do not reuse ID with different inputs); REVISION_ALREADY_PUBLISHED (reconcile original receipt); STALE_BASE/STALE_INVENTORY (revalidate on current main); STATE_UNAVAILABLE/STATE_BINDING_MISMATCH/CLOCK_UNAVAILABLE/STATE_CORRUPT (stop and contact operator, never initialize replacement automatically). Validation errors reject the submission.
 
 ## Outstanding before activation
-1. Deploy authenticated service with private policy and durable authority storage, bounded input and isolated canonical validation; test actual identities and clock. No endpoint or infrastructure is provisioned here.
+1. Deploy authenticated service with private policy and durable authority storage, bounded input and isolated canonical validation; test actual identities and clock. An isolated HTTPS server and client are implemented; no infrastructure is provisioned here.
 2. Deploy the internal idempotent Git projection worker under a separate credential, protect candidate and lease namespaces and main with rulesets/required checks from a trusted source. Git refs are not the transaction boundary. Producer-controlled branches are untrusted; ordinary writers must not be able to create authoritative refs or merge candidates. Exact receipt verification is implemented locally but not deployed as a required check. If main advances after the decision, projection may recover the historical pinned-base branch; acceptance refuses a different PR base. A revalidation/successor receipt protocol is still required. Administrator bypass is a trust boundary.
 3. Verify isolated live GitHub adversarial operations, authenticated producer/reviewer separation and projection recovery. Complete external telemetry coverage and backup/restore fencing. Current readiness explicitly marks unobserved metrics unavailable. Local DB observations are not proof of deployed authority or repository protection.
 4. Reconcile historical cooperative refs, incomplete candidate branches and existing PRs before migration. No synthetic data or receipts may enter the production inventory.
@@ -40,3 +40,53 @@ prevented by repository protection, absence before completion cannot distinguish
 an interrupted creation from a malicious deletion. The state database schema in
 this draft is for new, isolated provisioning; no existing production database
 migration or automatic reconstruction is authorized.
+
+## Isolated authenticated producer transport
+
+The operator-only authority_service.py exposes exactly eight POST operations
+over TLS on loopback; a request cannot supply actorId or invoke Git projection.
+Every request authenticates a GitHub **user** bearer against the fixed GitHub
+/user endpoint (no inherited proxy, redirects or cached identity), then checks
+the operator's producer allowlist. Installation/bot identities are refused.
+The separate read credential is read-only at the service adapter. Do not use
+a broad repository write token as a producer credential.
+
+For a deliberately isolated test deployment only, an operator must provision
+an external private SQLite database and policy, a trusted pinned checkout,
+cert/key files and ARCTIC_LEAP_READ_TOKEN. Run:
+
+    python3 authority_service.py --isolated-test-service --db /private/authority.db --policy /private/policy.json --cert /private/server.pem --key /private/server.key --expected-head VERIFIED_HEAD
+
+The listener is 127.0.0.1:9443, with TLS verification mandatory for clients.
+This reference transport does not deploy a reverse proxy or production TLS
+certificates. Use a valid operator-trusted certificate and explicitly selected
+endpoint. Do not expose it directly on the internet. Configure an operator
+managed TLS gateway with authenticated routing, request deadlines, ingress
+limits, rate limiting, resource isolation and no logging of authorization or
+bodies before production. The bounded two-worker reference server limits body
+size and rejects malformed/duplicate request fields; it is not a hardened public
+gateway. Canonical parsing must run in a separate resource-constrained sandbox
+before production. GitHub user token validation proves the GitHub identity, not
+that the credential has an appropriately narrow scope.
+
+Agents use ARCTIC_LEAP_PRODUCER_TOKEN from a private credential store (never
+in command arguments). From factory/, for example:
+
+    python3 authority_client.py --endpoint https://OPERATOR_ENDPOINT discover
+    python3 authority_client.py --endpoint https://OPERATOR_ENDPOINT claim --asset iceberg --request-id REQUEST_ID --secret-file /private/iceberg.cap --ttl 3600
+    python3 authority_client.py --endpoint https://OPERATOR_ENDPOINT check --asset iceberg --fence FENCE --secret-file /private/iceberg.cap
+    python3 authority_client.py --endpoint https://OPERATOR_ENDPOINT submit --asset iceberg --request-id NEW_REQUEST_ID --fence FENCE --base PINNED_MAIN --secret-file /private/iceberg.cap --directory /private/candidate
+    python3 authority_client.py --endpoint https://OPERATOR_ENDPOINT publication-status --request-id NEW_REQUEST_ID
+
+Renew/release use the same capability, current fence and a new request ID.
+Status and publication-status recover the authenticated actor's original
+receipt; discovery is an observational lease inventory, not guaranteed eligibility.
+For OPERATION_FAILED_RECONCILE, obtain status or retry the exact original
+operation and request ID; never assume a failed response means no commit.
+AUTHENTICATION_UNAVAILABLE means no authenticated identity was established.
+No credential or capability is echoed in error messages or committed evidence.
+
+The producer interface is tested over ephemeral loopback HTTP in CI with
+injected synthetic identities, separately from TLS and real GitHub access.
+Live TLS, real GitHub identities, isolated parser execution and protected
+projection remain activation criteria under #70.
