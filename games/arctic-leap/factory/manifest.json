@@ -138,68 +138,146 @@
     {
       "id": "snow",
       "category": "textures",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
     },
     {
       "id": "ice",
       "category": "textures",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
     },
     {
       "id": "water",
       "category": "textures",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
     },
     {
       "id": "fur",
       "category": "textures",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
     },
     {
       "id": "wet-surface",
       "category": "textures",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
     },
     {
       "id": "splash",
       "category": "effects",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "effect",
+      "required": true,
+      "roles": [
+        "sheet"
+      ],
+      "minFrames": 4,
+      "maxFrames": 64,
+      "maxTextureEdge": 4096
     },
     {
       "id": "foam",
       "category": "effects",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "effect",
+      "required": true,
+      "roles": [
+        "sheet"
+      ],
+      "minFrames": 1,
+      "maxFrames": 64,
+      "maxTextureEdge": 4096
     },
     {
       "id": "snow-particles",
       "category": "effects",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "effect",
+      "required": true,
+      "roles": [
+        "sheet"
+      ],
+      "minFrames": 1,
+      "maxFrames": 64,
+      "maxTextureEdge": 4096
     },
     {
       "id": "arctic-ambience",
       "category": "audio",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "audio",
+      "required": true,
+      "roles": [
+        "ambience"
+      ],
+      "minSeconds": 10,
+      "maxSeconds": 180,
+      "channels": [
+        2
+      ]
     },
     {
       "id": "gameplay-effects",
       "category": "audio",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "audio",
+      "required": true,
+      "roles": [
+        "catch",
+        "climb",
+        "jump",
+        "land",
+        "splash"
+      ],
+      "minSeconds": 0.05,
+      "maxSeconds": 8,
+      "channels": [
+        1,
+        2
+      ]
     },
     {
       "id": "game-hud",
       "category": "ui",
-      "kind": "pending-contract",
-      "required": true
+      "kind": "ui",
+      "required": true,
+      "roles": [
+        "hud"
+      ],
+      "maxTextureEdge": 4096
     }
   ]
 }

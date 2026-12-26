@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const cp = require('node:child_process');
 const validator = require('gltf-validator');
 const manifest = require('./manifest.json');
+const nonmodel = require('./nonmodel.cjs');
 const root = path.resolve(__dirname, '..');
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const check = (v,m) => { if (!v) throw new Error(m); };
@@ -15,12 +16,14 @@ function keys(o, expected) {
     Object.keys(o).sort().join(',') === expected.split(' ').sort().join(','), 'Invalid object fields: '+expected);
 }
 function revision(m) {
+  if (m.kind !== undefined) return nonmodel.revision(m);
   // Stable JSON array, independent of property ordering and self-reference.
   return hash(JSON.stringify([m.schemaVersion,m.id,m.author,m.license,m.provenance,m.exporter,
     m.units,m.orientation,m.origin,[m.runtime.path,m.runtime.sha256],[m.source.path,m.source.sha256],
     m.dependencies.map(d=>[d.id,d.revision]),m.collision && [m.collision.type,m.collision.center,m.collision.size]]));
 }
 function metadata(m, spec) {
+  if (spec.kind !== 'model') return nonmodel.metadata(m, spec, manifest);
   keys(m,'schemaVersion id revision author license provenance exporter units orientation origin runtime source dependencies collision');
   check(m.schemaVersion===1 && m.id===spec.id && hex(m.revision),'Invalid identity/version');
   for(const k of ['author','license','provenance','exporter']) check(typeof m[k]==='string' && m[k].trim() && !/^(todo|tbd|unknown|placeholder)$/i.test(m[k].trim()),'Missing '+k);
@@ -156,6 +159,7 @@ function walk(dir) {
 async function validateCandidate(dir,spec){
   const m=JSON.parse(readSafe(path.join(dir,'candidate.json')).toString('utf8'));metadata(m,spec);
   check(path.basename(dir)===m.revision,'Directory/revision mismatch');
+  if (spec.kind !== 'model') return nonmodel.validate(dir,m,spec,manifest,readSafe);
   const expected=['candidate.json',m.runtime.path,m.source.path].sort();
   check(fs.readdirSync(dir).sort().join(',')===expected.join(','),'Incomplete or unexpected candidate files');
   const b=readSafe(path.join(dir,m.runtime.path)),s=readSafe(path.join(dir,m.source.path));
@@ -226,7 +230,7 @@ async function main(){
   for(const target of targets){
     const [, , ,category,id,rev]=target.split('/');
     const spec=manifest.assets.find(a=>a.id===id&&a.category===category);
-    try{check(spec?.kind==='model'&&hex(rev),'Unknown or not-yet-supported asset category');
+    try{check(spec && ['model','material','effect','audio','ui'].includes(spec.kind)&&hex(rev),'Unknown or not-yet-supported asset category');
       validated.push(await validateCandidate(path.join(root,'..','..',target),spec));
     }catch(e){fail(target,e);}
   }
