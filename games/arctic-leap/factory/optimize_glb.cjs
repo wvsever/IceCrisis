@@ -1,0 +1,133 @@
+'use strict';
+// Lossless preview derivative only. Never replace or promote a master.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+const {performance}=require('node:perf_hooks');
+const {parseGlb,inspectModel,validateCandidate,metadata}=require('./validate.cjs');
+const manifest=require('./manifest.json');
+const LIMIT=manifest.budgets.maxFileBytes;
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const requireThat=(ok,msg)=>{if(!ok)throw new Error(msg);};
+function decode(bytes){
+  requireThat(Buffer.isBuffer(bytes)&&bytes.length<=LIMIT,'GLB byte budget');
+  const {json,bin}=parseGlb(bytes);
+  const declared=json.buffers[0].byteLength;
+  requireThat(Number.isSafeInteger(declared)&&declared>0&&declared<=bin.length&&bin.length-declared<=3,'Invalid declared buffer length');
+  requireThat(Array.isArray(json.bufferViews)&&json.bufferViews.length>0&&json.bufferViews.length<=100000,'Buffer view count limit');
+  // No extension-private byte pointers may be relocated.
+  const stack=[json];
+  while(stack.length){const value=stack.pop();if(value&&typeof value==='object'){
+    requireThat(!Object.hasOwn(value,'extensions'),'Extension object is not supported');
+    for(const child of Object.values(value))if(child&&typeof child==='object')stack.push(child);
+  }}
+  const ranges=json.bufferViews.map((v,i)=>{
+    const start=v.byteOffset??0,end=start+v.byteLength;
+    requireThat(v.buffer===0&&Number.isSafeInteger(start)&&start>=0&&Number.isSafeInteger(v.byteLength)&&v.byteLength>0&&Number.isSafeInteger(end)&&end<=declared,'Invalid buffer view '+i);
+    return {start,end,i};
+  });
+  return {json,bin,ranges};
+}
+function encode(json,bin){
+  const j=Buffer.from(JSON.stringify(json)), jp=Buffer.concat([j,Buffer.alloc((4-j.length%4)%4,32)]);
+  const bp=Buffer.concat([bin,Buffer.alloc((4-bin.length%4)%4)]);
+  const h=Buffer.alloc(20),b=Buffer.alloc(8);
+  h.write('glTF');h.writeUInt32LE(2,4);h.writeUInt32LE(28+jp.length+bp.length,8);h.writeUInt32LE(jp.length,12);h.writeUInt32LE(0x4e4f534a,16);
+  b.writeUInt32LE(bp.length,0);b.writeUInt32LE(0x004e4942,4);
+  return Buffer.concat([h,jp,b,bp]);
+}
+function normalized(json){
+  const j=structuredClone(json);
+  delete j.buffers[0].byteLength;
+  for(const v of j.bufferViews)delete v.byteOffset;
+  return j;
+}
+function verifyEquivalent(before,after){
+  const a=decode(before),b=decode(after);
+  assert.deepStrictEqual(normalized(a.json),normalized(b.json),'Non-layout JSON changed');
+  for(const r of a.ranges){
+    const s=b.ranges[r.i];
+    requireThat(r.start%4===s.start%4,'Changed alignment');
+    requireThat(a.bin.subarray(r.start,r.end).equals(b.bin.subarray(s.start,s.end)),'Buffer view bytes changed: '+r.i);
+  }
+  return true;
+}
+function repack(bytes){
+  const {json,bin,ranges}=decode(bytes);
+  const groups=[];
+  for(const r of [...ranges].sort((a,b)=>a.start-b.start||a.end-b.end||a.i-b.i)){
+    const last=groups.at(-1);
+    // Preserve overlapping/adjacent views and their relative offsets.
+    if(last&&r.start<=last.end){last.end=Math.max(last.end,r.end);last.views.push(r);}
+    else groups.push({start:r.start,end:r.end,views:[r]});
+  }
+  const chunks=[];let cursor=0;
+  for(const g of groups){
+    const pad=(g.start%4-cursor%4+4)%4;
+    if(pad)chunks.push(Buffer.alloc(pad));
+    cursor+=pad;
+    for(const r of g.views)json.bufferViews[r.i].byteOffset=cursor+r.start-g.start;
+    const data=bin.subarray(g.start,g.end);chunks.push(data);cursor+=data.length;
+  }
+  json.buffers[0].byteLength=cursor;
+  const candidate=encode(json,Buffer.concat(chunks,cursor));
+  const result=candidate.length<bytes.length?candidate:bytes;
+  verifyEquivalent(bytes,result);
+  return result;
+}
+function counts(bytes,metrics){
+  const {json:j}=decode(bytes);
+  let vertices=0;
+  const stack=[...j.scenes[j.scene].nodes];
+  while(stack.length){const n=j.nodes[stack.pop()];if(n.mesh!==undefined)
+    for(const p of j.meshes[n.mesh].primitives)vertices+=j.accessors[p.attributes.POSITION].count;
+    stack.push(...(n.children||[]));
+  }
+  const views=new Set();
+  for(const a of j.animations||[])for(const s of a.samplers)for(const i of [s.input,s.output]){
+    const x=j.accessors[i];if(x.bufferView!==undefined)views.add(x.bufferView);
+    if(x.sparse){views.add(x.sparse.indices.bufferView);views.add(x.sparse.values.bufferView);}
+  }
+  return {glbBytes:bytes.length,triangles:metrics.triangles,vertices,drawCalls:metrics.drawCalls,
+    estimatedTextureMemoryBytes:metrics.textureBytes,animationReferencedViewBytes:[...views].reduce((n,i)=>n+j.bufferViews[i].byteLength,0),clips:metrics.clips};
+}
+async function optimize(bytes,spec,descriptor){
+  const t=performance.now();
+  requireThat(sha(bytes)===descriptor.runtime.sha256,'Source runtime digest mismatch');
+  const before=await inspectModel(bytes,spec,descriptor);
+  const out=repack(bytes);
+  const after=await inspectModel(out,spec,descriptor);
+  const a=counts(bytes,before),b=counts(out,after);
+  assert.deepStrictEqual({...a,glbBytes:0},{...b,glbBytes:0},'Structural metrics changed');
+  const identity={algorithm:'core-glb-gap-repack-v1',assetId:descriptor.id,sourceRevision:descriptor.revision,
+    sourceMasterSHA256:descriptor.source.sha256,sourceRuntimeSHA256:sha(bytes),derivedRuntimeSHA256:sha(out)};
+  return {bytes:out,report:{version:1,identity,derivativeId:sha(JSON.stringify(identity)),
+    status:out.length<bytes.length?'reduced':'no-benefit',before:a,after:b,bytesSaved:bytes.length-out.length,
+    equivalence:'all buffer-view bytes and non-layout core JSON identical',geometryAndAnimation:'exact core data preserved; no rendered deviation measurement',
+    visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
+    elapsedMilliseconds:performance.now()-t}};
+}
+function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..')){
+  const destination=path.join(fs.realpathSync(path.dirname(path.resolve(out))),path.basename(path.resolve(out)));
+  const within=(root)=>{const rel=path.relative(fs.realpathSync(root),destination);return rel===''||(!path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep));};
+  requireThat(!within(source)&&!within(repository),'Output must be outside the repository and source candidate');
+  return destination;
+}
+async function main(){
+  const [dir,out]=process.argv.slice(2);
+  requireThat(dir&&out&&process.argv.length===4,'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR');
+  const destination=outputDirectory(dir,out);
+  const descriptorPath=path.join(dir,'candidate.json');
+  requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
+  const m=JSON.parse(fs.readFileSync(descriptorPath,'utf8'));
+  const spec=manifest.assets.find(a=>a.id===m.id&&a.kind==='model');
+  requireThat(spec,'Unknown model');metadata(m,spec);
+  await validateCandidate(dir,spec);
+  const runtime=path.join(dir,m.runtime.path);
+  requireThat(fs.lstatSync(runtime).isFile()&&fs.statSync(runtime).size<=LIMIT,'Invalid runtime file');
+  const result=await optimize(fs.readFileSync(runtime),spec,m);
+  fs.mkdirSync(destination); // exclusive; do not overwrite any artifact
+  fs.writeFileSync(path.join(destination,result.report.identity.derivedRuntimeSHA256+'.glb'),result.bytes,{flag:'wx'});
+  fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
+  console.log(JSON.stringify(result.report,null,2));
+}
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory};
+if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

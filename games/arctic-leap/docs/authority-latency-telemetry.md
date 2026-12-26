@@ -1,0 +1,27 @@
+# Authority latency telemetry
+
+This is a local authority measurement increment, not a production benchmark.
+
+Successful non-replayed claim, renew, release, publication and first projection
+operations record aggregate count, total and maximum elapsed milliseconds plus
+one durable histogram bucket in the same transaction. A rolled-back decision
+does not contribute a success sample. Timings use monotonic elapsed time;
+publication includes preflight and dependency validation, and projection includes
+remote verification. The lease-operation timings include local request checking
+and database lock acquisition, but exclude ingress/authentication and scheduler
+queue delay. Samples are emitted before the final SQLite commit and do not
+measure final commit/fsync or response delivery.
+
+Buckets have fixed millisecond upper bounds (0, 1, 2, 5, 10, 20, 50, 100,
+200, 500, 1000, 2000, 5000, 10000, 30000, 60000, 120000, 300000) and one
+overflow bucket, per operation type. No producer, asset, request or credential
+labels. Storage remains bounded in cardinality. The existing schema-v2
+counters table is reused; no automatic migration or reset is performed.
+
+The P50/P95/P99 fields are nearest-rank **upper bounds**, not exact
+quantiles; the observed maximum tightens the selected bound. If earlier
+aggregate samples lack buckets, the quantiles are null, coverage is explicit,
+and the existing count/mean/max remain available. No samples means null.
+Failure counts and recovery intent observations retain their existing scope.
+No rate, scheduler wait, external GitHub API pressure, database outage or
+production throughput measurement is inferred from these local samples.

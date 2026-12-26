@@ -1,0 +1,39 @@
+name: Arctic Leap lossless optimization QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/factory/**'
+      - '.github/workflows/arctic-leap-optimization.yml'
+permissions:
+  contents: read
+jobs:
+  optimization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact head and install validator
+        working-directory: games/arctic-leap/factory
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Run optimization regressions
+        working-directory: games/arctic-leap/factory
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARCTIC_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-optimization.json
+        run: node --max-old-space-size=768 --test optimize_glb.test.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-optimization-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/arctic-optimization.json
+          if-no-files-found: error
