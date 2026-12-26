@@ -188,7 +188,7 @@ function dependencyClosure(rootKey,deps){
 async function main(){
   const [head,base,out]=process.argv.slice(2);
   check(/^[a-f0-9]{40}$/.test(head)&&/^[a-f0-9]{40}$/.test(base)&&out,'Usage: validate.cjs HEAD BASE OUTPUT');
-  const git=(...args)=>cp.execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024}).trim();
+  const git=(...args)=>cp.execFileSync('git',args,{cwd:path.resolve(root,'..','..'),encoding:'utf8',maxBuffer:16*1024*1024}).trim();
   check(git('rev-parse','HEAD')===head,'Exact head mismatch');
   const changed=git('diff','--name-only','--no-renames',base+'...'+head,'--','games/arctic-leap').split('\n').filter(Boolean);
   const findings=[], rows=[], validated=[], targets=new Set();
