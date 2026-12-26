@@ -1,0 +1,47 @@
+name: Action pilot reference package
+
+on:
+  pull_request:
+    paths:
+      - 'tools/prepare_action_pilot.py'
+      - 'tools/test_prepare_action_pilot.py'
+      - '.github/workflows/action-pilot-reference.yml'
+  workflow_dispatch:
+    inputs:
+      role:
+        description: Canonical character role
+        required: true
+        default: auditor
+      action:
+        description: Action group
+        required: true
+        type: choice
+        options: [idle, walk, tense, alert, cheer, jump, swim, sink, dive]
+        default: walk
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      ROLE: ${{ inputs.role || 'auditor' }}
+      ACTION: ${{ inputs.action || 'walk' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Prepare exact-commit reference package
+        run: python tools/prepare_action_pilot.py --revision "$REVISION" --role "$ROLE" --action "$ACTION" --out "$RUNNER_TEMP/action-pilot"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: action-pilot-reference-${{ github.run_id }}
+          path: ${{ runner.temp }}/action-pilot
+          if-no-files-found: error
