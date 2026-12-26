@@ -35,7 +35,7 @@ jobs:
           main="$(git -C ../trusted rev-parse HEAD)"
           read -r head parent extra <<< "$(git rev-list --parents -n1 HEAD)"
           [[ "$head" == "$GITHUB_SHA" && "$parent" == "$main" && -z "${extra:-}" ]]
-          git diff --name-status "$parent" "$head" | python -c 'import sys; rows=[l.rstrip("\n").split("\t") for l in sys.stdin]; assert rows and all(len(r)==2 and r[0]=="A" and r[1].startswith("transfer-inbox/") for r in rows)'
+          git diff --no-renames --name-status "$parent" "$head" | python -c 'import sys; rows=[l.rstrip("\n").split("\t") for l in sys.stdin]; sys.exit(0 if rows and all(len(r)==2 and r[0]=="A" and r[1].startswith("transfer-inbox/") for r in rows) else "Non-inbox staging change")'
       - run: python -m pip install -r trusted/requirements.txt
       - name: Verify and publish through scoped artwork publisher
         env:
@@ -44,6 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           main="$(git -C trusted rev-parse HEAD)"
+          python -c 'import json, os; m=json.load(open("stage/transfer-inbox/manifest.json")); expected="refs/heads/transfer/"+m["id"]; raise SystemExit(0 if os.environ["GITHUB_REF"]==expected else "Transfer id/ref mismatch")'
           python trusted/tools/chatgpt_transfer.py publish --stage stage/transfer-inbox --out "$RUNNER_TEMP/reconstructed" --expected-main "$main" | tee "$RUNNER_TEMP/transfer-receipt.json"
       - uses: actions/upload-artifact@v4
         with:

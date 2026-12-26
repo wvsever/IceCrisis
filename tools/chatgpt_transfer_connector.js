@@ -52,7 +52,21 @@ async function transfer(config) {
   const commit = await tools.mcp__GitHub__create_commit({repository_full_name:repo,
     message:"Stage verified artwork transfer "+m.id,tree_sha:tree.result.sha,parent_sha:m.main});
   const branch = "transfer/"+m.id;
-  await tools.mcp__GitHub__create_branch({repository_full_name:repo,branch_name:branch,sha:commit.result.sha});
+  // Create at main first: the subsequent fast-forward is an ordinary push
+  // with an unambiguous inbox-only diff, even for newly created branches.
+  // Recover a failed branch creation response only when the ref is still main.
+  try {
+    await tools.mcp__GitHub__create_branch({repository_full_name:repo,branch_name:branch,sha:m.main});
+  } catch (error) {
+    const existing = await tools.mcp__GitHub__fetch_commit({repo_full_name:repo,commit_sha:branch});
+    check(existing.result?.commit?.sha === m.main,"Transfer ref already advanced; inspect the original run, do not overwrite");
+  }
+  const initial = await tools.mcp__GitHub__fetch_commit({repo_full_name:repo,commit_sha:branch});
+  check(initial.result?.commit?.sha === m.main,"Staging branch is not pinned main");
+  const latest = await tools.mcp__GitHub__fetch_commit({repo_full_name:repo,commit_sha:"main"});
+  check(latest.result?.commit?.sha === m.main,"Main advanced before staging; use a fresh transfer id");
+  const moved = await tools.mcp__GitHub__update_ref({repository_full_name:repo,branch_name:branch,sha:commit.result.sha,expected_sha:m.main,force:false});
+  check(moved.result?.success === true,"Staging update failed; inspect branch before retry");
   const actual = await tools.mcp__GitHub__fetch_commit({repo_full_name:repo,commit_sha:branch});
   check(actual.result?.commit?.sha === commit.result.sha,"Staging branch mismatch");
   text({branch,commit:commit.result.sha,parts:all.length,workflow:"Artwork Transfer Import"});
