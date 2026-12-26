@@ -10,6 +10,7 @@ from PIL import Image
 from artwork_qa import alpha_metrics, cell_bounds, contact_sheet, loop, BACKGROUNDS
 from validate import check
 from transfer_binary import metadata
+from artwork_scope import changed_sheet_scope, role_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,13 +52,19 @@ def inventory(root, manifest):
     return result
 
 
-def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True):
+def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, sheets=()):
     manifest = json.loads((root / "manifest.json").read_text())
     known = role_names(manifest)
     if not set(roles).issubset(known):
         raise ValueError("Unknown canonical role")
     if min(desktop, mobile) < 1:
         raise ValueError("Preview sizes must be positive")
+    targets, coverage_errors = changed_sheet_scope(manifest, changed, sheets)
+    if changed is not None:
+        # A final asset promotion is not a candidate-only submission.
+        roles = {role for role in roles if not (
+            {f"assets/{p}" for p in role_paths(role)}.intersection(changed)
+            and not {f"candidates/{p}" for p in role_paths(role)}.intersection(changed))}
     out.mkdir(parents=True, exist_ok=True)
     report = {"scope": "structural diagnostics only; not artistic approval",
               "commit": git(root, "rev-parse", "HEAD").decode().strip(),
@@ -65,7 +72,7 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True):
               "preview_cell_heights_px": {"desktop": desktop, "mobile": mobile},
               "scale_limit": "Representative cell-scale simulation; runtime destination rectangles not available",
               "anchor_limit": "Bounding-box geometry, not semantic feet or waterline",
-              "roles": {}, "errors": [], "inventory": inventory(root, manifest), "comparisons": {}}
+              "roles": {}, "sheets": {}, "errors": coverage_errors, "inventory": inventory(root, manifest), "comparisons": {}}
     for role in sorted(set(roles)):
         role_out = out / role
         role_out.mkdir(exist_ok=True)
@@ -76,7 +83,7 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True):
             entry["errors"].append("Evidence-only submission: no candidate PNG changed in this PR")
         for full in expected:
             path = root / full
-            if not path.is_file():
+            if not path.is_file() or path.is_symlink():
                 entry["errors"].append(f"Missing required candidate: {full}")
                 continue
             spec = manifest["sheets"][full.removeprefix("candidates/")]
@@ -106,6 +113,45 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True):
         elif not entry["errors"]:
             entry["errors"].append("Canonical 16-frame sequence incomplete")
         report["errors"].extend(f"{role}: {e}" for e in entry["errors"])
+    for full in sorted(targets):
+        path = root / full
+        entry = report["sheets"][full] = {"errors": [], "previews": {}}
+        if not path.is_file() or path.is_symlink():
+            entry["errors"].append("Missing or nonregular canonical sheet")
+        else:
+            spec = manifest["sheets"][full.split("/", 1)[1]]
+            errors, frames = check(path, spec, manifest)
+            entry.update(metadata(path.read_bytes()), errors=errors, frames=frames)
+            if not errors:
+                try:
+                    cells = load_cells(path, spec)
+                    entry["opacity_and_anchors"] = {name: alpha_metrics(cell, connected=connected)
+                                                    for name, cell in cells.items()}
+                    output = out / "sheets" / full.removesuffix(".png")
+                    output.mkdir(parents=True, exist_ok=True)
+                    names = list(cells)
+                    for scale, size in (("desktop", desktop), ("mobile", mobile)):
+                        for bg, color in BACKGROUNDS.items():
+                            target = output / f"{scale}-{bg}.png"
+                            contact_sheet(list(cells.values()), names, target, size, color, spec["columns"])
+                            entry["previews"][target.relative_to(out).as_posix()] = metadata(target.read_bytes())
+                        sequences = []
+                        if full.split("/", 1)[1].startswith("environment/"):
+                            if all(n.startswith(("A-", "B-")) for n in names):
+                                sequences = [(prefix, [n for n in names if n.startswith(prefix+"-")]) for prefix in ("A", "B")]
+                            elif all(n.startswith(("wide-", "tall-")) for n in names):
+                                sequences = [(prefix, [n for n in names if n.startswith(prefix+"-")]) for prefix in ("wide", "tall")]
+                            else:
+                                sequences = [("deterioration", names)]
+                        for label, sequence in sequences:
+                            target = output / f"{scale}-{label}.gif"
+                            loop([cells[n] for n in sequence], target, size, BACKGROUNDS["water"], 350)
+                            entry["previews"][target.relative_to(out).as_posix()] = metadata(target.read_bytes())
+                except (OSError, ValueError) as exc:
+                    entry["errors"].append(str(exc))
+        report["errors"].extend(f"{full}: {e}" for e in entry["errors"])
+    report["coverage"] = {"character_roles": sorted(roles), "other_sheets": sorted(targets),
+                          "mode": "targeted" if roles or targets or report["errors"] else "inventory-only"}
     # Compare one explicitly sourced idle per role. Targeted candidates take precedence;
     # other roles prefer final assets. A final path is not a declaration of approval.
     idle, labels = [], []
@@ -132,7 +178,7 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True):
                 contact_sheet(idle, labels, target, size, BACKGROUNDS[bg], 4)
                 report["comparison_previews"][target.name] = metadata(target.read_bytes())
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
-    print(json.dumps({"commit": report["commit"], "roles": sorted(roles),
+    print(json.dumps({"commit": report["commit"], "roles": sorted(roles), "coverage": report["coverage"],
                       "canonical_sheets_present": sum(bool(v) for v in report["inventory"].values()),
                       "canonical_sheets_total": len(report["inventory"]), "errors": report["errors"]}, indent=2))
     return int(bool(report["errors"]))
@@ -145,6 +191,7 @@ def main():
     p.add_argument("--expected-head", required=True)
     p.add_argument("--base", help="Pinned PR base; infer roles from three-dot changed paths")
     p.add_argument("--role", action="append", default=[])
+    p.add_argument("--sheet", action="append", default=[], help="Canonical non-character sheet path")
     p.add_argument("--desktop", type=int, default=96)
     p.add_argument("--mobile", type=int, default=48)
     p.add_argument("--skip-components", action="store_true")
@@ -162,7 +209,7 @@ def main():
             p.error("Base must be a full commit SHA")
         changed = set(git(root, "diff", "--name-only", "-z", "--no-renames", f"{args.base}...{args.expected_head}").decode().split("\0")) - {""}
         roles |= affected_roles(changed, role_names(manifest))
-    return run(root, args.out, roles, changed, args.desktop, args.mobile, not args.skip_components)
+    return run(root, args.out, roles, changed, args.desktop, args.mobile, not args.skip_components, args.sheet)
 
 
 if __name__ == "__main__":

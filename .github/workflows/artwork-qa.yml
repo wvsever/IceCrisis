@@ -5,7 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       role:
-        description: Canonical character role (empty = inventory only)
+        description: Canonical character role (empty = no explicit role)
+        required: false
+        type: string
+      sheet:
+        description: Canonical environment/UI sheet path (optional)
         required: false
         type: string
 permissions:
@@ -21,6 +25,7 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
       MANUAL_ROLE: ${{ inputs.role || '' }}
+      MANUAL_SHEET: ${{ inputs.sheet || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +45,7 @@ jobs:
           args=(--expected-head "$HEAD_SHA" --out "$RUNNER_TEMP/artwork-qa")
           if [[ -n "$BASE_SHA" ]]; then args+=(--base "$BASE_SHA"); fi
           if [[ -n "$MANUAL_ROLE" ]]; then args+=(--role "$MANUAL_ROLE"); fi
+          if [[ -n "$MANUAL_SHEET" ]]; then args+=(--sheet "$MANUAL_SHEET"); fi
           python tools/artwork_factory.py "${args[@]}"
       - name: Upload exact-head review evidence
         if: always()
