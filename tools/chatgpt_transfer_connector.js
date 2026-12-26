@@ -13,7 +13,7 @@ async function transfer(config) {
     check(x.start_line == null || x.start_line === start, "Wrong start line");
     return {x, value:x.content.join("\n")};
   };
-  const {x:mr,value:raw} = await read(config.manifest_id,1,10000);
+  const {x:mr,value:raw} = await read(config.manifest_id,1,8);
   check(!mr.has_more, "Manifest truncated");
   const m = JSON.parse(raw);
   check(m.schema === 1 && /^[a-z0-9][a-z0-9-]{0,62}$/.test(m.id), "Invalid manifest");

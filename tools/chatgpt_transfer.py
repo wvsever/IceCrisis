@@ -102,7 +102,7 @@ def prepare(args):
                 for j in range(0, len(s), LINE):
                     f.write(s[j:j+LINE] + "\n")
     check_manifest(m)
-    (out / "manifest.json").write_text(json.dumps(m, indent=2) + "\n", encoding="utf-8")
+    (out / "manifest.json").write_text(json.dumps(m, separators=(",", ":")) + "\n", encoding="utf-8")
     return {"id": m["id"], "files": len(m["files"]),
             "parts": sum(len(f["parts"]) for f in m["files"]),
             "manifest": str(out / "manifest.json")}
