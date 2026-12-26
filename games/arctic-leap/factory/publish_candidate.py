@@ -22,6 +22,8 @@ MANIFEST = "games/arctic-leap/factory/manifest.json"
 MAX_FILE = 50 * 1024 * 1024
 MAX_TOTAL = 250 * 1024 * 1024
 MAX_REVISIONS = 32
+MAX_FILES = 11
+SUPPORTED_KINDS = {"model", "material", "effect", "audio", "ui"}
 HEX = re.compile(r"[0-9a-f]{64}")
 SHA = re.compile(r"[0-9a-f]{40}")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
@@ -68,7 +70,7 @@ def load_local(directory):
     files = {}
     total = 0
     for p in directory.iterdir():
-        require(len(files) < 3 and NAME.fullmatch(p.name) and not p.is_symlink() and p.is_file(), "Unexpected candidate entry")
+        require(len(files) < MAX_FILES and NAME.fullmatch(p.name) and not p.is_symlink() and p.is_file(), "Unexpected candidate entry")
         require(0 < p.stat().st_size <= MAX_FILE, "Candidate size limit")
         with p.open("rb") as f:
             data = f.read(MAX_FILE + 1)
@@ -85,16 +87,25 @@ def describe(files, specs):
     require(isinstance(m, dict), "Invalid descriptor")
     asset = m.get("id")
     rev = m.get("revision")
-    require(isinstance(asset, str) and asset in specs and specs[asset]["kind"] == "model", "Unsupported asset ID")
+    require(isinstance(asset, str) and asset in specs and specs[asset]["kind"] in SUPPORTED_KINDS, "Unsupported asset ID")
     require(isinstance(rev, str) and HEX.fullmatch(rev), "Invalid revision")
     spec = specs[asset]
     expected = {"candidate.json"}
-    for kind, suffix in (("runtime", ".glb"), ("source", ".blend")):
-        f = m[kind]
+    folded = {"candidate.json"}
+    if spec["kind"] == "model":
+        descriptors = [(m["runtime"], ".glb"), (m["source"], ".blend")]
+    else:
+        require(m.get("kind") == spec["kind"] and isinstance(m.get("files"), list), "Wrong category descriptor")
+        require([f["role"] for f in m["files"]] == spec["roles"], "Missing or unordered category roles")
+        suffix = ".wav" if spec["kind"] == "audio" else ".png"
+        descriptors = [(f[k], suffix) for f in m["files"] for k in ("runtime", "source")]
+    require(len(descriptors) + 1 <= MAX_FILES, "Candidate file-count limit")
+    for f, suffix in descriptors:
         name = f["path"]
-        require(isinstance(name, str) and NAME.fullmatch(name) and name.endswith(suffix) and name not in expected, "Invalid file name")
+        require(isinstance(name, str) and NAME.fullmatch(name) and name.endswith(suffix) and name.lower() not in folded, "Invalid file name")
         expected.add(name)
-        require(name in files and digest(files[name])["sha256"] == f["sha256"], "File checksum mismatch")
+        folded.add(name.lower())
+        require(name in files and 0 < len(files[name]) <= MAX_FILE and digest(files[name])["sha256"] == f["sha256"], "File checksum mismatch")
     require(set(files) == expected, "Incomplete or unexpected candidate files")
     deps = m["dependencies"]
     require(isinstance(deps, list) and len(deps) <= MAX_REVISIONS, "Invalid dependencies")
@@ -146,7 +157,7 @@ def check_dependencies(api, tree, files, specs, validate=validate_snapshot):
             entry = lookup(api, tree, dep)
             require(entry and entry["type"] == "tree", "Dependency absent from pinned main: " + dep)
             listing = api.get("git/trees/" + entry["sha"])
-            require(not listing.get("truncated") and len(listing["tree"]) == 3, "Incomplete dependency tree")
+            require(not listing.get("truncated") and 1 < len(listing["tree"]) <= MAX_FILES, "Incomplete dependency tree")
             dep_files = {}
             for e in listing["tree"]:
                 require(NAME.fullmatch(e["path"]) and e["path"] not in dep_files, "Invalid dependency path")

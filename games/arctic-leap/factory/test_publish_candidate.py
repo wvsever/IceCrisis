@@ -139,6 +139,30 @@ class PublicationTests(unittest.TestCase):
             self.publish()
         self.assertIsNone(self.api.ref)
 
+    def test_nonmodel_complete_roles(self):
+        image = b"actual PNG bytes would be checked by canonical validator"
+        digest = hashlib.sha256(image).hexdigest()
+        spec = {"id": "game-hud", "category": "ui", "kind": "ui", "roles": ["hud"]}
+        m = {"id": "game-hud", "kind": "ui", "revision": REV, "dependencies": [],
+             "files": [{"role": "hud", "runtime": {"path": "hud.png", "sha256": digest},
+                        "source": {"path": "master.png", "sha256": digest}}]}
+        files = {"candidate.json": json.dumps(m).encode(), "hud.png": image, "master.png": image}
+        _, _, destination = p.describe(files, {"game-hud": spec})
+        self.assertEqual(destination, p.PREFIX + "ui/game-hud/" + REV)
+        del files["master.png"]
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            p.describe(files, {"game-hud": spec})
+
+    def test_nonmodel_conflicting_case_path(self):
+        b = b"binary"
+        digest = hashlib.sha256(b).hexdigest()
+        spec = {"id": "game-hud", "category": "ui", "kind": "ui", "roles": ["hud"]}
+        m = {"id": "game-hud", "kind": "ui", "revision": REV, "dependencies": [],
+             "files": [{"role": "hud", "runtime": {"path": "hud.png", "sha256": digest},
+                        "source": {"path": "HUD.png", "sha256": digest}}]}
+        with self.assertRaisesRegex(ValueError, "Invalid file name"):
+            p.describe({"candidate.json": json.dumps(m).encode(), "hud.png": b, "HUD.png": b}, {"game-hud": spec})
+
     def test_oversized_descriptor(self):
         self.files["candidate.json"] = b"x" * 65537
         with self.assertRaisesRegex(ValueError, "oversized"):
