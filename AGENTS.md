@@ -74,6 +74,10 @@ Include source/base revision, binary paths and verified blob SHAs, validation re
 
 The Python helper performs preparation, blob upload (optional direct API), and SHA verification. Tree/commit/ref/PR operations are intentionally separate so an agent can use the authorized GitHub connector and check the scope at each step. A blob creation alone is not a PR or proof of inclusion in the repository tree.
 
+## GitHub Actions fallback for binary publication
+
+If local Python cannot access GitHub or transfer complete binary payloads through the connector, use a dedicated, temporary GitHub Actions build branch to generate or retrieve the actual full-resolution artwork, run canonical validation and publish with the repository's Python Git Blob API helpers using `GITHUB_TOKEN` and minimal permissions. Verify SHA-1, SHA-256, byte readback and exact committed paths before creating or updating the scoped draft PR through the connector. Keep the workflow off main and out of the artwork PR; never overwrite another branch, substitute unavailable artwork, or claim success before verification. Proven by [PR #27](https://github.com/wvsever/IceCrisis/pull/27) and [successful run 51859061217](https://github.com/wvsever/IceCrisis/actions/runs/51859061217).
+
 ## Batch publishing from an authenticated Python environment
 
 Use `tools/publish_artwork.py` to publish a complete character pair and optional role-specific review evidence in one verified transaction sequence. It discovers an existing GH_TOKEN/GITHUB_TOKEN or authenticated GitHub CLI session; it does not print credentials. Run from a trusted environment that has both the actual local files and authorized GitHub API access. A chat connector alone does not provide Python credentials or a lossless filesystem-to-connector bridge.
