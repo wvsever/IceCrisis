@@ -1,0 +1,159 @@
+"""Verify immutable model master bytes using an explicitly isolated Blender process."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import time
+
+import runtime_preview as preview
+from rigged_lifecycle import blender_run, candidate
+
+HERE = Path(__file__).resolve().parent
+LIMIT = 50 * 1024 * 1024
+PROFILE = "blender-4.5.14-nla-core-glb-v1"
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def verify(blender, spec, descriptor, files):
+    started = time.monotonic()
+    source = files[descriptor["source"]["path"]]
+    runtime = files[descriptor["runtime"]["path"]]
+    require(digest(source) == descriptor["source"]["sha256"] and digest(runtime) == descriptor["runtime"]["sha256"],
+            "Candidate digest mismatch")
+    require(0 < len(source) <= LIMIT and 0 < len(runtime) <= LIMIT, "Candidate byte limit")
+    require(Path(blender).resolve().name == "blender" and Path(blender).resolve().is_file(), "Missing pinned Blender")
+    bwrap = shutil.which("bwrap")
+    require(bwrap is not None, "bubblewrap missing; refusing unsandboxed master verification")
+    with tempfile.TemporaryDirectory(prefix="arctic-master-") as tmp:
+        root = Path(tmp)
+        input_dir, output_dir = root / "input", root / "output"
+        input_dir.mkdir()
+        output_dir.mkdir(mode=0o777)
+        output_dir.chmod(0o777)  # temporary private parent; sandbox UID cannot write elsewhere
+        master = input_dir / "master.blend"
+        master.write_bytes(source)
+        master.chmod(0o444)
+        cmd = ["sudo", "-n", bwrap, "--unshare-all", "--die-with-parent", "--new-session",
+               "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL", "--clearenv",
+               "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin",
+               "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+               "--ro-bind", "/etc/fonts", "/etc/fonts",
+               "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
+               "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+               "--ro-bind", str(Path(blender).resolve().parent), "/blender",
+               "--ro-bind", str(HERE / "source_verify_worker.py"), "/worker.py",
+               "--ro-bind", str(input_dir), "/input", "--bind", str(output_dir), "/output",
+               "--chdir", "/output", "--setenv", "HOME", "/tmp",
+               "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "XDG_CACHE_HOME", "/tmp/cache",
+               "--setenv", "BLENDER_USER_CONFIG", "/tmp/config",
+               "/usr/bin/prlimit", "--as=8589934592", "--cpu=120", "--fsize=52428800", "--nofile=512", "--",
+               "/blender/blender", "--background", "--factory-startup", "--disable-autoexec",
+               "--threads", "2", "--python-exit-code", "1", "--python", "/worker.py", "--",
+               "--asset", spec["id"], "--clips", json.dumps(spec["clips"]), "--rig", "yes" if spec["rig"] else "no"]
+        subprocess.run(cmd, check=True, timeout=150, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+        exported = output_dir / "reexport.glb"
+        evidence = output_dir / "source-evidence.json"
+        require(set(p.name for p in output_dir.iterdir()) == {exported.name, evidence.name}, "Unexpected sandbox output")
+        for p, limit in ((exported, LIMIT), (evidence, 1024 * 1024)):
+            st = p.lstat()
+            require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit, "Invalid sandbox output")
+        data = exported.read_bytes()
+        result = json.loads(evidence.read_text())
+        require(result["asset"] == spec["id"] and result["blenderVersion"] == "4.5.14" and
+                result["sourceSHA256"] == digest(source) and result["reexportSHA256"] == digest(data),
+                "Source evidence identity mismatch")
+        require(master.read_bytes() == source, "Master modified")
+        require(data == runtime, "Exact re-export mismatch; source/runtime correspondence not verified")
+        return dict(result, profile=PROFILE, revision=descriptor["revision"],
+                    runtimeSHA256=digest(runtime), exactReexport=True, sourceVerified=True,
+                    runtimeAcceptance=False, artisticAcceptance=False,
+                    elapsedSeconds=time.monotonic() - started)
+
+def fixture(blender):
+    rows = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for asset in ("polar-bear-cub", "arctic-fish"):
+            spec = next(s for s in json.loads((HERE / "manifest.json").read_text())["assets"] if s["id"] == asset)
+            folder = root / asset
+            folder.mkdir()
+            blender_run(blender, asset, folder, "build")
+            blender_run(blender, asset, folder, "reopen")
+            m, files = candidate(asset, folder)
+            preview.validate_snapshot(files, m, spec)
+            rows.append(verify(blender, spec, m, files))
+            # A different valid runtime byte sequence must never receive correspondence approval.
+            modified = dict(files)
+            original = files[m["runtime"]["path"]]
+            modified[m["runtime"]["path"]] = original[:-1] + bytes([original[-1] ^ 1])
+            try:
+                verify(blender, spec, m, modified)
+            except ValueError as exc:
+                require("digest mismatch" in str(exc), "Wrong digest rejection")
+            else:
+                raise ValueError("Mismatched runtime was accepted")
+        # A generated source with an embedded text block must be refused even with matching source hash.
+        folder = root / "polar-bear-cub"
+        spec = next(s for s in json.loads((HERE / "manifest.json").read_text())["assets"] if s["id"] == "polar-bear-cub")
+        m, files = candidate(spec["id"], folder)
+        defect = root / "defect.blend"
+        subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
+                        "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
+                        "--", str(folder / "master.blend"), str(defect)], check=True, timeout=60)
+        files[m["source"]["path"]] = defect.read_bytes()
+        m["source"]["sha256"] = digest(files[m["source"]["path"]])
+        try:
+            verify(blender, spec, m, files)
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise ValueError("Embedded text defect was accepted")
+    return {"synthetic": True, "productionArtwork": False, "assets": rows,
+            "defectsRefused": ["runtime-digest-mismatch", "embedded-text"], "artisticAcceptance": False, "runtimeAcceptance": False}
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--blender", type=Path, required=True)
+    parser.add_argument("--head", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--asset")
+    parser.add_argument("--revision")
+    args = parser.parse_args()
+    require(bool(args.asset) == bool(args.revision), "Specify asset and revision together")
+    source = preview.GitSource(args.head)
+    require(not source.git("status", "--porcelain", "--untracked-files=no", "--", "games/arctic-leap/factory").strip(),
+            "Modified trusted Factory checkout")
+    require(not args.out.resolve().is_relative_to(preview.ROOT), "Output must remain outside repository")
+    if args.asset:
+        inventory = preview.parse(source.inventory())
+        spec = next((s for s in inventory["assets"] if s["id"] == args.asset and s["kind"] == "model"), None)
+        require(spec is not None and preview.HEX.fullmatch(args.revision), "Invalid model/revision")
+        # Validate exact committed bytes and full dependency closure before parsing the editable source.
+        preview.build(source, {args.asset: args.revision})
+        source = preview.GitSource(args.head)
+        files = source.candidate(preview.PREFIX + spec["category"] + "/" + spec["id"] + "/" + args.revision)
+        m = preview.parse(files["candidate.json"])
+        require(m["id"] == args.asset and m["revision"] == args.revision, "Candidate identity mismatch")
+        result = {"synthetic": False, "assets": [verify(args.blender.resolve(), spec, m, files)],
+                  "artisticAcceptance": False, "runtimeAcceptance": False}
+    else:
+        result = fixture(args.blender.resolve())
+    result["head"] = args.head
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("x") as f:
+        json.dump(result, f, indent=2, allow_nan=False)
+    print(json.dumps(result, indent=2, allow_nan=False))
+
+if __name__ == "__main__":
+    main()
