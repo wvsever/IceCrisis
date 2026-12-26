@@ -60,11 +60,14 @@ def load_policy(raw):
     producers = p["producerIds"]
     need(isinstance(producers, list) and producers and all(map(numeric_id, producers)) and len(set(producers)) == len(producers), "Missing or invalid trusted producer IDs")
     need(isinstance(p["gates"], dict) and set(p["gates"]) == set(GATES), "Policy must define all three gates")
+    all_reviewers = set()
     for gate, rule in p["gates"].items():
         need(isinstance(rule, dict) and set(rule) == {"reviewerIds", "criteriaSHA256", "requiredEvidence"}, "Invalid gate policy")
         ids = rule["reviewerIds"]
         need(isinstance(ids, list) and ids and all(map(numeric_id, ids)) and len(set(ids)) == len(ids), "Invalid authorized reviewers")
         need(not set(ids).intersection(producers), "Producer cannot be a reviewer")
+        need(not all_reviewers.intersection(ids), "Reviewer accounts must be disjoint across gates")
+        all_reviewers.update(ids)
         need(isinstance(rule["criteriaSHA256"], str) and HEX.fullmatch(rule["criteriaSHA256"]), "Invalid criteria digest")
         names = rule["requiredEvidence"]
         need(isinstance(names, list) and names and len(names) <= 32 and all(isinstance(n, str) and NAME.fullmatch(n) for n in names) and len(set(names)) == len(names), "Invalid required evidence")
@@ -114,8 +117,11 @@ def asset_descriptors(descriptor, spec):
     return [f for f, _ in items]
 
 
-def receipt_payload(pr, head, asset, revision, gate, reviewer, descriptor, files, evidence, criteria, policy_hash):
-    return {"version": 1, "repository": REPO, "pullRequest": pr, "head": head, "asset": asset,
+def receipt_payload(pr, head, asset, revision, gate, reviewer, descriptor, files, evidence, criteria, policy_hash, *, base, inventory_hash):
+    need(isinstance(base, str) and SHA.fullmatch(base), "Invalid receipt base")
+    need(isinstance(inventory_hash, str) and HEX.fullmatch(inventory_hash), "Invalid receipt inventory digest")
+    return {"version": 2, "repository": REPO, "pullRequest": pr, "head": head, "base": base,
+            "inventorySHA256": inventory_hash, "asset": asset,
             "revision": revision, "gate": gate, "reviewerId": reviewer, "descriptorSHA256": descriptor,
             "assetFiles": files, "evidence": evidence, "criteriaSHA256": criteria,
             "policySHA256": policy_hash, "decision": "accept"}
@@ -160,6 +166,7 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
         need(info["state"] == "open" and info["head"]["sha"] == head and info["head"]["repo"]["full_name"].lower() == REPO.lower()
              and info["base"]["ref"] == "main" and info["base"]["repo"]["full_name"].lower() == REPO.lower(), "PR identity, scope or head changed")
         need(numeric_id(info["user"]["id"]), "Missing PR author identity")
+        need(info["user"]["id"] in policy["producerIds"], "PR author is not an authorized producer")
     check_pr(info)
     forbidden = set(policy["producerIds"]) | {info["user"]["id"]}
     need(not forbidden.intersection(rule["reviewerIds"]), "Gate reviewer overlaps producer or PR author")
@@ -169,7 +176,8 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
     # Use the manifest from the PR's base, never a candidate-controlled policy.
     base = info["base"]["sha"]
     base_tree = api.get("git/commits/" + base)["tree"]["sha"]
-    inventory = strict_json(blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536))
+    inventory_raw = blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536)
+    inventory = strict_json(inventory_raw)
     specs = [s for s in inventory["assets"] if s["id"] == asset and s["kind"] in {"model", "material", "effect", "audio", "ui"}]
     need(len(specs) == 1 and ID.fullmatch(specs[0]["category"]), "Unsupported asset contract")
     prefix = "games/arctic-leap/candidates/" + specs[0]["category"] + "/" + asset + "/" + revision + "/"
@@ -188,7 +196,7 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
          and all(f["status"] == "added" for f in changes), "PR is not a single complete new candidate revision")
     evidence = local_hashes(evidence_dir, rule["requiredEvidence"])
     expected = receipt_payload(pr, head, asset, revision, gate, None, sha(raw), files, evidence,
-                               rule["criteriaSHA256"], sha(policy_raw))
+                               rule["criteriaSHA256"], sha(policy_raw), base=base, inventory_hash=sha(inventory_raw))
     reviews_path = "pulls/" + str(pr) + "/reviews?per_page=100"
     reviews = api.get(reviews_path)
     accepted = select_review(reviews, expected, set(rule["reviewerIds"]), forbidden)

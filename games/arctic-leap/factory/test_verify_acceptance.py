@@ -4,7 +4,7 @@ import verify_acceptance as v
 
 HEAD = "a" * 40
 H = "b" * 64
-PAYLOAD = v.receipt_payload(1, HEAD, "iceberg", H, "artistic", None, H, {"a.glb": H}, {"preview.png": H}, H, H)
+PAYLOAD = v.receipt_payload(1, HEAD, "iceberg", H, "artistic", None, H, {"a.glb": H}, {"preview.png": H}, H, H, base="c" * 40, inventory_hash=H)
 
 def review(uid=2, state="APPROVED", head=HEAD, payload=None, rid=1, time="2026-01-01T00:00:00Z"):
     return {"id": rid, "state": state, "commit_id": head, "submitted_at": time,
@@ -28,7 +28,7 @@ class ReceiptTests(unittest.TestCase):
             self.verify([review(head="c" * 40)])
 
     def test_wrong_gate_evidence_revision_or_criteria(self):
-        for fields in ({"gate": "runtime"}, {"revision": "c" * 64}, {"criteriaSHA256": "c" * 64}, {"evidence": {"preview.png": "c" * 64}}, {"policySHA256": "c" * 64}, {"reviewerId": 3}):
+        for fields in ({"version": 1}, {"base": "d" * 40}, {"inventorySHA256": "c" * 64}, {"gate": "runtime"}, {"revision": "c" * 64}, {"criteriaSHA256": "c" * 64}, {"evidence": {"preview.png": "c" * 64}}, {"policySHA256": "c" * 64}, {"reviewerId": 3}):
             body = dict(PAYLOAD, reviewerId=2)
             body.update(fields)
             with self.assertRaisesRegex(ValueError, "No current"):
@@ -53,6 +53,36 @@ class ReceiptTests(unittest.TestCase):
         policy = {"version": 1, "repository": v.REPO, "producerIds": [1], "gates": {gate: rule for gate in v.GATES}}
         with self.assertRaisesRegex(ValueError, "Producer"):
             v.load_policy(json.dumps(policy))
+
+    def policy(self):
+        return {"version": 1, "repository": v.REPO, "producerIds": [1],
+                "gates": {gate: {"reviewerIds": [i], "criteriaSHA256": H,
+                                 "requiredEvidence": ["preview.png"]} for i, gate in enumerate(v.GATES, 2)}}
+
+    def test_cross_gate_reviewer_overlap_rejected(self):
+        policy = self.policy()
+        self.assertEqual(v.load_policy(json.dumps(policy)), policy)
+        policy["gates"]["runtime"]["reviewerIds"] = [2]
+        with self.assertRaisesRegex(ValueError, "disjoint"):
+            v.load_policy(json.dumps(policy))
+
+    def test_unregistered_producer_rejected_before_fetching_candidate(self):
+        class API:
+            def get(self, path):
+                if path != "pulls/1":
+                    raise AssertionError("Unexpected candidate fetch")
+                return {"state": "open", "head": {"sha": HEAD, "repo": {"full_name": v.REPO}},
+                        "base": {"sha": "c"*40, "ref": "main", "repo": {"full_name": v.REPO}},
+                        "user": {"id": 9}}
+        with self.assertRaisesRegex(ValueError, "not an authorized producer"):
+            v.verify(API(), 1, HEAD, "iceberg", H, "artistic", json.dumps(self.policy()), None)
+
+    def test_legacy_receipt_cannot_be_replayed(self):
+        legacy = dict(PAYLOAD, reviewerId=2, version=1)
+        del legacy["base"]
+        del legacy["inventorySHA256"]
+        with self.assertRaisesRegex(ValueError, "No current"):
+            self.verify([review(payload=legacy)])
 
     def test_nonmodel_descriptor_binding(self):
         spec = {"kind": "ui", "roles": ["hud"]}
