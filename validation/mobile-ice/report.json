@@ -1,0 +1,484 @@
+{
+  "base_commit": "ea6320b3f2a3f0c456c04546bf9cb2377e6915ea",
+  "scope": "structural and geometric; not independent artistic acceptance",
+  "results": {
+    "environment/floes-tall.png": {
+      "source_canvas": [
+        1448,
+        1086
+      ],
+      "output_canvas": [
+        1448,
+        1086
+      ],
+      "validator_errors": [],
+      "canonical_frames": [
+        {
+          "index": 0,
+          "name": "A-intact",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            44,
+            93,
+            319,
+            449
+          ],
+          "clear_margin_px": 43
+        },
+        {
+          "index": 1,
+          "name": "A-melting",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            44,
+            93,
+            319,
+            449
+          ],
+          "clear_margin_px": 43
+        },
+        {
+          "index": 2,
+          "name": "A-cracked",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            44,
+            93,
+            319,
+            449
+          ],
+          "clear_margin_px": 43
+        },
+        {
+          "index": 3,
+          "name": "A-critical",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            44,
+            93,
+            319,
+            449
+          ],
+          "clear_margin_px": 43
+        },
+        {
+          "index": 4,
+          "name": "B-intact",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            37,
+            97,
+            324,
+            445
+          ],
+          "clear_margin_px": 37
+        },
+        {
+          "index": 5,
+          "name": "B-melting",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            37,
+            97,
+            324,
+            445
+          ],
+          "clear_margin_px": 37
+        },
+        {
+          "index": 6,
+          "name": "B-cracked",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            37,
+            97,
+            324,
+            445
+          ],
+          "clear_margin_px": 37
+        },
+        {
+          "index": 7,
+          "name": "B-critical",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            37,
+            97,
+            324,
+            445
+          ],
+          "clear_margin_px": 37
+        }
+      ],
+      "geometry": [
+        {
+          "frame": "A-intact",
+          "source_bbox": [
+            45,
+            100,
+            316,
+            442
+          ],
+          "corrected_bbox_in_cell": [
+            43,
+            93,
+            319,
+            449
+          ],
+          "alpha_128_pixels": 76340,
+          "largest_connected_alpha_128_component": 76340,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "A-melting",
+          "source_bbox": [
+            46,
+            100,
+            317,
+            442
+          ],
+          "corrected_bbox_in_cell": [
+            43,
+            93,
+            319,
+            449
+          ],
+          "alpha_128_pixels": 76355,
+          "largest_connected_alpha_128_component": 76355,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "A-cracked",
+          "source_bbox": [
+            46,
+            100,
+            317,
+            442
+          ],
+          "corrected_bbox_in_cell": [
+            43,
+            93,
+            319,
+            449
+          ],
+          "alpha_128_pixels": 76359,
+          "largest_connected_alpha_128_component": 76359,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "A-critical",
+          "source_bbox": [
+            46,
+            100,
+            317,
+            442
+          ],
+          "corrected_bbox_in_cell": [
+            43,
+            93,
+            319,
+            449
+          ],
+          "alpha_128_pixels": 76376,
+          "largest_connected_alpha_128_component": 76376,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "B-intact",
+          "source_bbox": [
+            28,
+            122,
+            334,
+            420
+          ],
+          "corrected_bbox_in_cell": [
+            37,
+            97,
+            325,
+            445
+          ],
+          "alpha_128_pixels": 77778,
+          "largest_connected_alpha_128_component": 77778,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "B-melting",
+          "source_bbox": [
+            28,
+            122,
+            333,
+            420
+          ],
+          "corrected_bbox_in_cell": [
+            37,
+            97,
+            325,
+            445
+          ],
+          "alpha_128_pixels": 77771,
+          "largest_connected_alpha_128_component": 77771,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "B-cracked",
+          "source_bbox": [
+            29,
+            122,
+            334,
+            420
+          ],
+          "corrected_bbox_in_cell": [
+            37,
+            97,
+            325,
+            445
+          ],
+          "alpha_128_pixels": 77783,
+          "largest_connected_alpha_128_component": 77783,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "B-critical",
+          "source_bbox": [
+            29,
+            122,
+            333,
+            420
+          ],
+          "corrected_bbox_in_cell": [
+            37,
+            97,
+            325,
+            445
+          ],
+          "alpha_128_pixels": 77775,
+          "largest_connected_alpha_128_component": 77775,
+          "connected_fraction": 1.0
+        }
+      ]
+    },
+    "environment/berg-tall.png": {
+      "source_canvas": [
+        1448,
+        1086
+      ],
+      "output_canvas": [
+        1448,
+        1086
+      ],
+      "validator_errors": [],
+      "canonical_frames": [
+        {
+          "index": 0,
+          "name": "melting",
+          "cell": [
+            0,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            181,
+            52,
+            542,
+            490
+          ],
+          "clear_margin_px": 52
+        },
+        {
+          "index": 1,
+          "name": "cracked",
+          "cell": [
+            724,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            181,
+            52,
+            542,
+            490
+          ],
+          "clear_margin_px": 52
+        },
+        {
+          "index": 2,
+          "name": "critical",
+          "cell": [
+            0,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            181,
+            52,
+            542,
+            490
+          ],
+          "clear_margin_px": 52
+        },
+        {
+          "index": 3,
+          "name": null,
+          "cell": [
+            724,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": null
+        }
+      ],
+      "geometry": [
+        {
+          "frame": "melting",
+          "source_bbox": [
+            191,
+            56,
+            532,
+            486
+          ],
+          "corrected_bbox_in_cell": [
+            181,
+            52,
+            543,
+            490
+          ],
+          "alpha_128_pixels": 123664,
+          "largest_connected_alpha_128_component": 123664,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "cracked",
+          "source_bbox": [
+            191,
+            56,
+            531,
+            486
+          ],
+          "corrected_bbox_in_cell": [
+            181,
+            52,
+            543,
+            490
+          ],
+          "alpha_128_pixels": 123695,
+          "largest_connected_alpha_128_component": 123695,
+          "connected_fraction": 1.0
+        },
+        {
+          "frame": "critical",
+          "source_bbox": [
+            191,
+            56,
+            532,
+            485
+          ],
+          "corrected_bbox_in_cell": [
+            181,
+            52,
+            543,
+            490
+          ],
+          "alpha_128_pixels": 123716,
+          "largest_connected_alpha_128_component": 123716,
+          "connected_fraction": 1.0
+        }
+      ]
+    }
+  },
+  "binary_receipts": {
+    "candidates/environment/floes-tall.png": {
+      "bytes": 1239552,
+      "sha256": "37fe1242f29215a94f1d00cc9cc31ceae3a3f2c1c3d15f5697572b5e79c8e105",
+      "git_blob_sha": "cabbd0f671eb0019a3f7e76b5c381292e3c080e4",
+      "returned_sha": "cabbd0f671eb0019a3f7e76b5c381292e3c080e4",
+      "verified": true
+    },
+    "candidates/environment/berg-tall.png": {
+      "bytes": 734410,
+      "sha256": "6373aec30aadbc5e17246763a75c5e7b0b949f933d131e9adcde1989838aabca",
+      "git_blob_sha": "1844ae9c5bd832202cefe0e37d742e772d2cab48",
+      "returned_sha": "1844ae9c5bd832202cefe0e37d742e772d2cab48",
+      "verified": true
+    },
+    "validation/mobile-ice/floes-tall-mobile-comparison.png": {
+      "bytes": 1004996,
+      "sha256": "988da31eb11bbe6dc006fd1142f3d9a4b28cfa873a9f123bf38ff395b4be0e27",
+      "git_blob_sha": "a06e1e46b9253a2421b63a1af486e05311f5e423",
+      "returned_sha": "a06e1e46b9253a2421b63a1af486e05311f5e423",
+      "verified": true
+    },
+    "validation/mobile-ice/floes-tall-A-deterioration.gif": {
+      "bytes": 181677,
+      "sha256": "6291a6ab00c565db9178f038d724a5c4a892239aac280c54132f484b6835a05c",
+      "git_blob_sha": "21be74d5f4b454cc456dfdca5549d39919cad0f1",
+      "returned_sha": "21be74d5f4b454cc456dfdca5549d39919cad0f1",
+      "verified": true
+    },
+    "validation/mobile-ice/floes-tall-B-deterioration.gif": {
+      "bytes": 182277,
+      "sha256": "04823fd84b4af22df8000eb8f0fe90dcac4f6052bdd23f510c7f9dd746d98f42",
+      "git_blob_sha": "cb424ad751a10140b8b04b75ef40f8c202d8ff94",
+      "returned_sha": "cb424ad751a10140b8b04b75ef40f8c202d8ff94",
+      "verified": true
+    },
+    "validation/mobile-ice/berg-tall-mobile-comparison.png": {
+      "bytes": 496372,
+      "sha256": "dd46a468cbcbdae5d3ef9882a816778b738017a78509e31b4e6cdd5cc03eaf1f",
+      "git_blob_sha": "9f504fdef9505358ab2cb35ff32d3e66048c13ca",
+      "returned_sha": "9f504fdef9505358ab2cb35ff32d3e66048c13ca",
+      "verified": true
+    },
+    "validation/mobile-ice/berg-tall-deterioration.gif": {
+      "bytes": 152104,
+      "sha256": "4b11a809fd105ea19c0c1c38fde5d19c93c550de791b54bdecb0efccfb2568be",
+      "git_blob_sha": "b3f03673468efd8bdda01119bdfd45c9d2eb1db9",
+      "returned_sha": "b3f03673468efd8bdda01119bdfd45c9d2eb1db9",
+      "verified": true
+    }
+  },
+  "runtime_limitations": "No engine execution, collision polygon or authoritative scaling available. Display previews use screenshot-derived approximate scale and a crop of screenshot water. The front-wall boundary is visually estimated. Original source textures and underwater-facing ice shading preserved; no gameplay code or accepted assets modified."
+}
