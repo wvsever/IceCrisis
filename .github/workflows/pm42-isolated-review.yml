@@ -29,14 +29,14 @@ jobs:
           old=Image.open(p).convert('RGBA')
           assert old.size==(1728,1200)
           new=old.copy()
-          for j,expected in enumerate(['654dfbdf658bb61970de6751b9f570a880fa0fcc','caeb97abfe7ca40c03d591ac02bac3b2ca7d057e']):
+          for j,expected in enumerate(['0d6024ce30475dce666b4a4da0ae97b9d79776ad','aae181afa2683b9f1537d6e3cf0b770d0062faa3']):
               f=Path(f'.artwork-review/pm42/swim{j}.png')
               assert sha(f.read_bytes())==expected
               s=Image.open(f)
               assert s.mode=='RGBA' and s.width<=392 and s.height<=560
               box=(432*j,600,432*(j+1),1200)
               new.paste((0,0,0,0),box)
-              new.paste(s,(432*j+(432-s.width)//2,800))
+              new.paste(s,(432*j+(432-s.width)//2,775))
               print('swim',j,'size',s.size,'solid pixels',sum(s.getchannel('A').histogram()[128:]))
           for j in [0,1,2,3,6,7]:
               box=(432*(j%4),600*(j//4),432*(j%4+1),600*(j//4+1))
