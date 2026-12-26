@@ -3,6 +3,19 @@
 Status: complete candidate pairs for project-manager and lead; independent QA and runtime-owner confirmation required.
 Evidence snapshot: main commit `30606e61702eab20c273a2ade0990d51b423f345`.
 
+## Role names corrected in assets/ (2026-12-26)
+
+The four misnamed final sheets now have their own role name. The PNG bytes are unchanged.
+
+| New path | Old path | Git blob SHA-1 |
+|---|---|---|
+| assets/characters/auditor-a.png | assets/characters/project-manager-a.png | 0f9abed3e0b0406886c1e352680cec49e97c6436 |
+| assets/characters/auditor-b.png | assets/characters/project-manager-b.png | 116ff96a714b4fad900f01eac2faf5d76f4ae95a |
+| assets/characters/project-manager-a.png | assets/characters/lead-a.png | c3987a0ecba52c6ea90f22dc54ddd992efa6e2c0 |
+| assets/characters/project-manager-b.png | assets/characters/lead-b.png | bae184e0645a2ac8e6412ea5a13fed865b676199 |
+
+There is no final lead sheet now; the headset lead is in `candidates/`. Correct names are not artistic acceptance. The text below and older reports describe the earlier paths.
+
 ## Authority and mapping
 
 The labelled six-character introduction in [desktop-chromium-02-introduction.jpg](../references/game-2.2/desktop-chromium-02-introduction.jpg) identifies the first six designs in the original [idle artwork](../references/pack-2.3/characters/idle-characters.png). The [action artwork](../references/pack-2.3/characters/action-poses.png) independently supports wardrobe continuity. Coordinates below are one-based row/column in the original idle sheet, not animation indices.

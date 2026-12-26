@@ -25,7 +25,11 @@ ACCEPTED = {
     "candidates/environment/floes-tall.png": ("git_blob_sha", "cabbd0f671eb0019a3f7e76b5c381292e3c080e4", "validation/mobile-ice/independent-qa.md"),
     "candidates/environment/berg-tall.png": ("git_blob_sha", "1844ae9c5bd832202cefe0e37d742e772d2cab48", "validation/mobile-ice/independent-qa.md"),
 }
-REJECTED = {"0f9abed3e0b0406886c1e352680cec49e97c6436", "116ff96a714b4fad900f01eac2faf5d76f4ae95a"}
+# Sheets that once had the wrong role name: rejected under any role but their own.
+IDENTITY = {
+    "0f9abed3e0b0406886c1e352680cec49e97c6436": "auditor", "116ff96a714b4fad900f01eac2faf5d76f4ae95a": "auditor",
+    "c3987a0ecba52c6ea90f22dc54ddd992efa6e2c0": "project-manager", "bae184e0645a2ac8e6412ea5a13fed865b676199": "project-manager",
+}
 REFERENCES = [
     "references/pack-2.3/characters/idle-characters.png",
     "references/pack-2.3/characters/action-poses.png",
@@ -76,7 +80,8 @@ def validate_contract(m):
             raise ValueError(f"Incorrect deterioration order: {name}")
 
 def disposition(name, receipt):
-    if receipt["git_blob_sha"] in REJECTED:
+    role = IDENTITY.get(receipt["git_blob_sha"])
+    if role and Path(name).stem[:-2] != role:
         return {"status": "REJECTED", "evidence": "issue #16 (incorrect role identity)"}
     known = ACCEPTED.get(name)
     if known and receipt[known[0]] == known[1]:
