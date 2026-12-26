@@ -54,6 +54,15 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Producer"):
             v.load_policy(json.dumps(policy))
 
+    def test_nonmodel_descriptor_binding(self):
+        spec = {"kind": "ui", "roles": ["hud"]}
+        descriptor = {"kind": "ui", "files": [{"role": "hud", "runtime": {"path": "hud.png", "sha256": H},
+                      "source": {"path": "master.png", "sha256": H}}]}
+        self.assertEqual(len(v.asset_descriptors(descriptor, spec)), 2)
+        descriptor["files"][0]["source"]["path"] = "HUD.png"
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            v.asset_descriptors(descriptor, spec)
+
     def test_duplicate_json_fields(self):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             v.strict_json('{"a":1,"a":2}')

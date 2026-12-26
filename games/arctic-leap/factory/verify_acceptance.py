@@ -96,6 +96,24 @@ def blob(api, tree, path, limit=MAX):
     return data
 
 
+def asset_descriptors(descriptor, spec):
+    if spec["kind"] == "model":
+        items = [(descriptor["runtime"], ".glb"), (descriptor["source"], ".blend")]
+    else:
+        need(descriptor.get("kind") == spec["kind"] and isinstance(descriptor.get("files"), list), "Wrong category descriptor")
+        need([f["role"] for f in descriptor["files"]] == spec["roles"], "Missing or unordered category roles")
+        suffix = ".wav" if spec["kind"] == "audio" else ".png"
+        items = [(f[k], suffix) for f in descriptor["files"] for k in ("runtime", "source")]
+    need(2 <= len(items) <= 10, "Invalid asset file count")
+    names = {"candidate.json"}
+    for f, suffix in items:
+        name = f["path"]
+        need(isinstance(name, str) and NAME.fullmatch(name) and name.endswith(suffix) and name.lower() not in names, "Unsafe or duplicate asset filename")
+        need(isinstance(f["sha256"], str) and HEX.fullmatch(f["sha256"]), "Invalid asset file hash")
+        names.add(name.lower())
+    return [f for f, _ in items]
+
+
 def receipt_payload(pr, head, asset, revision, gate, reviewer, descriptor, files, evidence, criteria, policy_hash):
     return {"version": 1, "repository": REPO, "pullRequest": pr, "head": head, "asset": asset,
             "revision": revision, "gate": gate, "reviewerId": reviewer, "descriptorSHA256": descriptor,
@@ -152,20 +170,22 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
     base = info["base"]["sha"]
     base_tree = api.get("git/commits/" + base)["tree"]["sha"]
     inventory = strict_json(blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536))
-    specs = [s for s in inventory["assets"] if s["id"] == asset and s["kind"] == "model"]
+    specs = [s for s in inventory["assets"] if s["id"] == asset and s["kind"] in {"model", "material", "effect", "audio", "ui"}]
     need(len(specs) == 1 and ID.fullmatch(specs[0]["category"]), "Unsupported asset contract")
     prefix = "games/arctic-leap/candidates/" + specs[0]["category"] + "/" + asset + "/" + revision + "/"
     raw = blob(api, tree, prefix + "candidate.json", 65536)
     descriptor = strict_json(raw)
     need(descriptor["id"] == asset and descriptor["revision"] == revision, "Descriptor identity mismatch")
     files = {}
-    for kind, suffix in (("runtime", ".glb"), ("source", ".blend")):
-        f = descriptor[kind]
+    for f in asset_descriptors(descriptor, specs[0]):
         name = f["path"]
-        need(isinstance(name, str) and NAME.fullmatch(name) and name.endswith(suffix) and name not in files, "Unsafe asset filename")
         data = blob(api, tree, prefix + name)
         need(sha(data) == f["sha256"], "Asset checksum mismatch")
         files[name] = sha(data)
+    expected_paths = {prefix + "candidate.json"} | {prefix + name for name in files}
+    changes = api.get("pulls/" + str(pr) + "/files?per_page=100")
+    need(isinstance(changes, list) and len(changes) < 100 and {f["filename"] for f in changes} == expected_paths
+         and all(f["status"] == "added" for f in changes), "PR is not a single complete new candidate revision")
     evidence = local_hashes(evidence_dir, rule["requiredEvidence"])
     expected = receipt_payload(pr, head, asset, revision, gate, None, sha(raw), files, evidence,
                                rule["criteriaSHA256"], sha(policy_raw))
