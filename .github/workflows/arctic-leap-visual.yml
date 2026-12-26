@@ -37,14 +37,17 @@ jobs:
           npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
           BASE="${BASE_SHA:-$(git merge-base origin/main HEAD)}"
           node games/arctic-leap/factory/validate.cjs "$HEAD_SHA" "$BASE" "$RUNNER_TEMP/arctic-structural"
+      - name: Test archive acquisition and checksum enforcement
+        working-directory: games/arctic-leap/factory
+        run: python3 -m unittest -v test_blender_archive
       - name: Install versioned Blender CPU renderer
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
           archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          url="https://download.blender.org/release/Blender4.5"
-          curl --fail --location --retry 2 --max-time 180 "$url/$archive" -o "$archive"
+          python3 "$GITHUB_WORKSPACE/games/arctic-leap/factory/blender_archive.py" \
+            --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
           printf '%s  %s\n' "$BLENDER_SHA256" "$archive" > selected.sha256
           sha256sum --check selected.sha256
           cat selected.sha256
