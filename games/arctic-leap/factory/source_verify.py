@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import tempfile
 import time
@@ -64,10 +65,16 @@ def verify(blender, spec, descriptor, files):
                "/blender/blender", "--background", "--factory-startup", "--disable-autoexec",
                "--threads", "2", "--python-exit-code", "1", "--python", "/input/worker.py", "--",
                "--asset", spec["id"], "--clips", json.dumps(spec["clips"]), "--rig", "yes" if spec["rig"] else "no"]
-        process = subprocess.run(cmd, check=False, timeout=150, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-        print(process.stdout[-20000:])
-        require(process.returncode == 0, "Isolated worker refused: " + process.stdout[-4000:])
+        # A file-backed bounded diagnostic tail avoids buffering arbitrary
+        # Blender output in the parent. prlimit also caps the child's writes.
+        with tempfile.TemporaryFile() as logs:
+            process = subprocess.run(cmd, check=False, timeout=150,
+                                     env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+                                     stdout=logs, stderr=subprocess.STDOUT)
+            logs.seek(max(0, logs.seek(0, os.SEEK_END)-20000))
+            tail = logs.read(20000).decode("utf-8", errors="replace")
+        print(tail)
+        require(process.returncode == 0, "Isolated worker refused: " + tail[-4000:])
         exported = output_dir / "reexport.glb"
         evidence = output_dir / "source-evidence.json"
         require(set(p.name for p in output_dir.iterdir()) == {exported.name, evidence.name}, "Unexpected sandbox output")
@@ -86,12 +93,43 @@ def verify(blender, spec, descriptor, files):
                     runtimeAcceptance=False, artisticAcceptance=False,
                     elapsedSeconds=time.monotonic() - started)
 
+def revised(descriptor, files, source=None, runtime=None):
+    m = json.loads(json.dumps(descriptor))
+    result = dict(files)
+    for role, value in (("source", source), ("runtime", runtime)):
+        if value is not None:
+            result[m[role]["path"]] = value
+            m[role]["sha256"] = digest(value)
+    m["revision"] = subprocess.check_output(
+        ["node", "-e", "const fs=require('fs');process.stdout.write(require('./validate.cjs').revision(JSON.parse(fs.readFileSync(0,'utf8'))));"],
+        input=json.dumps(m).encode(), cwd=HERE, timeout=30).decode()
+    result["candidate.json"] = json.dumps(m).encode()
+    return m, result
+
+def different_runtime(original):
+    n = struct.unpack_from("<I", original, 12)[0]
+    doc = json.loads(original[20:20+n])
+    doc["asset"]["generator"] = "Synthetic valid GLB correspondence mismatch"
+    raw = json.dumps(doc, separators=(",", ":")).encode()
+    raw += b" " * ((-len(raw)) % 4)
+    rest = original[20+n:]
+    return b"glTF" + struct.pack("<II", 2, 20+len(raw)+len(rest)) + struct.pack("<I4s", len(raw), b"JSON") + raw + rest
+
 def fixture(blender):
-    rows = []
+    rows, refused = [], []
+    specs = {s["id"]: s for s in json.loads((HERE / "manifest.json").read_text())["assets"]}
+    def refuse(spec, m, files, name, reason):
+        try:
+            verify(blender, spec, m, files)
+        except ValueError as exc:
+            require(reason in str(exc), "Wrong rejection for " + name + ": " + str(exc))
+            refused.append(name)
+        else:
+            raise ValueError("Defective source accepted: " + name)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for asset in ("polar-bear-cub", "arctic-fish"):
-            spec = next(s for s in json.loads((HERE / "manifest.json").read_text())["assets"] if s["id"] == asset)
+            spec = specs[asset]
             folder = root / asset
             folder.mkdir()
             blender_run(blender, asset, folder, "build")
@@ -99,34 +137,38 @@ def fixture(blender):
             m, files = candidate(asset, folder)
             preview.validate_snapshot(files, m, spec)
             rows.append(verify(blender, spec, m, files))
-            # A different valid runtime byte sequence must never receive correspondence approval.
             modified = dict(files)
             original = files[m["runtime"]["path"]]
             modified[m["runtime"]["path"]] = original[:-1] + bytes([original[-1] ^ 1])
-            try:
-                verify(blender, spec, m, modified)
-            except ValueError as exc:
-                require("digest mismatch" in str(exc), "Wrong digest rejection")
-            else:
-                raise ValueError("Mismatched runtime was accepted")
-        # A generated source with an embedded text block must be refused even with matching source hash.
-        folder = root / "polar-bear-cub"
-        spec = next(s for s in json.loads((HERE / "manifest.json").read_text())["assets"] if s["id"] == "polar-bear-cub")
+            refuse(spec, m, modified, asset + "-runtime-digest", "digest mismatch")
+        spec = specs["polar-bear-cub"]
+        folder = root / spec["id"]
         m, files = candidate(spec["id"], folder)
-        defect = root / "defect.blend"
+        other, changed = revised(m, files, runtime=different_runtime(files[m["runtime"]["path"]]))
+        preview.validate_snapshot(changed, other, spec)
+        refuse(spec, other, changed, "valid-runtime-correspondence-mismatch", "Exact re-export mismatch")
+        for mode, reason in (("text", "Embedded text/script datablocks forbidden"),
+                             ("external-image", "Unpacked external image"),
+                             ("weight", "Missing or non-normalized deform weights"),
+                             ("clip", "Required editable named action/track missing")):
+            defect = root / (mode + ".blend")
+            subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
+                            "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
+                            "--", str(folder / "master.blend"), str(defect), mode], check=True, timeout=60)
+            changed_m, changed_files = revised(m, files, source=defect.read_bytes())
+            refuse(spec, changed_m, changed_files, mode, reason)
+        packed = root / "packed.blend"
         subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
                         "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
-                        "--", str(folder / "master.blend"), str(defect)], check=True, timeout=60)
-        files[m["source"]["path"]] = defect.read_bytes()
-        m["source"]["sha256"] = digest(files[m["source"]["path"]])
-        try:
-            verify(blender, spec, m, files)
-        except ValueError as exc:
-            require("Embedded text/script datablocks forbidden" in str(exc), "Wrong rejection: " + str(exc))
-        else:
-            raise ValueError("Embedded text defect was accepted")
+                        "--", str(folder / "master.blend"), str(packed), "packed"], check=True, timeout=60)
+        packed_m, packed_files = revised(m, files, source=packed.read_bytes(), runtime=packed.with_suffix(".glb").read_bytes())
+        preview.validate_snapshot(packed_files, packed_m, spec)
+        positive = verify(blender, spec, packed_m, packed_files)
+        require(any(i["source"] == "FILE" and i["packed"] for i in positive["images"]), "Packed image fixture not exercised")
+        positive["fixtureVariant"] = "packed-file-image"
+        rows.append(positive)
     return {"synthetic": True, "productionArtwork": False, "assets": rows,
-            "defectsRefused": ["runtime-digest-mismatch", "embedded-text"], "artisticAcceptance": False, "runtimeAcceptance": False}
+            "defectsRefused": refused, "artisticAcceptance": False, "runtimeAcceptance": False}
 
 def main():
     parser = argparse.ArgumentParser()

@@ -13,6 +13,16 @@ def require(ok, message):
     if not ok:
         raise RuntimeError(message)
 
+def key_count(action):
+    curves = []
+    for layer in action.layers:
+        for strip in layer.strips:
+            for bag in getattr(strip, "channelbags", ()):
+                curves.extend(bag.fcurves)
+    if not curves:
+        curves = list(getattr(action, "fcurves", ()))
+    return sum(len(f.keyframe_points) + len(f.sampled_points) for f in curves)
+
 def inspect():
     parser = argparse.ArgumentParser()
     parser.add_argument("--asset", required=True)
@@ -74,17 +84,21 @@ def inspect():
                           "polygons": len(mesh.polygons), "uvLayers": len(mesh.uv_layers),
                           "materialSlots": len(mesh.materials), "weightedVertices": weighted})
     expected = set(json.loads(args.clips))
-    actual = set()
+    actual = {}
+    def record(name, action):
+        actual[name] = actual.get(name, 0) + key_count(action)
     for obj in scene.objects:
         ad = obj.animation_data
         if not ad:
             continue
         if ad.action:
-            actual.add(ad.action.name)
+            record(ad.action.name, ad.action)
         for track in ad.nla_tracks:
-            if any(s.action for s in track.strips):
-                actual.add(track.name)
-    require(expected <= actual, "Required editable named action/track missing: " + str(sorted(expected - actual)))
+            for strip in track.strips:
+                if strip.action:
+                    record(track.name, strip.action)
+    require(expected <= set(actual), "Required editable named action/track missing: " + str(sorted(expected - set(actual))))
+    require(all(actual[name] >= 2 for name in expected), "Required editable action has fewer than two key/sample points")
     if args.rig == "yes":
         require(rigs and all(len(r.data.bones) > 0 for r in rigs), "Editable armature missing")
     verify_seconds = time.monotonic() - started - open_seconds
@@ -99,7 +113,7 @@ def inspect():
               "asset": args.asset, "blenderVersion": bpy.app.version_string,
               "blenderVersionTuple": list(bpy.app.version),
               "meshObjects": mesh_rows, "bones": sum(len(r.data.bones) for r in rigs),
-              "editableClipNames": sorted(actual), "images": images,
+              "editableClipNames": sorted(actual), "editableKeyOrSamplePointsByClip": actual, "images": images,
               "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": time.monotonic() - started}}
     Path("/output/source-evidence.json").write_text(json.dumps(result, indent=2, allow_nan=False))
 
