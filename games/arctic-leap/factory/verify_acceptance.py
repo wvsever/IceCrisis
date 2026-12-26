@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Read-only verification of authenticated GitHub approval receipts.
+
+Policy and evidence must be supplied by a trusted reviewer/operator, not the
+candidate branch. No promotion or acceptance state is written by this tool.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[2] / "tools"))
+from publish_artwork import API, token, tree_entry
+from transfer_binary import git_blob_sha
+
+REPO = "wvsever/IceCrisis"
+GATES = ("structural", "artistic", "runtime")
+HEX = re.compile(r"[a-f0-9]{64}")
+SHA = re.compile(r"[a-f0-9]{40}")
+ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+MAX = 50 * 1024 * 1024
+
+
+def need(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+def strict_json(data):
+    def pairs(items):
+        result = {}
+        for k, v in items:
+            need(k not in result, "Duplicate JSON property")
+            result[k] = v
+        return result
+    return json.loads(data, object_pairs_hook=pairs, parse_constant=lambda x: (_ for _ in ()).throw(ValueError("Non-finite JSON")))
+
+
+def numeric_id(x):
+    return type(x) is int and x > 0
+
+
+def load_policy(raw):
+    p = strict_json(raw)
+    need(isinstance(p, dict) and set(p) == {"version", "repository", "producerIds", "gates"}, "Invalid policy fields")
+    need(type(p["version"]) is int and p["version"] == 1 and p["repository"] == REPO, "Invalid policy version/repo")
+    producers = p["producerIds"]
+    need(isinstance(producers, list) and producers and all(map(numeric_id, producers)) and len(set(producers)) == len(producers), "Missing or invalid trusted producer IDs")
+    need(isinstance(p["gates"], dict) and set(p["gates"]) == set(GATES), "Policy must define all three gates")
+    for gate, rule in p["gates"].items():
+        need(isinstance(rule, dict) and set(rule) == {"reviewerIds", "criteriaSHA256", "requiredEvidence"}, "Invalid gate policy")
+        ids = rule["reviewerIds"]
+        need(isinstance(ids, list) and ids and all(map(numeric_id, ids)) and len(set(ids)) == len(ids), "Invalid authorized reviewers")
+        need(not set(ids).intersection(producers), "Producer cannot be a reviewer")
+        need(isinstance(rule["criteriaSHA256"], str) and HEX.fullmatch(rule["criteriaSHA256"]), "Invalid criteria digest")
+        names = rule["requiredEvidence"]
+        need(isinstance(names, list) and names and len(names) <= 32 and all(isinstance(n, str) and NAME.fullmatch(n) for n in names) and len(set(names)) == len(names), "Invalid required evidence")
+    return p
+
+
+def local_hashes(directory, names):
+    need(directory.is_dir() and not directory.is_symlink(), "Invalid evidence directory")
+    result = {}
+    total = 0
+    for name in sorted(names):
+        f = directory / name
+        need(not f.is_symlink() and f.is_file() and 0 < f.stat().st_size <= MAX, "Missing or oversized evidence: " + name)
+        with f.open("rb") as stream:
+            data = stream.read(MAX + 1)
+        total += len(data)
+        need(0 < len(data) <= MAX and total <= 250 * 1024 * 1024, "Evidence size limit")
+        result[name] = sha(data)
+    return result
+
+
+def blob(api, tree, path, limit=MAX):
+    e = tree_entry(api, tree, path)
+    need(e["mode"] == "100644" and 0 < e["size"] <= limit, "Nonregular or oversized committed file")
+    response = api.get("git/blobs/" + e["sha"])
+    need(response["encoding"] == "base64" and response["sha"] == e["sha"], "Invalid blob response")
+    data = base64.b64decode("".join(response["content"].split()), validate=True)
+    need(len(data) == response["size"] == e["size"] and git_blob_sha(data) == e["sha"], "Committed byte mismatch")
+    return data
+
+
+def receipt_payload(pr, head, asset, revision, gate, reviewer, descriptor, files, evidence, criteria, policy_hash):
+    return {"version": 1, "repository": REPO, "pullRequest": pr, "head": head, "asset": asset,
+            "revision": revision, "gate": gate, "reviewerId": reviewer, "descriptorSHA256": descriptor,
+            "assetFiles": files, "evidence": evidence, "criteriaSHA256": criteria,
+            "policySHA256": policy_hash, "decision": "accept"}
+
+
+def select_review(reviews, expected, allowed, forbidden):
+    need(isinstance(reviews, list) and len(reviews) < 100, "Review listing may be incomplete")
+    latest = {}
+    for review in reviews:
+        user = review.get("user") or {}
+        uid = user.get("id")
+        state = review.get("state")
+        if uid not in allowed or uid in forbidden or state in ("COMMENTED", "PENDING"):
+            continue
+        need(user.get("type") == "User" and numeric_id(review.get("id")) and isinstance(review.get("submitted_at"), str), "Unverifiable review identity")
+        order = (review["submitted_at"], review["id"])
+        if uid not in latest or order > latest[uid][0]:
+            latest[uid] = (order, review)
+    need(not any(r["state"] == "CHANGES_REQUESTED" for _, r in latest.values()), "Authorized reviewer requests changes")
+    accepted = []
+    for uid, (_, review) in latest.items():
+        if review["state"] != "APPROVED" or review.get("commit_id") != expected["head"]:
+            continue
+        try:
+            body = strict_json(review.get("body") or "")
+        except (ValueError, TypeError):
+            continue
+        target = dict(expected, reviewerId=uid)
+        if canonical(body) == canonical(target):
+            accepted.append({"reviewId": review["id"], "reviewerId": uid, "login": review["user"]["login"],
+                             "submittedAt": review["submitted_at"], "receiptSHA256": sha(canonical(target))})
+    need(accepted, "No current authenticated independent approval matches exact receipt")
+    return sorted(accepted, key=lambda x: x["reviewId"])
+
+
+def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
+    need(numeric_id(pr) and SHA.fullmatch(head) and ID.fullmatch(asset) and HEX.fullmatch(revision) and gate in GATES, "Invalid receipt identity")
+    policy = load_policy(policy_raw)
+    rule = policy["gates"][gate]
+    info = api.get("pulls/" + str(pr))
+    def check_pr(info):
+        need(info["state"] == "open" and info["head"]["sha"] == head and info["head"]["repo"]["full_name"].lower() == REPO.lower()
+             and info["base"]["ref"] == "main" and info["base"]["repo"]["full_name"].lower() == REPO.lower(), "PR identity, scope or head changed")
+        need(numeric_id(info["user"]["id"]), "Missing PR author identity")
+    check_pr(info)
+    forbidden = set(policy["producerIds"]) | {info["user"]["id"]}
+    need(not forbidden.intersection(rule["reviewerIds"]), "Gate reviewer overlaps producer or PR author")
+    commit = api.get("git/commits/" + head)
+    need(commit["sha"] == head, "Commit identity mismatch")
+    tree = commit["tree"]["sha"]
+    # Use the manifest from the PR's base, never a candidate-controlled policy.
+    base = info["base"]["sha"]
+    base_tree = api.get("git/commits/" + base)["tree"]["sha"]
+    inventory = strict_json(blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536))
+    specs = [s for s in inventory["assets"] if s["id"] == asset and s["kind"] == "model"]
+    need(len(specs) == 1 and ID.fullmatch(specs[0]["category"]), "Unsupported asset contract")
+    prefix = "games/arctic-leap/candidates/" + specs[0]["category"] + "/" + asset + "/" + revision + "/"
+    raw = blob(api, tree, prefix + "candidate.json", 65536)
+    descriptor = strict_json(raw)
+    need(descriptor["id"] == asset and descriptor["revision"] == revision, "Descriptor identity mismatch")
+    files = {}
+    for kind, suffix in (("runtime", ".glb"), ("source", ".blend")):
+        f = descriptor[kind]
+        name = f["path"]
+        need(isinstance(name, str) and NAME.fullmatch(name) and name.endswith(suffix) and name not in files, "Unsafe asset filename")
+        data = blob(api, tree, prefix + name)
+        need(sha(data) == f["sha256"], "Asset checksum mismatch")
+        files[name] = sha(data)
+    evidence = local_hashes(evidence_dir, rule["requiredEvidence"])
+    expected = receipt_payload(pr, head, asset, revision, gate, None, sha(raw), files, evidence,
+                               rule["criteriaSHA256"], sha(policy_raw))
+    reviews_path = "pulls/" + str(pr) + "/reviews?per_page=100"
+    reviews = api.get(reviews_path)
+    accepted = select_review(reviews, expected, set(rule["reviewerIds"]), forbidden)
+    # Detect a new review, dismissal, or PR change during verification.
+    need(api.get(reviews_path) == reviews, "Reviews changed during verification")
+    current = api.get("pulls/" + str(pr))
+    check_pr(current)
+    need(current["base"]["sha"] == base and current["user"]["id"] == info["user"]["id"], "PR base or author changed")
+    return {"status": "authenticated-review-receipt-verified", "binding": expected, "reviews": accepted,
+            "promotionAuthorized": False, "otherGatesVerified": False,
+            "limitations": "Receipt verifies GitHub review identity and evidence binding, not evidence truth or runtime performance."}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pr", type=int, required=True)
+    parser.add_argument("--head", required=True)
+    parser.add_argument("--asset", required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--gate", choices=GATES, required=True)
+    parser.add_argument("--trusted-policy", type=Path, required=True)
+    parser.add_argument("--evidence", type=Path, required=True)
+    args = parser.parse_args()
+    need(0 < args.trusted_policy.stat().st_size <= 65536, "Policy size limit")
+    policy = args.trusted_policy.read_bytes()
+    result = verify(API(REPO, token()), args.pr, args.head, args.asset, args.revision, args.gate, policy, args.evidence)
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        print("Receipt refused: " + str(exc), file=sys.stderr)
+        sys.exit(1)
