@@ -35,8 +35,23 @@ def import_model(root, row):
         if o.type in {"CAMERA", "LIGHT"}:
             objects.remove(o)
             bpy.data.objects.remove(o, do_unlink=True)
-    meshes = [o for o in objects if o.type == "MESH"]
     rigs = [o for o in objects if o.type == "ARMATURE"]
+    # Blender's glTF importer may construct bone display meshes (e.g. an
+    # icosphere) in the scene. These are editor helpers, not GLB primitives.
+    # Exclude only objects explicitly referenced by imported pose bones.
+    shape_pointers = {bone.custom_shape.as_pointer() for rig in rigs
+                      for bone in rig.pose.bones if bone.custom_shape is not None}
+    helper_objects = [o for o in objects if o.as_pointer() in shape_pointers]
+    helpers = [{"name": o.name, "type": o.type,
+                "vertices": len(o.data.vertices) if o.type == "MESH" else 0}
+               for o in helper_objects]
+    for obj in helper_objects:
+        obj.hide_render = True
+    objects = [o for o in objects if o.as_pointer() not in shape_pointers]
+    meshes = [o for o in objects if o.type == "MESH"]
+    imported_meshes = [{"name":o.name,"vertices":len(o.data.vertices)} for o in meshes]
+    print("Scene model import " + json.dumps({"asset":row["id"],"runtimeSHA256":row["runtime"][0]["sha256"],
+           "meshObjects":imported_meshes,"excludedBoneDisplayHelpers":helpers}),flush=True)
     require(meshes, "Model has no imported meshes")
     parent = bpy.data.objects.new("Review placement " + row["id"], None)
     bpy.context.scene.collection.objects.link(parent)
@@ -55,7 +70,7 @@ def import_model(root, row):
     bones = [(b, b.matrix_basis.copy()) for rig in rigs for b in rig.pose.bones]
     shape = [(k, k.value) for o in meshes if o.data.shape_keys for k in o.data.shape_keys.key_blocks]
     model = dict(row=row, parent=parent, meshes=meshes, rigs=rigs, sources=sources,
-                 transforms=transforms, bones=bones, shape=shape)
+                 transforms=transforms, bones=bones, shape=shape, helpers=helpers, imported_meshes=imported_meshes)
     reset(model)
     # glTF structural bounds describe base geometry in world transforms.
     # Measure imported bind/rest geometry independently, not a sampled pose.
@@ -267,6 +282,8 @@ def main():
     result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
               "frames":frames,"materialSwatches":swatches,
               "restDimensionsMetres":{k:list(size(v)) for k,v in models.items()},
+              "importedMeshObjects":{k:v["imported_meshes"] for k,v in models.items()},
+              "excludedBoneDisplayHelpers":{k:v["helpers"] for k,v in models.items()},
               "scaleVerification":"canonical versus imported bind/rest dimensions passed",
               "placement":{"floeTopMetres":freeboard,"gapMetres":gap,"floeCenterDistanceMetres":distance,
                            "scaling":"none","physics":"not-simulated"},
