@@ -1,0 +1,45 @@
+name: Artwork Factory real-input integration
+on:
+  push:
+    branches: [tools/artwork-factory-integration-25]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {pr: 17, sha: '76ecf51833c6756433538a5d1455ec022985087f', expectation: complete}
+          - {pr: 19, sha: '1c67a7c5c1cbb0d3d7e5d19fbb930186fe6ed50c', expectation: observe}
+          - {pr: 22, sha: '5c3eebc27d8317f73f5890b786e60990ee7c2369', expectation: complete}
+          - {pr: 23, sha: 'cf1aeec6c20cefd15fefd133a38b73fb603c19d7', expectation: reject}
+          - {pr: 26, sha: 'bd07febb0d48bcbca1c30b7d23941d533c4e89ec', expectation: reject}
+          - {pr: 27, sha: 'dbee1beece61be2f3384f30da4c3490ec045e9aa', expectation: environment}
+    env:
+      PINNED_HEAD: ${{ matrix.sha }}
+      TEST_PR: ${{ matrix.pr }}
+      EXPECTATION: ${{ matrix.expectation }}
+      PINNED_MAIN: 32fa2c5e52e8e6de3ecae1fb395a8af7d2eef5eb
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: |
+          git worktree add --detach "$RUNNER_TEMP/input" "$PINNED_HEAD"
+          python tools/integration_artwork_factory.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-pr-${{ matrix.pr }}-${{ matrix.sha }}
+          path: ${{ runner.temp }}/integration-results
+          if-no-files-found: warn
+          retention-days: 7
