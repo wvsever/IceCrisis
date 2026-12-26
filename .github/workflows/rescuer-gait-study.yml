@@ -1,0 +1,150 @@
+name: Rescuer articulated gait study
+on:
+  push:
+    branches: [build/rescuer-gait-study-8bc2166]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '8bc21669fbe19b5b653059521c09b5be37a9c375'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Validate exact current PR head
+        run: |
+          python -m unittest discover -s tools -p 'test_*.py'
+          python tools/artwork_factory.py --expected-head '8bc21669fbe19b5b653059521c09b5be37a9c375' --base '37ab7194cdd8e037e6b6900cc16f821e66b3d2fb' --out "$RUNNER_TEMP/exact-head"
+      - name: Build independently articulated near and far leg study
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gait"
+          PYTHONPATH=tools python - <<'PY'
+          import hashlib, json, math, os, shutil
+          from pathlib import Path
+          from PIL import Image, ImageChops, ImageDraw, ImageFilter
+          from artwork_qa import cell_bounds, contact_sheet, loop, BACKGROUNDS, alpha_metrics
+          from validate import check
+          out=Path(os.environ["RUNNER_TEMP"])/"gait"
+          manifest=json.loads(Path("manifest.json").read_text())
+          def digest(p):
+              data=p.read_bytes()
+              return {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"git_blob_sha":hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest()}
+          source=Path("candidates/characters/rescuer-a.png")
+          assert digest(source)["git_blob_sha"]=="db38dd63e90b1e7139c83d1e3c7d01c68bcf3baa"
+          im=Image.open(source); im.load()
+          assert im.mode=="RGBA" and im.size==(1600,1200)
+          spec=manifest["sheets"]["characters/rescuer-a.png"]
+          cells={name:im.crop(cell_bounds(*im.size,4,2,i)) for i,name in enumerate(spec["frames"])}
+          idle=cells["idle"]
+          # Source is the approved-direction stocky rescuer in the existing PR, not the experimental generated draft.
+          # Cut only the lower-body texture; masks are soft at the hip joint, not at the boot silhouette.
+          near_polygon=[(115,394),(216,394),(215,428),(207,465),(201,510),(202,550),(100,550)]
+          far_polygon=[(209,394),(310,394),(310,550),(202,550),(202,510),(208,465),(216,428)]
+          def mask_limb(poly):
+              mask=Image.new("L",idle.size)
+              ImageDraw.Draw(mask).polygon(poly,fill=255)
+              mask=mask.filter(ImageFilter.GaussianBlur(1.0))
+              vertical=Image.new("L",idle.size)
+              d=ImageDraw.Draw(vertical)
+              for y in range(idle.height):
+                  d.line((0,y,idle.width-1,y),fill=round(255*min(1,max(0,(y-396)/17))))
+              a=ImageChops.multiply(idle.getchannel("A"),ImageChops.multiply(mask,vertical))
+              layer=idle.copy(); layer.putalpha(a)
+              return layer
+          near=mask_limb(near_polygon)
+          far=mask_limb(far_polygon)
+          def place(layer,pivot,center,angle,stretch,bottom):
+              px,py=pivot; tx,ty=center
+              rad=math.radians(angle); co=math.cos(rad); si=math.sin(rad)
+              def transform(ty):
+                  return layer.transform(layer.size,Image.Transform.AFFINE,
+                      (co,-si,px-co*tx+si*ty,si/stretch,co/stretch,py-(si*tx+co*ty)/stretch),
+                      resample=Image.Resampling.BICUBIC)
+              trial=transform(ty); b=trial.getchannel("A").getbbox()
+              assert b
+              shift=bottom-b[3]
+              assert abs(shift)<=30,(angle,b,shift)
+              trial=transform(ty+shift)
+              return trial
+          def upper(name):
+              layer=cells[name].copy()
+              fade=Image.new("L",layer.size); d=ImageDraw.Draw(fade)
+              for y in range(layer.height):
+                  d.line((0,y,layer.width-1,y),fill=round(255*min(1,max(0,(438-y)/17))))
+              layer.putalpha(ImageChops.multiply(layer.getchannel("A"),fade))
+              return layer
+          # Each leg is articulated separately; the near-side shoulder/arm stays in the source upper pose.
+          # Sequence: near contact/load (retained), far swing, far contact/load, near swing.
+          # Tuple: source upper, near angle/stretch/bottom, far angle/stretch/bottom.
+          plan={
+              "walk2":("walk2",(2,1.0,540),(17,0.87,526)),
+              "walk3":("walk3",(-22,0.99,536),(20,1.0,540)),
+              "walk4":("walk4",(-18,0.91,521),(4,1.0,540)),
+              "walk5":("walk0",(16,0.86,523),(-6,1.0,540))
+          }
+          revised=dict(cells)
+          for name,(top,n,f) in plan.items():
+              frame=Image.new("RGBA",idle.size)
+              # Back limb first, then front limb, then existing torso and equipment.
+              frame.alpha_composite(place(far,(235,414),(221,414),*f))
+              frame.alpha_composite(place(near,(171,414),(178,414),*n))
+              frame.alpha_composite(upper(top))
+              revised[name]=frame
+          result=im.copy()
+          for i,name in enumerate(spec["frames"]):
+              result.paste(revised[name],cell_bounds(*im.size,4,2,i)[:2])
+          target=out/"rescuer-a.png"; result.save(target)
+          shutil.copyfile("candidates/characters/rescuer-b.png",out/"rescuer-b.png")
+          errors,_=check(target,spec,manifest)
+          assert not errors,errors
+          errors,_=check(out/"rescuer-b.png",manifest["sheets"]["characters/rescuer-b.png"],manifest)
+          assert not errors,errors
+          assert all(revised[k].tobytes()==cells[k].tobytes() for k in ("idle","walk0","walk1","tense"))
+          sequence=[f"walk{i}" for i in range(6)]
+          for bg in ("light","dark"):
+              contact_sheet([cells[k] for k in sequence]+[revised[k] for k in sequence],
+                ["old "+k for k in sequence]+["study "+k for k in sequence],out/f"gait-study-{bg}.png",600,BACKGROUNDS[bg],6)
+              loop([revised[k] for k in sequence],out/f"gait-study-{bg}.gif",138,BACKGROUNDS[bg],150)
+          for label,h in (("desktop",96),("mobile",48)):
+              loop([revised[k] for k in sequence],out/f"gait-study-{label}.gif",h,BACKGROUNDS["water"],150)
+          report={"source_head":"8bc21669fbe19b5b653059521c09b5be37a9c375","method":"Independent textured lower-limb affine articulation, using idle as source and existing upper poses; experimental, not hand-painted redraw or accepted.","plan":plan,"metrics":{k:alpha_metrics(revised[k],connected=True) for k in sequence},"binaries":{p.name:digest(p) for p in out.iterdir()},"limitations":["Artistic inspection required: check seams, occlusion, planted boots and torso-arm counter-swing.","No changes to action sheet; no runtime validation."]}
+          (out/"gait-study.json").write_text(json.dumps(report,indent=2)+"\n")
+          PY
+      - name: Publish study to separate non-PR artwork branch only
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/gait"
+          args=(--role rescuer --branch artwork/rescuer-gait-study-8bc2166 --expected-main '37ab7194cdd8e037e6b6900cc16f821e66b3d2fb' --title 'Experimental independently articulated rescuer legs for visual comparison' --notes 'Study only. No PR or promotion. Do not substitute unless visual review passes.')
+          for file in "$dir"/*; do
+            name="$(basename "$file")"
+            case "$name" in
+              rescuer-a.png|rescuer-b.png) dest="candidates/characters/$name";;
+              *) dest="validation/rescuer/$name";;
+            esac
+            args+=(--file "$dest=$file")
+          done
+          python tools/publish_artwork.py "${args[@]}" --dry-run
+          python tools/publish_artwork.py "${args[@]}" | tee "$dir/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rescuer-gait-study
+          path: ${{ runner.temp }}/gait
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-head-rescuer-qa
+          path: ${{ runner.temp }}/exact-head
