@@ -1,0 +1,21 @@
+# Phase 1 — canonical model submission and structural QA
+
+The machine inventory is ../factory/manifest.json; candidate.schema.json specifies the descriptor. The executable validator independently enforces the schema fields and additional invariants. Initially only the five model entries have a supported submission contract. Other required categories are inventoried but fail closed until their validators exist. Materials use the established textures/ category.
+
+## Immutable submission
+Place candidate.json, one self-contained uncompressed GLB 2.0 and one uncompressed editable Blender .blend in candidates/<category>/<id>/<revision>/. Bundle authored textures into Blender; no external file dependencies in GLB. Record author, rights/license, source provenance and exact export tool version. These declarations require independent rights/source review; header checking does not prove a usable master. The revision is SHA-256 of the UTF-8 compact JSON array returned by revision() in validate.cjs (ordered metadata fields, file paths/hashes, sorted dependency ID/revision pairs, collision metadata). Compute it with Node require('./validate.cjs').revision(descriptor). Use lowercase hex. Git head is recorded separately in CI; never embed a self-referential commit hash. Existing revisions are immutable. References and accepted assets cannot be changed through phase 1.
+
+## Model rules
+Metres, right-handed Y-up, +Z forward (visually verify direction), ground-center or center origin. Bounds are computed from default-scene world transforms and base vertex positions, not submitted min/max. Skeletal posed bounds and collision overlay require subsequent visual QA. Indexed triangles, normals, UV0 and PBR material; normal maps require tangents. Use core glTF metallic-roughness semantics: base color/emissive sRGB; normal, occlusion, metallic/roughness linear; packed metallic blue, roughness green, occlusion red. Embedded PNG/JPEG only. No glTF extensions, external URIs or compression until actual renderer compatibility is proven. Named required clips and duration checks; independent review must assess paw contact, gait and realistic motion. Simple box/capsule metadata is provisional; verify actual physics integration later. All numeric budgets are hypotheses, not certified device capacity. No LODs in phase 1; future immutable derivatives must reference their master revision.
+
+## Verification
+Install in factory/ with npm install --ignore-scripts --no-audit --no-fund --package-lock=false and run npm test. The official Khronos glTF validator performs schema/reference/accessor validation; project checks add policy and scene metrics. All Khronos warnings currently fail closed. CI checks the actual PR head, changed candidate paths, referenced dependencies and reverse dependents; inventory lists other revisions as unverified. A contract change revalidates the library. It emits JSON and Markdown artifacts, never writes repository contents. Source header validation is preliminary; no Blender execution from untrusted source.
+
+Known limitations: initial tests cover malformed containers, external resources, extension rejection, empty geometry and manifest defects, not yet exhaustive animation/skinning/scale/publication adversaries. Texture memory is an estimated decoded RGBA mip budget, not measured GPU memory. Full texture decode verification, geometric zero-area detection beyond validator warnings, full source parsing, actual orientation and collision alignment, LODs, package locking/integrity pinning, trusted promotion enforcement outside this CI, and all visual/runtime acceptance remain outstanding.
+
+## Next independently reviewable PRs
+2. Headless Blender preview worker, fixed cameras/lighting, animation evidence and artistic rubric; isolate untrusted input.
+3. Publication transaction and exact-byte receipt, recovery tests, independent approval bound to immutable revision; no automatic acceptance.
+4. Non-model category schemas and validators; expanded adversarial tests.
+5. Measured runtime optimization, compatibility allowlist, package verification; preserve masters; no external runtime URLs.
+6. Independent acceptance and release readiness with Keystone private engine evidence and desktop hardware measurements. No game code in this repo.
