@@ -1,0 +1,56 @@
+name: PR17 costume continuity (temporary)
+on:
+  push:
+    branches:
+      - build/pr17-continuity-20261226
+    paths:
+      - .github/workflows/pr17-continuity.yml
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b52015105e79657e92f2b2a04d7bde0348152074
+          path: work
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r work/requirements.txt
+      - name: Assemble and verify exact artwork
+        working-directory: work
+        run: python ../pr17-continuity.py ../continuity-parts "$RUNNER_TEMP/continuity"
+      - name: Publish scoped binary artwork and evidence
+        working-directory: work
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/continuity"
+          files=()
+          for role in lead project-manager; do
+            for suffix in a b; do
+              p="candidates/characters/$role-$suffix.png"
+              files+=(--file "$p=$p")
+            done
+          done
+          for p in "$out"/*; do
+            if [[ -f "$p" ]]; then files+=(--file "validation/role-identity/continuity/${p##*/}=$p"); fi
+          done
+          for p in "$out"/current-review/*; do
+            case "$p" in
+              *.log) continue ;;
+              *.png|*.gif|*.json) files+=(--file "validation/role-identity/generated/${p##*/}=$p") ;;
+            esac
+          done
+          python tools/publish_artwork.py --role lead --role project-manager --branch art/role-identity-reconciliation-16 --expected-main f14d1753209f518b1c9557a294d4cd7a58c1a663 --expected-head b52015105e79657e92f2b2a04d7bde0348152074 --pr 17 --title "Align Operations idle and action costume with six-frame gait (Refs #16)" --notes "Preserve walking cells and PM bytes; independent artistic approval outstanding" "${files[@]}"
