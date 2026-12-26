@@ -52,3 +52,5 @@ jobs:
             esac
           done
           python tools/publish_artwork.py --role lead --role project-manager --branch art/role-identity-reconciliation-16 --expected-main 37ab7194cdd8e037e6b6900cc16f821e66b3d2fb --expected-head add6270acf1f2244c5cf9902735c829d2412eec7 --pr 17 --title "Refine Operations edge contamination and regenerate exact-hash QA (Refs #16)" --notes "Preserve 12% scale, all alpha values and PM bytes; no gait redraw" "${files[@]}"
+
+# Execute once on this dedicated build branch.
