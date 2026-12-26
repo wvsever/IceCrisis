@@ -18,7 +18,7 @@
 <label>Background <select id="bg"><option value="water">Water colour</option><option value="light">Light</option><option value="dark">Dark</option><option value="desktop">Desktop screenshot</option><option value="mobile">Mobile screenshot</option><option value="underwater">Underwater screenshot</option></select></label>
 <label><input id="anchors" type="checkbox" checked> Geometric overlays</label>
 <label>Boundary probe (illustrative) <input id="probe" type="range" min="0" max="100" value="50"></label>
-<button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button>
+<button id="play" type="button" aria-pressed="false">Play</button><button id="step">Step</button><button id="reset">Reset</button>
 </div>
 <p id="phase" aria-live="polite"></p><div id="gallery"></div>
 <h2>Immutable reference artwork and gameplay screenshots</h2><p>Whole references only; no assumed frame mappings.</p><div class="refs" id="refs"></div>
@@ -96,11 +96,13 @@ function render(){
   key="sequence step "+index;
  }
  $("phase").textContent=key;
+ $("phase").dataset.index=String(index);
 }
-function stop(){if(timer!==null)clearInterval(timer);timer=null;$("play").textContent="Play"}
+function stop(){if(timer!==null)clearInterval(timer);timer=null;$("play").textContent="Play";$("play").setAttribute("aria-pressed","false")}
 function step(){index++;render()}
 function reset(){index=0;render()}
-function play(){if(timer!==null){stop();return}timer=setInterval(step,Math.max(50,Math.min(2000,Number($("timing").value)||200)));$("play").textContent="Pause"}
+function start(){if(timer!==null)clearInterval(timer);timer=setInterval(step,Math.max(50,Math.min(2000,Number($("timing").value)||200)));$("play").textContent="Pause";$("play").setAttribute("aria-pressed","true")}
+function play(){if(timer!==null){stop();return}start()}
 async function init(){
  data=await fetch("report.json").then(r=>{if(!r.ok)throw Error("report unavailable");return r.json()});
  $("commit").textContent="Artwork commit "+data.commit;
@@ -108,7 +110,8 @@ async function init(){
  const paths=[...Object.keys(data.references),...Object.values(data.canonical).flatMap(e=>Object.values(e.variants).filter(r=>r.structural==="PASS").map(r=>r.path))];
  await Promise.all(paths.map(path=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>{images.set(path,im);resolve()};im.onerror=()=>reject(Error("Image load failed: "+path));im.src=path})));
  for(const path of Object.keys(data.references)){const figure=document.createElement("figure"),caption=document.createElement("figcaption");caption.textContent=path;const im=image(path);im.alt=path;figure.append(im,caption);$("refs").append(figure)}
- for(const id of ["view","role","versions","sequence","scale","timing","bg","anchors","probe"])$(id).addEventListener("change",()=>{stop();reset()});
+ for(const id of ["view","role","versions","sequence","scale","bg","anchors","probe"])$(id).addEventListener("change",()=>{stop();reset()});
+ $("timing").addEventListener("change",()=>{if(timer!==null)start()});
  $("play").onclick=play;$("step").onclick=()=>{stop();step()};$("reset").onclick=()=>{stop();reset()};
  render();ready=true;document.body.dataset.ready="true";
 }

@@ -6,7 +6,7 @@ import http.server
 import json
 import threading
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from transfer_binary import metadata
 
 def run(out):
@@ -50,11 +50,30 @@ def run(out):
                         page.click("#step")
                     page.select_option("#role","developer")
                     assert page.locator(".tile").count() in (1,2)
+                    # Exercise the real control, including change-on-blur, and
+                    # assert that repeated timer ticks advance the rendered frame.
+                    page.select_option("#sequence","walk")
                     page.locator("#timing").fill("100")
-                    page.locator("#timing").dispatch_event("change")
                     page.click("#play")
-                    page.wait_for_function("document.getElementById('phase').textContent !== 'idle'")
+                    expect(page.locator("#play")).to_have_attribute("aria-pressed","true")
+                    page.wait_for_function("Number(document.getElementById('phase').dataset.index) >= 2", polling=50, timeout=10000)
+                    assert page.locator("#phase").inner_text() in [f"walk{i}" for i in range(6)]
                     page.click("#play")
+                    expect(page.locator("#play")).to_have_attribute("aria-pressed","false")
+                    paused=int(page.locator("#phase").get_attribute("data-index"))
+                    page.wait_for_timeout(350)
+                    assert int(page.locator("#phase").get_attribute("data-index"))==paused
+                    page.click("#play")
+                    expect(page.locator("#play")).to_have_attribute("aria-pressed","true")
+                    page.wait_for_function("(previous) => Number(document.getElementById('phase').dataset.index) > previous", arg=paused, polling=50, timeout=10000)
+                    page.locator("#timing").fill("200")
+                    page.locator("#timing").press("Tab")
+                    expect(page.locator("#play")).to_have_attribute("aria-pressed","true")
+                    before=int(page.locator("#phase").get_attribute("data-index"))
+                    page.wait_for_function("(previous) => Number(document.getElementById('phase').dataset.index) > previous", arg=before, polling=50, timeout=10000)
+                    page.click("#play")
+                    expect(page.locator("#play")).to_have_attribute("aria-pressed","false")
+                    page.select_option("#sequence","idle")
                     page.select_option("#role","all")
                     for bg in ("light","dark","desktop" if label=="desktop" else "mobile","underwater"):
                         page.select_option("#bg",bg)
