@@ -127,3 +127,7 @@ The publisher checks its local manifest Git blob against pinned main before writ
 ## ChatGPT sandbox file-to-connector bridge (preferred when isolated)
 
 The missing binary handoff has a tested solution: prepare bounded Base64 text payloads in Python, upload the exact payload files privately to ChatGPT Library, and use Code Mode to pass the Files read result directly to GitHub create_blob without exposing the payload to the model. Follow [docs/chatgpt-artwork-transfer.md](docs/chatgpt-artwork-transfer.md) and use tools/chatgpt_transfer.py plus tools/chatgpt_transfer_connector.js. Prefer the chunked inbox route for new artwork; it verifies each 384 KiB part and delegates full-byte reassembly and scoped publication to Artwork Transfer Import. Do not substitute regenerated art. Do not claim completion until the authenticated importer publishes and verifies the exact candidate bytes. Direct authenticated Python remains valid. The new importer requires this tooling to be merged before ordinary transfer branches can use it.
+
+## Runtime artwork derivatives
+
+Keep canonical PNG masters unchanged. Use `tools/optimize_artwork.py` and the read-only Runtime artwork optimization workflow to build provisional mobile, desktop and HiDPI derivatives as CI artifacts, not tracked artwork. See [docs/runtime-artwork.md](docs/runtime-artwork.md). Final-only is the default; candidate-preview is explicitly review-only. The private engine's runtime contract must be verified before deployment. Do not weaken the master validator or promote candidates through optimization.
