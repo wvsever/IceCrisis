@@ -1,0 +1,29 @@
+name: Rescuer final exact-head QA
+on:
+  push:
+    branches: [build/rescuer-final-qa-7b6e9ba]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '7b6e9ba2d78289b03f63a5e9c86cc6913dbca7d3'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Run repository tests
+        run: python -m unittest discover -s tools -p 'test_*.py'
+      - name: Run Artwork Factory on exact final PR head
+        run: python tools/artwork_factory.py --expected-head '7b6e9ba2d78289b03f63a5e9c86cc6913dbca7d3' --base '087212919480c50025f409e3fe9f1801daf06dcc' --out "$RUNNER_TEMP/artwork-qa"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: artwork-qa-7b6e9ba2d78289b03f63a5e9c86cc6913dbca7d3
+          path: ${{ runner.temp }}/artwork-qa
