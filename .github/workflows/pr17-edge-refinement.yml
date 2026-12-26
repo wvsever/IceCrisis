@@ -1,0 +1,54 @@
+name: PR17 edge refinement (temporary)
+on:
+  push:
+    branches:
+      - build/pr17-edge-refinement-20261226
+    paths:
+      - .github/workflows/pr17-edge-refinement.yml
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  refine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: add6270acf1f2244c5cf9902735c829d2412eec7
+          path: work
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r work/requirements.txt
+      - name: Refine actual lead edge pixels and validate
+        working-directory: work
+        run: python ../pr17-edge-refinement.py "$RUNNER_TEMP/role-review"
+      - name: Publish scoped artwork and review
+        working-directory: work
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/role-review"
+          files=()
+          for role in lead project-manager; do
+            for suffix in a b; do
+              p="candidates/characters/$role-$suffix.png"
+              files+=(--file "$p=$p")
+            done
+          done
+          for p in "$out"/*; do
+            name="${p##*/}"
+            case "$name" in
+              *.log) continue ;;
+              *.png|*.gif|*.json|*.txt) files+=(--file "validation/role-identity/generated/$name=$p") ;;
+            esac
+          done
+          python tools/publish_artwork.py --role lead --role project-manager --branch art/role-identity-reconciliation-16 --expected-main 37ab7194cdd8e037e6b6900cc16f821e66b3d2fb --expected-head add6270acf1f2244c5cf9902735c829d2412eec7 --pr 17 --title "Refine Operations edge contamination and regenerate exact-hash QA (Refs #16)" --notes "Preserve 12% scale, all alpha values and PM bytes; no gait redraw" "${files[@]}"
