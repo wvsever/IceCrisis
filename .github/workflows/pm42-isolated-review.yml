@@ -1,0 +1,58 @@
+name: PM42 isolated reciprocal stroke review
+on:
+  push:
+    branches:
+      - artwork-review/pm42-reciprocal-20261226
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Assemble and verify isolated review candidate
+        run: |
+          python - <<'PY'
+          from PIL import Image, ImageChops
+          from pathlib import Path
+          import hashlib
+          p=Path('candidates/characters/project-manager-b.png')
+          a=Path('candidates/characters/project-manager-a.png')
+          def sha(b):
+              return hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()
+          assert sha(p.read_bytes())=='0d3b6f7b4ae18bc450c5179133f826d57456b850'
+          assert sha(a.read_bytes())=='c3987a0ecba52c6ea90f22dc54ddd992efa6e2c0'
+          old=Image.open(p).convert('RGBA')
+          assert old.size==(1728,1200)
+          new=old.copy()
+          for j,expected in enumerate(['654dfbdf658bb61970de6751b9f570a880fa0fcc','caeb97abfe7ca40c03d591ac02bac3b2ca7d057e']):
+              f=Path(f'.artwork-review/pm42/swim{j}.png')
+              assert sha(f.read_bytes())==expected
+              s=Image.open(f)
+              assert s.mode=='RGBA' and s.width<=392 and s.height<=560
+              box=(432*j,600,432*(j+1),1200)
+              new.paste((0,0,0,0),box)
+              new.paste(s,(432*j+(432-s.width)//2,800))
+              print('swim',j,'size',s.size,'solid pixels',sum(s.getchannel('A').histogram()[128:]))
+          for j in [0,1,2,3,6,7]:
+              box=(432*(j%4),600*(j//4),432*(j%4+1),600*(j//4+1))
+              assert old.crop(box).tobytes()==new.crop(box).tobytes()
+          new.save(p)
+          data=p.read_bytes()
+          print('result',len(data),sha(data),hashlib.sha256(data).hexdigest())
+          print('idle solid pixels',sum(Image.open(a).crop((0,0,432,600)).getchannel('A').histogram()[128:]))
+          PY
+          python tools/artwork_findings.py candidates/characters/project-manager-a.png candidates/characters/project-manager-b.png --out /tmp/pm42-look
+          git config user.name "IceCrisis artwork review"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add candidates/characters/project-manager-b.png
+          git commit -m "Assemble isolated reciprocal swim review candidate"
+          git push origin HEAD:refs/heads/artwork-review/pm42-reciprocal-20261226
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm42-reciprocal-review
+          path: /tmp/pm42-look
