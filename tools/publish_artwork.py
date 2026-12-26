@@ -50,7 +50,8 @@ class API:
                           "Content-Type": "application/json"})
         try:
             with urlopen(request, timeout=120) as response:
-                return json.load(response)
+                raw = response.read()
+                return json.loads(raw) if raw else None
         except HTTPError as exc:
             raise ValueError(f"GitHub {method} {path}: HTTP {exc.code}") from None
         except URLError as exc:
