@@ -27,6 +27,41 @@ class AuthorityTests(unittest.TestCase):
     def submit(self,request="2"*32,fence=1,validate=None):
         with patch.object(a,"lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==a.MANIFEST else None),patch.object(a,"read_remote",return_value=MANIFEST),patch.object(a,"check_dependencies",side_effect=validate):
             return self.store.submit(1,"iceberg",request,self.cap,fence,MAIN,fixture())
+    def test_observations_do_not_wait_for_reserved_writer_slot(self):
+        import time
+        original=self.claim()
+        entered=threading.Event()
+        release=threading.Event()
+        def writer():
+            with self.store.transaction() as db:
+                db.execute("INSERT INTO counters VALUES ('test-writer',1)")
+                entered.set()
+                if not release.wait(10):
+                    raise RuntimeError("test writer was not released")
+        def observe():
+            started=time.monotonic()
+            self.assertEqual(self.store.status(1,"1"*32),original)
+            self.assertEqual(self.store.pending_projections(),[])
+            self.assertEqual(self.store.audit_state()["leaseEvents"],1)
+            return time.monotonic()-started
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            held=pool.submit(writer)
+            try:
+                self.assertTrue(entered.wait(5))
+                reader=pool.submit(observe)
+                elapsed=reader.result(timeout=3)
+                self.assertFalse(held.done())
+                print("Isolated read-only observations under reserved writer: %.3f ms" % (elapsed*1000))
+            finally:
+                release.set()
+            held.result(timeout=5)
+
+    def test_read_snapshot_rejects_writes(self):
+        with self.assertRaisesRegex(a.Refused,"STATE_UNAVAILABLE"):
+            with self.store.read_transaction() as db:
+                db.execute("DELETE FROM meta")
+        self.assertEqual(self.claim()["fence"],1)
+
     def test_contention(self):
         barrier=threading.Barrier(2)
         def run(actor):
@@ -359,6 +394,15 @@ class RestorationWitnessTests(unittest.TestCase):
         self.assertEqual(sum(isinstance(x,dict) for x in results),1)
         self.assertIn("WITNESS_STATE_DIVERGED",results)
         self.assertEqual(self.witness.value[0],1)
+    def test_read_snapshot_fences_when_external_checkpoint_changes(self):
+        previous=self.witness.value
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            with self.store.read_transaction() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM requests").fetchone()[0],0)
+                self.witness.advance(self.witness.epoch,previous,(1,"b"*64))
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            self.store.audit_state()
+
     def test_interrupted_local_transaction_before_advance(self):
         with self.assertRaises(RuntimeError):
             with self.store.transaction() as db:
