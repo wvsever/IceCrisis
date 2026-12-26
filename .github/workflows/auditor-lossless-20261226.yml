@@ -1,0 +1,76 @@
+name: Auditor lossless candidate refinement
+on:
+  push:
+    branches: [build/auditor-lossless-20261226]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  refine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: abee8629d8a4105f0c6330489e9ba6c29cfb7c1e
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python -m pip install -r requirements.txt
+      - name: Crop only verified empty horizontal margins and prepare evidence
+        run: |
+          python - <<'PY'
+          import sys, json, hashlib, subprocess
+          from pathlib import Path
+          from PIL import Image, ImageChops
+          sys.path.insert(0, "tools")
+          from artwork_factory import run
+          from artwork_qa import alpha_metrics
+          from validate import check
+          from publish_artwork import digest
+          root=Path.cwd()
+          manifest=json.loads((root/"manifest.json").read_text())
+          out=Path("/tmp/auditor-lossless")
+          out.mkdir()
+          report={"source_head":"abee8629d8a4105f0c6330489e9ba6c29cfb7c1e","main":"e21c76b75500966e621f4d37ead4a048ecca8ad9","method":"Lossless centered horizontal cell crop; no resizing, redrawing or pixel substitution. Geometry proposal only; engine destination rectangles unavailable.","sheets":{}}
+          for s in "ab":
+              path=root/f"candidates/characters/auditor-{s}.png"
+              before=path.read_bytes()
+              im=Image.open(path); im.load()
+              assert im.mode=="RGBA" and im.size==(2176,1088)
+              result=Image.new("RGBA",(2048,1088))
+              frames={}
+              spec=manifest["sheets"][f"characters/auditor-{s}.png"]
+              for i,name in enumerate(spec["frames"]):
+                  x,y=(i%4)*544,(i//4)*544
+                  cell=im.crop((x,y,x+544,y+544))
+                  crop=cell.crop((16,0,528,544))
+                  rebuilt=Image.new("RGBA",cell.size); rebuilt.paste(crop,(16,0))
+                  assert rebuilt.tobytes()==cell.tobytes(), name
+                  a=crop.getchannel("A")
+                  bbox=a.getbbox()
+                  assert bbox and min(bbox[0],bbox[1],512-bbox[2],544-bbox[3])>=20,name
+                  result.paste(crop,((i%4)*512,y))
+                  frames[name]={"before":alpha_metrics(cell),"after":alpha_metrics(crop),"foreground_pixels":sum(a.histogram()[1:]),"foreground_occupancy_before":sum(a.histogram()[1:])/(544*544),"foreground_occupancy_after":sum(a.histogram()[1:])/(512*544),"exact_reconstruction":True}
+              result.save(path,optimize=True)
+              errors,_=check(path,spec,manifest)
+              assert not errors,errors
+              after=path.read_bytes()
+              report["sheets"][s]={"before":{**digest(before),"dimensions":[2176,1088],"rgba_decoded_bytes":2176*1088*4},"after":{**digest(after),"dimensions":[2048,1088],"rgba_decoded_bytes":2048*1088*4},"frames":frames}
+          assert run(root,out/"qa",{"auditor"})==0
+          report["limits"]="All foreground bytes unchanged. No gait, physical handedness, or aquatic redraw claimed. Fixed-height simulation only; width/height aspect ratio changes from 1 to 512/544 per cell. Preserve vertical baseline and horizontal center; engine owner must verify destination rectangle."
+          (out/"report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps({s:{k:v for k,v in x.items() if k!="frames"} for s,x in report["sheets"].items()},indent=2))
+          PY
+      - name: Publish verified full-resolution binaries
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          args=()
+          for f in /tmp/auditor-lossless/qa/auditor/* /tmp/auditor-lossless/qa/characters-*.png; do
+            args+=(--file "validation/auditor/lossless-16/$(basename "$f")=$f")
+          done
+          python tools/publish_artwork.py --role auditor --branch artwork/auditor-qa-correction --expected-main e21c76b75500966e621f4d37ead4a048ecca8ad9 --pr 26 --expected-head abee8629d8a4105f0c6330489e9ba6c29cfb7c1e --title "Reduce auditor transparent texture overhead without changing foreground pixels" --notes "Lossless centered cell crop; artistic gait and aquatic grip corrections remain outstanding." --file candidates/characters/auditor-a.png=candidates/characters/auditor-a.png --file candidates/characters/auditor-b.png=candidates/characters/auditor-b.png --file validation/auditor/lossless-16/report.json=/tmp/auditor-lossless/report.json "${args[@]}" | tee /tmp/auditor-lossless/receipt.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auditor-lossless-evidence
+          path: /tmp/auditor-lossless
