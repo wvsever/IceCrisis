@@ -28,6 +28,30 @@ class OptimizationTests(unittest.TestCase):
         self.assertTrue(all(f["gutter_px"] >= 1 for f in frames[:3]))
         self.assertTrue(all(f["bounds_drift_px"] <= 3 for f in frames[:3]))
 
+    def test_exact_ratio_rounding(self):
+        cases = [
+            ((725,543), [512,384], (512,382)),
+            ((1448,1086), [512,384], (512,384)),
+            ((1448,1086), [768,576], (768,576)),
+            ((1000,2000), [512,384], (192,384)),
+            ((2000,1000), [512,384], (512,256)),
+            ((725,543), [2000,2000], (724,542)),
+        ]
+        for size, limit, expected in cases:
+            with self.subTest(size=size, limit=limit):
+                self.assertEqual(target_size(size,self.spec,limit),expected)
+        for cols,rows in ((4,2),(3,2),(4,3)):
+            spec = {"columns":cols,"rows":rows}
+            for w,h in ((1448,1086),(1449,1087),(2000,1100),(1450,1901)):
+                for cap in ((512,384),(768,576),(1536,1152)):
+                    x,y = target_size((w,h),spec,cap)
+                    self.assertLessEqual(x,min(w,cap[0]))
+                    self.assertLessEqual(y,min(h,cap[1]))
+                    self.assertEqual((x%cols,y%rows),(0,0))
+                    from fractions import Fraction
+                    scale = min(Fraction(1),Fraction(cap[0],w),Fraction(cap[1],h))
+                    self.assertEqual((x,y),(int(w*scale)//cols*cols,int(h*scale)//rows*rows))
+
     def test_no_upscale(self):
         self.assertEqual(target_size((725,543),self.spec,[2000,2000]),(724,542))
 

@@ -45,8 +45,14 @@ def target_size(size, spec, limit):
     w, h = size
     cols, rows = spec["columns"], spec["rows"]
     # Preserve the master aspect ratio to within grid rounding; never upscale.
-    scale = min(1.0, limit[0]/w, limit[1]/h)
-    return (int(w*scale)//cols*cols, int(h*scale)//rows*rows)
+    # Use integer ratios: float multiplication can turn an exact 512 into
+    # 511.99999999999994 and unnecessarily drop an entire grid column.
+    numerator, denominator = 1, 1
+    for cap, dimension in zip(limit, size):
+        if cap * denominator < numerator * dimension:
+            numerator, denominator = cap, dimension
+    return (w*numerator//(denominator*cols)*cols,
+            h*numerator//(denominator*rows)*rows)
 
 
 def visible_bbox(im):
