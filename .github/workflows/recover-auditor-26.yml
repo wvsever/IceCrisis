@@ -1,0 +1,28 @@
+name: Recover exact auditor artwork
+on:
+  push:
+    branches: [tools/recover-auditor-26]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python tools/recover_auditor26.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auditor-exact-recovery-receipt
+          path: ${{ runner.temp }}/auditor-recovery/receipt.json
+          if-no-files-found: warn
