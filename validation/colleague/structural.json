@@ -1,161 +1,675 @@
 {
-  "status": "PARTIAL_CANDIDATE_ONLY",
-  "manifest_blob_sha": "c99f0e8381e42baad9cdbdf06fd474cd63940f11",
-  "scope": "Equivalent per-sheet structural checks from tools/validate.py; no artistic acceptance or full repository validation",
-  "sheet": "characters/colleague-a.png",
-  "dimensions": [
-    1448,
-    1086
-  ],
-  "mode": "RGBA",
-  "errors": [],
-  "frames": [
-    {
-      "index": 0,
-      "name": "idle",
-      "cell": [
-        0,
-        0,
-        362,
-        543
+  "scope": "canonical tools/validate.py check() on exact local colleague pair; not full repository or artistic acceptance",
+  "validator_git_blob_sha1": "e31db0b0eee133ec0508fa20b48d2a16bc7da416",
+  "main": "ea6320b3f2a3f0c456c04546bf9cb2377e6915ea",
+  "pr_head": "cf1aeec6c20cefd15fefd133a38b73fb603c19d7",
+  "sources": {
+    "a": {
+      "file": "a_clean_high_resolution_sprite_sheet_game_chara.png",
+      "dimensions": [
+        1774,
+        887
       ],
-      "alpha_bbox": [
-        65,
-        82,
-        296,
-        511
-      ],
-      "clear_margin_px": 32
+      "bytes": 1897656,
+      "sha256": "aef54fa64afbe74db7e1624dc8160a49963b2a7df1893f1046f30987990b82d0",
+      "git_blob_sha1": "339a4fde6cab3be839bff9cb96086179592550bf"
     },
-    {
-      "index": 1,
-      "name": "walk0",
-      "cell": [
-        362,
-        0,
-        724,
-        543
+    "b": {
+      "file": "Polar Bear Expedition Action Sprite Sheet.png",
+      "dimensions": [
+        1774,
+        887
       ],
-      "alpha_bbox": [
-        50,
-        82,
-        312,
-        511
-      ],
-      "clear_margin_px": 32
-    },
-    {
-      "index": 2,
-      "name": "walk1",
-      "cell": [
-        724,
-        0,
-        1086,
-        543
-      ],
-      "alpha_bbox": [
-        74,
-        87,
-        287,
-        511
-      ],
-      "clear_margin_px": 32
-    },
-    {
-      "index": 3,
-      "name": "walk2",
-      "cell": [
-        1086,
-        0,
-        1448,
-        543
-      ],
-      "alpha_bbox": [
-        63,
-        83,
-        299,
-        511
-      ],
-      "clear_margin_px": 32
-    },
-    {
-      "index": 4,
-      "name": "walk3",
-      "cell": [
-        0,
-        543,
-        362,
-        1086
-      ],
-      "alpha_bbox": [
-        26,
-        83,
-        335,
-        511
-      ],
-      "clear_margin_px": 26
-    },
-    {
-      "index": 5,
-      "name": "walk4",
-      "cell": [
-        362,
-        543,
-        724,
-        1086
-      ],
-      "alpha_bbox": [
-        70,
-        85,
-        291,
-        511
-      ],
-      "clear_margin_px": 32
-    },
-    {
-      "index": 6,
-      "name": "walk5",
-      "cell": [
-        724,
-        543,
-        1086,
-        1086
-      ],
-      "alpha_bbox": [
-        72,
-        84,
-        289,
-        511
-      ],
-      "clear_margin_px": 32
-    },
-    {
-      "index": 7,
-      "name": "tense",
-      "cell": [
-        1086,
-        543,
-        1448,
-        1086
-      ],
-      "alpha_bbox": [
-        34,
-        107,
-        328,
-        511
-      ],
-      "clear_margin_px": 32
+      "bytes": 1513125,
+      "sha256": "55f2602caaa7367c5e9c9b2df38434babb61ae90ea33dfaf34b06aaed3fee7ce",
+      "git_blob_sha1": "2327f4d640bfb5eb66cd3a5021ffc8c5ade67958"
     }
-  ],
-  "sha256": "fc5ec63c3edde6bd1dc2bbe44d78aa71e6f744a58c2769df17faba6e5246ee2c",
-  "missing": [
-    "characters/colleague-b.png"
-  ],
-  "notes": [
-    "Original render 1774x887; frames recentered on 1448x1086 transparent sheet without scaling.",
-    "Largest alpha component retained with a two-pixel dilation and original alpha; residual edge defects and clipping not excluded.",
-    "Role inferred from unlabeled reference art.",
-    "Walking cycle and body anchor continuity require visual/gameplay review; exact duplicate check does not prove correct gait.",
-    "Action renders rejected due to character and wardrobe differences. No pull request created."
-  ]
+  },
+  "manifest_constraints": {
+    "minimum_dimensions": [
+      1448,
+      1086
+    ],
+    "minimum_clear_margin_px": 20,
+    "mode": "RGBA",
+    "format": "PNG"
+  },
+  "sheets": {
+    "a": {
+      "path": "candidates/characters/colleague-a.png",
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "idle",
+          "cell": [
+            0,
+            0,
+            480,
+            544
+          ],
+          "alpha_bbox": [
+            133,
+            99,
+            346,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 1,
+          "name": "walk0",
+          "cell": [
+            480,
+            0,
+            960,
+            544
+          ],
+          "alpha_bbox": [
+            116,
+            109,
+            364,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 2,
+          "name": "walk1",
+          "cell": [
+            960,
+            0,
+            1440,
+            544
+          ],
+          "alpha_bbox": [
+            117,
+            109,
+            363,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 3,
+          "name": "walk2",
+          "cell": [
+            1440,
+            0,
+            1920,
+            544
+          ],
+          "alpha_bbox": [
+            135,
+            111,
+            344,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 4,
+          "name": "walk3",
+          "cell": [
+            0,
+            544,
+            480,
+            1088
+          ],
+          "alpha_bbox": [
+            89,
+            115,
+            390,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 5,
+          "name": "walk4",
+          "cell": [
+            480,
+            544,
+            960,
+            1088
+          ],
+          "alpha_bbox": [
+            113,
+            114,
+            366,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 6,
+          "name": "walk5",
+          "cell": [
+            960,
+            544,
+            1440,
+            1088
+          ],
+          "alpha_bbox": [
+            132,
+            106,
+            347,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 7,
+          "name": "tense",
+          "cell": [
+            1440,
+            544,
+            1920,
+            1088
+          ],
+          "alpha_bbox": [
+            107,
+            135,
+            372,
+            510
+          ],
+          "clear_margin_px": 34
+        }
+      ],
+      "alpha_diagnostics": [
+        {
+          "source_alpha_bbox": [
+            100,
+            13,
+            313,
+            424
+          ],
+          "source_margin_px": 13,
+          "interior_opaque_normalized_pixels": 54098,
+          "discarded_low_or_disconnected_alpha_pixels": 54062,
+          "name": "idle",
+          "output_bbox": [
+            133,
+            99,
+            346,
+            510
+          ],
+          "partial_alpha_pixels": 5285,
+          "opaque_pixels": 54124,
+          "transparent_pixels": 201711
+        },
+        {
+          "source_alpha_bbox": [
+            101,
+            20,
+            349,
+            421
+          ],
+          "source_margin_px": 20,
+          "interior_opaque_normalized_pixels": 53740,
+          "discarded_low_or_disconnected_alpha_pixels": 124532,
+          "name": "walk0",
+          "output_bbox": [
+            116,
+            109,
+            364,
+            510
+          ],
+          "partial_alpha_pixels": 6303,
+          "opaque_pixels": 53760,
+          "transparent_pixels": 201057
+        },
+        {
+          "source_alpha_bbox": [
+            113,
+            20,
+            359,
+            421
+          ],
+          "source_margin_px": 20,
+          "interior_opaque_normalized_pixels": 51593,
+          "discarded_low_or_disconnected_alpha_pixels": 134864,
+          "name": "walk1",
+          "output_bbox": [
+            117,
+            109,
+            363,
+            510
+          ],
+          "partial_alpha_pixels": 6103,
+          "opaque_pixels": 51643,
+          "transparent_pixels": 203374
+        },
+        {
+          "source_alpha_bbox": [
+            130,
+            19,
+            339,
+            418
+          ],
+          "source_margin_px": 19,
+          "interior_opaque_normalized_pixels": 46343,
+          "discarded_low_or_disconnected_alpha_pixels": 67311,
+          "name": "walk2",
+          "output_bbox": [
+            135,
+            111,
+            344,
+            510
+          ],
+          "partial_alpha_pixels": 4858,
+          "opaque_pixels": 46358,
+          "transparent_pixels": 209904
+        },
+        {
+          "source_alpha_bbox": [
+            79,
+            23,
+            380,
+            418
+          ],
+          "source_margin_px": 23,
+          "interior_opaque_normalized_pixels": 52592,
+          "discarded_low_or_disconnected_alpha_pixels": 68286,
+          "name": "walk3",
+          "output_bbox": [
+            89,
+            115,
+            390,
+            510
+          ],
+          "partial_alpha_pixels": 5950,
+          "opaque_pixels": 52637,
+          "transparent_pixels": 202533
+        },
+        {
+          "source_alpha_bbox": [
+            92,
+            23,
+            345,
+            419
+          ],
+          "source_margin_px": 23,
+          "interior_opaque_normalized_pixels": 52099,
+          "discarded_low_or_disconnected_alpha_pixels": 131912,
+          "name": "walk4",
+          "output_bbox": [
+            113,
+            114,
+            366,
+            510
+          ],
+          "partial_alpha_pixels": 6038,
+          "opaque_pixels": 52129,
+          "transparent_pixels": 202953
+        },
+        {
+          "source_alpha_bbox": [
+            125,
+            20,
+            340,
+            424
+          ],
+          "source_margin_px": 20,
+          "interior_opaque_normalized_pixels": 47845,
+          "discarded_low_or_disconnected_alpha_pixels": 123234,
+          "name": "walk5",
+          "output_bbox": [
+            132,
+            106,
+            347,
+            510
+          ],
+          "partial_alpha_pixels": 5333,
+          "opaque_pixels": 47884,
+          "transparent_pixels": 207903
+        },
+        {
+          "source_alpha_bbox": [
+            88,
+            49,
+            353,
+            424
+          ],
+          "source_margin_px": 20,
+          "interior_opaque_normalized_pixels": 56465,
+          "discarded_low_or_disconnected_alpha_pixels": 76031,
+          "name": "tense",
+          "output_bbox": [
+            107,
+            135,
+            372,
+            510
+          ],
+          "partial_alpha_pixels": 6009,
+          "opaque_pixels": 56496,
+          "transparent_pixels": 198615
+        }
+      ],
+      "bytes": 1078173,
+      "sha256": "6b0266c90ad5c78170df148ba4cd953637613a6366f7cdc64290253fb6839ac9",
+      "git_blob_sha1": "6ef462edfd7ab161bbcbb40b7bf50d6d179bb84e"
+    },
+    "b": {
+      "path": "candidates/characters/colleague-b.png",
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "alert0",
+          "cell": [
+            0,
+            0,
+            480,
+            544
+          ],
+          "alpha_bbox": [
+            105,
+            102,
+            374,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 1,
+          "name": "alert1",
+          "cell": [
+            480,
+            0,
+            960,
+            544
+          ],
+          "alpha_bbox": [
+            90,
+            105,
+            389,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 2,
+          "name": "cheer",
+          "cell": [
+            960,
+            0,
+            1440,
+            544
+          ],
+          "alpha_bbox": [
+            90,
+            93,
+            390,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 3,
+          "name": "jump",
+          "cell": [
+            1440,
+            0,
+            1920,
+            544
+          ],
+          "alpha_bbox": [
+            94,
+            71,
+            386,
+            455
+          ],
+          "clear_margin_px": 71
+        },
+        {
+          "index": 4,
+          "name": "swim0",
+          "cell": [
+            0,
+            544,
+            480,
+            1088
+          ],
+          "alpha_bbox": [
+            28,
+            160,
+            451,
+            373
+          ],
+          "clear_margin_px": 28
+        },
+        {
+          "index": 5,
+          "name": "swim1",
+          "cell": [
+            480,
+            544,
+            960,
+            1088
+          ],
+          "alpha_bbox": [
+            30,
+            160,
+            449,
+            364
+          ],
+          "clear_margin_px": 30
+        },
+        {
+          "index": 6,
+          "name": "sink",
+          "cell": [
+            960,
+            544,
+            1440,
+            1088
+          ],
+          "alpha_bbox": [
+            106,
+            119,
+            373,
+            481
+          ],
+          "clear_margin_px": 63
+        },
+        {
+          "index": 7,
+          "name": "dive",
+          "cell": [
+            1440,
+            544,
+            1920,
+            1088
+          ],
+          "alpha_bbox": [
+            55,
+            115,
+            425,
+            485
+          ],
+          "clear_margin_px": 55
+        }
+      ],
+      "alpha_diagnostics": [
+        {
+          "source_alpha_bbox": [
+            75,
+            28,
+            344,
+            436
+          ],
+          "source_margin_px": 7,
+          "interior_opaque_normalized_pixels": 66534,
+          "discarded_low_or_disconnected_alpha_pixels": 10565,
+          "name": "alert0",
+          "output_bbox": [
+            105,
+            102,
+            374,
+            510
+          ],
+          "partial_alpha_pixels": 5970,
+          "opaque_pixels": 66643,
+          "transparent_pixels": 188507
+        },
+        {
+          "source_alpha_bbox": [
+            78,
+            31,
+            377,
+            436
+          ],
+          "source_margin_px": 7,
+          "interior_opaque_normalized_pixels": 71627,
+          "discarded_low_or_disconnected_alpha_pixels": 10515,
+          "name": "alert1",
+          "output_bbox": [
+            90,
+            105,
+            389,
+            510
+          ],
+          "partial_alpha_pixels": 6141,
+          "opaque_pixels": 71709,
+          "transparent_pixels": 183270
+        },
+        {
+          "source_alpha_bbox": [
+            82,
+            18,
+            382,
+            435
+          ],
+          "source_margin_px": 8,
+          "interior_opaque_normalized_pixels": 70959,
+          "discarded_low_or_disconnected_alpha_pixels": 12444,
+          "name": "cheer",
+          "output_bbox": [
+            90,
+            93,
+            390,
+            510
+          ],
+          "partial_alpha_pixels": 6958,
+          "opaque_pixels": 71036,
+          "transparent_pixels": 183126
+        },
+        {
+          "source_alpha_bbox": [
+            83,
+            15,
+            375,
+            399
+          ],
+          "source_margin_px": 15,
+          "interior_opaque_normalized_pixels": 61077,
+          "discarded_low_or_disconnected_alpha_pixels": 10704,
+          "name": "jump",
+          "output_bbox": [
+            94,
+            71,
+            386,
+            455
+          ],
+          "partial_alpha_pixels": 5741,
+          "opaque_pixels": 61128,
+          "transparent_pixels": 194251
+        },
+        {
+          "source_alpha_bbox": [
+            12,
+            114,
+            435,
+            327
+          ],
+          "source_margin_px": 8,
+          "interior_opaque_normalized_pixels": 41066,
+          "discarded_low_or_disconnected_alpha_pixels": 11758,
+          "name": "swim0",
+          "output_bbox": [
+            28,
+            160,
+            451,
+            373
+          ],
+          "partial_alpha_pixels": 4800,
+          "opaque_pixels": 41122,
+          "transparent_pixels": 215198
+        },
+        {
+          "source_alpha_bbox": [
+            14,
+            114,
+            433,
+            318
+          ],
+          "source_margin_px": 11,
+          "interior_opaque_normalized_pixels": 42341,
+          "discarded_low_or_disconnected_alpha_pixels": 13923,
+          "name": "swim1",
+          "output_bbox": [
+            30,
+            160,
+            449,
+            364
+          ],
+          "partial_alpha_pixels": 4839,
+          "opaque_pixels": 42406,
+          "transparent_pixels": 213875
+        },
+        {
+          "source_alpha_bbox": [
+            91,
+            52,
+            358,
+            414
+          ],
+          "source_margin_px": 30,
+          "interior_opaque_normalized_pixels": 48531,
+          "discarded_low_or_disconnected_alpha_pixels": 9256,
+          "name": "sink",
+          "output_bbox": [
+            106,
+            119,
+            373,
+            481
+          ],
+          "partial_alpha_pixels": 5241,
+          "opaque_pixels": 48579,
+          "transparent_pixels": 207300
+        },
+        {
+          "source_alpha_bbox": [
+            33,
+            34,
+            403,
+            404
+          ],
+          "source_margin_px": 33,
+          "interior_opaque_normalized_pixels": 50981,
+          "discarded_low_or_disconnected_alpha_pixels": 9839,
+          "name": "dive",
+          "output_bbox": [
+            55,
+            115,
+            425,
+            485
+          ],
+          "partial_alpha_pixels": 4251,
+          "opaque_pixels": 51030,
+          "transparent_pixels": 205839
+        }
+      ],
+      "bytes": 1260356,
+      "sha256": "560741101d5daf539601193325f13066bb093f2c967477bba9acea9f57c4ab91",
+      "git_blob_sha1": "14ba9e3fda32ef61f936589997b3e1d711e1fb2f"
+    }
+  },
+  "publication": "NOT UPLOADED",
+  "preview_scale": "simulated, not runtime",
+  "accepted_cub_blob_sha1": "b2e6190fc9dedefcc92f771b414a6ac0177335bb",
+  "accepted_cub_comparison": "actual committed cub visually inspected through GitHub connector, no local lossless byte bridge for composite",
+  "manifest_git_blob_sha1": "c99f0e8381e42baad9cdbdf06fd474cd63940f11",
+  "visual_limitations": "Minor A/B backpack, footwear weathering and torso-detail differences remain. Independent gait/stroke review and actual accepted-cub gameplay-scale comparison outstanding."
 }

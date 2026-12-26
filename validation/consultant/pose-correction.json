@@ -1,0 +1,200 @@
+{
+  "source_sha256": {
+    "a": "026beb80099ccde12026ecf34e2baa0c4f499481188e7368999337403fe0936b",
+    "b": "7d4075aab46dbc3f5d7b885531369c1201b38dc9326d88c6281b995b0781020a"
+  },
+  "method": "localized source-pixel articulation, not a full redraw",
+  "scale": "96 and 48 px cell simulations, not runtime",
+  "sheets": {
+    "a": {
+      "sha256": "ba36c981b28cb73f9458090d210507d7f727162fe950725beb15e625b6c85df2",
+      "git_blob": "391269dad9a7fc9f9fb1548d24b2f2ab924a913f",
+      "rgba_sha256": "2446eb8f3505cf39c32b6d68db20466e0bcd305be9f3d7dfad3b9979a8622ed3",
+      "frames": [
+        {
+          "frame": 0,
+          "bbox": [
+            56,
+            27,
+            305,
+            521
+          ],
+          "margin": 22,
+          "changed": false
+        },
+        {
+          "frame": 1,
+          "bbox": [
+            35,
+            40,
+            326,
+            521
+          ],
+          "margin": 22,
+          "changed": true
+        },
+        {
+          "frame": 2,
+          "bbox": [
+            39,
+            42,
+            323,
+            521
+          ],
+          "margin": 22,
+          "changed": false
+        },
+        {
+          "frame": 3,
+          "bbox": [
+            73,
+            43,
+            288,
+            521
+          ],
+          "margin": 22,
+          "changed": true
+        },
+        {
+          "frame": 4,
+          "bbox": [
+            22,
+            42,
+            339,
+            522
+          ],
+          "margin": 21,
+          "changed": true
+        },
+        {
+          "frame": 5,
+          "bbox": [
+            59,
+            45,
+            303,
+            521
+          ],
+          "margin": 22,
+          "changed": false
+        },
+        {
+          "frame": 6,
+          "bbox": [
+            63,
+            51,
+            298,
+            521
+          ],
+          "margin": 22,
+          "changed": true
+        },
+        {
+          "frame": 7,
+          "bbox": [
+            28,
+            78,
+            334,
+            521
+          ],
+          "margin": 22,
+          "changed": false
+        }
+      ]
+    },
+    "b": {
+      "sha256": "692ca1c81c5142898f79e593792a8db32074ca0a7be0549441c4b903ba39a6f6",
+      "git_blob": "56b0aa8d663bcb477cbbcc7a4902f5a05a47209a",
+      "rgba_sha256": "abfd7185529e90f6a9f5798925f7400b604d20a814310aadf74559b7544cffd5",
+      "frames": [
+        {
+          "frame": 0,
+          "bbox": [
+            22,
+            70,
+            340,
+            521
+          ],
+          "margin": 22,
+          "changed": false
+        },
+        {
+          "frame": 1,
+          "bbox": [
+            22,
+            101,
+            340,
+            521
+          ],
+          "margin": 22,
+          "changed": false
+        },
+        {
+          "frame": 2,
+          "bbox": [
+            30,
+            22,
+            331,
+            521
+          ],
+          "margin": 22,
+          "changed": false
+        },
+        {
+          "frame": 3,
+          "bbox": [
+            23,
+            31,
+            340,
+            454
+          ],
+          "margin": 22,
+          "changed": false
+        },
+        {
+          "frame": 4,
+          "bbox": [
+            23,
+            206,
+            339,
+            387
+          ],
+          "margin": 23,
+          "changed": false
+        },
+        {
+          "frame": 5,
+          "bbox": [
+            22,
+            198,
+            296,
+            399
+          ],
+          "margin": 22,
+          "changed": true
+        },
+        {
+          "frame": 6,
+          "bbox": [
+            42,
+            69,
+            320,
+            521
+          ],
+          "margin": 22,
+          "changed": false
+        },
+        {
+          "frame": 7,
+          "bbox": [
+            22,
+            145,
+            339,
+            448
+          ],
+          "margin": 22,
+          "changed": false
+        }
+      ]
+    }
+  }
+}
