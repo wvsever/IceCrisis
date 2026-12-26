@@ -1,0 +1,91 @@
+name: Arctic Leap isolated live publication fixture
+on:
+  push:
+    branches:
+      - arctic-leap/qa-live/lifecycle-56/runner
+    paths:
+      - '.github/workflows/arctic-leap-live-fixture-56.yml'
+permissions:
+  contents: write
+jobs:
+  isolated-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '3c1c715dc45577d55d6715114817affa53e15b89'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Install pinned structural validator
+        working-directory: games/arctic-leap/factory
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Publish isolated synthetic GitHub fixtures and verify readback
+        working-directory: games/arctic-leap/factory
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "3c1c715dc45577d55d6715114817affa53e15b89"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from publish_candidate import API, token, publish, MANIFEST
+          from test_integrated_lifecycle import fixture
+          BASE = "3c1c715dc45577d55d6715114817affa53e15b89"
+          NAMESPACE = "arctic-leap/qa-live/lifecycle-56/"
+          class IsolatedAPI(API):
+              def __init__(self):
+                  super().__init__("wvsever/IceCrisis", token())
+                  self.lose = True
+              def call(self, method, path, body=None):
+                  if path.startswith("git/ref/heads/"):
+                      assert method == "GET"
+                      branch = path[len("git/ref/heads/"):]
+                      if branch == "main":
+                          branch = NAMESPACE + "base"
+                      elif branch.startswith("arctic-leap/candidate/"):
+                          branch = NAMESPACE + "candidate/" + branch[len("arctic-leap/candidate/"):]
+                      else:
+                          raise AssertionError("Unexpected ref read")
+                      path = "git/ref/heads/" + branch
+                  elif path == "git/refs":
+                      assert method == "POST"
+                      prefix = "refs/heads/arctic-leap/candidate/"
+                      assert body["ref"].startswith(prefix)
+                      body = dict(body, ref="refs/heads/" + NAMESPACE + "candidate/" + body["ref"][len(prefix):])
+                      result = super().call(method, path, body)
+                      if self.lose:
+                          self.lose = False
+                          raise ValueError("Synthetic lost response AFTER real GitHub ref creation")
+                      return result
+                  elif method == "POST":
+                      assert path in ("git/blobs", "git/trees", "git/commits")
+                  else:
+                      assert method == "GET" and path.startswith(("git/blobs/", "git/trees/", "git/commits/"))
+                  return super().call(method, path, body)
+          api = IsolatedAPI()
+          manifest = Path("manifest.json").read_bytes()
+          results = []
+          for asset in ("ice-floe-a", "game-hud"):
+              rev, files = fixture(asset)
+              receipt = publish(api, BASE, files, manifest)
+              assert publish(api, BASE, files, manifest) == receipt
+              assert not receipt["artisticAcceptance"]
+              results.append({"asset": asset, "actualRef": NAMESPACE + "candidate/" + asset + "/" + rev,
+                              "receipt": receipt})
+          record = {"synthetic": True, "productionAcceptance": False, "publisherHead": BASE,
+                    "isolation": NAMESPACE, "results": results}
+          out = Path(os.environ["RUNNER_TEMP"])/"arctic-leap-live-fixture.json"
+          out.write_text(json.dumps(record, indent=2))
+          print(json.dumps(record, indent=2))
+          PY
+      - name: Upload exact fixture transfer evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-live-publication-fixture-56
+          path: ${{ runner.temp }}/arctic-leap-live-fixture.json
+          if-no-files-found: error
+          retention-days: 30
