@@ -1,0 +1,7 @@
+# Lossless auditor canvas refinement
+
+Refs #16. Both 2048 × 1088 RGBA candidate sheets were published through the authenticated Python Artwork Factory publisher in [run 51932104417](https://github.com/wvsever/IceCrisis/actions/runs/51932104417), with canonical validation, exact reconstruction of every original 544 × 544 cell, Git blob SHA-1, SHA-256, byte length and committed-byte readback. The 512 × 544 cell crop removes only 16 transparent pixels from each horizontal side. No foreground RGBA byte changes. Standing baseline and centered horizontal anchor remain unchanged. Pair compressed size: 2,403,462 → 2,393,288 bytes (10,174 fewer); decoded RGBA: 18,939,904 → 17,825,792 bytes (5.88% less). See report.json for exact per-frame metrics and hashes. The preview PNGs/GIFs are simulations, not runtime captures. The game engine is external and the changed cell aspect ratio requires integration confirmation.
+
+A separate generated gait/swim proposal was rejected before publication because its edge alpha and alternating-contact mechanics were not adequate. The previous gait, aquatic handedness and stroke issues remain open; the two prior alert/cheer grip corrections are preserved. Structural validation is not artistic acceptance. Keep draft and candidate-only; no promotion or issue closure.
+
+The initial exact-head QA run on the runner-published commit returned action_required with no executed jobs. This connector-authored evidence commit requests a fresh exact-head QA run without changing either candidate blob.
