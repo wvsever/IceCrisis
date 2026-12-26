@@ -18,7 +18,7 @@ permissions:
 jobs:
   source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BLENDER_VERSION: '4.5.14'
@@ -31,6 +31,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
+      - name: Restore checksum-addressed Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
       - name: Verify exact checkout and acquire pinned tools
         shell: bash
         run: |
@@ -47,6 +52,11 @@ jobs:
           chmod 755 "$install_root"
           tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
           echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Rigged editable-master lifecycle (synthetic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/factory/rigged_lifecycle.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-source/rigged-lifecycle.json"
       - name: Verify real editable fixture masters and reject a defective master
         shell: bash
         run: |

@@ -1,0 +1,60 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
+const {fixture}=require('./synthetic_model_fixture.cjs');
+const {parseGlb}=require('./validate.cjs');
+const {repack,verifyEquivalent,optimize,encode,outputDirectory}=require('./optimize_glb.cjs');
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+function padded(){
+  const {json,bin}=parseGlb(fixture());
+  const expanded=Buffer.alloc(bin.length+4*256+256,0x55);
+  for(let i=0;i<json.bufferViews.length;i++){
+    const v=json.bufferViews[i],old=v.byteOffset;
+    v.byteOffset=old+(i+1)*256;
+    bin.copy(expanded,v.byteOffset,old,old+v.byteLength);
+  }
+  json.buffers[0].byteLength=expanded.length;
+  return encode(json,expanded);
+}
+test('lossless compaction is deterministic and idempotent',()=>{
+  const input=padded(),a=repack(input),b=repack(input);
+  assert.ok(a.length<input.length);assert.deepEqual(a,b);assert.deepEqual(repack(a),a);
+  assert.equal(verifyEquivalent(input,a),true);
+});
+test('refuse changed geometry and non-layout metadata',()=>{
+  const input=padded();const {json,bin}=parseGlb(repack(input));
+  const mutated=Buffer.from(bin);mutated[0]^=1;
+  assert.throws(()=>verifyEquivalent(input,encode(json,mutated)),/bytes changed/);
+  json.materials[0].pbrMetallicRoughness.roughnessFactor=0.1;
+  assert.throws(()=>verifyEquivalent(input,encode(json,bin)),/Non-layout JSON changed/);
+});
+test('refuse out of range and unsupported extensions',()=>{
+  let {json,bin}=parseGlb(fixture());json.bufferViews[0].byteLength=100000;
+  assert.throws(()=>repack(encode(json,bin)),/Invalid buffer view/);
+  ({json,bin}=parseGlb(fixture()));json.nodes[0].extensions={EXT_unknown:{}};
+  assert.throws(()=>repack(encode(json,bin)),/Extension object/);
+});
+test('output cannot mutate source or repository via path or symlink',()=>{
+  const path=require('node:path'),os=require('node:os');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'arctic-output-'));
+  try{
+    const repo=path.join(root,'repo'),source=path.join(repo,'candidate');
+    fs.mkdirSync(source,{recursive:true});
+    fs.symlinkSync(source,path.join(root,'alias'),'dir');
+    assert.throws(()=>outputDirectory(source,path.join(source,'derived'),repo),/outside/);
+    assert.throws(()=>outputDirectory(source,path.join(root,'alias','derived'),repo),/outside/);
+    assert.throws(()=>outputDirectory(source,path.join(repo,'derived'),repo),/outside/);
+    assert.equal(outputDirectory(source,path.join(root,'derived'),repo),path.join(fs.realpathSync(root),'derived'));
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+test('canonical structural verification before and after plus immutable fixture evidence',async()=>{
+  const input=padded(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const result=await optimize(input,spec,m);
+  assert.ok(result.report.bytesSaved>0);assert.equal(result.report.releaseReady,false);
+  assert.equal(result.report.identity.sourceRuntimeSHA256,sha(input));
+  assert.equal(result.report.identity.derivedRuntimeSHA256,sha(result.bytes));
+  assert.equal(result.report.before.triangles,result.report.after.triangles);
+  await assert.rejects(optimize(input,spec,{...m,runtime:{sha256:'0'.repeat(64)}}),/digest mismatch/);
+  console.log('SYNTHETIC_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
+  if(process.env.ARCTIC_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_OPTIMIZATION_REPORT,JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+});

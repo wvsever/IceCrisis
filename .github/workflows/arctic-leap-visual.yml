@@ -54,13 +54,6 @@ jobs:
           cp selected.sha256 "$RUNNER_TEMP/arctic-structural/blender-archive.sha256"
           tar -xJf "$archive"
           "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --version
-      - name: Rigged editable-master lifecycle (synthetic only)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 games/arctic-leap/factory/rigged_lifecycle.py \
-            --blender "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" \
-            --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-structural/rigged-lifecycle.json"
       - name: Render procedural fixture and impacted models
         shell: bash
         run: |

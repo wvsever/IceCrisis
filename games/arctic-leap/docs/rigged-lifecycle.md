@@ -1,6 +1,6 @@
 # Rigged editable-master lifecycle regression
 
-Issue #64. The visual CI job creates two synthetic, editable Blender masters
+Issue #64. The isolated source-verification CI job creates two synthetic, editable Blender masters
 for the polar-bear-cub and arctic-fish contracts. Each has a mesh, UVs,
 material, armature, skin weights and an editable action for every canonical
 clip. It reopens its own generated master in a fresh bounded Blender process
@@ -18,3 +18,5 @@ test; a separate controlled source verification pipeline is still needed.
 The JSON evidence binds exact head, source/runtime digests, editable clip
 names, bytes and elapsed time. All Blender processes are bounded and
 auto-execution is disabled. No private game-engine code is involved.
+
+The lifecycle regression shares the checksum-verified Blender installation with source verification. The independent visual QA workflow is reserved for rendered geometry and contact diagnostics; both remain required evidence, not acceptance.
