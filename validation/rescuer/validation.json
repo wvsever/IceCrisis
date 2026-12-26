@@ -379,5 +379,7 @@
       "sha256": "f8dfb342d41183bae6642ecc43c604c6e2dd272975f245cc217431cf8bfe174d",
       "git_blob_sha": "29e20a7d5107be2995fbf50262bbd8e138b39566"
     }
-  }
+  },
+  "historical_source_report": true,
+  "superseded_for_current_binary_hashes_by": "anchor-refinement.json"
 }
