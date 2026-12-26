@@ -1,0 +1,310 @@
+{
+  "scope": "uniform scale candidate; no new gait artwork or runtime proof",
+  "scale": 1.12,
+  "cell_before": [
+    544,
+    544
+  ],
+  "cell_after": [
+    608,
+    544
+  ],
+  "sheets": {
+    "characters/lead-a.png": {
+      "before": {
+        "sha256": "04aa24e7120c0f0a6b2539f8e5ec57510bae3bd5d28304cb5d3bbc08bea80ae4",
+        "git_blob": "973a5f6e2cbdb0b6b6ef0a8ede9006e27a989925"
+      },
+      "after": {
+        "sha256": "3c7e4ca0596e68aa6ebbc8f0437b24525797059736208b62a9fbdbf029412fa3",
+        "git_blob": "811212329735ad2807dcbee61e1403eba18833f7"
+      },
+      "frames": [
+        {
+          "frame": "idle",
+          "old_bbox": [
+            161,
+            148,
+            382,
+            510
+          ],
+          "new_bbox": [
+            180,
+            105,
+            428,
+            510
+          ],
+          "old_height": 362,
+          "new_height": 405
+        },
+        {
+          "frame": "walk0",
+          "old_bbox": [
+            140,
+            152,
+            404,
+            510
+          ],
+          "new_bbox": [
+            156,
+            109,
+            452,
+            510
+          ],
+          "old_height": 358,
+          "new_height": 401
+        },
+        {
+          "frame": "walk1",
+          "old_bbox": [
+            141,
+            155,
+            402,
+            510
+          ],
+          "new_bbox": [
+            157,
+            112,
+            449,
+            510
+          ],
+          "old_height": 355,
+          "new_height": 398
+        },
+        {
+          "frame": "walk2",
+          "old_bbox": [
+            126,
+            163,
+            417,
+            510
+          ],
+          "new_bbox": [
+            140,
+            121,
+            466,
+            510
+          ],
+          "old_height": 347,
+          "new_height": 389
+        },
+        {
+          "frame": "walk3",
+          "old_bbox": [
+            133,
+            156,
+            411,
+            510
+          ],
+          "new_bbox": [
+            148,
+            114,
+            459,
+            510
+          ],
+          "old_height": 354,
+          "new_height": 396
+        },
+        {
+          "frame": "walk4",
+          "old_bbox": [
+            155,
+            158,
+            389,
+            510
+          ],
+          "new_bbox": [
+            173,
+            116,
+            435,
+            510
+          ],
+          "old_height": 352,
+          "new_height": 394
+        },
+        {
+          "frame": "walk5",
+          "old_bbox": [
+            163,
+            152,
+            381,
+            510
+          ],
+          "new_bbox": [
+            182,
+            109,
+            426,
+            510
+          ],
+          "old_height": 358,
+          "new_height": 401
+        },
+        {
+          "frame": "tense",
+          "old_bbox": [
+            119,
+            180,
+            425,
+            510
+          ],
+          "new_bbox": [
+            133,
+            140,
+            476,
+            510
+          ],
+          "old_height": 330,
+          "new_height": 370
+        }
+      ]
+    },
+    "characters/lead-b.png": {
+      "before": {
+        "sha256": "ee1841cb98c7f27137a08861a4844b27f20f08d97b2df950199e5b8c9d57734d",
+        "git_blob": "56732a2c2733d435b5631404464f4a9084385823"
+      },
+      "after": {
+        "sha256": "64f6630d0bc9186d011b847a8780613a6b8cb47a35f89d3e4fc844cd2aa9926e",
+        "git_blob": "a1fe120454b377242fc19b1de6c0c3db3756788c"
+      },
+      "frames": [
+        {
+          "frame": "alert0",
+          "old_bbox": [
+            129,
+            144,
+            415,
+            510
+          ],
+          "new_bbox": [
+            144,
+            100,
+            464,
+            510
+          ],
+          "old_height": 366,
+          "new_height": 410
+        },
+        {
+          "frame": "alert1",
+          "old_bbox": [
+            149,
+            150,
+            395,
+            510
+          ],
+          "new_bbox": [
+            166,
+            107,
+            442,
+            510
+          ],
+          "old_height": 360,
+          "new_height": 403
+        },
+        {
+          "frame": "cheer",
+          "old_bbox": [
+            125,
+            158,
+            419,
+            510
+          ],
+          "new_bbox": [
+            139,
+            116,
+            468,
+            510
+          ],
+          "old_height": 352,
+          "new_height": 394
+        },
+        {
+          "frame": "jump",
+          "old_bbox": [
+            120,
+            82,
+            424,
+            416
+          ],
+          "new_bbox": [
+            134,
+            31,
+            474,
+            405
+          ],
+          "old_height": 334,
+          "new_height": 374
+        },
+        {
+          "frame": "swim0",
+          "old_bbox": [
+            29,
+            188,
+            515,
+            382
+          ],
+          "new_bbox": [
+            32,
+            176,
+            576,
+            393
+          ],
+          "old_height": 194,
+          "new_height": 217
+        },
+        {
+          "frame": "swim1",
+          "old_bbox": [
+            40,
+            177,
+            504,
+            393
+          ],
+          "new_bbox": [
+            44,
+            164,
+            564,
+            406
+          ],
+          "old_height": 216,
+          "new_height": 242
+        },
+        {
+          "frame": "sink",
+          "old_bbox": [
+            109,
+            128,
+            434,
+            502
+          ],
+          "new_bbox": [
+            121,
+            82,
+            485,
+            501
+          ],
+          "old_height": 374,
+          "new_height": 419
+        },
+        {
+          "frame": "dive",
+          "old_bbox": [
+            48,
+            131,
+            496,
+            470
+          ],
+          "new_bbox": [
+            53,
+            113,
+            555,
+            493
+          ],
+          "old_height": 339,
+          "new_height": 380
+        }
+      ]
+    }
+  }
+}
