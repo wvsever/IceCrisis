@@ -1,6 +1,9 @@
 import base64
 import http.client
 import json
+import socket
+import ssl
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -100,6 +103,45 @@ class ServiceTests(unittest.TestCase):
             response.read.return_value=b'{"id":42,"type":"Bot"}'
             with self.assertRaisesRegex(Refused,"UNAUTHORIZED"):
                 authenticate("Bearer "+"a"*30)
+    def test_stalled_tls_handshake_is_bounded_and_does_not_block_accept(self):
+        # Ephemeral test-only key; the HTTPS client verifies its trust and name.
+        cert=Path(self.tmp.name)/"tls-cert.pem"
+        key=Path(self.tmp.name)/"tls-key.pem"
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes",
+                        "-keyout",str(key),"-out",str(cert),"-days","1",
+                        "-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost"],
+                       check=True,capture_output=True,timeout=20)
+        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version=ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(cert,key)
+        client_context=ssl.create_default_context(cafile=str(cert))
+        with Server(("127.0.0.1",0),self.interface,tls_context=context,
+                    handshake_timeout=2) as server:
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            try:
+                with socket.create_connection(("127.0.0.1",server.server_port),timeout=5) as stalled:
+                    # No ClientHello. An independent connection must still work.
+                    def discover():
+                        c=http.client.HTTPSConnection("localhost",server.server_port,
+                                                      context=client_context,timeout=5)
+                        try:
+                            c.request("POST","/v1/discover",body="{}",
+                                      headers={"Content-Type":"application/json",
+                                               "Authorization":"Bearer test-one"})
+                            response=c.getresponse()
+                            self.assertEqual(response.status,200)
+                            self.assertTrue(json.loads(response.read())["ok"])
+                        finally:
+                            c.close()
+                    discover()
+                    # Timeout closes the idle socket, restoring capacity.
+                    self.assertEqual(stalled.recv(1),b"")
+                    discover()
+            finally:
+                server.shutdown()
+                thread.join(5)
+
     def test_client_rejects_non_https_and_credentialed_urls(self):
         for endpoint in ("http://example.invalid","https://user@example.invalid","https://example.invalid/?x=y"):
             with self.assertRaisesRegex(Refused,"INVALID_ENDPOINT"):
