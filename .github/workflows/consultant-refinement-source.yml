@@ -1,0 +1,28 @@
+name: Consultant refinement source
+on:
+  push:
+    branches: [build/consultant-refinement-source-49]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d0f6dc7ea5af8100cf0e06f04f70889f32c9a25b
+      - name: Verify originals
+        run: |
+          test "$(git hash-object candidates/characters/consultant-a.png)" = 391269dad9a7fc9f9fb1548d24b2f2ab924a913f
+          test "$(git hash-object candidates/characters/consultant-b.png)" = ee149b1f5b665d48ff34614e7d4bfdef422d9eaf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consultant-originals
+          path: |
+            candidates/characters/consultant-a.png
+            candidates/characters/consultant-b.png
+            manifest.json
+            tools/artwork_findings.py
+            tools/transfer_binary.py
+            tools/chatgpt_transfer.py
+          if-no-files-found: error
