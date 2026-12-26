@@ -157,6 +157,28 @@ class Authority:
             if db is not None:
                 db.close()
 
+    @contextmanager
+    def read_transaction(self):
+        """Read committed snapshot without reserving SQLite's sole writer slot."""
+        try:
+            with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,
+                                         timeout=15,isolation_level=None)) as db:
+                db.row_factory=sqlite3.Row
+                db.execute("PRAGMA query_only=ON")
+                db.execute("BEGIN")
+                meta=db.execute("SELECT * FROM meta WHERE id=1").fetchone()
+                previous=self.check_binding(db,meta)
+                yield db
+                # A witnessed snapshot must still match the external checkpoint
+                # at the end of observation. No witness advance for pure reads.
+                if self.witness:
+                    need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
+                db.rollback()
+        except WitnessError as exc:
+            raise Refused(str(exc)) from None
+        except sqlite3.Error:
+            raise Refused("STATE_UNAVAILABLE") from None
+
     def now(self, db):
         now = self.clock()
         prior = db.execute("SELECT last_time FROM meta WHERE id=1").fetchone()[0]
@@ -466,14 +488,14 @@ class Authority:
 
     def status(self, actor, request):
         self.actor(actor)
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row = db.execute("SELECT * FROM requests WHERE id=?",(request,)).fetchone()
             need(row is not None and row["actor"] == actor,"REQUEST_NOT_FOUND")
             return self.checked_request(db,row)
 
     def publication_bytes(self, request):
         """Trusted projection worker only, not a producer endpoint."""
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row=db.execute("SELECT * FROM requests WHERE id=?",(request,)).fetchone()
             need(row is not None,"REQUEST_NOT_FOUND")
             receipt=self.checked_request(db,row)
@@ -483,7 +505,7 @@ class Authority:
             return receipt, files
 
     def projection(self, request):
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row = db.execute("SELECT receipt FROM projections WHERE request=?", (request,)).fetchone()
             return strict_json(row["receipt"]) if row else None
 
@@ -493,7 +515,7 @@ class Authority:
         return {"authority":receipt,"gitProjection":self.projection(request)}
 
     def projection_intent(self, request):
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row = db.execute("SELECT intent FROM projection_intents WHERE request=?", (request,)).fetchone()
             return strict_json(row["intent"]) if row else None
 
@@ -537,7 +559,7 @@ class Authority:
     def pending_projections(self, limit=100):
         """Operator-only bounded deterministic recovery inventory."""
         need(type(limit) is int and 1 <= limit <= 1000,"INVALID_LIMIT")
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             return [r["request"] for r in db.execute(
                 "SELECT p.request FROM publications p LEFT JOIN projections g ON p.request=g.request "
                 "WHERE g.request IS NULL ORDER BY p.rowid LIMIT ?",(limit,))]
@@ -579,7 +601,7 @@ class Authority:
 
     def verify_publication(self, api, asset, revision, base, head, actor):
         """Read exact authoritative bytes and recorded projection; no Git writes."""
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row = db.execute("SELECT request FROM publications WHERE asset=? AND revision=?",(asset,revision)).fetchone()
             need(row is not None,"PUBLICATION_RECEIPT_MISSING")
             request = row["request"]
@@ -607,11 +629,21 @@ class Authority:
         need(records == git["verified"], "PROJECTION_BINDING_MISMATCH")
         verify_commit(api,head,git["tree"],records,scoped)
         need(optional_ref(api,branch) == head,"PROJECTION_REF_CHANGED")
+        # Check current local/witness binding after remote readback; compare
+        # exact immutable records, not an earlier cached observation.
+        with self.read_transaction() as db:
+            row=db.execute("SELECT receipt FROM publications WHERE request=?",(request,)).fetchone()
+            projection=db.execute("SELECT receipt FROM projections WHERE request=?",(request,)).fetchone()
+            recorded=db.execute("SELECT intent FROM projection_intents WHERE request=?",(request,)).fetchone()
+            need(row is not None and row["receipt"]==canonical(receipt)
+                 and projection is not None and projection["receipt"]==canonical(projected)
+                 and recorded is not None and recorded["intent"]==canonical(intent),
+                 "PUBLICATION_BINDING_MISMATCH")
         return {"authority":receipt,"gitProjection":projected}
 
     def reconciliation_snapshot(self, limit):
         need(type(limit) is int and 1<=limit<=1000,"INVALID_LIMIT")
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             total=db.execute("SELECT count(*) FROM publications").fetchone()[0]
             rows=[]
             for row in db.execute("SELECT p.request,p.asset,p.revision,p.receipt,i.intent,g.receipt AS projection "
@@ -680,7 +712,7 @@ class Authority:
 
     def audit_state(self):
         """Operator-only consistent local audit; no Git writes or remote claims."""
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             need([r[0] for r in db.execute("PRAGMA quick_check")]==["ok"]
                  and not db.execute("PRAGMA foreign_key_check").fetchall(),"STATE_CORRUPT")
             for table in ("leases","lease_events","used_capabilities","publications"):
