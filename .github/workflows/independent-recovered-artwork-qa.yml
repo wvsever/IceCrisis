@@ -1,0 +1,29 @@
+name: Independent recovered artwork QA
+on:
+  push:
+    branches: [tools/independent-recovered-artwork-qa-23-26]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python tools/verify_recovered_artwork.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-recovered-artwork-review
+          path: ${{ runner.temp }}/independent-recovered-artwork
+          if-no-files-found: warn
+          retention-days: 30
