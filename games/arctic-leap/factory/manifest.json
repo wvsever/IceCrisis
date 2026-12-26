@@ -1,0 +1,283 @@
+{
+  "schemaVersion": 1,
+  "units": "metres",
+  "coordinateSystem": "right-handed Y-up +Z-forward",
+  "budgets": {
+    "provisional": true,
+    "maxFileBytes": 52428800,
+    "maxTextureEdge": 4096,
+    "maxTextureMemoryBytes": 134217728,
+    "maxDrawCallsPerModel": 32,
+    "desktop": {
+      "fps": 60,
+      "width": 1920,
+      "height": 1080,
+      "visibleTriangles": 250000,
+      "drawCalls": 200,
+      "initialPayloadBytes": 26214400
+    },
+    "fallback": {
+      "fps": 30
+    }
+  },
+  "assets": [
+    {
+      "id": "polar-bear-cub",
+      "category": "characters",
+      "kind": "model",
+      "required": true,
+      "rig": true,
+      "clips": [
+        "idle",
+        "walk",
+        "run",
+        "crouch",
+        "launch",
+        "airborne",
+        "catch",
+        "land",
+        "swim",
+        "climb"
+      ],
+      "minDimensions": [
+        0.2,
+        0.2,
+        0.4
+      ],
+      "maxDimensions": [
+        2,
+        2,
+        3
+      ],
+      "maxTriangles": 80000,
+      "collision": true
+    },
+    {
+      "id": "arctic-fish",
+      "category": "wildlife",
+      "kind": "model",
+      "required": true,
+      "rig": true,
+      "clips": [
+        "swim",
+        "leap"
+      ],
+      "minDimensions": [
+        0.01,
+        0.01,
+        0.05
+      ],
+      "maxDimensions": [
+        1,
+        1,
+        2
+      ],
+      "maxTriangles": 15000,
+      "collision": false
+    },
+    {
+      "id": "ice-floe-a",
+      "category": "environment",
+      "kind": "model",
+      "required": true,
+      "rig": false,
+      "clips": [],
+      "minDimensions": [
+        1,
+        0.1,
+        1
+      ],
+      "maxDimensions": [
+        30,
+        8,
+        30
+      ],
+      "maxTriangles": 25000,
+      "collision": true
+    },
+    {
+      "id": "ice-floe-b",
+      "category": "environment",
+      "kind": "model",
+      "required": true,
+      "rig": false,
+      "clips": [],
+      "minDimensions": [
+        1,
+        0.1,
+        1
+      ],
+      "maxDimensions": [
+        30,
+        8,
+        30
+      ],
+      "maxTriangles": 25000,
+      "collision": true
+    },
+    {
+      "id": "iceberg",
+      "category": "environment",
+      "kind": "model",
+      "required": true,
+      "rig": false,
+      "clips": [],
+      "minDimensions": [
+        1,
+        1,
+        1
+      ],
+      "maxDimensions": [
+        300,
+        300,
+        300
+      ],
+      "maxTriangles": 35000,
+      "collision": false
+    },
+    {
+      "id": "snow",
+      "category": "textures",
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
+    },
+    {
+      "id": "ice",
+      "category": "textures",
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
+    },
+    {
+      "id": "water",
+      "category": "textures",
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
+    },
+    {
+      "id": "fur",
+      "category": "textures",
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
+    },
+    {
+      "id": "wet-surface",
+      "category": "textures",
+      "kind": "material",
+      "required": true,
+      "roles": [
+        "base-color",
+        "normal",
+        "roughness",
+        "metallic"
+      ],
+      "maxTextureEdge": 4096
+    },
+    {
+      "id": "splash",
+      "category": "effects",
+      "kind": "effect",
+      "required": true,
+      "roles": [
+        "sheet"
+      ],
+      "minFrames": 4,
+      "maxFrames": 64,
+      "maxTextureEdge": 4096
+    },
+    {
+      "id": "foam",
+      "category": "effects",
+      "kind": "effect",
+      "required": true,
+      "roles": [
+        "sheet"
+      ],
+      "minFrames": 1,
+      "maxFrames": 64,
+      "maxTextureEdge": 4096
+    },
+    {
+      "id": "snow-particles",
+      "category": "effects",
+      "kind": "effect",
+      "required": true,
+      "roles": [
+        "sheet"
+      ],
+      "minFrames": 1,
+      "maxFrames": 64,
+      "maxTextureEdge": 4096
+    },
+    {
+      "id": "arctic-ambience",
+      "category": "audio",
+      "kind": "audio",
+      "required": true,
+      "roles": [
+        "ambience"
+      ],
+      "minSeconds": 10,
+      "maxSeconds": 180,
+      "channels": [
+        2
+      ]
+    },
+    {
+      "id": "gameplay-effects",
+      "category": "audio",
+      "kind": "audio",
+      "required": true,
+      "roles": [
+        "catch",
+        "climb",
+        "jump",
+        "land",
+        "splash"
+      ],
+      "minSeconds": 0.05,
+      "maxSeconds": 8,
+      "channels": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "game-hud",
+      "category": "ui",
+      "kind": "ui",
+      "required": true,
+      "roles": [
+        "hud"
+      ],
+      "maxTextureEdge": 4096
+    }
+  ]
+}
