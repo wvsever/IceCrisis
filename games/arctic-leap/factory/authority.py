@@ -620,24 +620,31 @@ class Authority:
         need(optional_ref(api,branch) == head,"PROJECTION_REF_CHANGED")
         return {"authority":receipt,"gitProjection":projected}
 
-    def reconciliation_snapshot(self, limit):
+    def reconciliation_snapshot(self, limit, after=None):
         need(type(limit) is int and 1<=limit<=1000,"INVALID_LIMIT")
+        need(after is None or (isinstance(after,str) and re.fullmatch(r"[a-f0-9]{32}",after)),
+             "INVALID_CURSOR")
         with self.transaction() as db:
+            if after is not None:
+                need(db.execute("SELECT 1 FROM publications WHERE request=?",(after,)).fetchone()
+                     is not None,"INVALID_CURSOR")
             total=db.execute("SELECT count(*) FROM publications").fetchone()[0]
+            remaining=db.execute("SELECT count(*) FROM publications WHERE request>?",(after or "",)).fetchone()[0]
             rows=[]
             for row in db.execute("SELECT p.request,p.asset,p.revision,p.receipt,i.intent,g.receipt AS projection "
                                   "FROM publications p LEFT JOIN projection_intents i ON p.request=i.request "
-                                  "LEFT JOIN projections g ON p.request=g.request ORDER BY p.rowid LIMIT ?",(limit,)):
+                                  "LEFT JOIN projections g ON p.request=g.request "
+                                  "WHERE p.request>? ORDER BY p.request LIMIT ?",(after or "",limit)):
                 receipt=self.checked_request(db,db.execute("SELECT * FROM requests WHERE id=?",(row["request"],)).fetchone())
                 rows.append({"requestId":row["request"],"asset":row["asset"],"revision":row["revision"],
                              "base":receipt["base"],"actorId":receipt["actorId"],
                              "intent":strict_json(row["intent"]) if row["intent"] else None,
                              "projection":strict_json(row["projection"]) if row["projection"] else None})
-            return total,rows
+            return total,remaining,rows
 
-    def reconcile_projections(self, api, limit=100):
-        """Bounded, read-only remote diagnostics. Never authorizes ref repair."""
-        total,rows=self.reconciliation_snapshot(limit)
+    def reconcile_projections(self, api, limit=100, after=None):
+        """Bounded keyset page; not an atomic audit across multiple pages."""
+        total,remaining,rows=self.reconciliation_snapshot(limit,after)
         main=api.get("git/ref/heads/main")["object"]["sha"]
         need(isinstance(main,str) and re.fullmatch(r"[a-f0-9]{40}",main),"REMOTE_STATE_UNAVAILABLE")
         findings=[]
@@ -682,10 +689,13 @@ class Authority:
             findings.append(result)
             if "ref" in locals():
                 del ref
-        need(self.reconciliation_snapshot(limit)==(total,rows)
+        need(self.reconciliation_snapshot(limit,after)==(total,remaining,rows)
              and api.get("git/ref/heads/main")["object"]["sha"]==main,"RECONCILIATION_CHANGED")
+        more=remaining>len(rows)
         return {"status":"observed-bounded-reconciliation","main":main,"totalPublications":total,
-                "observedPublications":len(rows),"complete":len(rows)==total,"findings":findings,
+                "observedPublications":len(rows),"complete":after is None and not more,
+                "afterRequest":after,"nextCursor":rows[-1]["requestId"] if more else None,
+                "remainingAfterPage":remaining-len(rows),"crossPageAtomic":False,"findings":findings,
                 "orphanRefInventory":"not-enumerated","authorizationEnforced":False,
                 "externalBackupFreshness":"not-verified","repairAuthorized":False}
 
