@@ -11,138 +11,138 @@
           "cell": [
             0,
             0,
-            362,
-            543
+            400,
+            600
           ],
           "alpha_bbox": [
-            87,
-            139,
-            275,
-            520
+            95,
+            212,
+            304,
+            540
           ],
-          "clear_margin_px": 23
+          "clear_margin_px": 60
         },
         {
           "index": 1,
           "name": "walk0",
           "cell": [
-            362,
+            400,
             0,
-            724,
-            543
+            800,
+            600
           ],
           "alpha_bbox": [
-            79,
-            142,
-            282,
-            520
+            95,
+            212,
+            323,
+            540
           ],
-          "clear_margin_px": 23
+          "clear_margin_px": 60
         },
         {
           "index": 2,
           "name": "walk1",
           "cell": [
-            724,
+            800,
             0,
-            1086,
-            543
+            1200,
+            600
           ],
           "alpha_bbox": [
-            76,
-            147,
-            285,
-            520
+            92,
+            214,
+            307,
+            540
           ],
-          "clear_margin_px": 23
+          "clear_margin_px": 60
         },
         {
           "index": 3,
           "name": "walk2",
           "cell": [
-            1086,
+            1200,
             0,
-            1448,
-            543
+            1600,
+            600
           ],
           "alpha_bbox": [
-            74,
-            153,
-            288,
-            520
+            85,
+            214,
+            304,
+            540
           ],
-          "clear_margin_px": 23
+          "clear_margin_px": 60
         },
         {
           "index": 4,
           "name": "walk3",
           "cell": [
             0,
-            543,
-            362,
-            1086
+            600,
+            400,
+            1200
           ],
           "alpha_bbox": [
-            69,
-            158,
-            293,
-            520
+            88,
+            214,
+            314,
+            540
           ],
-          "clear_margin_px": 23
+          "clear_margin_px": 60
         },
         {
           "index": 5,
           "name": "walk4",
           "cell": [
-            362,
-            543,
-            724,
-            1086
+            400,
+            600,
+            800,
+            1200
           ],
           "alpha_bbox": [
-            92,
-            160,
-            270,
-            520
+            85,
+            214,
+            290,
+            540
           ],
-          "clear_margin_px": 23
+          "clear_margin_px": 60
         },
         {
           "index": 6,
           "name": "walk5",
           "cell": [
-            724,
-            543,
-            1086,
-            1086
+            800,
+            600,
+            1200,
+            1200
           ],
           "alpha_bbox": [
             95,
-            159,
-            266,
-            520
+            212,
+            323,
+            540
           ],
-          "clear_margin_px": 23
+          "clear_margin_px": 60
         },
         {
           "index": 7,
           "name": "tense",
           "cell": [
-            1086,
-            543,
-            1448,
-            1086
+            1200,
+            600,
+            1600,
+            1200
           ],
           "alpha_bbox": [
-            52,
-            192,
-            309,
-            520
+            69,
+            232,
+            331,
+            540
           ],
-          "clear_margin_px": 23
+          "clear_margin_px": 60
         }
       ],
-      "sha256": "2bd6d28c03c6ded30716d329748bf370b4dd2bd5cd34438e89335dada62876b8"
+      "sha256": "f2042a61eb038c49088235a16e93f1a617047b7c8c62a79a37c03f97eec95135"
     },
     "characters/rescuer-b.png": {
       "errors": [],
@@ -153,138 +153,138 @@
           "cell": [
             0,
             0,
-            362,
-            543
+            400,
+            600
           ],
           "alpha_bbox": [
-            71,
-            143,
-            291,
-            521
+            87,
+            211,
+            312,
+            540
           ],
-          "clear_margin_px": 22
+          "clear_margin_px": 60
         },
         {
           "index": 1,
           "name": "alert1",
           "cell": [
-            362,
+            400,
             0,
-            724,
-            543
+            800,
+            600
           ],
           "alpha_bbox": [
-            69,
-            147,
-            292,
-            521
+            53,
+            214,
+            346,
+            540
           ],
-          "clear_margin_px": 22
+          "clear_margin_px": 53
         },
         {
           "index": 2,
           "name": "cheer",
           "cell": [
-            724,
+            800,
             0,
-            1086,
-            543
+            1200,
+            600
           ],
           "alpha_bbox": [
-            74,
-            140,
-            287,
-            521
+            68,
+            212,
+            332,
+            540
           ],
-          "clear_margin_px": 22
+          "clear_margin_px": 60
         },
         {
           "index": 3,
           "name": "jump",
           "cell": [
-            1086,
+            1200,
             0,
-            1448,
-            543
+            1600,
+            600
           ],
           "alpha_bbox": [
-            69,
-            119,
-            293,
-            424
+            65,
+            197,
+            334,
+            470
           ],
-          "clear_margin_px": 69
+          "clear_margin_px": 65
         },
         {
           "index": 4,
           "name": "swim0",
           "cell": [
             0,
-            543,
-            362,
-            1086
+            600,
+            400,
+            1200
           ],
           "alpha_bbox": [
-            56,
-            84,
-            306,
-            458
+            41,
+            258,
+            378,
+            463
           ],
-          "clear_margin_px": 56
+          "clear_margin_px": 22
         },
         {
           "index": 5,
           "name": "swim1",
           "cell": [
-            362,
-            543,
-            724,
-            1086
+            400,
+            600,
+            800,
+            1200
           ],
           "alpha_bbox": [
-            77,
-            86,
-            284,
-            457
+            25,
+            259,
+            355,
+            421
           ],
-          "clear_margin_px": 77
+          "clear_margin_px": 25
         },
         {
           "index": 6,
           "name": "sink",
           "cell": [
-            724,
-            543,
-            1086,
-            1086
+            800,
+            600,
+            1200,
+            1200
           ],
           "alpha_bbox": [
-            81,
-            91,
-            280,
-            451
+            68,
+            252,
+            332,
+            540
           ],
-          "clear_margin_px": 81
+          "clear_margin_px": 60
         },
         {
           "index": 7,
           "name": "dive",
           "cell": [
-            1086,
-            543,
-            1448,
-            1086
+            1200,
+            600,
+            1600,
+            1200
           ],
           "alpha_bbox": [
-            22,
-            195,
-            340,
-            348
+            47,
+            239,
+            352,
+            540
           ],
-          "clear_margin_px": 22
+          "clear_margin_px": 47
         }
       ],
-      "sha256": "c144dc8bbcdf09a28f8f8def6ca2b8ca00a91718c7ad5bd3dbcbd290af09c6b3"
+      "sha256": "242a76a2d7823a28e5db36a3ea26c0bf3af78d0b9a81cf31062bf609bbd88798"
     },
     "characters/lead-a.png": {
       "errors": [],
@@ -299,9 +299,9 @@
             544
           ],
           "alpha_bbox": [
-            180,
-            105,
-            428,
+            204,
+            95,
+            404,
             510
           ],
           "clear_margin_px": 34
@@ -316,9 +316,9 @@
             544
           ],
           "alpha_bbox": [
-            156,
-            109,
-            452,
+            152,
+            100,
+            456,
             510
           ],
           "clear_margin_px": 34
@@ -333,9 +333,9 @@
             544
           ],
           "alpha_bbox": [
-            157,
-            112,
-            449,
+            186,
+            100,
+            421,
             510
           ],
           "clear_margin_px": 34
@@ -350,9 +350,9 @@
             544
           ],
           "alpha_bbox": [
-            140,
-            121,
-            466,
+            210,
+            100,
+            397,
             510
           ],
           "clear_margin_px": 34
@@ -367,9 +367,9 @@
             1088
           ],
           "alpha_bbox": [
-            148,
-            114,
-            459,
+            145,
+            102,
+            463,
             510
           ],
           "clear_margin_px": 34
@@ -384,9 +384,9 @@
             1088
           ],
           "alpha_bbox": [
-            173,
-            116,
-            435,
+            183,
+            102,
+            424,
             510
           ],
           "clear_margin_px": 34
@@ -401,9 +401,9 @@
             1088
           ],
           "alpha_bbox": [
-            182,
-            109,
-            426,
+            216,
+            99,
+            391,
             510
           ],
           "clear_margin_px": 34
@@ -418,15 +418,15 @@
             1088
           ],
           "alpha_bbox": [
-            133,
-            140,
-            476,
+            179,
+            134,
+            428,
             510
           ],
           "clear_margin_px": 34
         }
       ],
-      "sha256": "bc715396e443ba4d62bc28ea2243c46ede7962354676ea5ed90d06b4003b3214"
+      "sha256": "f1c419ae4d489b98e251e65ded75f048d5ade0be452601b0ee0d02afcaab465a"
     },
     "characters/lead-b.png": {
       "errors": [],
@@ -441,9 +441,9 @@
             544
           ],
           "alpha_bbox": [
-            144,
-            100,
-            464,
+            158,
+            102,
+            450,
             510
           ],
           "clear_margin_px": 34
@@ -458,9 +458,9 @@
             544
           ],
           "alpha_bbox": [
-            166,
-            107,
-            442,
+            185,
+            95,
+            422,
             510
           ],
           "clear_margin_px": 34
@@ -475,9 +475,9 @@
             544
           ],
           "alpha_bbox": [
-            139,
-            116,
-            468,
+            174,
+            91,
+            434,
             510
           ],
           "clear_margin_px": 34
@@ -492,12 +492,12 @@
             544
           ],
           "alpha_bbox": [
-            134,
-            31,
-            474,
+            151,
+            68,
+            457,
             405
           ],
-          "clear_margin_px": 31
+          "clear_margin_px": 68
         },
         {
           "index": 4,
@@ -509,12 +509,12 @@
             1088
           ],
           "alpha_bbox": [
-            32,
-            176,
-            576,
-            393
+            95,
+            189,
+            512,
+            381
           ],
-          "clear_margin_px": 32
+          "clear_margin_px": 95
         },
         {
           "index": 5,
@@ -526,12 +526,12 @@
             1088
           ],
           "alpha_bbox": [
-            44,
-            164,
-            564,
-            406
+            98,
+            190,
+            509,
+            380
           ],
-          "clear_margin_px": 44
+          "clear_margin_px": 98
         },
         {
           "index": 6,
@@ -543,9 +543,9 @@
             1088
           ],
           "alpha_bbox": [
-            121,
+            172,
             82,
-            485,
+            436,
             501
           ],
           "clear_margin_px": 43
@@ -560,15 +560,15 @@
             1088
           ],
           "alpha_bbox": [
-            53,
-            113,
-            555,
-            493
+            110,
+            129,
+            497,
+            441
           ],
-          "clear_margin_px": 51
+          "clear_margin_px": 103
         }
       ],
-      "sha256": "c10a890ae42f7a6d69ca892136a04ec2a2c7207d595205a7cd966787861b7bdb"
+      "sha256": "94e5187c3941176d90b8426ffecc688a86c107490d52d039381f3c63c4251069"
     },
     "characters/developer-a.png": {
       "errors": [],
@@ -937,10 +937,10 @@
           "alpha_bbox": [
             22,
             42,
-            340,
-            521
+            339,
+            522
           ],
-          "clear_margin_px": 22
+          "clear_margin_px": 21
         },
         {
           "index": 5,
@@ -994,7 +994,149 @@
           "clear_margin_px": 22
         }
       ],
-      "sha256": "0411f235fb9ff4b70868eb298d3084e65333c5b03c5114a4304ba8b835cee838"
+      "sha256": "ba36c981b28cb73f9458090d210507d7f727162fe950725beb15e625b6c85df2"
+    },
+    "characters/consultant-b.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "alert0",
+          "cell": [
+            0,
+            0,
+            362,
+            543
+          ],
+          "alpha_bbox": [
+            22,
+            70,
+            340,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 1,
+          "name": "alert1",
+          "cell": [
+            362,
+            0,
+            724,
+            543
+          ],
+          "alpha_bbox": [
+            22,
+            101,
+            340,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 2,
+          "name": "cheer",
+          "cell": [
+            724,
+            0,
+            1086,
+            543
+          ],
+          "alpha_bbox": [
+            30,
+            22,
+            331,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 3,
+          "name": "jump",
+          "cell": [
+            1086,
+            0,
+            1448,
+            543
+          ],
+          "alpha_bbox": [
+            23,
+            31,
+            340,
+            454
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 4,
+          "name": "swim0",
+          "cell": [
+            0,
+            543,
+            362,
+            1086
+          ],
+          "alpha_bbox": [
+            23,
+            206,
+            339,
+            387
+          ],
+          "clear_margin_px": 23
+        },
+        {
+          "index": 5,
+          "name": "swim1",
+          "cell": [
+            362,
+            543,
+            724,
+            1086
+          ],
+          "alpha_bbox": [
+            22,
+            198,
+            296,
+            399
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 6,
+          "name": "sink",
+          "cell": [
+            724,
+            543,
+            1086,
+            1086
+          ],
+          "alpha_bbox": [
+            42,
+            69,
+            320,
+            521
+          ],
+          "clear_margin_px": 22
+        },
+        {
+          "index": 7,
+          "name": "dive",
+          "cell": [
+            1086,
+            543,
+            1448,
+            1086
+          ],
+          "alpha_bbox": [
+            22,
+            145,
+            339,
+            448
+          ],
+          "clear_margin_px": 22
+        }
+      ],
+      "sha256": "692ca1c81c5142898f79e593792a8db32074ca0a7be0549441c4b903ba39a6f6"
     },
     "characters/colleague-a.png": {
       "errors": [],
@@ -1005,138 +1147,280 @@
           "cell": [
             0,
             0,
-            362,
-            543
+            480,
+            544
           ],
           "alpha_bbox": [
-            65,
-            82,
-            296,
-            511
+            133,
+            99,
+            346,
+            510
           ],
-          "clear_margin_px": 32
+          "clear_margin_px": 34
         },
         {
           "index": 1,
           "name": "walk0",
           "cell": [
-            362,
+            480,
             0,
-            724,
-            543
+            960,
+            544
           ],
           "alpha_bbox": [
-            50,
-            82,
-            312,
-            511
+            116,
+            109,
+            364,
+            510
           ],
-          "clear_margin_px": 32
+          "clear_margin_px": 34
         },
         {
           "index": 2,
           "name": "walk1",
           "cell": [
-            724,
+            960,
             0,
-            1086,
-            543
+            1440,
+            544
           ],
           "alpha_bbox": [
-            74,
-            87,
-            287,
-            511
+            117,
+            109,
+            363,
+            510
           ],
-          "clear_margin_px": 32
+          "clear_margin_px": 34
         },
         {
           "index": 3,
           "name": "walk2",
           "cell": [
-            1086,
+            1440,
             0,
-            1448,
-            543
+            1920,
+            544
           ],
           "alpha_bbox": [
-            63,
-            83,
-            299,
-            511
+            135,
+            111,
+            344,
+            510
           ],
-          "clear_margin_px": 32
+          "clear_margin_px": 34
         },
         {
           "index": 4,
           "name": "walk3",
           "cell": [
             0,
-            543,
-            362,
-            1086
+            544,
+            480,
+            1088
           ],
           "alpha_bbox": [
-            26,
-            83,
-            335,
-            511
+            89,
+            115,
+            390,
+            510
           ],
-          "clear_margin_px": 26
+          "clear_margin_px": 34
         },
         {
           "index": 5,
           "name": "walk4",
           "cell": [
-            362,
-            543,
-            724,
-            1086
+            480,
+            544,
+            960,
+            1088
           ],
           "alpha_bbox": [
-            70,
-            85,
-            291,
-            511
+            113,
+            114,
+            366,
+            510
           ],
-          "clear_margin_px": 32
+          "clear_margin_px": 34
         },
         {
           "index": 6,
           "name": "walk5",
           "cell": [
-            724,
-            543,
-            1086,
-            1086
+            960,
+            544,
+            1440,
+            1088
           ],
           "alpha_bbox": [
-            72,
-            84,
-            289,
-            511
+            132,
+            106,
+            347,
+            510
           ],
-          "clear_margin_px": 32
+          "clear_margin_px": 34
         },
         {
           "index": 7,
           "name": "tense",
           "cell": [
-            1086,
-            543,
-            1448,
-            1086
+            1440,
+            544,
+            1920,
+            1088
           ],
           "alpha_bbox": [
-            34,
             107,
-            328,
-            511
+            135,
+            372,
+            510
           ],
-          "clear_margin_px": 32
+          "clear_margin_px": 34
         }
       ],
-      "sha256": "fc5ec63c3edde6bd1dc2bbe44d78aa71e6f744a58c2769df17faba6e5246ee2c"
+      "sha256": "6b0266c90ad5c78170df148ba4cd953637613a6366f7cdc64290253fb6839ac9"
+    },
+    "characters/colleague-b.png": {
+      "errors": [],
+      "frames": [
+        {
+          "index": 0,
+          "name": "alert0",
+          "cell": [
+            0,
+            0,
+            480,
+            544
+          ],
+          "alpha_bbox": [
+            105,
+            102,
+            374,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 1,
+          "name": "alert1",
+          "cell": [
+            480,
+            0,
+            960,
+            544
+          ],
+          "alpha_bbox": [
+            90,
+            105,
+            389,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 2,
+          "name": "cheer",
+          "cell": [
+            960,
+            0,
+            1440,
+            544
+          ],
+          "alpha_bbox": [
+            90,
+            93,
+            390,
+            510
+          ],
+          "clear_margin_px": 34
+        },
+        {
+          "index": 3,
+          "name": "jump",
+          "cell": [
+            1440,
+            0,
+            1920,
+            544
+          ],
+          "alpha_bbox": [
+            94,
+            71,
+            386,
+            455
+          ],
+          "clear_margin_px": 71
+        },
+        {
+          "index": 4,
+          "name": "swim0",
+          "cell": [
+            0,
+            544,
+            480,
+            1088
+          ],
+          "alpha_bbox": [
+            28,
+            160,
+            451,
+            373
+          ],
+          "clear_margin_px": 28
+        },
+        {
+          "index": 5,
+          "name": "swim1",
+          "cell": [
+            480,
+            544,
+            960,
+            1088
+          ],
+          "alpha_bbox": [
+            30,
+            160,
+            449,
+            364
+          ],
+          "clear_margin_px": 30
+        },
+        {
+          "index": 6,
+          "name": "sink",
+          "cell": [
+            960,
+            544,
+            1440,
+            1088
+          ],
+          "alpha_bbox": [
+            106,
+            119,
+            373,
+            481
+          ],
+          "clear_margin_px": 63
+        },
+        {
+          "index": 7,
+          "name": "dive",
+          "cell": [
+            1440,
+            544,
+            1920,
+            1088
+          ],
+          "alpha_bbox": [
+            55,
+            115,
+            425,
+            485
+          ],
+          "clear_margin_px": 55
+        }
+      ],
+      "sha256": "560741101d5daf539601193325f13066bb093f2c967477bba9acea9f57c4ab91"
     },
     "characters/project-manager-a.png": {
       "errors": [],
@@ -1929,12 +2213,12 @@
             543
           ],
           "alpha_bbox": [
-            45,
-            100,
-            316,
-            442
+            44,
+            93,
+            319,
+            449
           ],
-          "clear_margin_px": 45
+          "clear_margin_px": 43
         },
         {
           "index": 1,
@@ -1946,12 +2230,12 @@
             543
           ],
           "alpha_bbox": [
-            46,
-            100,
-            317,
-            442
+            44,
+            93,
+            319,
+            449
           ],
-          "clear_margin_px": 45
+          "clear_margin_px": 43
         },
         {
           "index": 2,
@@ -1963,12 +2247,12 @@
             543
           ],
           "alpha_bbox": [
-            46,
-            100,
-            317,
-            442
+            44,
+            93,
+            319,
+            449
           ],
-          "clear_margin_px": 45
+          "clear_margin_px": 43
         },
         {
           "index": 3,
@@ -1980,12 +2264,12 @@
             543
           ],
           "alpha_bbox": [
-            46,
-            100,
-            317,
-            442
+            44,
+            93,
+            319,
+            449
           ],
-          "clear_margin_px": 45
+          "clear_margin_px": 43
         },
         {
           "index": 4,
@@ -1997,12 +2281,12 @@
             1086
           ],
           "alpha_bbox": [
-            28,
-            122,
-            334,
-            420
+            37,
+            97,
+            324,
+            445
           ],
-          "clear_margin_px": 28
+          "clear_margin_px": 37
         },
         {
           "index": 5,
@@ -2014,12 +2298,12 @@
             1086
           ],
           "alpha_bbox": [
-            28,
-            122,
-            333,
-            420
+            37,
+            97,
+            324,
+            445
           ],
-          "clear_margin_px": 28
+          "clear_margin_px": 37
         },
         {
           "index": 6,
@@ -2031,12 +2315,12 @@
             1086
           ],
           "alpha_bbox": [
-            29,
-            122,
-            334,
-            420
+            37,
+            97,
+            324,
+            445
           ],
-          "clear_margin_px": 28
+          "clear_margin_px": 37
         },
         {
           "index": 7,
@@ -2048,15 +2332,15 @@
             1086
           ],
           "alpha_bbox": [
-            29,
-            122,
-            333,
-            420
+            37,
+            97,
+            324,
+            445
           ],
-          "clear_margin_px": 29
+          "clear_margin_px": 37
         }
       ],
-      "sha256": "f5e3e1ec43120d70c8709c9ee4a8e32374de35ade0dd38332527119290ea3c8b"
+      "sha256": "37fe1242f29215a94f1d00cc9cc31ceae3a3f2c1c3d15f5697572b5e79c8e105"
     },
     "environment/berg-tall.png": {
       "errors": [],
@@ -2071,12 +2355,12 @@
             543
           ],
           "alpha_bbox": [
-            191,
-            56,
-            532,
-            486
+            181,
+            52,
+            542,
+            490
           ],
-          "clear_margin_px": 56
+          "clear_margin_px": 52
         },
         {
           "index": 1,
@@ -2088,12 +2372,12 @@
             543
           ],
           "alpha_bbox": [
-            191,
-            56,
-            531,
-            486
+            181,
+            52,
+            542,
+            490
           ],
-          "clear_margin_px": 56
+          "clear_margin_px": 52
         },
         {
           "index": 2,
@@ -2105,12 +2389,12 @@
             1086
           ],
           "alpha_bbox": [
-            191,
-            56,
-            532,
-            485
+            181,
+            52,
+            542,
+            490
           ],
-          "clear_margin_px": 56
+          "clear_margin_px": 52
         },
         {
           "index": 3,
@@ -2124,7 +2408,7 @@
           "alpha_bbox": null
         }
       ],
-      "sha256": "d2702f579ba7325abd69a0166f73a9007213fa70586184979843555f616b4100"
+      "sha256": "6373aec30aadbc5e17246763a75c5e7b0b949f933d131e9adcde1989838aabca"
     },
     "environment/breakup.png": {
       "errors": [],
@@ -2446,17 +2730,15 @@
     }
   },
   "missing": [
-    "characters/consultant-b.png",
-    "characters/colleague-b.png",
     "characters/cub-a.png",
     "characters/cub-b.png"
   ],
   "unexpected": [],
   "summary": {
-    "present": 18,
-    "structurally_passing": 18,
+    "present": 20,
+    "structurally_passing": 20,
     "failed": 0,
-    "missing": 4,
+    "missing": 2,
     "unexpected": 0
   }
 }
