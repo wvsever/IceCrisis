@@ -27,6 +27,12 @@ REJECTION_COUNTERS = {
     "UNRECORDED_PROJECTION_REF":"projectionConflicts", "CLOCK_UNAVAILABLE":"clockFailures",
 }
 
+# Fixed cardinality, no asset/actor/request labels. Bucket upper bounds in ms.
+LATENCY_KINDS = ("claim","renew","release","publication","projection")
+LATENCY_BOUNDS = (0,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,
+                  30000,60000,120000,300000)
+LATENCY_LABELS = tuple(str(v) for v in LATENCY_BOUNDS)+("overflow",)
+
 SCHEMA = """
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL,
                    inventory TEXT NOT NULL, policy TEXT NOT NULL, last_time INTEGER NOT NULL);
@@ -140,10 +146,43 @@ class Authority:
 
     @staticmethod
     def duration(db, kind, started):
+        need(kind in LATENCY_KINDS,"INVALID_METRIC_KIND")
         elapsed = max(0, (time.monotonic_ns()-started)//1_000_000)
         db.execute("INSERT INTO durations VALUES (?,1,?,?) ON CONFLICT(kind) DO UPDATE SET "
                    "count=count+1,total=total+excluded.total,maximum=max(maximum,excluded.maximum)",
                    (kind,elapsed,elapsed))
+        bucket=next((str(bound) for bound in LATENCY_BOUNDS if elapsed<=bound),"overflow")
+        Authority.count(db,"latency:"+kind+":"+bucket)
+
+    @staticmethod
+    def latency_summary(row, counters):
+        kind=row["kind"]
+        count,total,maximum=row["count"],row["total"],row["maximum"]
+        need(kind in LATENCY_KINDS and type(count) is int and count>0
+             and type(total) is int and type(maximum) is int and total>=maximum>=0,
+             "STATE_CORRUPT")
+        samples=[counters.get("latency:"+kind+":"+label,0) for label in LATENCY_LABELS]
+        need(all(type(v) is int and v>=0 for v in samples) and sum(samples)<=count,
+             "STATE_CORRUPT")
+        covered=sum(samples)
+        # Existing schema-v2 aggregates may predate buckets. Never estimate
+        # quantiles from an incomplete sample or silently discard old totals.
+        bounds=(*LATENCY_BOUNDS,maximum)
+        def upper(percent):
+            if covered!=count:
+                return None
+            rank=(count*percent+99)//100
+            cumulative=0
+            for n,bound in zip(samples,bounds):
+                cumulative+=n
+                if cumulative>=rank:
+                    return min(bound,maximum)
+            raise Refused("STATE_CORRUPT")
+        return {"count":count,"meanMs":round(total/count,3),"maxMs":maximum,
+                "histogramSamples":covered,"histogramComplete":covered==count,
+                "percentileMethod":"nearest-rank bucket upper bound; not exact quantile",
+                "p50UpperBoundMs":upper(50),"p95UpperBoundMs":upper(95),
+                "p99UpperBoundMs":upper(99)}
 
     def observe_rejection(self, code):
         # A caller authentication failure can happen before a normal transaction.
@@ -352,6 +391,7 @@ class Authority:
             return {"asset": asset, "fence": row["fence"], "expiresAtMs": row["expiry"], "observedAtMs": now}
 
     def change(self, actor, asset, request, capability, action, generation=None, ttl=3600):
+        started=time.monotonic_ns()
         need(action in ("claim", "renew", "release") and type(ttl) is int and 60 <= ttl <= 86400,
              "INVALID_OPERATION")
         need(generation is None if action == "claim" else type(generation) is int and generation > 0,
@@ -384,6 +424,7 @@ class Authority:
             db.execute("INSERT INTO lease_events VALUES (?,?,?,?,?)",(asset,fence,request,raw,sha(raw)))
             if action=="claim":
                 db.execute("INSERT INTO used_capabilities VALUES (?,?)",(asset,cap))
+            self.duration(db,action,started)
             return receipt
 
     def submit(self, actor, asset, request, capability, generation, base, files):
@@ -723,8 +764,8 @@ class Authority:
                 intents=db.execute("SELECT count(*) FROM projection_intents").fetchone()[0]
                 need(projected <= intents <= committed,"STATE_CORRUPT")
                 counters={r["name"]:r["count"] for r in db.execute("SELECT * FROM counters")}
-                durations={r["kind"]:{"count":r["count"],"meanMs":round(r["total"]/r["count"],3),
-                                      "maxMs":r["maximum"]} for r in db.execute("SELECT * FROM durations")}
+                durations={r["kind"]:self.latency_summary(r,counters)
+                           for r in db.execute("SELECT * FROM durations")}
                 return {"status":"observed-local-authority","observedAtMs":now,
                         "counterScope":"committed local authority observations; failed storage and unobserved external requests excluded",
                         "activeLeases":sum(self.active(row,now) for row in leases),
@@ -734,6 +775,8 @@ class Authority:
                         **{k:counters.get(k,0) for k in ("staleRejections","authorizationFailures","duplicateSuppression",
                            "claimContention","recoveryOperations","requestConflicts","revisionConflicts","projectionConflicts","clockFailures")},
                         "publicationLatency":durations.get("publication"),
-                        "projectionLatency":durations.get("projection"),"strandedStates":None}
+                        "projectionLatency":durations.get("projection"),
+                        "claimLatency":durations.get("claim"),"renewLatency":durations.get("renew"),
+                        "releaseLatency":durations.get("release"),"strandedStates":None}
         except sqlite3.Error:
             raise Refused("STATE_UNAVAILABLE") from None
