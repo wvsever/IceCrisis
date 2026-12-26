@@ -8,6 +8,11 @@ The authoritative inventory is [factory/manifest.json](factory/manifest.json): 1
 
 Submit complete immutable revisions under candidates/<category>/<id>/<revision>/. Compute the descriptor revision using validate.cjs revision(), preserve existing revisions, original source and accepted assets. Record author/license/provenance and dependencies as exact asset/revision pairs. Resolve a consistent transitive closure. Never use a 2D publisher for a 3D candidate.
 
+## Production authority boundary
+**Production stop (#60/#70):** local structural preflight remains available; do not use direct candidate Git refs, cooperative claim mutations or ordinary PRs as production publication authority. The transactional core, producer HTTPS interface and projection worker are not activated in production. Only an operator may provide a trusted isolated service endpoint for verification. No agent may provision its own authority database, policy or privileged credential. Independent acceptance requires the operator-trusted publication receipt and exact PR binding. See docs/production-authority.md. Do not start production until repository protection and the authenticated authority are verified.
+
+The production-authority document is part of the pending authority workstream (#69); the stop above applies even before that document is merged. Factory tooling and synthetic QA can proceed without production authority.
+
 ## Discover, produce, publish and review
 - Read [production claims](docs/production-claims.md) and [operational readiness](docs/operational-readiness.md). Discovery is observational; an active lease, candidate PR or existing revision may require reconciliation/remediation rather than new production. Use authorized producer identities and existing supported fenced operations. Never fabricate a lease, bypass a mandatory gate or treat the cooperative client as deployed authority.
 - Use [publication](docs/publication.md) for the actual merged publication interface and the root Git blob transfer procedure for original binary bytes. Verify all hashes, exact committed paths and exact PR head. Do not bypass the supported publication flow when a capability, trusted policy or required authority is unavailable: report the blocker.
