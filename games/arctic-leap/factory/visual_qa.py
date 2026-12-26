@@ -141,6 +141,16 @@ def make_fixture(path):
                      + struct.pack("<I4s", len(payload), b"BIN\0") + payload)
 
 
+def verify_imported_scale(dimensions, bounds):
+    require(isinstance(bounds,list) and len(bounds)==2 and all(isinstance(v,list) and len(v)==3 for v in bounds),
+            "Missing imported bind/rest scale evidence")
+    expected = [dimensions[0], dimensions[2], dimensions[1]]
+    measured = [bounds[1][k]-bounds[0][k] for k in range(3)]
+    require(all(math.isfinite(a) and math.isfinite(b) and a>0 and b>0 and abs(a-b)<=max(.0001,.01*a)
+                for a,b in zip(expected,measured)),
+            "Imported bind/rest dimensions disagree with canonical dimensions: "+str(expected)+" vs "+str(measured))
+    return {"expectedBlenderMetres":expected,"measuredBlenderMetres":measured,"status":"passed"}
+
 def run_model(blender, glb, sha, descriptor, out, fixture=False):
     require(glb.is_file() and not glb.is_symlink() and digest(glb) == sha, "GLB digest mismatch")
     descriptor=dict(descriptor,contacts=read_contacts(glb,descriptor["clips"],descriptor["origin"],fixture))
@@ -156,6 +166,8 @@ def run_model(blender, glb, sha, descriptor, out, fixture=False):
     require(result["runtimeSHA256"] == sha and result["fixture"] == fixture, "Render identity mismatch")
     require(result["artisticAcceptance"] is False and result["runtimeAcceptance"] is False,
             "Renderer must never accept artwork")
+    result["scaleVerification"] = verify_imported_scale(descriptor["dimensions"],result["bindBoundsBlenderCoordinates"])
+    require(result["importedMeshObjects"], "No authored mesh evidence")
     for item in result["images"]:
         path = (out / item).resolve()
         require(path.is_relative_to(out.resolve()), "Unexpected render path")
@@ -243,6 +255,14 @@ def main():
     result = run_model(args.blender, fixture_glb, digest(fixture_glb), fixture, args.out / "fixture", True)
     require(result["rigs"] >= 1 and len(result["textures"]) >= 1,
             "Fixture must import skeletal rig and embedded texture")
+    require(len(result["importedMeshObjects"]) == 1 and len(result["excludedBoneDisplayHelpers"]) >= 1,
+            "Fixture did not distinguish authored mesh from bone display helper")
+    try:
+        verify_imported_scale([2,1,2],[[-1,-1,-1],[1,1,1]])
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Wrong vertical scale fixture was accepted")
     motion = result["clips"][0]
     require(motion["sampleMetrics"]["maxVertexExcursionMetres"] > .05 and motion["sampleMetrics"]["maxVertexStepMetres"] > .001,
             "Fixture skin animation did not move evaluated vertices")
