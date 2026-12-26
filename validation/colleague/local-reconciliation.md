@@ -1,3 +1,9 @@
+# Colleague — exact candidate publication recovered
+
+**Current status: original complete candidate pair and associated review files are published.** The binary transfer blocker is resolved. All nine original saved files matched byte length, Git SHA-1 and SHA-256, with authenticated committed-byte readback in [recovery run 51915673588](https://github.com/wvsever/IceCrisis/actions/runs/51915673588), commit `b22db4f897bb8c027514d225d407a7a5341199be`. See `recovery.md`. Independent artistic QA and runtime binding/scale verification remain outstanding. Keep candidate-only. The following record is historical, not the current publication status.
+
+---
+
 # Colleague local candidate reconciliation — publication pending
 
 Refs #16. Owner-approved adult olive coat, orange scarf and beanie are an art-direction decision, not proof of original runtime role mapping. The accepted cub remains unchanged.
