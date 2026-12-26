@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "status": "provisional-unverified-engine",
+  "profiles": {
+    "mobile": {
+      "limits": {
+        "characters": [
+          512,
+          384
+        ],
+        "environment": [
+          768,
+          576
+        ],
+        "ui": [
+          512,
+          384
+        ]
+      },
+      "display_cell_height": 48,
+      "max_sheet_bytes": 1000000,
+      "max_total_bytes": 16000000,
+      "max_total_rgba_bytes": 33554432
+    },
+    "desktop": {
+      "limits": {
+        "characters": [
+          768,
+          576
+        ],
+        "environment": [
+          1024,
+          768
+        ],
+        "ui": [
+          768,
+          576
+        ]
+      },
+      "display_cell_height": 96,
+      "max_sheet_bytes": 1800000,
+      "max_total_bytes": 28000000,
+      "max_total_rgba_bytes": 67108864
+    },
+    "hidpi": {
+      "limits": {
+        "characters": [
+          1536,
+          1152
+        ],
+        "environment": [
+          1536,
+          1152
+        ],
+        "ui": [
+          1024,
+          768
+        ]
+      },
+      "display_cell_height": 192,
+      "max_sheet_bytes": 5000000,
+      "max_total_bytes": 80000000,
+      "max_total_rgba_bytes": 167772160
+    }
+  },
+  "max_composite_mae": 8,
+  "backgrounds": [
+    [
+      240,
+      247,
+      250
+    ],
+    [
+      18,
+      30,
+      44
+    ],
+    [
+      22,
+      92,
+      125
+    ]
+  ]
+}

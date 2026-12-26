@@ -10,7 +10,7 @@ from PIL import Image
 from artwork_qa import alpha_metrics, cell_bounds, contact_sheet, loop, BACKGROUNDS
 from validate import check
 from transfer_binary import metadata
-from artwork_scope import changed_sheet_scope, role_paths
+from artwork_scope import changed_sheet_scope, moved_away, role_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,7 +52,7 @@ def inventory(root, manifest):
     return result
 
 
-def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, sheets=()):
+def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, sheets=(), moved=()):
     manifest = json.loads((root / "manifest.json").read_text())
     known = role_names(manifest)
     if not set(roles).issubset(known):
@@ -60,6 +60,7 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
     if min(desktop, mobile) < 1:
         raise ValueError("Preview sizes must be positive")
     targets, coverage_errors = changed_sheet_scope(manifest, changed, sheets)
+    targets -= set(moved)
     if changed is not None:
         # A final asset promotion is not a candidate-only submission.
         roles = {role for role in roles if not (
@@ -184,6 +185,11 @@ def run(root, out, roles, changed=None, desktop=96, mobile=48, connected=True, s
     return int(bool(report["errors"]))
 
 
+def asset_blobs(root, commit):
+    rows = git(root, "ls-tree", "-r", "-z", commit, "--", "assets").decode().split("\0")
+    return {row.split("\t", 1)[1]: row.split()[2] for row in rows if row}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=ROOT)
@@ -202,14 +208,16 @@ def main():
     if git(root, "status", "--porcelain", "--untracked-files=no") or git(root, "status", "--porcelain", "--untracked-files=all", "--", "assets", "candidates", "manifest.json"):
         p.error("Artwork inputs differ from committed head")
     manifest = json.loads((root / "manifest.json").read_text())
-    changed = None
+    changed, moved = None, set()
     roles = set(args.role)
     if args.base:
         if not re.fullmatch(r"[0-9a-f]{40}", args.base):
             p.error("Base must be a full commit SHA")
         changed = set(git(root, "diff", "--name-only", "-z", "--no-renames", f"{args.base}...{args.expected_head}").decode().split("\0")) - {""}
+        start = git(root, "merge-base", args.base, args.expected_head).decode().strip()
+        moved = moved_away(asset_blobs(root, start), asset_blobs(root, args.expected_head))
         roles |= affected_roles(changed, role_names(manifest))
-    return run(root, args.out, roles, changed, args.desktop, args.mobile, not args.skip_components, args.sheet)
+    return run(root, args.out, roles, changed, args.desktop, args.mobile, not args.skip_components, args.sheet, moved)
 
 
 if __name__ == "__main__":
