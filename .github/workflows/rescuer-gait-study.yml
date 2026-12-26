@@ -1,4 +1,4 @@
-name: Rescuer articulated gait study
+name: Rescuer articulated gait study v2
 on:
   push:
     branches: [build/rescuer-gait-study-8bc2166]
@@ -48,8 +48,8 @@ jobs:
           idle=cells["idle"]
           # Source is the approved-direction stocky rescuer in the existing PR, not the experimental generated draft.
           # Cut only the lower-body texture; masks are soft at the hip joint, not at the boot silhouette.
-          near_polygon=[(115,394),(216,394),(215,428),(207,465),(201,510),(202,550),(100,550)]
-          far_polygon=[(209,394),(310,394),(310,550),(202,550),(202,510),(208,465),(216,428)]
+          near_polygon=[(184,416),(217,416),(221,438),(215,456),(206,480),(201,510),(202,550),(120,550),(127,477),(137,459),(180,454),(182,441)]
+          far_polygon=[(215,416),(261,416),(265,438),(266,458),(276,480),(294,510),(295,550),(202,550),(202,510),(208,465),(218,438)]
           def mask_limb(poly):
               mask=Image.new("L",idle.size)
               ImageDraw.Draw(mask).polygon(poly,fill=255)
@@ -57,7 +57,7 @@ jobs:
               vertical=Image.new("L",idle.size)
               d=ImageDraw.Draw(vertical)
               for y in range(idle.height):
-                  d.line((0,y,idle.width-1,y),fill=round(255*min(1,max(0,(y-396)/17))))
+                  d.line((0,y,idle.width-1,y),fill=round(255*min(1,max(0,(y-416)/9))))
               a=ImageChops.multiply(idle.getchannel("A"),ImageChops.multiply(mask,vertical))
               layer=idle.copy(); layer.putalpha(a)
               return layer
@@ -80,24 +80,26 @@ jobs:
               layer=cells[name].copy()
               fade=Image.new("L",layer.size); d=ImageDraw.Draw(fade)
               for y in range(layer.height):
-                  d.line((0,y,layer.width-1,y),fill=round(255*min(1,max(0,(438-y)/17))))
+                  d.line((0,y,layer.width-1,y),fill=round(255*min(1,max(0,(448-y)/10))))
+                  if name == "walk0" and y < 458:
+                      d.line((90,y,158,y),fill=max(round(255*min(1,max(0,(448-y)/10))), round(255*min(1,max(0,(458-y)/5)))))
               layer.putalpha(ImageChops.multiply(layer.getchannel("A"),fade))
               return layer
           # Each leg is articulated separately; the near-side shoulder/arm stays in the source upper pose.
           # Sequence: near contact/load (retained), far swing, far contact/load, near swing.
           # Tuple: source upper, near angle/stretch/bottom, far angle/stretch/bottom.
           plan={
-              "walk2":("walk2",(2,1.0,540),(17,0.87,526)),
-              "walk3":("walk3",(-22,0.99,536),(20,1.0,540)),
-              "walk4":("walk4",(-18,0.91,521),(4,1.0,540)),
-              "walk5":("walk0",(16,0.86,523),(-6,1.0,540))
+              "walk2":("walk5",(13,1.0,540),(21,0.87,526)),
+              "walk3":("walk4",(-18,1.0,535),(25,1.0,540)),
+              "walk4":("walk5",(-13,0.90,520),(5,1.0,540)),
+              "walk5":("walk0",(29,0.88,524),(-8,1.0,540))
           }
           revised=dict(cells)
           for name,(top,n,f) in plan.items():
               frame=Image.new("RGBA",idle.size)
               # Back limb first, then front limb, then existing torso and equipment.
-              frame.alpha_composite(place(far,(235,414),(221,414),*f))
-              frame.alpha_composite(place(near,(171,414),(178,414),*n))
+              frame.alpha_composite(place(far,(238,429),(228,429),*f))
+              frame.alpha_composite(place(near,(199,429),(193,429),*n))
               frame.alpha_composite(upper(top))
               revised[name]=frame
           result=im.copy()
@@ -127,7 +129,7 @@ jobs:
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/gait"
-          args=(--role rescuer --branch artwork/rescuer-gait-study-8bc2166 --expected-main '37ab7194cdd8e037e6b6900cc16f821e66b3d2fb' --title 'Experimental independently articulated rescuer legs for visual comparison' --notes 'Study only. No PR or promotion. Do not substitute unless visual review passes.')
+          args=(--role rescuer --branch artwork/rescuer-gait-study-v2-8bc2166 --expected-main '37ab7194cdd8e037e6b6900cc16f821e66b3d2fb' --title 'Refined trouser and boot articulation study without glove fragments' --notes 'Study only. No PR or promotion. Do not substitute unless visual review passes.')
           for file in "$dir"/*; do
             name="$(basename "$file")"
             case "$name" in
