@@ -105,9 +105,16 @@ async function optimize(bytes,spec,descriptor){
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
     elapsedMilliseconds:performance.now()-t}};
 }
+function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..')){
+  const destination=path.join(fs.realpathSync(path.dirname(path.resolve(out))),path.basename(path.resolve(out)));
+  const within=(root)=>{const rel=path.relative(fs.realpathSync(root),destination);return rel===''||(!path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep));};
+  requireThat(!within(source)&&!within(repository),'Output must be outside the repository and source candidate');
+  return destination;
+}
 async function main(){
   const [dir,out]=process.argv.slice(2);
   requireThat(dir&&out&&process.argv.length===4,'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR');
+  const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
   const m=JSON.parse(fs.readFileSync(descriptorPath,'utf8'));
@@ -117,10 +124,10 @@ async function main(){
   const runtime=path.join(dir,m.runtime.path);
   requireThat(fs.lstatSync(runtime).isFile()&&fs.statSync(runtime).size<=LIMIT,'Invalid runtime file');
   const result=await optimize(fs.readFileSync(runtime),spec,m);
-  fs.mkdirSync(out); // exclusive; do not overwrite any artifact
-  fs.writeFileSync(path.join(out,result.report.identity.derivedRuntimeSHA256+'.glb'),result.bytes,{flag:'wx'});
-  fs.writeFileSync(path.join(out,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
+  fs.mkdirSync(destination); // exclusive; do not overwrite any artifact
+  fs.writeFileSync(path.join(destination,result.report.identity.derivedRuntimeSHA256+'.glb'),result.bytes,{flag:'wx'});
+  fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {fixture}=require('./synthetic_model_fixture.cjs');
 const {parseGlb}=require('./validate.cjs');
-const {repack,verifyEquivalent,optimize,encode}=require('./optimize_glb.cjs');
+const {repack,verifyEquivalent,optimize,encode,outputDirectory}=require('./optimize_glb.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function padded(){
   const {json,bin}=parseGlb(fixture());
@@ -33,6 +33,19 @@ test('refuse out of range and unsupported extensions',()=>{
   ({json,bin}=parseGlb(fixture()));json.nodes[0].extensions={EXT_unknown:{}};
   assert.throws(()=>repack(encode(json,bin)),/Extension object/);
 });
+test('output cannot mutate source or repository via path or symlink',()=>{
+  const path=require('node:path'),os=require('node:os');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'arctic-output-'));
+  try{
+    const repo=path.join(root,'repo'),source=path.join(repo,'candidate');
+    fs.mkdirSync(source,{recursive:true});
+    fs.symlinkSync(source,path.join(root,'alias'),'dir');
+    assert.throws(()=>outputDirectory(source,path.join(source,'derived'),repo),/outside/);
+    assert.throws(()=>outputDirectory(source,path.join(root,'alias','derived'),repo),/outside/);
+    assert.throws(()=>outputDirectory(source,path.join(repo,'derived'),repo),/outside/);
+    assert.equal(outputDirectory(source,path.join(root,'derived'),repo),path.join(fs.realpathSync(root),'derived'));
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
 test('canonical structural verification before and after plus immutable fixture evidence',async()=>{
   const input=padded(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
   const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
@@ -42,5 +55,6 @@ test('canonical structural verification before and after plus immutable fixture 
   assert.equal(result.report.identity.derivedRuntimeSHA256,sha(result.bytes));
   assert.equal(result.report.before.triangles,result.report.after.triangles);
   await assert.rejects(optimize(input,spec,{...m,runtime:{sha256:'0'.repeat(64)}}),/digest mismatch/);
+  console.log('SYNTHETIC_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
   if(process.env.ARCTIC_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_OPTIMIZATION_REPORT,JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
 });
