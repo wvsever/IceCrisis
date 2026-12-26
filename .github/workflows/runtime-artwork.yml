@@ -1,0 +1,67 @@
+name: Runtime artwork optimization
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'assets/**'
+      - 'manifest.json'
+      - 'runtime-profiles.json'
+      - 'tools/optimize_artwork.py'
+      - 'tools/test_optimize_artwork.py'
+      - 'tools/validate.py'
+      - 'requirements.txt'
+      - '.github/workflows/runtime-artwork.yml'
+  workflow_dispatch:
+    inputs:
+      candidate_preview:
+        description: Include unapproved candidates (review only)
+        type: boolean
+        default: false
+      require_complete:
+        description: Fail if any canonical sheet is missing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: runtime-artwork-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CANDIDATE_PREVIEW: ${{ inputs.candidate_preview || false }}
+      REQUIRE_COMPLETE: ${{ inputs.require_complete || false }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tools -p 'test_optimize_artwork.py'
+      - name: Build and verify provisional variants
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--expected-head "$HEAD_SHA" --out "$RUNNER_TEMP/runtime-artwork")
+          if [[ "$CANDIDATE_PREVIEW" == true ]]; then args+=(--source candidate-preview); fi
+          if [[ "$REQUIRE_COMPLETE" == true ]]; then args+=(--require-complete); fi
+          python tools/optimize_artwork.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: runtime-artwork-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/runtime-artwork
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: runtime-optimization-diagnostics-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/runtime-artwork/runtime-manifest.json
+          if-no-files-found: ignore
