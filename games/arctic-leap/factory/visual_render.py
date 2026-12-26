@@ -192,8 +192,29 @@ def main():
     for obj in list(scene.objects):
         if obj.type in {"CAMERA", "LIGHT"}:
             bpy.data.objects.remove(obj, do_unlink=True)
-    meshes = [o for o in scene.objects if o.type == "MESH"]
     rigs = [o for o in scene.objects if o.type == "ARMATURE"]
+    # Blender may create display geometry for imported bones. It is not
+    # authored GLB mesh geometry and must not enter deformation measurements.
+    helper_ids = {b.custom_shape.as_pointer() for rig in rigs
+                  for b in rig.pose.bones if b.custom_shape is not None}
+    # A fixture must exercise the exclusion even if a future importer no
+    # longer creates display objects by default.
+    if args.fixture and rigs and not any(o.as_pointer() in helper_ids for o in scene.objects):
+        bone = rigs[0].pose.bones[0]
+        bpy.ops.mesh.primitive_ico_sphere_add(radius=3)
+        helper = bpy.context.object
+        helper.name = "Synthetic bone display helper (not model geometry)"
+        bone.custom_shape = helper
+        helper_ids.add(helper.as_pointer())
+    helpers = [o for o in scene.objects if o.as_pointer() in helper_ids]
+    excluded = [{"name":o.name,"type":o.type,"vertices":len(o.data.vertices) if o.type=="MESH" else 0}
+                for o in helpers]
+    for obj in helpers:
+        obj.hide_render = True
+    meshes = [o for o in scene.objects if o.type == "MESH" and o.as_pointer() not in helper_ids]
+    require(meshes, "No authored model geometry")
+    imported_meshes = [{"name":o.name,"vertices":len(o.data.vertices)} for o in meshes]
+    print("Visual geometry import "+json.dumps({"meshObjects":imported_meshes,"excludedBoneDisplayHelpers":excluded}),flush=True)
     sources = animation_sources()
     vertex_count = sum(len(mesh.data.vertices) for mesh in meshes)
     pose_samples = sum(math.ceil(d * FPS) + 2 for d in descriptor["clips"].values())
@@ -216,6 +237,16 @@ def main():
             key.value = value
         scene.frame_set(0)
 
+    reset()
+    previous = [(rig,rig.data.pose_position) for rig in rigs]
+    try:
+        for rig,_ in previous:
+            rig.data.pose_position="REST"
+        bind_bounds = world_bounds(meshes)
+    finally:
+        for rig,value in previous:
+            rig.data.pose_position=value
+        bpy.context.view_layer.update()
     reset()
     bounds = world_bounds(meshes)
     extent = descriptor["frameExtent"]
@@ -417,6 +448,8 @@ def main():
         clips.append({"name": clip, "duration": duration, "frames": frames, "sampleMetrics": sample_metrics})
     result = {"runtimeSHA256": args.sha256, "blenderVersion": bpy.app.version_string,
               "fixture": args.fixture, "boundsBlenderCoordinates": bounds,
+              "bindBoundsBlenderCoordinates": bind_bounds,
+              "importedMeshObjects": imported_meshes, "excludedBoneDisplayHelpers": excluded,
               "frameExtent": extent, "images": rendered, "textures": texture_info,
               "rigs": len(rigs), "clips": clips, "artisticAcceptance": False,
               "runtimeAcceptance": False}
