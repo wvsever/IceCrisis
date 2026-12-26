@@ -1,0 +1,27 @@
+name: Arctic Leap claim ledger QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/factory/**'
+      - 'tools/publish_artwork.py'
+      - 'tools/transfer_binary.py'
+      - '.github/workflows/arctic-leap-claims.yml'
+permissions:
+  contents: read
+jobs:
+  claims:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact head
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$HEAD"
+      - name: Test exclusive lease transitions without credentials
+        working-directory: games/arctic-leap/factory
+        run: python3 -m unittest -v test_claims
