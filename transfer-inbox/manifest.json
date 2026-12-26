@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "floes-tall-redraw-1226",
+  "main": "e766c217581052bc379ffdc810cbde5388f984b8",
+  "head": null,
+  "pr": null,
+  "branch": "artwork/floes-tall-redraw-1226",
+  "roles": [],
+  "sheets": [
+    "environment/floes-tall.png"
+  ],
+  "title": "Redraw tall floe deterioration sheet",
+  "files": [
+    {
+      "path": "candidates/environment/floes-tall.png",
+      "payload": "000.b64.txt",
+      "meta": {
+        "bytes": 1282495,
+        "sha256": "b8cd5f129b154c06ecb656895ed05d31f283cbfc16a82390b3ab23b5692dea20",
+        "sha": "acdbbbfd4588ea4c5e1b2c6980d43dcdec034a46"
+      },
+      "parts": [
+        {
+          "bytes": 393216,
+          "sha256": "d3f39600d91315738ba92ee032b3144c67b0304b6e8f3f437c0ea564f31c5aa6",
+          "sha": "ab19f9eb6ea08a367060ebd3f665577f7a86edde"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "78504547079660ae24193869acc752f2fe6ac006ab1a62c2a93818bdd24c90a3",
+          "sha": "97e7d54299110da44821bce55943d100928b353a"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "447e4326010bed9cbc55b8300a9400e840441cabe990382a9fb085d298a37f26",
+          "sha": "1fd13f1d8e0e737ff8b005c1acf118177beea314"
+        },
+        {
+          "bytes": 102847,
+          "sha256": "6eb259201ffd784e32d6187afdbf42cf8e1e3a42c7e2e7c4366881c10527e11d",
+          "sha": "d3f3fb81ca35c94b301a1c4aafcae404a2374a28"
+        }
+      ]
+    }
+  ]
+}
