@@ -37,6 +37,7 @@ def verify(blender, spec, descriptor, files):
     require(bwrap is not None, "bubblewrap missing; refusing unsandboxed master verification")
     with tempfile.TemporaryDirectory(prefix="arctic-master-") as tmp:
         root = Path(tmp)
+        root.chmod(0o711)  # allow the isolated UID to traverse this private staging path
         input_dir, output_dir = root / "input", root / "output"
         input_dir.mkdir()
         output_dir.mkdir(mode=0o777)
@@ -44,6 +45,9 @@ def verify(blender, spec, descriptor, files):
         master = input_dir / "master.blend"
         master.write_bytes(source)
         master.chmod(0o444)
+        worker = input_dir / "worker.py"
+        shutil.copyfile(HERE / "source_verify_worker.py", worker)
+        worker.chmod(0o444)
         cmd = ["sudo", "-n", bwrap, "--unshare-all", "--die-with-parent", "--new-session",
                "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL", "--clearenv",
                "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin",
@@ -52,16 +56,18 @@ def verify(blender, spec, descriptor, files):
                "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
                "--ro-bind", str(Path(blender).resolve().parent), "/blender",
-               "--ro-bind", str(HERE / "source_verify_worker.py"), "/worker.py",
                "--ro-bind", str(input_dir), "/input", "--bind", str(output_dir), "/output",
                "--chdir", "/output", "--setenv", "HOME", "/tmp",
                "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "XDG_CACHE_HOME", "/tmp/cache",
                "--setenv", "BLENDER_USER_CONFIG", "/tmp/config",
                "/usr/bin/prlimit", "--as=8589934592", "--cpu=120", "--fsize=52428800", "--nofile=512", "--",
                "/blender/blender", "--background", "--factory-startup", "--disable-autoexec",
-               "--threads", "2", "--python-exit-code", "1", "--python", "/worker.py", "--",
+               "--threads", "2", "--python-exit-code", "1", "--python", "/input/worker.py", "--",
                "--asset", spec["id"], "--clips", json.dumps(spec["clips"]), "--rig", "yes" if spec["rig"] else "no"]
-        subprocess.run(cmd, check=True, timeout=150, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+        process = subprocess.run(cmd, check=False, timeout=150, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        print(process.stdout[-20000:])
+        require(process.returncode == 0, "Isolated worker refused: " + process.stdout[-4000:])
         exported = output_dir / "reexport.glb"
         evidence = output_dir / "source-evidence.json"
         require(set(p.name for p in output_dir.iterdir()) == {exported.name, evidence.name}, "Unexpected sandbox output")
@@ -115,8 +121,8 @@ def fixture(blender):
         m["source"]["sha256"] = digest(files[m["source"]["path"]])
         try:
             verify(blender, spec, m, files)
-        except subprocess.CalledProcessError:
-            pass
+        except ValueError as exc:
+            require("Embedded text/script datablocks forbidden" in str(exc), "Wrong rejection: " + str(exc))
         else:
             raise ValueError("Embedded text defect was accepted")
     return {"synthetic": True, "productionArtwork": False, "assets": rows,
