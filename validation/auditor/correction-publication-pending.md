@@ -1,3 +1,11 @@
+# Auditor correction — binary publication recovered
+
+**Current status: original replacement binaries published and independently read back by the authenticated Python publisher. Artistic and runtime acceptance remain pending.**
+
+Recovery run: https://github.com/wvsever/IceCrisis/actions/runs/51906466391. Publication commit: `148c23b6182c4daba53879d0ec338407bd7d34d1`. All six saved original payloads matched the byte lengths, Git blob SHA-1 and SHA-256 values recorded below. A connector readback of the committed tree independently confirmed all six Git blob bindings. No artwork was regenerated. The following original record is preserved as historical evidence, not the current publication status. See `recovery.md` and the exact-head Artwork QA workflow for current review.
+
+---
+
 # Auditor correction — publication pending
 
 Refs #16. Draft tracking record only. **Do not merge or promote**: none of the six replacement binary files below has been uploaded or independently verified on GitHub. The existing auditor candidates and their original validation evidence remain unchanged.
