@@ -50,6 +50,9 @@ CREATE TABLE projections (request TEXT PRIMARY KEY REFERENCES publications(reque
                           receipt BLOB NOT NULL);
 CREATE TABLE projection_intents (request TEXT PRIMARY KEY REFERENCES publications(request),
                                  intent BLOB NOT NULL);
+CREATE TABLE successor_attestations (digest TEXT PRIMARY KEY,
+    request TEXT NOT NULL REFERENCES publications(request), receipt BLOB NOT NULL);
+CREATE INDEX successor_attestations_request ON successor_attestations(request);
 CREATE TABLE counters (name TEXT PRIMARY KEY, count INTEGER NOT NULL CHECK(count>=0));
 CREATE TABLE durations (kind TEXT PRIMARY KEY, count INTEGER NOT NULL, total INTEGER NOT NULL, maximum INTEGER NOT NULL);
 """
