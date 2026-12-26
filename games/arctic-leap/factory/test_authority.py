@@ -168,7 +168,7 @@ class AuthorityTests(unittest.TestCase):
         claim=self.store.telemetry()["claimLatency"]
         self.assertEqual(claim["count"],1)
         self.assertEqual(claim["p95UpperBoundMs"],5)
-        with self.assertRaisesRegex(Refused,"CLAIM_CONTENTION"):
+        with self.assertRaisesRegex(a.Refused,"CLAIM_CONTENTION"):
             self.claim(actor=2,request="3"*32,cap=b"b"*32)
         self.assertEqual(self.store.telemetry()["claimLatency"],claim)
 
