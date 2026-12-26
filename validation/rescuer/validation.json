@@ -1,0 +1,385 @@
+{
+  "source": "a_clean_spritesheet_on_a_transparent_checkerboard.png",
+  "native_source_dimensions": [
+    1254,
+    1254
+  ],
+  "output_dimensions": [
+    1600,
+    1200
+  ],
+  "layout": [
+    4,
+    2
+  ],
+  "frame_order": [
+    "idle",
+    "walk0",
+    "walk1",
+    "walk2",
+    "walk3",
+    "walk4",
+    "walk5",
+    "tense",
+    "alert0",
+    "alert1",
+    "cheer",
+    "jump",
+    "swim0",
+    "swim1",
+    "sink",
+    "dive"
+  ],
+  "frames": [
+    {
+      "frame": "idle",
+      "source_bounds": [
+        63,
+        11,
+        250,
+        304
+      ],
+      "source_cell_edge_margin": 9,
+      "bounds": [
+        95,
+        212,
+        304,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8937,
+      "sha256_rgba": "f71331b7c50a35cf5bd6c23a9c6adbc85a4fda900b12c25f2c2b878374116d6f"
+    },
+    {
+      "frame": "walk0",
+      "source_bounds": [
+        62,
+        11,
+        266,
+        304
+      ],
+      "source_cell_edge_margin": 9,
+      "bounds": [
+        86,
+        212,
+        314,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8859,
+      "sha256_rgba": "9f6875062d28f315029899d04a2b443f2bba1968b8a666a99f54cc4ab2952e1d"
+    },
+    {
+      "frame": "walk1",
+      "source_bounds": [
+        64,
+        13,
+        256,
+        304
+      ],
+      "source_cell_edge_margin": 9,
+      "bounds": [
+        92,
+        214,
+        307,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8845,
+      "sha256_rgba": "017d2f73349de3dde2e26824e3f7e2712de435316e9326ff4efa4f847d5c22cb"
+    },
+    {
+      "frame": "walk2",
+      "source_bounds": [
+        64,
+        14,
+        262,
+        300
+      ],
+      "source_cell_edge_margin": 13,
+      "bounds": [
+        89,
+        220,
+        311,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8805,
+      "sha256_rgba": "906d5a936f9ca0057bef55f9f01761bb3c1caa5700bed46b510354e511185d1e"
+    },
+    {
+      "frame": "walk3",
+      "source_bounds": [
+        59,
+        12,
+        267,
+        305
+      ],
+      "source_cell_edge_margin": 9,
+      "bounds": [
+        83,
+        212,
+        316,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8759,
+      "sha256_rgba": "035fd4769dde7cdd7a645d443d287d6f50b6316d2f77af72594d54882286615c"
+    },
+    {
+      "frame": "walk4",
+      "source_bounds": [
+        64,
+        12,
+        248,
+        303
+      ],
+      "source_cell_edge_margin": 11,
+      "bounds": [
+        97,
+        214,
+        303,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8763,
+      "sha256_rgba": "7aa977da4cf1ad35f7fd48907dfc398c4ce1bca0fdf1d67bb21c212835bb0d08"
+    },
+    {
+      "frame": "walk5",
+      "source_bounds": [
+        61,
+        12,
+        244,
+        303
+      ],
+      "source_cell_edge_margin": 11,
+      "bounds": [
+        97,
+        214,
+        302,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8843,
+      "sha256_rgba": "3cf5d863142ce03de91f04ebaa4ba16ca4140268c386312594051b13ee117c80"
+    },
+    {
+      "frame": "tense",
+      "source_bounds": [
+        43,
+        29,
+        277,
+        304
+      ],
+      "source_cell_edge_margin": 10,
+      "bounds": [
+        69,
+        232,
+        331,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8985,
+      "sha256_rgba": "b5e5f66b01ca0a02eee1c15e340bf427fc10d937bac1ea4bd0c207a62c5a2ea7"
+    },
+    {
+      "frame": "alert0",
+      "source_bounds": [
+        59,
+        11,
+        260,
+        305
+      ],
+      "source_cell_edge_margin": 8,
+      "bounds": [
+        87,
+        211,
+        312,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8916,
+      "sha256_rgba": "2ebe4804b01805fc8438f2b5a0990f24c00daaab4646a97e7f0b9610747bdfd6"
+    },
+    {
+      "frame": "alert1",
+      "source_bounds": [
+        35,
+        13,
+        297,
+        304
+      ],
+      "source_cell_edge_margin": 9,
+      "bounds": [
+        53,
+        214,
+        346,
+        540
+      ],
+      "min_margin": 53,
+      "opaque_fraction_of_nonzero": 0.885,
+      "sha256_rgba": "45958c9136f31a59aec349378ce90ac94c00082b75e2c9e8f3631cb544f295bf"
+    },
+    {
+      "frame": "cheer",
+      "source_bounds": [
+        46,
+        12,
+        282,
+        305
+      ],
+      "source_cell_edge_margin": 8,
+      "bounds": [
+        68,
+        212,
+        332,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8817,
+      "sha256_rgba": "e33c2cd7796742c2afd4da3aa5a4ab9e9284ae93b40d7f971bc2403614d0d181"
+    },
+    {
+      "frame": "jump",
+      "source_bounds": [
+        51,
+        12,
+        291,
+        256
+      ],
+      "source_cell_edge_margin": 12,
+      "bounds": [
+        65,
+        197,
+        334,
+        470
+      ],
+      "min_margin": 65,
+      "opaque_fraction_of_nonzero": 0.8943,
+      "sha256_rgba": "c812928aecbfbe1153e42d097d5d51aeb2afe361539b11e5e3026c30d6c23a86"
+    },
+    {
+      "frame": "swim0",
+      "source_bounds": [
+        10,
+        80,
+        311,
+        263
+      ],
+      "source_cell_edge_margin": 2,
+      "bounds": [
+        31,
+        248,
+        368,
+        453
+      ],
+      "min_margin": 31,
+      "opaque_fraction_of_nonzero": 0.8747,
+      "sha256_rgba": "89a5be454e8ab0101a2a2280b30188ea615aef4d542726bd9f1fc48db6306e92"
+    },
+    {
+      "frame": "swim1",
+      "source_bounds": [
+        12,
+        85,
+        307,
+        230
+      ],
+      "source_cell_edge_margin": 7,
+      "bounds": [
+        35,
+        269,
+        365,
+        431
+      ],
+      "min_margin": 35,
+      "opaque_fraction_of_nonzero": 0.8793,
+      "sha256_rgba": "d0198c7fb8816016044ffb44d5209d03f46012abb8e8cf0a2e8fc51073278b0a"
+    },
+    {
+      "frame": "sink",
+      "source_bounds": [
+        43,
+        42,
+        279,
+        299
+      ],
+      "source_cell_edge_margin": 15,
+      "bounds": [
+        68,
+        252,
+        332,
+        540
+      ],
+      "min_margin": 60,
+      "opaque_fraction_of_nonzero": 0.8651,
+      "sha256_rgba": "c5f550f0dd6e5d48f48c02e2bcf1a9d7103f89e50cfa64457861dc38c57e44ed"
+    },
+    {
+      "frame": "dive",
+      "source_bounds": [
+        18,
+        11,
+        290,
+        280
+      ],
+      "source_cell_edge_margin": 11,
+      "bounds": [
+        47,
+        239,
+        352,
+        540
+      ],
+      "min_margin": 47,
+      "opaque_fraction_of_nonzero": 0.8892,
+      "sha256_rgba": "6e29b86756b50a91c82844e4f2301b053bdc71a8c2602048c4f0cd92b4e72c34"
+    }
+  ],
+  "structural_pass": true,
+  "limitations": [
+    "Master artwork resampled 1.12x; not native output resolution.",
+    "Game engine scale and runtime anchors not independently verified.",
+    "Source edge margins at or near zero may indicate clipped details; inspect before approval.",
+    "Walking cycle still requires independent visual review."
+  ],
+  "binaries": {
+    "candidates/characters/rescuer-a.png": {
+      "bytes": 1019363,
+      "sha256": "986631bd0fc7df66c6445b8631eb22ad40a114fc5a288bbec4a850d1af3ecdb2",
+      "git_blob_sha": "b8667f1d492612c3e3173a582566b5703396ec6f"
+    },
+    "candidates/characters/rescuer-b.png": {
+      "bytes": 964440,
+      "sha256": "835809f150c61c91085a9c30d8583fac899e6755e60a5d46f76da41a9c7ed7ed",
+      "git_blob_sha": "546d83d83c9b55ec67f5a546b413f694e72102dc"
+    },
+    "validation/rescuer/indicative-scale.png": {
+      "bytes": 129855,
+      "sha256": "36328c89bf5ba7f92213906aec607e2e065beef2d8e70658a0b67a8a77ed388b",
+      "git_blob_sha": "ecfe7cfec4d3174abdce6e35319c1366f8772c2f"
+    },
+    "validation/rescuer/swimming-dark.gif": {
+      "bytes": 7088,
+      "sha256": "e3768ab92c04ed65f791e5ecc73e08cff099cb97de105d0c0b8341b5e1de5ed8",
+      "git_blob_sha": "73189e6fe0cada969ab74b3312b36b931044b269"
+    },
+    "validation/rescuer/swimming-light.gif": {
+      "bytes": 7198,
+      "sha256": "a375ba6da65e83fdec18ca41fe45a03fbf0600a9177b8d9387c978c426be68f2",
+      "git_blob_sha": "41ef1b45c830d9c87aaed6b8c0b1307e7e9b4e7b"
+    },
+    "validation/rescuer/walking-dark.gif": {
+      "bytes": 27110,
+      "sha256": "dcd2a222f99fe2d6e50ad66303c73e4b7497bc63b116920e16a34fd03705c8bd",
+      "git_blob_sha": "37737200178f81eb0e2ab15660636637fd7cf35d"
+    },
+    "validation/rescuer/walking-light.gif": {
+      "bytes": 27286,
+      "sha256": "f8dfb342d41183bae6642ecc43c604c6e2dd272975f245cc217431cf8bfe174d",
+      "git_blob_sha": "29e20a7d5107be2995fbf50262bbd8e138b39566"
+    }
+  },
+  "historical_source_report": true,
+  "superseded_for_current_binary_hashes_by": "seam-refinement.json"
+}
