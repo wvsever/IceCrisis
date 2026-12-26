@@ -1,0 +1,283 @@
+{
+  "scope": "Alternative Operations candidate pair; local structural checks and simulated previews; independent artistic and engine acceptance outstanding",
+  "source_main": "e21c76b75500966e621f4d37ead4a048ecca8ad9",
+  "source_a": {
+    "bytes": 1394104,
+    "sha256": "f2606e5e1bd3c3eaf7032ea4e5a94443550f43f2d980c30c57744f15f3989ec2",
+    "sha": "6ca5645ac2128ca963c94c10e962b0ceea1044ee"
+  },
+  "source_b": {
+    "bytes": 1388093,
+    "sha256": "96e50f007137bd60bb7ed074aeb59b5cc97e0c9a3459adc3be72bda5af8f4968",
+    "sha": "577b0cf8e6fbf088b6d51fcf9ca84de7315ec81c"
+  },
+  "source_b_raw": {
+    "bytes": 3196443,
+    "sha256": "10102bf435bc83a55ebee7486bcdcf608d6f18730bb06515ebc489211172725c",
+    "sha": "80303d1c59815c51b1b2e08a9b50cc2e7159913c"
+  },
+  "frames": {
+    "idle": {
+      "bbox": [
+        191,
+        102,
+        416,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 88.925,
+      "interior_alpha_below_128_pct": 0.127,
+      "sha256": "844ebb0c51f071e7b49b65f86860d91d14a4809944cd0771869c7b9af5727270"
+    },
+    "walk0": {
+      "bbox": [
+        164,
+        104,
+        444,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 86.213,
+      "interior_alpha_below_128_pct": 0.072,
+      "sha256": "651b23d27d2c084b2193cc47a7e9fe7dfcd51086a932e668c570b263a8c0bc38"
+    },
+    "walk1": {
+      "bbox": [
+        184,
+        105,
+        424,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 87.107,
+      "interior_alpha_below_128_pct": 0.007,
+      "sha256": "ad9d3ef5b446b06cdec126f07283be0a171ab1776db6da18732a805091f78f0b"
+    },
+    "walk2": {
+      "bbox": [
+        168,
+        106,
+        439,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 88.727,
+      "interior_alpha_below_128_pct": 0.004,
+      "sha256": "9aefaf998c22e4edba4bc780922bbe1da78ba98ed8aeee0e83696de7aaa908b8"
+    },
+    "walk3": {
+      "bbox": [
+        156,
+        106,
+        452,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 86.13,
+      "interior_alpha_below_128_pct": 0.018,
+      "sha256": "629e8d70bf5f16d1b18dad7fc01359616317324a98549c1fe9b61859f47c8588"
+    },
+    "walk4": {
+      "bbox": [
+        184,
+        107,
+        423,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 87.765,
+      "interior_alpha_below_128_pct": 0.035,
+      "sha256": "0a3c4013f1403f00e50c192be6dd4496731932bd9de614784a04ae2aa335d8c5"
+    },
+    "walk5": {
+      "bbox": [
+        187,
+        107,
+        421,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 89.143,
+      "interior_alpha_below_128_pct": 0.017,
+      "sha256": "b5757ff20a7c9ae986101cf9f7d51cb97d00b4db2413d0bfcc284deb8496f577"
+    },
+    "tense": {
+      "bbox": [
+        151,
+        136,
+        456,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 87.842,
+      "interior_alpha_below_128_pct": 0.002,
+      "sha256": "b65b74f4ca2b46bc42bb77a27c3e5f5f13dc7313a63ac1b13d865f1c663b1ec7"
+    },
+    "alert0": {
+      "bbox": [
+        159,
+        103,
+        449,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 92.215,
+      "interior_alpha_below_128_pct": 0.049,
+      "sha256": "a6fc41a27083194209330ee47a7a77a47bb00c70da6f7aa3b2a98e97f9b4f921"
+    },
+    "alert1": {
+      "bbox": [
+        183,
+        105,
+        424,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 91.764,
+      "interior_alpha_below_128_pct": 0.142,
+      "sha256": "b2c355d5f5df428be01b714d9e4122e2feb197966897ad8627566185a7c1544d"
+    },
+    "cheer": {
+      "bbox": [
+        157,
+        101,
+        451,
+        510
+      ],
+      "margin": 34,
+      "opaque_pct": 91.906,
+      "interior_alpha_below_128_pct": 0.043,
+      "sha256": "d6475cf3df7d20a2b5e0b6e514cf4b9fd4308e43661a84a4ba950455acfde709"
+    },
+    "jump": {
+      "bbox": [
+        161,
+        41,
+        446,
+        405
+      ],
+      "margin": 41,
+      "opaque_pct": 92.493,
+      "interior_alpha_below_128_pct": 0.004,
+      "sha256": "dcd1daeb1672a87452ecbc08a0aaa9ddc9da9cdccc89f7c3daccbb0ef25121fd"
+    },
+    "swim0": {
+      "bbox": [
+        63,
+        180,
+        545,
+        390
+      ],
+      "margin": 63,
+      "opaque_pct": 92.265,
+      "interior_alpha_below_128_pct": 0.05,
+      "sha256": "061b0422bf7ad6c6e0a26e261ed3a59ad7fca22d1394a56f78b7f5d73503a94d"
+    },
+    "swim1": {
+      "bbox": [
+        74,
+        177,
+        533,
+        394
+      ],
+      "margin": 74,
+      "opaque_pct": 92.06,
+      "interior_alpha_below_128_pct": 0.114,
+      "sha256": "736adb921a2dc9ca19237be9bdeb4f1e05ec9f208c00bb2433c150f5884c799a"
+    },
+    "sink": {
+      "bbox": [
+        154,
+        124,
+        453,
+        501
+      ],
+      "margin": 43,
+      "opaque_pct": 91.117,
+      "interior_alpha_below_128_pct": 0.11,
+      "sha256": "7a012f2edff791a587552a66dfe6a013634b5f6dae89dd773c9fdd1d97242562"
+    },
+    "dive": {
+      "bbox": [
+        80,
+        141,
+        527,
+        493
+      ],
+      "margin": 51,
+      "opaque_pct": 92.468,
+      "interior_alpha_below_128_pct": 0.16,
+      "sha256": "2d9fc5e2ac30157ab7271d86926175c1eed113d380450de30086d62ce2957e81"
+    }
+  },
+  "outputs": {
+    "desktop-walk.gif": {
+      "bytes": 42949,
+      "sha256": "00e9c72f312ca516c4f61d8c805e3bd2fc72d2056e1be989ee6c00086399be72",
+      "sha": "46ecdd24cf3bb115b6c7b9cd4c5fc598fadcb979"
+    },
+    "desktop-swim.gif": {
+      "bytes": 13388,
+      "sha256": "8a853a583ee18d46d4323846c2be662182cd8e7a33515fc09275c6822bda0cdf",
+      "sha": "f49e0dc7ed20884d154fdb1b03959c2cac0a1f97"
+    },
+    "desktop-water-transition.gif": {
+      "bytes": 34548,
+      "sha256": "4b30617790108c7b93b11e9650e565530a07a20f2d61010b33f18068347e8451",
+      "sha": "26ac081540e7ad167a1fa4923712fec0bd2953e9"
+    },
+    "desktop-complete.gif": {
+      "bytes": 116175,
+      "sha256": "e7cea4ba8853237326ce941b339a8d8bfdb650381294673194259d038072a86f",
+      "sha": "b83be141d343b6d0fc1e4595b59f49ba790118da"
+    },
+    "desktop-light.png": {
+      "bytes": 220014,
+      "sha256": "d7afc41b22e905ddf6cf80065cd56be1498c2a6729c59423b53d076370f9e4d4",
+      "sha": "5704dd88281a9b81966f71e9ed437a0a845f2a28"
+    },
+    "desktop-dark.png": {
+      "bytes": 219591,
+      "sha256": "ce0f644f1004ca3a2be063a822a9ad58c21a92701f763ff8ea954654913c1ff7",
+      "sha": "5a771b2a0a3203d18eb9b1b4d3e866f852f0683e"
+    },
+    "mobile-walk.gif": {
+      "bytes": 50498,
+      "sha256": "2a4f953febff673ac694f8612263288f39f5c232b16076401e7cb144e6aebe94",
+      "sha": "a072ee072f1d73a2998752f1efbdbaff4bb441d8"
+    },
+    "mobile-swim.gif": {
+      "bytes": 15698,
+      "sha256": "4cbfac59cf2f4c5dfe3685ba58b8563ed6d79fd8d1204f9297464022ea3c2c64",
+      "sha": "1201d123494f0c6b787598443e208b47d4078513"
+    },
+    "mobile-water-transition.gif": {
+      "bytes": 40691,
+      "sha256": "1d5d19e4408f25f2668ddb5e5dc1896f4de61a22d8859fbad1eb6f0a534f8489",
+      "sha": "69046e8dace0211335bd9b5a2c5a54c7c0278892"
+    },
+    "mobile-complete.gif": {
+      "bytes": 136485,
+      "sha256": "b13fa13feae85669365099b3ed959ac81fb77c135c5c5c4baf4988dba43e35f4",
+      "sha": "b2d23df51bd0b9f2ab24451267813545d5b44138"
+    },
+    "mobile-light.png": {
+      "bytes": 264712,
+      "sha256": "d4b2961afbec72598ae0616e922e9d5c56eb3211ff13faea9cee83dcf7ed507d",
+      "sha": "0dfcca02ba8b7be13d6b96442fa4fdfea18cc0e1"
+    },
+    "mobile-dark.png": {
+      "bytes": 264231,
+      "sha256": "8eaaac7ba6f69d5efba39de608ddaee7ba35e464772c939483ef29666a436307",
+      "sha": "0baf8aa8730553a83676318f5363e9a147fff83b"
+    }
+  },
+  "notes": [
+    "A is exact existing alternate design; B is newly generated to match. B uses alpha isolation with largest foreground component at alpha >=160, two-pixel edge support and removal of low-alpha background and detached bubbles. Uniform 1.035x resampling and intentional per-state anchors.",
+    "Sheet A walking phases are a genuine proposal, but consistent physical left/right contact and opposite arm swing still need independent visual review. New gear and fur hood differ from merged design; preserve current assets until approved.",
+    "Illustrative cell-height scaling only; game engine is external.",
+    "The main candidate pair has different equipment and gait; this proposed pair is an alternative, not a proven across-the-board improvement. Sheet A is reused byte-for-byte from merged alternate evidence."
+  ],
+  "canonical_validator_blob": "e31db0b0eee133ec0508fa20b48d2a16bc7da416",
+  "manifest_blob": "c99f0e8381e42baad9cdbdf06fd474cd63940f11"
+}
