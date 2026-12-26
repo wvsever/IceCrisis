@@ -12,8 +12,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import artwork_qa as qa
 
 EXPECTED = {
-    "lead-a": "811212329735ad2807dcbee61e1403eba18833f7",
-    "lead-b": "a1fe120454b377242fc19b1de6c0c3db3756788c",
+    "lead-a": "0f87efd0904fdedf4f297ef6d1aeed9f852c2217",
+    "lead-b": "88f54c9411e428ffac37b2b3b8ab10aef4151c8d",
     "project-manager-a": "c3987a0ecba52c6ea90f22dc54ddd992efa6e2c0",
     "project-manager-b": "bae184e0645a2ac8e6412ea5a13fed865b676199",
 }

@@ -138,3 +138,9 @@ The previous equal-cell comparison placed Operations close to cub size. Both lea
 
 - characters/lead-a.png: 973a5f6e2cbdb0b6b6ef0a8ede9006e27a989925 -> 811212329735ad2807dcbee61e1403eba18833f7; SHA-256 3c7e4ca0596e68aa6ebbc8f0437b24525797059736208b62a9fbdbf029412fa3
 - characters/lead-b.png: 56732a2c2733d435b5631404464f4a9084385823 -> a1fe120454b377242fc19b1de6c0c3db3756788c; SHA-256 64f6630d0bc9186d011b847a8780613a6b8cb47a35f89d3e4fc844cd2aa9926e
+
+## Edge-refinement reconciliation
+
+The actual PR head `ecd340cf76e198929ce5bd8db1f669f3ed564134` contains both edge-refined Operations candidate sheets published through the scoped build branch. The [edge correction report](role-identity/generated/edge-correction.json) records 584 corrected RGB edge pixels on lead A and 590 on lead B; alpha, per-frame bounds, 12% scale correction and original poses were preserved. Exact committed hashes are `0f87efd0904fdedf4f297ef6d1aeed9f852c2217` and `88f54c9411e428ffac37b2b3b8ab10aef4151c8d`; the [review report](role-identity/generated/review.json) binds those hashes and records no canonical errors. The project-manager PNGs remain byte-identical. The committed review generator's stale pre-refinement pins have been corrected to these hashes. Its pin-only change has not itself been rerun. Earlier receipts and preview reports for other revisions are historical.
+
+A genuine six-phase walking redraw remains a separate artistic gate. New local walking poses were prepared for review but their bytes could not be transferred losslessly to GitHub from the isolated image-generation/Python environment. Costume continuity against the existing idle, tense and B-sheet frames is not yet established; no replacement walking PNG or acceptance is claimed. Preserve the current candidate pair pending independent artistic assessment and verified publication.
