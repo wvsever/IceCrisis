@@ -39,6 +39,7 @@ class AuthorityTests(unittest.TestCase):
             result=list(pool.map(run,[1,2]))
         self.assertIn("CLAIM_CONTENTION",result)
         self.assertEqual(len([v for v in result if type(v) is int]),1)
+        self.assertEqual(self.store.telemetry()["claimContention"],1)
     def test_expiry_during_validation(self):
         self.claim()
         def expire(*args,**kwargs):
@@ -74,6 +75,8 @@ class AuthorityTests(unittest.TestCase):
             self.store.check(1,"iceberg",2,self.cap)
         with self.assertRaisesRegex(a.Refused,"REQUEST_NOT_FOUND"):
             self.store.status(2,"1"*32)
+        self.assertEqual(self.store.telemetry()["authorizationFailures"],2)
+        self.assertEqual(self.store.telemetry()["staleRejections"],1)
     def test_renew_release_and_stale_submission(self):
         self.claim()
         self.store.change(1,"iceberg","3"*32,self.cap,"renew",1,60)
@@ -126,7 +129,7 @@ class AuthorityTests(unittest.TestCase):
             futures=[pool.submit(store.change,i,asset,str(i)*32,bytes([i])*32,"claim") for i,asset in [(1,"iceberg"),(2,"fish")]]
             self.assertEqual({f.result()["asset"] for f in futures},{"iceberg","fish"})
         self.assertEqual(store.telemetry()["activeLeases"],2)
-        self.assertIsNone(store.telemetry()["claimContention"])
+        self.assertEqual(store.telemetry()["claimContention"],0)
         self.assertEqual(store.telemetry()["successes"],0)
 
     def test_concurrent_duplicate_publication(self):
@@ -138,6 +141,9 @@ class AuthorityTests(unittest.TestCase):
                 self.assertEqual(futures[0].result(),futures[1].result())
         self.assertEqual(self.store.telemetry()["successes"],1)
         self.assertEqual(self.store.telemetry()["pendingProjections"],1)
+        self.assertEqual(self.store.telemetry()["duplicateSuppression"],1)
+        self.assertEqual(self.store.telemetry()["publicationLatency"]["count"],1)
+        self.assertEqual(self.store.pending_projections(),["2"*32])
 
     def test_transaction_rolls_back_on_interruption(self):
         self.claim()

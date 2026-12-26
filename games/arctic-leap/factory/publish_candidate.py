@@ -191,7 +191,7 @@ def publish(api, expected_main, files, manifest_bytes, validate=validate_snapsho
     return _project_candidate(api, expected_main, files, manifest_bytes, validate=validate)
 
 
-def _project_candidate(api, expected_main, files, manifest_bytes, validate=validate_snapshot, *, require_current=True):
+def _project_candidate(api, expected_main, files, manifest_bytes, validate=validate_snapshot, *, require_current=True, select_commit=None):
     """Trusted projection implementation; private name is not an authorization boundary."""
     require(SHA.fullmatch(expected_main), "Invalid pinned main")
     main = expected_main
@@ -225,10 +225,13 @@ def _project_candidate(api, expected_main, files, manifest_bytes, validate=valid
     new_tree = api.call("POST", "git/trees", {"base_tree": base_tree, "tree": entries})["sha"]
     require(new_tree != base_tree, "Empty publication")
     existing = optional_ref(api, branch)
-    if existing is None:
-        commit = api.call("POST", "git/commits", {"message": "Submit Arctic Leap candidate " + m["id"] + " " + m["revision"], "tree": new_tree, "parents": [main]})["sha"]
+    def create_commit():
+        return api.call("POST", "git/commits", {"message": "Submit Arctic Leap candidate " + m["id"] + " " + m["revision"], "tree": new_tree, "parents": [main]})["sha"]
+    if select_commit is not None:
+        commit = select_commit(branch, new_tree, main, existing, create_commit)
+        require(existing is None or existing == commit, "PROJECTION_REF_CHANGED")
     else:
-        commit = existing
+        commit = create_commit() if existing is None else existing
     def verify_candidate(commit):
         obj = api.get("git/commits/" + commit)
         require(obj["tree"]["sha"] == new_tree and [p["sha"] for p in obj["parents"]] == [main], "Conflicting or stale immutable branch; manual reconciliation required")
@@ -245,6 +248,7 @@ def _project_candidate(api, expected_main, files, manifest_bytes, validate=valid
             observed = optional_ref(api, branch)
             if observed is None:
                 raise
+            require(select_commit is None or observed == commit, "PROJECTION_REF_CHANGED")
             verify_candidate(observed)
             commit = observed
     require(optional_ref(api, branch) == commit, "Branch changed during publication")

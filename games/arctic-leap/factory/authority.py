@@ -17,6 +17,16 @@ from publish_candidate import (describe, check_dependencies, lookup, read_remote
                                optional_ref, exact_directory, verify_commit, digest, _project_candidate)
 from verify_acceptance import canonical, strict_json
 
+# Only bounded, fixed-cardinality counters; never store user text, credentials,
+# capabilities, request identifiers or candidate contents in telemetry.
+REJECTION_COUNTERS = {
+    "LEASE_INACTIVE":"staleRejections", "STALE_FENCE":"staleRejections",
+    "UNAUTHORIZED":"authorizationFailures", "INVALID_CAPABILITY":"authorizationFailures",
+    "CLAIM_CONTENTION":"claimContention", "REQUEST_CONFLICT":"requestConflicts",
+    "REVISION_ALREADY_PUBLISHED":"revisionConflicts", "PROJECTION_REF_CHANGED":"projectionConflicts",
+    "UNRECORDED_PROJECTION_REF":"projectionConflicts", "CLOCK_UNAVAILABLE":"clockFailures",
+}
+
 SCHEMA = """
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL,
                    inventory TEXT NOT NULL, policy TEXT NOT NULL, last_time INTEGER NOT NULL);
@@ -31,6 +41,10 @@ CREATE TABLE files (request TEXT NOT NULL REFERENCES publications(request), name
                     data BLOB NOT NULL, PRIMARY KEY(request,name));
 CREATE TABLE projections (request TEXT PRIMARY KEY REFERENCES publications(request),
                           receipt BLOB NOT NULL);
+CREATE TABLE projection_intents (request TEXT PRIMARY KEY REFERENCES publications(request),
+                                 intent BLOB NOT NULL);
+CREATE TABLE counters (name TEXT PRIMARY KEY, count INTEGER NOT NULL CHECK(count>=0));
+CREATE TABLE durations (kind TEXT PRIMARY KEY, count INTEGER NOT NULL, total INTEGER NOT NULL, maximum INTEGER NOT NULL);
 """
 class Refused(ValueError):
     def __init__(self, code):
@@ -84,12 +98,14 @@ class Authority:
             db.execute("SAVEPOINT operation")
             try:
                 yield db
-            except Refused:
+            except Refused as exc:
                 # A rejected operation must not undo the observed clock high-water
                 # mark. Roll back domain writes, retain the writer lock and clock.
                 observed = db.execute("SELECT last_time FROM meta WHERE id=1").fetchone()[0]
                 db.execute("ROLLBACK TO operation")
                 db.execute("UPDATE meta SET last_time=max(last_time,?) WHERE id=1", (observed,))
+                if exc.code in REJECTION_COUNTERS:
+                    self.count(db, REJECTION_COUNTERS[exc.code])
                 db.commit()
                 raise
             db.commit()
@@ -112,9 +128,29 @@ class Authority:
         db.execute("UPDATE meta SET last_time=? WHERE id=1", (now,))
         return now
 
+    @staticmethod
+    def count(db, name):
+        db.execute("INSERT INTO counters VALUES (?,1) ON CONFLICT(name) DO UPDATE SET count=count+1", (name,))
+
+    @staticmethod
+    def duration(db, kind, started):
+        elapsed = max(0, (time.monotonic_ns()-started)//1_000_000)
+        db.execute("INSERT INTO durations VALUES (?,1,?,?) ON CONFLICT(kind) DO UPDATE SET "
+                   "count=count+1,total=total+excluded.total,maximum=max(maximum,excluded.maximum)",
+                   (kind,elapsed,elapsed))
+
+    def observe_rejection(self, code):
+        # A caller authentication failure can happen before a normal transaction.
+        # If telemetry itself is unavailable the request still fails closed.
+        if code in REJECTION_COUNTERS:
+            with self.transaction() as db:
+                self.count(db, REJECTION_COUNTERS[code])
+
     def actor(self, actor, asset=None):
-        need(type(actor) is int and actor in self.producers, "UNAUTHORIZED")
-        need(asset is None or asset in self.specs, "UNKNOWN_ASSET")
+        if type(actor) is not int or actor not in self.producers:
+            self.observe_rejection("UNAUTHORIZED")
+            raise Refused("UNAUTHORIZED")
+        need(asset is None or isinstance(asset,str) and asset in self.specs, "UNKNOWN_ASSET")
 
     def request(self, actor, asset, request, capability, action, fields):
         self.actor(actor, asset)
@@ -129,6 +165,7 @@ class Authority:
         if row is None:
             return None
         need(row["actor"] == actor and secrets.compare_digest(row["fingerprint"], fingerprint), "REQUEST_CONFLICT")
+        Authority.count(db, "duplicateSuppression")
         return strict_json(row["receipt"])
 
     @staticmethod
@@ -199,6 +236,7 @@ class Authority:
             return receipt
 
     def submit(self, actor, asset, request, capability, generation, base, files):
+        started = time.monotonic_ns()
         self.actor(actor, asset)
         need(type(generation) is int and generation > 0, "INVALID_FENCE")
         need(isinstance(base,str) and re.fullmatch(r"[a-f0-9]{40}",base), "INVALID_BASE")
@@ -242,6 +280,7 @@ class Authority:
             self.record(db, request, actor, fingerprint, receipt)
             db.execute("INSERT INTO publications VALUES (?,?,?,?)",(asset,revision,request,canonical(receipt)))
             db.executemany("INSERT INTO files VALUES (?,?,?)",((request,k,v) for k,v in files.items()))
+            self.duration(db, "publication", started)
             return receipt
 
     def status(self, actor, request):
@@ -276,30 +315,89 @@ class Authority:
         need(receipt.get("status") == "authority-committed", "NOT_A_PUBLICATION")
         return {"authority":receipt,"gitProjection":self.projection(request)}
 
+    def projection_intent(self, request):
+        with self.transaction() as db:
+            row = db.execute("SELECT intent FROM projection_intents WHERE request=?", (request,)).fetchone()
+            return strict_json(row["intent"]) if row else None
+
+    def select_projection_commit(self, request, receipt, branch, tree, base, existing, create):
+        expected = {"version":1,"requestId":request,"authorityReceiptSHA256":sha(canonical(receipt)),
+                    "branch":branch,"tree":tree,"base":base}
+
+        def verify(intent):
+            need(isinstance(intent,dict) and set(intent)==set(expected)|{"commit"}
+                 and all(intent[k]==v for k,v in expected.items())
+                 and isinstance(intent["commit"],str) and re.fullmatch(r"[a-f0-9]{40}",intent["commit"]),
+                 "PROJECTION_INTENT_MISMATCH")
+            need(existing is None or existing==intent["commit"],"PROJECTION_REF_CHANGED")
+            return intent["commit"]
+
+        def read(db):
+            row=db.execute("SELECT intent FROM projection_intents WHERE request=?",(request,)).fetchone()
+            return strict_json(row["intent"]) if row else None
+
+        with self.transaction() as db:
+            intent=read(db)
+            if db.execute("SELECT 1 FROM projections WHERE request=?",(request,)).fetchone():
+                need(intent is not None and existing is not None,"PROJECTION_REF_CHANGED")
+            if intent is not None:
+                self.count(db,"recoveryOperations")
+                return verify(intent)
+            need(existing is None,"UNRECORDED_PROJECTION_REF")
+        # Git objects are unreachable until a ref is created. Two workers may
+        # prepare different objects, but only one durable intent can win.
+        proposed=create()
+        need(isinstance(proposed,str) and re.fullmatch(r"[a-f0-9]{40}",proposed),"INVALID_PROJECTION_COMMIT")
+        with self.transaction() as db:
+            intent=read(db)
+            if intent is not None:
+                self.count(db,"recoveryOperations")
+                return verify(intent)
+            intent=dict(expected,commit=proposed)
+            db.execute("INSERT INTO projection_intents VALUES (?,?)",(request,canonical(intent)))
+            return proposed
+
+    def pending_projections(self, limit=100):
+        """Operator-only bounded deterministic recovery inventory."""
+        need(type(limit) is int and 1 <= limit <= 1000,"INVALID_LIMIT")
+        with self.transaction() as db:
+            return [r["request"] for r in db.execute(
+                "SELECT p.request FROM publications p LEFT JOIN projections g ON p.request=g.request "
+                "WHERE g.request IS NULL ORDER BY p.rowid LIMIT ?",(limit,))]
+
     def project(self, request, write_api):
         """Trusted worker only. Not a producer RPC or enabled production CLI.
 
         Authority decisions survive Git outages; projection of an already accepted
         decision is not a new production operation and never needs a live lease.
         """
+        started=time.monotonic_ns()
         receipt, files = self.publication_bytes(request)
         branch = "arctic-leap/candidate/"+receipt["asset"]+"/"+receipt["revision"]
         previous = self.projection(request)
-        if previous is not None:
-            need(optional_ref(write_api,branch) == previous["git"]["commit"], "PROJECTION_REF_CHANGED")
+        if previous is not None and optional_ref(write_api,branch) != previous["git"]["commit"]:
+            self.observe_rejection("PROJECTION_REF_CHANGED")
+            raise Refused("PROJECTION_REF_CHANGED")
         git = _project_candidate(write_api, receipt["base"], files, self.manifest,
-                                 require_current=False)
+                                 require_current=False,select_commit=lambda *args:
+                                 self.select_projection_commit(request,receipt,*args))
         need(git["status"] == "candidate-bytes-verified" and git["branch"] == branch
              and git["revision"] == receipt["revision"] and git["base"] == receipt["base"],
              "PROJECTION_MISMATCH")
         result = {"version":1,"requestId":request,"authorityReceiptSHA256":sha(canonical(receipt)),"git":git}
         with self.transaction() as db:
             row = db.execute("SELECT receipt FROM projections WHERE request=?",(request,)).fetchone()
+            intent_row=db.execute("SELECT intent FROM projection_intents WHERE request=?",(request,)).fetchone()
+            need(intent_row is not None,"PROJECTION_INTENT_MISSING")
+            intent=strict_json(intent_row["intent"])
+            need(intent["commit"]==git["commit"] and intent["tree"]==git["tree"]
+                 and intent["authorityReceiptSHA256"]==result["authorityReceiptSHA256"],"PROJECTION_INTENT_MISMATCH")
             if row:
                 need(row["receipt"] == canonical(result), "PROJECTION_CONFLICT")
             else:
                 need(optional_ref(write_api,branch) == git["commit"], "PROJECTION_REF_CHANGED")
                 db.execute("INSERT INTO projections VALUES (?,?)",(request,canonical(result)))
+                self.duration(db,"projection",started)
         return result
 
     def verify_publication(self, api, asset, revision, base, head, actor):
@@ -316,7 +414,11 @@ class Authority:
              and projected["requestId"] == request and projected["authorityReceiptSHA256"] == sha(canonical(receipt)),
              "PUBLICATION_BINDING_MISMATCH")
         git = projected["git"]
+        intent=self.projection_intent(request)
         branch = "arctic-leap/candidate/"+asset+"/"+revision
+        need(intent == {"version":1,"requestId":request,"authorityReceiptSHA256":sha(canonical(receipt)),
+                        "branch":branch,"tree":git["tree"],"base":base,"commit":head},
+             "PROJECTION_INTENT_MISMATCH")
         need(git["branch"] == branch and git["commit"] == head and git["base"] == base
              and git["revision"] == revision and optional_ref(api,branch) == head, "PROJECTION_REF_CHANGED")
         commit = api.get("git/commits/"+head)
@@ -344,12 +446,20 @@ class Authority:
                 leases=list(db.execute("SELECT * FROM leases"))
                 committed=db.execute("SELECT count(*) FROM publications").fetchone()[0]
                 projected=db.execute("SELECT count(*) FROM projections").fetchone()[0]
-                need(projected <= committed,"STATE_CORRUPT")
+                intents=db.execute("SELECT count(*) FROM projection_intents").fetchone()[0]
+                need(projected <= intents <= committed,"STATE_CORRUPT")
+                counters={r["name"]:r["count"] for r in db.execute("SELECT * FROM counters")}
+                durations={r["kind"]:{"count":r["count"],"meanMs":round(r["total"]/r["count"],3),
+                                      "maxMs":r["maximum"]} for r in db.execute("SELECT * FROM durations")}
                 return {"status":"observed-local-authority","observedAtMs":now,
+                        "counterScope":"committed local authority observations; failed storage and unobserved external requests excluded",
                         "activeLeases":sum(self.active(row,now) for row in leases),
                         "expiredLeases":sum(not row["released"] and now >= row["expiry"] for row in leases),
                         "successes":committed,"gitProjections":projected,"pendingProjections":committed-projected,
-                        "staleRejections":None,"authorizationFailures":None,"duplicateSuppression":None,
-                        "claimContention":None,"recoveryOperations":None,"publicationLatency":None,"strandedStates":None}
+                        "preparedProjections":intents-projected,"unpreparedProjections":committed-intents,
+                        **{k:counters.get(k,0) for k in ("staleRejections","authorizationFailures","duplicateSuppression",
+                           "claimContention","recoveryOperations","requestConflicts","revisionConflicts","projectionConflicts","clockFailures")},
+                        "publicationLatency":durations.get("publication"),
+                        "projectionLatency":durations.get("projection"),"strandedStates":None}
         except sqlite3.Error:
             raise Refused("STATE_UNAVAILABLE") from None

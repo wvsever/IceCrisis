@@ -197,8 +197,22 @@ class LifecycleTests(unittest.TestCase):
             # is not permission for the old producer to submit a second revision.
             api.git("commit","--allow-empty","-m","Advance isolated main")
             api.lose_response=True
-            with patch.object(store,"transaction",wraps=store.transaction):
-                projected=store.project("2"*32,api)
+            # Simulate crash after ref creation but before the projection receipt.
+            original_transaction=store.transaction
+            from contextlib import contextmanager
+            @contextmanager
+            def interrupted():
+                with original_transaction() as db:
+                    yield db
+                    if db.execute("SELECT 1 FROM projections").fetchone():
+                        raise RuntimeError("interrupted projection receipt")
+            with patch.object(store,"transaction",side_effect=interrupted):
+                with self.assertRaisesRegex(RuntimeError,"interrupted projection receipt"):
+                    store.project("2"*32,api)
+            self.assertEqual(store.pending_projections(),["2"*32])
+            self.assertIsNotNone(store.projection_intent("2"*32))
+            self.assertIsNone(store.projection("2"*32))
+            projected=store.project("2"*32,api)
             self.assertEqual(api.ref_writes,1)
             self.assertEqual(store.project("2"*32,api),projected)
             self.assertEqual(api.ref_writes,1)
@@ -213,6 +227,30 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(Refused,"PROJECTION_REF_CHANGED"):
                 store.project("2"*32,api)
             self.assertEqual(store.telemetry()["gitProjections"],1)
+            self.assertEqual(store.pending_projections(),[])
+            self.assertGreaterEqual(store.telemetry()["recoveryOperations"],1)
+
+    def test_unrecorded_identical_branch_is_not_adopted(self):
+        from authority import Authority, initialize, Refused
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo"
+            root.mkdir()
+            api=LocalGitAPI(root)
+            path=Path(tmp)/"private.db"
+            initialize(path,MANIFEST,[1,2])
+            store=Authority(path,MANIFEST,[1,2],api,lambda:1000000)
+            base=api.main()
+            revision,files=fixture("game-hud")
+            claim=store.change(1,"game-hud","1"*32,b"a"*32,"claim")
+            store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],base,files)
+            rogue=pub.publish(api,base,files,MANIFEST)
+            with self.assertRaisesRegex(Refused,"UNRECORDED_PROJECTION_REF"):
+                store.project("2"*32,api)
+            self.assertIsNone(store.projection_intent("2"*32))
+            self.assertIsNone(store.projection("2"*32))
+            self.assertEqual(store.pending_projections(),["2"*32])
+            self.assertEqual(store.telemetry()["projectionConflicts"],1)
+            self.assertEqual(api.ref_writes,1)
 
     def test_conflicting_closure_refused_before_any_new_ref(self):
         with tempfile.TemporaryDirectory() as tmp:
