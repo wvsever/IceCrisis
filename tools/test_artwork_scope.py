@@ -72,8 +72,8 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(run(root, out, set(), targets, 32, 16, False), 0)
             report = json.loads((out / "report.json").read_text())
             self.assertEqual(set(report["sheets"]), targets)
-            self.assertEqual(len(report["sheets"]["candidates/environment/berg-tall.png"]["previews"]), 8)
-            self.assertEqual(len(report["sheets"]["candidates/ui/achievement-badges.png"]["previews"]), 6)
+            self.assertEqual(len(report["sheets"]["candidates/environment/berg-tall.png"]["previews"]), 10)
+            self.assertEqual(len(report["sheets"]["candidates/ui/achievement-badges.png"]["previews"]), 8)
             # Corrupt the unused cell; the gate must fail instead of returning inventory-only success.
             path = root / "candidates/environment/berg-tall.png"
             with Image.open(path) as im:

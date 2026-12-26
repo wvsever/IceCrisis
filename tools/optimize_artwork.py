@@ -3,8 +3,10 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path, PurePosixPath
 
 from PIL import Image, ImageChops, ImageStat, features, __version__ as pillow_version
@@ -136,6 +138,17 @@ def write_formats(im, stem):
     return records
 
 
+def make_variant(source, spec, limit, height, backgrounds, max_mae, stem):
+    """One sheet for one profile, in its own process: returns its details or the error text."""
+    try:
+        with Image.open(source) as im:
+            im.load()
+            output, frames = resize_sheet(im, spec, limit, height, backgrounds, max_mae)
+            return {"size": output.size, "source": im.size, "frames": frames, "codecs": write_formats(output, stem)}, None
+    except (OSError, ValueError) as exc:
+        return None, str(exc)
+
+
 def build(root, out, source_mode, expected_head, require_complete=False):
     if not features.check("webp"):
         raise ValueError("Pillow WebP support is required")
@@ -161,52 +174,54 @@ def build(root, out, source_mode, expected_head, require_complete=False):
         report["profiles"][pname] = {"limits": profile["limits"], "sheets": {},
                                       "totals": {"source_rgba_bytes":0,"rgba_bytes":0,"preferred_bytes":0,
                                                  "source_png_bytes":0,"png_bytes":0,"webp_bytes":0}}
-    for name, spec in sorted(manifest["sheets"].items()):
-        if not safe_path(name):
-            raise ValueError(f"Unsafe manifest path: {name}")
-        folders = ("candidates", "assets") if source_mode == "candidate-preview" else ("assets",)
-        source = next((root/f/name for f in folders if (root/f/name).is_file()), None)
-        if source is None:
-            report["missing"].append(name)
-            continue
-        if source.is_symlink() or source.resolve() != source:
-            report["errors"].append(f"{name}: nonregular source")
-            continue
-        errors, _ = check(source, spec, manifest)
-        if errors:
-            report["errors"].extend(f"{name}: {e}" for e in errors)
-            continue
-        raw = source.read_bytes()
-        with Image.open(source) as im:
-            im.load()
+    jobs = []
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        for name, spec in sorted(manifest["sheets"].items()):
+            if not safe_path(name):
+                raise ValueError(f"Unsafe manifest path: {name}")
+            folders = ("candidates", "assets") if source_mode == "candidate-preview" else ("assets",)
+            source = next((root/f/name for f in folders if (root/f/name).is_file()), None)
+            if source is None:
+                report["missing"].append(name)
+                continue
+            if source.is_symlink() or source.resolve() != source:
+                report["errors"].append(f"{name}: nonregular source")
+                continue
+            errors, _ = check(source, spec, manifest)
+            if errors:
+                report["errors"].extend(f"{name}: {e}" for e in errors)
+                continue
             for pname, profile in policy["profiles"].items():
-                pr = report["profiles"][pname]
-                try:
-                    output, frames = resize_sheet(im, spec, profile["limits"][name.split("/")[0]],
-                        profile["display_cell_height"], policy["backgrounds"], policy["max_composite_mae"])
-                    stem = out/pname/name
-                    codecs = write_formats(output, stem)
-                    for fmt, data in codecs.items():
-                        data["path"] = stem.with_suffix("." + fmt).relative_to(out).as_posix()
-                    preferred = min(codecs, key=lambda fmt: codecs[fmt]["bytes"])
-                    record = {"source_path":source.relative_to(root).as_posix(),
-                              "source_sha256":sha(raw), "source_dimensions":im.size,
-                              "source_png_bytes":len(raw), "dimensions":output.size,
-                              "grid":[spec["columns"],spec["rows"]], "frames":frames,
-                              "formats":codecs, "preferred_format":preferred,
-                              "rgba_bytes":output.width*output.height*4,
-                              "source_rgba_bytes":im.width*im.height*4}
-                    pr["sheets"][name] = record
-                    totals = pr["totals"]
-                    for key in ("rgba_bytes","source_rgba_bytes","source_png_bytes"):
-                        totals[key] += record[key]
-                    for fmt in codecs:
-                        totals[fmt+"_bytes"] += codecs[fmt]["bytes"]
-                    totals["preferred_bytes"] += codecs[preferred]["bytes"]
-                    if codecs[preferred]["bytes"] > profile["max_sheet_bytes"]:
-                        report["errors"].append(f"{pname}/{name}: encoded sheet budget exceeded")
-                except (OSError, ValueError) as exc:
-                    report["errors"].append(f"{pname}/{name}: {exc}")
+                jobs.append((name, spec, source, pname, profile, pool.submit(
+                    make_variant, source, spec, profile["limits"][name.split("/")[0]], profile["display_cell_height"],
+                    policy["backgrounds"], policy["max_composite_mae"], out/pname/name)))
+    # Collected in the order of the manifest, so the report never depends on which job ends first.
+    for name, spec, source, pname, profile, job in jobs:
+        made, error = job.result()
+        if error:
+            report["errors"].append(f"{pname}/{name}: {error}")
+            continue
+        raw, codecs = source.read_bytes(), made["codecs"]
+        for fmt, data in codecs.items():
+            data["path"] = (out/pname/name).with_suffix("." + fmt).relative_to(out).as_posix()
+        preferred = min(codecs, key=lambda fmt: codecs[fmt]["bytes"])
+        (width, height), (source_width, source_height) = made["size"], made["source"]
+        record = {"source_path":source.relative_to(root).as_posix(),
+                  "source_sha256":sha(raw), "source_dimensions":made["source"],
+                  "source_png_bytes":len(raw), "dimensions":made["size"],
+                  "grid":[spec["columns"],spec["rows"]], "frames":made["frames"],
+                  "formats":codecs, "preferred_format":preferred,
+                  "rgba_bytes":width*height*4,
+                  "source_rgba_bytes":source_width*source_height*4}
+        report["profiles"][pname]["sheets"][name] = record
+        totals = report["profiles"][pname]["totals"]
+        for key in ("rgba_bytes","source_rgba_bytes","source_png_bytes"):
+            totals[key] += record[key]
+        for fmt in codecs:
+            totals[fmt+"_bytes"] += codecs[fmt]["bytes"]
+        totals["preferred_bytes"] += codecs[preferred]["bytes"]
+        if codecs[preferred]["bytes"] > profile["max_sheet_bytes"]:
+            report["errors"].append(f"{pname}/{name}: encoded sheet budget exceeded")
     for pname, pr in report["profiles"].items():
         t, p = pr["totals"], policy["profiles"][pname]
         if not pr["sheets"]:

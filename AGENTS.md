@@ -100,6 +100,22 @@ python tools/publish_artwork.py \
 Remove `--dry-run` only after local structural validation, review of the paths and hashes, and verification of authenticated access. Omit both `--pr` and `--expected-head` for a new dedicated artwork branch. For interrupted branch-only publication, inspect the existing branch and retry with its exact `--expected-head`; use `--pr` only for an existing draft to be verified, not modified. The publisher verifies the full bytes retrieved from the blob API, then verifies committed tree paths and branch head; PR writes are connector-only. It restricts destinations to the assigned character candidates and validation directory. It does not merge or promote artwork. Signature checks and hashes are not sprite validation; continue to use the manifest validator and independent QA. The API sequence is not globally atomic: if a request fails after branch creation/update, inspect the remote branch and PR before retrying. Never force-push to recover.
 
 
+## Look at the artwork before and after publishing
+
+Before publishing, run this on the actual files; nothing has to be committed:
+
+```sh
+python tools/artwork_findings.py /local/lead-a.png /local/lead-b.png --out /tmp/look
+```
+
+It reports see-through patches and rims, torn ice edges, a sheet B with a shorter bear, and swimmers that are too small. It also writes every sheet at full size on dark and magenta. Open those views: the small previews hide defects.
+
+**Artwork QA** reports the same findings on the job page and as annotations, so they can be read without downloading the evidence. A finding is a warning, not a failure: correct the frame, or say in the PR why it is right. The same picture under two role names is an error.
+
+The tool does not see the wrong bear or outfit, seams, blotches, emblems, broken limbs or a poor walk. Check those by eye. No findings is not approval.
+
+After an Artwork Transfer Import the checks start by themselves on the published branch. Do not push an empty or identical commit to start them; if they did not start, run the workflow by hand on that branch.
+
 ## Exact-head Artwork Factory QA
 
 Run the repository's read-only GitHub Actions workflow **Artwork QA** on every PR. It checks out the precise PR head (not the synthetic merge commit), infers character roles and canonical environment/UI sheets from changed paths or known validation groups, rejects evidence-only submissions and missing A/B pairs, runs the canonical structural check for each targeted sheet, measures opacity/anchors, and generates walking, swimming and complete GIFs at representative desktop/mobile cell sizes. Cross-role contact sheets identify the source folder and hashes; they are simulations, not runtime captures. Evidence is uploaded as a workflow artifact keyed by the exact commit. No write permission, automatic promotion, or artwork approval is granted to CI. Changed final asset paths are also structurally checked; unknown artwork paths and changed immutable reference images fail closed. Environment sheets get deterioration GIFs and UI sheets get contact sheets. An unrelated tooling PR runs tests and inventory without imposing a full-corpus completeness gate. Inventory includes missing sheets; use the repository-wide validator for release readiness.
