@@ -1,0 +1,54 @@
+name: PR17 gait assembly (temporary)
+on:
+  push:
+    branches:
+      - build/pr17-gait-assembly-20261226
+    paths:
+      - .github/workflows/pr17-gait-assembly.yml
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: pr17-gait-assembly
+  cancel-in-progress: false
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a20672479cf6dd7fe4f2a44a64116532cbe4e6bc
+          path: work
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r work/requirements.txt
+      - name: Assemble exact gait cells and validate all four candidate sheets
+        working-directory: work
+        run: python ../pr17-gait-assembly.py "$RUNNER_TEMP/gait-review"
+      - name: Publish verified scoped draft candidates and previews
+        working-directory: work
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/gait-review"
+          files=()
+          for role in lead project-manager; do
+            for suffix in a b; do
+              p="candidates/characters/$role-$suffix.png"
+              files+=(--file "$p=$p")
+            done
+          done
+          for p in "$out"/*; do
+            name="${p##*/}"
+            files+=(--file "validation/role-identity/gait-proposal/$name=$p")
+          done
+          python tools/publish_artwork.py --role lead --role project-manager --branch art/role-identity-reconciliation-16 --expected-main c02fc38f1bf6f1c3bd8c1e56e5ae9faf5c28f209 --expected-head a20672479cf6dd7fe4f2a44a64116532cbe4e6bc --pr 17 --title "Assemble and publish six new Operations walking poses (Refs #16)" --notes "Draft only: costume continuity and animation review outstanding" "${files[@]}"
