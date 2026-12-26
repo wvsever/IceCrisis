@@ -48,6 +48,8 @@ jobs:
           awk -v file="$archive" '$2 == file || $2 == "*" file {print}' blender.sha256 > selected.sha256
           test "$(wc -l < selected.sha256)" -eq 1
           sha256sum --check selected.sha256
+          cat selected.sha256
+          cp selected.sha256 "$RUNNER_TEMP/arctic-structural/blender-archive.sha256"
           tar -xJf "$archive"
           "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --version
       - name: Render procedural fixture and impacted models

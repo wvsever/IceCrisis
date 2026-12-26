@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 FPS = 24
@@ -32,15 +33,33 @@ def aim(obj, point):
 
 
 def world_bounds(meshes):
+    # Evaluated object.bound_box can remain stale across armature deformation.
+    # Measure actual evaluated vertices, including modifier output, in world space.
     bpy.context.view_layer.update()
     deps = bpy.context.evaluated_depsgraph_get()
-    points = []
+    lo = np.full(3, np.inf)
+    hi = np.full(3, -np.inf)
+    count = 0
     for obj in meshes:
         evaluated = obj.evaluated_get(deps)
-        points.extend(evaluated.matrix_world @ Vector(v) for v in evaluated.bound_box)
-    require(points, "Imported GLB has no mesh bounds")
-    return [[min(p[i] for p in points) for i in range(3)],
-            [max(p[i] for p in points) for i in range(3)]]
+        mesh = evaluated.to_mesh()
+        try:
+            n = len(mesh.vertices)
+            count += n
+            require(count <= 1000000, "Evaluated vertex cap exceeded")
+            if not n:
+                continue
+            coordinates = np.empty(n * 3, dtype=np.float32)
+            mesh.vertices.foreach_get("co", coordinates)
+            transform = np.asarray(evaluated.matrix_world, dtype=np.float64)
+            world = coordinates.reshape(n, 3) @ transform[:3, :3].T + transform[:3, 3]
+            require(np.isfinite(world).all(), "Nonfinite evaluated vertex")
+            lo = np.minimum(lo, world.min(axis=0))
+            hi = np.maximum(hi, world.max(axis=0))
+        finally:
+            evaluated.to_mesh_clear()
+    require(count > 0, "Imported GLB has no mesh vertices")
+    return [lo.tolist(), hi.tolist()]
 
 
 def emission(name, color):
@@ -168,6 +187,9 @@ def main():
     meshes = [o for o in scene.objects if o.type == "MESH"]
     rigs = [o for o in scene.objects if o.type == "ARMATURE"]
     sources = animation_sources()
+    vertex_count = sum(len(mesh.data.vertices) for mesh in meshes)
+    pose_samples = sum(math.ceil(d * FPS) + 2 for d in descriptor["clips"].values())
+    require(vertex_count * pose_samples <= 150000000, "Evaluated vertex-sample budget exceeded")
     # Capture initial imported transforms; reset before each independent clip.
     transforms = {o.name: o.matrix_basis.copy() for o in scene.objects}
     pose_transforms = [(b, b.matrix_basis.copy()) for rig in rigs for b in rig.pose.bones]
@@ -284,7 +306,7 @@ def main():
         result = []
         for mesh in meshes:
             modifier = mesh.modifiers.new("QA topology only", "WIREFRAME")
-            modifier.thickness = extent * .004
+            modifier.thickness = extent * (.012 if args.fixture else .004)
             modifier.use_even_offset = False
             modifier.use_replace = True
             result.append((mesh, modifier))
@@ -293,7 +315,7 @@ def main():
     wires = wire_on()
     # Use a contrasting emission override: the original material could make
     # a thin pale wire practically invisible against the Arctic background.
-    wire_material = emission("QA dark wire", (.015, .025, .04))
+    wire_material = emission("QA high contrast wire", (1.0, .28, .04))
     bpy.context.view_layer.material_override = wire_material
     render("topology.png", (3, -4, 2), still_size)
     bpy.context.view_layer.material_override = None
@@ -309,7 +331,7 @@ def main():
             mesh.hide_render = True
         segments = [[rig.matrix_world @ bone.head, rig.matrix_world @ bone.tail]
                     for rig in rigs for bone in rig.pose.bones]
-        skeleton = lines("QA skeleton", segments, emission("QA bone", (0.95, .25, .08)), extent * .005)
+        skeleton = lines("QA skeleton", segments, emission("QA bone", (1.0, .25, .04)), extent * .012)
         render("skeleton.png", (3, -4, 2), still_size)
         bpy.data.objects.remove(skeleton, do_unlink=True)
         for mesh in meshes:

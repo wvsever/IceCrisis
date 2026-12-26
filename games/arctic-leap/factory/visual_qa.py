@@ -218,7 +218,8 @@ def main():
     actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     require(report["head"] == args.head == actual and not report["findings"],
             "Structural report does not authorize preview of this exact head")
-    candidates = report["validated"]
+    candidates = [c for c in report["validated"] if c.get("kind", "model") == "model"]
+    nonmodels = [c["id"] + ":" + c["revision"] for c in report["validated"] if c.get("kind", "model") != "model"]
     require(len(candidates) <= 4, "Visual batch exceeds four models; split candidate PR")
     estimated = sum(17 + 8 * len(c["metrics"]["clips"]) for c in candidates)
     require(estimated <= 240, "Visual batch exceeds 240 render frames; split candidate PR")
@@ -264,6 +265,7 @@ def main():
         entries.append({"id": c["id"], "revision": revision, "path": relative, "render": result})
     index_html(args.out, entries)
     summary = {"head": actual, "fixturePassed": True, "productionRevisionsRendered": len(candidates),
+               "nonModelRevisionsNotRendered": nonmodels,
                "revisions": entries, "artisticAcceptance": False, "runtimeAcceptance": False}
     (args.out / "visual-summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False))
     import os
