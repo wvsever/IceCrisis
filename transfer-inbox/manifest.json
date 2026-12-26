@@ -1,0 +1,221 @@
+{
+  "schema": 1,
+  "id": "auditor-grip-26-20261226",
+  "main": "f14d1753209f518b1c9557a294d4cd7a58c1a663",
+  "head": "b55cebb47ba2f733e1f0f104e9b2c212eac5805d",
+  "pr": 26,
+  "branch": "artwork/auditor-qa-correction",
+  "roles": [
+    "auditor"
+  ],
+  "sheets": [],
+  "title": "Correct auditor alert and cheer clipboard continuity",
+  "files": [
+    {
+      "path": "candidates/characters/auditor-a.png",
+      "payload": "000.b64.txt",
+      "meta": {
+        "bytes": 1223298,
+        "sha256": "82d8401bffdd57ab7601e964bce23d537412186ac541bfb715182afa921624cb",
+        "sha": "a5e2ae8eca51eed4015df076ca1bd93a62c81670"
+      },
+      "parts": [
+        {
+          "bytes": 393216,
+          "sha256": "0dc827f4e7625841d888492c3a4522125e3f9881707843f7adbb56ce022762a8",
+          "sha": "a0932c62aece84ef1b24d94608a9be4ffe5c353b"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "4cd6fe50b3759f9d9fb331708dc1aca1d34944089b84e0b0369bd33deca9e709",
+          "sha": "c70d137fdd211be335ae2d5dcfa1d23267f27eb6"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "3c901f136e72c5e26934dbe26c1fd9d28d799c43b0157044ab9481d115e03a57",
+          "sha": "a18edf25f37322ea2b2ed0b8c688d82af3670431"
+        },
+        {
+          "bytes": 43650,
+          "sha256": "dedce070889ccfd914bc0e89aee42413e70c50076fb95541bb7a914359f2eb29",
+          "sha": "42ed6ab2df87d4f930e3d189e6735cdfae97d8e4"
+        }
+      ]
+    },
+    {
+      "path": "candidates/characters/auditor-b.png",
+      "payload": "001.b64.txt",
+      "meta": {
+        "bytes": 1180164,
+        "sha256": "d996f06b57776c7c9d6383a52ed3dd51ef0c18e56d52b42637fbaa0b035866e8",
+        "sha": "ed5607431f4b20447b5c42613e495b1939773451"
+      },
+      "parts": [
+        {
+          "bytes": 393216,
+          "sha256": "aa93f9506869594026e3eff3754b19527ede0d68c5bf14174bdf1d63b86a7d9c",
+          "sha": "55dea7b2debc0c81d283e8f886ba3d597049d27e"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "fb3fb560757da4c280ae8daf518a70a51abc39d89ed20febdf9bc2f42015a5f8",
+          "sha": "34eb7b01b4f0c22a1ccb9557f8b9832d01ec427b"
+        },
+        {
+          "bytes": 393216,
+          "sha256": "c69f7e92fbb99deca1095f99e33d7745a1cdcd35ac3b77f09ce4eb5511ee0873",
+          "sha": "c0476486a813a82a14f1bfef5039770c4eed8cf3"
+        },
+        {
+          "bytes": 516,
+          "sha256": "28f8af9f05d117f1042dc3ceb329fdbdabfa104ff255eb4746dda3767b4a3e0b",
+          "sha": "c6bdd1d970cbc1f447e10e3c42b0d0a75053cc2a"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/README.md",
+      "payload": "002.b64.txt",
+      "meta": {
+        "bytes": 814,
+        "sha256": "a9fed3bbae318986ef71a73fe26083d86759bdefcdde0a3af1468de385bd8185",
+        "sha": "b3d4f034798d575eeb98575d5bdb712e59f669ee"
+      },
+      "parts": [
+        {
+          "bytes": 814,
+          "sha256": "a9fed3bbae318986ef71a73fe26083d86759bdefcdde0a3af1468de385bd8185",
+          "sha": "b3d4f034798d575eeb98575d5bdb712e59f669ee"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/desktop-complete.gif",
+      "payload": "003.b64.txt",
+      "meta": {
+        "bytes": 117549,
+        "sha256": "123567368cc91d367eb8b7d470c64d4c8038adf4afc52ae3ba5776af801b6c23",
+        "sha": "513723f5dde0a9e81e4299ba9a8606ef3dbc5c6d"
+      },
+      "parts": [
+        {
+          "bytes": 117549,
+          "sha256": "123567368cc91d367eb8b7d470c64d4c8038adf4afc52ae3ba5776af801b6c23",
+          "sha": "513723f5dde0a9e81e4299ba9a8606ef3dbc5c6d"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/desktop-swim.gif",
+      "payload": "004.b64.txt",
+      "meta": {
+        "bytes": 13501,
+        "sha256": "05d88a1aa7df9abf5f8c9708364c2c57f39b0f8c995a653615f8a73957b464b3",
+        "sha": "6d6c3fcc1d2366b7e0f37a76662671f79822a71d"
+      },
+      "parts": [
+        {
+          "bytes": 13501,
+          "sha256": "05d88a1aa7df9abf5f8c9708364c2c57f39b0f8c995a653615f8a73957b464b3",
+          "sha": "6d6c3fcc1d2366b7e0f37a76662671f79822a71d"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/desktop-walk.gif",
+      "payload": "005.b64.txt",
+      "meta": {
+        "bytes": 45538,
+        "sha256": "8d803a420c3d881b4c730ee1d0ae4e34c921fa57e420daca714bfaa27e9b9923",
+        "sha": "0e3a1383e96a12e5b860b3e9723aafa6b2744fdf"
+      },
+      "parts": [
+        {
+          "bytes": 45538,
+          "sha256": "8d803a420c3d881b4c730ee1d0ae4e34c921fa57e420daca714bfaa27e9b9923",
+          "sha": "0e3a1383e96a12e5b860b3e9723aafa6b2744fdf"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/grip-comparison.png",
+      "payload": "006.b64.txt",
+      "meta": {
+        "bytes": 210456,
+        "sha256": "4b7491fe34fe3859c658651143bd706050cc5275145ae5c73a7e6e7591426125",
+        "sha": "03cb9bf3ddf39435693e0c9721f7e4744f98c57f"
+      },
+      "parts": [
+        {
+          "bytes": 210456,
+          "sha256": "4b7491fe34fe3859c658651143bd706050cc5275145ae5c73a7e6e7591426125",
+          "sha": "03cb9bf3ddf39435693e0c9721f7e4744f98c57f"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/mobile-complete.gif",
+      "payload": "007.b64.txt",
+      "meta": {
+        "bytes": 63971,
+        "sha256": "267d8bedeafbada1272c34a87733f26ce2f49517aad447b47ca13e6267794422",
+        "sha": "6a27e7e57cc10774110415909abca61420e7620d"
+      },
+      "parts": [
+        {
+          "bytes": 63971,
+          "sha256": "267d8bedeafbada1272c34a87733f26ce2f49517aad447b47ca13e6267794422",
+          "sha": "6a27e7e57cc10774110415909abca61420e7620d"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/mobile-swim.gif",
+      "payload": "008.b64.txt",
+      "meta": {
+        "bytes": 7415,
+        "sha256": "d7454e745cb30f9224c340cd793cd887d5549044bacab0e7b36c41bb7f085ac8",
+        "sha": "d5e31ebf987a63e75a9a1c8b8e675b030fc8b4c0"
+      },
+      "parts": [
+        {
+          "bytes": 7415,
+          "sha256": "d7454e745cb30f9224c340cd793cd887d5549044bacab0e7b36c41bb7f085ac8",
+          "sha": "d5e31ebf987a63e75a9a1c8b8e675b030fc8b4c0"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/mobile-walk.gif",
+      "payload": "009.b64.txt",
+      "meta": {
+        "bytes": 24724,
+        "sha256": "439427beb7fb83e026451655826135ff0acbafc0ef3ac060905842b1d9775209",
+        "sha": "c71cd8cc241b81be6f76df9e47173c91ffad3eb2"
+      },
+      "parts": [
+        {
+          "bytes": 24724,
+          "sha256": "439427beb7fb83e026451655826135ff0acbafc0ef3ac060905842b1d9775209",
+          "sha": "c71cd8cc241b81be6f76df9e47173c91ffad3eb2"
+        }
+      ]
+    },
+    {
+      "path": "validation/auditor/grip-16/report.json",
+      "payload": "010.b64.txt",
+      "meta": {
+        "bytes": 4647,
+        "sha256": "4729ecb29fa23d97e7867095fa44c9a7ce1cad8647af97c68be7e09cb4ed5db6",
+        "sha": "1542810f7903b4a92a54ae1d9225ca4f49fd346f"
+      },
+      "parts": [
+        {
+          "bytes": 4647,
+          "sha256": "4729ecb29fa23d97e7867095fa44c9a7ce1cad8647af97c68be7e09cb4ed5db6",
+          "sha": "1542810f7903b4a92a54ae1d9225ca4f49fd346f"
+        }
+      ]
+    }
+  ]
+}
