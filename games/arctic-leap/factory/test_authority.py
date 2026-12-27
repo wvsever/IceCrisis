@@ -157,6 +157,51 @@ class AuthorityTests(unittest.TestCase):
         self.assertEqual(full["localState"]["status"],"local-state-verified")
         self.assertEqual(audit_exit(full),0)
 
+    def test_page_only_reconciliation_uses_keyset_lookahead_without_population_counts(self):
+        import json
+        from contextlib import contextmanager
+        from authority_audit import build_audit,audit_exit
+        self.claim()
+        for request,revision in (("e"*32,"a"*64),("2"*32,"b"*64)):
+            files=fixture()
+            descriptor=json.loads(files["candidate.json"])
+            descriptor["revision"]=revision
+            files["candidate.json"]=json.dumps(descriptor).encode()
+            with patch.object(a,"lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==a.MANIFEST else None), \
+                 patch.object(a,"read_remote",return_value=MANIFEST),patch.object(a,"check_dependencies"):
+                self.store.submit(1,"iceberg",request,self.cap,1,MAIN,files)
+        statements=[]
+        original=self.store.read_transaction
+        @contextmanager
+        def traced():
+            with original() as db:
+                db.set_trace_callback(statements.append)
+                yield db
+        with patch.object(self.store,"read_transaction",side_effect=traced), \
+             patch.object(a,"optional_ref",return_value=None):
+            first=build_audit(self.store,API(),limit=1,page_only=True)
+            page=first["remoteReconciliation"]
+            self.assertEqual(page["findings"][0]["requestId"],"2"*32)
+            self.assertEqual(page["nextCursor"],"2"*32)
+            self.assertIsNone(page["totalPublications"])
+            self.assertIsNone(page["remainingAfterPage"])
+            self.assertEqual(page["populationCounts"],"not-computed")
+            self.assertEqual(audit_exit(first),2)
+            second=build_audit(self.store,API(),limit=1,after=page["nextCursor"],page_only=True)
+            page2=second["remoteReconciliation"]
+            self.assertEqual(page2["findings"][0]["requestId"],"e"*32)
+            self.assertIsNone(page2["nextCursor"])
+            self.assertFalse(page2["complete"])
+            self.assertEqual(audit_exit(second),2)
+            self.assertFalse(any("count(*) from publications" in stmt.lower() for stmt in statements))
+            self.assertEqual(sum("order by p.request limit 2" in stmt.lower() for stmt in statements),4)
+            statements.clear()
+            full=self.store.reconcile_projections(API(),limit=1)
+            self.assertEqual(full["totalPublications"],2)
+            self.assertEqual(full["remainingAfterPage"],1)
+            self.assertEqual(full["populationCounts"],"exact-at-observation")
+            self.assertTrue(any("count(*) from publications" in stmt.lower() for stmt in statements))
+
     def test_contention(self):
         barrier=threading.Barrier(2)
         def run(actor):
