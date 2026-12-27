@@ -113,7 +113,7 @@ def validate_payload(payload, policy, keys, policy_hash, sequence, previous):
          "Invalid revocation target or finding")
 
 
-def verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint):
+def verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint, *, prior_checkpoint=None):
     """Authenticate every record and detect omission, rollback and substitution.
 
     Expected checkpoint MUST come from a trusted independent retention source,
@@ -131,6 +131,16 @@ def verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint
          and canonical(records) == ledger_raw, "Invalid canonical revocation ledger")
     need(len(records) == trusted["sequence"], "Revocation checkpoint length mismatch")
     previous = genesis(revocation_raw)
+    if prior_checkpoint is not None:
+        need(isinstance(prior_checkpoint, dict)
+             and set(prior_checkpoint) == {"sequence", "digest"},
+             "Invalid retained prior checkpoint")
+        prior = checkpoint(prior_checkpoint["sequence"], prior_checkpoint["digest"])
+        need(prior["sequence"] <= trusted["sequence"], "Revocation checkpoint rollback")
+        if prior["sequence"] == 0:
+            need(prior["digest"] == previous, "Revocation checkpoint prefix mismatch")
+    else:
+        prior = None
     policy_hash = sha(revocation_raw)
     seen_bindings = set()
     seen_archives = set()
@@ -148,6 +158,8 @@ def verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint
         verify_signature(keys[payload["actorId"]], canonical(payload),
                          decode(record["signature"], 64))
         previous = sha(canonical(record))
+        if prior is not None and sequence == prior["sequence"]:
+            need(previous == prior["digest"], "Revocation checkpoint prefix mismatch")
     need(previous == trusted["digest"], "Revocation checkpoint digest mismatch")
     return records
 
