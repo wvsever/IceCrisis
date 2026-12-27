@@ -68,7 +68,7 @@ const VERTEX_ROOT = /* glsl */ `
 #ifdef FUR_SHELL
   vFur.x = 1.0 - float(gl_InstanceID) / uLayers;
   // A little further out, because the simplified skin that the layers follow cuts through the real one here and there.
-  transformed += normal * (stand * vFur.x + 0.0025) + flow * pow(vFur.x, ${BEND});
+  transformed += normal * (stand * vFur.x + 0.0025 * smoothstep(0.002, 0.006, stand)) + flow * pow(vFur.x, ${BEND});
   vec3 along = normal * stand + flow * ${BEND} * pow(vFur.x, ${BEND} - 1.0);
 #else
   vec3 along = normal * stand + flow * 1.3;
@@ -246,7 +246,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   float furPale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
   diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.94, 0.82), 0.6 * furSkinShare);
   // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.97, 0.90, 0.80), furTip);
+  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.94, 0.855, 0.735), furTip);
   furTint *= (1.0 + 0.16 * furShift) * mix(vec3(1.0), vec3(1.0, 0.98, 0.94), furTone * 0.6);
   diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.58, 0.545, 0.485), vec3(0.93, 0.90, 0.84), strings.x), furWet), furSkinShare);
   diffuseColor.rgb *= 1.0 - 0.16 * furWet;
