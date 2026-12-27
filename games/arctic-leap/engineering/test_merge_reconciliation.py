@@ -55,6 +55,11 @@ class MergeTests(unittest.TestCase):
 
     def test_exact_merge_after_expiry_without_releasing_successor(self):
         self.fixture.now=161
+        fresh=dict(complete=True,observedAt=161,openPRPathsComplete=True,openPRPaths=[],
+                   issues=[dict(issue=62,scope=[PATH],eligible=True,openPR=False,
+                                dependenciesSatisfied=True,priority=1)])
+        successor=self.ledger.operate("b","next","claim",ttl=60,snapshot=fresh,service_request=True)
+        self.assertEqual(successor["fence"],2)
         result=self.run_reconcile()
         self.assertTrue(result["mergeVerified"])
         self.assertFalse(result["registeredBaseAtMerge"])
@@ -63,6 +68,8 @@ class MergeTests(unittest.TestCase):
         self.assertFalse(result["closureVerified"])
         self.assertEqual(self.run_reconcile(),dict(result,replayed=True))
         self.assertEqual(self.ledger.telemetry()["decisions"]["merge-observed"],1)
+        self.assertEqual(self.ledger.operate("b","renew","renew",issue=62,fence=2,ttl=90,
+                                             service_request=True)["expiresAt"],251)
 
     def test_merge_scope_and_content_mismatch(self):
         self.api.files[sha(10)][OTHER]=sha(99)
