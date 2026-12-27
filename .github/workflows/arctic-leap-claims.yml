@@ -9,6 +9,10 @@ on:
       - '.github/workflows/arctic-leap-claims.yml'
 permissions:
   contents: read
+# Only obsolete PR-head runs are cancelled; dispatches keep independent evidence.
+concurrency:
+  group: arctic-leap-claims-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   claims:
     runs-on: ubuntu-latest

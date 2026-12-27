@@ -7,6 +7,10 @@ on:
       - '.github/workflows/arctic-leap-acceptance.yml'
 permissions:
   contents: read
+# Only obsolete PR-head runs are cancelled; dispatches keep independent evidence.
+concurrency:
+  group: arctic-leap-acceptance-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   receipts:
     runs-on: ubuntu-latest
