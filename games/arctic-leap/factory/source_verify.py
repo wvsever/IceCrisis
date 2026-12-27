@@ -17,7 +17,7 @@ from rigged_lifecycle import blender_run, candidate
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v2"
+PROFILE = "blender-4.5.14-nla-core-glb-v3"
 
 def require(ok, message):
     if not ok:
@@ -156,7 +156,10 @@ def fixture(blender):
                              ("clip", "Required editable named action/track missing"),
                              ("static-clip", "Required clip lacks varying bound skeletal channel"),
                              ("object-only-clip", "Required clip lacks varying bound skeletal channel"),
-                             ("muted-clip", "Required clip lacks varying bound skeletal channel")):
+                             ("muted-clip", "Required clip lacks varying bound skeletal channel"),
+                             ("unweighted-clip", "Required clip lacks varying bound skeletal channel"),
+                             ("rotation-mode-clip", "Required clip lacks varying bound skeletal channel"),
+                             ("inactive-armature", "Inactive vertex-group armature deformation")):
             defect = root / (mode + ".blend")
             subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
                             "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
@@ -171,7 +174,22 @@ def fixture(blender):
         preview.validate_snapshot(packed_files, packed_m, spec)
         positive = verify(blender, spec, packed_m, packed_files)
         require(any(i["source"] == "FILE" and i["packed"] for i in positive["images"]), "Packed image fixture not exercised")
-        positive["fixtureVariant"] = "packed-file-image"
+        require(sum(o["blendedWeightVertices"] for o in positive["meshObjects"]) == 1,
+                "Positive blended-weight fixture not exercised")
+        positive["fixtureVariant"] = "packed-file-image-and-blended-weights"
+        rows.append(positive)
+        ancestor = root / "ancestor.blend"
+        subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
+                        "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
+                        "--", str(folder / "master.blend"), str(ancestor), "ancestor-clip"], check=True, timeout=60)
+        ancestor_m, ancestor_files = revised(m, files, source=ancestor.read_bytes(),
+                                             runtime=ancestor.with_suffix(".glb").read_bytes())
+        preview.validate_snapshot(ancestor_files, ancestor_m, spec)
+        positive = verify(blender, spec, ancestor_m, ancestor_files)
+        require(positive["meshObjects"][0]["positiveWeightBones"] == ["tip"]
+                and any("root" in names for names in positive["skinInfluencingBonesByRig"].values()),
+                "Positive unweighted ancestor fixture not exercised")
+        positive["fixtureVariant"] = "unweighted-ancestor-animation"
         rows.append(positive)
     return {"synthetic": True, "productionArtwork": False, "assets": rows,
             "defectsRefused": refused, "artisticAcceptance": False, "runtimeAcceptance": False}
