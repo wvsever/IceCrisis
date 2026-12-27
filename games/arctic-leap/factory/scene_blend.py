@@ -2,10 +2,24 @@
 import math
 from scene_contacts import require, number
 from scene_sequence import STAGES, bounds
+from scene_capture import SAMPLES as CAPTURE_SAMPLES
 
 WEIGHTS=(.25,.5,.75)
 METHOD="LOCAL_TRS_SHORTEST_ARC_SMOOTHSTEP"
 TOLERANCE=1e-5
+
+# Retain the original hard baseline budget. The full-resolution producer
+# failure rendered 41 frames in 420 s (~10 s/frame); allow 15 s per additional
+# prescribed view. Inputs cannot expand the schedule or this finite cap.
+BASE_RENDER_TIMEOUT_SECONDS=420
+EXTRA_RENDER_SECONDS_PER_VIEW=15
+
+def render_timeout_seconds(synthetic, mapped):
+    require(type(synthetic) is bool and type(mapped) is bool,"Invalid render budget profile")
+    if synthetic:
+        return BASE_RENDER_TIMEOUT_SECONDS
+    extra=(len(STAGES)-1)*len(WEIGHTS)+(len(CAPTURE_SAMPLES) if mapped else 0)
+    return BASE_RENDER_TIMEOUT_SECONDS+EXTRA_RENDER_SECONDS_PER_VIEW*extra
 
 def blend_weight(t):
     require(number(t) and 0<=t<=1,"Invalid blend parameter")

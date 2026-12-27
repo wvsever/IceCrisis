@@ -56,6 +56,12 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120,*,
     need(type(admission_seconds) is int and 1<=admission_seconds<=900,"INVALID_DEADLINE")
     started=time.monotonic()
     if journal is not None:
+        with journal.exclusive_worker(store):
+            return _recover_page(store,write_api,limit,after,admission_seconds,started,journal)
+    return _recover_page(store,write_api,limit,after,admission_seconds,started,None)
+
+def _recover_page(store,write_api,limit,after,admission_seconds,started,journal):
+    if journal is not None:
         journal.check_ready(store)
     selected,more=pending_page(store,limit,after)
     outcomes=[]

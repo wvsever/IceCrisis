@@ -78,12 +78,13 @@ const INDEX_PROFILE='core-glb-u16-indices-v1';
 const IMAGE_PROFILE='core-glb-identical-image-views-v1';
 const VERTEX_PROFILE='core-glb-exact-vertex-tuples-v1';
 const STEP_PROFILE='core-glb-exact-step-keys-v1';
-const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE];
+const LINEAR_PROFILE='core-glb-exact-linear-trs-keys-v1';
+const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE];
 
 // Only exclusively owned, tightly packed float32 STEP TRS samplers.
 // Shared input timelines, morph weights, sparse/interleaved views and other
 // interpolation modes are deliberately not rewritten.
-function stepLayouts({json:j,ranges}){
+function stepLayouts({json:j,ranges},interpolation='STEP'){
   const uses=new Map(),viewUses=new Map();
   const use=(map,i)=>{if(i!==undefined)map.set(i,(map.get(i)||0)+1);};
   for(const a of j.accessors||[]){
@@ -123,8 +124,8 @@ function stepLayouts({json:j,ranges}){
     }
     for(const [si,s] of a.samplers.entries()){
       const targets=paths.get(si);
-      if(s.interpolation!=='STEP'||!targets?.size||
-        ![...targets].every(t=>['translation','rotation','scale'].includes(t)))continue;
+      if((s.interpolation??'LINEAR')!==interpolation||!targets?.size||
+        ![...targets].every(t=>(interpolation==='STEP'?['translation','rotation','scale']:['translation','scale']).includes(t)))continue;
       const rotation=targets.has('rotation');
       if(rotation&&targets.size!==1)continue;
       const input=layout(s.input,'SCALAR',4),output=layout(s.output,rotation?'VEC4':'VEC3',rotation?16:12);
@@ -216,6 +217,112 @@ function reduceStepKeys(bytes){
   if(candidate.length>=baseline.length)return {bytes:baseline,stepSamplers:[],removedKeys:0,animationBytesSaved:0};
   const {removed,saved}=verifyStepEquivalence(bytes,candidate,stepSamplers);
   return {bytes:candidate,stepSamplers,removedKeys:removed,animationBytesSaved:saved};
+}
+
+// Float32 numbers are exact integer multiples of 2^-149. Convert the
+// encoded bits to that integer, not a rounded floating-point slope.
+function exactFloat32(row,offset=0){
+  const bits=row.readUInt32LE(offset),exponent=(bits>>>23)&255,mantissa=bits&0x7fffff;
+  requireThat(exponent!==255,'Nonfinite LINEAR key');
+  const magnitude=exponent===0?BigInt(mantissa):BigInt(0x800000|mantissa)<<BigInt(exponent-1);
+  return bits>>>31?-magnitude:magnitude;
+}
+function linearPoint(d,x,i){
+  return [exactFloat32(stepRow(d,x.input,i)),...[0,4,8].map(k=>exactFloat32(stepRow(d,x.output,i),k))];
+}
+function collinear(a,b,c){
+  const dt=c[0]-a[0],at=b[0]-a[0];
+  return dt>0n&&at>0n&&at<dt&&[1,2,3].every(k=>(b[k]-a[k])*dt===(c[k]-a[k])*at);
+}
+function linearSupported(d,x){
+  checkedStepTimes(d,x.input);
+  // Preserve signed-zero identities conservatively, including at removed keys.
+  for(let i=0;i<x.input.count;i++){
+    for(const row of [stepRow(d,x.input,i),stepRow(d,x.output,i)])
+      for(let k=0;k<row.length;k+=4){
+        const bits=row.readUInt32LE(k);
+        if(bits===0x80000000||((bits>>>23)&255)===255)return false;
+      }
+  }
+  return true;
+}
+function verifyLinearEquivalence(before,after,proof){
+  const a=decode(before),b=decode(after),layouts=stepLayouts(a,'LINEAR'),expected=normalized(a.json),changed=new Set();
+  requireThat(Array.isArray(proof)&&proof.length<=256,'Invalid LINEAR conversion proof');
+  const seen=new Set();let removed=0,saved=0;
+  for(const item of proof){
+    const key=item.animation+':'+item.sampler,x=layouts.get(key);
+    requireThat(x&&!seen.has(key)&&linearSupported(a,x),'Ineligible LINEAR sampler');seen.add(key);
+    const n=b.json.accessors[x.input.id].count;
+    requireThat(Number.isSafeInteger(n)&&n>=2&&n<x.input.count&&b.json.accessors[x.output.id].count===n,'Invalid LINEAR key count');
+    const y={input:{...x.input,count:n},output:{...x.output,count:n}};
+    requireThat(linearSupported(b,y),'Unsupported LINEAR output');
+    for(const row of ['input','output']){
+      requireThat(stepRow(a,x[row],0).equals(stepRow(b,y[row],0))&&
+        stepRow(a,x[row],x.input.count-1).equals(stepRow(b,y[row],n-1)),'LINEAR endpoint changed');
+    }
+    // Independent sweep of every original key against the enclosing output
+    // segment. Retained events must be byte-identical original events.
+    let k=0;
+    for(let i=0;i<x.input.count;i++){
+      const t=stepTime(a,x.input,i);
+      if(k+1<n){
+        const next=stepTime(b,y.input,k+1);
+        requireThat(next>=t,'Invented LINEAR event');
+        if(next===t)k++;
+      }
+      if(t===stepTime(b,y.input,k)){
+        requireThat(stepRow(a,x.input,i).equals(stepRow(b,y.input,k))&&
+          stepRow(a,x.output,i).equals(stepRow(b,y.output,k)),'Retained LINEAR key changed');
+      }else{
+        requireThat(k+1<n&&collinear(linearPoint(b,y,k),linearPoint(a,x,i),linearPoint(b,y,k+1)),
+          'LINEAR interpolation changed');
+      }
+    }
+    requireThat(k===n-1,'Unmatched LINEAR event');
+    const delta=x.input.count-n;
+    requireThat(item.removed===delta,'LINEAR removal count mismatch');
+    removed+=delta;saved+=delta*(x.input.width+x.output.width);
+    for(const row of [x.input,x.output]){
+      expected.accessors[row.id].count=n;
+      expected.bufferViews[row.view].byteLength=n*row.width;
+      changed.add(row.view);
+    }
+  }
+  assert.deepStrictEqual(expected,normalized(b.json),'Unexpected non-layout LINEAR JSON change');
+  for(const r of a.ranges){
+    requireThat(r.start%4===b.ranges[r.i].start%4,'Changed alignment');
+    if(!changed.has(r.i))requireThat(viewBytes(a,r.i).equals(viewBytes(b,r.i)),'Non-LINEAR buffer view bytes changed');
+  }
+  return {removed,saved};
+}
+function reduceLinearKeys(bytes){
+  const source=decode(bytes),baseline=repack(bytes),layouts=stepLayouts(source,'LINEAR');
+  const json=structuredClone(source.json),data=Buffer.from(source.bin),linearSamplers=[];
+  for(const x of layouts.values()){
+    if(!linearSupported(source,x))continue;
+    const keep=[0];let prev=linearPoint(source,x,0),current=linearPoint(source,x,1);
+    // Compare adjacent original slopes; every change of slope is retained.
+    for(let i=1;i<x.input.count-1;i++){
+      const next=linearPoint(source,x,i+1);
+      if(!collinear(prev,current,next))keep.push(i);
+      prev=current;current=next;
+    }
+    keep.push(x.input.count-1);
+    if(keep.length===x.input.count)continue;
+    for(const row of [x.input,x.output]){
+      const r=source.ranges[row.view];
+      for(const [n,i] of keep.entries())stepRow(source,row,i).copy(data,r.start+n*row.width);
+      json.accessors[row.id].count=keep.length;
+      json.bufferViews[row.view].byteLength=keep.length*row.width;
+    }
+    linearSamplers.push({animation:x.ai,sampler:x.si,removed:x.input.count-keep.length});
+  }
+  if(!linearSamplers.length)return {bytes:baseline,linearSamplers:[],removedKeys:0,animationBytesSaved:0};
+  const candidate=repack(encode(json,data));
+  if(candidate.length>=baseline.length)return {bytes:baseline,linearSamplers:[],removedKeys:0,animationBytesSaved:0};
+  const {removed,saved}=verifyLinearEquivalence(bytes,candidate,linearSamplers);
+  return {bytes:candidate,linearSamplers,removedKeys:removed,animationBytesSaved:saved};
 }
 
 // First conservative profile: one indexed triangle primitive, no morph
@@ -594,9 +701,10 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   const result=profile===INDEX_PROFILE?narrowIndices(bytes):
     profile===IMAGE_PROFILE?deduplicateImages(bytes):
     profile===VERTEX_PROFILE?deduplicateVertices(bytes):
-    profile===STEP_PROFILE?reduceStepKeys(bytes):{bytes:repack(bytes)};
+    profile===STEP_PROFILE?reduceStepKeys(bytes):
+    profile===LINEAR_PROFILE?reduceLinearKeys(bytes):{bytes:repack(bytes)};
   result.converted??=[];result.imagePairs??=[];result.removedVertices??=0;result.vertexBytesSaved??=0;
-  result.stepSamplers??=[];result.removedKeys??=0;result.animationBytesSaved??=0;
+  result.stepSamplers??=[];result.linearSamplers??=[];result.removedKeys??=0;result.animationBytesSaved??=0;
   const out=result.bytes;
   const after=await inspectModel(out,spec,descriptor);
   const a=counts(bytes,before),b=counts(out,after);
@@ -624,11 +732,12 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
     status:out.length<bytes.length?'reduced':'no-benefit',before:a,after:b,bytesSaved:bytes.length-out.length,
     convertedIndexAccessors:result.converted,indexAccessorBytesSaved:a.indexAccessorBytes-b.indexAccessorBytes,
     removedDuplicateVertices:result.removedVertices,vertexPayloadBytesSaved:result.vertexBytesSaved,
-    reducedStepSamplers:result.stepSamplers,removedStepKeys:result.removedKeys,animationPayloadBytesSaved:result.animationBytesSaved,
+    reducedStepSamplers:result.stepSamplers,removedStepKeys:profile===STEP_PROFILE?result.removedKeys:0,
+    reducedLinearSamplers:result.linearSamplers,removedLinearKeys:profile===LINEAR_PROFILE?result.removedKeys:0,animationPayloadBytesSaved:result.animationBytesSaved,
     duplicateImageViews:result.imagePairs,embeddedImageBytesBefore:imageBefore,embeddedImageBytesAfter:imageAfter,
     embeddedImageBytesSaved:imageSaved,
-    equivalence:result.removedKeys?'exact STEP held values over every interval and exact endpoints; other core data unchanged':result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
-    geometryAndAnimation:result.removedKeys?'exact core STEP function preserved; key identities changed; no rendered deviation measurement':result.removedVertices?'exact corner attributes preserved; vertex identity/connectivity changed by welding; no rendered deviation measurement':'exact decoded core data preserved; no rendered deviation measurement',
+    equivalence:result.linearSamplers.length?'exact real-valued piecewise-linear translation/scale function; original breakpoints and endpoints preserved':result.removedKeys?'exact STEP held values over every interval and exact endpoints; other core data unchanged':result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
+    geometryAndAnimation:result.linearSamplers.length?'exact mathematical LINEAR function; runtime floating-point rounding and rendered deviation not measured':result.removedKeys?'exact core STEP function preserved; key identities changed; no rendered deviation measurement':result.removedVertices?'exact corner attributes preserved; vertex identity/connectivity changed by welding; no rendered deviation measurement':'exact decoded core data preserved; no rendered deviation measurement',
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
     geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
     elapsedMilliseconds:performance.now()-t,processPeakRSSKiB:process.resourceUsage().maxRSS}};
@@ -642,7 +751,7 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
 async function main(){
   const [dir,out,flag,profile]=process.argv.slice(2);
   requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
-    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1]');
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1]');
   const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
@@ -658,5 +767,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -36,3 +36,29 @@ identity creation or promotion activation occurs.
 Synthetic regression tests create independently hashed archives and ephemeral
 Ed25519 keys, including deliberately mixed bindings, duplicate review IDs,
 repacked revoked evidence and legacy successor observations.
+
+
+## Combined post-merge observation
+
+`acceptance_set.assess_postmerge(api, archives, ledger_raw, revocation_raw,
+acceptance_raw, expected_checkpoint, current_policy_raw)` first verifies the
+complete historical set and authenticated revocation chain. It reconstructs
+the common immutable dependency history once, including original/successor
+closure equality when applicable. It then evaluates all three gate receipts
+and the shared successor receipt against the same bounded current GitHub
+review listing, under the explicitly supplied current policy. A possibly
+truncated listing is refused. Findings identify each affected gate;
+dependency/history findings are shared rather than triplicated. A revoked
+gate at the pinned checkpoint takes precedence over a clean observed history.
+
+The report binds the exact observed main and merge commits, current policy
+digest and canonical review snapshot digest. The review listing, merge
+identity and main are reread before returning; a detected change refuses the
+observation. These are non-atomic observations, not proof that state did not
+change and restore between samples. First-parent ancestry and object budgets
+are unchanged. The caller must independently obtain the latest checkpoint and
+trusted policies; no current eligibility, promotion or latest-checkpoint
+claim is made. Neither the historical archive nor any authority state is
+modified. The integrated fixture captures all three actual synthetic gate
+receipts on the same successor, tests review dismissal and main/review drift,
+and checks one common history reconstruction.

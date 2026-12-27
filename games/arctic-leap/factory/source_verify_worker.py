@@ -448,6 +448,10 @@ def inspect():
         missing = sorted(name for name in expected if skeletal.get(name, 0) == 0)
         require(not missing, "Required clip lacks varying bound skeletal channel: " + str(missing))
     contracts = skeletal_contract(bound_rigs)
+    # Capture the armature world transform before the exporter changes scene
+    # state. The parent compares this independent source witness to GLB bytes.
+    armature_world = {rig.name: [exact_float(v) for row in rig.matrix_world for v in row]
+                      for rig in bound_rigs}
     verify_seconds = time.monotonic() - started - open_seconds
     started = time.monotonic()
     output = Path("/output/reexport.glb")
@@ -485,6 +489,7 @@ def inspect():
               "movingBoundPoseCurvesByClip": skeletal,
               "skinInfluencingBonesByRig": influence_rows,
               "skeletalContractByRig": contracts,
+              "armatureWorldMatrixByRig": armature_world,
               "skinBindingByMesh": skin_bindings,
               "evaluatedMeshMotionByClip": motion,
               "images": images,

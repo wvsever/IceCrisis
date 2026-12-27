@@ -13,7 +13,7 @@ from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
-from scene_blend import validate_blends
+from scene_blend import validate_blends, render_timeout_seconds
 from scene_landmarks import fixture_mapping, validate_mapping, validate_evidence
 from scene_capture import SAMPLES as CAPTURE_SAMPLES, validate_capture
 from scene_contacts import validate_contacts
@@ -122,7 +122,9 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
         cmd = [str(blender),"--background","--factory-startup","--disable-autoexec","--python-exit-code","1",
                "--threads","4","--python",str(HERE/"scene_render.py"),"--",
                "--input",str(stage/"scene.json"),"--out",str(out/"frames")]
-        subprocess.run(cmd,check=True,timeout=420,env=env)
+        worker_timeout=render_timeout_seconds(synthetic,landmark_mapping is not None)
+        print(f"Scene worker hard timeout: {worker_timeout}s (synthetic={synthetic}, mapped={landmark_mapping is not None})",flush=True)
+        subprocess.run(cmd,check=True,timeout=worker_timeout,env=env)
         rendered = preview.parse((out/"frames"/"render.json").read_bytes())
         require(rendered["synthetic"] is synthetic and rendered["artisticAcceptance"] is False
                 and rendered["runtimeAcceptance"] is False,"Scene evidence identity mismatch")
@@ -188,7 +190,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":8,"landmarkMapping":landmark_mapping,
+    result={"version":8,"workerTimeoutSeconds":worker_timeout,"landmarkMapping":landmark_mapping,
             "landmarkMappingSHA256":preview.sha(preview.canonical(landmark_mapping)),"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,

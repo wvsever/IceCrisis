@@ -56,3 +56,17 @@ and live adversarial verification remain required.
 ### Exact audit input (#165)
 
 The initial bounded read hashes and copies the same bytes into a temporary private directory (file mode 0600). The copy is rehashed before and after the SQLite integrity audit; SQLite never opens the original candidate pathname for that audit. Source bytes and the external witness checkpoint are still rechecked before returning. The result explicitly identifies `auditInput=private-exact-byte-snapshot`. The temporary directory is removed on success or refusal, and no authority or witness is modified. This requires temporary disk capacity up to the configured backup limit (at most 1 GiB); operators still must supply quiescent backups and a trusted private execution environment. A synthetic regression substitutes a valid same-checkpoint peer only during an audit of corrupt bytes, then restores the source; the exact-byte audit refuses the corrupt snapshot instead of verifying the peer. No live restore or malicious privileged-operator protection is claimed.
+
+### No-op and refusal witness accounting (#190)
+
+SQLite total_changes counts writes even when rolled back to a savepoint. The
+refusal path now resets its mutation baseline after the rollback, then
+persists only an increased clock high-water mark and any defined rejection
+counter. An unchanged clock observation does not issue a no-op UPDATE. Actual
+surviving changes still require the original external CAS before local commit;
+unchanged transactions still recheck exact independent checkpoint equality.
+This avoids unnecessary CAS and its ambiguous-failure exposure without
+weakening clock rollback protection, rejection metrics or witness fencing.
+The in-memory witness regressions assert no advance for unchanged observations
+and rolled-back domain writes, required advances for surviving clock/counter
+updates and refusal on external divergence. No real adapter or latency claim.

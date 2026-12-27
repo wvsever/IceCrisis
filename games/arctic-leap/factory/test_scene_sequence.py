@@ -1,6 +1,6 @@
 import copy
 import unittest
-from scene_blend import blend_weight, blend_plan, validate_blends, METHOD
+from scene_blend import blend_weight, blend_plan, validate_blends, METHOD, render_timeout_seconds
 from scene_capture import SAMPLES as CAPTURE_SAMPLES, scheduled, translation, validate_capture
 from scene_landmarks import (BEAR, FISH, PAWS, fixture_mapping, validate_mapping, validate_evidence, relative)
 from scene_contacts import sample_indices, validate_contacts, MAX_SAMPLES
@@ -172,6 +172,15 @@ class SequenceTests(unittest.TestCase):
         wrong["name"]="00-crouch-00"
         with self.assertRaises(ValueError):
             validate_capture(wrong,True)
+
+    def test_render_budget(self):
+        self.assertEqual(render_timeout_seconds(True,False),420)
+        self.assertEqual(render_timeout_seconds(True,True),420)
+        self.assertEqual(render_timeout_seconds(False,False),690)
+        self.assertEqual(render_timeout_seconds(False,True),765)
+        for args in ((1,False),(False,1),(False,None)):
+            with self.assertRaises(ValueError):
+                render_timeout_seconds(*args)
 
     def test_blend_review(self):
         frames=plan(4,3,.6)

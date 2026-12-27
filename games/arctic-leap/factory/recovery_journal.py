@@ -13,6 +13,11 @@ import sqlite3
 import stat
 import time
 
+try:
+    import fcntl
+except ImportError:
+    fcntl=None
+
 from authority import Refused,need,sha
 from verify_acceptance import canonical
 
@@ -87,6 +92,45 @@ class RecoveryJournal:
         need(self.path.is_absolute(),"INVALID_RECOVERY_JOURNAL")
 
     @contextmanager
+    def exclusive_worker(self,store):
+        """Nonblocking local exclusion across complete cooperating operations.
+
+        flock is independent of SQLite's POSIX record locks on Linux. Lock
+        the existing journal inode, never a replaceable sidecar lock path.
+        A private unchanged local filesystem is an operator prerequisite.
+        """
+        need(fcntl is not None and hasattr(os,"O_NOFOLLOW"),"RECOVERY_LOCK_UNSUPPORTED")
+        fd=None
+        try:
+            fd=os.open(self.path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+            info=os.fstat(fd)
+            need(stat.S_ISREG(info.st_mode) and not info.st_mode&0o077
+                 and not self.path.samefile(store.path),"INVALID_RECOVERY_JOURNAL")
+            try:
+                fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Refused("RECOVERY_WORKER_BUSY") from None
+            except OSError:
+                raise Refused("RECOVERY_LOCK_UNAVAILABLE") from None
+            current=self.path.stat(follow_symlinks=False)
+            need((current.st_dev,current.st_ino)==(info.st_dev,info.st_ino),
+                 "RECOVERY_JOURNAL_CHANGED")
+        except OSError:
+            if fd is not None:
+                os.close(fd)
+            raise Refused("RECOVERY_JOURNAL_UNAVAILABLE") from None
+        except BaseException:
+            if fd is not None:
+                os.close(fd)
+            raise
+        try:
+            yield
+        finally:
+            # Closing the independent open file description releases flock;
+            # never unlink the journal or clear a durable unresolved attempt.
+            os.close(fd)
+
+    @contextmanager
     def transaction(self,store,*,write=False):
         try:
             info=self.path.stat(follow_symlinks=False)
@@ -152,6 +196,10 @@ class RecoveryJournal:
     def reconcile(self,store,read_api,*,operator_quiesced=False):
         """Read-only authority/ref observation; only after workers are stopped."""
         need(operator_quiesced is True,"RECOVERY_OPERATOR_QUIESCENCE_REQUIRED")
+        with self.exclusive_worker(store):
+            return self._reconcile_locked(store,read_api)
+
+    def _reconcile_locked(self,store,read_api):
         row=self.latest(store)
         need(unresolved(row),"RECOVERY_JOURNAL_NO_UNRESOLVED_ATTEMPT")
         request=row["request"]
