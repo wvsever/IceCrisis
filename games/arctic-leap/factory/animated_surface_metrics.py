@@ -112,7 +112,7 @@ class SurfaceMotion:
                 "loopCornerNormalDeltaRadians":maximum,"loopWitness":witness}
 
 
-def evaluated_surface(meshes,remaining):
+def evaluated_surface(meshes,remaining,dense_snapshots=None):
     import bpy
     started=time.perf_counter()
     reports=[]
@@ -150,6 +150,13 @@ def evaluated_surface(meshes,remaining):
             tangents=signs=None
             uv=mesh.uv_layers.active
             uv_name=uv.name if uv else None
+            uv_values=None
+            if dense_snapshots is not None and uv is not None:
+                uv_values=np.empty(n*2,dtype=np.float32)
+                uv.data.foreach_get("uv",uv_values)
+                uv_values=uv_values.reshape(-1,2)
+                if not np.isfinite(uv_values).all():
+                    return finish("unmeasured","nonfinite-active-uv"),None
             if uv_name:
                 try:
                     mesh.calc_tangents(uvmap=uv_name)
@@ -168,6 +175,8 @@ def evaluated_surface(meshes,remaining):
             row.update(object=obj.name,activeUV=uv_name)
             reports.append(row)
             snapshots.append((obj.name,indices,polygon_lengths,normals))
+            if dense_snapshots is not None:
+                dense_snapshots.append((obj.name,indices,polygon_lengths,uv_name,uv_values,normals,tangents,signs))
         finally:
             evaluated.to_mesh_clear()
     if not snapshots:
