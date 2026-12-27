@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 import wave
@@ -19,6 +20,9 @@ import core
 import flat
 import produce
 import rig
+
+with mock.patch.dict(sys.modules, blender_io=types.ModuleType("blender_io")):
+    import bear  # anatomy and motion need no Blender
 
 
 class Geometry(unittest.TestCase):
@@ -61,6 +65,41 @@ class Rig(unittest.TestCase):
         w = rig.limit(np.random.default_rng(1).random((50, 9)))
         self.assertLessEqual((w > 0).sum(1).max(), 4)
         np.testing.assert_allclose(w.sum(1), 1)
+
+
+class BearMotion(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bones = bear.skeleton()
+        cls.targets = []
+
+        def reach(root, target, a, b, pole):
+            cls.targets.append(np.linalg.norm(target - root) / (a + b))
+            return rig.two_bone(root, target, a, b, pole)
+        with mock.patch.object(bear, "two_bone", reach):
+            cls.clips = bear.clips(cls.bones)
+
+    def test_loops_close_and_documented_transitions_meet(self):
+        loops = ("idle", "walk", "run", "airborne", "swim")
+        chains = (("idle", "crouch", "launch", "airborne", "catch", "airborne", "land", "idle"), ("swim", "climb", "idle"))
+        for a, b in [(c, c) for c in loops] + [pair for c in chains for pair in zip(c, c[1:])]:
+            end, start = self.clips[a][-1], self.clips[b][0]
+            for bone in self.bones:
+                np.testing.assert_allclose(end.rot[bone], start.rot[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
+                np.testing.assert_allclose(end.pos[bone], start.pos[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
+
+    def test_planted_paws_move_back_at_the_documented_speed(self):
+        for clip, speed in (("walk", .39), ("run", 1.85)):
+            for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
+                p = np.array([pose.pos[tip] for pose in self.clips[clip]])
+                down = p[:, 1] < self.bones[tip][0][1] + 1e-6
+                planted = down[:-1] & down[1:]
+                self.assertGreaterEqual(planted.sum(), 3, (clip, tip))
+                np.testing.assert_allclose(np.diff(p[:, 2])[planted] * 24, -speed, atol=.01, err_msg=f"{clip} {tip}")
+
+    def test_limbs_never_overreach_or_collapse(self):
+        self.assertLess(max(self.targets), .998)  # beyond this two_bone clamps and the paw slips
+        self.assertGreater(min(self.targets), .3)
 
 
 class Flat(unittest.TestCase):
