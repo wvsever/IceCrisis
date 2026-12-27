@@ -158,6 +158,68 @@ class ProjectionRecoveryTests(unittest.TestCase):
         self.assertEqual(later["attempts"][0]["status"],"verified-projected")
         self.assertIsNone(later["nextCursor"])
 
+    def test_journal_persists_admission_across_abrupt_process_exit(self):
+        import subprocess
+        import sys
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        code=("import os,sys; from pathlib import Path; "
+              "from authority import Authority; from recovery_journal import RecoveryJournal; "
+              "store=Authority(Path(sys.argv[1]),Path('manifest.json').read_bytes(),[1,2],None); "
+              "RecoveryJournal(Path(sys.argv[2])).begin(store,sys.argv[3]); os._exit(17)")
+        child=subprocess.run([sys.executable,"-c",code,str(self.store.path),str(path),
+                              self.requests[0][0]],cwd=Path(__file__).resolve().parent,
+                             capture_output=True,timeout=10)
+        self.assertEqual(child.returncode,17,child.stderr.decode(errors="replace"))
+        journal=RecoveryJournal(path)
+        row=journal.latest(self.store)
+        self.assertEqual(row["request"],self.requests[0][0])
+        self.assertIsNone(row["status"])
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED"):
+            recover_pending(self.store,self.api,journal=journal)
+        self.assertEqual(self.api.ref_writes,0)
+
+    def test_journal_admission_deadline_records_no_dispatch(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        with patch("projection_recovery.time") as clock, \
+             patch.object(self.store,"project",wraps=self.store.project) as project:
+            clock.monotonic.side_effect=[0,0,0,2,2,2]
+            report=recover_pending(self.store,self.api,limit=1,admission_seconds=1,journal=journal)
+            project.assert_not_called()
+        self.assertEqual(report["attempted"],0)
+        self.assertTrue(report["admissionDeadlineReached"])
+        self.assertTrue(report["continuationRequired"])
+        self.assertIsNone(report["nextCursor"])
+        row=journal.latest(self.store)
+        self.assertEqual(row["status"],"not-dispatched-deadline")
+        self.assertEqual(row["requires_reconciliation"],0)
+        journal.check_ready(self.store)
+        self.assertEqual(self.api.ref_writes,0)
+
+    def test_journal_refuses_loss_of_previously_recorded_projection(self):
+        import sqlite3
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        with patch.object(self.store,"verify_publication",side_effect=OSError("readback unavailable")):
+            report=recover_pending(self.store,self.api,limit=1,journal=journal)
+        row=journal.latest(self.store)
+        self.assertEqual(row["status"],"stopped-recorded-projection-unverified")
+        self.assertEqual(row["head"],report["outcomes"][0]["recordedHead"])
+        # Deliberately corrupt isolated state: the journal must not silently
+        # reinterpret the previously recorded projection as pending.
+        with sqlite3.connect(self.store.path) as db:
+            db.execute("DELETE FROM projections WHERE request=?",(row["request"],))
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_PROJECTION_MISMATCH"):
+            journal.reconcile(self.store,self.api,operator_quiesced=True)
+        self.assertIsNone(journal.latest(self.store)["reconciliation_status"])
+        self.assertEqual(self.api.ref_writes,1)
+
     def test_journal_pending_interruption_and_binding_refusals(self):
         from recovery_journal import RecoveryJournal,initialize_journal
         path=Path(self.tmp.name)/"recovery.db"
