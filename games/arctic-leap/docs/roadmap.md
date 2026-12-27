@@ -13,10 +13,13 @@ Acceptance: repeated jumps land according to predicted platform movement within 
 Status: M0 and M1 are implemented in [`game/`](../game/README.md). The owner still has to play M1 and judge whether jumping and catching are fun.
 
 ## M2 — Realistic vertical slice
-Load the factory's draft bear, fish, floes and ocean through the asset loader in local builds, and feed what looks wrong in play back into the producer. Independent review and publication of the assets proceed separately under #70 and block release, not this integration work. With the actual exported models, confirm scale and collision alignment, continuous gait/jump/swim and no distracting clipping. Capture exact-build gameplay footage and performance measurements on representative hardware. Define quantitative frame-time and memory budgets based on measured results.
+Load the factory's draft bear, fish, floes and ocean through the asset loader in local builds, and feed what looks wrong in play back into the producer. Independent review and publication of the assets proceed separately under #70 and block release, not this integration work. With the actual exported models, confirm scale and collision alignment, continuous gait/jump/swim and no distracting clipping. Capture exact-build gameplay footage and performance measurements on representative hardware. Collect reproducible physical-laptop baselines before proposing any numerical runtime performance targets; review them using the evidence-led GPU architecture.
 
 ## M3 — Gameplay polish
 Difficulty progression, readable fish cues, procedural courses, safe spawn logic, tuned jump/catch windows, sound and quality presets. Add tests for boundary conditions, impossible jumps, double catches and resource cleanup.
+
+## Client GPU work within M2–M3
+Retain hardware-accelerated WebGL 2; verify adapter capability reporting, actual GPU timing where available, context recovery and resource cleanup. Investigate optional WebGPU compatibility, adaptive quality, instancing and GPU-driven presentation effects in separately scoped increments. Compare identical gameplay on physical integrated/discrete GPU laptops and software CI where appropriate. Preserve deterministic gameplay and visual readability across backends and profiles. Do not establish numerical performance targets before collecting and reviewing actual hardware measurements. Keep all mandatory CI and Factory workflows compatible with GitHub Free CPU runners; no GPU infrastructure or Keystone rendering service.
 
 ## M4 — Hosting in Keystone
 Serve the static build from Keystone through the host adapter: internal-only asset delivery, menu entry, access control and clean start/stop, agreed leaderboard validation and privacy. Test VPN deployment, CSP, permissions and regression of existing games. No production leaderboard before its trust model is approved.
