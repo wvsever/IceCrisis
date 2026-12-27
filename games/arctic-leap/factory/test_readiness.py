@@ -48,5 +48,32 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(report["totals"]["expiredClaims"],1)
         self.assertIn("Candidate PRs",r.summary(report))
 
+class ExactHeadCITests(unittest.TestCase):
+    class API:
+        def __init__(self, pages):
+            self.pages=iter(pages)
+        def get(self, path):
+            return next(self.pages)
+
+    def test_exact_head_pending_is_not_a_pass(self):
+        report=r.exact_head_ci(self.API([{"total_count":1,"workflow_runs":[
+            {"id":1,"head_sha":HEAD,"status":"in_progress","conclusion":None}]}]), HEAD)
+        self.assertEqual(report["requiredCheckVerdict"],"not-verified")
+        self.assertEqual(report["runs"][0]["status"],"in_progress")
+
+    def test_stale_duplicate_and_truncated_refused(self):
+        for rows,total in [
+            ([{"id":1,"head_sha":"c"*40}],1),
+            ([{"id":1,"head_sha":HEAD},{"id":1,"head_sha":HEAD}],2),
+            ([],1), ([],301)]:
+            with self.subTest(rows=rows,total=total):
+                with self.assertRaises(ValueError):
+                    r.exact_head_ci(self.API([{"total_count":total,"workflow_runs":rows}]),HEAD)
+
+    def test_empty_observation_is_not_a_pass(self):
+        report=r.exact_head_ci(self.API([{"total_count":0,"workflow_runs":[]}]),HEAD)
+        self.assertEqual(report["runs"],[])
+        self.assertEqual(report["requiredCheckVerdict"],"not-verified")
+
 if __name__ == "__main__":
     unittest.main()
