@@ -17,7 +17,7 @@ from rigged_lifecycle import blender_run, candidate
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v6"
+PROFILE = "blender-4.5.14-nla-core-glb-v7"
 
 def require(ok, message):
     if not ok:
@@ -25,6 +25,27 @@ def require(ok, message):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+def validate_skeletal_contract(result, spec):
+    contracts = result["skeletalContractByRig"]
+    require(isinstance(contracts, dict), "Invalid skeletal contract")
+    require(bool(contracts) == bool(spec["rig"]), "Skeletal contract coverage mismatch")
+    count = 0
+    for name, row in contracts.items():
+        hierarchy, rest = row["hierarchy"], row["rest"]
+        require(isinstance(name, str) and 0 < len(hierarchy) == len(rest) <= 256,
+                "Invalid skeletal contract rows")
+        bones = [v["bone"] for v in hierarchy]
+        require(bones == sorted(set(bones)) == [v["bone"] for v in rest],
+                "Invalid skeletal contract bone ordering")
+        require(set(row["influencingBones"]) <= set(bones), "Invalid skeletal contract influence")
+        for key, values in (("hierarchySHA256", hierarchy), ("restSHA256", rest)):
+            encoded = json.dumps(values, sort_keys=True, ensure_ascii=True,
+                                 separators=(",", ":"), allow_nan=False).encode()
+            require(row[key] == digest(encoded), "Skeletal contract digest mismatch")
+        count += len(bones)
+    require(count <= 256, "Skeletal contract bone budget exceeded")
+
 
 def verify(blender, spec, descriptor, files):
     started = time.monotonic()
@@ -86,6 +107,7 @@ def verify(blender, spec, descriptor, files):
         require(result["asset"] == spec["id"] and result["blenderVersionTuple"] == [4, 5, 14] and
                 result["sourceSHA256"] == digest(source) and result["reexportSHA256"] == digest(data),
                 "Source evidence identity mismatch")
+        validate_skeletal_contract(result, spec)
         require(master.read_bytes() == source, "Master modified")
         require(data == runtime, "Exact re-export mismatch; source/runtime correspondence not verified")
         return dict(result, profile=PROFILE, revision=descriptor["revision"],
@@ -215,7 +237,33 @@ def fixture(blender):
                     for v in positive["evaluatedMeshMotionByClip"].values()),
                 "Topology-preserving modifier identity regression")
         positive["fixtureVariant"] = "topology-preserving-smooth-modifier"
+        baseline = next(row for row in rows if row["asset"] == spec["id"])
+        require(positive["skeletalContractByRig"] == baseline["skeletalContractByRig"],
+                "Mesh-only revision changed skeletal contract")
         rows.append(positive)
+        packed_row = next(row for row in rows if row.get("fixtureVariant") == "packed-file-image-and-blended-weights")
+        require(packed_row["skeletalContractByRig"] == baseline["skeletalContractByRig"],
+                "Texture/weight revision changed skeletal contract")
+        original = next(iter(baseline["skeletalContractByRig"].values()))
+        for mode in ("rest-revision", "hierarchy-revision"):
+            changed = root / (mode + ".blend")
+            subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
+                            "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
+                            "--", str(folder / "master.blend"), str(changed), mode], check=True, timeout=60)
+            changed_m, changed_files = revised(m, files, source=changed.read_bytes(),
+                                                runtime=changed.with_suffix(".glb").read_bytes())
+            preview.validate_snapshot(changed_files, changed_m, spec)
+            positive = verify(blender, spec, changed_m, changed_files)
+            contract = next(iter(positive["skeletalContractByRig"].values()))
+            if mode == "rest-revision":
+                require(contract["hierarchySHA256"] == original["hierarchySHA256"]
+                        and contract["restSHA256"] != original["restSHA256"],
+                        "Rest-only revision not distinguished")
+            else:
+                require(contract["hierarchySHA256"] != original["hierarchySHA256"],
+                        "Hierarchy revision not distinguished")
+            positive["fixtureVariant"] = mode
+            rows.append(positive)
     return {"synthetic": True, "productionArtwork": False, "assets": rows,
             "defectsRefused": refused, "artisticAcceptance": False, "runtimeAcceptance": False}
 

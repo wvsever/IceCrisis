@@ -59,6 +59,54 @@ def moving_pose_curves(rig, action, slot, influencing_bones):
             moving += 1
     return moving
 
+def skeletal_contract(bound_rigs):
+    """Exact armature-local rest and named hierarchy evidence, not retargeting."""
+    def hash_rows(rows):
+        return hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=True,
+                                         separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+    def exact_values(values):
+        values = [float(v) for v in values]
+        require(all(math.isfinite(v) for v in values), "Nonfinite skeletal rest transform")
+        # Canonicalize signed zero only; do not hide actual rest-pose drift.
+        return [float(0 if v == 0 else v).hex() for v in values]
+
+    result = {}
+    for rig, influencing in sorted(bound_rigs.items(), key=lambda row: row[0].name):
+        hierarchy, rest = [], []
+        names = {b.name for b in rig.data.bones}
+        for bone in sorted(rig.data.bones, key=lambda b: b.name):
+            parent = bone.parent
+            require(parent is None or parent.name in names, "Invalid skeletal parent")
+            visited = {bone.name}
+            ancestor = parent
+            while ancestor is not None:
+                require(ancestor.name not in visited, "Cyclic skeletal hierarchy")
+                visited.add(ancestor.name)
+                ancestor = ancestor.parent
+            require(math.isfinite(bone.length) and bone.length > 1e-8,
+                    "Degenerate skeletal rest length")
+            matrix = bone.matrix_local
+            require(abs(float(matrix.to_3x3().determinant()) - 1) <= 1e-4,
+                    "Invalid skeletal rest basis")
+            if bone.use_connect and parent is not None:
+                require((bone.head_local - parent.tail_local).length <= 1e-5,
+                        "Disconnected connected skeletal joint")
+            hierarchy.append({"bone": bone.name, "parent": parent.name if parent else None,
+                              "deform": bool(bone.use_deform), "connected": bool(bone.use_connect),
+                              "inheritScale": bone.inherit_scale,
+                              "inheritRotation": bool(bone.use_inherit_rotation),
+                              "localLocation": bool(bone.use_local_location),
+                              "rotationMode": rig.pose.bones[bone.name].rotation_mode})
+            rest.append({"bone": bone.name, "matrix": exact_values(v for row in matrix for v in row),
+                         "head": exact_values(bone.head_local), "tail": exact_values(bone.tail_local)})
+        require(any(row["parent"] is None for row in hierarchy), "Skeletal root missing")
+        result[rig.name] = {"hierarchy": hierarchy, "rest": rest,
+                            "hierarchySHA256": hash_rows(hierarchy),
+                            "restSHA256": hash_rows(rest),
+                            "influencingBones": sorted(influencing)}
+    return result
+
 def evaluated_motion(scene, expected, mesh_bindings):
     """Bounded isolated clip sampling, in mesh-local units (not object motion).
 
@@ -335,6 +383,7 @@ def inspect():
                             rig, strip.action, strip.action_slot, influencing_bones)
         missing = sorted(name for name in expected if skeletal.get(name, 0) == 0)
         require(not missing, "Required clip lacks varying bound skeletal channel: " + str(missing))
+    contracts = skeletal_contract(bound_rigs)
     verify_seconds = time.monotonic() - started - open_seconds
     started = time.monotonic()
     output = Path("/output/reexport.glb")
@@ -371,6 +420,7 @@ def inspect():
               "editableClipNames": sorted(actual), "editableKeyOrSamplePointsByClip": actual,
               "movingBoundPoseCurvesByClip": skeletal,
               "skinInfluencingBonesByRig": influence_rows,
+              "skeletalContractByRig": contracts,
               "evaluatedMeshMotionByClip": motion,
               "images": images,
               "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": export_seconds,
