@@ -119,10 +119,11 @@ export class Fur {
   }
 
   /** Shows what water and snow have done to the coat. */
-  weather({ wet, line, snow }: Weathering) {
+  weather({ wet, line, snow, coatSnow }: Weathering) {
     this.uniforms.uWet.value = wet;
     this.uniforms.uWetLine.value = line;
     this.uniforms.uSnow.value = snow;
+    this.uniforms.uCoatSnow.value = coatSnow;
   }
 
   /** Call before drawing a picture. */
