@@ -148,3 +148,9 @@ For isolated trusted projection work, explicitly use the separate
 observations and create-only candidate ref operations; ambiguous creation must
 reconcile through the existing durable intent. Generic object transfer and
 witness deadlines remain outstanding; no production credential or deployment.
+
+The isolated authority adapters also bound immutable Git object transfers
+(#235). The read-only child cannot dispatch mutation; the trusted operator
+child permits only validated immutable object creation. Exact ref and intent
+checks remain unchanged. The per-call limits are not end-to-end deadlines or
+production performance evidence; witness deadlines remain outstanding.

@@ -97,7 +97,7 @@ def run_observation(payload, timeout):
     """Read-only identity/ref worker; never accepts a mutation operation."""
     return run_worker(payload,timeout,WORKER)
 
-def run_worker(payload,timeout,worker):
+def run_worker(payload,timeout,worker,*,max_input=MAX_CONTROL,max_output=MAX_CONTROL,max_timeout=20):
     """Bound communication with a trusted disposable child, kill/reap on timeout.
 
     The subprocess deadline covers DNS, connection, TLS and response reading
@@ -106,14 +106,14 @@ def run_worker(payload,timeout,worker):
     unavailable={"status":"unavailable"}
     try:
         raw=json.dumps(payload,separators=(",",":")).encode("ascii")
-        if len(raw)>MAX_CONTROL or not 0<timeout<=20:
+        if len(raw)>max_input or not 0<timeout<=max_timeout:
             return unavailable
         # Do not inherit credentials, proxy variables, Python injection or
         # TLS environment overrides. Default OS/Python trust stays mandatory.
         env={k:os.environ[k] for k in ("PATH","SYSTEMROOT","LANG","LC_ALL") if k in os.environ}
         completed=subprocess.run([sys.executable,"-I",str(worker)],input=raw,
             stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=timeout,env=env)
-        if completed.returncode or len(completed.stdout)>MAX_CONTROL:
+        if completed.returncode or len(completed.stdout)>max_output:
             return unavailable
         value=strict_json(completed.stdout)
         return value if type(value) is dict else unavailable
