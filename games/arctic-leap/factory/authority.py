@@ -783,10 +783,30 @@ class Authority:
                                   "LEFT JOIN projections g ON p.request=g.request "
                                   "WHERE p.request>? ORDER BY p.request LIMIT ?",(after or "",limit)):
                 receipt=self.checked_request(db,db.execute("SELECT * FROM requests WHERE id=?",(row["request"],)).fetchone())
+                need(receipt.get("status")=="authority-committed","STATE_CORRUPT")
+                receipt_digest=sha(canonical(receipt))
+                intent=strict_json(row["intent"]) if row["intent"] is not None else None
+                projection=strict_json(row["projection"]) if row["projection"] is not None else None
+                if row["intent"] is not None:
+                    expected={"version":1,"requestId":row["request"],"authorityReceiptSHA256":receipt_digest,
+                              "branch":"arctic-leap/candidate/"+row["asset"]+"/"+row["revision"],
+                              "base":receipt["base"]}
+                    need(isinstance(intent,dict) and set(intent)==set(expected)|{"commit","tree"}
+                         and all(intent[k]==v for k,v in expected.items())
+                         and all(isinstance(intent[k],str) and re.fullmatch(r"[a-f0-9]{40}",intent[k])
+                                 for k in ("commit","tree")),"STATE_CORRUPT")
+                if row["projection"] is not None:
+                    need(intent is not None and isinstance(projection,dict)
+                         and projection.get("requestId")==row["request"]
+                         and projection.get("authorityReceiptSHA256")==receipt_digest
+                         and isinstance(projection.get("git"),dict),"STATE_CORRUPT")
+                    git=projection["git"]
+                    need(all(git.get(k)==intent[k] for k in ("commit","tree","base","branch"))
+                         and git.get("revision")==row["revision"]
+                         and git.get("status")=="candidate-bytes-verified","STATE_CORRUPT")
                 rows.append({"requestId":row["request"],"asset":row["asset"],"revision":row["revision"],
                              "base":receipt["base"],"actorId":receipt["actorId"],
-                             "intent":strict_json(row["intent"]) if row["intent"] else None,
-                             "projection":strict_json(row["projection"]) if row["projection"] else None})
+                             "receiptSHA256":receipt_digest,"intent":intent,"projection":projection})
             return total,remaining,rows
 
     def reconcile_projections(self, api, limit=100, after=None):
@@ -795,12 +815,14 @@ class Authority:
         main=api.get("git/ref/heads/main")["object"]["sha"]
         need(isinstance(main,str) and re.fullmatch(r"[a-f0-9]{40}",main),"REMOTE_STATE_UNAVAILABLE")
         findings=[]
+        observed_refs={}
         for row in rows:
             branch="arctic-leap/candidate/"+row["asset"]+"/"+row["revision"]
             result={"requestId":row["requestId"],"asset":row["asset"],"revision":row["revision"],
                     "branch":branch,"base":row["base"],"baseCurrent":row["base"]==main}
             try:
                 ref=optional_ref(api,branch)
+                observed_refs[branch]=ref
                 intent=row["intent"]
                 projection=row["projection"]
                 if projection is not None:
@@ -836,6 +858,10 @@ class Authority:
             findings.append(result)
             if "ref" in locals():
                 del ref
+        # Re-read earlier refs after the last row, including observed absence.
+        # This catches persistent drift during a page, not ABA or a global snapshot.
+        for branch,observed in observed_refs.items():
+            need(optional_ref(api,branch)==observed,"RECONCILIATION_CHANGED")
         need(self.reconciliation_snapshot(limit,after)==(total,remaining,rows)
              and api.get("git/ref/heads/main")["object"]["sha"]==main,"RECONCILIATION_CHANGED")
         more=remaining>len(rows)

@@ -120,6 +120,43 @@ class AuthorityTests(unittest.TestCase):
         self.assertEqual(fresh.telemetry()["writerDiagnostics"]["metrics"]["writerWait"]["count"],0)
         print("Isolated writer diagnostics:",metrics)
 
+    def test_reconciliation_ref_drift_after_observation_refuses_page(self):
+        self.claim()
+        self.submit()
+        with patch.object(a,"optional_ref",side_effect=[None,"c"*40]) as ref:
+            with self.assertRaisesRegex(a.Refused,"RECONCILIATION_CHANGED"):
+                self.store.reconcile_projections(API(),limit=1)
+        self.assertEqual(ref.call_count,2)
+
+    def test_reconciliation_page_rejects_corrupt_projection_intent(self):
+        import sqlite3
+        self.claim()
+        self.submit()
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO projection_intents VALUES (?,?)",("2"*32,b"{}"))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.reconcile_projections(API(),limit=1)
+
+    def test_page_only_audit_skips_global_scan_and_never_reports_success(self):
+        from authority_audit import build_audit,audit_exit
+        self.claim()
+        self.submit()
+        with patch.object(self.store,"audit_state",side_effect=AssertionError("global scan")), \
+             patch.object(self.store,"telemetry",side_effect=AssertionError("global telemetry")), \
+             patch.object(a,"optional_ref",return_value=None):
+            result=build_audit(self.store,API(),limit=1,page_only=True)
+        self.assertEqual(result["auditScope"],"remote-page-only")
+        self.assertEqual(result["localState"],{"status":"not-performed"})
+        self.assertIsNone(result["telemetry"])
+        self.assertTrue(result["remoteReconciliation"]["complete"])
+        self.assertFalse(result["productionReady"])
+        self.assertEqual(audit_exit(result),2)
+        with self.assertRaisesRegex(a.Refused,"INVALID_AUDIT_SCOPE"):
+            build_audit(self.store,page_only=True)
+        full=build_audit(self.store)
+        self.assertEqual(full["localState"]["status"],"local-state-verified")
+        self.assertEqual(audit_exit(full),0)
+
     def test_contention(self):
         barrier=threading.Barrier(2)
         def run(actor):
