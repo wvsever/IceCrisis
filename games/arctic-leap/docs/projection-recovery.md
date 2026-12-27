@@ -80,7 +80,24 @@ projection observation is also rechecked before recording reconciliation. Histor
 keyset pages (`journal.history`); interruption and reconciliation are separate
 historical observations, not rewritten outcomes. No journal rollback protection,
 shared-host scheduler, cross-journal exclusion or authenticated quiescence proof
-is supplied. The operator must use one journal, quiesce workers, protect storage
+is supplied. Cooperating journalled sweeps and reconciliation now share the
+local worker lock described below. The operator must use one journal, quiesce workers, protect storage
 and reconcile authority state separately; the journal is not a trusted witness.
 Legacy non-journal invocations remain available, explicitly invocation-only.
 No production deployment or activation is authorized.
+
+## Exclusive local worker admission (#188)
+
+A journalled recovery sweep takes a nonblocking exclusive advisory flock on the
+existing private journal inode before selecting pending inventory. It retains
+that independent descriptor across dispatch, verification and outcome commits.
+Reconciliation uses the same lock in addition to the explicit operator
+quiescence assertion. A competing operation receives RECOVERY_WORKER_BUSY
+before inventory or remote work. Unsupported or unavailable locking refuses;
+closing the descriptor on exception or process exit releases the OS lock but
+never clears the durable unresolved attempt. No separate lockfile is created
+or deleted. Use one unchanged journal inode on a trusted local Linux filesystem
+with flock semantics; do not replace or unlink it while workers exist. The lock
+is advisory, not a fencing token, and does not exclude direct low-level journal
+calls, unjournalled recovery, another journal, noncooperating workers or remote
+hosts. It is not a production scheduler or activation authorization.
