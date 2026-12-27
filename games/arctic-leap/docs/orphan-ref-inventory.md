@@ -6,7 +6,10 @@ The operator-only scan_candidate_refs function reads bounded GitHub branch
 pages (up to 100 entries, max page 10000), identifies the dedicated namespace,
 and checks the exact local publication, projection intent and projection
 receipt binding. It distinguishes malformed refs, orphan refs, unrecorded
-refs, prepared/completed exact-head observations and conflicts.
+refs, prepared/completed exact-head observations and conflicts. The exact
+ancestor branch names `arctic-leap` and `arctic-leap/candidate` are separately
+classified as candidate-namespace-blocker: Git cannot create descendant refs
+while these branches exist (#111). The scanner does not remove blockers.
 
 The same remote page and local classifications are rechecked before return.
 Page drift refuses the result; pagination remains non-atomic across concurrent

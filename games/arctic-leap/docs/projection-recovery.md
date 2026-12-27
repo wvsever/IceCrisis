@@ -27,3 +27,7 @@ conflicting ref, a healthy independent later candidate and a lost ref response.
 It verifies no duplicate or unauthorized ref writes. A production scheduler,
 durable recovery metrics, remote orphan inventory, trusted deployment and
 live adversarial verification remain outstanding. No production activation.
+
+## Admission budget before the first projection
+
+Inventory and witness observation consume the same monotonic admission budget. Before every projection, including the first, the executor checks the remaining budget. If no request can be admitted, `admissionDeadlineReached` and `continuationRequired` are true, `pageExhausted` is false, and `nextCursor` remains the incoming cursor (null means resume from the beginning). A deadline is not a failure of authority or proof of an exhausted inventory. An in-flight operation is never cancelled by this admission budget. See #114.

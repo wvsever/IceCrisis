@@ -62,6 +62,26 @@ class ProjectionRecoveryTests(unittest.TestCase):
         self.assertEqual(project.call_count,1)
         self.assertEqual(self.api.ref_writes,0)
 
+    def test_inventory_exhausts_admission_before_first_request(self):
+        for cursor in (None,self.requests[0][0]):
+            with self.subTest(cursor=cursor):
+                # Simulate a slow page observation, without patching the
+                # shared clock used by authority or subprocess internals.
+                with patch("projection_recovery.time") as clock, \
+                     patch.object(self.store,"project",wraps=self.store.project) as project:
+                    clock.monotonic.side_effect=[0,2,2]
+                    result=recover_pending(self.store,self.api,limit=1,after=cursor,
+                                           admission_seconds=1)
+                    project.assert_not_called()
+                self.assertEqual(result["attempted"],0)
+                self.assertEqual(result["verified"],0)
+                self.assertTrue(result["admissionDeadlineReached"])
+                self.assertTrue(result["continuationRequired"])
+                self.assertFalse(result["pageExhausted"])
+                self.assertFalse(result["restartRequired"])
+                self.assertEqual(result["nextCursor"],cursor)
+                self.assertEqual(self.api.ref_writes,0)
+
     def test_invalid_cursor_and_limits_fail_without_writes(self):
         for kwargs in ({"after":"f"*32},{"after":"bad"},{"limit":51},{"limit":0}):
             with self.assertRaises(Refused):

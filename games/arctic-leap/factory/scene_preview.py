@@ -12,10 +12,10 @@ from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
+from scene_sequence import plan, validate_schedule
 
 HERE = Path(__file__).resolve().parent
 REQUIRED = {"polar-bear-cub", "arctic-fish", "ice-floe-a", "ice-floe-b", "iceberg", "snow", "ice", "water"}
-EXPECTED_FRAMES = {"crouch", "launch", "airborne", "catch", "land"}
 
 def require(ok, message):
     if not ok:
@@ -105,15 +105,20 @@ def render(blender, source, selection, out, head, synthetic):
         rendered = preview.parse((out/"frames"/"render.json").read_bytes())
         require(rendered["synthetic"] is synthetic and rendered["artisticAcceptance"] is False
                 and rendered["runtimeAcceptance"] is False,"Scene evidence identity mismatch")
-        require({f["bearClip"] for f in rendered["frames"]} == EXPECTED_FRAMES
-                and len(rendered["frames"])==len(EXPECTED_FRAMES),"Incomplete scene moments")
+        require(rendered["sceneInputSHA256"]==preview.sha((stage/"scene.json").read_bytes()),"Scene input digest mismatch")
         require(set(rendered["restDimensionsMetres"]) == {k for k in REQUIRED if SPECS[k]["kind"] == "model"},
                 "Incomplete imported dimension evidence")
         for k, dimensions in rendered["restDimensionsMetres"].items():
             require_scale(metrics[k], dimensions)
+        dims=rendered["restDimensionsMetres"]
+        expected=plan(dims["ice-floe-a"][0]/2+dims["ice-floe-b"][0]/2+.8,
+                      dims["ice-floe-b"][0],dims["polar-bear-cub"][0])
+        validate_schedule(rendered["frames"],expected)
+        require(len(rendered["sequenceBoundaryDiagnostics"])==6,"Missing boundary evidence")
+        require(rendered["peakProcessRSSBytes"]>0,"Missing resource measurement")
         files = [f for f in rendered["frames"]] + [rendered["materialSwatches"]]
         files += [f["collisionOverlay"] for f in rendered["frames"] if "collisionOverlay" in f]
-        require(len(files)==7,"Missing material or collision evidence")
+        require(len(files)==23,"Missing material or collision evidence")
         for f in files:
             name=f["file"]
             require(preview.NAME.fullmatch(name) and name.endswith(".png"),"Unsafe evidence path")
@@ -124,7 +129,7 @@ def render(blender, source, selection, out, head, synthetic):
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":1,"head":head,"inputCommit":source.head,"synthetic":synthetic,
+    result={"version":2,"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
             "render":rendered,"elapsedSeconds":time.monotonic()-started,

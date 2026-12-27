@@ -64,6 +64,35 @@ def open_prs(api, specs):
                               "head": head["sha"], "draft": bool(pr["draft"])})
     return rows
 
+def exact_head_ci(api, head):
+    """Bounded observational run inventory, never a required-check verdict."""
+    need(re.fullmatch(r"[a-f0-9]{40}", head), "Invalid exact head")
+    runs = []
+    seen = set()
+    total = None
+    for page in range(1, 4):
+        data = api.get(f"actions/runs?head_sha={head}&per_page=100&page={page}")
+        need(isinstance(data, dict) and type(data.get("total_count")) is int
+             and isinstance(data.get("workflow_runs"), list), "Malformed CI inventory")
+        if total is None:
+            total = data["total_count"]
+        need(data["total_count"] == total and 0 <= total <= 300, "CI inventory incomplete")
+        batch = data["workflow_runs"]
+        need(len(batch) <= 100, "Malformed CI page")
+        for run in batch:
+            need(run["head_sha"] == head and type(run["id"]) is int and run["id"] not in seen,
+                 "Stale or duplicate CI observation")
+            seen.add(run["id"])
+            runs.append({k: run.get(k) for k in (
+                "id", "workflow_id", "name", "event", "head_sha", "run_attempt",
+                "status", "conclusion", "created_at", "run_started_at", "updated_at")})
+        if len(runs) == total:
+            return {"status": "observed", "head": head, "runs": runs,
+                    "requiredCheckVerdict": "not-verified"}
+        need(len(batch) == 100 and len(runs) < total, "CI inventory incomplete")
+    raise ValueError("CI inventory exceeds bounded pagination")
+
+
 def claims_snapshot(api, specs):
     # Reuse the lease parser when the independent lease PR has been integrated.
     try:
@@ -167,6 +196,17 @@ def summary(report):
         lines.append("| "+row["id"]+" | "+row["category"]+" | "+str(len(row["candidates"]))+
                      " | "+(", ".join(statuses) or "missing")+" | "+row["claim"]["status"]+
                      " | "+("unavailable" if prs is None else str(len(prs)))+" |")
+    ci = report.get("exactHeadCI", {"status": "unavailable", "runs": None})
+    lines += ["", "## Exact-head CI observations", "",
+              "Status: "+ci["status"]+"; required check verdict: not verified."]
+    if ci["runs"] is not None:
+        lines += ["", "| Run | Workflow | Event | Attempt | State | Conclusion |",
+                  "|---:|---|---|---:|---|---|"]
+        def cell(value):
+            return str(value if value is not None else "unknown").replace("|", "&#124;").replace("\n", " ")
+        for run in ci["runs"]:
+            lines.append("| "+" | ".join(cell(run.get(k)) for k in
+                ("id", "name", "event", "run_attempt", "status", "conclusion"))+" |")
     lines += ["", "## Blockers", *("- "+b for b in report["blockers"])]
     return "\n".join(lines)+"\n"
 
@@ -203,8 +243,14 @@ def main():
         structural = {"head": args.head, "base": args.head, "validated": [],
                       "findings": [{"path":"structural", "message":"Full structural run produced no report"}]}
     observations = []
+    ci = {"status": "unavailable", "head": args.head, "runs": None,
+          "requiredCheckVerdict": "not-verified"}
     claims = pending = None
     if not args.no_remote:
+        try:
+            ci = exact_head_ci(API(REPO, token()), args.head)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            observations.append("Exact-head CI inventory unavailable: "+str(exc))
         try:
             api = API(REPO, token())
             pending = open_prs(api, specs)
@@ -230,6 +276,7 @@ def main():
             observations.append("Trusted authority observation unavailable; do not infer zero events")
     report = assemble(args.head, hashlib.sha256(raw).hexdigest(), specs, revisions, tree_findings,
                       structural, duration, rc, claims, pending, observations, authority_observations)
+    report["exactHeadCI"] = ci
     (args.out/"readiness.json").write_bytes(canonical(report))
     md = summary(report)
     (args.out/"readiness.md").write_text(md, encoding="utf-8")
