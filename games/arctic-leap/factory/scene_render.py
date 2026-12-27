@@ -14,6 +14,7 @@ from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
 from scene_sequence import plan, relation, transition
+from scene_effects import EFFECTS, CONTROL_SAMPLE, atlas, schedule as effect_schedule, uv_rect
 from visual_render import (aim, world_bounds, activate_clip, mute_all,
                            collision_lines, lines, emission)
 
@@ -169,6 +170,73 @@ def plane(name, location, edge, material):
     o.data.materials.append(material)
     return o
 
+def effect_material(root,row):
+    require(len(row["runtime"])==1 and row["runtime"][0]["role"]=="sheet","Invalid effect runtime")
+    image=bpy.data.images.load(str(verified_path(root,row["runtime"][0])),check_existing=False)
+    require(list(image.size)==row["atlasDimensions"],"Effect atlas dimensions changed")
+    image.colorspace_settings.name="sRGB"
+    image.alpha_mode="STRAIGHT"
+    mat=bpy.data.materials.new("Review effect "+row["id"])
+    mat.use_nodes=True
+    nodes,links=mat.node_tree.nodes,mat.node_tree.links
+    nodes.clear()
+    tex=nodes.new("ShaderNodeTexImage")
+    tex.image=image
+    tex.interpolation="Closest"
+    tex.extension="CLIP"
+    transparent=nodes.new("ShaderNodeBsdfTransparent")
+    emit=nodes.new("ShaderNodeEmission")
+    mix=nodes.new("ShaderNodeMixShader")
+    output=nodes.new("ShaderNodeOutputMaterial")
+    links.new(tex.outputs["Color"],emit.inputs["Color"])
+    links.new(tex.outputs["Alpha"],mix.inputs[0])
+    links.new(transparent.outputs[0],mix.inputs[1])
+    links.new(emit.outputs[0],mix.inputs[2])
+    links.new(mix.outputs[0],output.inputs["Surface"])
+    return mat
+
+def effect_cards(root,rows):
+    materials={k:effect_material(root,r) for k,r in rows.items()}
+    objects={}
+    for k in EFFECTS:
+        count=2 if k=="snow-particles" else 1
+        objects[k]=[]
+        for i in range(count):
+            obj=plane("Review effect "+k+" "+str(i),(0,0,0),1,materials[k])
+            obj.hide_render=True
+            objects[k].append(obj)
+    return objects
+
+def apply_effects(sample,rows,objects,camera):
+    layouts={k:r["layout"] for k,r in rows.items()}
+    for group in objects.values():
+        for obj in group:
+            obj.hide_render=True
+    counts={k:0 for k in objects}
+    evidence=[]
+    for e in effect_schedule(sample,layouts):
+        k=e["asset"]
+        row=rows[k]
+        obj=objects[k][counts[k]]
+        counts[k]+=1
+        rect=uv_rect(row["layout"],*row["atlasDimensions"],e["frame"])
+        cw,ch=atlas(row["layout"],*row["atlasDimensions"])
+        obj.location=e["positionMetres"]
+        width=e["widthMetres"]
+        obj.scale=(width,width*ch/cw,1)
+        obj.rotation_mode="QUATERNION"
+        obj.rotation_quaternion=(camera.rotation_euler.to_quaternion() if e["orientation"]=="camera-facing"
+                                 else (1,0,0,0))
+        u0,v0,u1,v1=rect
+        # Derive UVs from actual plane corner coordinates, not loop ordering.
+        for loop in obj.data.loops:
+            co=obj.data.vertices[loop.vertex_index].co
+            obj.data.uv_layers.active.data[loop.index].uv=(u0 if co.x<0 else u1,v0 if co.y<0 else v1)
+        obj.hide_render=False
+        evidence.append(dict(e,revision=row["revision"],runtimeSHA256=row["runtime"][0]["sha256"],uvRect=rect))
+    bpy.context.view_layer.update()
+    return evidence
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, required=True)
@@ -234,6 +302,9 @@ def main():
     camera_data.lens = 35
     camera_data.clip_start = .01
     camera_data.clip_end = max(ocean_extent*3,100)
+    effect_rows={r["id"]:r for r in config["assets"] if r["kind"]=="effect"}
+    require(set(effect_rows)==set(EFFECTS),"Missing scene effects")
+    cards=effect_cards(root,effect_rows)
     frames = []
     def render(name, direction, focus=target, scale=extent):
         camera.location = focus + Vector(direction).normalized()*scale*1.6
@@ -272,7 +343,10 @@ def main():
         try:
             bear_bounds,fish_bounds=world_bounds(bear_pose),world_bounds(fish_pose)
             focus=Vector((sample["bearPlacement"][0],0,freeboard+.5))
-            row=dict(sample,**render(sample["name"],(.45,-1,.75),focus),
+            camera.location=focus+Vector((.45,-1,.75)).normalized()*extent*1.6
+            aim(camera,focus)
+            effect_evidence=apply_effects(sample,effect_rows,cards,camera)
+            row=dict(sample,**render(sample["name"],(.45,-1,.75),focus),effects=effect_evidence,
                      bearBounds=bear_bounds,fishBounds=fish_bounds,
                      bearBoundsClearanceAboveFloeTop=bear_bounds[0][2]-freeboard,
                      placementOnly=True)
@@ -302,6 +376,14 @@ def main():
                 row["collisionOverlay"]=render("catch-collision",(.45,-1,.75),focus)
                 for obj in overlays:
                     bpy.data.objects.remove(obj,do_unlink=True)
+            if sample["name"]==CONTROL_SAMPLE:
+                controls={}
+                for k in EFFECTS:
+                    for obj in cards[k]:
+                        obj.hide_render=True
+                    controls[k]=render(sample["name"]+"-without-"+k,(.45,-1,.75),focus)
+                    apply_effects(sample,effect_rows,cards,camera)
+                row["effectControls"]=controls
             frames.append(row)
         finally:
             clear(bear_pose+fish_pose)
@@ -329,7 +411,8 @@ def main():
               "limitations":["AABB clearance is not contact or collision detection",
                 "Review clock and sampled authored clips are not blended or collision-resolved animation",
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
-                "Effects and audio not rendered; no private engine performance measurement"]}
+                "Atlas cards use prescribed placement, alpha and emissive review shading; no particle or fluid simulation",
+                "Effect control differences can include rendering noise; no audio or private engine performance measurement"]}
     (args.out/"render.json").write_text(json.dumps(result,indent=2,allow_nan=False))
 
 if __name__=="__main__":

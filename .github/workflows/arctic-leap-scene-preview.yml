@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       selection:
-        description: 'JSON map of canonical asset IDs to exact revisions (empty for synthetic regression)'
+        description: 'JSON map of 11 required scene model/material/effect IDs to exact revisions (empty for synthetic regression)'
         type: string
 permissions:
   contents: read
@@ -43,7 +43,10 @@ jobs:
           python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
           tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
       - name: Test review schedule and geometric diagnostic fixtures
-        run: python3 games/arctic-leap/factory/test_scene_sequence.py
+        run: |
+          python3 games/arctic-leap/factory/test_scene_sequence.py
+          python3 games/arctic-leap/factory/test_scene_effects.py
+          node --test games/arctic-leap/factory/test_scene_compare_pixels.cjs
       - name: Render integrated synthetic scene and verify package
         shell: bash
         run: |
