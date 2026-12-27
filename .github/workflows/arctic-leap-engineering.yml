@@ -26,4 +26,4 @@ jobs:
         working-directory: games/arctic-leap/engineering
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          python3 -m unittest -v test_ledger test_discovery test_service
+          python3 -m unittest -v test_ledger test_discovery test_service test_registration
