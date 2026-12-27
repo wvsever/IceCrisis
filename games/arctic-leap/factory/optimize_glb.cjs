@@ -79,12 +79,13 @@ const IMAGE_PROFILE='core-glb-identical-image-views-v1';
 const VERTEX_PROFILE='core-glb-exact-vertex-tuples-v1';
 const STEP_PROFILE='core-glb-exact-step-keys-v1';
 const LINEAR_PROFILE='core-glb-exact-linear-trs-keys-v1';
-const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE];
+const QUAT_PROFILE='core-glb-exact-quaternion-plateaus-v1';
+const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE,QUAT_PROFILE];
 
 // Only exclusively owned, tightly packed float32 STEP TRS samplers.
 // Shared input timelines, morph weights, sparse/interleaved views and other
 // interpolation modes are deliberately not rewritten.
-function stepLayouts({json:j,ranges},interpolation='STEP'){
+function stepLayouts({json:j,ranges},interpolation='STEP',quaternion=false){
   const uses=new Map(),viewUses=new Map();
   const use=(map,i)=>{if(i!==undefined)map.set(i,(map.get(i)||0)+1);};
   for(const a of j.accessors||[]){
@@ -125,7 +126,7 @@ function stepLayouts({json:j,ranges},interpolation='STEP'){
     for(const [si,s] of a.samplers.entries()){
       const targets=paths.get(si);
       if((s.interpolation??'LINEAR')!==interpolation||!targets?.size||
-        ![...targets].every(t=>(interpolation==='STEP'?['translation','rotation','scale']:['translation','scale']).includes(t)))continue;
+        ![...targets].every(t=>(quaternion?['rotation']:interpolation==='STEP'?['translation','rotation','scale']:['translation','scale']).includes(t)))continue;
       const rotation=targets.has('rotation');
       if(rotation&&targets.size!==1)continue;
       const input=layout(s.input,'SCALAR',4),output=layout(s.output,rotation?'VEC4':'VEC3',rotation?16:12);
@@ -246,8 +247,8 @@ function linearSupported(d,x){
   }
   return true;
 }
-function verifyLinearEquivalence(before,after,proof){
-  const a=decode(before),b=decode(after),layouts=stepLayouts(a,'LINEAR'),expected=normalized(a.json),changed=new Set();
+function verifyLinearEquivalence(before,after,proof,quaternion=false){
+  const a=decode(before),b=decode(after),layouts=stepLayouts(a,'LINEAR',quaternion),expected=normalized(a.json),changed=new Set();
   requireThat(Array.isArray(proof)&&proof.length<=256,'Invalid LINEAR conversion proof');
   const seen=new Set();let removed=0,saved=0;
   for(const item of proof){
@@ -275,8 +276,11 @@ function verifyLinearEquivalence(before,after,proof){
         requireThat(stepRow(a,x.input,i).equals(stepRow(b,y.input,k))&&
           stepRow(a,x.output,i).equals(stepRow(b,y.output,k)),'Retained LINEAR key changed');
       }else{
-        requireThat(k+1<n&&collinear(linearPoint(b,y,k),linearPoint(a,x,i),linearPoint(b,y,k+1)),
-          'LINEAR interpolation changed');
+        requireThat(k+1<n&&(quaternion?
+          stepRow(b,y.output,k).equals(stepRow(a,x.output,i))&&
+          stepRow(b,y.output,k+1).equals(stepRow(a,x.output,i)):
+          collinear(linearPoint(b,y,k),linearPoint(a,x,i),linearPoint(b,y,k+1))),
+          quaternion?'Quaternion plateau changed':'LINEAR interpolation changed');
       }
     }
     requireThat(k===n-1,'Unmatched LINEAR event');
@@ -296,17 +300,28 @@ function verifyLinearEquivalence(before,after,proof){
   }
   return {removed,saved};
 }
-function reduceLinearKeys(bytes){
-  const source=decode(bytes),baseline=repack(bytes),layouts=stepLayouts(source,'LINEAR');
+function reduceLinearKeys(bytes,quaternion=false){
+  const source=decode(bytes),baseline=repack(bytes),layouts=stepLayouts(source,'LINEAR',quaternion);
   const json=structuredClone(source.json),data=Buffer.from(source.bin),linearSamplers=[];
   for(const x of layouts.values()){
     if(!linearSupported(source,x))continue;
-    const keep=[0];let prev=linearPoint(source,x,0),current=linearPoint(source,x,1);
-    // Compare adjacent original slopes; every change of slope is retained.
-    for(let i=1;i<x.input.count-1;i++){
-      const next=linearPoint(source,x,i+1);
-      if(!collinear(prev,current,next))keep.push(i);
-      prev=current;current=next;
+    const keep=[0];
+    if(quaternion){
+      // A rotating interval must retain BOTH original boundary keys. Only
+      // delete the interior of a run of bit-identical quaternion values.
+      for(let i=1;i<x.input.count-1;i++){
+        const current=stepRow(source,x.output,i);
+        if(!current.equals(stepRow(source,x.output,i-1))||
+          !current.equals(stepRow(source,x.output,i+1)))keep.push(i);
+      }
+    }else{
+      let prev=linearPoint(source,x,0),current=linearPoint(source,x,1);
+      // Compare adjacent original slopes; every change of slope is retained.
+      for(let i=1;i<x.input.count-1;i++){
+        const next=linearPoint(source,x,i+1);
+        if(!collinear(prev,current,next))keep.push(i);
+        prev=current;current=next;
+      }
     }
     keep.push(x.input.count-1);
     if(keep.length===x.input.count)continue;
@@ -321,8 +336,18 @@ function reduceLinearKeys(bytes){
   if(!linearSamplers.length)return {bytes:baseline,linearSamplers:[],removedKeys:0,animationBytesSaved:0};
   const candidate=repack(encode(json,data));
   if(candidate.length>=baseline.length)return {bytes:baseline,linearSamplers:[],removedKeys:0,animationBytesSaved:0};
-  const {removed,saved}=verifyLinearEquivalence(bytes,candidate,linearSamplers);
+  const {removed,saved}=verifyLinearEquivalence(bytes,candidate,linearSamplers,quaternion);
   return {bytes:candidate,linearSamplers,removedKeys:removed,animationBytesSaved:saved};
+}
+
+// Separate profile identity and report fields. The independent verifier
+// never accepts a nonconstant quaternion segment with a removed key.
+function reduceQuaternionKeys(bytes){
+  const {linearSamplers,...result}=reduceLinearKeys(bytes,true);
+  return {...result,quaternionSamplers:linearSamplers};
+}
+function verifyQuaternionEquivalence(before,after,proof){
+  return verifyLinearEquivalence(before,after,proof,true);
 }
 
 // First conservative profile: one indexed triangle primitive, no morph
@@ -702,9 +727,10 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
     profile===IMAGE_PROFILE?deduplicateImages(bytes):
     profile===VERTEX_PROFILE?deduplicateVertices(bytes):
     profile===STEP_PROFILE?reduceStepKeys(bytes):
-    profile===LINEAR_PROFILE?reduceLinearKeys(bytes):{bytes:repack(bytes)};
+    profile===LINEAR_PROFILE?reduceLinearKeys(bytes):
+    profile===QUAT_PROFILE?reduceQuaternionKeys(bytes):{bytes:repack(bytes)};
   result.converted??=[];result.imagePairs??=[];result.removedVertices??=0;result.vertexBytesSaved??=0;
-  result.stepSamplers??=[];result.linearSamplers??=[];result.removedKeys??=0;result.animationBytesSaved??=0;
+  result.stepSamplers??=[];result.linearSamplers??=[];result.quaternionSamplers??=[];result.removedKeys??=0;result.animationBytesSaved??=0;
   const out=result.bytes;
   const after=await inspectModel(out,spec,descriptor);
   const a=counts(bytes,before),b=counts(out,after);
@@ -733,11 +759,12 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
     convertedIndexAccessors:result.converted,indexAccessorBytesSaved:a.indexAccessorBytes-b.indexAccessorBytes,
     removedDuplicateVertices:result.removedVertices,vertexPayloadBytesSaved:result.vertexBytesSaved,
     reducedStepSamplers:result.stepSamplers,removedStepKeys:profile===STEP_PROFILE?result.removedKeys:0,
-    reducedLinearSamplers:result.linearSamplers,removedLinearKeys:profile===LINEAR_PROFILE?result.removedKeys:0,animationPayloadBytesSaved:result.animationBytesSaved,
+    reducedLinearSamplers:result.linearSamplers,removedLinearKeys:profile===LINEAR_PROFILE?result.removedKeys:0,
+    reducedQuaternionSamplers:result.quaternionSamplers,removedQuaternionKeys:profile===QUAT_PROFILE?result.removedKeys:0,animationPayloadBytesSaved:result.animationBytesSaved,
     duplicateImageViews:result.imagePairs,embeddedImageBytesBefore:imageBefore,embeddedImageBytesAfter:imageAfter,
     embeddedImageBytesSaved:imageSaved,
-    equivalence:result.linearSamplers.length?'exact real-valued piecewise-linear translation/scale function; original breakpoints and endpoints preserved':result.removedKeys?'exact STEP held values over every interval and exact endpoints; other core data unchanged':result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
-    geometryAndAnimation:result.linearSamplers.length?'exact mathematical LINEAR function; runtime floating-point rounding and rendered deviation not measured':result.removedKeys?'exact core STEP function preserved; key identities changed; no rendered deviation measurement':result.removedVertices?'exact corner attributes preserved; vertex identity/connectivity changed by welding; no rendered deviation measurement':'exact decoded core data preserved; no rendered deviation measurement',
+    equivalence:result.quaternionSamplers.length?'exact constant quaternion intervals and unchanged rotating segments, timestamps and endpoints':result.linearSamplers.length?'exact real-valued piecewise-linear translation/scale function; original breakpoints and endpoints preserved':result.removedKeys?'exact STEP held values over every interval and exact endpoints; other core data unchanged':result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
+    geometryAndAnimation:result.quaternionSamplers.length?'mathematical constant orientation preserved; rotating intervals unchanged; engine rounding and rendered deviation not measured':result.linearSamplers.length?'exact mathematical LINEAR function; runtime floating-point rounding and rendered deviation not measured':result.removedKeys?'exact core STEP function preserved; key identities changed; no rendered deviation measurement':result.removedVertices?'exact corner attributes preserved; vertex identity/connectivity changed by welding; no rendered deviation measurement':'exact decoded core data preserved; no rendered deviation measurement',
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
     geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
     elapsedMilliseconds:performance.now()-t,processPeakRSSKiB:process.resourceUsage().maxRSS}};
@@ -751,7 +778,7 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
 async function main(){
   const [dir,out,flag,profile]=process.argv.slice(2);
   requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
-    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1]');
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1|core-glb-exact-quaternion-plateaus-v1]');
   const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
@@ -767,5 +794,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,reduceQuaternionKeys,verifyQuaternionEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
