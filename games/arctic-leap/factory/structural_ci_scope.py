@@ -20,7 +20,7 @@ def git(root, *args):
 
 
 def diff(root, *revs):
-    raw = git(root, "diff", "--name-only", "--no-renames", "-z", *revs, "--")
+    raw = git(root, "diff", "--name-only", "--no-renames", "--no-relative", "-z", *revs, "--")
     if raw and not raw.endswith(b"\0"):
         raise ValueError("Malformed Git path inventory")
     paths = raw.split(b"\0")[:-1]
@@ -38,7 +38,7 @@ def classify(root, head, base, event):
         raise ValueError("Exact head checkout required")
     result = {"version": 1, "head": head, "base": base or None, "event": event,
               "runLifecycle": True, "reason": "full-verification",
-              "lifecycleEvidence": "required-not-yet-executed"}
+              "lifecycleEvidence": "required-check-workflow-step"}
     if event != "pull_request":
         return result
     if not SHA.fullmatch(base):
@@ -67,7 +67,7 @@ def main():
     parser.add_argument("--event", required=True)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[3]
     result = classify(root, args.head, args.base, args.event)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print("run_lifecycle=" + str(result["runLifecycle"]).lower())
