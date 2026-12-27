@@ -11,9 +11,11 @@ import time
 
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
+from scene_contacts import (MAX_TRIANGLES, MAX_VERTICES, sample_indices, closest, support, validate_contacts)
 from scene_sequence import plan, relation, transition, vertex_transition, MAX_TRANSITION_VERTICES
 from scene_effects import CARDS, EFFECTS, CONTROL_SAMPLE, atlas, schedule as effect_schedule, uv_rect
 from visual_render import (aim, world_bounds, activate_clip, mute_all,
@@ -164,6 +166,46 @@ def transition_snapshot(copies):
 def compare_snapshots(before,after):
     require(before[0]==after[0],"Changed evaluated transition topology")
     return vertex_transition(before[1],after[1])
+
+def surface_geometry(objects):
+    """Build world-space triangle BVH; retain bounded deterministic vertex samples."""
+    vertices=[]
+    triangles=[]
+    deps=bpy.context.evaluated_depsgraph_get()
+    for obj in objects:
+        evaluated=obj.evaluated_get(deps)
+        mesh=evaluated.to_mesh()
+        try:
+            mesh.calc_loop_triangles()
+            require(len(vertices)+len(mesh.vertices)<=MAX_VERTICES and
+                    len(triangles)+len(mesh.loop_triangles)<=MAX_TRIANGLES,
+                    "Surface diagnostic geometry budget exceeded")
+            offset=len(vertices)
+            vertices.extend(evaluated.matrix_world @ v.co for v in mesh.vertices)
+            triangles.extend(tuple(offset+i for i in t.vertices) for t in mesh.loop_triangles)
+        finally:
+            evaluated.to_mesh_clear()
+    require(vertices and triangles,"Missing surface geometry")
+    require(all(math.isfinite(x) for v in vertices for x in v),"Nonfinite surface geometry")
+    samples=[vertices[i] for i in sample_indices(len(vertices))]
+    tree=BVHTree.FromPolygons(vertices,triangles,all_triangles=True)
+    require(tree is not None,"Surface BVH construction failed")
+    return tree,samples
+
+def contact_fixture():
+    # A triangle occupies only half its rectangular AABB. A point above the
+    # empty half must miss, despite lying inside the AABB footprint.
+    tree=BVHTree.FromPolygons([(0,0,0),(2,0,0),(0,2,0)],[(0,1,2)],all_triangles=True)
+    hit=support([Vector((.25,.25,.5)),Vector((.25,.25,-.2)),Vector((1.8,1.8,.5))],tree,0.,0.)
+    require(hit["hitCount"]==2,"Surface fixture footprint mismatch")
+    require(abs(hit["minimum"]["verticalClearanceMetres"]+.2)<1e-6 and
+            abs(hit["maximum"]["verticalClearanceMetres"]-.5)<1e-6,"Surface fixture clearance mismatch")
+    miss=support([Vector((1.8,1.8,.5))],tree,0.,0.)
+    require(miss["hitCount"]==0 and miss["minimum"] is None,"Surface fixture false hit")
+    near=closest([Vector((.25,.25,.5))],tree)
+    require(abs(near["nearest"]["distanceMetres"]-.5)<1e-6,"Surface fixture distance mismatch")
+    touching=closest([Vector((.25,.25,0))],tree)
+    require(touching["nearest"]["distanceMetres"]<1e-6,"Surface fixture missed contact")
 
 def clear(copies):
     for o in copies:
@@ -346,6 +388,11 @@ def main():
         return {"file":p.name,"sha256":sha(p),"renderSeconds":time.monotonic()-start_render}
     # Review clock deliberately preserves both sides of each clip boundary.
     environment={m["row"]["id"]:world_bounds(m["meshes"]) for m in (a,b,iceberg)}
+    if config["synthetic"]:
+        contact_fixture()
+    surface_started=time.monotonic()
+    floe_surfaces={m["row"]["id"]:surface_geometry(m["meshes"])[0] for m in (a,b)}
+    surface_setup_seconds=time.monotonic()-surface_started
     def framing(bb):
         projected=[world_to_camera_view(scene,camera,Vector((x,y,z)))
                    for x in (bb[0][0],bb[1][0]) for y in (bb[0][1],bb[1][1])
@@ -387,6 +434,17 @@ def main():
                 "bearWaterVerticalExtentMetres":[bear_bounds[0][2],bear_bounds[1][2]],
                 "fishWaterVerticalExtentMetres":[fish_bounds[0][2],fish_bounds[1][2]],
                 "bearCollisionProxy":relation(bear_bounds,proxy_bounds(bear))}
+            contact_started=time.monotonic()
+            bear_tree,bear_samples=surface_geometry(bear_pose)
+            fish_tree,fish_samples=surface_geometry(fish_pose)
+            contact={"bearToFish":closest(bear_samples,fish_tree),
+                     "fishToBear":closest(fish_samples,bear_tree),
+                     "bearFloeSupport":{k:support(bear_samples,tree,environment[k][1][2],environment[k][0][2])
+                                        for k,tree in floe_surfaces.items()},
+                     "elapsedSeconds":time.monotonic()-contact_started}
+            validate_contacts(contact)
+            row["sampledSurfaceDiagnostics"]=contact
+            del bear_tree,fish_tree,bear_samples,fish_samples
             row["framing"]={"bear":framing(bear_bounds),"fish":framing(fish_bounds),
                             "cameraLocationMetres":list(camera.location)}
             if frames and frames[-1]["reviewTimeSeconds"]==sample["reviewTimeSeconds"]:
@@ -440,7 +498,7 @@ def main():
     result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
               "frames":frames,"materialSwatches":swatches,
               "sequenceBoundaryDiagnostics":boundaries,"transitionDiagnosticSeconds":transition_seconds,
-              "environmentBounds":environment,
+              "environmentBounds":environment,"surfaceSetupSeconds":surface_setup_seconds,
               "floeSeparation":relation(environment["ice-floe-a"],environment["ice-floe-b"]),
               "sceneInputSHA256":sha(args.input),
               "peakProcessRSSBytes":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if sys.platform=="darwin" else 1024),
@@ -455,6 +513,7 @@ def main():
                 "Review clock and sampled authored clips are not blended or collision-resolved animation",
                 "Corresponding endpoint vertex displacement measures geometric change, not perceptual quality or continuous motion",
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
+                "Sampled vertex-to-triangle distances are upper bounds on minimum surface distance; vertical clearance is not penetration depth or paw contact",
                 "Atlas cards use prescribed placement, alpha and diffuse review shading; no particle or fluid simulation",
                 "Effect control differences can include rendering noise; no audio or private engine performance measurement"]}
     (args.out/"render.json").write_text(json.dumps(result,indent=2,allow_nan=False))
