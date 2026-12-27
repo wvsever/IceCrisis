@@ -7,3 +7,7 @@ A trusted operator must explicitly provision the database and authenticate each 
 Remaining #99 work: authenticated shared service/client, complete paginated GitHub discovery and eligibility policy, dependency and changed-file verification, actual exact-head PR registration and closure reconciliation, historical contention/latency and recovery metrics, deployment and live multi-agent verification. Never substitute GitHub comments for exclusive claims; do not close #99 based on this increment.
 
 Run tests in the engineering directory with python3 -m unittest -v test_ledger.
+
+## Cross-PR scope admission (Refs #139)
+
+The claim snapshot must additionally provide `openPRPathsComplete: true` and `openPRPaths`: the complete union of changed paths of **all** open repository PRs (including old and new names for renames). Missing, invalid or oversized inventories fail closed. An unrelated PR can block a claim by exact path or ancestor/descendant overlap; unrelated disjoint paths do not block it. Candidate and final asset paths are not eligible engineering scopes. A trusted adapter must obtain this inventory using complete pagination and exact PR heads; this patch does not implement that adapter, prevent changes after observation, verify actual engineering PR paths, or activate shared service access. The old snapshot format is intentionally rejected. #139 remains open.

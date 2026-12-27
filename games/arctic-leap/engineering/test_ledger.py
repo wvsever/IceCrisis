@@ -13,7 +13,8 @@ class AllocationTests(unittest.TestCase):
         Ledger.provision(self.path)
         self.ledger=Ledger(self.path,lambda:self.now)
     def snap(self,*rows):
-        return {"complete":True,"observedAt":self.now,"issues":[
+        return {"complete":True,"observedAt":self.now,
+                "openPRPathsComplete":True,"openPRPaths":[],"issues":[
             dict(issue=n,scope=[scope],eligible=True,openPR=False,
                  dependenciesSatisfied=True,priority=1) for n,scope in rows]}
     def claim(self,session,request,snapshot,ttl=10):
@@ -59,6 +60,38 @@ class AllocationTests(unittest.TestCase):
         self.assertEqual(self.ledger.operate("a","renew","renew",issue=99,fence=1,ttl=20)["expiresAt"],125)
         self.ledger.operate("a","release","release",issue=99,fence=1)
         self.assertEqual(self.claim("b","r",self.snap((99,"games/arctic-leap/engineering")))["fence"],2)
+    def test_unrelated_open_pr_scope_conflict(self):
+        s=self.snap((139,"games/arctic-leap/engineering"),
+                    (62,"games/arctic-leap/docs/operational-readiness.md"))
+        s["openPRPaths"]=["games/arctic-leap/engineering/ledger.py",
+                          "unrelated/readme.md"]
+        result=self.claim("a","r",s)
+        self.assertEqual(result["issue"],62)
+        self.assertEqual(self.claim("b","r",s)["status"],"no-eligible-work")
+        s["openPRPaths"]=[]
+        self.assertEqual(self.claim("b","r2",s)["issue"],139)
+
+    def test_incomplete_or_invalid_pr_paths_fail_closed(self):
+        s=self.snap((139,"games/arctic-leap/engineering"))
+        for i,bad in enumerate((dict(s,openPRPathsComplete=False),
+                               dict(s,openPRPaths=None),
+                               dict(s,openPRPaths=["../unsafe"]),
+                               dict(s,openPRPaths=[""]*5001))):
+            with self.assertRaisesRegex(ValueError,"OPEN_PR_PATHS"):
+                self.claim("a",str(i),bad)
+        del s["openPRPathsComplete"]
+        with self.assertRaisesRegex(ValueError,"INCOMPLETE_OPEN_PR_PATHS"):
+            self.claim("a","missing",s)
+        self.assertEqual(self.ledger.telemetry()["decisions"],{})
+
+    def test_candidate_and_asset_scopes_rejected(self):
+        for i,scope in enumerate(("games/arctic-leap/candidates",
+                                 "games/arctic-leap/candidates/characters",
+                                 "games/arctic-leap/assets",
+                                 "games/arctic-leap/assets/characters")):
+            with self.assertRaisesRegex(ValueError,"PRODUCTION_SCOPE"):
+                self.claim("a",str(i),self.snap((139,scope)))
+
     def test_clock_rollback(self):
         self.claim("a","r",self.snap((99,"games/arctic-leap/engineering")))
         self.now=99
