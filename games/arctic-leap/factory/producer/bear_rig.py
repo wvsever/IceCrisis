@@ -8,19 +8,28 @@ def at(x, y, z):
     return np.array([x, y, z], float) + SHIFT
 
 
-SHOULDER, ELBOW, WRIST, FBALL, FTOE = (at(.103, .455, .175), at(.128, .295, .105), at(.118, .088, .150),
-                                       at(.118, .026, .228), at(.118, .020, .290))
-HIP, KNEE, ANKLE, HBALL, HTOE = (at(.098, .450, -.255), at(.128, .282, -.155), at(.118, .092, -.305),
-                                 at(.118, .026, -.185), at(.118, .020, -.123))
-TOES = (-.048, -.025, 0, .025, .048)
-EYE, EYE_R = at(.0590, .6975, .4995), .0152
+def turned(p, pivot, angle):
+    """Turn a point outwards about an upright axis through the pivot."""
+    c, s = np.cos(angle), np.sin(angle)
+    d = p - pivot
+    return pivot + np.array([c * d[0] + s * d[2], d[1], c * d[2] - s * d[0]])
+
+
+FORE_OUT, HIND_OUT = .21, .17  # paws point slightly outwards
+SHOULDER, ELBOW, WRIST = at(.103, .455, .175), at(.128, .295, .105), at(.118, .088, .150)
+FBALL, FTOE = turned(at(.118, .026, .228), WRIST, FORE_OUT), turned(at(.118, .020, .290), WRIST, FORE_OUT)
+HIP, KNEE, ANKLE = at(.098, .450, -.255), at(.128, .282, -.155), at(.118, .092, -.305)
+HBALL, HTOE = turned(at(.118, .026, -.185), ANKLE, HIND_OUT), turned(at(.118, .020, -.123), ANKLE, HIND_OUT)
+EYE, EYE_R = at(.0465, .6900, .4950), .0115
+# Turning about x (the axis across the head) by these angles shuts an eye: upper lids down, lower lids up.
+LID_CLOSED, LIDLOW_CLOSED = .84, -.40
 
 
 def skeleton():
     b = {"root": (np.zeros(3), np.array([0, 0, .2]), None),
          "body": (at(0, .49, -.07), at(0, .49, .05), "root"),
          "pelvis": (at(0, .50, -.08), at(0, .50, -.30), "body"),
-         "tail": (at(0, .525, -.355), at(0, .475, -.40), "pelvis"),
+         "tail": (at(0, .545, -.355), at(0, .455, -.385), "pelvis"),
          "chest": (at(0, .49, .02), at(0, .51, .20), "body"),
          "neck1": (at(0, .530, .20), at(0, .585, .275), "chest"),
          "neck2": (at(0, .585, .275), at(0, .645, .355), "neck1"),
@@ -31,7 +40,7 @@ def skeleton():
          "belly": (at(0, .400, -.03), at(0, .330, -.03), "body")}
     for side, m in (("L", 1), ("R", -1)):
         f = np.array([m, 1, 1])
-        b["ear." + side] = (at(.074, .740, .390) * f, at(.086, .800, .393) * f, "head")
+        b["ear." + side] = (at(.070, .735, .372) * f, at(.090, .785, .372) * f, "head")
         b["lid." + side] = (EYE * f, (EYE + [0, .006, .010]) * f, "head")
         b["lidlow." + side] = (EYE * f, (EYE + [0, -.006, .010]) * f, "head")
         b["scapula." + side] = (at(.075, .580, .130) * f, SHOULDER * f, "chest")
@@ -39,7 +48,7 @@ def skeleton():
         b["forearm." + side] = (ELBOW * f, WRIST * f, "upperarm." + side)
         b["paw." + side] = (WRIST * f, FBALL * f, "forearm." + side)
         b["fingers." + side] = (FBALL * f, FTOE * f, "paw." + side)
-        b["ham." + side] = (at(.085, .480, -.320) * f, at(.095, .380, -.350) * f, "pelvis")
+        b["ham." + side] = (at(.085, .480, -.300) * f, at(.095, .380, -.320) * f, "pelvis")
         b["thigh." + side] = (HIP * f, KNEE * f, "pelvis")
         b["shin." + side] = (KNEE * f, ANKLE * f, "thigh." + side)
         b["foot." + side] = (ANKLE * f, HBALL * f, "shin." + side)
