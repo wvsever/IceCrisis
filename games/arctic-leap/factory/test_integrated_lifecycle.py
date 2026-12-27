@@ -149,6 +149,81 @@ class LocalGitAPI:
         return receipt
 
 class LifecycleTests(unittest.TestCase):
+    def test_postmerge_historical_impact_exact_dependency_and_review(self):
+        from unittest.mock import patch
+        import acceptance_evidence as evidence
+        import historical_impact as impact
+        import verify_acceptance as v
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)/"repo"
+            root.mkdir()
+            api = LocalGitAPI(root)
+            dep, dep_files = fixture("ice")
+            api.install(dep_files)
+            base = api.main()
+            revision, files = fixture("game-hud", [("ice", dep)])
+            published = api.install(files)
+            head = published["commit"]
+            merge = api.main()
+            policy = v.canonical({"version":1,"repository":v.REPO,"producerIds":[1],
+                "gates":{g:{"reviewerIds":[i],"criteriaSHA256":"a"*64,
+                           "requiredEvidence":["qa.json"]} for i,g in enumerate(v.GATES,2)}})
+            raw = b"synthetic historical evidence"
+            binding = v.receipt_payload(1,head,"game-hud",revision,"structural",None,
+                v.sha(files["candidate.json"]),{k:v.sha(d) for k,d in files.items() if k!="candidate.json"},
+                {"qa.json":v.sha(raw)},"a"*64,v.sha(policy),base=base,inventory_hash=v.sha(MANIFEST))
+            review = {"id":5,"state":"APPROVED","commit_id":head,
+                      "submitted_at":"2026-01-01T00:00:00Z",
+                      "user":{"id":2,"type":"User","login":"synthetic"},
+                      "body":json.dumps(dict(binding,reviewerId=2))}
+            receipt = {"actorId":1,"asset":"game-hud","revision":revision,
+                       "base":base,"inventorySHA256":v.sha(MANIFEST)}
+            record = {"version":1,"result":{
+                "status":"authenticated-review-receipt-verified","binding":binding,
+                "reviews":v.select_review([review],binding,{2},{1}),
+                "publicationAuthority":{"authority":receipt,"gitProjection":{
+                    "git":{"commit":head},"authorityReceiptSHA256":v.sha(v.canonical(receipt))}},
+                "promotionAuthorized":False,"otherGatesVerified":False},
+                "reviewObservations":[review]}
+            archive, digest = evidence.write_archive(Path(tmp),record,policy,{"qa.json":raw})
+            old_get = api.get
+            def get(path):
+                if path == "pulls/1":
+                    return {"state":"closed","merged":True,"merge_commit_sha":merge,
+                        "head":{"sha":head,"repo":{"full_name":v.REPO}},
+                        "base":{"ref":"main","repo":{"full_name":v.REPO}}}
+                if path == "pulls/1/reviews?per_page=100":
+                    return [review]
+                return old_get(path)
+            with patch.object(api,"get",side_effect=get):
+                api.git("commit","--allow-empty","-m","Unrelated main advance")
+                report = impact.assess(api,archive,digest,policy)
+                self.assertEqual(report["status"],"no-observed-historical-impact")
+                self.assertEqual(set(report["dependencyClosure"]),{"ice","game-hud"})
+                self.assertFalse(report["promotionAuthorized"])
+                self.assertFalse(report["currentAcceptanceVerified"])
+                self.assertFalse(report["revocationStatusVerified"])
+                # New immutable revision of the same dependency is not drift.
+                _, other = fixture("ice",label="New synthetic revision")
+                api.install(other)
+                self.assertEqual(impact.assess(api,archive,digest,policy)["findings"],[])
+                # Remove one byte-bound dependency file from the original revision.
+                _,_,dep_path = pub.describe(dep_files,SPECS)
+                name = next(k for k in dep_files if k!="candidate.json")
+                api.git("rm",dep_path+"/"+name)
+                api.git("commit","-m","Synthetic dependency damage")
+                review["state"] = "DISMISSED"
+                report = impact.assess(api,archive,digest,policy+b"\n")
+                self.assertEqual({f["kind"] for f in report["findings"]},
+                                 {"dependency-changed","policy-changed","current-gate-review-unverified"})
+                self.assertEqual([f["stage"] for f in report["findings"] if f["kind"]=="dependency-changed"],
+                                 ["current"])
+                # Historical evidence remains verifiable, despite current drift.
+                self.assertEqual(evidence.verify_archive(archive,digest)["status"],
+                                 "historical-evidence-integrity-verified")
+                with self.assertRaisesRegex(ValueError,"Archive digest mismatch"):
+                    impact.assess(api,archive,"0"*64,policy)
+
     def test_all_five_kinds_and_immutable_readback(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
