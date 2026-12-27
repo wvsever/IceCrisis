@@ -172,7 +172,7 @@ export class SceneView {
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
-    this.ocean.update(time, at, bear.mode === 'swim', poses);
+    this.ocean.update(time, at, yaw, this.afloat, poses);
     this.scenery.update(time, at);
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.

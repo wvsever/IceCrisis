@@ -62,7 +62,7 @@ uniform mat4 uMirrorMatrix;
 uniform vec4 uFloes[FLOES];
 uniform float uModels[FLOES];
 uniform float uEdge[64];
-uniform vec4 uSwimmer;
+uniform vec4 uSwimmer; // place, heading, 1 while swimming
 uniform vec3 uSunColor;
 varying vec3 vWorld;
 varying float vHeight;
@@ -148,8 +148,15 @@ void main() {
 
   // Foam washes against the ice and around a swimming bear.
   float wash = edge - 0.05 - 0.05 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) - vHeight * 0.5;
-  float body2 = uSwimmer.w > 0.0 ? abs(length(p - uSwimmer.xy) - 0.55) * 1.6 : 9.0;
-  float band = max(exp(-max(wash, 0.0) * 6.5), 0.75 * exp(-body2 * 4.0) * uSwimmer.w);
+  float band = exp(-max(wash, 0.0) * 6.5);
+  if (uSwimmer.w > 0.0 && distance < 60.0) {
+    // Broken water along the back and shoulders, and two lines of it that spread out behind.
+    vec2 off = p - uSwimmer.xy, ahead = vec2(sin(uSwimmer.z), cos(uSwimmer.z));
+    float along = dot(off, ahead), aside = abs(off.x * ahead.y - off.y * ahead.x), behind = -along - 0.25;
+    float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.17;
+    float trail = behind > 0.0 ? exp(-abs(aside - 0.19 - behind * 0.34) * 11.0 - behind * 1.3) : 0.0;
+    band = max(band, uSwimmer.w * max(0.62 * exp(-abs(skin - 0.02) * 9.0), 0.66 * trail));
+  }
   float foam = 0.0;
   if (band > 0.03) {
   float pattern = 0.5 * ripples(p * 0.63 + slope * 0.2 + uTime * 0.012).z + 0.5 * ripples(p * 1.7 - uTime * 0.02).z;
@@ -255,11 +262,11 @@ export class Ocean {
     this.mirror?.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
   }
 
-  update(time: number, at: Vec3, swimming: boolean, poses: readonly FloePose[]) {
+  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[]) {
     this.mesh.material.uniforms.uTime!.value = time;
     this.mesh.position.set(at.x, 0, at.z);
     poses.forEach((p, i) => this.floes[i]!.set(p.x, p.z, p.cos, p.sin));
-    this.swimmer.set(at.x, at.z, 0, swimming ? 1 : 0);
+    this.swimmer.set(at.x, at.z, yaw, afloat);
   }
 
   /** Draws the objects that the water reflects: everything above the surface, seen from below it, on a transparent ground. */
