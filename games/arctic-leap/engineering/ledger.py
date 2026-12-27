@@ -1,0 +1,183 @@
+"""Isolated engineering allocation core. No production or GitHub mutation.
+Only a trusted adapter may supply identities, eligibility snapshots and clock.
+The database must be explicitly provisioned by an operator on a local disk.
+"""
+import json
+import re
+import sqlite3
+import time
+from pathlib import Path
+from contextlib import contextmanager
+
+SCHEMA = """
+CREATE TABLE clock (id INTEGER PRIMARY KEY CHECK(id=1), now INTEGER NOT NULL);
+INSERT INTO clock VALUES(1,0);
+CREATE TABLE assignments (
+ issue INTEGER PRIMARY KEY, fence INTEGER NOT NULL, session TEXT NOT NULL,
+ expiry INTEGER NOT NULL, scope TEXT NOT NULL, active INTEGER NOT NULL);
+CREATE TABLE events (
+ seq INTEGER PRIMARY KEY, session TEXT NOT NULL, request TEXT NOT NULL,
+ input TEXT NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL,
+ UNIQUE(session,request));
+CREATE TABLE registrations (
+ issue INTEGER NOT NULL, fence INTEGER NOT NULL, pr INTEGER NOT NULL,
+ head TEXT NOT NULL, base TEXT NOT NULL, PRIMARY KEY(issue,fence,pr,head));
+"""
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+def identity(value):
+    require(isinstance(value,str) and re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}",value),
+            "INVALID_IDENTITY")
+    return value
+
+def issue_id(value):
+    require(type(value) is int and 0 < value <= 2147483647,"INVALID_ISSUE")
+    return value
+
+def paths(values):
+    require(isinstance(values,list) and 0 < len(values) <= 64,"INVALID_SCOPE")
+    for value in values:
+        require(isinstance(value,str) and len(value)<=256 and
+                re.fullmatch(r"[A-Za-z0-9._/-]+",value) and
+                all(x not in ("",".","..") for x in value.split("/")) and
+                (value.startswith("games/arctic-leap/") or
+                 value.startswith(".github/workflows/arctic-leap-")),
+                "INVALID_SCOPE")
+        require(not value.startswith("games/arctic-leap/assets/"),"PRODUCTION_SCOPE")
+    return sorted(set(values))
+
+def overlaps(left,right):
+    return any(a==b or a.startswith(b+"/") or b.startswith(a+"/")
+               for a in left for b in right)
+
+class Ledger:
+    def __init__(self, path, clock=time.time):
+        self.path=Path(path).resolve()
+        require(self.path.is_file(),"STATE_UNAVAILABLE")
+        self.clock=clock
+
+    @staticmethod
+    def provision(path):
+        # Never silently open or replace an existing database.
+        path=Path(path).resolve()
+        with path.open("xb"):
+            pass
+        with sqlite3.connect(path) as db:
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def transaction(self):
+        db=sqlite3.connect(self.path.as_uri()+"?mode=rw",uri=True,timeout=5,
+                           isolation_level=None)
+        db.row_factory=sqlite3.Row
+        try:
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("BEGIN IMMEDIATE")
+            now=int(self.clock())
+            prior=db.execute("SELECT now FROM clock WHERE id=1").fetchone()[0]
+            require(now>=prior,"CLOCK_ROLLBACK")
+            db.execute("UPDATE clock SET now=? WHERE id=1",(now,))
+            yield db,now
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def operate(self, session, request, action, *, issue=None, fence=None,
+                ttl=None, snapshot=None, pr=None, head=None, base=None):
+        """Trusted service-only entry point; snapshot MUST be verified server-side.
+        Retries recover historical decisions, not current authority.
+        """
+        identity(session); identity(request)
+        require(action in ("claim","renew","release","register"),"INVALID_ACTION")
+        if action in ("claim","renew"):
+            require(type(ttl) is int and 1<=ttl<=3600,"INVALID_TTL")
+        payload=canonical(dict(action=action,issue=issue,fence=fence,ttl=ttl,
+                               snapshot=snapshot,pr=pr,head=head,base=base))
+        require(len(payload)<=500000,"INPUT_LIMIT")
+        with self.transaction() as (db,now):
+            old=db.execute("SELECT input,result FROM events WHERE session=? AND request=?",
+                           (session,request)).fetchone()
+            if old:
+                require(old["input"]==payload,"REQUEST_CONFLICT")
+                return dict(json.loads(old["result"]),replayed=True)
+            result={"status":"ineligible"}
+            if action=="claim":
+                require(isinstance(snapshot,dict) and snapshot.get("complete") is True
+                        and type(snapshot.get("observedAt")) is int
+                        and 0<=now-snapshot["observedAt"]<=60,"STALE_OR_INCOMPLETE_SNAPSHOT")
+                rows=snapshot.get("issues")
+                require(isinstance(rows,list) and len(rows)<=500,"INVALID_SNAPSHOT")
+                active=db.execute("SELECT * FROM assignments WHERE active=1 AND expiry>?",
+                                  (now,)).fetchall()
+                candidates=[]; seen=set()
+                for row in rows:
+                    n=issue_id(row["issue"])
+                    require(n not in seen,"DUPLICATE_ISSUE"); seen.add(n)
+                    if n==70 or row.get("eligible") is not True:
+                        continue
+                    if row.get("openPR") is not False or row.get("dependenciesSatisfied") is not True:
+                        continue
+                    scope=paths(row["scope"])
+                    priority=row.get("priority",0)
+                    require(type(priority) is int and 0<=priority<=100,"INVALID_PRIORITY")
+                    if any(a["issue"]==n or overlaps(scope,json.loads(a["scope"]))
+                           for a in active):
+                        continue
+                    candidates.append((-priority,n,scope))
+                if any(a["session"]==session for a in active):
+                    result={"status":"session-busy"}
+                elif candidates:
+                    _,n,scope=min(candidates)
+                    previous=db.execute("SELECT fence,expiry,active FROM assignments WHERE issue=?",
+                                        (n,)).fetchone()
+                    generation=1 if previous is None else previous["fence"]+1
+                    recovered=bool(previous and previous["active"] and previous["expiry"]<=now)
+                    db.execute("INSERT OR REPLACE INTO assignments VALUES(?,?,?,?,?,1)",
+                               (n,generation,session,now+ttl,canonical(scope)))
+                    result={"status":"claimed","issue":n,"fence":generation,
+                            "expiresAt":now+ttl,"recoveredExpired":recovered}
+                else:
+                    result={"status":"no-eligible-work"}
+            else:
+                issue_id(issue)
+                require(type(fence) is int and fence>0,"INVALID_FENCE")
+                row=db.execute("SELECT * FROM assignments WHERE issue=?",(issue,)).fetchone()
+                require(row is not None and row["active"] and row["expiry"]>now
+                        and row["session"]==session and row["fence"]==fence,"STALE_FENCE")
+                if action=="renew":
+                    expiry=max(row["expiry"],now+ttl)
+                    db.execute("UPDATE assignments SET expiry=? WHERE issue=?",(expiry,issue))
+                    result={"status":"renewed","issue":issue,"fence":fence,"expiresAt":expiry}
+                elif action=="release":
+                    db.execute("UPDATE assignments SET active=0 WHERE issue=?",(issue,))
+                    result={"status":"released","issue":issue,"fence":fence}
+                else:
+                    issue_id(pr)
+                    require(all(isinstance(x,str) and re.fullmatch(r"[a-f0-9]{40}",x)
+                                for x in (head,base)),"INVALID_REVISION")
+                    # An intent only; no assertion of GitHub ownership or CI.
+                    db.execute("INSERT OR IGNORE INTO registrations VALUES(?,?,?,?,?)",
+                               (issue,fence,pr,head,base))
+                    stored=db.execute("SELECT base FROM registrations WHERE issue=? AND fence=? AND pr=? AND head=?",
+                                      (issue,fence,pr,head)).fetchone()
+                    require(stored["base"]==base,"REGISTRATION_CONFLICT")
+                    result={"status":"registration-intent","issue":issue,"fence":fence,
+                            "pr":pr,"head":head,"base":base,"verified":False}
+            db.execute("INSERT INTO events(session,request,input,result,at) VALUES(?,?,?,?,?)",
+                       (session,request,payload,canonical(result),now))
+            return result
+
+    def telemetry(self):
+        """Bounded aggregate; no claim of external operational measurements."""
+        with sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5) as db:
+            rows=db.execute("SELECT json_extract(result,'$.status'),count(*) FROM events GROUP BY 1").fetchall()
+            return {"scope":"local-engineering-ledger","decisions":dict(rows),
+                    "externalCI":None,"verifiedClosures":None}
