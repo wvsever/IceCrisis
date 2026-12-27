@@ -1,0 +1,51 @@
+name: Arctic Leap game QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/game/**'
+      - '.github/workflows/arctic-leap-game.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-game-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    defaults:
+      run:
+        working-directory: games/arctic-leap/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the locked dependencies
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm ci --no-audit --no-fund
+      - name: Simulation tests
+        run: npm test
+      - name: Type check and static build
+        run: npm run build
+      - name: Play the built game in Chromium
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - name: Keep the build and the playtest video
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-game-${{ env.HEAD_SHA }}
+          path: |
+            games/arctic-leap/game/dist
+            games/arctic-leap/game/test-results
+          if-no-files-found: warn

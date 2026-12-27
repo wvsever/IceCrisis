@@ -1,0 +1,124 @@
+import { loadAssets } from './assets/loader';
+import { FollowCamera } from './camera/camera';
+import type { HostAdapter, RunningGame } from './host/host';
+import { Input } from './input/input';
+import { Hud } from './rendering/hud';
+import { SceneView } from './rendering/scene';
+import { DT } from './simulation/constants';
+import type { Course } from './simulation/course';
+import { createGame, previewJump, stepGame, type Bear, type GameEvent, type GameState, type JumpPrediction } from './simulation/simulation';
+import { DEFAULT_SEED, generateCourse } from './world/generate';
+
+export interface GameOptions { seed?: number; dragOnly?: boolean; onDebug?(view: DebugView): void }
+export interface DebugView { course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number } }
+
+/** After a stall the game slows down instead of racing to catch up. */
+const MAX_STEPS = 5;
+
+export async function startGame(container: HTMLElement, host: HostAdapter, options: GameOptions = {}): Promise<RunningGame> {
+  const course = generateCourse(options.seed ?? DEFAULT_SEED);
+  const assets = await loadAssets(host);
+  const scene = new SceneView(container, assets, course), hud = new Hud(container), camera = new FollowCamera();
+  let state = createGame(course), previous: Bear = structuredClone(state.bear);
+  let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
+  let furthest = 0, waiting = 0, last = performance.now(), frame = 0;
+
+  const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
+  let size = '', drawn = false;
+  /** Resizing clears the canvas, so it happens just before drawing. True when something changed. */
+  const resize = () => {
+    const width = container.clientWidth, height = container.clientHeight, now = `${width} ${height} ${devicePixelRatio}`;
+    if (now === size) return false;
+    size = now;
+    scene.resize(width, height, devicePixelRatio);
+    camera.resize(width, height);
+    return true;
+  };
+
+  function pause() {
+    if (phase !== 'playing') return;
+    phase = 'paused';
+    input.deactivate();
+    hud.showPanel('Paused', '', [{ label: 'Resume', run: play }, { label: 'Restart', run: restart }, { label: 'Exit', run: exit }]);
+  }
+
+  function play() {
+    phase = 'playing';
+    hud.hidePanel();
+    waiting = 0;
+    input.activate();
+  }
+
+  function restart() {
+    state = createGame(course);
+    previous = structuredClone(state.bear);
+    furthest = 0;
+    input.aimYaw = 0;
+    play();
+  }
+
+  function finish() {
+    phase = 'ended';
+    input.deactivate();
+    const { score, outcome } = state;
+    hud.showPanel(outcome === 'arrived' ? 'You crossed the ice' : 'Out of energy',
+      `${score.points} points\n${score.fish} of ${course.fish.length} fish, ${score.metres} m in ${Math.round(state.tick * DT)} s`,
+      [{ label: 'Play again', run: restart }, { label: 'Exit', run: exit }]);
+  }
+
+  function stop() {
+    if (phase === 'stopped') return;
+    phase = 'stopped';
+    cancelAnimationFrame(frame);
+    input.dispose();
+    hud.dispose();
+    scene.dispose();
+  }
+
+  function exit() {
+    stop();
+    host.onExit();
+  }
+
+  function show(event: GameEvent, now: number) {
+    if (event.type === 'splash') scene.ring(event.position, 1.8, 1.2);
+    if (event.type === 'catch') { scene.hold(event.fish, now); hud.announce(`+${event.points}`, now); }
+    if (event.type === 'land' && event.inset < 0) hud.announce('Just made it', now);
+  }
+
+  const preview = () => previewJump(course, state, input.aimYaw, input.aimPitch);
+
+  function draw(now: number) {
+    if (phase === 'stopped') return;
+    frame = requestAnimationFrame(draw);
+    const seconds = Math.min(0.25, Math.max(0, (now - last) / 1000));
+    last = now;
+    const resized = resize();
+    if (phase === 'playing') {
+      waiting = Math.min(waiting + seconds, MAX_STEPS * DT);
+      while (waiting >= DT && !state.outcome) {
+        waiting -= DT;
+        previous = structuredClone(state.bear);
+        stepGame(course, state, input.take());
+        if (state.bear.mode === 'ice') furthest = Math.max(furthest, state.bear.floe);
+        for (const event of state.events) show(event, now);
+      }
+      if (state.outcome) finish();
+    }
+    // Nothing moves while a panel is open: one picture is enough.
+    if (phase === 'playing') drawn = false;
+    else if (drawn && !resized) return;
+    else drawn = true;
+    const alpha = state.outcome ? 1 : waiting / DT, jump = preview();
+    camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? seconds : 0);
+    hud.update(course, state, jump, furthest, input.notice, now);
+    scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now);
+  }
+
+  options.onDebug?.({ course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }) });
+  input.activate();
+  // The player may have switched away while the game was loading.
+  if (!document.hasFocus() || document.hidden) pause();
+  frame = requestAnimationFrame(draw);
+  return { stop };
+}

@@ -1,0 +1,77 @@
+# Arctic Leap: the game
+
+A greybox prototype (milestones M0 and M1). All shapes are temporary; no factory assets are used.
+
+## Run it
+You need a desktop computer, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
+
+```sh
+cd games/arctic-leap/game
+npm ci
+npm run dev
+```
+Open http://localhost:5173 and press Start. Stop the server with Ctrl+C.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the game locally |
+| `npm test` | Tests the simulation in Node, without a browser |
+| `npm run build` | Checks types and writes the static site to `dist/` |
+| `npm run preview` | Serves `dist/` at http://localhost:4173 |
+| `npm run test:browser` | Plays the built game in Chromium (first time: `npx playwright install chromium`) |
+
+## Play
+Cross ten drifting floes and catch fish in mid-air on the way.
+
+| Input | Action |
+|---|---|
+| W A S D | Run and swim; Shift walks |
+| Mouse | Aim; moving it up makes the jump steeper |
+| Space | Hold to charge, release to jump; Q cancels |
+| Left click | Snap at a fish while in the air |
+| E | Climb out of the water at an ice edge |
+| Esc | Pause; losing focus pauses too |
+| B | Show the collision shapes |
+
+A full charge jumps too far for most floes: let go when the landing marker is well inside the next one, or press Q and charge again.
+
+A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 seconds. Jump as it breaks the surface and click when it is near the bear's head. A fish gives 10 points, times up to 4 for a streak; falling in the water ends the streak. Each metre forward gives one point, once. In the water energy lasts 15 seconds. The run ends on the tenth floe or when energy runs out.
+
+If the browser refuses to capture the mouse, drag to aim. Add `?seed=3` to the address for another course.
+
+## How it is built
+`src/simulation`, `src/world` and `src/session` hold the rules and use no browser or rendering code; a test enforces this. Everything else draws the state or collects input.
+
+- **Fixed steps.** 60 per second. The same course and controls give exactly the same run. After a stall the game slows down instead of catching up.
+- **Floe motion is a function of time.** The jump preview therefore flies the real jump, with the floes where they will be. Tolerance: a landing is within 1 mm of the preview at the moment of release (500 random jumps in `tests/jump.test.ts`). "Uncertain" means less than 0.25 m inside the edge.
+- **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps over the middle of the gap, where a good jump passes, clear of the ice.
+- **Assets** come only through `src/assets/loader.ts`, which maps factory model IDs to placeholder shapes. **The page around the game** is reached only through `src/host/host.ts`.
+- **No external requests.** The built page carries a content policy that blocks them, and the browser tests check for them.
+- Tuning values are in `src/simulation/constants.ts`.
+
+## Scale and collision
+Metres, Y up, +Z forward, water at height zero, as in the factory.
+
+| Shape | Source |
+|---|---|
+| Bear | Factory capsule 0.36 × 0.60 × 1.05 m, origin between the paws; walk 0.39 and run 1.85 m/s |
+| Fish | 0.445 m long, origin at the centre |
+| Floe A, floe B | 5.65 × 5.23 m and 4.75 × 5.91 m overall; collision box 4.97 × 4.60 m and 4.18 × 5.20 m |
+
+- The floe sizes were measured on the producer's shape before mesh simplification. Compare them with the exported models in M2.
+- The factory's collision box is a rectangle, but the floes are rounded: 12% (A) and 16% (B) of the box is over open water, up to 0.9 m past the ice. The game keeps the box's size and height and cuts its corners to the ice.
+- The bear is supported at its origin, so its paws can reach over the edge. The capsule is shown for scale; it does not collide by itself yet.
+
+## Dependencies
+Exact versions, with a lockfile. Only Three.js is shipped.
+
+| Package | Version | License |
+|---|---|---|
+| three | 0.188.0 | MIT |
+| @types/three | 0.188.0 | MIT |
+| vite | 8.4.6 | MIT |
+| vitest | 5.1.2 | MIT |
+| typescript | 7.1.2 | Apache-2.0 |
+| @playwright/test | 1.63.0 | Apache-2.0 |
+
+Their own dependencies are MIT, Apache-2.0, ISC or BSD-3-Clause, plus Lightning CSS (MPL-2.0), a build tool that is not shipped.

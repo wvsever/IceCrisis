@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Arctic Leap (greybox)</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="title">
+      <h1>Arctic Leap</h1>
+      <p class="note">Greybox prototype. All shapes are temporary.</p>
+      <p>Leap across ten drifting floes and snatch fish out of the air on the way.</p>
+      <dl class="keys">
+        <div><dt>W A S D</dt><dd>run and swim (Shift: walk)</dd></div>
+        <div><dt>Mouse</dt><dd>aim; up and down changes the jump angle</dd></div>
+        <div><dt>Space</dt><dd>hold to charge, release to jump (Q cancels)</dd></div>
+        <div><dt>Left click</dt><dd>snap at a fish while in the air</dd></div>
+        <div><dt>E</dt><dd>climb out of the water at an ice edge</dd></div>
+        <div><dt>Esc</dt><dd>pause</dd></div>
+      </dl>
+      <label><input type="checkbox" id="drag" /> Aim by dragging instead of capturing the mouse</label>
+      <button id="start" type="button" autofocus>Start</button>
+      <p id="problem" role="alert" hidden></p>
+    </main>
+    <div id="game" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
