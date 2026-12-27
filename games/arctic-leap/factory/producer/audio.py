@@ -1,9 +1,9 @@
-"""Synthesised ambience and gameplay sounds. 48 kHz, 16-bit PCM."""
+"""Synthesised ambience and gameplay sounds. 44.1 kHz, 16-bit PCM."""
 import numpy as np
 
 import core
 
-RATE = 48000
+RATE = 44100
 
 
 def band(rng, n, low, high, slope=0.0):
@@ -29,112 +29,137 @@ def decay(t, attack, tail):
     return np.where(t < 0, 0, (1 - np.exp(-np.maximum(t, 0) / attack)) * np.exp(-np.maximum(t, 0) / tail))
 
 
-def bubbles(rng, n, count, start, spread, low, high, level=1.0):
-    """Minnaert-style resonant drops: short sines whose pitch rises as they collapse."""
-    out, t = np.zeros(n), np.arange(n) / RATE
+def bubbles(rng, n, count, start, spread, low, high, loop=False):
+    """Minnaert-style resonant drops: short sines that rise slightly as they collapse, thinning out with time."""
+    out = np.zeros(n)
     for _ in range(count):
-        at, freq, tail = start + rng.exponential(spread), rng.uniform(low, high), rng.uniform(.012, .045)
-        i = int(at * RATE)
-        m = min(n - i, int(tail * 9 * RATE))
-        if m <= 0:
+        late = rng.random() * n / RATE if loop else rng.exponential(spread)
+        freq = low * (high / low) ** rng.random()
+        tail = rng.uniform(9, 20) / freq
+        i, u = int((start + late) * RATE), np.arange(int(tail * 7 * RATE)) / RATE
+        if not loop and i + len(u) > n:
             continue
-        u = t[:m]
-        out[i:i + m] += rng.uniform(.25, 1) * level * decay(u, .0012, tail) * np.sin(2 * np.pi * freq * (u + 2.2 * u * u))
+        level = rng.uniform(.2, 1) * (1 if loop else np.exp(-late / spread / 2))
+        out[(i + np.arange(len(u))) % n] += level * decay(u, .0008, tail) * np.sin(2 * np.pi * freq * u * (1 + .04 * u / tail))
     return out
 
 
-def finish(x, peak_db, fade=.012):
-    """Remove DC, taper both ends and set the sample peak."""
-    x = np.asarray(x, float)
-    x = x - x.mean(0)
+def high_pass(x, corner):
+    """Causal second-order cut, circular over the array."""
+    s = 1j * np.fft.rfftfreq(len(x), 1 / RATE)[:, None] / corner
+    flat = np.fft.irfft(np.fft.rfft(x.reshape(len(x), -1), axis=0) * (s / (1 + s)) ** 2, len(x), axis=0)
+    return flat.reshape(x.shape)
+
+
+def loudness(x):
+    """Highest 100 ms RMS above 150 Hz, in dBFS: a rough stand-in for perceived level."""
+    y = high_pass(np.asarray(x, float), 150)
+    power = np.convolve((y * y).reshape(len(y), -1).mean(1), np.ones(RATE // 10) / (RATE // 10), "same")
+    return 10 * np.log10(power.max())
+
+
+def finish(x, level, fade=0.0):
+    """Remove rumble, set the loudness, round off peaks at -3 dBFS and taper the ends of one-shots."""
     n, m = len(x), int(fade * RATE)
+    x = high_pass(np.concatenate([x, 0 * x]) if m else x, 35)[:n]
     if m:
-        ramp = np.ones(n)
-        ramp[:48] = np.linspace(0, 1, 48)
-        ramp[-m:] = np.linspace(1, 0, m)
-        x = x * (ramp if x.ndim == 1 else ramp[:, None])
-    return x / np.abs(x).max() * 10 ** (peak_db / 20)
+        x[:32] *= np.linspace(0, 1, 32)
+        x[-m:] *= np.cos(np.linspace(0, np.pi / 2, m)) ** 2
+    gain, y = 1.0, x
+    for _ in range(4):  # the soft limit lowers the level a little, so settle on it
+        gain *= 10 ** ((level - loudness(y)) / 20)
+        y = .70 * np.tanh(x * gain / .70)
+    return y
 
 
-def ambience(seconds=32):
+def ambience(seconds=14):
+    """Polar wind over open water. Without single memorable events, so that a short loop does not give itself away."""
     rng = np.random.default_rng(401)
     n = seconds * RATE
-    gust, breath = slow(rng, n, 5), slow(rng, n, 2.2)
-    lap = np.clip(slow(rng, n, 1.4) * 1.6 - .6, 0, 1) ** 1.5
-    whistle = np.clip(gust * 1.7 - .7, 0, 1) ** 2
-    crack = np.zeros(n)
-    for at, low in ((9.3, 90), (21.7, 62)):  # distant ice settling
-        i, m = int(at * RATE), int(2.2 * RATE)
-        u = np.arange(m) / RATE
-        crack[i:i + m] += decay(u, .010, .45) * (np.sin(2 * np.pi * low * u - 9 * np.exp(-u * 7)) + .5 * band(rng, m, 60, 420))
+    t = np.arange(n) / RATE
+    gust, breath = .3 + .7 * slow(rng, n, 3.5), slow(rng, n, 1.3)
+    pitch = 260 * 2 ** (1.3 * (.7 * gust + .3 * breath))  # the wind's resonance climbs with its strength
+    laps = [(k + rng.uniform(.1, .9)) * seconds / 12 for k in range(12)]
     channels = []
     for c in range(2):
         r = np.random.default_rng(410 + c)
-        x = .55 * band(r, n, 60, 380, .5) * (.35 + .65 * gust) + .20 * band(r, n, 350, 1500, .3) * (.15 + .85 * gust * breath)
-        x += .055 * band(r, n, 760, 980) * whistle + .16 * band(r, n, 500, 3800, .4) * lap + .10 * band(r, n, 35, 130)
-        x += .20 * np.roll(crack, c * 260)
-        x += .06 * bubbles(r, n, 130, 0, seconds / 2.2, 380, 1100) * (.3 + lap)
+        x = .42 * band(r, n, 70, 420, .5) * (.45 + .55 * gust) + .16 * band(r, n, 350, 2400, .5) * (.25 + .75 * gust * breath)
+        for f in 200 * 2 ** (np.arange(10) / 4):
+            x += .27 * band(r, n, f * .93, f * 1.07) * np.exp(-(np.log2(pitch / f) / .22) ** 2) * (.2 + .8 * gust)
+        for at in laps:  # wavelets against the floe, each a little left or right
+            since = (t - at + .012 * r.uniform(-1, 1)) % seconds
+            swell = decay(since, .16, r.uniform(.16, .30)) * r.uniform(.5, 1)
+            x += .40 * swell * band(r, n, 260, 1900, .5) + .10 * swell * band(r, n, 1500, 6000, .3)
+            x += .12 * np.roll(bubbles(r, n, 14, 0, .22, 420, 1500), int((at + .10) * RATE))
         channels.append(x)
-    # No fade: the loop point is continuous because every layer is circular or silent there.
-    return finish(np.stack(channels, 1), -9, fade=0)
+    return finish(np.stack(channels, 1), -27)  # circular throughout, so the loop point is continuous
 
 
 def catch():
+    """Jaws snap on a wet fish, which slaps twice or three times."""
     rng = np.random.default_rng(421)
     n = int(.42 * RATE)
     t = np.arange(n) / RATE
-    snap = decay(t - .020, .0008, .012) * band(rng, n, 900, 5200)
-    body = decay(t - .020, .0015, .050) * np.sin(2 * np.pi * (190 * t + 4 * np.exp(-t * 30)))
-    slap = sum(decay(t - at, .001, .022) * g for at, g in ((.075, .8), (.118, .55), (.171, .4), (.235, .22))) * band(rng, n, 500, 3200, .2)
-    return finish(.8 * snap + .9 * body + .55 * slap + .25 * bubbles(rng, n, 9, .05, .07, 600, 1500), -3)
+    x = .9 * decay(t - .004, .0006, .010) * band(rng, n, 900, 6000)
+    x += .8 * decay(t - .004, .0015, .032) * np.sin(2 * np.pi * (170 * t + 2.2 * (1 - np.exp(-t * 40))))
+    for at, g in ((.072, .62), (.121, .44), (.183, .28)):
+        x += g * (decay(t - at, .0012, .016) * band(rng, n, 450, 3600, .2) + .6 * decay(t - at, .002, .020) * band(rng, n, 160, 500))
+    return finish(x + .20 * bubbles(rng, n, 14, .05, .06, 900, 3200), -16, .05)
 
 
 def climb():
+    """Three claw holds: bite, drag through ice, then water running off the coat."""
     rng = np.random.default_rng(431)
     n = int(1.25 * RATE)
     t = np.arange(n) / RATE
     x = np.zeros(n)
-    for at, g in ((.03, .9), (.36, .75), (.70, 1.0)):  # claws bite, then drag
+    for at, g in ((.01, .85), (.35, .72), (.70, 1.0)):
         for k in range(5):
-            x += g * .5 * decay(t - at - k * .007, .0004, .006) * band(rng, n, 1800, 8000)
-        rasp = np.clip(slow(rng, n, .02), .2, 1)
-        x += g * .34 * decay(t - at - .035, .03, .085) * band(rng, n, 900, 4600, .2) * rasp
-        x += g * .5 * decay(t - at, .004, .045) * np.sin(2 * np.pi * 105 * t)
-    x += .35 * bubbles(rng, n, 46, .12, .33, 700, 2100) + .16 * decay(t - .72, .05, .2) * band(rng, n, 400, 3000, .3)
-    return finish(x, -5, .06)
+            x += g * .5 * decay(t - at - k * rng.uniform(.004, .009), .0004, .005) * band(rng, n, 1600, 8000)
+        rasp = np.clip(slow(rng, n, .012) * 1.7 - .4, .08, 1)
+        x += g * .42 * decay(t - at - .03, .035, .075) * band(rng, n, 800, 4800, .2) * rasp
+        x += g * .55 * decay(t - at, .004, .030) * band(rng, n, 70, 240)
+    x += .22 * bubbles(rng, n, 70, .10, .40, 900, 3600) + .10 * decay(t - .72, .06, .16) * band(rng, n, 500, 4000, .3)
+    return finish(x, -18, .10)
 
 
 def jump():
+    """Hind paws push off packed snow and the body rushes past."""
     rng = np.random.default_rng(441)
-    n = int(.55 * RATE)
+    n = int(.50 * RATE)
     t = np.arange(n) / RATE
-    push = decay(t, .003, .045) * np.sin(2 * np.pi * (80 * t + 2.2 * np.exp(-t * 26)))
-    crunch = decay(t, .002, .040) * band(rng, n, 700, 4200) * np.clip(slow(rng, n, .008), .1, 1)
-    air = decay(t - .05, .07, .11) * band(rng, n, 260, 1300, .3)
-    return finish(.9 * push + .55 * crunch + .42 * air, -4, .08)
+    push = decay(t, .004, .035) * np.sin(2 * np.pi * (78 * t + 1.8 * (1 - np.exp(-t * 30))))
+    crunch = decay(t, .003, .038) * band(rng, n, 600, 4600, .1) * np.clip(slow(rng, n, .004) * 1.8 - .5, .05, 1)
+    rush = decay(t - .04, .06, .075)
+    air = rush * band(rng, n, 250, 900, .3) + .6 * rush * t / .2 * band(rng, n, 800, 2600, .3)
+    return finish(.8 * push + .8 * crunch + .40 * air, -18, .12)
 
 
 def land():
+    """Fore paws, then hind paws, into snow over solid ice."""
     rng = np.random.default_rng(451)
-    n = int(.85 * RATE)
+    n = int(.70 * RATE)
     t = np.arange(n) / RATE
     x = np.zeros(n)
-    for at, g in ((0, 1.0), (.082, .75)):  # fore paws, then hind
-        x += g * decay(t - at, .002, .085) * np.sin(2 * np.pi * (52 * t + 1.6 * np.exp(-np.maximum(t - at, 0) * 24)))
-        x += g * .55 * decay(t - at, .0015, .050) * band(rng, n, 350, 3400, .2) * np.clip(slow(rng, n, .006), .15, 1)
-    x += .10 * decay(t - .12, .02, .20) * band(rng, n, 1800, 6500) * np.clip(slow(rng, n, .012) * 1.6 - .5, 0, 1)
-    return finish(x, -3, .10)
+    for at, g in ((0, 1.0), (.082, .72)):
+        u = np.maximum(t - at, 0)
+        x += g * .9 * decay(t - at, .002, .055) * np.sin(2 * np.pi * (58 * u + 2.4 * (1 - np.exp(-u * 32))))
+        x += g * .8 * decay(t - at, .002, .040) * band(rng, n, 90, 420, .2)
+        x += g * .55 * decay(t - at, .0015, .045) * band(rng, n, 500, 4200, .2) * np.clip(slow(rng, n, .004) * 1.8 - .5, .08, 1)
+    x += .09 * decay(t - .10, .03, .13) * band(rng, n, 1500, 6500) * np.clip(slow(rng, n, .008) * 1.8 - .6, 0, 1)
+    return finish(x, -15, .14)
 
 
 def splash():
+    """Slap of the surface, the cavity closing, then spray raining back."""
     rng = np.random.default_rng(461)
-    n = int(1.9 * RATE)
+    n = int(1.8 * RATE)
     t = np.arange(n) / RATE
-    thump = decay(t, .003, .075) * np.sin(2 * np.pi * (66 * t + 2.0 * np.exp(-t * 18)))
-    burst = decay(t, .006, .16) * band(rng, n, 300, 5200, .35)
-    spray = decay(t - .10, .11, .34) * band(rng, n, 1500, 8500, .2) * (.5 + .5 * slow(rng, n, .04))
-    cavity = decay(t - .13, .02, .12) * np.sin(2 * np.pi * (120 * t + 55 * t * t))
-    return finish(.8 * thump + .9 * burst + .34 * spray + .35 * cavity + .30 * bubbles(rng, n, 85, .16, .36, 420, 1700), -3, .25)
+    slap = decay(t, .002, .030) * band(rng, n, 250, 6500, .2) + .7 * decay(t, .003, .055) * np.sin(2 * np.pi * (62 * t + 2.0 * (1 - np.exp(-t * 20))))
+    rush = decay(t - .02, .05, .20) * band(rng, n, 220, 3200, .5)
+    gulp = decay(t - .20, .03, .070) * (np.sin(2 * np.pi * (105 * t + 70 * t * t)) + .8 * band(rng, n, 120, 520))
+    spray = decay(t - .10, .16, .30) * band(rng, n, 1400, 9000, .3) * (.45 + .55 * slow(rng, n, .03))
+    return finish(.85 * slap + .75 * rush + .45 * gulp + .26 * spray + .20 * bubbles(rng, n, 240, .14, .36, 600, 3800), -14, .35)
 
 
 GAMEPLAY = {"catch": catch, "climb": climb, "jump": jump, "land": land, "splash": splash}

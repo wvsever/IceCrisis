@@ -106,9 +106,56 @@ class BearMotion(unittest.TestCase):
         self.assertGreater(min(self.targets), .3)
 
 
+def decode_png(data):
+    """Independent straightforward decoder for the encoder's own output."""
+    w, h, kind = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"), data[25]
+    c = {0: 1, 2: 3, 6: 4}[kind]
+    size = int.from_bytes(data[33:37], "big")
+    raw = np.frombuffer(zlib.decompress(data[41:41 + size]), np.uint8).reshape(h, w * c + 1).tolist()
+    prior, rows = [0] * (w * c), []
+    for filter_, *row in raw:
+        for i in range(w * c):
+            a, b, d = row[i - c] if i >= c else 0, prior[i], prior[i - c] if i >= c else 0
+            p = a + b - d
+            paeth = min((a, b, d), key=lambda v: abs(p - v))  # min keeps the first on a tie, as PNG requires
+            row[i] = (row[i] + (0, a, b, (a + b) // 2, paeth)[filter_]) & 255
+        rows.append(row)
+        prior = row
+    return np.array(rows, np.uint8).reshape(h, w, c)
+
+
+class Png(unittest.TestCase):
+    def test_pixels_survive_every_filter_plan_and_block_edge(self):
+        rng = np.random.default_rng(9)
+        y, x = np.mgrid[0:300, 0:40]
+        ramp = np.stack([x * 3 + y, x * y // 40, 255 - y], -1).astype(np.uint8)
+        for a in (ramp, ramp[..., :1], rng.integers(0, 256, (300, 11, 4), np.uint8), np.zeros((1, 1, 3), np.uint8),
+                  np.repeat(rng.integers(0, 256, (1, 40, 3), np.uint8), 300, 0)):
+            np.testing.assert_array_equal(decode_png(core.png_bytes(a)), a)
+        np.testing.assert_array_equal(decode_png(core.png_bytes(ramp[..., 0]))[..., 0], ramp[..., 0])
+
+
 class Flat(unittest.TestCase):
+    def test_coarse_values_stay_within_half_a_step(self):
+        a = np.arange(256, dtype=np.uint8)
+        for step in (3, 4, 5):
+            b = flat.coarse(a, step)
+            self.assertLessEqual(np.abs(a.astype(int) - b).max(), step // 2)
+            self.assertEqual(b[128], 128)  # a flat normal stays exactly flat
+
+    def test_effect_cells_have_clear_gutters_and_light_hidden_texels(self):
+        maps, layout = flat.snow_particles(cell=64)
+        for a in map(decode_png, maps["sheet"]):
+            cell = a.shape[0] // layout["rows"]
+            cells = a.reshape(layout["rows"], cell, layout["columns"], cell, 4).swapaxes(1, 2)
+            for edge in (cells[:, :, 0], cells[:, :, -1], cells[:, :, :, 0], cells[:, :, :, -1]):
+                self.assertEqual(edge[..., 3].max(), 0)
+            self.assertTrue((cells[..., 3].max((2, 3)) > 200).all())
+            self.assertGreaterEqual(a[a[..., 3] == 0].reshape(-1, 4)[:, :3].min(), 245)
+
     def test_tileable_sources_have_no_seam(self):
-        for image in (flat.spectrum(5, 1.8, 1, 20, size=128), flat.cells(6, 5, 128, .1)[0]):
+        wave = flat.spectrum(5, 1.8, 1, 20, size=128)
+        for image in (wave, flat.cells(6, 5, 128, .1)[0], flat.warp(wave, 3 * wave, 2 * wave)):
             inner = np.abs(np.diff(image, axis=1)).max()
             self.assertLess(np.abs(image[:, 0] - image[:, -1]).max(), inner * 1.5)
 
@@ -134,38 +181,19 @@ class Audio(unittest.TestCase):
             np.testing.assert_array_equal(x, make(), name)
             self.assertLess(np.abs(x).max(), .75)
             self.assertLess(abs(x[-1]), 1e-6)
+            self.assertLess(np.abs(x[-audio.RATE // 50:]).max(), .003, name)  # it has died away, not been cut off
+
+    def test_effects_sit_above_the_ambience_at_similar_loudness(self):
+        levels = {name: audio.loudness(make()) for name, make in audio.GAMEPLAY.items()}
+        self.assertLess(max(levels.values()) - min(levels.values()), 6, levels)
+        self.assertGreater(min(levels.values()), audio.loudness(audio.ambience(10)) + 6)
 
     def test_ambience_loops_without_a_click(self):
-        x = audio.ambience(26)
+        x = audio.ambience(10)
         self.assertLess(np.abs(x[0] - x[-1]).max(), np.abs(np.diff(x, axis=0)).max())
 
 
 class Encoders(unittest.TestCase):
-    def test_png_pixels_survive_every_filter(self):
-        y, x = np.mgrid[0:48, 0:40]
-        noisy = np.random.default_rng(2).integers(0, 256, (12, 40))
-        plane = np.concatenate([(3 * x)[:12], (5 * y)[12:24], (4 * x + 4 * y)[24:36], noisy]).astype(np.uint8)
-        used = set()
-        for channels in (1, 3, 4):
-            image = np.stack([np.roll(plane, k, 1) for k in range(channels)], -1)
-            data, at, packed = core.png_bytes(image), 8, b""
-            while at < len(data):
-                size = int.from_bytes(data[at:at + 4], "big")
-                packed += data[at + 8:at + 8 + size] if data[at + 4:at + 8] == b"IDAT" else b""
-                at += size + 12
-            raw, stride, above = zlib.decompress(packed), 40 * channels, bytes(40 * channels)
-            for row in range(48):
-                kind, *line = raw[row * (stride + 1):(row + 1) * (stride + 1)]
-                for i in range(stride):
-                    a, b, c = (line[i - channels] if i >= channels else 0), above[i], (above[i - channels] if i >= channels else 0)
-                    p = a + b - c
-                    paeth = min((abs(p - v), k, v) for k, v in enumerate((a, b, c)))[2]
-                    line[i] = (line[i] + (0, a, b, (a + b) // 2, paeth)[kind]) % 256
-                self.assertEqual(line, image[row].reshape(-1).tolist())
-                above = line
-                used.add(kind)
-        self.assertGreater(len(used), 2)
-
     def test_wav_reads_back(self):
         samples = np.random.default_rng(3).uniform(-1, 1, (500, 2))
         with wave.open(io.BytesIO(core.wav_bytes(samples, 44100))) as f:
