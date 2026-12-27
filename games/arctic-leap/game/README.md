@@ -34,6 +34,14 @@ Cross ten drifting floes and catch fish in mid-air on the way.
 | Esc | Pause; losing focus pauses too |
 | B | Show the collision shapes |
 
+| Landing marker | Meaning |
+|---|---|
+| Green ring with a dot | Safe landing |
+| Amber dashed ring | Close to the edge |
+| Red cross | Lands in the water |
+
+The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. A white ring on the water is always a fish about to leap; it shows faintly through the bear.
+
 A full charge jumps too far for most floes: let go when the landing marker is well inside the next one, or press Q and charge again.
 
 A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 seconds. Jump as it breaks the surface and click when it is near the bear's head. A fish gives 10 points, times up to 4 for a streak; falling in the water ends the streak. Each metre forward gives one point, once. In the water energy lasts 15 seconds. The run ends on the tenth floe or when energy runs out.

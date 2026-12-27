@@ -1,23 +1,23 @@
 import {
-  ACESFilmicToneMapping, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CylinderGeometry, DirectionalLight, Fog, Group, InstancedMesh,
-  LineBasicMaterial, LineLoop, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, RingGeometry, Scene, SphereGeometry, Texture,
+  ACESFilmicToneMapping, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CylinderGeometry, DirectionalLight, Fog, Group, 
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, RingGeometry, Scene, Texture,
   Vector3, WebGLRenderer, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
-import { CATCH, DT, FISH, RECOVERY } from '../simulation/constants';
+import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, type Course } from '../simulation/course';
 import { lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
 import { BearAnimation, FishAnimation } from './animation';
+import { Cues } from './cues';
 import { Detail, SUBMERGED } from './lod';
 import { Ocean } from './ocean';
 import type { Quality } from './quality';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
-const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
-const DOTS = 36, RINGS = 14;
+const RINGS = 14;
 
 interface Ring { mesh: Mesh<RingGeometry, MeshBasicMaterial>; age: number; life: number; size: number }
 
@@ -29,7 +29,7 @@ export class SceneView {
   private readonly parts: Record<string, Object3D> = {};
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
-  private readonly cues: Mesh<RingGeometry, MeshBasicMaterial>[];
+  private readonly cues: Cues;
   private readonly sun = new DirectionalLight(SUN_COLOR, 4.2);
   private readonly light: ReturnType<typeof skyLight>;
   private readonly ocean: Ocean;
@@ -38,9 +38,6 @@ export class SceneView {
   /** Present only with `?debug`. */
   readonly stats: Stats | null;
   private readonly sky: Mesh;
-  private readonly dots: InstancedMesh;
-  private readonly dotPaint = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-  private readonly target: Mesh<RingGeometry, MeshBasicMaterial>;
   private readonly rings: Ring[] = [];
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -97,10 +94,8 @@ export class SceneView {
     this.stats = debug ? new Stats(container, this.renderer, quality.name) : null;
 
     const ringPaint = (color: number) => new MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, fog: false });
-    this.cues = course.fish.map(() => new Mesh(flat(new RingGeometry(0.8, 1, 28)) as RingGeometry, ringPaint(0xffffff)));
-    // Transparent objects are sorted by distance; without this the water hides every ring beyond the bear.
-    for (const cue of this.cues) cue.renderOrder = 1;
-    this.scene.add(...this.cues);
+    this.cues = new Cues(course);
+    this.scene.add(this.cues.group);
     for (let i = 0; i < RINGS; i++) {
       const mesh = new Mesh(flat(new RingGeometry(0.75, 1, 28)) as RingGeometry, ringPaint(0xffffff));
       mesh.visible = false;
@@ -108,12 +103,6 @@ export class SceneView {
       this.rings.push({ mesh, age: 1, life: 1, size: 1 });
       this.scene.add(mesh);
     }
-
-    this.dots = new InstancedMesh(new SphereGeometry(0.045, 6, 5), this.dotPaint, DOTS);
-    this.dots.frustumCulled = false;
-    this.target = new Mesh(flat(new RingGeometry(0.28, 0.4, 28)) as RingGeometry, new MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
-    this.target.renderOrder = 5;
-    this.scene.add(this.dots, this.target);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });
     course.floes.forEach((f, i) => {
@@ -165,6 +154,12 @@ export class SceneView {
     Object.assign(ring, { age: 0, life, size });
   }
 
+  /** The bear has jumped: keep showing where it will land. */
+  release(jump: JumpPrediction) { this.cues.release(jump); }
+
+  /** Forgets the previous run. */
+  reset() { this.cues.reset(); }
+
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
 
@@ -172,7 +167,7 @@ export class SceneView {
    * `previous` is the bear one tick before `state`, `alpha` the position between the two.
    * Floes and fish are functions of time and need no interpolation.
    */
-  render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number): void {
+  render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number): void {
     const time = Math.max(0, state.tick - 1 + alpha) * DT, { bear } = state;
     const at = this.bearPosition(state, previous, alpha), yaw = previous.yaw + wrapAngle(bear.yaw - previous.yaw) * alpha;
 
@@ -183,7 +178,7 @@ export class SceneView {
       this.collision.children[i]!.position.copy(this.floes[i]!.position);
       this.collision.children[i]!.rotation.y = pose.yaw;
     });
-    this.poseBear(bear, at, yaw, Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time);
+    this.poseBear(bear, at, yaw, Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
     this.poseFish(state, time, at, yaw, seconds, now);
 
     for (const ring of this.rings) {
@@ -193,7 +188,7 @@ export class SceneView {
       ring.mesh.scale.setScalar(ring.size * (0.25 + 0.75 * u));
       ring.mesh.material.opacity = 0.8 * (1 - u);
     }
-    this.showPreview(preview);
+    this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
     this.ocean.update(time, at, bear.mode === 'swim', poses);
     this.sky.position.copy(camera.position);
@@ -203,7 +198,7 @@ export class SceneView {
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
-    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, ...this.cues, ...this.rings.map((r) => r.mesh), this.dots, this.target, this.collision,
+    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, ...this.rings.map((r) => r.mesh), this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');
     this.detail.use('main', camera, bear.floe);
@@ -217,7 +212,7 @@ export class SceneView {
     return { x: lerp(a.x, b.x, alpha), y: lerp(a.y, b.y, alpha), z: lerp(a.z, b.z, alpha) };
   }
 
-  private poseBear(bear: Bear, at: Vec3, yaw: number, moved: number, seconds: number, time: number) {
+  private poseBear(bear: Bear, at: Vec3, yaw: number, moved: number, seconds: number, time: number, stride?: number) {
     this.bear.position.set(at.x, at.y, at.z);
     this.bear.rotation.y = yaw;
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
@@ -231,7 +226,7 @@ export class SceneView {
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
       this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw);
       this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw);
-      this.bearClips.update(bear, own, seconds, time);
+      this.bearClips.update(bear, own, seconds, time, stride);
       return;
     }
     this.stride += seconds * (bear.mode === 'swim' ? 5 : own * 6);
@@ -254,9 +249,9 @@ export class SceneView {
 
   private poseFish(state: GameState, time: number, bearAt: Vec3, yaw: number, seconds: number, now: number) {
     this.course.fish.forEach((fish, i) => {
-      const model = this.fish[i]!, cue = this.cues[i]!, pose = fishPose(fish, time);
+      const model = this.fish[i]!, pose = fishPose(fish, time);
       if (state.caught[i]) {
-        cue.visible = false;
+        this.cues.hideFish(i);
         model.visible = this.held.fish === i && now < this.held.until;
         const mouth = this.bearClips?.mouth(this.point) ?? mouthOf(bearAt, yaw);
         model.position.set(mouth.x, mouth.y, mouth.z);
@@ -274,31 +269,11 @@ export class SceneView {
 
       const airborne = pose.phase === 'leap' && pose.y > 0;
       if (airborne !== this.fishAirborne[i]) { this.fishAirborne[i] = airborne; this.ring(pose, 0.9); }
-      // Ripples tighten on the spot where the fish will break the surface.
-      const start = fishPose(fish, time + (1 - pose.cue) * FISH.cueTime + 0.02);
-      cue.visible = pose.phase === 'cue';
-      cue.position.set(start.x, 0.025, start.z);
-      cue.scale.setScalar(1.1 - 0.8 * pose.cue);
-      cue.material.opacity = 0.35 + 0.6 * pose.cue;
+      this.cues.showFish(i, fish, time, pose.phase === 'cue' ? pose.cue : 0, bearAt);
     });
   }
 
-  private readonly matrix = new Matrix4();
   private readonly point = new Vector3();
-  private showPreview(preview: JumpPrediction | null) {
-    this.dots.visible = this.target.visible = preview !== null;
-    if (!preview) return;
-    const { path, end, verdict } = preview;
-    for (let i = 0; i < DOTS; i++) {
-      const u = ((i + 1) / DOTS) * (path.length - 1), a = path[Math.floor(u)]!, b = path[Math.ceil(u)]!, f = u % 1;
-      this.point.set(lerp(a.x, b.x, f), lerp(a.y, b.y, f), lerp(a.z, b.z, f));
-      this.dots.setMatrixAt(i, this.matrix.makeTranslation(this.point));
-    }
-    this.dots.instanceMatrix.needsUpdate = true;
-    this.dotPaint.color.set(VERDICT_COLOR[verdict]);
-    this.target.material.color.set(VERDICT_COLOR[verdict]);
-    this.target.position.set(end.x, Math.max(0.02, end.y + 0.02), end.z);
-  }
 
   /** Releases every GPU resource and the canvas. */
   dispose() {
@@ -312,7 +287,7 @@ export class SceneView {
         m.dispose();
       }
     });
-    this.dots.dispose();
+    this.cues.dispose();
     this.ocean.dispose();
     this.light.dispose();
     this.sun.shadow.dispose();
