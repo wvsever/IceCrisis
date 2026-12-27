@@ -1,5 +1,7 @@
 import copy
 import unittest
+import struct
+from scene_render_profile import profile, validate_profile, validate_png_header
 from scene_visibility import ASSETS, probe_indices, in_frustum, validate_visibility
 from scene_blend import blend_weight, blend_plan, validate_blends, METHOD, render_timeout_seconds
 from scene_capture import SAMPLES as CAPTURE_SAMPLES, scheduled, translation, validate_capture
@@ -9,6 +11,21 @@ from scene_sequence import (plan, relation, transition, validate_schedule, STAGE
                             vertex_transition, validate_boundaries)
 
 class SequenceTests(unittest.TestCase):
+    def test_render_profiles(self):
+        for name, synthetic, width, height, samples in (("synthetic", True, 320, 240, 4),
+                ("pr-regression", False, 640, 360, 12), ("full-review", False, 960, 540, 12)):
+            p = profile(name, synthetic)
+            self.assertEqual((p["width"], p["height"], p["samples"]), (width, height, samples))
+            validate_profile(p, p)
+            validate_png_header(struct.pack(">II5B", width, height, 8, 2, 0, 0, 0), p)
+            with self.assertRaises(ValueError):
+                validate_png_header(struct.pack(">II5B", width + 1, height, 8, 2, 0, 0, 0), p)
+            with self.assertRaises(ValueError):
+                validate_profile(dict(p, samples=1), p)
+        for name, synthetic in (("synthetic", False), ("pr-regression", True), ("unknown", False)):
+            with self.assertRaises(ValueError):
+                profile(name, synthetic)
+
     def test_schedule(self):
         rows=plan(4,3,.6)
         self.assertEqual(len(rows),21)

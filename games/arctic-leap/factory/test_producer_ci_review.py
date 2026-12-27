@@ -5,6 +5,7 @@ import json
 import unittest
 
 from producer_ci_review import combine
+from scene_render_profile import profile
 
 
 class ReviewTests(unittest.TestCase):
@@ -19,7 +20,7 @@ class ReviewTests(unittest.TestCase):
                        "notReviewed": [], "publishedInIsolation": ["bear", "ice"],
                        "sourceVerified": ["bear"], "scene": None,
                        "artisticAcceptance": False, "runtimeAcceptance": False, "releaseReady": False}
-        self.scene = dict(self.source, sourceVerified=[], scene={"images": 4, "packageBytes": 100})
+        self.scene = dict(self.source, sourceVerified=[], scene={"images": 44, "packageBytes": 100, "renderProfile": profile("full-review")})
 
     def test_complete(self):
         result = combine("head", self.raw, self.source, self.scene, self.specs)
@@ -41,6 +42,17 @@ class ReviewTests(unittest.TestCase):
                 (source if stage == "source" else scene)[key] = value
                 with self.assertRaises(ValueError):
                     combine("head", self.raw, source, scene, self.specs)
+
+    def test_profile_binding(self):
+        with self.assertRaises(ValueError):
+            combine("head", self.raw, self.source, self.scene, self.specs, "pr-regression")
+        scene = copy.deepcopy(self.scene)
+        scene["scene"]["renderProfile"] = profile("pr-regression")
+        result = combine("head", self.raw, self.source, scene, self.specs, "pr-regression")
+        self.assertEqual(result["scene"]["renderProfile"]["width"], 640)
+        scene["scene"]["images"] = 43
+        with self.assertRaises(ValueError):
+            combine("head", self.raw, self.source, scene, self.specs, "pr-regression")
 
     def test_partial_inventory(self):
         production = json.loads(self.raw)

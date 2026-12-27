@@ -13,6 +13,7 @@ from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
+from scene_render_profile import profile, validate_profile, validate_png_header
 from scene_visibility import validate_visibility
 from scene_landmarks import BEAR, FISH
 from scene_blend import validate_blends, render_timeout_seconds
@@ -57,8 +58,10 @@ def build_fixture(blender, folder):
         selection[asset] = revision
     return preview.GitSource(api.main(), repo), selection
 
-def render(blender, source, selection, out, head, synthetic, landmark_mapping=None):
+def render(blender, source, selection, out, head, synthetic, landmark_mapping=None, *, render_profile=None):
     started = time.monotonic()
+    render_profile = render_profile if render_profile is not None else ("synthetic" if synthetic else "full-review")
+    expected_profile = profile(render_profile, synthetic)
     check_selection(selection)
     metrics = {}
     def capture(files, descriptor, spec):
@@ -116,7 +119,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
             p = stage / obj
             p.parent.mkdir(exist_ok=True)
             p.write_bytes(data)
-        config = {"synthetic":synthetic,"assets":assets,"landmarkMapping":landmark_mapping}
+        config = {"synthetic":synthetic,"assets":assets,"landmarkMapping":landmark_mapping,"renderProfile":render_profile}
         (stage/"scene.json").write_bytes(preview.canonical(config))
         env = {k:v for k,v in os.environ.items() if k in {"PATH","LANG","LC_ALL","SYSTEMROOT"}}
         env["HOME"] = str(stage)
@@ -131,6 +134,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
         require(rendered["synthetic"] is synthetic and rendered["artisticAcceptance"] is False
                 and rendered["runtimeAcceptance"] is False,"Scene evidence identity mismatch")
         require(rendered["sceneInputSHA256"]==preview.sha((stage/"scene.json").read_bytes()),"Scene input digest mismatch")
+        validate_profile(rendered["renderProfile"], expected_profile)
         require(set(rendered["restDimensionsMetres"]) == {k for k in REQUIRED if SPECS[k]["kind"] == "model"},
                 "Incomplete imported dimension evidence")
         for k, dimensions in rendered["restDimensionsMetres"].items():
@@ -186,7 +190,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
             require(preview.NAME.fullmatch(name) and name.endswith(".png"),"Unsafe evidence path")
             p=out/"frames"/name
             require(not p.is_symlink() and preview.sha(p.read_bytes())==f["sha256"],"Rendered evidence hash mismatch")
-            png_parts(p)
+            validate_png_header(png_parts(p)[0][1], expected_profile)
         require(len({f["file"] for f in files})==len(files),"Duplicate evidence image")
         comparisons=preview.parse(subprocess.check_output(["node","--max-old-space-size=256",
             str(HERE/"scene_compare_pixels.cjs"),str(out/"frames"/control["file"]),
@@ -198,7 +202,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":9,"workerTimeoutSeconds":worker_timeout,"landmarkMapping":landmark_mapping,
+    result={"version":10,"renderProfile":expected_profile,"workerTimeoutSeconds":worker_timeout,"landmarkMapping":landmark_mapping,
             "landmarkMappingSHA256":preview.sha(preview.canonical(landmark_mapping)),"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
