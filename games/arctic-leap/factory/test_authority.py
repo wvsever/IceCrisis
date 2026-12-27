@@ -62,6 +62,64 @@ class AuthorityTests(unittest.TestCase):
                 db.execute("DELETE FROM meta")
         self.assertEqual(self.claim()["fence"],1)
 
+    def test_writer_metrics_capture_slow_remote_and_failed_ref_check(self):
+        import json
+        import time
+        manifest=json.loads(MANIFEST)
+        manifest["assets"].append({"id":"fish"})
+        encoded=json.dumps(manifest).encode()
+        path=Path(self.tmp.name)/"writer.db"
+        a.initialize(path,encoded,[1,2])
+        store=a.Authority(path,encoded,[1,2],API(),lambda:self.now)
+        store.change(1,"iceberg","1"*32,self.cap,"claim")
+        entered=threading.Event()
+        release=threading.Event()
+        competing=threading.Event()
+        reads=0
+        def get(remote_path):
+            nonlocal reads
+            if remote_path=="git/ref/heads/main":
+                reads+=1
+                if reads==2:
+                    entered.set()
+                    if not release.wait(5):
+                        raise RuntimeError("test remote was not released")
+                    return {"object":{"sha":"c"*40}}
+            return API().get(remote_path)
+        def independent():
+            competing.set()
+            return store.change(2,"fish","3"*32,b"b"*32,"claim")
+        with patch.object(store.api,"get",side_effect=get), \
+             patch.object(a,"lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==a.MANIFEST else None), \
+             patch.object(a,"read_remote",return_value=encoded), \
+             patch.object(a,"check_dependencies"):
+            with ThreadPoolExecutor(2) as pool:
+                publication=pool.submit(store.submit,1,"iceberg","2"*32,self.cap,1,MAIN,fixture())
+                try:
+                    self.assertTrue(entered.wait(5))
+                    claim=pool.submit(independent)
+                    self.assertTrue(competing.wait(5))
+                    time.sleep(0.1)
+                    self.assertFalse(claim.done())
+                finally:
+                    release.set()
+                with self.assertRaisesRegex(a.Refused,"STALE_BASE"):
+                    publication.result(timeout=5)
+                self.assertEqual(claim.result(timeout=5)["asset"],"fish")
+        metrics=store.telemetry()["writerDiagnostics"]["metrics"]
+        self.assertEqual(metrics["mainRefCheckUnderWriter"]["count"],1)
+        self.assertEqual(metrics["mainRefCheckUnderWriter"]["failed"],1)
+        self.assertGreaterEqual(metrics["mainRefCheckUnderWriter"]["maxMs"],100)
+        self.assertGreaterEqual(metrics["writerHold"]["maxMs"],100)
+        self.assertGreaterEqual(metrics["writerWait"]["count"],4)
+        self.assertGreater(metrics["writerWait"]["maxMs"],0)
+        self.assertEqual(store.telemetry()["successes"],0)
+        with self.assertRaisesRegex(a.Refused,"REQUEST_NOT_FOUND"):
+            store.status(1,"2"*32)
+        fresh=a.Authority(path,encoded,[1,2],API(),lambda:self.now)
+        self.assertEqual(fresh.telemetry()["writerDiagnostics"]["metrics"]["writerWait"]["count"],0)
+        print("Isolated writer diagnostics:",metrics)
+
     def test_contention(self):
         barrier=threading.Barrier(2)
         def run(actor):
