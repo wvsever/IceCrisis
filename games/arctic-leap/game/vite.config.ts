@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import type { Plugin } from 'vite';
-import { MODEL_IDS } from './src/assets/ids.ts';
+import { MODEL_IDS, SOUND_IDS } from './src/assets/ids.ts';
 import { defineConfig } from 'vitest/config';
 
 /** The built page may only talk to its own origin; the browser enforces it. */
@@ -13,11 +13,15 @@ const contentPolicy: Plugin = {
 };
 
 /** Unreviewed factory drafts, for local play only: the folder is ignored by Git, and only the development server uses it. */
-const drafts = MODEL_IDS.filter((id) => existsSync(new URL(`drafts/${id}.glb`, import.meta.url)));
+const found = (file: string) => existsSync(new URL(`drafts/${file}`, import.meta.url));
+const drafts = MODEL_IDS.filter((id) => found(`${id}.glb`)), sounds = SOUND_IDS.filter((id) => found(`${id}.wav`));
 
 export default defineConfig(({ command, isPreview }) => ({
   base: './',
-  define: { DRAFT_MODELS: JSON.stringify(command === 'serve' && !isPreview ? drafts : []) },
+  define: {
+    DRAFT_MODELS: JSON.stringify(command === 'serve' && !isPreview ? drafts : []),
+    DRAFT_SOUNDS: JSON.stringify(command === 'serve' && !isPreview ? sounds : []),
+  },
   plugins: [contentPolicy],
   test: { include: ['tests/**/*.test.ts'] },
   // Loaded on demand by the game; finding them late would reload the page while it starts.

@@ -1,6 +1,6 @@
 # Arctic Leap: the game
 
-A playable prototype (milestones M0 and M1) with the lighting, sky and ocean of M2. Builds draw the bear, fish and ice as temporary shapes, because no factory model has been accepted yet. Local play can use [factory drafts](#factory-drafts).
+A playable prototype (milestones M0 and M1) with the lighting, sky and ocean of M2. Builds draw the bear, fish and ice as temporary shapes and make their sounds in code, because no factory model has been accepted yet. Local play can use [factory drafts](#factory-drafts).
 
 ## Run it
 You need a desktop computer, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
@@ -31,6 +31,7 @@ Cross ten drifting floes and catch fish in mid-air on the way.
 | Space | Hold to charge, release to jump; Q cancels |
 | Left click | Snap at a fish while in the air |
 | E | Climb out of the water at an ice edge |
+| M | Sound on or off, also with the button; the browser remembers it |
 | Esc | Pause; losing focus pauses too |
 | B | Show the collision shapes |
 
@@ -60,7 +61,7 @@ Choose the graphics level on the title page; the browser remembers it. `?quality
 Add `?debug` to the address for a panel with frame times (p50, p95 and p99: half, 95% and 99% of the frames take no longer than this), script time, and the draw calls and triangles of each picture: shadows, water reflection and the view itself. Copy puts the text on the clipboard. The browser tests hold the numbers against the budget in [architecture](../docs/architecture.md): 250,000 triangles in the view and 200 draw calls in all pictures together.
 
 ## Factory drafts
-Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing stay temporary shapes. To make them, run [the producer](../docs/producer.md) and copy each `model.glb`.
+Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing stay temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
 
 The drafts have no simpler versions for use at a distance, so the development server makes them while loading, with the simplifier that comes with Three.js. A build cannot do that: its content policy refuses WebAssembly. Accepted models have to bring their own.
 
@@ -77,6 +78,7 @@ Drafts are unreviewed. Git ignores the folder, and only the development server u
 - **Distant models are simpler.** `src/rendering/lod.ts` picks the simplest version whose error stays below about two pixels, separately for the view and the reflection. The floe under the bear is always drawn in full.
 - **One list of moments.** `src/feedback/moments.ts` turns the game state into what just happened (a paw comes down, a fish breaks the surface, the landing becomes safe). It is meant for everything that reacts to play, such as effects and sound, and it never changes the game.
 - **Effects are decoration.** `src/rendering/effects.ts` draws splashes, kicked-up snow, prints, breath and snowfall in at most four draw calls, from pools of fixed size and pictures made in code. They follow the game time, so they stop with the game.
+- **Sound starts with Start.** `src/audio` turns moments into sound. Builds make every sound in code, as stand-ins for the factory's. Without audio the game plays silently.
 - **One sky.** `src/rendering/sky.ts` defines the sky once: the dome, the light on every object and the reflections in the water all use it.
 - **Waves are decoration.** The rules use flat water at height zero. The swell stays below the lip of the ice, so it never hides where the bear can stand. Foam follows the real ice edge.
 - Tuning values are in `src/simulation/constants.ts`.

@@ -1,0 +1,180 @@
+import { SOUND_IDS } from '../assets/ids';
+import type { Moment } from '../feedback/moments';
+import type { HostAdapter } from '../host/host';
+import { createRandom } from '../simulation/math';
+import { admit, AMBIENCE_LEVEL, CUES, cueFor, GENERATED, type Cue, type CueName, type Ears, type Playing, type SoundName } from './mapping';
+import type { Mute } from './mute';
+import { loudness, RATE, synthesize } from './synth';
+
+interface Clip { buffer: AudioBuffer; /** Brings the clip to its level. */ gain: number }
+export type Clips = Record<SoundName, Clip>;
+
+const factor = (decibels: number) => 10 ** (decibels / 20);
+
+/** Factory recordings where the host has them, generated sounds for the rest. A file that cannot be read is replaced too. */
+export async function loadClips(context: BaseAudioContext, host?: Pick<HostAdapter, 'assetBaseUrl' | 'sounds'>): Promise<Clips> {
+  const load = async (name: SoundName): Promise<[SoundName, Clip]> => {
+    let buffer: AudioBuffer | null = null;
+    if (host?.sounds?.includes(name)) {
+      try {
+        const answer = await fetch(`${host.assetBaseUrl}${name}.wav`);
+        if (answer.ok) buffer = await context.decodeAudioData(await answer.arrayBuffer());
+      } catch { /* the stand-in is used */ }
+    }
+    if (!buffer) {
+      const channels = synthesize(name);
+      buffer = context.createBuffer(channels.length, channels[0]!.length, RATE);
+      channels.forEach((data, i) => buffer!.copyToChannel(data, i));
+    }
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer!.getChannelData(i)), ambient = name === 'ambience';
+    return [name, { buffer, gain: factor(ambient ? AMBIENCE_LEVEL : CUES[name].level) / Math.max(1e-6, loudness(channels, buffer.sampleRate, ambient)) }];
+  };
+  return Object.fromEntries(await Promise.all([...SOUND_IDS, ...GENERATED].map(load))) as Clips;
+}
+
+/** Never reaches full scale, whatever adds up in front of it. */
+const CEILING = 0.8;
+
+/** The sound graph. Works on any audio context, so a test can also render it without a loudspeaker. */
+export class Mixer {
+  private readonly out: GainNode;
+  private readonly bed: GainNode;
+  private readonly duck: GainNode;
+  private readonly cues: GainNode;
+  private voices: (Playing & { source: AudioBufferSourceNode; gain: GainNode })[] = [];
+  private loop: AudioBufferSourceNode | null = null;
+
+  constructor(private readonly context: BaseAudioContext, private readonly clips: Clips, muted: boolean) {
+    const gain = (value: number, to: AudioNode) => { const node = context.createGain(); node.gain.value = value; node.connect(to); return node; };
+    this.out = gain(muted ? 0 : 1, context.destination);
+    const limit = context.createWaveShaper(), size = 2048;
+    // Straight up to half of full scale, then bending towards the ceiling.
+    limit.curve = Float32Array.from({ length: size + 1 }, (_, i) => { const x = (i / size) * 2 - 1, a = Math.abs(x); return Math.sign(x) * (a < 0.5 ? a : 0.5 + (CEILING - 0.5) * Math.tanh((a - 0.5) / (CEILING - 0.5))); });
+    limit.connect(this.out);
+    this.cues = gain(1, limit);
+    this.duck = gain(1, limit);
+    this.bed = gain(0, this.duck);
+  }
+
+  mute(muted: boolean) { this.glide(this.out.gain, muted ? 0 : 1, 0.02); }
+
+  /** Fades the ambience in or out; `seconds` is about how long that takes. */
+  ambience(on: boolean, seconds: number) {
+    if (on && !this.loop) {
+      const { buffer, gain } = this.clips.ambience, level = this.context.createGain();
+      level.gain.value = gain;
+      level.connect(this.bed);
+      this.loop = this.context.createBufferSource();
+      this.loop.buffer = buffer;
+      this.loop.loop = true;
+      this.loop.connect(level);
+      this.loop.start();
+    }
+    this.glide(this.bed.gain, on ? 1 : 0, seconds / 4);
+  }
+
+  play(cue: Cue): boolean {
+    const { context } = this, now = context.currentTime, clip = this.clips[cue.name];
+    this.voices = this.voices.filter((v) => v.end > now);
+    const { play, replaces } = admit(this.voices, cue.name, now);
+    if (!play) return false;
+    if (replaces >= 0) this.cut(replaces);
+    const source = context.createBufferSource(), gain = context.createGain(), pan = context.createStereoPanner();
+    source.buffer = clip.buffer;
+    source.playbackRate.value = cue.rate;
+    // The panner splits a sound in the middle over two sides, 3 dB down on each.
+    gain.gain.value = clip.gain * cue.gain * Math.SQRT2;
+    pan.pan.value = cue.pan;
+    source.connect(gain).connect(pan).connect(this.cues);
+    source.onended = () => pan.disconnect();
+    source.start();
+    this.voices.push({ name: cue.name, start: now, end: now + clip.buffer.duration / cue.rate, source, gain });
+    if (CUES[cue.name].ducks) {
+      this.duck.gain.cancelScheduledValues(now);
+      this.duck.gain.setTargetAtTime(0.6, now, 0.03);
+      this.duck.gain.setTargetAtTime(1, now + 0.3, 0.35);
+    }
+    return true;
+  }
+
+  /** Fades every cue away quickly enough to seem immediate, without a click. */
+  silence() { while (this.voices.length) this.cut(0); }
+
+  private cut(index: number) {
+    const [voice] = this.voices.splice(index, 1), now = this.context.currentTime;
+    voice!.gain.gain.setTargetAtTime(0, now, 0.01);
+    voice!.source.stop(now + 0.08);
+  }
+
+  private glide(parameter: AudioParam, to: number, time: number) {
+    parameter.cancelScheduledValues(this.context.currentTime);
+    parameter.setTargetAtTime(to, this.context.currentTime, time);
+  }
+}
+
+/** What the page hands to the game: a context opened by the player's click, and the mute switch. */
+export interface AudioAccess { context: AudioContext; mute: Mute }
+export interface SoundLog { state: AudioContextState; muted: boolean; played: readonly CueName[] }
+
+/** Turns moments into sound. Without an audio context every call does nothing. */
+export class Sound {
+  private readonly random = createRandom(977);
+  private readonly played: CueName[] = [];
+  private stopListening: () => void = () => {};
+  private sleep: ReturnType<typeof setTimeout> | undefined;
+
+  private constructor(private readonly access: AudioAccess | null, private readonly mixer: Mixer | null, private readonly log: boolean) {
+    if (access && mixer) this.stopListening = access.mute.onChange((muted) => mixer.mute(muted));
+  }
+
+  /** Sound is an extra: whatever goes wrong here, the game starts without it. */
+  static async open(access: AudioAccess | null | undefined, host: HostAdapter, log = false): Promise<Sound> {
+    if (!access) return new Sound(null, null, log);
+    try {
+      return new Sound(access, new Mixer(access.context, await loadClips(access.context, host), access.mute.muted), log);
+    } catch (error) {
+      console.warn('The game plays without sound.', error);
+      return new Sound(access, null, log);
+    }
+  }
+
+  /** The game runs: fades the ambience in. */
+  resume() {
+    clearTimeout(this.sleep);
+    if (!this.mixer) return;
+    void this.access!.context.resume().catch(() => {});
+    this.mixer.ambience(true, 1.2);
+  }
+
+  /** The game waits. After the end of a run, its last sounds may finish. */
+  pause(ended = false) {
+    clearTimeout(this.sleep);
+    if (!this.mixer) return;
+    if (!ended) this.mixer.silence();
+    this.mixer.ambience(false, ended ? 2.5 : 0.6);
+    this.sleep = setTimeout(() => void this.access!.context.suspend().catch(() => {}), ended ? 3500 : 900);
+  }
+
+  handle(moments: readonly Moment[], ears: Ears) {
+    for (const moment of moments) {
+      const cue = cueFor(moment, ears, this.random);
+      // While the context is not running, sounds would pile up and play all at once later.
+      if (!cue || !this.mixer || this.access!.context.state !== 'running' || !this.mixer.play(cue) || !this.log) continue;
+      this.played.push(cue.name);
+      if (this.played.length > 200) this.played.shift();
+    }
+  }
+
+  /** For tests, through `?debug`. */
+  report(): SoundLog { return { state: this.access?.context.state ?? 'closed', muted: this.access?.mute.muted ?? true, played: [...this.played] }; }
+
+  dispose() {
+    clearTimeout(this.sleep);
+    this.stopListening();
+    if (!this.access || this.access.context.state === 'closed') return;
+    this.mixer?.silence();
+    this.mixer?.ambience(false, 0.1);
+    const { context } = this.access;
+    setTimeout(() => void context.close().catch(() => {}), 120);
+  }
+}

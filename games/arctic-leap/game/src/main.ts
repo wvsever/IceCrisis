@@ -1,3 +1,4 @@
+import { Mute, openAudio } from './audio/mute';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isQuality } from './rendering/quality';
@@ -15,10 +16,15 @@ quality.addEventListener('change', () => { try { localStorage.setItem(REMEMBER, 
 
 if (DRAFT_MODELS.length) find('models').textContent = `Local build with ${DRAFT_MODELS.length} factory drafts. They have not been reviewed or accepted.`;
 
+const mute = new Mute();
+mute.addButton(find('sound'));
+mute.listenForKey(window);
+
 /** The standalone page is the first host. */
 const host: HostAdapter = {
   assetBaseUrl: new URL('drafts/', document.baseURI).href,
   models: DRAFT_MODELS,
+  sounds: DRAFT_SOUNDS,
   onExit() {
     container.hidden = true;
     title.hidden = false;
@@ -27,6 +33,8 @@ const host: HostAdapter = {
 };
 
 start.addEventListener('click', async () => {
+  // First of all, while the browser still counts this as the player's click.
+  const context = openAudio();
   start.disabled = true;
   start.textContent = 'Loading…';
   problem.hidden = true;
@@ -35,6 +43,7 @@ start.addEventListener('click', async () => {
     title.hidden = true;
     container.hidden = false;
     await startGame(container, host, {
+      ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
@@ -43,6 +52,7 @@ start.addEventListener('click', async () => {
     });
   } catch (error) {
     console.error(error);
+    void context?.close().catch(() => {});
     container.replaceChildren();
     start.disabled = false;
     host.onExit();
