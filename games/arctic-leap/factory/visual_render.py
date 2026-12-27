@@ -411,6 +411,7 @@ def main():
     bg.inputs[0].default_value = (0.32, 0.45, 0.60, 1)
     bg.inputs[1].default_value = 0.6
     qa_lights = {}
+    qa_light_objects = {}
     for name, direction, energy, size, color in [
         ("key", (3, -4, 6), 450, 3, (0.93, 0.97, 1.0)),
         ("fill", (-4, -1, 3), 220, 4, (0.70, 0.82, 1.0)),
@@ -423,6 +424,7 @@ def main():
         light.size = size * extent
         light.color = color
         obj = bpy.data.objects.new(name, light)
+        qa_light_objects[name] = obj
         scene.collection.objects.link(obj)
         obj.location = center + Vector(direction) * extent / 2
         aim(obj, center)
@@ -496,7 +498,7 @@ def main():
             lighting["views"][name] = {"image":relative,"lights":[
                 {"name":light_name,"energyWatts":light.energy,"color":list(light.color),
                  "sizeMetres":light.size,"shape":light.shape,
-                 "matrixWorld":[list(row) for row in bpy.data.objects[light.name].matrix_world]}
+                 "matrixWorld":[list(row) for row in qa_light_objects[light_name].matrix_world]}
                 for light_name,light in sorted(qa_lights.items())]}
             lighting.setdefault("renderElapsedSeconds",{})[name] = time.perf_counter()-started
         lighting["settings"] = {"width":lighting_size,"height":lighting_size,

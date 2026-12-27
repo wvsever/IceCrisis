@@ -57,7 +57,8 @@ export function floeVelocityAt(floe: Floe, t: number, x: number, z: number): Poi
 export const floeTop = (floe: Floe) => FLOE_SHAPES[floe.model].top;
 
 export type FishPhase = 'swim' | 'cue' | 'leap';
-export interface FishPose extends Vec3 { phase: FishPhase; yaw: number; pitch: number; cue: number }
+/** `elapsed` counts the seconds since the last leap began. */
+export interface FishPose extends Vec3 { phase: FishPhase; yaw: number; pitch: number; cue: number; elapsed: number }
 
 /** Leap, then swim back under water to the start; `cue` runs from 0 to 1 just before the next leap. */
 export function fishPose(fish: Fish, t: number): FishPose {
@@ -67,10 +68,10 @@ export function fishPose(fish: Fish, t: number): FishPose {
   if (u < FISH.leapTime) {
     const up = (GRAVITY * FISH.leapTime) / 2, vy = up - GRAVITY * u;
     return { ...at(u / FISH.leapTime - 0.5, FISH.startDepth + up * u - (GRAVITY * u * u) / 2),
-      phase: 'leap', yaw: fish.heading, pitch: Math.atan2(vy, fish.span / FISH.leapTime), cue: 0 };
+      phase: 'leap', yaw: fish.heading, pitch: Math.atan2(vy, fish.span / FISH.leapTime), cue: 0, elapsed: u };
   }
   const swim = (u - FISH.leapTime) / (fish.period - FISH.leapTime);
   const cue = Math.max(0, (u - (fish.period - FISH.cueTime)) / FISH.cueTime);
   const depth = lerp(FISH.startDepth, FISH.swimDepth, Math.sin(Math.PI * swim));
-  return { ...at(0.5 - swim, depth), phase: cue > 0 ? 'cue' : 'swim', yaw: fish.heading + Math.PI, pitch: 0, cue };
+  return { ...at(0.5 - swim, depth), phase: cue > 0 ? 'cue' : 'swim', yaw: fish.heading + Math.PI, pitch: 0, cue, elapsed: u };
 }

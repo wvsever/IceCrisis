@@ -1,5 +1,6 @@
 import copy
 import unittest
+from scene_landmarks import (BEAR, FISH, PAWS, fixture_mapping, validate_mapping, validate_evidence, relative)
 from scene_contacts import sample_indices, validate_contacts, MAX_SAMPLES
 from scene_sequence import (plan, relation, transition, validate_schedule, STAGES,
                             vertex_transition, validate_boundaries)
@@ -98,6 +99,43 @@ class SequenceTests(unittest.TestCase):
         broken["bearFloeSupport"]["ice-floe-a"]["minimum"]["targetSurfaceMetres"][0]=1
         with self.assertRaises(ValueError):
             validate_contacts(broken)
+
+    def test_revision_bound_landmark_evidence(self):
+        assets=[{"id":k,"revision":"a"*64,"runtime":[{"sha256":"b"*64}]} for k in (BEAR,FISH)]
+        mapping=fixture_mapping(assets)
+        validate_mapping(mapping,assets)
+        validate_mapping(None,assets)
+        for key in ("revision","runtimeSHA256"):
+            broken=copy.deepcopy(mapping)
+            broken[BEAR][key]="c"*64
+            with self.assertRaises(ValueError):
+                validate_mapping(broken,assets)
+        broken=copy.deepcopy(mapping)
+        del broken[BEAR]["points"]["mouth"]
+        with self.assertRaises(ValueError):
+            validate_mapping(broken,assets)
+        broken=copy.deepcopy(mapping)
+        broken[BEAR]["points"]["mouth"]["offsetMetres"]=[0.,0.,float("nan")]
+        with self.assertRaises(ValueError):
+            validate_mapping(broken,assets)
+        positions={BEAR:{k:[0.,0.,0.] for k in PAWS+("mouth",)},
+                   FISH:{"captureAnchor":[0.,0.,1.]}}
+        row={"status":"SYNTHETIC_PROBES","positionsMetres":positions,
+             "pawFloeClearance":{k:{"ice-floe-a":None,"ice-floe-b":None} for k in PAWS},
+             "mouthToFishSurface":{"sourceVertexMetres":[0.,0.,0.],
+                                   "targetSurfaceMetres":[0.,0.,.5],"distanceMetres":.5},
+             "captureAnchorRelation":relative([0.,0.,0.],[0.,0.,1.])}
+        validate_evidence(row,mapping,True)
+        validate_evidence({"status":"UNSUPPORTED_NO_MAPPING"},None,False)
+        for key in ("status","captureAnchorRelation","mouthToFishSurface"):
+            broken=copy.deepcopy(row)
+            broken[key]=("REVIEWER_MAPPED_UNVERIFIED" if key=="status" else
+                         relative([0.,0.,0.],[0.,0.,2.]) if key=="captureAnchorRelation" else
+                         dict(row[key],sourceVertexMetres=[0.,0.,.1]))
+            with self.assertRaises(ValueError):
+                validate_evidence(broken,mapping,True)
+        with self.assertRaises(ValueError):
+            validate_evidence(row,None,False)
 
 if __name__=="__main__":
     unittest.main()

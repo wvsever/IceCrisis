@@ -9,6 +9,7 @@ import { fishPose, floePose, type Course } from '../simulation/course';
 import { lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
+import { BearAnimation, FishAnimation } from './animation';
 import { Ocean } from './ocean';
 import type { Quality } from './quality';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
@@ -38,7 +39,11 @@ export class SceneView {
   private readonly collision = new Group();
   private readonly capsule: Mesh;
   private readonly fishAirborne: boolean[];
+  /** Present for factory models; temporary shapes are posed directly. */
+  private readonly bearClips: BearAnimation | null;
+  private readonly fishClips: (FishAnimation | null)[];
   private stride = 0;
+  private lean = 0;
   private held = { fish: -1, until: 0 };
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality) {
@@ -73,6 +78,8 @@ export class SceneView {
     this.fishAirborne = course.fish.map(() => false);
     this.bear = assets.create('polar-bear-cub');
     this.bear.traverse((o) => { if (o.name) this.parts[o.name] = o; });
+    this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
+    this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.placeScenery(assets);
 
@@ -163,7 +170,7 @@ export class SceneView {
       this.collision.children[i]!.rotation.y = pose.yaw;
     });
     this.poseBear(bear, at, yaw, Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time);
-    this.poseFish(state, time, at, yaw, now);
+    this.poseFish(state, time, at, yaw, seconds, now);
 
     for (const ring of this.rings) {
       ring.age += seconds;
@@ -195,6 +202,17 @@ export class SceneView {
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
     this.capsule.rotation.y = yaw;
     const own = bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT;
+    if (this.bearClips) {
+      // Follow the curve of the jump, turning about the middle of the body instead of the paws.
+      const lean = bear.mode === 'air' ? -Math.atan2(bear.velocity.y, 5) * 0.5 : 0, middle = BEAR_CAPSULE.center[1];
+      this.lean += (lean - this.lean) * Math.min(1, seconds * 10);
+      this.bear.rotation.set(this.lean, yaw, 0, 'YXZ');
+      this.bear.position.y += middle * (1 - Math.cos(this.lean));
+      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw);
+      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw);
+      this.bearClips.update(bear, own, seconds, time);
+      return;
+    }
     this.stride += seconds * (bear.mode === 'swim' ? 5 : own * 6);
     const s = Math.sin(this.stride), swing = bear.mode === 'swim' ? 0.7 : Math.min(0.55, own * 0.4), charge = Math.max(0, bear.charge);
     let pitch = 0, drop = -0.1 * charge, legs = [s * swing, -s * swing, -s * swing, s * swing], head = 0.15 * charge;
@@ -213,20 +231,23 @@ export class SceneView {
     [FL, FR, HL, HR].forEach((leg, i) => { if (leg) { leg.rotation.x = legs[i]!; leg.scale.y = 1 + drop * (bear.mode === 'ice' ? 2.4 : 0); } });
   }
 
-  private poseFish(state: GameState, time: number, bearAt: Vec3, yaw: number, now: number) {
+  private poseFish(state: GameState, time: number, bearAt: Vec3, yaw: number, seconds: number, now: number) {
     this.course.fish.forEach((fish, i) => {
       const model = this.fish[i]!, cue = this.cues[i]!, pose = fishPose(fish, time);
       if (state.caught[i]) {
         cue.visible = false;
         model.visible = this.held.fish === i && now < this.held.until;
-        const mouth = mouthOf(bearAt, yaw);
+        const mouth = this.bearClips?.mouth(this.point) ?? mouthOf(bearAt, yaw);
         model.position.set(mouth.x, mouth.y, mouth.z);
         model.rotation.set(0, yaw + Math.PI / 2, 0);
         return;
       }
       model.visible = true;
       model.position.set(pose.x, pose.y, pose.z);
-      model.rotation.set(-pose.pitch, pose.yaw, 0, 'YXZ');
+      // The factory's leap clip already contains the turn from rising to falling.
+      const clips = this.fishClips[i];
+      model.rotation.set(clips ? 0 : -pose.pitch, pose.yaw, 0, 'YXZ');
+      clips?.update(pose.phase === 'leap', pose.elapsed, seconds, time + i);
       const tail = model.getObjectByName('tail');
       if (tail) tail.rotation.z = Math.sin(time * 14 + i) * 0.5;
 
