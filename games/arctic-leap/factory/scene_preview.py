@@ -13,6 +13,7 @@ from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
+from scene_blend import validate_blends
 from scene_landmarks import fixture_mapping, validate_mapping, validate_evidence
 from scene_capture import SAMPLES as CAPTURE_SAMPLES, validate_capture
 from scene_contacts import validate_contacts
@@ -135,6 +136,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
                       dims["ice-floe-b"][0],dims["polar-bear-cub"][0])
         validate_schedule(rendered["frames"],expected)
         validate_boundaries(rendered["frames"],rendered["sequenceBoundaryDiagnostics"])
+        validate_blends(rendered["blendReviews"],rendered["frames"])
         for frame in rendered["frames"]:
             validate_contacts(frame["sampledSurfaceDiagnostics"])
             validate_evidence(frame["landmarkDiagnostics"],landmark_mapping,synthetic)
@@ -167,7 +169,8 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
         require(len(captures)==(len(CAPTURE_SAMPLES) if landmark_mapping is not None else 0),
                 "Missing or unexpected capture views")
         files.extend(captures)
-        require(len(files)==26+len(captures),"Missing material, collision, effect or capture evidence")
+        files.extend(rendered["blendReviews"])
+        require(len(files)==44+len(captures),"Missing material, collision, effect, capture or blend evidence")
         for f in files:
             name=f["file"]
             require(preview.NAME.fullmatch(name) and name.endswith(".png"),"Unsafe evidence path")
@@ -185,7 +188,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":7,"landmarkMapping":landmark_mapping,
+    result={"version":8,"landmarkMapping":landmark_mapping,
             "landmarkMappingSHA256":preview.sha(preview.canonical(landmark_mapping)),"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
