@@ -3,6 +3,7 @@
 Uses a temporary local Git repository; nothing reaches GitHub, candidates/ or assets/.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -21,7 +22,8 @@ def require(ok, message):
 
 def load(out):
     """Read every produced candidate; the publication core re-validates the bytes."""
-    report = json.loads((out / "production.json").read_text())
+    raw = (out / "production.json").read_bytes()
+    report = json.loads(raw)
     require(not report["failures"], "Production has failures")
     if report["notProduced"]:
         print("Partial set; not reviewed: " + ", ".join(report["notProduced"]))
@@ -30,7 +32,7 @@ def load(out):
         folder = out / row["path"]
         require(folder.resolve().is_relative_to(out.resolve()), "Candidate path escapes the output folder")
         rows[row["id"]] = {p.name: p.read_bytes() for p in folder.iterdir()}
-    return report, rows
+    return report, rows, hashlib.sha256(raw).hexdigest()
 
 
 def main():
@@ -46,9 +48,9 @@ def main():
     actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True).strip()
     require(args.head == actual, "--head must be the exact checked-out commit")
     blender = args.blender.resolve()
-    report, rows = load(args.produced)
+    report, rows, report_digest = load(args.produced)
     args.out.mkdir(parents=True, exist_ok=True)
-    result = {"head": args.head, "notReviewed": report["notProduced"], "publishedInIsolation": [], "sourceVerified": [], "scene": None,
+    result = {"head": args.head, "productionReportSHA256": report_digest, "notReviewed": report["notProduced"], "publishedInIsolation": [], "sourceVerified": [], "scene": None,
               "artisticAcceptance": False, "runtimeAcceptance": False, "releaseReady": False}
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "isolated-git"

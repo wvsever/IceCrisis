@@ -16,10 +16,11 @@ import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
 from source_verify_glb import (verify_inverse_binds, mutation_regressions,
                                verify_vertex_weights, vertex_weight_mutation_regressions)
+from source_verify_animation import verify_animation, mutation_regression as animation_mutation_regression
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v10"
+PROFILE = "blender-4.5.14-nla-core-glb-v11"
 
 def require(ok, message):
     if not ok:
@@ -140,9 +141,16 @@ def verify(blender, spec, descriptor, files, test_weight_mutations=False):
         require(master.read_bytes() == source, "Master modified")
         require(data == runtime, "Exact re-export mismatch; source/runtime correspondence not verified")
         inverse_binds = verify_inverse_binds(runtime, result)
-        vertex_weights = verify_vertex_weights(runtime, result, witness)
+        animation_witness = result["sourceAnimationWitness"]
+        sampled = {i: None for i in animation_witness.get("indices", [])}
+        vertex_weights = verify_vertex_weights(runtime, result, witness, sampled_vertices=sampled)
+        animation = verify_animation(runtime, result, sampled)
         mutations = vertex_weight_mutation_regressions(runtime, result, witness) if test_weight_mutations else []
-        return dict(result, exportedInverseBindEvidence=inverse_binds,
+        if test_weight_mutations:
+            mutations.append(animation_mutation_regression(runtime, result, sampled))
+        # Keep the bounded report, not raw sampled point coordinates.
+        del result["sourceAnimationWitness"]
+        return dict(result, exportedAnimatedSkinningEvidence=animation, exportedInverseBindEvidence=inverse_binds,
                     exportedVertexWeightEvidence=vertex_weights, vertexWeightMutationRegressions=mutations, profile=PROFILE, revision=descriptor["revision"],
                     runtimeSHA256=digest(runtime), exactReexport=True, sourceVerified=True,
                     runtimeAcceptance=False, artisticAcceptance=False,
@@ -204,6 +212,10 @@ def fixture(blender):
                     "Positive evaluated mesh motion coverage incomplete")
             require(verified["exportedInverseBindEvidence"]["jointCount"] == 2,
                     "Positive fixture inverse-bind coverage incomplete")
+            animated = verified["exportedAnimatedSkinningEvidence"]
+            require(animated["status"]=="matched" and set(animated["clips"])==set(spec["clips"])
+                    and all(v["samples"]>=3 and v["vertices"]==8 for v in animated["clips"].values()),
+                    "Positive fixture animated skinning equivalence incomplete")
             weight_evidence = verified["exportedVertexWeightEvidence"]
             require(weight_evidence["sourceVertices"] == 8 and weight_evidence["runtimeVertices"] > 8,
                     "Positive fixture did not exercise split runtime vertices")
