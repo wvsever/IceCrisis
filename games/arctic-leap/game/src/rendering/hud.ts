@@ -59,7 +59,7 @@ export class Hud {
     this.energy.row.classList.toggle('low', energy < 0.35);
     set(this.hint, notice ? notice : preview ? VERDICT[preview.verdict]
       : bear.mode === 'swim' ? (climbTarget(course, state) >= 0 ? 'Press E to climb out' : 'Swim to the ice')
-      : bear.mode === 'ice' && furthest === 0 ? 'Go to the edge, aim, and hold Space' : '');
+      : bear.mode === 'ice' && furthest === 0 ? 'Go to the edge, hold Space, let go when the landing is safe' : '');
     this.popup.classList.toggle('on', now < this.popupUntil);
   }
 

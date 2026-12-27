@@ -1,4 +1,4 @@
-import { BEAR, DT } from '../simulation/constants';
+import { DT } from '../simulation/constants';
 import { fishPose, floePose, floeTop, toLocal, toWorld, type Course, type Fish, type Floe } from '../simulation/course';
 import { createRandom, headingOf, type Point } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
@@ -43,7 +43,8 @@ export function gapBetween(a: Floe, b: Floe, t: number): { distance: number; fro
   return best;
 }
 
-export interface Hop { from: Point; yaw: number; charge: number; prediction: JumpPrediction }
+/** `middle` is where the jump crosses the middle of the gap. */
+export interface Hop { from: Point; yaw: number; charge: number; middle: Point; prediction: JumpPrediction }
 
 /** A comfortable jump from floe to floe at time `t`, found with the game's own jump code; null if there is none. */
 export function findHop(course: Course, from: Floe, to: Floe, t: number, pitch = Math.PI / 4): Hop | null {
@@ -52,29 +53,25 @@ export function findHop(course: Course, from: Floe, to: Floe, t: number, pitch =
   // Take off just inside the edge.
   const local = toLocal(pose, gap.from.x, gap.from.z), edge = edgeInfo(FLOE_SHAPES[from.model].outline, local.x, local.z);
   const start = toWorld(pose, local.x + edge.nx * 0.15, local.z + edge.nz * 0.15);
+  const half = ((gap.from.x + gap.to.x) / 2 - start.x) * Math.sin(yaw) + ((gap.from.z + gap.to.z) / 2 - start.z) * Math.cos(yaw);
+  // Fish leap here: a good jump passes over it, and it stays clear of the ice.
+  const middle = { x: start.x + Math.sin(yaw) * half, z: start.z + Math.cos(yaw) * half };
   let best: Hop | null = null;
-  // Landing depth has a single peak, usually at full charge, so search downwards and stop once past it.
+  // Landing depth has a single peak, so search downwards and stop once past it.
   for (let step = 10; step >= 0; step--) {
     const charge = step / 10, prediction = predictJump(course, t, from, { x: start.x, y: floeTop(from), z: start.z }, charge, yaw, pitch);
     if (prediction.floe !== to.id || prediction.verdict !== 'safe') { if (best) break; continue; }
     if (best && prediction.inset <= best.prediction.inset) break;
-    best = { from: start, yaw, charge, prediction };
+    best = { from: start, yaw, charge, middle, prediction };
   }
   return best;
 }
 
-/** Where the bear's mouth is halfway through a comfortable jump. Fish leap there, so that a good jump can meet them. */
-function mouthMidway(hop: Hop): Point {
-  const { path } = hop.prediction, middle = path[Math.floor(path.length / 2)]!;
-  return { x: middle.x + Math.sin(hop.yaw) * BEAR.mouthForward, z: middle.z + Math.cos(hop.yaw) * BEAR.mouthForward };
-}
 /** Furthest a fish may leap from that point while the floes drift. */
-const FISH_OFF_LINE = 0.75;
+const FISH_OFF_LINE = 0.65;
 
 /** Water kept between the middle of a fish and the edge the bear can stand on. */
 const FISH_CLEARANCE = 0.1;
-/** Fish leap this far short of the meeting point, away from the floe ahead. */
-const FISH_SETBACK = 0.3;
 
 /** Why a course is unusable, or null when every floe stays separate and every hop stays possible in both directions. */
 export function courseProblem(course: Course): string | null {
@@ -92,10 +89,7 @@ export function courseProblem(course: Course): string | null {
     for (let i = 0; i + 1 < floes.length; i++) {
       const hop = findHop(course, floes[i]!, floes[i + 1]!, t), fish = course.fish[i];
       if (!hop) return `no jump from ${i} to ${i + 1}`;
-      if (fish) {
-        const mouth = mouthMidway(hop);
-        if (Math.hypot(mouth.x - fish.center.x, mouth.z - fish.center.z) > FISH_OFF_LINE) return `fish ${i} leaps out of reach`;
-      }
+      if (fish && Math.hypot(hop.middle.x - fish.center.x, hop.middle.z - fish.center.z) > FISH_OFF_LINE) return `fish ${i} leaps out of reach`;
       if (!findHop(course, floes[i + 1]!, floes[i]!, t)) return `no jump back from ${i + 1} to ${i}`;
     }
   }
@@ -135,10 +129,10 @@ export function generateCourse(seed: number, count = FLOE_COUNT): Course {
       let missing = false;
       // The average meeting point while the two floes drift.
       for (let i = 0; i < samples && !missing; i++) {
-        const hop = findHop(open, pairFloes[0]!, pairFloes[1]!, i * 5.3), mouth = hop && mouthMidway(hop);
-        if (!mouth) { missing = true; continue; }
-        center.x += (mouth.x - Math.sin(hop.yaw) * FISH_SETBACK) / samples;
-        center.z += (mouth.z - Math.cos(hop.yaw) * FISH_SETBACK) / samples;
+        const hop = findHop(open, pairFloes[0]!, pairFloes[1]!, i * 5.3);
+        if (!hop) { missing = true; continue; }
+        center.x += hop.middle.x / samples;
+        center.z += hop.middle.z / samples;
       }
       if (missing) continue;
       const crossing: Fish = {

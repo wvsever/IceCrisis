@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { DT } from '../src/simulation/constants';
+import { DT, JUMP } from '../src/simulation/constants';
 import { floePose, toLocal, type Course } from '../src/simulation/course';
 import { headingOf, wrapAngle } from '../src/simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';
@@ -55,20 +55,30 @@ export class Bot {
     return edgeInfo(FLOE_SHAPES[floe.model].outline, p.x, p.z).inset;
   }
 
-  /** Would releasing `lead` ticks from now land on `to`, and when should the catch be pressed? */
-  private plan(state: GameState, yaw: number, pitch: number, to: number, lead: number): { lands: boolean; press: number } {
+  /** After waiting `lead` ticks and holding Space for `hold`: how deep is the landing on `to`, and when should the catch be pressed? */
+  private plan(state: GameState, yaw: number, pitch: number, to: number, lead: number, hold: number, wantFish: boolean): { inset: number; press: number } {
     const flight = (press: number) => {
       const s = structuredClone(state), aim = { ...idleControls(), aimYaw: yaw, aimPitch: pitch };
-      for (let i = 0; i < lead; i++) stepGame(this.course, s, { ...aim, charge: true });
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < lead + hold; i++) stepGame(this.course, s, { ...aim, charge: i >= lead });
+      for (let i = 0; i < 160; i++) {
         stepGame(this.course, s, { ...aim, catch: i === press });
         if (i > 0 && s.bear.mode !== 'air') break;
       }
       return s;
     };
-    const lands = flight(-1).bear.floe === to, hits: number[] = [];
-    if (lands) for (let press = 4; press < 50; press += 3) if (flight(press).score.fish > state.score.fish) hits.push(press);
-    return { lands, press: hits.length > 4 ? hits[Math.floor(hits.length / 2)]! : -1 };
+    const end = flight(-1), inset = end.bear.floe === to ? this.inset(end) : -1, hits: number[] = [];
+    if (wantFish && inset > 0) for (let press = 0; press < 60; press += 3) if (flight(press).score.fish > state.score.fish) hits.push(press);
+    return { inset, press: hits.length > 4 ? hits[Math.floor(hits.length / 2)]! : -1 };
+  }
+
+  /** How many ticks to hold Space for the deepest landing. */
+  private bestHold(state: GameState, yaw: number, pitch: number, to: number): number {
+    let best = -1, hold = 0;
+    for (let h = 9; h <= JUMP.chargeTime / DT; h += 3) {
+      const { inset } = this.plan(state, yaw, pitch, to, 3, h, false);
+      if (inset > best) { best = inset; hold = h; }
+    }
+    return hold;
   }
 
   /** Would clicking now catch a fish? True once the jump is over, to stop waiting. */
@@ -82,23 +92,32 @@ export class Bot {
     });
   }
 
-  /** Runs to the edge, charges, waits for a good moment, jumps and snaps at the fish. */
+  /** Runs to the edge, waits for a good moment, charges as far as needed, jumps and snaps at the fish. */
   async hop(to: number, wantFish: boolean, aimed?: () => Promise<unknown>) {
-    const { page } = this;
+    const { page } = this, lead = 3;
     let { state } = await this.look();
     await this.face(this.yawTo(state, to));
     await page.keyboard.down('KeyW');
     state = await this.until((s) => this.inset(s) < 0.12, 8);
     await page.keyboard.up('KeyW');
     await this.face(this.yawTo(state, to));
-    await page.keyboard.down('Space');
-    await this.until((s) => s.bear.charge >= 1, 6);
-    await aimed?.();
+    if (aimed) {
+      await page.keyboard.down('Space');
+      await this.until((s) => s.bear.charge >= 0.5, 6);
+      await aimed();
+      await page.keyboard.press('KeyQ');
+      await page.keyboard.up('Space');
+      await this.until((s) => s.bear.charge < 0 && !s.bear.chargeLocked, 3);
+    }
     const giveUp = Date.now() + (wantFish ? 12000 : 0);
     for (;;) {
-      const view = await this.look(), { lands, press } = this.plan(view.state, view.aim.yaw, view.aim.pitch, to, 5);
-      if (!lands) await this.face(this.yawTo(view.state, to));
-      if (lands && (press >= 0 || Date.now() > giveUp)) {
+      const view = await this.look(), { yaw, pitch } = view.aim, hold = this.bestHold(view.state, yaw, pitch, to);
+      const { press } = this.plan(view.state, yaw, pitch, to, lead, hold, wantFish);
+      if (!hold) await this.face(this.yawTo(view.state, to));
+      if (hold && (press >= 0 || Date.now() > giveUp)) {
+        await page.keyboard.down('Space');
+        // Letting go also takes a few ticks to arrive.
+        await this.until((s) => s.bear.charge >= Math.min(1, ((hold - lead) * DT) / JUMP.chargeTime), 6);
         await page.keyboard.up('Space');
         if (press >= 0) {
           // Decide again from the actual flight, as a player watching the fish would.

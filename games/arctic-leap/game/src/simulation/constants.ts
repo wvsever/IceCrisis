@@ -17,9 +17,10 @@ export const BEAR = {
 };
 
 export const JUMP = {
-  chargeTime: 0.9,
+  chargeTime: 1.1,
   minSpeed: 2.4,
-  maxSpeed: 6.2,
+  /** High enough that a full charge overshoots most floes, so the charge has to be chosen. */
+  maxSpeed: 9,
   minAngle: (25 * Math.PI) / 180,
   maxAngle: (65 * Math.PI) / 180,
   defaultAngle: (45 * Math.PI) / 180,
