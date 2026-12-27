@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -15,6 +16,13 @@ import core
 import flat
 import produce
 import rig
+try:
+    import bpy  # noqa: F401
+except ImportError:  # the shapes, motion and encoder below are plain numpy
+    sys.modules.update(bpy=mock.MagicMock(), mathutils=mock.MagicMock())
+import blender_io
+import fish
+import ice
 
 
 class Geometry(unittest.TestCase):
@@ -91,6 +99,79 @@ class Audio(unittest.TestCase):
     def test_ambience_loops_without_a_click(self):
         x = audio.ambience(26)
         self.assertLess(np.abs(x[0] - x[-1]).max(), np.abs(np.diff(x, axis=0)).max())
+
+
+class Textures(unittest.TestCase):
+    def test_huffman_codes_are_prefix_free_bounded_and_avoid_all_ones(self):
+        counts = [1, 1]
+        while len(counts) < 24:  # Fibonacci counts force the deepest possible tree
+            counts.append(counts[-1] + counts[-2])
+        _, code, length = blender_io.huffman(np.repeat(np.arange(24), counts))
+        words = [format(code[i], "0%db" % length[i]) for i in range(24)]
+        self.assertLessEqual(max(map(len, words)), 16)
+        self.assertFalse(any(a != b and b.startswith(a) for a in words for b in words))
+        self.assertTrue(all("0" in w for w in words))
+
+    def test_jpeg_is_deterministic_baseline_without_chroma_subsampling(self):
+        y, x = np.mgrid[0:45, 0:70]
+        pixels = core.to8(np.stack([x / 70, y / 45, .5 + .5 * np.sin(x * .4)], -1))
+        data = blender_io.jpeg_bytes(pixels, 95)
+        self.assertEqual(data, blender_io.jpeg_bytes(pixels, 95))
+        frame = data.index(b"\xff\xc0")
+        self.assertEqual(data[frame + 4:frame + 19], bytes([8, 0, 45, 0, 70, 3, 1, 17, 0, 2, 17, 1, 3, 17, 1]))
+        scan = data[data.index(b"\xff\xda") + 14:]
+        self.assertTrue(scan.endswith(b"\xff\xd9"))
+        self.assertTrue(all(b == 0 for a, b in zip(scan[:-2], scan[1:-2]) if a == 255))
+        try:
+            from PIL import Image
+        except ImportError:
+            return
+        import io
+        seen = np.asarray(Image.open(io.BytesIO(data))).astype(int)
+        self.assertLess(np.abs(seen - pixels).max(), 12)
+
+
+class Fish(unittest.TestCase):
+    def test_clips_move_in_place_loop_and_keep_the_spine_connected(self):
+        bones = fish.skeleton()
+        made = fish.clips(bones)
+        self.assertEqual({k: len(v) for k, v in made.items()}, {"swim": 25, "leap": 30})
+        for name in bones:
+            np.testing.assert_allclose(made["swim"][0].rot[name], made["swim"][-1].rot[name], atol=1e-9)
+        for pose in made["swim"] + made["leap"]:
+            self.assertLess(np.linalg.norm(pose.pos["root"]), .02)
+            for a, b in zip(fish.CHAIN, fish.CHAIN[1:]):
+                np.testing.assert_allclose(pose.point(a, bones[a][1]), pose.pos[b], atol=1e-9)
+        # The tail sweeps much further than the head.
+        reach = {b: np.ptp([p.point(b, bones[b][1])[0] for p in made["swim"]]) for b in ("head", "tail.tip")}
+        self.assertGreater(reach["tail.tip"], 3 * reach["head"])
+
+    def test_fins_are_rooted_in_the_body_and_thin_at_the_edge(self):
+        for (v, tri, uv, n, height), _ in fish.fins():
+            half = len(v) // 2
+            thickness = np.linalg.norm(v[:half] - v[half:], axis=1)
+            self.assertLess(thickness.max(), .003)
+            self.assertLess(thickness[height[:half] == 1].max(), 1e-6)
+            root = v[height == 0]
+            t = np.clip((fish.NOSE - root[:, 2]) / (fish.NOSE - fish.ROOT), 0, 1)
+            up, down, _, lift = fish.stations(t)
+            self.assertTrue((root[:, 1] < up + lift + .002).all() and (root[:, 1] > lift - down - .002).all())
+
+
+class Ice(unittest.TestCase):
+    def test_floes_keep_the_waterline_at_zero_and_a_walkable_top(self):
+        for spec in ice.FLOES.values():
+            field = ice.floe_field(spec)
+            x, z = np.meshgrid(np.linspace(-1.2, 1.2, 9), np.linspace(-1.2, 1.2, 9))
+            at = lambda y: field(np.stack([x, np.full_like(x, y), z], -1).astype(np.float32))
+            self.assertTrue((at(0.) < 0).all() and (at(.12) < 0).all() and (at(.40) > 0).all() and (at(-1.4) > 0).all())
+
+    def test_iceberg_wall_does_not_spread_into_a_shelf_at_the_water(self):
+        field = ice.berg_field()
+        for a in np.linspace(0, 2 * np.pi, 12, endpoint=False):
+            ray = np.linspace(0, 16, 1200)[:, None] * [np.cos(a), 0, np.sin(a)]
+            reach = [ray[(field((ray + [0, y, 0]).astype(np.float32)) < 0).nonzero()[0].max()] for y in (.35, 2.)]
+            self.assertLess(np.linalg.norm(reach[0]) - np.linalg.norm(reach[1]), 1.6)
 
 
 class Orchestrator(unittest.TestCase):
