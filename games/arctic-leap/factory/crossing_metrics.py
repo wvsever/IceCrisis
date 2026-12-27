@@ -1,7 +1,7 @@
-"""Bounded proper transverse triangle crossings, not collision/acceptance.
+"""Bounded transverse crossings, coplanar area and sampled solid occupancy.
 
-Coplanar, tangent, containment and topologically adjacent faces are not
-classified. All coordinates are evaluated world-space metres.
+Geometric review evidence, not collision certification or artistic acceptance.
+All coordinates are evaluated world-space metres.
 """
 import math
 import time
@@ -12,6 +12,9 @@ MAX_TRIANGLES_MODEL = 800000
 MAX_SWEEP_POSE = 500000
 MAX_SWEEP_MODEL = 4000000
 MAX_WITNESSES = 12
+MAX_SOLID_FACE_TESTS_POSE = 200000
+MAX_SOLID_FACE_TESTS_MODEL = 1200000
+MAX_SOLID_OBJECTS = 64
 
 
 def sub(a, b):
@@ -69,9 +72,151 @@ def proper_crossing(a, b, eps):
     return overlap if overlap > eps else 0.0
 
 
+def coplanar_overlap(a, b, eps):
+    """Positive common area of nearly coplanar triangles, in square metres.
+
+    Project to the dominant normal plane, clip convex polygons, then
+    convert projected area back to surface area. Boundary-only contact
+    is excluded. No coplanarity or artwork verdict for near misses.
+    """
+    na = unit(cross(sub(a[1],a[0]),sub(a[2],a[0])))
+    nb = unit(cross(sub(b[1],b[0]),sub(b[2],b[0])))
+    if na is None or nb is None or math.hypot(*cross(na,nb)) > 1e-8:
+        return 0.0
+    if any(abs(dot(sub(p,a[0]),na)) > eps for p in b):
+        return 0.0
+    drop = max(range(3),key=lambda k:abs(na[k]))
+    keep = [k for k in range(3) if k != drop]
+    def project(p):
+        return tuple(p[k]-a[0][k] for k in keep)
+    def side(p,q,x):
+        return (q[0]-p[0])*(x[1]-p[1])-(q[1]-p[1])*(x[0]-p[0])
+    polygon = list(map(project,a))
+    clip = list(map(project,b))
+    sign = 1 if side(*clip)>0 else -1
+    for p,q in zip(clip,clip[1:]+clip[:1]):
+        if not polygon:
+            return 0.0
+        output = []
+        previous = polygon[-1]
+        dprev = sign*side(p,q,previous)
+        for point in polygon:
+            d = sign*side(p,q,point)
+            if (d>=0)!=(dprev>=0):
+                t=dprev/(dprev-d)
+                output.append(tuple(x+t*(y-x) for x,y in zip(previous,point)))
+            if d>=0:
+                output.append(point)
+            previous,dprev=point,d
+        polygon=output
+    if len(polygon)<3:
+        return 0.0
+    origin=polygon[0]
+    area=abs(sum(side(origin,polygon[i],polygon[i+1])
+                 for i in range(1,len(polygon)-1)))/2/abs(na[drop])
+    return area if area>eps**2 else 0.0
+
+
+def solid_angle(point, triangle, eps):
+    """Signed solid angle, or None for a numerically boundary-near point."""
+    a,b,c = (sub(p,point) for p in triangle)
+    la,lb,lc = (math.hypot(*v) for v in (a,b,c))
+    if min(la,lb,lc)<=eps:
+        return None
+    normal=unit(cross(sub(b,a),sub(c,a)))
+    if normal is None:
+        return None
+    # Conservatively abstain for points near the plane of any tested face,
+    # even outside that face. This avoids unstable boundary classifications.
+    if abs(dot(a,normal))<=eps:
+        return None
+    a,b,c=(tuple(x/l for x in v) for v,l in ((a,la),(b,lb),(c,lc)))
+    return 2*math.atan2(dot(a,cross(b,c)),1+dot(a,b)+dot(b,c)+dot(c,a))
+
+
+def sampled_occupancy(boxes, budget, eps):
+    """At most three deterministic vertex probes per ordered object pair.
+
+    A target must be an index-closed consistently oriented triangle shell.
+    A winding magnitude near one is a witness of sampled interior occupancy,
+    not proof of entire-object containment, shell simplicity or penetration.
+    """
+    result={"status":"measured-scope-only","faceTests":0,"insideProbes":0,
+            "outsideProbes":0,"ambiguousProbes":0,"witnesses":[],
+            "eligibleTargets":0,"ineligibleTargets":0,"aabbExcludedProbes":0}
+    groups={}
+    for box in boxes:
+        groups.setdefault(box[2],[]).append(box)
+    if len(groups)>MAX_SOLID_OBJECTS:
+        result["status"]="unmeasured-object-budget"
+        return result
+    objects={}
+    for name,faces in sorted(groups.items()):
+        vertices={}
+        edges={}
+        consistent=True
+        for face in faces:
+            ids,points=face[4],face[5]
+            for i,p in zip(ids,points):
+                if i in vertices and vertices[i]!=p:
+                    consistent=False
+                vertices[i]=p
+            for i,j in zip(ids,ids[1:]+ids[:1]):
+                key=(min(i,j),max(i,j))
+                count,direction=edges.get(key,(0,0))
+                edges[key]=(count+1,direction+(1 if i<j else -1))
+        eligible=consistent and len(faces)>=4 and all(count==2 and direction==0 for count,direction in edges.values())
+        lo=tuple(min(f[0][k] for f in faces) for k in range(3))
+        hi=tuple(max(f[1][k] for f in faces) for k in range(3))
+        indices=sorted(vertices)
+        probes=[(i,vertices[i]) for i in sorted({indices[0],indices[len(indices)//2],indices[-1]})]
+        objects[name]=(faces,eligible,lo,hi,probes)
+        result["eligibleTargets" if eligible else "ineligibleTargets"]+=1
+    if not result["eligibleTargets"]:
+        result["status"]="unmeasured-no-index-closed-oriented-target"
+        return result
+    limit=min(MAX_SOLID_FACE_TESTS_POSE,budget.get("solidFaceTestsRemaining",MAX_SOLID_FACE_TESTS_MODEL))
+    def finish():
+        budget["solidFaceTestsRemaining"]=budget.get("solidFaceTestsRemaining",MAX_SOLID_FACE_TESTS_MODEL)-result["faceTests"]
+        return result
+    for source,(_,_,_,_,probes) in objects.items():
+        for target,(faces,eligible,lo,hi,_) in objects.items():
+            if source==target or not eligible:
+                continue
+            for index,point in probes:
+                if any(point[k]<=lo[k]+eps or point[k]>=hi[k]-eps for k in range(3)):
+                    result["aabbExcludedProbes"]+=1
+                    continue
+                if result["faceTests"]+len(faces)>limit:
+                    result["status"]="partial-solid-face-budget"
+                    return finish()
+                angles=[]
+                for face in faces:
+                    result["faceTests"]+=1
+                    angle=solid_angle(point,face[5],eps)
+                    if angle is None:
+                        break
+                    angles.append(angle)
+                if len(angles)!=len(faces):
+                    result["ambiguousProbes"]+=1
+                    continue
+                winding=abs(math.fsum(angles))/(4*math.pi)
+                if abs(winding-1)<=1e-5:
+                    result["insideProbes"]+=1
+                    if len(result["witnesses"])<MAX_WITNESSES:
+                        result["witnesses"].append({"source":source,"vertex":index,"target":target,
+                                                    "pointMetres":list(point),"absoluteWinding":winding})
+                elif winding<=1e-5:
+                    result["outsideProbes"]+=1
+                else:
+                    result["ambiguousProbes"]+=1
+    return finish()
+
+
 def new_budget():
     return {"trianglesRemaining": MAX_TRIANGLES_MODEL,
-            "sweepStepsRemaining": MAX_SWEEP_MODEL}
+            "sweepStepsRemaining": MAX_SWEEP_MODEL,
+            "solidFaceTestsRemaining": MAX_SOLID_FACE_TESTS_MODEL}
 
 
 def diagnose(triangles, budget, extent):
@@ -83,13 +228,17 @@ def diagnose(triangles, budget, extent):
     """
     started = time.perf_counter()
     eps = max(1e-10, extent * 1e-8)
-    result = {"scope": "proper-transverse-nonadjacent-triangle-crossings",
+    result = {"scope": "transverse-crossings-coplanar-area-and-sampled-solid-occupancy",
               "status": "measured-scope-only", "triangleCount": len(triangles),
               "sweepSteps": 0, "narrowPhasePairs": 0, "crossingPairs": 0,
               "sameObjectPairs": 0, "differentObjectPairs": 0,
+              "coplanarPairs": 0, "coplanarSameObjectPairs": 0, "coplanarDifferentObjectPairs": 0,
+              "maxCoplanarOverlapSquareMetres": 0.0, "coplanarWitnesses": [],
+              "solidOccupancy": {"status": "unmeasured-sweep-incomplete"},
               "adjacentPairsExcluded": 0, "degenerateTrianglesExcluded": 0,
               "toleranceMetres": eps, "witnesses": [],
-              "unsupported": ["coplanar overlap", "touching", "containment",
+              "unsupported": ["boundary-only touching", "complete containment certification",
+                              "same-object interior occupancy", "open or inconsistently oriented shells",
                               "adjacent faces", "intentional-overlap classification",
                               "unsampled poses"]}
     def finish():
@@ -149,7 +298,20 @@ def diagnose(triangles, budget, extent):
                         "a": {"object": prior[2], "triangle": prior[3], "vertices": list(prior[4])},
                         "b": {"object": box[2], "triangle": box[3], "vertices": list(box[4])},
                         "intersectionLengthMetres": length})
+            else:
+                area=coplanar_overlap(prior[5],box[5],eps)
+                if area:
+                    result["coplanarPairs"]+=1
+                    key="coplanarSameObjectPairs" if prior[2]==box[2] else "coplanarDifferentObjectPairs"
+                    result[key]+=1
+                    result["maxCoplanarOverlapSquareMetres"]=max(result["maxCoplanarOverlapSquareMetres"],area)
+                    if len(result["coplanarWitnesses"])<MAX_WITNESSES:
+                        result["coplanarWitnesses"].append({
+                            "a":{"object":prior[2],"triangle":prior[3],"vertices":list(prior[4])},
+                            "b":{"object":box[2],"triangle":box[3],"vertices":list(box[4])},
+                            "overlapSquareMetres":area})
         survivors.append(box)
         active = survivors
     budget["sweepStepsRemaining"] -= result["sweepSteps"]
+    result["solidOccupancy"]=sampled_occupancy(boxes,budget,eps)
     return finish()

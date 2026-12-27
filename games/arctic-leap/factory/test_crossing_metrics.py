@@ -1,5 +1,5 @@
 import unittest
-from crossing_metrics import diagnose, new_budget, proper_crossing
+from crossing_metrics import diagnose, new_budget, proper_crossing, coplanar_overlap
 
 A = ((-1.,-1.,0.), (1.,-1.,0.), (0.,1.,0.))
 B = ((0.,-.5,-1.), (0.,-.5,1.), (0.,.5,0.))
@@ -56,6 +56,39 @@ class CrossingTests(unittest.TestCase):
         self.assertEqual(x["crossingPairs"],25)
         self.assertEqual(x["witnesses"],y["witnesses"])
         self.assertEqual(len(x["witnesses"]),12)
+
+    def test_coplanar_area_not_boundary_contact(self):
+        a=((0.,0.,0.),(2.,0.,0.),(0.,2.,0.))
+        b=((0.,0.,0.),(1.,0.,0.),(0.,1.,0.))
+        edge=((0.,0.,0.),(2.,0.,0.),(0.,-2.,0.))
+        self.assertAlmostEqual(coplanar_overlap(a,b,1e-8),.5)
+        self.assertAlmostEqual(coplanar_overlap(a,b[::-1],1e-8),.5)
+        self.assertEqual(coplanar_overlap(a,edge,1e-8),0)
+        self.assertEqual(coplanar_overlap(a,tuple((x,y,z+.01) for x,y,z in b),1e-8),0)
+        result=diagnose([tri("a",0,a),tri("b",0,b)],new_budget(),2)
+        self.assertEqual(result["crossingPairs"],0)
+        self.assertEqual(result["coplanarDifferentObjectPairs"],1)
+        self.assertAlmostEqual(result["coplanarWitnesses"][0]["overlapSquareMetres"],.5)
+        # Oblique plane: surface area is not the projected area.
+        tilted=lambda t:tuple((x,y,x) for x,y,z in t)
+        self.assertAlmostEqual(coplanar_overlap(tilted(a),tilted(b),1e-8),.5*2**.5)
+
+    def test_sampled_solid_occupancy_and_open_shell(self):
+        vertices=((0.,0.,0.),(4.,0.,0.),(0.,4.,0.),(0.,0.,4.))
+        ids=((0,2,1),(0,1,3),(1,2,3),(2,0,3))
+        shell=[tri("shell",i,tuple(vertices[j] for j in face),face) for i,face in enumerate(ids)]
+        inside=tri("probe",0,((.5,.5,.5),(.7,.5,.5),(.5,.7,.5)))
+        outside=tri("probe",1,((2.,2.,2.),(2.2,2.,2.),(2.,2.2,2.)),(3,4,5))
+        report=diagnose(shell+[inside],new_budget(),4)["solidOccupancy"]
+        self.assertEqual(report["insideProbes"],3)
+        self.assertEqual(report["eligibleTargets"],1)
+        self.assertEqual(diagnose(shell+[outside],new_budget(),4)["solidOccupancy"]["outsideProbes"],3)
+        self.assertEqual(diagnose(shell[:-1]+[inside],new_budget(),4)["solidOccupancy"]["status"],
+                         "unmeasured-no-index-closed-oriented-target")
+        reversed_face=tri("shell",0,tuple(vertices[j] for j in ids[0][::-1]),ids[0][::-1])
+        self.assertEqual(diagnose([reversed_face]+shell[1:]+[inside],new_budget(),4)["solidOccupancy"]["eligibleTargets"],0)
+        budget=new_budget();budget["solidFaceTestsRemaining"]=3
+        self.assertEqual(diagnose(shell+[inside],budget,4)["solidOccupancy"]["status"],"partial-solid-face-budget")
 
 if __name__ == "__main__":
     unittest.main()

@@ -146,7 +146,32 @@ def crossing_fixture(scene):
         require(separated["status"] == "measured-scope-only" and
                 separated["crossingPairs"] == 0,
                 "Evaluated crossing fixture falsely detected separated geometry")
-        return {"syntheticNotArtwork": True, "crossing": crossing, "separated": separated}
+        # Reposition the second face into the first face's plane. Its
+        # exact triangular area lies within the first face.
+        fixtures[1].location.x = 0
+        for vertex,co in zip(fixtures[1].data.vertices,[(-.25,-.5,0),(.25,-.5,0),(0,0,0)]):
+            vertex.co=co
+        fixtures[1].data.update()
+        coplanar=evaluated_crossings(fixtures,budget,2)
+        require(coplanar["coplanarDifferentObjectPairs"]==1 and
+                abs(coplanar["maxCoplanarOverlapSquareMetres"]-.125)<1e-6,
+                "Evaluated coplanar fixture missed known overlap area")
+        # Closed oriented tetrahedron and three interior probe vertices.
+        shell_mesh=bpy.data.meshes.new("QA closed shell")
+        shell_mesh.from_pydata([(0,0,0),(4,0,0),(0,4,0),(0,0,4)],[],
+                               [(0,2,1),(0,1,3),(1,2,3),(2,0,3)])
+        shell_mesh.update()
+        shell=bpy.data.objects.new("QA closed shell",shell_mesh)
+        scene.collection.objects.link(shell)
+        fixtures.append(shell)
+        for vertex,co in zip(fixtures[1].data.vertices,[(.5,.5,.5),(.7,.5,.5),(.5,.7,.5)]):
+            vertex.co=co
+        fixtures[1].data.update()
+        interior=evaluated_crossings([shell,fixtures[1]],budget,4)
+        require(interior["solidOccupancy"]["insideProbes"]==3,
+                "Evaluated solid occupancy fixture missed interior probes")
+        return {"syntheticNotArtwork": True, "crossing": crossing, "separated": separated,
+                "coplanar":coplanar,"interior":interior}
     finally:
         for obj in fixtures:
             data = obj.data
@@ -527,7 +552,7 @@ def main():
                           "loopBoundsDeltaMetres": max(math.dist(a, b) for a, b in zip(first[0], previous[0])),
                           "loopBoneEndpointDeltaMetres": max([0.0] + [math.dist(a, b) for a, b in zip(first[1], previous[1])]),
                           **measure_contacts(markers,contact_samples),
-                          "clippingStatus": "proper-transverse-crossings-at-preview-poses-only",
+                          "clippingStatus": "transverse-coplanar-and-sampled-occupancy-at-preview-poses-only",
                           "interpretation": "Motion indicators only; no automatic discontinuity or artistic acceptance."}
         sample_metrics["evaluatedDeformation"] = deformation.finish()
         if args.fixture:
