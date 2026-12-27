@@ -71,6 +71,49 @@ class PreviewTests(unittest.TestCase):
                 p.write_package(a,m,objects)
             with self.assertRaisesRegex(ValueError,"Manifest checksum"):
                 p.verify_package(a,"d"*64,HEAD)
+    def test_independent_verifier_rejects_inconsistent_graph_with_matching_digest(self):
+        import copy
+        self.source.add("iceberg", REV, [{"id": "ice-floe-a", "revision": REV}])
+        m, objects = self.build({"iceberg": REV})
+        variants = []
+        bad = copy.deepcopy(m)
+        bad["assets"].append(copy.deepcopy(bad["assets"][0]))
+        bad["assets"][-1]["revision"] = REV2
+        variants.append(("duplicate", bad, "Duplicate or conflicting"))
+        bad = copy.deepcopy(m)
+        bad["assets"][1]["dependencies"][0]["revision"] = REV2
+        variants.append(("conflict", bad, "Conflicting dependency revisions"))
+        bad = copy.deepcopy(m)
+        bad["assets"].pop(0)
+        bad["missing"] = ["ice-floe-a"]
+        variants.append(("missing", bad, "Missing dependency"))
+        bad = copy.deepcopy(m)
+        bad["assets"][0]["dependencies"] = [{"id": "iceberg", "revision": REV}]
+        variants.append(("cycle", bad, "Dependency cycle"))
+        bad = copy.deepcopy(m)
+        bad["missing"] = ["ice-floe-a"]
+        variants.append(("inventory", bad, "Incorrect missing"))
+        with tempfile.TemporaryDirectory() as d:
+            good = Path(d)/"good.zip"
+            digest = p.write_package(good, m, objects)
+            self.assertEqual(p.verify_package(good, digest, HEAD), m)
+            for name, manifest, error in variants:
+                with self.subTest(name=name):
+                    # Bypass builder and supply a matching digest, to isolate semantic verification.
+                    archive = Path(d)/(name+".zip")
+                    raw = p.canonical(manifest)
+                    with zipfile.ZipFile(archive, "w") as z:
+                        for member, data in {"runtime-manifest.json": raw, **objects}.items():
+                            i = zipfile.ZipInfo(member)
+                            i.create_system = 3
+                            i.external_attr = 0o100644 << 16
+                            z.writestr(i, data)
+                    with self.assertRaisesRegex(ValueError, error):
+                        p.verify_package(archive, p.sha(raw), HEAD)
+                    with self.assertRaisesRegex(ValueError, error):
+                        p.write_package(Path(d)/(name+"-writer.zip"), manifest, objects)
+                    self.assertFalse((Path(d)/(name+"-writer.zip")).exists())
+
     def test_corrupted_object_and_extra_file(self):
         m, objects = self.build({"iceberg": REV})
         with tempfile.TemporaryDirectory() as d:
