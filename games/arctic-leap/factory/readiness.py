@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only, exact-head operational inventory; never confers acceptance."""
 import argparse
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -64,6 +65,29 @@ def open_prs(api, specs):
                               "head": head["sha"], "draft": bool(pr["draft"])})
     return rows
 
+def observed_run_timing(run):
+    """API workflow timestamps, not runner queue time or billable compute."""
+    def stamp(key):
+        value = run.get(key)
+        if not isinstance(value, str) or not re.fullmatch(
+                r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value):
+            return None
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    created, started, updated = (stamp(k) for k in
+                                 ("created_at", "run_started_at", "updated_at"))
+    # On a rerun created_at may refer to the first attempt.
+    prestart = None
+    if run.get("run_attempt") == 1 and created and started and created <= started:
+        prestart = int((started - created).total_seconds())
+    elapsed = None
+    if run.get("status") == "completed" and started and updated and started <= updated:
+        elapsed = int((updated - started).total_seconds())
+    return {"creationToRunStartSeconds": prestart,
+            "runStartToLastUpdateSeconds": elapsed}
+
 def exact_head_ci(api, head):
     """Bounded observational run inventory, never a required-check verdict."""
     need(re.fullmatch(r"[a-f0-9]{40}", head), "Invalid exact head")
@@ -83,9 +107,11 @@ def exact_head_ci(api, head):
             need(run["head_sha"] == head and type(run["id"]) is int and run["id"] not in seen,
                  "Stale or duplicate CI observation")
             seen.add(run["id"])
-            runs.append({k: run.get(k) for k in (
+            row = {k: run.get(k) for k in (
                 "id", "workflow_id", "name", "event", "head_sha", "run_attempt",
-                "status", "conclusion", "created_at", "run_started_at", "updated_at")})
+                "status", "conclusion", "created_at", "run_started_at", "updated_at")}
+            row["timing"] = observed_run_timing(row)
+            runs.append(row)
         if len(runs) == total:
             return {"status": "observed", "head": head, "runs": runs,
                     "requiredCheckVerdict": "not-verified"}
@@ -200,13 +226,18 @@ def summary(report):
     lines += ["", "## Exact-head CI observations", "",
               "Status: "+ci["status"]+"; required check verdict: not verified."]
     if ci["runs"] is not None:
-        lines += ["", "| Run | Workflow | Event | Attempt | State | Conclusion |",
-                  "|---:|---|---|---:|---|---|"]
+        lines += ["", "Times below are workflow API timestamp differences, not runner wait or billable compute.",
+                  "", "| Run | Workflow | Event | Attempt | State | Conclusion | Created to start (s) | Start to last update (s) |",
+                  "|---:|---|---|---:|---|---|---:|---:|"]
         def cell(value):
             return str(value if value is not None else "unknown").replace("|", "&#124;").replace("\n", " ")
         for run in ci["runs"]:
-            lines.append("| "+" | ".join(cell(run.get(k)) for k in
-                ("id", "name", "event", "run_attempt", "status", "conclusion"))+" |")
+            cells = [cell(run.get(k)) for k in
+                     ("id", "name", "event", "run_attempt", "status", "conclusion")]
+            timing = run.get("timing", {})
+            cells.extend(cell(timing.get(k)) for k in
+                         ("creationToRunStartSeconds", "runStartToLastUpdateSeconds"))
+            lines.append("| "+" | ".join(cells)+" |")
     lines += ["", "## Blockers", *("- "+b for b in report["blockers"])]
     return "\n".join(lines)+"\n"
 

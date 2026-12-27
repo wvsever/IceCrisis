@@ -70,6 +70,20 @@ class ExactHeadCITests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     r.exact_head_ci(self.API([{"total_count":total,"workflow_runs":rows}]),HEAD)
 
+    def test_workflow_timestamps_are_observations_not_runner_metrics(self):
+        row = dict(id=1, head_sha=HEAD, status="completed", conclusion="success",
+                   run_attempt=1, created_at="2026-12-27T09:00:00Z",
+                   run_started_at="2026-12-27T09:00:03Z",
+                   updated_at="2026-12-27T09:00:20Z")
+        report = r.exact_head_ci(self.API([{"total_count":1,"workflow_runs":[row]}]), HEAD)
+        self.assertEqual(report["runs"][0]["timing"],
+                         {"creationToRunStartSeconds":3,"runStartToLastUpdateSeconds":17})
+        self.assertEqual(report["requiredCheckVerdict"],"not-verified")
+        self.assertIsNone(r.observed_run_timing(dict(row,status="in_progress"))["runStartToLastUpdateSeconds"])
+        self.assertIsNone(r.observed_run_timing(dict(row,run_attempt=2))["creationToRunStartSeconds"])
+        for bad in (None,"invalid","2026-12-27T09:00:30Z","2026-02-30T09:00:00Z"):
+            self.assertIsNone(r.observed_run_timing(dict(row,run_started_at=bad))["runStartToLastUpdateSeconds"])
+
     def test_empty_observation_is_not_a_pass(self):
         report=r.exact_head_ci(self.API([{"total_count":0,"workflow_runs":[]}]),HEAD)
         self.assertEqual(report["runs"],[])
