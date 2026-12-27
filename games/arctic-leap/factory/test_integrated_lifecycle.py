@@ -346,6 +346,28 @@ class LifecycleTests(unittest.TestCase):
                 gate=verify(api,1,head,"game-hud",revision,"structural",policy,evidence,store)
                 self.assertEqual(gate["publicationAuthority"]["successorRevalidation"],attestation)
                 self.assertFalse(gate["promotionAuthorized"])
+                # Gate dismissal or evidence mutation during the second authority
+                # verification must invalidate the result, even if the successor
+                # revalidator remains approved and the authority bytes are intact.
+                from unittest.mock import patch as patch_call
+                original_verify = store.verify_publication
+                for mutation, error in (
+                    (lambda: reviews[-1].update(state="DISMISSED"), "Reviews changed"),
+                    (lambda: (evidence/"qa.json").write_bytes(b"changed"), "Evidence changed"),
+                ):
+                    calls = []
+                    def verify_with_mutation(*a, **kw):
+                        result = original_verify(*a, **kw)
+                        calls.append(1)
+                        if len(calls) == 2:
+                            mutation()
+                        return result
+                    with patch_call.object(store, "verify_publication", side_effect=verify_with_mutation):
+                        with self.assertRaisesRegex(ValueError, error):
+                            verify(api,1,head,"game-hud",revision,"structural",policy,evidence,store)
+                    self.assertEqual(len(calls), 2)
+                    reviews[-1] = review(3,gate_payload)
+                    (evidence/"qa.json").write_bytes(b"synthetic evidence")
                 self.assertEqual(store.audit_state()["successorAttestations"],1)
                 reviews[0]["state"]="DISMISSED"
                 with self.assertRaisesRegex(ValueError,"No current"):

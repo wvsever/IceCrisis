@@ -143,7 +143,7 @@ def select_review(reviews, expected, allowed, forbidden):
         state = review.get("state")
         if uid not in allowed or uid in forbidden or state in ("COMMENTED", "PENDING"):
             continue
-        need(user.get("type") == "User" and numeric_id(review.get("id")) and isinstance(review.get("submitted_at"), str), "Unverifiable review identity")
+        need(numeric_id(uid) and user.get("type") == "User" and numeric_id(review.get("id")) and isinstance(review.get("submitted_at"), str), "Unverifiable review identity")
         order = (review["submitted_at"], review["id"])
         if uid not in latest or order > latest[uid][0]:
             latest[uid] = (order, review)
@@ -183,7 +183,12 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir, autho
     tree = commit["tree"]["sha"]
     # Use the manifest from the PR's base, never a candidate-controlled policy.
     base = info["base"]["sha"]
-    base_tree = api.get("git/commits/" + base)["tree"]["sha"]
+    from successor_revalidation import current_main, verify_for_acceptance
+    need(current_main(api) == base, "STALE_BASE: PR base is not current main")
+    need(frozenset(policy["producerIds"]) == authority.producers, "Trusted policy producer set differs from authority")
+    base_commit = api.get("git/commits/" + base)
+    need(base_commit["sha"] == base, "Base commit identity mismatch")
+    base_tree = base_commit["tree"]["sha"]
     inventory_raw = blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536)
     inventory = strict_json(inventory_raw)
     specs = [s for s in inventory["assets"] if s["id"] == asset and s["kind"] in {"model", "material", "effect", "audio", "ui"}]
@@ -202,21 +207,26 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir, autho
     changes = api.get("pulls/" + str(pr) + "/files?per_page=100")
     need(isinstance(changes, list) and len(changes) < 100 and {f["filename"] for f in changes} == expected_paths
          and all(f["status"] == "added" for f in changes), "PR is not a single complete new candidate revision")
-    from successor_revalidation import verify_for_acceptance
     publication = verify_for_acceptance(authority,api,pr,asset,revision,base,head,info["user"]["id"],policy_raw)
     evidence = local_hashes(evidence_dir, rule["requiredEvidence"])
     expected = receipt_payload(pr, head, asset, revision, gate, None, sha(raw), files, evidence,
                                rule["criteriaSHA256"], sha(policy_raw), base=base, inventory_hash=sha(inventory_raw))
     reviews_path = "pulls/" + str(pr) + "/reviews?per_page=100"
     reviews = api.get(reviews_path)
+    review_snapshot = canonical(reviews)
     accepted = select_review(reviews, expected, set(rule["reviewerIds"]), forbidden)
-    # Detect a new review, dismissal, or PR change during verification.
-    need(api.get(reviews_path) == reviews, "Reviews changed during verification")
+    # The second authoritative verification may perform expensive remote reads.
+    # Check the gate review and evidence again AFTER it; an earlier observation
+    # cannot authorize a receipt after a dismissal or changed evidence.
+    need(verify_for_acceptance(authority,api,pr,asset,revision,base,head,info["user"]["id"],policy_raw) == publication,
+         "Authoritative publication changed during verification")
+    need(local_hashes(evidence_dir, rule["requiredEvidence"]) == evidence,
+         "Evidence changed during verification")
+    need(canonical(api.get(reviews_path)) == review_snapshot, "Reviews changed during verification")
     current = api.get("pulls/" + str(pr))
     check_pr(current)
     need(current["base"]["sha"] == base and current["user"]["id"] == info["user"]["id"], "PR base or author changed")
-    need(verify_for_acceptance(authority,api,pr,asset,revision,base,head,info["user"]["id"],policy_raw) == publication,
-         "Authoritative publication changed during verification")
+    need(current_main(api) == base, "STALE_BASE: PR base is not current main")
     return {"status": "authenticated-review-receipt-verified", "binding": expected, "reviews": accepted,
             "publicationAuthority": publication,
             "promotionAuthorized": False, "otherGatesVerified": False,
