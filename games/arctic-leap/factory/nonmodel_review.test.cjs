@@ -111,3 +111,55 @@ test('PCM stereo fold-down detects antiphase cancellation, not merely low channe
  assert.equal(g.stereo.centeredCorrelation,1);
  assert.equal(g.stereo.monoToMeanChannelEnergyRatio,1);
 });
+
+const meter=require('./audio_loudness.cjs');
+function pcm(rate,seconds,channels,values){
+ const frames=Math.round(rate*seconds),b=Buffer.alloc(frames*channels*2);
+ for(let i=0;i<frames;i++)for(let c=0;c<channels;c++)
+   b.writeInt16LE(Math.round(32767*Math.max(-1,Math.min(1,values(i,c)))),(i*channels+c)*2);
+ return b;
+}
+test('BS.1770 997 Hz mono calibration and stereo channel energy at both supported rates',()=>{
+ for(const rate of [44100,48000]){
+   const signal=i=>.5*Math.sin(2*Math.PI*997*i/rate);
+   const mono=meter.measurePcm(pcm(rate,1,1,signal),rate,1,meter.budgets());
+   const stereo=meter.measurePcm(pcm(rate,1,2,signal),rate,2,meter.budgets());
+   const expected=-3.01+20*Math.log10(.5);
+   assert.ok(Math.abs(mono.loudness.integratedLufs-expected)<.1,JSON.stringify(mono));
+   assert.ok(Math.abs(stereo.loudness.integratedLufs-mono.loudness.integratedLufs-10*Math.log10(2))<.001);
+   assert.equal(mono.loudness.blockCount,7);
+   assert.ok(mono.truePeak.oversampledRate>=192000);
+   console.log('Synthetic loudness calibration',JSON.stringify({rate,mono,stereo}));
+ }
+});
+test('phase-offset quarter-rate PCM has an inter-sample overload missed by sample peak',()=>{
+ for(const rate of [44100,48000]){
+   const b=pcm(rate,.5,1,i=>1.1*Math.sin(Math.PI*i/2+Math.PI/4));
+   let sample=0;for(let i=0;i<b.length;i+=2)sample=Math.max(sample,Math.abs(b.readInt16LE(i)/32768));
+   const m=meter.measurePcm(b,rate,1,meter.budgets());
+   assert.ok(sample<.8);
+   assert.ok(m.truePeak.estimatedTruePeakDbTP>0,JSON.stringify(m));
+   console.log('Synthetic inter-sample overload',JSON.stringify({rate,sample,measurement:m}));
+ }
+});
+test('gating, short clips, silence, incomplete blocks and independent resource abstention',()=>{
+ const g=meter.gate([.1,.1,.0001,1e-12]);
+ assert.equal(g.absoluteGatedBlocks,3);assert.equal(g.relativeGatedBlocks,2);
+ assert.ok(Math.abs(g.integratedLufs+10.691)<1e-8);
+ const silent=meter.measurePcm(pcm(48000,.5,1,()=>0),48000,1,meter.budgets());
+ assert.equal(silent.loudness.status,'unmeasured-below-absolute-gate');
+ assert.equal(silent.truePeak.estimatedTruePeakDbTP,null);
+ const short=meter.measurePcm(pcm(48000,.1,1,i=>i%2?.1:-.1),48000,1,meter.budgets());
+ assert.equal(short.loudness.status,'unmeasured-shorter-than-400ms');
+ assert.equal(short.truePeak.status,'measured-interpolation-estimate');
+ const b=pcm(48000,.49,1,i=>.1*Math.sin(2*Math.PI*997*i/48000));
+ const limited=meter.measurePcm(b,48000,1,{loudnessSamples:0,peakMultiplications:0});
+ assert.equal(limited.loudness.status,'unmeasured-loudness-sample-budget');
+ assert.equal(limited.truePeak.status,'unmeasured-peak-work-budget');
+ const complete=meter.measurePcm(b,48000,1,meter.budgets());
+ assert.equal(complete.loudness.blockCount,1);assert.equal(complete.loudness.framesInCompleteBlocks,19200);
+ const spec=manifest.assets.find(a=>a.id==='gameplay-effects'),wave=wav(i=>i%2?1000:-1000);
+ const review=v.audioMetrics(wave,spec,v.budget(),n.wav(wave,spec));
+ assert.equal(review.loudnessEvidence.loudness.status,'unmeasured-shorter-than-400ms');
+ assert.equal(review.loudnessEvidence.truePeak.status,'measured-interpolation-estimate');
+});

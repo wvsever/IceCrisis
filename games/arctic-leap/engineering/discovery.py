@@ -29,7 +29,7 @@ class GitHub:
         self.deadline = time.monotonic() + 50
 
     def get(self, path):
-        require(re.fullmatch(r"(?:issues|pulls)(?:/[0-9]+(?:/files)?)?(?:\?[a-zA-Z0-9_=&]+)?", path),
+        require(re.fullmatch(r"(?:(?:issues|pulls)(?:/[0-9]+(?:/files)?)?|actions/runs(?:/[0-9]+)?)(?:\?[a-zA-Z0-9_=&]+)?", path),
                 "INVALID_API_PATH")
         remaining = self.deadline - time.monotonic()
         require(self.calls < MAX_CALLS and remaining > 0, "DISCOVERY_BUDGET")

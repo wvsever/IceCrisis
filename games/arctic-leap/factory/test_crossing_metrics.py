@@ -1,5 +1,6 @@
 import unittest
 from crossing_metrics import diagnose, new_budget, proper_crossing, coplanar_overlap
+from anatomical_regions import parse_anatomy, vertex_region, triangle_region
 
 A = ((-1.,-1.,0.), (1.,-1.,0.), (0.,1.,0.))
 B = ((0.,-.5,-1.), (0.,-.5,1.), (0.,.5,0.))
@@ -138,6 +139,53 @@ class ComponentOccupancyTests(unittest.TestCase):
         self.assertEqual(report["status"],"partial-component-vertex-budget")
         self.assertEqual(report["completedPairs"],0)
         self.assertEqual(budget["componentVertexTestsRemaining"],0)
+
+
+class AnatomyTests(unittest.TestCase):
+    def metadata(self):
+        return {"nodes":[{"name":"root"},{"name":"tip"}],"skins":[{"joints":[0,1]}],
+                "extras":{"arcticLeapAnatomy":{"version":1,
+                    "jointRegions":{"root":"torso","tip":"paw"},
+                    "declaredOverlapPairs":[["torso","paw"]]}}}
+
+    def test_authored_map_validation(self):
+        self.assertIsNone(parse_anatomy({}))
+        data=self.metadata()
+        self.assertEqual(parse_anatomy(data)["declaredOverlapPairs"],[["paw","torso"]])
+        data["nodes"].append({"name":"tip"})
+        with self.assertRaises(ValueError):
+            parse_anatomy(data)
+        data=self.metadata()
+        data["extras"]["arcticLeapAnatomy"]["declaredOverlapPairs"].append(["paw","torso"])
+        with self.assertRaises(ValueError):
+            parse_anatomy(data)
+
+    def test_unanimous_influences_not_guessed_anatomy(self):
+        groups={0:"torso",1:"paw",2:"torso"}
+        self.assertEqual(vertex_region([(0,.5),(2,.5),(1,0)],groups),"torso")
+        self.assertEqual(vertex_region([(0,.99),(1,.01)],groups),"mixed")
+        self.assertEqual(vertex_region([(0,.9),(3,.1)],groups),"unmapped")
+        self.assertEqual(triangle_region(["torso","torso","paw"]),"mixed")
+        self.assertEqual(triangle_region(["torso","torso","unmapped"]),"unmapped")
+
+    def test_pair_hints_never_suppress_and_unresolved_counted(self):
+        labels={("body",0):"torso",("paw",0):"paw"}
+        for declared in ([],[["paw","torso"]]):
+            result=diagnose([tri("body",0,A),tri("paw",0,B)],new_budget(),2,labels,declared)
+            row=result["anatomicalRegionPairs"]["regionPairs"][0]
+            self.assertEqual(result["crossingPairs"],1)
+            self.assertEqual(row["transversePairs"],1)
+            self.assertEqual(row["declaredOverlap"],bool(declared))
+        labels[("paw",0)]="mixed"
+        result=diagnose([tri("body",0,A),tri("paw",0,B)],new_budget(),2,labels)
+        self.assertEqual(result["anatomicalRegionPairs"]["unresolvedPairs"]["transverse"],1)
+        self.assertEqual(result["crossingPairs"],1)
+        result=diagnose([tri("body",0,A),tri("paw",0,A)],new_budget(),2,
+                        {("body",0):"torso",("paw",0):"paw"})
+        self.assertEqual(result["anatomicalRegionPairs"]["regionPairs"][0]["coplanarPairs"],1)
+        budget=new_budget();budget["sweepStepsRemaining"]=1
+        result=diagnose([tri("body",0,A),tri("paw",0,B),tri("third",0,B)],budget,2,labels)
+        self.assertEqual(result["anatomicalRegionPairs"]["status"],"partial-geometric-sweep")
 
 
 if __name__ == "__main__":

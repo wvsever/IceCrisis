@@ -370,6 +370,59 @@ class AuthorityTests(unittest.TestCase):
                 raise RuntimeError("interrupted metric transaction")
         self.assertEqual(self.store.telemetry()["publicationLatency"],latency)
 
+    def test_latency_telemetry_refuses_impossible_durable_histograms(self):
+        # All rows are synthetic corruption fixtures in the isolated test DB.
+        # In particular, a low max must never clamp an impossible high bucket.
+        cases=(
+            ("aggregate-exceeds-maximum",1,100,1,{}),
+            ("bucket-exceeds-maximum",1,1,1,{"20":1}),
+            ("complete-missing-maximum",2,10,9,{"1":2}),
+            ("total-below-bucket-minima",2,10,10,{"10":2}),
+            ("total-above-bucket-maxima",3,16,10,{"1":2,"10":1}),
+            ("overflow-with-low-maximum",1,300000,300000,{"overflow":1}),
+            ("partial-below-feasible-total",3,10,10,{"10":1,"1":1}),
+            ("unknown-bucket",1,1,1,{"bogus":1}),
+        )
+        for name,count,total,maximum,buckets in cases:
+            with self.subTest(case=name):
+                with self.store.transaction() as db:
+                    db.execute("DELETE FROM durations")
+                    db.execute("DELETE FROM counters")
+                    db.execute("INSERT INTO durations VALUES ('publication',?,?,?)",
+                               (count,total,maximum))
+                    for label,n in buckets.items():
+                        db.execute("INSERT INTO counters VALUES (?,?)",
+                                   ("latency:publication:"+label,n))
+                with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+                    self.store.telemetry()
+        with self.store.transaction() as db:
+            db.execute("DELETE FROM durations")
+            db.execute("DELETE FROM counters")
+            db.execute("INSERT INTO counters VALUES ('latency:publication:1',1)")
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.telemetry()
+
+    def test_latency_telemetry_preserves_feasible_partial_and_overflow_samples(self):
+        # Three known samples (1, 7, 9) and one legacy sample (10).
+        # The maximum is in the same interval as some of the known samples,
+        # but the exact historical quantiles are unavailable.
+        with self.store.transaction() as db:
+            db.execute("INSERT INTO durations VALUES ('publication',4,27,10)")
+            db.execute("INSERT INTO counters VALUES ('latency:publication:1',1)")
+            db.execute("INSERT INTO counters VALUES ('latency:publication:10',2)")
+            db.execute("INSERT INTO durations VALUES ('projection',2,700001,400000)")
+            db.execute("INSERT INTO counters VALUES ('latency:projection:overflow',2)")
+            db.execute("INSERT INTO durations VALUES ('claim',2,0,0)")
+            db.execute("INSERT INTO counters VALUES ('latency:claim:0',2)")
+        metrics=self.store.telemetry()
+        partial=metrics["publicationLatency"]
+        self.assertEqual(partial["histogramSamples"],3)
+        self.assertFalse(partial["histogramComplete"])
+        self.assertEqual(partial["meanMs"],6.75)
+        self.assertIsNone(partial["p95UpperBoundMs"])
+        self.assertEqual(metrics["projectionLatency"]["p99UpperBoundMs"],400000)
+        self.assertEqual(metrics["claimLatency"]["p50UpperBoundMs"],0)
+
     def test_successful_lease_latency_excludes_replay_and_refusal(self):
         from unittest.mock import patch
         with patch("authority.time.monotonic_ns",side_effect=[0,5_000_000,0]):

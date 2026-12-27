@@ -10,6 +10,7 @@ import subprocess
 import sys
 import zlib
 from contact_metrics import read_contacts
+from anatomical_regions import read_anatomy
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = Path(__file__).with_name("visual_render.py")
@@ -119,6 +120,9 @@ def make_fixture(path):
     views.append({"buffer": 0, "byteOffset": len(payload), "byteLength": len(image)})
     payload.extend(image)
     doc = {"asset": {"version": "2.0", "generator": "PROCEDURAL QA FIXTURE — NOT ARTWORK"},
+           "extras": {"arcticLeapAnatomy": {"version":1,
+               "jointRegions":{"fixture-root":"fixture-base","fixture-tip":"fixture-tip"},
+               "declaredOverlapPairs":[["fixture-base","fixture-tip"]]}},
            "buffers": [{"byteLength": len(payload)}], "bufferViews": views, "accessors": accessors,
            "images": [{"bufferView": len(views)-1, "mimeType": "image/png", "name": "fixture-checker"}],
            "textures": [{"source": 0}],
@@ -156,7 +160,8 @@ def verify_imported_scale(dimensions, bounds):
 
 def run_model(blender, glb, sha, descriptor, out, fixture=False):
     require(glb.is_file() and not glb.is_symlink() and digest(glb) == sha, "GLB digest mismatch")
-    descriptor=dict(descriptor,contacts=read_contacts(glb,descriptor["clips"],descriptor["origin"],fixture))
+    descriptor=dict(descriptor,contacts=read_contacts(glb,descriptor["clips"],descriptor["origin"],fixture),
+                    anatomy=read_anatomy(glb))
     descriptor_path = out.parent / (out.name + ".input.json")
     descriptor_path.write_text(json.dumps(descriptor))
     cmd = [str(blender), "--background", "--factory-startup", "--disable-autoexec",
@@ -267,6 +272,10 @@ def main():
             and all(c["changedPixels"]>0 for c in result["lightingResponse"]["comparisons"])
             and result["lightingResponse"]["leftRight"]["changedPixels"]>0,
             "Actual imported lighting fixture failed controlled response checks")
+    anatomical=result["initialGeometricCrossings"]
+    require(anatomical["anatomicalRegionExtraction"]["status"]=="measured-skin-influence-proxy"
+            and anatomical["anatomicalRegionPairs"]["triangleCoverage"]=={"mapped":1,"mixed":3,"unmapped":0},
+            "Imported skin fixture failed authored region attribution")
     require(result["rigs"] >= 1 and len(result["textures"]) >= 1,
             "Fixture must import skeletal rig and embedded texture")
     require(len(result["importedMeshObjects"]) == 1 and len(result["excludedBoneDisplayHelpers"]) >= 1,

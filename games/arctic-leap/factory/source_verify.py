@@ -17,7 +17,7 @@ from rigged_lifecycle import blender_run, candidate
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v7"
+PROFILE = "blender-4.5.14-nla-core-glb-v8"
 
 def require(ok, message):
     if not ok:
@@ -45,6 +45,30 @@ def validate_skeletal_contract(result, spec):
             require(row[key] == digest(encoded), "Skeletal contract digest mismatch")
         count += len(bones)
     require(count <= 256, "Skeletal contract bone budget exceeded")
+
+
+def validate_skin_bindings(result, spec):
+    rows = result["skinBindingByMesh"]
+    require(isinstance(rows, dict), "Invalid skin binding evidence")
+    meshes = {row["name"]: row for row in result["meshObjects"]}
+    require(set(rows) == (set(meshes) if spec["rig"] else set()), "Skin binding coverage mismatch")
+    for name, row in rows.items():
+        b = row["binding"]
+        require(b["rig"] in result["skeletalContractByRig"] and
+                b["vertexCount"] == meshes[name]["vertices"] and
+                b["vertexCount"] <= b["positiveWeightEntries"] <= 8000000,
+                "Skin binding identity mismatch")
+        for key in ("deformWeightsSHA256", "authoredPositionsSHA256"):
+            require(isinstance(b[key], str) and re.fullmatch(r"[a-f0-9]{64}", b[key]),
+                    "Invalid skin binding digest")
+        require((b["maskWeightsSHA256"] is None and not b["options"]["maskGroup"]) or
+                (b["options"]["maskGroup"] and isinstance(b["maskWeightsSHA256"], str)
+                 and re.fullmatch(r"[a-f0-9]{64}", b["maskWeightsSHA256"])),
+                "Invalid skin mask binding digest")
+        require(len(b["meshToRigMatrix"]) == 16, "Invalid skin binding matrix")
+        encoded = json.dumps(b, sort_keys=True, ensure_ascii=True,
+                             separators=(",", ":"), allow_nan=False).encode()
+        require(row["bindingSHA256"] == digest(encoded), "Skin binding summary digest mismatch")
 
 
 def verify(blender, spec, descriptor, files):
@@ -108,6 +132,7 @@ def verify(blender, spec, descriptor, files):
                 result["sourceSHA256"] == digest(source) and result["reexportSHA256"] == digest(data),
                 "Source evidence identity mismatch")
         validate_skeletal_contract(result, spec)
+        validate_skin_bindings(result, spec)
         require(master.read_bytes() == source, "Master modified")
         require(data == runtime, "Exact re-export mismatch; source/runtime correspondence not verified")
         return dict(result, profile=PROFILE, revision=descriptor["revision"],
@@ -193,7 +218,8 @@ def fixture(blender):
                              ("constrained-clip", "Required clip lacks evaluated mesh movement"),
                              ("shape-key-masks-static-rig", "Required clip lacks changing armature contribution"),
                              ("duplicated-vertices", "Evaluated authored vertex identity count mismatch"),
-                             ("reordered-vertices", "Evaluated authored vertex identity order mismatch")):
+                             ("reordered-vertices", "Evaluated authored vertex identity order mismatch"),
+                             ("singular-binding", "Singular skin binding transform")):
             defect = root / (mode + ".blend")
             subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
                             "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
@@ -244,6 +270,37 @@ def fixture(blender):
         packed_row = next(row for row in rows if row.get("fixtureVariant") == "packed-file-image-and-blended-weights")
         require(packed_row["skeletalContractByRig"] == baseline["skeletalContractByRig"],
                 "Texture/weight revision changed skeletal contract")
+        original_binding = next(iter(baseline["skinBindingByMesh"].values()))["binding"]
+        packed_binding = next(iter(packed_row["skinBindingByMesh"].values()))["binding"]
+        require(packed_binding["deformWeightsSHA256"] != original_binding["deformWeightsSHA256"]
+                and packed_binding["authoredPositionsSHA256"] == original_binding["authoredPositionsSHA256"]
+                and packed_binding["meshToRigMatrix"] == original_binding["meshToRigMatrix"],
+                "Normalized weight revision not distinguished")
+        require(positive["skinBindingByMesh"] == baseline["skinBindingByMesh"],
+                "Topology-preserving modifier changed authored binding inputs")
+        for mode in ("material-revision", "binding-revision", "position-revision"):
+            changed = root / (mode + ".blend")
+            subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
+                            "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
+                            "--", str(folder / "master.blend"), str(changed), mode], check=True, timeout=60)
+            changed_m, changed_files = revised(m, files, source=changed.read_bytes(),
+                                                runtime=changed.with_suffix(".glb").read_bytes())
+            preview.validate_snapshot(changed_files, changed_m, spec)
+            revision = verify(blender, spec, changed_m, changed_files)
+            require(revision["skeletalContractByRig"] == baseline["skeletalContractByRig"],
+                    "Non-skeletal revision changed hierarchy/rest contract")
+            binding = next(iter(revision["skinBindingByMesh"].values()))["binding"]
+            require(binding["deformWeightsSHA256"] == original_binding["deformWeightsSHA256"],
+                    "Unchanged named weights changed digest")
+            require((binding["meshToRigMatrix"] != original_binding["meshToRigMatrix"]) ==
+                    (mode == "binding-revision"), "Relative binding revision not distinguished")
+            require((binding["authoredPositionsSHA256"] != original_binding["authoredPositionsSHA256"]) ==
+                    (mode == "position-revision"), "Authored position revision not distinguished")
+            if mode == "material-revision":
+                require(revision["skinBindingByMesh"] == baseline["skinBindingByMesh"],
+                        "Material-only revision changed skin binding contract")
+            revision["fixtureVariant"] = mode
+            rows.append(revision)
         original = next(iter(baseline["skeletalContractByRig"].values()))
         for mode in ("rest-revision", "hierarchy-revision"):
             changed = root / (mode + ".blend")
