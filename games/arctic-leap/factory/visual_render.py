@@ -13,6 +13,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from contact_metrics import measure_contacts
 
 FPS = 24
+from deformation_metrics import (Deformation, new_deformation_budget,
+                                 verify_deformation_fixtures, MAX_EDGES, MAX_VERTICES)
 
 
 def arguments():
@@ -34,7 +36,7 @@ def aim(obj, point):
     obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
 
 
-def world_geometry(meshes):
+def world_geometry(meshes, topology=None):
     # Evaluated object.bound_box can remain stale across armature deformation.
     # Measure actual evaluated vertices, including modifier output, in world space.
     bpy.context.view_layer.update()
@@ -43,6 +45,9 @@ def world_geometry(meshes):
     hi = np.full(3, -np.inf)
     count = 0
     points = []
+    if topology is not None:
+        topology.update(status="captured", objects=[])
+    total_edges = 0
     for obj in sorted(meshes, key=lambda x: x.name):
         evaluated = obj.evaluated_get(deps)
         mesh = evaluated.to_mesh()
@@ -50,6 +55,14 @@ def world_geometry(meshes):
             n = len(mesh.vertices)
             count += n
             require(count <= 1000000, "Evaluated vertex cap exceeded")
+            if topology is not None and topology["status"] == "captured":
+                total_edges += len(mesh.edges)
+                if total_edges > MAX_EDGES or count > MAX_VERTICES:
+                    topology.update(status="evaluated-topology-budget", objects=[])
+                else:
+                    indices = np.empty(len(mesh.edges)*2,dtype=np.int32)
+                    mesh.edges.foreach_get("vertices",indices)
+                    topology["objects"].append((obj.name,n,indices.reshape(-1,2)))
             if not n:
                 continue
             coordinates = np.empty(n * 3, dtype=np.float32)
@@ -242,7 +255,8 @@ def main():
     try:
         for rig,_ in previous:
             rig.data.pose_position="REST"
-        bind_bounds = world_bounds(meshes)
+        bind_topology = {}
+        bind_bounds, bind_vertices = world_geometry(meshes, bind_topology)
     finally:
         for rig,value in previous:
             rig.data.pose_position=value
@@ -376,6 +390,8 @@ def main():
         for mesh in meshes:
             mesh.hide_render = False
 
+    deformation_budget = new_deformation_budget()
+    deformation_fixture = verify_deformation_fixtures() if args.fixture else None
     clips = []
     for index, (clip, expected_duration) in enumerate(sorted(descriptor["clips"].items())):
         reset()
@@ -396,12 +412,16 @@ def main():
         contact_samples=[]
         first = previous = None
         first_vertices = previous_vertices = None
+        deformation = Deformation(bind_vertices, bind_topology, sample_count,
+                                  duration, extent, deformation_budget)
         max_bounds_step = max_bone_step = max_vertex_step = max_vertex_excursion = 0.0
         for i in range(sample_count):
             f = start + (end - start) * i / (sample_count - 1)
             scene.frame_set(math.floor(f), subframe=f - math.floor(f))
             bpy.context.view_layer.update()
-            bounds_sample, vertices = world_geometry(meshes)
+            sample_topology = {} if deformation.enabled else None
+            bounds_sample, vertices = world_geometry(meshes, sample_topology)
+            deformation.observe(vertices, sample_topology, (f-start)/FPS)
             endpoints = [list(rig.matrix_world @ endpoint) for rig in rigs
                          for bone in rig.pose.bones for endpoint in (bone.head, bone.tail)]
             if markers:
@@ -431,6 +451,13 @@ def main():
                           **measure_contacts(markers,contact_samples),
                           "clippingStatus": "not-measured",
                           "interpretation": "Motion indicators only; no automatic discontinuity or artistic acceptance."}
+        sample_metrics["evaluatedDeformation"] = deformation.finish()
+        if args.fixture:
+            measured = sample_metrics["evaluatedDeformation"]
+            require(measured["edgeStatus"] == "measured" and
+                    measured["maxRestEdgeStretchRatio"] > 1.01 and
+                    measured["maxVertexAccelerationMetresPerSecondSquared"] > 0,
+                    "Actual imported skin fixture did not exercise strain/kinematics")
         count = 13 if args.fixture else 8
         frames = []
         for i in range(count):
@@ -451,6 +478,8 @@ def main():
               "bindBoundsBlenderCoordinates": bind_bounds,
               "importedMeshObjects": imported_meshes, "excludedBoneDisplayHelpers": excluded,
               "frameExtent": extent, "images": rendered, "textures": texture_info,
+              "deformationFixture": deformation_fixture,
+              "deformationBudgetRemaining": deformation_budget,
               "rigs": len(rigs), "clips": clips, "artisticAcceptance": False,
               "runtimeAcceptance": False}
     (args.out / "render.json").write_text(json.dumps(result, indent=2, allow_nan=False))
