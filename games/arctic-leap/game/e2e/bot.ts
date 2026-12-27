@@ -21,12 +21,15 @@ export class Bot {
     return this.page.evaluate(() => { const v = (window as any).arcticLeap; return { state: v.state(), aim: v.aim() }; });
   }
 
+  /** Waits up to `seconds` of game time: on a slow machine the game runs slower than the clock. The test's own time limit covers a game that stops. */
   async until(done: (s: GameState) => boolean, seconds: number): Promise<GameState> {
-    const limit = Date.now() + seconds * 1000;
+    // No extra look before the loop: a frame lost here makes the bot snap too late.
+    let limit = Infinity;
     for (;;) {
       const { state } = await this.look();
+      limit = Math.min(limit, state.tick + seconds / DT);
       if (done(state) || state.outcome) return state;
-      if (Date.now() > limit) throw new Error(`Timed out in mode ${state.bear.mode}, tick ${state.tick}`);
+      if (state.tick > limit) throw new Error(`Timed out in mode ${state.bear.mode}, tick ${state.tick}`);
       await this.page.waitForTimeout(15);
     }
   }
@@ -109,12 +112,12 @@ export class Bot {
       await page.keyboard.up('Space');
       await this.until((s) => s.bear.charge < 0 && !s.bear.chargeLocked, 3);
     }
-    const giveUp = Date.now() + (wantFish ? 12000 : 0);
+    const giveUp = (await this.look()).state.tick + (wantFish ? 12 / DT : 0);
     for (;;) {
       const view = await this.look(), { yaw, pitch } = view.aim, hold = this.bestHold(view.state, yaw, pitch, to);
       const { press } = this.plan(view.state, yaw, pitch, to, lead, hold, wantFish);
       if (!hold) await this.face(this.yawTo(view.state, to));
-      if (hold && (press >= 0 || Date.now() > giveUp)) {
+      if (hold && (press >= 0 || view.state.tick >= giveUp)) {
         await page.keyboard.down('Space');
         // Letting go also takes a few ticks to arrive.
         await this.until((s) => s.bear.charge >= Math.min(1, ((hold - lead) * DT) / JUMP.chargeTime), 6);

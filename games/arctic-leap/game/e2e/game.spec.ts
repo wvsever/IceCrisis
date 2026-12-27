@@ -28,7 +28,8 @@ test('jump, miss, swim, climb out and jump again', async ({ page }) => {
   expect((await bot.hop(1, false)).bear.floe).toBe(1);
   // A tap on Space from the edge falls short.
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(3500);
+  const { tick } = (await bot.look()).state;
+  await bot.until((s) => s.tick >= tick + 210, 6);
   await page.keyboard.up('KeyW');
   await page.keyboard.press('Space', { delay: 60 });
   expect((await bot.until((s) => s.bear.mode === 'swim', 6)).score.streak).toBe(0);
