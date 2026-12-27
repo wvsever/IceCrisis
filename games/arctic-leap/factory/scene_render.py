@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling work
 from scene_scale import require_scale
 from scene_render_profile import profile
 from scene_water import measure_water, validate_water, water_events
+from scene_catch_motion import METHOD as CATCH_MOTION_METHOD, dense_plan, baseline_probe, validate_dense
 from scene_visibility import (ASSETS as VISIBILITY_ASSETS, EPSILON_METRES, probe_indices, in_frustum,
                               first_blocker, validate_visibility)
 from scene_blend import METHOD as BLEND_METHOD, TOLERANCE as BLEND_TOLERANCE, blend_plan, validate_blends
@@ -758,6 +759,31 @@ def main():
     if config["synthetic"]:
         require(any(row["bearBlend"]["maxSourceRotationRadians"]>1e-4 for row in blends),
                 "Synthetic blend did not exercise differing imported poses")
+    # Reuse the three baseline catch witnesses, evaluate fourteen additional
+    # actual authored clip poses without rendering or changing the baseline.
+    catch_started=time.monotonic()
+    dense=[]
+    if mapping is not None:
+        for sample in dense_plan(frames):
+            if sample["baselineSample"]:
+                probe=baseline_probe(frame_by_name[sample["baselineSample"]])
+            else:
+                place(bear,*sample["bearPlacement"])
+                sample_clip(bear,sample["bearClip"],sample["bearPhase"])
+                mouth=posed_landmarks(bear_landmarks)["mouth"]
+                place(fish,*sample["fishPlacement"],anchor="center")
+                sample_clip(fish,sample["fishClip"],sample["fishPhase"])
+                anchor=posed_landmarks(fish_landmarks)["captureAnchor"]
+                tree,_=surface_geometry(fish["meshes"])
+                probe={"mouthMetres":mouth,"anchorMetres":anchor,
+                       "mouthToFishSurface":closest([Vector(mouth)],tree)["nearest"],
+                       "anchorRelation":relative(mouth,anchor)}
+                del tree
+            dense.append(dict(sample,**probe))
+    catch_motion={"method":CATCH_MOTION_METHOD,
+                  "status":"EVALUATED_POSE_SAMPLES" if mapping is not None else "UNSUPPORTED_NO_MAPPING",
+                  "samples":dense,"elapsedSeconds":time.monotonic()-catch_started}
+    validate_dense(catch_motion,frames,mapping is not None)
     # Separate material swatches; do not override the supplied model materials.
     for obj in list(scene.objects):
         if obj.type=="MESH":
@@ -770,6 +796,7 @@ def main():
               "frames":frames,"materialSwatches":swatches,"renderProfile":render_profile,
               "sequenceBoundaryDiagnostics":boundaries,"transitionDiagnosticSeconds":transition_seconds,
               "blendReviews":blends,"waterPlaneMetres":0.,"waterTransitions":water_events(frames),
+              "catchMotion":catch_motion,
               "environmentBounds":environment,"surfaceSetupSeconds":surface_setup_seconds,
               "floeSeparation":relation(environment["ice-floe-a"],environment["ice-floe-b"]),
               "sceneInputSHA256":sha(args.input),
@@ -790,6 +817,7 @@ def main():
                 "Water diagnostics clip sampled triangles against an infinite horizontal plane; no floe masking, displaced volume, waves, buoyancy or continuous entry time",
                 "Sampled vertex-to-triangle distances are upper bounds on minimum surface distance; vertical clearance is not penetration depth or paw contact",
                 "Explicit bone-local landmarks are unverified reviewer mappings or synthetic probes, not anatomical or attachment acceptance",
+                "Dense catch poses sample authored clips and nearest surface witnesses at fixed review times; no continuous contact or gameplay capture",
                 "Matched capture views force translation at prescribed samples, preserve fish orientation, and do not establish catch eligibility, release continuity or physics",
                 "Atlas cards use prescribed placement, alpha and diffuse review shading; no particle or fluid simulation",
                 "Effect control differences can include rendering noise; no audio or private engine performance measurement"]}
