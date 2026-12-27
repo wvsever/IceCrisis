@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from authority import Authority, Refused, initialize
 from authority_service import ProducerInterface, Server, authenticate, files_from_wire, ReadOnlyAPI
+from authority_remote import observe,run_observation
 from authority_client import invoke
 from test_publish_candidate import MANIFEST, MAIN, fixture
 
@@ -96,14 +97,105 @@ class ServiceTests(unittest.TestCase):
         response=MagicMock()
         response.__enter__.return_value=response
         response.read.return_value=b'{"id":42,"type":"User"}'
-        with patch("authority_service.opener") as factory:
+        payload={"operation":"identity","token":"a"*30}
+        with patch("authority_remote.opener") as factory:
             factory.return_value.open.return_value=response
-            self.assertEqual(authenticate("Bearer "+"a"*30),42)
+            self.assertEqual(observe(payload),{"status":"ok","actorId":42})
             req=factory.return_value.open.call_args.args[0]
             self.assertEqual(req.full_url,"https://api.github.com/user")
             response.read.return_value=b'{"id":42,"type":"Bot"}'
+            self.assertEqual(observe(payload),{"status":"unauthorized"})
+            response.read.return_value=b'{"id":42,"id":43,"type":"User"}'
+            self.assertEqual(observe(payload),{"status":"unavailable"})
+        with patch("authority_service.run_observation",return_value={"status":"ok","actorId":42}):
+            self.assertEqual(authenticate("Bearer "+"a"*30),42)
+        with patch("authority_service.run_observation",return_value={"status":"unauthorized"}):
             with self.assertRaisesRegex(Refused,"UNAUTHORIZED"):
                 authenticate("Bearer "+"a"*30)
+        with patch("authority_service.run_observation",return_value={"status":"unavailable"}):
+            with self.assertRaisesRegex(Refused,"AUTHENTICATION_UNAVAILABLE"):
+                authenticate("Bearer "+"a"*30)
+
+    def test_exact_ref_observation_requires_ref_identity_and_commit_type(self):
+        from unittest.mock import MagicMock
+        from urllib.error import HTTPError
+        from publish_candidate import optional_ref
+        ref="refs/heads/arctic-leap/candidate/iceberg/"+"a"*64
+        payload={"operation":"ref","token":"a"*30,"repo":"wvsever/IceCrisis","ref":ref}
+        response=MagicMock()
+        response.__enter__.return_value=response
+        with patch("authority_remote.opener") as factory:
+            factory.return_value.open.return_value=response
+            for returned_ref,kind,sha,expected in (
+                (ref,"commit",MAIN,{"status":"ok","sha":MAIN}),
+                ("refs/heads/main","commit",MAIN,{"status":"unavailable"}),
+                (ref,"tag",MAIN,{"status":"unavailable"}),
+                (ref,"commit","invalid",{"status":"unavailable"})):
+                response.read.return_value=json.dumps({"ref":returned_ref,
+                    "object":{"type":kind,"sha":sha}}).encode()
+                self.assertEqual(observe(payload),expected)
+            self.assertEqual(factory.return_value.open.call_args.args[0].full_url,
+                             "https://api.github.com/repos/wvsever/IceCrisis/git/ref/"+ref.removeprefix("refs/"))
+            response.read.return_value=b"x"*65537
+            self.assertEqual(observe(payload),{"status":"unavailable"})
+            factory.return_value.open.side_effect=HTTPError("https://api.github.com",404,"private",{},None)
+            self.assertEqual(observe(payload),{"status":"not-found"})
+            factory.return_value.open.side_effect=HTTPError("https://api.github.com",302,"private",{},None)
+            self.assertEqual(observe(payload),{"status":"unavailable"})
+        api=ReadOnlyAPI("wvsever/IceCrisis","a"*30)
+        with patch("authority_service.run_observation",return_value={"status":"not-found"}):
+            self.assertIsNone(optional_ref(api,ref.removeprefix("refs/heads/")))
+            with self.assertRaisesRegex(Refused,"REMOTE_REF_UNAVAILABLE"):
+                api.get("git/ref/heads/main")
+        with patch("authority_service.run_observation",return_value={"status":"ok","sha":MAIN}):
+            self.assertEqual(api.get("git/ref/heads/main")["object"]["sha"],MAIN)
+
+    def test_outbound_worker_deadline_refuses_final_main_check_without_receipt(self):
+        import authority as authority_module
+        # A real child consumes stdin then stalls. No network or real credential.
+        worker=Path(self.tmp.name)/"sleeping-observation.py"
+        worker.write_text("import sys,time\nsys.stdin.buffer.read()\ntime.sleep(30)\n")
+        payload={"operation":"identity","token":"a"*30}
+        started=time.monotonic()
+        with patch("authority_remote.WORKER",worker):
+            self.assertEqual(run_observation(payload,0.2),{"status":"unavailable"})
+        first_elapsed=time.monotonic()-started
+        self.assertGreaterEqual(first_elapsed,0.18)
+        self.assertLess(first_elapsed,5)
+        self.store.change(1,"iceberg","1"*32,b"a"*32,"claim")
+        api=ReadOnlyAPI("wvsever/IceCrisis","a"*30)
+        reads=0
+        def get(path):
+            nonlocal reads
+            if path=="git/ref/heads/main":
+                reads+=1
+                if reads==2:
+                    return api.call("GET",path)
+            return API().get(path)
+        self.store.api=api
+        with patch.object(api,"get",side_effect=get), \
+             patch("authority.lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==authority_module.MANIFEST else None), \
+             patch("authority.read_remote",return_value=MANIFEST),patch("authority.check_dependencies"), \
+             patch("authority_remote.WORKER",worker),patch("authority_service.REF_DEADLINE_SECONDS",0.2):
+            started=time.monotonic()
+            with self.assertRaisesRegex(Refused,"REMOTE_REF_UNAVAILABLE"):
+                self.store.submit(1,"iceberg","2"*32,b"a"*32,1,MAIN,fixture())
+            elapsed=time.monotonic()-started
+            self.assertGreaterEqual(elapsed,0.18)
+            self.assertLess(elapsed,5)
+            self.assertEqual(reads,2)
+            with self.assertRaisesRegex(Refused,"REQUEST_NOT_FOUND"):
+                self.store.status(1,"2"*32)
+            metrics=self.store.telemetry()["writerDiagnostics"]["metrics"]
+            self.assertEqual(metrics["mainRefCheckUnderWriter"]["failed"],1)
+            self.assertEqual(metrics["mainRefCheckUnderWriter"]["count"],1)
+            self.assertEqual(self.store.telemetry()["successes"],0)
+            print("Isolated bounded final-ref refusal: %.3f ms" % (elapsed*1000))
+        self.store.api=API()
+        with patch("authority.lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==authority_module.MANIFEST else None), \
+             patch("authority.read_remote",return_value=MANIFEST),patch("authority.check_dependencies"):
+            receipt=self.store.submit(1,"iceberg","2"*32,b"a"*32,1,MAIN,fixture())
+        self.assertEqual(receipt["status"],"authority-committed")
     def test_stalled_tls_handshake_is_bounded_and_does_not_block_accept(self):
         # Ephemeral test-only key; the HTTPS client verifies its trust and name.
         cert=Path(self.tmp.name)/"tls-cert.pem"
