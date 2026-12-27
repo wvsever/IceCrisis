@@ -15,6 +15,7 @@ from joint_metrics import JointMotion, new_joint_budget
 from animated_surface_metrics import (SurfaceMotion, evaluated_surface, budget as surface_budget_factory,
                                       verify_surface_fixtures)
 from crossing_metrics import diagnose, new_budget, MAX_TRIANGLES_POSE
+from anatomical_regions import RegionExtraction
 import time
 import resource
 
@@ -85,11 +86,12 @@ def world_geometry(meshes, topology=None):
     return [lo.tolist(), hi.tolist()], np.concatenate(points, axis=0)
 
 
-def evaluated_crossings(meshes, budget, extent):
+def evaluated_crossings(meshes, budget, extent, anatomy=None):
     started = time.perf_counter()
     bpy.context.view_layer.update()
     deps = bpy.context.evaluated_depsgraph_get()
     triangles = []
+    regions = RegionExtraction(anatomy,budget)
     cap = min(MAX_TRIANGLES_POSE, budget["trianglesRemaining"])
     if budget["sweepStepsRemaining"] <= 0:
         return {"status": "unmeasured-sweep-budget", "elapsedSeconds": 0.0,
@@ -97,7 +99,7 @@ def evaluated_crossings(meshes, budget, extent):
     count = 0
     for obj in sorted(meshes, key=lambda x: x.name):
         evaluated = obj.evaluated_get(deps)
-        mesh = evaluated.to_mesh()
+        mesh = evaluated.to_mesh(preserve_all_data_layers=anatomy is not None,depsgraph=deps)
         try:
             # Polygon n-2 predicts loop triangulation count before allocation.
             count += sum(max(0, p.loop_total-2) for p in mesh.polygons)
@@ -109,6 +111,7 @@ def evaluated_crossings(meshes, budget, extent):
             mesh.calc_loop_triangles()
             require(len(triangles)+len(mesh.loop_triangles) <= cap,
                     "Unexpected evaluated triangulation count")
+            regions.add(obj,evaluated,mesh)
             coordinates = np.empty(len(mesh.vertices)*3, dtype=np.float32)
             mesh.vertices.foreach_get("co", coordinates)
             transform = np.asarray(evaluated.matrix_world, dtype=np.float64)
@@ -120,7 +123,10 @@ def evaluated_crossings(meshes, budget, extent):
                                   tuple(tuple(world[i]) for i in ids)))
         finally:
             evaluated.to_mesh_clear()
-    result = diagnose(triangles, budget, extent)
+    result = diagnose(triangles, budget, extent,
+                      regions.labels if anatomy is not None and not regions.reason else None,
+                      anatomy['declaredOverlapPairs'] if anatomy is not None else ())
+    result['anatomicalRegionExtraction']=regions.report()
     result["elapsedSecondsIncludingExtraction"] = time.perf_counter()-started
     return result
 
@@ -388,7 +394,12 @@ def main():
     extent = descriptor["frameExtent"]
     require(isinstance(extent, (float, int)) and math.isfinite(extent) and extent > 0,
             "Invalid framing extent")
-    initial_crossings = evaluated_crossings(meshes, crossing_budget, extent)
+    anatomy = descriptor.get('anatomy')
+    if anatomy is not None:
+        require(all(sum(b.name==name for rig in rigs for b in rig.data.bones)==1
+                    for name in anatomy['jointRegions']),
+                'Authored anatomical joint missing or ambiguous after import')
+    initial_crossings = evaluated_crossings(meshes, crossing_budget, extent, anatomy)
     center = Vector((0, 0, descriptor["dimensions"][1] / 2
                      if descriptor["origin"] == "ground-center" else 0))
     if args.fixture:
@@ -653,7 +664,7 @@ def main():
             frames.append({"timeSeconds": (frame - start) / FPS, "image": relative,
                            "evaluatedSurface": surface,
                            "bounds": world_bounds(meshes),
-                           "geometricCrossings": evaluated_crossings(meshes, crossing_budget, extent),
+                           "geometricCrossings": evaluated_crossings(meshes, crossing_budget, extent, anatomy),
                            "bones": [{"rig": rig.name, "bone": b.name,
                                       "head": list(rig.matrix_world @ b.head),
                                       "tail": list(rig.matrix_world @ b.tail)}
@@ -666,6 +677,7 @@ def main():
               "importedMeshObjects": imported_meshes, "excludedBoneDisplayHelpers": excluded,
               "frameExtent": extent, "images": rendered, "textures": texture_info,
               "initialGeometricCrossings": initial_crossings,
+              "authoredAnatomy": anatomy,
               "crossingBudgetRemaining": crossing_budget,
               "crossingFixture": crossing_fixture_result,
               "deformationFixture": deformation_fixture,

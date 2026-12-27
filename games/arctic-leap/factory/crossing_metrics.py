@@ -6,6 +6,7 @@ All coordinates are evaluated world-space metres.
 import math
 import time
 import resource
+from anatomical_regions import RegionPairs, new_region_budget
 from component_occupancy import (component_occupancy, MAX_VERTEX_TESTS_MODEL, MAX_FACE_TESTS_MODEL)
 
 MAX_TRIANGLES_POSE = 100000
@@ -219,10 +220,11 @@ def new_budget():
             "sweepStepsRemaining": MAX_SWEEP_MODEL,
             "solidFaceTestsRemaining": MAX_SOLID_FACE_TESTS_MODEL,
             "componentVertexTestsRemaining": MAX_VERTEX_TESTS_MODEL,
-            "componentFaceTestsRemaining": MAX_FACE_TESTS_MODEL}
+            "componentFaceTestsRemaining": MAX_FACE_TESTS_MODEL,
+            **new_region_budget()}
 
 
-def diagnose(triangles, budget, extent):
+def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=()):
     """Input tuples: (object, triangle index, vertex indices, points).
 
     Caller bounds extraction before allocating. A sweep step includes every
@@ -245,7 +247,10 @@ def diagnose(triangles, budget, extent):
                               "interior occupancy within one connected component", "open or inconsistently oriented target shells",
                               "adjacent faces", "intentional-overlap classification",
                               "unsampled poses"]}
+    regions=RegionPairs(region_labels,declared_overlap) if region_labels is not None else None
     def finish():
+        if regions is not None:
+            result["anatomicalRegionPairs"]=regions.report(result["status"]=="measured-scope-only")
         result["elapsedSeconds"] = time.perf_counter()-started
         result["processPeakRssKiB"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return result
@@ -295,6 +300,8 @@ def diagnose(triangles, budget, extent):
             length = proper_crossing(prior[5], box[5], eps)
             if length:
                 result["crossingPairs"] += 1
+                if regions is not None:
+                    regions.observe(prior,box,"transverse",length)
                 key = "sameObjectPairs" if prior[2] == box[2] else "differentObjectPairs"
                 result[key] += 1
                 if len(result["witnesses"]) < MAX_WITNESSES:
@@ -306,6 +313,8 @@ def diagnose(triangles, budget, extent):
                 area=coplanar_overlap(prior[5],box[5],eps)
                 if area:
                     result["coplanarPairs"]+=1
+                    if regions is not None:
+                        regions.observe(prior,box,"coplanar",area)
                     key="coplanarSameObjectPairs" if prior[2]==box[2] else "coplanarDifferentObjectPairs"
                     result[key]+=1
                     result["maxCoplanarOverlapSquareMetres"]=max(result["maxCoplanarOverlapSquareMetres"],area)
