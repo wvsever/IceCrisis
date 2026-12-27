@@ -6,18 +6,25 @@ import {
 import type { AssetLibrary } from '../assets/loader';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, type Course } from '../simulation/course';
-import { lerp, wrapAngle, type Vec3 } from '../simulation/math';
+import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
-import { BearAnimation, FishAnimation } from './animation';
+import { BearAnimation, climbLead, FishAnimation } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
+import { Shake } from './bear-shake';
+import { Springs } from './bear-springs';
+import { Fur, layersAsked } from './fur';
+import { dryCoat, weather } from './fur-weather';
 import { Detail, SUBMERGED } from './lod';
-import { Ocean } from './ocean';
+import { Ocean, swellAt } from './ocean';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
+
+/** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
+const FLOAT = 0.3;
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
@@ -25,6 +32,11 @@ export class SceneView {
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};
+  /** Null for a bear without hair data. */
+  private readonly fur: Fur | null;
+  private readonly springs: Springs;
+  private readonly shake: Shake;
+  private weathering = dryCoat();
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
@@ -44,6 +56,8 @@ export class SceneView {
   private readonly fishClips: (FishAnimation | null)[];
   private stride = 0;
   private lean = 0;
+  /** How far the bear rides the swell: 1 while it swims, 0 on ice and in the air. */
+  private afloat = 0;
   private held = { fish: -1, until: 0 };
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
@@ -65,8 +79,9 @@ export class SceneView {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
     Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
-    this.sun.shadow.normalBias = 0.05;
-    this.sun.shadow.bias = -0.0006;
+    // Just enough for one step of the shadow map, or the shadow of a paw starts beside it.
+    this.sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
+    this.sun.shadow.bias = -0.0001;
 
     this.ocean = new Ocean(course, quality);
     this.sky = createSky(quality.cloudDetail);
@@ -88,7 +103,10 @@ export class SceneView {
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
-    this.stats = debug ? new Stats(container, this.renderer, quality.name) : null;
+    this.springs = new Springs(this.bear);
+    this.shake = new Shake(this.bear);
+    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
+    this.stats = debug ? new Stats(container, this.renderer, quality.name, this.fur?.describe()) : null;
 
     this.cues = new Cues(course);
     this.scene.add(this.cues.group);
@@ -122,10 +140,13 @@ export class SceneView {
   }
 
   /** The bear has jumped: keep showing where it will land. */
-  release(jump: JumpPrediction) { this.cues.release(jump); }
+  release(jump: JumpPrediction) {
+    this.cues.release(jump);
+    this.bearClips?.release(jump.floe < 0 ? Infinity : jump.flightTime);
+  }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.shake.reset(); this.weathering = dryCoat(); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
@@ -145,7 +166,7 @@ export class SceneView {
       this.collision.children[i]!.position.copy(this.floes[i]!.position);
       this.collision.children[i]!.rotation.y = pose.yaw;
     });
-    this.poseBear(bear, at, yaw, Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
+    this.poseBear(bear, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
     this.poseFish(state, time, at, yaw, seconds, now);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
@@ -160,10 +181,12 @@ export class SceneView {
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
+    this.fur?.use('mirror', camera);
     this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');
     this.detail.use('main', camera, bear.floe);
+    this.fur?.use('main', camera);
     this.renderer.render(this.scene, camera);
     this.stats?.drew('main');
     this.stats?.end();
@@ -174,21 +197,29 @@ export class SceneView {
     return { x: lerp(a.x, b.x, alpha), y: lerp(a.y, b.y, alpha), z: lerp(a.z, b.z, alpha) };
   }
 
-  private poseBear(bear: Bear, at: Vec3, yaw: number, moved: number, seconds: number, time: number, stride?: number) {
+  private poseBear(bear: Bear, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
     this.bear.position.set(at.x, at.y, at.z);
     this.bear.rotation.y = yaw;
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
     this.capsule.rotation.y = yaw;
     const own = bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT;
     if (this.bearClips) {
-      // Follow the curve of the jump, turning about the middle of the body instead of the paws.
-      const lean = bear.mode === 'air' ? -Math.atan2(bear.velocity.y, 5) * 0.5 : 0, middle = BEAR_CAPSULE.center[1];
-      this.lean += (lean - this.lean) * Math.min(1, seconds * 10);
+      // Follow the curve of the jump, turning about the middle of the body instead of the paws, and level out for the landing.
+      const { reaching } = this.bearClips, lean = bear.mode === 'air' && !reaching ? -Math.atan2(bear.velocity.y, 5) * 0.5 : 0, middle = BEAR_CAPSULE.center[1];
+      this.lean += (lean - this.lean) * Math.min(1, seconds * (reaching ? 25 : 10));
       this.bear.rotation.set(this.lean, yaw, 0, 'YXZ');
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
-      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw);
-      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw);
+      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - lead * Math.sin(yaw);
+      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
+      this.afloat = clamp(this.afloat + (bear.mode === 'swim' ? seconds : -seconds) / FLOAT, 0, 1);
+      this.bear.position.y += this.afloat * swellAt(at.x, at.z, time);
+      this.springs.release();
+      this.shake.release();
       this.bearClips.update(bear, own, seconds, time, stride);
+      this.shake.apply(bear, own, seconds);
+      this.springs.apply(seconds);
+      this.weathering = weather(this.weathering, time, bear.mode, at.y, own);
+      this.fur?.weather(this.weathering);
       return;
     }
     this.stride += seconds * (bear.mode === 'swim' ? 5 : own * 6);
@@ -239,6 +270,7 @@ export class SceneView {
   dispose() {
     this.stats?.dispose();
     this.detail.dispose();
+    this.fur?.dispose();
     this.scene.traverse((o) => {
       const { geometry, material } = o as Partial<Mesh>;
       geometry?.dispose();

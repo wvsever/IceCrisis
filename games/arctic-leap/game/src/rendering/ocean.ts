@@ -19,6 +19,12 @@ const swell = SWELL.map(([length, height, heading]) => {
   return `wave(p, vec2(${f(Math.sin(heading) * k)}, ${f(Math.cos(heading) * k)}), ${f(Math.sqrt(9.81 * k))}, ${f(height)}, h, slope);`;
 }).join('\n  ');
 
+/** Height of the swell, the same as the shader's, for what floats on it. */
+export const swellAt = (x: number, z: number, time: number) => SWELL.reduce((sum, [length, height, heading]) => {
+  const k = (2 * Math.PI) / length;
+  return sum + height * Math.sin(k * (Math.sin(heading) * x + Math.cos(heading) * z) - Math.sqrt(9.81 * k) * time);
+}, 0);
+
 const WAVES_GLSL = /* glsl */ `
 uniform float uTime;
 void wave(vec2 p, vec2 k, float speed, float a, inout float h, inout vec2 slope) {

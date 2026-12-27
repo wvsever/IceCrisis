@@ -3,8 +3,8 @@ import type { Plugin } from 'vite';
 import { MODEL_IDS, SOUND_IDS } from './src/assets/ids.ts';
 import { defineConfig } from 'vitest/config';
 
-/** The built page may only talk to its own origin; the browser enforces it. */
-const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
+/** The built page may only talk to its own origin; the browser enforces it. Textures inside a model arrive as blobs made by the page itself. */
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self'; base-uri 'none'; form-action 'none'";
 
 const contentPolicy: Plugin = {
   name: 'content-policy',

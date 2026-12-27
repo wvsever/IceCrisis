@@ -25,8 +25,8 @@ export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
   // The drafts come without simpler versions for use at a distance. The simplifier is WebAssembly, which the content policy of a build refuses,
   // so accepted models have to bring their own.
   if (import.meta.env.DEV) {
-    const { addLevels } = await import('./simplify');
-    for (const { scene } of originals.values()) await addLevels(scene);
+    const [{ addLevels }, { addFurBase }] = await Promise.all([import('./simplify'), import('../rendering/fur-base')]);
+    for (const { scene } of originals.values()) { await addLevels(scene); await addFurBase(scene); }
   }
   return {
     create(id) {

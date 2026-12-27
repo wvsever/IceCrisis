@@ -25,6 +25,8 @@ export class Recent {
 }
 
 export interface Report {
+  /** The hair on the bear, if it has any. */
+  hair?: string | undefined;
   renderer: string; quality: string; width: number; height: number; pixelRatio: number;
   /** Milliseconds between frames, and milliseconds spent preparing one. */
   frame: Spread; cpu: Spread;
@@ -41,6 +43,7 @@ export function describe(r: Report): string {
   return [
     r.renderer,
     `${r.quality} graphics, ${r.width} x ${r.height} drawn pixels, pixel ratio ${r.pixelRatio}`,
+    ...(r.hair ? [`Hair     ${r.hair}`] : []),
     `Frame    ${ms(r.frame)}`,
     `         ${r.frame.p50 ? (1000 / r.frame.p50).toFixed(0) : 0} per second, last ${r.frame.samples} frames`,
     `Script   ${ms(r.cpu)}`,
@@ -67,7 +70,7 @@ export class Stats {
   private shown = 0;
   private seen = { calls: 0, triangles: 0 };
 
-  constructor(container: HTMLElement, private readonly renderer: WebGLRenderer, private readonly quality: string) {
+  constructor(container: HTMLElement, private readonly renderer: WebGLRenderer, private readonly quality: string, private readonly hair?: string) {
     const gl = renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
     this.name = String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     renderer.info.autoReset = false;
@@ -151,7 +154,7 @@ export class Stats {
   report(): Report {
     const { domElement } = this.renderer, pixelRatio = this.renderer.getPixelRatio();
     return structuredClone({
-      renderer: this.name, quality: this.quality, width: domElement.width, height: domElement.height, pixelRatio,
+      renderer: this.name, quality: this.quality, hair: this.hair, width: domElement.width, height: domElement.height, pixelRatio,
       frame: this.frames.spread(), cpu: this.cpu.spread(), passes: this.passes, peak: this.peak,
     });
   }

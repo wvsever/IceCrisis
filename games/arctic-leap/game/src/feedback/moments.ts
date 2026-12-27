@@ -34,13 +34,13 @@ export const LOW_ENERGY = 0.35;
 const WALK_STRIDE = BEAR.walkSpeed * (26 / 24), RUN_STRIDE = BEAR.runSpeed * (13 / 24);
 /** When in the stride each paw comes down, and how far ahead of its resting place, as in the factory's `walk` and `run`. */
 const GAIT = {
-  walk: { ahead: 0.135, down: { HL: 0, FL: 0.25, HR: 0.5, FR: 0.75 } },
-  run: { ahead: 0.14, down: { HL: 0, HR: 0.1, FL: 0.52, FR: 0.62 } },
+  walk: { ahead: 0.16, down: { HL: 0, FL: 0.25, HR: 0.5, FR: 0.75 } },
+  run: { ahead: 0.215, down: { HL: 0, HR: 0.09, FL: 0.40, FR: 0.49 } },
 } as const;
 /** Where the paws stand at rest, from the factory skeleton. */
 const PAWS: Record<Paw, Point> = { FL: { x: 0.12, z: 0.23 }, FR: { x: -0.12, z: 0.23 }, HL: { x: 0.12, z: -0.18 }, HR: { x: -0.12, z: -0.18 } };
-/** Two strokes per loop of the factory's `swim`, which takes a second. */
-const STROKE = 0.5;
+/** Two strokes per loop of the factory's `swim`. */
+const STROKE = 32 / 24 / 2;
 
 /** How much of a stride the bear completes at this speed. */
 export function strideOver(speed: number, seconds: number): number {
