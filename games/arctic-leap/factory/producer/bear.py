@@ -229,7 +229,7 @@ def build(texture=2048, lock_count=2300, step=.0055, skin_triangles=28600):
                            np.concatenate([d[1] + s for d, s in zip(detail, start)]), np.concatenate([d[2] for d in detail]),
                            np.concatenate([d[3] for d in detail]), np.concatenate(material))
     wet, wet_orm = bear_face.atlas()
-    face.data.materials.append(bio.material("bear-eye", bear_face.eye_texture(), roughness=.06))
+    face.data.materials.append(bio.material("bear-eye", bear_face.eye_texture(), roughness=.12))
     face.data.materials.append(bio.material("bear-claw", bear_face.claw_texture(), roughness=.42))
     face.data.materials.append(bio.material("bear-mouth", wet, wet_orm))
 
