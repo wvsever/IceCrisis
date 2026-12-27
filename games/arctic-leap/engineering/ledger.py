@@ -7,7 +7,7 @@ import re
 import sqlite3
 import time
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 
 SCHEMA = """
 CREATE TABLE clock (id INTEGER PRIMARY KEY CHECK(id=1), now INTEGER NOT NULL);
@@ -48,7 +48,7 @@ def paths(values):
                 (value.startswith("games/arctic-leap/") or
                  value.startswith(".github/workflows/arctic-leap-")),
                 "INVALID_SCOPE")
-        require(not value.startswith("games/arctic-leap/assets/"),"PRODUCTION_SCOPE")
+        require(value != "games/arctic-leap/assets" and not value.startswith("games/arctic-leap/assets/"),"PRODUCTION_SCOPE")
     return sorted(set(values))
 
 def overlaps(left,right):
@@ -67,8 +67,9 @@ class Ledger:
         path=Path(path).resolve()
         with path.open("xb"):
             pass
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db:
             db.executescript(SCHEMA)
+            db.commit()
 
     @contextmanager
     def transaction(self):
@@ -177,7 +178,7 @@ class Ledger:
 
     def telemetry(self):
         """Bounded aggregate; no claim of external operational measurements."""
-        with sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5) as db:
+        with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
             rows=db.execute("SELECT json_extract(result,'$.status'),count(*) FROM events GROUP BY 1").fetchall()
             return {"scope":"local-engineering-ledger","decisions":dict(rows),
                     "externalCI":None,"verifiedClosures":None}
