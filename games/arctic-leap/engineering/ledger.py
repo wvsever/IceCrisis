@@ -48,12 +48,30 @@ def paths(values):
                 (value.startswith("games/arctic-leap/") or
                  value.startswith(".github/workflows/arctic-leap-")),
                 "INVALID_SCOPE")
-        require(value != "games/arctic-leap/assets" and not value.startswith("games/arctic-leap/assets/"),"PRODUCTION_SCOPE")
+        require(not any(value == root or value.startswith(root + "/")
+                        for root in ("games/arctic-leap/assets", "games/arctic-leap/candidates")),
+                "PRODUCTION_SCOPE")
     return sorted(set(values))
 
 def overlaps(left,right):
     return any(a==b or a.startswith(b+"/") or b.startswith(a+"/")
                for a in left for b in right)
+
+def open_pr_paths(snapshot):
+    """Trusted adapter must enumerate every open PR and both sides of renames.
+    Completeness is asserted by the adapter, never inferred from an empty list.
+    GitHub filenames need not conform to the narrower engineering scope syntax.
+    """
+    require(snapshot.get("openPRPathsComplete") is True,
+            "INCOMPLETE_OPEN_PR_PATHS")
+    values = snapshot.get("openPRPaths")
+    require(isinstance(values, list) and len(values) <= 5000,
+            "INVALID_OPEN_PR_PATHS")
+    for value in values:
+        require(isinstance(value, str) and 0 < len(value) <= 4096
+                and all(part not in ("", ".", "..") for part in value.split("/"))
+                and "\x00" not in value, "INVALID_OPEN_PR_PATHS")
+    return sorted(set(values))
 
 class Ledger:
     def __init__(self, path, clock=time.time):
@@ -114,6 +132,7 @@ class Ledger:
                 require(isinstance(snapshot,dict) and snapshot.get("complete") is True
                         and type(snapshot.get("observedAt")) is int
                         and 0<=now-snapshot["observedAt"]<=60,"STALE_OR_INCOMPLETE_SNAPSHOT")
+                changed_paths = open_pr_paths(snapshot)
                 rows=snapshot.get("issues")
                 require(isinstance(rows,list) and len(rows)<=500,"INVALID_SNAPSHOT")
                 active=db.execute("SELECT * FROM assignments WHERE active=1 AND expiry>?",
@@ -129,6 +148,8 @@ class Ledger:
                     scope=paths(row["scope"])
                     priority=row.get("priority",0)
                     require(type(priority) is int and 0<=priority<=100,"INVALID_PRIORITY")
+                    if overlaps(scope, changed_paths):
+                        continue
                     if any(a["issue"]==n or overlaps(scope,json.loads(a["scope"]))
                            for a in active):
                         continue
