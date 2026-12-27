@@ -1,0 +1,75 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
+const n=require('./nonmodel.cjs'),v=require('./nonmodel_review.cjs'),manifest=require('./manifest.json');
+function chunk(kind,bytes){
+ const b=Buffer.alloc(12+bytes.length);b.writeUInt32BE(bytes.length,0);b.write(kind,4);bytes.copy(b,8);b.writeUInt32BE(n.crc(b.subarray(4,b.length-4)),b.length-4);return b;
+}
+function png(type,w,h,rows){
+ const ih=Buffer.alloc(13);ih.writeUInt32BE(w);ih.writeUInt32BE(h,4);ih[8]=8;ih[9]=type;
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ih),
+ chunk('IDAT',zlib.deflateSync(Buffer.concat(rows.map(r=>Buffer.concat([Buffer.from([0]),Buffer.from(r)]))))),chunk('IEND',Buffer.alloc(0))]);
+}
+function wav(values){
+ const frames=4800,b=Buffer.alloc(44+frames*4);
+ b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(2,22);b.writeUInt32LE(48000,24);b.writeUInt32LE(192000,28);b.writeUInt16LE(4,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(frames*4,40);
+ for(let i=0;i<frames;i++)for(let c=0;c<2;c++)b.writeInt16LE(values(i,c),44+i*4+c*2);
+ return b;
+}
+test('normal map actual encoded vector lengths distinguish malformed map',()=>{
+ const good=v.imageMetrics(png(2,1,1,[[128,128,255]]),'normal',null,4096,v.budget());
+ const bad=v.imageMetrics(png(2,1,1,[[255,255,0]]),'normal',null,4096,v.budget());
+ assert.ok(good.normalMap.maxUnitLengthError<.001);
+ assert.ok(bad.normalMap.maxUnitLengthError>.7);
+ assert.equal(bad.normalMap.negativeZPixels,1);
+});
+test('atlas frame alpha evidence detects changed occupancy and loop delta',()=>{
+ const layout={columns:2,rows:1,frames:2,fps:4};
+ const b=png(6,4,1,[[255,0,0,255,0,0,0,0,0,0,0,0,255,0,0,255]]);
+ const m=v.imageMetrics(b,'sheet',layout,4096,v.budget());
+ assert.deepEqual(m.alpha.map(f=>f.visibleBounds),[[0,0,0,0],[1,0,1,0]]);
+ assert.equal(m.atlas.alphaTransitions[0].meanAbsoluteAlphaDelta,1);
+ assert.equal(m.atlas.alphaTransitions[1].loopBoundary,true);
+ const fixed=png(6,4,1,[[255,0,0,255,0,0,0,0,255,0,0,255,0,0,0,0]]);
+ assert.equal(v.imageMetrics(fixed,'sheet',layout,4096,v.budget()).atlas.alphaTransitions[0].meanAbsoluteAlphaDelta,0);
+});
+test('HUD alpha bounds and exact scalar range',()=>{
+ const b=png(6,3,2,[[0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,20,20,20,128,0,0,0,0]]);
+ const m=v.imageMetrics(b,'hud',null,4096,v.budget());
+ assert.deepEqual(m.alpha[0].visibleBounds,[1,1,1,1]);assert.equal(m.alpha[0].edgeVisiblePixels,1);
+ const scalar=v.imageMetrics(png(0,2,1,[[0,255]]),'roughness',null,4096,v.budget());
+ assert.deepEqual(scalar.rawChannelStats,[{min:0,max:255,mean:127.5}]);
+});
+test('PCM waveform detects rail samples, channel offset and distinct RMS',()=>{
+ const spec=manifest.assets.find(a=>a.id==='gameplay-effects');
+ const b=wav((i,c)=>c?32767:(i%2?1000:-1000));
+ const m=v.audioMetrics(b,spec,v.budget(),n.wav(b,spec));
+ assert.equal(m.perChannel[0].dcOffset,0);assert.equal(m.perChannel[0].railSamples,0);
+ assert.equal(m.perChannel[1].railSamples,4800);assert.ok(m.perChannel[1].dcOffset>.99);
+ assert.ok(m.perChannel[0].rmsDbFS < -25);assert.equal(m.perChannel[0].waveform.length,256);
+});
+test('resource limits explicitly unmeasured',()=>{
+ const b=png(6,2,1,[[255,0,0,255,0,0,0,0]]);
+ assert.equal(v.imageMetrics(b,'hud',null,4096,{pixels:1}).status,'unmeasured-pixel-budget');
+ const spec=manifest.assets.find(a=>a.id==='gameplay-effects'),a=wav(()=>1000);
+ assert.equal(v.audioMetrics(a,spec,{samples:1},n.wav(a,spec)).status,'unmeasured-sample-budget');
+});
+test('candidate review binds exact runtime bytes, generates HTML and rejects tampering',()=>{
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'arctic-review-'));
+ try{
+   const spec=manifest.assets.find(a=>a.id==='game-hud'),b=png(6,2,1,[[255,0,0,255,0,0,0,0]]);
+   const m={schemaVersion:1,id:spec.id,kind:spec.kind,author:'QA fixture',license:'CC0',provenance:'synthetic not artwork',exporter:'fixture generator',revision:'',files:[{role:'hud',runtime:{path:'hud.png',sha256:n.hash(b)},source:{path:'master.png',sha256:n.hash(b)}}],dependencies:[],layout:null};
+   m.revision=n.revision(m);const dir=path.join(tmp,'candidates',spec.category,m.id,m.revision);
+   fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'candidate.json'),JSON.stringify(m));
+   for(const name of ['hud.png','master.png'])fs.writeFileSync(path.join(dir,name),b);
+   const c=n.validate(dir,m,spec,manifest,p=>fs.readFileSync(p)),out=path.join(tmp,'review');
+   fs.mkdirSync(out);
+   const review=v.reviewRevision(tmp,out,c,v.budget());
+   assert.equal(review.artisticAcceptance,false);
+   assert.equal(n.hash(fs.readFileSync(path.join(out,review.files[0].previewPath))),n.hash(b));
+   v.renderHtml(out,[review]);assert.match(fs.readFileSync(path.join(out,'index.html'),'utf8'),/Exact runtime bytes/);
+   fs.writeFileSync(path.join(dir,'hud.png'),Buffer.from('tampered'));
+   assert.throws(()=>v.reviewRevision(tmp,out,c,v.budget()),/checksum mismatch/);
+ }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+});
