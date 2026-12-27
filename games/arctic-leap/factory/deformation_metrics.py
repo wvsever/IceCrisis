@@ -177,10 +177,10 @@ def verify_deformation_fixtures():
     assert abs(rigid["maxRestEdgeStretchRatio"]-1)<1e-12
     assert rigid["maxVertexAccelerationMetresPerSecondSquared"]==0
     assert rigid["loopVelocityDeltaMetresPerSecond"]==0
-    stretch=rest.copy();stretch[1]=[2,0,0]
+    stretch=rest.copy();stretch[1]=[3,0,0]
     collapse=rest.copy();collapse[1]=[0,0,0]
     damaged=run([rest,stretch,collapse,rest])
-    assert damaged["maxRestEdgeStretchRatio"]==2
+    assert damaged["maxRestEdgeStretchRatio"]==3
     assert damaged["minRestEdgeLengthRatio"]==0
     assert damaged["maxCollapsedEdgesAtPose"]==1
     assert damaged["maxVertexAccelerationMetresPerSecondSquared"]>0
