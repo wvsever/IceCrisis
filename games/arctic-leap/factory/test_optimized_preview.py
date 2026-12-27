@@ -59,9 +59,37 @@ class OptimizedPreviewTests(unittest.TestCase):
                 return p.GitSource(head, root)
             profile = "core-glb-u16-indices-v1"
             selected = {"ice-floe-a": revision}
+            # The canonical package must also bind its declared graph and
+            # metadata to exact Git source, not merely a trusted archive hash.
+            canonical, canonical_objects = p.build(source(), selected)
+            canonical_path = Path(tmp) / "canonical.zip"
+            canonical_digest = p.write_package(canonical_path, canonical, canonical_objects)
+            self.assertEqual(p.verify_rebuild(canonical_path, canonical_digest, source()), canonical)
+            variants = []
+            changed = copy.deepcopy(canonical)
+            changed["assets"][0]["descriptorSHA256"] = "a"*64
+            variants.append(("descriptor", changed))
+            changed = copy.deepcopy(canonical)
+            changed["assets"][0]["dependencies"] = []
+            variants.append(("omitted-edge", changed))
+            changed = copy.deepcopy(canonical)
+            changed["inventorySHA256"] = "f"*64
+            variants.append(("inventory", changed))
+            changed = copy.deepcopy(canonical)
+            changed["runtimeBytesAfterDedup"] += 1
+            variants.append(("accounting", changed))
+            for name, forged_manifest in variants:
+                with self.subTest(canonical_forgery=name):
+                    forged_path = Path(tmp) / ("canonical-" + name + ".zip")
+                    forged_digest = p.write_package(forged_path, forged_manifest, canonical_objects)
+                    self.assertEqual(p.verify_package(forged_path, forged_digest, head), forged_manifest)
+                    with self.assertRaisesRegex(ValueError, "Committed canonical snapshot mismatch"):
+                        p.verify_rebuild(forged_path, forged_digest, source())
             path = Path(tmp) / "optimized.zip"
             metrics = o.write_comparison(path, source(), selected, profile)
             report = o.verify_rebuild(path, metrics["manifestSHA256"], source())
+            with self.assertRaisesRegex(ValueError, "Expected canonical preview"):
+                p.verify_rebuild(path, metrics["manifestSHA256"], source())
             self.assertEqual(len(report["assets"]), 2)
             model, snow = report["assets"]
             self.assertEqual(model["revision"], revision)

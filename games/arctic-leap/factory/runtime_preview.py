@@ -382,6 +382,23 @@ def verify_package(path, expected_manifest, expected_head):
         return m
 
 
+def verify_rebuild(path, expected_manifest, source):
+    """Revalidate the canonical package against exact committed candidate bytes.
+
+    The ordinary verifier establishes archive integrity and declared closure.
+    Only regeneration establishes correspondence to the pinned inventory and
+    descriptors, including required IDs, source/runtime digests and accounting.
+    """
+    manifest = verify_package(path, expected_manifest, source.head)
+    require(manifest["version"] == 1, "Expected canonical preview")
+    selection = {row["id"]: row["revision"] for row in manifest["assets"]}
+    rebuilt, _ = build(source, selection)
+    # verify_package already checked every archived object's SHA-256, Git blob
+    # identity and size. Equality binds those checked values to the rebuild.
+    require(rebuilt == manifest, "Committed canonical snapshot mismatch")
+    return manifest
+
+
 def summary(m):
     return "\n".join(["# Arctic Leap preview package", "Head: " + m["head"], "Release ready: NO",
                       "Required: " + str(len(m["required"])), "Selected: " + str(len(m["assets"])),
@@ -401,14 +418,21 @@ def main():
     v.add_argument("--head", required=True)
     v.add_argument("--manifest-sha256", required=True)
     v.add_argument("--package", required=True, type=Path)
+    r = sub.add_parser("verify-rebuild")
+    r.add_argument("--head", required=True)
+    r.add_argument("--manifest-sha256", required=True)
+    r.add_argument("--package", required=True, type=Path)
     args = parser.parse_args()
     if args.mode == "verify":
         m = verify_package(args.package, args.manifest_sha256, args.head)
         print(summary(m))
         return
-    require(0 < args.selection.stat().st_size <= 65536, "Selection size limit")
     source = GitSource(args.head)
     require(not source.git("status", "--porcelain", "--untracked-files=no", "--", "games/arctic-leap/factory").strip(), "Modified factory checkout")
+    if args.mode == "verify-rebuild":
+        print(summary(verify_rebuild(args.package, args.manifest_sha256, source)))
+        return
+    require(0 < args.selection.stat().st_size <= 65536, "Selection size limit")
     report, objects = build(source, parse(args.selection.read_bytes()))
     digest = write_package(args.out, report, objects)
     print(summary(report))
