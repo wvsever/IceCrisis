@@ -1,0 +1,27 @@
+import { expect, test } from '@playwright/test';
+import { expectWithinBudget } from './budget';
+
+// Repeatable seed, initial aim, viewport and quality. The actual tick is recorded,
+// not assumed identical across software and hardware renderers.
+test('daylight atmosphere evidence at the starting floe', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto('/?debug&quality=medium&seed=42');
+  await page.check('#drag');
+  await page.click('#start');
+  await page.waitForFunction(() => {
+    const game = (window as any).arcticLeap;
+    return game && game.drawn().frame.samples >= 12 && game.drawn().passes.main.calls > 0;
+  });
+  const evidence = await page.evaluate(() => {
+    const game = (window as any).arcticLeap;
+    return { tick: game.state().tick, bear: game.state().bear.position, aim: game.aim(), report: game.drawn() };
+  });
+  expect(evidence.report.passes.mirror.calls).toBeGreaterThan(0);
+  expect(evidence.report.passes.shadow.calls).toBeGreaterThan(0);
+  await expectWithinBudget(page);
+  await page.locator('#game canvas').screenshot({ path: info.outputPath('daylight.png') });
+  await info.attach('daylight-measurements', { body: JSON.stringify({ seed: 42, ...evidence }, null, 2), contentType: 'application/json' });
+  expect(errors).toEqual([]);
+});
