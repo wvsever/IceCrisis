@@ -14,10 +14,11 @@ import time
 
 import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
+from source_verify_glb import verify_inverse_binds, mutation_regressions
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v8"
+PROFILE = "blender-4.5.14-nla-core-glb-v9"
 
 def require(ok, message):
     if not ok:
@@ -135,7 +136,8 @@ def verify(blender, spec, descriptor, files):
         validate_skin_bindings(result, spec)
         require(master.read_bytes() == source, "Master modified")
         require(data == runtime, "Exact re-export mismatch; source/runtime correspondence not verified")
-        return dict(result, profile=PROFILE, revision=descriptor["revision"],
+        inverse_binds = verify_inverse_binds(runtime, result)
+        return dict(result, exportedInverseBindEvidence=inverse_binds, profile=PROFILE, revision=descriptor["revision"],
                     runtimeSHA256=digest(runtime), exactReexport=True, sourceVerified=True,
                     runtimeAcceptance=False, artisticAcceptance=False,
                     elapsedSeconds=time.monotonic() - started)
@@ -194,7 +196,11 @@ def fixture(blender):
                         and v["authoredVertexIdentityVerified"] is True
                         for v in verified["evaluatedMeshMotionByClip"].values()),
                     "Positive evaluated mesh motion coverage incomplete")
+            require(verified["exportedInverseBindEvidence"]["jointCount"] == 2,
+                    "Positive fixture inverse-bind coverage incomplete")
             rows.append(verified)
+            if asset == "polar-bear-cub":
+                refused.extend(mutation_regressions(files[m["runtime"]["path"]], verified))
             modified = dict(files)
             original = files[m["runtime"]["path"]]
             modified[m["runtime"]["path"]] = original[:-1] + bytes([original[-1] ^ 1])
