@@ -73,7 +73,7 @@ def lay(p, n):
 def bare(q, dark=False):
     """Skin without hair around the eyes, along the lips and beside the nose; or how dark it is."""
     m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
-    eye = smoothstep(.0128, .0112, np.linalg.norm(m - (EYE - SHIFT), axis=1))
+    eye = smoothstep(.0150, .0136, np.linalg.norm(m - (EYE - SHIFT), axis=1))
     lip = smoothstep(.0026, .0010, np.abs(q[:, 1] - mouth(q[:, 2]) + .0010)) * smoothstep(LIP_CORNER + .004, LIP_CORNER + .024, q[:, 2])
     nose = smoothstep(1.10, .98, np.linalg.norm((m - [0, .667, .612]) / [.0225, .0165, .0165], axis=1))
     philtrum = (.42 if dark else 0) * smoothstep(.0019, .0004, m[:, 0]) * (np.abs(q[:, 1] - .641) < .016) * smoothstep(.595, .605, q[:, 2])
@@ -106,7 +106,7 @@ def fur_length(q, n):
     face = mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
     # Shorter towards the eyes, so none hangs into them.
     eye = np.linalg.norm(np.stack([a, y, z], 1) - (EYE - SHIFT), axis=1)
-    length = mix(length, face * (1 - .30 * smoothstep(.026, .012, eye)), r["head"])
+    length = mix(length, face * (1 - .30 * smoothstep(.032, .016, eye)), r["head"])
     return mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71))
 
 
