@@ -1,11 +1,11 @@
 import { BufferAttribute, BufferGeometry, type Mesh, type Object3D } from 'three';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 
-/** Triangles of one layer of hair, and the least hair, in metres off the skin, that is worth a layer. */
-const TRIANGLES = 4000, STANDING = 0.0015;
+/** Triangles of one layer of hair, finest first, and the least hair, in metres off the skin, that is worth a layer. */
+const TRIANGLES = [4000, 3000], STANDING = 0.0015;
 
-/** The part of a skin that carries hair, simplified. It shares the vertices of the skin. */
-export function furBase(skin: BufferGeometry, wanted = TRIANGLES): BufferGeometry {
+/** The part of a skin that carries hair, simplified to each number of triangles. The results share the vertices of the skin. */
+export function furBases(skin: BufferGeometry, wanted: readonly number[] = TRIANGLES): BufferGeometry[] {
   const { position, normal, uv1, uv2 } = skin.attributes, index = skin.index!, { count } = position!;
   const positions = new Float32Array(count * 3), attributes = new Float32Array(count * 6), furry = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
@@ -19,10 +19,12 @@ export function furBase(skin: BufferGeometry, wanted = TRIANGLES): BufferGeometr
     const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
     if (furry[a] || furry[b] || furry[c]) kept.push(a, b, c);
   }
-  const [triangles] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(kept), positions, 3, attributes, 6, [0.4, 0.4, 0.4, 0.4, 0.4, 0.4], null, wanted * 3, 1);
-  const geometry = new BufferGeometry();
-  for (const [name, attribute] of Object.entries(skin.attributes)) geometry.setAttribute(name, attribute);
-  return geometry.setIndex(new BufferAttribute(count > 65535 ? triangles : Uint16Array.from(triangles), 1));
+  return wanted.map((most) => {
+    const [triangles] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(kept), positions, 3, attributes, 6, [0.4, 0.4, 0.4, 0.4, 0.4, 0.4], null, most * 3, 1);
+    const geometry = new BufferGeometry();
+    for (const [name, attribute] of Object.entries(skin.attributes)) geometry.setAttribute(name, attribute);
+    return geometry.setIndex(new BufferAttribute(count > 65535 ? triangles : Uint16Array.from(triangles), 1));
+  });
 }
 
 /** Prepares every skin that carries hair for its layers. Copies of the model share the result. */
@@ -30,6 +32,6 @@ export async function addFurBase(model: Object3D): Promise<void> {
   await MeshoptSimplifier.ready;
   model.traverse((o) => {
     const { geometry } = o as Partial<Mesh>;
-    if (geometry?.index && geometry.attributes.uv1 && geometry.attributes.uv2) geometry.userData.fur ??= furBase(geometry);
+    if (geometry?.index && geometry.attributes.uv1 && geometry.attributes.uv2) geometry.userData.fur ??= furBases(geometry);
   });
 }

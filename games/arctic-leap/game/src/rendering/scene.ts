@@ -12,7 +12,7 @@ import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simu
 import { BearAnimation, FishAnimation } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
-import { Fur } from './fur';
+import { Fur, layersAsked } from './fur';
 import { Detail, SUBMERGED } from './lod';
 import { Ocean } from './ocean';
 import type { Quality } from './quality';
@@ -49,7 +49,7 @@ export class SceneView {
   private lean = 0;
   private held = { fish: -1, until: 0 };
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, hairLayers?: number) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.domElement.tabIndex = -1;
@@ -91,8 +91,8 @@ export class SceneView {
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
-    this.fur = Fur.grow(this.bear, { layers: hairLayers ?? quality.fur, mirror: quality.furMirror });
-    this.stats = debug ? new Stats(container, this.renderer, quality.name) : null;
+    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
+    this.stats = debug ? new Stats(container, this.renderer, quality.name, this.fur?.describe()) : null;
 
     this.cues = new Cues(course);
     this.scene.add(this.cues.group);

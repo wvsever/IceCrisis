@@ -3,26 +3,33 @@ import {
   type BufferGeometry, type Object3D,
 } from 'three';
 import type { Level } from './lod';
+import type { Quality } from './quality';
 import { furnish, furUniforms, type FurPart, type FurUniforms } from './fur-shader';
 import { strandTexture } from './fur-strands';
 
 export type Picture = 'main' | 'mirror';
-export interface FurQuality {
-  /** Layers of hair in the view and in the water's mirror image; 0 draws none. */
-  layers: number; mirror: number;
+/** Most layers that the address option can ask for. */
+const MOST = 32;
+
+/** Layers of hair asked for with `?fur=N` in the address, for measuring; null without a valid number. */
+export function layersAsked(search: string): number | null {
+  const asked = new URLSearchParams(search).get('fur');
+  return asked && /^\d+$/.test(asked) ? Math.min(MOST, Number(asked)) : null;
 }
 
-/** Hair adds at most this many triangles to a picture, whatever model comes. */
-const MOST = 72_000;
+const triangles = (geometry: BufferGeometry) => (geometry.index?.count ?? geometry.attributes.position!.count) / 3;
 
-/** The surface that the layers repeat: made for the purpose, or the simplest that the model brings. */
-function baseOf(skin: BufferGeometry): BufferGeometry {
-  const levels = skin.userData.levels as Level[] | undefined;
-  return (skin.userData.fur as BufferGeometry | undefined) ?? levels?.at(-1)?.geometry ?? skin;
+/** The surface that the layers repeat: the finest made for the purpose or brought by the model that is simple enough, or else the simplest. */
+function baseOf(skin: BufferGeometry, most: number): BufferGeometry {
+  const levels = (skin.userData.levels as Level[] | undefined)?.map((l) => l.geometry) ?? [skin];
+  const found = [...((skin.userData.fur as BufferGeometry[] | undefined) ?? []), ...levels].sort((a, b) => triangles(b) - triangles(a));
+  return found.find((g) => triangles(g) <= most) ?? found.at(-1)!;
 }
 
 /** The coat of the bear: layers of hair over the skin, and one kind of shading for hair, skin and loose locks. */
 export class Fur {
+  /** Layers of hair in each picture; 0 draws none. */
+  readonly layers: Record<Picture, number>;
   readonly shell: SkinnedMesh<InstancedBufferGeometry, MeshStandardMaterial>;
   private readonly strands = strandTexture();
   private readonly uniforms: FurUniforms = furUniforms(this.strands);
@@ -31,17 +38,20 @@ export class Fur {
   private readonly made: Material[] = [];
 
   /** Null for a model without hair data, which is then drawn as it is. */
-  static grow(model: Object3D, quality: FurQuality): Fur | null {
+  static grow(model: Object3D, quality: Quality['fur'], asked: number | null = null): Fur | null {
     let skin: SkinnedMesh | undefined;
     model.traverse((o) => {
       const mesh = o as SkinnedMesh;
       if (mesh.isSkinnedMesh && mesh.geometry.attributes.uv1 && mesh.geometry.attributes.uv2 && mesh.material instanceof MeshStandardMaterial) skin ??= mesh;
     });
-    return skin ? new Fur(model, skin, quality) : null;
+    return skin ? new Fur(model, skin, quality, asked) : null;
   }
 
-  private constructor(model: Object3D, skin: SkinnedMesh, readonly quality: FurQuality) {
-    const base = baseOf(skin.geometry), geometry = new InstancedBufferGeometry();
+  private constructor(model: Object3D, skin: SkinnedMesh, quality: Quality['fur'], asked: number | null) {
+    const base = baseOf(skin.geometry, quality.triangles), geometry = new InstancedBufferGeometry();
+    // A model without a surface simple enough gets fewer layers instead of more triangles.
+    const affordable = Math.min(1, quality.triangles * 1.05 / triangles(base));
+    this.layers = { main: asked ?? Math.floor(quality.layers * affordable), mirror: Math.min(asked ?? MOST, Math.floor(quality.mirror * affordable)) };
     for (const name of ['position', 'normal', 'uv', 'uv1', 'uv2', 'skinIndex', 'skinWeight']) {
       const attribute = base.getAttribute(name);
       if (attribute) geometry.setAttribute(name, attribute);
@@ -94,17 +104,17 @@ export class Fur {
     return material;
   }
 
-  get layers() { return this.shell.geometry.instanceCount; }
-
   /** Call before drawing a picture. */
   use(picture: Picture) {
-    const wanted = picture === 'main' ? this.quality.layers : this.quality.mirror;
-    const layers = Math.min(wanted, Math.floor(MOST / (this.shell.geometry.index!.count / 3)));
+    const layers = this.layers[picture];
     this.shell.visible = layers > 0;
     this.shell.geometry.instanceCount = layers;
-    this.uniforms.uLayers.value = Math.max(1, layers);
+    this.uniforms.uLayers.value = layers;
     for (const look of this.looks) look.mesh.material = look[picture];
   }
+
+  /** For the measurements. */
+  describe() { return `${this.layers.main} layers of ${triangles(this.shell.geometry).toLocaleString('en')} triangles, ${this.layers.mirror} in the mirror image`; }
 
   /** The meshes themselves are released with the scene. */
   dispose() {

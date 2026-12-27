@@ -155,7 +155,8 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   }
   #else
     // Short hair hides its skin only in part, so there the skin has to look like hair.
-    furDepth = mix(1.0, 0.15, smoothstep(0.004, 0.012, vFur.y));
+    // Without layers it is all there is to see.
+    furDepth = uLayers < 0.5 ? 1.0 : mix(1.0, 0.15, smoothstep(0.004, 0.012, vFur.y));
     furThin = 0.0;
   #endif
 #endif
