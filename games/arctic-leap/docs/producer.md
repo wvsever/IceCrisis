@@ -29,7 +29,7 @@ This runs the drafts through the existing publication core in a temporary local 
 ## Where to change things
 | File in `factory/producer/` | Contents |
 |---|---|
-| `bear.py` | Anatomy, coat, hair data, locks |
+| `bear.py`, `bear_coat.py`, `bear_face.py` | Anatomy and assembly; colours, hair data and locks; eyes, nose, mouth, pads and claws |
 | `bear_rig.py`, `bear_motion.py` | Joints and landmarks; ten clips |
 | `fish.py` | Body, fins, skin maps, swim and leap |
 | `ice.py` | Both floes and the iceberg |
@@ -60,7 +60,7 @@ Tangents are exported when a material has a normal map. `source_verify_worker.py
 GLB, PNG and WAV bytes repeat on the same machine and tool versions. `.blend` files do not (they contain memory addresses), so a rebuild gives a model a new revision even when its GLB is identical. Keep the folder you intend to submit.
 
 ## Known limits
-- Fur is short cards over a painted coat; there is no wet variant of the bear.
+- The hair data and loose locks need the game shader to look like fur; without it the bear is drawn as bare painted skin with locks. Wetness is a state of the game, not a model.
 - No LODs yet.
 - Audio was checked numerically, not by a listener.
 - Engine rendering, performance and collision are untested.
