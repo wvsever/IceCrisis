@@ -10,7 +10,8 @@ import json
 import re
 from threading import BoundedSemaphore
 from ledger import canonical, identity, issue_id, require
-from discovery import discover, read_policy
+from discovery import discover, read_policy, SHA
+from registration import observe_registration
 
 ROUTE = "/v1/engineering/operate"
 MAX_BODY = 4096
@@ -33,12 +34,14 @@ def parse_request(body):
     value = json.loads(body.decode("utf-8"), object_pairs_hook=unique_object)
     require(isinstance(value,dict),"INVALID_REQUEST")
     action = value.get("action")
-    require(isinstance(action,str) and action in ("claim","renew","release"),"INVALID_ACTION")
+    require(isinstance(action,str) and action in ("claim","renew","release","register"),"INVALID_ACTION")
     fields = {"request","action"}
-    if action != "release":
+    if action in ("claim","renew"):
         fields.add("ttl")
     if action != "claim":
         fields.update(("issue","fence"))
+    if action == "register":
+        fields.update(("pr","head","base"))
     require(set(value) == fields,"INVALID_FIELDS")
     request = identity(value["request"])
     kwargs = {k:v for k,v in value.items() if k not in ("action","request")}
@@ -47,6 +50,10 @@ def parse_request(body):
     if "issue" in kwargs:
         issue_id(kwargs["issue"])
         require(type(kwargs["fence"]) is int and kwargs["fence"] > 0,"INVALID_FENCE")
+    if action == "register":
+        issue_id(kwargs["pr"])
+        require(all(isinstance(kwargs[k],str) and SHA.fullmatch(kwargs[k])
+                    for k in ("head","base")),"INVALID_REVISION")
     return request,action,kwargs
 
 class EngineeringService:
@@ -92,6 +99,10 @@ class EngineeringService:
                 if old is not None:
                     return old
                 raise RuntimeError("DISCOVERY_UNAVAILABLE") from None
+        elif action == "register":
+            require(kwargs["issue"] in self.policy,"ISSUE_NOT_AUTHORIZED")
+            kwargs["snapshot"] = observe_registration(self.api_factory(),session,
+                                                       clock=self.ledger.clock,**kwargs)
         return self.ledger.operate(session,request,action,service_request=True,**kwargs)
 
     def __call__(self, environ, start_response):
@@ -127,7 +138,7 @@ class EngineeringService:
                 return respond("200 OK",self.execute(session,body))
             except (ValueError,TypeError,KeyError,RecursionError) as exc:
                 code = str(exc)
-                if code in ("STALE_FENCE","REQUEST_CONFLICT"):
+                if code in ("STALE_FENCE","REQUEST_CONFLICT","PR_ALREADY_BOUND","PR_BINDING_MISMATCH","PR_SCOPE_VIOLATION","STALE_PR_EVIDENCE","PR_DRIFT"):
                     return respond("409 Conflict",{"error":code})
                 return respond("400 Bad Request",{"error":"INVALID_REQUEST"})
             except Exception:

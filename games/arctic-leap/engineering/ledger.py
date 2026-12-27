@@ -3,6 +3,7 @@ Only a trusted adapter may supply identities, eligibility snapshots and clock.
 The database must be explicitly provisioned by an operator on a local disk.
 """
 import json
+import hashlib
 import re
 import sqlite3
 import time
@@ -73,9 +74,30 @@ def open_pr_paths(snapshot):
                 and "\x00" not in value, "INVALID_OPEN_PR_PATHS")
     return sorted(set(values))
 
-def service_input(action, issue=None, fence=None, ttl=None):
+def engineering_branch(session, issue, fence):
+    # A namespace binding, not proof of GitHub authorship.
+    owner = hashlib.sha256(identity(session).encode("ascii")).hexdigest()
+    return f"arctic-leap/engineering/{issue_id(issue)}/{fence}/{owner}"
+
+def service_input(action, issue=None, fence=None, ttl=None, pr=None, head=None, base=None):
     return dict(action=action, issue=issue, fence=fence, ttl=ttl,
-                snapshot=None, pr=None, head=None, base=None, serviceRequest=True)
+                snapshot=None, pr=pr, head=head, base=base, serviceRequest=True)
+
+def validate_registration(snapshot, now, session, issue, fence, pr, head, base, scope):
+    require(isinstance(snapshot,dict) and snapshot.get("kind")=="engineering-pr-observation-v1"
+            and type(snapshot.get("observedAt")) is int
+            and 0<=now-snapshot["observedAt"]<=60,"STALE_PR_EVIDENCE")
+    expected = dict(issue=issue,fence=fence,pr=pr,head=head,base=base,
+                    branch=engineering_branch(session,issue,fence))
+    require(all(snapshot.get(k)==v for k,v in expected.items()),"PR_BINDING_MISMATCH")
+    changed = open_pr_paths(snapshot)
+    require(bool(changed),"EMPTY_PR_SCOPE")
+    # Direction matters: a changed ancestor must not authorize its descendants.
+    require(all(any(p==s or p.startswith(s+"/") for s in scope)
+                for p in changed),"PR_SCOPE_VIOLATION")
+    for p in changed:
+        paths([p])  # independently refuse candidate/final asset and external paths
+    return changed
 
 def same_request(stored, incoming):
     old, new = json.loads(stored), json.loads(incoming)
@@ -120,10 +142,10 @@ class Ledger:
         finally:
             db.close()
 
-    def replay_service(self, session, request, action, *, issue=None, fence=None, ttl=None):
+    def replay_service(self, session, request, action, *, issue=None, fence=None, ttl=None, pr=None, head=None, base=None):
         """Read historical service decision without remote discovery or lease mutation."""
         identity(session); identity(request)
-        payload = canonical(service_input(action, issue, fence, ttl))
+        payload = canonical(service_input(action, issue, fence, ttl, pr, head, base))
         with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
             old = db.execute("SELECT input,result FROM events WHERE session=? AND request=?",
                              (session,request)).fetchone()
@@ -145,8 +167,9 @@ class Ledger:
         value=dict(action=action,issue=issue,fence=fence,ttl=ttl,
                    snapshot=snapshot,pr=pr,head=head,base=base)
         if service_request:
-            require(action in ("claim","renew","release") and
-                    pr is None and head is None and base is None,"INVALID_SERVICE_ACTION")
+            require(action in ("claim","renew","release","register"),"INVALID_SERVICE_ACTION")
+            require(action=="register" or (pr is None and head is None and base is None),
+                    "INVALID_SERVICE_ACTION")
             value["serviceRequest"]=True
         payload=canonical(value)
         require(len(payload)<=500000,"INPUT_LIMIT")
@@ -195,6 +218,8 @@ class Ledger:
                                (n,generation,session,now+ttl,canonical(scope)))
                     result={"status":"claimed","issue":n,"fence":generation,
                             "expiresAt":now+ttl,"recoveredExpired":recovered}
+                    if service_request:
+                        result.update(branch=engineering_branch(session,n,generation),scope=scope)
                 else:
                     result={"status":"no-eligible-work"}
             else:
@@ -214,7 +239,15 @@ class Ledger:
                     issue_id(pr)
                     require(all(isinstance(x,str) and re.fullmatch(r"[a-f0-9]{40}",x)
                                 for x in (head,base)),"INVALID_REVISION")
-                    # An intent only; no assertion of GitHub ownership or CI.
+                    if service_request:
+                        changed = validate_registration(snapshot,now,session,issue,fence,pr,head,base,
+                                                        json.loads(row["scope"]))
+                        # A PR cannot be silently rebound to another issue or lease generation.
+                        bound = db.execute("SELECT issue,fence FROM registrations WHERE pr=? LIMIT 1",
+                                           (pr,)).fetchone()
+                        require(bound is None or (bound["issue"]==issue and bound["fence"]==fence),
+                                "PR_ALREADY_BOUND")
+                    # Legacy callers retain intents, never verified service evidence.
                     db.execute("INSERT OR IGNORE INTO registrations VALUES(?,?,?,?,?)",
                                (issue,fence,pr,head,base))
                     stored=db.execute("SELECT base FROM registrations WHERE issue=? AND fence=? AND pr=? AND head=?",
@@ -222,6 +255,10 @@ class Ledger:
                     require(stored["base"]==base,"REGISTRATION_CONFLICT")
                     result={"status":"registration-intent","issue":issue,"fence":fence,
                             "pr":pr,"head":head,"base":base,"verified":False}
+                    if service_request:
+                        result.update(status="registration-observed",scopeVerified=True,
+                                      branch=snapshot["branch"],changedPathCount=len(changed),
+                                      ciVerified=False,closureVerified=False)
             db.execute("INSERT INTO events(session,request,input,result,at) VALUES(?,?,?,?,?)",
                        (session,request,payload,canonical(result),now))
             return result
