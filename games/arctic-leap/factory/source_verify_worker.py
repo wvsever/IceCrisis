@@ -339,6 +339,9 @@ def inspect():
     bound_rigs = {}
     skin_bindings = {}
     remaining_weight_entries = 8000000
+    mesh_world = {}
+    witness = Path("/output/skin-vertices.jsonl").open("wb")
+    witness.write(b'["source-skin-vertices-v1"]\n')
     bpy.context.view_layer.update()
     for obj in meshes:
         mesh = obj.data
@@ -357,6 +360,7 @@ def inspect():
                     and rig.data.pose_position == "POSE",
                     "Inactive vertex-group armature deformation")
             relative = binding_transform(obj, rig)
+            mesh_world[obj.name] = [exact_float(v) for row in obj.matrix_world for v in row]
             names = {b.name for b in rig.data.bones if b.use_deform}
             groups = {g.index: g.name for g in obj.vertex_groups if g.name in names}
             mask = obj.vertex_groups.get(modifier.vertex_group) if modifier.vertex_group else None
@@ -376,7 +380,9 @@ def inspect():
                 row = sorted((groups[g.group], exact_float(g.weight))
                              for g in entries if g.weight > 0)
                 weight_hash.update(canonical_bytes([v.index, row]) + b"\n")
-                coordinate_hash.update(canonical_bytes([v.index, [exact_float(x) for x in v.co]]) + b"\n")
+                position = [exact_float(x) for x in v.co]
+                coordinate_hash.update(canonical_bytes([v.index, position]) + b"\n")
+                witness.write(canonical_bytes([obj.name, v.index, position, row]) + b"\n")
                 if mask is not None:
                     value = next((g.weight for g in v.groups if g.group == mask.index), 0.0)
                     require(0 <= value <= 1, "Invalid armature mask weight")
@@ -411,6 +417,7 @@ def inspect():
                           "polygons": len(mesh.polygons), "uvLayers": len(mesh.uv_layers),
                           "materialSlots": len(mesh.materials), "weightedVertices": weighted,
                           "blendedWeightVertices": blended, "positiveWeightBones": sorted(used_bones)})
+    witness.close()
     expected = set(json.loads(args.clips))
     actual = {}
     def record(name, action):
@@ -491,6 +498,7 @@ def inspect():
               "skeletalContractByRig": contracts,
               "armatureWorldMatrixByRig": armature_world,
               "skinBindingByMesh": skin_bindings,
+              "meshWorldMatrixByMesh": mesh_world,
               "evaluatedMeshMotionByClip": motion,
               "images": images,
               "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": export_seconds,
