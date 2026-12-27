@@ -79,9 +79,47 @@ def engineering_branch(session, issue, fence):
     owner = hashlib.sha256(identity(session).encode("ascii")).hexdigest()
     return f"arctic-leap/engineering/{issue_id(issue)}/{fence}/{owner}"
 
-def service_input(action, issue=None, fence=None, ttl=None, pr=None, head=None, base=None):
-    return dict(action=action, issue=issue, fence=fence, ttl=ttl,
-                snapshot=None, pr=pr, head=head, base=base, serviceRequest=True)
+def service_input(action, issue=None, fence=None, ttl=None, pr=None, head=None, base=None,
+                  registration_request=None):
+    value = dict(action=action, issue=issue, fence=fence, ttl=ttl,
+                 snapshot=None, pr=pr, head=head, base=base, serviceRequest=True)
+    if action=="verify-ci":
+        value["registrationRequest"]=identity(registration_request)
+    return value
+
+def registered_event(db, session, registration_request, issue, fence, pr, head, base):
+    event=db.execute("SELECT input,result FROM events WHERE session=? AND request=?",
+                     (session,identity(registration_request))).fetchone()
+    require(event is not None,"REGISTRATION_REQUIRED")
+    original,result=json.loads(event[0]),json.loads(event[1])
+    require(original.get("serviceRequest") is True and original.get("action")=="register"
+            and result.get("status")=="registration-observed"
+            and result.get("scopeVerified") is True
+            and all(result.get(k)==v for k,v in
+                    dict(issue=issue,fence=fence,pr=pr,head=head,base=base).items()),
+            "REGISTRATION_REQUIRED")
+    return original["snapshot"]
+
+def validate_ci(snapshot, now, registration, session, issue, fence, pr, head, base, scope):
+    require(isinstance(snapshot,dict) and snapshot.get("kind")=="engineering-ci-observation-v1",
+            "INVALID_CI_EVIDENCE")
+    current=snapshot.get("registration")
+    changed=validate_registration(current,now,session,issue,fence,pr,head,base,scope)
+    require(changed==open_pr_paths(registration),"REGISTRATION_DRIFT")
+    require(type(snapshot.get("observedAt")) is int and
+            0<=now-snapshot["observedAt"]<=60,"STALE_CI_EVIDENCE")
+    required=snapshot.get("required")
+    runs=snapshot.get("runs")
+    require(isinstance(required,list) and 0<len(required)<=32 and
+            isinstance(runs,list) and len(runs)==len(required),"INVALID_CI_EVIDENCE")
+    for rule,run in zip(required,runs):
+        require(isinstance(rule,dict) and isinstance(run,dict) and
+                run.get("workflowId")==rule.get("workflowId") and
+                run.get("path")==rule.get("path"),"INVALID_CI_EVIDENCE")
+    passed=all(run.get("status")=="completed" and run.get("conclusion")=="success"
+               and run.get("binding") in ("explicit-pr-base","head-branch-only")
+               for run in runs)
+    return passed
 
 def validate_registration(snapshot, now, session, issue, fence, pr, head, base, scope):
     require(isinstance(snapshot,dict) and snapshot.get("kind")=="engineering-pr-observation-v1"
@@ -142,10 +180,10 @@ class Ledger:
         finally:
             db.close()
 
-    def replay_service(self, session, request, action, *, issue=None, fence=None, ttl=None, pr=None, head=None, base=None):
+    def replay_service(self, session, request, action, *, issue=None, fence=None, ttl=None, pr=None, head=None, base=None, registration_request=None):
         """Read historical service decision without remote discovery or lease mutation."""
         identity(session); identity(request)
-        payload = canonical(service_input(action, issue, fence, ttl, pr, head, base))
+        payload = canonical(service_input(action, issue, fence, ttl, pr, head, base, registration_request))
         with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
             old = db.execute("SELECT input,result FROM events WHERE session=? AND request=?",
                              (session,request)).fetchone()
@@ -154,23 +192,31 @@ class Ledger:
         require(same_request(old[0],payload),"REQUEST_CONFLICT")
         return dict(json.loads(old[1]),replayed=True)
 
+    def registration_for_ci(self, session, registration_request, *, issue, fence, pr, head, base):
+        # Read preflight only. The transaction repeats this check before writing.
+        with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
+            return registered_event(db,session,registration_request,issue,fence,pr,head,base)
+
     def operate(self, session, request, action, *, issue=None, fence=None,
                 ttl=None, snapshot=None, pr=None, head=None, base=None,
-                service_request=False):
+                service_request=False, registration_request=None):
         """Trusted service-only entry point; snapshot MUST be verified server-side.
         Retries recover historical decisions, not current authority.
         """
         identity(session); identity(request)
-        require(action in ("claim","renew","release","register"),"INVALID_ACTION")
+        require(action in ("claim","renew","release","register","verify-ci"),"INVALID_ACTION")
+        require(action!="verify-ci" or service_request,"INVALID_SERVICE_ACTION")
         if action in ("claim","renew"):
             require(type(ttl) is int and 1<=ttl<=3600,"INVALID_TTL")
         value=dict(action=action,issue=issue,fence=fence,ttl=ttl,
                    snapshot=snapshot,pr=pr,head=head,base=base)
         if service_request:
-            require(action in ("claim","renew","release","register"),"INVALID_SERVICE_ACTION")
-            require(action=="register" or (pr is None and head is None and base is None),
+            require(action in ("claim","renew","release","register","verify-ci"),"INVALID_SERVICE_ACTION")
+            require(action in ("register","verify-ci") or (pr is None and head is None and base is None),
                     "INVALID_SERVICE_ACTION")
             value["serviceRequest"]=True
+        if action=="verify-ci":
+            value["registrationRequest"]=identity(registration_request)
         payload=canonical(value)
         require(len(payload)<=500000,"INPUT_LIMIT")
         with self.transaction() as (db,now):
@@ -235,6 +281,21 @@ class Ledger:
                 elif action=="release":
                     db.execute("UPDATE assignments SET active=0 WHERE issue=?",(issue,))
                     result={"status":"released","issue":issue,"fence":fence}
+                elif action=="verify-ci":
+                    issue_id(pr)
+                    registration=registered_event(db,session,registration_request,issue,fence,pr,head,base)
+                    passed=validate_ci(snapshot,now,registration,session,issue,fence,pr,head,base,
+                                       json.loads(row["scope"]))
+                    result=dict(status="ci-observed",issue=issue,fence=fence,pr=pr,head=head,base=base,
+                                ciVerified=passed,closureVerified=False,
+                                requiredCount=len(snapshot["required"]),
+                                successfulCount=sum(run.get("status")=="completed" and
+                                    run.get("conclusion")=="success" and
+                                    run.get("binding") in ("explicit-pr-base","head-branch-only")
+                                    for run in snapshot["runs"]),
+                                allExplicitPRBase=all(run.get("binding")=="explicit-pr-base"
+                                                      for run in snapshot["runs"]),
+                                evidenceDigest=hashlib.sha256(canonical(snapshot).encode()).hexdigest())
                 else:
                     issue_id(pr)
                     require(all(isinstance(x,str) and re.fullmatch(r"[a-f0-9]{40}",x)
