@@ -239,3 +239,52 @@ test('STEP optimizer leaves linear, cubic, unique, shared and overlapping layout
   json.animations[0].channels[0].target.path='weights';
   assert.equal(reduceStepKeys(encode(json,bin)).removedKeys,0);
 });
+
+const {linearFixture}=require('./synthetic_linear_fixture.cjs');
+const {reduceLinearKeys,verifyLinearEquivalence}=require('./optimize_glb.cjs');
+test('exact LINEAR reduction preserves nonuniform translation and scale functions',async()=>{
+  for(const scale of [false,true]){
+    const input=linearFixture({scale,implicit:scale}),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+    const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+    const result=await optimize(input,spec,m,'core-glb-exact-linear-trs-keys-v1');
+    assert.equal(result.report.removedLinearKeys,158);
+    assert.equal(result.report.removedStepKeys,0);
+    assert.equal(result.report.animationPayloadBytesSaved,2528);
+    assert.deepEqual(result.report.before.clips,result.report.after.clips);
+    assert.deepEqual(reduceLinearKeys(input).bytes,result.bytes);
+    assert.deepEqual(reduceLinearKeys(result.bytes).bytes,result.bytes);
+    assert.deepEqual(verifyLinearEquivalence(input,result.bytes,result.report.reducedLinearSamplers),{removed:158,saved:2528});
+    const {json,bin}=parseGlb(result.bytes);
+    const changed=Buffer.from(bin);changed.writeFloatLE(3.71875,json.bufferViews[4].byteOffset+4);
+    assert.throws(()=>verifyLinearEquivalence(input,encode(json,changed),result.report.reducedLinearSamplers),/LINEAR interpolation changed|Invented LINEAR event|Retained LINEAR key changed/);
+    const value=Buffer.from(bin);value[json.bufferViews[5].byteOffset+12]^=1;
+    assert.throws(()=>verifyLinearEquivalence(input,encode(json,value),result.report.reducedLinearSamplers),/LINEAR interpolation changed|Retained LINEAR key changed/);
+    const mesh=Buffer.from(bin);mesh[0]^=1;
+    assert.throws(()=>verifyLinearEquivalence(input,encode(json,mesh),result.report.reducedLinearSamplers),/Non-LINEAR buffer view bytes changed/);
+    console.log('SYNTHETIC_LINEAR_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
+    if(!scale&&process.env.ARCTIC_LINEAR_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_LINEAR_OPTIMIZATION_REPORT,
+      JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+  }
+});
+test('LINEAR proof preserves one-ULP changes and skips unsupported interpolation and layouts',()=>{
+  const input=linearFixture({perturbed:true}),result=reduceLinearKeys(input);
+  assert.equal(result.removedKeys,155);
+  const {json,bin}=parseGlb(result.bytes),view=json.bufferViews[4];
+  assert.ok(Array.from({length:json.accessors[4].count},(_,i)=>bin.readFloatLE(view.byteOffset+i*4)).includes(1.875));
+  assert.throws(()=>verifyLinearEquivalence(input,reduceLinearKeys(linearFixture()).bytes,[{animation:0,sampler:0,removed:158}]),/LINEAR interpolation changed/);
+  assert.equal(reduceLinearKeys(linearFixture({negativeZero:true})).removedKeys,0);
+  for(const interpolation of ['STEP','CUBICSPLINE']){
+    const {json,bin}=parseGlb(linearFixture());json.animations[0].samplers[0].interpolation=interpolation;
+    assert.equal(reduceLinearKeys(encode(json,bin)).removedKeys,0);
+  }
+  for(const path of ['rotation','weights']){
+    const {json,bin}=parseGlb(linearFixture());json.animations[0].channels[0].target.path=path;
+    assert.equal(reduceLinearKeys(encode(json,bin)).removedKeys,0);
+  }
+  const shared=parseGlb(linearFixture());
+  shared.json.animations[0].samplers.push(structuredClone(shared.json.animations[0].samplers[0]));
+  assert.equal(reduceLinearKeys(encode(shared.json,shared.bin)).removedKeys,0);
+  const overlap=parseGlb(linearFixture());
+  overlap.json.bufferViews.push({buffer:0,byteOffset:overlap.json.bufferViews[4].byteOffset+4,byteLength:4});
+  assert.equal(reduceLinearKeys(encode(overlap.json,overlap.bin)).removedKeys,0);
+});
