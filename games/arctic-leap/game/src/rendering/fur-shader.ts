@@ -16,7 +16,7 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uSnow: { value: 0 },
   /** Light that comes up from the snow, 0 to 1. */
   uBounce: { value: 1 },
-  uRootTint: { value: new Color(0.88, 0.78, 0.64) },
+  uRootTint: { value: new Color(0.88, 0.80, 0.69) },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -249,7 +249,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   float furPale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
   diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.94, 0.82), 0.6 * furSkinShare);
   // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.90, 0.79, 0.63), furTip);
+  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.91, 0.84, 0.735), furTip);
   furTint *= (1.0 + 0.16 * furShift) * mix(vec3(1.0), vec3(1.0, 0.98, 0.94), furTone * 0.6);
   diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.58, 0.545, 0.485), vec3(0.93, 0.90, 0.84), strings.x), furWet), furSkinShare);
   // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
