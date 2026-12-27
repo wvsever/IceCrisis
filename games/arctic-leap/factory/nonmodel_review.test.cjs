@@ -73,3 +73,41 @@ test('candidate review binds exact runtime bytes, generates HTML and rejects tam
    assert.throws(()=>v.reviewRevision(tmp,out,c,v.budget()),/checksum mismatch/);
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });
+
+test('atlas composite detects visible RGB changes that alpha-only evidence misses',()=>{
+ const layout={columns:2,rows:1,frames:2,fps:4};
+ const b=png(6,4,1,[[255,0,0,255,255,0,0,0,0,255,0,255,0,255,0,0]]);
+ const m=v.imageMetrics(b,'sheet',layout,4096,v.budget());
+ const row=m.atlas.alphaTransitions[0];
+ assert.equal(row.changedAlphaPixels,0);assert.equal(row.changedCompositePixels,1);
+ assert.equal(row.meanAbsoluteEncodedCompositeDeltaBlack,1/3);
+ assert.equal(row.meanAbsoluteEncodedCompositeDeltaWhite,1/3);
+ const hidden=png(6,4,1,[[255,0,0,255,255,0,0,0,255,0,0,255,0,255,0,0]]);
+ assert.equal(v.imageMetrics(hidden,'sheet',layout,4096,v.budget()).atlas.alphaTransitions[0].changedCompositePixels,0);
+ const limited=v.imageMetrics(b,'sheet',layout,4096,{pixels:4,atlasColorPixels:0});
+ assert.equal(limited.atlas.colorTransitionStatus,'unmeasured-color-pixel-budget');
+ assert.equal(limited.atlas.alphaTransitions[0].changedCompositePixels,undefined);
+});
+test('PCM distinguishes hypothetical loop discontinuity and interior step',()=>{
+ const spec=manifest.assets.find(a=>a.id==='gameplay-effects');
+ const ramp=wav(i=>i);
+ const m=v.audioMetrics(ramp,spec,v.budget(),n.wav(ramp,spec)).perChannel[0].boundary;
+ assert.equal(m.hypotheticalWrapStepFS,4799/32768);
+ assert.equal(m.maxInteriorAdjacentStepFS,1/32768);
+ assert.equal(m.maxInteriorAdjacentStepFrame,1);
+ assert.equal(m.hypotheticalWrapSlopeMismatchFSPerSample,0);
+ const flat=wav(()=>1000);
+ assert.equal(v.audioMetrics(flat,spec,v.budget(),n.wav(flat,spec)).perChannel[0].boundary.hypotheticalWrapStepFS,0);
+});
+test('PCM stereo fold-down detects antiphase cancellation, not merely low channel levels',()=>{
+ const spec=manifest.assets.find(a=>a.id==='gameplay-effects');
+ const anti=wav((i,c)=>(i%2?1000:-1000)*(c?-1:1));
+ const m=v.audioMetrics(anti,spec,v.budget(),n.wav(anti,spec));
+ assert.equal(m.stereo.centeredCorrelation,-1);
+ assert.equal(m.stereo.monoToMeanChannelEnergyRatio,0);
+ assert.equal(m.stereo.monoFoldDownRmsDbFS,null);
+ const same=wav(i=>i%2?1000:-1000);
+ const g=v.audioMetrics(same,spec,v.budget(),n.wav(same,spec));
+ assert.equal(g.stereo.centeredCorrelation,1);
+ assert.equal(g.stereo.monoToMeanChannelEnergyRatio,1);
+});
