@@ -249,6 +249,8 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.90, 0.79, 0.63), furTip);
   furTint *= (1.0 + 0.16 * furShift) * mix(vec3(1.0), vec3(1.0, 0.98, 0.94), furTone * 0.6);
   diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.58, 0.545, 0.485), vec3(0.93, 0.90, 0.84), strings.x), furWet), furSkinShare);
+  // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.56, 0.47), furWet * (1.0 - furSkinShare));
   diffuseColor.rgb *= 1.0 - 0.16 * furWet;
 #ifndef FUR_LOCK
   // Loose snow holds on to the hair of the paws.

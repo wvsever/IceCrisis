@@ -101,6 +101,31 @@ describe('layers', () => {
   });
 });
 
+test('the simplified base stays finer where the hair is short, because less hair covers it', async () => {
+  await MeshoptSimplifier.ready;
+  const skin = hairyBall(), { position, uv1, uv2 } = skin.attributes;
+  // Lumpy all over, like a face or a paw.
+  for (let i = 0; i < position!.count; i++) {
+    const [x, y, z] = [position!.getX(i), position!.getY(i), position!.getZ(i)], lump = 1 + 0.03 * Math.sin(x * 40) * Math.sin(y * 40) * Math.sin(z * 40);
+    position!.setXYZ(i, x * lump, y * lump, z * lump);
+  }
+  skin.computeVertexNormals();
+  const { normal } = skin.attributes;
+  // As before on the upper half, and a quarter of that length below.
+  for (let i = 0; i < position!.count; i++) {
+    const length = position!.getY(i) > 0 ? 0.02 : 0.005;
+    uv1!.setXY(i, normal!.getX(i) * length, normal!.getY(i) * length);
+    uv2!.setX(i, normal!.getZ(i) * length);
+  }
+  const [base] = furBases(skin, [800]), index = base!.index!;
+  let above = 0, below = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    const y = position!.getY(index.getX(i)) + position!.getY(index.getX(i + 1)) + position!.getY(index.getX(i + 2));
+    if (y > 0) above++; else below++;
+  }
+  expect(below).toBeGreaterThan(above * 1.3);
+});
+
 test('the simplified base keeps the hairy part only', async () => {
   await MeshoptSimplifier.ready;
   const skin = hairyBall(), [fine, coarse] = furBases(skin, [1000, 400]) as [BufferGeometry, BufferGeometry], { position } = fine.attributes;
