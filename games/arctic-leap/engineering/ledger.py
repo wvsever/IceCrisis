@@ -73,6 +73,17 @@ def open_pr_paths(snapshot):
                 and "\x00" not in value, "INVALID_OPEN_PR_PATHS")
     return sorted(set(values))
 
+def service_input(action, issue=None, fence=None, ttl=None):
+    return dict(action=action, issue=issue, fence=fence, ttl=ttl,
+                snapshot=None, pr=None, head=None, base=None, serviceRequest=True)
+
+def same_request(stored, incoming):
+    old, new = json.loads(stored), json.loads(incoming)
+    if old.get("serviceRequest") is True and new.get("serviceRequest") is True:
+        # Discovery is server-generated evidence, not client request identity.
+        old["snapshot"] = new["snapshot"] = None
+    return old == new
+
 class Ledger:
     def __init__(self, path, clock=time.time):
         self.path=Path(path).resolve()
@@ -109,8 +120,21 @@ class Ledger:
         finally:
             db.close()
 
+    def replay_service(self, session, request, action, *, issue=None, fence=None, ttl=None):
+        """Read historical service decision without remote discovery or lease mutation."""
+        identity(session); identity(request)
+        payload = canonical(service_input(action, issue, fence, ttl))
+        with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
+            old = db.execute("SELECT input,result FROM events WHERE session=? AND request=?",
+                             (session,request)).fetchone()
+        if old is None:
+            return None
+        require(same_request(old[0],payload),"REQUEST_CONFLICT")
+        return dict(json.loads(old[1]),replayed=True)
+
     def operate(self, session, request, action, *, issue=None, fence=None,
-                ttl=None, snapshot=None, pr=None, head=None, base=None):
+                ttl=None, snapshot=None, pr=None, head=None, base=None,
+                service_request=False):
         """Trusted service-only entry point; snapshot MUST be verified server-side.
         Retries recover historical decisions, not current authority.
         """
@@ -118,14 +142,19 @@ class Ledger:
         require(action in ("claim","renew","release","register"),"INVALID_ACTION")
         if action in ("claim","renew"):
             require(type(ttl) is int and 1<=ttl<=3600,"INVALID_TTL")
-        payload=canonical(dict(action=action,issue=issue,fence=fence,ttl=ttl,
-                               snapshot=snapshot,pr=pr,head=head,base=base))
+        value=dict(action=action,issue=issue,fence=fence,ttl=ttl,
+                   snapshot=snapshot,pr=pr,head=head,base=base)
+        if service_request:
+            require(action in ("claim","renew","release") and
+                    pr is None and head is None and base is None,"INVALID_SERVICE_ACTION")
+            value["serviceRequest"]=True
+        payload=canonical(value)
         require(len(payload)<=500000,"INPUT_LIMIT")
         with self.transaction() as (db,now):
             old=db.execute("SELECT input,result FROM events WHERE session=? AND request=?",
                            (session,request)).fetchone()
             if old:
-                require(old["input"]==payload,"REQUEST_CONFLICT")
+                require(same_request(old["input"],payload),"REQUEST_CONFLICT")
                 return dict(json.loads(old["result"]),replayed=True)
             result={"status":"ineligible"}
             if action=="claim":

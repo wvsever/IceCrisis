@@ -1,0 +1,136 @@
+"""Authenticated engineering-only WSGI request boundary.
+
+An operator must supply a trusted TLS ingress, bounded WSGI server, session
+digests, read-only GitHub credential, policy and the existing engineering DB.
+This module does not listen on a socket, provision state or mutate GitHub.
+"""
+import hashlib
+import hmac
+import json
+import re
+from threading import BoundedSemaphore
+from ledger import canonical, identity, issue_id, require
+from discovery import discover, read_policy
+
+ROUTE = "/v1/engineering/operate"
+MAX_BODY = 4096
+MAX_SESSIONS = 128
+TOKEN = re.compile(r"[a-f0-9]{64}")
+
+def token_digest(secret):
+    require(isinstance(secret,str) and TOKEN.fullmatch(secret),"INVALID_SECRET")
+    return hashlib.sha256(secret.encode("ascii")).hexdigest()
+
+def unique_object(pairs):
+    result = {}
+    for key,value in pairs:
+        require(key not in result,"DUPLICATE_FIELD")
+        result[key] = value
+    return result
+
+def parse_request(body):
+    require(isinstance(body,bytes) and 0 < len(body) <= MAX_BODY,"INVALID_BODY")
+    value = json.loads(body.decode("utf-8"), object_pairs_hook=unique_object)
+    require(isinstance(value,dict),"INVALID_REQUEST")
+    action = value.get("action")
+    require(isinstance(action,str) and action in ("claim","renew","release"),"INVALID_ACTION")
+    fields = {"request","action"}
+    if action != "release":
+        fields.add("ttl")
+    if action != "claim":
+        fields.update(("issue","fence"))
+    require(set(value) == fields,"INVALID_FIELDS")
+    request = identity(value["request"])
+    kwargs = {k:v for k,v in value.items() if k not in ("action","request")}
+    if "ttl" in kwargs:
+        require(type(kwargs["ttl"]) is int and 1 <= kwargs["ttl"] <= 3600,"INVALID_TTL")
+    if "issue" in kwargs:
+        issue_id(kwargs["issue"])
+        require(type(kwargs["fence"]) is int and kwargs["fence"] > 0,"INVALID_FENCE")
+    return request,action,kwargs
+
+class EngineeringService:
+    def __init__(self, ledger, session_digests, policy, api_factory, max_inflight=4):
+        require(isinstance(session_digests,dict) and
+                0 < len(session_digests) <= MAX_SESSIONS,"INVALID_SESSIONS")
+        self.sessions = {}
+        for session,digest in session_digests.items():
+            identity(session)
+            require(isinstance(digest,str) and TOKEN.fullmatch(digest),"INVALID_DIGEST")
+            require(digest not in self.sessions.values(),"DUPLICATE_DIGEST")
+            self.sessions[session] = digest
+        require(type(max_inflight) is int and 1 <= max_inflight <= 16,"INVALID_ADMISSION")
+        self.ledger = ledger
+        self.policy = read_policy(policy)
+        self.api_factory = api_factory
+        self.slots = BoundedSemaphore(max_inflight)
+
+    def authenticate(self, authorization):
+        if not isinstance(authorization,str) or not re.fullmatch(r"Bearer [a-f0-9]{64}",authorization):
+            return None
+        digest = token_digest(authorization[7:])
+        session = None
+        for candidate,expected in self.sessions.items():
+            if hmac.compare_digest(digest,expected):
+                session = candidate
+        return session
+
+    def execute(self, session, body):
+        request,action,kwargs = parse_request(body)
+        old = self.ledger.replay_service(session,request,action,**kwargs)
+        if old is not None:
+            return old
+        if action == "claim":
+            try:
+                kwargs["snapshot"] = discover(self.api_factory(),self.policy,
+                                              clock=self.ledger.clock)["snapshot"]
+            except Exception:
+                # A concurrent same-request winner may have committed while
+                # discovery was failing; only return an actual stored decision.
+                old = self.ledger.replay_service(session,request,action,
+                                                  ttl=kwargs["ttl"])
+                if old is not None:
+                    return old
+                raise RuntimeError("DISCOVERY_UNAVAILABLE") from None
+        return self.ledger.operate(session,request,action,service_request=True,**kwargs)
+
+    def __call__(self, environ, start_response):
+        def respond(status, value):
+            payload = canonical(value).encode("utf-8")
+            start_response(status,[("Content-Type","application/json"),
+                                   ("Content-Length",str(len(payload))),
+                                   ("Cache-Control","no-store")])
+            return [payload]
+        # wsgi.url_scheme must be set by trusted deployment infrastructure,
+        # never by arbitrary forwarded headers from an agent.
+        if environ.get("wsgi.url_scheme") != "https":
+            return respond("403 Forbidden",{"error":"TLS_REQUIRED"})
+        if environ.get("PATH_INFO") != ROUTE or environ.get("QUERY_STRING",""):
+            return respond("404 Not Found",{"error":"NOT_FOUND"})
+        if environ.get("REQUEST_METHOD") != "POST":
+            return respond("405 Method Not Allowed",{"error":"METHOD"})
+        session = self.authenticate(environ.get("HTTP_AUTHORIZATION"))
+        if session is None:
+            return respond("401 Unauthorized",{"error":"UNAUTHORIZED"})
+        if not self.slots.acquire(blocking=False):
+            return respond("503 Service Unavailable",{"error":"BUSY"})
+        try:
+            length = environ.get("CONTENT_LENGTH","")
+            if (not isinstance(length,str) or not re.fullmatch(r"[1-9][0-9]{0,3}",length)
+                    or int(length)>MAX_BODY or environ.get("HTTP_TRANSFER_ENCODING")
+                    or environ.get("CONTENT_TYPE")!="application/json"):
+                return respond("400 Bad Request",{"error":"INVALID_BODY"})
+            body = environ["wsgi.input"].read(int(length))
+            if len(body)!=int(length):
+                return respond("400 Bad Request",{"error":"TRUNCATED_BODY"})
+            try:
+                return respond("200 OK",self.execute(session,body))
+            except (ValueError,TypeError,KeyError,RecursionError) as exc:
+                code = str(exc)
+                if code in ("STALE_FENCE","REQUEST_CONFLICT"):
+                    return respond("409 Conflict",{"error":code})
+                return respond("400 Bad Request",{"error":"INVALID_REQUEST"})
+            except Exception:
+                return respond("503 Service Unavailable",{"error":"SERVICE_UNAVAILABLE"})
+        finally:
+            self.slots.release()
