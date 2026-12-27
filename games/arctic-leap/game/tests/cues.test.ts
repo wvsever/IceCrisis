@@ -1,0 +1,46 @@
+import { Group, InstancedMesh, Mesh, ShaderMaterial } from 'three';
+import { expect, test } from 'vitest';
+import { Cues } from '../src/rendering/cues';
+import { floePose } from '../src/simulation/course';
+import { createGame, predictJump } from '../src/simulation/simulation';
+import { makeCourse, makeFloe, standAt } from './helpers';
+
+const course = makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7)]), poses = course.floes.map((f) => floePose(f, 0));
+const state = createGame(course);
+standAt(course, state, 0, { x: 0, z: 2 });
+const jump = (charge: number) => predictJump(course, 0, course.floes[0]!, state.bear.position, charge, 0, Math.PI / 4);
+/** The landing mark is the only one placed at the end of the jump. */
+const marked = (cues: Cues, at: { x: number; z: number }) => cues.group.children.filter((o) => o instanceof Group && o.visible && Math.hypot(o.position.x - at.x, o.position.z - at.z) < 1e-6);
+const shape = (mark: { children: unknown[] }) => ((mark.children[0] as Mesh).material as ShaderMaterial).uniforms.uShape!.value as number;
+
+test('every verdict has its own shape', () => {
+  const cues = new Cues(course), seen = [0.65, 0.42, 1].map((charge) => {
+    const j = jump(charge);
+    cues.update(j, state.bear.position, false, poses, 0.016);
+    return [j.verdict, shape(marked(cues, j.end)[0]!)] as const;
+  });
+  expect(new Set(seen.map(([v]) => v)).size).toBe(3);
+  expect(new Set(seen.map(([, s]) => s)).size).toBe(3);
+});
+
+test('the landing stays marked in flight and goes shortly after touchdown', () => {
+  const cues = new Cues(course), j = jump(0.65);
+  cues.update(j, state.bear.position, false, poses, 0.016);
+  cues.release(j);
+  for (let i = 0; i < 90; i++) { cues.update(null, { x: 0, y: 1, z: 4 }, true, poses, 0.016); expect(marked(cues, j.end)).toHaveLength(1); }
+  for (let i = 0; i < 30; i++) cues.update(null, j.end, false, poses, 0.016);
+  expect(marked(cues, j.end)).toHaveLength(0);
+  cues.release(j);
+  cues.reset();
+  cues.update(null, j.end, false, poses, 0.016);
+  expect(marked(cues, j.end)).toHaveLength(0);
+});
+
+test('nothing is painted over the bear itself', () => {
+  const cues = new Cues(course), dots = cues.group.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh);
+  cues.update(jump(0.02), state.bear.position, false, poses, 0.016);
+  for (const d of dots) for (let i = 0; i < d.count; i++) {
+    const m = d.instanceMatrix.array;
+    expect(Math.hypot(m[i * 16 + 12]! - state.bear.position.x, m[i * 16 + 14]! - state.bear.position.z)).toBeGreaterThan(0.9);
+  }
+});

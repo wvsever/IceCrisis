@@ -2,13 +2,14 @@ import { loadAssets } from './assets/loader';
 import { FollowCamera } from './camera/camera';
 import type { HostAdapter, RunningGame } from './host/host';
 import { Input } from './input/input';
+import { MomentTracker, type Moment } from './feedback/moments';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import type { Report } from './rendering/stats';
 import { DT } from './simulation/constants';
 import type { Course } from './simulation/course';
-import { createGame, previewJump, stepGame, type Bear, type GameEvent, type GameState, type JumpPrediction } from './simulation/simulation';
+import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
 export interface GameOptions { seed?: number; dragOnly?: boolean; quality?: QualityName; onDebug?(view: DebugView): void }
@@ -21,7 +22,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const assets = await loadAssets(host);
   const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug), hud = new Hud(container), camera = new FollowCamera();
-  let state = createGame(course), previous: Bear = structuredClone(state.bear);
+  let state = createGame(course), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
   let furthest = 0, waiting = 0, last = performance.now(), frame = 0;
 
@@ -54,6 +55,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   function restart() {
     state = createGame(course);
     previous = structuredClone(state.bear);
+    moments = new MomentTracker(course, state);
+    scene.reset();
     furthest = 0;
     input.aimYaw = 0;
     play();
@@ -82,7 +85,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     host.onExit();
   }
 
-  function show(event: GameEvent, now: number) {
+  function show(event: Moment, now: number, aimed: JumpPrediction | null) {
+    if (event.type === 'launch' && aimed) scene.release(aimed);
     if (event.type === 'splash') scene.ring(event.position, 1.8, 1.2);
     if (event.type === 'catch') { scene.hold(event.fish, now); hud.announce(`+${event.points}`, now); }
     if (event.type === 'land' && event.inset < 0) hud.announce('Just made it', now);
@@ -102,9 +106,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       while (waiting >= DT && !state.outcome) {
         waiting -= DT;
         previous = structuredClone(state.bear);
-        stepGame(course, state, input.take());
+        const controls = input.take(), aimed = previewJump(course, state, controls.aimYaw, controls.aimPitch);
+        stepGame(course, state, controls);
         if (state.bear.mode === 'ice') furthest = Math.max(furthest, state.bear.floe);
-        for (const event of state.events) show(event, now);
+        for (const moment of moments.step(state)) show(moment, now, aimed);
       }
       if (state.outcome) finish();
     }
@@ -115,7 +120,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     const alpha = state.outcome ? 1 : waiting / DT, jump = preview();
     camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? seconds : 0);
     hud.update(course, state, jump, furthest, input.notice, now);
-    scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now);
+    scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now, moments.stride);
   }
 
   options.onDebug?.({ course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report() });

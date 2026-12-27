@@ -1,5 +1,7 @@
 import { nextMultiplier } from '../session/score';
 import { RECOVERY } from '../simulation/constants';
+import { missOf } from '../feedback/aim';
+import { LOW_ENERGY } from '../feedback/moments';
 import type { Course } from '../simulation/course';
 import { climbTarget, type GameState, type JumpPrediction } from '../simulation/simulation';
 
@@ -14,6 +16,7 @@ function element(parent: Element, tag: string, className = '', text = ''): HTMLE
 }
 
 const VERDICT = { safe: 'Safe landing', uncertain: 'Uncertain landing', water: 'Lands in the water' } as const;
+const MISS = { short: 'too short', far: 'too far', left: 'too far left', right: 'too far right' } as const;
 
 export class Hud {
   private readonly root: HTMLElement;
@@ -21,6 +24,7 @@ export class Hud {
   private readonly detail: HTMLElement;
   private readonly floe: HTMLElement;
   private readonly popup: HTMLElement;
+  private readonly bottom: HTMLElement;
   private readonly hint: HTMLElement;
   private readonly energy: { row: HTMLElement; bar: HTMLElement };
   private readonly charge: { row: HTMLElement; bar: HTMLElement };
@@ -35,7 +39,7 @@ export class Hud {
     this.floe = element(this.root, 'div', 'floe');
     this.popup = element(this.root, 'div', 'popup');
     this.popup.setAttribute('role', 'status');
-    const bottom = element(this.root, 'div', 'bottom');
+    const bottom = this.bottom = element(this.root, 'div', 'bottom');
     this.hint = element(bottom, 'div', 'hint');
     this.charge = this.meter(bottom, 'Jump', 'charge');
     this.energy = this.meter(bottom, 'Energy', 'energy');
@@ -56,10 +60,15 @@ export class Hud {
     this.charge.bar.style.transform = `scaleX(${Math.max(0, bear.charge)})`;
     const energy = state.energy / RECOVERY.energy;
     this.energy.bar.style.transform = `scaleX(${energy})`;
-    this.energy.row.classList.toggle('low', energy < 0.35);
-    set(this.hint, notice ? notice : preview ? VERDICT[preview.verdict]
+    this.energy.row.classList.toggle('low', energy < LOW_ENERGY);
+    this.charge.row.classList.toggle('full', bear.charge >= 1);
+    const miss = preview && missOf(course, state.tick, bear.floe, preview);
+    const text = notice ? notice : preview ? VERDICT[preview.verdict] + (miss ? `: ${MISS[miss]}` : '')
       : bear.mode === 'swim' ? (climbTarget(course, state) >= 0 ? 'Press E to climb out' : 'Swim to the ice')
-      : bear.mode === 'ice' && furthest === 0 ? 'Go to the edge, hold Space, let go when the landing is safe' : '');
+      : bear.mode === 'ice' && furthest === 0 ? 'Go to the edge, hold Space, let go when the landing is safe' : '';
+    // With nothing to say the panel would only cover the ice in front of the bear.
+    this.bottom.classList.toggle('idle', !text && energy >= 1);
+    if (text || energy < 1) set(this.hint, text);
     this.popup.classList.toggle('on', now < this.popupUntil);
   }
 
