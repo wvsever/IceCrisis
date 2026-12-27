@@ -4,7 +4,9 @@ Capture invokes the live verifier and records its authenticated API observations
 Offline verification requires an independently retained archive digest. It does
 not authenticate a detached GitHub signature or establish current acceptance.
 """
+import hashlib
 import os
+import stat
 import re
 import tempfile
 import zipfile
@@ -30,7 +32,6 @@ def read_bounded(path, limit):
 
 
 def file_digest(path):
-    import hashlib
     need(path.is_file() and not path.is_symlink(), "Nonregular archive")
     total = 0
     digest = hashlib.sha256()
@@ -188,32 +189,50 @@ def verify_archive(path, expected_digest):
     """Verify bytes against an independently trusted digest, not a filename."""
     need(isinstance(expected_digest, str) and HEX.fullmatch(expected_digest),
          "Independent archive digest required")
-    need(file_digest(path) == expected_digest, "Archive digest mismatch")
-    with zipfile.ZipFile(path, "r") as archive:
-        entries = archive.infolist()
-        names = [entry.filename for entry in entries]
-        need(2 < len(names) <= 34 and len(set(names)) == len(names)
-             and {"record.json", "policy.json"}.issubset(names)
-             and all(entry.compress_type == zipfile.ZIP_STORED and not entry.is_dir()
-                     and not entry.flag_bits & 1 for entry in entries),
-             "Invalid archive entries")
-        need(0 < archive.getinfo("record.json").file_size <= META_LIMIT
-             and 0 < archive.getinfo("policy.json").file_size <= POLICY_LIMIT,
-             "Archive metadata size limit")
-        policy_raw = archive.read("policy.json")
-        raw = archive.read("record.json")
-        record = strict_json(raw)
-        need(canonical(record) == raw, "Noncanonical archive metadata")
-        policy = load_policy(policy_raw)
-        required = policy["gates"][record["result"]["binding"]["gate"]]["requiredEvidence"]
-        need(set(names) == {"record.json", "policy.json"} |
-             {"evidence/" + name for name in required}, "Archive evidence inventory mismatch")
-        sizes = [archive.getinfo("evidence/" + name).file_size for name in required]
-        need(all(0 < size <= MAX for size in sizes) and sum(sizes) <= TOTAL_EVIDENCE,
-             "Evidence size limit")
-        evidence = {name: archive.read("evidence/" + name) for name in required}
-        result = check_record(record, policy_raw, evidence)
-    need(file_digest(path) == expected_digest, "Archive changed during verification")
+    # Hash and parse the same private snapshot, not repeated opens of a
+    # mutable pathname. An ABA replacement must not substitute a different ZIP
+    # between digest verification and parsing.
+    need(path.is_file() and not path.is_symlink(), "Nonregular archive")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as source, tempfile.TemporaryFile() as snapshot:
+        need(stat.S_ISREG(os.fstat(source.fileno()).st_mode), "Nonregular archive")
+        digest = hashlib.sha256()
+        total = 0
+        while True:
+            chunk = source.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            need(total <= ARCHIVE_LIMIT, "Archive size limit")
+            digest.update(chunk)
+            snapshot.write(chunk)
+        need(total > 0, "Empty archive")
+        need(digest.hexdigest() == expected_digest, "Archive digest mismatch")
+        snapshot.seek(0)
+        with zipfile.ZipFile(snapshot, "r") as archive:
+            entries = archive.infolist()
+            names = [entry.filename for entry in entries]
+            need(2 < len(names) <= 34 and len(set(names)) == len(names)
+                 and {"record.json", "policy.json"}.issubset(names)
+                 and all(entry.compress_type == zipfile.ZIP_STORED and not entry.is_dir()
+                         and not entry.flag_bits & 1 for entry in entries),
+                 "Invalid archive entries")
+            need(0 < archive.getinfo("record.json").file_size <= META_LIMIT
+                 and 0 < archive.getinfo("policy.json").file_size <= POLICY_LIMIT,
+                 "Archive metadata size limit")
+            policy_raw = archive.read("policy.json")
+            raw = archive.read("record.json")
+            record = strict_json(raw)
+            need(canonical(record) == raw, "Noncanonical archive metadata")
+            policy = load_policy(policy_raw)
+            required = policy["gates"][record["result"]["binding"]["gate"]]["requiredEvidence"]
+            need(set(names) == {"record.json", "policy.json"} |
+                 {"evidence/" + name for name in required}, "Archive evidence inventory mismatch")
+            sizes = [archive.getinfo("evidence/" + name).file_size for name in required]
+            need(all(0 < size <= MAX for size in sizes) and sum(sizes) <= TOTAL_EVIDENCE,
+                 "Evidence size limit")
+            evidence = {name: archive.read("evidence/" + name) for name in required}
+            result = check_record(record, policy_raw, evidence)
     return {"status": "historical-evidence-integrity-verified",
             "archiveSHA256": expected_digest, "binding": result["binding"],
             "reviews": result["reviews"], "currentAcceptanceVerified": False,

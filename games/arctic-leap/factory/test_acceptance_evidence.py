@@ -80,6 +80,51 @@ class HistoricalEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "receipt binding"):
             archive.verify_archive(tampered, archive.file_digest(tampered))
 
+    def test_aba_archive_replacement_cannot_substitute_verified_review(self):
+        path, digest = self.write()
+        original = path.read_bytes()
+        original_review_id = self.review["id"]
+        # A second internally consistent archive with different review metadata.
+        # It is valid in isolation but NOT covered by the original digest.
+        self.review["id"] = 99
+        self.record["result"]["reviews"] = v.select_review(
+            [self.review], self.binding, {2}, {1})
+        alternate, alternate_digest = self.write()
+        self.assertNotEqual(alternate_digest, digest)
+        alternate_bytes = alternate.read_bytes()
+        self.assertEqual(archive.verify_archive(alternate, alternate_digest)
+                         ["reviews"][0]["reviewId"], 99)
+        open_zip = zipfile.ZipFile
+        check_record = archive.check_record
+
+        def replace_before_parse(file, *args, **kwargs):
+            path.write_bytes(alternate_bytes)
+            return open_zip(file, *args, **kwargs)
+
+        def restore_after_parse(*args, **kwargs):
+            path.write_bytes(original)
+            return check_record(*args, **kwargs)
+
+        with patch.object(archive.zipfile, "ZipFile", side_effect=replace_before_parse), \
+             patch.object(archive, "check_record", side_effect=restore_after_parse):
+            result = archive.verify_archive(path, digest)
+        self.assertEqual(result["archiveSHA256"], digest)
+        self.assertEqual(result["reviews"][0]["reviewId"], original_review_id)
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(result["promotionAuthorized"])
+
+    def test_snapshot_size_limit_and_nonregular_input(self):
+        path, digest = self.write()
+        with patch.object(archive, "ARCHIVE_LIMIT", 1):
+            with self.assertRaisesRegex(ValueError, "Archive size limit"):
+                archive.verify_archive(path, digest)
+        with self.assertRaisesRegex(ValueError, "Nonregular archive"):
+            archive.verify_archive(self.directory, digest)
+        link = self.directory / "linked.zip"
+        link.symlink_to(path)
+        with self.assertRaisesRegex(ValueError, "Nonregular archive"):
+            archive.verify_archive(link, digest)
+
     def test_no_capture_if_live_verifier_refuses(self):
         evidence_dir = self.directory / "evidence"
         evidence_dir.mkdir()
