@@ -2,7 +2,7 @@
 
 Status: game design and baseline asset Factory implemented; no playable implementation or independently accepted 3D assets established. See the [agent instructions](AGENTS.md) and exact-head readiness inventory.
 
-A realistic, desktop-only, third-person 3D arcade game for Keystone: a natural polar bear leaps between drifting Arctic ice floes and intercepts fish in mid-air. Nightrunner remains a distinct 2D game.
+A realistic, desktop-only, third-person 3D arcade game, built in this repository and later offered in Keystone: a natural polar bear leaps between drifting Arctic ice floes and intercepts fish in mid-air. Nightrunner remains a distinct 2D game.
 
 ## Documents
 - [Game design](docs/game-design.md)
@@ -18,6 +18,6 @@ A realistic, desktop-only, third-person 3D arcade game for Keystone: a natural p
 - [Operational readiness](docs/operational-readiness.md)
 
 ## Boundaries
-This is a new workstream in the IceCrisis artwork repository. Game implementation belongs in the Keystone/private engine repository unless the owner explicitly changes that boundary. Existing 2D assets, manifest and validation contracts remain intact. The scoped 3D candidate and final directories are not part of the current 2D release manifest. No runtime imports are authorized until the 3D contract is approved and integrated.
+Keystone has no game engine, so the owner decided on 27 December 2026 that Arctic Leap is implemented here, as a self-contained browser game under `games/arctic-leap/game/`. Keystone is only the place that will host the finished build. The factory and the game stay separate: neither imports the other's code, and the game reads factory output only as data. Existing 2D assets, manifest and validation contracts remain intact. The scoped 3D candidate and final directories are not part of the current 2D release manifest. Local development builds may load draft factory output; no build containing 3D assets may be released until those assets are accepted and promoted.
 
 Working title: Arctic Leap. Realistic 3D and desktop-only VPN access are requirements; technical choices and numerical budgets are proposals pending prototype measurements.

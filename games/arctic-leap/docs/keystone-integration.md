@@ -1,6 +1,8 @@
-# Keystone integration constraints
+# Keystone hosting constraints
 
-Keystone is behind a VPN. The game is intended for desktop users; mobile is out of scope. The actual engine, routing, identity and network configuration are not verified in this repository.
+Keystone has no game engine and is not needed to build or play the game before M4. It is the intended host for the finished static build.
+
+Keystone is behind a VPN. The game is intended for desktop users; mobile is out of scope. Its routing, identity and network configuration are not verified in this repository.
 
 ## Requirements
 - Bundle and serve scripts, WASM, models, textures, fonts and sounds from approved internal origins. No third-party CDN, analytics, fonts or external requests at runtime.
@@ -12,4 +14,4 @@ Keystone is behind a VPN. The game is intended for desktop users; mobile is out 
 - Test on approved desktop browsers and representative office hardware connected through VPN. Measure actual download latency and frame performance.
 
 ## Open decisions
-Private engine repository/location and integration API; hosting route; supported browser/GPU matrix; whether leaderboard and achievements already exist; license and asset size policy. Resolve before M4, with blockers identified at M0.
+How Keystone embeds a static web application (page, route or frame); hosting route and who deploys it; supported browser/GPU matrix; whether leaderboard and achievements already exist; license and asset size policy. Resolve before M4. None of these block M0 to M3; supported browsers and hardware should be known by M2, when performance is measured.
