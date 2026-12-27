@@ -151,7 +151,9 @@ def initialize(path, manifest, producers, *, witness=None, witness_epoch=None):
 
 class Authority:
     def __init__(self, path, manifest, producers, read_api, clock=None, validator=None, *,
-                 witness=None, witness_epoch=None):
+                 witness=None, witness_epoch=None, writer_wait_ms=2000):
+        need(type(writer_wait_ms) is int and 1<=writer_wait_ms<=15000,"INVALID_WRITER_WAIT")
+        self.writer_wait_ms=writer_wait_ms
         self.path = Path(path).resolve()
         self.manifest = bytes(manifest)
         self.specs = {s["id"]: s for s in strict_json(self.manifest)["assets"]}
@@ -194,12 +196,20 @@ class Authority:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA synchronous=FULL")
+            # Limit only admission. Keep the existing longer busy timeout for
+            # an admitted transaction's commit (especially after witness CAS).
+            db.execute("PRAGMA busy_timeout="+str(self.writer_wait_ms))
             wait_started=time.monotonic()
             try:
                 db.execute("BEGIN IMMEDIATE")
                 acquired=time.monotonic()
+            except sqlite3.Error as exc:
+                if getattr(exc,"sqlite_errorcode",0)&255==sqlite3.SQLITE_BUSY:
+                    raise Refused("WRITER_BUSY") from None
+                raise
             finally:
                 wait_finished=time.monotonic()
+            db.execute("PRAGMA busy_timeout=15000")
             meta = db.execute("SELECT * FROM meta WHERE id=1").fetchone()
             if self.witness:
                 with self.writer_metrics.measure("witnessReadUnderWriter"):

@@ -22,3 +22,7 @@ Remote GitHub I/O inside write decisions is intentionally unchanged. Removing
 it naively would weaken current-base or ref checks. The remaining #79 work is
 bounded remote scheduling and measurement of writer acquisition/hold time and
 remote I/O; no production throughput improvement is claimed.
+
+## Bounded writer admission
+
+SQLite `BEGIN IMMEDIATE` uses a separate operator-configurable busy wait (default 2000 ms; 1–15000 ms). A SQLite busy refusal at admission returns `WRITER_BUSY` (HTTP 503), before binding, clock, lease, request or witness mutation. Reconcile or retry with the exact original request ID and inputs; this does not prove that earlier attempts did not commit. The admission wait does not shorten the existing 15-second SQLite busy timeout for an admitted transaction's commit, especially after witness CAS. Other database errors remain fail-closed. The producer's isolated service accepts `--writer-wait-ms`. This bounds SQLite lock admission, not remote calls, OS scheduling, full operation latency or guaranteed fairness. `writerDiagnostics` records failed admission attempts without inventing durable authority events. No production activation.

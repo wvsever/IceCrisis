@@ -146,7 +146,7 @@ def http_status(code):
         return 401
     if code=="REQUEST_NOT_FOUND":
         return 404
-    if code in {"AUTHENTICATION_UNAVAILABLE","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","STATE_CORRUPT","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
+    if code in {"AUTHENTICATION_UNAVAILABLE","WRITER_BUSY","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","STATE_CORRUPT","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
         return 503
     if code in {"CLAIM_CONTENTION","STALE_FENCE","LEASE_INACTIVE","REQUEST_CONFLICT","REVISION_ALREADY_PUBLISHED","STALE_BASE","STALE_INVENTORY"}:
         return 409
@@ -291,6 +291,8 @@ def main():
     parser.add_argument("--key",type=Path,required=True)
     parser.add_argument("--expected-head",required=True)
     parser.add_argument("--port",type=int,default=9443)
+    parser.add_argument("--writer-wait-ms",type=int,default=2000,
+                        help="SQLite writer admission wait (1..15000 ms; commit budget unchanged)")
     parser.add_argument("--isolated-test-service",action="store_true",required=True)
     args=parser.parse_args()
     need(re.fullmatch(r"[a-f0-9]{40}",args.expected_head) and
@@ -306,7 +308,8 @@ def main():
     key=private_external(args.key,secret=True)
     credential=os.environ.get("ARCTIC_LEAP_READ_TOKEN")
     need(credential and TOKEN.fullmatch(credential),"READ_CREDENTIAL_UNAVAILABLE")
-    authority=Authority(db,(HERE/"manifest.json").read_bytes(),policy["producerIds"],ReadOnlyAPI(REPO,credential))
+    authority=Authority(db,(HERE/"manifest.json").read_bytes(),policy["producerIds"],ReadOnlyAPI(REPO,credential),
+                        writer_wait_ms=args.writer_wait_ms)
     authority.audit_state() # Fail startup on inconsistent history or receipts.
     authority.telemetry() # Fail startup if authoritative storage or clock is unavailable.
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

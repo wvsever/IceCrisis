@@ -133,6 +133,41 @@ class AuthorityTests(unittest.TestCase):
         self.assertIn("CLAIM_CONTENTION",result)
         self.assertEqual(len([v for v in result if type(v) is int]),1)
         self.assertEqual(self.store.telemetry()["claimContention"],1)
+    def test_bounded_writer_admission_refusal_and_exact_retry(self):
+        import sqlite3
+        import time
+        from authority_service import http_status
+        store=a.Authority(self.path,MANIFEST,[1,2],API(),lambda:self.now,writer_wait_ms=80)
+        with sqlite3.connect(self.path,isolation_level=None) as held:
+            held.execute("BEGIN IMMEDIATE")
+            started=time.monotonic()
+            try:
+                with patch.object(store,"check_binding",wraps=store.check_binding) as binding:
+                    with self.assertRaisesRegex(a.Refused,"WRITER_BUSY"):
+                        store.change(1,"iceberg","1"*32,self.cap,"claim",ttl=60)
+                    binding.assert_not_called()
+                elapsed=(time.monotonic()-started)*1000
+                self.assertGreaterEqual(elapsed,50)
+                self.assertLess(elapsed,3000)
+                self.assertEqual(held.execute("SELECT count(*) FROM requests").fetchone()[0],0)
+            finally:
+                held.rollback()
+        self.assertEqual(http_status("WRITER_BUSY"),503)
+        self.assertEqual(store.telemetry()["writerDiagnostics"]["metrics"]["writerWait"]["failed"],1)
+        self.assertEqual(store.telemetry()["writerDiagnostics"]["metrics"]["writerHold"]["count"],0)
+        receipt=store.change(1,"iceberg","1"*32,self.cap,"claim",ttl=60)
+        self.assertEqual(receipt["fence"],1)
+        self.assertEqual(store.change(1,"iceberg","1"*32,self.cap,"claim",ttl=60),receipt)
+        self.assertEqual(store.audit_state()["leaseEvents"],1)
+        with store.transaction() as db:
+            self.assertEqual(db.execute("PRAGMA busy_timeout").fetchone()[0],15000)
+        print("Isolated pre-admission writer refusal: %.3f ms" % elapsed)
+
+    def test_invalid_writer_admission_configuration(self):
+        for value in (0,-1,15001,True,1.5):
+            with self.assertRaisesRegex(a.Refused,"INVALID_WRITER_WAIT"):
+                a.Authority(self.path,MANIFEST,[1,2],API(),lambda:self.now,writer_wait_ms=value)
+
     def test_expiry_during_validation(self):
         self.claim()
         def expire(*args,**kwargs):
