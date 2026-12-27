@@ -17,6 +17,7 @@ const host: HostAdapter = {
 
 start.addEventListener('click', async () => {
   start.disabled = true;
+  start.textContent = 'Loading…';
   problem.hidden = true;
   try {
     const { startGame } = await import('./game');
@@ -31,10 +32,12 @@ start.addEventListener('click', async () => {
   } catch (error) {
     console.error(error);
     container.replaceChildren();
+    start.disabled = false;
     host.onExit();
     problem.textContent = 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
     problem.hidden = false;
   } finally {
     start.disabled = false;
+    start.textContent = 'Start';
   }
 });

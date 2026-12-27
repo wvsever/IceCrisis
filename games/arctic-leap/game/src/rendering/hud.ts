@@ -13,7 +13,7 @@ function element(parent: Element, tag: string, className = '', text = ''): HTMLE
   return e;
 }
 
-const VERDICT = { safe: 'Safe landing', uncertain: 'Uncertain landing', water: 'Falls short: water' } as const;
+const VERDICT = { safe: 'Safe landing', uncertain: 'Uncertain landing', water: 'Lands in the water' } as const;
 
 export class Hud {
   private readonly root: HTMLElement;
@@ -47,7 +47,7 @@ export class Hud {
     return { row, bar: element(element(row, 'div'), 'i') };
   }
 
-  update(course: Course, state: GameState, preview: JumpPrediction | null, furthest: number, now: number) {
+  update(course: Course, state: GameState, preview: JumpPrediction | null, furthest: number, notice: string, now: number) {
     const set = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text; };
     const { score, bear } = state;
     set(this.points, String(score.points));
@@ -57,7 +57,7 @@ export class Hud {
     const energy = state.energy / RECOVERY.energy;
     this.energy.bar.style.transform = `scaleX(${energy})`;
     this.energy.row.classList.toggle('low', energy < 0.35);
-    set(this.hint, preview ? VERDICT[preview.verdict]
+    set(this.hint, notice ? notice : preview ? VERDICT[preview.verdict]
       : bear.mode === 'swim' ? (climbTarget(course, state) >= 0 ? 'Press E to climb out' : 'Swim to the ice')
       : bear.mode === 'ice' && furthest === 0 ? 'Go to the edge, aim, and hold Space' : '');
     this.popup.classList.toggle('on', now < this.popupUntil);
@@ -73,6 +73,8 @@ export class Hud {
     this.panel = element(this.container, 'div', 'panel');
     this.panel.setAttribute('role', 'dialog');
     this.panel.setAttribute('aria-label', title);
+    // A key still held from playing must not press the button that has just received the focus.
+    this.panel.addEventListener('keydown', (e) => { if (e.repeat && e.code !== 'Tab') e.preventDefault(); });
     element(this.panel, 'h2', '', title);
     if (text) element(this.panel, 'p', '', text);
     const buttons = element(this.panel, 'div', 'buttons');

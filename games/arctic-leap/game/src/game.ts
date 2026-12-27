@@ -24,14 +24,16 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let furthest = 0, waiting = 0, last = performance.now(), frame = 0;
 
   const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
+  let size = '', drawn = false;
+  /** Resizing clears the canvas, so it happens just before drawing. True when something changed. */
   const resize = () => {
-    const width = container.clientWidth, height = container.clientHeight;
-    scene.resize(width, height);
+    const width = container.clientWidth, height = container.clientHeight, now = `${width} ${height} ${devicePixelRatio}`;
+    if (now === size) return false;
+    size = now;
+    scene.resize(width, height, devicePixelRatio);
     camera.resize(width, height);
+    return true;
   };
-  const sizes = new ResizeObserver(resize);
-  sizes.observe(container);
-  resize();
 
   function pause() {
     if (phase !== 'playing') return;
@@ -68,7 +70,6 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     if (phase === 'stopped') return;
     phase = 'stopped';
     cancelAnimationFrame(frame);
-    sizes.disconnect();
     input.dispose();
     hud.dispose();
     scene.dispose();
@@ -92,6 +93,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     frame = requestAnimationFrame(draw);
     const seconds = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
+    const resized = resize();
     if (phase === 'playing') {
       waiting = Math.min(waiting + seconds, MAX_STEPS * DT);
       while (waiting >= DT && !state.outcome) {
@@ -103,14 +105,20 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       }
       if (state.outcome) finish();
     }
+    // Nothing moves while a panel is open: one picture is enough.
+    if (phase === 'playing') drawn = false;
+    else if (drawn && !resized) return;
+    else drawn = true;
     const alpha = state.outcome ? 1 : waiting / DT, jump = preview();
     camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? seconds : 0);
-    hud.update(course, state, jump, furthest, now);
+    hud.update(course, state, jump, furthest, input.notice, now);
     scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now);
   }
 
   options.onDebug?.({ course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }) });
   input.activate();
+  // The player may have switched away while the game was loading.
+  if (!document.hasFocus() || document.hidden) pause();
   frame = requestAnimationFrame(draw);
   return { stop };
 }

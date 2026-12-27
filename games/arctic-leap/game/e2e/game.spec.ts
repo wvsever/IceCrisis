@@ -94,6 +94,44 @@ test('the mouse is captured, aims, and is released by pausing', async ({ page })
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
 });
 
+test('awkward input: held keys, mixed mouse buttons and a refused capture', async ({ page }) => {
+  const bot = await start(page);
+  // Space held into the pause panel does not press its button, not even on release.
+  await page.keyboard.down('Space');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const panel = page.getByRole('dialog', { name: 'Paused' });
+  await expect(panel).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await page.waitForTimeout(300);
+  await expect(panel).toBeVisible();
+  // A fresh press does.
+  await page.keyboard.press('Space');
+  await expect(panel).toBeHidden();
+
+  // Snapping with the left button keeps a right-button drag going.
+  await page.mouse.move(400, 200);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(430, 200);
+  await page.mouse.down();
+  await page.mouse.up();
+  const before = (await bot.look()).aim.yaw;
+  await page.mouse.move(480, 200);
+  await page.mouse.up({ button: 'right' });
+  expect((await bot.look()).aim.yaw).toBeLessThan(before - 0.05);
+
+  await page.goto('/?debug');
+  await page.evaluate(() => { HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('refused')); });
+  await page.click('#start');
+  const notice = page.getByText('drag to aim');
+  await expect(notice).toBeVisible();
+  await page.mouse.move(400, 200);
+  await page.mouse.down();
+  await page.mouse.move(440, 200);
+  await page.mouse.up();
+  await expect(notice).toBeHidden();
+});
+
 test('the built page carries the content policy and uses relative paths', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);

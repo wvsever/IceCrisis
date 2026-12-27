@@ -42,7 +42,7 @@ If the browser refuses to capture the mouse, drag to aim. Add `?seed=3` to the a
 
 - **Fixed steps.** 60 per second. The same course and controls give exactly the same run. After a stall the game slows down instead of catching up.
 - **Floe motion is a function of time.** The jump preview therefore flies the real jump, with the floes where they will be. Tolerance: a landing is within 1 mm of the preview at the moment of release (500 random jumps in `tests/jump.test.ts`). "Uncertain" means less than 0.25 m inside the edge.
-- **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps where a good jump passes.
+- **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps where a good jump passes, clear of the ice.
 - **Assets** come only through `src/assets/loader.ts`, which maps factory model IDs to placeholder shapes. **The page around the game** is reached only through `src/host/host.ts`.
 - **No external requests.** The built page carries a content policy that blocks them, and the browser tests check for them.
 - Tuning values are in `src/simulation/constants.ts`.

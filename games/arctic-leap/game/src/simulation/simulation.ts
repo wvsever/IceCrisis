@@ -32,6 +32,8 @@ export interface Bear {
   position: Vec3;
   velocity: Vec3;
   yaw: number;
+  /** Direction of the current jump; the bear turns towards it in the air. */
+  launchYaw: number;
   /** Floe carrying the bear, or -1. `local` is the position on it. */
   floe: number;
   local: Point;
@@ -72,7 +74,7 @@ export function createGame(course: Course): GameState {
     tick: 0,
     outcome: null,
     bear: {
-      mode: 'ice', position, velocity: { x: 0, y: 0, z: 0 }, yaw: 0, floe: 0, local: { x: 0, z: 0 },
+      mode: 'ice', position, velocity: { x: 0, y: 0, z: 0 }, yaw: 0, launchYaw: 0, floe: 0, local: { x: 0, z: 0 },
       charge: -1, chargeLocked: false, catchTime: 0, catchCooldown: 0, climb: { time: 0, from: { x: 0, z: 0 }, to: { x: 0, z: 0 } },
     },
     energy: RECOVERY.energy,
@@ -194,7 +196,6 @@ export function stepGame(course: Course, state: GameState, controls: Controls): 
   const { bear } = state, t = timeOf(state), next = t + DT;
   const before = { ...bear.position }, yawBefore = bear.yaw;
   if (!controls.charge) bear.chargeLocked = false;
-  if (bear.mode !== 'ice') bear.chargeLocked = controls.charge;
 
   switch (bear.mode) {
     case 'ice': stepIce(course, state, controls, t); break;
@@ -235,7 +236,7 @@ function stepIce(course: Course, state: GameState, controls: Controls, t: number
 
   if (bear.charge >= 0 && !controls.charge) {
     bear.velocity = launchVelocity(floe, t, bear.position, bear.charge, controls.aimYaw, controls.aimPitch);
-    bear.yaw = wrapAngle(controls.aimYaw);
+    bear.launchYaw = wrapAngle(controls.aimYaw);
     bear.mode = 'air';
     bear.floe = -1;
     bear.charge = -1;
@@ -266,6 +267,7 @@ function stepIce(course: Course, state: GameState, controls: Controls, t: number
 
 function flyAndTouch(course: Course, state: GameState, t: number) {
   const { bear } = state, result = stepAir(course, t, bear.position, bear.velocity);
+  bear.yaw = turnTowards(bear.yaw, bear.launchYaw, BEAR.turnRate * DT);
   if (result.type === 'landed') {
     bear.mode = 'ice';
     bear.floe = result.floe;
@@ -312,9 +314,10 @@ function stepSwim(course: Course, state: GameState, controls: Controls, next: nu
     const pose = floePose(floe, next), local = toLocal(pose, bear.position.x, bear.position.z);
     const edge = edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z), depth = edge.inset + RECOVERY.bodyClearance;
     if (depth > 0) {
-      const n = directionToWorld(pose, edge.nx, edge.nz);
-      bear.position.x -= n.x * depth;
-      bear.position.z -= n.z * depth;
+      // Flight allows the bear closer to the ice than swimming does, so ease it out instead of jumping.
+      const n = directionToWorld(pose, edge.nx, edge.nz), push = Math.min(depth, JUMP.scrambleSpeed * DT);
+      bear.position.x -= n.x * push;
+      bear.position.z -= n.z * push;
     }
   }
 }

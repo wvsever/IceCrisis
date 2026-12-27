@@ -18,6 +18,11 @@ export class Input {
   private dragging = false;
   /** Set by the browser's announcement: movement reported before it can be a jump to the capture point. */
   private captured = false;
+  private capturedAt = 0;
+  /** The browser refused to capture the mouse. */
+  private refused = false;
+  /** The player has aimed by dragging, so clicks are meant for the game and not for capturing. */
+  private dragged = false;
   private readonly listeners = new AbortController();
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly events: InputEvents, private readonly dragOnly: boolean) {
@@ -25,14 +30,18 @@ export class Input {
     addEventListener('keydown', (e) => this.keyDown(e), { signal });
     addEventListener('keyup', (e) => this.keys.delete(e.code), { signal });
     addEventListener('mousemove', (e) => {
-      if (this.active && (this.captured || this.dragging)) this.aim(e.movementX, e.movementY);
+      if (!this.active || (!this.captured && !this.dragging)) return;
+      // Movement from before the capture can arrive late and would swing the view.
+      if (this.captured && e.timeStamp < this.capturedAt) return;
+      if (!this.captured) this.dragged = true;
+      this.aim(e.movementX, e.movementY);
     }, { signal });
-    addEventListener('mouseup', () => { this.dragging = false; }, { signal });
+    addEventListener('mouseup', (e) => { if (!e.buttons) this.dragging = false; }, { signal });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active) return;
       e.preventDefault();
       canvas.focus();
-      if (e.button === 0) this.catchPressed = true;
+      if (e.button === 0 && (this.captured || this.dragOnly || this.dragged)) this.catchPressed = true;
       if (!this.captured) { this.dragging = true; this.capture(); }
     }, { signal });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
@@ -41,10 +50,15 @@ export class Input {
     // The browser takes Esc itself while the mouse is captured; losing the capture is the pause signal.
     document.addEventListener('pointerlockchange', () => {
       this.captured = document.pointerLockElement === this.canvas;
+      this.capturedAt = performance.now();
+      if (this.captured) this.refused = false;
       if (!this.captured) this.events.pause();
       else if (!this.active) document.exitPointerLock();
     }, { signal });
   }
+
+  /** What the player should know about aiming, or nothing. */
+  get notice() { return this.refused && !this.captured && !this.dragged ? 'Click to capture the mouse, or drag to aim' : ''; }
 
   activate() {
     this.active = true;
@@ -63,7 +77,8 @@ export class Input {
   /** Capturing the mouse is optional: when the browser refuses, dragging keeps working. */
   private capture() {
     if (this.dragOnly || this.captured || !this.canvas.requestPointerLock) return;
-    try { void Promise.resolve(this.canvas.requestPointerLock()).catch(() => {}); } catch { /* refused */ }
+    const refuse = () => { this.refused = true; };
+    try { void Promise.resolve(this.canvas.requestPointerLock()).catch(refuse); } catch { refuse(); }
   }
 
   private keyDown(e: KeyboardEvent) {

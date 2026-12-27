@@ -71,6 +71,11 @@ function mouthMidway(hop: Hop): Point {
 /** Furthest a fish may leap from that point while the floes drift. */
 const FISH_OFF_LINE = 0.75;
 
+/** Water kept between the middle of a fish and the edge the bear can stand on. */
+const FISH_CLEARANCE = 0.1;
+/** Fish leap this far short of the meeting point, away from the floe ahead. */
+const FISH_SETBACK = 0.3;
+
 /** Why a course is unusable, or null when every floe stays separate and every hop stays possible in both directions. */
 export function courseProblem(course: Course): string | null {
   const { floes } = course;
@@ -94,11 +99,11 @@ export function courseProblem(course: Course): string | null {
       if (!findHop(course, floes[i + 1]!, floes[i]!, t)) return `no jump back from ${i + 1} to ${i}`;
     }
   }
-  for (const fish of course.fish) for (let t = 0; t <= 60; t += 6 * DT) {
+  for (const fish of course.fish) for (let t = 0; t <= CHECK.seconds; t += 6 * DT) {
     const p = fishPose(fish, t);
     for (const floe of floes) {
       const local = toLocal(floePose(floe, t), p.x, p.z);
-      if (edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset > 0) return `fish ${fish.id} hits floe ${floe.id}`;
+      if (edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset > -FISH_CLEARANCE) return `fish ${fish.id} hits floe ${floe.id}`;
     }
   }
   return null;
@@ -132,8 +137,8 @@ export function generateCourse(seed: number, count = FLOE_COUNT): Course {
       for (let i = 0; i < samples && !missing; i++) {
         const hop = findHop(open, pairFloes[0]!, pairFloes[1]!, i * 5.3), mouth = hop && mouthMidway(hop);
         if (!mouth) { missing = true; continue; }
-        center.x += mouth.x / samples;
-        center.z += mouth.z / samples;
+        center.x += (mouth.x - Math.sin(hop.yaw) * FISH_SETBACK) / samples;
+        center.z += (mouth.z - Math.cos(hop.yaw) * FISH_SETBACK) / samples;
       }
       if (missing) continue;
       const crossing: Fish = {

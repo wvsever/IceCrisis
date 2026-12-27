@@ -19,9 +19,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 #game { position: fixed; inset: 0; overflow: hidden; user-select: none; }
 #game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: 0; }
 .hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 1px 3px #0009; font-variant-numeric: tabular-nums; }
-.hud .score { position: absolute; top: 1rem; left: 1.25rem; }
+.hud .score, .hud .floe { position: absolute; top: 1rem; padding: .5rem .9rem; border-radius: .6rem; background: #0a1c25a0; }
+.hud .score { left: 1rem; }
 .hud .score strong { display: block; font-size: 2.2rem; line-height: 1.1; }
-.hud .floe { position: absolute; top: 1rem; right: 1.25rem; font-size: 1.1rem; font-weight: 600; }
+.hud .floe { right: 1rem; font-size: 1.1rem; font-weight: 600; }
 .hud .popup { position: absolute; top: 26%; left: 0; right: 0; text-align: center; font-size: 1.8rem; font-weight: 700; color: #ffd166; opacity: 0; transition: opacity .35s; }
 .hud .popup.on { opacity: 1; transition: none; }
 .hud .bottom { position: absolute; bottom: 1.5rem; left: 50%; width: 20rem; margin-left: -10rem; padding: .5rem .9rem .7rem; border-radius: .6rem; background: #0a1c25a0; text-align: center; }

@@ -65,9 +65,8 @@ export class SceneView {
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.domElement.tabIndex = 0;
+    this.renderer.domElement.tabIndex = -1;
     this.renderer.domElement.setAttribute('aria-label', 'Game view');
     container.append(this.renderer.domElement);
 
@@ -98,10 +97,13 @@ export class SceneView {
 
     const ringPaint = (color: number) => new MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false });
     this.cues = course.fish.map(() => new Mesh(flat(new RingGeometry(0.8, 1, 28)) as RingGeometry, ringPaint(0xffffff)));
+    // Transparent objects are sorted by distance; without this the water hides every ring beyond the bear.
+    for (const cue of this.cues) cue.renderOrder = 1;
     this.scene.add(...this.cues);
     for (let i = 0; i < RINGS; i++) {
       const mesh = new Mesh(flat(new RingGeometry(0.75, 1, 28)) as RingGeometry, ringPaint(0xffffff));
       mesh.visible = false;
+      mesh.renderOrder = 1;
       this.rings.push({ mesh, age: 1, life: 1, size: 1 });
       this.scene.add(mesh);
     }
@@ -156,7 +158,10 @@ export class SceneView {
 
   toggleCollision() { this.collision.visible = !this.collision.visible; }
 
-  resize(width: number, height: number) { this.renderer.setSize(width, height, false); }
+  resize(width: number, height: number, density: number) {
+    this.renderer.setPixelRatio(Math.min(density, 2));
+    this.renderer.setSize(width, height, false);
+  }
 
   ring(at: Vec3, size: number, life = 0.9) {
     const ring = this.rings.reduce((a, b) => (a.age / a.life > b.age / b.life ? a : b));
