@@ -117,6 +117,93 @@ class ProjectionRecoveryTests(unittest.TestCase):
     def test_recorded_projection_refusal_requires_reconciliation(self):
         self.assert_post_commit_failure(Refused("PROJECTION_REF_CHANGED"))
 
+    def test_journal_interruption_after_projection_commit_requires_read_only_reconciliation(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        first,second=self.requests
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        # Simulate interruption after the immutable projection committed, but
+        # before the worker can return its independently verified outcome.
+        with patch.object(self.store,"verify_publication",side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                recover_pending(self.store,self.api,limit=2,journal=journal)
+        reopened=RecoveryJournal(path)
+        row=reopened.latest(self.store)
+        self.assertEqual(row["request"],first[0])
+        self.assertIsNone(row["status"])
+        self.assertIsNotNone(self.store.projection(first[0]))
+        self.assertEqual(self.store.pending_projections(),[second[0]])
+        writes=self.api.ref_writes
+        self.assertEqual(writes,1)
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED"):
+            recover_pending(self.store,self.api,limit=2,journal=reopened)
+        with self.assertRaisesRegex(Refused,"RECOVERY_OPERATOR_QUIESCENCE_REQUIRED"):
+            reopened.reconcile(self.store,self.api)
+        with patch.object(self.store,"project",side_effect=AssertionError("must not project")):
+            observation=reopened.reconcile(self.store,self.api,operator_quiesced=True)
+        self.assertEqual(observation["status"],"verified-recorded-projection")
+        self.assertEqual(observation["head"],self.store.projection(first[0])["git"]["commit"])
+        self.assertEqual(self.api.ref_writes,writes)
+        report=recover_pending(self.store,self.api,limit=2,journal=reopened)
+        self.assertEqual(report["verified"],1)
+        self.assertEqual(report["journalScope"],"local-operator-observations")
+        self.assertEqual(self.api.ref_writes,2)
+        history=reopened.history(self.store,limit=1)
+        self.assertIsNone(history["attempts"][0]["status"])
+        self.assertEqual(history["attempts"][0]["reconciliation_status"],
+                         "verified-recorded-projection")
+        later=reopened.history(self.store,after=history["nextCursor"],limit=1)
+        self.assertEqual(later["attempts"][0]["request"],second[0])
+        self.assertEqual(later["attempts"][0]["status"],"verified-projected")
+        self.assertIsNone(later["nextCursor"])
+
+    def test_journal_pending_interruption_and_binding_refusals(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        journal=RecoveryJournal(path)
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_UNAVAILABLE"):
+            recover_pending(self.store,self.api,journal=journal)
+        self.assertFalse(path.exists())
+        initialize_journal(path,self.store)
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_ALREADY_EXISTS"):
+            initialize_journal(path,self.store)
+        first=self.requests[0][0]
+        attempt=journal.begin(self.store,first)
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED"):
+            journal.begin(self.store,self.requests[1][0])
+        other_path=Path(self.tmp.name)/"other.db"
+        initialize(other_path,MANIFEST,[1,2])
+        other=Authority(other_path,MANIFEST,[1,2],self.api,lambda:1000000)
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_BINDING_MISMATCH"):
+            journal.history(other)
+        observed=journal.reconcile(self.store,self.api,operator_quiesced=True)
+        self.assertEqual(observed["attemptId"],attempt)
+        self.assertEqual(observed["status"],"observed-pending-projection")
+        self.assertIsNone(observed["head"])
+        self.assertEqual(self.api.ref_writes,0)
+        self.assertEqual(self.store.pending_projections(),[x[0] for x in self.requests])
+        journal.check_ready(self.store)
+
+    def test_journal_unavailable_outcome_stops_and_persists(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        with patch.object(self.store,"project",side_effect=OSError("private failure")) as project:
+            report=recover_pending(self.store,self.api,limit=2,journal=journal)
+        self.assertEqual(project.call_count,1)
+        self.assertEqual(report["status"],"stopped")
+        self.assertEqual(report["outcomes"][0]["status"],"deferred-unavailable")
+        self.assertTrue(report["outcomes"][0]["reconciliationRequired"])
+        row=journal.latest(self.store)
+        self.assertEqual(row["status"],"deferred-unavailable")
+        self.assertEqual(row["requires_reconciliation"],1)
+        self.assertNotIn("private failure",str(row))
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED"):
+            recover_pending(self.store,self.api,journal=journal)
+        self.assertEqual(self.api.ref_writes,0)
+
     def test_invalid_cursor_and_limits_fail_without_writes(self):
         for kwargs in ({"after":"f"*32},{"after":"bad"},{"limit":51},{"limit":0}):
             with self.assertRaises(Refused):

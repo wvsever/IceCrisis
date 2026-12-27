@@ -19,7 +19,7 @@ from the beginning because concurrent inserts can precede a cursor. The
 admission deadline is checked between requests (1–900 seconds), not a hard
 timeout for an in-flight transaction. No unbounded automatic retries or
 parallel write workers are introduced. A stopped batch requires operator
-reconciliation and a fresh traversal. Reports are per-invocation observations,
+reconciliation and a fresh traversal. Without the optional operator journal, reports are per-invocation observations,
 not durable attempt history, global atomic inventory, or production benchmarks.
 
 The integrated regression uses real temporary Git objects, an unrecorded
@@ -50,3 +50,34 @@ readback, restart the pending traversal. A later pending sweep alone cannot
 verify a previously recorded projection. A process interruption before a
 report is returned still requires operator reconciliation; durable attempt
 history and scheduler integration remain outstanding under #85.
+
+## Durable operator recovery observations (#175)
+
+A trusted operator can explicitly provision a separate private SQLite journal with
+`initialize_journal(path, authority)` and pass `RecoveryJournal(path)` as the
+keyword-only `journal` argument to `recover_pending`. The journal is never
+implicitly created or used as publication/acceptance authority. It is bound to
+the configured authority pathname, inventory, producer policy and witness epoch
+(if configured); each attempt also binds the exact immutable authority receipt
+digest. It contains request IDs, outcome codes, observed heads and local timings,
+not candidate bytes, credentials or capabilities. Store it in an operator-owned
+private directory and retain it across restarts. SQLite FULL synchronous
+transactions commit the attempt before dispatch and append the outcome after
+verification. One unresolved tail per journal prevents blind continuation;
+unknown/unavailable outcomes stop the journalled sweep. A deadline reached after
+journal admission records not-dispatched-deadline without starting projection.
+
+After stopping all workers using that journal, the operator may explicitly call
+`journal.reconcile(authority, read_api, operator_quiesced=True)`. This does not
+write Git or reproject. It checks the original receipt binding and independently
+verifies an already recorded projection, or records that a projection was still
+pending at observation. Pending is not proof that no remote ref/intent exists;
+use the original exact-request authority flow for subsequent recovery. Failed
+verification leaves the journal unresolved. History is available in bounded
+keyset pages (`journal.history`); interruption and reconciliation are separate
+historical observations, not rewritten outcomes. No journal rollback protection,
+shared-host scheduler, cross-journal exclusion or authenticated quiescence proof
+is supplied. The operator must use one journal, quiesce workers, protect storage
+and reconcile authority state separately; the journal is not a trusted witness.
+Legacy non-journal invocations remain available, explicitly invocation-only.
+No production deployment or activation is authorized.
