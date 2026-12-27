@@ -594,6 +594,7 @@ class RestorationWitnessTests(unittest.TestCase):
         self.assertEqual(result["status"],"offline-candidate-verified-at-observation")
         self.assertEqual(result["backupSHA256"],hashlib.sha256(before).hexdigest())
         self.assertEqual(result["backupBytes"],len(before))
+        self.assertEqual(result["auditInput"],"private-exact-byte-snapshot")
         self.assertEqual(result["witnessSequence"],checkpoint[0])
         self.assertFalse(result["restoreAuthorized"])
         self.assertFalse(result["productionReady"])
@@ -611,6 +612,57 @@ class RestorationWitnessTests(unittest.TestCase):
             verify(current)
         sidecar.unlink()
         self.assertEqual(self.store.status(1,"1"*32),receipt)
+
+    def test_offline_restoration_audits_hashed_bytes_not_transient_path_replacement(self):
+        import hashlib
+        import os
+        import sqlite3
+        from restoration_candidate import verify_restoration_candidate
+        self.claim(self.store)
+        valid=self.copy("valid.db")
+        corrupt=self.copy("candidate.db")
+        with sqlite3.connect(corrupt) as db:
+            db.execute("UPDATE meta SET policy=?",("f"*64,))
+        original_bytes=corrupt.read_bytes()
+        valid_bytes=valid.read_bytes()
+        self.assertNotEqual(original_bytes,valid_bytes)
+        original=a.Authority.audit_state
+        snapshots=[]
+        saved=corrupt.with_name("saved-corrupt.db")
+        def transient_replacement(store):
+            snapshots.append(store.path)
+            # Replace only the original pathname during the SQLite audit,
+            # then restore the exact corrupted bytes before final digest.
+            os.replace(corrupt,saved)
+            corrupt.write_bytes(valid_bytes)
+            try:
+                return original(store)
+            finally:
+                os.replace(saved,corrupt)
+        checkpoint=self.witness.value
+        with patch.object(a.Authority,"audit_state",transient_replacement):
+            with self.assertRaisesRegex(a.Refused,"STATE_BINDING_MISMATCH"):
+                verify_restoration_candidate(corrupt,MANIFEST,[1,2],**self.config,
+                    expected_sha256=hashlib.sha256(original_bytes).hexdigest())
+        self.assertEqual(len(snapshots),1)
+        self.assertNotEqual(snapshots[0],corrupt)
+        self.assertFalse(snapshots[0].exists())
+        self.assertFalse(snapshots[0].parent.exists())
+        self.assertEqual(corrupt.read_bytes(),original_bytes)
+        self.assertEqual(self.witness.value,checkpoint)
+        snapshots.clear()
+        def valid_audit(store):
+            snapshots.append(store.path)
+            self.assertEqual(store.path.read_bytes(),valid_bytes)
+            self.assertNotEqual(store.path,valid)
+            return original(store)
+        with patch.object(a.Authority,"audit_state",valid_audit):
+            result=verify_restoration_candidate(valid,MANIFEST,[1,2],**self.config,
+                expected_sha256=hashlib.sha256(valid_bytes).hexdigest())
+        self.assertEqual(result["auditInput"],"private-exact-byte-snapshot")
+        self.assertFalse(snapshots[0].parent.exists())
+        self.assertEqual(valid.read_bytes(),valid_bytes)
+        self.assertEqual(self.witness.value,checkpoint)
 
     def test_ambiguous_witness_advance_does_not_authorize_old_backup(self):
         import hashlib
