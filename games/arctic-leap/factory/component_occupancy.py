@@ -5,6 +5,7 @@ Not a proof of solid containment, simple topology, collision freedom or intent.
 import math
 import time
 import resource
+from containment_boundary import BoundaryReview
 
 MAX_COMPONENTS=64
 MAX_VERTEX_TESTS_POSE=250000
@@ -83,7 +84,9 @@ def component_occupancy(boxes,budget,eps,solid_angle):
             "vertexTests":0,"faceTests":0,"allVerticesInsidePairs":0,
             "sameObjectAllVerticesInsidePairs":0,"mixedInsideOutsidePairs":0,
             "witnesses":[]}
+    boundary=BoundaryReview(budget,eps,solid_angle)
     def finish():
+        result["boundaryReview"]=boundary.finish(result["status"])
         for key,cap,used in (("componentVertexTestsRemaining",MAX_VERTEX_TESTS_MODEL,"vertexTests"),
                              ("componentFaceTestsRemaining",MAX_FACE_TESTS_MODEL,"faceTests")):
             budget[key]=budget.get(key,cap)-result[used]
@@ -156,6 +159,7 @@ def component_occupancy(boxes,budget,eps,solid_angle):
             if inside and not outside and not ambiguous:
                 result["allVerticesInsidePairs"]+=1
                 result["sameObjectAllVerticesInsidePairs"]+=int(same)
+                boundary.observe(source,target)
             if inside and outside:
                 result["mixedInsideOutsidePairs"]+=1
             if inside and len(result["witnesses"])<MAX_PAIR_WITNESSES:
