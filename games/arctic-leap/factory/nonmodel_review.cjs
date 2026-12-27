@@ -4,9 +4,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const n=require('./nonmodel.cjs');
+const loudness=require('./audio_loudness.cjs');
 const manifest=require('./manifest.json');
 const ROOT=path.resolve(__dirname,'..');
-const limits={bytes:128*1024*1024,pixels:64*1024*1024,samples:24*1024*1024,atlasColorPixels:16*1024*1024};
+const limits={bytes:128*1024*1024,pixels:64*1024*1024,samples:24*1024*1024,atlasColorPixels:16*1024*1024,...loudness.budgets()};
 function check(ok,msg){if(!ok)throw new Error(msg);}
 function budget(){return {...limits};}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -150,14 +151,14 @@ function audioMetrics(b,spec,remaining,expected){
       interpretation:'Equal-weight sample-domain mono fold-down, not device playback or loudness.'};
   }
   return {status:'measured',sampleFrames:frames,sampleRate:info.sampleRate,channels:info.channels,
-    durationSeconds:info.durationSeconds,stereo,perChannel:stats.map(s=>({
+    durationSeconds:info.durationSeconds,stereo,loudnessEvidence:loudness.measurePcm(data,info.sampleRate,info.channels,remaining),perChannel:stats.map(s=>({
       peakDbFS:db(s.peak),rmsDbFS:db(Math.sqrt(s.sumSq/frames)),dcOffset:s.sum/frames,
       railSamples:s.rails,waveform:s.waveform,
       boundary:{firstSample:s.first,lastSample:s.last,maxInteriorAdjacentStepFS:s.maxAdjacentStep/32768,
         maxInteriorAdjacentStepFrame:s.maxAdjacentStepFrame,
         hypotheticalWrapStepFS:Math.abs(s.first-s.last)/32768,
         hypotheticalWrapSlopeMismatchFSPerSample:frames>=2?Math.abs((s.second-s.first)-(s.last-s.penultimate))/32768:null}})),
-    interpretation:'Sample peak and unweighted RMS dBFS, not true peak or perceptual LUFS; rail samples and hypothetical wrap discontinuities are review indicators, not a declared loop policy'};
+    interpretation:'Sample peak and unweighted RMS dBFS are separate from loudnessEvidence estimates; rail samples and hypothetical wrap discontinuities are review indicators, not a declared loop policy'};
 }
 function readRegular(file,max){
   const st=fs.lstatSync(file);
