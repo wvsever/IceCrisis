@@ -5,13 +5,14 @@ import { Input } from './input/input';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
+import type { Report } from './rendering/stats';
 import { DT } from './simulation/constants';
 import type { Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameEvent, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
 export interface GameOptions { seed?: number; dragOnly?: boolean; quality?: QualityName; onDebug?(view: DebugView): void }
-export interface DebugView { course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number } }
+export interface DebugView { course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
@@ -19,7 +20,7 @@ const MAX_STEPS = 5;
 export async function startGame(container: HTMLElement, host: HostAdapter, options: GameOptions = {}): Promise<RunningGame> {
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const assets = await loadAssets(host);
-  const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium']), hud = new Hud(container), camera = new FollowCamera();
+  const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug), hud = new Hud(container), camera = new FollowCamera();
   let state = createGame(course), previous: Bear = structuredClone(state.bear);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
   let furthest = 0, waiting = 0, last = performance.now(), frame = 0;
@@ -94,6 +95,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     frame = requestAnimationFrame(draw);
     const seconds = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
+    scene.stats?.frame(now, phase === 'playing');
     const resized = resize();
     if (phase === 'playing') {
       waiting = Math.min(waiting + seconds, MAX_STEPS * DT);
@@ -116,7 +118,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now);
   }
 
-  options.onDebug?.({ course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }) });
+  options.onDebug?.({ course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report() });
   input.activate();
   // The player may have switched away while the game was loading.
   if (!document.hasFocus() || document.hidden) pause();

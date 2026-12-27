@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { Bot } from './bot';
+import { expectWithinBudget } from './budget';
 
 // A whole crossing with real key and mouse events, including one deliberate miss. The video is the playtest record.
 // The window is small because machines without a graphics card draw slowly, and the game then runs slower than real time.
@@ -35,5 +36,6 @@ test('crosses all ten floes, catches fish and falls in once', async ({ page }, i
   const { score } = (await bot.look()).state;
   // A low floor: software rendering on a build machine leaves the bot few frames to react in.
   expect(score.fish).toBeGreaterThanOrEqual(1);
+  console.log('busiest frame:', JSON.stringify(await expectWithinBudget(page)));
   await page.waitForTimeout(1500);
 });
