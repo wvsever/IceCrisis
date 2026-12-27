@@ -36,8 +36,8 @@ def pending_page(store,limit=10,after=None):
 def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
     """One bounded page, sequential attempts, no hidden retries or ref repairs.
 
-    Admission deadline is checked between requests; it does not interrupt an
-    in-flight authoritative decision. A fresh sweep must eventually start at
+    Admission deadline is checked before every request, including the first
+    after inventory. It does not interrupt an in-flight authoritative decision. A fresh sweep must eventually start at
     the beginning again, because pending records may be inserted before a cursor.
     """
     need(type(admission_seconds) is int and 1<=admission_seconds<=900,"INVALID_DEADLINE")
@@ -45,8 +45,12 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
     selected,more=pending_page(store,limit,after)
     outcomes=[]
     stopped=None
+    deadline_reached=False
     for row in selected:
-        if outcomes and time.monotonic()-started>=admission_seconds:
+        # Inventory/witness reads consume the same admission budget. Do not
+        # start even the first projection after that budget has expired.
+        if time.monotonic()-started>=admission_seconds:
+            deadline_reached=True
             break
         request=row["requestId"]
         attempt=time.monotonic()
@@ -76,10 +80,12 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
             break
     attempted=len(outcomes)
     remaining=more or attempted<len(selected)
-    next_cursor=outcomes[-1]["requestId"] if remaining and outcomes and not stopped else None
+    next_cursor=(outcomes[-1]["requestId"] if outcomes else after) if remaining and not stopped else None
     return {"status":"stopped" if stopped else "bounded-recovery-observation",
             "afterRequest":after,"nextCursor":next_cursor,
             "restartRequired":bool(stopped),"crossPageAtomic":False,
+            "admissionDeadlineReached":deadline_reached,
+            "continuationRequired":remaining and not stopped,
             "pageExhausted":not remaining and not stopped,
             "attempted":attempted,
             "verified":sum(x["status"]=="verified-projected" for x in outcomes),
