@@ -101,3 +101,30 @@ with flock semantics; do not replace or unlink it while workers exist. The lock
 is advisory, not a fencing token, and does not exclude direct low-level journal
 calls, unjournalled recovery, another journal, noncooperating workers or remote
 hosts. It is not a production scheduler or activation authorization.
+
+## Restart-safe journal-derived traversal (#202)
+
+For periodic operator-controlled recovery, use `recover_next(authority, write_api,
+limit=10, admission_seconds=120, journal=journal)` instead of maintaining an
+external continuation cursor. This single-page function takes the same local
+worker lock and derives its position from the latest durable attempt. It binds
+the tail to the current exact authority receipt and, for previously verified
+projections, checks that the recorded local projection and head still match.
+This is not a new independent remote readback of that prior projection.
+Completed verified or deferred-conflict attempts resume strictly after that
+request. A not-dispatched-deadline or explicitly reconciled pending observation
+resumes inclusively, so the exact request is not skipped. Unresolved attempts
+still require explicit operator reconciliation. If the suffix has no pending
+records, one bounded wrap begins at the lowest request ID, provided the same
+admission budget remains. Cursor binding, inventory and wrapping consume that
+budget. No caller-owned state, new schema, hidden retry or background daemon.
+
+The report identifies schedulerMode, journalCursor, journalCursorInclusive and
+wrapped. A caller should invoke the next scheduled page without feeding back
+nextCursor (which remains an informational per-page field). Exhaustion is an
+observation of the queried range, not a global atomic snapshot. Repeated calls
+will wrap; fairness is not guaranteed under sustained inserts, repeated
+interruptions or stopped unresolved attempts. Legacy explicit-cursor calls are
+unchanged; do not interleave unrelated manual traversals if predictable
+scheduled ordering is required. No cross-host exclusion, wall-clock dispatch
+guarantee, live scheduler or production activation.

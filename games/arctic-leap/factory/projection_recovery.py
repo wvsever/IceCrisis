@@ -10,8 +10,9 @@ MAX_PAGE=50
 # Unknown integrity, witness, or programming errors must stop the batch.
 CONFLICTS={"UNRECORDED_PROJECTION_REF","PROJECTION_REF_CHANGED"}
 
-def pending_page(store,limit=10,after=None):
+def pending_page(store,limit=10,after=None,*,inclusive=False):
     need(type(limit) is int and 1<=limit<=MAX_PAGE,"INVALID_LIMIT")
+    need(type(inclusive) is bool and (not inclusive or after is not None),"INVALID_CURSOR")
     need(after is None or isinstance(after,str) and re.fullmatch(r"[a-f0-9]{32}",after),
          "INVALID_CURSOR")
     with store.read_transaction() as db:
@@ -20,7 +21,7 @@ def pending_page(store,limit=10,after=None):
                  is not None,"INVALID_CURSOR")
         rows=db.execute("SELECT p.request FROM publications p "
                         "LEFT JOIN projections g ON p.request=g.request "
-                        "WHERE g.request IS NULL AND p.request>? "
+                        "WHERE g.request IS NULL AND p.request"+(">=" if inclusive else ">")+"? "
                         "ORDER BY p.request LIMIT ?",(after or "",limit+1)).fetchall()
         selected=[]
         for row in rows[:limit]:
@@ -60,13 +61,48 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120,*,
             return _recover_page(store,write_api,limit,after,admission_seconds,started,journal)
     return _recover_page(store,write_api,limit,after,admission_seconds,started,None)
 
-def _recover_page(store,write_api,limit,after,admission_seconds,started,journal):
-    if journal is not None:
+def recover_next(store,write_api,limit=10,admission_seconds=120,*,journal):
+    """One bounded page with restart-safe position derived from durable attempts.
+
+    No caller-supplied cursor, hidden retry, daemon or automatic reconciliation.
+    Uses the same cooperating local worker lock as ordinary journalled recovery.
+    """
+    need(journal is not None,"RECOVERY_JOURNAL_REQUIRED")
+    need(type(limit) is int and 1<=limit<=MAX_PAGE,"INVALID_LIMIT")
+    need(type(admission_seconds) is int and 1<=admission_seconds<=900,"INVALID_DEADLINE")
+    started=time.monotonic()
+    with journal.exclusive_worker(store):
+        return _recover_page(store,write_api,limit,None,admission_seconds,started,journal,
+                             scheduled=True)
+
+def _recover_page(store,write_api,limit,after,admission_seconds,started,journal,*,scheduled=False):
+    inclusive=False
+    wrapped=False
+    deadline_reached=False
+    if scheduled:
+        after,inclusive=journal.resume_position(store)
+    elif journal is not None:
         journal.check_ready(store)
-    selected,more=pending_page(store,limit,after)
+    journal_cursor=after
+    journal_inclusive=inclusive
+    if scheduled and time.monotonic()-started>=admission_seconds:
+        # Cursor binding itself can exhaust admission. Do not query or dispatch.
+        selected,more=[],True
+        deadline_reached=True
+    else:
+        selected,more=pending_page(store,limit,after,inclusive=inclusive)
+        if scheduled and not selected and after is not None:
+            # One bounded wrap only. Never treat a suffix observation as
+            # global exhaustion; inserts may precede the durable cursor.
+            if time.monotonic()-started>=admission_seconds:
+                more=True
+                deadline_reached=True
+            else:
+                wrapped=True
+                after=None
+                selected,more=pending_page(store,limit)
     outcomes=[]
     stopped=None
-    deadline_reached=False
     for row in selected:
         # Inventory/witness reads consume the same admission budget. Do not
         # start even the first projection after that budget has expired.
@@ -131,7 +167,7 @@ def _recover_page(store,write_api,limit,after,admission_seconds,started,journal)
     attempted=len(outcomes)
     remaining=more or attempted<len(selected)
     next_cursor=(outcomes[-1]["requestId"] if outcomes else after) if remaining and not stopped else None
-    return {"status":"stopped" if stopped else "bounded-recovery-observation",
+    report={"status":"stopped" if stopped else "bounded-recovery-observation",
             "afterRequest":after,"nextCursor":next_cursor,
             "restartRequired":bool(stopped),"crossPageAtomic":False,
             "admissionDeadlineReached":deadline_reached,
@@ -144,3 +180,7 @@ def _recover_page(store,write_api,limit,after,admission_seconds,started,journal)
             "outcomes":outcomes,
             "journalScope":"local-operator-observations" if journal is not None else "invocation-only",
             "productionReady":False}
+    if scheduled:
+        report.update(schedulerMode="durable-journal-tail",journalCursor=journal_cursor,
+                      journalCursorInclusive=journal_inclusive,wrapped=wrapped)
+    return report
