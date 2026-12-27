@@ -1,17 +1,34 @@
-// Compare actual decoded RGB pixels using the existing canonical bounded PNG decoder.
-// Diagnostic only: a difference may include stochastic lighting/denoising changes.
+// Decode trusted worker render bytes; permit only Blender's observed eXIf
+// metadata in addition to the canonical PNG decoder's existing allowlist.
 const fs=require('fs');
-const {png}=require('./nonmodel.cjs');
-function decode(path){
+const {png,crc}=require('./nonmodel.cjs');
+function withoutRenderExif(data){
+  if(data.length>8*1024*1024||!data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('Invalid bounded render PNG');
+  const chunks=[data.subarray(0,8)];
+  let off=8,exif=false,endSeen=false;
+  while(off<data.length){
+    if(endSeen||off+12>data.length)throw Error('Invalid render PNG structure');
+    const size=data.readUInt32BE(off),end=off+12+size;
+    if(end>data.length)throw Error('Truncated render PNG');
+    const kind=data.toString('ascii',off+4,off+8);
+    if(crc(data.subarray(off+4,end-4))!==data.readUInt32BE(end-4))throw Error('Render PNG CRC mismatch');
+    if(kind==='eXIf'){
+      if(exif||size>65536||off===8)throw Error('Invalid render EXIF chunk');
+      exif=true;
+    }else chunks.push(data.subarray(off,end));
+    if(kind==='IEND')endSeen=true;
+    off=end;
+  }
+  if(!endSeen)throw Error('Missing render IEND');
+  return Buffer.concat(chunks);
+}
+function decode(data){
   const rows=[];
-  const meta=png(fs.readFileSync(path),960,null,(row)=>rows.push(row));
+  const meta=png(withoutRenderExif(data),960,null,(row)=>rows.push(row));
   if(meta.channels!==3||meta.width*meta.height>960*540)throw Error('Unexpected render format');
   return {meta,bytes:Buffer.concat(rows)};
 }
-const base=decode(process.argv[2]);
-const result=[];
-for(const path of process.argv.slice(3)){
-  const other=decode(path);
+function compare(base,other){
   if(other.meta.width!==base.meta.width||other.meta.height!==base.meta.height)throw Error('Image size mismatch');
   let changed=0,absolute=0,max=0;
   for(let i=0;i<base.bytes.length;i+=3){
@@ -22,7 +39,12 @@ for(const path of process.argv.slice(3)){
     }
     if(delta>0)changed++;
   }
-  result.push({changedPixels:changed,meanAbsoluteChannelDelta:absolute/base.bytes.length,
-               maxChannelDelta:max,totalPixels:base.bytes.length/3});
+  return {changedPixels:changed,meanAbsoluteChannelDelta:absolute/base.bytes.length,
+          maxChannelDelta:max,totalPixels:base.bytes.length/3};
 }
-console.log(JSON.stringify(result));
+if(require.main===module){
+  if(process.argv.length!==6)throw Error('Expected base and three omission renders');
+  const base=decode(fs.readFileSync(process.argv[2]));
+  console.log(JSON.stringify(process.argv.slice(3).map(path=>compare(base,decode(fs.readFileSync(path))))));
+}
+module.exports={decode,compare,withoutRenderExif};
