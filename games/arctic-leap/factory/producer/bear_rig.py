@@ -20,7 +20,7 @@ SHOULDER, ELBOW, WRIST = at(.103, .455, .175), at(.128, .295, .105), at(.118, .0
 FBALL, FTOE = turned(at(.118, .026, .228), WRIST, FORE_OUT), turned(at(.118, .020, .290), WRIST, FORE_OUT)
 HIP, KNEE, ANKLE = at(.098, .450, -.255), at(.128, .282, -.155), at(.118, .092, -.305)
 HBALL, HTOE = turned(at(.118, .026, -.185), ANKLE, HIND_OUT), turned(at(.118, .020, -.123), ANKLE, HIND_OUT)
-EYE, EYE_R = at(.0465, .6900, .4950), .0115
+EYE, EYE_R = at(.0466, .6898, .4954), .0115
 # Turning about x (the axis across the head) by these angles shuts an eye: upper lids down, lower lids up.
 LID_CLOSED, LIDLOW_CLOSED = .84, -.40
 
@@ -40,7 +40,7 @@ def skeleton():
          "belly": (at(0, .400, -.03), at(0, .330, -.03), "body")}
     for side, m in (("L", 1), ("R", -1)):
         f = np.array([m, 1, 1])
-        b["ear." + side] = (at(.070, .735, .372) * f, at(.090, .785, .372) * f, "head")
+        b["ear." + side] = (at(.066, .722, .355) * f, at(.090, .765, .352) * f, "head")
         b["lid." + side] = (EYE * f, (EYE + [0, .006, .010]) * f, "head")
         b["lidlow." + side] = (EYE * f, (EYE + [0, -.006, .010]) * f, "head")
         b["scapula." + side] = (at(.075, .580, .130) * f, SHOULDER * f, "chest")

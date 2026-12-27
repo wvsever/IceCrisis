@@ -12,7 +12,7 @@ LIP_CORNER = .503  # author z where the lips end
 
 def mouth(z):
     """Height of the lip line: level under the nose, sinking a little towards the corners."""
-    return .6240 - .0015 * smoothstep(.600, .560, z) - .0045 * smoothstep(.560, .505, z)
+    return .6265 - .0045 * smoothstep(.614, .578, z) - .0090 * smoothstep(.580, .508, z)
 
 
 # ---------------------------------------------------------------- mesh helpers
@@ -126,7 +126,7 @@ def claw_texture(size=64):
 
 # ---------------------------------------------------------------- eyes
 
-YAW, PITCH = .70, .06  # the left eye looks this far outwards and up
+YAW, PITCH = .64, .06  # the left eye looks this far outwards and up
 GAZE = np.array([np.sin(YAW) * np.cos(PITCH), np.sin(PITCH), np.cos(YAW) * np.cos(PITCH)])
 OUT = np.array([np.cos(YAW), 0, -np.sin(YAW)])
 UP = np.cross(GAZE, OUT)
@@ -141,14 +141,14 @@ def on_eye(az, el):
 def opening(a):
     """Almond outline between the lids as angles around the gaze; the inner corner is drawn out and lower."""
     c, s = np.cos(a), np.sin(a)
-    az = np.where(c > 0, 41, 47) * np.sign(c) * np.abs(c) ** .92
-    el = np.where(s > 0, 30 * np.abs(s) ** .95, -22 * np.abs(s) ** 1.1)
-    return az, el - 6 * np.clip(-c, 0, 1) ** 2 + 2.5 * np.clip(c, 0, 1) ** 2
+    az = np.where(c > 0, 39, 45) * np.sign(c) * np.abs(c) ** .92
+    el = np.where(s > 0, 23 * np.abs(s) ** .95, -16 * np.abs(s) ** 1.1)
+    return az, el + 5 * c - 4 * np.clip(-c, 0, 1) ** 2
 
 
 def seam(az):
     """Where closed lids meet."""
-    return -7 - 5 * np.clip(-az / 47, 0, 1.3) ** 2 + 9 * np.clip(az / 41, 0, 1.6) ** 2
+    return -5 + 5 * az / 42 - 4 * np.clip(-az / 45, 0, 1.3) ** 2 + 4 * np.clip(az / 39, 0, 1.6) ** 2
 
 
 def eye(rings=11, segments=18):
@@ -165,8 +165,8 @@ def eye_rim(segments=32):
     """Dark skin around the opening, from its rounded edge out to below the coat."""
     a = np.linspace(0, 2 * np.pi, segments + 1)
     az, el = opening(a)
-    grow, rise, shade = np.array([(1.02, -.0004, 0), (1, .0011, .05), (1.08, .0018, .15), (1.25, .0019, .32),
-                                  (1.8, .0015, .8), (2.4, -.0025, 1)]).T[..., None]
+    grow, rise, shade = np.array([(1.02, -.0004, 0), (1, .0008, .05), (1.07, .0013, .18), (1.25, .0014, .55),
+                                  (2.1, .0012, .9), (3.0, -.0025, 1)]).T[..., None]
     points = EYE + on_eye(az * np.minimum(grow, 1.55), el * grow) * (EYE_R + rise)[..., None]
     uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, segments + 1), shade), -1)
     return sheet(points, patch("lid")(uv), EYE)
@@ -185,20 +185,28 @@ def lid(upper, columns=13, rows=6):
 
 # ---------------------------------------------------------------- nose
 
+def nostril(q):
+    """Comma-shaped opening: a round hole beside the septum that runs out to the side as a slit."""
+    a = np.abs(q[..., :1])
+    q = np.concatenate([a, q[..., 1:]], -1)
+    return np.minimum(capsule(q, (.0098, .6650, .6260), (.0105, .6645, .6090), .0044, .0034),
+                      np.minimum(capsule(q, (.0115, .6625, .6240), (.0185, .6605, .6190), .0026, .0017),
+                                 capsule(q, (.0185, .6605, .6190), (.0238, .6640, .6110), .0017, .0008)))
+
+
 def nose_field(p):
     q = np.array(p, np.float32) - SHIFT.astype(np.float32)
     q[..., 0] = np.abs(q[..., 0])
-    d = ellipsoid(q, (0, .6700, .6120), (.0225, .0150, .0150))
-    d = smin(d, ellipsoid(q, (.0130, .6630, .6125), (.0105, .0105, .0120)), .005)
-    d = smin(d, ellipsoid(q, (0, .6560, .6140), (.0080, .0110, .0115)), .006)
-    # Comma-shaped nostrils: a round hole in front that runs out to the side as a slit.
-    d = smax(d, -capsule(q, (.0088, .6665, .6300), (.0098, .6660, .6170), .0040, .0026), .0016)
-    d = smax(d, -capsule(q, (.0105, .6640, .6275), (.0195, .6605, .6200), .0024, .0008), .0014)
-    return smax(d, -capsule(q, (0, .6480, .6275), (0, .6680, .6295), .0011, .0007), .0012)
+    d = ellipsoid(q, (0, .6695, .6080), (.0235, .0155, .0185))
+    d = smin(d, ellipsoid(q, (.0125, .6630, .6090), (.0115, .0110, .0150)), .006)
+    d = smin(d, ellipsoid(q, (0, .6560, .6110), (.0085, .0110, .0135)), .007)
+    # Blunt in front, leaning back towards the top.
+    d = smax(d, (q[..., 2] - .6215) + .22 * (q[..., 1] - .664), .006)
+    return smax(smax(d, -nostril(q), .0014), -capsule(q, (0, .6460, .6245), (0, .6660, .6245), .0012, .0007), .0014)
 
 
 def nose(triangles=1500):
-    v, q = core.surface_nets(nose_field, at(-.027, .640, .592), at(.027, .690, .634), .0013)
+    v, q = core.surface_nets(nose_field, at(-.028, .640, .586), at(.028, .690, .632), .0013)
     v, q = core.largest_component(v, q)
     return bio.decimate(v, bio.triangles(q, v), triangles)
 
@@ -227,9 +235,9 @@ def lips(path):
     inward = (np.array([0, 0, .53]) + SHIFT - path) * [1, 0, 1]
     inward /= np.linalg.norm(inward, axis=1, keepdims=True)
     made = []
-    for sign, radius in ((1, .0015 - .0003 * middle), (-1, .0019 + .0003 * middle)):
-        r = np.maximum(radius * full, .0006)
-        made.append(tube(path + np.array([0, sign, 0]) * (r * .86)[:, None] + inward * .0002, r, patch("lip")))
+    for sign, radius in ((1, .0008 - .0002 * middle), (-1, .0013 + .0002 * middle)):
+        r = np.maximum(radius * full, .0004)
+        made.append(tube(path + np.array([0, sign, 0]) * (r * .86)[:, None] + inward * .0010, r, patch("lip")))
     return made
 
 
@@ -265,7 +273,7 @@ def jaws():
     cheek = [(.98, .0045, .0024), (1.14, .0060, .0033), (1.32, .0068, .0040), (1.52, .0055, .0042)]
     upper = [(.055, .0060, .0021), (.165, .0060, .0021), (.275, .0064, .0023), (.47, .0135, .0036)] + cheek
     lower = [(.050, .0054, .0020), (.150, .0054, .0020), (.250, .0056, .0021), (.38, .0125, .0035)] + cheek
-    for joint, sign, size, teeth in (("head", 1, (.0335, .0790, .522), upper), ("jaw", -1, (.0305, .0770, .520), lower)):
+    for joint, sign, size, teeth in (("head", 1, (.0290, .0770, .522), upper), ("jaw", -1, (.0265, .0720, .520), lower)):
         level = np.array([0, mouth(.57) + sign * .0105, 0])
         parts.append((tube(arch(np.linspace(-1.75, 1.75, 25), *size) + level, np.full(25, .0056), patch("gum"), 6), joint))
         for angle, length, radius in teeth:
@@ -281,7 +289,7 @@ def jaw_share(z):
     return smoothstep(LIP_CORNER - .020, LIP_CORNER + .022, z)
 
 
-def lining(verts, tri):
+def lining(verts, tri, field):
     """Roof, floor and throat of the mouth, growing inwards from the cut edges of the skin; and its share of the jaw."""
     e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
     used, count = np.unique(np.sort(e, 1), axis=0, return_counts=True)
@@ -300,6 +308,10 @@ def lining(verts, tri):
     n, (a, b) = len(lip), e.T
     t = np.concatenate([np.concatenate([np.stack([b, a, a + n], 1), np.stack([b, a + n, b + n], 1)]) + i * n for i in range(len(rows) - 1)])
     v = np.concatenate(rows) + SHIFT
+    # Where the head is narrow, keep the pocket below the skin.
+    for _ in range(3):
+        slope = core.gradient(field, v[n:].astype(np.float32), .002)
+        v[n:] -= slope * np.maximum(field(v[n:]) + .004, 0)[:, None]
     t = bio.drop_flat(t, v)
     return (v, t, patch("lining")(np.concatenate(uv))[t.ravel()], smooth_normals(v, t)), np.concatenate(share)
 
@@ -381,14 +393,14 @@ def pads():
     """All pads of all paws: vertices and triangles in model space."""
     vs, ts, count = [], [], 0
     for front in (True, False):
-        parts = [pad(x * 1.01, tip + .001, lambda a: (.0098 * np.cos(a), .0122 * np.sin(a) * (1 - .12 * np.sin(a))), .0075, .0008)
+        parts = [pad(x * 1.01, tip + .001, lambda a: (.0098 * np.cos(a), .0122 * np.sin(a) * (1 - .12 * np.sin(a))), .0058, .0012)
                  for _, x, tip in toes(front)]
         # Main pad: wide, bulging forwards, with a dent behind.
-        wide, deep, z = (.0470, .0190, .043) if front else (.0400, .0190, .083)
+        wide, deep, z = (.0480, .0225, .040) if front else (.0400, .0215, .080)
         parts.append(pad(0, z, lambda a: (wide * np.cos(a), deep * np.sin(a) - .0085 * np.cos(a) ** 2 + .004 * np.cos(3 * a) * (np.sin(a) > 0)),
-                         .0085, .0004, 6, 22))
+                         .0066, .0010, 6, 22))
         if not front:
-            parts.append(pad(.004, .012, lambda a: (.0165 * np.cos(a), .0150 * np.sin(a)), .0070, .0008))
+            parts.append(pad(.004, .012, lambda a: (.0165 * np.cos(a), .0150 * np.sin(a)), .0056, .0012))
         for v, t in parts:
             for m in (1, -1):
                 vs.append(paw_place(v, front, m)), ts.append((t if m > 0 else t[:, ::-1]) + count)
@@ -403,7 +415,7 @@ def claws():
     for front, joint in ((True, "fingers."), (False, "toes.")):
         for _, x, tip in toes(front):
             step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) / 5
-            path = np.array([x, .0355, tip + .005]) + np.cumsum(step, 0) - step[0]
+            path = np.array([x, .0385, tip + .007]) + np.cumsum(step, 0) - step[0]
             v, t, uv, n = tube(path, np.array([.0046, .0044, .0038, .0029, .0018, .0003]), lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):

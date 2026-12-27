@@ -2,9 +2,10 @@
 import numpy as np
 
 import core
-from bear_face import LIP_CORNER, mouth
-from bear_rig import EYE, SHIFT
+from bear_face import LIP_CORNER, mouth, nostril
+from bear_rig import ANKLE, EYE, FORE_OUT, HIND_OUT, SHIFT, WRIST
 from core import fbm, mix, noise, smoothstep
+from rig import rx, ry, rz
 
 
 def towards(q, x, y, z):
@@ -22,7 +23,7 @@ def regions(q):
         muzzle=smoothstep(.465, .550, z) * head,
         limb=smoothstep(.40, .27, y),
         paw=smoothstep(.105, .055, y),
-        ear=smoothstep(.052, .030, np.linalg.norm(np.stack([a - .079, y - .755, (z - .370) * 1.2], 1), axis=1)))
+        ear=smoothstep(.052, .030, np.linalg.norm(np.stack([a - .083, y - .748, (z - .352) * 1.2], 1), axis=1)))
 
 
 def flow(p):
@@ -41,6 +42,9 @@ def flow(p):
     blend(r["limb"], [0, -1, -.30])
     blend(r["paw"], np.array([0, -.35, 1]))
     blend(r["head"], towards(q, 0, .650, .640) * [1, 1, 1.15])
+    # The fur of the upper lip hangs over its edge.
+    above = y - mouth(z)
+    blend(.75 * smoothstep(-.001, .003, above) * smoothstep(.022, .010, above) * smoothstep(.500, .530, z), np.stack([.25 * side, 0 * y - 1, 0 * y - .5], 1))
     blend(r["ear"], np.stack([side * .55, np.ones(len(q)), -.25 * np.ones(len(q))], 1))
     wander = np.stack([fbm(p * 9, 2, seed) for seed in (31, 32, 33)], 1)
     f = f + wander * (.45 * (1 - .8 * r["head"]) * (1 - .5 * r["paw"]))[:, None]
@@ -69,10 +73,21 @@ def lay(p, n):
 def bare(q):
     """Skin without hair around the eyes, along the lips and beside the nose."""
     m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
-    eye = smoothstep(.0155, .0128, np.linalg.norm(m - (EYE - SHIFT), axis=1))
-    lip = smoothstep(.0050, .0022, np.hypot(q[:, 1] - mouth(q[:, 2]), np.maximum(LIP_CORNER - q[:, 2], 0)))
+    eye = smoothstep(.0150, .0124, np.linalg.norm(m - (EYE - SHIFT), axis=1))
+    lip = smoothstep(.0026, .0010, np.abs(q[:, 1] - mouth(q[:, 2]) + .0010)) * smoothstep(LIP_CORNER + .004, LIP_CORNER + .024, q[:, 2])
     nose = smoothstep(1.22, 1.02, np.linalg.norm((m - [0, .667, .612]) / [.0225, .0165, .0165], axis=1))
-    return np.max([eye, lip, nose], 0)
+    philtrum = .55 * smoothstep(.0019, .0004, m[:, 0]) * (np.abs(q[:, 1] - .641) < .016) * smoothstep(.595, .605, q[:, 2])
+    return np.max([eye, lip, nose, philtrum], 0)
+
+
+def toe_front(q):
+    """1 over the front half of the paws, where the hair is short enough to show the toes."""
+    m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
+    out = 0
+    for pivot, angle, near, far in ((WRIST, FORE_OUT, .045, .085), (ANKLE, HIND_OUT, .085, .125)):
+        d = m - (pivot - SHIFT)
+        out = np.maximum(out, smoothstep(near, far, np.sin(angle) * d[:, 0] + np.cos(angle) * d[:, 2]) * (d[:, 2] < .22))
+    return out * smoothstep(.085, .065, q[:, 1]) * smoothstep(.006, .014, q[:, 1])
 
 
 def fur_length(q, n):
@@ -85,21 +100,22 @@ def fur_length(q, n):
     trunk = trunk + .022 * under * smoothstep(.27, .34, y)
     limb = .034 + .012 * smoothstep(.15, .30, y) + .034 * behind * smoothstep(.10, .17, y)
     length = mix(trunk, limb, r["limb"])
-    length = mix(length, .021 - .009 * np.maximum(smoothstep(-.3, -.8, n[:, 1]), smoothstep(.2, .7, n[:, 2]) * smoothstep(.055, .035, y)), r["paw"])
+    length = mix(length, .021 - .004 * smoothstep(-.3, -.8, n[:, 1]), r["paw"])
+    length = length * (1 - .48 * toe_front(q))
     face = mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
     face = mix(face, .012, smoothstep(.45, .50, z))
-    face = mix(face, .0095 - .002 * smoothstep(.57, .61, z), r["muzzle"])
+    face = mix(face, .0125 - .002 * smoothstep(.57, .61, z), r["muzzle"])
     # Shorter towards the eyes, so none hangs into them.
     eye = np.linalg.norm(np.stack([a, y, z], 1) - (EYE - SHIFT), axis=1)
     length = mix(length, face * (1 - .72 * smoothstep(.036, .013, eye)), r["head"])
-    return mix(length, .014, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71))
+    return mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71))
 
 
 def stand(q, n):
     """Rise of a hair over its length along the skin."""
     r = regions(q)
     s = .40 + .12 * smoothstep(0, -.8, n[:, 1]) + .06 * smoothstep(-.22, -.34, q[:, 2]) - .06 * r["limb"]
-    s = mix(s, .36, r["paw"])
+    s = mix(s, .38 + .12 * toe_front(q), r["paw"])
     return mix(s, .42 - .04 * r["muzzle"], r["head"])
 
 
@@ -122,6 +138,7 @@ def clumping(p):
 # ---------------------------------------------------------------- texture
 
 FUR, NOSE, PAD = 0, 1, 2  # kinds of skin
+TILT = rx(.7) @ ry(.6) @ rz(.5)  # keeps the lattice of the noise off the axes of the body
 
 
 def tint(p):
@@ -132,8 +149,8 @@ def tint(p):
     patch = .65 * fbm(p * 6, 2, 21) + .35 * fbm(p * 17, 2, 23)
     warm = np.max([.75 * smoothstep(-.18, -.36, z), .60 * smoothstep(.50, .33, y), .85 * smoothstep(.16, .05, y)], 0)
     warm = np.clip(warm * (1 - r["head"]) + .38 * patch, 0, 1)
-    color = mix((.905, .870, .785), (.850, .780, .650), warm)
-    return mix(color, (.915, .885, .815), r["head"] * (1 - .3 * r["muzzle"]))
+    color = mix((.905, .878, .812), (.850, .800, .700), warm)
+    return mix(color, (.915, .890, .832), r["head"] * (1 - .3 * r["muzzle"]))
 
 
 def coat(p, n, kind):
@@ -141,11 +158,12 @@ def coat(p, n, kind):
     q = p - SHIFT
     f = lay(p, n)
     strand = clump = 0
+    # Closer together than the grain of the noise, or its cells show as ripples across the hair.
+    for i in range(-5, 6):
+        strand = strand + noise((p + f * i * .0030) @ TILT * 270, 3) * (1 - abs(i) / 7)
     for i in range(-3, 4):
-        strand = strand + noise((p + f * i * .0062) * 270, 3) * (1 - abs(i) / 5)
-    for i in range(-2, 3):
-        clump = clump + noise((p + f * i * .015) * 62, 9) * (1 - abs(i) / 4)
-    strand, clump = strand / 2.4, clump / 1.9
+        clump = clump + noise((p + f * i * .010) @ TILT * 62, 9) * (1 - abs(i) / 5)
+    strand, clump = strand / 3.1, clump / 2.4
     skin = bare(q)
     color = tint(p) * (1 + .055 * strand + .055 * clump)[:, None]
     color = mix(color, (.085, .072, .070), skin * .92)
@@ -156,11 +174,11 @@ def coat(p, n, kind):
     pebble = np.sqrt(np.abs(grain)) * .8 + .2 * fine
     blotch = fbm(p * 90, 2, 53)
     m = kind == NOSE
-    color = mix(color, np.array([.066, .058, .062]) * (1 + .35 * pebble + .25 * blotch)[:, None], m)
-    rough, relief = np.where(m, .47 - .10 * pebble, rough), np.where(m, .00016 * pebble, relief)
+    color = mix(color, np.array([.140, .126, .128]) * ((1 + .30 * pebble + .25 * blotch) * (1 - .85 * smoothstep(.0008, -.0002, nostril(q))))[:, None], m)
+    rough, relief = np.where(m, .58 - .14 * pebble, rough), np.where(m, .00016 * pebble, relief)
     m = kind == PAD
-    color = mix(color, np.array([.205, .182, .176]) * (1 + .22 * pebble + .22 * blotch)[:, None], m)
-    rough, relief = np.where(m, .78 - .10 * pebble, rough), np.where(m, .00030 * pebble, relief)
+    color = mix(color, np.array([.225, .195, .175]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
+    rough, relief = np.where(m, .88 - .10 * pebble, rough), np.where(m, .00055 * pebble, relief)
     under = np.where(kind == FUR, smoothstep(-.2, -1, n[:, 1]) * smoothstep(.15, .35, q[:, 1]), 0)
     return np.clip(color, 0, 1), np.clip(rough, .2, 1), 1 - .22 * under, relief
 
@@ -168,9 +186,9 @@ def coat(p, n, kind):
 # ---------------------------------------------------------------- locks
 
 def lock_texture(size=512, columns=4):
-    """Pointed clusters of fine hairs, root at the bottom of the image."""
+    """Wisps of a few thin hairs with soft edges, root at the bottom of the image."""
     rng = np.random.default_rng(77)
-    base = np.array([.900, .862, .780])
+    base = np.array([.880, .845, .770])
     color = np.zeros((size, size, 3), np.float32) + base
     alpha = np.zeros((size, size), np.float32)
     cell = size // columns
@@ -178,47 +196,49 @@ def lock_texture(size=512, columns=4):
     x = np.arange(cell) + .5
     for c in range(columns):
         block = (slice(None), slice(c * cell, (c + 1) * cell))
-        tips = rng.uniform(.30, .70, 4)
-        for _ in range(120):
-            root = rng.uniform(.17, .83)
-            # Hairs gather towards one of a few points; some stray.
-            goal = tips[rng.integers(4)] + rng.normal(0, .06 if rng.random() < .75 else .14)
-            length = rng.uniform(.40, .98)
+        bow = rng.uniform(-.10, .10)
+        for k in range(11):
+            root = .14 + .72 * (k + rng.uniform(.1, .9)) / 11
+            goal = .5 + (root - .5) * rng.uniform(.15, .75) + bow + rng.normal(0, .05)
+            length = rng.uniform(.55, .98)
             t = np.clip(y / length, 0, 1)
-            center = (root + (goal - root) * t ** 1.6 + rng.uniform(-.05, .05) * np.sin(np.pi * t)) * cell
-            half = np.where(y < length, rng.uniform(.6, 1.2) * (1 - t ** 3) + .2, 0) * cell / 128
-            cover = np.clip(half[:, None] - np.abs(x - center[:, None]) + .5, 0, 1)
+            center = (root + (goal - root) * t ** 1.5 + rng.uniform(-.04, .04) * np.sin(np.pi * t)) * cell
+            half = rng.uniform(1.5, 2.6) * (1 - .75 * t) * cell / 128
+            cover = np.clip((half[:, None] - np.abs(x - center[:, None])) / 1.6 + .5, 0, 1) * np.clip((length - y) * 12, 0, 1)[:, None]
             shade = rng.uniform(.90, 1.06) * (.95 + .06 * t)
             color[block] = color[block] * (1 - cover[..., None]) + base * shade[:, None, None] * cover[..., None]
             alpha[block] = np.maximum(alpha[block], cover)
     return core.to8(np.concatenate([np.clip(color, 0, 1), alpha[..., None]], -1))
 
 
-def locks(p, n, t, w, count, segments=2):
-    """Loose curved locks at candidate roots (point, normal, hair vector, joint weights) of the skin, denser where the coat is long."""
+def locks(p, n, t, w, count, segments=3):
+    """Loose curved wisps for the outline, at candidate roots (point, normal, hair vector, joint weights) of the skin.
+
+    Only where the coat hangs or stands off: belly, rump, throat and breast, elbows and the backs of the legs.
+    """
     rng = np.random.default_rng(1207)
     q, length = p - SHIFT, np.linalg.norm(t, axis=1)
-    under = smoothstep(0, -.7, n[:, 1]) * (q[:, 1] > .2)
-    behind = smoothstep(-.2, -.8, n[:, 2]) * smoothstep(.12, .22, q[:, 1])
-    keep = smoothstep(.022, .05, length) * (.35 + .9 * under + 1.0 * behind + .5 * smoothstep(.16, .25, q[:, 2]))
+    under = smoothstep(-.1, -.7, n[:, 1]) * smoothstep(.24, .30, q[:, 1])
+    behind = smoothstep(-.35, -.85, n[:, 2]) * smoothstep(.13, .20, q[:, 1])
+    inner = smoothstep(-.2, -.7, n[:, 0] * np.sign(q[:, 0])) * smoothstep(.36, .30, q[:, 1])
+    keep = smoothstep(.030, .05, length) * np.maximum(under, behind) * (1 - inner)
     pick = rng.choice(len(p), count, replace=False, p=keep / keep.sum())
-    p, n, t, w, length = p[pick], n[pick], t[pick], w[pick], length[pick]
+    p, n, t, w, length = p[pick], n[pick], t[pick], w[pick], length[pick, None]
     f = t - (t * n).sum(1, keepdims=True) * n
     f /= np.linalg.norm(f, axis=1, keepdims=True)
     side = np.cross(n, f)
-    turn, roll = rng.normal(0, .22, (count, 1)), rng.uniform(-1.1, 1.1, (count, 1))
+    turn, roll = rng.normal(0, .20, (count, 1)), rng.uniform(-1.1, 1.1, (count, 1))
     f, side = f * np.cos(turn) + side * np.sin(turn), side * np.cos(turn) - f * np.sin(turn)
     # Turned about its own axis, so that some locks face sideways and show at the outline.
     side = side * np.cos(roll) + n * np.sin(roll)
-    rise = (t * n).sum(1, keepdims=True) / length[:, None] * rng.uniform(.85, 1.15, (count, 1))
-    rise = np.minimum(rise, .75)
-    length = length[:, None] * rng.uniform(.90, 1.20, (count, 1))
-    width = np.minimum(.024, length * .38) * rng.uniform(.7, 1.25, (count, 1))
+    rise = np.minimum((t * n).sum(1, keepdims=True) / length * rng.uniform(.90, 1.20, (count, 1)), .75)
+    length = length * rng.uniform(.85, 1.10, (count, 1))
+    width = length * .30 * rng.uniform(.7, 1.2, (count, 1))
     rows = []
     for s in np.linspace(0, 1, segments + 1):
-        middle = p + length * (f * s * np.sqrt(1 - rise ** 2) + n * (rise * (1.45 * s - .45 * s ** 2) - .06)) - [0, 1, 0] * length * .07 * s ** 2
+        middle = p + length * (f * s * np.sqrt(1 - rise ** 2) + n * (rise * (1.5 * s - .5 * s ** 2) - .06)) - [0, 1, 0] * length * .04 * s ** 2
         for m in (-.5, .5):
-            rows.append(middle + side * width * m * (1 - .45 * s))
+            rows.append(middle + side * width * m * (1 - .35 * s))
     v = np.stack(rows, 1).reshape(-1, 3)
     i = np.arange(count)[:, None] * len(rows)
     tri = np.concatenate([i + 2 * k + np.array(x) for k in range(segments) for x in ((0, 1, 3), (0, 3, 2))], 1).reshape(-1, 3)

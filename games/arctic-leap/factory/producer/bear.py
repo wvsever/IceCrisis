@@ -15,14 +15,14 @@ from rig import limit, skin_weights
 # Skin outlines from the side and above: author z, top, bottom, half width. The coat adds 1.5 to 4 cm outside them.
 TRUNK = core.curve([
     (-.392, .540, .500, .012), (-.384, .567, .466, .040), (-.366, .598, .430, .075), (-.335, .628, .398, .104),
-    (-.295, .648, .372, .126), (-.245, .659, .350, .141), (-.185, .661, .330, .150), (-.120, .656, .312, .157),
-    (-.050, .651, .302, .161), (.020, .650, .305, .158), (.080, .658, .322, .148), (.125, .670, .342, .134),
+    (-.295, .650, .352, .128), (-.245, .662, .318, .146), (-.185, .664, .292, .156), (-.120, .658, .278, .163),
+    (-.050, .652, .273, .165), (.020, .650, .279, .160), (.080, .658, .299, .149), (.125, .670, .332, .135),
     (.170, .672, .358, .126), (.215, .662, .388, .115), (.255, .650, .420, .096), (.300, .635, .475, .068), (.360, .615, .555, .030)])
 SKULL = core.curve([
     (.250, .670, .620, .020), (.300, .705, .598, .048), (.345, .737, .586, .071), (.385, .754, .580, .082),
     (.420, .756, .581, .084), (.455, .747, .584, .078), (.485, .730, .587, .068), (.510, .716, .590, .058),
-    (.535, .705, .594, .0490), (.565, .697, .599, .0425), (.590, .690, .605, .0380), (.606, .684, .612, .0325),
-    (.618, .675, .623, .0245), (.625, .660, .636, .010)])
+    (.535, .705, .594, .0490), (.565, .697, .598, .0405), (.590, .691, .603, .0360), (.606, .685, .609, .0305),
+    (.617, .676, .619, .0225), (.624, .660, .634, .010)])
 
 
 def paw(q, pivot, angle, front):
@@ -31,16 +31,16 @@ def paw(q, pivot, angle, front):
     x, z = q[..., 0] - pivot[0], q[..., 2] - (pivot - SHIFT)[2]
     p = np.stack([c * x - s * z, q[..., 1], s * x + c * z], -1)
     if front:
-        d = capsule(p, (0, .092, -.004), (0, .050, .050), .044, .037, (.84, 1, 1))
-        d = smin(d, ellipsoid(p, (0, .038, .054), (.067, .036, .056)), .025)
+        d = capsule(p, (0, .092, -.004), (0, .054, .040), .044, .036, (.84, 1, 1))
+        d = smin(d, ellipsoid(p, (0, .038, .045), (.068, .036, .050)), .025)
         d = smin(d, ellipsoid(p, (0, .034, .006), (.046, .033, .036)), .02)
     else:
         d = capsule(p, (0, .046, -.016), (0, .047, .090), .035, .036, (.88, 1, 1))
-        d = smin(d, ellipsoid(p, (0, .036, .096), (.055, .034, .055)), .025)
+        d = smin(d, ellipsoid(p, (0, .036, .086), (.056, .034, .050)), .025)
     toes = 1.0
     for knuckle, end, tip in bear_face.toes(front):
-        toes = smin(toes, capsule(p, (knuckle, .042, tip - .040), (end, .0235, tip), .0190, .0165), .005)
-    return smin(d, toes, .018)
+        toes = smin(toes, capsule(p, (knuckle, .046, tip - .042), (end, .0260, tip), .0170, .0185), .0025)
+    return smin(d, toes, .011)
 
 
 def field(p):
@@ -51,17 +51,17 @@ def field(p):
     d = loft(q, TRUNK, .16, 2.15)
     # Neck: deep and nearly as wide as the skull, without a waist.
     d = smin(d, capsule(q, (0, .550, .175), (0, .652, .365), .118, .082, (1.02, .92, 1)), .09)
-    d = smin(d, loft(q, SKULL, .10, 2.25), .035)
+    d = smin(d, loft(q, SKULL, .06, 2.4), .035)
 
     def add(shape, k):
         nonlocal d
         d = smin(d, shape, k)
     # Face: chewing muscle, brow, lips.
     add(ellipsoid(q, (.050, .640, .425), (.038, .046, .052)), .03)
-    add(capsule(q, (.026, .716, .494), (.052, .708, .462), .006, .010), .03)
-    add(ellipsoid(q, (.016, .642, .586), (.022, .017, .033)), .014)
-    ear = smax(ellipsoid(q, (.077, .749, .366), (.019, .026, .0125)), -ellipsoid(q, (.081, .756, .379), (.011, .015, .0070)), .005)
-    add(ear, .022)
+    add(capsule(q, (.030, .713, .494), (.054, .706, .466), .007, .010), .026)
+    add(ellipsoid(q, (.0145, .6415, .592), (.0185, .0155, .0270)), .016)
+    ear = smax(ellipsoid(q, (.080, .738, .352), (.0190, .0230, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
+    add(ear, .030)
     # Shoulder blade, point of the shoulder, breast and upper arm.
     add(capsule(q, (.062, .600, .095), SHOULDER - s, .046, .050), .08)
     add(ellipsoid(q, (.060, .430, .205), (.062, .090, .055)), .06)
@@ -70,10 +70,10 @@ def field(p):
     add(capsule(q, ELBOW - s, WRIST - s, .055, .044), .025)
     add(capsule(q, (.128, .335, .080), (.126, .285, .066), .026, .024), .03)
     # Croup, thigh, ham, knee, calf, hock and heel.
-    add(ellipsoid(q, (.092, .430, -.225), (.066, .150, .115)), .07)
-    add(ellipsoid(q, (.094, .375, -.280), (.050, .140, .068)), .08)
+    add(ellipsoid(q, (.092, .425, -.225), (.073, .155, .120)), .07)
+    add(ellipsoid(q, (.094, .375, -.285), (.055, .140, .072)), .08)
     add(capsule(q, (.104, .400, -.190), KNEE - s, .074, .045), .09)
-    add(ellipsoid(q, (.108, .350, -.125), (.040, .075, .085)), .08)
+    add(ellipsoid(q, (.106, .325, -.140), (.050, .085, .110)), .08)
     add(capsule(q, KNEE - s, ANKLE - s, .053, .037), .065)
     add(ellipsoid(q, (.120, .245, -.225), (.042, .085, .050)), .045)
     add(capsule(q, (.120, .200, -.262), (.117, .070, -.328), .024, .027), .03)
@@ -83,6 +83,8 @@ def field(p):
         near = q[low]
         for pivot, angle, front in ((WRIST, FORE_OUT, True), (ANKLE, HIND_OUT, False)):
             d[low] = smin(d[low], paw(near, pivot, angle, front), .022)
+    # The lower jaw is narrower and shorter than the lips above it.
+    d = d + .0030 * smoothstep(.0015, -.0050, q[..., 1] - bear_face.mouth(q[..., 2])) * smoothstep(.495, .535, q[..., 2])
     # Fat, muscle and bone under a loose skin: no two places are quite alike.
     p = np.asarray(p, np.float32)
     body = smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
@@ -139,7 +141,7 @@ def weigh(verts, tri, kind, bones):
     return names, limit(w)
 
 
-def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
+def build(texture=2048, lock_count=2300, step=.0055, skin_triangles=28600):
     bio.reset()
     verts, quads = core.surface_nets(field, (-.27, -.02, -.72), (.27, .82, .62), step)
     verts, quads = core.largest_component(verts, quads)
@@ -213,7 +215,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     add(upper, 2, "head")
     add(lower, 2, "head", bear_face.jaw_share(lower[0][:, 2] - SHIFT[2]))
     skin = tri[(kind[tri] == FUR).all(1)]
-    part, jaw = bear_face.lining(verts, skin)
+    part, jaw = bear_face.lining(verts, skin, field)
     add(part, 2, "head", jaw)
     start = np.cumsum([0] + [len(d[0]) for d in detail])
     face = bio.mesh_object("Bear eyes and claws", np.concatenate([d[0] for d in detail]),
