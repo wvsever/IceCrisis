@@ -86,6 +86,69 @@ def initialize_journal(path,store):
     except (OSError,sqlite3.Error):
         raise Refused("RECOVERY_JOURNAL_UNAVAILABLE") from None
 
+def validate_observation(row):
+    """Validate the local observational record, not its remote authority."""
+    def integer(value):
+        return type(value) is int and value>=0
+    def matches(pattern,value):
+        return isinstance(value,str) and pattern.fullmatch(value) is not None
+    status=row["status"]
+    reconciliation=row["reconciliation_status"]
+    code=row["code"]
+    head=row["head"]
+    elapsed=row["elapsed_ms"]
+    need(integer(row["id"]) and row["id"]>0 and matches(REQUEST,row["request"])
+         and matches(re.compile(r"[a-f0-9]{64}"),row["receipt_digest"])
+         and integer(row["started_ms"]),"RECOVERY_JOURNAL_STATE_CORRUPT")
+    if status is None:
+        need(all(row[k] is None for k in ("code","head","elapsed_ms","observed_ms",
+                                        "requires_reconciliation")),
+             "RECOVERY_JOURNAL_STATE_CORRUPT")
+    else:
+        need(status in STATUS and integer(row["observed_ms"])
+             and type(elapsed) in (float,int) and math.isfinite(elapsed) and elapsed>=0
+             and row["requires_reconciliation"]==int(status.startswith("stopped-")
+                                                       or status=="deferred-unavailable"),
+             "RECOVERY_JOURNAL_STATE_CORRUPT")
+        if status=="verified-projected":
+            need(matches(SHA,head) and code is None,"RECOVERY_JOURNAL_STATE_CORRUPT")
+        elif status=="not-dispatched-deadline":
+            need(head is None and code is None,"RECOVERY_JOURNAL_STATE_CORRUPT")
+        elif status=="stopped-recorded-projection-unverified":
+            need(matches(SHA,head) and matches(CODE,code),"RECOVERY_JOURNAL_STATE_CORRUPT")
+        else:
+            need(head is None and matches(CODE,code),"RECOVERY_JOURNAL_STATE_CORRUPT")
+        if status=="deferred-conflict":
+            from projection_recovery import CONFLICTS
+            need(code in CONFLICTS,"RECOVERY_JOURNAL_STATE_CORRUPT")
+    if reconciliation is None:
+        need(row["reconciliation_head"] is None and row["reconciled_ms"] is None,
+             "RECOVERY_JOURNAL_STATE_CORRUPT")
+    else:
+        need((status is None or row["requires_reconciliation"]==1)
+             and integer(row["reconciled_ms"]),"RECOVERY_JOURNAL_STATE_CORRUPT")
+        if reconciliation=="verified-recorded-projection":
+            need(matches(SHA,row["reconciliation_head"])
+                 and (head is None or head==row["reconciliation_head"]),
+                 "RECOVERY_JOURNAL_STATE_CORRUPT")
+        else:
+            need(reconciliation=="observed-pending-projection" and head is None
+                 and row["reconciliation_head"] is None,
+                 "RECOVERY_JOURNAL_STATE_CORRUPT")
+
+def elapsed_summary(values):
+    """Exact nearest-rank percentiles of only the supplied bounded samples."""
+    values=sorted(values)
+    n=len(values)
+    def percentile(p):
+        return values[(p*n+99)//100-1] if n else None
+    # Mean avoids overflow from summing several large finite values.
+    mean=sum(v/n for v in values) if n else None
+    need(mean is None or math.isfinite(mean),"RECOVERY_JOURNAL_STATE_CORRUPT")
+    return {"samples":n,"minMs":values[0] if n else None,
+            "maxMs":values[-1] if n else None,"meanMs":mean,
+            "p50Ms":percentile(50),"p95Ms":percentile(95),"p99Ms":percentile(99)}
+
 class RecoveryJournal:
     def __init__(self,path):
         self.path=Path(path)
@@ -278,3 +341,50 @@ class RecoveryJournal:
         return {"scope":"local-operator-observations","crossPageAtomic":False,
                 "nextCursor":rows[limit-1]["id"] if len(rows)>limit else None,
                 "attempts":rows[:limit],"productionReady":False}
+
+    def diagnostics(self,store,*,after=0,limit=50):
+        """Bounded read-only page statistics; no full-history scan or remote I/O."""
+        page=self.history(store,after=after,limit=limit)
+        rows=page["attempts"]
+        outcomes={status:0 for status in sorted(STATUS)}
+        reconciliations={"verified-recorded-projection":0,"observed-pending-projection":0}
+        elapsed=[]
+        verified_elapsed=[]
+        requests=set()
+        verified_requests=set()
+        missing=0
+        unresolved_count=0
+        for row in rows:
+            validate_observation(row)
+            request=row["request"]
+            requests.add(request)
+            status=row["status"]
+            reconciliation=row["reconciliation_status"]
+            if status is None:
+                missing+=1
+            else:
+                outcomes[status]+=1
+                if status!="not-dispatched-deadline":
+                    elapsed.append(row["elapsed_ms"])
+                if status=="verified-projected":
+                    verified_elapsed.append(row["elapsed_ms"])
+                    verified_requests.add(request)
+            if reconciliation is not None:
+                reconciliations[reconciliation]+=1
+                if reconciliation=="verified-recorded-projection":
+                    verified_requests.add(request)
+            unresolved_count+=int(unresolved(row))
+        return {"scope":"local-operator-observation-page","crossPageAtomic":False,
+                "afterAttempt":after,"nextCursor":page["nextCursor"],
+                "pageRecords":len(rows),"distinctRequestsInPage":len(requests),
+                "repeatedRequestRecordsInPage":len(rows)-len(requests),
+                "outcomes":outcomes,"reconciliations":reconciliations,
+                "withoutOutcome":missing,"unresolvedInPage":unresolved_count,
+                "knownDispatched":len(elapsed),
+                "dispatchUnknown":missing,
+                "notDispatched":outcomes["not-dispatched-deadline"],
+                "distinctVerifiedRequestsInPage":len(verified_requests),
+                "elapsedScope":"completed-dispatched-observations-only",
+                "completedElapsed":elapsed_summary(elapsed),
+                "verifiedElapsed":elapsed_summary(verified_elapsed),
+                "wallClockThroughput":None,"productionReady":False}

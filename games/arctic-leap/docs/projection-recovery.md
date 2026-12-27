@@ -128,3 +128,25 @@ interruptions or stopped unresolved attempts. Legacy explicit-cursor calls are
 unchanged; do not interleave unrelated manual traversals if predictable
 scheduled ordering is required. No cross-host exclusion, wall-clock dispatch
 guarantee, live scheduler or production activation.
+
+## Bounded recovery diagnostics (#214)
+
+`journal.diagnostics(authority, after=0, limit=50)` summarizes one existing
+keyset history page (1–100 attempt records, one lookahead), read-only and
+without Git or candidate I/O. It validates the returned local observation
+shapes, reports fixed status and reconciliation counts, missing outcomes,
+unresolved records, known dispatched and explicitly not dispatched records.
+A missing outcome leaves dispatch unknown even if subsequent readback proves
+a projection exists. Verified reconciliation contributes to page-local
+verified distinct requests but never fabricates a timed successful dispatch.
+Distinct and repeated request counts are page-local (do not sum them across
+pages). P50/P95/P99 are exact nearest-rank percentiles of the measured elapsed
+values on that page, with a separate verified-projected sample population.
+Elapsed includes the existing attempt admission and verification work, not
+journal outcome commit or a full scheduled invocation. Undispatched and
+missing-outcome records do not contribute elapsed samples; empty populations
+report null statistics. No wall-clock throughput is inferred from per-attempt
+elapsed times or wall timestamps. Diagnostics neither authenticate journal
+history nor independently verify authority/ref state. Cross-page outcomes can
+change as unfinished attempts resolve; no global convergence or production
+performance claim, no schema migration, scheduler deployment or activation.

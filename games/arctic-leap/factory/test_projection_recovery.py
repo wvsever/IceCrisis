@@ -461,6 +461,112 @@ class ProjectionRecoveryTests(unittest.TestCase):
         self.assertEqual(next_page["attempted"],0)
         self.assertEqual(self.api.ref_writes,2)
 
+    def test_journal_diagnostics_distinguish_retries_reconciliation_and_dispatch(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        first,second=self.requests
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        # Exact deterministic durations isolate the arithmetic from runner speed.
+        attempt=journal.begin(self.store,first[0])
+        journal.finish(self.store,attempt,{"requestId":first[0],"status":"deferred-conflict",
+                       "code":"UNRECORDED_PROJECTION_REF","elapsedMs":10})
+        attempt=journal.begin(self.store,second[0])
+        journal.finish(self.store,attempt,{"requestId":second[0],"status":"not-dispatched-deadline",
+                       "elapsedMs":999})
+        journal.begin(self.store,second[0])
+        journal.reconcile(self.store,self.api,operator_quiesced=True)
+        attempt=journal.begin(self.store,second[0])
+        projection=self.store.project(second[0],self.api)
+        verify_recorded_projection(self.store,self.api,second[0])
+        journal.finish(self.store,attempt,{"requestId":second[0],"status":"verified-projected",
+                       "head":projection["git"]["commit"],"elapsedMs":30})
+        journal.begin(self.store,first[0])
+        writes=self.api.ref_writes
+        before=path.read_bytes()
+        with patch.object(self.store,"project",side_effect=AssertionError("read-only")):
+            report=journal.diagnostics(self.store,limit=5)
+        self.assertEqual(path.read_bytes(),before)
+        self.assertEqual(self.api.ref_writes,writes)
+        self.assertEqual(report["pageRecords"],5)
+        self.assertEqual(report["distinctRequestsInPage"],2)
+        self.assertEqual(report["repeatedRequestRecordsInPage"],3)
+        self.assertEqual(report["knownDispatched"],2)
+        self.assertEqual(report["notDispatched"],1)
+        self.assertEqual(report["dispatchUnknown"],2)
+        self.assertEqual(report["withoutOutcome"],2)
+        self.assertEqual(report["unresolvedInPage"],1)
+        self.assertEqual(report["reconciliations"]["observed-pending-projection"],1)
+        self.assertEqual(report["distinctVerifiedRequestsInPage"],1)
+        self.assertEqual(report["completedElapsed"],{"samples":2,"minMs":10,
+                         "maxMs":30,"meanMs":20,"p50Ms":10,"p95Ms":30,"p99Ms":30})
+        self.assertEqual(report["verifiedElapsed"]["samples"],1)
+        self.assertIsNone(report["wallClockThroughput"])
+        self.assertIsNone(report["nextCursor"])
+        page1=journal.diagnostics(self.store,limit=2)
+        self.assertEqual(page1["pageRecords"],2)
+        self.assertEqual(page1["nextCursor"],2)
+        self.assertEqual(page1["completedElapsed"]["samples"],1)
+        page2=journal.diagnostics(self.store,after=page1["nextCursor"],limit=2)
+        self.assertEqual(page2["distinctRequestsInPage"],1)
+        self.assertEqual(page2["nextCursor"],4)
+        self.assertEqual(page2["completedElapsed"]["p95Ms"],30)
+        page3=journal.diagnostics(self.store,after=page2["nextCursor"],limit=2)
+        self.assertEqual(page3["unresolvedInPage"],1)
+        self.assertIsNone(page3["completedElapsed"]["p95Ms"])
+        self.assertIsNone(page3["nextCursor"])
+
+    def test_journal_diagnostics_reconciled_projection_not_a_timed_success(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        with patch.object(self.store,"verify_publication",side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                recover_pending(self.store,self.api,limit=1,journal=journal)
+        journal.reconcile(self.store,self.api,operator_quiesced=True)
+        report=journal.diagnostics(self.store)
+        self.assertEqual(report["reconciliations"]["verified-recorded-projection"],1)
+        self.assertEqual(report["distinctVerifiedRequestsInPage"],1)
+        self.assertEqual(report["dispatchUnknown"],1)
+        self.assertEqual(report["unresolvedInPage"],0)
+        self.assertEqual(report["verifiedElapsed"]["samples"],0)
+        self.assertIsNone(report["verifiedElapsed"]["p99Ms"])
+
+    def test_journal_diagnostics_empty_history_and_corrupt_evidence(self):
+        import sqlite3
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        report=journal.diagnostics(self.store)
+        self.assertEqual(report["pageRecords"],0)
+        self.assertIsNone(report["completedElapsed"]["meanMs"])
+        self.assertIsNone(report["nextCursor"])
+        with self.assertRaisesRegex(Refused,"INVALID_RECOVERY_JOURNAL_PAGE"):
+            journal.diagnostics(self.store,limit=101)
+        request=self.requests[0][0]
+        attempt=journal.begin(self.store,request)
+        journal.finish(self.store,attempt,{"requestId":request,"status":"deferred-conflict",
+                       "code":"UNRECORDED_PROJECTION_REF","elapsedMs":10})
+        for column,value in (("elapsed_ms",-1),("status","unknown"),
+                             ("requires_reconciliation",1),("head","a"*40),
+                             ("code","UNKNOWN_CONFLICT")):
+            with self.subTest(column=column):
+                with sqlite3.connect(path) as db:
+                    old=db.execute("SELECT "+column+" FROM outcomes").fetchone()[0]
+                    db.execute("UPDATE outcomes SET "+column+"=?",(value,))
+                with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_STATE_CORRUPT"):
+                    journal.diagnostics(self.store)
+                with sqlite3.connect(path) as db:
+                    db.execute("UPDATE outcomes SET "+column+"=?",(old,))
+        with sqlite3.connect(path) as db:
+            db.execute("INSERT INTO reconciliations VALUES (?,?,?,?)",
+                       (attempt,"observed-pending-projection",None,1000000))
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_STATE_CORRUPT"):
+            journal.diagnostics(self.store)
+        self.assertEqual(self.api.ref_writes,0)
+
     def test_invalid_cursor_and_limits_fail_without_writes(self):
         for kwargs in ({"after":"f"*32},{"after":"bad"},{"limit":51},{"limit":0}):
             with self.assertRaises(Refused):
