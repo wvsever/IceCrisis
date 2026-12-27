@@ -11,6 +11,9 @@ import numpy as np
 from mathutils import Vector
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from contact_metrics import measure_contacts
+from crossing_metrics import diagnose, new_budget, MAX_TRIANGLES_POSE
+import time
+import resource
 
 FPS = 24
 
@@ -64,6 +67,78 @@ def world_geometry(meshes):
             evaluated.to_mesh_clear()
     require(count > 0, "Imported GLB has no mesh vertices")
     return [lo.tolist(), hi.tolist()], np.concatenate(points, axis=0)
+
+
+def evaluated_crossings(meshes, budget, extent):
+    started = time.perf_counter()
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    triangles = []
+    cap = min(MAX_TRIANGLES_POSE, budget["trianglesRemaining"])
+    if budget["sweepStepsRemaining"] <= 0:
+        return {"status": "unmeasured-sweep-budget", "elapsedSeconds": 0.0,
+                "processPeakRssKiB": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+    count = 0
+    for obj in sorted(meshes, key=lambda x: x.name):
+        evaluated = obj.evaluated_get(deps)
+        mesh = evaluated.to_mesh()
+        try:
+            # Polygon n-2 predicts loop triangulation count before allocation.
+            count += sum(max(0, p.loop_total-2) for p in mesh.polygons)
+            if count > cap or len(mesh.vertices) > 1000000:
+                return {"status": "unmeasured-extraction-budget",
+                        "triangleCountLowerBound": count,
+                        "elapsedSeconds": time.perf_counter()-started,
+                        "processPeakRssKiB": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+            mesh.calc_loop_triangles()
+            require(len(triangles)+len(mesh.loop_triangles) <= cap,
+                    "Unexpected evaluated triangulation count")
+            coordinates = np.empty(len(mesh.vertices)*3, dtype=np.float32)
+            mesh.vertices.foreach_get("co", coordinates)
+            transform = np.asarray(evaluated.matrix_world, dtype=np.float64)
+            world = coordinates.reshape(-1,3) @ transform[:3,:3].T + transform[:3,3]
+            require(np.isfinite(world).all(), "Nonfinite evaluated triangle vertices")
+            for t in mesh.loop_triangles:
+                ids = tuple(t.vertices)
+                triangles.append((obj.name, t.index, ids,
+                                  tuple(tuple(world[i]) for i in ids)))
+        finally:
+            evaluated.to_mesh_clear()
+    result = diagnose(triangles, budget, extent)
+    result["elapsedSecondsIncludingExtraction"] = time.perf_counter()-started
+    return result
+
+
+def crossing_fixture(scene):
+    # Actual evaluated Blender objects; removed before production rendering.
+    fixtures = []
+    try:
+        for name, points in (
+            ("QA transverse A", [(-1,-1,0),(1,-1,0),(0,1,0)]),
+            ("QA transverse B", [(0,-.5,-1),(0,-.5,1),(0,.5,0)])):
+            mesh = bpy.data.meshes.new(name)
+            mesh.from_pydata(points, [], [(0,1,2)])
+            mesh.update()
+            obj = bpy.data.objects.new(name, mesh)
+            scene.collection.objects.link(obj)
+            fixtures.append(obj)
+        budget = new_budget()
+        crossing = evaluated_crossings(fixtures,budget,2)
+        require(crossing["status"] == "measured-scope-only" and
+                crossing["differentObjectPairs"] == 1 and
+                abs(crossing["witnesses"][0]["intersectionLengthMetres"]-1) < 1e-6,
+                "Evaluated crossing fixture missed known transverse intersection")
+        fixtures[1].location.x = 3
+        separated = evaluated_crossings(fixtures,budget,2)
+        require(separated["status"] == "measured-scope-only" and
+                separated["crossingPairs"] == 0,
+                "Evaluated crossing fixture falsely detected separated geometry")
+        return {"syntheticNotArtwork": True, "crossing": crossing, "separated": separated}
+    finally:
+        for obj in fixtures:
+            data = obj.data
+            bpy.data.objects.remove(obj, do_unlink=True)
+            bpy.data.meshes.remove(data)
 
 
 def world_bounds(meshes):
@@ -215,6 +290,8 @@ def main():
     require(meshes, "No authored model geometry")
     imported_meshes = [{"name":o.name,"vertices":len(o.data.vertices)} for o in meshes]
     print("Visual geometry import "+json.dumps({"meshObjects":imported_meshes,"excludedBoneDisplayHelpers":excluded}),flush=True)
+    crossing_fixture_result = crossing_fixture(scene) if args.fixture else None
+    crossing_budget = new_budget()
     sources = animation_sources()
     vertex_count = sum(len(mesh.data.vertices) for mesh in meshes)
     pose_samples = sum(math.ceil(d * FPS) + 2 for d in descriptor["clips"].values())
@@ -252,6 +329,7 @@ def main():
     extent = descriptor["frameExtent"]
     require(isinstance(extent, (float, int)) and math.isfinite(extent) and extent > 0,
             "Invalid framing extent")
+    initial_crossings = evaluated_crossings(meshes, crossing_budget, extent)
     center = Vector((0, 0, descriptor["dimensions"][1] / 2
                      if descriptor["origin"] == "ground-center" else 0))
     if args.fixture:
@@ -429,7 +507,7 @@ def main():
                           "loopBoundsDeltaMetres": max(math.dist(a, b) for a, b in zip(first[0], previous[0])),
                           "loopBoneEndpointDeltaMetres": max([0.0] + [math.dist(a, b) for a, b in zip(first[1], previous[1])]),
                           **measure_contacts(markers,contact_samples),
-                          "clippingStatus": "not-measured",
+                          "clippingStatus": "proper-transverse-crossings-at-preview-poses-only",
                           "interpretation": "Motion indicators only; no automatic discontinuity or artistic acceptance."}
         count = 13 if args.fixture else 8
         frames = []
@@ -441,6 +519,7 @@ def main():
             render(relative, (3, -4, 1.6), (256, 256) if args.fixture else (640, 480))
             frames.append({"timeSeconds": (frame - start) / FPS, "image": relative,
                            "bounds": world_bounds(meshes),
+                           "geometricCrossings": evaluated_crossings(meshes, crossing_budget, extent),
                            "bones": [{"rig": rig.name, "bone": b.name,
                                       "head": list(rig.matrix_world @ b.head),
                                       "tail": list(rig.matrix_world @ b.tail)}
@@ -451,6 +530,9 @@ def main():
               "bindBoundsBlenderCoordinates": bind_bounds,
               "importedMeshObjects": imported_meshes, "excludedBoneDisplayHelpers": excluded,
               "frameExtent": extent, "images": rendered, "textures": texture_info,
+              "initialGeometricCrossings": initial_crossings,
+              "crossingBudgetRemaining": crossing_budget,
+              "crossingFixture": crossing_fixture_result,
               "rigs": len(rigs), "clips": clips, "artisticAcceptance": False,
               "runtimeAcceptance": False}
     (args.out / "render.json").write_text(json.dumps(result, indent=2, allow_nan=False))
