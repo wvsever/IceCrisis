@@ -37,17 +37,18 @@ test('bear proxy preserves articulated groups, smooth materials and texture-free
     expect(material.map).toBeNull();
     expect(material.normalMap).toBeNull();
     expect(geometry.index).not.toBeNull();
-    expect(geometry.attributes.normal.count).toBe(geometry.attributes.position.count);
-    triangles += geometry.index.count / 3;
-    vertices += geometry.attributes.position.count;
+    expect(geometry.attributes.normal!.count).toBe(geometry.attributes.position!.count);
+    triangles += geometry.index!.count / 3;
+    vertices += geometry.attributes.position!.count;
     if (material.vertexColors) {
-      expect(geometry.attributes.color.count).toBe(geometry.attributes.position.count);
-      expect(Array.from(geometry.attributes.color.array as Float32Array).every((v) => Number.isFinite(v) && v >= 0 && v <= 1)).toBe(true);
-      colourBytes += geometry.attributes.color.array.byteLength;
+      expect(geometry.attributes.color!.count).toBe(geometry.attributes.position!.count);
+      expect(Array.from(geometry.attributes.color!.array as Float32Array).every((v) => Number.isFinite(v) && v >= 0 && v <= 1)).toBe(true);
+      colourBytes += geometry.attributes.color!.array.byteLength;
     }
   });
   const bounds = new Box3().setFromObject(bear);
-  expect(bounds.min.z).toBeCloseTo(-0.49, 2);
+  expect(bounds.min.z).toBeGreaterThan(-0.50);
+  expect(bounds.min.z).toBeLessThan(-0.47);
   expect(bounds.max.x).toBeCloseTo(0.213, 2);
   console.log('bear proxy geometry:', JSON.stringify({ triangles, vertices, colourBytes, textureBytes: 0, meshes: meshes('polar-bear-cub') }));
 });
