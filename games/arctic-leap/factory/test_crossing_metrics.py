@@ -90,5 +90,55 @@ class CrossingTests(unittest.TestCase):
         budget=new_budget();budget["solidFaceTestsRemaining"]=3
         self.assertEqual(diagnose(shell+[inside],budget,4)["solidOccupancy"]["status"],"partial-solid-face-budget")
 
+class ComponentOccupancyTests(unittest.TestCase):
+    def shell(self,name,offset=0,base=0,origin=(0.,0.,0.),scale=4.):
+        vertices=tuple(tuple(origin[k]+scale*v[k] for k in range(3)) for v in
+                       ((0.,0.,0.),(1.,0.,0.),(0.,1.,0.),(0.,0.,1.)))
+        faces=((0,2,1),(0,1,3),(1,2,3),(2,0,3))
+        return [tri(name,base+i,tuple(vertices[j] for j in face),tuple(offset+j for j in face))
+                for i,face in enumerate(faces)]
+
+    def test_nested_disconnected_same_object_components(self):
+        outer=self.shell("body")
+        inner=self.shell("body",4,4,(.5,.5,.5),.3)
+        report=diagnose(outer+inner,new_budget(),4)["componentOccupancy"]
+        self.assertEqual(report["componentCount"],2)
+        self.assertEqual(report["eligibleTargets"],2)
+        self.assertEqual(report["completedPairs"],2)
+        self.assertEqual(report["sameObjectAllVerticesInsidePairs"],1)
+        self.assertEqual(report["witnesses"][0]["sourceVertexCount"],4)
+        self.assertEqual(report["witnesses"][0]["insideVertices"],4)
+        self.assertEqual(report["outsideVertices"],4)
+
+    def test_all_vertices_not_three_probes_and_open_targets(self):
+        shell=self.shell("shell")
+        source=[tri("probe",0,((.5,.5,.5),(.7,.5,.5),(.5,.7,.5))),
+                tri("probe",1,((.5,.5,.5),(.5,.7,.5),(6.,6.,6.)),(0,2,3))]
+        report=diagnose(shell+source,new_budget(),6)["componentOccupancy"]
+        self.assertEqual(report["eligibleTargets"],1)
+        self.assertEqual(report["insideVertices"],3)
+        self.assertEqual(report["outsideVertices"],1)
+        self.assertEqual(report["allVerticesInsidePairs"],0)
+        self.assertEqual(report["mixedInsideOutsidePairs"],1)
+        report=diagnose(shell[:-1]+source,new_budget(),6)["componentOccupancy"]
+        self.assertEqual(report["status"],"unmeasured-no-eligible-component")
+
+    def test_budget_does_not_publish_incomplete_pair_as_contained(self):
+        shell=self.shell("shell")
+        inner=self.shell("inside",origin=(.5,.5,.5),scale=.3)
+        budget=new_budget()
+        budget["componentFaceTestsRemaining"]=3
+        report=diagnose(shell+inner,budget,4)["componentOccupancy"]
+        self.assertEqual(report["status"],"partial-component-face-budget")
+        self.assertEqual(report["allVerticesInsidePairs"],0)
+        self.assertEqual(report["completedPairs"],0)
+        budget=new_budget()
+        budget["componentVertexTestsRemaining"]=2
+        report=diagnose(shell+inner,budget,4)["componentOccupancy"]
+        self.assertEqual(report["status"],"partial-component-vertex-budget")
+        self.assertEqual(report["completedPairs"],0)
+        self.assertEqual(budget["componentVertexTestsRemaining"],0)
+
+
 if __name__ == "__main__":
     unittest.main()
