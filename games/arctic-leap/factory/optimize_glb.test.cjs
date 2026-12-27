@@ -340,3 +340,90 @@ test('quaternion optimization preserves sign changes and tiny excursions, refuse
   overlap.json.bufferViews.push({buffer:0,byteOffset:overlap.json.bufferViews[4].byteOffset+4,byteLength:4});
   assert.equal(reduceQuaternionKeys(encode(overlap.json,overlap.bin)).removedKeys,0);
 });
+
+const {combinedFixture}=require('./synthetic_combined_fixture.cjs');
+const {verifyCombinedEquivalence}=require('./optimize_glb.cjs');
+test('combined profile accumulates every independent savings category and reconstructs its exact chain',async()=>{
+  const input=combinedFixture(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const result=await optimize(input,spec,m,'core-glb-combined-lossless-v1'),r=result.report;
+  assert.equal(r.stages.length,7);
+  assert.equal(r.removedDuplicateVertices,2);
+  assert.equal(r.vertexPayloadBytesSaved,64);
+  assert.equal(r.indexAccessorBytesSaved,24);
+  assert.equal(r.removedStepKeys,77);
+  assert.equal(r.removedLinearKeys,158);
+  assert.equal(r.removedQuaternionKeys,157);
+  assert.equal(r.animationPayloadBytesSaved,1232+2528+3140);
+  assert.equal(r.embeddedImageBytesSaved,1006);
+  assert.equal(r.duplicateImageViewCount,1);
+  assert.deepEqual(r.before.clips,r.after.clips);
+  assert.equal(r.stages[0].inputSHA256,sha(input));
+  assert.equal(r.stages.at(-1).outputSHA256,sha(result.bytes));
+  assert.equal(r.stages.reduce((n,s)=>n+s.bytesSaved,0),r.bytesSaved);
+  for(let i=1;i<r.stages.length;i++)assert.equal(r.stages[i-1].outputSHA256,r.stages[i].inputSHA256);
+  for(const stage of r.stages){
+    const single=await optimize(input,spec,m,stage.profile);
+    assert.ok(result.bytes.length<single.bytes.length);
+  }
+  assert.equal(await verifyCombinedEquivalence(input,result.bytes,spec,m,r),true);
+  const forged=structuredClone(r);forged.stages[1].inputSHA256='0'.repeat(64);
+  await assert.rejects(verifyCombinedEquivalence(input,result.bytes,spec,m,forged),/Combined proof or provenance mismatch/);
+  const changed=Buffer.from(result.bytes);changed[changed.length-8]^=1;
+  await assert.rejects(verifyCombinedEquivalence(input,changed,spec,m,r),/Combined derivative bytes mismatch/);
+  await assert.rejects(optimize(input,spec,{...m,runtime:{sha256:'0'.repeat(64)}},'core-glb-combined-lossless-v1'),/digest mismatch/);
+  console.log('SYNTHETIC_COMBINED_OPTIMIZATION_EVIDENCE '+JSON.stringify(r));
+  if(process.env.ARCTIC_COMBINED_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_COMBINED_OPTIMIZATION_REPORT,
+    JSON.stringify({...r,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+});
+test('combined profile preserves no-benefit inputs and reports every stage',async()=>{
+  const input=fixture(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const r=await optimize(input,spec,m,'core-glb-combined-lossless-v1');
+  assert.deepEqual(r.bytes,input);
+  assert.equal(r.report.status,'no-benefit');
+  assert.equal(r.report.bytesSaved,0);
+  assert.equal(r.report.stages.length,7);
+  assert.ok(r.report.stages.every(s=>s.inputSHA256===s.outputSHA256&&s.bytesSaved===0));
+});
+
+const {primitiveFixture}=require('./synthetic_primitive_fixture.cjs');
+const {consolidatePrimitives,verifyPrimitiveEquivalence}=require('./optimize_glb.cjs');
+test('consolidation retains ordered triangles and shared bytes while reducing submitted primitives',async()=>{
+  const input=primitiveFixture(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const result=await optimize(input,spec,m,'core-glb-contiguous-shared-primitive-consolidation-v1'),r=result.report;
+  assert.equal(r.before.drawCalls,24);assert.equal(r.after.drawCalls,1);
+  assert.equal(r.drawCallsSaved,23);assert.equal(r.consolidatedPrimitives,23);
+  assert.equal(r.before.triangles,24);assert.equal(r.after.triangles,24);
+  assert.equal(r.removedRepeatedVertexReferences,92);assert.equal(r.removedDuplicateVertices,0);
+  assert.deepEqual(r.before.geometryReferencedViewBytes,r.after.geometryReferencedViewBytes);
+  assert.deepEqual(verifyPrimitiveEquivalence(input,result.bytes),{removedPrimitives:23,removedRepeatedVertexReferences:92});
+  assert.deepEqual(consolidatePrimitives(input).bytes,result.bytes);
+  assert.deepEqual(consolidatePrimitives(result.bytes).bytes,result.bytes);
+  const {json,bin}=parseGlb(result.bytes),changed=Buffer.from(bin);
+  changed.writeUInt16LE(1,json.bufferViews[3].byteOffset);
+  assert.throws(()=>verifyPrimitiveEquivalence(input,encode(json,changed)),/triangle corner changed/);
+  const mesh=Buffer.from(bin);mesh[0]^=1;
+  assert.throws(()=>verifyPrimitiveEquivalence(input,encode(json,mesh)),/buffer view bytes changed/);
+  json.materials[0].doubleSided=true;
+  assert.throws(()=>verifyPrimitiveEquivalence(input,encode(json,bin)),/primitive JSON change/);
+  console.log('SYNTHETIC_PRIMITIVE_OPTIMIZATION_EVIDENCE '+JSON.stringify(r));
+  if(process.env.ARCTIC_PRIMITIVE_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_PRIMITIVE_OPTIMIZATION_REPORT,
+    JSON.stringify({...r,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+});
+test('primitive consolidation refuses transparent materials, differing attributes, reordered and shared index slices',()=>{
+  assert.equal(consolidatePrimitives(primitiveFixture({transparent:true})).removedPrimitives,0);
+  for(const mutate of [
+    j=>{j.meshes[0].primitives[1].attributes.NORMAL=0;},
+    j=>{j.materials.push(structuredClone(j.materials[0]));j.meshes[0].primitives[1].material=1;},
+    j=>{j.meshes[0].primitives.reverse();},
+    j=>{j.meshes[0].primitives[1].indices=j.meshes[0].primitives[0].indices;},
+    j=>{j.meshes[0].primitives[1].extras={authored:true};},
+    j=>{j.bufferViews.push({buffer:0,byteOffset:132,byteLength:4});},
+    j=>{j.accessors[4].min=[0];}
+  ]){
+    const {json,bin}=parseGlb(primitiveFixture());mutate(json);
+    assert.equal(consolidatePrimitives(encode(json,bin)).removedPrimitives,0);
+  }
+});

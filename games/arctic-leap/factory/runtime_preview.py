@@ -24,7 +24,7 @@ MAX_FILE = 50 * 1024 * 1024
 MAX_TOTAL = 250 * 1024 * 1024
 MAX_MANIFEST = 1024 * 1024
 MIMES = {".glb": "model/gltf-binary", ".png": "image/png", ".wav": "audio/wav"}
-PROFILES = ("core-glb-gap-repack-v1", "core-glb-u16-indices-v1", "core-glb-identical-image-views-v1", "core-glb-exact-vertex-tuples-v1", "core-glb-exact-step-keys-v1", "core-glb-exact-linear-trs-keys-v1", "core-glb-exact-quaternion-plateaus-v1")
+PROFILES = ("core-glb-gap-repack-v1", "core-glb-u16-indices-v1", "core-glb-identical-image-views-v1", "core-glb-exact-vertex-tuples-v1", "core-glb-exact-step-keys-v1", "core-glb-exact-linear-trs-keys-v1", "core-glb-exact-quaternion-plateaus-v1", "core-glb-combined-lossless-v1", "core-glb-contiguous-shared-primitive-consolidation-v1")
 
 
 def require(ok, message):

@@ -4,6 +4,41 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'games/arctic-leap/factory/**'
+      # Exact audited operations-only exceptions; unknown factory paths still run.
+      - '!games/arctic-leap/factory/acceptance_evidence.py'
+      - '!games/arctic-leap/factory/acceptance_revocation.py'
+      - '!games/arctic-leap/factory/acceptance_set.py'
+      - '!games/arctic-leap/factory/authority.py'
+      - '!games/arctic-leap/factory/authority_audit.py'
+      - '!games/arctic-leap/factory/authority_client.py'
+      - '!games/arctic-leap/factory/authority_remote.py'
+      - '!games/arctic-leap/factory/authority_service.py'
+      - '!games/arctic-leap/factory/authority_witness.py'
+      - '!games/arctic-leap/factory/claims.py'
+      - '!games/arctic-leap/factory/historical_impact.py'
+      - '!games/arctic-leap/factory/orphan_ref_inventory.py'
+      - '!games/arctic-leap/factory/projection_recovery.py'
+      - '!games/arctic-leap/factory/readiness.py'
+      - '!games/arctic-leap/factory/recovery_journal.py'
+      - '!games/arctic-leap/factory/restoration_candidate.py'
+      - '!games/arctic-leap/factory/revocation_witness.py'
+      - '!games/arctic-leap/factory/successor_revalidation.py'
+      - '!games/arctic-leap/factory/test_acceptance_evidence.py'
+      - '!games/arctic-leap/factory/test_acceptance_revocation.py'
+      - '!games/arctic-leap/factory/test_acceptance_set.py'
+      - '!games/arctic-leap/factory/test_authority.py'
+      - '!games/arctic-leap/factory/test_authority_service.py'
+      - '!games/arctic-leap/factory/test_claims.py'
+      - '!games/arctic-leap/factory/test_orphan_ref_inventory.py'
+      - '!games/arctic-leap/factory/test_projection_recovery.py'
+      - '!games/arctic-leap/factory/test_publish_candidate.py'
+      - '!games/arctic-leap/factory/test_readiness.py'
+      - '!games/arctic-leap/factory/test_revocation_witness.py'
+      - '!games/arctic-leap/factory/test_verify_acceptance.py'
+      # Shared isolated publication dependencies (including transitive artwork scope).
+      - 'tools/publish_artwork.py'
+      - 'tools/transfer_binary.py'
+      - 'tools/artwork_scope.py'
       - '.github/workflows/arctic-leap-producer.yml'
   workflow_dispatch:
 permissions:
@@ -127,11 +162,12 @@ jobs:
         shell: bash
         env:
           REVIEW_STAGE: ${{ matrix.stage }}
+          RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || 'full-review' }}
         run: |
           set -euo pipefail
           case "$REVIEW_STAGE" in source|scene) ;; *) exit 1 ;; esac
           python3 games/arctic-leap/factory/produce_review.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" \
-            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" "--$REVIEW_STAGE"
+            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" "--$REVIEW_STAGE" --render-profile "$RENDER_PROFILE"
       - name: Remove temporary Blender installation
         if: always()
         shell: bash
@@ -158,6 +194,7 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BUILD_RESULT: ${{ needs.build.result }}
       REVIEW_RESULT: ${{ needs.review.result }}
+      RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || 'full-review' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -189,7 +226,7 @@ jobs:
           set -euo pipefail
           test "$BUILD_RESULT" = success
           test "$REVIEW_RESULT" = success
-          python3 games/arctic-leap/factory/producer_ci_review.py --head "$HEAD_SHA" --root "$RUNNER_TEMP/arctic-producer"
+          python3 games/arctic-leap/factory/producer_ci_review.py --head "$HEAD_SHA" --root "$RUNNER_TEMP/arctic-producer" --render-profile "$RENDER_PROFILE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -5,6 +5,7 @@ No solid simplicity, manifold-at-vertex, enclosed volume or collision certificat
 import math
 import time
 import resource
+from boundary_bvh import build, traverse, Exhausted, EXHAUSTIVE_PAIR_THRESHOLD
 
 MAX_PAIR_TESTS_POSE=200000
 MAX_PAIR_TESTS_MODEL=1200000
@@ -85,9 +86,12 @@ class BoundaryReview:
         self.solid_angle=solid_angle
         self.limit=min(MAX_PAIR_TESTS_POSE,remaining.get("boundaryPairTestsRemaining",MAX_PAIR_TESTS_MODEL))
         self.probe_limit=min(MAX_PROBE_FACE_TESTS_POSE,remaining.get("boundaryProbeFaceTestsRemaining",MAX_PROBE_FACE_TESTS_MODEL))
+        self.trees={}
         self.result={"status":"measured-scope-only","candidatePairs":0,"separatedSurfacePairs":0,
                      "possibleBoundaryContactPairs":0,"unmeasuredBoundaryPairs":0,
-                     "trianglePairTests":0,"exteriorWitnessPairs":0,"probeFaceTests":0,
+                     "trianglePairTests":0,"hierarchyBuildFaceVisits":0,"hierarchyNodePairTests":0,
+                     "boundaryWorkUnits":0,"hierarchicalCandidatePairs":0,"trianglePairsPrunedByHierarchy":0,
+                     "trianglePairsCoveredInCompletedSearches":0,"exteriorWitnessPairs":0,"probeFaceTests":0,
                      "probeBudgetExhaustedPairs":0,"witnesses":[]}
 
     def identity(self,p):
@@ -114,36 +118,72 @@ class BoundaryReview:
                         "pointMetres":list(point),"absoluteWinding":abs(math.fsum(angles))/(4*math.pi)}
         return None
 
+    def charge(self,key,count):
+        r=self.result
+        if count>self.limit-r["boundaryWorkUnits"]:
+            raise Exhausted()
+        r[key]+=count
+        r["boundaryWorkUnits"]+=count
+
+    def tree(self,part):
+        # The component dictionaries remain alive for the pose. Cache by
+        # exact component identity only, never across evaluated poses.
+        key=id(part)
+        if key not in self.trees:
+            self.trees[key]=build(part["faces"],self.charge)
+        return self.trees[key]
+
     def observe(self,source,target):
         r=self.result
         r["candidatePairs"]+=1
         minimum=None
-        for a in source["faces"]:
-            for b in target["faces"]:
-                if r["trianglePairTests"]>=self.limit:
-                    r["unmeasuredBoundaryPairs"]+=1
-                    return
-                r["trianglePairTests"]+=1
-                gap=separation(a[5],b[5],self.eps)
-                if gap is None:
-                    r["possibleBoundaryContactPairs"]+=1
-                    outside=self.exterior_probe(a,target)
-                    if outside is not None:
-                        r["exteriorWitnessPairs"]+=1
-                    if len(r["witnesses"])<MAX_WITNESSES:
-                        r["witnesses"].append({"source":self.identity(source),"target":self.identity(target),
-                            "status":"possible-boundary-contact","sourceTriangle":a[3],"targetTriangle":b[3],
-                            "exteriorProbe":outside})
-                    return
-                minimum=gap if minimum is None else min(minimum,gap)
+        covered=pruned=0
+        contact=None
+        product=len(source["faces"])*len(target["faces"])
+        try:
+            if product>EXHAUSTIVE_PAIR_THRESHOLD:
+                r["hierarchicalCandidatePairs"]+=1
+                row=traverse(self.tree(source),self.tree(target),self.eps,self.charge,separation)
+                contact,minimum,covered,pruned=(row[k] for k in ("contact","minimum","covered","pruned"))
+            else:
+                for a in source["faces"]:
+                    for b in target["faces"]:
+                        self.charge("trianglePairTests",1)
+                        gap=separation(a[5],b[5],self.eps)
+                        covered+=1
+                        if gap is None:
+                            contact=(a,b)
+                            break
+                        minimum=gap if minimum is None else min(minimum,gap)
+                    if contact is not None:
+                        break
+        except Exhausted:
+            r["unmeasuredBoundaryPairs"]+=1
+            return
+        r["trianglePairsPrunedByHierarchy"]+=pruned
+        r["trianglePairsCoveredInCompletedSearches"]+=covered
+        if contact is not None:
+            a,b=contact
+            r["possibleBoundaryContactPairs"]+=1
+            outside=self.exterior_probe(a,target)
+            if outside is not None:
+                r["exteriorWitnessPairs"]+=1
+            if len(r["witnesses"])<MAX_WITNESSES:
+                r["witnesses"].append({"source":self.identity(source),"target":self.identity(target),
+                    "status":"possible-boundary-contact","sourceTriangle":a[3],"targetTriangle":b[3],
+                    "exteriorProbe":outside})
+            return
+        if covered!=product or minimum is None:
+            raise ValueError("Incomplete boundary separation coverage")
         r["separatedSurfacePairs"]+=1
         if len(r["witnesses"])<MAX_WITNESSES:
             r["witnesses"].append({"source":self.identity(source),"target":self.identity(target),
-                "status":"all-tested-triangle-pairs-separated","minimumWitnessProjectionGapMetres":minimum})
+                "status":"all-tested-triangle-pairs-separated","minimumWitnessProjectionGapMetres":minimum,
+                "coveredTrianglePairs":covered,"hierarchicallyPrunedTrianglePairs":pruned})
 
     def finish(self,component_status):
         r=self.result
-        self.remaining["boundaryPairTestsRemaining"]=self.remaining.get("boundaryPairTestsRemaining",MAX_PAIR_TESTS_MODEL)-r["trianglePairTests"]
+        self.remaining["boundaryPairTestsRemaining"]=self.remaining.get("boundaryPairTestsRemaining",MAX_PAIR_TESTS_MODEL)-r["boundaryWorkUnits"]
         self.remaining["boundaryProbeFaceTestsRemaining"]=self.remaining.get("boundaryProbeFaceTestsRemaining",MAX_PROBE_FACE_TESTS_MODEL)-r["probeFaceTests"]
         if component_status!="measured-scope-only":
             r["status"]="partial-or-unmeasured-component-occupancy"
