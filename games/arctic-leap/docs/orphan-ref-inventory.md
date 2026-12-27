@@ -11,6 +11,15 @@ ancestor branch names `arctic-leap` and `arctic-leap/candidate` are separately
 classified as candidate-namespace-blocker: Git cannot create descendant refs
 while these branches exist (#111). The scanner does not remove blockers.
 
+A canonical asset ancestor (`arctic-leap/candidate/<asset>`) is reported as
+`candidate-asset-namespace-blocker` with `asset` and `blockedPrefix`.
+A branch descending from a canonical revision ref is reported as
+`candidate-revision-namespace-blocker` with `asset`, `revision` and
+`blockedBranch`. These are observed Git naming conflicts, not proof of a
+publication attempt or a failed authority decision. Unknown assets and
+noncanonical revision prefixes remain malformed. Isolated Git regression
+checks show both collision directions and unaffected sibling refs (#148).
+
 The same remote page and local classifications are rechecked before return.
 Page drift refuses the result; pagination remains non-atomic across concurrent
 branch changes. nextPage provides continuation; endObserved is not a global

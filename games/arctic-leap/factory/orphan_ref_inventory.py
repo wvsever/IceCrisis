@@ -36,6 +36,22 @@ def classify(store,rows):
             if not name.startswith(PREFIX):
                 continue
             result={"branch":name,"observedHead":head}
+            # Both directions of Git's ref directory/file collision matter:
+            # a canonical asset ancestor blocks all revisions, and any
+            # descendant of a canonical revision blocks that revision ref.
+            parts=name[len(PREFIX):].split("/")
+            if parts[0] in store.specs:
+                asset=parts[0]
+                if len(parts)==1:
+                    findings.append(dict(result,status="candidate-asset-namespace-blocker",
+                                         asset=asset,blockedPrefix=name+"/"))
+                    continue
+                if len(parts)>2 and re.fullmatch(r"[a-f0-9]{64}",parts[1]):
+                    revision=parts[1]
+                    findings.append(dict(result,status="candidate-revision-namespace-blocker",
+                                         asset=asset,revision=revision,
+                                         blockedBranch=PREFIX+asset+"/"+revision))
+                    continue
             match=NAME.fullmatch(name)
             if not match or match[1] not in store.specs:
                 findings.append(dict(result,status="malformed-candidate-ref"))

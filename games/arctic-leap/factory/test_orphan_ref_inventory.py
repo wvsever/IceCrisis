@@ -90,6 +90,59 @@ class OrphanInventoryTests(unittest.TestCase):
                 finally:
                     self.api.git("update-ref","-d",ref,self.base)
 
+    def test_asset_and_revision_blockers_have_precise_scope(self):
+        prefix="arctic-leap/candidate/"
+        asset="ice-floe-a"
+        revision="a"*64
+        canonical=prefix+asset+"/"+revision
+        other_asset=prefix+"game-hud/"+revision
+        other_revision=prefix+asset+"/"+"b"*64
+        for blocker,blocked,allowed,expected in (
+                (prefix+asset,canonical,other_asset,
+                 {"status":"candidate-asset-namespace-blocker","asset":asset,
+                  "blockedPrefix":prefix+asset+"/"}),
+                (canonical+"/nested/branch",canonical,other_revision,
+                 {"status":"candidate-revision-namespace-blocker","asset":asset,
+                  "revision":revision,"blockedBranch":canonical})):
+            with self.subTest(blocker=blocker):
+                self.api.git("update-ref","refs/heads/"+blocker,self.base)
+                try:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        self.api.git("update-ref","refs/heads/"+blocked,self.base)
+                    if blocker==prefix+asset:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            self.api.git("update-ref","refs/heads/"+other_revision,self.base)
+                    self.api.git("update-ref","refs/heads/"+allowed,self.base)
+                    before=self.api.git("for-each-ref","refs/heads")
+                    writes=self.api.ref_writes
+                    with patch.object(self.api,"get",side_effect=self.get):
+                        result=scan_candidate_refs(self.store,self.api)
+                    findings={f["branch"]:f for f in result["findings"]}
+                    self.assertEqual(findings[blocker],dict(expected,branch=blocker,
+                                                           observedHead=self.base))
+                    self.assertEqual(findings[allowed]["status"],"orphan-ref")
+                    self.assertFalse(result["repairAuthorized"])
+                    self.assertFalse(result["remoteBytesVerified"])
+                    self.assertEqual(self.api.git("for-each-ref","refs/heads"),before)
+                    self.assertEqual(self.api.ref_writes,writes)
+                finally:
+                    self.api.git("update-ref","-d","refs/heads/"+allowed)
+                    self.api.git("update-ref","-d","refs/heads/"+blocker)
+
+    def test_malformed_noncanonical_prefixes_are_not_blockers(self):
+        prefix="arctic-leap/candidate/"
+        names=(prefix+"not-canonical/"+ "a"*64+"/child",
+               prefix+"ice-floe-a/not-a-revision/child")
+        for name in names:
+            self.api.git("update-ref","refs/heads/"+name,self.base)
+        before=self.api.git("for-each-ref","refs/heads")
+        with patch.object(self.api,"get",side_effect=self.get):
+            result=scan_candidate_refs(self.store,self.api)
+        self.assertEqual({f["branch"]:f["status"] for f in result["findings"]},
+                         {name:"malformed-candidate-ref" for name in names})
+        self.assertEqual(self.api.git("for-each-ref","refs/heads"),before)
+        self.assertEqual(self.api.ref_writes,0)
+
     def test_remote_page_drift_refuses(self):
         calls=[0]
         def changed(path):
