@@ -18,8 +18,7 @@ import stat
 import subprocess
 import threading
 import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
+from authority_remote import run_observation, REF, SHA
 
 from authority import Authority, Refused, need
 from publish_candidate import API, HERE, ROOT, MAX_FILE, MAX_TOTAL
@@ -27,6 +26,8 @@ from verify_acceptance import REPO, load_policy, numeric_id, strict_json
 
 MAX_BODY = ((MAX_TOTAL+2)//3)*4 + 65536
 MAX_RESPONSE = 1024*1024
+IDENTITY_DEADLINE_SECONDS = 20
+REF_DEADLINE_SECONDS = 5
 TOKEN = re.compile(r"[A-Za-z0-9_]{20,512}")
 ID = re.compile(r"[a-f0-9]{32}")
 CAP = re.compile(r"[a-f0-9]{64}")
@@ -41,41 +42,33 @@ FIELDS = {
     "publication-status":{"requestId"},
 }
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-def opener():
-    # Do not forward credentials through inherited proxies or redirects.
-    return build_opener(ProxyHandler({}), NoRedirect())
-
 def authenticate(authorization):
     if not isinstance(authorization,str) or not authorization.startswith("Bearer "):
         raise Refused("UNAUTHORIZED")
     token=authorization[7:]
     need(TOKEN.fullmatch(token),"UNAUTHORIZED")
-    request=Request("https://api.github.com/user",headers={
-        "Authorization":"Bearer "+token,
-        "Accept":"application/vnd.github+json",
-        "X-GitHub-Api-Version":"2022-11-28",
-        "Cache-Control":"no-cache"})
-    try:
-        with opener().open(request,timeout=20) as response:
-            raw=response.read(65537)
-        need(len(raw)<=65536,"AUTHENTICATION_UNAVAILABLE")
-        user=strict_json(raw)
-        need(isinstance(user,dict) and user.get("type")=="User" and numeric_id(user.get("id")),"UNAUTHORIZED")
-        return user["id"]
-    except HTTPError as exc:
-        raise Refused("UNAUTHORIZED" if exc.code==401 else "AUTHENTICATION_UNAVAILABLE") from None
-    except (OSError,URLError,ValueError,TypeError) as exc:
-        if isinstance(exc,Refused):
-            raise
-        raise Refused("AUTHENTICATION_UNAVAILABLE") from None
+    result=run_observation({"operation":"identity","token":token},IDENTITY_DEADLINE_SECONDS)
+    if result=={"status":"unauthorized"}:
+        raise Refused("UNAUTHORIZED")
+    need(set(result)=={"status","actorId"} and result["status"]=="ok"
+         and numeric_id(result["actorId"]),"AUTHENTICATION_UNAVAILABLE")
+    return result["actorId"]
 
 class ReadOnlyAPI(API):
     def call(self, method, path, body=None):
         need(method=="GET" and body is None,"UNAUTHORIZED")
+        if path.startswith("git/ref/heads/"):
+            ref="refs/"+path.removeprefix("git/ref/")
+            need(REF.fullmatch(ref),"REMOTE_REF_UNAVAILABLE")
+            result=run_observation({"operation":"ref","token":self.credential,
+                                    "repo":self.repo,"ref":ref},REF_DEADLINE_SECONDS)
+            if result=={"status":"not-found"} and ref!="refs/heads/main":
+                # Preserve the shared optional_ref's exact missing-ref contract.
+                raise ValueError("GitHub ref GET: HTTP 404")
+            need(set(result)=={"status","sha"} and result["status"]=="ok"
+                 and isinstance(result["sha"],str) and SHA.fullmatch(result["sha"]),
+                 "REMOTE_REF_UNAVAILABLE")
+            return {"ref":ref,"object":{"type":"commit","sha":result["sha"]}}
         return super().call(method,path,body)
 
 def capability(body):
