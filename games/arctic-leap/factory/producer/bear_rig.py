@@ -20,7 +20,7 @@ SHOULDER, ELBOW, WRIST = at(.103, .455, .175), at(.128, .295, .105), at(.118, .0
 FBALL, FTOE = turned(at(.118, .026, .228), WRIST, FORE_OUT), turned(at(.118, .020, .290), WRIST, FORE_OUT)
 HIP, KNEE, ANKLE = at(.098, .450, -.255), at(.128, .282, -.155), at(.118, .092, -.305)
 HBALL, HTOE = turned(at(.118, .026, -.185), ANKLE, HIND_OUT), turned(at(.118, .020, -.123), ANKLE, HIND_OUT)
-EYE, EYE_R = at(.0464, .6899, .4948), .0115
+EYE, EYE_R = at(.0452, .6899, .4960), .0130
 # Turning about x (the axis across the head) by these angles shuts an eye: upper lids down, lower lids up.
 LID_CLOSED, LIDLOW_CLOSED = .84, -.40
 

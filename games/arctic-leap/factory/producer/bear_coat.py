@@ -174,8 +174,8 @@ def coat(p, n, kind):
     pebble = np.sqrt(np.abs(grain)) * .8 + .2 * fine
     blotch = fbm(p * 90, 2, 53)
     m = kind == NOSE
-    color = mix(color, np.array([.140, .126, .128]) * ((1 + .30 * pebble + .25 * blotch) * (1 - .85 * smoothstep(.0008, -.0002, nostril(q))))[:, None], m)
-    rough, relief = np.where(m, .50 - .14 * pebble, rough), np.where(m, .00016 * pebble, relief)
+    color = mix(color, np.array([.200, .182, .182]) * ((1 + .30 * pebble + .25 * blotch) * (1 - .94 * smoothstep(.0010, -.0002, nostril(q))))[:, None], m)
+    rough, relief = np.where(m, .60 - .16 * pebble, rough), np.where(m, .00016 * pebble, relief)
     m = kind == PAD
     color = mix(color, np.array([.290, .252, .228]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
     rough, relief = np.where(m, .88 - .10 * pebble, rough), np.where(m, .00055 * pebble, relief)

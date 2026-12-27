@@ -323,10 +323,10 @@ def clips(bones):
 
     def climb():
         start = pose(**swim(0))
-        # Fore paws hook the ice and step on; hind paws first push against its wall, then find the edge.
+        # Fore paws hook the ice and step on. One hind paw pushes against its wall while the other trails in the water; then both find the edge.
         holds = {"FL": [(0, 7, 23, .13, 0, (.08, -.05, .035, .1)), (22.5, 29, 40, None, 0, (.045, .06, 0, 0))],
                  "FR": [(.5, 9, 27, .11, 0, (-.05, .16, .035, .4)), (26.5, 32.5, 40, None, 0, (.045, .06, 0, 0))],
-                 "HL": [(0, 14, 19, -.04, -.31, (-.18, 0, .01, -.6)), (19, 27, 34, .03, 0, (.055, .07, .02, 0)), (34, 38, 40, None, 0, (.05, 0, 0, 0))],
+                 "HL": [(0, 14, 17, -.76, -.50, (-.06, 0, -.02, 1.3)), (17, 28, 34, .03, 0, (.03, .08, .02, 0)), (34, 38, 40, None, 0, (.05, 0, 0, 0))],
                  "HR": [(0, 16.5, 22, -.04, -.28, (-.18, 0, .01, -.6)), (22, 32, 40, None, 0, (.045, .06, 0, 0))]}
         feet = {}
         for name, plan in holds.items():

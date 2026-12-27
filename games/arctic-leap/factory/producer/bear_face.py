@@ -126,7 +126,7 @@ def claw_texture(size=64):
 
 # ---------------------------------------------------------------- eyes
 
-YAW, PITCH = .64, .06  # the left eye looks this far outwards and up
+YAW, PITCH = .52, .05  # the left eye looks this far outwards and up
 GAZE = np.array([np.sin(YAW) * np.cos(PITCH), np.sin(PITCH), np.cos(YAW) * np.cos(PITCH)])
 OUT = np.array([np.cos(YAW), 0, -np.sin(YAW)])
 UP = np.cross(GAZE, OUT)
@@ -189,9 +189,9 @@ def nostril(q):
     """Comma-shaped opening: a round hole beside the septum that runs out to the side as a slit."""
     a = np.abs(q[..., :1])
     q = np.concatenate([a, q[..., 1:]], -1)
-    return np.minimum(capsule(q, (.0098, .6650, .6260), (.0105, .6645, .6090), .0052, .0040),
-                      np.minimum(capsule(q, (.0115, .6625, .6240), (.0185, .6605, .6190), .0026, .0017),
-                                 capsule(q, (.0185, .6605, .6190), (.0238, .6640, .6110), .0017, .0008)))
+    return np.minimum(capsule(q, (.0100, .6645, .6280), (.0110, .6640, .6070), .0064, .0050),
+                      np.minimum(capsule(q, (.0120, .6625, .6240), (.0185, .6605, .6190), .0036, .0024),
+                                 capsule(q, (.0185, .6605, .6190), (.0238, .6640, .6110), .0024, .0010)))
 
 
 def nose_field(p):
