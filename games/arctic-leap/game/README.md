@@ -40,7 +40,7 @@ Cross ten drifting floes and catch fish in mid-air on the way.
 | Amber dashed ring | Close to the edge |
 | Red cross | Lands in the water |
 
-The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. A white ring on the water is always a fish about to leap; it shows faintly through the bear.
+The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. A clean white ring on the water is always a fish about to leap; it shows faintly through the bear.
 
 A full charge jumps too far for most floes: let go when the landing marker is well inside the next one, or press Q and charge again.
 
@@ -50,11 +50,11 @@ If the browser refuses to capture the mouse, drag to aim. Add `?seed=3` to the a
 
 Choose the graphics level on the title page; the browser remembers it. `?quality=low`, `medium` or `high` in the address overrides it.
 
-| Graphics | Water reflects | Drawn pixels per screen pixel, at most | Shadow map |
-|---|---|---|---|
-| Low | The sky | 1 | 1024 |
-| Medium | Sky, ice and bear, at half resolution | 1.5 | 2048 |
-| High | Sky, ice and bear, at full resolution | 2 | 4096 |
+| Graphics | Water reflects | Drawn pixels per screen pixel, at most | Shadow map | Effects |
+|---|---|---|---|---|
+| Low | The sky | 1 | 1024 | Few drops and prints; no breath or snowfall |
+| Medium | Sky, ice and bear, at half resolution | 1.5 | 2048 | All |
+| High | Sky, ice and bear, at full resolution | 2 | 4096 | All, with more of everything |
 
 ### Measure it
 Add `?debug` to the address for a panel with frame times (p50, p95 and p99: half, 95% and 99% of the frames take no longer than this), script time, and the draw calls and triangles of each picture: shadows, water reflection and the view itself. Copy puts the text on the clipboard. The browser tests hold the numbers against the budget in [architecture](../docs/architecture.md): 250,000 triangles in the view and 200 draw calls in all pictures together.
@@ -76,6 +76,7 @@ Drafts are unreviewed. Git ignores the folder, and only the development server u
 - **No external requests.** The built page carries a content policy that blocks them, and the browser tests check for them.
 - **Distant models are simpler.** `src/rendering/lod.ts` picks the simplest version whose error stays below about two pixels, separately for the view and the reflection. The floe under the bear is always drawn in full.
 - **One list of moments.** `src/feedback/moments.ts` turns the game state into what just happened (a paw comes down, a fish breaks the surface, the landing becomes safe). It is meant for everything that reacts to play, such as effects and sound, and it never changes the game.
+- **Effects are decoration.** `src/rendering/effects.ts` draws splashes, kicked-up snow, prints, breath and snowfall in at most four draw calls, from pools of fixed size and pictures made in code. They follow the game time, so they stop with the game.
 - **One sky.** `src/rendering/sky.ts` defines the sky once: the dome, the light on every object and the reflections in the water all use it.
 - **Waves are decoration.** The rules use flat water at height zero. The swell stays below the lip of the ice, so it never hides where the bear can stand. Foam follows the real ice edge.
 - Tuning values are in `src/simulation/constants.ts`.

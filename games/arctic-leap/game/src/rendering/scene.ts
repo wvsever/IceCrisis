@@ -1,6 +1,6 @@
 import {
   ACESFilmicToneMapping, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CylinderGeometry, DirectionalLight, Fog, Group, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, RingGeometry, Scene, Texture,
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Scene, Texture,
   Vector3, WebGLRenderer, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
@@ -11,15 +11,12 @@ import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
 import { BearAnimation, FishAnimation } from './animation';
 import { Cues } from './cues';
+import { Effects } from './effects';
 import { Detail, SUBMERGED } from './lod';
 import { Ocean } from './ocean';
 import type { Quality } from './quality';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
-
-const RINGS = 14;
-
-interface Ring { mesh: Mesh<RingGeometry, MeshBasicMaterial>; age: number; life: number; size: number }
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
@@ -38,10 +35,9 @@ export class SceneView {
   /** Present only with `?debug`. */
   readonly stats: Stats | null;
   private readonly sky: Mesh;
-  private readonly rings: Ring[] = [];
+  readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
-  private readonly fishAirborne: boolean[];
   /** Present for factory models; temporary shapes are posed directly. */
   private readonly bearClips: BearAnimation | null;
   private readonly fishClips: (FishAnimation | null)[];
@@ -71,14 +67,12 @@ export class SceneView {
     this.sun.shadow.normalBias = 0.05;
     this.sun.shadow.bias = -0.0006;
 
-    const flat = (geometry: BufferGeometry) => geometry.rotateX(-Math.PI / 2);
     this.ocean = new Ocean(course, quality);
     this.sky = createSky(quality.cloudDetail);
     this.scene.add(this.ocean.mesh, this.sky);
 
     this.floes = course.floes.map((f) => assets.create(f.model));
     this.fish = course.fish.map(() => assets.create('arctic-fish'));
-    this.fishAirborne = course.fish.map(() => false);
     this.bear = assets.create('polar-bear-cub');
     this.bear.traverse((o) => { if (o.name) this.parts[o.name] = o; });
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
@@ -93,16 +87,10 @@ export class SceneView {
     ]);
     this.stats = debug ? new Stats(container, this.renderer, quality.name) : null;
 
-    const ringPaint = (color: number) => new MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, fog: false });
     this.cues = new Cues(course);
     this.scene.add(this.cues.group);
-    for (let i = 0; i < RINGS; i++) {
-      const mesh = new Mesh(flat(new RingGeometry(0.75, 1, 28)) as RingGeometry, ringPaint(0xffffff));
-      mesh.visible = false;
-      mesh.renderOrder = 1;
-      this.rings.push({ mesh, age: 1, life: 1, size: 1 });
-      this.scene.add(mesh);
-    }
+    this.effects = new Effects(course, quality.name);
+    this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });
     course.floes.forEach((f, i) => {
@@ -148,17 +136,11 @@ export class SceneView {
     this.ocean.resize(width, height, used);
   }
 
-  ring(at: Vec3, size: number, life = 0.9) {
-    const ring = this.rings.reduce((a, b) => (a.age / a.life > b.age / b.life ? a : b));
-    ring.mesh.position.set(at.x, 0.02, at.z);
-    Object.assign(ring, { age: 0, life, size });
-  }
-
   /** The bear has jumped: keep showing where it will land. */
   release(jump: JumpPrediction) { this.cues.release(jump); }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); }
+  reset() { this.cues.reset(); this.effects.reset(); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
@@ -181,13 +163,7 @@ export class SceneView {
     this.poseBear(bear, at, yaw, Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
     this.poseFish(state, time, at, yaw, seconds, now);
 
-    for (const ring of this.rings) {
-      ring.age += seconds;
-      const u = ring.age / ring.life;
-      ring.mesh.visible = u < 1;
-      ring.mesh.scale.setScalar(ring.size * (0.25 + 0.75 * u));
-      ring.mesh.material.opacity = 0.8 * (1 - u);
-    }
+    this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
     this.ocean.update(time, at, bear.mode === 'swim', poses);
@@ -198,7 +174,7 @@ export class SceneView {
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
-    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, ...this.rings.map((r) => r.mesh), this.collision,
+    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');
     this.detail.use('main', camera, bear.floe);
@@ -267,8 +243,6 @@ export class SceneView {
       const tail = model.getObjectByName('tail');
       if (tail) tail.rotation.z = Math.sin(time * 14 + i) * 0.5;
 
-      const airborne = pose.phase === 'leap' && pose.y > 0;
-      if (airborne !== this.fishAirborne[i]) { this.fishAirborne[i] = airborne; this.ring(pose, 0.9); }
       this.cues.showFish(i, fish, time, pose.phase === 'cue' ? pose.cue : 0, bearAt);
     });
   }
@@ -288,6 +262,7 @@ export class SceneView {
       }
     });
     this.cues.dispose();
+    this.effects.dispose();
     this.ocean.dispose();
     this.light.dispose();
     this.sun.shadow.dispose();
