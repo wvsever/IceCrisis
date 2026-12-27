@@ -12,10 +12,12 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import ssl
 import stat
 import subprocess
 import threading
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 
@@ -138,6 +140,8 @@ class ProducerInterface:
         raise Refused("UNKNOWN_OPERATION")
 
 def http_status(code):
+    if code=="INGRESS_DEADLINE_EXCEEDED":
+        return 408
     if code=="UNAUTHORIZED":
         return 401
     if code=="REQUEST_NOT_FOUND":
@@ -155,6 +159,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def setup(self):
         self.request.settimeout(30)
         super().setup()
+        # Inactivity timeouts do not bound slow header/body trickles.
+        # The watchdog is stopped and joined before mutation dispatch.
+        self.ingress_deadline=time.monotonic()+self.server.ingress_timeout
+        self.ingress_timer=threading.Timer(self.server.ingress_timeout,
+                                           self.expire_ingress)
+        self.ingress_timer.daemon=True
+        self.ingress_timer.start()
+    def expire_ingress(self):
+        try:
+            self.request.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+    def stop_ingress_timer(self):
+        self.ingress_timer.cancel()
+        self.ingress_timer.join()
+    def finish(self):
+        try:
+            self.stop_ingress_timer()
+        finally:
+            super().finish()
     def log_message(self,*args):
         # Paths, headers, body, exception messages and credentials never logged.
         pass
@@ -190,6 +214,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             actor=self.server.interface.actor(authorization[0])
             raw=self.rfile.read(size)
             need(len(raw)==size,"INVALID_REQUEST")
+            self.stop_ingress_timer()
+            need(time.monotonic()<self.ingress_deadline,"INGRESS_DEADLINE_EXCEEDED")
             try:
                 body=strict_json(raw)
             except (ValueError,TypeError,RecursionError):
@@ -208,10 +234,13 @@ class Server(http.server.ThreadingHTTPServer):
     daemon_threads=True
     request_queue_size=8
     allow_reuse_address=False
-    def __init__(self,address,interface,*,tls_context=None,handshake_timeout=10):
+    def __init__(self,address,interface,*,tls_context=None,handshake_timeout=10,ingress_timeout=120):
         self.interface=interface
         self.tls_context=tls_context
         self.handshake_timeout=handshake_timeout
+        need(type(ingress_timeout) in (int,float) and 0<ingress_timeout<=120,
+             "INVALID_INGRESS_TIMEOUT")
+        self.ingress_timeout=ingress_timeout
         self.slots=threading.BoundedSemaphore(2)
         super().__init__(address,Handler)
     def process_request(self,request,address):

@@ -6,6 +6,7 @@ import ssl
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -138,6 +139,57 @@ class ServiceTests(unittest.TestCase):
                     # Timeout closes the idle socket, restoring capacity.
                     self.assertEqual(stalled.recv(1),b"")
                     discover()
+            finally:
+                server.shutdown()
+                thread.join(5)
+
+    def test_absolute_ingress_deadline_releases_trickling_connections(self):
+        # Both sockets keep making progress inside the 30s inactivity limit.
+        with Server(("127.0.0.1",0),self.interface,ingress_timeout=1) as server:
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            try:
+                with (socket.create_connection(("127.0.0.1",server.server_port),timeout=2) as header,
+                      socket.create_connection(("127.0.0.1",server.server_port),timeout=2) as body):
+                    header.sendall(b"POST /v1/discover HTTP/1.0\r\nX-Trickle: ")
+                    body.sendall(b"POST /v1/discover HTTP/1.0\r\n"
+                                 b"Content-Type: application/json\r\n"
+                                 b"Authorization: Bearer test-one\r\n"
+                                 b"Content-Length: 100\r\n\r\n{")
+                    with patch.object(self.store,"discover",wraps=self.store.discover) as dispatch:
+                        active=[header,body]
+                        end=time.monotonic()+5
+                        while active and time.monotonic()<end:
+                            for connection in active[:]:
+                                connection.settimeout(0.1)
+                                try:
+                                    connection.sendall(b" ")
+                                    if not connection.recv(1):
+                                        active.remove(connection)
+                                except socket.timeout:
+                                    pass
+                                except (BrokenPipeError,ConnectionResetError):
+                                    active.remove(connection)
+                        self.assertFalse(active,"trickling sockets exceeded ingress deadline")
+                        dispatch.assert_not_called()
+                    # Both occupied slots have bounded lifetime.
+                    end=time.monotonic()+3
+                    while True:
+                        c=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=2)
+                        try:
+                            c.request("POST","/v1/discover",body="{}",
+                                      headers={"Content-Type":"application/json",
+                                               "Authorization":"Bearer test-one"})
+                            response=c.getresponse()
+                            self.assertEqual(response.status,200)
+                            self.assertTrue(json.loads(response.read())["ok"])
+                            break
+                        except (ConnectionResetError,http.client.RemoteDisconnected):
+                            if time.monotonic()>=end:
+                                raise
+                            time.sleep(0.05)
+                        finally:
+                            c.close()
             finally:
                 server.shutdown()
                 thread.join(5)
