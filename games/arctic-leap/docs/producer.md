@@ -24,7 +24,7 @@ It never writes into the repository, publishes, takes a lease, accepts or promot
 python3 games/arctic-leap/factory/produce_review.py --produced /output/produced --blender /verified/blender \
   --head "$(git rev-parse HEAD)" --out /output/review --source --scene
 ```
-This runs the drafts through the existing publication core in a temporary local Git repository, the sandboxed source verifier (`--source`, needs bubblewrap and passwordless sudo) and the integrated scene render (`--scene`). The **Arctic Leap producer QA** workflow does all of it and uploads the result.
+This runs the drafts through the existing publication core in a temporary local Git repository, the sandboxed source verifier (`--source`, needs bubblewrap and passwordless sudo) and the integrated scene render (`--scene`). The **Arctic Leap producer QA** workflow generates all assets once, then runs sandboxed source review and integrated scene review on separate runners consuming the same exact-head production artifact. Both independently revalidate the candidate bytes. The original `produce` check fails unless both jobs pass and their full inventory, head and production report SHA-256 agree. The combined artifact retains `produced/` and `review/`, with separate review receipts. This reduces the critical path at the cost of another Blender setup and additional runner capacity; compare actual Actions durations and runner consumption before claiming a speedup.
 
 ## Where to change things
 | File in `factory/producer/` | Contents |
