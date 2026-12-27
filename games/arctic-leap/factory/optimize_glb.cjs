@@ -75,6 +75,108 @@ function repack(bytes){
 }
 const GAP_PROFILE='core-glb-gap-repack-v1';
 const INDEX_PROFILE='core-glb-u16-indices-v1';
+const IMAGE_PROFILE='core-glb-identical-image-views-v1';
+const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE];
+
+// Only exclusive, non-overlapping, plain image views can be removed.
+// Preserve separate image, texture and sampler objects and every image byte.
+function imageCandidates({json:j,ranges}){
+  const other=new Set(),mimes=new Map();
+  for(const a of j.accessors||[]){
+    other.add(a.bufferView);
+    if(a.sparse){other.add(a.sparse.indices.bufferView);other.add(a.sparse.values.bufferView);}
+  }
+  for(const image of j.images||[]){
+    const i=image.bufferView;
+    if(!mimes.has(i))mimes.set(i,new Set());
+    mimes.get(i).add(image.mimeType);
+  }
+  const sorted=[...ranges].sort((a,b)=>a.start-b.start||a.end-b.end||a.i-b.i);
+  const result=new Map();let maxEnd=-1;
+  for(let n=0;n<sorted.length;n++){
+    const r=sorted[n],v=j.bufferViews[r.i],mime=mimes.get(r.i);
+    if(mime?.size===1&&!other.has(r.i)&&maxEnd<=r.start&&
+       (n+1===sorted.length||sorted[n+1].start>=r.end)&&
+       Object.keys(v).every(k=>['buffer','byteOffset','byteLength'].includes(k)))
+      result.set(r.i,[...mime][0]);
+    maxEnd=Math.max(maxEnd,r.end);
+  }
+  return result;
+}
+function remapImageViews(j,duplicates){
+  const map=new Map(),kept=[];
+  for(let i=0;i<j.bufferViews.length;i++){
+    if(!duplicates.has(i)){map.set(i,kept.length);kept.push(j.bufferViews[i]);}
+  }
+  for(const [i,target] of duplicates)map.set(i,map.get(target));
+  const remap=o=>{if(o.bufferView!==undefined){
+    requireThat(map.has(o.bufferView),'Invalid buffer view reference');
+    o.bufferView=map.get(o.bufferView);
+  }};
+  for(const a of j.accessors||[]){
+    remap(a);
+    if(a.sparse){remap(a.sparse.indices);remap(a.sparse.values);}
+  }
+  for(const i of j.images||[])remap(i);
+  j.bufferViews=kept;
+  return map;
+}
+function viewBytes(decoded,i){
+  const r=decoded.ranges[i];
+  return decoded.bin.subarray(r.start,r.end);
+}
+function verifyImageEquivalence(before,after,pairs){
+  const a=decode(before),b=decode(after),allowed=imageCandidates(a);
+  requireThat(Array.isArray(pairs),'Invalid image conversion proof');
+  const duplicates=new Map();
+  for(const pair of pairs){
+    requireThat(Array.isArray(pair)&&pair.length===2,'Invalid image conversion pair');
+    const [i,target]=pair;
+    requireThat(Number.isSafeInteger(i)&&Number.isSafeInteger(target)&&target<i&&
+      allowed.has(i)&&allowed.get(i)===allowed.get(target)&&!duplicates.has(i)&&
+      !duplicates.has(target),'Ineligible image view conversion');
+    requireThat(viewBytes(a,i).equals(viewBytes(a,target)),'Image payload differs');
+    duplicates.set(i,target);
+  }
+  for(const target of duplicates.values())requireThat(!duplicates.has(target),'Chained image conversion');
+  const expected=structuredClone(a.json),map=remapImageViews(expected,duplicates);
+  assert.deepStrictEqual(normalized(expected),normalized(b.json),'Unexpected non-layout image JSON change');
+  for(const r of a.ranges){
+    const target=map.get(r.i),s=b.ranges[target];
+    requireThat(viewBytes(a,r.i).equals(viewBytes(b,target)),'Buffer view bytes changed: '+r.i);
+    if(!duplicates.has(r.i))requireThat(r.start%4===s.start%4,'Changed alignment');
+  }
+  return true;
+}
+function deduplicateImages(bytes){
+  const source=decode(bytes),baseline=repack(bytes);
+  const eligible=imageCandidates(source),seen=new Map(),duplicates=new Map();
+  // Candidates are non-overlapping, so hashing and exact comparisons are
+  // bounded by the GLB byte budget; retain one representative per digest.
+  for(const [i,mime] of [...eligible].sort((a,b)=>a[0]-b[0])){
+    const data=viewBytes(source,i),key=mime+':'+data.length+':'+sha(data);
+    if(seen.has(key)){
+      const target=seen.get(key);
+      requireThat(data.equals(viewBytes(source,target)),'Image digest collision');
+      duplicates.set(i,target);
+    }else seen.set(key,i);
+  }
+  if(!duplicates.size)return {bytes:baseline,imagePairs:[]};
+  const json=structuredClone(source.json);
+  remapImageViews(json,duplicates);
+  const candidate=repack(encode(json,source.bin));
+  if(candidate.length>=baseline.length)return {bytes:baseline,imagePairs:[]};
+  const imagePairs=[...duplicates];
+  verifyImageEquivalence(bytes,candidate,imagePairs);
+  return {bytes:candidate,imagePairs};
+}
+function embeddedImageBytes(bytes){
+  const source=decode(bytes),views=new Set((source.json.images||[]).map(i=>i.bufferView));
+  const ranges=[...views].map(i=>source.ranges[i]).sort((a,b)=>a.start-b.start||a.end-b.end);
+  let end=0,total=0;
+  for(const r of ranges){total+=Math.max(0,r.end-Math.max(r.start,end));end=Math.max(end,r.end);}
+  return total;
+}
 
 // Conservative eligibility: only a whole, exclusive, non-overlapping index
 // view, never an attribute, animation, skin, image or sparse view.
@@ -220,10 +322,12 @@ function counts(bytes,metrics){
 }
 async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   const t=performance.now();
-  requireThat([GAP_PROFILE,INDEX_PROFILE].includes(profile),'Unsupported optimization profile');
+  requireThat(PROFILES.includes(profile),'Unsupported optimization profile');
   requireThat(sha(bytes)===descriptor.runtime.sha256,'Source runtime digest mismatch');
   const before=await inspectModel(bytes,spec,descriptor);
-  const result=profile===INDEX_PROFILE?narrowIndices(bytes):{bytes:repack(bytes),converted:[]};
+  const result=profile===INDEX_PROFILE?narrowIndices(bytes):
+    profile===IMAGE_PROFILE?deduplicateImages(bytes):{bytes:repack(bytes)};
+  result.converted??=[];result.imagePairs??=[];
   const out=result.bytes;
   const after=await inspectModel(out,spec,descriptor);
   const a=counts(bytes,before),b=counts(out,after);
@@ -234,12 +338,18 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   const av=a.geometryReferencedViewBytes,bv=b.geometryReferencedViewBytes;
   assert.deepStrictEqual(bv,{...av,index:av.index-saved,combined:av.combined-saved},
     'Unexpected geometry buffer-view payload change');
+  const imageBefore=embeddedImageBytes(bytes),imageAfter=embeddedImageBytes(out);
+  const decodeForImageProof=decode(bytes);
+  const imageSaved=result.imagePairs.reduce((n,[i])=>n+viewBytes(decodeForImageProof,i).length,0);
+  requireThat(imageBefore-imageAfter===imageSaved,'Unexpected embedded image payload change');
   const identity={algorithm:profile,assetId:descriptor.id,sourceRevision:descriptor.revision,
     sourceMasterSHA256:descriptor.source.sha256,sourceRuntimeSHA256:sha(bytes),derivedRuntimeSHA256:sha(out)};
   return {bytes:out,report:{version:1,identity,derivativeId:sha(JSON.stringify(identity)),
     status:out.length<bytes.length?'reduced':'no-benefit',before:a,after:b,bytesSaved:bytes.length-out.length,
     convertedIndexAccessors:result.converted,indexAccessorBytesSaved:a.indexAccessorBytes-b.indexAccessorBytes,
-    equivalence:result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
+    duplicateImageViews:result.imagePairs,embeddedImageBytesBefore:imageBefore,embeddedImageBytesAfter:imageAfter,
+    embeddedImageBytesSaved:imageSaved,
+    equivalence:result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
     geometryAndAnimation:'exact decoded core data preserved; no rendered deviation measurement',
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
     geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
@@ -253,8 +363,8 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
 }
 async function main(){
   const [dir,out,flag,profile]=process.argv.slice(2);
-  requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&[GAP_PROFILE,INDEX_PROFILE].includes(profile))),
-    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1]');
+  requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1]');
   const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
@@ -270,5 +380,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

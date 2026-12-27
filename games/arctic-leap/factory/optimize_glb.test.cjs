@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {fixture}=require('./synthetic_model_fixture.cjs');
 const {parseGlb}=require('./validate.cjs');
-const {repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,geometryPayload}=require('./optimize_glb.cjs');
+const {repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,geometryPayload,deduplicateImages,verifyImageEquivalence,embeddedImageBytes}=require('./optimize_glb.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function padded(){
   const {json,bin}=parseGlb(fixture());
@@ -120,4 +120,72 @@ test('geometry payload counts physical union, not repeated references or instanc
   json.bufferViews[1].byteOffset=0;
   json.bufferViews[3].byteOffset=104;
   assert.deepEqual(geometryPayload(encode(json,bin)),{vertex:80,index:24,combined:80,sharedBetweenVertexAndIndex:24});
+});
+
+function duplicateImageFixture(different=false){
+  const {crc}=require('./nonmodel.cjs'),{deflateSync}=require('node:zlib');
+  function chunk(type,data){
+    const name=Buffer.from(type),header=Buffer.alloc(8),tail=Buffer.alloc(4);
+    header.writeUInt32BE(data.length);name.copy(header,4);
+    tail.writeUInt32BE(crc(Buffer.concat([name,data])));
+    return Buffer.concat([header,data,tail]);
+  }
+  function png(change){
+    const h=Buffer.alloc(13);h.writeUInt32BE(16);h.writeUInt32BE(16,4);h[8]=8;h[9]=6;
+    const raw=Buffer.alloc(16*65);
+    for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+      const n=y*65+1+x*4;
+      raw[n]=(x*37+y*19+change)%256;raw[n+1]=(x*13+y*71)%256;
+      raw[n+2]=(x*91+y*11)%256;raw[n+3]=255;
+    }
+    return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',h),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
+  }
+  const {json,bin}=parseGlb(fixture());
+  const chunks=[bin];let offset=bin.length;
+  for(const image of [png(0),png(different?1:0)]){
+    const pad=(4-offset%4)%4;chunks.push(Buffer.alloc(pad));offset+=pad;
+    json.bufferViews.push({buffer:0,byteOffset:offset,byteLength:image.length});
+    chunks.push(image);offset+=image.length;
+  }
+  json.buffers[0].byteLength=offset;
+  json.images=[{bufferView:4,mimeType:'image/png'},{bufferView:5,mimeType:'image/png'}];
+  json.textures=[{source:0},{source:1}];
+  json.materials[0].pbrMetallicRoughness.baseColorTexture={index:0};
+  json.materials[0].emissiveTexture={index:1};json.materials[0].emissiveFactor=[.1,.1,.1];
+  return encode(json,Buffer.concat(chunks));
+}
+test('exact image payload deduplication retains texture identities and validates both GLBs',async()=>{
+  const input=duplicateImageFixture(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const result=await optimize(input,spec,m,'core-glb-identical-image-views-v1');
+  assert.deepEqual(result.report.duplicateImageViews,[[5,4]]);
+  assert.ok(result.report.embeddedImageBytesSaved>0);
+  assert.equal(result.report.embeddedImageBytesBefore,2*result.report.embeddedImageBytesAfter);
+  assert.ok(result.report.bytesSaved>0);
+  assert.equal(result.report.before.drawCalls,result.report.after.drawCalls);
+  assert.deepEqual(result.report.before.geometryReferencedViewBytes,result.report.after.geometryReferencedViewBytes);
+  assert.equal(verifyImageEquivalence(input,result.bytes,[[5,4]]),true);
+  assert.deepEqual(deduplicateImages(input).bytes,result.bytes);
+  assert.deepEqual(deduplicateImages(result.bytes).bytes,result.bytes);
+  const {json,bin}=parseGlb(result.bytes);
+  assert.deepEqual(json.images.map(x=>x.bufferView),[4,4]);
+  assert.deepEqual(json.textures,[{source:0},{source:1}]);
+  const changed=Buffer.from(bin);changed[json.bufferViews[4].byteOffset+20]^=1;
+  assert.throws(()=>verifyImageEquivalence(input,encode(json,changed),[[5,4]]),/bytes changed/);
+  json.materials[0].emissiveFactor=[.2,.1,.1];
+  assert.throws(()=>verifyImageEquivalence(input,encode(json,bin),[[5,4]]),/JSON change/);
+  assert.deepEqual(deduplicateImages(duplicateImageFixture(true)).imagePairs,[]);
+  assert.throws(()=>verifyImageEquivalence(duplicateImageFixture(true),result.bytes,[[5,4]]),/payload differs/);
+  console.log('SYNTHETIC_IMAGE_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
+});
+test('image deduplication skips shared or nonplain buffer views',()=>{
+  let {json,bin}=parseGlb(duplicateImageFixture());
+  json.bufferViews[5].name='authored';
+  assert.deepEqual(deduplicateImages(encode(json,bin)).imagePairs,[]);
+  ({json,bin}=parseGlb(duplicateImageFixture()));
+  json.accessors.push({bufferView:5,componentType:5121,count:1,type:'SCALAR'});
+  assert.deepEqual(deduplicateImages(encode(json,bin)).imagePairs,[]);
+  ({json,bin}=parseGlb(duplicateImageFixture()));
+  json.bufferViews.push({buffer:0,byteOffset:json.bufferViews[5].byteOffset+4,byteLength:4});
+  assert.deepEqual(deduplicateImages(encode(json,bin)).imagePairs,[]);
 });
