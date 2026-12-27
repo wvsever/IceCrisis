@@ -240,5 +240,58 @@ class BoundaryReviewTests(unittest.TestCase):
         self.assertEqual(report["probeBudgetExhaustedPairs"],1)
 
 
+class ShellTopologyTests(unittest.TestCase):
+    def shell(self,name,offset=0,base=0,origin=(0.,0.,0.),scale=4.):
+        return ComponentOccupancyTests().shell(name,offset,base,origin,scale)
+
+    def test_vertex_pinch_despite_closed_oriented_edges(self):
+        outer=self.shell("pinch")
+        other=self.shell("pinch",4,4,scale=-4.)
+        other=[tri(n,i,pts,tuple(0 if v==4 else v for v in ids)) for n,i,ids,pts in other]
+        probe=tri("probe",0,((.5,.5,.5),(.7,.5,.5),(.5,.7,.5)))
+        result=diagnose(outer+other+[probe],new_budget(),8)
+        row=next(x for x in result["componentOccupancy"]["shellTopology"] if x["object"]=="pinch")
+        self.assertEqual(row["boundaryEdges"],0)
+        self.assertEqual(row["nonmanifoldEdges"],0)
+        self.assertEqual(row["inconsistentOrientationEdges"],0)
+        self.assertEqual(row["nonmanifoldVertexLinks"],1)
+        self.assertIn(0,row["nonmanifoldVertexExamples"])
+        self.assertFalse(row["eligible"])
+        self.assertEqual(result["solidOccupancy"]["insideProbes"],0)
+
+    def test_closed_folded_shell_rejected_despite_index_manifold(self):
+        vertices=[(1.,0.,0.),(0.,1.,0.),(-1.,0.,0.),(0.,-1.,0.),(0.,0.,2.),(2.,0.,1.)]
+        ids=[(4,i,(i+1)%4) for i in range(4)]+[(5,(i+1)%4,i) for i in range(4)]
+        faces=[tri("fold",i,tuple(vertices[j] for j in f),f) for i,f in enumerate(ids)]
+        result=diagnose(faces,new_budget(),4)
+        row=result["componentOccupancy"]["shellTopology"][0]
+        self.assertEqual(row["nonmanifoldVertexLinks"],0)
+        self.assertEqual(row["boundaryEdges"],0)
+        self.assertGreater(result["shellContactReview"]["affectedFaces"],0)
+        self.assertIn("observed-or-possible-self-contact",row["reasons"])
+        self.assertFalse(row["eligible"])
+
+    def test_duplicate_and_excluded_degenerate_faces_are_not_clean_shell(self):
+        shell=self.shell("shell")
+        duplicate=tri("shell",4,shell[0][3],shell[0][2])
+        result=diagnose(shell+[duplicate],new_budget(),4)
+        row=result["componentOccupancy"]["shellTopology"][0]
+        self.assertEqual(row["duplicateIndexedFaces"],1)
+        self.assertFalse(row["eligible"])
+        degenerate=tri("shell",4,((5.,5.,5.),)*3,(4,5,6))
+        row=diagnose(shell+[degenerate],new_budget(),5)["componentOccupancy"]["shellTopology"][0]
+        self.assertIn("object-has-excluded-degenerate-face",row["reasons"])
+        self.assertFalse(row["eligible"])
+
+    def test_valid_nested_shells_and_incomplete_sweep(self):
+        result=diagnose(self.shell("outer")+self.shell("inner",origin=(.5,.5,.5),scale=.3),new_budget(),4)
+        self.assertTrue(all(x["eligible"] for x in result["componentOccupancy"]["shellTopology"]))
+        self.assertEqual(result["componentOccupancy"]["allVerticesInsidePairs"],1)
+        budget=new_budget();budget["sweepStepsRemaining"]=1
+        result=diagnose(self.shell("outer"),budget,4)
+        self.assertEqual(result["shellContactReview"]["status"],"unmeasured-sweep-incomplete")
+        self.assertEqual(result["componentOccupancy"]["status"],"unmeasured-sweep-incomplete")
+
+
 if __name__ == "__main__":
     unittest.main()

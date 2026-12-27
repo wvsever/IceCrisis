@@ -6,6 +6,7 @@ import math
 import time
 import resource
 from containment_boundary import BoundaryReview
+from shell_topology import inspect_shell
 
 MAX_COMPONENTS=64
 MAX_VERTEX_TESTS_POSE=250000
@@ -15,7 +16,7 @@ MAX_FACE_TESTS_MODEL=1200000
 MAX_PAIR_WITNESSES=12
 
 
-def components(boxes):
+def components(boxes,excluded_objects=frozenset(),contact_faces=frozenset(),eps=1e-10):
     """Union faces by shared indices within each evaluated object."""
     groups={}
     for box in boxes:
@@ -54,29 +55,16 @@ def components(boxes):
             if len(result)+len(parts)>MAX_COMPONENTS:
                 return None
         for shell in sorted(parts.values(),key=lambda x:min(f[3] for f in x)):
-            vertices,edges={},{}
-            consistent=True
-            for f in shell:
-                ids,points=f[4],f[5]
-                if len(set(ids))!=3:
-                    consistent=False
-                for i,point in zip(ids,points):
-                    if i in vertices and vertices[i]!=point:
-                        consistent=False
-                    vertices[i]=point
-                for i,j in zip(ids,ids[1:]+ids[:1]):
-                    key=(min(i,j),max(i,j))
-                    count,direction=edges.get(key,(0,0))
-                    edges[key]=(count+1,direction+(1 if i<j else -1))
-            eligible=consistent and len(shell)>=4 and all(c==2 and d==0 for c,d in edges.values())
+            vertices={i:point for f in shell for i,point in zip(f[4],f[5])}
+            topology=inspect_shell(shell,excluded_objects,contact_faces,eps)
             lo=tuple(min(f[0][k] for f in shell) for k in range(3))
             hi=tuple(max(f[1][k] for f in shell) for k in range(3))
             result.append({"object":name,"firstTriangle":min(f[3] for f in shell),
-                "faces":shell,"vertices":vertices,"eligible":eligible,"lo":lo,"hi":hi})
+                "faces":shell,"vertices":vertices,"eligible":topology["eligible"],"topology":topology,"lo":lo,"hi":hi})
     return result
 
 
-def component_occupancy(boxes,budget,eps,solid_angle):
+def component_occupancy(boxes,budget,eps,solid_angle,excluded_objects=frozenset(),contact_faces=frozenset()):
     started=time.perf_counter()
     result={"status":"measured-scope-only","componentCount":0,"eligibleTargets":0,
             "ineligibleTargets":0,"completedPairs":0,"sameObjectCompletedPairs":0,
@@ -93,11 +81,12 @@ def component_occupancy(boxes,budget,eps,solid_angle):
         result["elapsedSeconds"]=time.perf_counter()-started
         result["processPeakRssKiB"]=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return result
-    parts=components(boxes)
+    parts=components(boxes,excluded_objects,contact_faces,eps)
     if parts is None:
         result["status"]="unmeasured-component-budget"
         return finish()
     result["componentCount"]=len(parts)
+    result["shellTopology"]=[{"object":p["object"],"firstTriangle":p["firstTriangle"],**p["topology"]} for p in parts]
     result["eligibleTargets"]=sum(p["eligible"] for p in parts)
     result["ineligibleTargets"]=len(parts)-result["eligibleTargets"]
     if not result["eligibleTargets"]:
