@@ -131,6 +131,45 @@ class HistoricalEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.write()
 
+    def test_successor_capture_retains_observations_and_refuses_dismissal(self):
+        _, successor_review = self.make_successor()
+        evidence_dir = self.directory / "evidence"
+        evidence_dir.mkdir()
+        (evidence_dir / "qa.json").write_bytes(self.evidence["qa.json"])
+        binding = self.binding
+        calls = [0]
+        dismiss_on_refresh = [False]
+
+        class API:
+            def get(inner, path):
+                if path == "pulls/1/reviews?per_page=100":
+                    calls[0] += 1
+                    if dismiss_on_refresh[0] and calls[0] == 2:
+                        return [self.review, dict(successor_review, state="DISMISSED")]
+                    return [self.review, successor_review]
+                if path == "pulls/1":
+                    return {"state":"open","head":{"sha":binding["head"],
+                            "repo":{"full_name":v.REPO}},"base":{"sha":binding["base"],
+                            "ref":"main","repo":{"full_name":v.REPO}},"user":{"id":1}}
+                if path == "git/ref/heads/main":
+                    return {"object":{"sha":binding["base"]}}
+                raise AssertionError(path)
+
+        def capture():
+            return archive.capture(API(),1,binding["head"],binding["asset"],
+                                   binding["revision"],binding["gate"],self.policy,
+                                   evidence_dir,None,self.directory)
+
+        with patch.object(archive,"verify",return_value=self.record["result"]):
+            path, digest = capture()
+            self.assertTrue(archive.verify_archive(path,digest)
+                            ["successorReviewObservationsVerified"])
+            calls[0] = 0
+            dismiss_on_refresh[0] = True
+            with self.assertRaisesRegex(ValueError,"Successor reviews changed"):
+                capture()
+            self.assertEqual(list(self.directory.glob("*.zip")),[path])
+
     def test_exact_bytes_and_idempotent_no_overwrite(self):
         path, digest = self.write()
         self.assertEqual(self.write(), (path, digest))
