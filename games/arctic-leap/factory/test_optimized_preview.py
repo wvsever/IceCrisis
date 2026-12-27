@@ -44,6 +44,46 @@ def replace_runtime(files, data):
 
 
 class OptimizedPreviewTests(unittest.TestCase):
+    def test_exact_vertex_profile_committed_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            api = LocalGitAPI(root)
+            _, files = fixture("ice-floe-a")
+            glb = subprocess.check_output(["node", "-e",
+                "process.stdout.write(require('./synthetic_vertex_fixture.cjs').duplicateVertexFixture());"], cwd=HERE)
+            revision, files = replace_runtime(files, glb)
+            folder = root / p.PREFIX / SPECS["ice-floe-a"]["category"] / "ice-floe-a" / revision
+            folder.mkdir(parents=True)
+            for name, data in files.items():
+                (folder / name).write_bytes(data)
+            api.git("add", ".")
+            api.git("commit", "-m", "Synthetic duplicate vertex fixture")
+            head = api.main()
+            source = lambda: p.GitSource(head, root)
+            profile = "core-glb-exact-vertex-tuples-v1"
+            selection = {"ice-floe-a": revision}
+            path = Path(tmp) / "vertices.zip"
+            metrics = o.write_comparison(path, source(), selection, profile)
+            rebuilt = o.verify_rebuild(path, metrics["manifestSHA256"], source())
+            self.assertEqual(rebuilt["optimizationProfile"], profile)
+            self.assertGreater(metrics["canonicalRuntimeBytes"], metrics["optimizedRuntimeBytes"])
+            self.assertEqual(rebuilt["assets"][0]["runtime"][0]["derivative"]["identity"]["sourceRuntimeSHA256"], p.sha(glb))
+            again = Path(tmp) / "again.zip"
+            o.write_comparison(again, source(), selection, profile)
+            self.assertEqual(path.read_bytes(), again.read_bytes())
+            self.assertEqual((folder / "model.glb").read_bytes(), glb)
+            selected = Path(tmp) / "selected.zip"
+            choice = o.select_smallest(selected, source(), selection, list(p.PROFILES))
+            self.assertEqual(len(choice["candidates"]), 5)
+            self.assertEqual(choice["selectedArchiveBytes"], min(x["archiveBytes"] for x in choice["candidates"]))
+            if choice["selectedVersion"] == 1:
+                p.verify_rebuild(selected, choice["manifestSHA256"], source())
+            else:
+                o.verify_rebuild(selected, choice["manifestSHA256"], source())
+            print("SYNTHETIC_VERTEX_PACKAGE_EVIDENCE " + json.dumps(metrics, sort_keys=True))
+            print("SYNTHETIC_VERTEX_SELECTION_EVIDENCE " + json.dumps(choice, sort_keys=True))
+
     def test_exact_image_profile_committed_package(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"

@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {fixture}=require('./synthetic_model_fixture.cjs');
 const {parseGlb}=require('./validate.cjs');
-const {repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,geometryPayload,deduplicateImages,verifyImageEquivalence,embeddedImageBytes}=require('./optimize_glb.cjs');
+const {repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,geometryPayload,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence}=require('./optimize_glb.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function padded(){
   const {json,bin}=parseGlb(fixture());
@@ -160,4 +160,41 @@ test('image deduplication skips shared or nonplain buffer views',()=>{
   ({json,bin}=parseGlb(duplicateImageFixture()));
   json.bufferViews.push({buffer:0,byteOffset:json.bufferViews[5].byteOffset+4,byteLength:4});
   assert.deepEqual(deduplicateImages(encode(json,bin)).imagePairs,[]);
+});
+
+const {duplicateVertexFixture}=require('./synthetic_vertex_fixture.cjs');
+test('exact vertex tuple deduplication preserves triangle corner attributes',async()=>{
+  const input=duplicateVertexFixture(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const result=await optimize(input,spec,m,'core-glb-exact-vertex-tuples-v1');
+  assert.equal(result.report.removedDuplicateVertices,2);
+  assert.equal(result.report.vertexPayloadBytesSaved,64);
+  assert.equal(result.report.before.vertices,6);
+  assert.equal(result.report.after.vertices,4);
+  assert.equal(result.report.before.triangles,result.report.after.triangles);
+  assert.ok(result.report.bytesSaved>0);
+  assert.deepEqual(deduplicateVertices(input).bytes,result.bytes);
+  assert.deepEqual(deduplicateVertices(result.bytes).bytes,result.bytes);
+  const mapping=[0,1,2,3,0,1];
+  assert.equal(verifyVertexEquivalence(input,result.bytes,mapping),true);
+  const {json,bin}=parseGlb(result.bytes);
+  const changed=Buffer.from(bin);changed[json.bufferViews[2].byteOffset]^=1;
+  assert.throws(()=>verifyVertexEquivalence(input,encode(json,changed),mapping),/tuple changed/);
+  const index=Buffer.from(bin);index.writeUInt16LE(3,json.bufferViews[3].byteOffset);
+  assert.throws(()=>verifyVertexEquivalence(input,encode(json,index),mapping),/corner mapping/);
+  console.log('SYNTHETIC_VERTEX_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
+  if(process.env.ARCTIC_VERTEX_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_VERTEX_OPTIMIZATION_REPORT,
+    JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+});
+test('distinct UVs, normals and skin weights are not welded; unsupported layouts skip',()=>{
+  for(const opts of [{uv:true},{normal:true},{weights:true}]){
+    const input=duplicateVertexFixture(opts);
+    assert.equal(deduplicateVertices(input).removedVertices,0);
+  }
+  let {json,bin}=parseGlb(duplicateVertexFixture());
+  json.meshes[0].primitives.push(structuredClone(json.meshes[0].primitives[0]));
+  assert.equal(deduplicateVertices(encode(json,bin)).removedVertices,0);
+  ({json,bin}=parseGlb(duplicateVertexFixture()));
+  json.bufferViews.push({buffer:0,byteOffset:4,byteLength:4});
+  assert.equal(deduplicateVertices(encode(json,bin)).removedVertices,0);
 });
