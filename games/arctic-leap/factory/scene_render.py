@@ -15,6 +15,8 @@ from mathutils.bvhtree import BVHTree
 from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
+from scene_visibility import (ASSETS as VISIBILITY_ASSETS, EPSILON_METRES, probe_indices, in_frustum,
+                              first_blocker, validate_visibility)
 from scene_blend import METHOD as BLEND_METHOD, TOLERANCE as BLEND_TOLERANCE, blend_plan, validate_blends
 from scene_landmarks import BEAR, FISH, PAWS, relative, validate_mapping, validate_evidence
 from scene_capture import scheduled as capture_scheduled, translation as capture_translation, validate_capture, TOLERANCE_METRES
@@ -302,6 +304,61 @@ def surface_geometry(objects):
     require(tree is not None,"Surface BVH construction failed")
     return tree,samples
 
+def visibility_evidence(scene,camera,trees,subjects):
+    started=time.monotonic()
+    bpy.context.view_layer.update()
+    origin=camera.matrix_world.translation.copy()
+    near,far=camera.data.clip_start,camera.data.clip_end
+    actors={}
+    for actor,vertices in subjects.items():
+        indices=probe_indices(len(vertices))
+        m={"probeCount":len(indices),"outsideFrustum":0,"unobstructed":0,
+           "blockedBy":{k:0 for k in VISIBILITY_ASSETS},"firstBlockedWitness":None}
+        for i in indices:
+            p=vertices[i]
+            ndc=list(world_to_camera_view(scene,camera,p))
+            if not in_frustum(ndc,near,far):
+                m["outsideFrustum"]+=1
+                continue
+            ray=p-origin
+            distance=ray.length
+            require(distance>0,"Invalid visibility target distance")
+            direction=ray.normalized()
+            # The near clip is a plane, not a radial distance. Move the
+            # ray origin to its intersection before searching for blockers.
+            near_distance=distance*near/ndc[2]
+            start=origin+direction*near_distance
+            blocker=first_blocker(start,direction,max(0.,distance-near_distance-EPSILON_METRES),trees)
+            if blocker is None:
+                m["unobstructed"]+=1
+                continue
+            asset,local_depth=blocker
+            depth=near_distance+local_depth
+            m["blockedBy"][asset]+=1
+            if m["firstBlockedWitness"] is None:
+                m["firstBlockedWitness"]={"asset":asset,"targetMetres":list(p),"targetNDC":ndc,
+                    "blockerMetres":list(origin+direction*depth),
+                    "targetDistanceMetres":distance,"blockerDistanceMetres":depth}
+        actors[actor]=m
+    row={"method":"SAMPLED_OPAQUE_GEOMETRY_RAYS","cameraMetres":list(origin),
+         "clipMetres":[near,far],"actors":actors,"elapsedSeconds":time.monotonic()-started}
+    validate_visibility(row,{k:len(v) for k,v in subjects.items()})
+    return row
+
+def visibility_fixture():
+    # A target is inside the camera footprint but a triangle lies in front.
+    tri=[(-1,-1,1),(1,-1,1),(0,1,1)]
+    tree=BVHTree.FromPolygons(tri,[(0,1,2)],all_triangles=True)
+    hit=first_blocker(Vector((0,0,0)),Vector((0,0,1)),2.,{"iceberg":tree})
+    require(hit is not None and hit[0]=="iceberg" and abs(hit[1]-1)<1e-6,
+            "Visibility fixture missed blocker")
+    require(first_blocker(Vector((0,0,0)),Vector((0,0,1)),.5,{"iceberg":tree}) is None,
+            "Visibility fixture accepted geometry behind target")
+    require(first_blocker(Vector((2,0,0)),Vector((0,0,1)),2.,{"iceberg":tree}) is None,
+            "Visibility fixture accepted empty ray")
+    require(first_blocker(Vector((0,0,1.1)),Vector((0,0,1)),2.,{"iceberg":tree}) is None,
+            "Visibility fixture accepted geometry before clip plane")
+
 def contact_fixture():
     # A triangle occupies only half its rectangular AABB. A point above the
     # empty half must miss, despite lying inside the AABB footprint.
@@ -504,8 +561,10 @@ def main():
     environment={m["row"]["id"]:world_bounds(m["meshes"]) for m in (a,b,iceberg)}
     if config["synthetic"]:
         contact_fixture()
+        visibility_fixture()
     surface_started=time.monotonic()
     floe_surfaces={m["row"]["id"]:surface_geometry(m["meshes"])[0] for m in (a,b)}
+    environment_surfaces=dict(floe_surfaces,iceberg=surface_geometry(iceberg["meshes"])[0])
     surface_setup_seconds=time.monotonic()-surface_started
     def framing(bb):
         projected=[world_to_camera_view(scene,camera,Vector((x,y,z)))
@@ -562,6 +621,9 @@ def main():
             row["sampledSurfaceDiagnostics"]=contact
             row["landmarkDiagnostics"]=landmark_evidence(mapping,config["synthetic"],bear_points,fish_points,
                                                          fish_tree,floe_surfaces,environment)
+            row["visibilityDiagnostics"]=visibility_evidence(scene,camera,
+                dict(environment_surfaces,**{BEAR:bear_tree,FISH:fish_tree}),
+                {BEAR:bear_samples,FISH:fish_samples})
             del bear_tree,fish_tree,bear_samples,fish_samples
             row["framing"]={"bear":framing(bear_bounds),"fish":framing(fish_bounds),
                             "cameraLocationMetres":list(camera.location)}
@@ -668,9 +730,17 @@ def main():
             # Fixed boundary environment/effect state, not a simulated trajectory.
             apply_effects(frame_by_name[sample["to"]],effect_rows,cards,camera)
             blend_seconds=time.monotonic()-blend_started
-            blends.append(dict(sample,**render(sample["name"],(.45,-1,.75),focus),
-                          method=BLEND_METHOD,bearBounds=bear_bounds,fishBounds=fish_bounds,
-                          bearBlend=bear_metrics,fishBlend=fish_metrics,blendSeconds=blend_seconds))
+            image=render(sample["name"],(.45,-1,.75),focus)
+            bear_tree,bear_samples=surface_geometry(bear_pose)
+            fish_tree,fish_samples=surface_geometry(fish_pose)
+            visibility=visibility_evidence(scene,camera,
+                dict(environment_surfaces,**{BEAR:bear_tree,FISH:fish_tree}),
+                {BEAR:bear_samples,FISH:fish_samples})
+            del bear_tree,fish_tree,bear_samples,fish_samples
+            blends.append(dict(sample,**image,method=BLEND_METHOD,bearBounds=bear_bounds,
+                          fishBounds=fish_bounds,bearBlend=bear_metrics,fishBlend=fish_metrics,
+                          blendSeconds=blend_seconds,visibilityDiagnostics=visibility,
+                          cameraLocationMetres=list(camera.location)))
         finally:
             clear(bear_pose+fish_pose)
     validate_blends(blends,frames)
@@ -705,6 +775,7 @@ def main():
                 "Crossfade samples interpolate local TRS and shape values, not a complete time-continuous gameplay trajectory or validated contact constraint",
                 "Corresponding endpoint vertex displacement measures geometric change, not perceptual quality or continuous motion",
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
+                "Visibility probes treat actor/floe/iceberg triangles as opaque, exclude water and effects, and are not pixel coverage or rendered optical visibility",
                 "Sampled vertex-to-triangle distances are upper bounds on minimum surface distance; vertical clearance is not penetration depth or paw contact",
                 "Explicit bone-local landmarks are unverified reviewer mappings or synthetic probes, not anatomical or attachment acceptance",
                 "Matched capture views force translation at prescribed samples, preserve fish orientation, and do not establish catch eligibility, release continuity or physics",

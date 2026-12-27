@@ -1,5 +1,6 @@
 import copy
 import unittest
+from scene_visibility import ASSETS, probe_indices, in_frustum, validate_visibility
 from scene_blend import blend_weight, blend_plan, validate_blends, METHOD, render_timeout_seconds
 from scene_capture import SAMPLES as CAPTURE_SAMPLES, scheduled, translation, validate_capture
 from scene_landmarks import (BEAR, FISH, PAWS, fixture_mapping, validate_mapping, validate_evidence, relative)
@@ -212,6 +213,38 @@ class SequenceTests(unittest.TestCase):
             validate_blends(broken,frames)
         with self.assertRaises(ValueError):
             validate_blends(rows[:-1],frames)
+
+    def test_visibility_partition_and_witness(self):
+        self.assertEqual(probe_indices(3),[0,1,2])
+        self.assertEqual(len(set(probe_indices(2048))),256)
+        self.assertTrue(in_frustum([.5,.5,2.],.1,10.))
+        for p in ([1.1,.5,2.],[.5,.5,.05],[.5,.5,11.]):
+            self.assertFalse(in_frustum(p,.1,10.))
+        clear={"probeCount":3,"outsideFrustum":1,"unobstructed":2,
+               "blockedBy":{k:0 for k in ASSETS},"firstBlockedWitness":None}
+        blocked=copy.deepcopy(clear)
+        blocked["unobstructed"]=1
+        blocked["blockedBy"]["iceberg"]=1
+        blocked["firstBlockedWitness"]={"asset":"iceberg","targetMetres":[0.,0.,2.],
+            "targetNDC":[.5,.5,2.],"blockerMetres":[0.,0.,1.],
+            "targetDistanceMetres":2.,"blockerDistanceMetres":1.}
+        row={"method":"SAMPLED_OPAQUE_GEOMETRY_RAYS","cameraMetres":[0.,0.,0.],
+             "clipMetres":[.1,10.],"actors":{BEAR:blocked,FISH:clear},"elapsedSeconds":.2}
+        validate_visibility(row,{BEAR:3,FISH:3},camera=[0.,0.,0.])
+        for key,value in (("blockerDistanceMetres",3.),("blockerMetres",[1.,0.,1.]),
+                          ("asset","water"),("targetNDC",[2.,.5,2.])):
+            bad=copy.deepcopy(row)
+            bad["actors"][BEAR]["firstBlockedWitness"][key]=value
+            with self.assertRaises(ValueError):
+                validate_visibility(bad)
+        bad=copy.deepcopy(row)
+        bad["actors"][BEAR]["unobstructed"]=2
+        with self.assertRaises(ValueError):
+            validate_visibility(bad)
+        with self.assertRaises(ValueError):
+            validate_visibility(row,{BEAR:4,FISH:3})
+        with self.assertRaises(ValueError):
+            validate_visibility(row,camera=[1.,0.,0.])
 
 if __name__=="__main__":
     unittest.main()
