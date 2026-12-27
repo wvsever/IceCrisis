@@ -3,12 +3,14 @@
 This is not a live acceptance check, a revocation freshness witness, or promotion
 authority. Each archive digest and both policies must be independently trusted.
 """
-from acceptance_evidence import verify_archive
+from acceptance_evidence import POLICY_LIMIT, verify_archive
+from historical_impact import (merged_pr, current_main, _observe_history,
+                               _gate_review_findings, _successor_review_findings)
 from acceptance_revocation import matching_revocations, verify_chain
-from verify_acceptance import GATES, canonical, need, sha
+from verify_acceptance import GATES, canonical, load_policy, need, sha
 
 
-def assess(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint):
+def _verified_set(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint):
     """Assess exactly one independently anchored archive per required gate.
 
     archives maps each gate to (archive_path, independently_trusted_sha256).
@@ -24,6 +26,7 @@ def assess(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkp
     successor = None
     actors, review_ids = set(), set()
     gate_reports = {}
+    bindings = {}
     legacy = []
     revoked = []
     for gate in GATES:
@@ -33,6 +36,7 @@ def assess(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkp
         path, digest = entry
         result = verify_archive(path, digest)
         binding = result["binding"]
+        bindings[gate] = binding
         need(binding["gate"] == gate, "Archive gate mismatch")
         need(binding["policySHA256"] == policy_hash,
              "Archive acceptance policy differs from revocation epoch")
@@ -76,7 +80,7 @@ def assess(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkp
     status = ("revoked-at-trusted-checkpoint" if revoked else
               "historical-successor-observations-missing" if legacy else
               "consistent-historical-gates-at-trusted-checkpoint")
-    return {"status": status, "binding": common,
+    report = {"status": status, "binding": common,
             "publicationBindingSHA256": publication,
             "successorAttestationSHA256": sha(canonical(successor)) if successor else None,
             "gates": gate_reports, "revokedGates": revoked,
@@ -89,3 +93,57 @@ def assess(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkp
             "latestCheckpointVerified": False,
             "currentAcceptanceVerified": False,
             "promotionAuthorized": False}
+
+    return report, bindings, successor
+
+
+def assess(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint):
+    """Assess historical consistency at a separately trusted checkpoint."""
+    report, _, _ = _verified_set(archives, ledger_raw, revocation_raw,
+                                  acceptance_raw, expected_checkpoint)
+    return report
+
+
+def assess_postmerge(api, archives, ledger_raw, revocation_raw, acceptance_raw,
+                     expected_checkpoint, current_policy_raw):
+    """Combine historical consistency with a single bounded live observation.
+
+    Does not prove latest checkpoint, atomic freshness, or current eligibility.
+    """
+    need(0 < len(current_policy_raw) <= POLICY_LIMIT, "Policy size limit")
+    policy = load_policy(current_policy_raw)
+    report, bindings, successor = _verified_set(
+        archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint)
+    binding = report["binding"]
+    merge = merged_pr(api, binding)
+    main = current_main(api)
+    history = _observe_history(api, binding, successor, merge, main)
+    findings = list(history["findings"])
+    if sha(current_policy_raw) != binding["policySHA256"]:
+        findings.append({"kind": "policy-changed"})
+    path = "pulls/" + str(binding["pullRequest"]) + "/reviews?per_page=100"
+    reviews = api.get(path)
+    snapshot = canonical(reviews)
+    # Refuse a possibly truncated snapshot rather than treating it as evidence
+    # of missing approvals. All roles must use this very same observation.
+    need(isinstance(reviews, list) and len(reviews) < 100,
+         "Review listing may be incomplete")
+    for gate in GATES:
+        gate_findings = _gate_review_findings(
+            reviews, bindings[gate], report["gates"][gate]["reviews"], policy)
+        report["gates"][gate]["observedReviewFindings"] = gate_findings
+        findings.extend(dict(finding, gate=gate) for finding in gate_findings)
+    successor_findings, successor_current = _successor_review_findings(
+        reviews, successor, report["historicalSuccessorObservationsComplete"], policy)
+    findings.extend(successor_findings)
+    need(canonical(api.get(path)) == snapshot, "Reviews changed during impact analysis")
+    need(merged_pr(api, binding) == merge and current_main(api) == main,
+         "Main or merge identity changed during impact analysis")
+    status = ("revoked-at-trusted-checkpoint" if report["revokedGates"] else
+              "combined-postmerge-impact-observed" if findings else
+              "no-observed-combined-postmerge-impact-at-checkpoint")
+    return dict(report, status=status, historicalStatus=report["status"],
+                mergeCommit=merge, observedMain=main, **history,
+                successorReviewObservedCurrent=successor_current) | {
+                    "findings": findings, "reviewSnapshotSHA256": sha(snapshot),
+                    "currentPolicySHA256": sha(current_policy_raw)}

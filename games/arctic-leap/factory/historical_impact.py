@@ -163,18 +163,11 @@ def intermediate_findings(api, snapshots, closure, binding):
     return findings, objects.reads
 
 
-def assess(api, archive_path, expected_digest, current_policy_raw):
-    """Report observed impact only; independent revocation status stays unknown."""
-    need(0 < len(current_policy_raw) <= POLICY_LIMIT, "Policy size limit")
-    policy = load_policy(current_policy_raw)
-    historical = verify_archive(archive_path, expected_digest)
-    binding = historical["binding"]
-    merge = merged_pr(api, binding)
-    main = current_main(api)
+def _observe_history(api, binding, successor, merge, main):
+    """Observe common immutable candidate history once at pinned endpoints."""
     # First-parent reachability deliberately refuses histories it cannot prove.
     ancestry(api, binding["base"], merge)
     snapshots = intermediate_trees(api, merge, main)
-    successor = historical.get("successorRevalidation")
     accepted_hashes = {} if successor is not None else None
     closure = historical_closure(api, binding, file_hashes=accepted_hashes)
     if successor is not None:
@@ -208,12 +201,15 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
             findings.append({"kind": "inventory-changed", "stage": stage})
     interior, history_reads = intermediate_findings(api, snapshots, closure, binding)
     findings.extend(interior)
-    if sha(current_policy_raw) != binding["policySHA256"]:
-        findings.append({"kind": "policy-changed"})
+    return {"dependencyClosure": closure, "findings": findings,
+            "intermediateCommitsInspected": len(snapshots),
+            "intermediateObjectReads": history_reads,
+            "successorClosureVerified": True if successor is not None else None}
+
+
+def _gate_review_findings(reviews, binding, archived_reviews, policy):
+    findings = []
     rule = policy["gates"][binding["gate"]]
-    path = "pulls/" + str(binding["pullRequest"]) + "/reviews?per_page=100"
-    reviews = api.get(path)
-    snapshot = canonical(reviews)
     # A missing/dismissed/superseded archived approval must not be silently
     # replaced by a newly observed approval of the same historical payload.
     try:
@@ -223,8 +219,13 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
         findings.append({"kind": "current-gate-review-unverified"})
     else:
         observed = {canonical(review) for review in selected}
-        if not {canonical(review) for review in historical["reviews"]} <= observed:
+        if not {canonical(review) for review in archived_reviews} <= observed:
             findings.append({"kind": "archived-gate-review-changed"})
+    return findings
+
+
+def _successor_review_findings(reviews, successor, observations_verified, policy):
+    findings = []
     successor_review_current = None
     if successor is not None:
         successor_review_current = False
@@ -242,8 +243,31 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
                 findings.append({"kind": "archived-successor-review-changed"})
             else:
                 successor_review_current = True
-        if not historical["successorReviewObservationsVerified"]:
+        if not observations_verified:
             findings.append({"kind": "historical-successor-observations-missing"})
+    return findings, successor_review_current
+
+
+def assess(api, archive_path, expected_digest, current_policy_raw):
+    """Report observed impact only; independent revocation status stays unknown."""
+    need(0 < len(current_policy_raw) <= POLICY_LIMIT, "Policy size limit")
+    policy = load_policy(current_policy_raw)
+    historical = verify_archive(archive_path, expected_digest)
+    binding = historical["binding"]
+    successor = historical.get("successorRevalidation")
+    merge = merged_pr(api, binding)
+    main = current_main(api)
+    history = _observe_history(api, binding, successor, merge, main)
+    findings = list(history["findings"])
+    if sha(current_policy_raw) != binding["policySHA256"]:
+        findings.append({"kind": "policy-changed"})
+    path = "pulls/" + str(binding["pullRequest"]) + "/reviews?per_page=100"
+    reviews = api.get(path)
+    snapshot = canonical(reviews)
+    findings.extend(_gate_review_findings(reviews, binding, historical["reviews"], policy))
+    successor_findings, successor_review_current = _successor_review_findings(
+        reviews, successor, historical["successorReviewObservationsVerified"], policy)
+    findings.extend(successor_findings)
     need(canonical(api.get(path)) == snapshot, "Reviews changed during impact analysis")
     need(merged_pr(api, binding) == merge and current_main(api) == main,
          "Main or merge identity changed during impact analysis")
@@ -251,10 +275,7 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
             "archiveSHA256": expected_digest, "acceptedBase": binding["base"],
             "acceptedHead": binding["head"], "mergeCommit": merge, "observedMain": main,
             "asset": binding["asset"], "gate": binding["gate"],
-            "dependencyClosure": closure, "findings": findings,
-            "intermediateCommitsInspected": len(snapshots),
-            "intermediateObjectReads": history_reads,
-            "successorClosureVerified": True if successor is not None else None,
+            **history, "findings": findings,
             "successorReviewObservedCurrent": successor_review_current,
             "currentAcceptanceVerified": False, "revocationStatusVerified": False,
             "promotionAuthorized": False}
