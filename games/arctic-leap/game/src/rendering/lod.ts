@@ -1,0 +1,78 @@
+import type { BufferGeometry, Mesh, Object3D, PerspectiveCamera, WebGLRenderer } from 'three';
+
+/** One version of a surface, and how far it strays from the original in metres. */
+export interface Level { geometry: BufferGeometry; error: number }
+
+export interface Subject {
+  model: Object3D;
+  /** Rough distance from the model's origin to its surface, in metres. */
+  radius: number;
+  /** Largest error on screen, in pixels, when this is drawn directly. */
+  tolerance: number;
+}
+
+type View = 'main' | 'mirror';
+interface Part { mesh: Mesh; levels: readonly Level[]; owner: number; at: Record<View, number>; shadow: number }
+
+/** Errors are judged as on a window this high, so that the amount of detail does not depend on the window or the graphics level. */
+const REFERENCE_HEIGHT = 1080;
+/** Waves blur what the water reflects. */
+const MIRROR_TOLERANCE = 4;
+/** A level is dropped only when the simpler one is clearly good enough, so that it does not flicker between two. */
+const MARGIN = 0.75;
+/** Metres that a shadow may be off. */
+const SHADOW_ERROR = 0.05;
+/** Height below which a fish is entirely under water, where it neither casts a shadow nor shows in the reflection. */
+export const SUBMERGED = -0.3;
+
+/** The simplest level that stays within `tolerance` pixels, given the level in use now. */
+export function chooseLevel(errors: readonly number[], pixelsPerMetre: number, tolerance: number, current: number): number {
+  let level = Math.min(current, errors.length - 1);
+  while (level > 0 && errors[level]! * pixelsPerMetre > tolerance) level--;
+  while (level + 1 < errors.length && errors[level + 1]! * pixelsPerMetre <= tolerance * MARGIN) level++;
+  return level;
+}
+
+/** Draws distant models with fewer triangles. Each picture (the view, the mirror image in the water, the shadows) has its own choice. Models without levels are left alone. */
+export class Detail {
+  private readonly parts: Part[] = [];
+  private readonly renderShadows: WebGLRenderer['shadowMap']['render'];
+
+  constructor(private readonly renderer: WebGLRenderer, private readonly subjects: readonly Subject[]) {
+    subjects.forEach(({ model }, owner) => model.traverse((o) => {
+      const mesh = o as Mesh, levels = mesh.geometry?.userData.levels as Level[] | undefined;
+      if (!levels) return;
+      const rough = levels.filter((l) => l.error <= SHADOW_ERROR).length - 1;
+      this.parts.push({ mesh, levels, owner, at: { main: 0, mirror: 0 }, shadow: rough });
+    }));
+    // Shadows are drawn inside the first picture of a frame, after its surfaces have been listed, so they can use other levels without affecting it.
+    const { shadowMap } = renderer;
+    this.renderShadows = shadowMap.render;
+    if (this.parts.length) shadowMap.render = (...scene) => {
+      const before = this.parts.map(({ mesh }) => ({ geometry: mesh.geometry, castShadow: mesh.castShadow }));
+      for (const { mesh, levels, shadow, owner } of this.parts) {
+        mesh.geometry = levels[shadow]!.geometry;
+        mesh.castShadow &&= subjects[owner]!.model.position.y > SUBMERGED;
+      }
+      this.renderShadows.apply(shadowMap, scene);
+      this.parts.forEach(({ mesh }, i) => Object.assign(mesh, before[i]));
+    };
+  }
+
+  /** Call before drawing a picture. `standing` is the index of the subject that carries the bear, which is always drawn in full, or -1. */
+  use(view: View, camera: PerspectiveCamera, standing: number) {
+    const scale = REFERENCE_HEIGHT / (2 * Math.tan((camera.fov * Math.PI) / 360)), { position } = camera;
+    const near = this.subjects.map(({ model, radius }) => scale / Math.max(0.5, model.position.distanceTo(position) - radius));
+    for (const part of this.parts) {
+      const { tolerance } = this.subjects[part.owner]!, full = view === 'main' && part.owner === standing;
+      part.at[view] = full ? 0 : chooseLevel(part.levels.map((l) => l.error), near[part.owner]!, view === 'main' ? tolerance : MIRROR_TOLERANCE, part.at[view]);
+      part.mesh.geometry = part.levels[part.at[view]]!.geometry;
+    }
+  }
+
+  /** Releases every level: the scene itself only knows the ones in use. */
+  dispose() {
+    this.renderer.shadowMap.render = this.renderShadows;
+    for (const { levels } of this.parts) for (const { geometry } of levels) geometry.dispose();
+  }
+}

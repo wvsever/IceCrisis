@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Bot } from './bot';
+import { expectWithinBudget } from './budget';
 
 const foreign: string[] = [], errors: string[] = [];
 
@@ -140,8 +141,22 @@ for (const quality of ['medium', 'high']) test(`${quality} graphics draw the sce
   await page.click('#start');
   await new Bot(page).begin();
   await page.waitForFunction(() => (window as any).arcticLeap.state().tick > 10);
+  // The whole course is in view at the start, so this is the most that is drawn.
+  const { passes } = await page.evaluate(() => (window as any).arcticLeap.drawn());
+  for (const pass of ['shadow', 'mirror', 'main']) expect(passes[pass].calls, pass).toBeGreaterThan(0);
+  await expectWithinBudget(page);
+  await expect(page.locator('#stats')).toContainText('p95');
   await page.reload();
   await expect(page.locator('#quality')).toHaveValue(quality);
+});
+
+test('without ?debug nothing is measured or exposed', async ({ page }) => {
+  await page.goto('/?quality=low');
+  await page.check('#drag');
+  await page.click('#start');
+  await expect(page.locator('.hud .hint')).not.toBeEmpty();
+  await expect(page.locator('#stats')).toHaveCount(0);
+  expect(await page.evaluate(() => 'arcticLeap' in window)).toBe(false);
 });
 
 test('the built page carries the content policy and uses relative paths', async ({ page }) => {

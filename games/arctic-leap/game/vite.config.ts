@@ -21,7 +21,7 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: [contentPolicy],
   test: { include: ['tests/**/*.test.ts'] },
   // Loaded on demand by the game; finding them late would reload the page while it starts.
-  optimizeDeps: { include: ['three', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/utils/SkeletonUtils.js'] },
+  optimizeDeps: { include: ['three', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/utils/SkeletonUtils.js', 'three/examples/jsm/libs/meshopt_simplifier.module.js'] },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },

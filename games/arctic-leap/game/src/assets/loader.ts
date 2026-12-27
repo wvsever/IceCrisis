@@ -22,6 +22,12 @@ export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
     scene.traverse((o) => { o.receiveShadow = true; o.castShadow = id !== 'iceberg'; });
     originals.set(id, { scene, animations });
   }));
+  // The drafts come without simpler versions for use at a distance. The simplifier is WebAssembly, which the content policy of a build refuses,
+  // so accepted models have to bring their own.
+  if (import.meta.env.DEV) {
+    const { addLevels } = await import('./simplify');
+    for (const { scene } of originals.values()) await addLevels(scene);
+  }
   return {
     create(id) {
       const original = originals.get(id);

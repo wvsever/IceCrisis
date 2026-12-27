@@ -10,9 +10,11 @@ import { lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
 import { BearAnimation, FishAnimation } from './animation';
+import { Detail, SUBMERGED } from './lod';
 import { Ocean } from './ocean';
 import type { Quality } from './quality';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
+import { Stats } from './stats';
 
 const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
 const DOTS = 36, RINGS = 14;
@@ -31,6 +33,10 @@ export class SceneView {
   private readonly sun = new DirectionalLight(SUN_COLOR, 4.2);
   private readonly light: ReturnType<typeof skyLight>;
   private readonly ocean: Ocean;
+  private readonly detail: Detail;
+  private readonly bergs: Object3D[] = [];
+  /** Present only with `?debug`. */
+  readonly stats: Stats | null;
   private readonly sky: Mesh;
   private readonly dots: InstancedMesh;
   private readonly dotPaint = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
@@ -46,7 +52,7 @@ export class SceneView {
   private lean = 0;
   private held = { fish: -1, until: 0 };
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.domElement.tabIndex = -1;
@@ -82,6 +88,13 @@ export class SceneView {
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.placeScenery(assets);
+    this.detail = new Detail(this.renderer, [
+      ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 2 })),
+      ...this.bergs.map((model) => ({ model, radius: 10, tolerance: 2 })),
+      ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
+      { model: this.bear, radius: 0.6, tolerance: 0.8 },
+    ]);
+    this.stats = debug ? new Stats(container, this.renderer, quality.name) : null;
 
     const ringPaint = (color: number) => new MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, fog: false });
     this.cues = course.fish.map(() => new Mesh(flat(new RingGeometry(0.8, 1, 28)) as RingGeometry, ringPaint(0xffffff)));
@@ -126,6 +139,7 @@ export class SceneView {
       const berg = assets.create('iceberg');
       berg.position.set(last.anchor.x + dx, -0.3, last.anchor.z + dz);
       berg.rotation.y = turn;
+      this.bergs.push(berg);
       this.scene.add(berg);
     }
     const flag = new Group(), pole = new Mesh(new CylinderGeometry(0.035, 0.035, 2.6, 6), new MeshStandardMaterial({ color: 0x3b4a52 }));
@@ -187,8 +201,15 @@ export class SceneView {
     this.sun.target.position.set(Math.round(at.x / 2) * 2, 0, Math.round(at.z / 2) * 2 + 4);
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIRECTION, 35);
     this.renderer.shadowMap.needsUpdate = true;
-    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, ...this.cues, ...this.rings.map((r) => r.mesh), this.dots, this.target, this.collision]);
+    this.stats?.begin();
+    this.detail.use('mirror', camera, bear.floe);
+    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, ...this.cues, ...this.rings.map((r) => r.mesh), this.dots, this.target, this.collision,
+      ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
+    this.stats?.drew('mirror');
+    this.detail.use('main', camera, bear.floe);
     this.renderer.render(this.scene, camera);
+    this.stats?.drew('main');
+    this.stats?.end();
   }
 
   bearPosition(state: GameState, previous: Bear, alpha: number): Vec3 {
@@ -281,6 +302,8 @@ export class SceneView {
 
   /** Releases every GPU resource and the canvas. */
   dispose() {
+    this.stats?.dispose();
+    this.detail.dispose();
     this.scene.traverse((o) => {
       const { geometry, material } = o as Partial<Mesh>;
       geometry?.dispose();
