@@ -17,7 +17,7 @@ from rigged_lifecycle import blender_run, candidate
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v4"
+PROFILE = "blender-4.5.14-nla-core-glb-v5"
 
 def require(ok, message):
     if not ok:
@@ -141,6 +141,9 @@ def fixture(blender):
                         for clip in spec["clips"]), "Positive skeletal clip coverage incomplete")
             require(set(verified["evaluatedMeshMotionByClip"]) == set(spec["clips"]) and
                     all(v["maxDisplacement"] > 1e-6 and v["samples"] >= 17
+                        and v["maxArmatureContributionChange"] > 1e-6
+                        and v["maxArmatureContribution"] > 0
+                        and v["pairedVertexSamples"] > 0
                         for v in verified["evaluatedMeshMotionByClip"].values()),
                     "Positive evaluated mesh motion coverage incomplete")
             rows.append(verified)
@@ -164,7 +167,8 @@ def fixture(blender):
                              ("unweighted-clip", "Required clip lacks varying bound skeletal channel"),
                              ("rotation-mode-clip", "Required clip lacks varying bound skeletal channel"),
                              ("inactive-armature", "Inactive vertex-group armature deformation"),
-                             ("constrained-clip", "Required clip lacks evaluated mesh movement")):
+                             ("constrained-clip", "Required clip lacks evaluated mesh movement"),
+                             ("shape-key-masks-static-rig", "Required clip lacks changing armature contribution")):
             defect = root / (mode + ".blend")
             subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
                             "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),

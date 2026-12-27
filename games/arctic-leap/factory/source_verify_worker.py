@@ -97,6 +97,8 @@ def evaluated_motion(scene, expected, mesh_bindings):
         delta = a.astype(np.float64) - b
         return float(np.sqrt(np.max(np.sum(delta * delta, axis=1))))
 
+    # Count both sides of paired evaluations across the entire asset.
+    remaining_vertex_samples = 150000000
     results = {}
     for name in sorted(expected):
         participating = set()
@@ -134,25 +136,56 @@ def evaluated_motion(scene, expected, mesh_bindings):
                         | {v for a, b in intervals for v in (a, (a + b) / 2, b)})
         objects = [obj for obj, rig in mesh_bindings if rig in participating]
         require(objects, "No bound mesh for evaluated clip: " + name)
-        first = previous = None
-        maximum = step = endpoint = 0.0
+        modifiers = [next(m for m in obj.modifiers if m.type == "ARMATURE"
+                          and m.object in participating) for obj in objects]
+        first = previous = first_contribution = None
+        maximum = step = endpoint = contribution_change = contribution_peak = 0.0
+        paired_vertex_samples = 0
         for frame in frames:
             whole = math.floor(frame)
             scene.frame_set(whole, subframe=frame - whole)
             current = [coordinates(obj) for obj in objects]
-            require(sum(len(v) for v in current) <= 1000000,
-                    "Evaluated clip vertex budget exceeded")
+            vertex_count = sum(len(v) for v in current)
+            require(vertex_count <= 1000000, "Evaluated clip vertex budget exceeded")
+            require(2 * vertex_count <= remaining_vertex_samples,
+                    "Paired evaluated vertex-sample budget exceeded")
+            remaining_vertex_samples -= 2 * vertex_count
+            paired_vertex_samples += 2 * vertex_count
+            # Disable only the bound armature modifiers, not shape keys or
+            # other animation. Compare the same frame and full modifier stack.
+            try:
+                for modifier in modifiers:
+                    modifier.show_viewport = False
+                bpy.context.view_layer.update()
+                baseline = [coordinates(obj) for obj in objects]
+            finally:
+                for modifier in modifiers:
+                    modifier.show_viewport = True
+                bpy.context.view_layer.update()
+            require(all(a.shape == b.shape for a, b in zip(current, baseline)),
+                    "Armature counterfactual vertex count mismatch")
+            contribution = [a.astype(np.float64) - b for a, b in zip(current, baseline)]
+            contribution_peak = max(contribution_peak, max(
+                float(np.sqrt(np.max(np.sum(v * v, axis=1)))) for v in contribution))
             if first is None:
                 first = current
+                first_contribution = contribution
             else:
+                contribution_change = max(contribution_change, max(
+                    distance(a, b) for a, b in zip(first_contribution, contribution)))
                 endpoint = max(distance(a, b) for a, b in zip(first, current))
                 maximum = max(maximum, endpoint)
                 step = max(step, max(distance(a, b) for a, b in zip(previous, current)))
             previous = current
         require(maximum > 1e-6, "Required clip lacks evaluated mesh movement: " + name)
+        require(contribution_change > 1e-6,
+                "Required clip lacks changing armature contribution: " + name)
         results[name] = {"samples": len(frames), "frameStart": start, "frameEnd": end,
                          "maxDisplacement": maximum, "maxSampleStep": step,
-                         "endpointDisplacement": endpoint}
+                         "endpointDisplacement": endpoint,
+                         "maxArmatureContribution": contribution_peak,
+                         "maxArmatureContributionChange": contribution_change,
+                         "pairedVertexSamples": paired_vertex_samples}
     return results
 
 def inspect():

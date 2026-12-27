@@ -61,7 +61,7 @@ elif mode in {"unweighted-clip", "ancestor-clip", "inactive-armature", "rotation
                         if bag.slot_handle == strip.action_slot.handle:
                             for curve in bag.fcurves:
                                 curve.data_path = rig.pose.bones["root"].path_from_id("rotation_euler")
-elif mode == "constrained-clip":
+elif mode in {"constrained-clip", "shape-key-masks-static-rig"}:
     # Every action still has varying, bound and positively weighted channels;
     # the evaluated rig cannot rotate the tip.
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
@@ -69,6 +69,17 @@ elif mode == "constrained-clip":
     limit.owner_space = "LOCAL"
     limit.use_limit_x = limit.use_limit_y = limit.use_limit_z = True
     limit.min_x = limit.max_x = limit.min_y = limit.max_y = limit.min_z = limit.max_z = 0
+    if mode == "shape-key-masks-static-rig":
+        # The mesh moves at the very same times as the skeletal clips, but
+        # only because of a shape key. The neutralized rig must not get credit.
+        mesh = next(o for o in bpy.context.scene.objects if o.type == "MESH")
+        mesh.shape_key_add(name="Basis")
+        shape = mesh.shape_key_add(name="Synthetic independent deformation")
+        shape.data[0].co.x += .2
+        for frame, value in ((1, 0), (13, 1), (25, 0)):
+            shape.value = value
+            shape.keyframe_insert(data_path="value", frame=frame)
+        bpy.context.scene.frame_set(1)
 elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     track = rig.animation_data.nla_tracks[0]
