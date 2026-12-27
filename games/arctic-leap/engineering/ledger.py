@@ -77,6 +77,16 @@ class ScopeIndex:
                 return True
         return False
 
+# Priority is bounded to 0..100. Each prior committed claim costs one
+# quarter of that range, so repeatedly allocated work cannot monopolize a
+# finite, continuously eligible cohort. The fence is never reset.
+CLAIM_PRIORITY_COST=25
+
+def allocation_rank(priority, issue, previous):
+    generation=0 if previous is None else previous["fence"]
+    require(type(generation) is int and generation>=0,"INVALID_ASSIGNMENT_GENERATION")
+    return (generation*CLAIM_PRIORITY_COST-priority,generation,issue)
+
 def open_pr_paths(snapshot):
     """Trusted adapter must enumerate every open PR and both sides of renames.
     Completeness is asserted by the adapter, never inferred from an empty list.
@@ -292,13 +302,23 @@ class Ledger:
                     if n in active_issues or active_index.conflicts(scope):
                         blocked["activeScope"]+=1
                         continue
-                    candidates.append((-priority,n,scope))
+                    candidates.append((priority,n,scope))
+                ranked=[]
+                previous_by_issue={}
+                if candidates and not any(a["session"]==session for a in active):
+                    # Only inspect history for the <=500 currently eligible candidates.
+                    ids=[n for _,n,_ in candidates]
+                    placeholders=",".join("?" for _ in ids)
+                    previous_by_issue={a["issue"]:a for a in db.execute(
+                        "SELECT issue,fence,expiry,active FROM assignments WHERE issue IN ("+
+                        placeholders+")",ids)}
+                    ranked=[(allocation_rank(priority,n,previous_by_issue.get(n)),priority,n,scope)
+                            for priority,n,scope in candidates]
                 if any(a["session"]==session for a in active):
                     result={"status":"session-busy"}
-                elif candidates:
-                    _,n,scope=min(candidates)
-                    previous=db.execute("SELECT fence,expiry,active FROM assignments WHERE issue=?",
-                                        (n,)).fetchone()
+                elif ranked:
+                    rank,priority,n,scope=min(ranked)
+                    previous=previous_by_issue.get(n)
                     generation=1 if previous is None else previous["fence"]+1
                     recovered=bool(previous and previous["active"] and previous["expiry"]<=now)
                     db.execute("INSERT OR REPLACE INTO assignments VALUES(?,?,?,?,?,1)",
@@ -306,7 +326,12 @@ class Ledger:
                     result={"status":"claimed","issue":n,"fence":generation,
                             "expiresAt":now+ttl,"recoveredExpired":recovered}
                     if service_request:
-                        result.update(branch=engineering_branch(session,n,generation),scope=scope)
+                        static_winner=min(candidates,key=lambda x:(-x[0],x[1]))[1]
+                        result.update(branch=engineering_branch(session,n,generation),scope=scope,
+                                      scheduling=dict(policy="claim-generation-weighted-v1",
+                                          basePriority=priority,priorClaims=generation-1,
+                                          effectivePriority=-rank[0],
+                                          differedFromStaticPriority=n!=static_winner))
                 else:
                     result={"status":"no-eligible-work"}
                 if service_request:

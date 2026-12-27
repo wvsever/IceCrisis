@@ -16,11 +16,12 @@ import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
 from source_verify_glb import (verify_inverse_binds, mutation_regressions,
                                verify_vertex_weights, vertex_weight_mutation_regressions)
-from source_verify_animation import verify_animation, mutation_regression as animation_mutation_regression
+from source_verify_animation import (verify_animation, mutation_regression as animation_mutation_regression,
+                                     transient_mutation_regression)
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v11"
+PROFILE = "blender-4.5.14-nla-core-glb-v12"
 
 def require(ok, message):
     if not ok:
@@ -148,6 +149,7 @@ def verify(blender, spec, descriptor, files, test_weight_mutations=False):
         mutations = vertex_weight_mutation_regressions(runtime, result, witness) if test_weight_mutations else []
         if test_weight_mutations:
             mutations.append(animation_mutation_regression(runtime, result, sampled))
+            mutations.append(transient_mutation_regression(runtime, result, sampled))
         # Keep the bounded report, not raw sampled point coordinates.
         del result["sourceAnimationWitness"]
         return dict(result, exportedAnimatedSkinningEvidence=animation, exportedInverseBindEvidence=inverse_binds,
@@ -214,7 +216,9 @@ def fixture(blender):
                     "Positive fixture inverse-bind coverage incomplete")
             animated = verified["exportedAnimatedSkinningEvidence"]
             require(animated["status"]=="matched" and set(animated["clips"])==set(spec["clips"])
-                    and all(v["samples"]>=3 and v["vertices"]==8 for v in animated["clips"].values()),
+                    and all(v["samples"]==25 and v["vertices"]==8 and v["nativeFramesAvailable"]==25
+                            and v["maxNativeFrameGap"]==1 and not v["budgetLimited"]
+                            for v in animated["clips"].values()),
                     "Positive fixture animated skinning equivalence incomplete")
             weight_evidence = verified["exportedVertexWeightEvidence"]
             require(weight_evidence["sourceVertices"] == 8 and weight_evidence["runtimeVertices"] > 8,
@@ -290,6 +294,8 @@ def fixture(blender):
         require(all(v["authoredVertexIdentityVerified"] is True
                     for v in positive["evaluatedMeshMotionByClip"].values()),
                 "Topology-preserving modifier identity regression")
+        require(positive["exportedAnimatedSkinningEvidence"]["status"]=="unsupported",
+                "Additional modifier incorrectly claimed animated skinning equivalence")
         positive["fixtureVariant"] = "topology-preserving-smooth-modifier"
         baseline = next(row for row in rows if row["asset"] == spec["id"])
         require(positive["skeletalContractByRig"] == baseline["skeletalContractByRig"],

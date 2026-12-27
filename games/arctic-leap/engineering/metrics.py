@@ -79,6 +79,7 @@ def ledger_report(rows,limit):
     examined=eligible=recovered=successful_ci=0
     accepted=set()
     allocation_samples=0
+    weighted_claims=priority_overrides=0
     for seq,at,value in sample:
         result=json.loads(value)
         status=result.get("status")
@@ -91,6 +92,11 @@ def ledger_report(rows,limit):
             issue=result.get("issue")
             if type(issue) is int:
                 accepted.add(issue)
+        scheduling=result.get("scheduling")
+        if status=="claimed" and isinstance(scheduling,dict):
+            weighted_claims+=1
+            if scheduling.get("differedFromStaticPriority") is True:
+                priority_overrides+=1
         diagnostics=result.get("allocationDiagnostics")
         if isinstance(diagnostics,dict):
             allocation_samples+=1
@@ -107,4 +113,5 @@ def ledger_report(rows,limit):
                 historicalAcceptedDistinctIssues=len(accepted),
                 allocation=dict(samples=allocation_samples,examined=examined,eligible=eligible,
                                 blocked={k:blocked[k] for k in BLOCK_REASONS}),
+                scheduling=dict(weightedClaims=weighted_claims,priorityOverrides=priority_overrides),
                 externalCI=None,verifiedClosures=None)
