@@ -17,7 +17,7 @@ from rigged_lifecycle import blender_run, candidate
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v1"
+PROFILE = "blender-4.5.14-nla-core-glb-v2"
 
 def require(ok, message):
     if not ok:
@@ -136,7 +136,10 @@ def fixture(blender):
             blender_run(blender, asset, folder, "reopen")
             m, files = candidate(asset, folder)
             preview.validate_snapshot(files, m, spec)
-            rows.append(verify(blender, spec, m, files))
+            verified = verify(blender, spec, m, files)
+            require(all(verified["movingBoundPoseCurvesByClip"].get(clip, 0) > 0
+                        for clip in spec["clips"]), "Positive skeletal clip coverage incomplete")
+            rows.append(verified)
             modified = dict(files)
             original = files[m["runtime"]["path"]]
             modified[m["runtime"]["path"]] = original[:-1] + bytes([original[-1] ^ 1])
@@ -150,7 +153,10 @@ def fixture(blender):
         for mode, reason in (("text", "Embedded text/script datablocks forbidden"),
                              ("external-image", "Unpacked external image"),
                              ("weight", "Missing or non-normalized deform weights"),
-                             ("clip", "Required editable named action/track missing")):
+                             ("clip", "Required editable named action/track missing"),
+                             ("static-clip", "Required clip lacks varying bound skeletal channel"),
+                             ("object-only-clip", "Required clip lacks varying bound skeletal channel"),
+                             ("muted-clip", "Required clip lacks varying bound skeletal channel")):
             defect = root / (mode + ".blend")
             subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
                             "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
