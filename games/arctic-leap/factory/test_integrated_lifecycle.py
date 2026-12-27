@@ -257,6 +257,117 @@ class LifecycleTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"Archive digest mismatch"):
                     impact.assess(api,archive,"0"*64,policy)
 
+    def test_postmerge_successor_closure_and_revalidator_impact(self):
+        from unittest.mock import patch
+        import zipfile
+        import acceptance_evidence as evidence
+        import historical_impact as impact
+        import verify_acceptance as v
+        from authority import Authority, initialize
+        from successor_revalidation import prepare, record
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)/"repo"
+            root.mkdir()
+            api = LocalGitAPI(root)
+            dep, dep_files = fixture("ice")
+            api.install(dep_files)
+            db = Path(tmp)/"authority.db"
+            initialize(db,MANIFEST,[1])
+            store = Authority(db,MANIFEST,[1],api,lambda:1000000)
+            old = api.main()
+            revision, files = fixture("game-hud",[("ice",dep)])
+            claim = store.change(1,"game-hud","1"*32,b"a"*32,"claim")
+            store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],old,files)
+            head = store.project("2"*32,api)["git"]["commit"]
+            api.git("commit","--allow-empty","-m","Advance main independently")
+            base = api.main()
+            policy = v.canonical({"version":2,"repository":v.REPO,"producerIds":[1],
+                "revalidatorIds":[5],"gates":{g:{"reviewerIds":[i],
+                "criteriaSHA256":"a"*64,"requiredEvidence":["qa.json"]}
+                for i,g in enumerate(v.GATES,2)}})
+            raw = b"synthetic evidence"
+            directory = Path(tmp)/"evidence"
+            directory.mkdir()
+            (directory/"qa.json").write_bytes(raw)
+            reviews = []
+            merged = [None]
+            old_get = api.get
+            def get(path):
+                if path == "pulls/1":
+                    return {"state":"closed" if merged[0] else "open",
+                        "merged":bool(merged[0]),"merge_commit_sha":merged[0],
+                        "head":{"sha":head,"repo":{"full_name":v.REPO}},
+                        "base":{"sha":base,"ref":"main","repo":{"full_name":v.REPO}},
+                        "user":{"id":1}}
+                if path == "pulls/1/reviews?per_page=100":
+                    return list(reviews)
+                if path == "pulls/1/files?per_page=100":
+                    _,_,candidate_path = pub.describe(files,SPECS)
+                    return [{"filename":candidate_path+"/"+name,"status":"added"} for name in files]
+                return old_get(path)
+            def review(uid, review_id, binding):
+                return {"id":review_id,"state":"APPROVED","commit_id":head,
+                        "submitted_at":"2026-01-01T00:00:00Z",
+                        "user":{"id":uid,"type":"User","login":"synthetic"},
+                        "body":json.dumps(dict(binding,reviewerId=uid))}
+            args = (store,api,1,"game-hud",revision,base,head,1,policy)
+            with patch.object(api,"get",side_effect=get):
+                payload,_ = prepare(*args)
+                reviews.append(review(5,10,payload))
+                record(*args)
+                gate = v.receipt_payload(1,head,"game-hud",revision,"structural",None,
+                    v.sha(files["candidate.json"]),{k:v.sha(d) for k,d in files.items() if k!="candidate.json"},
+                    {"qa.json":v.sha(raw)},"a"*64,v.sha(policy),base=base,
+                    inventory_hash=v.sha(MANIFEST))
+                reviews.append(review(2,11,gate))
+                archive,digest = evidence.capture(api,1,head,"game-hud",revision,
+                    "structural",policy,directory,store,Path(tmp))
+                api.git("merge","--no-ff",head,"-m","Merge synthetic successor")
+                merged[0] = api.main()
+                result = impact.assess(api,archive,digest,policy)
+                self.assertEqual(result["findings"],[])
+                self.assertTrue(result["successorClosureVerified"])
+                self.assertTrue(result["successorReviewObservedCurrent"])
+                self.assertFalse(result["currentAcceptanceVerified"])
+                self.assertFalse(result["promotionAuthorized"])
+                self.assertEqual(set(result["dependencyClosure"]),{"ice","game-hud"})
+                reviews[0]["state"] = "DISMISSED"
+                result = impact.assess(api,archive,digest,policy)
+                self.assertEqual(result["findings"],[{"kind":"current-successor-review-unverified"}])
+                self.assertFalse(result["successorReviewObservedCurrent"])
+                reviews[0] = review(5,12,payload)
+                result = impact.assess(api,archive,digest,policy)
+                self.assertEqual(result["findings"],[{"kind":"archived-successor-review-changed"}])
+                reviews[0] = review(5,10,payload)
+                changed = json.loads(policy)
+                changed["revalidatorIds"] = [6]
+                result = impact.assess(api,archive,digest,v.canonical(changed))
+                self.assertEqual({f["kind"] for f in result["findings"]},
+                                 {"policy-changed","current-successor-review-unverified"})
+                # Internally coherent synthetic archive with one dependency
+                # omitted. The independently rebuilt closure must reject it.
+                with zipfile.ZipFile(archive) as bundle:
+                    retained = json.loads(bundle.read("record.json"))
+                att = retained["result"]["publicationAuthority"]["successorRevalidation"]
+                del att["binding"]["dependencyClosure"]["ice"]
+                altered_review = review(5,10,att["binding"])
+                att["reviews"] = v.select_review([altered_review],att["binding"],{5},{1})
+                retained["successorReviewObservations"] = [altered_review]
+                altered, altered_digest = evidence.write_archive(
+                    Path(tmp),retained,policy,{"qa.json":raw})
+                with self.assertRaisesRegex(ValueError,"Historical successor dependency closure mismatch"):
+                    impact.assess(api,altered,altered_digest,policy)
+                # Legacy evidence remains readable but is not silently treated
+                # as retaining original authenticated review observations.
+                with zipfile.ZipFile(archive) as bundle:
+                    retained = json.loads(bundle.read("record.json"))
+                retained["version"] = 1
+                del retained["successorReviewObservations"]
+                legacy, legacy_digest = evidence.write_archive(
+                    Path(tmp),retained,policy,{"qa.json":raw})
+                result = impact.assess(api,legacy,legacy_digest,policy)
+                self.assertEqual(result["findings"],[{"kind":"historical-successor-observations-missing"}])
+
     def test_all_five_kinds_and_immutable_readback(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

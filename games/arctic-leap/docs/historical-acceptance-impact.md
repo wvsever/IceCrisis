@@ -34,3 +34,24 @@ The regression uses an actual isolated Git repository and synthetic fixtures
 only. It distinguishes unrelated commits, additional immutable revisions,
 dependency corruption, policy changes, dismissed reviews, restored dependency
 and inventory mutations, and exhausted history budgets.
+
+
+## Post-merge successor revalidation
+
+For a successor archive, impact analysis proves bounded first-parent ancestry
+from the original publication base to the accepted base and checks the
+candidate head has exactly the original parent. It independently reconstructs
+the complete candidate/dependency file digest inventories and revision trees
+from both pinned bases, and compares them to the retained successor closure.
+Any mismatch refuses analysis rather than inferring a clean history.
+
+The same current GitHub review snapshot used for gate analysis is used to
+recheck the originally retained revalidator receipt under current role policy.
+Dismissed, replaced, missing or unauthorized revalidator approvals produce
+separate findings. Version-1 successor archives explicitly report missing
+historical revalidator observations even if their summaries still match live
+reviews. Version-2 archives retain those original observations. The output
+distinguishes reconstructed successor closure and currently observed matching
+successor review from overall current acceptance (always false); these are null
+for a non-successor archive. Review and main freshness checks remain bounded,
+non-atomic observations, not live authorization or promotion.

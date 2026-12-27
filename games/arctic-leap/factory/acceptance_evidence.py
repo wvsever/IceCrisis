@@ -327,6 +327,7 @@ def verify_archive(path, expected_digest):
     return {"status": "historical-evidence-integrity-verified",
             "archiveSHA256": expected_digest, "binding": result["binding"],
             "reviews": result["reviews"],
+            "successorRevalidation": result["publicationAuthority"].get("successorRevalidation"),
             "successorReviewObservationsVerified": record["version"] == 2,
             "currentAcceptanceVerified": False,
             "revocationStatusVerified": False, "promotionAuthorized": False}
