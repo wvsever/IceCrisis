@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import runtime_preview as p
 import optimized_preview as o
@@ -73,6 +74,18 @@ class OptimizedPreviewTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), again.read_bytes())
             self.assertEqual((folder / "model.glb").read_bytes(), glb)
             print("SYNTHETIC_IMAGE_PACKAGE_EVIDENCE " + json.dumps(metrics, sort_keys=True))
+            # The derivative is smaller, but its complete archive is larger.
+            # The new selector must prefer the actual smaller canonical ZIP.
+            self.assertLess(metrics["archiveBytesSaved"], 0)
+            smallest = Path(tmp) / "smallest.zip"
+            choice = o.select_smallest(smallest, source(), selection, [profile])
+            self.assertEqual(choice["selectedProfile"], "canonical")
+            self.assertEqual(choice["selectedVersion"], 1)
+            self.assertEqual(choice["archiveBytesSaved"], 0)
+            self.assertEqual(choice["selectedArchiveBytes"], smallest.stat().st_size)
+            p.verify_rebuild(smallest, choice["manifestSHA256"], source())
+            self.assertEqual(choice["candidates"][1]["archiveBytes"], path.stat().st_size)
+            print("SYNTHETIC_PACKAGE_SELECTION_FALLBACK " + json.dumps(choice, sort_keys=True))
 
     def test_exact_committed_rebuild_and_measurement(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -154,6 +167,42 @@ class OptimizedPreviewTests(unittest.TestCase):
                 p.write_package(Path(tmp)/"invalid.zip", bad, objects)
             with self.assertRaisesRegex(ValueError, "Unsupported optimization profile"):
                 o.build_pair(source(), selected, "unknown")
+            profiles = ["core-glb-u16-indices-v1", "core-glb-gap-repack-v1",
+                        "core-glb-identical-image-views-v1"]
+            smallest = Path(tmp) / "smallest.zip"
+            choice = o.select_smallest(smallest, source(), selected, profiles)
+            self.assertEqual(choice["selectedVersion"], 2)
+            self.assertGreater(choice["archiveBytesSaved"], 0)
+            self.assertEqual(choice["selectedArchiveBytes"], smallest.stat().st_size)
+            self.assertEqual(choice["selectedArchiveBytes"], min(x["archiveBytes"] for x in choice["candidates"]))
+            self.assertEqual(choice["selectedProfile"], min(
+                (x for x in choice["candidates"] if x["version"] == 2),
+                key=lambda x: (x["archiveBytes"], x["profile"]))["profile"])
+            o.verify_rebuild(smallest, choice["manifestSHA256"], source())
+            reverse = Path(tmp) / "smallest-reverse.zip"
+            again_choice = o.select_smallest(reverse, source(), selected, profiles[::-1])
+            self.assertEqual(choice["manifestSHA256"], again_choice["manifestSHA256"])
+            self.assertEqual(smallest.read_bytes(), reverse.read_bytes())
+            with self.assertRaisesRegex(ValueError, "overwrite"):
+                o.select_smallest(smallest, source(), selected, profiles)
+            invalid = Path(tmp) / "invalid-selection.zip"
+            for bad_profiles in ([], [profile, profile], ["unknown"]):
+                with self.assertRaisesRegex(ValueError, "unique allowlisted"):
+                    o.select_smallest(invalid, source(), selected, bad_profiles)
+            self.assertFalse(invalid.exists())
+            # A failure after a successful first profile must not publish
+            # a misleading partial comparison or leave an archive behind.
+            real_build = o.build_pair
+            def interrupted(src, selection, requested):
+                if requested == sorted(profiles)[1]:
+                    raise ValueError("injected profile failure")
+                return real_build(src, selection, requested)
+            with patch.object(o, "build_pair", side_effect=interrupted):
+                with self.assertRaisesRegex(ValueError, "injected profile failure"):
+                    o.select_smallest(invalid, source(), selected, profiles)
+            self.assertFalse(invalid.exists())
+            self.assertEqual(api.main(), head)
+            print("SYNTHETIC_PACKAGE_SELECTION_BENEFIT " + json.dumps(choice, sort_keys=True))
             print("SYNTHETIC_OPTIMIZED_PACKAGE_EVIDENCE "+json.dumps(metrics, sort_keys=True))
             if os.environ.get("ARCTIC_OPTIMIZED_PREVIEW_REPORT"):
                 Path(os.environ["ARCTIC_OPTIMIZED_PREVIEW_REPORT"]).write_text(json.dumps(
