@@ -150,6 +150,52 @@ class ServiceTests(unittest.TestCase):
         with patch("authority_service.run_observation",return_value={"status":"ok","sha":MAIN}):
             self.assertEqual(api.get("git/ref/heads/main")["object"]["sha"],MAIN)
 
+    def test_projection_create_worker_validates_exact_create_only_response(self):
+        from unittest.mock import MagicMock
+        from urllib.error import HTTPError
+        from authority_projection_ref import create_ref
+        from authority_projection_api import ProjectionAPI
+        ref="refs/heads/arctic-leap/candidate/iceberg/"+"a"*64
+        body={"ref":ref,"sha":MAIN}
+        payload=dict(body,operation="create-ref",token="a"*30,repo="wvsever/IceCrisis")
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.status=201
+        with patch("authority_projection_ref.opener") as factory:
+            factory.return_value.open.return_value=response
+            for returned_ref,kind,sha,expected in (
+                (ref,"commit",MAIN,{"status":"created","ref":ref,"sha":MAIN}),
+                ("refs/heads/main","commit",MAIN,{"status":"uncertain"}),
+                (ref,"tag",MAIN,{"status":"uncertain"}),
+                (ref,"commit","b"*40,{"status":"uncertain"})):
+                response.read.return_value=json.dumps({"ref":returned_ref,
+                    "object":{"type":kind,"sha":sha}}).encode()
+                self.assertEqual(create_ref(payload),expected)
+            request=factory.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url,"https://api.github.com/repos/wvsever/IceCrisis/git/refs")
+            self.assertEqual(request.get_method(),"POST")
+            self.assertEqual(json.loads(request.data),body)
+            response.read.return_value=b"x"*65537
+            self.assertEqual(create_ref(payload),{"status":"uncertain"})
+            factory.return_value.open.side_effect=HTTPError("https://api.github.com",422,"private",{},None)
+            self.assertEqual(create_ref(payload),{"status":"uncertain"})
+            calls=factory.call_count
+            self.assertEqual(create_ref(dict(payload,ref="refs/heads/main")),{"status":"uncertain"})
+            self.assertEqual(create_ref(dict(payload,operation="delete-ref")),{"status":"uncertain"})
+            self.assertEqual(factory.call_count,calls)
+        api=ProjectionAPI("wvsever/IceCrisis","a"*30)
+        with patch("authority_projection_api.run_worker",return_value={"status":"unavailable"}) as worker:
+            with self.assertRaisesRegex(ValueError,"PROJECTION_REF_CREATE_UNCERTAIN"):
+                api.call("POST","git/refs",body)
+            worker.assert_called_once()
+            for method,path,data in (("PATCH","git/refs/heads/main",body),
+                                     ("DELETE","git/refs/heads/main",None),
+                                     ("POST","git/refs",dict(body,ref="refs/heads/main")),
+                                     ("GET","pulls/1",None)):
+                with self.assertRaisesRegex(Refused,"INVALID_PROJECTION_TRANSPORT"):
+                    api.call(method,path,data)
+            self.assertEqual(worker.call_count,1)
+
     def test_outbound_worker_deadline_refuses_final_main_check_without_receipt(self):
         import authority as authority_module
         # A real child consumes stdin then stalls. No network or real credential.
