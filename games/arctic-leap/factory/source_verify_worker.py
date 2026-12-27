@@ -205,6 +205,10 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
 
     # Count both sides of paired evaluations across the entire asset.
     remaining_vertex_samples = 150000000
+    # Extra native-frame comparisons do not consume the existing paired-motion
+    # budget. Divide the extra budget among clips to avoid starving later clips.
+    remaining_extra_samples = 12000000
+    extra_per_clip = remaining_extra_samples // max(1, len(expected))
     results = {}
     # Start with a conservative linear-blend, single-mesh profile. No
     # assumption of equivalence for dual quaternion, mask, shape key or
@@ -265,16 +269,44 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
         first = previous = first_contribution = None
         maximum = step = endpoint = contribution_change = contribution_peak = 0.0
         paired_vertex_samples = 0
-        native = [f for f in frames if abs(f-round(f)) < 1e-8]
+        paired_frames = set(frames)
         sample_frames = set()
         if sample_obj is not None:
-            if len(intervals) == 1 and len(native) >= 3 and start == native[0] and end == native[-1]:
-                sample_frames = {native[i*(len(native)-1)//4] for i in range(5)}
-                animation_witness["clips"][name] = {"duration": (end-start)*scene.render.fps_base/scene.render.fps,
-                                                     "samples": []}
+            if len(intervals) == 1 and start.is_integer() and end.is_integer() and end-start >= 2:
+                first_frame, last_frame = int(start), int(end)
+                native_count = last_frame-first_frame+1
+                desired_count = min(native_count, 25)
+                desired = {first_frame+i*(native_count-1)//(desired_count-1) for i in range(desired_count)}
+                native_paired = {int(f) for f in paired_frames if float(f).is_integer()}
+                # Prefer the desired evenly spaced frames; reuse already
+                # evaluated integer frames when the extra sample cap binds.
+                extras = sorted(desired-native_paired)
+                vertex_cost = len(sample_obj.data.vertices)
+                allowance = min(len(extras), extra_per_clip//vertex_cost,
+                                remaining_extra_samples//vertex_cost)
+                if allowance == len(extras):
+                    sample_frames = desired
+                else:
+                    chosen = ({extras[0]} if allowance == 1 else
+                              {extras[i*(len(extras)-1)//(allowance-1)] for i in range(allowance)}
+                              if allowance > 1 else set())
+                    available = sorted(native_paired | chosen)
+                    count = min(len(available), 25)
+                    sample_frames = {available[i*(len(available)-1)//(count-1)] for i in range(count)} if count > 1 else set(available)
+                if len(sample_frames) >= 3:
+                    animation_witness["clips"][name] = {
+                        "duration": (end-start)*scene.render.fps_base/scene.render.fps,
+                        "firstFrame": first_frame, "lastFrame": last_frame,
+                        "secondsPerFrame": scene.render.fps_base/scene.render.fps,
+                        "extraVertexSamples": len(sample_frames-paired_frames)*vertex_cost,
+                        "budgetLimited": allowance < len(extras), "samples": []}
+                    remaining_extra_samples -= len(sample_frames-paired_frames)*vertex_cost
+                else:
+                    sample_frames = set()
+                    animation_witness["clips"][name] = {"unsupported": "Native frame coverage limited by sample budget"}
             else:
-                animation_witness["clips"][name] = {"unsupported": "Non-single interval or insufficient native frames"}
-        for frame in frames:
+                animation_witness["clips"][name] = {"unsupported": "Requires single integral interval with at least three native frames"}
+        for frame in sorted(paired_frames | sample_frames):
             whole = math.floor(frame)
             scene.frame_set(whole, subframe=frame - whole)
             current = [coordinates(obj) for obj in objects]
@@ -287,8 +319,13 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
                 yup[:,2] *= -1
                 require(bool(np.isfinite(yup).all()), "Nonfinite source animation witness")
                 animation_witness["clips"][name]["samples"].append({
+                    "frame": int(frame),
                     "seconds": (frame-start)*scene.render.fps_base/scene.render.fps,
                     "positions": yup.tolist()})
+            # Additional native frames compare actual evaluated positions
+            # only; preserve the original paired-motion sampling schedule.
+            if frame not in paired_frames:
+                continue
             vertex_count = sum(len(v) for v in current)
             require(vertex_count <= 1000000, "Evaluated clip vertex budget exceeded")
             require(2 * vertex_count <= remaining_vertex_samples,
@@ -543,7 +580,7 @@ def inspect():
               "images": images,
               "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": export_seconds,
                                 "evaluatedMotion": time.monotonic() - motion_started}}
-    Path("/output/source-evidence.json").write_text(json.dumps(result, indent=2, allow_nan=False))
+    Path("/output/source-evidence.json").write_text(json.dumps(result, separators=(",", ":"), allow_nan=False))
 
 if __name__ == "__main__":
     inspect()
