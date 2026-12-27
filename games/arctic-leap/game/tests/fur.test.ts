@@ -194,3 +194,40 @@ test('every piece of the shader still finds its place in Three', () => {
   furShadow().onBeforeCompile(shadow as never, null as never);
   expect(shadow.vertexShader).toContain('uv2.x');
 });
+
+test('optical coat response preserves the standard lighting and exposure pipeline for each variant', () => {
+  const uniforms = furUniforms(null as never);
+  const keys = new Set<string>();
+  for (const part of ['skin', 'shell', 'lock'] as FurPart[]) for (const steps of [1, 4]) {
+    const material = new MeshStandardMaterial();
+    const shader = { ...ShaderLib.physical, uniforms: {} };
+    furnish(material, part, uniforms, steps);
+    material.onBeforeCompile(shader as never, null as never);
+    const f = shader.fragmentShader;
+    expect(f.indexOf('furShare = furSkinShare;')).toBeLessThan(f.indexOf('float dryFurRoughness'));
+    expect(f).toContain('mix(diffuse * furLight, 1.0, transmitted)');
+    expect(f).toContain('RE_Direct_Physical');
+    expect(f).toContain('validHalf * shine');
+    expect(f).toContain('#include <tonemapping_fragment>');
+    expect(f).toContain('#include <colorspace_fragment>');
+    expect(f).not.toContain('vec3(1.20, 1.22, 1.25)');
+    expect(material.defines?.FUR_STEPS).toBe(steps);
+    keys.add(material.customProgramCacheKey());
+    material.dispose();
+  }
+  expect(keys.size).toBe(6);
+  expect(uniforms.uRootTint.value.r).toBeGreaterThan(uniforms.uRootTint.value.b);
+});
+
+test('the direct scattering approximation is bounded across grazing, frontal and backlit views', () => {
+  // Numerical reference for the shader's convex scattering mix, not a GPU execution test.
+  for (const diffuse of [0, 0.1, 0.5, 1]) for (const light of [0.32, 0.5, 1])
+    for (const thin of [0, 0.5, 1]) for (const guard of [0, 0.5, 1])
+      for (const wet of [0, 0.5, 1]) for (const against of [0, 0.5, 1]) for (const rim of [0, 0.5, 1]) {
+        const transmission = 0.38 * thin * (0.35 + 0.65 * guard) * (1 - 0.6 * wet) * against * rim;
+        const scatter = diffuse * light * (1 - transmission) + transmission;
+        expect(scatter).toBeGreaterThanOrEqual(0);
+        expect(scatter).toBeLessThanOrEqual(1);
+        if (!thin || !against || !rim) expect(scatter).toBeCloseTo(diffuse * light);
+      }
+});
