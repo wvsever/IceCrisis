@@ -63,7 +63,7 @@ def verify(blender, spec, descriptor, files):
                "--setenv", "BLENDER_USER_CONFIG", "/tmp/config",
                "/usr/bin/prlimit", "--as=8589934592", "--cpu=120", "--fsize=52428800", "--nofile=512", "--",
                "/blender/blender", "--background", "--factory-startup", "--disable-autoexec",
-               "--threads", "2", "--python-exit-code", "1", "--python", "/input/worker.py", "--",
+               "--threads", "1", "--python-exit-code", "1", "--python", "/input/worker.py", "--",
                "--asset", spec["id"], "--clips", json.dumps(spec["clips"]), "--rig", "yes" if spec["rig"] else "no"]
         # A file-backed bounded diagnostic tail avoids buffering arbitrary
         # Blender output in the parent. prlimit also caps the child's writes.
