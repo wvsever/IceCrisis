@@ -131,11 +131,14 @@ def collapse(verts, tri, edges):
     return verts[used], tri.reshape(-1, 3)
 
 
-def surface(verts, tri, normal_of, angle=66):
-    """Unwrap, removing the rare triangles for which Blender cannot build a tangent frame."""
+def surface(verts, tri, normal_of, angle=66, spread=None):
+    """Unwrap, removing the rare triangles for which Blender cannot build a tangent frame.
+
+    spread moves vertices for the layout only, to give some places more texels.
+    """
     for _ in range(8):
         normals = normal_of(verts)
-        uv = unwrap(verts, tri, angle)
+        uv = unwrap(verts if spread is None else spread(verts), tri, angle)
         obj = mesh_object("tangents", verts, tri, uv, normals)
         mesh = obj.data
         mesh.calc_tangents()
