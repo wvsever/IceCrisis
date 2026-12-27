@@ -1,6 +1,6 @@
 # Technical architecture
 
-Status: proposed. The game is a standalone browser application in this repository (owner decision, 27 December 2026; Keystone has no engine). Dependencies are confirmed in M0.
+Status: stack confirmed in M0; M1 uses it with placeholder shapes. The game is a standalone browser application in this repository (owner decision, 27 December 2026; Keystone has no engine). Dependencies and their licenses are listed in the [game README](../game/README.md).
 
 ## Stack and separation
 TypeScript, Three.js with WebGL 2 baseline, Vite for the development server and static build, GLB/glTF 2.0 models and skeletal animation. WebGPU optional only after baseline validation. Pin exact dependency versions with a lockfile and bundle everything; no runtime CDN or external service.
