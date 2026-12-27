@@ -10,11 +10,12 @@ import sys
 import time
 
 import bpy
-from mathutils import Vector
+from mathutils import Vector, Matrix, Quaternion
 from mathutils.bvhtree import BVHTree
 from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
+from scene_blend import METHOD as BLEND_METHOD, TOLERANCE as BLEND_TOLERANCE, blend_plan, validate_blends
 from scene_landmarks import BEAR, FISH, PAWS, relative, validate_mapping, validate_evidence
 from scene_capture import scheduled as capture_scheduled, translation as capture_translation, validate_capture, TOLERANCE_METRES
 from scene_contacts import (MAX_TRIANGLES, MAX_VERTICES, sample_indices, closest, support, validate_contacts)
@@ -123,12 +124,18 @@ def place(model, x, y, z, anchor="bottom"):
     model["parent"].location = (x-cx, y-cy, z-base)
     bpy.context.view_layer.update()
 
-def freeze(model, clip, phase):
+def sample_clip(model, clip, phase):
     reset(model)
     start, end = activate_clip(model["sources"], clip)
     frame = start + (end-start)*phase
     bpy.context.scene.frame_set(math.floor(frame), subframe=frame-math.floor(frame))
     bpy.context.view_layer.update()
+
+def freeze(model, clip, phase):
+    sample_clip(model,clip,phase)
+    return freeze_current(model)
+
+def freeze_current(model):
     deps = bpy.context.evaluated_depsgraph_get()
     copies = []
     for obj in model["meshes"]:
@@ -141,6 +148,73 @@ def freeze(model, clip, phase):
         obj.hide_render = True
         copies.append(copy)
     return copies
+
+def matrix_residual(a,b):
+    return max(abs(a[i][j]-b[i][j]) for i in range(4) for j in range(4))
+
+def checked_trs(matrix):
+    require(all(math.isfinite(x) for row in matrix for x in row),"Nonfinite blend matrix")
+    loc,rot,scale=matrix.decompose()
+    require(all(s>1e-8 for s in scale) and
+            matrix_residual(matrix,Matrix.LocRotScale(loc,rot,scale))<=BLEND_TOLERANCE,
+            "Unsupported sheared/reflected/degenerate blend transform")
+    return loc,rot,scale
+
+def mix_trs(a,b,w):
+    la,qa,sa=checked_trs(a)
+    lb,qb,sb=checked_trs(b)
+    if qa.dot(qb)<0:
+        qb.negate()
+    angle=2*math.acos(min(1.,max(0.,qa.dot(qb))))
+    return Matrix.LocRotScale(la.lerp(lb,w),qa.slerp(qb,w),sa.lerp(sb,w)),angle
+
+def blend_state(model,clip,phase):
+    sample_clip(model,clip,phase)
+    return ([o.matrix_basis.copy() for o,_ in model["transforms"]+model["bones"]],
+            [float(k.value) for k,_ in model["shape"]])
+
+def freeze_blend(model,clips,sample):
+    a,sa=blend_state(model,clips[0],sample["outgoingPhase"])
+    b,sb=blend_state(model,clips[1],sample["incomingPhase"])
+    reset(model)
+    w=sample["weight"]
+    mixed=[mix_trs(x,y,w) for x,y in zip(a,b)]
+    expected_shapes=[(1-w)*x+w*y for x,y in zip(sa,sb)]
+    holders=[o for o,_ in model["transforms"]+model["bones"]]
+    require(len(holders)==len(a)==len(b) and len(sa)==len(sb)==len(model["shape"]),
+            "Blend state correspondence changed")
+    for holder,(matrix,_) in zip(holders,mixed):
+        holder.matrix_basis=matrix
+    for (key,_),value in zip(model["shape"],expected_shapes):
+        key.value=value
+    bpy.context.view_layer.update()
+    # Read actual applied basis values before freezing the evaluated geometry.
+    residual=max((matrix_residual(o.matrix_basis,m) for o,(m,_) in zip(holders,mixed)),default=0.)
+    shape_residual=max((abs(k.value-v) for (k,_),v in zip(model["shape"],expected_shapes)),default=0.)
+    require(residual<=BLEND_TOLERANCE and shape_residual<=BLEND_TOLERANCE,
+            "Blend application changed requested local state")
+    return freeze_current(model),{"transformCount":len(holders),"shapeCount":len(sa),
+        "maxSourceRotationRadians":max((angle for _,angle in mixed),default=0.),
+        "maxAppliedMatrixResidual":residual,"maxAppliedShapeResidual":shape_residual}
+
+def blend_fixture():
+    a=Matrix.Identity(4)
+    b=Matrix.LocRotScale(Vector((2,0,0)),Quaternion((0,0,1),math.pi/2),Vector((1,1,1)))
+    mid,angle=mix_trs(a,b,.5)
+    require(abs(angle-math.pi/2)<1e-6 and
+            (mid.translation-Vector((1,0,0))).length<1e-6 and
+            (mid.to_quaternion() @ Vector((1,0,0))-Vector((math.sqrt(.5),math.sqrt(.5),0))).length<1e-6,
+            "Blend fixture failed translation or rotation")
+    for w,expected in ((0.,a),(1.,b)):
+        require(matrix_residual(mix_trs(a,b,w)[0],expected)<1e-6,"Blend endpoint mismatch")
+    shear=a.copy()
+    shear[0][1]=.5
+    try:
+        checked_trs(shear)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Unsupported shear accepted")
 
 def resolve_landmarks(model, mapping):
     if mapping is None:
@@ -575,6 +649,34 @@ def main():
         captures=[f["captureReview"] for f in frames if "captureReview" in f]
         require(len(captures)==5 and any(c["freeAnchorDistanceMetres"]>.01 for c in captures),
                 "Synthetic capture fixture did not exercise attachment translation")
+    blends=[]
+    if config["synthetic"]:
+        blend_fixture()
+    frame_by_name={f["name"]:f for f in frames}
+    for sample in blend_plan(frames):
+        blend_started=time.monotonic()
+        place(bear,*sample["bearPlacement"])
+        place(fish,*sample["fishPlacement"],anchor="center")
+        bear_pose,bear_metrics=freeze_blend(bear,sample["bearClips"],sample)
+        fish_pose=[]
+        try:
+            fish_pose,fish_metrics=freeze_blend(fish,sample["fishClips"],sample)
+            bear_bounds,fish_bounds=world_bounds(bear_pose),world_bounds(fish_pose)
+            focus=Vector((sample["bearPlacement"][0],0,freeboard+.5))
+            camera.location=focus+Vector((.45,-1,.75)).normalized()*extent*1.6
+            aim(camera,focus)
+            # Fixed boundary environment/effect state, not a simulated trajectory.
+            apply_effects(frame_by_name[sample["to"]],effect_rows,cards,camera)
+            blend_seconds=time.monotonic()-blend_started
+            blends.append(dict(sample,**render(sample["name"],(.45,-1,.75),focus),
+                          method=BLEND_METHOD,bearBounds=bear_bounds,fishBounds=fish_bounds,
+                          bearBlend=bear_metrics,fishBlend=fish_metrics,blendSeconds=blend_seconds))
+        finally:
+            clear(bear_pose+fish_pose)
+    validate_blends(blends,frames)
+    if config["synthetic"]:
+        require(any(row["bearBlend"]["maxSourceRotationRadians"]>1e-4 for row in blends),
+                "Synthetic blend did not exercise differing imported poses")
     # Separate material swatches; do not override the supplied model materials.
     for obj in list(scene.objects):
         if obj.type=="MESH":
@@ -586,6 +688,7 @@ def main():
     result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
               "frames":frames,"materialSwatches":swatches,
               "sequenceBoundaryDiagnostics":boundaries,"transitionDiagnosticSeconds":transition_seconds,
+              "blendReviews":blends,
               "environmentBounds":environment,"surfaceSetupSeconds":surface_setup_seconds,
               "floeSeparation":relation(environment["ice-floe-a"],environment["ice-floe-b"]),
               "sceneInputSHA256":sha(args.input),
@@ -598,7 +701,8 @@ def main():
                            "scaling":"none","physics":"not-simulated"},
               "elapsedSeconds":time.monotonic()-started,"artisticAcceptance":False,"runtimeAcceptance":False,
               "limitations":["AABB clearance is not contact or collision detection",
-                "Review clock and sampled authored clips are not blended or collision-resolved animation",
+                "Baseline review clock is not blended or collision-resolved animation; separate crossfade views use fixed boundary placement",
+                "Crossfade samples interpolate local TRS and shape values, not a complete time-continuous gameplay trajectory or validated contact constraint",
                 "Corresponding endpoint vertex displacement measures geometric change, not perceptual quality or continuous motion",
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
                 "Sampled vertex-to-triangle distances are upper bounds on minimum surface distance; vertical clearance is not penetration depth or paw contact",

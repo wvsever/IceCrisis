@@ -10,7 +10,7 @@ from acceptance_revocation import matching_revocations, verify_chain
 from verify_acceptance import GATES, canonical, load_policy, need, sha
 
 
-def _verified_set(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint):
+def _verified_set(archives, ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint, *, prior_checkpoint=None):
     """Assess exactly one independently anchored archive per required gate.
 
     archives maps each gate to (archive_path, independently_trusted_sha256).
@@ -19,7 +19,8 @@ def _verified_set(archives, ledger_raw, revocation_raw, acceptance_raw, expected
     need(isinstance(archives, dict) and set(archives) == set(GATES),
          "Exactly three required gate archives must be provided")
     # Authenticate once, under a single independently retained checkpoint.
-    records = verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint)
+    records = verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint,
+                           prior_checkpoint=prior_checkpoint)
     policy_hash = sha(acceptance_raw)
     common = None
     publication = None
@@ -147,3 +148,20 @@ def assess_postmerge(api, archives, ledger_raw, revocation_raw, acceptance_raw,
                 successorReviewObservedCurrent=successor_current) | {
                     "findings": findings, "reviewSnapshotSHA256": sha(snapshot),
                     "currentPolicySHA256": sha(current_policy_raw)}
+
+
+def assess_witnessed(archives, ledger_raw, revocation_raw, acceptance_raw, *,
+                     receipt_raw, witness_raw, expected_witness_digest, prior_checkpoint,
+                     challenge, started_ms, observed_ms):
+    """Assess historical gates at a fresh independently witnessed checkpoint.
+
+    Freshness is relative to the trusted caller observation, not return time.
+    No production authority or global latest-state guarantee is inferred.
+    """
+    from revocation_witness import verify_receipt
+    witness = verify_receipt(receipt_raw, witness_raw, expected_witness_digest,
+                             revocation_raw, acceptance_raw, prior_checkpoint,
+                             challenge, started_ms, observed_ms)
+    report, _, _ = _verified_set(archives, ledger_raw, revocation_raw, acceptance_raw,
+                                 witness["checkpoint"], prior_checkpoint=witness["priorCheckpoint"])
+    return dict(report, checkpointWitness=dict(witness, retainedCheckpointContinuityVerified=True))

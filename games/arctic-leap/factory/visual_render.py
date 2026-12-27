@@ -17,6 +17,7 @@ from animated_surface_metrics import (SurfaceMotion, evaluated_surface, budget a
                                       verify_surface_fixtures)
 from crossing_metrics import diagnose, new_budget, MAX_TRIANGLES_POSE
 from anatomical_regions import RegionExtraction
+from containment_boundary import concave_fixture_geometry
 import time
 import resource
 
@@ -180,8 +181,26 @@ def crossing_fixture(scene):
         interior=evaluated_crossings([shell,fixtures[1]],budget,4)
         require(interior["solidOccupancy"]["insideProbes"]==3,
                 "Evaluated solid occupancy fixture missed interior probes")
+        vertices,faces,bridge=concave_fixture_geometry()
+        concave_mesh=bpy.data.meshes.new("QA concave shell")
+        concave_mesh.from_pydata(vertices,[],faces)
+        concave_mesh.update()
+        concave=bpy.data.objects.new("QA concave shell",concave_mesh)
+        scene.collection.objects.link(concave)
+        fixtures.append(concave)
+        for vertex,co in zip(fixtures[1].data.vertices,bridge):
+            vertex.co=co
+        fixtures[1].data.update()
+        concave_report=evaluated_crossings([concave,fixtures[1]],new_budget(),4)
+        occupancy=concave_report["componentOccupancy"]
+        require(occupancy["allVerticesInsidePairs"]==1 and
+                occupancy["boundaryReview"]["possibleBoundaryContactPairs"]==1 and
+                occupancy["boundaryReview"]["exteriorWitnessPairs"]==1,
+                "Evaluated concave fixture missed an exterior edge with interior vertices")
+        require(interior["componentOccupancy"]["boundaryReview"]["separatedSurfacePairs"]==1,
+                "Evaluated interior fixture failed surface separation")
         return {"syntheticNotArtwork": True, "crossing": crossing, "separated": separated,
-                "coplanar":coplanar,"interior":interior}
+                "coplanar":coplanar,"interior":interior,"concaveBridge":concave_report}
     finally:
         for obj in fixtures:
             data = obj.data

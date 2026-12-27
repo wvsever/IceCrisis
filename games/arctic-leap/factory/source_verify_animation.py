@@ -1,0 +1,226 @@
+"""Bounded independent glTF TRS sampling and world-space linear blend skinning."""
+import bisect
+import hashlib
+import math
+import struct
+import time
+
+from source_verify_glb import (parse, lookup, product, matrix_rows, attribute_reader,
+                               values_at, require, IDENTITY, MAX_NODES)
+
+MAX_CHANNELS = 4096
+MAX_KEYS = 500000
+MAX_SAMPLES = 60
+MAX_VERTICES = 32
+TIME_TOLERANCE = 1e-5
+POSITION_TOLERANCE = 2e-4
+
+
+def quaternion(value):
+    require(len(value) == 4 and all(math.isfinite(x) for x in value),
+            "Invalid animation quaternion")
+    length = math.sqrt(sum(x*x for x in value))
+    require(abs(length-1) <= 1e-3, "Nonunit animation quaternion")
+    return tuple(x/length for x in value)
+
+
+def slerp(a,b,t):
+    a,b = quaternion(a),quaternion(b)
+    dot = sum(x*y for x,y in zip(a,b))
+    if dot < 0:
+        b,dot = tuple(-x for x in b),-dot
+    dot = min(1.,dot)
+    if dot > .9995:
+        q = tuple(x+(y-x)*t for x,y in zip(a,b))
+        length = math.sqrt(sum(x*x for x in q))
+        return tuple(x/length for x in q)
+    angle = math.acos(dot)
+    denominator = math.sin(angle)
+    return tuple((math.sin((1-t)*angle)*x+math.sin(t*angle)*y)/denominator for x,y in zip(a,b))
+
+
+def local_matrix(node, updates):
+    if "matrix" in node:
+        require(not updates and len(node["matrix"]) == 16, "Animated matrix node unsupported")
+        values = node["matrix"]
+        return tuple(values[c*4+r] for r in range(4) for c in range(4))
+    x,y,z,w = quaternion(updates.get("rotation",node.get("rotation",[0,0,0,1])))
+    sx,sy,sz = updates.get("scale",node.get("scale",[1,1,1]))
+    tx,ty,tz = updates.get("translation",node.get("translation",[0,0,0]))
+    return ((1-2*y*y-2*z*z)*sx, (2*x*y-2*z*w)*sy, (2*x*z+2*y*w)*sz, tx,
+            (2*x*y+2*z*w)*sx, (1-2*x*x-2*z*z)*sy, (2*y*z-2*x*w)*sz, ty,
+            (2*x*z-2*y*w)*sx, (2*y*z+2*x*w)*sy, (1-2*x*x-2*y*y)*sz, tz,
+            0.,0.,0.,1.)
+
+
+def ancestors(document, joints):
+    nodes = document["nodes"]
+    require(len(nodes) <= MAX_NODES, "Animation node budget exceeded")
+    parents = {}
+    for i,node in enumerate(nodes):
+        for child in node.get("children",[]):
+            lookup(nodes,child)
+            require(child not in parents, "Multiple animation node parents")
+            parents[child] = i
+    relevant = set()
+    for joint in joints:
+        seen = set()
+        current = joint
+        while current is not None:
+            require(current not in seen and len(seen) < 128, "Invalid animation hierarchy")
+            seen.add(current)
+            current = parents.get(current)
+        relevant.update(seen)
+    return parents,relevant
+
+
+def channels(document,binary,clip,relevant):
+    tracks = {}
+    total = 0
+    require(0 < len(clip["channels"]) <= MAX_CHANNELS, "Animation channel budget exceeded")
+    for channel in clip["channels"]:
+        target = channel["target"]
+        node,path = target["node"],target["path"]
+        lookup(document["nodes"],node)
+        if node not in relevant:
+            continue
+        require(path in ("translation","rotation","scale"), "Unsupported skeletal animation target")
+        key = (node,path)
+        require(key not in tracks, "Duplicate skeletal animation target")
+        sampler = lookup(clip["samplers"],channel["sampler"])
+        interpolation = sampler.get("interpolation","LINEAR")
+        require(interpolation in ("LINEAR","STEP"), "Unsupported skeletal animation interpolation")
+        width = 4 if path == "rotation" else 3
+        ir = attribute_reader(document,binary,sampler["input"],"SCALAR",1,{5126:("f",4)})
+        vr = attribute_reader(document,binary,sampler["output"],"VEC"+str(width),width,{5126:("f",4)})
+        total += ir[0]
+        require(ir[0] == vr[0] and total <= MAX_KEYS, "Animation key budget/count mismatch")
+        times = tuple(values_at(binary,ir,i)[0] for i in range(ir[0]))
+        values = tuple(values_at(binary,vr,i) for i in range(vr[0]))
+        require(all(math.isfinite(t) and t>=0 for t in times) and
+                all(a<b for a,b in zip(times,times[1:])) and
+                all(math.isfinite(v) for row in values for v in row), "Invalid animation key data")
+        if path == "rotation":
+            values = tuple(quaternion(row) for row in values)
+        tracks[key] = (times,values,interpolation)
+    require(tracks, "No exported skeletal animation channels")
+    return tracks,total
+
+
+def sample(track,path,t):
+    times,values,interpolation = track
+    # Snap to native float32 key times within a small time tolerance, so
+    # floating point representation cannot select the preceding STEP key.
+    i = bisect.bisect_left(times,t)
+    if i < len(times) and abs(times[i]-t)<=TIME_TOLERANCE:
+        return values[i]
+    if i and abs(times[i-1]-t)<=TIME_TOLERANCE:
+        return values[i-1]
+    if i == 0:
+        return values[0]
+    if i == len(times):
+        return values[-1]
+    if interpolation == "STEP":
+        return values[i-1]
+    alpha = (t-times[i-1])/(times[i]-times[i-1])
+    if path == "rotation":
+        return slerp(values[i-1],values[i],alpha)
+    return tuple(a+(b-a)*alpha for a,b in zip(values[i-1],values[i]))
+
+
+def joint_worlds(document,parents,relevant,tracks,t):
+    updates = {}
+    for (node,path),track in tracks.items():
+        updates.setdefault(node,{})[path] = sample(track,path,t)
+    cache = {}
+    def world(index):
+        if index not in cache:
+            matrix = local_matrix(document["nodes"][index],updates.get(index,{}))
+            parent = parents.get(index)
+            cache[index] = product(world(parent),matrix) if parent is not None else matrix
+            require(all(math.isfinite(v) for v in cache[index]), "Nonfinite animated world transform")
+        return cache[index]
+    for node in relevant:
+        world(node)
+    return cache
+
+
+def verify_animation(data,result,vertices):
+    started = time.monotonic()
+    witness = result["sourceAnimationWitness"]
+    if witness["status"] != "sampled":
+        return {"status":"unsupported","reason":witness["reason"]}
+    document,binary,_ = parse(data)
+    node = next(n for n in document["nodes"] if n.get("name")==witness["mesh"] and "skin" in n)
+    skin = lookup(document["skins"],node["skin"])
+    rows = list(matrix_rows(document,binary,skin))
+    joints = {document["nodes"][index]["name"]:(index,inverse) for index,inverse,_ in rows}
+    parents,relevant = ancestors(document,skin["joints"])
+    indices = witness["indices"]
+    require(0 < len(indices) <= MAX_VERTICES and set(vertices)==set(indices) and
+            all(vertices[i] is not None for i in indices), "Incomplete animated vertex correspondence")
+    animations = {clip["name"]:clip for clip in document.get("animations",[])}
+    reports = {}
+    total_samples,total_keys = 0,0
+    for name,clip in sorted(witness["clips"].items()):
+        if "unsupported" in clip:
+            reports[name] = {"status":"unsupported","reason":clip["unsupported"]}
+            continue
+        tracks,keys = channels(document,binary,animations[name],relevant)
+        total_keys += keys
+        require(total_keys <= MAX_KEYS, "Cumulative animation key budget exceeded")
+        start = min(t[0][0] for t in tracks.values())
+        end = max(t[0][-1] for t in tracks.values())
+        if abs(end-start-clip["duration"])>TIME_TOLERANCE:
+            reports[name] = {"status":"unsupported","reason":"Source/export skeletal time span differs",
+                             "sourceDuration":clip["duration"],"runtimeDuration":end-start}
+            continue
+        maximum,squares,count = 0.,0.,0
+        for row in clip["samples"]:
+            total_samples += 1
+            require(total_samples <= MAX_SAMPLES, "Animation sample budget exceeded")
+            time_seconds = row["seconds"]
+            require(0<=time_seconds<=clip["duration"]+TIME_TOLERANCE and
+                    len(row["positions"])==len(indices), "Invalid source animation sample")
+            worlds = joint_worlds(document,parents,relevant,tracks,start+time_seconds)
+            transforms = {name:product(worlds[index],inverse) for name,(index,inverse) in joints.items()}
+            for i,expected in zip(indices,row["positions"]):
+                point,weights = vertices[i]
+                actual = [0.,0.,0.]
+                for bone,weight in weights.items():
+                    m = transforms[bone]
+                    for axis in range(3):
+                        actual[axis] += weight*(sum(m[axis*4+k]*point[k] for k in range(3))+m[axis*4+3])
+                error = math.sqrt(sum((a-b)**2 for a,b in zip(actual,expected)))
+                require(math.isfinite(error), "Nonfinite animated skinning residual")
+                maximum = max(maximum,error)
+                squares += error*error
+                count += 1
+        require(count>0, "Empty animation comparison")
+        reports[name] = {"status":"matched" if maximum<=POSITION_TOLERANCE else "mismatch",
+                         "samples":len(clip["samples"]),"vertices":len(indices),
+                         "maxPositionResidualMetres":maximum,"rmsPositionResidualMetres":math.sqrt(squares/count)}
+    status = ("mismatch" if any(r["status"]=="mismatch" for r in reports.values()) else
+              "matched" if reports and all(r["status"]=="matched" for r in reports.values()) else "unsupported")
+    return {"status":status,"mesh":witness["mesh"],"clips":reports,"positionToleranceMetres":POSITION_TOLERANCE,
+            "runtimeSHA256":hashlib.sha256(data).hexdigest(),"keyCount":total_keys,
+            "elapsedSeconds":time.monotonic()-started}
+
+
+def mutation_regression(data,result,vertices):
+    """Alter real quaternion keys while retaining valid normalized values."""
+    document,binary,start = parse(data)
+    clip = next(c for c in document["animations"] if c["name"]==sorted(result["sourceAnimationWitness"]["clips"])[0])
+    channel = next(c for c in clip["channels"] if c["target"]["path"]=="rotation")
+    sampler = clip["samplers"][channel["sampler"]]
+    reader = attribute_reader(document,binary,sampler["output"],"VEC4",4,{5126:("f",4)})
+    changed = bytearray(data)
+    for i in range(reader[0]):
+        x,y,z,w = values_at(binary,reader,i)
+        # Compose a 90 degree X rotation without changing quaternion length.
+        k = math.sqrt(.5)
+        struct.pack_into("<4f",changed,start+reader[1]+i*reader[2],k*(x+w),k*(y-z),k*(z+y),k*(w-x))
+    report = verify_animation(changed,result,vertices)
+    require(report["clips"][clip["name"]]["status"]=="mismatch",
+            "Corrupted animated rotation not detected")
+    return "exported-animated-rotation-corruption"

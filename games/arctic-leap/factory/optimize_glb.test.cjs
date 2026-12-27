@@ -288,3 +288,55 @@ test('LINEAR proof preserves one-ULP changes and skips unsupported interpolation
   overlap.json.bufferViews.push({buffer:0,byteOffset:overlap.json.bufferViews[4].byteOffset+4,byteLength:4});
   assert.equal(reduceLinearKeys(encode(overlap.json,overlap.bin)).removedKeys,0);
 });
+
+const {quaternionFixture}=require('./synthetic_quaternion_fixture.cjs');
+const {reduceQuaternionKeys,verifyQuaternionEquivalence}=require('./optimize_glb.cjs');
+test('quaternion plateaus reduce exactly while rotating interval endpoints remain intact',async()=>{
+  for(const implicit of [false,true]){
+    const input=quaternionFixture({implicit}),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+    const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+    const result=await optimize(input,spec,m,'core-glb-exact-quaternion-plateaus-v1');
+    assert.equal(result.report.removedQuaternionKeys,157);
+    assert.equal(result.report.removedLinearKeys,0);
+    assert.equal(result.report.removedStepKeys,0);
+    assert.equal(result.report.animationPayloadBytesSaved,3140);
+    assert.deepEqual(result.report.before.clips,result.report.after.clips);
+    assert.deepEqual(reduceQuaternionKeys(input).bytes,result.bytes);
+    assert.deepEqual(reduceQuaternionKeys(result.bytes).bytes,result.bytes);
+    const proof=result.report.reducedQuaternionSamplers;
+    assert.deepEqual(verifyQuaternionEquivalence(input,result.bytes,proof),{removed:157,saved:3140});
+    const {json,bin}=parseGlb(result.bytes),start=json.bufferViews[4].byteOffset;
+    assert.deepEqual(Array.from({length:4},(_,i)=>bin.readFloatLE(start+i*4)),[0,118/32,120/32,7.5]);
+    const shifted=Buffer.from(bin);shifted.writeFloatLE(117/32,start+4);
+    assert.throws(()=>verifyQuaternionEquivalence(input,encode(json,shifted),proof),/Quaternion plateau changed|Invented LINEAR event|Retained LINEAR key changed/);
+    const value=Buffer.from(bin);value[json.bufferViews[5].byteOffset+32]^=1;
+    assert.throws(()=>verifyQuaternionEquivalence(input,encode(json,value),proof),/Quaternion plateau changed|Retained LINEAR key changed/);
+    const mesh=Buffer.from(bin);mesh[0]^=1;
+    assert.throws(()=>verifyQuaternionEquivalence(input,encode(json,mesh),proof),/Non-LINEAR buffer view bytes changed/);
+    console.log('SYNTHETIC_QUATERNION_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
+    if(!implicit&&process.env.ARCTIC_QUATERNION_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_QUATERNION_OPTIMIZATION_REPORT,
+      JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+  }
+});
+test('quaternion optimization preserves sign changes and tiny excursions, refuses incompatible layouts',()=>{
+  const ordinary=quaternionFixture(),base=reduceQuaternionKeys(ordinary);
+  for(const opts of [{flip:true},{perturbed:true}]){
+    const input=quaternionFixture(opts),result=reduceQuaternionKeys(input);
+    assert.equal(result.removedKeys,154);
+    const {json,bin}=parseGlb(result.bytes),view=json.bufferViews[4];
+    assert.ok(Array.from({length:json.accessors[4].count},(_,i)=>bin.readFloatLE(view.byteOffset+i*4)).includes(60/32));
+    assert.throws(()=>verifyQuaternionEquivalence(input,base.bytes,base.quaternionSamplers),/Quaternion plateau changed/);
+  }
+  assert.equal(reduceQuaternionKeys(quaternionFixture({unique:true})).removedKeys,0);
+  for(const interpolation of ['STEP','CUBICSPLINE']){
+    const {json,bin}=parseGlb(ordinary);json.animations[0].samplers[0].interpolation=interpolation;
+    assert.equal(reduceQuaternionKeys(encode(json,bin)).removedKeys,0);
+  }
+  assert.equal(reduceQuaternionKeys(linearFixture()).removedKeys,0);
+  const shared=parseGlb(ordinary);
+  shared.json.animations[0].samplers.push(structuredClone(shared.json.animations[0].samplers[0]));
+  assert.equal(reduceQuaternionKeys(encode(shared.json,shared.bin)).removedKeys,0);
+  const overlap=parseGlb(ordinary);
+  overlap.json.bufferViews.push({buffer:0,byteOffset:overlap.json.bufferViews[4].byteOffset+4,byteLength:4});
+  assert.equal(reduceQuaternionKeys(encode(overlap.json,overlap.bin)).removedKeys,0);
+});

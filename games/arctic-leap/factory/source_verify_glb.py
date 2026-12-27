@@ -265,7 +265,7 @@ def weight_difference(a,b):
     return max((abs(a[k]-b[k]) for k in a), default=0.)
 
 
-def verify_vertex_weights(data, result, witness):
+def verify_vertex_weights(data, result, witness, sampled_vertices=None):
     started = time.monotonic()
     document, binary, _ = parse(data)
     grids, source_count = read_source_vertices(witness, result)
@@ -325,6 +325,12 @@ def verify_vertex_weights(data, result, witness):
                 maximum = max(maximum,error)
                 ambiguous += int(len(matches)>1)
                 covered.update(row[0] for row in matches)
+                if sampled_vertices is not None:
+                    for row in matches:
+                        if row[0] in sampled_vertices:
+                            # Keep one representative for each selected authored
+                            # index. All splits already passed weight comparison.
+                            sampled_vertices[row[0]] = sampled_vertices[row[0]] or (point, observed)
                 vertices += 1
         require(len(covered) == binding["vertexCount"], "Incomplete authored position coverage")
         reports.append({"mesh":name, "sourceVerticesCovered":len(covered), "runtimeVertices":vertices,

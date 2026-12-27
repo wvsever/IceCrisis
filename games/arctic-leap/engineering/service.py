@@ -13,6 +13,7 @@ from ledger import canonical, identity, issue_id, require
 from discovery import discover, read_policy, SHA
 from registration import observe_registration
 from ci_evidence import observe_ci, read_ci_policy
+from engineering_acceptance import read_acceptance_refs, verify_dependencies
 
 ROUTE = "/v1/engineering/operate"
 MAX_BODY = 4096
@@ -62,7 +63,8 @@ def parse_request(body):
     return request,action,kwargs
 
 class EngineeringService:
-    def __init__(self, ledger, session_digests, policy, api_factory, max_inflight=4, ci_policy=None):
+    def __init__(self, ledger, session_digests, policy, api_factory, max_inflight=4, ci_policy=None,
+                 acceptance_refs=None):
         require(isinstance(session_digests,dict) and
                 0 < len(session_digests) <= MAX_SESSIONS,"INVALID_SESSIONS")
         self.sessions = {}
@@ -76,6 +78,8 @@ class EngineeringService:
         self.policy = read_policy(policy)
         self.ci_policy = read_ci_policy({} if ci_policy is None else ci_policy)
         require(set(self.ci_policy)<=set(self.policy),"INVALID_CI_POLICY")
+        self.acceptance_refs=read_acceptance_refs({} if acceptance_refs is None else acceptance_refs)
+        require(set(self.acceptance_refs)<=set(self.policy),"INVALID_ACCEPTANCE_REFS")
         self.api_factory = api_factory
         self.slots = BoundedSemaphore(max_inflight)
 
@@ -96,8 +100,12 @@ class EngineeringService:
             return old
         if action == "claim":
             try:
+                def dependencies(api, needed, open_issues):
+                    return verify_dependencies(self.ledger,api,self.policy,self.ci_policy,
+                                               self.acceptance_refs,needed,open_issues)
                 kwargs["snapshot"] = discover(self.api_factory(),self.policy,
-                                              clock=self.ledger.clock)["snapshot"]
+                                              clock=self.ledger.clock,
+                                              dependency_verifier=dependencies)["snapshot"]
             except Exception:
                 # A concurrent same-request winner may have committed while
                 # discovery was failing; only return an actual stored decision.
