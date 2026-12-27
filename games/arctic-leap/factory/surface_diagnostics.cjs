@@ -108,6 +108,72 @@ function seamDiagnostics(points,uv,indices,maxIncidences=MAX_SEAM_INCIDENCES){
     uvDiscontinuousEdges,maxEndpointUVGap,maxSceneEdgeLengthMetres:maxWorldEdgeLengthMetres,witnesses});
   return finish();
 }
+// Authored accessor-space tangent agreement with local UV derivatives.
+// Deliberately excludes ambiguous smooth multi-face reference directions.
+function tangentReferenceDiagnostics(positions,uv,normals,tangents,indices,uvSet=0){
+  const started=performance.now();
+  const report={status:'unmeasured',uvSet,scope:'authored-accessor-local-space-consistent-triangle-derivative',
+    reason:null};
+  const finish=()=>({...report,elapsedMilliseconds:performance.now()-started,processPeakRssKiB:process.resourceUsage().maxRSS});
+  if(!tangents){report.reason='tangent-not-authored-or-unsupported';return finish();}
+  if(!positions||!uv||!normals||!indices){report.reason='unsupported-accessor';return finish();}
+  if(indices.count%3||indices.count>240000||positions.count>120000||
+     [uv,normals,tangents].some(x=>x.count!==positions.count)){report.reason='corner-or-vertex-budget';return finish();}
+  const refs=new Map();
+  let degenerateTriangles=0;
+  const unit=x=>{const l=norm(x);return Number.isFinite(l)&&l>1e-12?x.map(v=>v/l):null;};
+  const project=(x,n)=>unit(sub(x,n.map(v=>v*dot(x,n))));
+  for(let i=0;i<indices.count;i+=3){
+    const ids=[0,1,2].map(k=>indices.get(i+k)[0]);
+    const [a,b,c]=ids.map(k=>positions.get(k)),[u,v,w]=ids.map(k=>uv.get(k));
+    const e=sub(b,a),f=sub(c,a),du=sub(v,u),dv=sub(w,u);
+    const det=du[0]*dv[1]-du[1]*dv[0],scale=Math.max(norm(du),norm(dv),norm(sub(w,v)));
+    let t=null,bit=null;
+    if(scale&&Math.abs(det)>1e-10*scale*scale&&norm(cross(e,f))>1e-12){
+      t=unit(e.map((x,k)=>(x*dv[1]-f[k]*du[1])/det));
+      bit=unit(e.map((x,k)=>(f[k]*du[0]-x*dv[0])/det));
+    }
+    if(!t||!bit)degenerateTriangles++;
+    for(const id of ids){
+      let row=refs.get(id);
+      if(!row){row={count:0,invalid:false,ambiguous:false,first:null};refs.set(id,row);}
+      row.count++;
+      const n=unit(normals.get(id)),tref=n&&t?project(t,n):null,bref=n&&bit?project(bit,n):null;
+      const sign=tref&&bref?dot(cross(n,tref),bref):0;
+      if(!tref||!bref||Math.abs(sign)<1e-6){row.invalid=true;continue;}
+      const current={t:tref,sign:sign<0?-1:1,triangle:i/3};
+      if(!row.first)row.first=current;
+      else if(dot(row.first.t,current.t)<1-1e-8||row.first.sign!==current.sign)row.ambiguous=true;
+    }
+  }
+  let measuredVertices=0,ambiguousVertices=0,unmeasuredVertices=0,handednessMismatches=0,
+      maxAngle=0,maxAngleVertex=null;
+  const witnesses=[];
+  for(const [id,row] of refs){
+    if(row.invalid||!row.first){unmeasuredVertices++;continue;}
+    if(row.ambiguous){ambiguousVertices++;continue;}
+    const raw=tangents.get(id),actual=unit(raw.slice(0,3)),n=unit(normals.get(id));
+    const projected=n&&actual?project(actual,n):null;
+    if(!projected||Math.abs(Math.abs(raw[3])-1)>1e-6){unmeasuredVertices++;continue;}
+    const cosine=Math.max(-1,Math.min(1,dot(projected,row.first.t)));
+    const angle=Math.atan2(norm(cross(projected,row.first.t)),cosine);
+    const mismatch=raw[3]*row.first.sign<0;
+    measuredVertices++;
+    if(mismatch)handednessMismatches++;
+    if(maxAngleVertex===null||angle>maxAngle){maxAngle=angle;maxAngleVertex=id;}
+    if((angle>1e-5||mismatch)&&witnesses.length<12)witnesses.push({vertex:id,referenceTriangle:row.first.triangle,
+      angleRadians:angle,authoredSign:raw[3],referenceSign:row.first.sign});
+  }
+  return finishWith();
+  function finishWith(){
+    Object.assign(report,{status:measuredVertices?'measured-consistent-reference-subset':'unmeasured-no-consistent-reference',
+      referencedVertices:refs.size,unreferencedVertices:positions.count-refs.size,measuredVertices,
+      ambiguousVertices,unmeasuredVertices,degenerateTriangles,handednessMismatches,
+      maxAngleRadians:measuredVertices?maxAngle:null,maxAngleVertex,witnesses,
+      interpretation:'Local UV derivative agreement only; not exact MikkTSpace, Blender import preservation, shader rendering or acceptance.'});
+    return finish();
+  }
+}
 function surfaceDiagnostics(j,bin,p,points){
   const uv=accessor(j,bin,p.attributes.TEXCOORD_0,2),indices=accessor(j,bin,p.indices,1),
     normals=accessor(j,bin,p.attributes.NORMAL,3),tangents=p.attributes.TANGENT===undefined?null:accessor(j,bin,p.attributes.TANGENT,4);
@@ -144,6 +210,13 @@ function surfaceDiagnostics(j,bin,p,points){
     basis.maxNormalUnitLengthError=normalError;
     if(tangents)Object.assign(basis,{maxTangentUnitLengthError:tangentError,maxAbsoluteNormalTangentDot:orthogonality,invalidHandedness});
   }
-  return {uv:uvReport,basis,seams:seamDiagnostics(points,uv,indices),interpretation:'Static exported geometry indicators; mirrored UVs and UV seams may be intentional. No deformation, rendered or artistic acceptance claim.'};
+  const normalTexture=j.materials?.[p.material]?.normalTexture;
+  const transform=normalTexture?.extensions?.KHR_texture_transform;
+  const selectedUV=transform?.texCoord??normalTexture?.texCoord??0;
+  const authoredReference=transform?{status:'unmeasured-normal-texture-transform'}:
+    tangentReferenceDiagnostics(accessor(j,bin,p.attributes.POSITION,3),
+      p.attributes['TEXCOORD_'+selectedUV]===undefined?null:accessor(j,bin,p.attributes['TEXCOORD_'+selectedUV],2),
+      normals,tangents,indices,selectedUV);
+  return {uv:uvReport,basis,authoredTangentReference:authoredReference,seams:seamDiagnostics(points,uv,indices),interpretation:'Static exported geometry indicators; mirrored UVs and UV seams may be intentional. No deformation, rendered or artistic acceptance claim.'};
 }
-module.exports={uvTriangle,surfaceDiagnostics,seamDiagnostics};
+module.exports={uvTriangle,surfaceDiagnostics,seamDiagnostics,tangentReferenceDiagnostics};
