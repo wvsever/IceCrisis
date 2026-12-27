@@ -5,10 +5,12 @@ Never expose this class or database directly to producers. Git is a downstream
 projection; a Git ref alone is not a publication receipt.
 """
 import hashlib
+import math
 import json
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager, closing
 from pathlib import Path
@@ -33,6 +35,59 @@ LATENCY_KINDS = ("claim","renew","release","publication","projection")
 LATENCY_BOUNDS = (0,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,
                   30000,60000,120000,300000)
 LATENCY_LABELS = tuple(str(v) for v in LATENCY_BOUNDS)+("overflow",)
+
+class WriterMetrics:
+    """Fixed-cardinality instance-local diagnostics; not durable authority state."""
+    KINDS=("writerWait","writerHold","mainRefCheckUnderWriter",
+           "projectionRefCheckUnderWriter","witnessReadUnderWriter",
+           "witnessCommitUnderWriter")
+
+    def __init__(self):
+        self.lock=threading.Lock()
+        self.rows={kind:[0,0,0,0,[0]*len(LATENCY_LABELS)] for kind in self.KINDS}
+
+    def record(self,kind,started,finished,failed=False):
+        ms=math.ceil(max(0,finished-started)*1000)
+        index=next((i for i,bound in enumerate(LATENCY_BOUNDS) if ms<=bound),len(LATENCY_BOUNDS))
+        with self.lock:
+            row=self.rows[kind]
+            row[0]+=1
+            row[1]+=ms
+            row[2]=max(row[2],ms)
+            row[3]+=int(failed)
+            row[4][index]+=1
+
+    @contextmanager
+    def measure(self,kind):
+        started=time.monotonic()
+        failed=True
+        try:
+            yield
+            failed=False
+        finally:
+            self.record(kind,started,time.monotonic(),failed)
+
+    def snapshot(self):
+        with self.lock:
+            result={}
+            for kind,(count,total,maximum,failed,buckets) in self.rows.items():
+                def upper(percent):
+                    if not count:
+                        return None
+                    rank=(count*percent+99)//100
+                    cumulative=0
+                    for samples,bound in zip(buckets,(*LATENCY_BOUNDS,maximum)):
+                        cumulative+=samples
+                        if cumulative>=rank:
+                            return min(bound,maximum)
+                result[kind]={"count":count,"failed":failed,
+                              "meanMs":round(total/count,3) if count else None,
+                              "maxMs":maximum if count else None,
+                              "p50UpperBoundMs":upper(50),"p95UpperBoundMs":upper(95),
+                              "p99UpperBoundMs":upper(99)}
+            return {"scope":"this Authority instance; non-durable; all observed attempts",
+                    "rounding":"ceil milliseconds; nearest-rank bucket upper bound",
+                    "metrics":result}
 
 SCHEMA = """
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL,
@@ -106,6 +161,7 @@ class Authority:
         self.clock = clock or (lambda: time.time_ns() // 1_000_000)
         # Dependency injection is for trusted deployment/test code only.
         self.validator = validator
+        self.writer_metrics=WriterMetrics()
         need((witness is None)==(witness_epoch is None),"WITNESS_CONFIGURATION_MISMATCH")
         self.witness=WitnessGuard(witness,witness_epoch) if witness is not None else None
 
@@ -121,23 +177,35 @@ class Authority:
 
     def commit_checked(self,db,previous,changes):
         if self.witness:
-            if db.total_changes!=changes:
-                self.witness.before_commit(db,previous)
-            else:
-                need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
+            with self.writer_metrics.measure("witnessCommitUnderWriter"):
+                if db.total_changes!=changes:
+                    self.witness.before_commit(db,previous)
+                else:
+                    need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
         db.commit()
 
     @contextmanager
     def transaction(self):
         db = None
+        wait_started=acquired=wait_finished=None
+        completed=False
         try:
             db = sqlite3.connect(self.path.as_uri()+"?mode=rw", uri=True, timeout=15, isolation_level=None)
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA synchronous=FULL")
-            db.execute("BEGIN IMMEDIATE")
+            wait_started=time.monotonic()
+            try:
+                db.execute("BEGIN IMMEDIATE")
+                acquired=time.monotonic()
+            finally:
+                wait_finished=time.monotonic()
             meta = db.execute("SELECT * FROM meta WHERE id=1").fetchone()
-            previous=self.check_binding(db,meta)
+            if self.witness:
+                with self.writer_metrics.measure("witnessReadUnderWriter"):
+                    previous=self.check_binding(db,meta)
+            else:
+                previous=self.check_binding(db,meta)
             changes=db.total_changes
             db.execute("SAVEPOINT operation")
             try:
@@ -153,6 +221,7 @@ class Authority:
                 self.commit_checked(db,previous,changes)
                 raise
             self.commit_checked(db,previous,changes)
+            completed=True
         except WitnessError as exc:
             if db is not None:
                 db.rollback()
@@ -166,8 +235,16 @@ class Authority:
                 db.rollback()
             raise
         finally:
-            if db is not None:
-                db.close()
+            try:
+                if db is not None:
+                    db.close()
+            finally:
+                finished=time.monotonic()
+                # No additional SQL or witness updates for lock telemetry.
+                if wait_started is not None and wait_finished is not None:
+                    self.writer_metrics.record("writerWait",wait_started,wait_finished,acquired is None)
+                if acquired is not None:
+                    self.writer_metrics.record("writerHold",acquired,finished,not completed)
 
     @contextmanager
     def read_transaction(self):
@@ -518,7 +595,8 @@ class Authority:
             old = self.replay(db, request, actor, fingerprint)
             if old is not None:
                 return old
-            need(self.api.get("git/ref/heads/main")["object"]["sha"] == base, "STALE_BASE")
+            with self.writer_metrics.measure("mainRefCheckUnderWriter"):
+                need(self.api.get("git/ref/heads/main")["object"]["sha"] == base, "STALE_BASE")
             need(db.execute("SELECT 1 FROM publications WHERE asset=? AND revision=?",(asset,revision)).fetchone() is None,
                  "REVISION_ALREADY_PUBLISHED")
             now = self.now(db)
@@ -641,7 +719,8 @@ class Authority:
             if row:
                 need(row["receipt"] == canonical(result), "PROJECTION_CONFLICT")
             else:
-                need(optional_ref(write_api,branch) == git["commit"], "PROJECTION_REF_CHANGED")
+                with self.writer_metrics.measure("projectionRefCheckUnderWriter"):
+                    need(optional_ref(write_api,branch) == git["commit"], "PROJECTION_REF_CHANGED")
                 db.execute("INSERT INTO projections VALUES (?,?)",(request,canonical(result)))
                 self.duration(db,"projection",started)
         return result
@@ -861,7 +940,7 @@ class Authority:
                         "publicationLatency":durations.get("publication"),
                         "projectionLatency":durations.get("projection"),
                         "claimLatency":durations.get("claim"),"renewLatency":durations.get("renew"),
-                        "releaseLatency":durations.get("release"),"strandedStates":None}
+                        "releaseLatency":durations.get("release"),"strandedStates":None,"writerDiagnostics":self.writer_metrics.snapshot()}
         except WitnessError as exc:
             raise Refused(str(exc)) from None
         except sqlite3.Error:
