@@ -14,6 +14,7 @@ from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
 from scene_visibility import validate_visibility
+from scene_water import validate_water, water_events
 from scene_landmarks import BEAR, FISH
 from scene_blend import validate_blends, render_timeout_seconds
 from scene_landmarks import fixture_mapping, validate_mapping, validate_evidence
@@ -143,14 +144,18 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
         validate_blends(rendered["blendReviews"],rendered["frames"])
         for blend in rendered["blendReviews"]:
             validate_visibility(blend["visibilityDiagnostics"],camera=blend["cameraLocationMetres"])
+            validate_water(blend["waterDiagnostics"],blend)
         for frame in rendered["frames"]:
             validate_contacts(frame["sampledSurfaceDiagnostics"])
+            validate_water(frame["waterDiagnostics"],frame)
             contact=frame["sampledSurfaceDiagnostics"]
             validate_visibility(frame["visibilityDiagnostics"],
                 {BEAR:contact["bearToFish"]["sampleCount"],FISH:contact["fishToBear"]["sampleCount"]},
                 camera=frame["framing"]["cameraLocationMetres"])
             validate_evidence(frame["landmarkDiagnostics"],landmark_mapping,synthetic)
             validate_capture(frame,landmark_mapping is not None)
+        require(rendered["waterPlaneMetres"]==0. and
+                rendered["waterTransitions"]==water_events(rendered["frames"]),"Water transition evidence mismatch")
         setup=rendered["surfaceSetupSeconds"]
         require(type(setup) in (int,float) and math.isfinite(setup) and setup>=0,
                 "Invalid surface setup cost")
@@ -198,7 +203,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":9,"workerTimeoutSeconds":worker_timeout,"landmarkMapping":landmark_mapping,
+    result={"version":10,"workerTimeoutSeconds":worker_timeout,"landmarkMapping":landmark_mapping,
             "landmarkMappingSHA256":preview.sha(preview.canonical(landmark_mapping)),"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
