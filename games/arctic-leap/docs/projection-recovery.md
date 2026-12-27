@@ -31,3 +31,22 @@ live adversarial verification remain outstanding. No production activation.
 ## Admission budget before the first projection
 
 Inventory and witness observation consume the same monotonic admission budget. Before every projection, including the first, the executor checks the remaining budget. If no request can be admitted, `admissionDeadlineReached` and `continuationRequired` are true, `pageExhausted` is false, and `nextCursor` remains the incoming cursor (null means resume from the beginning). A deadline is not a failure of authority or proof of an exhausted inventory. An in-flight operation is never cancelled by this admission budget. See #114.
+
+## Recorded projection with failed independent readback (#136)
+
+A successful `project` call commits the immutable projection before the
+executor performs independent verification. If that readback fails, the
+result is `stopped-recorded-projection-unverified`, with the request ID,
+recorded head (not a verified remote head), and `reconciliationRequired: true`.
+The page stops rather than classifying an already recorded projection as a
+pending deferral. It counts neither a verified nor a deferred result.
+
+A trusted operator can retry exact readback with
+`verify_recorded_projection(authority, read_api, request_id)`. This requires
+an existing recorded projection and checks the authoritative receipt, exact
+intent, ref and bytes through the existing verification path. It does not
+invoke the projection worker or create/update Git refs. After successful
+readback, restart the pending traversal. A later pending sweep alone cannot
+verify a previously recorded projection. A process interruption before a
+report is returned still requires operator reconciliation; durable attempt
+history and scheduler integration remain outstanding under #85.

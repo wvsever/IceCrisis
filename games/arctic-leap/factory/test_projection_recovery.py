@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from authority import Authority,Refused,initialize
 import publish_candidate as pub
-from projection_recovery import recover_pending,pending_page
+from projection_recovery import recover_pending,pending_page,verify_recorded_projection
 from test_integrated_lifecycle import LocalGitAPI,MANIFEST,fixture
 
 class ProjectionRecoveryTests(unittest.TestCase):
@@ -81,6 +81,41 @@ class ProjectionRecoveryTests(unittest.TestCase):
                 self.assertFalse(result["restartRequired"])
                 self.assertEqual(result["nextCursor"],cursor)
                 self.assertEqual(self.api.ref_writes,0)
+
+    def assert_post_commit_failure(self, failure):
+        first,second=self.requests
+        with patch.object(self.store,"verify_publication",side_effect=failure):
+            result=recover_pending(self.store,self.api,limit=2)
+        self.assertEqual(result["status"],"stopped")
+        self.assertTrue(result["restartRequired"])
+        self.assertIsNone(result["nextCursor"])
+        self.assertEqual(result["attempted"],1)
+        self.assertEqual(result["verified"],0)
+        self.assertEqual(result["deferred"],0)
+        outcome=result["outcomes"][0]
+        self.assertEqual(outcome["status"],"stopped-recorded-projection-unverified")
+        self.assertTrue(outcome["reconciliationRequired"])
+        self.assertEqual(outcome["requestId"],first[0])
+        recorded=self.store.projection(first[0])
+        self.assertEqual(outcome["recordedHead"],recorded["git"]["commit"])
+        self.assertEqual(self.store.pending_projections(),[second[0]])
+        self.assertEqual(self.api.ref_writes,1)
+        with patch.object(self.store,"project",side_effect=AssertionError("must not reproject")):
+            verified=verify_recorded_projection(self.store,self.api,first[0])
+            self.assertEqual(verified["gitProjection"],recorded)
+            with self.assertRaises(Refused) as exc:
+                verify_recorded_projection(self.store,self.api,second[0])
+            self.assertEqual(exc.exception.code,"PROJECTION_PENDING")
+        self.assertEqual(self.api.ref_writes,1)
+        again=recover_pending(self.store,self.api,limit=2)
+        self.assertEqual(again["verified"],1)
+        self.assertEqual(self.api.ref_writes,2)
+
+    def test_recorded_projection_readback_outage_requires_reconciliation(self):
+        self.assert_post_commit_failure(OSError("injected readback outage"))
+
+    def test_recorded_projection_refusal_requires_reconciliation(self):
+        self.assert_post_commit_failure(Refused("PROJECTION_REF_CHANGED"))
 
     def test_invalid_cursor_and_limits_fail_without_writes(self):
         for kwargs in ({"after":"f"*32},{"after":"bad"},{"limit":51},{"limit":0}):
