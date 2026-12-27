@@ -185,7 +185,7 @@ class BearMotion(unittest.TestCase):
                         self.assertLess(np.linalg.norm(points[i + 1] - points[begin]), .015, (tip, begin, i))
 
     def test_joints_never_pop(self):
-        most = {"idle": .3, "walk": .7, "run": .95, "crouch": .2, "launch": .65, "airborne": .4, "catch": .45, "land": .75, "swim": .4, "climb": .75}
+        most = {"idle": .3, "walk": .7, "run": .95, "crouch": .2, "launch": .65, "airborne": .4, "catch": .45, "land": .75, "swim": .4, "climb": .7}
         for clip, poses in self.clips.items():
             for bone, (_, _, parent) in self.bones.items():
                 if parent is None or bone.startswith("lid"):  # a blink is quicker than any limb
