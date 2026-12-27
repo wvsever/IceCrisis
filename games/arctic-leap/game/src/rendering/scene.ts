@@ -9,7 +9,7 @@ import { fishPose, floePose, type Course } from '../simulation/course';
 import { lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
-import { BearAnimation, FishAnimation } from './animation';
+import { BearAnimation, climbLead, FishAnimation } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
 import { Springs } from './bear-springs';
@@ -72,8 +72,9 @@ export class SceneView {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
     Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
-    this.sun.shadow.normalBias = 0.05;
-    this.sun.shadow.bias = -0.0006;
+    // Just enough for one step of the shadow map, or the shadow of a paw starts beside it.
+    this.sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
+    this.sun.shadow.bias = -0.0001;
 
     this.ocean = new Ocean(course, quality);
     this.sky = createSky(quality.cloudDetail);
@@ -131,7 +132,10 @@ export class SceneView {
   }
 
   /** The bear has jumped: keep showing where it will land. */
-  release(jump: JumpPrediction) { this.cues.release(jump); }
+  release(jump: JumpPrediction) {
+    this.cues.release(jump);
+    this.bearClips?.release(jump.floe < 0 ? Infinity : jump.flightTime);
+  }
 
   /** Forgets the previous run. */
   reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.weathering = dryCoat(); }
@@ -154,7 +158,7 @@ export class SceneView {
       this.collision.children[i]!.position.copy(this.floes[i]!.position);
       this.collision.children[i]!.rotation.y = pose.yaw;
     });
-    this.poseBear(bear, at, yaw, Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
+    this.poseBear(bear, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
     this.poseFish(state, time, at, yaw, seconds, now);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
@@ -185,20 +189,20 @@ export class SceneView {
     return { x: lerp(a.x, b.x, alpha), y: lerp(a.y, b.y, alpha), z: lerp(a.z, b.z, alpha) };
   }
 
-  private poseBear(bear: Bear, at: Vec3, yaw: number, moved: number, seconds: number, time: number, stride?: number) {
+  private poseBear(bear: Bear, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
     this.bear.position.set(at.x, at.y, at.z);
     this.bear.rotation.y = yaw;
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
     this.capsule.rotation.y = yaw;
     const own = bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT;
     if (this.bearClips) {
-      // Follow the curve of the jump, turning about the middle of the body instead of the paws.
-      const lean = bear.mode === 'air' ? -Math.atan2(bear.velocity.y, 5) * 0.5 : 0, middle = BEAR_CAPSULE.center[1];
-      this.lean += (lean - this.lean) * Math.min(1, seconds * 10);
+      // Follow the curve of the jump, turning about the middle of the body instead of the paws, and level out for the landing.
+      const { reaching } = this.bearClips, lean = bear.mode === 'air' && !reaching ? -Math.atan2(bear.velocity.y, 5) * 0.5 : 0, middle = BEAR_CAPSULE.center[1];
+      this.lean += (lean - this.lean) * Math.min(1, seconds * (reaching ? 25 : 10));
       this.bear.rotation.set(this.lean, yaw, 0, 'YXZ');
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
-      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw);
-      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw);
+      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - lead * Math.sin(yaw);
+      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
       this.springs.release();
       this.bearClips.update(bear, own, seconds, time, stride);
       this.springs.apply(seconds);

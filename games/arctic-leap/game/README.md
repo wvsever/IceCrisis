@@ -58,7 +58,7 @@ Choose the graphics level on the title page; the browser remembers it. `?quality
 | High | Sky, ice and bear, at full resolution | 2 | 4096 | All, with more of everything |
 
 ### Measure it
-Add `?debug` to the address for a panel with frame times (p50, p95 and p99: half, 95% and 99% of the frames take no longer than this), script time, and the draw calls and triangles of each picture: shadows, water reflection and the view itself. Copy puts the text on the clipboard. The browser tests hold the numbers against the budget in [architecture](../docs/architecture.md): 250,000 triangles in the view and 200 draw calls in all pictures together.
+Add `?debug` to the address for a panel with frame times (p50, p95 and p99: half, 95% and 99% of the frames take no longer than this), script time, and the draw calls and triangles of each picture: shadows, water reflection and the view itself. Copy puts the text on the clipboard. The browser tests hold the numbers against the budget in [architecture](../docs/architecture.md): 250,000 triangles in the view (300,000 on high) and 200 draw calls in all pictures together.
 
 ## Factory drafts
 Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing stay temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
