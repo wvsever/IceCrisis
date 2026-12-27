@@ -23,6 +23,11 @@ class ReceiptTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "No current"):
                 self.verify([review(uid=uid)])
 
+    def test_non_numeric_reviewer_identity_refused(self):
+        # bool is an int subclass and would otherwise alias numeric account 1.
+        with self.assertRaisesRegex(ValueError, "Unverifiable review identity"):
+            v.select_review([review(uid=True)], PAYLOAD, {1}, set())
+
     def test_stale_commit(self):
         with self.assertRaisesRegex(ValueError, "No current"):
             self.verify([review(head="c" * 40)])
