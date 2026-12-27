@@ -4,6 +4,7 @@ from authority import need,sha
 from verify_acceptance import canonical,strict_json
 
 PREFIX="arctic-leap/candidate/"
+BLOCKING_ANCESTORS=frozenset(("arctic-leap","arctic-leap/candidate"))
 NAME=re.compile(r"arctic-leap/candidate/([a-z0-9]+(?:-[a-z0-9]+)*)/([a-f0-9]{64})")
 SHA=re.compile(r"[a-f0-9]{40}")
 MAX_PAGE=10000
@@ -25,6 +26,13 @@ def classify(store,rows):
     findings=[]
     with store.read_transaction() as db:
         for name,head in rows:
+            if name in BLOCKING_ANCESTORS:
+                # A Git ref cannot be both a branch and the directory for
+                # descendant refs. These otherwise valid branch names block
+                # every canonical candidate ref, even with no local decisions.
+                findings.append({"branch":name,"observedHead":head,
+                                 "status":"candidate-namespace-blocker"})
+                continue
             if not name.startswith(PREFIX):
                 continue
             result={"branch":name,"observedHead":head}
