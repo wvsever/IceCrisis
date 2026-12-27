@@ -16,6 +16,7 @@ from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
 from scene_render_profile import profile
+from scene_render_shards import owner, SHARD_COUNT
 from scene_water import measure_water, validate_water, water_events
 from scene_visibility import (ASSETS as VISIBILITY_ASSETS, EPSILON_METRES, probe_indices, in_frustum,
                               first_blocker, validate_visibility)
@@ -484,9 +485,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--render-shard", type=int, choices=range(SHARD_COUNT))
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     started = time.monotonic()
     config = json.loads(args.input.read_text())
+    require(args.render_shard is None or (not config["synthetic"] and config["landmarkMapping"] is None),
+            "Render sharding is limited to unmapped producer evidence")
     root = args.input.parent
     args.out.mkdir(exist_ok=False)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -559,6 +563,8 @@ def main():
         aim(camera, focus)
         p = args.out / (name+".png")
         scene.render.filepath = str(p)
+        if args.render_shard is not None and owner(name) != args.render_shard:
+            return {"file":p.name,"sha256":None,"renderSeconds":0}
         start_render = time.monotonic()
         bpy.ops.render.render(write_still=True)
         require(p.is_file() and p.stat().st_size>100, "Missing scene render")
@@ -793,6 +799,8 @@ def main():
                 "Matched capture views force translation at prescribed samples, preserve fish orientation, and do not establish catch eligibility, release continuity or physics",
                 "Atlas cards use prescribed placement, alpha and diffuse review shading; no particle or fluid simulation",
                 "Effect control differences can include rendering noise; no audio or private engine performance measurement"]}
+    if args.render_shard is not None:
+        result["renderShard"] = args.render_shard
     (args.out/"render.json").write_text(json.dumps(result,indent=2,allow_nan=False))
 
 if __name__=="__main__":
