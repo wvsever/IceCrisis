@@ -52,7 +52,7 @@ function uvTriangle(p,q,r,a,b,c){
 const MAX_SEAM_INCIDENCES=120000;
 function seamDiagnostics(points,uv,indices,maxIncidences=MAX_SEAM_INCIDENCES){
   const started=performance.now();
-  const report={status:'unmeasured',scope:'exact-position-within-primitive',
+  const report={status:'unmeasured',scope:'exact-default-scene-position-within-primitive',
     edgeIncidenceCount:indices?.count??null,reason:null};
   const finish=()=>({...report,elapsedMilliseconds:performance.now()-started,
     processPeakRssKiB:process.resourceUsage().maxRSS});
@@ -101,11 +101,11 @@ function seamDiagnostics(points,uv,indices,maxIncidences=MAX_SEAM_INCIDENCES){
     maxEndpointUVGap=Math.max(maxEndpointUVGap,gap);
     maxWorldEdgeLengthMetres=Math.max(maxWorldEdgeLengthMetres,length);
     if(witnesses.length<12)witnesses.push({triangles:[g.first.triangle,g.second.triangle],
-      vertices:[g.first.vertices,g.second.vertices],endpointUVGaps:gaps,localEdgeLengthMetres:length});
+      vertices:[g.first.vertices,g.second.vertices],endpointUVGaps:gaps,sceneEdgeLengthMetres:length});
   }
   Object.assign(report,{status:'measured-scope-only',geometricEdgeCount:edges.size,
     zeroLengthIncidences,boundaryEdges,ambiguousEdges,pairedEdges,splitIndexEdges,
-    uvDiscontinuousEdges,maxEndpointUVGap,maxLocalEdgeLengthMetres:maxWorldEdgeLengthMetres,witnesses});
+    uvDiscontinuousEdges,maxEndpointUVGap,maxSceneEdgeLengthMetres:maxWorldEdgeLengthMetres,witnesses});
   return finish();
 }
 function surfaceDiagnostics(j,bin,p,points){

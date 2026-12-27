@@ -24,6 +24,7 @@ test('actual GLB accessors detect deliberately collapsed UVs and tangent defect'
   const prim=json.meshes[0].primitives[0];prim.attributes.TANGENT=4;
   const points=Array.from({length:4},(_,i)=>[0,1,2].map(k=>bin.readFloatLE(i*12+k*4)));
   const d=surfaceDiagnostics(json,bin,prim,points);
+  assert.equal(d.seams.status,'measured-scope-only');
   assert.equal(d.uv.collapsedUVTriangles,4);assert.equal(d.basis.maxAbsoluteNormalTangentDot,1);
   json.accessors[2].sparse={};
   assert.equal(surfaceDiagnostics(json,bin,prim,points).uv.status,'not-measured-unsupported-accessor');
@@ -42,7 +43,7 @@ test('exact geometric edge matching distinguishes UV seam and duplicate vertices
   assert.equal(seam.uvDiscontinuousEdges,1);assert.equal(seam.maxEndpointUVGap,1);
   assert.deepEqual(seam.witnesses[0].triangles,[0,1]);
   assert.deepEqual(seam.witnesses[0].vertices,[[0,1],[4,3]]);
-  assert.equal(seam.maxLocalEdgeLengthMetres,1);
+  assert.equal(seam.maxSceneEdgeLengthMetres,1);
   const offset=points.map(v=>v.slice());offset[3][2]=1e-8;offset[4][2]=1e-8;
   assert.equal(seamDiagnostics(offset,accessor(split),indices).uvDiscontinuousEdges,0);
 });
