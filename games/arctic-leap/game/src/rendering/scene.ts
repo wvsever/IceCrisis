@@ -6,7 +6,7 @@ import {
 import type { AssetLibrary } from '../assets/loader';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, type Course } from '../simulation/course';
-import { lerp, wrapAngle, type Vec3 } from '../simulation/math';
+import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
 import { BearAnimation, climbLead, FishAnimation } from './animation';
@@ -17,11 +17,14 @@ import { Springs } from './bear-springs';
 import { Fur, layersAsked } from './fur';
 import { dryCoat, weather } from './fur-weather';
 import { Detail, SUBMERGED } from './lod';
-import { Ocean } from './ocean';
+import { Ocean, swellAt } from './ocean';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
+
+/** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
+const FLOAT = 0.3;
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
@@ -53,6 +56,8 @@ export class SceneView {
   private readonly fishClips: (FishAnimation | null)[];
   private stride = 0;
   private lean = 0;
+  /** How far the bear rides the swell: 1 while it swims, 0 on ice and in the air. */
+  private afloat = 0;
   private held = { fish: -1, until: 0 };
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
@@ -141,7 +146,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.shake.reset(); this.weathering = dryCoat(); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.shake.reset(); this.weathering = dryCoat(); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
@@ -206,6 +211,8 @@ export class SceneView {
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
       this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - lead * Math.sin(yaw);
       this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
+      this.afloat = clamp(this.afloat + (bear.mode === 'swim' ? seconds : -seconds) / FLOAT, 0, 1);
+      this.bear.position.y += this.afloat * swellAt(at.x, at.z, time);
       this.springs.release();
       this.shake.release();
       this.bearClips.update(bear, own, seconds, time, stride);

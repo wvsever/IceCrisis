@@ -52,7 +52,10 @@ describe('moments', () => {
     // Out and back, so that there is energy left to reach the ice.
     const half = 60 * RECOVERY.energy * 0.35, swim = [...watch(course, state, tracker, { moveX: 1 }, half), ...watch(course, state, tracker, { moveX: -1 }, half)];
     expect(types(swim)).toEqual(['energy-low']);
-    expect(swim.filter((m) => m.type === 'stroke').length).toBeGreaterThan(15);
+    // Two for each loop of the clip, which has 32 intervals at 24 fps.
+    const strokes = swim.filter((m) => m.type === 'stroke').length, expected = ((2 * half) / 60) / (32 / 24 / 2);
+    expect(strokes).toBeGreaterThanOrEqual(Math.floor(expected) - 1);
+    expect(strokes).toBeLessThanOrEqual(Math.ceil(expected));
 
     const back = watch(course, state, tracker, { moveZ: -1, climb: true }, 1200, () => state.bear.mode === 'ice' || state.outcome !== null);
     expect(types(back)).toEqual(['climb', 'climbed']);
