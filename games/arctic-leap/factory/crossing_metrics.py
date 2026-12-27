@@ -7,7 +7,8 @@ import math
 import time
 import resource
 from anatomical_regions import RegionPairs, new_region_budget
-from containment_boundary import budget as boundary_budget
+from containment_boundary import budget as boundary_budget, separation
+from shell_topology import inspect_shell
 from component_occupancy import (component_occupancy, MAX_VERTEX_TESTS_MODEL, MAX_FACE_TESTS_MODEL)
 
 MAX_TRIANGLES_POSE = 100000
@@ -137,7 +138,7 @@ def solid_angle(point, triangle, eps):
     return 2*math.atan2(dot(a,cross(b,c)),1+dot(a,b)+dot(b,c)+dot(c,a))
 
 
-def sampled_occupancy(boxes, budget, eps):
+def sampled_occupancy(boxes, budget, eps, excluded_objects=frozenset(), contact_faces=frozenset()):
     """At most three deterministic vertex probes per ordered object pair.
 
     A target must be an index-closed consistently oriented triangle shell.
@@ -154,21 +155,12 @@ def sampled_occupancy(boxes, budget, eps):
         result["status"]="unmeasured-object-budget"
         return result
     objects={}
+    result["shellTopology"]=[]
     for name,faces in sorted(groups.items()):
-        vertices={}
-        edges={}
-        consistent=True
-        for face in faces:
-            ids,points=face[4],face[5]
-            for i,p in zip(ids,points):
-                if i in vertices and vertices[i]!=p:
-                    consistent=False
-                vertices[i]=p
-            for i,j in zip(ids,ids[1:]+ids[:1]):
-                key=(min(i,j),max(i,j))
-                count,direction=edges.get(key,(0,0))
-                edges[key]=(count+1,direction+(1 if i<j else -1))
-        eligible=consistent and len(faces)>=4 and all(count==2 and direction==0 for count,direction in edges.values())
+        vertices={i:p for face in faces for i,p in zip(face[4],face[5])}
+        topology=inspect_shell(faces,excluded_objects,contact_faces,eps)
+        eligible=topology["eligible"]
+        result["shellTopology"].append({"object":name,**topology})
         lo=tuple(min(f[0][k] for f in faces) for k in range(3))
         hi=tuple(max(f[1][k] for f in faces) for k in range(3))
         indices=sorted(vertices)
@@ -243,6 +235,7 @@ def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=())
               "solidOccupancy": {"status": "unmeasured-sweep-incomplete"},
               "componentOccupancy": {"status": "unmeasured-sweep-incomplete"},
               "adjacentPairsExcluded": 0, "degenerateTrianglesExcluded": 0,
+              "shellContactReview":{"status":"unmeasured-sweep-incomplete","adjacentOverlapPairs":0,"nonadjacentPossibleContactPairs":0,"affectedFaces":0,"witnesses":[]},
               "toleranceMetres": eps, "witnesses": [],
               "unsupported": ["boundary-only touching", "complete containment certification",
                               "interior occupancy within one connected component", "open or inconsistently oriented target shells",
@@ -265,6 +258,15 @@ def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=())
         result["status"] = "unmeasured-sweep-budget"
         return finish()
     boxes = []
+    excluded_objects=set()
+    contact_faces=set()
+    shell_review=result['shellContactReview']
+    def mark_contact(a,b,kind):
+        contact_faces.update(((a[2],a[3]),(b[2],b[3])))
+        shell_review['affectedFaces']=len(contact_faces)
+        shell_review[kind]+=1
+        if len(shell_review['witnesses'])<MAX_WITNESSES:
+            shell_review['witnesses'].append({'object':a[2],'triangles':[a[3],b[3]],'kind':kind})
     for obj, index, vertices, pts in triangles:
         if not all(math.isfinite(x) for p in pts for x in p):
             raise ValueError("Nonfinite evaluated triangle")
@@ -272,6 +274,7 @@ def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=())
         hi = tuple(max(p[k] for p in pts) for k in range(3))
         if math.hypot(*cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))) <= eps**2:
             result["degenerateTrianglesExcluded"] += 1
+            excluded_objects.add(obj)
             continue
         boxes.append((lo, hi, obj, index, vertices, pts))
     if not boxes:
@@ -294,9 +297,14 @@ def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=())
             survivors.append(prior)
             if any(prior[1][k] < box[0][k]-eps or box[1][k] < prior[0][k]-eps for k in other):
                 continue
-            if prior[2] == box[2] and set(prior[4]).intersection(box[4]):
+            same=prior[2]==box[2]
+            if same and set(prior[4]).intersection(box[4]):
                 result["adjacentPairsExcluded"] += 1
+                if proper_crossing(prior[5],box[5],eps) or coplanar_overlap(prior[5],box[5],eps):
+                    mark_contact(prior,box,"adjacentOverlapPairs")
                 continue
+            if same and separation(prior[5],box[5],eps) is None:
+                mark_contact(prior,box,"nonadjacentPossibleContactPairs")
             result["narrowPhasePairs"] += 1
             length = proper_crossing(prior[5], box[5], eps)
             if length:
@@ -327,6 +335,7 @@ def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=())
         survivors.append(box)
         active = survivors
     budget["sweepStepsRemaining"] -= result["sweepSteps"]
-    result["solidOccupancy"]=sampled_occupancy(boxes,budget,eps)
-    result["componentOccupancy"]=component_occupancy(boxes,budget,eps,solid_angle)
+    shell_review["status"]="measured-sweep-scope-only"
+    result["solidOccupancy"]=sampled_occupancy(boxes,budget,eps,excluded_objects,contact_faces)
+    result["componentOccupancy"]=component_occupancy(boxes,budget,eps,solid_angle,excluded_objects,contact_faces)
     return finish()
