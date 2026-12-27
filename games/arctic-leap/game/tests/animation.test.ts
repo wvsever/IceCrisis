@@ -1,6 +1,6 @@
 import { AnimationClip, Object3D, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
 import { expect, test } from 'vitest';
-import { BearAnimation, climbLead, REACH } from '../src/rendering/animation';
+import { BearAnimation, climbLead, flightPitch, MAX_FLIGHT_PITCH, REACH, smoothFlightPitch } from '../src/rendering/animation';
 import { BEAR, DT, RECOVERY } from '../src/simulation/constants';
 import { createGame, stepGame, type Bear } from '../src/simulation/simulation';
 import { defaultCourse } from './helpers';
@@ -110,4 +110,39 @@ test('a climb from further out is drawn as if it began at the edge, without a ju
   expect(far.leads.at(-1)).toBe(0);
   for (let i = grip; i < near.drawn.length; i++) expect(far.drawn[i]).toBeCloseTo(near.drawn[i]!, 5);
   for (let i = 1; i < far.drawn.length; i++) expect(Math.abs(far.drawn[i]! - far.drawn[i - 1]!)).toBeLessThan(0.06);
+});
+
+test('extra flight pitch stays shallow even for steep or vertical velocities', () => {
+  for (const y of [-20, -8, 0, 8, 20]) {
+    const p = flightPitch({ x: 0, y, z: 0 }, 1);
+    expect(Math.abs(p)).toBeLessThanOrEqual(MAX_FLIGHT_PITCH);
+    expect(p * y).toBeLessThanOrEqual(0);
+    expect(Math.abs(flightPitch({ x: 0, y, z: 0 }, 0))).toBe(0);
+  }
+  expect(flightPitch({ x: 3, y: 1, z: 4 }, 1)).toBeCloseTo(flightPitch({ x: 0, y: 1, z: 5 }, 1));
+  expect(flightPitch({ x: 0, y: 0, z: 0 }, 1)).toBe(0);
+});
+
+test('the authored launch controls pitch before the airborne body follows the arc', () => {
+  const { play, animation } = setup();
+  animation.release(1.2);
+  play(0.2, { mode: 'air' });
+  expect(animation.flightPitchInfluence).toBe(0);
+  play(0.4);
+  expect(animation.flightPitchInfluence).toBe(1);
+  play(0.5);
+  expect(animation.reaching).toBe(true);
+  expect(animation.flightPitchInfluence).toBe(0);
+  play(DT, { mode: 'ice' });
+  expect(animation.flightPitchInfluence).toBe(0);
+});
+
+test('visual pitch smoothing is invariant under equal-time frame subdivisions and pause', () => {
+  for (const settling of [false, true]) {
+    const a = smoothFlightPitch(-0.2, 0.1, 0.1, settling);
+    let b = -0.2;
+    for (let i = 0; i < 6; i++) b = smoothFlightPitch(b, 0.1, 0.1 / 6, settling);
+    expect(a).toBeCloseTo(b, 12);
+    expect(smoothFlightPitch(a, 0, 0, settling)).toBeCloseTo(a, 12);
+  }
 });
