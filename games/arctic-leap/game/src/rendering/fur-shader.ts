@@ -14,7 +14,7 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uWetLine: { value: 0 },
   /** Snow on the paws, 0 to 1. */
   uSnow: { value: 0 },
-  uRootTint: { value: new Color(0.88, 0.78, 0.64) },
+  uRootTint: { value: new Color(0.86, 0.80, 0.70) },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -132,6 +132,7 @@ float furThin;     // how much light passes through from behind
 float furWet;
 float furShift;
 float furRelief;   // slope of the locks along the hair
+float furGuard;    // outer guard-hair share, not a second geometry layer
 
 /** Mean and unevenness of the height that the hair rooted at a point reaches, after gathering into tufts. */
 vec3 furReach(vec3 root, vec3 dx, vec3 dy, float clump) {
@@ -240,14 +241,18 @@ const FRAGMENT_COVERAGE = /* glsl */ `
     furRelief += strings.y;
     furTone = mix(furTone, strings.z, 0.6 * furWet);
   }
-  furShift = furTone - 0.5;
-  furLight = mix(1.0, mix(mix(0.42, 0.72, furFar), 1.0, mix(furTip, smoothstep(0.0, 0.6, furDepth), mix(0.65, 0.4, furFar))), furSkinShare);
+  furShift = clamp(furTone - 0.5, -0.5, 0.5);
+  // The dense undercoat is warmer and more scattering than the long, translucent guard tips.
+  furGuard = smoothstep(0.48, 0.88, furDepth);
+  float opticalDepth = (1.0 - furDepth) * mix(1.35, 0.65, furFar);
+  furLight = mix(1.0, mix(0.32, 1.0, exp(-opticalDepth)), furSkinShare);
   // Painted colour may be strong; hair scatters light until only a hint of it is left.
   float furPale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
-  diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.94, 0.82), 0.6 * furSkinShare);
+  diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.97, 0.91), 0.6 * furSkinShare);
   // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.90, 0.79, 0.63), furTip);
-  furTint *= (1.0 + 0.16 * furShift) * mix(vec3(1.0), vec3(1.0, 0.98, 0.94), furTone * 0.6);
+  vec3 furTint = mix(uRootTint, vec3(0.96, 0.94, 0.89), mix(furGuard, furTip, 0.35));
+  // Variation fades with the pixel footprint; these are linear reflectance multipliers, not baked light.
+  furTint *= (0.96 + 0.08 * furShift * (1.0 - 0.65 * furFar));
   diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.58, 0.545, 0.485), vec3(0.93, 0.90, 0.84), strings.x), furWet), furSkinShare);
   // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.56, 0.47), furWet * (1.0 - furSkinShare));
@@ -269,6 +274,12 @@ const FRAGMENT_NORMAL = /* glsl */ `
 #endif
 `;
 
+const FRAGMENT_ROUGHNESS = /* glsl */ `
+  // Preserve the authored roughness on non-fur regions, including the muzzle and pads.
+  float dryFurRoughness = mix(0.94, 0.72, furGuard) + 0.08 * furShift;
+  roughnessFactor = mix(roughnessFactor, clamp(mix(dryFurRoughness, 0.58, furWet), 0.55, 1.0), furShare);
+`;
+
 const FRAGMENT_LIGHT = /* glsl */ `
 float furLobe(vec3 tangent, vec3 halfway, float power) {
   float th = dot(tangent, halfway);
@@ -287,27 +298,30 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
   // Light goes round the body a little, inside the coat.
   float wrapped = saturate((nl + 0.28) / 1.28);
   float across = sqrt(max(1.0 - tl * tl, 0.0));
-  float diffuse = wrapped * mix(1.12, across, 0.35);
-  float lit = furLight;
-  reflectedLight.directDiffuse += share * directLight.color * diffuse * lit * BRDF_Lambert(material.diffuseContribution);
-  // Two highlights across the hair: a white one shifted to the root, and a broader one in the colour of the hair shifted to the tip.
-  vec3 h = normalize(l + v);
-  float shift = furShift * 0.25;
-  float first = furLobe(normalize(t - n * (0.10 + shift)), h, mix(38.0, 90.0, furWet)), second = furLobe(normalize(t + n * (0.16 + shift)), h, 11.0);
-  vec3 shine = vec3(mix(0.050, 0.09, furWet)) * first + material.diffuseContribution * 0.045 * second;
-  reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * lit * shine;
-  // Against the sun the tips light up.
+  float diffuse = wrapped * mix(1.0, across, 0.35);
+  // Allocate a bounded part of the scattering response to forward transmission instead of adding an emissive rim.
   float against = pow(saturate(dot(-v, l)), 5.0), rim = pow(1.0 - saturate(dot(n, v)), 2.0);
-  reflectedLight.directDiffuse += share * directLight.color * (1.0 - 0.6 * furWet) * furThin * (against * 0.9 + 0.10 * saturate(0.4 - nl)) * rim * material.diffuseContribution * RECIPROCAL_PI;
+  float transmitted = 0.38 * furThin * mix(0.35, 1.0, furGuard) * (1.0 - 0.6 * furWet) * against * rim;
+  float scatter = mix(diffuse * furLight, 1.0, transmitted);
+  reflectedLight.directDiffuse += share * directLight.color * scatter * BRDF_Lambert(material.diffuseContribution);
+  // Two directional lobes: broader underfur, more defined guard hair. Opposite light/view has no halfway direction.
+  vec3 halfVector = l + v;
+  vec3 h = halfVector * inversesqrt(max(dot(halfVector, halfVector), 1e-6));
+  float validHalf = step(1e-6, dot(halfVector, halfVector));
+  float shift = furShift * 0.20;
+  float primaryPower = mix(mix(16.0, 36.0, furGuard), 70.0, furWet);
+  float first = furLobe(normalize(t - n * (0.10 + shift)), h, primaryPower), second = furLobe(normalize(t + n * (0.16 + shift)), h, 10.0);
+  vec3 shine = vec3(mix(mix(0.024, 0.045, furGuard), 0.075, furWet)) * first + material.diffuseContribution * 0.025 * second;
+  reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * furLight * validHalf * shine;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Fur
 `;
 
 const FRAGMENT_OCCLUSION = /* glsl */ `
-  // Pale hair passes light on from hair to hair, so its shade stays bright and takes the colour of the sky.
-  reflectedLight.indirectDiffuse *= mix(vec3(1.0), mix(mix(0.5, 0.8, furFar), 1.0, 0.5 * furDepth + 0.5 * furTip) * vec3(1.20, 1.22, 1.25), furShare);
-  reflectedLight.indirectSpecular *= mix(1.0, 0.45 * furDepth, furShare);
+  // Keep the environment's own colour and exposure. No fixed blue fill or extra light source.
+  reflectedLight.indirectDiffuse *= mix(1.0, mix(mix(0.64, 0.84, furFar), 1.0, 0.5 * furDepth + 0.5 * furTip), furShare);
+  reflectedLight.indirectSpecular *= mix(1.0, mix(0.12, 0.38, furGuard), furShare);
 `;
 
 /** Light is lost on its way through the water, so the body fades into it with depth instead of glowing through. */
@@ -325,7 +339,7 @@ const after = (source: string, chunk: string, added: string) => replace(source, 
 /** Turns a standard material into one for hair. Everything else (shadows, fog, tone mapping, skin) stays as Three does it. */
 export function furnish(material: MeshStandardMaterial, part: FurPart, uniforms: FurUniforms, steps = 4): void {
   material.defines = { ...material.defines, [`FUR_${part.toUpperCase()}`]: '', FUR_STEPS: steps };
-  material.customProgramCacheKey = () => `fur-${part}-${steps}`;
+  material.customProgramCacheKey = () => `fur-vp01d-${part}-${steps}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     let { vertexShader: v, fragmentShader: f } = shader;
@@ -334,6 +348,7 @@ export function furnish(material: MeshStandardMaterial, part: FurPart, uniforms:
     v = after(v, 'project_vertex', VERTEX_VIEW);
     v = replace(v, '#include <shadowmap_vertex>', `${VERTEX_SHADOW}\n#include <shadowmap_vertex>`);
     f = after(f, 'common', `${FRAGMENT_PARS}\nfloat furShare;`);
+    f = after(f, 'roughnessmap_fragment', FRAGMENT_ROUGHNESS);
     f = after(f, 'normal_fragment_maps', FRAGMENT_NORMAL);
     f = after(f, 'lights_physical_pars_fragment', FRAGMENT_LIGHT);
     f = replace(f, '#include <alphatest_fragment>', `${FRAGMENT_COVERAGE}\nfurShare = furSkinShare;`);
