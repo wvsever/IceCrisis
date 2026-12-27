@@ -295,7 +295,8 @@ class CheckpointStore:
                    checkpointStateCommitted=True, historicalTransitionVerified=True)
         with _transaction(self.path, read_only=True) as db:
             state = self._read(db, expected_anchor)
+            need(canonical(state) == canonical(current),
+                 "Checkpoint observation changed during assessment")
             verified_state, reread = self._recovery_snapshot(db, prior_anchor)
-            need(canonical(state) == canonical(current)
-                 and canonical(verified_state) == canonical(current) and reread == row,
+            need(canonical(verified_state) == canonical(current) and reread == row,
                  "Checkpoint observation changed during assessment")
