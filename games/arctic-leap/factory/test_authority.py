@@ -461,6 +461,67 @@ class RestorationWitnessTests(unittest.TestCase):
         with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
             self.store.audit_state()
 
+    def test_offline_restoration_candidate_checks_exact_backup_and_witness(self):
+        import hashlib
+        from restoration_candidate import verify_restoration_candidate
+        stale=self.copy("stale.db")
+        receipt=self.claim(self.store)
+        current=self.copy("current.db")
+        def verify(path,**kwargs):
+            digest=hashlib.sha256(path.read_bytes()).hexdigest()
+            return verify_restoration_candidate(path,MANIFEST,[1,2],**self.config,
+                         **dict({"expected_sha256":digest},**kwargs))
+        checkpoint=self.witness.value
+        before=current.read_bytes()
+        result=verify(current)
+        self.assertEqual(result["status"],"offline-candidate-verified-at-observation")
+        self.assertEqual(result["backupSHA256"],hashlib.sha256(before).hexdigest())
+        self.assertEqual(result["backupBytes"],len(before))
+        self.assertEqual(result["witnessSequence"],checkpoint[0])
+        self.assertFalse(result["restoreAuthorized"])
+        self.assertFalse(result["productionReady"])
+        self.assertEqual(current.read_bytes(),before)
+        self.assertEqual(self.witness.value,checkpoint)
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            verify(stale)
+        with self.assertRaisesRegex(a.Refused,"BACKUP_DIGEST_MISMATCH"):
+            verify(current,expected_sha256="b"*64)
+        with self.assertRaisesRegex(a.Refused,"BACKUP_SIZE_OR_TYPE"):
+            verify(current,max_bytes=100)
+        sidecar=Path(str(current)+"-wal")
+        sidecar.write_bytes(b"synthetic sidecar")
+        with self.assertRaisesRegex(a.Refused,"BACKUP_NOT_STANDALONE"):
+            verify(current)
+        sidecar.unlink()
+        self.assertEqual(self.store.status(1,"1"*32),receipt)
+
+    def test_ambiguous_witness_advance_does_not_authorize_old_backup(self):
+        import hashlib
+        from restoration_candidate import verify_restoration_candidate
+        backup=self.copy("before.db")
+        self.witness.failure="after"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_ADVANCE_UNCERTAIN"):
+            self.claim(self.store)
+        self.witness.failure=None
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            verify_restoration_candidate(backup,MANIFEST,[1,2],**self.config,
+                expected_sha256=hashlib.sha256(backup.read_bytes()).hexdigest())
+        self.assertEqual(self.witness.value[0],1)
+
+    def test_offline_restoration_candidate_refuses_witness_drift(self):
+        import hashlib
+        from restoration_candidate import verify_restoration_candidate
+        backup=self.copy("offline.db")
+        original=a.Authority.audit_state
+        def drift(store):
+            audit=original(store)
+            self.witness.advance(self.witness.epoch,self.witness.value,(1,"c"*64))
+            return audit
+        with patch.object(a.Authority,"audit_state",drift):
+            with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+                verify_restoration_candidate(backup,MANIFEST,[1,2],**self.config,
+                    expected_sha256=hashlib.sha256(backup.read_bytes()).hexdigest())
+
     def test_interrupted_local_transaction_before_advance(self):
         with self.assertRaises(RuntimeError):
             with self.store.transaction() as db:

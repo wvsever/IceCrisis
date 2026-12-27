@@ -48,3 +48,7 @@ uses isolated local SQLite and an in-memory witness, including stale copies,
 concurrent copied stores, missing configuration, lost CAS response and
 transaction interruption. Real independent infrastructure, operator recovery
 and live adversarial verification remain required.
+
+## Offline restoration candidate verification
+
+`restoration_candidate.verify_restoration_candidate` accepts an operator-owned, quiescent standalone rollback-journal backup, independently retained expected SHA-256, trusted manifest/policy and independent witness adapter/epoch. It bounds input size (maximum 1 GiB), refuses sidecars, symlinks, WAL-format headers and changed bytes, performs the full existing local authority integrity audit under the witness, and rechecks the exact witness checkpoint after byte readback. A verified result is an observation for offline operator review, never a restore authorization or proof of production readiness. An ambiguous external advance with no matching durable backup remains fenced. It does not create, copy, replace or migrate authority state, retire epochs, advance or reset the witness, or authorize Git projection. The expected digest must come from separately trusted backup evidence; a random witness token alone does not authenticate database bytes. An actual restore requires operator isolation, independent infrastructure, fencing of old instances and revalidation of the selected bytes at activation. Tests are isolated synthetic SQLite copies, not a live recovery exercise.
