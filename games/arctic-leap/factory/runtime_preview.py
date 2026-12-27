@@ -216,6 +216,59 @@ def write_package(destination, report, objects):
     return digest
 
 
+def verify_dependency_graph(manifest):
+    """Check graph consistency independently of the builder and object hashes.
+
+    The trusted digest authenticates the manifest bytes, not their semantics.
+    This checks the declared closure, not correspondence to a Git descriptor.
+    """
+    required = manifest["required"]
+    assets = manifest["assets"]
+    require(isinstance(required, list) and 0 < len(required) <= 160 and
+            all(isinstance(a, str) and ID.fullmatch(a) for a in required) and
+            required == sorted(set(required)), "Invalid required asset inventory")
+    require(isinstance(assets, list) and 0 < len(assets) <= 160, "Invalid selected asset inventory")
+    chosen = {}
+    for row in assets:
+        require(isinstance(row, dict), "Invalid asset row")
+        asset, revision = row["id"], row["revision"]
+        require(isinstance(asset, str) and ID.fullmatch(asset) and
+                isinstance(revision, str) and HEX.fullmatch(revision), "Invalid asset identity")
+        require(asset not in chosen, "Duplicate or conflicting asset revision: " + asset)
+        require(isinstance(row["descriptorSHA256"], str) and HEX.fullmatch(row["descriptorSHA256"]),
+                "Invalid descriptor identity")
+        chosen[asset] = row
+    require(list(chosen) == sorted(chosen), "Unsorted asset inventory")
+    require(manifest["missing"] == sorted(set(required) - set(chosen)), "Incorrect missing asset inventory")
+    graph = {}
+    for asset, row in chosen.items():
+        deps = row["dependencies"]
+        require(isinstance(deps, list) and len(deps) <= len(chosen), "Invalid dependency list")
+        graph[asset] = []
+        last = ""
+        for dep in deps:
+            require(isinstance(dep, dict) and set(dep) == {"id", "revision"} and
+                    isinstance(dep["id"], str) and ID.fullmatch(dep["id"]) and dep["id"] > last and
+                    isinstance(dep["revision"], str) and HEX.fullmatch(dep["revision"]), "Invalid dependency")
+            target = dep["id"]
+            require(target in chosen, "Missing dependency: " + target)
+            require(chosen[target]["revision"] == dep["revision"], "Conflicting dependency revisions: " + target)
+            graph[asset].append(target)
+            last = target
+    active, done = set(), set()
+    def visit(asset):
+        require(asset not in active, "Dependency cycle: " + asset)
+        if asset in done:
+            return
+        active.add(asset)
+        for target in graph[asset]:
+            visit(target)
+        active.remove(asset)
+        done.add(asset)
+    for asset in chosen:
+        visit(asset)
+
+
 def verify_package(path, expected_manifest, expected_head):
     require(isinstance(expected_manifest, str) and HEX.fullmatch(expected_manifest) and isinstance(expected_head, str) and SHA.fullmatch(expected_head), "Trusted expected manifest/head required")
     with zipfile.ZipFile(path, "r") as z:
@@ -230,6 +283,7 @@ def verify_package(path, expected_manifest, expected_head):
         m = parse(raw)
         require(canonical(m) == raw and m["head"] == expected_head and m["type"] == "preview-not-release" and m["releaseReady"] is False, "Package identity or release claim mismatch")
         require(m["externalRuntimeDependencies"] == [], "External package dependency")
+        verify_dependency_graph(m)
         expected = {}
         for a in m["assets"]:
             require(a["artistic"] == "not-accepted" and a["runtimeAcceptance"] == "not-accepted", "Unexpected acceptance claim")

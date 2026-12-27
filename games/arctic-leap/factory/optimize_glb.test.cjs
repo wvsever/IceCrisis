@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {fixture}=require('./synthetic_model_fixture.cjs');
 const {parseGlb}=require('./validate.cjs');
-const {repack,verifyEquivalent,optimize,encode,outputDirectory}=require('./optimize_glb.cjs');
+const {repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence}=require('./optimize_glb.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function padded(){
   const {json,bin}=parseGlb(fixture());
@@ -57,4 +57,51 @@ test('canonical structural verification before and after plus immutable fixture 
   await assert.rejects(optimize(input,spec,{...m,runtime:{sha256:'0'.repeat(64)}}),/digest mismatch/);
   console.log('SYNTHETIC_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
   if(process.env.ARCTIC_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_OPTIMIZATION_REPORT,JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+});
+
+function wideIndices(){
+  const {json,bin}=parseGlb(fixture());
+  const data=Buffer.alloc(176);
+  bin.copy(data,0,0,128);
+  for(let i=0;i<12;i++)data.writeUInt32LE(bin.readUInt16LE(128+i*2),128+i*4);
+  json.accessors[3].componentType=5125;
+  json.bufferViews[3].byteLength=48;
+  json.buffers[0].byteLength=data.length;
+  return encode(json,data);
+}
+test('explicit index profile narrows exact decoded indices and is deterministic',async()=>{
+  const input=wideIndices(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const result=await optimize(input,spec,m,'core-glb-u16-indices-v1');
+  assert.deepEqual(result.report.convertedIndexAccessors,[3]);
+  assert.equal(result.report.before.indexAccessorBytes,48);
+  assert.equal(result.report.after.indexAccessorBytes,24);
+  assert.equal(result.report.indexAccessorBytesSaved,24);
+  assert.ok(result.report.bytesSaved>0);
+  assert.equal(result.report.before.triangles,result.report.after.triangles);
+  assert.equal(result.report.releaseReady,false);
+  assert.deepEqual(narrowIndices(input).bytes,result.bytes);
+  assert.deepEqual(narrowIndices(result.bytes).bytes,result.bytes);
+  assert.equal(verifyIndexEquivalence(input,result.bytes,[3]),true);
+  const {json,bin}=parseGlb(result.bytes);
+  const changed=Buffer.from(bin);changed.writeUInt16LE(3,json.bufferViews[3].byteOffset);
+  assert.throws(()=>verifyIndexEquivalence(input,encode(json,changed),[3]),/Decoded index changed/);
+  const changedVertex=Buffer.from(bin);changedVertex[0]^=1;
+  assert.throws(()=>verifyIndexEquivalence(input,encode(json,changedVertex),[3]),/Non-index buffer view bytes changed/);
+  await assert.rejects(optimize(input,spec,m,'unsupported'),/Unsupported optimization profile/);
+  console.log('SYNTHETIC_INDEX_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
+  if(process.env.ARCTIC_INDEX_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_INDEX_OPTIMIZATION_REPORT,
+    JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+});
+test('index narrowing skips shared, overlapping and out-of-range index data',()=>{
+  let {json,bin}=parseGlb(wideIndices());
+  json.accessors.push({...json.accessors[3]});
+  assert.deepEqual(narrowIndices(encode(json,bin)).converted,[]);
+  ({json,bin}=parseGlb(wideIndices()));
+  json.bufferViews.push({buffer:0,byteOffset:132,byteLength:4});
+  assert.deepEqual(narrowIndices(encode(json,bin)).converted,[]);
+  ({json,bin}=parseGlb(wideIndices()));
+  const data=Buffer.from(bin);data.writeUInt32LE(65535,128);
+  assert.deepEqual(narrowIndices(encode(json,data)).converted,[]);
+  assert.deepEqual(narrowIndices(fixture()).converted,[]);
 });

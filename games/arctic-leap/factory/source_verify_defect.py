@@ -34,6 +34,28 @@ elif mode == "weight":
 elif mode == "clip":
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     rig.animation_data.nla_tracks[0].name = "synthetic-wrong-clip-name"
+elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
+    rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+    track = rig.animation_data.nla_tracks[0]
+    strip = track.strips[0]
+    if mode == "muted-clip":
+        track.mute = True
+    else:
+        curves = [curve for layer in strip.action.layers for action_strip in layer.strips
+                  for bag in action_strip.channelbags
+                  if bag.slot_handle == strip.action_slot.handle for curve in bag.fcurves]
+        if not curves:
+            raise RuntimeError("Fixture action slot lacks curves")
+        for curve in curves:
+            if mode == "object-only-clip":
+                curve.data_path = "location"
+            else:
+                value = curve.keyframe_points[0].co.y
+                for point in curve.keyframe_points:
+                    point.co.y = value
+                    point.handle_left.y = value
+                    point.handle_right.y = value
+                curve.update()
 else:
     raise RuntimeError("Unknown synthetic fixture variant")
 bpy.ops.wm.save_as_mainfile(filepath=target, compress=False)
