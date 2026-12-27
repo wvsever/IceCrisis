@@ -218,6 +218,39 @@ class LifecycleTests(unittest.TestCase):
                                  {"dependency-changed","policy-changed","current-gate-review-unverified"})
                 self.assertEqual([f["stage"] for f in report["findings"] if f["kind"]=="dependency-changed"],
                                  ["current"])
+                # Restore exact original bytes: endpoint-only analysis would
+                # now hide the intervening immutable revision violation.
+                damaged_commit = api.main()
+                (root/dep_path/name).write_bytes(dep_files[name])
+                api.git("add",dep_path+"/"+name)
+                api.git("commit","-m","Restore synthetic dependency bytes")
+                # Also change and restore the inventory without changing the
+                # current policy or accepted candidate.
+                manifest_path = root/pub.MANIFEST
+                manifest_path.write_bytes(MANIFEST+b"\n")
+                api.git("add",pub.MANIFEST)
+                api.git("commit","-m","Synthetic transient inventory change")
+                inventory_commit = api.main()
+                manifest_path.write_bytes(MANIFEST)
+                api.git("add",pub.MANIFEST)
+                api.git("commit","-m","Restore exact inventory")
+                review["state"] = "APPROVED"
+                report = impact.assess(api,archive,digest,policy)
+                self.assertEqual(report["status"],"historical-impact-observed")
+                self.assertEqual({(f["kind"],f["stage"],f["commit"])
+                                  for f in report["findings"]},
+                                 {("dependency-changed","intermediate",damaged_commit),
+                                  ("inventory-changed","intermediate",inventory_commit)})
+                self.assertGreaterEqual(report["intermediateCommitsInspected"], 2)
+                self.assertGreater(report["intermediateObjectReads"], 0)
+                self.assertFalse(report["promotionAuthorized"])
+                self.assertFalse(report["currentAcceptanceVerified"])
+                with patch.object(impact,"MAX_HISTORY_READS",0):
+                    with self.assertRaisesRegex(ValueError,"read budget exhausted"):
+                        impact.assess(api,archive,digest,policy)
+                with patch.object(impact,"MAX_ANCESTRY",1):
+                    with self.assertRaisesRegex(ValueError,"ANCESTRY_UNPROVEN"):
+                        impact.assess(api,archive,digest,policy)
                 # Historical evidence remains verifiable, despite current drift.
                 self.assertEqual(evidence.verify_archive(archive,digest)["status"],
                                  "historical-evidence-integrity-verified")

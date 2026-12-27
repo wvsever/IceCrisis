@@ -8,7 +8,10 @@ It reconstructs the original transitive closure from the archived exact
 candidate head and accepted base, reading original blobs and verifying their
 hashes and descriptor bindings. It compares immutable revision directory
 tree IDs at merge and on current main, reporting the exact affected asset and
-revision. Adding a different revision or unrelated main commit is not damage
+revision. It also checks intermediate first-parent snapshots between those
+endpoints, retaining the earliest intermediate mismatch per affected asset or
+inventory with the exact commit SHA. A restored endpoint does not erase the
+intermediate finding. Adding a different revision or unrelated main commit is not damage
 to the archived closure. Changed inventory and trusted policy are reported
 separately. The current gate review must retain the originally observed
 authenticated approval; dismissal, replacement or unauthorized approval is
@@ -19,10 +22,15 @@ authorization, persistent revocation, successor reapproval, source provenance
 authentication, or external witness is provided. A missing historical Git
 object, inaccessible PR identity, malformed tree or unproven bounded ancestry
 refuses the analysis rather than inventing an outcome. Historical verification
-remains independent from current eligibility. A changed-then-restored tree
-between sampled revisions is not detectable here; no complete history scan
-is claimed. No live production identities are configured.
+remains independent from current eligibility. The scan covers only bounded first-parent main history (at most 255
+parent edges), not intermediate side-branch commits or off-Git policy changes.
+Extra immutable object reads are capped at 2048, individual tree listings at
+4096 entries, and the per-scan cache at 64 objects. Exhausted budgets refuse
+analysis rather than returning a clean report. The output records interior
+commits inspected and extra object reads; it does not claim a complete
+repository history audit. No live production identities are configured.
 
 The regression uses an actual isolated Git repository and synthetic fixtures
 only. It distinguishes unrelated commits, additional immutable revisions,
-dependency corruption, policy changes and dismissed reviews.
+dependency corruption, policy changes, dismissed reviews, restored dependency
+and inventory mutations, and exhausted history budgets.
