@@ -3,10 +3,12 @@
 Never grants current acceptance or promotion, and never writes an authority
 ledger. GitHub observations are not an atomic transaction.
 """
+from functools import lru_cache
+
 from acceptance_evidence import POLICY_LIMIT, verify_archive
 from publish_candidate import (MANIFEST, PREFIX, MAX_FILES, MAX_FILE, MAX_TOTAL,
                                NAME, check_dependencies, describe, lookup, read_remote)
-from successor_revalidation import ancestry, current_main, tree_at
+from successor_revalidation import MAX_ANCESTRY, ancestry, current_main, tree_at
 from verify_acceptance import (HEX, REPO, SHA, canonical, load_policy, need,
                                select_review, sha, strict_json)
 
@@ -87,6 +89,77 @@ def merged_pr(api, binding):
     return merge
 
 
+# Bound the extra history scan independently of closure reconstruction. Cache
+# only immutable Git objects; never cache live refs, PRs or review observations.
+MAX_HISTORY_READS = 2048
+MAX_HISTORY_TREE_ENTRIES = 4096
+
+
+class HistoryObjects:
+    def __init__(self, api):
+        self.api = api
+        self.reads = 0
+        self.get = lru_cache(maxsize=64)(self._get)
+
+    def _get(self, path):
+        need(path.startswith(("git/trees/", "git/blobs/")),
+             "Unexpected historical object path")
+        need(self.reads < MAX_HISTORY_READS, "Historical object read budget exhausted")
+        self.reads += 1
+        obj = self.api.get(path)
+        if path.startswith("git/trees/"):
+            need(not obj.get("truncated")
+                 and len(obj["tree"]) <= MAX_HISTORY_TREE_ENTRIES,
+                 "Historical tree entry budget exceeded")
+        return obj
+
+
+def intermediate_trees(api, merge, main):
+    """Prove bounded first-parent reachability and return interior snapshots."""
+    cursor = main
+    snapshots = []
+    for _ in range(MAX_ANCESTRY):
+        if cursor == merge:
+            # Exclude both endpoints; return oldest first for stable witnesses.
+            return list(reversed(snapshots[1:]))
+        need(isinstance(cursor, str) and SHA.fullmatch(cursor),
+             "SUCCESSOR_ANCESTRY_UNPROVEN")
+        obj = api.get("git/commits/" + cursor)
+        need(obj["sha"] == cursor and obj["parents"]
+             and isinstance(obj["tree"]["sha"], str)
+             and SHA.fullmatch(obj["tree"]["sha"]), "SUCCESSOR_ANCESTRY_UNPROVEN")
+        snapshots.append((cursor, obj["tree"]["sha"]))
+        cursor = obj["parents"][0]["sha"]
+    raise ValueError("SUCCESSOR_ANCESTRY_UNPROVEN")
+
+
+def intermediate_findings(api, snapshots, closure, binding):
+    """Return first exact intermediate mismatch per revision/inventory."""
+    objects = HistoryObjects(api)
+    findings = []
+    seen = set()
+    for commit, tree in snapshots:
+        for name, entry in sorted(closure.items()):
+            if name in seen:
+                continue
+            observed = tree_identity(objects, tree, entry["path"])
+            if observed != entry["tree"]:
+                findings.append({"kind": "candidate-changed" if name == binding["asset"]
+                                 else "dependency-changed", "stage": "intermediate",
+                                 "commit": commit, "asset": name,
+                                 "revision": entry["revision"],
+                                 "expectedTree": entry["tree"], "observedTree": observed})
+                seen.add(name)
+        if None not in seen:
+            item = lookup(objects, tree, MANIFEST)
+            observed = sha(read_remote(objects, item, 65536)) if item is not None else None
+            if observed != binding["inventorySHA256"]:
+                findings.append({"kind": "inventory-changed", "stage": "intermediate",
+                                 "commit": commit})
+                seen.add(None)
+    return findings, objects.reads
+
+
 def assess(api, archive_path, expected_digest, current_policy_raw):
     """Report observed impact only; independent revocation status stays unknown."""
     need(0 < len(current_policy_raw) <= POLICY_LIMIT, "Policy size limit")
@@ -97,7 +170,7 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
     main = current_main(api)
     # First-parent reachability deliberately refuses histories it cannot prove.
     ancestry(api, binding["base"], merge)
-    ancestry(api, merge, main)
+    snapshots = intermediate_trees(api, merge, main)
     closure = historical_closure(api, binding)
     merge_tree, main_tree = tree_at(api, merge), tree_at(api, main)
     findings = []
@@ -114,6 +187,8 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
         observed = sha(read_remote(api, item, 65536)) if item is not None else None
         if observed != binding["inventorySHA256"]:
             findings.append({"kind": "inventory-changed", "stage": stage})
+    interior, history_reads = intermediate_findings(api, snapshots, closure, binding)
+    findings.extend(interior)
     if sha(current_policy_raw) != binding["policySHA256"]:
         findings.append({"kind": "policy-changed"})
     rule = policy["gates"][binding["gate"]]
@@ -139,5 +214,7 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
             "acceptedHead": binding["head"], "mergeCommit": merge, "observedMain": main,
             "asset": binding["asset"], "gate": binding["gate"],
             "dependencyClosure": closure, "findings": findings,
+            "intermediateCommitsInspected": len(snapshots),
+            "intermediateObjectReads": history_reads,
             "currentAcceptanceVerified": False, "revocationStatusVerified": False,
             "promotionAuthorized": False}
