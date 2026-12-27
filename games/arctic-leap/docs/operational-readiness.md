@@ -11,3 +11,7 @@ Limitations: no historical throughput/recovery telemetry; no authoritative claim
 ## Exact-head CI observations
 
 Readiness additionally lists bounded GitHub Actions run metadata filtered by the selected exact head, including run IDs, attempt, event, state and conclusion. All observed runs are retained; pending or absent checks are not success. The report refuses stale-head entries, duplicate IDs and incomplete pagination. A report generated inside CI necessarily observes itself or parallel workflows before completion. It does not evaluate required checks, artifact contents, artistic/runtime acceptance or release authorization. Read-only actions permission is required; unavailable observations remain unknown.
+
+## Operational timing and superseded PRs
+
+Exact-head run observations derive creation-to-start seconds for first attempts and start-to-last-update seconds for completed runs only, using ordered valid UTC timestamps. These are workflow API timestamp differences, not job-level runner scheduling, billable CPU time, or historical latency distributions. Missing, invalid or reversed timestamps are unknown, not zero. Reruns do not infer creation-to-start time from the original run creation timestamp. The readiness workflow cancels superseded executions for the same PR; push and manually dispatched executions remain isolated so committed-main evidence is not discarded. No checks, evidence validation, or production safeguards are removed.

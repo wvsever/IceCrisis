@@ -17,6 +17,11 @@ permissions:
   contents: read
   pull-requests: read
   actions: read
+# Obsolete PR-head observations are not evidence for the replacement head.
+# Main and manually dispatched runs retain independent evidence.
+concurrency:
+  group: arctic-readiness-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   readiness:
     runs-on: ubuntu-latest
