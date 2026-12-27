@@ -322,6 +322,27 @@ class LifecycleTests(unittest.TestCase):
                 reviews.append(review(2,11,gate))
                 archive,digest = evidence.capture(api,1,head,"game-hud",revision,
                     "structural",policy,directory,store,Path(tmp))
+                import acceptance_set as combined
+                import acceptance_revocation as revocation
+                entries = {"structural": (archive, digest)}
+                for uid, name in enumerate(v.GATES, 2):
+                    if name == "structural":
+                        continue
+                    reviews.append(review(uid, uid+9, dict(gate, gate=name)))
+                    entries[name] = evidence.capture(api,1,head,"game-hud",revision,
+                        name,policy,directory,store,Path(tmp))
+                key = Path(tmp)/"revoker.pem"
+                subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(key)],
+                               check=True,capture_output=True,timeout=5)
+                public = subprocess.check_output(["openssl","pkey","-in",str(key),
+                    "-pubout","-outform","DER"],timeout=5)
+                rev_policy = v.canonical({"version":1,"repository":v.REPO,
+                    "epoch":"e"*64,"acceptancePolicySHA256":v.sha(policy),
+                    "revokers":[{"actorId":6,"publicKey":base64.b64encode(public[12:]).decode()}]})
+                checkpoint = revocation.checkpoint(0,revocation.genesis(rev_policy))
+                def assess_set():
+                    return combined.assess_postmerge(api,entries,b"[]",rev_policy,policy,
+                                                     checkpoint,policy)
                 api.git("merge","--no-ff",head,"-m","Merge synthetic successor")
                 merged[0] = api.main()
                 result = impact.assess(api,archive,digest,policy)
@@ -331,11 +352,54 @@ class LifecycleTests(unittest.TestCase):
                 self.assertFalse(result["currentAcceptanceVerified"])
                 self.assertFalse(result["promotionAuthorized"])
                 self.assertEqual(set(result["dependencyClosure"]),{"ice","game-hud"})
+                with patch.object(combined,"_observe_history",wraps=impact._observe_history) as observed:
+                    report = assess_set()
+                    self.assertEqual(observed.call_count,1)
+                self.assertEqual(report["status"],"no-observed-combined-postmerge-impact-at-checkpoint")
+                self.assertEqual(report["observedMain"],merged[0])
+                self.assertEqual(report["findings"],[])
+                self.assertTrue(report["successorClosureVerified"])
+                self.assertFalse(report["currentAcceptanceVerified"])
+                self.assertFalse(report["latestCheckpointVerified"])
+                self.assertFalse(report["promotionAuthorized"])
+                self.assertEqual(report["reviewSnapshotSHA256"],v.sha(v.canonical(reviews)))
+                runtime = next(r for r in reviews if r["user"]["id"] == 4)
+                runtime["state"] = "DISMISSED"
+                report = assess_set()
+                self.assertEqual(report["findings"],[
+                    {"kind":"current-gate-review-unverified","gate":"runtime"}])
+                runtime["state"] = "APPROVED"
+                calls = [0]
+                def changed_snapshot(path):
+                    result = get(path)
+                    if path == "pulls/1/reviews?per_page=100":
+                        calls[0] += 1
+                        if calls[0] == 2:
+                            return [dict(r,state="DISMISSED") if r is runtime else r for r in result]
+                    return result
+                with patch.object(api,"get",side_effect=changed_snapshot):
+                    with self.assertRaisesRegex(ValueError,"Reviews changed"):
+                        assess_set()
+                self.assertEqual(calls[0],2)
+                calls = [0]
+                def changed_main(path):
+                    result = get(path)
+                    if path == "git/ref/heads/main":
+                        calls[0] += 1
+                        if calls[0] == 2:
+                            return {"object":{"sha":"0"*40}}
+                    return result
+                with patch.object(api,"get",side_effect=changed_main):
+                    with self.assertRaisesRegex(ValueError,"Main or merge identity changed"):
+                        assess_set()
+                self.assertEqual(calls[0],2)
                 reviews[0]["state"] = "DISMISSED"
                 result = impact.assess(api,archive,digest,policy)
                 self.assertEqual(result["findings"],[{"kind":"current-successor-review-unverified"}])
                 self.assertFalse(result["successorReviewObservedCurrent"])
-                reviews[0] = review(5,12,payload)
+                self.assertEqual(assess_set()["findings"],[
+                    {"kind":"current-successor-review-unverified"}])
+                reviews[0] = review(5,20,payload)
                 result = impact.assess(api,archive,digest,policy)
                 self.assertEqual(result["findings"],[{"kind":"archived-successor-review-changed"}])
                 reviews[0] = review(5,10,payload)
@@ -367,6 +431,16 @@ class LifecycleTests(unittest.TestCase):
                     Path(tmp),retained,policy,{"qa.json":raw})
                 result = impact.assess(api,legacy,legacy_digest,policy)
                 self.assertEqual(result["findings"],[{"kind":"historical-successor-observations-missing"}])
+                # One damaged dependency is reported once, not once per gate.
+                _,_,dep_path = pub.describe(dep_files,SPECS)
+                name = next(k for k in dep_files if k!="candidate.json")
+                api.git("rm",dep_path+"/"+name)
+                api.git("commit","-m","Synthetic dependency damage")
+                report = assess_set()
+                self.assertEqual([(f["kind"],f["stage"]) for f in report["findings"]],
+                                 [("dependency-changed","current")])
+                self.assertFalse(report["promotionAuthorized"])
+
 
     def test_all_five_kinds_and_immutable_readback(self):
         with tempfile.TemporaryDirectory() as tmp:
