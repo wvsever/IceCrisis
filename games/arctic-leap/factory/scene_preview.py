@@ -13,9 +13,11 @@ from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
 from scene_sequence import plan, validate_schedule
+from scene_effects import EFFECTS, CONTROL_SAMPLE, atlas, schedule, uv_rect
+from scene_effect_fixture import effect_fixture
 
 HERE = Path(__file__).resolve().parent
-REQUIRED = {"polar-bear-cub", "arctic-fish", "ice-floe-a", "ice-floe-b", "iceberg", "snow", "ice", "water"}
+REQUIRED = {"polar-bear-cub", "arctic-fish", "ice-floe-a", "ice-floe-b", "iceberg", "snow", "ice", "water"} | set(EFFECTS)
 
 def require(ok, message):
     if not ok:
@@ -39,6 +41,8 @@ def build_fixture(blender, folder):
             blender_run(blender, asset, out, "reopen")
             m, files = candidate(asset, out)
             revision = m["revision"]
+        elif asset in EFFECTS:
+            revision, files = effect_fixture(asset)
         else:
             revision, files = fixture(asset)
         receipt = api.install(files)
@@ -67,6 +71,8 @@ def render(blender, source, selection, out, head, synthetic):
                 "Canonical validator identity mismatch")
         if spec["kind"] == "model":
             metrics[descriptor["id"]] = result["metrics"]["dimensions"]
+        elif spec["kind"] == "effect":
+            metrics[descriptor["id"]] = result["metrics"]["sheet"]["runtime"]
     report, objects = preview.build(source, selection, validate=capture)
     rows = {r["id"]: r for r in report["assets"]}
     require(REQUIRED <= set(rows), "Required scene assets not verified")
@@ -81,7 +87,13 @@ def render(blender, source, selection, out, head, synthetic):
         require(set(entries) == {p}, "Missing scene descriptor")
         raw = descriptors.blob(entries[p], 65536)
         require(preview.sha(raw) == row["descriptorSHA256"], "Scene descriptor changed")
-        row["collision"] = preview.parse(raw).get("collision")
+        meta=preview.parse(raw)
+        row["collision"] = meta.get("collision")
+        if row["kind"]=="effect":
+            row["layout"]=meta["layout"]
+            m=metrics[k]
+            row["atlasDimensions"]=[m["width"],m["height"]]
+            atlas(row["layout"],*row["atlasDimensions"])
         if row["kind"] == "model":
             row["canonicalDimensionsMetres"] = metrics[k]
         assets.append(row)
@@ -118,7 +130,22 @@ def render(blender, source, selection, out, head, synthetic):
         require(rendered["peakProcessRSSBytes"]>0,"Missing resource measurement")
         files = [f for f in rendered["frames"]] + [rendered["materialSwatches"]]
         files += [f["collisionOverlay"] for f in rendered["frames"] if "collisionOverlay" in f]
-        require(len(files)==23,"Missing material or collision evidence")
+        effect_rows={r["id"]:r for r in assets if r["kind"]=="effect"}
+        layouts={k:r["layout"] for k,r in effect_rows.items()}
+        for frame,sample in zip(rendered["frames"],expected):
+            wanted=[]
+            for e in schedule(sample,layouts):
+                a=effect_rows[e["asset"]]
+                wanted.append(dict(e,revision=a["revision"],runtimeSHA256=a["runtime"][0]["sha256"],
+                                   uvRect=uv_rect(a["layout"],*a["atlasDimensions"],e["frame"])))
+            require(frame["effects"]==wanted,"Effect placement or atlas identity mismatch")
+        control=next(f for f in rendered["frames"] if f["name"]==CONTROL_SAMPLE)
+        controls=control["effectControls"]
+        require(set(controls)==set(EFFECTS),"Missing per-effect control")
+        for k in EFFECTS:
+            require(controls[k]["file"]==CONTROL_SAMPLE+"-without-"+k+".png","Effect control identity mismatch")
+            files.append(controls[k])
+        require(len(files)==26,"Missing material, collision or effect control evidence")
         for f in files:
             name=f["file"]
             require(preview.NAME.fullmatch(name) and name.endswith(".png"),"Unsafe evidence path")
@@ -126,10 +153,17 @@ def render(blender, source, selection, out, head, synthetic):
             require(not p.is_symlink() and preview.sha(p.read_bytes())==f["sha256"],"Rendered evidence hash mismatch")
             png_parts(p)
         require(len({f["file"] for f in files})==len(files),"Duplicate evidence image")
+        comparisons=preview.parse(subprocess.check_output(["node","--max-old-space-size=256",
+            str(HERE/"scene_compare_pixels.cjs"),str(out/"frames"/control["file"]),
+            *[str(out/"frames"/controls[k]["file"]) for k in EFFECTS]],cwd=HERE,env=env,timeout=30))
+        require(len(comparisons)==len(EFFECTS),"Missing pixel comparisons")
+        rendered["effectControlPixelDifferences"]=dict(zip(EFFECTS,comparisons))
+        if synthetic:
+            require(all(v["changedPixels"]>0 for v in comparisons),"Synthetic effect control produced no decoded pixel difference")
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":2,"head":head,"inputCommit":source.head,"synthetic":synthetic,
+    result={"version":3,"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
             "render":rendered,"elapsedSeconds":time.monotonic()-started,
