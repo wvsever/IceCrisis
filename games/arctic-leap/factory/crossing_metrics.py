@@ -7,6 +7,7 @@ import math
 import time
 import resource
 from anatomical_regions import RegionPairs, new_region_budget
+from containment_boundary import budget as boundary_budget
 from component_occupancy import (component_occupancy, MAX_VERTEX_TESTS_MODEL, MAX_FACE_TESTS_MODEL)
 
 MAX_TRIANGLES_POSE = 100000
@@ -221,7 +222,7 @@ def new_budget():
             "solidFaceTestsRemaining": MAX_SOLID_FACE_TESTS_MODEL,
             "componentVertexTestsRemaining": MAX_VERTEX_TESTS_MODEL,
             "componentFaceTestsRemaining": MAX_FACE_TESTS_MODEL,
-            **new_region_budget()}
+            **new_region_budget(), **boundary_budget()}
 
 
 def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=()):
