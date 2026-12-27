@@ -186,5 +186,40 @@ class CombinedAcceptanceTests(unittest.TestCase):
         self.assertFalse(report["historicalSuccessorObservationsComplete"])
         self.assertFalse(report["currentAcceptanceVerified"])
 
+    def test_postmerge_revoked_gate_precedence_and_truncated_reviews(self):
+        import zipfile
+        entries = self.archives()
+        reviews = []
+        for path, _ in entries.values():
+            with zipfile.ZipFile(path) as archive:
+                reviews.extend(json.loads(archive.read("record.json"))["reviewObservations"])
+        signed = self.sign_revocation(entries["artistic"])
+        checkpoint = revocation.checkpoint(1,v.sha(v.canonical(signed)))
+        history = {"dependencyClosure":{},"findings":[],
+                   "intermediateCommitsInspected":0,"intermediateObjectReads":0,
+                   "successorClosureVerified":None}
+        class API:
+            def get(self, path):
+                if path == "pulls/1/reviews?per_page=100":
+                    return reviews
+                raise AssertionError(path)
+        def assess():
+            return combined.assess_postmerge(API(),entries,v.canonical([signed]),
+                self.revocation_raw,self.policy_raw,checkpoint,self.policy_raw)
+        with patch.object(combined,"merged_pr",return_value="1"*40), \
+             patch.object(combined,"current_main",return_value="2"*40), \
+             patch.object(combined,"_observe_history",return_value=history) as observe:
+            report = assess()
+            self.assertEqual(observe.call_count,1)
+            self.assertEqual(report["status"],"revoked-at-trusted-checkpoint")
+            self.assertEqual(report["historicalStatus"],"revoked-at-trusted-checkpoint")
+            self.assertEqual(report["revokedGates"],["artistic"])
+            self.assertEqual(report["findings"],[])
+            self.assertFalse(report["promotionAuthorized"])
+            reviews.extend([{}]*(100-len(reviews)))
+            with self.assertRaisesRegex(ValueError,"Review listing may be incomplete"):
+                assess()
+
+
 if __name__ == "__main__":
     unittest.main()
