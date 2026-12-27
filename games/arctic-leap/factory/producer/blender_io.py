@@ -1,6 +1,8 @@
 """Everything that touches Blender: editable scene assembly, master save and pinned export."""
+import heapq
 import json
 from pathlib import Path
+import struct
 import tempfile
 
 import bpy
@@ -150,19 +152,123 @@ def bake(verts, tri, uv, normals, size):
     return data[..., :3], n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6), mask
 
 
-def image(name, pixels, color):
+# Baseline JPEG, 4:4:4. Blender's own encoder halves chroma resolution, which smears normals
+# and packed masks; writing the bytes here also keeps them equal across tool versions.
+QUANT = np.array([16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
+                  14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+                  49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99])
+ZIGZAG = np.array(sorted(range(64), key=lambda i: (i // 8 + i % 8, i // 8 if (i // 8 + i % 8) % 2 else i % 8)))
+
+
+def huffman(symbols):
+    """Optimal code for these byte symbols: table segment body, code and length per symbol."""
+    freq = np.bincount(symbols, minlength=256)
+    while True:
+        # Symbol 256 takes the all-ones code, which JPEG reserves.
+        heap = [(int(f), [i]) for i, f in enumerate(freq) if f] + [(0, [256])]
+        length = np.zeros(257, int)
+        heapq.heapify(heap)
+        while len(heap) > 1:
+            (fa, a), (fb, b) = heapq.heappop(heap), heapq.heappop(heap)
+            length[a + b] += 1
+            heapq.heappush(heap, (fa + fb, a + b))
+        if length.max() <= 16:
+            break
+        freq = (freq + 1) // 2
+    order = sorted((n, i) for i, n in enumerate(length) if n)
+    code, last, codes = 0, order[0][0], np.zeros(256, np.int64)
+    for n, i in order:
+        code <<= n - last
+        last = n
+        if i < 256:
+            codes[i] = code
+        code += 1
+    used = [(n, i) for n, i in order if i < 256]
+    counts = np.bincount([n for n, _ in used], minlength=17)[1:]
+    return bytes(counts.tolist()) + bytes(i for _, i in used), codes, length[:256]
+
+
+def jpeg_bytes(rgb, quality=90, chroma=1.0):
+    """Encode (H, W, 3) uint8. chroma > 1 quantises colour differences more coarsely than luma."""
+    h, w = rgb.shape[:2]
+    a = np.pad(rgb, ((0, -h % 8), (0, -w % 8), (0, 0)), "edge").astype(np.float32)
+    ycc = a @ np.array([[.299, -.168736, .5], [.587, -.331264, -.418688], [.114, .5, -.081312]], np.float32)
+    ycc[..., 0] -= 128
+    k = np.arange(8)
+    dct = np.cos((2 * k[None] + 1) * k[:, None] * np.pi / 16) * np.where(k == 0, np.sqrt(.125), .5)[:, None]
+    dct = dct.astype(np.float32)
+    blocks = ycc.reshape(a.shape[0] // 8, 8, -1, 8, 3).transpose(0, 2, 4, 1, 3)  # Y, Cb, Cr interleaved
+    scale = (50 / quality if quality < 50 else 2 - quality / 50)
+    tables = [np.clip(np.round(QUANT * scale * c), 1, 255).astype(int) for c in (1, chroma)]
+    step = np.stack([tables[0], tables[1], tables[1]]).reshape(3, 8, 8)
+    q = np.rint(dct @ blocks @ dct.T / step).astype(np.int32).reshape(-1, 64)[:, ZIGZAG]
+    q[:, 0] -= np.concatenate([np.zeros(3, np.int32), q[:-3, 0]])  # predict DC per component
+    # One token per coded symbol, sorted by block and position; long zero runs need extra symbols.
+    b, z = np.nonzero(q[:, 1:])
+    z = z + 1
+    first = np.concatenate([[True], b[1:] != b[:-1]]) if len(b) else np.zeros(0, bool)
+    run = z - np.where(first, 0, np.concatenate([[0], z[:-1]])[:len(z)]) - 1
+    size = lambda v: np.ceil(np.log2(np.abs(v) + 1.)).astype(int)
+    blocks_index, last = np.arange(len(q)), np.zeros(len(q), int)
+    np.maximum.at(last, b, z)
+    keys = [blocks_index * 256, b * 256 + z * 4 - 1]
+    symbols, values = [size(q[:, 0]), run % 16 * 16 + size(q[b, z])], [q[:, 0], q[b, z]]
+    for i in range(3):
+        long = run // 16 > i
+        keys.append((b * 256 + z * 4 - 4 + i)[long])
+        symbols.append(np.full(long.sum(), 0xf0))
+        values.append(np.zeros(long.sum(), int))
+    short = blocks_index[last < 63]
+    keys.append(short * 256 + 255)
+    symbols.append(np.zeros(len(short), int))
+    values.append(np.zeros(len(short), int))
+    order = np.argsort(np.concatenate(keys), kind="stable")
+    symbols, values, is_dc = (np.concatenate(x)[order] for x in (
+        symbols, values, [np.arange(len(k)) < (len(q) if i == 0 else 0) for i, k in enumerate(keys)]))
+    coders = [huffman(symbols[is_dc]), huffman(symbols[~is_dc])]
+    code = np.where(is_dc, coders[0][1][symbols], coders[1][1][symbols])
+    bits = np.where(is_dc, coders[0][2][symbols], coders[1][2][symbols])
+    extra = symbols & 15
+    word = (code << extra) | np.where(values < 0, values + (1 << extra) - 1, values)
+    bits = bits + extra
+    end = np.cumsum(bits)
+    left = np.repeat(end, bits) - np.arange(end[-1]) - 1
+    stream = ((np.repeat(word, bits) >> left) & 1).astype(np.uint8)
+    stream = np.concatenate([stream, np.ones(-len(stream) % 8, np.uint8)])
+
+    def segment(marker, body):
+        return struct.pack(">BBH", 255, marker, len(body) + 2) + body
+    return (b"\xff\xd8" + segment(0xe0, b"JFIF\0\1\1\0\0\1\0\1\0\0")
+            + b"".join(segment(0xdb, bytes([i]) + bytes(t[ZIGZAG].tolist())) for i, t in enumerate(tables))
+            + segment(0xc0, struct.pack(">BHHB", 8, h, w, 3) + bytes([1, 17, 0, 2, 17, 1, 3, 17, 1]))
+            + b"".join(segment(0xc4, bytes([kind]) + c[0]) for kind, c in zip((0, 16), coders))
+            + segment(0xda, bytes([3, 1, 0, 2, 0, 3, 0, 0, 63, 0]))
+            + np.packbits(stream).tobytes().replace(b"\xff", b"\xff\0") + b"\xff\xd9")
+
+
+def image(name, pixels, color, quality=90):
+    """Pack an encoded texture; the exporter copies packed bytes unchanged. Alpha needs PNG."""
+    jpeg = pixels.ndim == 3 and pixels.shape[2] == 3
+    suffix = ".jpg" if jpeg else ".png"
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / (name + ".png")
-        path.write_bytes(core.png_bytes(pixels))
+        path = Path(tmp) / (name + suffix)
+        path.write_bytes(jpeg_bytes(pixels, quality, 1.6 if color else 1.0) if jpeg else core.png_bytes(pixels))
         img = bpy.data.images.load(str(path))
         img.pack()
+    if jpeg:
+        # Blender must decode what was encoded here before anything is saved.
+        seen = np.empty(pixels.shape[0] * pixels.shape[1] * 4, np.float32)
+        img.pixels.foreach_get(seen)
+        error = np.abs(seen.reshape(*pixels.shape[:2], 4)[::-1, :, :3] - pixels / np.float32(255)).mean()
+        if error > .02:
+            raise ValueError("JPEG does not reproduce its texture: " + name)
     img.name = name
-    img.filepath_raw = "//" + name + ".png"
+    img.filepath_raw = "//" + name + suffix
     img.colorspace_settings.name = "sRGB" if color else "Non-Color"
     return img
 
 
-def material(name, base, orm=None, normal=None, roughness=.8, cutout=False, two_sided=False):
+def material(name, base, orm=None, normal=None, roughness=.8, cutout=False, two_sided=False, quality=90):
     """Core metallic-roughness material. base is an RGB(A) texture or a linear colour tuple."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -173,7 +279,7 @@ def material(name, base, orm=None, normal=None, roughness=.8, cutout=False, two_
 
     def texture(suffix, pixels, color):
         node = nodes.new("ShaderNodeTexImage")
-        node.image = image(name + "-" + suffix, pixels, color)
+        node.image = image(name + "-" + suffix, pixels, color, quality)
         return node
     if isinstance(base, tuple):
         shader.inputs["Base Color"].default_value = (*base, 1)
@@ -186,6 +292,8 @@ def material(name, base, orm=None, normal=None, roughness=.8, cutout=False, two_
             links.new(node.outputs["Alpha"], clip.inputs[0])
             links.new(clip.outputs[0], shader.inputs["Alpha"])
     if orm is not None:
+        # Occlusion, roughness and metalness carry little detail; half resolution is not visible.
+        orm = core.to8(core.halve(orm) / 255) if orm.shape[0] >= 1024 else orm
         node, split = texture("orm", orm, False), nodes.new("ShaderNodeSeparateColor")
         links.new(node.outputs["Color"], split.inputs[0])
         links.new(split.outputs["Green"], shader.inputs["Roughness"])
