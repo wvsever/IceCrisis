@@ -14,6 +14,8 @@ from discovery import discover, read_policy, SHA
 from registration import observe_registration
 from ci_evidence import observe_ci, read_ci_policy
 from engineering_acceptance import read_acceptance_refs, verify_dependencies
+from metrics import Metrics, MeteredAPI, elapsed_ns
+import time
 
 ROUTE = "/v1/engineering/operate"
 MAX_BODY = 4096
@@ -80,7 +82,8 @@ class EngineeringService:
         require(set(self.ci_policy)<=set(self.policy),"INVALID_CI_POLICY")
         self.acceptance_refs=read_acceptance_refs({} if acceptance_refs is None else acceptance_refs)
         require(set(self.acceptance_refs)<=set(self.policy),"INVALID_ACCEPTANCE_REFS")
-        self.api_factory = api_factory
+        self.metrics=Metrics()
+        self.api_factory = lambda: MeteredAPI(api_factory(),self.metrics)
         self.slots = BoundedSemaphore(max_inflight)
 
     def authenticate(self, authorization):
@@ -93,12 +96,31 @@ class EngineeringService:
                 session = candidate
         return session
 
+    def telemetry(self, limit=1000):
+        """Trusted operator access only; never exposed as an agent action."""
+        return dict(service=self.metrics.report(),ledger=self.ledger.telemetry(limit))
+
     def execute(self, session, body):
+        started=time.perf_counter_ns()
+        try:
+            result=self._execute(session,body)
+            self.metrics.increment("requestCompleted")
+            if result.get("replayed") is True:
+                self.metrics.increment("requestReplay")
+            return result
+        except BaseException:
+            self.metrics.increment("requestFailed")
+            raise
+        finally:
+            self.metrics.observe("request",elapsed_ns(started))
+
+    def _execute(self, session, body):
         request,action,kwargs = parse_request(body)
         old = self.ledger.replay_service(session,request,action,**kwargs)
         if old is not None:
             return old
         if action == "claim":
+            discovery_started=time.perf_counter_ns()
             try:
                 def dependencies(api, needed, open_issues):
                     return verify_dependencies(self.ledger,api,self.policy,self.ci_policy,
@@ -113,7 +135,10 @@ class EngineeringService:
                                                   ttl=kwargs["ttl"])
                 if old is not None:
                     return old
+                self.metrics.increment("discoveryFailed")
                 raise RuntimeError("DISCOVERY_UNAVAILABLE") from None
+            finally:
+                self.metrics.observe("discovery",elapsed_ns(discovery_started))
         elif action == "register":
             require(kwargs["issue"] in self.policy,"ISSUE_NOT_AUTHORIZED")
             kwargs["snapshot"] = observe_registration(self.api_factory(),session,
@@ -144,8 +169,10 @@ class EngineeringService:
             return respond("405 Method Not Allowed",{"error":"METHOD"})
         session = self.authenticate(environ.get("HTTP_AUTHORIZATION"))
         if session is None:
+            self.metrics.increment("authRejected")
             return respond("401 Unauthorized",{"error":"UNAUTHORIZED"})
         if not self.slots.acquire(blocking=False):
+            self.metrics.increment("admissionRejected")
             return respond("503 Service Unavailable",{"error":"BUSY"})
         try:
             length = environ.get("CONTENT_LENGTH","")

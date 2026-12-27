@@ -9,6 +9,8 @@ import sqlite3
 import time
 from pathlib import Path
 from contextlib import contextmanager, closing
+from bisect import bisect_left
+from metrics import Metrics, elapsed_ns, ledger_report
 
 SCHEMA = """
 CREATE TABLE clock (id INTEGER PRIMARY KEY CHECK(id=1), now INTEGER NOT NULL);
@@ -57,6 +59,23 @@ def paths(values):
 def overlaps(left,right):
     return any(a==b or a.startswith(b+"/") or b.startswith(a+"/")
                for a in left for b in right)
+
+class ScopeIndex:
+    """Exact ancestor/descendant conflict index, including non-ASCII PR paths."""
+    def __init__(self, values):
+        self.members=set(values)
+        self.ordered=sorted(self.members)
+
+    def conflicts(self, scope):
+        for path in scope:
+            parts=path.split("/")
+            if any("/".join(parts[:i]) in self.members for i in range(1,len(parts)+1)):
+                return True
+            prefix=path+"/"
+            i=bisect_left(self.ordered,prefix)
+            if i<len(self.ordered) and self.ordered[i].startswith(prefix):
+                return True
+        return False
 
 def open_pr_paths(snapshot):
     """Trusted adapter must enumerate every open PR and both sides of renames.
@@ -149,6 +168,7 @@ class Ledger:
         self.path=Path(path).resolve()
         require(self.path.is_file(),"STATE_UNAVAILABLE")
         self.clock=clock
+        self.metrics=Metrics()
 
     @staticmethod
     def provision(path):
@@ -162,23 +182,34 @@ class Ledger:
 
     @contextmanager
     def transaction(self):
+        started=time.perf_counter_ns()
         db=sqlite3.connect(self.path.as_uri()+"?mode=rw",uri=True,timeout=5,
                            isolation_level=None)
         db.row_factory=sqlite3.Row
         try:
             db.execute("PRAGMA synchronous=FULL")
-            db.execute("BEGIN IMMEDIATE")
+            begin=time.perf_counter_ns()
+            try:
+                db.execute("BEGIN IMMEDIATE")
+            finally:
+                self.metrics.observe("dbBegin",elapsed_ns(begin))
             now=int(self.clock())
             prior=db.execute("SELECT now FROM clock WHERE id=1").fetchone()[0]
             require(now>=prior,"CLOCK_ROLLBACK")
             db.execute("UPDATE clock SET now=? WHERE id=1",(now,))
             yield db,now
             db.commit()
-        except BaseException:
+            self.metrics.increment("dbCommitted")
+        except BaseException as exc:
             db.rollback()
+            self.metrics.increment("dbRolledBack")
+            if isinstance(exc,sqlite3.Error) and (getattr(exc,"sqlite_errorcode",0)&255) in (
+                    sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED):
+                self.metrics.increment("dbContention")
             raise
         finally:
             db.close()
+            self.metrics.observe("dbTransaction",elapsed_ns(started))
 
     def replay_service(self, session, request, action, *, issue=None, fence=None, ttl=None, pr=None, head=None, base=None, registration_request=None):
         """Read historical service decision without remote discovery or lease mutation."""
@@ -235,21 +266,31 @@ class Ledger:
                 require(isinstance(rows,list) and len(rows)<=500,"INVALID_SNAPSHOT")
                 active=db.execute("SELECT * FROM assignments WHERE active=1 AND expiry>?",
                                   (now,)).fetchall()
+                pr_index=ScopeIndex(changed_paths)
+                active_issues={a["issue"] for a in active}
+                active_index=ScopeIndex(p for a in active for p in json.loads(a["scope"]))
                 candidates=[]; seen=set()
+                blocked={"ineligible":0,"openPR":0,"dependencies":0,"prScope":0,"activeScope":0}
                 for row in rows:
                     n=issue_id(row["issue"])
                     require(n not in seen,"DUPLICATE_ISSUE"); seen.add(n)
                     if n==70 or row.get("eligible") is not True:
+                        blocked["ineligible"]+=1
                         continue
-                    if row.get("openPR") is not False or row.get("dependenciesSatisfied") is not True:
+                    if row.get("openPR") is not False:
+                        blocked["openPR"]+=1
+                        continue
+                    if row.get("dependenciesSatisfied") is not True:
+                        blocked["dependencies"]+=1
                         continue
                     scope=paths(row["scope"])
                     priority=row.get("priority",0)
                     require(type(priority) is int and 0<=priority<=100,"INVALID_PRIORITY")
-                    if overlaps(scope, changed_paths):
+                    if pr_index.conflicts(scope):
+                        blocked["prScope"]+=1
                         continue
-                    if any(a["issue"]==n or overlaps(scope,json.loads(a["scope"]))
-                           for a in active):
+                    if n in active_issues or active_index.conflicts(scope):
+                        blocked["activeScope"]+=1
                         continue
                     candidates.append((-priority,n,scope))
                 if any(a["session"]==session for a in active):
@@ -268,6 +309,9 @@ class Ledger:
                         result.update(branch=engineering_branch(session,n,generation),scope=scope)
                 else:
                     result={"status":"no-eligible-work"}
+                if service_request:
+                    result["allocationDiagnostics"]=dict(examined=len(rows),eligible=len(candidates),
+                                                         blocked=blocked)
             else:
                 issue_id(issue)
                 require(type(fence) is int and fence>0,"INVALID_FENCE")
@@ -324,9 +368,10 @@ class Ledger:
                        (session,request,payload,canonical(result),now))
             return result
 
-    def telemetry(self):
-        """Bounded aggregate; no claim of external operational measurements."""
+    def telemetry(self, limit=1000):
+        """Operator-only bounded recent-event report and process-local metrics."""
+        require(type(limit) is int and 1<=limit<=1000,"INVALID_TELEMETRY_LIMIT")
         with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
-            rows=db.execute("SELECT json_extract(result,'$.status'),count(*) FROM events GROUP BY 1").fetchall()
-            return {"scope":"local-engineering-ledger","decisions":dict(rows),
-                    "externalCI":None,"verifiedClosures":None}
+            rows=db.execute("SELECT seq,at,result FROM events ORDER BY seq DESC LIMIT ?",
+                            (limit+1,)).fetchall()
+        return dict(ledger_report(rows,limit),process=self.metrics.report())
