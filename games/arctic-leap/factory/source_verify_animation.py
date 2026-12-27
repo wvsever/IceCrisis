@@ -17,6 +17,8 @@ MAX_EXTRA_VERTEX_SAMPLES = 12000000
 MAX_VERTICES = 32
 TIME_TOLERANCE = 1e-5
 POSITION_TOLERANCE = 2e-4
+ROOT_ANGLE_TOLERANCE = 1e-3
+ROOT_BASIS_TOLERANCE = 1e-4
 
 
 def quaternion(value):
@@ -148,6 +150,79 @@ def joint_worlds(document,parents,relevant,tracks,t):
     return cache
 
 
+def rotation_basis(matrix):
+    # Proper orthogonal normalized columns only. Nonuniform positive scale
+    # is allowed; reflections, degeneracy and shear are not interpreted as rotation.
+    columns = [tuple(matrix[r*4+c] for r in range(3)) for c in range(3)]
+    lengths = [math.sqrt(sum(v*v for v in column)) for column in columns]
+    if any(not math.isfinite(v) or v<=1e-10 for v in lengths):
+        return None
+    cols = [tuple(v/n for v in column) for column,n in zip(columns,lengths)]
+    dot = lambda x,y: sum(a*b for a,b in zip(x,y))
+    if any(abs(dot(cols[i],cols[j]))>ROOT_BASIS_TOLERANCE for i in range(3) for j in range(i)):
+        return None
+    x,y,z = cols
+    cross = (x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0])
+    if abs(dot(cross,z)-1)>ROOT_BASIS_TOLERANCE:
+        return None
+    return cols
+
+
+def angle(a,b):
+    trace = sum(x*y for ca,cb in zip(a,b) for x,y in zip(ca,cb))
+    return math.acos(max(-1.,min(1.,(trace-1)/2)))
+
+
+def vector_delta(a,b):
+    return [x-y for x,y in zip(a,b)]
+
+
+def norm(v):
+    return math.sqrt(sum(x*x for x in v))
+
+
+def root_trajectory(source,runtime):
+    require(len(source)==len(runtime)>=3, "Incomplete root trajectory")
+    require(all(len(m)==16 and all(math.isfinite(v) for v in m) for m in source+runtime),
+            "Invalid root trajectory matrix")
+    points = [[m[i] for i in (3,7,11)] for m in source]
+    actual = [[m[i] for i in (3,7,11)] for m in runtime]
+    errors = [norm(vector_delta(a,b)) for a,b in zip(points,actual)]
+    source_net = vector_delta(points[-1],points[0])
+    runtime_net = vector_delta(actual[-1],actual[0])
+    source_length = sum(norm(vector_delta(a,b)) for a,b in zip(points,points[1:]))
+    runtime_length = sum(norm(vector_delta(a,b)) for a,b in zip(actual,actual[1:]))
+    net_error = norm(vector_delta(source_net,runtime_net))
+    source_basis = [rotation_basis(m) for m in source]
+    runtime_basis = [rotation_basis(m) for m in runtime]
+    report = {"samples":len(points), "maxTranslationResidualMetres":max(errors),
+              "rmsTranslationResidualMetres":math.sqrt(sum(e*e for e in errors)/len(errors)),
+              "sourceNetDisplacementMetres":source_net,"runtimeNetDisplacementMetres":runtime_net,
+              "netDisplacementResidualMetres":net_error,
+              "sourceSampledPathLengthMetres":source_length,"runtimeSampledPathLengthMetres":runtime_length,
+              "sampledPathLengthResidualMetres":abs(source_length-runtime_length),
+              "translationToleranceMetres":POSITION_TOLERANCE}
+    translation_match = max(max(errors),net_error)<=POSITION_TOLERANCE
+    report["translationStatus"] = "matched" if translation_match else "mismatch"
+    if any(v is None for v in source_basis+runtime_basis):
+        report.update(status="unsupported" if translation_match else "mismatch",
+                      rotationStatus="unsupported",reason="Nonproper or sheared root basis")
+        return report
+    angular = [angle(a,b) for a,b in zip(source_basis,runtime_basis)]
+    source_turn = sum(angle(a,b) for a,b in zip(source_basis,source_basis[1:]))
+    runtime_turn = sum(angle(a,b) for a,b in zip(runtime_basis,runtime_basis[1:]))
+    rotation_match = max(angular)<=ROOT_ANGLE_TOLERANCE
+    report.update(status="matched" if translation_match and rotation_match else "mismatch",
+                  rotationStatus="matched" if rotation_match else "mismatch",
+                  maxRotationResidualRadians=max(angular),
+                  sourceEndpointRotationRadians=angle(source_basis[0],source_basis[-1]),
+                  runtimeEndpointRotationRadians=angle(runtime_basis[0],runtime_basis[-1]),
+                  sourceSampledAngularTravelRadians=source_turn,
+                  runtimeSampledAngularTravelRadians=runtime_turn,
+                  rotationToleranceRadians=ROOT_ANGLE_TOLERANCE)
+    return report
+
+
 def verify_animation(data,result,vertices):
     started = time.monotonic()
     witness = result["sourceAnimationWitness"]
@@ -159,6 +234,11 @@ def verify_animation(data,result,vertices):
     rows = list(matrix_rows(document,binary,skin))
     joints = {document["nodes"][index]["name"]:(index,inverse) for index,inverse,_ in rows}
     parents,relevant = ancestors(document,skin["joints"])
+    root = witness.get("rootBone")
+    hierarchy = result["skeletalContractByRig"][skin["name"]]["hierarchy"]
+    roots = [row["bone"] for row in hierarchy if row["parent"] is None]
+    require(root == (roots[0] if len(roots)==1 else None), "Invalid root motion witness binding")
+    root_index = joints[root][0] if root is not None else None
     indices = witness["indices"]
     require(0 < len(indices) <= MAX_VERTICES and set(vertices)==set(indices) and
             all(vertices[i] is not None for i in indices), "Incomplete animated vertex correspondence")
@@ -199,6 +279,7 @@ def verify_animation(data,result,vertices):
                              **coverage}
             continue
         maximum,squares,count = 0.,0.,0
+        root_source,root_runtime = [],[]
         for row in clip["samples"]:
             total_samples += 1
             require(total_samples <= MAX_SAMPLES, "Animation sample budget exceeded")
@@ -207,6 +288,9 @@ def verify_animation(data,result,vertices):
                     abs(time_seconds-(row["frame"]-first)*period)<=TIME_TOLERANCE and
                     len(row["positions"])==len(indices), "Invalid source animation sample")
             worlds = joint_worlds(document,parents,relevant,tracks,start+time_seconds)
+            if root_index is not None:
+                root_source.append(row["rootWorld"])
+                root_runtime.append(worlds[root_index])
             transforms = {name:product(worlds[index],inverse) for name,(index,inverse) in joints.items()}
             for i,expected in zip(indices,row["positions"]):
                 point,weights = vertices[i]
@@ -221,13 +305,20 @@ def verify_animation(data,result,vertices):
                 squares += error*error
                 count += 1
         require(count>0, "Empty animation comparison")
+        root_report = (root_trajectory(root_source,root_runtime) if root_index is not None
+                       else {"status":"unsupported","reason":"Requires exactly one authored skeletal root"})
         reports[name] = {"status":"matched" if maximum<=POSITION_TOLERANCE else "mismatch",
+                         "rootMotion":root_report,
                          "samples":len(clip["samples"]),"vertices":len(indices),
                          "maxPositionResidualMetres":maximum,"rmsPositionResidualMetres":math.sqrt(squares/count),
                          **coverage}
     status = ("mismatch" if any(r["status"]=="mismatch" for r in reports.values()) else
               "matched" if reports and all(r["status"]=="matched" for r in reports.values()) else "unsupported")
+    root_statuses = [row.get("rootMotion",{}).get("status","unsupported") for row in reports.values()]
+    root_status = ("mismatch" if "mismatch" in root_statuses else
+                   "matched" if root_statuses and all(v=="matched" for v in root_statuses) else "unsupported")
     return {"status":status,"mesh":witness["mesh"],"clips":reports,"positionToleranceMetres":POSITION_TOLERANCE,
+            "rootMotionStatus":root_status,"rootBone":root,
             "runtimeSHA256":hashlib.sha256(data).hexdigest(),"keyCount":total_keys,
             "totalExtraVertexSamples":total_extra,"totalTimeSamples":total_samples,
             "elapsedSeconds":time.monotonic()-started}
@@ -329,3 +420,25 @@ def transient_mutation_regression(data,result,vertices):
     require(report["clips"][name]["status"]=="mismatch",
             "Dense native sampling missed transient rotation corruption")
     return "exported-single-native-key-corruption"
+
+
+def root_translation_mutation(data,result,vertices):
+    document,binary,start = parse(data)
+    witness = result["sourceAnimationWitness"]
+    root = witness["rootBone"]
+    node = next(n for n in document["nodes"] if n.get("name")==witness["mesh"] and "skin" in n)
+    skin = lookup(document["skins"],node["skin"])
+    root_index = next(i for i in skin["joints"] if document["nodes"][i].get("name")==root)
+    clip,channel = next((clip,c) for clip in document["animations"]
+                        for c in clip["channels"]
+                        if c["target"]=={"node":root_index,"path":"translation"})
+    sampler = clip["samplers"][channel["sampler"]]
+    reader = attribute_reader(document,binary,sampler["output"],"VEC3",3,{5126:("f",4)})
+    changed = bytearray(data)
+    for i in range(reader[0]):
+        value = values_at(binary,reader,i)[0]
+        struct.pack_into("<f",changed,start+reader[1]+i*reader[2],value+.05)
+    report = verify_animation(changed,result,vertices)["clips"][clip["name"]]["rootMotion"]
+    require(report["translationStatus"]=="mismatch" and report["maxTranslationResidualMetres"]>.04,
+            "Root translation corruption not detected")
+    return "exported-root-translation-corruption"
