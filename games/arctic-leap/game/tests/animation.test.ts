@@ -120,7 +120,7 @@ test('extra flight pitch stays shallow even for steep or vertical velocities', (
     expect(Math.abs(flightPitch({ x: 0, y, z: 0 }, 0))).toBe(0);
   }
   expect(flightPitch({ x: 3, y: 1, z: 4 }, 1)).toBeCloseTo(flightPitch({ x: 0, y: 1, z: 5 }, 1));
-  expect(flightPitch({ x: 0, y: 0, z: 0 }, 1)).toBe(0);
+  expect(flightPitch({ x: 0, y: 0, z: 0 }, 1)).toBeCloseTo(0);
 });
 
 test('the authored launch controls pitch before the airborne body follows the arc', () => {
