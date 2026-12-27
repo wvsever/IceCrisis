@@ -73,6 +73,97 @@ function repack(bytes){
   verifyEquivalent(bytes,result);
   return result;
 }
+const GAP_PROFILE='core-glb-gap-repack-v1';
+const INDEX_PROFILE='core-glb-u16-indices-v1';
+
+// Conservative eligibility: only a whole, exclusive, non-overlapping index
+// view, never an attribute, animation, skin, image or sparse view.
+function indexCandidates(decoded){
+  const {json:j,ranges}=decoded;
+  requireThat(j.accessors.length<=100000,'Accessor count limit');
+  const indices=new Set(),other=new Set(),viewUses=new Map();
+  const useView=i=>{if(i!==undefined)viewUses.set(i,(viewUses.get(i)||0)+1);};
+  for(const a of j.accessors){
+    useView(a.bufferView);
+    if(a.sparse){useView(a.sparse.indices.bufferView);useView(a.sparse.values.bufferView);}
+  }
+  for(const image of j.images||[])useView(image.bufferView);
+  for(const mesh of j.meshes)for(const p of mesh.primitives){
+    if(p.indices!==undefined && (p.mode??4)===4)indices.add(p.indices);
+    else if(p.indices!==undefined)other.add(p.indices);
+    for(const i of Object.values(p.attributes))other.add(i);
+    for(const target of p.targets||[])for(const i of Object.values(target))other.add(i);
+  }
+  for(const skin of j.skins||[])other.add(skin.inverseBindMatrices);
+  for(const animation of j.animations||[])for(const sampler of animation.samplers){
+    other.add(sampler.input);other.add(sampler.output);
+  }
+  // An interval can overlap an earlier long interval even when its immediate
+  // predecessor ends before it. Track the prefix maximum, and next start.
+  const sorted=[...ranges].sort((a,b)=>a.start-b.start||a.end-b.end||a.i-b.i);
+  const exclusive=new Set();let maxEnd=-1;
+  for(let n=0;n<sorted.length;n++){
+    const q=sorted[n];
+    if(maxEnd<=q.start && (n+1===sorted.length||sorted[n+1].start>=q.end))exclusive.add(q.i);
+    maxEnd=Math.max(maxEnd,q.end);
+  }
+  return [...indices].sort((a,b)=>a-b).filter(i=>{
+    const a=j.accessors[i],v=j.bufferViews[a.bufferView];
+    return !other.has(i)&&a.type==='SCALAR'&&a.componentType===5125&&!a.sparse&&!a.normalized&&
+      (a.byteOffset??0)===0&&Number.isSafeInteger(a.count)&&a.count>0&&a.count%3===0&&
+      v?.target===34963&&v.byteStride===undefined&&v.byteLength===a.count*4&&
+      viewUses.get(a.bufferView)===1&&exclusive.has(a.bufferView);
+  });
+}
+function verifyIndexEquivalence(before,after,converted){
+  const a=decode(before),b=decode(after),allowed=new Set(indexCandidates(a));
+  const aj=normalized(a.json),bj=normalized(b.json),changed=new Map();
+  requireThat(Array.isArray(converted)&&new Set(converted).size===converted.length,'Invalid conversion proof');
+  let checked=0;
+  for(const i of converted){
+    requireThat(allowed.has(i),'Ineligible converted index accessor');
+    const x=aj.accessors[i],y=bj.accessors[i],view=x.bufferView;
+    requireThat(y.componentType===5123 && bj.bufferViews[view].byteLength===x.count*2,'Invalid narrowed index layout');
+    checked+=x.count;requireThat(checked<=1000000,'Index conversion budget');
+    const ar=a.ranges[view],br=b.ranges[view];
+    for(let n=0;n<x.count;n++)
+      requireThat(a.bin.readUInt32LE(ar.start+n*4)===b.bin.readUInt16LE(br.start+n*2),'Decoded index changed');
+    y.componentType=5125;bj.bufferViews[view].byteLength=aj.bufferViews[view].byteLength;
+    changed.set(view,i);
+  }
+  assert.deepStrictEqual(aj,bj,'Unexpected non-index JSON change');
+  for(const ar of a.ranges){
+    const br=b.ranges[ar.i];
+    requireThat(ar.start%4===br.start%4,'Changed alignment');
+    if(!changed.has(ar.i))
+      requireThat(a.bin.subarray(ar.start,ar.end).equals(b.bin.subarray(br.start,br.end)),'Non-index buffer view bytes changed');
+  }
+  return true;
+}
+function narrowIndices(bytes){
+  const source=decode(bytes),baseline=repack(bytes);
+  const {json:j,bin,ranges}=source;
+  const eligible=indexCandidates(source);
+  const converted=[];let scanned=0;
+  // Copy only once; retain other bytes and compact gaps using the existing
+  // lossless proof. Never use an index value reserved for primitive restart.
+  const data=Buffer.from(bin);
+  for(const i of eligible){
+    const a=j.accessors[i],r=ranges[a.bufferView];
+    if(scanned+a.count>1000000)break;
+    scanned+=a.count;
+    let fits=true;
+    for(let n=0;n<a.count;n++)if(bin.readUInt32LE(r.start+n*4)>65534){fits=false;break;}
+    if(!fits)continue;
+    for(let n=0;n<a.count;n++)data.writeUInt16LE(bin.readUInt32LE(r.start+n*4),r.start+n*2);
+    a.componentType=5123;j.bufferViews[a.bufferView].byteLength=a.count*2;converted.push(i);
+  }
+  if(!converted.length)return {bytes:baseline,converted:[]};
+  const candidate=repack(encode(j,data));
+  if(candidate.length>=baseline.length)return {bytes:baseline,converted:[]};
+  verifyIndexEquivalence(bytes,candidate,converted);
+  return {bytes:candidate,converted};
+}
 function counts(bytes,metrics){
   const {json:j}=decode(bytes);
   let vertices=0;
@@ -86,24 +177,34 @@ function counts(bytes,metrics){
     const x=j.accessors[i];if(x.bufferView!==undefined)views.add(x.bufferView);
     if(x.sparse){views.add(x.sparse.indices.bufferView);views.add(x.sparse.values.bufferView);}
   }
-  return {glbBytes:bytes.length,triangles:metrics.triangles,vertices,drawCalls:metrics.drawCalls,
+  const indices=new Set();
+  for(const mesh of j.meshes)for(const p of mesh.primitives)if(p.indices!==undefined)indices.add(p.indices);
+  const indexAccessorBytes=[...indices].reduce((n,i)=>{
+    const a=j.accessors[i];return n+a.count*({5121:1,5123:2,5125:4}[a.componentType]);
+  },0);
+  return {glbBytes:bytes.length,indexAccessorBytes,triangles:metrics.triangles,vertices,drawCalls:metrics.drawCalls,
     estimatedTextureMemoryBytes:metrics.textureBytes,animationReferencedViewBytes:[...views].reduce((n,i)=>n+j.bufferViews[i].byteLength,0),clips:metrics.clips};
 }
-async function optimize(bytes,spec,descriptor){
+async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   const t=performance.now();
+  requireThat([GAP_PROFILE,INDEX_PROFILE].includes(profile),'Unsupported optimization profile');
   requireThat(sha(bytes)===descriptor.runtime.sha256,'Source runtime digest mismatch');
   const before=await inspectModel(bytes,spec,descriptor);
-  const out=repack(bytes);
+  const result=profile===INDEX_PROFILE?narrowIndices(bytes):{bytes:repack(bytes),converted:[]};
+  const out=result.bytes;
   const after=await inspectModel(out,spec,descriptor);
   const a=counts(bytes,before),b=counts(out,after);
-  assert.deepStrictEqual({...a,glbBytes:0},{...b,glbBytes:0},'Structural metrics changed');
-  const identity={algorithm:'core-glb-gap-repack-v1',assetId:descriptor.id,sourceRevision:descriptor.revision,
+  assert.deepStrictEqual({...a,glbBytes:0,indexAccessorBytes:0},{...b,glbBytes:0,indexAccessorBytes:0},'Structural metrics changed');
+  requireThat(b.indexAccessorBytes<=a.indexAccessorBytes,'Index payload grew');
+  const identity={algorithm:profile,assetId:descriptor.id,sourceRevision:descriptor.revision,
     sourceMasterSHA256:descriptor.source.sha256,sourceRuntimeSHA256:sha(bytes),derivedRuntimeSHA256:sha(out)};
   return {bytes:out,report:{version:1,identity,derivativeId:sha(JSON.stringify(identity)),
     status:out.length<bytes.length?'reduced':'no-benefit',before:a,after:b,bytesSaved:bytes.length-out.length,
-    equivalence:'all buffer-view bytes and non-layout core JSON identical',geometryAndAnimation:'exact core data preserved; no rendered deviation measurement',
+    convertedIndexAccessors:result.converted,indexAccessorBytesSaved:a.indexAccessorBytes-b.indexAccessorBytes,
+    equivalence:result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
+    geometryAndAnimation:'exact decoded core data preserved; no rendered deviation measurement',
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
-    elapsedMilliseconds:performance.now()-t}};
+    elapsedMilliseconds:performance.now()-t,processPeakRSSKiB:process.resourceUsage().maxRSS}};
 }
 function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..')){
   const destination=path.join(fs.realpathSync(path.dirname(path.resolve(out))),path.basename(path.resolve(out)));
@@ -112,8 +213,9 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
   return destination;
 }
 async function main(){
-  const [dir,out]=process.argv.slice(2);
-  requireThat(dir&&out&&process.argv.length===4,'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR');
+  const [dir,out,flag,profile]=process.argv.slice(2);
+  requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&[GAP_PROFILE,INDEX_PROFILE].includes(profile))),
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1]');
   const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
@@ -123,11 +225,11 @@ async function main(){
   await validateCandidate(dir,spec);
   const runtime=path.join(dir,m.runtime.path);
   requireThat(fs.lstatSync(runtime).isFile()&&fs.statSync(runtime).size<=LIMIT,'Invalid runtime file');
-  const result=await optimize(fs.readFileSync(runtime),spec,m);
+  const result=await optimize(fs.readFileSync(runtime),spec,m,profile);
   fs.mkdirSync(destination); // exclusive; do not overwrite any artifact
   fs.writeFileSync(path.join(destination,result.report.identity.derivedRuntimeSHA256+'.glb'),result.bytes,{flag:'wx'});
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
