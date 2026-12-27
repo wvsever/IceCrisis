@@ -188,7 +188,12 @@ def run_model(blender, glb, sha, descriptor, out, fixture=False):
         clip["preview"] = "animations/%03d.png" % i
     result["evidenceSHA256"] = {str(f.relative_to(out)): digest(f)
                                for f in sorted(out.rglob("*.png"))}
-    (out / "render.json").write_text(json.dumps(result, indent=2, allow_nan=False))
+    render_path = out / "render.json"
+    render_path.write_text(json.dumps(result, indent=2, allow_nan=False))
+    result["lightingResponse"] = json.loads(subprocess.check_output(
+        ["node", str(SCRIPT.with_name("lighting_compare.cjs")), "response", str(out), digest(render_path)],
+        text=True, timeout=60))
+    render_path.write_text(json.dumps(result, indent=2, allow_nan=False))
     return result
 
 
@@ -204,7 +209,8 @@ def index_html(out, entries):
         revisions = [e for e in entries if e["id"] == asset]
         parts.append("<h2>" + esc(asset) + "</h2><p>Shared framing for revisions in this run.</p>")
         for view in ["front.png", "rear.png", "left.png", "right.png", "perspective.png",
-                     "gameplay.png", "turntable.png", "topology.png", "collision.png", "skeleton.png"]:
+                     "gameplay.png", "turntable.png", "topology.png", "collision.png", "skeleton.png",
+                     "lighting/daylight.png", "lighting/neutral-left.png", "lighting/neutral-right.png"]:
             available = [e for e in revisions if (out / e["path"] / view).is_file()]
             if not available:
                 continue
@@ -241,7 +247,7 @@ def main():
     candidates = [c for c in report["validated"] if c.get("kind", "model") == "model"]
     nonmodels = [c["id"] + ":" + c["revision"] for c in report["validated"] if c.get("kind", "model") != "model"]
     require(len(candidates) <= 4, "Visual batch exceeds four models; split candidate PR")
-    estimated = sum(17 + 8 * len(c["metrics"]["clips"]) for c in candidates)
+    estimated = sum(20 + 8 * len(c["metrics"]["clips"]) for c in candidates)
     require(estimated <= 240, "Visual batch exceeds 240 render frames; split candidate PR")
     require(sum(math.ceil(d * 24) + 1 for c in candidates for d in c["metrics"]["clips"].values()) <= 6000,
             "Visual batch exceeds 6000 motion samples; split candidate PR")
@@ -255,7 +261,12 @@ def main():
     make_fixture(fixture_glb)
     fixture = {"origin": "center", "dimensions": [2, 1, 2], "frameExtent": 2,
                "clips": {"fixture-motion": 1}, "collision": {"type": "box", "center": [0, 0, 0], "size": [2, 1, 2]}}
+    subprocess.run(["node", "--test", str(SCRIPT.with_name("lighting_compare.test.cjs"))], check=True, timeout=60)
     result = run_model(args.blender, fixture_glb, digest(fixture_glb), fixture, args.out / "fixture", True)
+    require(result["lightingResponse"]["status"] == "measured-full-frame-rgb"
+            and all(c["changedPixels"]>0 for c in result["lightingResponse"]["comparisons"])
+            and result["lightingResponse"]["leftRight"]["changedPixels"]>0,
+            "Actual imported lighting fixture failed controlled response checks")
     require(result["rigs"] >= 1 and len(result["textures"]) >= 1,
             "Fixture must import skeletal rig and embedded texture")
     require(len(result["importedMeshObjects"]) == 1 and len(result["excludedBoneDisplayHelpers"]) >= 1,

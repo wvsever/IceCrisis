@@ -410,17 +410,21 @@ def main():
     bg = scene.world.node_tree.nodes.get("Background")
     bg.inputs[0].default_value = (0.32, 0.45, 0.60, 1)
     bg.inputs[1].default_value = 0.6
+    qa_lights = {}
+    qa_light_objects = {}
     for name, direction, energy, size, color in [
         ("key", (3, -4, 6), 450, 3, (0.93, 0.97, 1.0)),
         ("fill", (-4, -1, 3), 220, 4, (0.70, 0.82, 1.0)),
         ("rim", (1, 4, 5), 500, 3, (1.0, 0.92, 0.80)),
     ]:
         light = bpy.data.lights.new(name, "AREA")
+        qa_lights[name] = light
         light.energy = energy * extent * extent
         light.shape = "DISK"
         light.size = size * extent
         light.color = color
         obj = bpy.data.objects.new(name, light)
+        qa_light_objects[name] = obj
         scene.collection.objects.link(obj)
         obj.location = center + Vector(direction) * extent / 2
         aim(obj, center)
@@ -473,6 +477,51 @@ def main():
         ("perspective", (3, -4, 2), False), ("gameplay", (0, 4, 2.8), False),
     ]:
         render(name + ".png", direction, still_size, ortho)
+    # Same evaluated rest/imported pose, framing, camera and environment.
+    # Only the three area-light energies/colors change; restore original values.
+    original_lights = {name:(light.energy,tuple(light.color)) for name,light in qa_lights.items()}
+    lighting_size = 256 if args.fixture else 512
+    lighting = {"protocol":"arctic-lighting-v1","views":{}}
+    light_profiles = {
+        "daylight":original_lights,
+        "neutral-left":{"key":(0,(1,1,1)),"fill":(600*extent*extent,(1,1,1)),"rim":(0,(1,1,1))},
+        "neutral-right":{"key":(600*extent*extent,(1,1,1)),"fill":(0,(1,1,1)),"rim":(0,(1,1,1))}
+    }
+    try:
+        for name, profile in light_profiles.items():
+            for light_name, (energy,color) in profile.items():
+                qa_lights[light_name].energy = energy
+                qa_lights[light_name].color = color
+            relative = "lighting/"+name+".png"
+            started = time.perf_counter()
+            render(relative, (3,-4,2), (lighting_size,lighting_size))
+            lighting["views"][name] = {"image":relative,"lights":[
+                {"name":light_name,"energyWatts":light.energy,"color":list(light.color),
+                 "sizeMetres":light.size,"shape":light.shape,
+                 "matrixWorld":[list(row) for row in qa_light_objects[light_name].matrix_world]}
+                for light_name,light in sorted(qa_lights.items())]}
+            lighting.setdefault("renderElapsedSeconds",{})[name] = time.perf_counter()-started
+        lighting["settings"] = {"width":lighting_size,"height":lighting_size,
+            "cameraWorldMatrix":[list(row) for row in camera.matrix_world],
+            "cameraType":camera_data.type,"lensMillimetres":camera_data.lens,
+            "clipStart":camera_data.clip_start,"clipEnd":camera_data.clip_end,
+            "sensorWidth":camera_data.sensor_width,"sensorHeight":camera_data.sensor_height,
+            "sensorFit":camera_data.sensor_fit,"frameExtent":extent,
+            "center":list(center),"worldColor":list(bg.inputs[0].default_value),
+            "worldStrength":bg.inputs[1].default_value,"engine":scene.render.engine,
+            "device":scene.cycles.device,"samples":scene.cycles.samples,"seed":scene.cycles.seed,
+            "denoising":scene.cycles.use_denoising,"threads":scene.render.threads,
+            "viewTransform":scene.view_settings.view_transform,"look":scene.view_settings.look,
+            "exposure":scene.view_settings.exposure,"gamma":scene.view_settings.gamma,
+            "displayDevice":scene.display_settings.display_device,
+            "fileFormat":scene.render.image_settings.file_format,
+            "colorMode":scene.render.image_settings.color_mode,"colorDepth":scene.render.image_settings.color_depth,
+            "filmTransparent":scene.render.film_transparent,"pose":"initial-reset"}
+    finally:
+        for light_name,(energy,color) in original_lights.items():
+            qa_lights[light_name].energy = energy
+            qa_lights[light_name].color = color
+    lighting["processPeakRssKiB"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     turn_count = 3 if args.fixture else 8
     for frame in range(turn_count):
         angle = 2 * math.pi * frame / turn_count
@@ -624,6 +673,7 @@ def main():
               "jointBudgetRemaining": joint_budget,
               "surfaceBudgetRemaining": surface_budget,
               "surfaceFixture": surface_fixture,
+              "lighting": lighting,
               "rigs": len(rigs), "clips": clips, "artisticAcceptance": False,
               "runtimeAcceptance": False}
     (args.out / "render.json").write_text(json.dumps(result, indent=2, allow_nan=False))
