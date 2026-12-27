@@ -232,7 +232,7 @@ def bind(obj, rig, names, weights):
     obj.modifiers.new("Skin", "ARMATURE").object = rig
 
 
-def animate(rig, clips, contacts=None):
+def animate(rig, clips):
     """clips: name -> list of poses, one per frame. Each becomes an editable NLA action."""
     order = [b.name for b in rig.data.bones]
     rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
@@ -268,8 +268,6 @@ def animate(rig, clips, contacts=None):
             bone.rotation_quaternion = (1, 0, 0, 0)
         action = ad.action
         action.name = clip
-        if contacts and clip in contacts:
-            action["arcticLeapContacts"] = contacts[clip]
         ad.action = None
         track = ad.nla_tracks.new()
         track.name = clip
@@ -293,8 +291,6 @@ def export_options():
                    export_force_sampling=True, export_frame_range=False, export_yup=True)
     if any(n.type == "NORMAL_MAP" for m in bpy.data.materials if m.use_nodes for n in m.node_tree.nodes):
         options["export_tangents"] = True
-    if any("arcticLeapContacts" in a for a in bpy.data.actions):
-        options["export_extras"] = True
     return options
 
 

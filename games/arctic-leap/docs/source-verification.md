@@ -7,7 +7,7 @@ Checks include real editable mesh/UV/material data, deform-group coverage and we
 
 Evidence records source/runtime/re-export SHA-256, canonical revision, exact Git head, Blender version, editable data counts, clip names and measured open/inspect/export/overall durations. Synthetic fixtures are separately identified and never published as candidates. Regressions include a positive packed file image and independently refused embedded text, unpacked file image, missing deform weights, missing clip, changed digest and structurally valid but nonreproducing GLB. Source verification is independent of artistic and runtime acceptance.
 
-The re-export adds tangents for normal-mapped materials and extras for authored contact markers, and runs on one thread so tangents are exact. See [export rules](producer.md#export-rules).
+The re-export adds tangents for normal-mapped materials, and runs on one thread so tangents are exact. See [export rules](producer.md#export-rules).
 
 ## Skeletal channel coverage (verification profile v2)
 

@@ -40,12 +40,12 @@ This runs the drafts through the existing publication core in a temporary local 
 Conventions the engine needs:
 - Clips play in place at 24 fps. `idle`, `walk`, `run`, `airborne`, `swim` (bear) and `swim` (fish) loop, with the last frame equal to the first. `crouch` → `launch` → `airborne` → `catch` → `airborne` → `land` → `idle` and `swim` → `climb` → `idle` are authored to meet at their ends.
 - Stance paws move back at a constant 0.39 m/s in `walk` and 1.85 m/s in `run`; move the bear at that speed to avoid sliding.
-- Only `idle` and `crouch` declare ground contacts, because only there are the paws fixed in world space.
+- No clip declares ground contacts, so visual QA reports foot contact as not measured. Blender's `NLA_TRACKS` export drops animation extras, and markers added to the GLB afterwards would break exact re-export.
 - Floes use the waterline as height zero. Their collision box is inset to 88% of the width so the bear cannot stand on the overhanging lip.
 - The snow-particle atlas is sixteen variants, not a sequence.
 
 ## Export rules
-Tangents are exported when a material has a normal map, and extras when a clip has contacts. `source_verify_worker.py` applies the same two rules, so masters using neither export as before. Both run Blender on one thread: Blender accumulates tangents across threads, and more than one changes their last bits between runs.
+Tangents are exported when a material has a normal map. `source_verify_worker.py` applies the same rule, so other masters export as before. Both run Blender on one thread: Blender accumulates tangents across threads, and more than one changes their last bits between runs.
 
 GLB, PNG and WAV bytes repeat on the same machine and tool versions. `.blend` files do not (they contain memory addresses), so a rebuild gives a model a new revision even when its GLB is identical. Keep the folder you intend to submit.
 

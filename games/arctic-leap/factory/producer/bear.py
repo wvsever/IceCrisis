@@ -445,14 +445,6 @@ def clips(bones):
             "swim": run(33, swim), "climb": run(41, climb)}
 
 
-def contacts():
-    """Only clips whose paws are truly planted in world space may declare contact."""
-    names = ["fingers.L", "fingers.R", "toes.L", "toes.R"]
-    whole = lambda frames, start=0: [[round(start / bio.FPS, 6), round((frames - 1) / bio.FPS, 6)]]
-    return {"idle": [{"joint": n, "intervals": whole(97)} for n in names],
-            "crouch": [{"joint": n, "intervals": whole(15)} for n in names]}
-
-
 def build(texture=2048, cards=9400, step_size=.0085, body_triangles=40500):
     bio.reset()
     verts, quads = core.surface_nets(field, (-.27, -.03, -.72), (.27, .84, .72), step_size)
@@ -507,7 +499,7 @@ def build(texture=2048, cards=9400, step_size=.0085, body_triangles=40500):
     bio.bind(body, rig, names, weights)
     bio.bind(fur, rig, names, cw)
     bio.bind(detail, rig, names, np.concatenate(w))
-    bio.animate(rig, clips(bones), contacts())
+    bio.animate(rig, clips(bones))
     lo, hi = verts.min(0), verts.max(0)
     return {"origin": "ground-center",
             "collision": {"type": "capsule", "center": [0, .43, .02], "size": [.36, .62, 1.10]},
