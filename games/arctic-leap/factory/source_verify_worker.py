@@ -80,11 +80,42 @@ def evaluated_motion(scene, expected, mesh_bindings):
         selections[rig] = (ad, tracks, eligible, ad.action, ad.action_slot,
                            {b.name: b.matrix_basis.copy() for b in rig.pose.bones})
 
+    # Tag the reopened, process-local authored meshes only. Never introduce
+    # diagnostic attributes into the exported GLB or the immutable master.
+    identity = {}
+    seen = set()
+    for obj, _ in mesh_bindings:
+        mesh = obj.data
+        key = mesh.as_pointer()
+        if key not in seen:
+            name = "arctic_qa_vertex_identity"
+            while mesh.attributes.get(name) is not None:
+                name += "_"
+                require(len(name) < 60, "Vertex identity attribute namespace exhausted")
+            attr = mesh.attributes.new(name=name, type="INT", domain="POINT")
+            # Nonzero IDs also expose attributes default-initialized to zero.
+            attr.data.foreach_set("value", np.arange(1, len(mesh.vertices) + 1, dtype=np.int32))
+            mesh.update()
+            identity[key] = (attr.name, len(mesh.vertices))
+            seen.add(key)
+    bpy.context.view_layer.update()
+
     def coordinates(obj):
-        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        mesh = evaluated.to_mesh()
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh(preserve_all_data_layers=True, depsgraph=depsgraph)
         try:
             require(0 < len(mesh.vertices) <= 1000000, "Evaluated vertex budget exceeded")
+            name, count = identity[obj.data.as_pointer()]
+            attr = mesh.attributes.get(name)
+            require(attr is not None and attr.domain == "POINT" and attr.data_type == "INT",
+                    "Evaluated authored vertex identity unavailable")
+            require(len(mesh.vertices) == count and len(attr.data) == count,
+                    "Evaluated authored vertex identity count mismatch")
+            ids = np.empty(count, dtype=np.int32)
+            attr.data.foreach_get("value", ids)
+            require(bool(np.array_equal(ids, np.arange(1, count + 1, dtype=np.int32))),
+                    "Evaluated authored vertex identity order mismatch")
             values = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
             mesh.vertices.foreach_get("co", values)
             require(bool(np.isfinite(values).all()), "Nonfinite evaluated mesh coordinates")
@@ -185,7 +216,8 @@ def evaluated_motion(scene, expected, mesh_bindings):
                          "endpointDisplacement": endpoint,
                          "maxArmatureContribution": contribution_peak,
                          "maxArmatureContributionChange": contribution_change,
-                         "pairedVertexSamples": paired_vertex_samples}
+                         "pairedVertexSamples": paired_vertex_samples,
+                         "authoredVertexIdentityVerified": True}
     return results
 
 def inspect():
