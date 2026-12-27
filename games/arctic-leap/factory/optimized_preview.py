@@ -115,6 +115,72 @@ def write_comparison(destination, source, selection, profile):
             "modelProcessing": timings, "engineCompatibility": "not-verified", "releaseReady": False}
 
 
+def select_smallest(destination, source, selection, profiles):
+    """Compare actual verified ZIP sizes; publish only the smallest candidate.
+
+    No new package schema or algorithm identity. A canonical package wins
+    ties, then profile names in lexical order. Candidate failure is fatal,
+    not a reason to silently omit that profile from the comparison.
+    """
+    start = time.perf_counter()
+    p.require(isinstance(profiles, (list, tuple)) and 1 <= len(profiles) <= 3 and
+              all(isinstance(profile, str) and profile in p.PROFILES for profile in profiles) and
+              len(set(profiles)) == len(profiles), "Explicit unique allowlisted profiles required")
+    profiles = sorted(profiles)
+    destination = Path(destination)
+    p.require(not destination.resolve().is_relative_to(Path(source.root).resolve()) and
+              not destination.resolve().is_relative_to(p.ROOT.resolve()),
+              "Output must be outside repository")
+    p.require(not destination.exists() and not destination.is_symlink(), "Refusing to overwrite package")
+    candidates = []
+    baseline = None
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        winner = Path(tmp) / "winner.zip"
+        candidate = Path(tmp) / "candidate.zip"
+        best = None
+        for profile in profiles:
+            # Fresh bounded reader per attempt, always pinned to the same head.
+            # At most three independent reads/optimizations; never keep every
+            # profile's objects or ZIP in memory or on disk simultaneously.
+            attempt = p.GitSource(source.head, source.root)
+            attempt_start = time.perf_counter()
+            canonical, originals, optimized, objects, timings = build_pair(attempt, selection, profile)
+            if baseline is None:
+                baseline = canonical
+                digest = p.write_package(winner, canonical, originals)
+                best = {"profile": "canonical", "version": 1, "manifestSHA256": digest,
+                        "archiveBytes": winner.stat().st_size,
+                        "runtimeBytes": canonical["runtimeBytesAfterDedup"]}
+                candidates.append(dict(best))
+            else:
+                p.require(canonical == baseline, "Canonical snapshot changed between profiles")
+            del originals
+            digest = p.write_package(candidate, optimized, objects)
+            row = {"profile": profile, "version": 2, "manifestSHA256": digest,
+                   "archiveBytes": candidate.stat().st_size,
+                   "runtimeBytes": optimized["runtimeBytesAfterDedup"],
+                   "elapsedMilliseconds": (time.perf_counter()-attempt_start)*1000,
+                   "committedBytesRead": attempt.total, "modelProcessing": timings}
+            candidates.append(row)
+            if row["archiveBytes"] < best["archiveBytes"]:
+                os.replace(candidate, winner)
+                best = row
+            else:
+                candidate.unlink()
+            del objects, optimized, canonical
+        # The existing verifier checked each archive before selection.
+        # Publish exactly the verified winning bytes without overwriting.
+        os.link(winner, destination)
+    return {"head": source.head, "manifestSHA256": best["manifestSHA256"],
+            "selectedProfile": best["profile"], "selectedVersion": best["version"],
+            "selection": dict(sorted(selection.items())), "evaluatedProfiles": profiles,
+            "canonicalArchiveBytes": candidates[0]["archiveBytes"],
+            "selectedArchiveBytes": best["archiveBytes"],
+            "archiveBytesSaved": candidates[0]["archiveBytes"]-best["archiveBytes"],
+            "candidates": candidates, "elapsedMilliseconds": (time.perf_counter()-start)*1000,
+            "engineCompatibility": "not-verified", "releaseReady": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -122,22 +188,27 @@ def main():
     b.add_argument("--selection", type=Path, required=True)
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--profile", choices=p.PROFILES, required=True)
+    s = modes.add_parser("select-smallest")
+    s.add_argument("--selection", type=Path, required=True)
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--profile", choices=p.PROFILES, required=True, action="append")
     v = modes.add_parser("verify-rebuild")
     v.add_argument("--package", type=Path, required=True)
     v.add_argument("--manifest-sha256", required=True)
-    for mode in (b, v):
+    for mode in (b, s, v):
         mode.add_argument("--head", required=True)
     args = parser.parse_args()
     source = p.GitSource(args.head)
     p.require(not source.git("status", "--porcelain", "--untracked-files=no", "--",
                              "games/arctic-leap/factory").strip(), "Modified factory checkout")
-    if args.mode == "build":
+    if args.mode in ("build", "select-smallest"):
         p.require(0 < args.selection.stat().st_size <= 65536, "Selection size limit")
         # No optimized archive may be written into the checkout.
         destination = args.out.resolve()
         p.require(not destination.is_relative_to(p.ROOT.resolve()), "Output must be outside repository")
-        print(json.dumps(write_comparison(args.out, source, p.parse(args.selection.read_bytes()), args.profile),
-                         sort_keys=True, indent=2))
+        selection = p.parse(args.selection.read_bytes())
+        operation = write_comparison if args.mode == "build" else select_smallest
+        print(json.dumps(operation(args.out, source, selection, args.profile), sort_keys=True, indent=2))
     else:
         verify_rebuild(args.package, args.manifest_sha256, source)
         print("Exact committed source and derived runtime bytes reproduced")
