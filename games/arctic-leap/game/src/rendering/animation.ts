@@ -1,12 +1,11 @@
+import { strideOver } from '../feedback/moments';
 import { AnimationMixer, Object3D, Vector3, type AnimationAction } from 'three';
 import { BEAR, RECOVERY } from '../simulation/constants';
-import { clamp, lerp } from '../simulation/math';
+import { clamp } from '../simulation/math';
 import type { Bear } from '../simulation/simulation';
 
 /** Seconds to blend from one clip to the next. */
 const BLEND = 0.12;
-/** Metres covered by one loop of the factory clips at the speed they were made for. */
-const WALK_STRIDE = BEAR.walkSpeed * (26 / 24), RUN_STRIDE = BEAR.runSpeed * (13 / 24);
 
 /** Plays factory clips at chosen times and weights. The game state decides both, so nothing can drift out of step. */
 class ClipBlender {
@@ -67,7 +66,8 @@ export class BearAnimation {
     model.traverse((o) => { o.frustumCulled = false; });
   }
 
-  update(bear: Bear, speed: number, seconds: number, time: number) {
+  /** `stride` counts the strides taken; without it the bear counts its own. */
+  update(bear: Bear, speed: number, seconds: number, time: number, stride?: number) {
     const { clips } = this;
     if (bear.mode !== this.mode) {
       if (bear.mode === 'air') this.flight = 0;
@@ -101,7 +101,7 @@ export class BearAnimation {
     } else {
       // Walk and run share one phase, and each step covers the ground it should, so the paws do not slide.
       const moving = clamp(speed / BEAR.walkSpeed, 0, 1), fast = clamp((speed - BEAR.walkSpeed) / (BEAR.runSpeed - BEAR.walkSpeed), 0, 1);
-      this.stride += (speed * seconds) / lerp(WALK_STRIDE, RUN_STRIDE, fast);
+      this.stride = stride ?? this.stride + strideOver(speed, seconds);
       clips.at('walk', (this.stride % 1) * clips.length('walk'), true);
       clips.at('run', (this.stride % 1) * clips.length('run'), true);
       clips.at('idle', time, true);

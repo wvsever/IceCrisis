@@ -1,0 +1,126 @@
+import { describe, expect, test } from 'vitest';
+import { MomentTracker, type Moment, type Paw } from '../src/feedback/moments';
+import { BEAR, DT, FISH, RECOVERY } from '../src/simulation/constants';
+import { fishPose, type Course, type Fish } from '../src/simulation/course';
+import { createGame, idleControls, previewJump, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
+import { makeCourse, makeFloe, standAt } from './helpers';
+
+function watch(course: Course, state: GameState, tracker: MomentTracker, controls: Partial<Controls>, ticks: number, done?: () => boolean): Moment[] {
+  const found: Moment[] = [];
+  for (let i = 0; i < ticks && !done?.(); i++) {
+    stepGame(course, state, { ...idleControls(), ...controls });
+    found.push(...tracker.step(state));
+  }
+  return found;
+}
+const types = (moments: Moment[]) => moments.map((m) => m.type).filter((t) => t !== 'step' && t !== 'stroke');
+function setUp(fish: Fish[] = [], gap = 7.5) {
+  const course = makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, gap), makeFloe(2, 0, 60)], fish), state = createGame(course);
+  return { course, state, tracker: new MomentTracker(course, state) };
+}
+
+describe('moments', () => {
+  test('a jump: charge, launch and landing, each once and in order', () => {
+    const { course, state, tracker } = setUp();
+    standAt(course, state, 0, { x: 0, z: 2 });
+    const found = watch(course, state, tracker, { charge: true }, 40);
+    found.push(...watch(course, state, tracker, {}, 200, () => state.bear.mode === 'ice' && state.bear.floe === 1));
+    expect(types(found)).toEqual(['charge-start', 'launch', 'land']);
+    const launch = found.find((m) => m.type === 'launch')!, land = found.find((m) => m.type === 'land')!;
+    expect(launch).toMatchObject({ floe: 0 });
+    expect(land).toMatchObject({ floe: 1 });
+    expect((launch as { speed: number }).speed).toBeGreaterThan(2);
+    expect((land as { speed: number }).speed).toBeGreaterThan(2);
+  });
+
+  test('a full charge is reported once however long it is held, and a cancelled one is not a jump', () => {
+    const { course, state, tracker } = setUp();
+    expect(types(watch(course, state, tracker, { charge: true }, 200))).toEqual(['charge-start', 'charge-full']);
+    expect(types(watch(course, state, tracker, { charge: true, cancel: true }, 1))).toEqual(['charge-cancel']);
+    expect(types(watch(course, state, tracker, {}, 10))).toEqual([]);
+  });
+
+  test('a fall in the water, the swim, the loss of energy and the climb', () => {
+    const { course, state, tracker } = setUp();
+    standAt(course, state, 0, { x: 0, z: 2 });
+    state.score.streak = 2;
+    watch(course, state, tracker, { charge: true }, 2);
+    const fall = watch(course, state, tracker, {}, 200, () => state.bear.mode === 'swim');
+    expect(types(fall)).toEqual(['launch', 'splash', 'streak-lost']);
+    expect(fall.find((m) => m.type === 'splash')!).toMatchObject({ position: { y: 0 } });
+
+    // Out and back, so that there is energy left to reach the ice.
+    const half = 60 * RECOVERY.energy * 0.35, swim = [...watch(course, state, tracker, { moveX: 1 }, half), ...watch(course, state, tracker, { moveX: -1 }, half)];
+    expect(types(swim)).toEqual(['energy-low']);
+    expect(swim.filter((m) => m.type === 'stroke').length).toBeGreaterThan(15);
+
+    const back = watch(course, state, tracker, { moveZ: -1, climb: true }, 1200, () => state.bear.mode === 'ice' || state.outcome !== null);
+    expect(types(back)).toEqual(['climb', 'climbed']);
+  });
+
+  const fish: Fish = { id: 0, center: { x: 0, z: 3.8 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 2 };
+
+  test('a fish announces itself, breaks the surface and falls back, at the water line', () => {
+    const { course, state, tracker } = setUp([fish]);
+    const found = watch(course, state, tracker, {}, 4 * 60);
+    expect(types(found)).toEqual(['fish-cue', 'fish-out', 'fish-in']);
+    for (const m of found) expect(m).toMatchObject({ fish: 0, position: { y: 0 } });
+  });
+
+  test('a snap that catches, and one that misses', () => {
+    const { course, state, tracker } = setUp([fish]);
+    // Put the bear in the air beside the leaping fish.
+    state.tick = Math.round((2 + FISH.leapTime / 2) / DT);
+    const at = fishPose(fish, state.tick * DT);
+    Object.assign(state.bear, { mode: 'air', floe: -1, position: { x: at.x, y: at.y - BEAR.mouthUp, z: at.z - BEAR.mouthForward }, velocity: { x: 0, y: 0, z: 0 } });
+    const hit = watch(course, state, tracker, { catch: true }, 1);
+    expect(types(hit)).toContain('snap');
+    expect(types(hit)).toContain('catch');
+    expect(types(watch(course, state, tracker, {}, 30))).not.toContain('snap-missed');
+
+    Object.assign(state.bear, { mode: 'air', floe: -1, position: { x: 20, y: 5, z: 20 }, velocity: { x: 0, y: 0, z: 0 }, catchTime: 0, catchCooldown: 0 });
+    const miss = [...watch(course, state, tracker, { catch: true }, 1), ...watch(course, state, tracker, {}, 30)];
+    expect(types(miss).filter((t) => t.startsWith('snap'))).toEqual(['snap', 'snap-missed']);
+  });
+
+  test('the landing is called safe once, and again after it was lost', () => {
+    const { course, state, tracker } = setUp();
+    standAt(course, state, 0, { x: 0, z: 2 });
+    const calls: number[] = [];
+    for (let i = 0; i < 66; i++) {
+      watch(course, state, tracker, { charge: true }, 1);
+      if (tracker.aim(previewJump(course, state, 0, Math.PI / 4)).length) calls.push(i);
+    }
+    expect(calls).toHaveLength(1);
+    expect(tracker.aim(null)).toEqual([]);
+    expect(tracker.aim(previewJump(course, state, 0, Math.PI / 4)).length).toBe(previewJump(course, state, 0, Math.PI / 4)!.verdict === 'safe' ? 1 : 0);
+  });
+
+  for (const [name, walk, loop] of [['walking', true, 26 / 24], ['running', false, 13 / 24]] as const)
+    test(`${name}: every paw comes down once per loop of the factory clip, near the bear`, () => {
+      const { course, state, tracker } = setUp();
+      standAt(course, state, 0, { x: 0, z: -2 });
+      const found = watch(course, state, tracker, { moveZ: 1, walk }, Math.round((loop * 3) / DT)), steps = found.filter((m) => m.type === 'step');
+      const count = (paw: Paw) => steps.filter((s) => s.paw === paw).length;
+      for (const paw of ['FL', 'FR', 'HL', 'HR'] as const) expect(Math.abs(count(paw) - 3)).toBeLessThanOrEqual(1);
+      for (const s of steps) expect(s).toMatchObject({ floe: 0, running: !walk });
+      expect(tracker.stride).toBeCloseTo(3, 0);
+    });
+
+  test('standing and charging leave no steps', () => {
+    const { course, state, tracker } = setUp();
+    expect(watch(course, state, tracker, {}, 60)).toEqual([]);
+    expect(watch(course, state, tracker, { charge: true, moveZ: 1 }, 30).filter((m) => m.type === 'step')).toEqual([]);
+  });
+
+  test('watching does not change the run', () => {
+    const { course, state, tracker } = setUp([fish]), plain = createGame(course);
+    for (let i = 0; i < 400; i++) {
+      const controls = { ...idleControls(), moveZ: 1, charge: i % 90 > 40, catch: i % 7 === 0 };
+      stepGame(course, state, controls);
+      stepGame(course, plain, controls);
+      tracker.step(state);
+    }
+    expect(state).toEqual(plain);
+  });
+});
