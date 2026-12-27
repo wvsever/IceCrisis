@@ -13,6 +13,7 @@ from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
+from scene_landmarks import fixture_mapping, validate_mapping, validate_evidence
 from scene_contacts import validate_contacts
 from scene_sequence import plan, validate_schedule, validate_boundaries
 from scene_effects import EFFECTS, CONTROL_SAMPLE, atlas, schedule, uv_rect
@@ -52,7 +53,7 @@ def build_fixture(blender, folder):
         selection[asset] = revision
     return preview.GitSource(api.main(), repo), selection
 
-def render(blender, source, selection, out, head, synthetic):
+def render(blender, source, selection, out, head, synthetic, landmark_mapping=None):
     started = time.monotonic()
     check_selection(selection)
     metrics = {}
@@ -99,6 +100,10 @@ def render(blender, source, selection, out, head, synthetic):
         if row["kind"] == "model":
             row["canonicalDimensionsMetres"] = metrics[k]
         assets.append(row)
+    if synthetic:
+        require(landmark_mapping is None,"External mapping not allowed in synthetic fixture")
+        landmark_mapping=fixture_mapping(assets)
+    validate_mapping(landmark_mapping,assets)
     out.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix="arctic-scene-") as tmp:
         stage = Path(tmp)
@@ -107,7 +112,7 @@ def render(blender, source, selection, out, head, synthetic):
             p = stage / obj
             p.parent.mkdir(exist_ok=True)
             p.write_bytes(data)
-        config = {"synthetic":synthetic,"assets":assets}
+        config = {"synthetic":synthetic,"assets":assets,"landmarkMapping":landmark_mapping}
         (stage/"scene.json").write_bytes(preview.canonical(config))
         env = {k:v for k,v in os.environ.items() if k in {"PATH","LANG","LC_ALL","SYSTEMROOT"}}
         env["HOME"] = str(stage)
@@ -131,6 +136,7 @@ def render(blender, source, selection, out, head, synthetic):
         validate_boundaries(rendered["frames"],rendered["sequenceBoundaryDiagnostics"])
         for frame in rendered["frames"]:
             validate_contacts(frame["sampledSurfaceDiagnostics"])
+            validate_evidence(frame["landmarkDiagnostics"],landmark_mapping,synthetic)
         setup=rendered["surfaceSetupSeconds"]
         require(type(setup) in (int,float) and math.isfinite(setup) and setup>=0,
                 "Invalid surface setup cost")
@@ -173,7 +179,8 @@ def render(blender, source, selection, out, head, synthetic):
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":5,"head":head,"inputCommit":source.head,"synthetic":synthetic,
+    result={"version":6,"landmarkMapping":landmark_mapping,
+            "landmarkMappingSHA256":preview.sha(preview.canonical(landmark_mapping)),"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
             "render":rendered,"evidenceImages":len(files),"elapsedSeconds":time.monotonic()-started,
@@ -190,14 +197,21 @@ def main():
     p.add_argument("--head",required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--selection",type=Path)
+    p.add_argument("--landmarks",type=Path,help="Explicit runtime-bound reviewer mapping JSON")
     args=p.parse_args()
     source=preview.GitSource(args.head)
     require(not source.git("status","--porcelain","--untracked-files=no","--","games/arctic-leap/factory").strip(),"Modified Factory checkout")
     require(not args.out.resolve().is_relative_to(preview.ROOT),"Output must remain outside repository")
     if args.selection:
         require(args.selection.stat().st_size<=65536,"Selection byte limit")
-        render(args.blender.resolve(),source,preview.parse(args.selection.read_bytes()),args.out.resolve(),args.head,False)
+        mapping=None
+        if args.landmarks:
+            require(args.landmarks.stat().st_size<=65536,"Landmark mapping byte limit")
+            mapping=preview.parse(args.landmarks.read_bytes())
+            require(mapping is not None,"Explicit mapping cannot be null")
+        render(args.blender.resolve(),source,preview.parse(args.selection.read_bytes()),args.out.resolve(),args.head,False,mapping)
     else:
+        require(args.landmarks is None,"Landmark mapping requires explicit production selection")
         for malformed in ({}, {k:"0"*64 for k in REQUIRED-{"water"}}, {k:"bad" for k in REQUIRED}):
             try:
                 check_selection(malformed)

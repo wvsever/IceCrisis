@@ -15,6 +15,7 @@ from mathutils.bvhtree import BVHTree
 from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
+from scene_landmarks import BEAR, FISH, PAWS, relative, validate_mapping, validate_evidence
 from scene_contacts import (MAX_TRIANGLES, MAX_VERTICES, sample_indices, closest, support, validate_contacts)
 from scene_sequence import plan, relation, transition, vertex_transition, MAX_TRANSITION_VERTICES
 from scene_effects import CARDS, EFFECTS, CONTROL_SAMPLE, atlas, schedule as effect_schedule, uv_rect
@@ -139,6 +140,40 @@ def freeze(model, clip, phase):
         obj.hide_render = True
         copies.append(copy)
     return copies
+
+def resolve_landmarks(model, mapping):
+    if mapping is None:
+        return {}
+    specs=mapping[model["row"]["id"]]["points"]
+    resolved={}
+    for role,spec in specs.items():
+        matches=[rig for rig in model["rigs"] if spec["bone"] in rig.pose.bones]
+        require(len(matches)==1,"Missing or ambiguous mapped bone: "+role)
+        resolved[role]=(matches[0],spec["bone"],Vector(spec["offsetMetres"]))
+    return resolved
+
+def posed_landmarks(resolved):
+    deps=bpy.context.evaluated_depsgraph_get()
+    result={}
+    for role,(rig,name,offset) in resolved.items():
+        evaluated=rig.evaluated_get(deps)
+        result[role]=list(evaluated.matrix_world @ evaluated.pose.bones[name].matrix @ offset)
+    return result
+
+def landmark_evidence(mapping, synthetic, bear_points, fish_points, fish_tree, floe_surfaces, environment):
+    if mapping is None:
+        return {"status":"UNSUPPORTED_NO_MAPPING"}
+    # Each point was sampled immediately after its own actor's clip activation.
+    # Do not evaluate the bear after the fish changes Blender's global frame.
+    row={"status":"SYNTHETIC_PROBES" if synthetic else "REVIEWER_MAPPED_UNVERIFIED",
+         "positionsMetres":{BEAR:bear_points,FISH:fish_points},
+         "pawFloeClearance":{role:{k:support([Vector(bear_points[role])],tree,
+                            environment[k][1][2],environment[k][0][2])["minimum"]
+                            for k,tree in floe_surfaces.items()} for role in PAWS},
+         "mouthToFishSurface":closest([Vector(bear_points["mouth"])],fish_tree)["nearest"],
+         "captureAnchorRelation":relative(bear_points["mouth"],fish_points["captureAnchor"])}
+    validate_evidence(row,mapping,synthetic)
+    return row
 
 def transition_snapshot(copies):
     # The frozen meshes follow the same original imported mesh order for each
@@ -330,6 +365,10 @@ def main():
             "Integrated bone budget exceeded")
     bear, fish, a, b, iceberg = (models[k] for k in
         ("polar-bear-cub","arctic-fish","ice-floe-a","ice-floe-b","iceberg"))
+    mapping=config["landmarkMapping"]
+    validate_mapping(mapping,config["assets"])
+    bear_landmarks=resolve_landmarks(bear,mapping)
+    fish_landmarks=resolve_landmarks(fish,mapping)
     freeboard = .25
     gap = .8
     distance = size(a).x/2 + size(b).x/2 + gap
@@ -417,7 +456,9 @@ def main():
         place(bear,*sample["bearPlacement"])
         place(fish,*sample["fishPlacement"],anchor="center")
         bear_pose=freeze(bear,sample["bearClip"],sample["bearPhase"])
+        bear_points=posed_landmarks(bear_landmarks)
         fish_pose=freeze(fish,sample["fishClip"],sample["fishPhase"])
+        fish_points=posed_landmarks(fish_landmarks)
         try:
             bear_bounds,fish_bounds=world_bounds(bear_pose),world_bounds(fish_pose)
             focus=Vector((sample["bearPlacement"][0],0,freeboard+.5))
@@ -444,6 +485,8 @@ def main():
                      "elapsedSeconds":time.monotonic()-contact_started}
             validate_contacts(contact)
             row["sampledSurfaceDiagnostics"]=contact
+            row["landmarkDiagnostics"]=landmark_evidence(mapping,config["synthetic"],bear_points,fish_points,
+                                                         fish_tree,floe_surfaces,environment)
             del bear_tree,fish_tree,bear_samples,fish_samples
             row["framing"]={"bear":framing(bear_bounds),"fish":framing(fish_bounds),
                             "cameraLocationMetres":list(camera.location)}
@@ -487,6 +530,11 @@ def main():
             frames.append(row)
         finally:
             clear(bear_pose+fish_pose)
+    if config["synthetic"]:
+        # Crouch uses a fixed placement; a nonzero offset from the animated tip
+        # must move at mid-clip. Reject static or wrongly timed probe evidence.
+        first,middle=(frames[i]["landmarkDiagnostics"]["positionsMetres"][BEAR]["mouth"] for i in (0,1))
+        require(math.dist(first,middle)>1e-4,"Synthetic animated landmark did not move")
     # Separate material swatches; do not override the supplied model materials.
     for obj in list(scene.objects):
         if obj.type=="MESH":
@@ -514,6 +562,7 @@ def main():
                 "Corresponding endpoint vertex displacement measures geometric change, not perceptual quality or continuous motion",
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
                 "Sampled vertex-to-triangle distances are upper bounds on minimum surface distance; vertical clearance is not penetration depth or paw contact",
+                "Explicit bone-local landmarks are unverified reviewer mappings or synthetic probes, not anatomical or attachment acceptance",
                 "Atlas cards use prescribed placement, alpha and diffuse review shading; no particle or fluid simulation",
                 "Effect control differences can include rendering noise; no audio or private engine performance measurement"]}
     (args.out/"render.json").write_text(json.dumps(result,indent=2,allow_nan=False))
