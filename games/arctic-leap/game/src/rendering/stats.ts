@@ -28,7 +28,7 @@ export interface Report {
   /** The hair on the bear, if it has any. */
   hair?: string | undefined;
   renderer: string; quality: string; width: number; height: number; pixelRatio: number;
-  /** Milliseconds between frames, and milliseconds spent preparing one. */
+  /** Milliseconds between active frames, and CPU elapsed time around rendering calls (not whole-frame CPU or GPU time). */
   frame: Spread; cpu: Spread;
   /** The latest frame. */
   passes: Record<Pass | 'total', Drawn>;
@@ -46,7 +46,7 @@ export function describe(r: Report): string {
     ...(r.hair ? [`Hair     ${r.hair}`] : []),
     `Frame    ${ms(r.frame)}`,
     `         ${r.frame.p50 ? (1000 / r.frame.p50).toFixed(0) : 0} per second, last ${r.frame.samples} frames`,
-    `Script   ${ms(r.cpu)}`,
+    `Render CPU ${ms(r.cpu)} (${r.cpu.samples} samples)`,
     ...(['shadow', 'mirror', 'main', 'total'] as const).map((p) => line(p[0]!.toUpperCase() + p.slice(1), r.passes[p])),
     line('Main max', r.peak.main), line('All max', r.peak.total),
   ].join('\n');
@@ -66,6 +66,7 @@ export class Stats {
   private readonly name: string;
   private readonly renderShadows: WebGLRenderer['shadowMap']['render'];
   private last = -1;
+  private playing = false;
   private began = 0;
   private shown = 0;
   private seen = { calls: 0, triangles: 0 };
@@ -119,6 +120,7 @@ export class Stats {
 
   /** Call once per animation frame. Only the time between two frames of play counts. */
   frame(now: number, playing: boolean) {
+    this.playing = playing;
     if (playing && this.last >= 0) this.frames.add(now - this.last);
     this.last = playing ? now : -1;
   }
@@ -140,7 +142,7 @@ export class Stats {
 
   end() {
     const now = performance.now(), { passes, peak } = this, { calls, triangles } = this.renderer.info.render;
-    this.cpu.add(now - this.began);
+    if (this.playing) this.cpu.add(now - this.began);
     Object.assign(passes.total, { calls, triangles });
     for (const key of ['main', 'total'] as const) {
       peak[key].calls = Math.max(peak[key].calls, passes[key].calls);
