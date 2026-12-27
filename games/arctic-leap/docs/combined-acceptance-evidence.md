@@ -62,3 +62,35 @@ claim is made. Neither the historical archive nor any authority state is
 modified. The integrated fixture captures all three actual synthetic gate
 receipts on the same successor, tests review dismissal and main/review drift,
 and checks one common history reconstruction.
+
+
+## Durable committed checkpoint observation
+
+`acceptance_set.assess_durable_postmerge(api, store, archives, ledger_raw,
+current_policy_raw, expected_anchor=..., prior_anchor=...,
+retained_challenge=..., receipt_raw=..., observed_ms=...)` requires a
+provisioned CheckpointStore and independently retained current and prior
+anchors plus original challenge, signed receipt, complete ledger and trusted
+original observation time. No next challenge may be outstanding. Generation
+zero and older generations without retained transition records cannot satisfy
+this stronger API. Use the existing checkpoint-relative interfaces for
+historical evidence without that transition.
+
+The store reauthenticates the exact committed transition and its complete
+signed chain. The combined assessment then independently checks the three
+archives and authenticated ledger, shared dependency history, current policy
+and one bounded review snapshot. The ledger is verified twice at these
+separate trust boundaries; the common dependency history is reconstructed once.
+Both the local checkpoint state and retained transition evidence are reread
+after the combined observation. A changed anchor, pending challenge or
+transition record causes refusal before the report is returned. The method is
+read-only and holds no database transaction during remote observations.
+
+The report includes the exact retained anchor and authenticated historical
+transition, with durableCheckpointObservationVerified true and
+durableCheckpointObservationAtomic false. Revocation precedence and all
+negative eligibility/promotion flags are preserved. Observation after the
+original challenge has expired is allowed only as historical verification;
+no current witness freshness is asserted. Neither local nor remote rereads
+exclude changes restored between samples or occurring after return. External
+anchor retention and trusted input protection remain operator responsibilities.
