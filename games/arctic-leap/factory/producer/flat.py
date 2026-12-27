@@ -151,7 +151,7 @@ def tint(alpha, shade, dark=(.55, .72, .80), light=(.97, .99, 1.0)):
 
 
 def splash(cell=512, count=16):
-    """Crown splash: a rising sheet, jet, ballistic droplets and fading mist."""
+    """Crown splash: a rising ragged sheet, ballistic droplets and fading mist."""
     rng = np.random.default_rng(301)
     n = 640
     side = rng.uniform(-1, 1, n)
@@ -167,12 +167,18 @@ def splash(cell=512, count=16):
         height = 1.65 * (1.05 * t * 1.9 - 2.3 * t * t)
         spread = .16 + .55 * t ** .6
         yy = (base - np.arange(cell) - .5)[:, None] / cell
-        lobes = .62 + .38 * noise(np.stack([x * 6.5 / (spread + .3), 0 * x + .5, 0 * x], -1), 5) + .22 * noise(np.stack([x * 19, 0 * x + t * 3, 0 * x], -1), 6)
-        profile = np.maximum(height, 0) * .62 * np.clip(lobes, .1, 1.3) * np.exp(-((np.abs(x) - spread * .70) / (.13 + .13 * t)) ** 2)
-        center = np.maximum(height, 0) * .58 * np.exp(-(x / .05) ** 2) * smoothstep(.12, .3, t)
-        sheet = smoothstep(.02, -.03, yy - np.maximum(profile, center)[None]) * (yy > -.012)
+        flare = x[None] / (1 + .9 * np.clip(yy, 0, None))  # the sheet leans outward as it rises
+        wall = np.exp(-(np.abs(flare) / (spread + .06)) ** 5) * (.52 + .48 * smoothstep(0, spread, np.abs(flare)))
+        rim = [.5 + .5 * noise(np.stack([flare * f, 0 * flare + t * d, 0 * flare], -1), k)
+               for f, d, k in ((7, .8, 5), (22, 1.5, 6), (55, 2.5, 7))]
+        top = np.maximum(height, 0) * .66 * wall * (.42 + .40 * rim[0] + .42 * rim[1] ** 2 + .22 * rim[2] ** 2)
+        rise = np.clip(yy / np.maximum(top, 1e-3), 0, 2)
         grid = np.stack(np.broadcast_arrays(x[None] * 9, yy * 11 - t * 7, 0 * yy), -1)
-        a = sheet * np.clip(.80 + .45 * noise(grid, 7) + .25 * noise(grid * 2.7, 8), 0, 1) * smoothstep(1.02, .45, t)
+        streak = np.stack(np.broadcast_arrays(flare * 34, yy * 5 - t * 6, 0 * yy), -1)
+        # Thin, streaked water: densest at the foot, tearing open towards the rim.
+        body = .92 - .50 * np.clip(rise, 0, 1) + .42 * noise(streak, 7) + .25 * noise(grid * 2.7, 8)
+        a = (smoothstep(1.06, .80, rise) * smoothstep(-.020, .004, yy) * np.clip(body, 0, 1)
+             * smoothstep(.004, .03, top) * smoothstep(1.0, .40, t)).astype(np.float32)
         for k in range(n):
             u = t - born[k]
             if u <= 0:
@@ -185,7 +191,7 @@ def splash(cell=512, count=16):
             splat(a, cell / 2 + px * cell * .74, base - py * cell, r * 1.55, r, .95 * smoothstep(1.05, .7, t), heading)
         mist = np.exp(-((x[None] / (.30 + .45 * t)) ** 2 + ((yy - .10 - .16 * t) / (.10 + .15 * t)) ** 2))
         a = 1 - (1 - np.clip(a, 0, 1)) * (1 - .34 * mist * (yy > -.02) * smoothstep(0, .2, t) * smoothstep(1.05, .4, t) * (.7 + .5 * noise(grid * .6, 9)).clip(0, 1))
-        ring = np.exp(-((yy + .012) / .012) ** 2) * (np.abs(x[None]) < .25 + .55 * t) * .55 * (1 - .8 * t)
+        ring = np.exp(-((yy + .012) / .012) ** 2) * smoothstep(.40 + .50 * t, .12 + .40 * t, np.abs(x[None])) * .55 * (1 - .8 * t)
         a = np.clip(1 - (1 - a) * (1 - ring), 0, 1)
         shade = .50 + .35 * a + .28 * noise(grid * 1.6, 12)
         frames.append(tint(a.astype(np.float32), shade))
