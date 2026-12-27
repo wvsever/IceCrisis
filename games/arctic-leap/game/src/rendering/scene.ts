@@ -12,6 +12,7 @@ import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simu
 import { BearAnimation, FishAnimation } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
+import { Fur } from './fur';
 import { Detail, SUBMERGED } from './lod';
 import { Ocean } from './ocean';
 import type { Quality } from './quality';
@@ -25,6 +26,8 @@ export class SceneView {
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};
+  /** Null for a bear without hair data. */
+  private readonly fur: Fur | null;
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
@@ -46,7 +49,7 @@ export class SceneView {
   private lean = 0;
   private held = { fish: -1, until: 0 };
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, hairLayers?: number) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.domElement.tabIndex = -1;
@@ -88,6 +91,7 @@ export class SceneView {
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
+    this.fur = Fur.grow(this.bear, { layers: hairLayers ?? quality.fur, mirror: quality.furMirror });
     this.stats = debug ? new Stats(container, this.renderer, quality.name) : null;
 
     this.cues = new Cues(course);
@@ -160,10 +164,12 @@ export class SceneView {
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
+    this.fur?.use('mirror');
     this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');
     this.detail.use('main', camera, bear.floe);
+    this.fur?.use('main');
     this.renderer.render(this.scene, camera);
     this.stats?.drew('main');
     this.stats?.end();
@@ -239,6 +245,7 @@ export class SceneView {
   dispose() {
     this.stats?.dispose();
     this.detail.dispose();
+    this.fur?.dispose();
     this.scene.traverse((o) => {
       const { geometry, material } = o as Partial<Mesh>;
       geometry?.dispose();
