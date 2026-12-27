@@ -1,5 +1,6 @@
 """Isolated Git candidate namespace inventory tests."""
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -66,6 +67,28 @@ class OrphanInventoryTests(unittest.TestCase):
             changed=scan_candidate_refs(self.store,self.api)
             self.assertIn("completed-ref-conflict",{x["status"] for x in changed["findings"]})
         self.assertEqual(self.api.ref_writes,writes)
+
+    def test_ancestor_ref_blocks_canonical_namespace_and_is_observed(self):
+        for ancestor in ("arctic-leap","arctic-leap/candidate"):
+            with self.subTest(ancestor=ancestor):
+                ref="refs/heads/"+ancestor
+                self.api.git("update-ref",ref,self.base)
+                try:
+                    candidate="refs/heads/arctic-leap/candidate/ice-floe-a/"+"a"*64
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        self.api.git("update-ref",candidate,self.base)
+                    before=self.api.git("for-each-ref","refs/heads")
+                    writes=self.api.ref_writes
+                    with patch.object(self.api,"get",side_effect=self.get):
+                        result=scan_candidate_refs(self.store,self.api)
+                    self.assertEqual(result["findings"],[{"branch":ancestor,
+                        "observedHead":self.base,"status":"candidate-namespace-blocker"}])
+                    self.assertFalse(result["repairAuthorized"])
+                    self.assertFalse(result["remoteBytesVerified"])
+                    self.assertEqual(self.api.git("for-each-ref","refs/heads"),before)
+                    self.assertEqual(self.api.ref_writes,writes)
+                finally:
+                    self.api.git("update-ref","-d",ref,self.base)
 
     def test_remote_page_drift_refuses(self):
         calls=[0]
