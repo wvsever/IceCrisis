@@ -1,0 +1,101 @@
+"""Actual canonical validator and isolated committed synthetic GLBs; no production artwork."""
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import runtime_preview as p
+import optimized_preview as o
+from test_integrated_lifecycle import LocalGitAPI, fixture, HERE, SPECS
+
+
+def wide_fixture(asset, deps=()):
+    _, files = fixture(asset, deps)
+    # Deliberately wide indices and unused padding, not representative art.
+    data = subprocess.check_output(["node", "-e", """
+const {fixture}=require('./synthetic_model_fixture.cjs');
+const {parseGlb}=require('./validate.cjs');
+const {encode}=require('./optimize_glb.cjs');
+const {json,bin}=parseGlb(fixture());
+const wide=Buffer.alloc(4096);
+bin.copy(wide,0,0,128);
+for(let i=0;i<12;i++)wide.writeUInt32LE(bin.readUInt16LE(128+i*2),128+i*4);
+json.accessors[3].componentType=5125;
+json.bufferViews[3].byteLength=48;
+json.buffers[0].byteLength=wide.length;
+process.stdout.write(encode(json,wide));
+"""], cwd=HERE)
+    m = json.loads(files["candidate.json"])
+    m["runtime"]["sha256"] = p.sha(data)
+    m["revision"] = subprocess.check_output(["node", "-e",
+        "const fs=require('fs');process.stdout.write(require('./validate.cjs').revision(JSON.parse(fs.readFileSync(0,'utf8'))));"],
+        cwd=HERE, input=json.dumps(m).encode()).decode()
+    files["candidate.json"] = json.dumps(m).encode()
+    files["model.glb"] = data
+    return m["revision"], files
+
+
+class OptimizedPreviewTests(unittest.TestCase):
+    def test_exact_committed_rebuild_and_measurement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            api = LocalGitAPI(root)
+            # Direct commits are isolated test fixtures, not publication authority.
+            dependency, depfiles = fixture("snow")
+            revision, files = wide_fixture("ice-floe-a", [("snow", dependency)])
+            for asset, rev, data in (("snow", dependency, depfiles), ("ice-floe-a", revision, files)):
+                folder = root / p.PREFIX / SPECS[asset]["category"] / asset / rev
+                folder.mkdir(parents=True)
+                for name, b in data.items():
+                    (folder / name).write_bytes(b)
+            api.git("add", ".")
+            api.git("commit", "-m", "Synthetic dependency closure")
+            head = api.main()
+            def source():
+                return p.GitSource(head, root)
+            profile = "core-glb-u16-indices-v1"
+            selected = {"ice-floe-a": revision}
+            path = Path(tmp) / "optimized.zip"
+            metrics = o.write_comparison(path, source(), selected, profile)
+            report = o.verify_rebuild(path, metrics["manifestSHA256"], source())
+            self.assertEqual(len(report["assets"]), 2)
+            model, snow = report["assets"]
+            self.assertEqual(model["revision"], revision)
+            self.assertEqual(model["runtime"][0]["sourceRuntime"]["sha256"], p.sha(files["model.glb"]))
+            self.assertEqual(snow["optimization"], "not-performed")
+            self.assertGreater(metrics["canonicalRuntimeBytes"], metrics["optimizedRuntimeBytes"])
+            self.assertEqual(metrics["archiveBytesSaved"], metrics["canonicalArchiveBytes"]-path.stat().st_size)
+            again = Path(tmp) / "again.zip"
+            o.write_comparison(again, source(), selected, profile)
+            self.assertEqual(path.read_bytes(), again.read_bytes())
+            self.assertEqual(api.main(), head)
+            self.assertEqual((root/p.PREFIX/"environment"/"ice-floe-a"/revision/"model.glb").read_bytes(),
+                             files["model.glb"])
+            # A syntactically valid, self-consistent identity with an invented
+            # master hash cannot survive exact committed-source regeneration.
+            bad = copy.deepcopy(report)
+            f = bad["assets"][0]["runtime"][0]
+            f["derivative"]["identity"]["sourceMasterSHA256"] = "a"*64
+            f["derivative"]["derivativeId"] = p.derivative_id(f["derivative"]["identity"])
+            _, _, _, objects, _ = o.build_pair(source(), selected, profile)
+            forged = Path(tmp)/"forged.zip"
+            digest = p.write_package(forged, bad, objects)
+            with self.assertRaisesRegex(ValueError, "Committed snapshot derivative"):
+                o.verify_rebuild(forged, digest, source())
+            bad["assets"][0]["runtime"][0]["derivative"]["derivativeId"] = "0"*64
+            with self.assertRaisesRegex(ValueError, "Derivative identity mismatch"):
+                p.write_package(Path(tmp)/"invalid.zip", bad, objects)
+            with self.assertRaisesRegex(ValueError, "Unsupported optimization profile"):
+                o.build_pair(source(), selected, "unknown")
+            print("SYNTHETIC_OPTIMIZED_PACKAGE_EVIDENCE "+json.dumps(metrics, sort_keys=True))
+            if os.environ.get("ARCTIC_OPTIMIZED_PREVIEW_REPORT"):
+                Path(os.environ["ARCTIC_OPTIMIZED_PREVIEW_REPORT"]).write_text(json.dumps(
+                    dict(metrics, evidenceType="synthetic-nonproduction", workflowHead=os.environ.get("HEAD_SHA")), indent=2)+"\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
