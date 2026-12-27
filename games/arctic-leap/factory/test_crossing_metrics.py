@@ -439,7 +439,7 @@ class WindingReuseTests(unittest.TestCase):
         for i in range(64):
             raw=ComponentOccupancyTests().shell("shell",i*4,i*4,(i*5.,0.,0.))
             faces.extend(BoundaryHierarchyTests.box(n,j,pts)[:4]+(ids,pts) for n,j,ids,pts in raw)
-        points=[(.5,.5,.5),(.7,.5,.5),(3.,3.,3.)]*128
+        points=[(.5,.5,.5),(.7,.5,.5),(3.1,3.,3.)]*128
         started=time.perf_counter()
         expected=[abs(math.fsum(solid_angle(point,f[5],1e-8) for f in faces))/(4*math.pi) for point in points]
         baseline=time.perf_counter()-started
