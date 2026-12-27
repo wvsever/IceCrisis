@@ -12,6 +12,12 @@ The manifest records selected and missing required IDs, source descriptor hash, 
 
 Independent verification also checks that the manifest has exactly one row per asset ID, well-formed revision and descriptor identities, a consistent missing-required inventory, and a complete acyclic dependency graph with matching exact target revisions. A matching trusted manifest digest alone does not establish semantic consistency. The verifier checks the declared graph; it does not independently retrieve descriptors from Git or establish engine compatibility. Regression tests construct invalid archives with matching digests to exercise this distinction.
 
+For independent committed-source verification of a canonical version-1 package, use the additional read-only mode from a trusted clean checkout at the exact head:
+
+    python3 games/arctic-leap/factory/runtime_preview.py verify-rebuild --head HEAD --manifest-sha256 DIGEST --package /output/preview.zip
+
+It regenerates the canonical manifest using the actual structural validator and committed inventory, descriptors, masters and runtime bytes. Every previously checked object identity, dependency edge, required asset ID, byte count and acceptance marker must match the regenerated manifest. A valid archive digest is insufficient: isolated actual-Git fixtures exercise forged descriptor and inventory identities, an omitted dependency edge and incorrect accounting. This does not establish that the package selection matches a separately intended selection; callers must trust the expected manifest digest for that purpose. Version 2 requires its own optimized-preview rebuild command. Neither command establishes private-engine compatibility or authorizes release.
+
 ## Opt-in optimized previews
 
 The separate version-2 format `optimized-preview-not-release` is deliberately not a canonical version-1 package. Build it from a trusted exact-head checkout with the pinned validator installed:
