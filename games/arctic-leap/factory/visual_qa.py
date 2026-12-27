@@ -108,6 +108,8 @@ def make_fixture(path):
     inverse = add(identity + inverse_tip, "f", "MAT4", 5126, 2)
     time = add([0, .5, 1], "f", "SCALAR", 5126, 3, [0], [1])
     motion = add([0, .5, 0, .25, 1, 0, 0, .5, 0], "f", "VEC3", 5126, 3)
+    # Rotation about the tip's local Y axis: endpoints alone cannot measure twist.
+    twist = add([0,0,0,1, 0,math.sqrt(.5),0,math.sqrt(.5), 0,0,0,1], "f", "VEC4", 5126, 3)
     # An embedded asymmetric RGB checker verifies actual texture decoding.
     pixels = bytes([0, 230, 70, 30, 20, 90, 230, 0, 30, 200, 80, 240, 230, 40])
     image = (b"\x89PNG\r\n\x1a\n" +
@@ -128,8 +130,9 @@ def make_fixture(path):
                      {"name": "fixture-tip", "translation": [0, .5, 0]}],
            "skins": [{"joints": [1, 2], "skeleton": 1, "inverseBindMatrices": inverse}],
            "scenes": [{"nodes": [0, 1]}], "scene": 0,
-           "animations": [{"name": "fixture-motion", "samplers": [{"input": time, "output": motion}],
-                           "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}],
+           "animations": [{"name": "fixture-motion", "samplers": [{"input": time, "output": motion}, {"input": time, "output": twist}],
+                           "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}},
+                                        {"sampler": 1, "target": {"node": 2, "path": "rotation"}}],
                            "extras": {"arcticLeapContacts": [
                                {"joint": "fixture-root", "intervals": [[0, 1]]},
                                {"joint": "fixture-tip", "intervals": [[0, 1]]}]}}]}
@@ -272,6 +275,13 @@ def main():
             "Fixture joint did not move")
     require(motion["sampleMetrics"]["sampleCount"] >= 24 and motion["sampleMetrics"]["maxBoneEndpointStepMetres"] > 0,
             "Continuous motion sampling did not exercise the rig")
+    angular = motion["sampleMetrics"]["evaluatedJointMotion"]
+    require(angular["status"] == "measured-scope-only"
+            and abs(angular["maxJointExcursionRadians"] - math.pi/2) < .02
+            and angular["witnesses"]["maxJointExcursionRadians"]["bone"] == "fixture-tip"
+            and angular["loopJointOrientationDeltaRadians"] < .001
+            and angular["loopJointAngularVelocityDeltaRadiansPerSecond"] > 1,
+            "Imported twist fixture failed angular excursion or loop-velocity checks")
     contacts=motion["sampleMetrics"]["footContacts"]
     require(motion["sampleMetrics"]["footContactStatus"]=="measured-authored-markers",
             "Fixture contact intervals not measured")

@@ -11,6 +11,7 @@ import numpy as np
 from mathutils import Vector
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from contact_metrics import measure_contacts
+from joint_metrics import JointMotion, new_joint_budget
 from crossing_metrics import diagnose, new_budget, MAX_TRIANGLES_POSE
 import time
 import resource
@@ -292,6 +293,23 @@ def activate_clip(sources, clip):
     return start, end
 
 
+def evaluated_joint_rotation(bone):
+    # Pose matrices are in armature space. Remove the evaluated parent transform
+    # rather than reading authored Euler channels or inferring twist from endpoints.
+    try:
+        matrix = (bone.parent.matrix.inverted() @ bone.matrix if bone.parent else bone.matrix).to_3x3()
+        columns = [matrix.col[i].copy() for i in range(3)]
+        if any(not math.isfinite(c.length) or c.length <= 1e-10 for c in columns):
+            return None
+        axes = [c.normalized() for c in columns]
+        if (any(abs(axes[i].dot(axes[j])) > 1e-5 for i in range(3) for j in range(i))
+                or axes[0].cross(axes[1]).dot(axes[2]) < 1-1e-5):
+            return None  # shear/reflection: no unique supported rotation
+        return tuple(matrix.normalized().to_quaternion())
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
 def main():
     args = arguments()
     descriptor = json.loads(args.descriptor.read_text())
@@ -494,6 +512,8 @@ def main():
             mesh.hide_render = False
 
     deformation_budget = new_deformation_budget()
+    joint_budget = new_joint_budget()
+    joint_bones = [(rig, bone) for rig in rigs for bone in rig.pose.bones]
     deformation_fixture = verify_deformation_fixtures() if args.fixture else None
     clips = []
     for index, (clip, expected_duration) in enumerate(sorted(descriptor["clips"].items())):
@@ -517,6 +537,8 @@ def main():
         first_vertices = previous_vertices = None
         deformation = Deformation(bind_vertices, bind_topology, sample_count,
                                   duration, extent, deformation_budget)
+        joint_motion = JointMotion([(rig.name,bone.name) for rig,bone in joint_bones],
+                                   sample_count,duration,joint_budget)
         max_bounds_step = max_bone_step = max_vertex_step = max_vertex_excursion = 0.0
         for i in range(sample_count):
             f = start + (end - start) * i / (sample_count - 1)
@@ -525,6 +547,8 @@ def main():
             sample_topology = {} if deformation.enabled else None
             bounds_sample, vertices = world_geometry(meshes, sample_topology)
             deformation.observe(vertices, sample_topology, (f-start)/FPS)
+            if joint_motion.enabled:
+                joint_motion.observe([evaluated_joint_rotation(bone) for _,bone in joint_bones], (f-start)/FPS)
             endpoints = [list(rig.matrix_world @ endpoint) for rig in rigs
                          for bone in rig.pose.bones for endpoint in (bone.head, bone.tail)]
             if markers:
@@ -555,6 +579,7 @@ def main():
                           "clippingStatus": "transverse-coplanar-and-sampled-occupancy-at-preview-poses-only",
                           "interpretation": "Motion indicators only; no automatic discontinuity or artistic acceptance."}
         sample_metrics["evaluatedDeformation"] = deformation.finish()
+        sample_metrics["evaluatedJointMotion"] = joint_motion.finish()
         if args.fixture:
             measured = sample_metrics["evaluatedDeformation"]
             require(measured["edgeStatus"] == "measured" and
@@ -587,6 +612,7 @@ def main():
               "crossingFixture": crossing_fixture_result,
               "deformationFixture": deformation_fixture,
               "deformationBudgetRemaining": deformation_budget,
+              "jointBudgetRemaining": joint_budget,
               "rigs": len(rigs), "clips": clips, "artisticAcceptance": False,
               "runtimeAcceptance": False}
     (args.out / "render.json").write_text(json.dumps(result, indent=2, allow_nan=False))
