@@ -1,0 +1,189 @@
+"""Drifting floes and the distant iceberg."""
+import numpy as np
+
+import blender_io as bio
+import core
+from core import fbm, mix, noise, smax, smin, smoothstep
+
+SNOW, FIRN = (.925, .945, .965), (.80, .87, .915)
+ICE, DEEP = (.52, .72, .81), (.13, .36, .49)
+
+FLOES = {
+    # Half-plane outline (metres), waterline at y = 0, walkable top at about +0.3.
+    "ice-floe-a": dict(seed=11, radius=(2.95, 2.55), sides=9, cracks=3, spin=.2),
+    "ice-floe-b": dict(seed=43, radius=(2.35, 2.90), sides=8, cracks=2, spin=1.1),
+}
+
+
+def outline(p, spec):
+    """Rounded, broken polygon in plan view; negative inside."""
+    rng = np.random.default_rng(spec["seed"])
+    rx, rz = spec["radius"]
+    d = None
+    for i in range(spec["sides"]):
+        a = spec["spin"] + 2 * np.pi * (i + rng.uniform(-.25, .25)) / spec["sides"]
+        n = np.array([np.cos(a), np.sin(a)])
+        reach = np.hypot(rx * n[0], rz * n[1]) * rng.uniform(.90, 1.0)
+        plane = p[..., 0] * n[0] + p[..., 2] * n[1] - reach
+        d = plane if d is None else smax(d, plane, .22)
+    flat = p * np.array([1, 0, 1], np.float32)
+    return d + .16 * fbm(flat * 1.1, 3, spec["seed"]) + .05 * noise(flat * 4.2, spec["seed"] + 5)
+
+
+def crack_lines(spec):
+    rng = np.random.default_rng(spec["seed"] + 900)
+    rows = []
+    for i in range(spec["cracks"]):
+        a = rng.uniform(0, np.pi)
+        rows.append((np.array([np.cos(a), 0, np.sin(a)]), rng.uniform(.55, 1.35) * (-1) ** i, rng.uniform(0, 50)))
+    return rows
+
+
+def crack(p, spec):
+    """Distance to the nearest surface crack in plan view."""
+    best = np.full(p.shape[:-1], 9., np.float32)
+    flat = p * np.array([1, 0, 1], np.float32)
+    for n, offset, phase in crack_lines(spec):
+        along = p[..., 0] * n[2] - p[..., 2] * n[0]
+        wander = .28 * noise(np.stack([along * .9, np.full_like(along, phase), along * 0], -1), 3)
+        wander = wander + .07 * noise(np.stack([along * 4.1, np.full_like(along, phase), along * 0], -1), 4)
+        best = np.minimum(best, np.abs(flat @ n - offset - wander))
+    return best
+
+
+def floe_field(spec):
+    seed = spec["seed"]
+
+    def f(p):
+        y = p[..., 1]
+        flat = p * np.array([1, 0, 1], np.float32)
+        edge = outline(p, spec)
+        # Sides: snow lip, wave-cut notch at the waterline, tapering keel.
+        wave = .13 * np.exp(-((y - .02) / .10) ** 2)
+        keel = .75 * smoothstep(-.15, -1.15, y) ** 1.3
+        rough = .075 * fbm(p * np.array([2.6, 3.4, 2.6], np.float32), 3, seed + 31)
+        side = edge + wave + keel + rough * smoothstep(.30, .10, y)
+        drift = .035 * fbm(flat * .75, 3, seed + 61) - .05 * smoothstep(-.55, -.05, edge)
+        groove = .085 * smoothstep(.060, .012, crack(p, spec))
+        top = y - (.285 + drift - groove)
+        bottom = -(y + 1.05 + .16 * fbm(flat * 1.3, 3, seed + 71))
+        return smax(smax(side, top, .07), bottom, .25)
+    return f
+
+
+def floe_shade(p, n, spec):
+    y = p[:, 1]
+    seed = spec["seed"]
+    up = smoothstep(.45, .85, n[:, 1])
+    snow = up * smoothstep(.10, .20, y)
+    grain = fbm(p * 26, 3, seed + 81)
+    fine = noise(p * 210, seed + 82)
+    broad = fbm(p * 1.7, 3, seed + 83)
+    gap = crack(p, spec)
+    layers = noise(np.stack([p[:, 0] * .5, y * 17 + .8 * broad, p[:, 2] * .5], 1), seed + 84)
+    color = mix(ICE, FIRN, np.clip(.35 + .55 * smoothstep(-.05, .28, y) + .35 * grain + .22 * layers, 0, 1))
+    color = mix(color, DEEP, np.clip(smoothstep(.0, -.75, y) * .85 + .18 * broad * (y < .1), 0, 1))
+    color = mix(color, (.34, .60, .72), .55 * np.exp(-((y - .0) / .055) ** 2))
+    drift = mix(FIRN, SNOW, np.clip(.75 + .55 * broad + .2 * grain, 0, 1))
+    color = mix(color, drift, snow)
+    color = mix(color, (.36, .63, .75), np.clip(smoothstep(.065, .015, gap) * .85, 0, 1) * smoothstep(.1, .2, y))
+    # Trapped bubbles and hairline fractures inside bare ice.
+    vein = smoothstep(.055, .0, np.abs(fbm(p * 3.1, 4, seed + 85))) * (1 - snow)
+    color = mix(color, (.86, .94, .97), vein * .45)
+    color = color * (1 + .025 * fine)[:, None]
+    wet = np.exp(-((y + .02) / .09) ** 2) + smoothstep(-.05, -.12, y)
+    rough = mix(.36 + .16 * grain, .88 + .05 * fine, snow)
+    rough = mix(rough, .14, np.clip(wet, 0, 1) * .8)
+    occ = 1 - .45 * smoothstep(.07, .0, gap) * smoothstep(.1, .2, y) - .15 * np.clip(-layers, 0, 1) * (1 - snow)
+    relief = snow * (.0035 * grain + .0009 * fine) + (1 - snow) * (.010 * grain + .006 * layers + .0006 * fine + .003 * vein)
+    return color, rough, occ, relief
+
+
+def berg_field():
+    rng = np.random.default_rng(5)
+    peaks = []
+    for center, height, reach, count in (((-2.6, -.5), 13.6, 7.4, 11), ((5.2, .8), 8.8, 6.2, 9), ((-9.0, 1.2), 5.8, 4.2, 8)):
+        planes = []
+        for i in range(count):
+            a = 2 * np.pi * (i + rng.uniform(-.32, .32)) / count
+            lean = rng.uniform(.10, .62)
+            n = np.array([np.cos(a), lean, np.sin(a)])
+            size = np.linalg.norm(n)
+            planes.append((n / size, reach * rng.uniform(.72, 1.05) * (1.0 if i % 2 else .9) / size))
+        tilt = np.array([rng.uniform(-.32, .32), 1, rng.uniform(-.25, .25)])
+        planes.append((tilt / np.linalg.norm(tilt), height / np.linalg.norm(tilt)))
+        peaks.append((np.array([center[0], 0, center[1]]), planes))
+
+    def f(p):
+        warp = np.stack([fbm(p * .13, 3, 1), 0 * p[..., 0], fbm(p * .13, 3, 2)], -1) * 1.5
+        q = p + warp
+        d = None
+        for center, planes in peaks:
+            body = None
+            for n, h in planes:
+                plane = (q - center) @ n - h
+                body = plane if body is None else smax(body, plane, .45)
+            d = body if d is None else smin(d, body, 2.6)
+        y = p[..., 1]
+        ridge = 1 - np.abs(fbm(p * np.array([.34, .20, .34], np.float32), 4, 7)) * 2
+        d = d + .75 * (1 - ridge) + .16 * fbm(p * 1.05, 3, 8)
+        d = d + .10 * noise(np.stack([p[..., 0] * .1, y * 1.5 + 1.2 * fbm(p * .11, 2, 9), p[..., 2] * .1], -1), 10)
+        d = d + .55 * np.exp(-((y - .55) / .42) ** 2) - .5 * smoothstep(.5, -.4, y)
+        return smax(d, -y, .5)
+    return f
+
+
+def berg_shade(p, n):
+    y = p[:, 1]
+    broad, grain = fbm(p * .22, 3, 41), fbm(p * 1.9, 4, 42)
+    fine = noise(p * 11, 43)
+    layers = noise(np.stack([p[:, 0] * .1, y * 1.5 + 1.2 * fbm(p * .11, 2, 9), p[:, 2] * .1], 1), 10)
+    snow = smoothstep(.38, .72, n[:, 1] + .22 * grain)
+    color = mix((.62, .78, .86), (.83, .90, .94), np.clip(.55 + .7 * broad + .35 * grain + .3 * layers, 0, 1))
+    crevice = smoothstep(.08, .0, np.abs(fbm(p * np.array([.42, .20, .42]), 4, 44)))
+    color = mix(color, (.25, .53, .68), crevice * .6 * (1 - snow))
+    color = mix(color, SNOW, snow)
+    color = mix(color, (.22, .50, .62), smoothstep(1.3, .3, y) * .8)
+    rough = mix(.46 + .16 * grain, .90, snow)
+    rough = mix(rough, .16, smoothstep(1.1, .4, y) * .8)
+    occ = 1 - .40 * crevice * (1 - snow) - .15 * np.clip(-layers, 0, 1)
+    relief = .055 * grain * (1 - .6 * snow) + .008 * fine + .030 * layers * (1 - snow) - .05 * crevice * (1 - snow)
+    return color, rough, occ, relief
+
+
+def assemble(name, field, shade, lo, hi, step, budget, texture):
+    bio.reset()
+    verts, quads = core.largest_component(*core.surface_nets(field, lo, hi, step))
+    verts, tri = bio.decimate(verts, bio.triangles(quads, verts), budget)
+
+    def normal_of(v):
+        n = core.gradient(field, v.astype(np.float32), step * .5).astype(np.float64)
+        return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    verts, tri, uv, normals = bio.surface(verts, tri, normal_of, 60)
+    pos, nrm, mask = bio.bake(verts, tri, uv, normals, texture)
+    color, rough, occ, relief = shade(pos[mask], nrm[mask])
+    height = np.zeros(mask.shape, np.float32)
+    height[mask] = relief
+    normal = core.normal_from_height(height, mask, pos)
+    maps = np.zeros((*mask.shape, 6), np.float32)
+    maps[mask] = np.concatenate([color, occ[:, None], rough[:, None], np.zeros((len(occ), 1))], 1)
+    maps = core.dilate(np.clip(maps, 0, 1), mask)
+    obj = bio.mesh_object(name, verts, tri, uv, normals)
+    obj.data.materials.append(bio.material(name, core.to8(maps[..., :3]), core.to8(maps[..., 3:]), core.encode_normal(normal)))
+    return verts.min(0), verts.max(0)
+
+
+def floe(name, texture=2048):
+    spec = FLOES[name]
+    rx, rz = spec["radius"]
+    lo, hi = assemble(name, floe_field(spec), lambda p, n: floe_shade(p, n, spec),
+                      (-rx - .5, -1.45, -rz - .5), (rx + .5, .55, rz + .5), .046, 24000, texture)
+    center = (lo + hi) / 2
+    return {"origin": "center", "dimensions": (hi - lo).round(3).tolist(),
+            "collision": {"type": "box", "center": [round(float(center[0]), 3), round(float(hi[1]) - .55, 3), round(float(center[2]), 3)],
+                          "size": [round(float(x), 3) for x in ((hi - lo)[0] * .88, 1.0, (hi - lo)[2] * .88)]}}
+
+
+def iceberg(texture=1024):
+    lo, hi = assemble("iceberg", berg_field(), berg_shade, (-19, -.6, -13), (17, 17, 13), .23, 34000, texture)
+    return {"origin": "ground-center", "dimensions": (hi - lo).round(3).tolist(), "collision": None}

@@ -1,0 +1,56 @@
+# Asset producer
+
+`factory/produce.py` builds all 16 canonical assets from source code and puts each one through the canonical validator. The rest of the factory checks, publishes and accepts candidates; this is the part that makes them.
+
+```sh
+npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+python3 games/arctic-leap/factory/produce.py --blender /verified/blender --out /output/produced --jobs 3
+```
+
+Add `--asset ID` (repeatable) to build a subset. Blender 4.5.14 is required for the models. Everything is seeded.
+
+## What comes out
+`<out>/candidates/<category>/<id>/<revision>/` holds complete candidate folders in the canonical layout. `production.json` lists every revision, its metrics, totals against the provisional payload budget, and a `selection` map that the scene and preview tools accept. A failed asset is reported and produces no folder.
+
+An asset is written only after:
+1. a fresh Blender process re-exports the saved `.blend` to exactly the same GLB bytes (models);
+2. `validate.cjs` accepts the finished folder, with zero Khronos errors and warnings.
+
+## What it does not do
+It never writes into the repository, publishes, takes a lease, accepts or promotes. The production stop in [AGENTS.md](../AGENTS.md) still applies. The output is original procedural artwork offered as a draft for independent artistic review; passing the validator is not that review.
+
+## Review the drafts
+```sh
+python3 games/arctic-leap/factory/produce_review.py --produced /output/produced --blender /verified/blender \
+  --head "$(git rev-parse HEAD)" --out /output/review --source --scene
+```
+This runs the drafts through the existing publication core in a temporary local Git repository, the sandboxed source verifier (`--source`, needs bubblewrap and passwordless sudo) and the integrated scene render (`--scene`). The **Arctic Leap producer QA** workflow does all of it and uploads the result.
+
+## Where to change things
+| File in `factory/producer/` | Contents |
+|---|---|
+| `bear.py` | Anatomy, coat, fur cards, skeleton, ten clips |
+| `fish.py` | Body, fins, skin maps, swim and leap |
+| `ice.py` | Both floes and the iceberg |
+| `flat.py` | Five materials, three effect atlases, HUD (`HUD_REGIONS` gives the sprite rectangles) |
+| `audio.py` | Ambience and five gameplay sounds |
+| `core.py`, `rig.py` | Noise, distance fields, meshing, baking, encoders; limb solving and skinning |
+| `blender_io.py` | Editable scene assembly and the export profile |
+
+Conventions the engine needs:
+- Clips play in place at 24 fps. `idle`, `walk`, `run`, `airborne`, `swim` (bear) and `swim` (fish) loop, with the last frame equal to the first. `crouch` → `launch` → `airborne` → `catch` → `airborne` → `land` → `idle` and `swim` → `climb` → `idle` are authored to meet at their ends.
+- Stance paws move back at a constant 0.39 m/s in `walk` and 1.85 m/s in `run`; move the bear at that speed to avoid sliding.
+- Only `idle` and `crouch` declare ground contacts, because only there are the paws fixed in world space.
+- Floes use the waterline as height zero. Their collision box is inset to 88% of the width so the bear cannot stand on the overhanging lip.
+- The snow-particle atlas is sixteen variants, not a sequence.
+
+## Export rules
+Tangents are exported when a material has a normal map, and extras when a clip has contacts. `source_verify_worker.py` applies the same two rules, so masters using neither export as before. Both run Blender on one thread: Blender accumulates tangents across threads, and more than one changes their last bits between runs.
+
+GLB, PNG and WAV bytes repeat on the same machine and tool versions. `.blend` files do not (they contain memory addresses), so a rebuild gives a model a new revision even when its GLB is identical. Keep the folder you intend to submit.
+
+## Known limits
+- Fur is short cards over a painted coat; there is no wet variant of the bear.
+- No LODs yet.
+- Audio was checked numerically, not by a listener.
+- Engine rendering, performance and collision are untested.

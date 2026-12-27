@@ -9,6 +9,7 @@ A realistic, desktop-only, third-person 3D arcade game for Keystone: a natural p
 - [Technical architecture](docs/architecture.md)
 - [Art direction](docs/art-direction.md)
 - [Asset pipeline and acceptance](docs/asset-pipeline.md)
+- [Asset producer](docs/producer.md)
 - [Roadmap and acceptance criteria](docs/roadmap.md)
 - [Keystone integration](docs/keystone-integration.md)
 - [Asset directory guide](assets/README.md)

@@ -104,9 +104,16 @@ def inspect():
     verify_seconds = time.monotonic() - started - open_seconds
     started = time.monotonic()
     output = Path("/output/reexport.glb")
+    # Canonical normal-mapped models need TANGENT, and authored contacts live in extras.
+    # Masters using neither keep the original export settings. Same rules: producer/blender_io.py.
+    optional = {}
+    if any(n.type == "NORMAL_MAP" for m in bpy.data.materials if m.use_nodes for n in m.node_tree.nodes):
+        optional["export_tangents"] = True
+    if any("arcticLeapContacts" in a for a in bpy.data.actions):
+        optional["export_extras"] = True
     bpy.ops.export_scene.gltf(filepath=str(output), export_format="GLB",
         export_animations=True, export_animation_mode="NLA_TRACKS",
-        export_force_sampling=True, export_frame_range=False, export_yup=True)
+        export_force_sampling=True, export_frame_range=False, export_yup=True, **optional)
     require(output.is_file() and 0 < output.stat().st_size <= 50 * 1024 * 1024, "Export size outside profile")
     require(hashlib.sha256(master.read_bytes()).hexdigest() == source_hash, "Source changed")
     result = {"sourceSHA256": source_hash, "reexportSHA256": hashlib.sha256(output.read_bytes()).hexdigest(),

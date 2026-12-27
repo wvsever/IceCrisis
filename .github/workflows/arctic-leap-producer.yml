@@ -1,0 +1,78 @@
+name: Arctic Leap producer QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/factory/**'
+      - '.github/workflows/arctic-leap-producer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  produce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Restore checksum-addressed Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Verify exact checkout and acquire pinned tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          if ! command -v bwrap; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d /tmp/arctic-blender.XXXXXXXX)"
+          chmod 755 "$install_root"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Test producer building blocks with Blender's bundled Python
+        shell: bash
+        working-directory: games/arctic-leap/factory
+        run: |
+          set -euo pipefail
+          python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
+          PYTHONDONTWRITEBYTECODE=1 "$python" -m unittest -v test_producer
+      - name: Produce and canonically validate all sixteen assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/factory/produce.py --blender "$BLENDER_DIR/blender" --jobs 3 --out "$RUNNER_TEMP/arctic-producer/produced"
+      - name: Verify masters in the sandbox and render the integrated scene
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 games/arctic-leap/factory/produce_review.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" \
+            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" --source --scene
+      - name: Remove temporary Blender installation
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${BLENDER_DIR:-}" == /tmp/arctic-blender.*/blender-* ]]; then
+            rm -rf -- "$(dirname "$BLENDER_DIR")"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-leap-producer-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer
+          if-no-files-found: error
