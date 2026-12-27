@@ -1,6 +1,7 @@
 import copy
 import unittest
-from scene_sequence import plan, relation, transition, validate_schedule, STAGES
+from scene_sequence import (plan, relation, transition, validate_schedule, STAGES,
+                            vertex_transition, validate_boundaries)
 
 class SequenceTests(unittest.TestCase):
     def test_schedule(self):
@@ -31,5 +32,41 @@ class SequenceTests(unittest.TestCase):
         for wrong in ([[1,0,0],[0,1,1]],[[float("nan"),0,0],[1,1,1]]):
             with self.assertRaises(ValueError):
                 relation(a,wrong)
+    def test_equal_aabb_different_pose(self):
+        # Fixed extrema, moving interior vertex: AABB alone misses this defect.
+        before=[0,0,0,1,1,1,.25,.5,.5]
+        after=[0,0,0,1,1,1,.75,.5,.5]
+        self.assertEqual(transition([[0,0,0],[1,1,1]],[[0,0,0],[1,1,1]]),0)
+        self.assertEqual(vertex_transition(before,before)["maxDisplacementMetres"],0)
+        metrics=vertex_transition(before,after)
+        self.assertEqual(metrics["vertexCount"],3)
+        self.assertEqual(metrics["maxDisplacementMetres"],.5)
+        self.assertAlmostEqual(metrics["rmsDisplacementMetres"],.5/(3**.5))
+        for bad in ([],[0,0,0],[0]*8+[float("nan")]):
+            with self.assertRaises(ValueError):
+                vertex_transition(before,bad)
+
+    def test_boundary_validation(self):
+        frames=[dict(row,bearBounds=[[0,0,0],[1,1,1]],fishBounds=[[0,0,0],[1,1,1]])
+                for row in plan(4,3,.6)]
+        evidence=[]
+        for a,b in zip(frames,frames[1:]):
+            if a["reviewTimeSeconds"]==b["reviewTimeSeconds"]:
+                row={"from":a["name"],"to":b["name"],"reviewTimeSeconds":b["reviewTimeSeconds"]}
+                for model in ("bear","fish"):
+                    row[model+"MaxAABBEndpointDeltaMetres"]=0
+                    row[model+"VertexDisplacement"]=vertex_transition([0,0,0],[0,0,0])
+                evidence.append(row)
+        validate_boundaries(frames,evidence)
+        for key,value in (("from","wrong"),("bearMaxAABBEndpointDeltaMetres",1),
+                          ("bearVertexDisplacement",{"vertexCount":1,"maxDisplacementMetres":1,
+                                                    "rmsDisplacementMetres":0})):
+            broken=copy.deepcopy(evidence)
+            broken[0][key]=value
+            with self.assertRaises(ValueError):
+                validate_boundaries(frames,broken)
+        with self.assertRaises(ValueError):
+            validate_boundaries(frames,list(reversed(evidence)))
+
 if __name__=="__main__":
     unittest.main()

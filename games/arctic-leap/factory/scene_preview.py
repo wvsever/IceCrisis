@@ -1,6 +1,7 @@
 """Build a scene review from verified immutable runtime snapshots, never masters."""
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -12,7 +13,7 @@ from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
-from scene_sequence import plan, validate_schedule
+from scene_sequence import plan, validate_schedule, validate_boundaries
 from scene_effects import EFFECTS, CONTROL_SAMPLE, atlas, schedule, uv_rect
 from scene_effect_fixture import effect_fixture
 
@@ -126,7 +127,10 @@ def render(blender, source, selection, out, head, synthetic):
         expected=plan(dims["ice-floe-a"][0]/2+dims["ice-floe-b"][0]/2+.8,
                       dims["ice-floe-b"][0],dims["polar-bear-cub"][0])
         validate_schedule(rendered["frames"],expected)
-        require(len(rendered["sequenceBoundaryDiagnostics"])==6,"Missing boundary evidence")
+        validate_boundaries(rendered["frames"],rendered["sequenceBoundaryDiagnostics"])
+        seconds=rendered["transitionDiagnosticSeconds"]
+        require(type(seconds) in (float,int) and math.isfinite(seconds) and seconds>=0,
+                "Invalid transition diagnostic cost")
         require(rendered["peakProcessRSSBytes"]>0,"Missing resource measurement")
         files = [f for f in rendered["frames"]] + [rendered["materialSwatches"]]
         files += [f["collisionOverlay"] for f in rendered["frames"] if "collisionOverlay" in f]
@@ -163,7 +167,7 @@ def render(blender, source, selection, out, head, synthetic):
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":3,"head":head,"inputCommit":source.head,"synthetic":synthetic,
+    result={"version":4,"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
             "render":rendered,"evidenceImages":len(files),"elapsedSeconds":time.monotonic()-started,
