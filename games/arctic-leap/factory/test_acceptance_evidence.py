@@ -41,6 +41,96 @@ class HistoricalEvidenceTests(unittest.TestCase):
     def write(self):
         return archive.write_archive(self.directory, self.record, self.policy, self.evidence)
 
+    def make_successor(self):
+        policy = json.loads(self.policy)
+        policy.update(version=2, revalidatorIds=[5])
+        self.policy = v.canonical(policy)
+        self.binding["policySHA256"] = v.sha(self.policy)
+        self.review["body"] = json.dumps(dict(self.binding, reviewerId=2))
+        result = self.record["result"]
+        result["reviews"] = v.select_review([self.review], self.binding, {2}, {1})
+        publication = result["publicationAuthority"]
+        receipt = publication["authority"]
+        projected = publication["gitProjection"]
+        receipt.update(base="9"*40, requestId="8"*32,
+                       files=dict(self.binding["assetFiles"],
+                                  **{"candidate.json": self.binding["descriptorSHA256"]}))
+        projected.update(requestId=receipt["requestId"],
+                         authorityReceiptSHA256=v.sha(v.canonical(receipt)))
+        projected["git"].update(base=receipt["base"], revision=receipt["revision"])
+        successor = {"version":1,"kind":"arctic-leap-successor-revalidation",
+                     "repository":v.REPO,"pr":self.binding["pullRequest"],
+                     "head":self.binding["head"],"asset":receipt["asset"],
+                     "revision":receipt["revision"],"producerId":receipt["actorId"],
+                     "originalRequestId":receipt["requestId"],"originalBase":receipt["base"],
+                     "base":self.binding["base"],"inventorySHA256":self.binding["inventorySHA256"],
+                     "policySHA256":self.binding["policySHA256"],
+                     "originalAuthoritySHA256":v.sha(v.canonical(publication)),
+                     "dependencyClosure":{receipt["asset"]:{"revision":receipt["revision"],
+                                                            "files":dict(receipt["files"])}}}
+        review = {"id":10,"state":"APPROVED","commit_id":self.binding["head"],
+                  "submitted_at":"2026-01-01T00:00:00Z",
+                  "user":{"id":5,"type":"User","login":"synthetic-revalidator"},
+                  "body":json.dumps(dict(successor,reviewerId=5))}
+        att = {"binding":successor,"reviews":v.select_review([review],successor,{5},{1})}
+        publication["successorRevalidation"] = att
+        self.record.update(version=2, successorReviewObservations=[review])
+        return att, review
+
+    def test_successor_archive_and_legacy_observation_distinction(self):
+        self.make_successor()
+        path, digest = self.write()
+        result = archive.verify_archive(path, digest)
+        self.assertTrue(result["successorReviewObservationsVerified"])
+        self.assertFalse(result["currentAcceptanceVerified"])
+        self.assertFalse(result["promotionAuthorized"])
+        self.record["version"] = 1
+        del self.record["successorReviewObservations"]
+        legacy, digest = self.write()
+        self.assertFalse(archive.verify_archive(legacy,digest)
+                         ["successorReviewObservationsVerified"])
+
+    def test_successor_cross_binding_mutations(self):
+        att, review = self.make_successor()
+        successor = att["binding"]
+        for field, wrong in (("policySHA256","0"*64),("inventorySHA256","0"*64),
+                             ("producerId",2),("originalRequestId","0"*32),
+                             ("asset","other"),("revision","0"*64)):
+            with self.subTest(field=field):
+                old = successor[field]
+                successor[field] = wrong
+                # Recompute synthetic review body and summary: a coherent but
+                # wrongly bound successor must still be rejected.
+                review["body"] = json.dumps(dict(successor,reviewerId=5))
+                att["reviews"] = v.select_review([review],successor,{5},{1})
+                with self.assertRaisesRegex(ValueError,"Archive successor binding mismatch"):
+                    self.write()
+                successor[field] = old
+        successor["dependencyClosure"][successor["asset"]]["files"]["asset.png"] = "0"*64
+        review["body"] = json.dumps(dict(successor,reviewerId=5))
+        att["reviews"] = v.select_review([review],successor,{5},{1})
+        with self.assertRaisesRegex(ValueError,"root closure mismatch"):
+            self.write()
+
+    def test_successor_review_role_digest_and_dismissal(self):
+        att, review = self.make_successor()
+        summary = att["reviews"][0]
+        old = dict(summary)
+        for uid in (1,2,3,4,6):
+            with self.subTest(uid=uid):
+                summary.update(reviewerId=uid, receiptSHA256=v.sha(v.canonical(
+                    dict(att["binding"],reviewerId=uid))))
+                with self.assertRaisesRegex(ValueError,"successor review binding mismatch"):
+                    self.write()
+        summary.update(old)
+        summary["receiptSHA256"] = "0"*64
+        with self.assertRaisesRegex(ValueError,"successor review binding mismatch"):
+            self.write()
+        summary.update(old)
+        review["state"] = "DISMISSED"
+        with self.assertRaises(ValueError):
+            self.write()
+
     def test_exact_bytes_and_idempotent_no_overwrite(self):
         path, digest = self.write()
         self.assertEqual(self.write(), (path, digest))
