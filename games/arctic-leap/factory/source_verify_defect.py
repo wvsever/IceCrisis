@@ -109,6 +109,17 @@ elif mode in {"duplicated-vertices", "reordered-vertices", "stable-modifier"}:
         group.links.new(sort.outputs["Geometry"], out.inputs["Geometry"])
         modifier = mesh.modifiers.new("Synthetic equal-count reorder", "NODES")
         modifier.node_group = group
+elif mode in {"material-revision", "binding-revision", "singular-binding", "position-revision"}:
+    mesh = next(o for o in bpy.context.scene.objects if o.type == "MESH")
+    if mode == "material-revision":
+        mesh.data.materials[0].diffuse_color = (.3, .4, .5, 1)
+    elif mode == "binding-revision":
+        mesh.location.x += .01
+    elif mode == "singular-binding":
+        mesh.scale.x = 0
+    else:
+        mesh.data.vertices[0].co.x += .01
+    bpy.context.view_layer.update()
 elif mode in {"rest-revision", "hierarchy-revision"}:
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     bpy.context.view_layer.objects.active = rig
@@ -146,7 +157,8 @@ elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
 else:
     raise RuntimeError("Unknown synthetic fixture variant")
 bpy.ops.wm.save_as_mainfile(filepath=target, compress=False)
-if mode in {"packed", "ancestor-clip", "stable-modifier", "rest-revision", "hierarchy-revision"}:
+if mode in {"packed", "ancestor-clip", "stable-modifier", "rest-revision", "hierarchy-revision",
+            "material-revision", "binding-revision", "position-revision"}:
     bpy.ops.export_scene.gltf(filepath=str(Path(target).with_suffix(".glb")), export_format="GLB",
         export_animations=True, export_animation_mode="NLA_TRACKS",
         export_force_sampling=True, export_frame_range=False, export_yup=True)

@@ -59,6 +59,33 @@ def moving_pose_curves(rig, action, slot, influencing_bones):
             moving += 1
     return moving
 
+def canonical_bytes(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=True,
+                      separators=(",", ":"), allow_nan=False).encode()
+
+
+def exact_float(value):
+    value = float(value)
+    require(math.isfinite(value), "Nonfinite skin binding value")
+    return float(0 if value == 0 else value).hex()
+
+
+def binding_transform(obj, rig):
+    # This is an evaluated object-space relationship at the saved scene
+    # frame, not an assertion about exported glTF inverse bind matrices.
+    matrices = [rig.matrix_world.copy(), obj.matrix_world.copy()]
+    for matrix in matrices:
+        require(all(math.isfinite(v) for row in matrix for v in row),
+                "Nonfinite skin binding transform")
+        determinant = float(matrix.to_3x3().determinant())
+        require(math.isfinite(determinant) and abs(determinant) > 1e-12,
+                "Singular skin binding transform")
+    relative = matrices[0].inverted() @ matrices[1]
+    require(abs(float(relative.to_3x3().determinant())) > 1e-12,
+            "Singular relative skin binding transform")
+    return [exact_float(v) for row in relative for v in row]
+
+
 def skeletal_contract(bound_rigs):
     """Exact armature-local rest and named hierarchy evidence, not retargeting."""
     def hash_rows(rows):
@@ -310,6 +337,9 @@ def inspect():
     require(sum(len(o.data.bones) for o in rigs) <= 256, "Editable bone budget exceeded")
     mesh_rows = []
     bound_rigs = {}
+    skin_bindings = {}
+    remaining_weight_entries = 8000000
+    bpy.context.view_layer.update()
     for obj in meshes:
         mesh = obj.data
         require(len(mesh.polygons) > 0 and len(mesh.uv_layers) > 0 and
@@ -326,17 +356,51 @@ def inspect():
             require(modifier.show_viewport and modifier.show_render and modifier.use_vertex_groups
                     and rig.data.pose_position == "POSE",
                     "Inactive vertex-group armature deformation")
+            relative = binding_transform(obj, rig)
             names = {b.name for b in rig.data.bones if b.use_deform}
             groups = {g.index: g.name for g in obj.vertex_groups if g.name in names}
+            mask = obj.vertex_groups.get(modifier.vertex_group) if modifier.vertex_group else None
+            require(not modifier.vertex_group or mask is not None, "Missing armature mask group")
+            weight_hash, coordinate_hash, mask_hash = (hashlib.sha256() for _ in range(3))
+            entry_count = 0
             for v in mesh.vertices:
+                remaining_weight_entries -= len(v.groups)
+                require(remaining_weight_entries >= 0, "Skin weight entry budget exceeded")
                 entries = [g for g in v.groups if g.group in groups]
                 weights = [g.weight for g in entries]
                 require(weights and all(math.isfinite(w) and w >= 0 for w in weights)
                         and abs(sum(weights) - 1) <= 0.001, "Missing or non-normalized deform weights")
                 positive = [groups[g.group] for g in entries if g.weight > 0]
+                # Resolve names, not Blender's mutable vertex-group indices.
+                # Stream one canonical record per authored vertex.
+                row = sorted((groups[g.group], exact_float(g.weight))
+                             for g in entries if g.weight > 0)
+                weight_hash.update(canonical_bytes([v.index, row]) + b"\n")
+                coordinate_hash.update(canonical_bytes([v.index, [exact_float(x) for x in v.co]]) + b"\n")
+                if mask is not None:
+                    value = next((g.weight for g in v.groups if g.group == mask.index), 0.0)
+                    require(0 <= value <= 1, "Invalid armature mask weight")
+                    mask_hash.update(canonical_bytes([v.index, exact_float(value)]) + b"\n")
+                entry_count += len(row)
                 used_bones.update(positive)
                 blended += int(len(positive) > 1)
                 weighted += 1
+            binding = {"rig": rig.name, "vertexCount": len(mesh.vertices),
+                       "positiveWeightEntries": entry_count,
+                       "deformWeightsSHA256": weight_hash.hexdigest(),
+                       "authoredPositionsSHA256": coordinate_hash.hexdigest(),
+                       "maskWeightsSHA256": mask_hash.hexdigest() if mask is not None else None,
+                       "options": {"vertexGroups": bool(modifier.use_vertex_groups),
+                                   "boneEnvelopes": bool(modifier.use_bone_envelopes),
+                                   "preserveVolume": bool(modifier.use_deform_preserve_volume),
+                                   "multiModifier": bool(modifier.use_multi_modifier),
+                                   "maskGroup": modifier.vertex_group,
+                                   "invertMask": bool(modifier.invert_vertex_group)},
+                       "savedFrame": scene.frame_current,
+                       "savedSubframe": exact_float(scene.frame_subframe),
+                       "meshToRigMatrix": relative}
+            skin_bindings[obj.name] = {"binding": binding,
+                                       "bindingSHA256": hashlib.sha256(canonical_bytes(binding)).hexdigest()}
             influencing = bound_rigs.setdefault(rig, set())
             for name in used_bones:
                 bone = rig.data.bones[name]
@@ -421,6 +485,7 @@ def inspect():
               "movingBoundPoseCurvesByClip": skeletal,
               "skinInfluencingBonesByRig": influence_rows,
               "skeletalContractByRig": contracts,
+              "skinBindingByMesh": skin_bindings,
               "evaluatedMeshMotionByClip": motion,
               "images": images,
               "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": export_seconds,
