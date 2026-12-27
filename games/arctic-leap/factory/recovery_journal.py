@@ -164,14 +164,21 @@ class RecoveryJournal:
             need(sha(canonical(verified["authority"]))==row["receipt_digest"],
                  "RECOVERY_JOURNAL_RECEIPT_MISMATCH")
             head=verified["gitProjection"]["git"]["commit"]
+            need(row["head"] is None or row["head"]==head,
+                 "RECOVERY_JOURNAL_PROJECTION_MISMATCH")
             status="verified-recorded-projection"
         else:
+            # A previously recorded-head observation must not silently be
+            # reconciled as pending after rollback or state loss.
+            need(row["head"] is None and row["status"]!="stopped-recorded-projection-unverified",
+                 "RECOVERY_JOURNAL_PROJECTION_MISMATCH")
             # Pending is not proof that no remote ref/intent exists. Resume
             # only via the authority's original exact-request recovery flow.
             head=None
             status="observed-pending-projection"
         need(receipt_digest(store,request)==row["receipt_digest"],
              "RECOVERY_JOURNAL_RECEIPT_MISMATCH")
+        need(store.projection(request)==projection,"RECOVERY_JOURNAL_PROJECTION_MISMATCH")
         with self.transaction(store,write=True) as db:
             need(self.tail(db)==row,"RECOVERY_JOURNAL_ATTEMPT_MISMATCH")
             db.execute("INSERT INTO reconciliations VALUES (?,?,?,?)",
