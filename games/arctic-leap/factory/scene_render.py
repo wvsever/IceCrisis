@@ -16,6 +16,7 @@ from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
 from scene_landmarks import BEAR, FISH, PAWS, relative, validate_mapping, validate_evidence
+from scene_capture import scheduled as capture_scheduled, translation as capture_translation, validate_capture, TOLERANCE_METRES
 from scene_contacts import (MAX_TRIANGLES, MAX_VERTICES, sample_indices, closest, support, validate_contacts)
 from scene_sequence import plan, relation, transition, vertex_transition, MAX_TRANSITION_VERTICES
 from scene_effects import CARDS, EFFECTS, CONTROL_SAMPLE, atlas, schedule as effect_schedule, uv_rect
@@ -527,6 +528,42 @@ def main():
                     controls[k]=render(sample["name"]+"-without-"+k,(.45,-1,.75),focus)
                     apply_effects(sample,effect_rows,cards,camera)
                 row["effectControls"]=controls
+            if capture_scheduled(sample,mapping is not None):
+                # Render a matched alternative, leaving the free-flight sequence,
+                # original fish animation and canonical runtime bytes untouched.
+                mouth=Vector(bear_points["mouth"])
+                anchor=Vector(fish_points["captureAnchor"])
+                delta=Vector(capture_translation(list(mouth),list(anchor)))
+                originals=[(o,o.matrix_world.copy()) for o in fish_pose]
+                try:
+                    applied=[]
+                    for obj,original in originals:
+                        matrix=original.copy()
+                        matrix.translation=original.translation+delta
+                        obj.matrix_world=matrix
+                    bpy.context.view_layer.update()
+                    for obj,original in originals:
+                        actual=obj.matrix_world
+                        require(all(abs(actual[i][j]-original[i][j])<1e-6
+                                    for i in range(3) for j in range(3)),
+                                "Capture changed fish orientation or scale")
+                        applied.append(actual.translation-original.translation)
+                    require(applied and all((v-delta).length<=TOLERANCE_METRES for v in applied),
+                            "Capture mesh translation mismatch")
+                    attached=anchor+applied[0]
+                    row["captureReview"]=dict(
+                        render(sample["name"]+"-attached",(.45,-1,.75),focus),
+                        status="PRESCRIBED_TRANSLATION_ONLY",
+                        appliedTranslationMetres=list(applied[0]),
+                        attachedAnchorMetres=list(attached),
+                        attachedFishBounds=world_bounds(fish_pose),
+                        freeAnchorDistanceMetres=math.dist(mouth,anchor),
+                        attachmentResidualMetres=math.dist(mouth,attached))
+                    validate_capture(row,True)
+                finally:
+                    for obj,original in originals:
+                        obj.matrix_world=original
+                    bpy.context.view_layer.update()
             frames.append(row)
         finally:
             clear(bear_pose+fish_pose)
@@ -535,6 +572,9 @@ def main():
         # must move at mid-clip. Reject static or wrongly timed probe evidence.
         first,middle=(frames[i]["landmarkDiagnostics"]["positionsMetres"][BEAR]["mouth"] for i in (0,1))
         require(math.dist(first,middle)>1e-4,"Synthetic animated landmark did not move")
+        captures=[f["captureReview"] for f in frames if "captureReview" in f]
+        require(len(captures)==5 and any(c["freeAnchorDistanceMetres"]>.01 for c in captures),
+                "Synthetic capture fixture did not exercise attachment translation")
     # Separate material swatches; do not override the supplied model materials.
     for obj in list(scene.objects):
         if obj.type=="MESH":
@@ -563,6 +603,7 @@ def main():
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
                 "Sampled vertex-to-triangle distances are upper bounds on minimum surface distance; vertical clearance is not penetration depth or paw contact",
                 "Explicit bone-local landmarks are unverified reviewer mappings or synthetic probes, not anatomical or attachment acceptance",
+                "Matched capture views force translation at prescribed samples, preserve fish orientation, and do not establish catch eligibility, release continuity or physics",
                 "Atlas cards use prescribed placement, alpha and diffuse review shading; no particle or fluid simulation",
                 "Effect control differences can include rendering noise; no audio or private engine performance measurement"]}
     (args.out/"render.json").write_text(json.dumps(result,indent=2,allow_nan=False))

@@ -14,6 +14,7 @@ from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
 from scene_landmarks import fixture_mapping, validate_mapping, validate_evidence
+from scene_capture import SAMPLES as CAPTURE_SAMPLES, validate_capture
 from scene_contacts import validate_contacts
 from scene_sequence import plan, validate_schedule, validate_boundaries
 from scene_effects import EFFECTS, CONTROL_SAMPLE, atlas, schedule, uv_rect
@@ -137,6 +138,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
         for frame in rendered["frames"]:
             validate_contacts(frame["sampledSurfaceDiagnostics"])
             validate_evidence(frame["landmarkDiagnostics"],landmark_mapping,synthetic)
+            validate_capture(frame,landmark_mapping is not None)
         setup=rendered["surfaceSetupSeconds"]
         require(type(setup) in (int,float) and math.isfinite(setup) and setup>=0,
                 "Invalid surface setup cost")
@@ -161,7 +163,11 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
         for k in EFFECTS:
             require(controls[k]["file"]==CONTROL_SAMPLE+"-without-"+k+".png","Effect control identity mismatch")
             files.append(controls[k])
-        require(len(files)==26,"Missing material, collision or effect control evidence")
+        captures=[f["captureReview"] for f in rendered["frames"] if "captureReview" in f]
+        require(len(captures)==(len(CAPTURE_SAMPLES) if landmark_mapping is not None else 0),
+                "Missing or unexpected capture views")
+        files.extend(captures)
+        require(len(files)==26+len(captures),"Missing material, collision, effect or capture evidence")
         for f in files:
             name=f["file"]
             require(preview.NAME.fullmatch(name) and name.endswith(".png"),"Unsafe evidence path")
@@ -179,7 +185,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":6,"landmarkMapping":landmark_mapping,
+    result={"version":7,"landmarkMapping":landmark_mapping,
             "landmarkMappingSHA256":preview.sha(preview.canonical(landmark_mapping)),"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
