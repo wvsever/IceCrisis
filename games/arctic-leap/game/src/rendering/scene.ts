@@ -9,7 +9,7 @@ import { fishPose, floePose, type Course } from '../simulation/course';
 import { lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
-import { BearAnimation, FishAnimation } from './animation';
+import { BearAnimation, climbLead, FishAnimation } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
 import { Detail, SUBMERGED } from './lod';
@@ -148,7 +148,7 @@ export class SceneView {
       this.collision.children[i]!.position.copy(this.floes[i]!.position);
       this.collision.children[i]!.rotation.y = pose.yaw;
     });
-    this.poseBear(bear, at, yaw, Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
+    this.poseBear(bear, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
     this.poseFish(state, time, at, yaw, seconds, now);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
@@ -177,7 +177,7 @@ export class SceneView {
     return { x: lerp(a.x, b.x, alpha), y: lerp(a.y, b.y, alpha), z: lerp(a.z, b.z, alpha) };
   }
 
-  private poseBear(bear: Bear, at: Vec3, yaw: number, moved: number, seconds: number, time: number, stride?: number) {
+  private poseBear(bear: Bear, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
     this.bear.position.set(at.x, at.y, at.z);
     this.bear.rotation.y = yaw;
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
@@ -189,8 +189,8 @@ export class SceneView {
       this.lean += (lean - this.lean) * Math.min(1, seconds * (reaching ? 25 : 10));
       this.bear.rotation.set(this.lean, yaw, 0, 'YXZ');
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
-      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw);
-      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw);
+      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - lead * Math.sin(yaw);
+      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
       this.bearClips.update(bear, own, seconds, time, stride);
       return;
     }

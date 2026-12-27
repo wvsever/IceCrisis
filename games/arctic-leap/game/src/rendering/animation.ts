@@ -11,6 +11,18 @@ export const REACH = 4 / 24;
 /** Seconds from stretched to gathered in a fall without a jump. */
 const GATHER = 0.4;
 
+/** The `climb` clip starts this far from its end: a bear swimming against the ice edge. */
+const CLIMB_PATH = RECOVERY.bodyClearance + RECOVERY.climbInset;
+/** Seconds until the fore paws of the `climb` clip hold the edge. */
+const GRIP = 0.3;
+
+/** How far ahead of its place a climbing bear is drawn. One that starts further out lunges, so its paws still meet the edge. */
+export function climbLead({ mode, local, climb: { time, from, to } }: Bear): number {
+  if (mode !== 'climb') return 0;
+  const path = Math.hypot(to.x - from.x, to.z - from.z), left = Math.hypot(to.x - local.x, to.z - local.z), lunge = clamp(time / GRIP, 0, 1);
+  return path > CLIMB_PATH ? (path - CLIMB_PATH) * (left / path) * lunge * lunge * (3 - 2 * lunge) : 0;
+}
+
 /** Plays factory clips at chosen times and weights. The game state decides both, so nothing can drift out of step. */
 class ClipBlender {
   private readonly mixer: AnimationMixer;

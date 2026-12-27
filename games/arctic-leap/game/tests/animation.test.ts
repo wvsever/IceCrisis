@@ -1,8 +1,8 @@
 import { AnimationClip, Object3D, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
 import { expect, test } from 'vitest';
-import { BearAnimation, REACH } from '../src/rendering/animation';
-import { BEAR, DT } from '../src/simulation/constants';
-import { createGame, type Bear } from '../src/simulation/simulation';
+import { BearAnimation, climbLead, REACH } from '../src/rendering/animation';
+import { BEAR, DT, RECOVERY } from '../src/simulation/constants';
+import { createGame, stepGame, type Bear } from '../src/simulation/simulation';
 import { defaultCourse } from './helpers';
 
 /** Every clip holds its own marker at 1, so the markers show the weights in use; x shows the clip's own progress. */
@@ -92,4 +92,22 @@ test('an earlier jump does not make a later fall reach for the ice', () => {
   play(0.5, { mode: 'air' });
   play(1, { mode: 'ice' });
   expect(play(2, { mode: 'air' }).land).toBe(0);
+});
+
+test('a climb from further out is drawn as if it began at the edge, without a jump at either end', () => {
+  const start = RECOVERY.bodyClearance + RECOVERY.climbInset, play = (path: number) => {
+    const course = defaultCourse(), state = createGame(course), { bear } = state, controls = { moveX: 0, moveZ: 0, walk: false, aimYaw: 0, aimPitch: 0.8, charge: false, cancel: false, catch: false, climb: false };
+    bear.mode = 'climb';
+    bear.climb = { time: 0, from: { x: 0, z: -path }, to: { x: 0, z: 0 } };
+    bear.local = { x: 0, z: -path };
+    const drawn = [climbLead(bear) - path], leads = [climbLead(bear)];
+    while (bear.mode === 'climb') { stepGame(course, state, controls); leads.push(climbLead(bear)); drawn.push(bear.local.z + leads.at(-1)!); }
+    return { drawn, leads };
+  };
+  const near = play(start), far = play(start + 0.5), grip = Math.round(0.3 / DT);
+  expect(Math.max(...near.leads)).toBe(0);
+  expect(far.leads[0]).toBe(0);
+  expect(far.leads.at(-1)).toBe(0);
+  for (let i = grip; i < near.drawn.length; i++) expect(far.drawn[i]).toBeCloseTo(near.drawn[i]!, 5);
+  for (let i = 1; i < far.drawn.length; i++) expect(Math.abs(far.drawn[i]! - far.drawn[i - 1]!)).toBeLessThan(0.06);
 });
