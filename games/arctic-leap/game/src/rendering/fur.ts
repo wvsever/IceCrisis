@@ -4,6 +4,7 @@ import {
 } from 'three';
 import type { Level } from './lod';
 import type { Quality } from './quality';
+import { measureLocks } from './fur-locks';
 import { furnish, furUniforms, type FurPart, type FurUniforms } from './fur-shader';
 import { strandTexture } from './fur-strands';
 
@@ -79,6 +80,7 @@ export class Fur {
       if (mesh === this.shell || !(mesh.material instanceof MeshStandardMaterial)) return;
       if (mesh === skin) skin.material = this.hair(source, 'skin', false);
       else if (mesh.material.name === 'bear-fur') {
+        measureLocks(mesh.geometry, skin.geometry);
         const soft = this.hair(mesh.material, 'lock', true), hard = this.hair(mesh.material, 'lock', false);
         mesh.material = soft;
         mesh.renderOrder = 0.4;

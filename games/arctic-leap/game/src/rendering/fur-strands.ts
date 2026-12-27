@@ -2,7 +2,7 @@ import { Data3DTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, 
 import { createRandom } from '../simulation/math';
 
 /** Edge of the repeating cube of hair, in metres and in texels. */
-export const STRAND_TILE = 0.064, STRAND_TEXELS = 128;
+export const STRAND_TILE = 0.048, STRAND_TEXELS = 128;
 /** Hairs and tufts along one edge of the cube. */
 const HAIRS = 40, TUFTS = 5;
 
@@ -25,7 +25,11 @@ export function strandField(size = STRAND_TEXELS, hairs = HAIRS, tufts = TUFTS):
       }
     }
   };
-  const lengths = Float32Array.from({ length: hairs ** 3 }, () => 0.5 + 0.5 * random() ** 0.7);
+  const lengths = Float32Array.from({ length: hairs ** 3 }, () => {
+    // A thick undercoat and, among it, a few much longer guard hairs.
+    const r = random();
+    return r < 0.8 ? 0.36 + 0.4 * r : 0.62 + 0.38 * random();
+  });
   // The square root makes a hair keep its thickness for most of its length and then run to a point.
   balls(hairs, 0.86, (texel, inside, hair) => { reach[texel] = Math.max(reach[texel]!, lengths[hair]! * Math.min(1, inside * 1.7) ** 0.5); });
   const best = new Float32Array(size ** 3), second = new Float32Array(size ** 3), shade = new Float32Array(size ** 3), shades = Float32Array.from({ length: tufts ** 3 }, () => random());
