@@ -12,8 +12,9 @@ export const courseProfile = (seed: number): CourseProfile => seed === DEFAULT_S
 
 /** Open water kept between any two floes, and the widest gap a hop may ever have. */
 export const GAP = { min: 1.2, max: 3.3 };
-/** Floes this far apart cannot come close: twice the largest radius (3.1 m) and drift (0.5 m), plus the minimum gap. */
-const FAR_APART = 8.5;
+/** Conservative swept radius from the authoritative collision outline and both drift amplitudes. */
+const sweptRadius = (f: Floe) => Math.max(...FLOE_SHAPES[f.model].outline.map(p => Math.hypot(p.x, p.z)))
+  + Math.hypot(f.driftX.amplitude, f.driftZ.amplitude);
 /** Every hop is checked at this spacing over this many seconds of drift. */
 const CHECK = { seconds: 240, gapStep: 0.5, jumpStep: 4 };
 
@@ -94,7 +95,7 @@ export function courseProblem(course: Course): string | null {
   for (let t = 0; t <= CHECK.seconds; t += CHECK.gapStep) {
     for (let i = 0; i < floes.length; i++) for (let j = i + 1; j < floes.length; j++) {
       const a = floes[i]!, b = floes[j]!;
-      if (j > i + 1 && Math.hypot(a.anchor.x - b.anchor.x, a.anchor.z - b.anchor.z) > FAR_APART) continue;
+      if (j > i + 1 && Math.hypot(a.anchor.x - b.anchor.x, a.anchor.z - b.anchor.z) > sweptRadius(a) + sweptRadius(b) + GAP.min) continue;
       const { distance } = gapBetween(a, b, t);
       if (distance < GAP.min) return `floes ${i} and ${j} come too close`;
       if (j === i + 1 && distance > GAP.max) return `gap ${i} to ${j} becomes too wide`;
@@ -119,13 +120,19 @@ export function courseProblem(course: Course): string | null {
 }
 
 /** Builds a course floe by floe, keeping only additions that pass the full check. */
+class CoursePlacementError extends Error {}
+
 export function generateCourse(seed: number, count = FLOE_COUNT, profile: CourseProfile = courseProfile(seed)): Course {
   if (profile === 'legacy-v1') return buildCourse(seed, count, profile, seed);
   if (!Number.isSafeInteger(seed) || !Number.isInteger(count) || count < 2 || count > 10) throw new RangeError('curved-v2 requires an integer seed and 2–10 floes');
   // Retry complete candidates, never silently return a legacy or partially validated course.
   for (let attempt = 0; attempt < 4; attempt++) {
-    const candidate = buildCourse(seed, count, profile, (seed ^ Math.imul(attempt, 0x9e3779b1)) >>> 0);
-    if (!courseProblem(candidate)) return candidate;
+    try {
+      const candidate = buildCourse(seed, count, profile, (seed ^ Math.imul(attempt, 0x9e3779b1)) >>> 0);
+      if (!courseProblem(candidate)) return candidate;
+    } catch (error) {
+      if (!(error instanceof CoursePlacementError)) throw error;
+    }
   }
   throw new Error(`Seed ${seed}: no complete validated curved-v2 course`);
 }
@@ -186,7 +193,7 @@ function buildCourse(seed: number, count: number, profile: CourseProfile, stream
       bearing = turn;
       accepted = true;
     }
-    if (!accepted) throw new Error(`Seed ${seed}: no reachable place for floe ${id}`);
+    if (!accepted) throw new CoursePlacementError(`Seed ${seed}: no reachable place for floe ${id}`);
   }
   return { seed, floes, fish };
 }
