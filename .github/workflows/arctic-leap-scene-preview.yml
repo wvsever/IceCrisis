@@ -42,6 +42,8 @@ jobs:
           archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
           python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
           tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+      - name: Test review schedule and geometric diagnostic fixtures
+        run: python3 games/arctic-leap/factory/test_scene_sequence.py
       - name: Render integrated synthetic scene and verify package
         shell: bash
         run: |

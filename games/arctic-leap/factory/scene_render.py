@@ -3,14 +3,17 @@ import argparse
 import hashlib
 import json
 import math
+import resource
 from pathlib import Path
 import sys
 import time
 
 import bpy
 from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
+from scene_sequence import plan, relation, transition
 from visual_render import (aim, world_bounds, activate_clip, mute_all,
                            collision_lines, lines, emission)
 
@@ -237,40 +240,71 @@ def main():
         aim(camera, focus)
         p = args.out / (name+".png")
         scene.render.filepath = str(p)
+        start_render = time.monotonic()
         bpy.ops.render.render(write_still=True)
         require(p.is_file() and p.stat().st_size>100, "Missing scene render")
-        return {"file":p.name,"sha256":sha(p)}
-    # Deliberate authored review placements, not a physical jump simulation.
-    moments = [("crouch",0,.5,0,"swim",.5),
-               ("launch",.15,.5,.5,"leap",.2),
-               ("airborne",.5,.5,1.1,"leap",.5),
-               ("catch",.7,.5,.8,"leap",.7),
-               ("land",1,.5,0,"leap",1)]
-    for clip, progress, phase, height, fish_clip, fish_phase in moments:
-        place(bear,distance*progress,0,freeboard+height)
-        # A fixed fish trajectory for review only; never scales or edits authored geometry.
-        place(fish,distance*.7,-.15,freeboard+.6 if clip in {"airborne","catch"} else .2,"center")
-        bear_pose = freeze(bear,clip,phase)
-        fish_pose = freeze(fish,fish_clip,fish_phase)
-        bear_bounds, fish_bounds = world_bounds(bear_pose), world_bounds(fish_pose)
-        row = dict(render(clip,(.45,-1,.75)), bearClip=clip,bearPhase=phase,
-                   fishClip=fish_clip,fishPhase=fish_phase,bearBounds= bear_bounds,fishBounds=fish_bounds,
-                   bearBoundsClearanceAboveFloeTop= bear_bounds[0][2]-freeboard,
-                   placementOnly=True)
-        if clip=="catch":
-            overlays = []
-            mat = emission("Collision review proxy",(1,.25,.04))
-            for model in (a,b,bear):
-                collider = model["row"].get("collision")
-                if collider:
-                    offset = model["parent"].location.copy()
-                    segments = [[Vector(p)+offset for p in s] for s in collision_lines(collider)]
-                    overlays.append(lines("Declared collision proxy",segments,mat,extent*.003))
-            row["collisionOverlay"] = render("catch-collision",(.45,-1,.75))
-            for o in overlays:
-                bpy.data.objects.remove(o,do_unlink=True)
-        frames.append(row)
-        clear(bear_pose+fish_pose)
+        return {"file":p.name,"sha256":sha(p),"renderSeconds":time.monotonic()-start_render}
+    # Review clock deliberately preserves both sides of each clip boundary.
+    environment={m["row"]["id"]:world_bounds(m["meshes"]) for m in (a,b,iceberg)}
+    def framing(bb):
+        projected=[world_to_camera_view(scene,camera,Vector((x,y,z)))
+                   for x in (bb[0][0],bb[1][0]) for y in (bb[0][1],bb[1][1])
+                   for z in (bb[0][2],bb[1][2])]
+        return {"ndcBounds":[[min(p[i] for p in projected) for i in range(3)],
+                             [max(p[i] for p in projected) for i in range(3)]],
+                "aabbFullyInFrustum":all(0<=p.x<=1 and 0<=p.y<=1 and
+                    camera_data.clip_start<=p.z<=camera_data.clip_end for p in projected)}
+    def proxy_bounds(model):
+        collider=model["row"].get("collision")
+        require(collider is not None,"Required collision proxy missing")
+        offset=model["parent"].location.copy()
+        pts=[Vector(p)+offset for segment in collision_lines(collider) for p in segment]
+        require(pts,"Empty collision proxy")
+        return [[min(p[i] for p in pts) for i in range(3)],
+                [max(p[i] for p in pts) for i in range(3)]]
+    schedule=plan(distance,size(b).x,size(bear).x,freeboard)
+    boundaries=[]
+    for sample in schedule:
+        place(bear,*sample["bearPlacement"])
+        place(fish,*sample["fishPlacement"],anchor="center")
+        bear_pose=freeze(bear,sample["bearClip"],sample["bearPhase"])
+        fish_pose=freeze(fish,sample["fishClip"],sample["fishPhase"])
+        try:
+            bear_bounds,fish_bounds=world_bounds(bear_pose),world_bounds(fish_pose)
+            focus=Vector((sample["bearPlacement"][0],0,freeboard+.5))
+            row=dict(sample,**render(sample["name"],(.45,-1,.75),focus),
+                     bearBounds=bear_bounds,fishBounds=fish_bounds,
+                     bearBoundsClearanceAboveFloeTop=bear_bounds[0][2]-freeboard,
+                     placementOnly=True)
+            row["interactions"]={"bearFish":relation(bear_bounds,fish_bounds),
+                "bearEnvironment":{k:relation(bear_bounds,v) for k,v in environment.items()},
+                "fishEnvironment":{k:relation(fish_bounds,v) for k,v in environment.items()},
+                "bearWaterVerticalExtentMetres":[bear_bounds[0][2],bear_bounds[1][2]],
+                "fishWaterVerticalExtentMetres":[fish_bounds[0][2],fish_bounds[1][2]],
+                "bearCollisionProxy":relation(bear_bounds,proxy_bounds(bear))}
+            row["framing"]={"bear":framing(bear_bounds),"fish":framing(fish_bounds),
+                            "cameraLocationMetres":list(camera.location)}
+            if frames and frames[-1]["reviewTimeSeconds"]==sample["reviewTimeSeconds"]:
+                prev=frames[-1]
+                boundaries.append({"from":prev["name"],"to":sample["name"],
+                    "reviewTimeSeconds":sample["reviewTimeSeconds"],
+                    "bearMaxAABBEndpointDeltaMetres":transition(prev["bearBounds"],bear_bounds),
+                    "fishMaxAABBEndpointDeltaMetres":transition(prev["fishBounds"],fish_bounds)})
+            if sample["bearClip"]=="catch" and sample["bearPhase"]==.5:
+                overlays=[]
+                mat=emission("Collision review proxy",(1,.25,.04))
+                for model in (a,b,bear):
+                    collider=model["row"].get("collision")
+                    if collider:
+                        offset=model["parent"].location.copy()
+                        segments=[[Vector(p)+offset for p in s] for s in collision_lines(collider)]
+                        overlays.append(lines("Declared collision proxy",segments,mat,extent*.003))
+                row["collisionOverlay"]=render("catch-collision",(.45,-1,.75),focus)
+                for obj in overlays:
+                    bpy.data.objects.remove(obj,do_unlink=True)
+            frames.append(row)
+        finally:
+            clear(bear_pose+fish_pose)
     # Separate material swatches; do not override the supplied model materials.
     for obj in list(scene.objects):
         if obj.type=="MESH":
@@ -281,6 +315,10 @@ def main():
     swatches = render("material-swatches",(0,-.8,1.5),Vector((0,-.4,0)),2.6)
     result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
               "frames":frames,"materialSwatches":swatches,
+              "sequenceBoundaryDiagnostics":boundaries,"environmentBounds":environment,
+              "floeSeparation":relation(environment["ice-floe-a"],environment["ice-floe-b"]),
+              "sceneInputSHA256":sha(args.input),
+              "peakProcessRSSBytes":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if sys.platform=="darwin" else 1024),
               "restDimensionsMetres":{k:list(size(v)) for k,v in models.items()},
               "importedMeshObjects":{k:v["imported_meshes"] for k,v in models.items()},
               "excludedBoneDisplayHelpers":{k:v["helpers"] for k,v in models.items()},
@@ -289,7 +327,8 @@ def main():
                            "scaling":"none","physics":"not-simulated"},
               "elapsedSeconds":time.monotonic()-started,"artisticAcceptance":False,"runtimeAcceptance":False,
               "limitations":["AABB clearance is not contact or collision detection",
-                "Sampled poses and review placements are not a physical animation sequence",
+                "Review clock and sampled authored clips are not blended or collision-resolved animation",
+                "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
                 "Effects and audio not rendered; no private engine performance measurement"]}
     (args.out/"render.json").write_text(json.dumps(result,indent=2,allow_nan=False))
 
