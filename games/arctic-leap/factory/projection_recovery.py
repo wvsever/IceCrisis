@@ -33,6 +33,19 @@ def pending_page(store,limit=10,after=None):
                              "actorId":receipt["actorId"]})
         return selected,len(rows)>limit
 
+def verify_recorded_projection(store,read_api,request):
+    """Operator-only exact-request readback; never call project or write a ref."""
+    need(isinstance(request,str) and re.fullmatch(r"[a-f0-9]{32}",request),
+         "INVALID_REQUEST")
+    receipt,_=store.publication_bytes(request)
+    projection=store.projection(request)
+    need(projection is not None,"PROJECTION_PENDING")
+    verified=store.verify_publication(read_api,receipt["asset"],receipt["revision"],
+                                      receipt["base"],projection["git"]["commit"],receipt["actorId"])
+    need(verified["authority"]==receipt and verified["gitProjection"]==projection,
+         "PROJECTION_BINDING_MISMATCH")
+    return verified
+
 def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
     """One bounded page, sequential attempts, no hidden retries or ref repairs.
 
@@ -55,25 +68,38 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
         request=row["requestId"]
         attempt=time.monotonic()
         result={"requestId":request,"asset":row["asset"]}
+        recorded=False
         try:
             projection=store.project(request,write_api)
-            verified=store.verify_publication(write_api,row["asset"],row["revision"],
-                                               row["base"],projection["git"]["commit"],row["actorId"])
+            recorded=True
+            # The immutable projection is already committed. A failed
+            # independent readback is not a pending projection deferral.
+            result["recordedHead"]=projection["git"]["commit"]
+            verified=verify_recorded_projection(store,write_api,request)
             need(verified["gitProjection"]==projection,"PROJECTION_BINDING_MISMATCH")
             result.update(status="verified-projected",head=projection["git"]["commit"])
         except Refused as exc:
-            if exc.code in CONFLICTS:
+            if recorded:
+                result.update(status="stopped-recorded-projection-unverified",code=exc.code)
+                stopped=exc.code
+            elif exc.code in CONFLICTS:
                 result.update(status="deferred-conflict",code=exc.code)
             else:
                 result.update(status="stopped-authority-or-verification",code=exc.code)
                 stopped=exc.code
         except (OSError,subprocess.SubprocessError):
-            result.update(status="deferred-unavailable",code="REMOTE_OR_VALIDATOR_UNAVAILABLE")
+            if recorded:
+                stopped="REMOTE_OR_VALIDATOR_UNAVAILABLE"
+                result.update(status="stopped-recorded-projection-unverified",code=stopped)
+            else:
+                result.update(status="deferred-unavailable",code="REMOTE_OR_VALIDATOR_UNAVAILABLE")
         except (ValueError,KeyError,TypeError):
-            # Plain exceptions can indicate malformed state or a remote error;
-            # never echo details or pretend the outcome was verified.
-            result.update(status="stopped-unclassified",code="RECOVERY_RECONCILIATION_REQUIRED")
-            stopped=result["code"]
+            # Never echo details or pretend the outcome was verified.
+            stopped="RECOVERY_RECONCILIATION_REQUIRED"
+            result.update(status=("stopped-recorded-projection-unverified" if recorded
+                                  else "stopped-unclassified"),code=stopped)
+        if recorded and stopped:
+            result["reconciliationRequired"]=True
         result["elapsedMs"]=round((time.monotonic()-attempt)*1000,3)
         outcomes.append(result)
         if stopped:
