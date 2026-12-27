@@ -343,6 +343,9 @@ def armature(name, bones):
 
 def bind(obj, rig, names, weights):
     # glTF ignores parent transforms on skinned meshes, so the mesh stays at the scene root.
+    # Its exporter drops weights under 1e-4 and scales up the rest, so the file would differ from its master.
+    if ((weights > 0) & (weights < 1e-3)).any() or (np.count_nonzero(weights, axis=1) > 4).any():
+        raise ValueError(f"Weights of {obj.name} would change in the export; pass them through rig.limit")
     for i, name in enumerate(names):
         used = np.nonzero(weights[:, i])[0]
         group = obj.vertex_groups.new(name=name)

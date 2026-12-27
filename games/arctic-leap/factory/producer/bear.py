@@ -236,7 +236,7 @@ def build(texture=2048, lock_count=2300, step=.0055, skin_triangles=28600):
     rig = bio.armature("Bear rig", bones)
     bio.bind(body, rig, names, weights)
     bio.bind(fur, rig, names, limit(cw))
-    bio.bind(face, rig, names, np.concatenate(weight))
+    bio.bind(face, rig, names, limit(np.concatenate(weight)))
     bio.animate(rig, clips(bones))
     print("triangles: skin", len(tri), "locks", len(ct), "details", sum(len(d[1]) for d in detail))
     lo, hi = verts.min(0), verts.max(0)

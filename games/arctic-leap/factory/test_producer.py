@@ -85,6 +85,13 @@ class Rig(unittest.TestCase):
         np.testing.assert_array_equal(lag[0], lag[-1])
         self.assertTrue(0 < np.abs(lag).max() <= .02)
 
+    def test_weights_that_the_export_would_change_are_refused(self):
+        obj = mock.Mock()
+        for bad in ([[1 - 5e-5, 5e-5, 0, 0, 0]], [[.2] * 5]):
+            with self.assertRaisesRegex(ValueError, "change in the export"):
+                blender_io.bind(obj, None, list("abcde"), np.array(bad))
+            blender_io.bind(obj, None, list("abcde"), rig.limit(np.array(bad)))
+
     def test_weight_limit(self):
         w = rig.limit(np.random.default_rng(1).random((50, 9)))
         self.assertLessEqual((w > 0).sum(1).max(), 4)

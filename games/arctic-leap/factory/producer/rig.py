@@ -141,6 +141,8 @@ def skin_weights(verts, faces, bones, radii, sided, smooth=10):
 
 
 def limit(w):
-    cut = np.sort(w, axis=1)[:, -4][:, None]
-    w = np.where((w >= cut) & (w > .004), w, 0)
+    """The four strongest joints per vertex, without the traces that the exporter would drop."""
+    kept = np.zeros(w.shape, bool)
+    np.put_along_axis(kept, np.argsort(-w, axis=1, kind="stable")[:, :4], True, 1)
+    w = np.where(kept & (w > .004), w, 0)
     return w / w.sum(1, keepdims=True)
