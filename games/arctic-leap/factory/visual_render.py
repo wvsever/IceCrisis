@@ -12,6 +12,7 @@ from mathutils import Vector
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from contact_metrics import measure_contacts
 from joint_metrics import JointMotion, new_joint_budget
+from dense_surface_motion import DenseSurfaceMotion, budget as dense_surface_budget_factory, verify_dense_fixtures
 from animated_surface_metrics import (SurfaceMotion, evaluated_surface, budget as surface_budget_factory,
                                       verify_surface_fixtures)
 from crossing_metrics import diagnose, new_budget, MAX_TRIANGLES_POSE
@@ -576,6 +577,8 @@ def main():
     deformation_budget = new_deformation_budget()
     joint_budget = new_joint_budget()
     surface_budget = surface_budget_factory()
+    dense_surface_budget = dense_surface_budget_factory()
+    dense_surface_fixture = verify_dense_fixtures() if args.fixture else None
     surface_fixture = verify_surface_fixtures() if args.fixture else None
     joint_bones = [(rig, bone) for rig in rigs for bone in rig.pose.bones]
     deformation_fixture = verify_deformation_fixtures() if args.fixture else None
@@ -603,6 +606,7 @@ def main():
                                   duration, extent, deformation_budget)
         joint_motion = JointMotion([(rig.name,bone.name) for rig,bone in joint_bones],
                                    sample_count,duration,joint_budget)
+        dense_surface = DenseSurfaceMotion(sample_count,duration)
         max_bounds_step = max_bone_step = max_vertex_step = max_vertex_excursion = 0.0
         for i in range(sample_count):
             f = start + (end - start) * i / (sample_count - 1)
@@ -611,6 +615,10 @@ def main():
             sample_topology = {} if deformation.enabled else None
             bounds_sample, vertices = world_geometry(meshes, sample_topology)
             deformation.observe(vertices, sample_topology, (f-start)/FPS)
+            if dense_surface.enabled:
+                dense_snapshot=[]
+                dense_report, captured = evaluated_surface(meshes,dense_surface_budget,dense_snapshot)
+                dense_surface.observe(dense_snapshot if captured is not None else None,(f-start)/FPS,dense_report)
             if joint_motion.enabled:
                 joint_motion.observe([evaluated_joint_rotation(bone) for _,bone in joint_bones], (f-start)/FPS)
             endpoints = [list(rig.matrix_world @ endpoint) for rig in rigs
@@ -644,6 +652,7 @@ def main():
                           "interpretation": "Motion indicators only; no automatic discontinuity or artistic acceptance."}
         sample_metrics["evaluatedDeformation"] = deformation.finish()
         sample_metrics["evaluatedJointMotion"] = joint_motion.finish()
+        sample_metrics["denseEvaluatedSurfaceMotion"] = dense_surface.finish()
         if args.fixture:
             measured = sample_metrics["evaluatedDeformation"]
             require(measured["edgeStatus"] == "measured" and
@@ -685,6 +694,8 @@ def main():
               "jointBudgetRemaining": joint_budget,
               "surfaceBudgetRemaining": surface_budget,
               "surfaceFixture": surface_fixture,
+              "denseSurfaceFixture": dense_surface_fixture,
+              "denseSurfaceBudgetRemaining": dense_surface_budget,
               "lighting": lighting,
               "rigs": len(rigs), "clips": clips, "artisticAcceptance": False,
               "runtimeAcceptance": False}

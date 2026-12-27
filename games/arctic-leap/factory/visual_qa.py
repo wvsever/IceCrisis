@@ -312,6 +312,15 @@ def main():
                         for o in f["evaluatedSurface"]["objects"])
                 for f in motion["frames"]),
             "Imported skin fixture did not measure evaluated UV tangents at each preview pose")
+    dense=motion["sampleMetrics"]["denseEvaluatedSurfaceMotion"]
+    require(dense["status"]=="measured-native-cadence-object-local"
+            and dense["tangentStatus"]=="measured-recomputed-fixed-active-uv"
+            and dense["sampleCount"]==motion["sampleMetrics"]["sampleCount"]
+            and dense["maxima"]["normalStepRadians"]["value"]>0
+            and dense["maxima"]["tangentStepRadians"]["value"]>0
+            and dense["maxima"]["loopNormalDeltaRadians"]["value"]<.001
+            and dense["maxima"]["loopTangentDeltaRadians"]["value"]<.001,
+            "Imported skin fixture failed dense normal/tangent continuity")
     contacts=motion["sampleMetrics"]["footContacts"]
     require(motion["sampleMetrics"]["footContactStatus"]=="measured-authored-markers",
             "Fixture contact intervals not measured")
