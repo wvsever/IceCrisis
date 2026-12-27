@@ -25,3 +25,11 @@ Serve the static build from Keystone through the host adapter: internal-only ass
 Independent gameplay, visual, performance and integration acceptance. Record exact game and artwork revisions, known limitations, rollback and supported device/browser matrix. Later optional modes: timed fish challenge, seeded daily course, dynamic weather.
 
 Each milestone is reviewable independently; no automatic asset acceptance or changes to the existing 2D corpus.
+
+## Scenery delivery within M2–M3
+- M2a — daylight visual foundation: sky, lighting, ocean and quality controls; reconcile the actual implementation in PR #134 before adding work. No artistic acceptance of placeholder assets.
+- M2b — natural ice and horizon: use existing canonical floe/iceberg revisions where available; add snow/ice material detail, distant layered glacial scenery, credible waterlines, and contact foam. Validate collision alignment and landing readability.
+- M2c — integrated realism: exact-revision bear/fish/ice scenes, gameplay-camera composition, splash/footprints/breath where supported, stable framing and representative desktop performance evidence.
+- M3 — deterministic scenery composition, approved asset variety and optional weather/lighting profiles. Extend inventory through reviewed manifest/schema changes only; do not make proposed variants mandatory in the baseline. Add decoration and environmental wildlife without changing simulation unless explicitly approved.
+
+Acceptance for each increment: reproducible seed and profile, exact game and asset revisions, comparable before/after screenshots or footage, reachability and collision regression results, measured frame-time distributions and resource budgets, documented unsupported capabilities and independent review. See [scenery](scenery.md). M4 hosting and M5 release gates remain unchanged.

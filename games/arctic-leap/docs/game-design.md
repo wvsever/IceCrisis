@@ -22,3 +22,6 @@ WASD moves on ice and in water; mouse aims/orbits; hold/release Space charges/la
 
 ## First playable slice
 One bear, ten floes, a fixed seed, daylight, one fish type, jump prediction, landing, swimming/recovery, score and restart. Exclude multiplayer, weather progression, complex ocean physics and production leaderboards initially.
+
+## Scenery and readability
+The realistic vertical slice should establish a varied daylight Arctic landscape with layered glacial horizons, natural floe silhouettes, decorative ice and water contact effects. Scenery must reinforce the route, fish cues and safe landing areas, never hide them. Decorative ice and wildlife are non-colliding by default and must not imply a reachable platform. Use a closer, smoothly damped third-person framing where it improves bear visibility while retaining the landing preview, next target and fish. Weather and biome variation are later optional presentation profiles; any gameplay-changing hazards need separate design, deterministic simulation and reachability tests. See [scenery](scenery.md).

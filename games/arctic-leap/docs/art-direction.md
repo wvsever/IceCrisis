@@ -18,3 +18,8 @@ First slice: clear polar daylight, natural shadows and high contrast between bea
 Action-oriented clips: idle, walk, trot/run, crouch/charge, launch, airborne, reach/catch, land, swim, climb and optional dive. Keep continuous poses and paw contact, avoid foot sliding and disconnected limbs. Use the same model/rig/materials across clips. Gameplay and slow-motion timing must remain consistent.
 
 Existing approved 2D artwork may inform palette or UI; it is not a substitute for rigged 3D models. Reference art must be documented and rights cleared.
+
+## Scenery direction
+The target is a wildlife-documentary Arctic wilderness rather than a sequence of identical platforms in an empty sea. Prioritize a layered horizon (distant mountains, glaciers and islands), irregular blue-white icebergs with credible waterlines, snow-covered playable floes with rounded fractured edges, and non-playable brash ice. Use natural variation in silhouette, scale, snow coverage, roughness and colour. Avoid repetitive placement, plastic surfaces and oversized ornamental geometry. Preserve clear separation between safe landing surfaces and decoration through geometry, composition and accessible cues, not colour alone.
+
+Use the [scenery design and production plan](scenery.md) for environment profiles, camera composition, environmental motion and review requirements. Preserve realistic quadruped anatomy; express character through natural movement rather than anthropomorphic proportions.
