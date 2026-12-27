@@ -31,13 +31,23 @@ def slot_curves(action, slot):
             for bag in getattr(strip, "channelbags", ())
             if bag.slot_handle == slot.handle for curve in bag.fcurves]
 
-def moving_pose_curves(rig, action, slot):
-    paths = {bone.path_from_id(prop) for bone in rig.pose.bones
-             for prop in ("location", "rotation_euler", "rotation_quaternion",
-                          "rotation_axis_angle", "scale")}
+def moving_pose_curves(rig, action, slot, influencing_bones):
+    # A directly weighted bone or its ancestor can affect the skin through
+    # the hierarchy. A disconnected/unweighted leaf cannot establish coverage.
+    paths = {}
+    for bone in rig.pose.bones:
+        if bone.name not in influencing_bones:
+            continue
+        rotation = ("rotation_quaternion" if bone.rotation_mode == "QUATERNION"
+                    else "rotation_axis_angle" if bone.rotation_mode == "AXIS_ANGLE"
+                    else "rotation_euler")
+        for prop, size in (("location", 3), ("scale", 3),
+                           (rotation, 3 if rotation == "rotation_euler" else 4)):
+            paths[bone.path_from_id(prop)] = size
     moving = 0
     for curve in slot_curves(action, slot):
-        if curve.mute or curve.data_path not in paths:
+        if (curve.mute or curve.data_path not in paths or
+                not 0 <= curve.array_index < paths[curve.data_path]):
             continue
         points = [tuple(p.co) for p in curve.keyframe_points]
         points.extend(tuple(p.co) for p in curve.sampled_points)
@@ -89,7 +99,7 @@ def inspect():
     require(0 < vertices <= 1000000, "Editable vertex count outside profile")
     require(sum(len(o.data.bones) for o in rigs) <= 256, "Editable bone budget exceeded")
     mesh_rows = []
-    bound_rigs = set()
+    bound_rigs = {}
     for obj in meshes:
         mesh = obj.data
         require(len(mesh.polygons) > 0 and len(mesh.uv_layers) > 0 and
@@ -97,19 +107,36 @@ def inspect():
         require(all(math.isfinite(x) for v in mesh.vertices for x in v.co), "Nonfinite editable coordinates")
         modifiers = [m for m in obj.modifiers if m.type == "ARMATURE" and m.object in rigs]
         weighted = 0
+        blended = 0
+        used_bones = set()
         if args.rig == "yes":
             require(len(modifiers) == 1, "Expected exactly one scene armature modifier per mesh")
-            bound_rigs.add(modifiers[0].object)
-            names = {b.name for b in modifiers[0].object.data.bones if b.use_deform}
-            groups = {g.index for g in obj.vertex_groups if g.name in names}
+            modifier = modifiers[0]
+            rig = modifier.object
+            require(modifier.show_viewport and modifier.show_render and modifier.use_vertex_groups
+                    and rig.data.pose_position == "POSE",
+                    "Inactive vertex-group armature deformation")
+            names = {b.name for b in rig.data.bones if b.use_deform}
+            groups = {g.index: g.name for g in obj.vertex_groups if g.name in names}
             for v in mesh.vertices:
-                weights = [g.weight for g in v.groups if g.group in groups]
+                entries = [g for g in v.groups if g.group in groups]
+                weights = [g.weight for g in entries]
                 require(weights and all(math.isfinite(w) and w >= 0 for w in weights)
                         and abs(sum(weights) - 1) <= 0.001, "Missing or non-normalized deform weights")
+                positive = [groups[g.group] for g in entries if g.weight > 0]
+                used_bones.update(positive)
+                blended += int(len(positive) > 1)
                 weighted += 1
+            influencing = bound_rigs.setdefault(rig, set())
+            for name in used_bones:
+                bone = rig.data.bones[name]
+                while bone is not None:
+                    influencing.add(bone.name)
+                    bone = bone.parent
         mesh_rows.append({"name": obj.name, "vertices": len(mesh.vertices),
                           "polygons": len(mesh.polygons), "uvLayers": len(mesh.uv_layers),
-                          "materialSlots": len(mesh.materials), "weightedVertices": weighted})
+                          "materialSlots": len(mesh.materials), "weightedVertices": weighted,
+                          "blendedWeightVertices": blended, "positiveWeightBones": sorted(used_bones)})
     expected = set(json.loads(args.clips))
     actual = {}
     def record(name, action):
@@ -129,13 +156,13 @@ def inspect():
     skeletal = {}
     if args.rig == "yes":
         require(rigs and all(len(r.data.bones) > 0 for r in rigs), "Editable armature missing")
-        for rig in bound_rigs:
+        for rig, influencing_bones in bound_rigs.items():
             ad = rig.animation_data
             if not ad:
                 continue
             if ad.action and not ad.nla_tracks:
                 skeletal[ad.action.name] = skeletal.get(ad.action.name, 0) + moving_pose_curves(
-                    rig, ad.action, ad.action_slot)
+                    rig, ad.action, ad.action_slot, influencing_bones)
             solo = any(t.is_solo for t in ad.nla_tracks)
             for track in ad.nla_tracks:
                 if track.mute or (solo and not track.is_solo):
@@ -143,7 +170,7 @@ def inspect():
                 for strip in track.strips:
                     if strip.action and not strip.mute:
                         skeletal[track.name] = skeletal.get(track.name, 0) + moving_pose_curves(
-                            rig, strip.action, strip.action_slot)
+                            rig, strip.action, strip.action_slot, influencing_bones)
         missing = sorted(name for name in expected if skeletal.get(name, 0) == 0)
         require(not missing, "Required clip lacks varying bound skeletal channel: " + str(missing))
     verify_seconds = time.monotonic() - started - open_seconds
@@ -159,7 +186,9 @@ def inspect():
               "blenderVersionTuple": list(bpy.app.version),
               "meshObjects": mesh_rows, "bones": sum(len(r.data.bones) for r in rigs),
               "editableClipNames": sorted(actual), "editableKeyOrSamplePointsByClip": actual,
-              "movingBoundPoseCurvesByClip": skeletal, "images": images,
+              "movingBoundPoseCurvesByClip": skeletal,
+              "skinInfluencingBonesByRig": {rig.name: sorted(bones) for rig, bones in bound_rigs.items()},
+              "images": images,
               "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": time.monotonic() - started}}
     Path("/output/source-evidence.json").write_text(json.dumps(result, indent=2, allow_nan=False))
 
