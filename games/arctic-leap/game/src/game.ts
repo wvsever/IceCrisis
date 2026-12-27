@@ -3,13 +3,14 @@ import { FollowCamera } from './camera/camera';
 import type { HostAdapter, RunningGame } from './host/host';
 import { Input } from './input/input';
 import { Hud } from './rendering/hud';
+import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import { DT } from './simulation/constants';
 import type { Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameEvent, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { seed?: number; dragOnly?: boolean; onDebug?(view: DebugView): void }
+export interface GameOptions { seed?: number; dragOnly?: boolean; quality?: QualityName; onDebug?(view: DebugView): void }
 export interface DebugView { course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number } }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -18,7 +19,7 @@ const MAX_STEPS = 5;
 export async function startGame(container: HTMLElement, host: HostAdapter, options: GameOptions = {}): Promise<RunningGame> {
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const assets = await loadAssets(host);
-  const scene = new SceneView(container, assets, course), hud = new Hud(container), camera = new FollowCamera();
+  const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium']), hud = new Hud(container), camera = new FollowCamera();
   let state = createGame(course), previous: Bear = structuredClone(state.bear);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
   let furthest = 0, waiting = 0, last = performance.now(), frame = 0;

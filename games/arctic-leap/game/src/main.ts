@@ -1,9 +1,17 @@
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
+import { isQuality } from './rendering/quality';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const title = find('title'), container = find('game'), start = find<HTMLButtonElement>('start'), problem = find('problem');
 const parameters = new URLSearchParams(location.search), seed = Number(parameters.get('seed'));
+
+const quality = find<HTMLSelectElement>('quality'), REMEMBER = 'arctic-leap.graphics';
+/** Browser storage may be switched off; then the choice lasts for this visit only. */
+const remembered = () => { try { return localStorage.getItem(REMEMBER); } catch { return null; } };
+const chosen = parameters.get('quality') ?? remembered();
+if (isQuality(chosen)) quality.value = chosen;
+quality.addEventListener('change', () => { try { localStorage.setItem(REMEMBER, quality.value); } catch { /* not kept */ } });
 
 /** The standalone page is the first host. */
 const host: HostAdapter = {
@@ -25,6 +33,7 @@ start.addEventListener('click', async () => {
     container.hidden = false;
     await startGame(container, host, {
       dragOnly: find<HTMLInputElement>('drag').checked,
+      ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
       // Read by the browser test and by playtest scripts; the game itself never uses it.
       ...(parameters.has('debug') ? { onDebug: (view: DebugView) => Object.assign(window, { arcticLeap: view }) } : {}),

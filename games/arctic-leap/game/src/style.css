@@ -14,6 +14,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 .keys dt { width: 7rem; flex: none; font-weight: 600; }
 .keys dd { margin: 0; }
 #title label { display: block; margin-bottom: 1.25rem; }
+select { font: inherit; margin-left: .5rem; padding: .3rem .5rem; border: 1px solid #3f6273; border-radius: .3rem; background: #173645; color: inherit; }
+select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #problem { color: #ffb4a2; }
 
 #game { position: fixed; inset: 0; overflow: hidden; user-select: none; }

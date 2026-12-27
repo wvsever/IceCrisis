@@ -1,6 +1,6 @@
 import { BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, Shape, SphereGeometry, type BufferGeometry } from 'three';
 import type { Point } from '../simulation/math';
-import { FISH_LENGTH, FLOE_SHAPES, type FloeModel } from '../simulation/shapes';
+import { FISH_LENGTH, FLOE_SHAPES, ICE_EDGE, type FloeModel } from '../simulation/shapes';
 import type { ModelId } from './loader';
 
 const paint = (color: number, roughness = 0.9) => new MeshStandardMaterial({ color, roughness, flatShading: true });
@@ -21,24 +21,21 @@ function prism(outline: readonly Point[], bottom: number, top: number): BufferGe
   return new ExtrudeGeometry(shape, { depth: top - bottom, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, bottom, 0);
 }
 
-/** Distance from the centre to the real ice edge, every 22.5 degrees from +X towards +Z, measured on the factory shape. */
-const ICE_EDGE: Record<FloeModel, number[]> = {
-  'ice-floe-a': [2.71, 2.77, 2.55, 2.57, 2.54, 2.52, 2.59, 2.91, 2.79, 2.66, 2.67, 2.38, 2.58, 2.59, 2.87, 2.82],
-  'ice-floe-b': [2.27, 2.24, 2.59, 2.57, 2.76, 3.01, 2.5, 2.17, 2.45, 2.22, 2.49, 2.64, 2.94, 2.79, 2.31, 2.36],
-};
-
 function floe(model: FloeModel): Group {
   const group = new Group(), { outline, top } = FLOE_SHAPES[model];
   const edge = ICE_EDGE[model].map((r, i) => ({ x: r * Math.cos((i * Math.PI) / 8), z: r * Math.sin((i * Math.PI) / 8) }));
   // White: where the bear can stand. Blue: the ice lip and keel around it.
-  group.add(part(prism(outline, top - 0.1, top), paint(0xf4f8fb), 0, 0, 0));
+  const snow = prism(outline, top - 0.1, top);
+  // Skip the hidden underside, which comes first: water reflections cut the ice at the waterline and would show it from inside.
+  snow.setDrawRange((outline.length - 2) * 3, Infinity);
+  group.add(part(snow, paint(0xf4f8fb), 0, 0, 0));
   group.add(part(prism(edge, -0.2, top - 0.08), paint(0x9fcfe0), 0, 0, 0));
   group.add(part(prism(edge.map((p) => ({ x: p.x * 0.8, z: p.z * 0.8 })), -1.2, -0.2), paint(0x5fa3bd), 0, 0, 0));
   return group;
 }
 
 function bear(): Group {
-  const group = new Group(), body = new Group(), fur = paint(0xf3ead6), dark = paint(0x2a2523);
+  const group = new Group(), body = new Group(), fur = paint(0xe9d6ae), dark = paint(0x2a2523);
   body.name = 'body';
   group.add(body);
   body.add(part(new CapsuleGeometry(0.2, 0.5, 4, 10).rotateX(Math.PI / 2), fur, 0, 0.48, -0.08));

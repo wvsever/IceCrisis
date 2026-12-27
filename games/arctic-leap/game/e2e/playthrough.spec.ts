@@ -6,7 +6,7 @@ test.use({ video: { mode: 'on', size: { width: 960, height: 540 } }, viewport: {
 
 test('crosses all ten floes, catches fish and falls in once', async ({ page }, info) => {
   test.setTimeout(150_000);
-  await page.goto('/?debug');
+  await page.goto('/?debug&quality=low');
   await page.check('#drag');
   await page.click('#start');
   const bot = new Bot(page), shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
