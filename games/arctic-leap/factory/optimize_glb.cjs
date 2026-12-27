@@ -77,7 +77,146 @@ const GAP_PROFILE='core-glb-gap-repack-v1';
 const INDEX_PROFILE='core-glb-u16-indices-v1';
 const IMAGE_PROFILE='core-glb-identical-image-views-v1';
 const VERTEX_PROFILE='core-glb-exact-vertex-tuples-v1';
-const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE];
+const STEP_PROFILE='core-glb-exact-step-keys-v1';
+const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE];
+
+// Only exclusively owned, tightly packed float32 STEP TRS samplers.
+// Shared input timelines, morph weights, sparse/interleaved views and other
+// interpolation modes are deliberately not rewritten.
+function stepLayouts({json:j,ranges}){
+  const uses=new Map(),viewUses=new Map();
+  const use=(map,i)=>{if(i!==undefined)map.set(i,(map.get(i)||0)+1);};
+  for(const a of j.accessors||[]){
+    use(viewUses,a.bufferView);
+    if(a.sparse){use(viewUses,a.sparse.indices.bufferView);use(viewUses,a.sparse.values.bufferView);}
+  }
+  for(const image of j.images||[])use(viewUses,image.bufferView);
+  for(const mesh of j.meshes||[])for(const p of mesh.primitives){
+    use(uses,p.indices);for(const i of Object.values(p.attributes))use(uses,i);
+    for(const t of p.targets||[])for(const i of Object.values(t))use(uses,i);
+  }
+  for(const skin of j.skins||[])use(uses,skin.inverseBindMatrices);
+  for(const a of j.animations||[])for(const s of a.samplers){use(uses,s.input);use(uses,s.output);}
+  const sorted=[...ranges].sort((a,b)=>a.start-b.start||a.end-b.end||a.i-b.i),exclusive=new Set();
+  let end=-1;
+  for(let n=0;n<sorted.length;n++){
+    const r=sorted[n];
+    if(end<=r.start&&(n+1===sorted.length||sorted[n+1].start>=r.end))exclusive.add(r.i);
+    end=Math.max(end,r.end);
+  }
+  function layout(id,type,width){
+    const a=j.accessors[id],v=j.bufferViews[a?.bufferView],r=ranges[a?.bufferView];
+    if(!a||!v||!r||uses.get(id)!==1||viewUses.get(a.bufferView)!==1||!exclusive.has(a.bufferView)||
+      a.type!==type||a.componentType!==5126||a.normalized||a.sparse||(a.byteOffset??0)!==0||
+      !Number.isSafeInteger(a.count)||a.count<3||a.count>100000||v.byteStride!==undefined||v.target!==undefined||
+      r.end-r.start!==a.count*width||
+      !Object.keys(v).every(k=>['buffer','byteOffset','byteLength','name'].includes(k))||
+      !Object.keys(a).every(k=>['bufferView','byteOffset','componentType','count','type','normalized','min','max','name'].includes(k)))return null;
+    return {id,view:a.bufferView,width,count:a.count};
+  }
+  const eligible=new Map();let total=0;
+  for(const [ai,a] of (j.animations||[]).entries()){
+    const paths=new Map();
+    for(const ch of a.channels){
+      if(!paths.has(ch.sampler))paths.set(ch.sampler,new Set());
+      paths.get(ch.sampler).add(ch.target.path);
+    }
+    for(const [si,s] of a.samplers.entries()){
+      const targets=paths.get(si);
+      if(s.interpolation!=='STEP'||!targets?.size||
+        ![...targets].every(t=>['translation','rotation','scale'].includes(t)))continue;
+      const rotation=targets.has('rotation');
+      if(rotation&&targets.size!==1)continue;
+      const input=layout(s.input,'SCALAR',4),output=layout(s.output,rotation?'VEC4':'VEC3',rotation?16:12);
+      if(!input||!output||input.count!==output.count)continue;
+      if(total+input.count>500000||eligible.size>=256)continue;
+      total+=input.count;
+      eligible.set(ai+':'+si,{ai,si,input,output});
+    }
+  }
+  return eligible;
+}
+function stepRow(d,a,i){
+  const start=d.ranges[a.view].start+i*a.width;
+  return d.bin.subarray(start,start+a.width);
+}
+function stepTime(d,a,i){return stepRow(d,a,i).readFloatLE(0);}
+function checkedStepTimes(d,a){
+  let previous=-Infinity;
+  for(let i=0;i<a.count;i++){
+    const t=stepTime(d,a,i);
+    requireThat(Number.isFinite(t)&&t>=0&&t>previous,'Invalid STEP timeline');
+    previous=t;
+  }
+}
+// Independent sweep: every original event must match the value held by the
+// output at that time; every output event must be an original event. This
+// proves the piecewise-constant function on every interval, not sampled poses.
+function verifyStepEquivalence(before,after,proof){
+  const a=decode(before),b=decode(after),layouts=stepLayouts(a),expected=normalized(a.json),changed=new Set();
+  requireThat(Array.isArray(proof)&&proof.length<=256,'Invalid STEP conversion proof');
+  const seen=new Set();let removed=0,saved=0;
+  for(const item of proof){
+    const key=item.animation+':'+item.sampler,x=layouts.get(key);
+    requireThat(x&&!seen.has(key),'Ineligible STEP sampler');
+    seen.add(key);
+    const n=b.json.accessors[x.input.id].count;
+    requireThat(Number.isSafeInteger(n)&&n>=2&&n<x.input.count&&b.json.accessors[x.output.id].count===n,'Invalid STEP key count');
+    const y={input:{...x.input,count:n},output:{...x.output,count:n}};
+    checkedStepTimes(a,x.input);checkedStepTimes(b,y.input);
+    requireThat(stepRow(a,x.input,0).equals(stepRow(b,y.input,0))&&
+      stepRow(a,x.input,x.input.count-1).equals(stepRow(b,y.input,n-1)),'STEP endpoint changed');
+    let k=0;
+    for(let i=0;i<x.input.count;i++){
+      const t=stepTime(a,x.input,i);
+      if(k+1<n){
+        const next=stepTime(b,y.input,k+1);
+        requireThat(next>=t,'Invented STEP event');
+        if(next===t){k++;requireThat(stepRow(a,x.input,i).equals(stepRow(b,y.input,k)),'STEP timestamp bytes changed');}
+      }
+      requireThat(stepRow(a,x.output,i).equals(stepRow(b,y.output,k)),'STEP held value changed');
+    }
+    requireThat(k===n-1,'Unmatched STEP event');
+    const delta=x.input.count-n;
+    requireThat(item.removed===delta,'STEP removal count mismatch');
+    removed+=delta;saved+=delta*(x.input.width+x.output.width);
+    for(const row of [x.input,x.output]){
+      expected.accessors[row.id].count=n;
+      expected.bufferViews[row.view].byteLength=n*row.width;
+      changed.add(row.view);
+    }
+  }
+  assert.deepStrictEqual(expected,normalized(b.json),'Unexpected non-layout STEP JSON change');
+  for(const r of a.ranges){
+    requireThat(r.start%4===b.ranges[r.i].start%4,'Changed alignment');
+    if(!changed.has(r.i))requireThat(viewBytes(a,r.i).equals(viewBytes(b,r.i)),'Non-STEP buffer view bytes changed');
+  }
+  return {removed,saved};
+}
+function reduceStepKeys(bytes){
+  const source=decode(bytes),baseline=repack(bytes),layouts=stepLayouts(source);
+  const json=structuredClone(source.json),data=Buffer.from(source.bin),stepSamplers=[];
+  for(const x of layouts.values()){
+    checkedStepTimes(source,x.input);
+    const keep=[0];
+    for(let i=1;i<x.input.count-1;i++)
+      if(!stepRow(source,x.output,i).equals(stepRow(source,x.output,keep.at(-1))))keep.push(i);
+    keep.push(x.input.count-1);
+    if(keep.length===x.input.count)continue;
+    for(const row of [x.input,x.output]){
+      const r=source.ranges[row.view];
+      for(const [n,i] of keep.entries())stepRow(source,row,i).copy(data,r.start+n*row.width);
+      json.accessors[row.id].count=keep.length;
+      json.bufferViews[row.view].byteLength=keep.length*row.width;
+    }
+    stepSamplers.push({animation:x.ai,sampler:x.si,removed:x.input.count-keep.length});
+  }
+  if(!stepSamplers.length)return {bytes:baseline,stepSamplers:[],removedKeys:0,animationBytesSaved:0};
+  const candidate=repack(encode(json,data));
+  if(candidate.length>=baseline.length)return {bytes:baseline,stepSamplers:[],removedKeys:0,animationBytesSaved:0};
+  const {removed,saved}=verifyStepEquivalence(bytes,candidate,stepSamplers);
+  return {bytes:candidate,stepSamplers,removedKeys:removed,animationBytesSaved:saved};
+}
 
 // First conservative profile: one indexed triangle primitive, no morph
 // targets, no custom attributes or shared/interleaved/sparse backing views.
@@ -454,13 +593,16 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   const before=await inspectModel(bytes,spec,descriptor);
   const result=profile===INDEX_PROFILE?narrowIndices(bytes):
     profile===IMAGE_PROFILE?deduplicateImages(bytes):
-    profile===VERTEX_PROFILE?deduplicateVertices(bytes):{bytes:repack(bytes)};
+    profile===VERTEX_PROFILE?deduplicateVertices(bytes):
+    profile===STEP_PROFILE?reduceStepKeys(bytes):{bytes:repack(bytes)};
   result.converted??=[];result.imagePairs??=[];result.removedVertices??=0;result.vertexBytesSaved??=0;
+  result.stepSamplers??=[];result.removedKeys??=0;result.animationBytesSaved??=0;
   const out=result.bytes;
   const after=await inspectModel(out,spec,descriptor);
   const a=counts(bytes,before),b=counts(out,after);
-  assert.deepStrictEqual({...a,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null,vertices:0},
-    {...b,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null,vertices:0},'Structural metrics changed');
+  assert.deepStrictEqual({...a,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null,vertices:0,animationReferencedViewBytes:0},
+    {...b,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null,vertices:0,animationReferencedViewBytes:0},'Structural metrics changed');
+  requireThat(a.animationReferencedViewBytes-b.animationReferencedViewBytes===result.animationBytesSaved,'Unexpected animation payload change');
   const decodedSource=decode(bytes);
   const sceneStack=[...decodedSource.json.scenes[decodedSource.json.scene].nodes];let instances=0;
   while(sceneStack.length){const node=decodedSource.json.nodes[sceneStack.pop()];
@@ -482,10 +624,11 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
     status:out.length<bytes.length?'reduced':'no-benefit',before:a,after:b,bytesSaved:bytes.length-out.length,
     convertedIndexAccessors:result.converted,indexAccessorBytesSaved:a.indexAccessorBytes-b.indexAccessorBytes,
     removedDuplicateVertices:result.removedVertices,vertexPayloadBytesSaved:result.vertexBytesSaved,
+    reducedStepSamplers:result.stepSamplers,removedStepKeys:result.removedKeys,animationPayloadBytesSaved:result.animationBytesSaved,
     duplicateImageViews:result.imagePairs,embeddedImageBytesBefore:imageBefore,embeddedImageBytesAfter:imageAfter,
     embeddedImageBytesSaved:imageSaved,
-    equivalence:result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
-    geometryAndAnimation:result.removedVertices?'exact corner attributes preserved; vertex identity/connectivity changed by welding; no rendered deviation measurement':'exact decoded core data preserved; no rendered deviation measurement',
+    equivalence:result.removedKeys?'exact STEP held values over every interval and exact endpoints; other core data unchanged':result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
+    geometryAndAnimation:result.removedKeys?'exact core STEP function preserved; key identities changed; no rendered deviation measurement':result.removedVertices?'exact corner attributes preserved; vertex identity/connectivity changed by welding; no rendered deviation measurement':'exact decoded core data preserved; no rendered deviation measurement',
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
     geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
     elapsedMilliseconds:performance.now()-t,processPeakRSSKiB:process.resourceUsage().maxRSS}};
@@ -499,7 +642,7 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
 async function main(){
   const [dir,out,flag,profile]=process.argv.slice(2);
   requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
-    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1]');
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1]');
   const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
@@ -515,5 +658,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
