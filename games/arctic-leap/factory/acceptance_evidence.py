@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 from verify_acceptance import (
-    GATES, HEX, ID, MAX, REPO, SHA, canonical, load_policy, need,
+    GATES, HEX, ID, MAX, NAME, REPO, SHA, canonical, load_policy, need,
     numeric_id, receipt_payload, select_review, sha, strict_json, verify,
 )
 
@@ -63,10 +63,91 @@ def review_observations(reviews, allowed):
     return result
 
 
+def check_successor(publication, binding, policy, observations=None):
+    """Cross-check retained successor evidence; no live identity authentication."""
+    receipt = publication["authority"]
+    projected = publication["gitProjection"]
+    att = publication.get("successorRevalidation")
+    need(policy["version"] == 2 and isinstance(att, dict)
+         and set(att) == {"binding", "reviews"}, "Archive successor policy or attestation mismatch")
+    successor = att["binding"]
+    fields = {"version", "kind", "repository", "pr", "head", "asset", "revision",
+              "producerId", "originalRequestId", "originalBase", "base",
+              "originalAuthoritySHA256", "inventorySHA256", "policySHA256",
+              "dependencyClosure"}
+    root_files = dict(binding["assetFiles"], **{"candidate.json": binding["descriptorSHA256"]})
+    need(isinstance(successor, dict) and set(successor) == fields
+         and type(successor["version"]) is int and successor["version"] == 1
+         and successor["kind"] == "arctic-leap-successor-revalidation"
+         and successor["repository"] == REPO
+         and numeric_id(successor["pr"]) and successor["pr"] == binding["pullRequest"]
+         and successor["head"] == binding["head"]
+         and successor["asset"] == binding["asset"]
+         and successor["revision"] == binding["revision"]
+         and numeric_id(successor["producerId"]) and successor["producerId"] == receipt["actorId"]
+         and isinstance(receipt["requestId"], str)
+         and re.fullmatch(r"[a-f0-9]{32}", receipt["requestId"])
+         and successor["originalRequestId"] == receipt["requestId"] == projected["requestId"]
+         and isinstance(receipt["base"], str) and SHA.fullmatch(receipt["base"])
+         and successor["originalBase"] == receipt["base"] != binding["base"]
+         and successor["base"] == binding["base"]
+         and projected["git"]["base"] == receipt["base"]
+         and projected["git"]["revision"] == binding["revision"]
+         and receipt["files"] == root_files
+         and successor["inventorySHA256"] == binding["inventorySHA256"]
+         and successor["policySHA256"] == binding["policySHA256"]
+         and successor["originalAuthoritySHA256"] == sha(canonical(
+             {"authority": receipt, "gitProjection": projected})),
+         "Archive successor binding mismatch")
+    closure = successor["dependencyClosure"]
+    need(isinstance(closure, dict) and 1 <= len(closure) <= 32
+         and closure.get(binding["asset"]) == {"revision": binding["revision"],
+                                              "files": root_files},
+         "Archive successor root closure mismatch")
+    for asset, entry in closure.items():
+        need(isinstance(asset, str) and ID.fullmatch(asset)
+             and isinstance(entry, dict) and set(entry) == {"revision", "files"}
+             and isinstance(entry["revision"], str) and HEX.fullmatch(entry["revision"])
+             and isinstance(entry["files"], dict) and 2 <= len(entry["files"]) <= 11
+             and "candidate.json" in entry["files"]
+             and all(isinstance(name, str) and NAME.fullmatch(name)
+                     and isinstance(value, str) and HEX.fullmatch(value)
+                     for name, value in entry["files"].items()),
+             "Archive successor dependency closure mismatch")
+    allowed = set(policy["revalidatorIds"])
+    reviews = att["reviews"]
+    need(isinstance(reviews, list) and 0 < len(reviews) < 100,
+         "Archive successor reviews missing")
+    ids, actors = set(), set()
+    for review in reviews:
+        need(isinstance(review, dict)
+             and set(review) == {"reviewId", "reviewerId", "login", "submittedAt", "receiptSHA256"}
+             and numeric_id(review["reviewId"]) and review["reviewId"] not in ids
+             and numeric_id(review["reviewerId"]) and review["reviewerId"] in allowed
+             and review["reviewerId"] not in actors
+             and isinstance(review["login"], str) and bool(review["login"])
+             and isinstance(review["submittedAt"], str) and bool(review["submittedAt"])
+             and review["receiptSHA256"] == sha(canonical(dict(successor,
+                                                               reviewerId=review["reviewerId"]))),
+             "Archive successor review binding mismatch")
+        ids.add(review["reviewId"])
+        actors.add(review["reviewerId"])
+    need(reviews == sorted(reviews, key=lambda review: review["reviewId"]),
+         "Archive successor review ordering mismatch")
+    if observations is not None:
+        need(review_observations(observations, allowed) == observations,
+             "Invalid retained successor observations")
+        selected = select_review(observations, successor, allowed, set(policy["producerIds"]))
+        need(canonical(selected) == canonical(reviews), "Archive successor review observation mismatch")
+
+
 def check_record(record, policy_raw, evidence):
     """Cross-check retained bindings, never infer authority from an archive."""
-    need(isinstance(record, dict) and set(record) == {"version", "result", "reviewObservations"}
-         and type(record["version"]) is int and record["version"] == 1, "Invalid archive record")
+    fields = {"version", "result", "reviewObservations"}
+    need(isinstance(record, dict) and type(record.get("version")) is int
+         and record["version"] in (1, 2)
+         and set(record) == (fields | {"successorReviewObservations"}
+                             if record["version"] == 2 else fields), "Invalid archive record")
     policy = load_policy(policy_raw)
     result = record["result"]
     need(result["status"] == "authenticated-review-receipt-verified"
@@ -108,13 +189,13 @@ def check_record(record, policy_raw, evidence):
          and projected["authorityReceiptSHA256"] == sha(canonical(receipt)),
          "Archive publication binding mismatch")
     if receipt["base"] != binding["base"]:
-        successor = publication["successorRevalidation"]["binding"]
-        need(successor["base"] == binding["base"] and successor["head"] == binding["head"]
-             and successor["pr"] == binding["pullRequest"]
-             and successor["originalBase"] == receipt["base"]
-             and successor["originalAuthoritySHA256"] == sha(canonical(
-                 {"authority": receipt, "gitProjection": projected})),
-             "Archive successor binding mismatch")
+        observations = record.get("successorReviewObservations")
+        need(record["version"] == 1 or isinstance(observations, list),
+             "Invalid retained successor observations")
+        check_successor(publication, binding, policy, observations)
+    else:
+        need("successorRevalidation" not in publication and record["version"] == 1,
+             "Unexpected archive successor attestation")
     return result
 
 
@@ -168,11 +249,21 @@ def capture(api, pr, head, asset, revision, gate, policy_raw, evidence_dir,
             (frozen / name).write_bytes(data)
         result = verify(api, pr, head, asset, revision, gate, policy_raw, frozen, authority)
         path = "pulls/" + str(pr) + "/reviews?per_page=100"
-        observations = review_observations(api.get(path), set(rule["reviewerIds"]))
+        listing = api.get(path)
+        observations = review_observations(listing, set(rule["reviewerIds"]))
         record = {"version": 1, "result": result, "reviewObservations": observations}
+        if "successorRevalidation" in result["publicationAuthority"]:
+            record["version"] = 2
+            record["successorReviewObservations"] = review_observations(
+                listing, set(policy.get("revalidatorIds", [])))
         check_record(record, policy_raw, evidence)
-        need(review_observations(api.get(path), set(rule["reviewerIds"])) == observations,
+        refreshed = api.get(path)
+        need(review_observations(refreshed, set(rule["reviewerIds"])) == observations,
              "Reviews changed during archival capture")
+        if record["version"] == 2:
+            need(review_observations(refreshed, set(policy["revalidatorIds"]))
+                 == record["successorReviewObservations"],
+                 "Successor reviews changed during archival capture")
         info = api.get("pulls/" + str(pr))
         need(info["state"] == "open" and info["head"]["sha"] == head
              and info["head"]["repo"]["full_name"].lower() == REPO.lower()
@@ -235,5 +326,7 @@ def verify_archive(path, expected_digest):
             result = check_record(record, policy_raw, evidence)
     return {"status": "historical-evidence-integrity-verified",
             "archiveSHA256": expected_digest, "binding": result["binding"],
-            "reviews": result["reviews"], "currentAcceptanceVerified": False,
+            "reviews": result["reviews"],
+            "successorReviewObservationsVerified": record["version"] == 2,
+            "currentAcceptanceVerified": False,
             "revocationStatusVerified": False, "promotionAuthorized": False}
