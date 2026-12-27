@@ -18,7 +18,7 @@ import stat
 import subprocess
 import threading
 import time
-from authority_remote import run_observation, REF, SHA
+from authority_remote import run_observation, REF, SHA, opener
 
 from authority import Authority, Refused, need
 from publish_candidate import API, HERE, ROOT, MAX_FILE, MAX_TOTAL
@@ -139,7 +139,7 @@ def http_status(code):
         return 401
     if code=="REQUEST_NOT_FOUND":
         return 404
-    if code in {"AUTHENTICATION_UNAVAILABLE","WRITER_BUSY","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","STATE_CORRUPT","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
+    if code in {"AUTHENTICATION_UNAVAILABLE","REMOTE_REF_UNAVAILABLE","WRITER_BUSY","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","STATE_CORRUPT","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
         return 503
     if code in {"CLAIM_CONTENTION","STALE_FENCE","LEASE_INACTIVE","REQUEST_CONFLICT","REVISION_ALREADY_PUBLISHED","STALE_BASE","STALE_INVENTORY"}:
         return 409
