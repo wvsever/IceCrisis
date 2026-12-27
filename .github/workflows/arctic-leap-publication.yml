@@ -7,21 +7,60 @@ on:
       - 'tools/publish_artwork.py'
       - 'tools/transfer_binary.py'
       - '.github/workflows/arctic-leap-publication.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'games/arctic-leap/factory/authority*.py'
+      - 'games/arctic-leap/factory/test_authority*.py'
+      - 'games/arctic-leap/factory/restoration_candidate.py'
+      - 'games/arctic-leap/factory/claims.py'
+      - 'games/arctic-leap/factory/publish_candidate.py'
+      - 'games/arctic-leap/factory/verify_acceptance.py'
+      - 'games/arctic-leap/factory/successor_revalidation.py'
+      - 'games/arctic-leap/factory/projection_recovery.py'
+      - 'games/arctic-leap/factory/orphan_ref_inventory.py'
+      - 'games/arctic-leap/factory/runtime_preview.py'
+      - 'games/arctic-leap/factory/test_publish_candidate.py'
+      - 'games/arctic-leap/factory/test_integrated_lifecycle.py'
+      - 'games/arctic-leap/factory/test_projection_recovery.py'
+      - 'games/arctic-leap/factory/test_orphan_ref_inventory.py'
+      - 'games/arctic-leap/factory/manifest.json'
+      - 'games/arctic-leap/factory/*.schema.json'
+      - 'games/arctic-leap/factory/*.cjs'
+      - 'games/arctic-leap/factory/package*.json'
+      - 'tools/publish_artwork.py'
+      - 'tools/transfer_binary.py'
+      - '.github/workflows/arctic-leap-publication.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   publication:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ env.EXPECTED_HEAD }}
           persist-credentials: false
       - name: Verify exact head
-        env:
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - name: Test publication transaction without credentials
         working-directory: games/arctic-leap/factory
         run: python3 -m unittest -v test_publish_candidate test_authority test_authority_service
+      # The structural PR workflow already runs these integration tests.
+      # Run them here only for the combined main push or explicit dispatch.
+      - uses: actions/setup-node@v4
+        if: github.event_name != 'pull_request'
+        with:
+          node-version: '22.14.0'
+      - name: Install pinned validator for combined authority tests
+        if: github.event_name != 'pull_request'
+        working-directory: games/arctic-leap/factory
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Combined authority lifecycle (isolated synthetic Git)
+        if: github.event_name != 'pull_request'
+        working-directory: games/arctic-leap/factory
+        run: python3 -m unittest -v test_integrated_lifecycle test_projection_recovery test_orphan_ref_inventory
