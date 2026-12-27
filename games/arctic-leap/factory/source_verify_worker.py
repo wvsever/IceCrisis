@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import time
 import bpy
+import numpy as np
 
 def require(ok, message):
     if not ok:
@@ -57,6 +58,102 @@ def moving_pose_curves(rig, action, slot, influencing_bones):
                 max(p[1] for p in points) - min(p[1] for p in points) > 1e-6):
             moving += 1
     return moving
+
+def evaluated_motion(scene, expected, mesh_bindings):
+    """Bounded isolated clip sampling, in mesh-local units (not object motion).
+
+    Called on a freshly reopened master after export. Changes to animation
+    selection are process-local and never saved or used for the re-export.
+    """
+    rigs = {rig for _, rig in mesh_bindings}
+    selections = {}
+    for rig in rigs:
+        ad = rig.animation_data
+        if not ad:
+            continue
+        tracks = list(ad.nla_tracks)
+        solo = any(t.is_solo for t in tracks)
+        eligible = [t for t in tracks if ad.use_nla and not t.mute
+                    and (not solo or t.is_solo)]
+        for t in tracks:
+            t.is_solo = False
+        selections[rig] = (ad, tracks, eligible, ad.action, ad.action_slot,
+                           {b.name: b.matrix_basis.copy() for b in rig.pose.bones})
+
+    def coordinates(obj):
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = evaluated.to_mesh()
+        try:
+            require(0 < len(mesh.vertices) <= 1000000, "Evaluated vertex budget exceeded")
+            values = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+            mesh.vertices.foreach_get("co", values)
+            require(bool(np.isfinite(values).all()), "Nonfinite evaluated mesh coordinates")
+            return values.reshape(-1, 3)
+        finally:
+            evaluated.to_mesh_clear()
+
+    def distance(a, b):
+        require(a.shape == b.shape, "Evaluated mesh vertex count changed within clip")
+        delta = a.astype(np.float64) - b
+        return float(np.sqrt(np.max(np.sum(delta * delta, axis=1))))
+
+    results = {}
+    for name in sorted(expected):
+        participating = set()
+        intervals = []
+        for rig, (ad, tracks, eligible, action, slot, basis) in selections.items():
+            ad.action = None
+            for track in tracks:
+                track.mute = True
+            for bone in rig.pose.bones:
+                bone.matrix_basis = basis[bone.name]
+            if tracks:
+                for track in eligible:
+                    if track.name != name:
+                        continue
+                    strips = [strip for strip in track.strips if strip.action and not strip.mute]
+                    if strips:
+                        track.mute = False
+                        participating.add(rig)
+                        intervals.extend((float(strip.frame_start), float(strip.frame_end))
+                                         for strip in strips)
+            elif action and action.name == name:
+                ad.action = action
+                if slot is not None:
+                    ad.action_slot = slot
+                participating.add(rig)
+                intervals.append(tuple(float(v) for v in action.frame_range))
+        require(intervals and all(math.isfinite(a) and math.isfinite(b) and a < b
+                                  for a, b in intervals),
+                "Missing or invalid evaluated clip interval: " + name)
+        require(len(intervals) <= 16, "Evaluated clip interval budget exceeded")
+        start = min(a for a, _ in intervals)
+        end = max(b for _, b in intervals)
+        # Uniform coverage plus the midpoint and endpoints of each strip.
+        frames = sorted({start + (end - start) * i / 16 for i in range(17)}
+                        | {v for a, b in intervals for v in (a, (a + b) / 2, b)})
+        objects = [obj for obj, rig in mesh_bindings if rig in participating]
+        require(objects, "No bound mesh for evaluated clip: " + name)
+        first = previous = None
+        maximum = step = endpoint = 0.0
+        for frame in frames:
+            whole = math.floor(frame)
+            scene.frame_set(whole, subframe=frame - whole)
+            current = [coordinates(obj) for obj in objects]
+            require(sum(len(v) for v in current) <= 1000000,
+                    "Evaluated clip vertex budget exceeded")
+            if first is None:
+                first = current
+            else:
+                endpoint = max(distance(a, b) for a, b in zip(first, current))
+                maximum = max(maximum, endpoint)
+                step = max(step, max(distance(a, b) for a, b in zip(previous, current)))
+            previous = current
+        require(maximum > 1e-6, "Required clip lacks evaluated mesh movement: " + name)
+        results[name] = {"samples": len(frames), "frameStart": start, "frameEnd": end,
+                         "maxDisplacement": maximum, "maxSampleStep": step,
+                         "endpointDisplacement": endpoint}
+    return results
 
 def inspect():
     parser = argparse.ArgumentParser()
@@ -185,16 +282,34 @@ def inspect():
         export_animations=True, export_animation_mode="NLA_TRACKS",
         export_force_sampling=True, export_frame_range=False, export_yup=True, **optional)
     require(output.is_file() and 0 < output.stat().st_size <= 50 * 1024 * 1024, "Export size outside profile")
+    export_seconds = time.monotonic() - started
+    motion_started = time.monotonic()
+    motion = {}
+    # Reopen the unchanged source rather than risk measuring exporter-mutated
+    # state; retain plain evidence from the original inspection before reopening.
+    bone_count = sum(len(r.data.bones) for r in rigs)
+    influence_rows = {rig.name: sorted(bones) for rig, bones in bound_rigs.items()}
+    if args.rig == "yes":
+        binding_names = [(obj.name, next(m.object.name for m in obj.modifiers
+                          if m.type == "ARMATURE" and m.object in rigs)) for obj in meshes]
+        bpy.ops.wm.open_mainfile(filepath=str(master), load_ui=False, use_scripts=False)
+        require(not bpy.app.autoexec_fail, "Embedded automatic script requested")
+        scene = bpy.context.scene
+        motion = evaluated_motion(scene, expected,
+                                  [(scene.objects[obj], scene.objects[rig])
+                                   for obj, rig in binding_names])
     require(hashlib.sha256(master.read_bytes()).hexdigest() == source_hash, "Source changed")
     result = {"sourceSHA256": source_hash, "reexportSHA256": hashlib.sha256(output.read_bytes()).hexdigest(),
               "asset": args.asset, "blenderVersion": bpy.app.version_string,
               "blenderVersionTuple": list(bpy.app.version),
-              "meshObjects": mesh_rows, "bones": sum(len(r.data.bones) for r in rigs),
+              "meshObjects": mesh_rows, "bones": bone_count,
               "editableClipNames": sorted(actual), "editableKeyOrSamplePointsByClip": actual,
               "movingBoundPoseCurvesByClip": skeletal,
-              "skinInfluencingBonesByRig": {rig.name: sorted(bones) for rig, bones in bound_rigs.items()},
+              "skinInfluencingBonesByRig": influence_rows,
+              "evaluatedMeshMotionByClip": motion,
               "images": images,
-              "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": time.monotonic() - started}}
+              "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": export_seconds,
+                                "evaluatedMotion": time.monotonic() - motion_started}}
     Path("/output/source-evidence.json").write_text(json.dumps(result, indent=2, allow_nan=False))
 
 if __name__ == "__main__":
