@@ -154,12 +154,14 @@ class ServiceTests(unittest.TestCase):
         import authority as authority_module
         # A real child consumes stdin then stalls. No network or real credential.
         worker=Path(self.tmp.name)/"sleeping-observation.py"
-        worker.write_text("import sys,time\\nsys.stdin.buffer.read()\\ntime.sleep(30)\\n")
+        worker.write_text("import sys,time\nsys.stdin.buffer.read()\ntime.sleep(30)\n")
         payload={"operation":"identity","token":"a"*30}
         started=time.monotonic()
         with patch("authority_remote.WORKER",worker):
             self.assertEqual(run_observation(payload,0.2),{"status":"unavailable"})
-        self.assertLess(time.monotonic()-started,5)
+        first_elapsed=time.monotonic()-started
+        self.assertGreaterEqual(first_elapsed,0.18)
+        self.assertLess(first_elapsed,5)
         self.store.change(1,"iceberg","1"*32,b"a"*32,"claim")
         api=ReadOnlyAPI("wvsever/IceCrisis","a"*30)
         reads=0
@@ -179,6 +181,7 @@ class ServiceTests(unittest.TestCase):
             with self.assertRaisesRegex(Refused,"REMOTE_REF_UNAVAILABLE"):
                 self.store.submit(1,"iceberg","2"*32,b"a"*32,1,MAIN,fixture())
             elapsed=time.monotonic()-started
+            self.assertGreaterEqual(elapsed,0.18)
             self.assertLess(elapsed,5)
             self.assertEqual(reads,2)
             with self.assertRaisesRegex(Refused,"REQUEST_NOT_FOUND"):
