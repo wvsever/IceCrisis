@@ -1,6 +1,7 @@
 """Bounded independent glTF TRS sampling and world-space linear blend skinning."""
 import bisect
 import hashlib
+import json
 import math
 import struct
 import time
@@ -252,34 +253,70 @@ def mutation_regression(data,result,vertices):
 
 
 def transient_mutation_regression(data,result,vertices):
-    """Corrupt one interior native rotation key missed by the old five-frame grid."""
-    document,binary,start = parse(data)
+    """Inject a one-frame defect into a synthetic dense rotation sampler.
+
+    The real exporter may reduce key counts. Construct a native-frame
+    control from the original sampler and first prove that it matches the
+    dense Blender witness, before changing exactly one rotation key.
+    """
+    document,binary,_ = parse(data)
     witness = result["sourceAnimationWitness"]
     name = sorted(witness["clips"])[0]
     clip = next(c for c in document["animations"] if c["name"]==name)
-    channel = next(c for c in clip["channels"] if c["target"]["path"]=="rotation")
-    sampler = clip["samplers"][channel["sampler"]]
-    ir = attribute_reader(document,binary,sampler["input"],"SCALAR",1,{5126:("f",4)})
-    vr = attribute_reader(document,binary,sampler["output"],"VEC4",4,{5126:("f",4)})
-    times = [values_at(binary,ir,i)[0] for i in range(ir[0])]
+    node = next(n for n in document["nodes"] if n.get("name")==witness["mesh"] and "skin" in n)
+    skin = lookup(document["skins"],node["skin"])
+    _,relevant = ancestors(document,skin["joints"])
+    tracks,_ = channels(document,binary,clip,relevant)
+    channel = next(c for c in clip["channels"]
+                   if (c["target"]["node"],c["target"]["path"]) in tracks
+                   and c["target"]["path"]=="rotation")
+    track = tracks[(channel["target"]["node"],"rotation")]
     source = witness["clips"][name]
-    # The canonical fixture spans frames 1..25. The old five-frame
-    # witness measured only 1,7,13,19,25. Pick a native key away from them.
-    require(source["firstFrame"]==1 and source["lastFrame"]==25,
+    require(source["firstFrame"]==1 and source["lastFrame"]==25
+            and [row["frame"] for row in source["samples"]]==list(range(1,26)),
             "Unexpected transient fixture frame range")
-    old_times = [times[0]+(f-1)*source["secondsPerFrame"] for f in (1,7,13,19,25)]
-    new_times = [times[0]+row["seconds"] for row in source["samples"]]
-    candidates = [i for i in range(1,len(times)-1)
-                  if min(abs(times[i]-t) for t in old_times)>2*TIME_TOLERANCE
-                  and min(abs(times[i]-t) for t in new_times)<=TIME_TOLERANCE]
-    require(candidates, "No native transient regression key")
-    i = candidates[0]
-    changed = bytearray(data)
-    x,y,z,w = values_at(binary,vr,i)
+    start = min(t[0][0] for t in tracks.values())
+    times = [start+row["seconds"] for row in source["samples"]]
+    rotations = [sample(track,"rotation",t) for t in times]
+    # Append private accessors and a sampler, leaving all original buffer
+    # views and every other channel intact (including shared samplers).
+    payload = bytearray(binary)
+    def append_accessor(values,kind,width):
+        payload.extend(b"\0"*((-len(payload))%4))
+        offset = len(payload)
+        flat = [v for row in values for v in row]
+        payload.extend(struct.pack("<"+str(len(flat))+"f",*flat))
+        view_index = len(document["bufferViews"])
+        document["bufferViews"].append({"buffer":0,"byteOffset":offset,"byteLength":len(flat)*4})
+        accessor_index = len(document["accessors"])
+        accessor = {"bufferView":view_index,"componentType":5126,"count":len(values),"type":kind}
+        if width==1:
+            accessor.update(min=[flat[0]],max=[flat[-1]])
+        document["accessors"].append(accessor)
+        return accessor_index,offset
+    input_index,_ = append_accessor([(t,) for t in times],"SCALAR",1)
+    output_index,rotation_offset = append_accessor(rotations,"VEC4",4)
+    channel["sampler"] = len(clip["samplers"])
+    clip["samplers"].append({"input":input_index,"output":output_index,"interpolation":track[2]})
+    document["buffers"][0]["byteLength"] = len(payload)
+    def encode():
+        raw = json.dumps(document,separators=(",",":"),allow_nan=False).encode()
+        raw += b" "*((-len(raw))%4)
+        padded = bytes(payload)+b"\0"*((-len(payload))%4)
+        return (struct.pack("<4sII",b"glTF",2,28+len(raw)+len(padded))
+                +struct.pack("<I4s",len(raw),b"JSON")+raw
+                +struct.pack("<I4s",len(padded),b"BIN\0")+padded)
+    control = encode()
+    require(verify_animation(control,result,vertices)["status"]=="matched",
+            "Resampled transient control does not match the Blender witness")
+    # Frame 3 is absent from the previous 1,7,13,19,25 grid. Adjacent
+    # native keys bound the transient, and old sample times are retained.
+    index = 2
+    x,y,z,w = rotations[index]
     k = math.sqrt(.5)
-    struct.pack_into("<4f",changed,start+vr[1]+i*vr[2],k*(x+w),k*(y-z),k*(z+y),k*(w-x))
-    # Confirm the corruption is not detected by the old sparse grid, then
-    # demonstrate that the dense witness detects it on the very same bytes.
+    struct.pack_into("<4f",payload,rotation_offset+index*16,
+                     k*(x+w),k*(y-z),k*(z+y),k*(w-x))
+    changed = encode()
     sparse = dict(result)
     sparse_witness = dict(witness)
     sparse_witness["clips"] = dict(witness["clips"])
