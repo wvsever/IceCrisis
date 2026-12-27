@@ -225,3 +225,12 @@ test('the built page carries the content policy and uses relative paths', async 
   for (const url of await page.locator('script[src], link[rel=stylesheet]').evaluateAll((all) => all.map((e) => e.getAttribute('src') ?? e.getAttribute('href'))))
     expect(url).toMatch(/^\.\//);
 });
+
+test('the content policy lets textures inside a model through, and nothing from outside', async ({ page }) => {
+  await page.goto('/');
+  // The model loader reads each packed texture from a blob address; a refusal leaves the model without its surface.
+  const read = await page.evaluate(async () => (await fetch(URL.createObjectURL(new Blob(['texture'])))).text());
+  expect(read).toBe('texture');
+  const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  expect(policy!.split('; ')).toContain("connect-src 'self' blob:");
+});
