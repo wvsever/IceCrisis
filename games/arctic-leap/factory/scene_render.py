@@ -1,5 +1,6 @@
 """Blender-only scene review. No submitted .blend is opened."""
 import argparse
+from array import array
 import hashlib
 import json
 import math
@@ -13,7 +14,7 @@ from mathutils import Vector
 from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
-from scene_sequence import plan, relation, transition
+from scene_sequence import plan, relation, transition, vertex_transition, MAX_TRANSITION_VERTICES
 from scene_effects import CARDS, EFFECTS, CONTROL_SAMPLE, atlas, schedule as effect_schedule, uv_rect
 from visual_render import (aim, world_bounds, activate_clip, mute_all,
                            collision_lines, lines, emission)
@@ -136,6 +137,33 @@ def freeze(model, clip, phase):
         obj.hide_render = True
         copies.append(copy)
     return copies
+
+def transition_snapshot(copies):
+    # The frozen meshes follow the same original imported mesh order for each
+    # clip. Check evaluated topology before comparing vertex indices.
+    points=array("d")
+    topology=[]
+    count=0
+    for obj in copies:
+        mesh=obj.data
+        count+=len(mesh.vertices)
+        require(count<=MAX_TRANSITION_VERTICES,"Transition vertex budget exceeded")
+        # Blender glTF skin/morph evaluation preserves indices. Refuse changed
+        # connectivity rather than comparing unrelated evaluated vertices.
+        digest=hashlib.sha256()
+        for polygon in mesh.polygons:
+            digest.update(len(polygon.vertices).to_bytes(4,"little"))
+            for index in polygon.vertices:
+                digest.update(index.to_bytes(4,"little"))
+        topology.append((len(mesh.vertices),digest.hexdigest()))
+        for vertex in mesh.vertices:
+            points.extend(obj.matrix_world @ vertex.co)
+    require(count>0,"Empty transition geometry")
+    return topology,points
+
+def compare_snapshots(before,after):
+    require(before[0]==after[0],"Changed evaluated transition topology")
+    return vertex_transition(before[1],after[1])
 
 def clear(copies):
     for o in copies:
@@ -336,6 +364,8 @@ def main():
                 [max(p[i] for p in pts) for i in range(3)]]
     schedule=plan(distance,size(b).x,size(bear).x,freeboard)
     boundaries=[]
+    previous_endpoint=None
+    transition_seconds=0.
     for sample in schedule:
         place(bear,*sample["bearPlacement"])
         place(fish,*sample["fishPlacement"],anchor="center")
@@ -360,11 +390,22 @@ def main():
             row["framing"]={"bear":framing(bear_bounds),"fish":framing(fish_bounds),
                             "cameraLocationMetres":list(camera.location)}
             if frames and frames[-1]["reviewTimeSeconds"]==sample["reviewTimeSeconds"]:
+                start_transition=time.monotonic()
+                require(previous_endpoint is not None,"Missing prior transition endpoint")
+                bear_delta=compare_snapshots(previous_endpoint[0],transition_snapshot(bear_pose))
+                fish_delta=compare_snapshots(previous_endpoint[1],transition_snapshot(fish_pose))
+                previous_endpoint=None
+                transition_seconds+=time.monotonic()-start_transition
                 prev=frames[-1]
                 boundaries.append({"from":prev["name"],"to":sample["name"],
                     "reviewTimeSeconds":sample["reviewTimeSeconds"],
                     "bearMaxAABBEndpointDeltaMetres":transition(prev["bearBounds"],bear_bounds),
-                    "fishMaxAABBEndpointDeltaMetres":transition(prev["fishBounds"],fish_bounds)})
+                    "fishMaxAABBEndpointDeltaMetres":transition(prev["fishBounds"],fish_bounds),
+                    "bearVertexDisplacement":bear_delta,"fishVertexDisplacement":fish_delta})
+            if sample["bearPhase"]==1. and sample["bearClip"]!="climb":
+                start_transition=time.monotonic()
+                previous_endpoint=(transition_snapshot(bear_pose),transition_snapshot(fish_pose))
+                transition_seconds+=time.monotonic()-start_transition
             if sample["bearClip"]=="catch" and sample["bearPhase"]==.5:
                 overlays=[]
                 mat=emission("Collision review proxy",(1,.25,.04))
@@ -398,7 +439,8 @@ def main():
     swatches = render("material-swatches",(0,-.8,1.5),Vector((0,-.4,0)),2.6)
     result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
               "frames":frames,"materialSwatches":swatches,
-              "sequenceBoundaryDiagnostics":boundaries,"environmentBounds":environment,
+              "sequenceBoundaryDiagnostics":boundaries,"transitionDiagnosticSeconds":transition_seconds,
+              "environmentBounds":environment,
               "floeSeparation":relation(environment["ice-floe-a"],environment["ice-floe-b"]),
               "sceneInputSHA256":sha(args.input),
               "peakProcessRSSBytes":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if sys.platform=="darwin" else 1024),
@@ -411,6 +453,7 @@ def main():
               "elapsedSeconds":time.monotonic()-started,"artisticAcceptance":False,"runtimeAcceptance":False,
               "limitations":["AABB clearance is not contact or collision detection",
                 "Review clock and sampled authored clips are not blended or collision-resolved animation",
+                "Corresponding endpoint vertex displacement measures geometric change, not perceptual quality or continuous motion",
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
                 "Atlas cards use prescribed placement, alpha and diffuse review shading; no particle or fluid simulation",
                 "Effect control differences can include rendering noise; no audio or private engine performance measurement"]}

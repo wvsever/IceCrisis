@@ -53,3 +53,48 @@ def validate_schedule(frames,expected):
             raise ValueError("Sequence identity mismatch")
         bounds(frame["bearBounds"])
         bounds(frame["fishBounds"])
+
+
+MAX_TRANSITION_VERTICES = 1_000_000
+
+def vertex_transition(before, after):
+    """Corresponding world-space vertices from the same evaluated mesh order."""
+    if len(before)!=len(after) or not 0<len(before)<=3*MAX_TRANSITION_VERTICES or len(before)%3:
+        raise ValueError("Invalid transition vertex correspondence")
+    count=len(before)//3
+    maximum=total=0.
+    for i in range(0,len(before),3):
+        a,b=before[i:i+3],after[i:i+3]
+        if not all(math.isfinite(x) for x in (*a,*b)):
+            raise ValueError("Nonfinite transition coordinates")
+        distance=math.dist(a,b)
+        total+=distance*distance
+        maximum=max(maximum,distance)
+    rms=math.sqrt(total/count)
+    if not math.isfinite(rms):
+        raise ValueError("Transition displacement overflow")
+    return dict(vertexCount=count,maxDisplacementMetres=maximum,rmsDisplacementMetres=rms)
+
+def validate_boundaries(frames, evidence):
+    """Recompute boundary identities and AABB metrics from accepted frames."""
+    pairs=[(a,b) for a,b in zip(frames,frames[1:])
+           if a["reviewTimeSeconds"]==b["reviewTimeSeconds"]]
+    if len(evidence)!=len(pairs) or len(pairs)!=len(STAGES)-1:
+        raise ValueError("Missing or extra boundary evidence")
+    counts={}
+    for (a,b),row in zip(pairs,evidence):
+        if (row.get("from"),row.get("to"),row.get("reviewTimeSeconds")) != (
+                a["name"],b["name"],b["reviewTimeSeconds"]):
+            raise ValueError("Boundary identity mismatch")
+        for model in ("bear","fish"):
+            if row.get(model+"MaxAABBEndpointDeltaMetres")!=transition(a[model+"Bounds"],b[model+"Bounds"]):
+                raise ValueError("Boundary AABB evidence mismatch")
+            m=row[model+"VertexDisplacement"]
+            n=m["vertexCount"]
+            maximum,rms=m["maxDisplacementMetres"],m["rmsDisplacementMetres"]
+            if (type(n) is not int or not 0<n<=MAX_TRANSITION_VERTICES or
+                not all(type(v) in (float,int) and math.isfinite(v) for v in (maximum,rms)) or
+                not 0<=rms<=maximum+1e-12 or maximum>rms*math.sqrt(n)+1e-12):
+                raise ValueError("Invalid vertex displacement evidence")
+            if counts.setdefault(model,n)!=n:
+                raise ValueError("Changed boundary vertex count")
