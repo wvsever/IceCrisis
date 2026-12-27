@@ -1,6 +1,6 @@
 # Arctic Leap: the game
 
-A greybox prototype (milestones M0 and M1). All shapes are temporary; no factory assets are used.
+A playable prototype (milestones M0 and M1) with the lighting, sky and ocean of M2. The bear, fish and ice are still temporary shapes; no factory assets are used.
 
 ## Run it
 You need a desktop computer, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
@@ -39,6 +39,14 @@ A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 sec
 
 If the browser refuses to capture the mouse, drag to aim. Add `?seed=3` to the address for another course.
 
+Choose the graphics level on the title page; the browser remembers it. `?quality=low`, `medium` or `high` in the address overrides it.
+
+| Graphics | Water reflects | Drawn pixels per screen pixel, at most | Shadow map |
+|---|---|---|---|
+| Low | The sky | 1 | 1024 |
+| Medium | Sky, ice and bear, at half resolution | 1.5 | 2048 |
+| High | Sky, ice and bear, at full resolution | 2 | 4096 |
+
 ## How it is built
 `src/simulation`, `src/world` and `src/session` hold the rules and use no browser or rendering code; a test enforces this. Everything else draws the state or collects input.
 
@@ -47,6 +55,8 @@ If the browser refuses to capture the mouse, drag to aim. Add `?seed=3` to the a
 - **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps over the middle of the gap, where a good jump passes, clear of the ice.
 - **Assets** come only through `src/assets/loader.ts`, which maps factory model IDs to placeholder shapes. **The page around the game** is reached only through `src/host/host.ts`.
 - **No external requests.** The built page carries a content policy that blocks them, and the browser tests check for them.
+- **One sky.** `src/rendering/sky.ts` defines the sky once: the dome, the light on every object and the reflections in the water all use it.
+- **Waves are decoration.** The rules use flat water at height zero. The swell stays below the lip of the ice, so it never hides where the bear can stand. Foam follows the real ice edge.
 - Tuning values are in `src/simulation/constants.ts`.
 
 ## Scale and collision

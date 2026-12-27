@@ -15,7 +15,7 @@ test.afterEach(() => {
 });
 
 async function start(page: Page) {
-  await page.goto('/?debug');
+  await page.goto('/?debug&quality=low');
   await page.check('#drag');
   await page.click('#start');
   const bot = new Bot(page);
@@ -28,7 +28,8 @@ test('jump, miss, swim, climb out and jump again', async ({ page }) => {
   expect((await bot.hop(1, false)).bear.floe).toBe(1);
   // A tap on Space from the edge falls short.
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(3500);
+  const { tick } = (await bot.look()).state;
+  await bot.until((s) => s.tick >= tick + 210, 6);
   await page.keyboard.up('KeyW');
   await page.keyboard.press('Space', { delay: 60 });
   expect((await bot.until((s) => s.bear.mode === 'swim', 6)).score.streak).toBe(0);
@@ -78,7 +79,7 @@ test('pause, focus loss, restart and exit', async ({ page }) => {
 });
 
 test('the mouse is captured, aims, and is released by pausing', async ({ page }) => {
-  await page.goto('/?debug');
+  await page.goto('/?debug&quality=low');
   await page.mouse.move(400, 200);
   await page.click('#start');
   await page.waitForFunction(() => 'arcticLeap' in window && document.pointerLockElement !== null);
@@ -120,7 +121,7 @@ test('awkward input: held keys, mixed mouse buttons and a refused capture', asyn
   await page.mouse.up({ button: 'right' });
   expect((await bot.look()).aim.yaw).toBeLessThan(before - 0.05);
 
-  await page.goto('/?debug');
+  await page.goto('/?debug&quality=low');
   await page.evaluate(() => { HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('refused')); });
   await page.click('#start');
   const notice = page.getByText('drag to aim');
@@ -130,6 +131,17 @@ test('awkward input: held keys, mixed mouse buttons and a refused capture', asyn
   await page.mouse.move(440, 200);
   await page.mouse.up();
   await expect(notice).toBeHidden();
+});
+
+for (const quality of ['medium', 'high']) test(`${quality} graphics draw the scene without shader errors, and the choice is kept`, async ({ page }) => {
+  await page.goto('/?debug');
+  await page.selectOption('#quality', quality);
+  await page.check('#drag');
+  await page.click('#start');
+  await new Bot(page).begin();
+  await page.waitForFunction(() => (window as any).arcticLeap.state().tick > 10);
+  await page.reload();
+  await expect(page.locator('#quality')).toHaveValue(quality);
 });
 
 test('the built page carries the content policy and uses relative paths', async ({ page }) => {

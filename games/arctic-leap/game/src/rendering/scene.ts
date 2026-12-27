@@ -1,7 +1,7 @@
 import {
-  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, Fog, Group, HemisphereLight,
-  InstancedMesh, LineBasicMaterial, LineLoop, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping,
-  RingGeometry, Scene, SphereGeometry, Texture, Vector3, WebGLRenderer, type Camera,
+  ACESFilmicToneMapping, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CylinderGeometry, DirectionalLight, Fog, Group, InstancedMesh,
+  LineBasicMaterial, LineLoop, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, RingGeometry, Scene, SphereGeometry, Texture,
+  Vector3, WebGLRenderer, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
 import { CATCH, DT, FISH, RECOVERY } from '../simulation/constants';
@@ -9,33 +9,12 @@ import { fishPose, floePose, type Course } from '../simulation/course';
 import { lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
+import { Ocean } from './ocean';
+import type { Quality } from './quality';
+import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 
-const SKY = 0xbfd9e6;
 const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
 const DOTS = 36, RINGS = 14;
-
-/** Repeating wave normals; decoration only, gameplay water is flat at height zero. */
-function waveNormals(size = 256): DataTexture {
-  const data = new Uint8Array(size * size * 4), waves = [[1, 2, 1], [3, -1, 0.7], [-2, 5, 0.5], [7, 3, 0.35], [-5, 9, 0.3], [11, -8, 0.2]];
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    let dx = 0, dy = 0;
-    waves.forEach(([a, b, h], i) => {
-      const s = Math.cos(2 * Math.PI * ((a! * x + b! * y) / size) + i * 1.7) * h!;
-      dx += s * Math.sign(a!) * 0.35;
-      dy += s * Math.sign(b!) * 0.35;
-    });
-    const n = 1 / Math.hypot(dx, dy, 1), i = (y * size + x) * 4;
-    data.set([(dx * n * 0.5 + 0.5) * 255, (dy * n * 0.5 + 0.5) * 255, (n * 0.5 + 0.5) * 255, 255], i);
-  }
-  const texture = new DataTexture(data, size, size);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.repeat.set(60, 60);
-  texture.magFilter = 1006;
-  texture.minFilter = 1008;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 interface Ring { mesh: Mesh<RingGeometry, MeshBasicMaterial>; age: number; life: number; size: number }
 
@@ -48,13 +27,12 @@ export class SceneView {
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Mesh<RingGeometry, MeshBasicMaterial>[];
-  private readonly sun = new DirectionalLight(0xfff1dc, 2.6);
-  private readonly water: Mesh<PlaneGeometry, MeshStandardMaterial>;
-  private readonly waves = waveNormals();
-  private readonly seabed: Mesh;
+  private readonly sun = new DirectionalLight(SUN_COLOR, 4.2);
+  private readonly light: ReturnType<typeof skyLight>;
+  private readonly ocean: Ocean;
   private readonly sky: Mesh;
   private readonly dots: InstancedMesh;
-  private readonly dotPaint = new MeshBasicMaterial({ color: 0xffffff });
+  private readonly dotPaint = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   private readonly target: Mesh<RingGeometry, MeshBasicMaterial>;
   private readonly rings: Ring[] = [];
   private readonly collision = new Group();
@@ -63,29 +41,32 @@ export class SceneView {
   private stride = 0;
   private held = { fish: -1, until: 0 };
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.domElement.tabIndex = -1;
     this.renderer.domElement.setAttribute('aria-label', 'Game view');
     container.append(this.renderer.domElement);
 
-    this.scene.background = new Color(SKY);
-    this.scene.fog = new Fog(SKY, 45, 170);
-    this.scene.add(new HemisphereLight(0xdcefff, 0x4a7080, 1.35), this.sun, this.sun.target);
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    // The shadows are drawn once per frame and shared with the reflection.
+    this.renderer.shadowMap.autoUpdate = false;
+
+    this.light = skyLight(this.renderer, quality.cloudDetail);
+    this.scene.environment = this.light.texture;
+    this.scene.fog = new Fog(HAZE, 40, 420);
+    this.scene.add(this.sun, this.sun.target);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 60 });
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+    Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
+    this.sun.shadow.normalBias = 0.05;
+    this.sun.shadow.bias = -0.0006;
 
     const flat = (geometry: BufferGeometry) => geometry.rotateX(-Math.PI / 2);
-    this.water = new Mesh(flat(new PlaneGeometry(400, 400)) as PlaneGeometry,
-      new MeshStandardMaterial({ color: 0x1f6078, roughness: 0.28, metalness: 0.1, normalMap: this.waves, transparent: true, opacity: 0.78 }));
-    this.water.receiveShadow = true;
-    this.seabed = new Mesh(flat(new PlaneGeometry(400, 400)), new MeshBasicMaterial({ color: 0x0c3446 }));
-    this.seabed.position.y = -5;
-    this.sky = this.makeSky();
-    this.scene.add(this.water, this.seabed, this.sky);
+    this.ocean = new Ocean(course, quality);
+    this.sky = createSky(quality.cloudDetail);
+    this.scene.add(this.ocean.mesh, this.sky);
 
     this.floes = course.floes.map((f) => assets.create(f.model));
     this.fish = course.fish.map(() => assets.create('arctic-fish'));
@@ -95,7 +76,7 @@ export class SceneView {
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.placeScenery(assets);
 
-    const ringPaint = (color: number) => new MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false });
+    const ringPaint = (color: number) => new MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, fog: false });
     this.cues = course.fish.map(() => new Mesh(flat(new RingGeometry(0.8, 1, 28)) as RingGeometry, ringPaint(0xffffff)));
     // Transparent objects are sorted by distance; without this the water hides every ring beyond the bear.
     for (const cue of this.cues) cue.renderOrder = 1;
@@ -110,7 +91,7 @@ export class SceneView {
 
     this.dots = new InstancedMesh(new SphereGeometry(0.045, 6, 5), this.dotPaint, DOTS);
     this.dots.frustumCulled = false;
-    this.target = new Mesh(flat(new RingGeometry(0.28, 0.4, 28)) as RingGeometry, new MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
+    this.target = new Mesh(flat(new RingGeometry(0.28, 0.4, 28)) as RingGeometry, new MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
     this.target.renderOrder = 5;
     this.scene.add(this.dots, this.target);
 
@@ -130,14 +111,6 @@ export class SceneView {
   }
 
   get canvas() { return this.renderer.domElement; }
-
-  private makeSky(): Mesh {
-    const geometry = new SphereGeometry(300, 24, 12), position = geometry.getAttribute('position');
-    const low = new Color(SKY), high = new Color(0x5f9cc4), mixed = new Color(), colors = new Float32Array(position.count * 3);
-    for (let i = 0; i < position.count; i++) mixed.lerpColors(low, high, Math.min(1, Math.max(0, position.getY(i) / 170))).toArray(colors, i * 3);
-    geometry.setAttribute('color', new BufferAttribute(colors, 3));
-    return new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
-  }
 
   /** Landmarks beyond the finish, and a flag on the last floe. */
   private placeScenery(assets: AssetLibrary) {
@@ -159,8 +132,10 @@ export class SceneView {
   toggleCollision() { this.collision.visible = !this.collision.visible; }
 
   resize(width: number, height: number, density: number) {
-    this.renderer.setPixelRatio(Math.min(density, 2));
+    const used = Math.min(density, this.quality.density);
+    this.renderer.setPixelRatio(used);
     this.renderer.setSize(width, height, false);
+    this.ocean.resize(width, height, used);
   }
 
   ring(at: Vec3, size: number, life = 0.9) {
@@ -176,12 +151,12 @@ export class SceneView {
    * `previous` is the bear one tick before `state`, `alpha` the position between the two.
    * Floes and fish are functions of time and need no interpolation.
    */
-  render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: Camera, seconds: number, now: number): void {
+  render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number): void {
     const time = Math.max(0, state.tick - 1 + alpha) * DT, { bear } = state;
     const at = this.bearPosition(state, previous, alpha), yaw = previous.yaw + wrapAngle(bear.yaw - previous.yaw) * alpha;
 
-    this.course.floes.forEach((floe, i) => {
-      const pose = floePose(floe, time);
+    const poses = this.course.floes.map((floe) => floePose(floe, time));
+    poses.forEach((pose, i) => {
       this.floes[i]!.position.set(pose.x, 0, pose.z);
       this.floes[i]!.rotation.y = pose.yaw;
       this.collision.children[i]!.position.copy(this.floes[i]!.position);
@@ -199,12 +174,13 @@ export class SceneView {
     }
     this.showPreview(preview);
 
-    this.water.position.set(at.x, 0, at.z);
-    this.waves.offset.set((at.x * 60) / 400 + time * 0.02, (-at.z * 60) / 400 + time * 0.03);
-    this.seabed.position.set(at.x, -5, at.z);
-    this.sky.position.set(at.x, 0, at.z);
-    this.sun.target.position.set(at.x, 0, at.z + 4);
-    this.sun.position.set(at.x + 14, 20, at.z - 6);
+    this.ocean.update(time, at, bear.mode === 'swim', poses);
+    this.sky.position.copy(camera.position);
+    // The shadow area follows in steps, because a sliding shadow map flickers along edges.
+    this.sun.target.position.set(Math.round(at.x / 2) * 2, 0, Math.round(at.z / 2) * 2 + 4);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIRECTION, 35);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, ...this.cues, ...this.rings.map((r) => r.mesh), this.dots, this.target, this.collision]);
     this.renderer.render(this.scene, camera);
   }
 
@@ -293,6 +269,8 @@ export class SceneView {
       }
     });
     this.dots.dispose();
+    this.ocean.dispose();
+    this.light.dispose();
     this.sun.shadow.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

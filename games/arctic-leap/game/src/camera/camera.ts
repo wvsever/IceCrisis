@@ -8,7 +8,7 @@ const SHOULDER = 0.9;
 
 /** Elevated third-person view behind the aim direction. A flatter jump is seen from higher up. */
 export class FollowCamera {
-  readonly view = new PerspectiveCamera(58, 1, 0.1, 400);
+  readonly view = new PerspectiveCamera(58, 1, 0.15, 1300);
   private readonly focus = new Vector3();
   private placed = false;
 
