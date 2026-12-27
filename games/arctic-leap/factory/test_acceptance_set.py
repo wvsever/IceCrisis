@@ -221,5 +221,48 @@ class CombinedAcceptanceTests(unittest.TestCase):
                 assess()
 
 
+    def test_witnessed_combined_assessment_preserves_revocation(self):
+        entries = self.archives()
+        signed = self.sign_revocation(entries["artistic"])
+        prior = revocation.checkpoint(0,revocation.genesis(self.revocation_raw))
+        head = revocation.checkpoint(1,v.sha(v.canonical(signed)))
+        key = self.root/"witness.pem"
+        subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(key)],
+                       check=True,capture_output=True,timeout=5)
+        public = subprocess.check_output(["openssl","pkey","-in",str(key),
+                       "-pubout","-outform","DER"],timeout=5)
+        policy = v.canonical({"version":1,"repository":v.REPO,"epoch":"e"*64,
+            "revocationPolicySHA256":v.sha(self.revocation_raw),
+            "acceptancePolicySHA256":v.sha(self.policy_raw),"actorId":7,
+            "publicKey":base64.b64encode(public[12:]).decode()})
+        payload = {"version":1,"kind":"arctic-leap-revocation-head-witness",
+            "repository":v.REPO,"epoch":"e"*64,"witnessPolicySHA256":v.sha(policy),
+            "revocationPolicySHA256":v.sha(self.revocation_raw),
+            "acceptancePolicySHA256":v.sha(self.policy_raw),"actorId":7,
+            "challenge":"a"*64,"challengeStartedAtMs":1000,"issuedAtMs":1500,
+            "priorCheckpoint":prior,"checkpoint":head}
+        data = self.root/"witness-payload"
+        data.write_bytes(v.canonical(payload))
+        sig = subprocess.check_output(["openssl","pkeyutl","-sign","-inkey",str(key),
+                       "-rawin","-in",str(data)],timeout=5)
+        receipt = v.canonical({"payload":payload,"signature":base64.b64encode(sig).decode()})
+        def assess(records):
+            return combined.assess_witnessed(entries,v.canonical(records),
+                self.revocation_raw,self.policy_raw,receipt_raw=receipt,witness_raw=policy,
+                expected_witness_digest=v.sha(policy),prior_checkpoint=prior,
+                challenge="a"*64,started_ms=1000,observed_ms=2000)
+        with patch.object(combined,"verify_chain",wraps=revocation.verify_chain) as check:
+            report = assess([signed])
+            self.assertEqual(check.call_count,1)
+        self.assertEqual(report["status"],"revoked-at-trusted-checkpoint")
+        self.assertEqual(report["revokedGates"],["artistic"])
+        self.assertTrue(report["checkpointWitness"]["retainedCheckpointContinuityVerified"])
+        self.assertFalse(report["latestCheckpointVerified"])
+        self.assertFalse(report["currentAcceptanceVerified"])
+        self.assertFalse(report["promotionAuthorized"])
+        with self.assertRaisesRegex(ValueError,"checkpoint length mismatch"):
+            assess([])
+
+
 if __name__ == "__main__":
     unittest.main()
