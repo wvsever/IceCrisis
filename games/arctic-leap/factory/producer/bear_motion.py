@@ -101,9 +101,16 @@ def step(phase, duty, stride, lift, peel=.55, center=0, fold=.45, out=0, toe=0, 
         down = strike * float(smoothstep(.16, 0, u))
         return paw(center + stride * (.5 - u), .13 * np.sin(down), peel * float(smoothstep(.70, 1, u)) - down, base)
     u = (phase - duty) / (1 - duty)
-    # Leaving and meeting the ground at about its own speed avoids a jerk at either end.
+    # Match the stance velocity at toe-off and touchdown, in normalized swing time.
+    # A plantigrade paw must briefly continue moving backwards relative to the body
+    # at both contacts; otherwise its world-space velocity jumps at the phase boundary.
+    # Keep the existing central swing trajectory, tapering the tangent correction
+    # towards mid-swing to limit changes to the authored reach envelope.
+    slope = -(1 - duty) / duty
     ground = -.5 * min((1 - duty) / duty, 1)
-    travel = float(smoothstep(0, 1, u)) + ground * (2 * u**3 - 3 * u**2 + u)
+    tangent = u * (1 - u) * (1 - 2 * u)
+    travel = (float(smoothstep(0, 1, u)) + ground * tangent
+              + (slope - ground) * tangent * (1 - 2 * u)**4)
     arc, reach = np.sin(np.pi * u), float(smoothstep(.55, 1, u))
     return paw(center + stride * (-.5 + travel), lift * np.sin(np.pi * u ** .85) ** 1.5 + .13 * np.sin(strike) * reach,
                peel * float(smoothstep(.75, .15, u)) + fold * np.sin(np.pi * min(u / .75, 1)) ** 2 - strike * reach
