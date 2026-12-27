@@ -15,6 +15,7 @@ from mathutils.bvhtree import BVHTree
 from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
+from scene_render_profile import profile
 from scene_water import measure_water, validate_water, water_events
 from scene_visibility import (ASSETS as VISIBILITY_ASSETS, EPSILON_METRES, probe_indices, in_frustum,
                               first_blocker, validate_visibility)
@@ -517,13 +518,14 @@ def main():
     plane("Water review surface", (distance/2, 0, 0), ocean_extent, materials["water"])
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 4 if config["synthetic"] else 12
+    render_profile = profile(config["renderProfile"], config["synthetic"])
+    scene.cycles.samples = render_profile["samples"]
     scene.cycles.use_denoising = True
     scene.cycles.seed = 0
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 4
-    scene.render.resolution_x = 320 if config["synthetic"] else 960
-    scene.render.resolution_y = 240 if config["synthetic"] else 540
+    scene.render.resolution_x = render_profile["width"]
+    scene.render.resolution_y = render_profile["height"]
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGB"
@@ -765,7 +767,7 @@ def main():
     plane("Water review swatch",(0,-1.2,0),1,materials["water"])
     swatches = render("material-swatches",(0,-.8,1.5),Vector((0,-.4,0)),2.6)
     result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
-              "frames":frames,"materialSwatches":swatches,
+              "frames":frames,"materialSwatches":swatches,"renderProfile":render_profile,
               "sequenceBoundaryDiagnostics":boundaries,"transitionDiagnosticSeconds":transition_seconds,
               "blendReviews":blends,"waterPlaneMetres":0.,"waterTransitions":water_events(frames),
               "environmentBounds":environment,"surfaceSetupSeconds":surface_setup_seconds,
