@@ -14,7 +14,7 @@ from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
 from scene_sequence import plan, relation, transition
-from scene_effects import EFFECTS, CONTROL_SAMPLE, atlas, schedule as effect_schedule, uv_rect
+from scene_effects import CARDS, EFFECTS, CONTROL_SAMPLE, atlas, schedule as effect_schedule, uv_rect
 from visual_render import (aim, world_bounds, activate_clip, mute_all,
                            collision_lines, lines, emission)
 
@@ -182,16 +182,18 @@ def effect_material(root,row):
     nodes.clear()
     tex=nodes.new("ShaderNodeTexImage")
     tex.image=image
-    tex.interpolation="Closest"
+    # Half-texel inset UVs keep linear filtering inside one atlas cell.
+    tex.interpolation="Linear"
     tex.extension="CLIP"
     transparent=nodes.new("ShaderNodeBsdfTransparent")
-    emit=nodes.new("ShaderNodeEmission")
+    # Lit like the rest of the scene, so white effects do not glow.
+    lit=nodes.new("ShaderNodeBsdfDiffuse")
     mix=nodes.new("ShaderNodeMixShader")
     output=nodes.new("ShaderNodeOutputMaterial")
-    links.new(tex.outputs["Color"],emit.inputs["Color"])
+    links.new(tex.outputs["Color"],lit.inputs["Color"])
     links.new(tex.outputs["Alpha"],mix.inputs[0])
     links.new(transparent.outputs[0],mix.inputs[1])
-    links.new(emit.outputs[0],mix.inputs[2])
+    links.new(lit.outputs[0],mix.inputs[2])
     links.new(mix.outputs[0],output.inputs["Surface"])
     return mat
 
@@ -199,9 +201,8 @@ def effect_cards(root,rows):
     materials={k:effect_material(root,r) for k,r in rows.items()}
     objects={}
     for k in EFFECTS:
-        count=2 if k=="snow-particles" else 1
         objects[k]=[]
-        for i in range(count):
+        for i in range(CARDS[k]):
             obj=plane("Review effect "+k+" "+str(i),(0,0,0),1,materials[k])
             obj.hide_render=True
             objects[k].append(obj)
@@ -271,7 +272,7 @@ def main():
     plane("Water review surface", (distance/2, 0, 0), ocean_extent, materials["water"])
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 4 if config["synthetic"] else 8
+    scene.cycles.samples = 4 if config["synthetic"] else 12
     scene.cycles.use_denoising = True
     scene.cycles.seed = 0
     scene.render.threads_mode = "FIXED"
@@ -411,7 +412,7 @@ def main():
               "limitations":["AABB clearance is not contact or collision detection",
                 "Review clock and sampled authored clips are not blended or collision-resolved animation",
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
-                "Atlas cards use prescribed placement, alpha and emissive review shading; no particle or fluid simulation",
+                "Atlas cards use prescribed placement, alpha and diffuse review shading; no particle or fluid simulation",
                 "Effect control differences can include rendering noise; no audio or private engine performance measurement"]}
     (args.out/"render.json").write_text(json.dumps(result,indent=2,allow_nan=False))
 

@@ -67,7 +67,7 @@ def main():
         if args.scene:
             source = preview.GitSource(api.main(), repo)
             scene = scene_preview.render(blender, source, report["selection"], args.out.resolve() / "scene", args.head, False)
-            result["scene"] = {"images": len(scene["render"]["frames"]) + 2, "packageBytes": scene["previewPackageBytes"]}
+            result["scene"] = {"images": scene["evidenceImages"], "packageBytes": scene["previewPackageBytes"]}
     (args.out / "review.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
 
