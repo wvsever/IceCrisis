@@ -20,6 +20,20 @@ jobs:
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: test "$(git rev-parse HEAD)" = "$HEAD"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install canonical validator
+        working-directory: games/arctic-leap/factory
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Test reproducible package and independent integrity checks
         working-directory: games/arctic-leap/factory
-        run: python3 -m unittest -v test_runtime_preview
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARCTIC_OPTIMIZED_PREVIEW_REPORT: ${{ runner.temp }}/arctic-optimized-preview.json
+        run: python3 -m unittest -v test_runtime_preview test_optimized_preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-optimized-preview-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/arctic-optimized-preview.json
+          if-no-files-found: error

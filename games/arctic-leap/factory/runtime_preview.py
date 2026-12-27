@@ -24,6 +24,7 @@ MAX_FILE = 50 * 1024 * 1024
 MAX_TOTAL = 250 * 1024 * 1024
 MAX_MANIFEST = 1024 * 1024
 MIMES = {".glb": "model/gltf-binary", ".png": "image/png", ".wav": "audio/wav"}
+PROFILES = ("core-glb-gap-repack-v1", "core-glb-u16-indices-v1")
 
 
 def require(ok, message):
@@ -269,6 +270,77 @@ def verify_dependency_graph(manifest):
         visit(asset)
 
 
+def derivative_identity(profile, asset, revision, master, original, derived):
+    # Match the versioned optimizer's JSON.stringify property order exactly.
+    return {"algorithm": profile, "assetId": asset, "sourceRevision": revision,
+            "sourceMasterSHA256": master, "sourceRuntimeSHA256": original,
+            "derivedRuntimeSHA256": derived}
+
+
+def derivative_id(identity):
+    return sha(json.dumps(identity, separators=(",", ":"), ensure_ascii=True).encode())
+
+
+def verify_optimized_manifest(m):
+    profile = m["optimizationProfile"]
+    require(profile in PROFILES, "Unsupported optimization profile")
+    before, after = {}, {}
+    before_sum = after_sum = 0
+
+    def account(objects, f):
+        key = f["path"]
+        require(isinstance(key, str) and OBJECT.fullmatch(key) and
+                key.split("/")[1].split(".")[0] == f["sha256"] and
+                MIMES[Path(key).suffix] == f["mime"] and
+                isinstance(f["gitBlob"], str) and SHA.fullmatch(f["gitBlob"]) and
+                type(f["bytes"]) is int and 0 < f["bytes"] <= MAX_FILE,
+                "Invalid optimization object metadata")
+        require(objects.setdefault(key, (f["sha256"], f["gitBlob"], f["bytes"])) ==
+                (f["sha256"], f["gitBlob"], f["bytes"]), "Conflicting optimization object metadata")
+        return f["bytes"]
+
+    for row in m["assets"]:
+        if row["kind"] == "model":
+            require(row["optimization"] == "lossless-profile-verified" and len(row["runtime"]) == 1,
+                    "Missing model derivative")
+        else:
+            require(row["optimization"] == "not-performed", "Unexpected non-model optimization")
+        for f in row["runtime"]:
+            after_sum += account(after, f)
+            if row["kind"] != "model":
+                require(not any(k in f for k in ("sourceRuntime", "derivative", "origin")),
+                        "Unexpected non-model derivative")
+                before_sum += account(before, f)
+                continue
+            original, proof = f["sourceRuntime"], f["derivative"]
+            require(f["role"] == original["role"] == "model" and
+                    f["originalName"] == original["originalName"] and
+                    f["mime"] == original["mime"] == MIMES[".glb"] and
+                    f["origin"] == "derived-not-committed", "Invalid derivative role or origin")
+            before_sum += account(before, original)
+            master = proof["identity"]["sourceMasterSHA256"]
+            require(isinstance(master, str) and HEX.fullmatch(master), "Invalid derivative master digest")
+            identity = derivative_identity(profile, row["id"], row["revision"], master,
+                                           original["sha256"], f["sha256"])
+            require(proof["identity"] == identity and proof["derivativeId"] == derivative_id(identity),
+                    "Derivative identity mismatch")
+            require(f["bytes"] <= original["bytes"] and proof["bytesSaved"] == original["bytes"] - f["bytes"],
+                    "Derivative size regression or inconsistent savings")
+            require(proof["status"] == ("reduced" if f["bytes"] < original["bytes"] else "no-benefit")
+                    and (f["bytes"] < original["bytes"] or f["sha256"] == original["sha256"]),
+                    "Invalid derivative status")
+    before_unique = sum(v[2] for v in before.values())
+    after_unique = sum(v[2] for v in after.values())
+    require(m["canonicalRuntimeBytesBeforeDedup"] == before_sum and
+            m["canonicalRuntimeBytesAfterDedup"] == before_unique and
+            m["runtimeBytesBeforeDedup"] == after_sum and m["runtimeBytesAfterDedup"] == after_unique and
+            m["deduplicatedBytes"] == after_sum - after_unique and
+            m["optimizationRuntimeBytesSaved"] == before_unique - after_unique,
+            "Optimization aggregate accounting mismatch")
+    require(m["engineDependencies"] == "not-verified" and m["performanceMeasurements"] == [],
+            "Unexpected engine performance claim")
+
+
 def verify_package(path, expected_manifest, expected_head):
     require(isinstance(expected_manifest, str) and HEX.fullmatch(expected_manifest) and isinstance(expected_head, str) and SHA.fullmatch(expected_head), "Trusted expected manifest/head required")
     with zipfile.ZipFile(path, "r") as z:
@@ -281,9 +353,16 @@ def verify_package(path, expected_manifest, expected_head):
         raw = z.read("runtime-manifest.json")
         require(sha(raw) == expected_manifest, "Manifest checksum mismatch")
         m = parse(raw)
-        require(canonical(m) == raw and m["head"] == expected_head and m["type"] == "preview-not-release" and m["releaseReady"] is False, "Package identity or release claim mismatch")
+        require(canonical(m) == raw and m["head"] == expected_head and m["releaseReady"] is False and
+                (m["version"], m["type"]) in ((1, "preview-not-release"), (2, "optimized-preview-not-release")),
+                "Package identity or release claim mismatch")
         require(m["externalRuntimeDependencies"] == [], "External package dependency")
         verify_dependency_graph(m)
+        if m["version"] == 2:
+            verify_optimized_manifest(m)
+        else:
+            require("optimizationProfile" not in m and all(a["optimization"] == "not-performed" for a in m["assets"]),
+                    "Unexpected optimized data in canonical preview")
         expected = {}
         for a in m["assets"]:
             require(a["artistic"] == "not-accepted" and a["runtimeAcceptance"] == "not-accepted", "Unexpected acceptance claim")

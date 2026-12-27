@@ -11,3 +11,19 @@ Independently verify using the trusted manifest digest printed during creation a
 The manifest records selected and missing required IDs, source descriptor hash, dependency closure, exact runtime hashes, sizes and MIME types, structural snapshot validation and byte deduplication. The human-readable output identifies release blockers. No artistic/runtime acceptance or performance is inferred; the package always says releaseReady=false. No mesh/texture/animation lossy optimization, LOD generation, material consolidation, compression decoder or production release permission is introduced. The private engine must verify actual asset loading, CSP, MIME, internal-only scripts and decoders, GPU and frame-time performance before release. The package is reproducible and integrity-verifiable; it is not a proof of runtime compatibility. The tests use deliberately nonproduction fixture bytes with an injected validator; actual structural validation is mandatory in the CLI.
 
 Independent verification also checks that the manifest has exactly one row per asset ID, well-formed revision and descriptor identities, a consistent missing-required inventory, and a complete acyclic dependency graph with matching exact target revisions. A matching trusted manifest digest alone does not establish semantic consistency. The verifier checks the declared graph; it does not independently retrieve descriptors from Git or establish engine compatibility. Regression tests construct invalid archives with matching digests to exercise this distinction.
+
+## Opt-in optimized previews
+
+The separate version-2 format `optimized-preview-not-release` is deliberately not a canonical version-1 package. Build it from a trusted exact-head checkout with the pinned validator installed:
+
+    python3 games/arctic-leap/factory/optimized_preview.py build --head HEAD --selection /trusted/selection.json --profile core-glb-u16-indices-v1 --out /output/optimized.zip
+
+The builder resolves the ordinary exact dependency closure, runs the existing canonical validator and lossless optimizer on immutable model snapshots, preserves all non-model bytes, and retains the original runtime identity, source master hash, candidate revision, derivative algorithm and derivative digest. Derived object `gitBlob` values are computed Git-style content hashes, not claims that the derived blobs are committed. The sourceRuntime record refers to the committed canonical object. No new candidate or acceptance is created. The ordinary preview command remains unchanged. The two profiles are explicitly allowlisted.
+
+The build prints actual canonical and optimized runtime-object sizes (after deduplication), complete ZIP sizes, elapsed time and per-model processing costs. Metadata overhead or changed deduplication can outweigh raw savings; negative savings are reported as such. Timings and peak RSS are intentionally outside the deterministic archive manifest.
+
+Independently verify and regenerate all derivatives from the committed snapshot:
+
+    python3 games/arctic-leap/factory/optimized_preview.py verify-rebuild --head HEAD --manifest-sha256 DIGEST --package /output/optimized.zip
+
+The basic archive verifier checks declared derivative identities and byte accounting, while verify-rebuild checks exact committed source descriptors, dependency closure, original master/runtime hashes and regenerated derivative bytes. The exact-head workflow uses deliberately padded synthetic fixtures and a real canonical validator, not production artwork. Engine compatibility, rendered equivalence and frame rates remain unverified. The optimized package is not consumed by integrated scene previews or the private engine automatically.
