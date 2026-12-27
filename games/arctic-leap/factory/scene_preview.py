@@ -166,7 +166,7 @@ def render(blender, source, selection, out, head, synthetic):
     result={"version":3,"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
-            "render":rendered,"elapsedSeconds":time.monotonic()-started,
+            "render":rendered,"evidenceImages":len(files),"elapsedSeconds":time.monotonic()-started,
             "artisticAcceptance":False,"runtimeAcceptance":False,"releaseReady":False}
     (out/"scene-review.json").write_bytes(preview.canonical(result))
     print(json.dumps({"head":head,"synthetic":synthetic,"sceneRevisions":len(assets),"evidenceImages":len(files),

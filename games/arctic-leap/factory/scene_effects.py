@@ -1,8 +1,17 @@
 """Bounded deterministic atlas sampling for integrated scene review, not simulation."""
 import math
 
+from scene_sequence import STAGES
+
 EFFECTS=("foam","snow-particles","splash")
-CONTROL_SAMPLE="05-swim-01"
+# The prescribed path puts the bear in the water at the end of the swim stage;
+# the splash starts shortly before that sample and is large when it is taken.
+CONTROL_SAMPLE="05-swim-02"
+WATER_ENTRY=STAGES.index("swim")+.65
+FOAM_WIDTH=2.4
+SPLASH_WIDTH=2.0
+SNOW_CARDS=28
+CARDS={"foam":1,"snow-particles":SNOW_CARDS,"splash":1}
 
 def atlas(layout,width,height):
     if (not isinstance(layout,dict) or set(layout)!={"columns","rows","frames","fps"}):
@@ -41,9 +50,17 @@ def schedule(sample,layouts):
     def add(asset,seconds,loop,location,width,mode):
         result.append(dict(asset=asset,frame=frame_at(layouts[asset],seconds,loop),
                            positionMetres=location,widthMetres=width,orientation=mode))
-    add("foam",t,True,[x+.55,y-.85,.025],.85,"horizontal")
-    add("snow-particles",t,True,[x+.65,y-.7,1.5],.55,"camera-facing")
-    add("snow-particles",t+.17,True,[x-.75,y-.6,1.7],.4,"camera-facing")
-    if sample["bearClip"] in ("swim","climb"):
-        add("splash",sample["bearPhase"],False,[x-.35,y-.65,.4],.75,"camera-facing")
+    add("foam",t,True,[x+.1,y-.2,.025],FOAM_WIDTH,"horizontal")
+    # Snow is a drift of small separate particles. Irrational strides scatter
+    # the cards evenly without random state; every card falls and wraps.
+    for i in range(SNOW_CARDS):
+        u,v,w=((i+.5)*k%1 for k in (.7548776662,.5698402910,.3819660113))
+        add("snow-particles",t+i*.37,True,
+            [x+(u-.5)*5,y-2+v*3.5,.4+(w*2.6-t*.6)%2.6],.07+.07*((i*.618034)%1),"camera-facing")
+    since=t-WATER_ENTRY
+    layout=layouts["splash"]
+    if 0<=since<layout["frames"]/layout["fps"]:
+        # Just behind the bear, which stays visible, with the card centre raised
+        # so its lower part stays above the water.
+        add("splash",since,False,[x,y+.3,SPLASH_WIDTH*.42],SPLASH_WIDTH,"camera-facing")
     return result
