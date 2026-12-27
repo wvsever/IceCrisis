@@ -33,6 +33,7 @@ jobs:
           ARCTIC_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-optimization.json
           ARCTIC_INDEX_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-index-optimization.json
           ARCTIC_IMAGE_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-image-optimization.json
+          ARCTIC_VERTEX_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-vertex-optimization.json
         run: node --max-old-space-size=768 --test optimize_glb.test.cjs
       - uses: actions/upload-artifact@v4
         with:
@@ -41,4 +42,5 @@ jobs:
             ${{ runner.temp }}/arctic-optimization.json
             ${{ runner.temp }}/arctic-index-optimization.json
             ${{ runner.temp }}/arctic-image-optimization.json
+            ${{ runner.temp }}/arctic-vertex-optimization.json
           if-no-files-found: error
