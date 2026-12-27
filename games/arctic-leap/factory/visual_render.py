@@ -12,6 +12,8 @@ from mathutils import Vector
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from contact_metrics import measure_contacts
 from joint_metrics import JointMotion, new_joint_budget
+from animated_surface_metrics import (SurfaceMotion, evaluated_surface, budget as surface_budget_factory,
+                                      verify_surface_fixtures)
 from crossing_metrics import diagnose, new_budget, MAX_TRIANGLES_POSE
 import time
 import resource
@@ -513,6 +515,8 @@ def main():
 
     deformation_budget = new_deformation_budget()
     joint_budget = new_joint_budget()
+    surface_budget = surface_budget_factory()
+    surface_fixture = verify_surface_fixtures() if args.fixture else None
     joint_bones = [(rig, bone) for rig in rigs for bone in rig.pose.bones]
     deformation_fixture = verify_deformation_fixtures() if args.fixture else None
     clips = []
@@ -588,19 +592,24 @@ def main():
                     "Actual imported skin fixture did not exercise strain/kinematics")
         count = 13 if args.fixture else 8
         frames = []
+        surface_motion = SurfaceMotion(count)
         for i in range(count):
             frame = start + (end - start) * i / (count - 1)
             scene.frame_set(math.floor(frame), subframe=frame - math.floor(frame))
             bpy.context.view_layer.update()
             relative = "animations/%03d/%03d.png" % (index, i)
             render(relative, (3, -4, 1.6), (256, 256) if args.fixture else (640, 480))
+            surface, surface_snapshot = evaluated_surface(meshes, surface_budget)
+            surface_motion.observe(surface_snapshot, (frame-start)/FPS)
             frames.append({"timeSeconds": (frame - start) / FPS, "image": relative,
+                           "evaluatedSurface": surface,
                            "bounds": world_bounds(meshes),
                            "geometricCrossings": evaluated_crossings(meshes, crossing_budget, extent),
                            "bones": [{"rig": rig.name, "bone": b.name,
                                       "head": list(rig.matrix_world @ b.head),
                                       "tail": list(rig.matrix_world @ b.tail)}
                                      for rig in rigs for b in rig.pose.bones]})
+        sample_metrics["evaluatedSurfaceMotion"] = surface_motion.finish()
         clips.append({"name": clip, "duration": duration, "frames": frames, "sampleMetrics": sample_metrics})
     result = {"runtimeSHA256": args.sha256, "blenderVersion": bpy.app.version_string,
               "fixture": args.fixture, "boundsBlenderCoordinates": bounds,
@@ -613,6 +622,8 @@ def main():
               "deformationFixture": deformation_fixture,
               "deformationBudgetRemaining": deformation_budget,
               "jointBudgetRemaining": joint_budget,
+              "surfaceBudgetRemaining": surface_budget,
+              "surfaceFixture": surface_fixture,
               "rigs": len(rigs), "clips": clips, "artisticAcceptance": False,
               "runtimeAcceptance": False}
     (args.out / "render.json").write_text(json.dumps(result, indent=2, allow_nan=False))

@@ -282,6 +282,16 @@ def main():
             and angular["loopJointOrientationDeltaRadians"] < .001
             and angular["loopJointAngularVelocityDeltaRadiansPerSecond"] > 1,
             "Imported twist fixture failed angular excursion or loop-velocity checks")
+    surface_motion = motion["sampleMetrics"]["evaluatedSurfaceMotion"]
+    require(surface_motion["status"] == "measured-preview-poses-only"
+            and surface_motion["maxCornerNormalStepRadians"] > .01
+            and surface_motion["loopCornerNormalDeltaRadians"] < .001,
+            "Imported skin fixture failed corner-normal motion checks")
+    require(all(f["evaluatedSurface"]["status"]=="measured-scope-only"
+                and any(o["tangentStatus"]=="measured-recomputed-active-uv"
+                        for o in f["evaluatedSurface"]["objects"])
+                for f in motion["frames"]),
+            "Imported skin fixture did not measure evaluated UV tangents at each preview pose")
     contacts=motion["sampleMetrics"]["footContacts"]
     require(motion["sampleMetrics"]["footContactStatus"]=="measured-authored-markers",
             "Fixture contact intervals not measured")
