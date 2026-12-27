@@ -45,7 +45,7 @@ def tree_identity(api, tree, path):
     return entry["sha"]
 
 
-def historical_closure(api, binding):
+def historical_closure(api, binding, *, file_hashes=None):
     base_tree = tree_at(api, binding["base"])
     head_tree = tree_at(api, binding["head"])
     inventory = read_remote(api, lookup(api, base_tree, MANIFEST), 65536)
@@ -69,6 +69,9 @@ def historical_closure(api, binding):
         identity = tree_identity(api, source, path)
         need(identity is not None, "Historical revision tree missing")
         closure[asset] = {"revision": revision, "path": path, "tree": identity}
+        if file_hashes is not None:
+            file_hashes[asset] = {"revision": revision,
+                                  "files": {name: sha(data) for name, data in sorted(snapshot.items())}}
     # The archive binds the exact accepted base and head. Reconstruct the
     # dependency graph and verify original bytes/identity, not newer revisions.
     # No claim of re-running structural or artistic acceptance is made here.
@@ -171,7 +174,23 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
     # First-parent reachability deliberately refuses histories it cannot prove.
     ancestry(api, binding["base"], merge)
     snapshots = intermediate_trees(api, merge, main)
-    closure = historical_closure(api, binding)
+    successor = historical.get("successorRevalidation")
+    accepted_hashes = {} if successor is not None else None
+    closure = historical_closure(api, binding, file_hashes=accepted_hashes)
+    if successor is not None:
+        att = successor["binding"]
+        old = att["originalBase"]
+        ancestry(api, old, binding["base"])
+        head = api.get("git/commits/" + binding["head"])
+        need(head["sha"] == binding["head"]
+             and [parent["sha"] for parent in head["parents"]] == [old],
+             "Historical successor candidate parent mismatch")
+        original_hashes = {}
+        original_closure = historical_closure(api, dict(binding, base=old),
+                                              file_hashes=original_hashes)
+        need(original_hashes == accepted_hashes == att["dependencyClosure"]
+             and original_closure == closure,
+             "Historical successor dependency closure mismatch")
     merge_tree, main_tree = tree_at(api, merge), tree_at(api, main)
     findings = []
     for name, entry in sorted(closure.items()):
@@ -206,6 +225,25 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
         observed = {canonical(review) for review in selected}
         if not {canonical(review) for review in historical["reviews"]} <= observed:
             findings.append({"kind": "archived-gate-review-changed"})
+    successor_review_current = None
+    if successor is not None:
+        successor_review_current = False
+        # The retained attestation was checked against its archived policy.
+        # Current policy may remove the role or change its authorized identities.
+        try:
+            selected = select_review(reviews, successor["binding"],
+                                     set(policy.get("revalidatorIds", [])),
+                                     set(policy["producerIds"]))
+        except ValueError:
+            findings.append({"kind": "current-successor-review-unverified"})
+        else:
+            observed = {canonical(review) for review in selected}
+            if not {canonical(review) for review in successor["reviews"]} <= observed:
+                findings.append({"kind": "archived-successor-review-changed"})
+            else:
+                successor_review_current = True
+        if not historical["successorReviewObservationsVerified"]:
+            findings.append({"kind": "historical-successor-observations-missing"})
     need(canonical(api.get(path)) == snapshot, "Reviews changed during impact analysis")
     need(merged_pr(api, binding) == merge and current_main(api) == main,
          "Main or merge identity changed during impact analysis")
@@ -216,5 +254,7 @@ def assess(api, archive_path, expected_digest, current_policy_raw):
             "dependencyClosure": closure, "findings": findings,
             "intermediateCommitsInspected": len(snapshots),
             "intermediateObjectReads": history_reads,
+            "successorClosureVerified": True if successor is not None else None,
+            "successorReviewObservedCurrent": successor_review_current,
             "currentAcceptanceVerified": False, "revocationStatusVerified": False,
             "promotionAuthorized": False}
