@@ -88,11 +88,11 @@ def atlas(size=512):
     blotch = fbm(np.stack([x * 14, y * 14, x * 0 + 3], -1), 2, 8)
     color, rough = np.zeros((size, size, 3), np.float32), np.zeros((size, size), np.float32)
     looks = dict(
-        lining=(.38, [(0, (.10, .075, .08)), (.35, (.36, .20, .20)), (.7, (.25, .11, .11)), (1, (.045, .02, .02))]),
+        lining=(.52, [(0, (.10, .075, .08)), (.35, (.36, .20, .20)), (.7, (.25, .11, .11)), (1, (.045, .02, .02))]),
         gum=(.34, [(0, (.40, .24, .24)), (.5, (.33, .20, .205)), (1, (.40, .24, .24))]),
         tooth=(.30, [(0, (.70, .60, .44)), (.35, (.86, .80, .68)), (1, (.93, .90, .82))]),
         tongue=(.46, [(0, (.46, .27, .29)), (.5, (.56, .34, .36)), (1, (.46, .27, .29))]),
-        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.55, (.42, .37, .32)), (1, (.72, .66, .57))]),
+        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.55, (.11, .095, .090)), (.80, (.34, .30, .27)), (1, (.60, .56, .50))]),
         lip=(.42, [(0, (.075, .062, .064)), (.5, (.050, .042, .044)), (1, (.075, .062, .064))]))
     for name, (r, stops) in looks.items():
         m = cell == PATCHES.index(name)
@@ -142,7 +142,7 @@ def opening(a):
     """Almond outline between the lids as angles around the gaze; the inner corner is drawn out and lower."""
     c, s = np.cos(a), np.sin(a)
     az = np.where(c > 0, 39, 45) * np.sign(c) * np.abs(c) ** .92
-    el = np.where(s > 0, 23 * np.abs(s) ** .95, -16 * np.abs(s) ** 1.1)
+    el = np.where(s > 0, 25 * np.abs(s) ** .95, -19 * np.abs(s) ** 1.1)
     return az, el + 5 * c - 4 * np.clip(-c, 0, 1) ** 2
 
 
@@ -165,8 +165,8 @@ def eye_rim(segments=32):
     """Dark skin around the opening, from its rounded edge out to below the coat."""
     a = np.linspace(0, 2 * np.pi, segments + 1)
     az, el = opening(a)
-    grow, rise, shade = np.array([(1.02, -.0004, 0), (1, .0008, .05), (1.07, .0013, .20), (1.25, .0014, .62),
-                                  (2.1, .0012, .9), (3.0, -.0025, 1)]).T[..., None]
+    grow, rise, shade = np.array([(1.02, -.0004, 0), (1, .0008, .05), (1.07, .0013, .20), (1.25, .0014, .55),
+                                  (2.0, .0014, .9), (3.0, .0010, 1), (3.5, -.0010, 1)]).T[..., None]
     points = EYE + on_eye(az * np.minimum(grow, 1.55), el * grow) * (EYE_R + rise)[..., None]
     uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, segments + 1), shade), -1)
     return sheet(points, patch("lid")(uv), EYE)
@@ -270,12 +270,12 @@ def jaws():
     """Gums, teeth and tongue as (part, joint)."""
     parts = [(tongue(), "tongue")]
     # Per tooth: angle along the arch, length, radius. Three incisors, the canine and four cheek teeth on each side.
-    cheek = [(.98, .0045, .0024), (1.14, .0060, .0033), (1.32, .0068, .0040), (1.52, .0055, .0042)]
+    cheek = [(.80, .0045, .0024), (.95, .0060, .0032), (1.10, .0068, .0038), (1.26, .0055, .0040)]
     upper = [(.055, .0060, .0021), (.165, .0060, .0021), (.275, .0064, .0023), (.47, .0135, .0036)] + cheek
     lower = [(.050, .0054, .0020), (.150, .0054, .0020), (.250, .0056, .0021), (.38, .0125, .0035)] + cheek
-    for joint, sign, size, teeth in (("head", 1, (.0290, .0770, .522), upper), ("jaw", -1, (.0265, .0720, .520), lower)):
-        level = np.array([0, mouth(.57) + sign * .0105, 0])
-        parts.append((tube(arch(np.linspace(-1.75, 1.75, 25), *size) + level, np.full(25, .0056), patch("gum"), 6), joint))
+    for joint, sign, size, teeth in (("head", 1, (.0290, .0770, .522), upper), ("jaw", -1, (.0245, .0700, .522), lower)):
+        level = np.array([0, mouth(.57) + (.0105 if sign > 0 else -.0085), 0])
+        parts.append((tube(arch(np.linspace(-1.42, 1.42, 25), *size) + level, np.full(25, .0056), patch("gum"), 6), joint))
         for angle, length, radius in teeth:
             for m in (1, -1):
                 base = arch(np.array(angle * m), *size) + level - [0, sign * .0030, 0]
@@ -311,7 +311,7 @@ def lining(verts, tri, field):
     # Where the head is narrow, keep the pocket below the skin.
     for _ in range(3):
         slope = core.gradient(field, v[n:].astype(np.float32), .002)
-        v[n:] -= slope * np.maximum(field(v[n:]) + .004, 0)[:, None]
+        v[n:] -= slope * np.maximum(field(v[n:]) + .007, 0)[:, None]
     t = bio.drop_flat(t, v)
     return (v, t, patch("lining")(np.concatenate(uv))[t.ravel()], smooth_normals(v, t)), np.concatenate(share)
 

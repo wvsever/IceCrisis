@@ -24,6 +24,9 @@ try:
     import bpy  # noqa: F401
 except ImportError:  # the shapes, motion and encoder below are plain numpy
     sys.modules.update(bpy=mock.MagicMock(), mathutils=mock.MagicMock())
+import bear
+import bear_coat
+import bear_face
 import bear_motion
 import bear_rig
 import blender_io
@@ -86,6 +89,83 @@ class Rig(unittest.TestCase):
         w = rig.limit(np.random.default_rng(1).random((50, 9)))
         self.assertLessEqual((w > 0).sum(1).max(), 4)
         np.testing.assert_allclose(w.sum(1), 1)
+
+
+class BearSurface(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        v, q = core.surface_nets(bear.field, (-.27, -.02, -.72), (.27, .82, .62), .016)
+        cls.v = core.largest_component(v, q)[0].astype(np.float64)
+        n = core.gradient(bear.field, cls.v.astype(np.float32), .002).astype(np.float64)
+        cls.n = n / np.linalg.norm(n, axis=1, keepdims=True)
+        cls.q = cls.v - bear_rig.SHIFT
+        cls.hair = bear_coat.hair(cls.v, cls.n)
+
+    def test_body_keeps_the_size_that_the_game_collides_with(self):
+        size = np.ptp(self.v, axis=0)
+        self.assertTrue(.30 < size[0] < .42 and .72 < size[1] < .80 and .98 < size[2] < 1.08, size)
+        self.assertAlmostEqual(self.v[:, 1].min(), .0065, delta=.004)  # the pads fill the rest
+
+    def test_hair_is_finite_bounded_and_points_away_from_the_skin(self):
+        length = np.linalg.norm(self.hair, axis=1)
+        self.assertTrue(np.isfinite(self.hair).all())
+        self.assertLess(length.max(), .10)
+        furry = bear_coat.bare(self.q) < .5
+        self.assertGreater(length[furry].min(), .003)
+        rise = (self.hair * self.n).sum(1)[furry] / length[furry]
+        self.assertTrue((rise > .25).all() and (rise < .70).all())
+
+    def test_hair_lengths_follow_the_parts_of_the_body(self):
+        length, (x, y, z) = np.linalg.norm(self.hair, axis=1), self.q.T
+        muzzle = length[(z > .55) & (y > .655)].mean()
+        back = length[(y > .63) & (np.abs(z) < .1)].mean()
+        belly = length[(self.n[:, 1] < -.9) & (y > .2) & (np.abs(z + .05) < .08)].mean()
+        self.assertTrue(muzzle < .015 < .035 < back < .055 < .065 < belly, (muzzle, back, belly))
+
+    def test_bare_skin_carries_no_hair(self):
+        points = np.stack([bear_rig.EYE, bear_rig.at(0, .668, .625)])
+        self.assertEqual(np.abs(bear_coat.hair(points, np.tile([0, 0, 1.], (2, 1)))).max(), 0)
+
+    def test_closed_lids_meet_and_cover_the_opening_and_open_ones_clear_it(self):
+        upper, lower = bear_face.lid(True), bear_face.lid(False)
+        turned = [(p[0] - bear_rig.EYE) @ rig.rx(a).T for p, a in ((upper, bear_rig.LID_CLOSED), (lower, bear_rig.LIDLOW_CLOSED))]
+        np.testing.assert_allclose(turned[0][:13], turned[1][:13], atol=1e-9)  # the first row is the edge
+        az, el = bear_face.opening(np.linspace(0, 2 * np.pi, 60))
+        edge = bear_face.seam(az)
+        self.assertTrue((el.max() < 46) and (el.min() > -58) and (np.abs(az) < 62).all() and (edge < 25).all())
+        for (points, *_), sign in ((upper, 1), (lower, -1)):
+            d = (points[:13] - bear_rig.EYE) / np.linalg.norm(points[:13] - bear_rig.EYE, axis=1)[:, None]
+            across = np.degrees(np.arctan2(d @ bear_face.OUT, d @ bear_face.GAZE))
+            height = np.interp(az, across, np.degrees(np.arcsin(d @ bear_face.UP)))
+            half = sign * (el - edge) > 5
+            self.assertTrue((sign * (height - el)[half] > -2).all(), (sign * (height - el)[half]).min())
+
+    def test_mouth_parts_hang_from_their_own_joints(self):
+        parts = bear_face.jaws()
+        count = {joint: sum(j == joint for _, j in parts) for joint in ("head", "jaw", "tongue")}
+        self.assertEqual(count, {"head": 17, "jaw": 17, "tongue": 1})
+        for (v, t, uv, n), _ in parts:
+            self.assertTrue(np.isfinite(n).all() and uv.min() >= 0 and uv.max() <= 1)
+            self.assertEqual(len(uv), 3 * len(t))
+            self.assertLess(bear.field(v.astype(np.float32)).max(), 0)  # inside the closed mouth
+
+    def test_ten_pads_and_claws_belong_to_each_pair_of_paws(self):
+        claws = bear_face.claws()
+        self.assertEqual(len(claws), 20)
+        for (v, _, _, _), joint in claws:
+            self.assertEqual(np.sign(v[:, 0]).min(), np.sign(v[:, 0]).max())
+            self.assertEqual(np.sign(v[0, 0]), bear_rig.side_of(joint))
+            self.assertGreater(v[:, 1].min(), 0)
+        self.assertGreater(bear_face.pads()[0][:, 1].min(), 0)
+
+    def test_locks_are_rooted_in_long_hair_and_leave_the_skin(self):
+        w = np.eye(3)[np.arange(len(self.v)) % 3]
+        v, tri, uv, normal, weight = bear_coat.locks(self.v, self.n, self.hair, w, 200)
+        self.assertEqual((len(v), len(tri), len(uv)), (1600, 1200, 3600))
+        self.assertTrue(np.isfinite(v).all() and np.isfinite(normal).all())
+        depth = bear.field(v.astype(np.float32)).reshape(200, 4, 2).mean(2)
+        self.assertLess(np.abs(depth[:, 0]).max(), .012)
+        self.assertGreater(np.median(depth[:, 3]), .012)
 
 
 class BearMotion(unittest.TestCase):

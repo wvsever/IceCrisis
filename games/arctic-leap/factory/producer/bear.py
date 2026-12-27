@@ -76,8 +76,9 @@ def field(p):
     add(ellipsoid(q, (.106, .325, -.140), (.050, .085, .110)), .08)
     add(capsule(q, KNEE - s, ANKLE - s, .053, .037), .065)
     add(ellipsoid(q, (.120, .245, -.225), (.042, .085, .050)), .045)
+    add(capsule(q, (.100, .400, -.302), (.118, .160, -.292), .060, .034), .06)
     add(capsule(q, (.120, .200, -.262), (.117, .070, -.328), .024, .027), .03)
-    add(capsule(q, (0, .545, -.352), (0, .465, -.392), .030, .018, (.72, 1, 1)), .03)
+    add(capsule(q, (0, .530, -.350), (0, .455, -.381), .021, .013, (.8, 1, 1)), .05)
     low = q[..., 1] < .20
     if low.any():
         near = q[low]
@@ -86,7 +87,7 @@ def field(p):
     # The lower jaw is narrower and shorter than the lips above it.
     d = d + .0030 * smoothstep(.0015, -.0050, q[..., 1] - bear_face.mouth(q[..., 2])) * smoothstep(.495, .535, q[..., 2])
     # The socket: wherever the brow goes, the skin stays behind the front of the eye.
-    d = smax(d, EYE_R - .0010 - np.linalg.norm(q - (EYE - s).astype(np.float32), axis=-1), .003)
+    d = smax(d, EYE_R - .0025 - np.linalg.norm(q - (EYE - s).astype(np.float32), axis=-1), .003)
     # Fat, muscle and bone under a loose skin: no two places are quite alike.
     p = np.asarray(p, np.float32)
     body = smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
@@ -130,15 +131,17 @@ def weigh(verts, tri, kind, bones):
         nonlocal w
         w = w * (1 - share[:, None]) + np.eye(len(names))[names.index(joint)] * share[:, None]
     q = verts - SHIFT
+    # Hips and shoulders turn far; a wide, gradual share keeps their volume where a narrow one would dent.
+    w = soften(tri, w, (q[:, 1] < .14) | (q[:, 2] > .24), 36)
     pull("belly", .60 * np.exp(-(((q - [0, .325, -.045]) / [.135, .075, .150]) ** 2).sum(1)))
     for side, m in (("L", 1), ("R", -1)):
-        pull("ham." + side, .55 * np.exp(-(((q - [m * .100, .420, -.330]) / [.065, .110, .065]) ** 2).sum(1)))
+        pull("ham." + side, .38 * np.exp(-(((q - [m * .095, .430, -.325]) / [.075, .110, .070]) ** 2).sum(1)))
     # The lower lip belongs to the jaw outright, so the mouth opens along the cut.
     upper = q[:, 1] > bear_face.mouth(q[:, 2])
     below = bear_face.mouth(q[:, 2]) - q[:, 1]
     pull("head", smoothstep(.465, .500, q[:, 2]) * smoothstep(.040, .004, below))
     share = bear_face.jaw_share(q[:, 2])
-    pull("jaw", ~upper * (share + (1 - share) * .7 * smoothstep(.002, .028, below) * smoothstep(.455, .500, q[:, 2])))
+    pull("jaw", ~upper * (share + (1 - share) * .35 * smoothstep(.002, .028, below) * smoothstep(.455, .500, q[:, 2])))
     pull("head", (kind == NOSE) * 1.)
     pads, fur = np.nonzero(kind == PAD)[0], np.nonzero(kind == FUR)[0]
     w[pads] = w[fur[nearest(verts[pads], verts[fur])]]
