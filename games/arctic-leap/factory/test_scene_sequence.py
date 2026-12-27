@@ -1,5 +1,6 @@
 import copy
 import unittest
+from scene_contacts import sample_indices, validate_contacts, MAX_SAMPLES
 from scene_sequence import (plan, relation, transition, validate_schedule, STAGES,
                             vertex_transition, validate_boundaries)
 
@@ -67,6 +68,36 @@ class SequenceTests(unittest.TestCase):
                 validate_boundaries(frames,broken)
         with self.assertRaises(ValueError):
             validate_boundaries(frames,list(reversed(evidence)))
+
+    def test_surface_evidence(self):
+        self.assertEqual(sample_indices(3),[0,1,2])
+        indices=sample_indices(1000000)
+        self.assertEqual(len(indices),MAX_SAMPLES)
+        self.assertEqual(len(set(indices)),MAX_SAMPLES)
+        for invalid in (0,1000001,True):
+            with self.assertRaises(ValueError):
+                sample_indices(invalid)
+        nearest={"sampleCount":3,"nearest":{"sourceVertexMetres":[0,0,.5],
+                   "targetSurfaceMetres":[0,0,0],"distanceMetres":.5}}
+        hit={"sourceVertexMetres":[0,0,-.2],"targetSurfaceMetres":[0,0,0],
+             "verticalClearanceMetres":-.2}
+        support={"sampleCount":3,"hitCount":1,"minimum":hit,"maximum":hit}
+        empty={"sampleCount":3,"hitCount":0,"minimum":None,"maximum":None}
+        row={"bearToFish":nearest,"fishToBear":copy.deepcopy(nearest),
+             "bearFloeSupport":{"ice-floe-a":support,"ice-floe-b":empty},"elapsedSeconds":.1}
+        validate_contacts(row)
+        broken=copy.deepcopy(row)
+        broken["bearToFish"]["nearest"]["distanceMetres"]=0
+        with self.assertRaises(ValueError):
+            validate_contacts(broken)
+        broken=copy.deepcopy(row)
+        broken["bearFloeSupport"]["ice-floe-b"]["hitCount"]=1
+        with self.assertRaises((ValueError,TypeError)):
+            validate_contacts(broken)
+        broken=copy.deepcopy(row)
+        broken["bearFloeSupport"]["ice-floe-a"]["minimum"]["targetSurfaceMetres"][0]=1
+        with self.assertRaises(ValueError):
+            validate_contacts(broken)
 
 if __name__=="__main__":
     unittest.main()

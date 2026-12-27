@@ -13,6 +13,7 @@ from rigged_lifecycle import blender_run, candidate
 from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
+from scene_contacts import validate_contacts
 from scene_sequence import plan, validate_schedule, validate_boundaries
 from scene_effects import EFFECTS, CONTROL_SAMPLE, atlas, schedule, uv_rect
 from scene_effect_fixture import effect_fixture
@@ -128,6 +129,11 @@ def render(blender, source, selection, out, head, synthetic):
                       dims["ice-floe-b"][0],dims["polar-bear-cub"][0])
         validate_schedule(rendered["frames"],expected)
         validate_boundaries(rendered["frames"],rendered["sequenceBoundaryDiagnostics"])
+        for frame in rendered["frames"]:
+            validate_contacts(frame["sampledSurfaceDiagnostics"])
+        setup=rendered["surfaceSetupSeconds"]
+        require(type(setup) in (int,float) and math.isfinite(setup) and setup>=0,
+                "Invalid surface setup cost")
         seconds=rendered["transitionDiagnosticSeconds"]
         require(type(seconds) in (float,int) and math.isfinite(seconds) and seconds>=0,
                 "Invalid transition diagnostic cost")
@@ -167,7 +173,7 @@ def render(blender, source, selection, out, head, synthetic):
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":4,"head":head,"inputCommit":source.head,"synthetic":synthetic,
+    result={"version":5,"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,
             "render":rendered,"evidenceImages":len(files),"elapsedSeconds":time.monotonic()-started,
