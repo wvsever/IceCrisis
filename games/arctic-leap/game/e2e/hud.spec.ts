@@ -9,7 +9,7 @@ test('HUD exposes authoritative score, progress and charge without relying on co
   await bot.begin();
 
   const progress = page.getByRole('progressbar', { name: 'Route progress' });
-  const charge = page.getByRole('progressbar', { name: 'Jump', includeHidden: true });
+  const charge = page.locator('.hud .charge [role=progressbar]');
   await expect(progress).toHaveAttribute('aria-valuenow', '0');
   await expect(progress).toHaveAttribute('aria-valuetext', /^Floe 1 of /);
   await expect(page.locator('.hud .score strong')).toHaveText('0');
@@ -27,6 +27,7 @@ test('HUD exposes authoritative score, progress and charge without relying on co
   } finally {
     await page.keyboard.up('Space');
   }
+  await bot.until((state) => state.bear.charge < 0 && !state.bear.chargeLocked, 3);
   await expect(charge).toBeHidden();
   const landed = await bot.hop(1, false);
   expect(landed.bear.floe).toBe(1);
