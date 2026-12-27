@@ -369,5 +369,96 @@ class BoundaryHierarchyTests(unittest.TestCase):
         self.assertIsNotNone(row["contact"])
 
 
+class WindingReuseTests(unittest.TestCase):
+    def shell(self):
+        raw=ComponentOccupancyTests().shell("shell")
+        return [BoundaryHierarchyTests.box(n,i,pts)[:4]+(ids,pts) for n,i,ids,pts in raw]
+
+    def cache(self,entries=8192):
+        from winding_cache import WindingCache
+        from crossing_metrics import solid_angle,prepared_solid_angle,prepare_winding_vertex
+        return WindingCache(1e-8,solid_angle,prepared_solid_angle,prepare_winding_vertex,entries)
+
+    def test_exact_scalar_results_and_ambiguous_point_reuse(self):
+        import math
+        from crossing_metrics import solid_angle
+        faces=self.shell()
+        cache=self.cache()
+        target=cache.target(faces)
+        for point in ((.5,.5,.5),(3.,3.,3.),(0.,.5,.5),(0.,0.,0.)):
+            angles=[solid_angle(point,f[5],1e-8) for f in faces]
+            status,value,used=cache.evaluate(target,point,4)
+            if any(a is None for a in angles):
+                self.assertEqual((status,value),("ambiguous",None))
+            else:
+                self.assertEqual(status,"measured")
+                self.assertEqual(value.hex(),(abs(math.fsum(angles))/(4*math.pi)).hex())
+            self.assertGreater(used,0)
+            self.assertEqual(cache.evaluate(target,point,0),(status,value,0))
+        self.assertEqual(cache.report()["cacheHits"],4)
+        self.assertGreater(cache.report()["vertexPreparationHits"],0)
+
+    def test_target_identity_budget_and_capacity(self):
+        faces=self.shell()
+        cache=self.cache(1)
+        target=cache.target(faces)
+        point=(.5,.5,.5)
+        self.assertEqual(cache.evaluate(target,point,3),("budget",None,0))
+        self.assertEqual(cache.report()["cachedQueries"],0)
+        self.assertEqual(cache.evaluate(target,point,4)[0],"measured")
+        self.assertIs(cache.target(list(faces)),target)
+        self.assertEqual(cache.evaluate(target,point,0)[2],0)
+        other=cache.target(list(reversed(faces)))
+        self.assertNotEqual(other[0],target[0])
+        self.assertEqual(cache.evaluate(other,point,0),("budget",None,0))
+        self.assertEqual(cache.evaluate(other,point,4)[2],4)
+        self.assertEqual(cache.report()["cacheAdmissionRefusals"],1)
+        self.assertEqual(cache.evaluate(other,point,0),("budget",None,0))
+
+    def test_shared_pose_object_component_results_and_budget(self):
+        shell=ComponentOccupancyTests().shell("shell")
+        inner=ComponentOccupancyTests().shell("inside",origin=(.5,.5,.5),scale=.3)
+        result=diagnose(shell+inner,new_budget(),4)
+        self.assertEqual(result["solidOccupancy"]["insideProbes"],3)
+        self.assertEqual(result["componentOccupancy"]["allVerticesInsidePairs"],1)
+        self.assertEqual(result["windingEvaluation"]["cacheHits"],3)
+        self.assertEqual(result["solidOccupancy"]["faceTests"],12)
+        self.assertEqual(result["componentOccupancy"]["faceTests"],4)
+        budget=new_budget();budget["componentFaceTestsRemaining"]=3
+        result=diagnose(shell+inner,budget,4)
+        self.assertEqual(result["componentOccupancy"]["status"],"partial-component-face-budget")
+        self.assertEqual(result["componentOccupancy"]["allVerticesInsidePairs"],0)
+
+    def test_repeat_query_benchmark_and_exact_coordinate_keys(self):
+        import json
+        import math
+        import time
+        from crossing_metrics import solid_angle
+        # 64 translated tetrahedral face sets, distinct indexed vertices.
+        faces=[]
+        for i in range(64):
+            raw=ComponentOccupancyTests().shell("shell",i*4,i*4,(i*5.,0.,0.))
+            faces.extend(BoundaryHierarchyTests.box(n,j,pts)[:4]+(ids,pts) for n,j,ids,pts in raw)
+        points=[(.5,.5,.5),(.7,.5,.5),(3.,3.,3.)]*128
+        started=time.perf_counter()
+        expected=[abs(math.fsum(solid_angle(point,f[5],1e-8) for f in faces))/(4*math.pi) for point in points]
+        baseline=time.perf_counter()-started
+        cache=self.cache()
+        target=cache.target(faces)
+        started=time.perf_counter()
+        actual=[cache.evaluate(target,point,len(faces))[1] for point in points]
+        elapsed=time.perf_counter()-started
+        self.assertEqual([x.hex() for x in actual],[x.hex() for x in expected])
+        self.assertEqual(cache.report()["faceTests"],3*len(faces))
+        self.assertEqual(cache.report()["cacheHits"],len(points)-3)
+        print("WINDING_REUSE_BENCHMARK "+json.dumps({"referenceSeconds":baseline,
+              "reuseSeconds":elapsed,"referenceFaceTests":len(points)*len(faces),
+              "reuse":cache.report()}),flush=True)
+        a=cache.evaluate(target,(0.,.5,.5),len(faces))
+        b=cache.evaluate(target,(-0.,.5,.5),len(faces))
+        self.assertGreater(a[2],0)
+        self.assertGreater(b[2],0)
+
+
 if __name__ == "__main__":
     unittest.main()

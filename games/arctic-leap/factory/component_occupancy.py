@@ -7,6 +7,7 @@ import time
 import resource
 from containment_boundary import BoundaryReview
 from shell_topology import inspect_shell
+from winding_cache import WindingCache
 
 MAX_COMPONENTS=64
 MAX_VERTEX_TESTS_POSE=250000
@@ -64,7 +65,7 @@ def components(boxes,excluded_objects=frozenset(),contact_faces=frozenset(),eps=
     return result
 
 
-def component_occupancy(boxes,budget,eps,solid_angle,excluded_objects=frozenset(),contact_faces=frozenset()):
+def component_occupancy(boxes,budget,eps,solid_angle,excluded_objects=frozenset(),contact_faces=frozenset(),winding_cache=None):
     started=time.perf_counter()
     result={"status":"measured-scope-only","componentCount":0,"eligibleTargets":0,
             "ineligibleTargets":0,"completedPairs":0,"sameObjectCompletedPairs":0,
@@ -72,7 +73,8 @@ def component_occupancy(boxes,budget,eps,solid_angle,excluded_objects=frozenset(
             "vertexTests":0,"faceTests":0,"allVerticesInsidePairs":0,
             "sameObjectAllVerticesInsidePairs":0,"mixedInsideOutsidePairs":0,
             "witnesses":[]}
-    boundary=BoundaryReview(budget,eps,solid_angle)
+    winding_cache=winding_cache if winding_cache is not None else WindingCache(eps,solid_angle)
+    boundary=BoundaryReview(budget,eps,solid_angle,winding_cache)
     def finish():
         result["boundaryReview"]=boundary.finish(result["status"])
         for key,cap,used in (("componentVertexTestsRemaining",MAX_VERTEX_TESTS_MODEL,"vertexTests"),
@@ -95,6 +97,7 @@ def component_occupancy(boxes,budget,eps,solid_angle,excluded_objects=frozenset(
     if len(parts)<2:
         result["status"]="unmeasured-no-distinct-component-pair"
         return finish()
+    target_refs={id(p):winding_cache.target(p["faces"]) for p in parts if p["eligible"]}
     vlimit=min(MAX_VERTEX_TESTS_POSE,budget.get("componentVertexTestsRemaining",MAX_VERTEX_TESTS_MODEL))
     flimit=min(MAX_FACE_TESTS_POSE,budget.get("componentFaceTestsRemaining",MAX_FACE_TESTS_MODEL))
     def identity(p):
@@ -116,20 +119,14 @@ def component_occupancy(boxes,budget,eps,solid_angle,excluded_objects=frozenset(
                 if any(point[k]<=target["lo"][k]+eps or point[k]>=target["hi"][k]-eps for k in range(3)):
                     ambiguous+=1
                     continue
-                if result["faceTests"]+len(target["faces"])>flimit:
+                status,winding,used=winding_cache.evaluate(target_refs[id(target)],point,flimit-result["faceTests"])
+                result["faceTests"]+=used
+                if status=="budget":
                     result["status"]="partial-component-face-budget"
                     return finish()
-                angles=[]
-                for face in target["faces"]:
-                    result["faceTests"]+=1
-                    a=solid_angle(point,face[5],eps)
-                    if a is None:
-                        break
-                    angles.append(a)
-                if len(angles)!=len(target["faces"]):
+                if status!="measured":
                     ambiguous+=1
                     continue
-                winding=abs(math.fsum(angles))/(4*math.pi)
                 if abs(winding-1)<=1e-5:
                     inside+=1
                     if witness is None:
