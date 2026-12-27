@@ -132,15 +132,19 @@ def verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint
     need(len(records) == trusted["sequence"], "Revocation checkpoint length mismatch")
     previous = genesis(revocation_raw)
     policy_hash = sha(revocation_raw)
-    seen_targets = set()
+    seen_bindings = set()
+    seen_archives = set()
     for sequence, record in enumerate(records, 1):
         need(isinstance(record, dict) and set(record) == {"payload", "signature"},
              "Invalid signed revocation record")
         payload = record["payload"]
         validate_payload(payload, policy, keys, policy_hash, sequence, previous)
-        target = (payload["archiveSHA256"], payload["acceptanceBindingSHA256"])
-        need(target not in seen_targets, "Duplicate revocation target")
-        seen_targets.add(target)
+        target = payload["acceptanceBindingSHA256"]
+        archive = payload["archiveSHA256"]
+        need(target not in seen_bindings and archive not in seen_archives,
+             "Duplicate revocation target")
+        seen_bindings.add(target)
+        seen_archives.add(archive)
         verify_signature(keys[payload["actorId"]], canonical(payload),
                          decode(record["signature"], 64))
         previous = sha(canonical(record))
@@ -163,6 +167,8 @@ def assess(archive_path, expected_archive_digest, ledger_raw, revocation_raw,
         if payload["archiveSHA256"] == expected_archive_digest:
             need(payload["acceptanceBindingSHA256"] == binding_hash,
                  "Revocation target binding mismatch")
+        # Re-archiving the same acceptance binding must not evade revocation.
+        if payload["acceptanceBindingSHA256"] == binding_hash:
             matches.append(payload)
     return {"status": "revoked-at-trusted-checkpoint" if matches else
                       "no-revocation-at-trusted-checkpoint",

@@ -57,7 +57,7 @@ class RevocationTests(unittest.TestCase):
     def test_signed_revocation_and_checkpoint(self):
         first = self.sign(self.payload())
         second = self.sign(self.payload(sequence=2,previousSHA256=v.sha(v.canonical(first)),
-                                        archiveSHA256="c"*64))
+                                        archiveSHA256="c"*64,acceptanceBindingSHA256="d"*64))
         self.assertEqual(self.check([first,second]),[first,second])
         trusted = r.checkpoint(2,v.sha(v.canonical(second)))
         with self.assertRaisesRegex(ValueError,"checkpoint length"):
@@ -76,6 +76,10 @@ class RevocationTests(unittest.TestCase):
         duplicate = self.sign(self.payload(sequence=2,previousSHA256=v.sha(v.canonical(first))))
         with self.assertRaisesRegex(ValueError,"Duplicate revocation target"):
             self.check([first,duplicate])
+        rearchive = self.sign(self.payload(sequence=2,previousSHA256=v.sha(v.canonical(first)),
+                                           archiveSHA256="c"*64))
+        with self.assertRaisesRegex(ValueError,"Duplicate revocation target"):
+            self.check([first,rearchive])
 
     def test_role_separation_and_policy_binding(self):
         for uid in (1,2,3,4,5):
@@ -102,6 +106,11 @@ class RevocationTests(unittest.TestCase):
             self.assertFalse(report["currentAcceptanceVerified"])
             self.assertFalse(report["latestCheckpointVerified"])
             self.assertFalse(report["promotionAuthorized"])
+            # A different independently anchored archive of the exact same
+            # acceptance cannot bypass the signed binding-level revocation.
+            repacked = r.assess(None,"c"*64,v.canonical([record]),self.raw,
+                                self.acceptance,trusted)
+            self.assertEqual(repacked["status"],"revoked-at-trusted-checkpoint")
             wrong = self.sign(self.payload(acceptanceBindingSHA256="0"*64))
             with self.assertRaisesRegex(ValueError,"target binding mismatch"):
                 r.assess(None,self.archive,v.canonical([wrong]),self.raw,self.acceptance,

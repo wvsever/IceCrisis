@@ -33,3 +33,8 @@ external monotonic witness or policy-rotation protocol is implemented here.
 Those interfaces require coordination with the transactional authority agent.
 Do not start a parallel production ledger. Neither a valid signature nor
 absence of revocation authorizes acceptance or promotion.
+
+Revocation applies to the canonical acceptance binding, not merely one ZIP
+representation. An independently anchored re-archive of the same binding
+remains revoked; duplicate binding or archive targets in one epoch are
+refused. The original signed archive digest remains provenance of the action.
