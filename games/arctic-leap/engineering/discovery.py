@@ -106,10 +106,10 @@ def read_policy(policy):
         result[n] = dict(scope=scope, priority=priority, dependencies=deps)
     return result
 
-def discover(api, policy, clock=time.time):
+def discover(api, policy, clock=time.time, dependency_verifier=None):
     """Trusted adapter snapshot; double-read detects observed drift, not an atomic GitHub view.
 
-    Dependencies intentionally remain blocked until a verified closure provider exists.
+    Dependencies remain blocked unless a trusted acceptance provider verifies them.
     No issue becomes eligible merely because GitHub calls it closed.
     """
     rules = read_policy(policy)
@@ -145,6 +145,10 @@ def discover(api, policy, clock=time.time):
                 mentioned.update(int(x) for x in re.findall(r"(?<!\w)#([1-9][0-9]{0,9})\b", value))
                 mentioned.update(int(x) for x in re.findall(
                     r"https://github\.com/wvsever/IceCrisis/issues/([1-9][0-9]{0,9})\b", value, re.I))
+    needed=sorted({dep for n in issues if n in rules
+                   for dep in rules[n]["dependencies"] if dep not in issues})
+    verified={} if dependency_verifier is None else dependency_verifier(api,needed,set(issues))
+    require(isinstance(verified,dict) and set(verified)<=set(needed),"INVALID_DEPENDENCY_EVIDENCE")
     final_prs = pages(api, "pulls?state=open&sort=created&direction=asc", 100, number)
     require({n: pr_binding(row) for n, row in final_prs.items()} == pr_keys, "PR_INVENTORY_DRIFT")
     final_all = pages(api, "issues?state=open&sort=created&direction=asc", 500, number)
@@ -159,9 +163,11 @@ def discover(api, policy, clock=time.time):
             continue
         rows.append(dict(issue=n, scope=rule["scope"], priority=rule["priority"],
                          eligible=True, openPR=n in mentioned,
-                         dependenciesSatisfied=not rule["dependencies"]))
+                         dependenciesSatisfied=all(dep in verified for dep in rule["dependencies"])))
     snapshot = dict(complete=True, observedAt=started, openPRPathsComplete=True,
                     openPRPaths=sorted(changed), issues=rows)
+    if verified:
+        snapshot["dependencyEvidence"]={str(n):verified[n] for n in sorted(verified)}
     open_pr_paths(snapshot)
     require(len(canonical(snapshot)) <= 450000, "SNAPSHOT_LIMIT")
     return {"snapshot": snapshot,

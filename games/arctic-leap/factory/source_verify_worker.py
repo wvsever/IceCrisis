@@ -134,7 +134,7 @@ def skeletal_contract(bound_rigs):
                             "influencingBones": sorted(influencing)}
     return result
 
-def evaluated_motion(scene, expected, mesh_bindings):
+def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
     """Bounded isolated clip sampling, in mesh-local units (not object motion).
 
     Called on a freshly reopened master after export. Changes to animation
@@ -206,6 +206,24 @@ def evaluated_motion(scene, expected, mesh_bindings):
     # Count both sides of paired evaluations across the entire asset.
     remaining_vertex_samples = 150000000
     results = {}
+    # Start with a conservative linear-blend, single-mesh profile. No
+    # assumption of equivalence for dual quaternion, mask, shape key or
+    # downstream modifier deformation.
+    sample_obj = None
+    if len(mesh_bindings) == 1:
+        obj, rig = mesh_bindings[0]
+        if len(obj.modifiers) == 1 and obj.data.shape_keys is None:
+            mod = obj.modifiers[0]
+            if (mod.type == "ARMATURE" and not mod.use_deform_preserve_volume
+                    and not mod.use_bone_envelopes and not mod.vertex_group
+                    and not mod.use_multi_modifier):
+                sample_obj = obj
+    if sample_obj is None:
+        animation_witness.update(status="unsupported", reason="Requires one mesh with only linear armature deformation")
+    else:
+        n = len(sample_obj.data.vertices)
+        indices = sorted({i*(n-1)//max(1,min(n,32)-1) for i in range(min(n,32))})
+        animation_witness.update(status="sampled", mesh=sample_obj.name, indices=indices, clips={})
     for name in sorted(expected):
         participating = set()
         intervals = []
@@ -247,10 +265,30 @@ def evaluated_motion(scene, expected, mesh_bindings):
         first = previous = first_contribution = None
         maximum = step = endpoint = contribution_change = contribution_peak = 0.0
         paired_vertex_samples = 0
+        native = [f for f in frames if abs(f-round(f)) < 1e-8]
+        sample_frames = set()
+        if sample_obj is not None:
+            if len(intervals) == 1 and len(native) >= 3 and start == native[0] and end == native[-1]:
+                sample_frames = {native[i*(len(native)-1)//4] for i in range(5)}
+                animation_witness["clips"][name] = {"duration": (end-start)*scene.render.fps_base/scene.render.fps,
+                                                     "samples": []}
+            else:
+                animation_witness["clips"][name] = {"unsupported": "Non-single interval or insufficient native frames"}
         for frame in frames:
             whole = math.floor(frame)
             scene.frame_set(whole, subframe=frame - whole)
             current = [coordinates(obj) for obj in objects]
+            if sample_obj is not None and frame in sample_frames:
+                evaluated = sample_obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                matrix = np.array(evaluated.matrix_world, dtype=np.float64)
+                points = current[objects.index(sample_obj)][indices].astype(np.float64)
+                world_points = points @ matrix[:3,:3].T + matrix[:3,3]
+                yup = world_points[:, [0,2,1]]
+                yup[:,2] *= -1
+                require(bool(np.isfinite(yup).all()), "Nonfinite source animation witness")
+                animation_witness["clips"][name]["samples"].append({
+                    "seconds": (frame-start)*scene.render.fps_base/scene.render.fps,
+                    "positions": yup.tolist()})
             vertex_count = sum(len(v) for v in current)
             require(vertex_count <= 1000000, "Evaluated clip vertex budget exceeded")
             require(2 * vertex_count <= remaining_vertex_samples,
@@ -474,6 +512,7 @@ def inspect():
     export_seconds = time.monotonic() - started
     motion_started = time.monotonic()
     motion = {}
+    animation_witness = {"status": "unsupported", "reason": "Not a rigged model"}
     # Reopen the unchanged source rather than risk measuring exporter-mutated
     # state; retain plain evidence from the original inspection before reopening.
     bone_count = sum(len(r.data.bones) for r in rigs)
@@ -486,7 +525,7 @@ def inspect():
         scene = bpy.context.scene
         motion = evaluated_motion(scene, expected,
                                   [(scene.objects[obj], scene.objects[rig])
-                                   for obj, rig in binding_names])
+                                   for obj, rig in binding_names], animation_witness)
     require(hashlib.sha256(master.read_bytes()).hexdigest() == source_hash, "Source changed")
     result = {"sourceSHA256": source_hash, "reexportSHA256": hashlib.sha256(output.read_bytes()).hexdigest(),
               "asset": args.asset, "blenderVersion": bpy.app.version_string,
@@ -500,6 +539,7 @@ def inspect():
               "skinBindingByMesh": skin_bindings,
               "meshWorldMatrixByMesh": mesh_world,
               "evaluatedMeshMotionByClip": motion,
+              "sourceAnimationWitness": animation_witness,
               "images": images,
               "timingSeconds": {"open": open_seconds, "inspect": verify_seconds, "export": export_seconds,
                                 "evaluatedMotion": time.monotonic() - motion_started}}
