@@ -1,13 +1,12 @@
 """The ten clips of the young polar bear, posed from a few body parameters and placed paws."""
 import numpy as np
 
+from bear_rig import LID_CLOSED, LIDLOW_CLOSED
 from core import smoothstep
 from rig import Pose, align, rx, ry, rz, spring, two_bone, track
 
 
 FPS = 24
-LID_CLOSED, LIDLOW_CLOSED = 1.1, -.5  # radians about local x
-TOE_OUT = {"F": -.21, "H": .17}  # fore paws turn in, hind toes out
 
 # The game's way out of the water: BEAR.swimHeight, the mean top of its floes, RECOVERY.bodyClearance and .climbInset.
 SWIM_HEIGHT, ICE_TOP, CLEARANCE, INSET = -.47, .255, .45, .5
@@ -55,7 +54,12 @@ def solve(bones, s, soft=None):
             fwd, up, heel, out, toe = s[end + side]
             upper, lower, foot, tip = [n + "." + side for n in
                                        (("upperarm", "forearm", "paw", "fingers") if front else ("thigh", "shin", "foot", "toes"))]
-            heading = ry(m * (TOE_OUT[end] + toe))
+            # A paw rolls over its own toes, which point a little outwards at rest.
+            ahead = bones[tip][1] - bones[tip][0]
+            aim, heading = ry(np.arctan2(ahead[0], ahead[2])), ry(m * toe)
+
+            def roll(angle):
+                return heading @ aim @ rx(angle) @ aim.T
             ball = bones[tip][0] + np.array([m * out, up, fwd])
             a, b, c = (bones[n][0] for n in (upper, lower, foot))
             la, lb = np.linalg.norm(b - a), np.linalg.norm(c - b)
@@ -66,7 +70,7 @@ def solve(bones, s, soft=None):
             root, parent = p.pos[upper], p.rot[bones[upper][2]]
 
             def ankle(lift):
-                return ball + heading @ rx(lift) @ (c - bones[tip][0])
+                return ball + roll(lift) @ (c - bones[tip][0])
             # A leg that trails at full length lifts its heel, as in life, instead of dragging the paw.
             far = .985 * (la + lb)
             if up < s["floor"] + .03 and fwd < 0 and np.linalg.norm(ankle(heel) - root) > far:
@@ -82,10 +86,10 @@ def solve(bones, s, soft=None):
             mid, end_ = two_bone(root, target, la, lb, pole)
             p.set(upper, rot=align(parent @ (b - a), mid - root) @ parent)
             p.set(lower, rot=align(p.rot[upper] @ (c - b), end_ - mid) @ p.rot[upper])
-            p.set(foot, rot=heading @ rx(heel))
+            p.set(foot, rot=roll(heel))
             # Toes stay flat while the heel peels off, then curl with the lifted paw.
             free = float(smoothstep(0, .11, abs(up - s["floor"])))
-            p.set(tip, rot=heading @ rx((heel + .25) * free))
+            p.set(tip, rot=roll((heel + .25) * free))
     return p.finish()
 
 
@@ -292,7 +296,7 @@ def clips(bones):
                roll=[(4, .012), (8, -.014), (13, .006)], jaw=[(5, .02), (8, .10), (12, 0)],
                FL=[(1.5, (.25, .100, .35, .01)), (3, (.075, 0, 0)), (13, (.075, 0, 0)), (14.5, (.045, .024, .45)), (17, (0, 0, 0))],
                FR=[(2, (.22, .090, .35, .01)), (4, (.050, 0, 0)), (16, (.050, 0, 0)), (17.5, (.025, .018, .35)), (19.5, (0, 0, 0))],
-               HL=[(2.5, (-.17, .100, 1.2, .03)), (4.5, (.01, .055, .45, .02)), (6, (0, 0, 0))],
+               HL=[(2.8, (-.17, .095, 1.2, .03)), (4.5, (.01, .055, .45, .02)), (6, (0, 0, 0))],
                HR=[(3, (-.16, .110, 1.2, .03)), (5.3, (.02, .060, .45, .02)), (7, (0, 0, 0))])
 
     def swim(t):
