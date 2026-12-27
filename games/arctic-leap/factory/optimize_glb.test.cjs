@@ -198,3 +198,44 @@ test('distinct UVs, normals and skin weights are not welded; unsupported layouts
   json.bufferViews.push({buffer:0,byteOffset:4,byteLength:4});
   assert.equal(deduplicateVertices(encode(json,bin)).removedVertices,0);
 });
+
+const {stepFixture}=require('./synthetic_step_fixture.cjs');
+const {reduceStepKeys,verifyStepEquivalence}=require('./optimize_glb.cjs');
+test('exact STEP reduction preserves every held value, transition and endpoint',async()=>{
+  for(const rotation of [false,true]){
+    const input=stepFixture({rotation}),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+    const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+    const result=await optimize(input,spec,m,'core-glb-exact-step-keys-v1');
+    assert.equal(result.report.removedStepKeys,77);
+    assert.equal(result.report.animationPayloadBytesSaved,77*(rotation?20:16));
+    assert.deepEqual(result.report.before.clips,result.report.after.clips);
+    assert.equal(result.report.before.animationReferencedViewBytes-result.report.after.animationReferencedViewBytes,result.report.animationPayloadBytesSaved);
+    assert.deepEqual(reduceStepKeys(input).bytes,result.bytes);
+    assert.deepEqual(reduceStepKeys(result.bytes).bytes,result.bytes);
+    assert.deepEqual(verifyStepEquivalence(input,result.bytes,result.report.reducedStepSamplers),
+      {removed:77,saved:77*(rotation?20:16)});
+    const {json,bin}=parseGlb(result.bytes);
+    const changed=Buffer.from(bin);changed.writeFloatLE(4.875,json.bufferViews[4].byteOffset+4);
+    assert.throws(()=>verifyStepEquivalence(input,encode(json,changed),result.report.reducedStepSamplers),/STEP held value changed|Invented STEP event/);
+    const changedValue=Buffer.from(bin);changedValue[json.bufferViews[5].byteOffset]^=1;
+    assert.throws(()=>verifyStepEquivalence(input,encode(json,changedValue),result.report.reducedStepSamplers),/STEP held value changed/);
+    const changedMesh=Buffer.from(bin);changedMesh[0]^=1;
+    assert.throws(()=>verifyStepEquivalence(input,encode(json,changedMesh),result.report.reducedStepSamplers),/Non-STEP buffer view bytes changed/);
+    console.log('SYNTHETIC_STEP_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
+    if(!rotation&&process.env.ARCTIC_STEP_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_STEP_OPTIMIZATION_REPORT,
+      JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+  }
+});
+test('STEP optimizer leaves linear, cubic, unique, shared and overlapping layouts alone',()=>{
+  for(const opts of [{interpolation:'LINEAR'},{interpolation:'CUBICSPLINE'},{unique:true}])
+    assert.equal(reduceStepKeys(stepFixture(opts)).removedKeys,0);
+  let {json,bin}=parseGlb(stepFixture());
+  json.animations[0].samplers.push(structuredClone(json.animations[0].samplers[0]));
+  assert.equal(reduceStepKeys(encode(json,bin)).removedKeys,0);
+  ({json,bin}=parseGlb(stepFixture()));
+  json.bufferViews.push({buffer:0,byteOffset:json.bufferViews[4].byteOffset+4,byteLength:4});
+  assert.equal(reduceStepKeys(encode(json,bin)).removedKeys,0);
+  ({json,bin}=parseGlb(stepFixture()));
+  json.animations[0].channels[0].target.path='weights';
+  assert.equal(reduceStepKeys(encode(json,bin)).removedKeys,0);
+});
