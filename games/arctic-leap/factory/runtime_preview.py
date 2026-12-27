@@ -278,7 +278,10 @@ def derivative_identity(profile, asset, revision, master, original, derived):
 
 
 def derivative_id(identity):
-    return sha(json.dumps(identity, separators=(",", ":"), ensure_ascii=True).encode())
+    ordered = derivative_identity(identity["algorithm"], identity["assetId"], identity["sourceRevision"],
+                                  identity["sourceMasterSHA256"], identity["sourceRuntimeSHA256"],
+                                  identity["derivedRuntimeSHA256"])
+    return sha(json.dumps(ordered, separators=(",", ":"), ensure_ascii=True).encode())
 
 
 def verify_optimized_manifest(m):
