@@ -48,8 +48,9 @@ intent, ref and bytes through the existing verification path. It does not
 invoke the projection worker or create/update Git refs. After successful
 readback, restart the pending traversal. A later pending sweep alone cannot
 verify a previously recorded projection. A process interruption before a
-report is returned still requires operator reconciliation; durable attempt
-history and scheduler integration remain outstanding under #85.
+report is returned still requires operator reconciliation. The optional journal
+below records interrupted attempts; scheduler integration remains outstanding
+under #85.
 
 ## Durable operator recovery observations (#175)
 
@@ -73,7 +74,9 @@ write Git or reproject. It checks the original receipt binding and independently
 verifies an already recorded projection, or records that a projection was still
 pending at observation. Pending is not proof that no remote ref/intent exists;
 use the original exact-request authority flow for subsequent recovery. Failed
-verification leaves the journal unresolved. History is available in bounded
+verification leaves the journal unresolved. A previously observed recorded head
+cannot be reconciled as pending or as a different head; the final local
+projection observation is also rechecked before recording reconciliation. History is available in bounded
 keyset pages (`journal.history`); interruption and reconciliation are separate
 historical observations, not rewritten outcomes. No journal rollback protection,
 shared-host scheduler, cross-journal exclusion or authenticated quiescence proof
