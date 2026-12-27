@@ -166,6 +166,41 @@ class RecoveryJournal:
     def check_ready(self,store):
         need(not unresolved(self.latest(store)),"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED")
 
+    def resume_position(self,store):
+        """Derive a bounded traversal position under the exclusive worker lock."""
+        row=self.latest(store)
+        need(not unresolved(row),"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED")
+        if row is None:
+            return None,False
+        request=row["request"]
+        need(receipt_digest(store,request)==row["receipt_digest"],
+             "RECOVERY_JOURNAL_RECEIPT_MISMATCH")
+        status=row["status"]
+        reconciled=row["reconciliation_status"]
+        if reconciled=="verified-recorded-projection" or status=="verified-projected" and reconciled is None:
+            head=row["reconciliation_head"] if reconciled else row["head"]
+            projection=store.projection(request)
+            need(isinstance(head,str) and SHA.fullmatch(head)
+                 and isinstance(projection,dict) and projection.get("requestId")==request
+                 and projection.get("authorityReceiptSHA256")==row["receipt_digest"]
+                 and isinstance(projection.get("git"),dict)
+                 and projection["git"].get("commit")==head,
+                 "RECOVERY_JOURNAL_PROJECTION_MISMATCH")
+            return request,False
+        if reconciled=="observed-pending-projection":
+            need(row["head"] is None and row["reconciliation_head"] is None,
+                 "RECOVERY_JOURNAL_PROJECTION_MISMATCH")
+            return request,True
+        need(reconciled is None and status in ("deferred-conflict","not-dispatched-deadline")
+             and row["requires_reconciliation"]==0 and row["head"] is None,
+             "RECOVERY_JOURNAL_STATE_CORRUPT")
+        if status=="deferred-conflict":
+            from projection_recovery import CONFLICTS
+            need(row["code"] in CONFLICTS,"RECOVERY_JOURNAL_STATE_CORRUPT")
+        else:
+            need(row["code"] is None,"RECOVERY_JOURNAL_STATE_CORRUPT")
+        return request,status=="not-dispatched-deadline"
+
     def begin(self,store,request):
         digest=receipt_digest(store,request)
         with self.transaction(store,write=True) as db:

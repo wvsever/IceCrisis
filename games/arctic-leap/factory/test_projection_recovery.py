@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from authority import Authority,Refused,initialize
 import publish_candidate as pub
-from projection_recovery import recover_pending,pending_page,verify_recorded_projection
+from projection_recovery import recover_pending,recover_next,pending_page,verify_recorded_projection
 from test_integrated_lifecycle import LocalGitAPI,MANIFEST,fixture
 
 class ProjectionRecoveryTests(unittest.TestCase):
@@ -359,6 +359,107 @@ class ProjectionRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED"):
             recover_pending(self.store,self.api,journal=journal)
         self.assertEqual(self.api.ref_writes,0)
+
+    def test_scheduled_recovery_resumes_conflict_after_lost_response_and_wraps(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        first,second=self.requests
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        rogue=pub.publish(self.api,self.base,first[3],MANIFEST)
+        # Discard the response; a fresh caller has no in-memory cursor.
+        recover_next(self.store,self.api,limit=1,journal=RecoveryJournal(path))
+        journal=RecoveryJournal(path)
+        self.assertEqual(journal.latest(self.store)["status"],"deferred-conflict")
+        next_page=recover_next(self.store,self.api,limit=1,journal=journal)
+        self.assertEqual(next_page["schedulerMode"],"durable-journal-tail")
+        self.assertEqual(next_page["journalCursor"],first[0])
+        self.assertFalse(next_page["journalCursorInclusive"])
+        self.assertEqual(next_page["outcomes"][0]["requestId"],second[0])
+        self.assertEqual(next_page["verified"],1)
+        self.assertFalse(next_page["wrapped"])
+        wrapped=recover_next(self.store,self.api,limit=1,journal=RecoveryJournal(path))
+        self.assertTrue(wrapped["wrapped"])
+        self.assertEqual(wrapped["journalCursor"],second[0])
+        self.assertEqual(wrapped["outcomes"][0]["requestId"],first[0])
+        self.assertEqual(wrapped["deferred"],1)
+        self.assertEqual(self.api.ref_writes,2)
+        self.assertEqual(self.api.get("git/ref/heads/"+rogue["branch"])["object"]["sha"],rogue["commit"])
+
+    def test_scheduled_recovery_deadline_does_not_skip_undispatched_request(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        with patch("projection_recovery.time") as clock, \
+             patch.object(self.store,"project",wraps=self.store.project) as project:
+            # started, cursor budget, per-request admission, attempt start,
+            # post-journal admission, elapsed, report elapsed.
+            clock.monotonic.side_effect=[0,0,0,0,2,2,2]
+            report=recover_next(self.store,self.api,limit=1,admission_seconds=1,journal=journal)
+            project.assert_not_called()
+        self.assertTrue(report["admissionDeadlineReached"])
+        self.assertEqual(report["attempted"],0)
+        self.assertEqual(journal.latest(self.store)["status"],"not-dispatched-deadline")
+        next_page=recover_next(self.store,self.api,limit=1,journal=RecoveryJournal(path))
+        self.assertTrue(next_page["journalCursorInclusive"])
+        self.assertEqual(next_page["outcomes"][0]["requestId"],self.requests[0][0])
+        self.assertEqual(next_page["verified"],1)
+
+    def test_scheduled_recovery_resumes_reconciled_pending_request(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        request=self.requests[0][0]
+        journal.begin(self.store,request)
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED"):
+            recover_next(self.store,self.api,journal=journal)
+        journal.reconcile(self.store,self.api,operator_quiesced=True)
+        page=recover_next(self.store,self.api,limit=1,journal=RecoveryJournal(path))
+        self.assertTrue(page["journalCursorInclusive"])
+        self.assertEqual(page["outcomes"][0]["requestId"],request)
+        self.assertEqual(self.api.ref_writes,1)
+
+    def test_scheduled_recovery_refuses_tail_receipt_or_projection_loss(self):
+        import sqlite3
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        recover_next(self.store,self.api,limit=1,journal=journal)
+        row=journal.latest(self.store)
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE attempts SET receipt_digest=? WHERE id=?",("f"*64,row["id"]))
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_RECEIPT_MISMATCH"):
+            recover_next(self.store,self.api,journal=journal)
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE attempts SET receipt_digest=? WHERE id=?",(row["receipt_digest"],row["id"]))
+        with sqlite3.connect(self.store.path) as db:
+            db.execute("DELETE FROM projections WHERE request=?",(row["request"],))
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_PROJECTION_MISMATCH"):
+            recover_next(self.store,self.api,journal=journal)
+        self.assertEqual(self.api.ref_writes,1)
+
+    def test_scheduled_recovery_wrap_budget_preserves_continuation(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        recover_next(self.store,self.api,limit=2,journal=journal)
+        with patch("projection_recovery.time") as clock, \
+             patch("projection_recovery.pending_page",wraps=pending_page) as inventory:
+            clock.monotonic.side_effect=[0,0,2,2]
+            report=recover_next(self.store,self.api,limit=1,admission_seconds=1,journal=journal)
+            self.assertEqual(inventory.call_count,1)
+        self.assertTrue(report["admissionDeadlineReached"])
+        self.assertTrue(report["continuationRequired"])
+        self.assertFalse(report["pageExhausted"])
+        self.assertFalse(report["wrapped"])
+        next_page=recover_next(self.store,self.api,limit=1,journal=journal)
+        self.assertTrue(next_page["wrapped"])
+        self.assertTrue(next_page["pageExhausted"])
+        self.assertEqual(next_page["attempted"],0)
+        self.assertEqual(self.api.ref_writes,2)
 
     def test_invalid_cursor_and_limits_fail_without_writes(self):
         for kwargs in ({"after":"f"*32},{"after":"bad"},{"limit":51},{"limit":0}):
