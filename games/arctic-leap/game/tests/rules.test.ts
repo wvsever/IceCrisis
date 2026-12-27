@@ -125,7 +125,7 @@ describe('recovery', () => {
       const state = newGame(real), floe = real.floes[Math.floor(random() * 10)]!.anchor, angle = random() * 2 * Math.PI;
       state.tick = Math.floor(random() * 6000);
       // Longest jump from the ice edge, straight out to sea.
-      Object.assign(state.bear, { mode: 'swim', floe: -1, position: { x: floe.x + Math.sin(angle) * 7.5, y: -0.35, z: floe.z + Math.cos(angle) * 7.5 } });
+      Object.assign(state.bear, { mode: 'swim', floe: -1, position: { x: floe.x + Math.sin(angle) * 12, y: -0.35, z: floe.z + Math.cos(angle) * 12 } });
       for (let i = 0; i < RECOVERY.energy * TICK_RATE && state.bear.mode !== 'ice'; i++) {
         const { x, z } = state.bear.position;
         stepGame(real, state, { ...idleControls(), climb: true, moveX: floe.x - x, moveZ: floe.z - z });

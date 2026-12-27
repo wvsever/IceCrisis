@@ -58,7 +58,7 @@ describe('jumping', () => {
     for (const [shift, kept] of [[0.2, true], [0.3, false]] as const) {
       const probe = makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 60)]), state = newGame(probe);
       standAt(probe, state, 0, { x: 0.4, z: 2.2 });
-      run(probe, state, { charge: true }, 60);
+      run(probe, state, { charge: true }, Math.ceil(JUMP.chargeTime * TICK_RATE));
       // Place the target so that the touchdown falls `shift` metres short of its edge.
       const speed = JUMP.maxSpeed * Math.SQRT1_2, touchdown = state.bear.position.z + speed * (2 * speed) / 9.81;
       const course = makeCourse([probe.floes[0]!, makeFloe(1, 0, touchdown - near + shift), makeFloe(2, 40, 0)]);

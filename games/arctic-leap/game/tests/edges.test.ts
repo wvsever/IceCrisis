@@ -175,12 +175,12 @@ test('landing on the last floe ends the run and counts the distance', () => {
 
 describe('courses are rejected when', () => {
   const pair = (second: Partial<Floe>, fish: Fish[] = []) => makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7.4, second)], fish);
-  const fish: Fish = { id: 0, center: { x: 0, z: 4.6 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 0 };
+  const fish: Fish = { id: 0, center: { x: 0.65, z: 3.7 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 0 };
   test('nothing is wrong: accepted', () => expect(courseProblem(pair({}, [fish]))).toBeNull());
-  test('a fish leaps off the jump line', () => expect(courseProblem(pair({}, [{ ...fish, center: { x: 2, z: 4.6 } }]))).toMatch(/out of reach/));
+  test('a fish leaps off the jump line', () => expect(courseProblem(pair({}, [{ ...fish, center: { x: 2, z: 3.7 } }]))).toMatch(/out of reach/));
   test('a fish swims through the ice', () => expect(courseProblem(pair({}, [{ ...fish, heading: 0, span: 6 }]))).toMatch(/hits floe/));
   test('the ice moves away too fast to jump to', () =>
-    expect(courseProblem(pair({ driftZ: { amplitude: 0.3, rate: 5, phase: 0 } }))).toMatch(/no jump/));
+    expect(courseProblem(pair({ driftZ: { amplitude: 0.3, rate: 20, phase: 0 } }))).toMatch(/no jump/));
   test('two floes that are not neighbours collide', () =>
     expect(courseProblem(makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 6.6), makeFloe(2, 5, 1)]))).toMatch(/floes 0 and 2/));
 });
