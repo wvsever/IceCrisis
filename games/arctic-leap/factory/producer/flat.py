@@ -128,44 +128,47 @@ def water():
 
 
 def fur():
-    """0.4 m tile: overlapping tapered locks of guard hair lying along -V, each tip over the next root."""
-    top = np.zeros((SIZE, SIZE), np.float32)
-    shade = top.copy()
-    sway = .35 * spectrum(33, 1.9, 2, 10)
-    y, x = np.meshgrid((np.arange(SIZE) + .5) / SIZE, (np.arange(SIZE) + .5) / SIZE, indexing="ij")
-    for seed, across, down in ((31, 58, 8), (32, 83, 11), (34, 45, 7)):
-        rng = np.random.default_rng(seed)
-        jx, jy, wide, lift, tone, curl = rng.random((6, down, across))
-        u, v = x * across + .22 * sway * across / 34, y * down
-        iy, ix = np.floor(v).astype(int), np.floor(u).astype(int)
-        for dy in (-3, -2, -1, 0):
-            for dx in (-1, 0, 1):
-                k = (iy + dy) % down, (ix + dx) % across
-                along = (v - (iy + dy) - .9 * jy[k]) / 2.1  # 0 at the root, 1 at the tip
-                bend = (curl[k] - .5) * .9 * along ** 2
-                side = (u - (ix + dx) - jx[k] - bend) / ((.62 + .35 * wide[k]) * np.sqrt(np.clip(1 - along, 0, 1)) * (.55 + .45 * smoothstep(0, .25, along)) + 1e-4)
-                inside = (along > 0) & (along < 1) & (np.abs(side) < 1)
-                hair = noise(np.stack([side * 3.5 + 40 * tone[k], along * 1.2, 0 * side + seed], -1), seed) * inside
-                h = np.where(inside, (.25 + .75 * along + .25 * lift[k]) * np.clip(1 - side ** 2, 0, 1) + .10 * hair, 0)
-                over = h > top
-                shade = np.where(over, .30 + .42 * along + .22 * tone[k] + .20 * hair - .22 * side ** 2, shade)
-                top = np.where(over, h, top)
-    color = mix((.66, .595, .485), (.955, .938, .890), np.clip(.30 + .75 * shade, 0, 1))
-    color = mix(color, (.885, .825, .705), np.clip(.14 + .10 * spectrum(35, 1.8, 3, 9), 0, .5))
-    return pack(color, .74 + .12 * (1 - shade.clip(0, 1)), .0015 * top, .4 / SIZE, step=4, halvings=2)
+    """0.4 m tile: a white coat of overlapping tapered tufts that lie roughly along -V, tips over roots."""
+    rng = np.random.default_rng(31)
+    top, tone = np.zeros((SIZE, SIZE), np.float32), np.zeros((SIZE, SIZE), np.float32)
+    flow = spectrum(33, 1.6, 3, 9)
+    for across, down, length, width in ((30, 22, .125, .0165), (34, 26, .100, .0130), (44, 32, .078, .0085)):
+        for j, i in np.ndindex(down, across):
+            x, y = (i + rng.random()) / across * SIZE, (j + rng.random()) / down * SIZE
+            angle = .24 * flow[int(y), int(x)] + rng.normal(0, .24)
+            long, half = SIZE * length * rng.uniform(.65, 1.25), SIZE * width * rng.uniform(.7, 1.3)
+            curl, lift, warm, mark = rng.normal(0, .16), rng.random(), rng.random(), rng.uniform(0, 900)
+            reach = int(long * 1.1 + 2 * half)
+            px, py = np.arange(int(x) - reach, int(x) + reach), np.arange(int(y) - int(2 * half), int(y) + reach)
+            dx, dy = px[None] - x, py[:, None] - y
+            along = (dx * np.sin(angle) + dy * np.cos(angle)) / long  # 0 at the root, 1 at the tip
+            side = (dx * np.cos(angle) - dy * np.sin(angle) - curl * long * along ** 2)
+            side = side / (half * smoothstep(-.15, .30, along) * np.clip(1.02 - along, 1e-3, 1) ** .65)
+            rows, cols = np.nonzero((along > 0) & (along < 1) & (np.abs(side) < 1))
+            s, a = side[rows, cols], along[rows, cols]
+            hair = noise(np.stack([s * 4 + mark, a * 1.5, 0 * s], -1), 34) + .7 * noise(np.stack([s * 10 + mark, a * 2.5, 0 * s], -1), 35)
+            h = (.25 + .65 * a + .30 * lift) * (1 - s * s) * smoothstep(1.0, .80, a + .16 * hair) + .13 * hair * (1 - s * s)
+            at = py[rows] % SIZE, px[cols] % SIZE
+            over = h > top[at]
+            at = at[0][over], at[1][over]
+            top[at], tone[at] = h[over], (.17 * hair + .25 * warm)[over]
+    f = np.hypot(np.fft.fftfreq(SIZE, 1 / SIZE)[:, None], np.fft.rfftfreq(SIZE, 1 / SIZE)[None])
+    around = np.fft.irfft2(np.fft.rfft2(top) * np.exp(-(f / 26) ** 2), s=(SIZE, SIZE))
+    light = np.clip(.60 + .80 * (top - around) + tone, 0, 1)  # soft shadow where a clump lies below its surroundings
+    color = mix((.775, .760, .725), (.965, .958, .935), light)
+    return pack(color, .74 + .10 * (1 - light), .0012 * top, .4 / SIZE, step=4, halvings=2)
 
 
 def wet_surface():
-    """2 m tile: melting ice crust, darkening through slush into shallow glossy puddles."""
-    base, lump = spectrum(41, 1.5, 6, 40), spectrum(42, 1.7, 24, 130)
-    depth = -.12 - base - .10 * lump
-    damp, pool = smoothstep(-1.5, .30, depth), smoothstep(.15, .70, depth)
-    a, b = cells(43, 40, warp=.10)
-    slush = smoothstep(.02, .40, b - a) * damp * (1 - pool)  # rounded ice grains standing in the film
-    color = mix(mix((.66, .765, .825), (.545, .68, .75), damp), (.445, .595, .675), pool)
-    color = color * (1 + .025 * lump * (1 - pool) + .04 * slush)[..., None]
-    rough = mix(mix(.50, .22, damp), .045, pool) + .08 * slush
-    height = .0018 * np.maximum(base, -.7) + (.0008 * lump + .0007 * slush) * (1 - pool) + .00025 * pool * spectrum(45, 1.7, 6, 60)
+    """2 m tile: damp packed snow whose grain drowns gradually in a thin, glossy film of meltwater."""
+    base, lump = spectrum(41, 1.5, 6, 30), spectrum(42, 1.7, 24, 130)
+    film = np.clip(.52 - .19 * base + .03 * lump, .04, 1)  # deepest in the hollows, with no shoreline
+    a, b = cells(43, 52, warp=.10)
+    grain = lump + .9 * smoothstep(.02, .45, b - a)
+    color = mix((.625, .720, .780), (.530, .640, .710), film)
+    color = color * (1 + .014 * lump * (1 - film))[..., None]
+    rough = mix(.44, .05, film) + .025 * lump * (1 - film)
+    height = .0020 * base + .0011 * grain * (1 - film)
     return pack(color, rough, height, 2 / SIZE)
 
 
