@@ -152,6 +152,21 @@ def verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint
     return records
 
 
+def matching_revocations(binding, archive_digest, verified_records):
+    """Match an already verified binding against an already authenticated chain."""
+    binding_hash = sha(canonical(binding))
+    matches = []
+    for record in verified_records:
+        payload = record["payload"]
+        if payload["archiveSHA256"] == archive_digest:
+            need(payload["acceptanceBindingSHA256"] == binding_hash,
+                 "Revocation target binding mismatch")
+        # Re-archiving the same acceptance binding must not evade revocation.
+        if payload["acceptanceBindingSHA256"] == binding_hash:
+            matches.append(payload)
+    return matches
+
+
 def assess(archive_path, expected_archive_digest, ledger_raw, revocation_raw,
            acceptance_raw, expected_checkpoint):
     """Check a historical acceptance archive against an independently anchored chain."""
@@ -161,15 +176,7 @@ def assess(archive_path, expected_archive_digest, ledger_raw, revocation_raw,
          "Archive acceptance policy differs from revocation epoch")
     records = verify_chain(ledger_raw, revocation_raw, acceptance_raw, expected_checkpoint)
     binding_hash = sha(canonical(binding))
-    matches = []
-    for record in records:
-        payload = record["payload"]
-        if payload["archiveSHA256"] == expected_archive_digest:
-            need(payload["acceptanceBindingSHA256"] == binding_hash,
-                 "Revocation target binding mismatch")
-        # Re-archiving the same acceptance binding must not evade revocation.
-        if payload["acceptanceBindingSHA256"] == binding_hash:
-            matches.append(payload)
+    matches = matching_revocations(binding, expected_archive_digest, records)
     return {"status": "revoked-at-trusted-checkpoint" if matches else
                       "no-revocation-at-trusted-checkpoint",
             "archiveSHA256": expected_archive_digest,
