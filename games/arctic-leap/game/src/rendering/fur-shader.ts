@@ -14,7 +14,7 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uWetLine: { value: 0 },
   /** Snow on the paws, 0 to 1. */
   uSnow: { value: 0 },
-  uRootTint: { value: new Color(0.94, 0.86, 0.74) },
+  uRootTint: { value: new Color(0.88, 0.78, 0.64) },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -151,6 +151,8 @@ const FRAGMENT_COVERAGE = /* glsl */ `
     // Softened by hand: the picture's own edge is one texel wide.
     float along = vFurLock.x, a = diffuseColor.a;
     diffuseColor.a = clamp((a - 0.42) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.2, along);
+    // From afar the thin ends would flicker as single dots.
+    diffuseColor.a *= 1.0 - 0.9 * furFar * smoothstep(0.55, 1.0, along);
     vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
     float ux = dFdx(vMapUv.x), uy = dFdy(vMapUv.x), vx = dFdx(along), vy = dFdy(along);
     furTangent = normalize((py * ux - px * uy) * sign(ux * vy - uy * vx + 1e-12) + 1e-9);
@@ -218,7 +220,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   float furPale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
   diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.94, 0.82), 0.6 * furSkinShare);
   // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(1.08, 1.02, 0.93), furTip);
+  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.97, 0.90, 0.80), furTip);
   furTint *= (1.0 + 0.16 * furShift) * mix(vec3(1.0), vec3(1.0, 0.98, 0.94), furTone * 0.6);
   diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), vec3(0.70, 0.64, 0.52), furWet), furSkinShare);
 #ifndef FUR_LOCK
