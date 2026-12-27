@@ -304,15 +304,37 @@ class Authority:
         kind=row["kind"]
         count,total,maximum=row["count"],row["total"],row["maximum"]
         need(kind in LATENCY_KINDS and type(count) is int and count>0
-             and type(total) is int and type(maximum) is int and total>=maximum>=0,
-             "STATE_CORRUPT")
+             and type(total) is int and type(maximum) is int
+             and count*maximum>=total>=maximum>=0,"STATE_CORRUPT")
         samples=[counters.get("latency:"+kind+":"+label,0) for label in LATENCY_LABELS]
         need(all(type(v) is int and v>=0 for v in samples) and sum(samples)<=count,
              "STATE_CORRUPT")
         covered=sum(samples)
+        # Integer millisecond buckets have inclusive upper bounds and lower
+        # bounds one greater than the previous upper bound. Even incomplete
+        # historical coverage must be compatible with the aggregate sum/max.
+        # Unknown legacy samples may occupy any duration in [0,maximum].
+        missing=count-covered
+        bounds=(*LATENCY_BOUNDS,maximum)
+        lower_total=0
+        upper_total=missing*maximum
+        maximum_cost=maximum if missing else None
+        lower=0
+        for n,bound in zip(samples,bounds):
+            upper=min(bound,maximum)
+            if n:
+                need(lower<=upper,"STATE_CORRUPT")
+                lower_total+=n*lower
+                upper_total+=n*upper
+                if lower<=maximum<=bound:
+                    # At least one sample must actually reach the recorded max.
+                    cost=maximum-lower
+                    maximum_cost=cost if maximum_cost is None else min(maximum_cost,cost)
+            lower=bound+1
+        need(maximum_cost is not None and lower_total+maximum_cost<=total<=upper_total,
+             "STATE_CORRUPT")
         # Existing schema-v2 aggregates may predate buckets. Never estimate
         # quantiles from an incomplete sample or silently discard old totals.
-        bounds=(*LATENCY_BOUNDS,maximum)
         def upper(percent):
             if covered!=count:
                 return None
@@ -972,6 +994,10 @@ class Authority:
                 counters={r["name"]:r["count"] for r in db.execute("SELECT * FROM counters")}
                 durations={r["kind"]:self.latency_summary(r,counters)
                            for r in db.execute("SELECT * FROM durations")}
+                expected_latency_keys={"latency:"+kind+":"+label
+                                       for kind in durations for label in LATENCY_LABELS}
+                need(all(not name.startswith("latency:") or name in expected_latency_keys
+                         for name in counters),"STATE_CORRUPT")
                 if self.witness:
                     need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
                 return {"status":"observed-local-authority","observedAtMs":now,
