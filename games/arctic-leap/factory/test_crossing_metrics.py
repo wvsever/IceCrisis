@@ -293,5 +293,81 @@ class ShellTopologyTests(unittest.TestCase):
         self.assertEqual(result["componentOccupancy"]["status"],"unmeasured-sweep-incomplete")
 
 
+class BoundaryHierarchyTests(unittest.TestCase):
+    @staticmethod
+    def box(name,i,pts):
+        return (tuple(min(p[k] for p in pts) for k in range(3)),
+                tuple(max(p[k] for p in pts) for k in range(3)),name,i,(3*i,3*i+1,3*i+2),pts)
+
+    def test_large_separated_groups_match_exhaustive_and_reduce_work(self):
+        import time
+        import resource
+        import json
+        from containment_boundary import BoundaryReview
+        from crossing_metrics import solid_angle
+        a=[self.box("a",i,((i*3.,0.,0.),(i*3.+1.,0.,0.),(i*3.,1.,0.))) for i in range(256)]
+        b=[self.box("b",i,((i*3.,0.,2.),(i*3.+1.,0.,2.),(i*3.,1.,2.))) for i in range(256)]
+        started=time.perf_counter()
+        gaps=[separation(x[5],y[5],1e-8) for x in a for y in b]
+        exhaustive=time.perf_counter()-started
+        self.assertTrue(all(g is not None for g in gaps))
+        review=BoundaryReview(new_budget(),1e-8,solid_angle)
+        review.observe({"object":"a","firstTriangle":0,"faces":a},{"object":"b","firstTriangle":0,"faces":b})
+        report=review.finish("measured-scope-only")
+        self.assertEqual(report["separatedSurfacePairs"],1)
+        self.assertEqual(report["trianglePairsCoveredInCompletedSearches"],65536)
+        self.assertEqual(report["trianglePairsPrunedByHierarchy"],65536)
+        self.assertEqual(report["trianglePairTests"],0)
+        self.assertLess(report["boundaryWorkUnits"],65536)
+        print("BOUNDARY_BVH_BENCHMARK "+json.dumps({"exhaustivePairs":65536,
+             "exhaustiveSeconds":exhaustive,"accelerated":report,
+             "processPeakRssKiB":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}),flush=True)
+
+    def test_overlapping_root_boxes_prune_subtrees_and_match_leaf_reference(self):
+        from boundary_bvh import build,traverse
+        a=[self.box("a",i,((i*3.,0.,0.),(i*3.+.5,0.,0.),(i*3.,.5,0.))) for i in range(24)]
+        b=[self.box("b",i,((i*3.+1.,0.,0.),(i*3.+1.5,0.,0.),(i*3.+1.,.5,0.))) for i in range(24)]
+        charge=lambda key,n:None
+        for offset in (0,1e9):
+            def move(rows):
+                return [self.box(f[2],f[3],tuple((x+offset,y,z) for x,y,z in f[5])) for f in rows]
+            aa,bb=move(a),move(b)
+            expected=any(separation(x[5],y[5],1e-8) is None for x in aa for y in bb)
+            row=traverse(build(aa,charge),build(bb,charge),1e-8,charge,separation)
+            self.assertEqual(row["contact"] is not None,expected)
+            self.assertGreater(row["pruned"],0)
+            self.assertEqual(row["covered"],576)
+            bb[12]=self.box("b",12,aa[12][5])
+            row=traverse(build(aa,charge),build(bb,charge),1e-8,charge,separation)
+            self.assertIsNotNone(row["contact"])
+            x,y=row["contact"]
+            self.assertIsNone(separation(x[5],y[5],1e-8))
+
+    def test_build_and_traversal_budget_never_certify_partial_pair(self):
+        from containment_boundary import BoundaryReview
+        from crossing_metrics import solid_angle
+        a=[self.box("a",i,((i*3.,0.,0.),(i*3.+1.,0.,0.),(i*3.,1.,0.))) for i in range(16)]
+        b=[self.box("b",i,((i*3.,0.,2.),(i*3.+1.,0.,2.),(i*3.,1.,2.))) for i in range(16)]
+        # 16 faces at each of three tree levels, two trees = 96 build units.
+        for limit in (1,96):
+            remaining=new_budget();remaining["boundaryPairTestsRemaining"]=limit
+            review=BoundaryReview(remaining,1e-8,solid_angle)
+            review.observe({"object":"a","firstTriangle":0,"faces":a},{"object":"b","firstTriangle":0,"faces":b})
+            row=review.finish("measured-scope-only")
+            self.assertEqual(row["status"],"partial-boundary-budget")
+            self.assertEqual(row["unmeasuredBoundaryPairs"],1)
+            self.assertEqual(row["separatedSurfacePairs"],0)
+            self.assertLessEqual(row["boundaryWorkUnits"],limit)
+            self.assertEqual(remaining["boundaryPairTestsRemaining"],limit-row["boundaryWorkUnits"])
+
+    def test_near_margin_boxes_cannot_prune_contact(self):
+        from boundary_bvh import build,traverse
+        a=[self.box("a",i,((i*3.,0.,0.),(i*3.+1.,0.,0.),(i*3.,1.,0.))) for i in range(16)]
+        b=[self.box("b",i,tuple((x,y,z+1e-10) for x,y,z in f[5])) for i,f in enumerate(a)]
+        charge=lambda key,n:None
+        row=traverse(build(a,charge),build(b,charge),1e-8,charge,separation)
+        self.assertIsNotNone(row["contact"])
+
+
 if __name__ == "__main__":
     unittest.main()
