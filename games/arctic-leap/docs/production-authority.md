@@ -136,3 +136,7 @@ all observed publications; partial pages retain exit 2, including the last page.
 Neither an exact ref nor a clean audit authorizes production or proves backup
 freshness. Treat the output as operator evidence, not an acceptance receipt.
 Readiness with a trusted authority DB now includes the local state audit.
+
+#### Remote page-only observation
+
+Use `--remote --page-only --limit N` (and `--after-request CURSOR` for continuation) to avoid repeating the global lease/publication byte audit and telemetry on every page. The result explicitly reports `auditScope=remote-page-only`, local audit not performed, no telemetry, and exit 2 even if the remote page appears complete. The default full audit is unchanged. Page records still verify historical request and local intent/projection binding; earlier observed refs, including absence, are re-read before returning. Persistent drift refuses the page. Neither repeated reads nor pagination establish a global atomic snapshot or detect every ABA change. Exact population counts and per-record remote verification still have corpus/network-dependent costs; this is not a wall-clock deadline or replacement for the full local audit.
