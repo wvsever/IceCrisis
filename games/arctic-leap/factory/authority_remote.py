@@ -54,7 +54,8 @@ def observe(payload):
             url="https://api.github.com/user"
         elif operation=="ref" and set(payload)=={"operation","token","repo","ref"}:
             repo,ref=payload["repo"],payload["ref"]
-            if not isinstance(repo,str) or not REPOSITORY.fullmatch(repo):
+            if (not isinstance(repo,str) or len(repo)>200 or not REPOSITORY.fullmatch(repo)
+                    or any(part in (".","..") for part in repo.split("/"))):
                 return unavailable
             if not isinstance(ref,str) or not REF.fullmatch(ref):
                 return unavailable
