@@ -1,5 +1,6 @@
 import { MeshStandardMaterial, Vector2, Vector3, Vector4, type Material, type Mesh, type Object3D } from 'three';
 import { clamp } from '../simulation/math';
+import { SUN_GLSL } from './sky';
 
 /** Joints near the middle of what shades the snow, half the width and length of the shade in metres, how dark it is and up to which height. */
 const PARTS = [
@@ -15,6 +16,7 @@ const PARTS = [
 export const shadeAt = (lift: number, depth: number, reach: number) => depth * clamp(1 - Math.max(lift, 0) / reach, 0, 1) ** 2;
 
 const PARS = /* glsl */ `
+${SUN_GLSL}
 uniform vec4 uContact[${PARTS.length}]; // place, half width, half length
 uniform float uContactDepth[${PARTS.length}];
 uniform vec2 uContactTurn; // sine and cosine of the heading
@@ -35,7 +37,7 @@ function replace(source: string, find: string, by: string): string {
   return source.replace(find, by);
 }
 
-/** The soft dark edge where paws press into the snow, which the shadow of the sun is too coarse to show. Part of the snow's own shading, so it follows every bump and costs no draw call. */
+/** The soft dark edge where paws press into the snow, which the shadow of the sun is too coarse to show. Also the light that comes through the edges of the ice. Part of the snow's own shading, so it follows every bump and costs no draw call. */
 export class Contact {
   readonly uniforms = {
     uContact: { value: PARTS.map(({ size }) => new Vector4(0, 0, ...size)) },
@@ -75,7 +77,11 @@ export class Contact {
   // What light is left has come through the snow, so it is blue.
   vec3 contact = pow(vec3(contactLight()), vec3(1.25, 1.0, 0.8));
   reflectedLight.directDiffuse *= contact;
-  reflectedLight.indirectDiffuse *= contact;`);
+  reflectedLight.indirectDiffuse *= contact;
+  // Light from the sun that has come through the ice shows on steep faces turned away from it, most where one looks towards the sun.
+  vec3 iceNormal = inverseTransformDirection(normal, viewMatrix), iceView = inverseTransformDirection(-geometryViewDir, viewMatrix);
+  float through = smoothstep(0.75, 0.2, abs(iceNormal.y)) * smoothstep(-0.2, 0.8, -dot(iceNormal, SUN));
+  reflectedLight.directDiffuse += through * (0.45 + 0.55 * max(dot(iceView, SUN), 0.0)) * vec3(0.05, 0.30, 0.40);`);
     };
   }
 

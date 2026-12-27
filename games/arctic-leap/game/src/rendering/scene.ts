@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
+  BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
   LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Scene, Texture,
   Vector3, WebGLRenderer, type PerspectiveCamera,
 } from 'three';
@@ -21,6 +21,7 @@ import { Ocean, swellAt } from './ocean';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
 import { Contact } from './contact';
+import { useFilm } from './film';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
@@ -47,7 +48,7 @@ export class SceneView {
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
-  private readonly sun = new DirectionalLight(SUN_COLOR, 4.2);
+  private readonly sun = new DirectionalLight(SUN_COLOR, 5.2);
   private readonly light: ReturnType<typeof skyLight>;
   private readonly ocean: Ocean;
   private readonly detail: Detail;
@@ -74,8 +75,7 @@ export class SceneView {
     this.renderer.domElement.setAttribute('aria-label', 'Game view');
     container.append(this.renderer.domElement);
 
-    this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    useFilm(this.renderer);
     // The shadows are drawn once per frame and shared with the reflection.
     this.renderer.shadowMap.autoUpdate = false;
 

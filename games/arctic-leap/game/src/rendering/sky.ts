@@ -9,9 +9,11 @@ export const HAZE = new Color(0.48, 0.67, 0.83);
 
 const vec = (v: Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(5)).join(', ')})`;
 
+export const SUN_GLSL = `const vec3 SUN = ${vec(SUN_DIRECTION)};`;
+
 /** Shared by the dome and the ocean, so that the water always reflects the sky that is drawn. */
 export const SKY_GLSL = /* glsl */ `
-const vec3 SUN = ${vec(SUN_DIRECTION)};
+${SUN_GLSL}
 vec3 skyColor(vec3 d) {
   float h = max(d.y, 0.0), s = max(dot(d, SUN), 0.0);
   vec3 c = mix(vec3(0.50, 0.70, 0.86), vec3(0.17, 0.41, 0.76), 1.0 - exp(-h * 8.0));
