@@ -46,8 +46,9 @@ is ambiguous, never proof that the ref was not created. Existing immutable
 intent and exact readback logic handles a lost response; a different or
 missing head does not become an authorized publication. No automatic mutation
 retry is performed by the adapter. The final candidate ref observation remains
-inside the writer transaction. Generic immutable blob/tree/commit operations
-retain the shared transport outside the writer; no full-operation deadline.
+inside the writer transaction. At this increment, generic immutable blob/tree/commit operations
+retained the shared transport outside the writer; #235 below bounds them.
+No full-operation deadline.
 Custom trusted adapters are not automatically bounded. No production service,
 credential, protection change or activation is supplied.
 

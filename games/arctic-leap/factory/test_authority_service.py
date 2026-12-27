@@ -250,6 +250,56 @@ class ServiceTests(unittest.TestCase):
                              {"status":"unavailable"})
             self.assertEqual(factory.call_count,calls)
 
+    def test_bounded_object_worker_preserves_candidate_tree_and_commit_shapes(self):
+        from unittest.mock import MagicMock
+        from authority_object_remote import exchange
+        from publish_candidate import describe
+        specs={s["id"]:s for s in json.loads(MANIFEST)["assets"]}
+        candidate,_,directory=describe(fixture(),specs)
+        base_tree="b"*40
+        path=directory+"/candidate.json"
+        entry={"path":path,"mode":"100644","type":"blob","sha":"c"*40}
+        tree_body={"base_tree":base_tree,"tree":[entry]}
+        payload={"token":"a"*30,"repo":"wvsever/IceCrisis","method":"POST",
+                 "path":"git/trees","body":tree_body}
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.status=201
+        with patch("authority_object_remote.opener") as factory:
+            factory.return_value.open.return_value=response
+            response.read.return_value=json.dumps({"sha":"d"*40}).encode()
+            self.assertEqual(exchange(payload,allow_write=True),
+                             {"status":"ok","value":{"sha":"d"*40}})
+            self.assertEqual(json.loads(factory.return_value.open.call_args.args[0].data),tree_body)
+            calls=factory.call_count
+            for entries in ([dict(entry,path="README.md")],[entry,entry],
+                            [entry,dict(entry,path=directory.replace(candidate["id"],"other")+"/candidate.json")]):
+                self.assertEqual(exchange(dict(payload,body=dict(tree_body,tree=entries)),
+                                          allow_write=True),{"status":"unavailable"})
+            self.assertEqual(factory.call_count,calls)
+            commit_body={"message":"Submit Arctic Leap candidate "+candidate["id"]+" "+candidate["revision"],
+                         "tree":"d"*40,"parents":[MAIN]}
+            self.assertEqual(exchange(dict(payload,path="git/commits",body=commit_body),allow_write=True),
+                             {"status":"ok","value":{"sha":"d"*40}})
+            calls=factory.call_count
+            self.assertEqual(exchange(dict(payload,path="git/commits",
+                                          body=dict(commit_body,parents=[MAIN,MAIN])),allow_write=True),
+                             {"status":"unavailable"})
+            self.assertEqual(factory.call_count,calls)
+            response.status=200
+            get=dict(payload,method="GET",path="git/trees/"+"d"*40,body=None)
+            value={"sha":"d"*40,"tree":[dict(entry,path="candidate.json",size=123)],"truncated":False}
+            response.read.return_value=json.dumps(value).encode()
+            self.assertEqual(exchange(get),{"status":"ok","value":value})
+            for invalid in (dict(value,truncated=True),dict(value,sha="e"*40),
+                            dict(value,tree=value["tree"]*2)):
+                response.read.return_value=json.dumps(invalid).encode()
+                self.assertEqual(exchange(get),{"status":"unavailable"})
+            commit={"sha":"d"*40,"tree":{"sha":base_tree},"parents":[{"sha":MAIN}]}
+            response.read.return_value=json.dumps(commit).encode()
+            self.assertEqual(exchange(dict(get,path="git/commits/"+"d"*40)),
+                             {"status":"ok","value":commit})
+
     def test_bounded_object_adapter_deadline_and_no_mutation_retry(self):
         from authority_object_remote import run_object
         from authority_projection_api import ProjectionAPI

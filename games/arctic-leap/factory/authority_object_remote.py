@@ -28,7 +28,7 @@ OBJECT_DEADLINE_SECONDS=60
 WORKER=Path(__file__).resolve()
 OBJECT_GET=re.compile(r"git/(blobs|trees|commits)/([a-f0-9]{40})")
 OBJECT_POST=frozenset(("git/blobs","git/trees","git/commits"))
-CANDIDATE_FILE=re.compile(r"games/arctic-leap/candidates/[a-z0-9]+(?:-[a-z0-9]+)*/[a-f0-9]{64}/[A-Za-z0-9][A-Za-z0-9_.-]{0,254}")
+CANDIDATE_FILE=re.compile(r"games/arctic-leap/candidates/(?:characters|wildlife|environment|textures|effects|audio|ui)/[a-z0-9]+(?:-[a-z0-9]+)*/[a-f0-9]{64}/[A-Za-z0-9][A-Za-z0-9_.-]{0,254}")
 COMMIT_MESSAGE=re.compile(r"Submit Arctic Leap candidate [a-z0-9]+(?:-[a-z0-9]+)* [a-f0-9]{64}")
 
 def oid(value):
