@@ -15,6 +15,8 @@ from mathutils.bvhtree import BVHTree
 from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # trusted sibling worker modules
 from scene_scale import require_scale
+from scene_render_profile import profile
+from scene_water import measure_water, validate_water, water_events
 from scene_visibility import (ASSETS as VISIBILITY_ASSETS, EPSILON_METRES, probe_indices, in_frustum,
                               first_blocker, validate_visibility)
 from scene_blend import METHOD as BLEND_METHOD, TOLERANCE as BLEND_TOLERANCE, blend_plan, validate_blends
@@ -279,7 +281,7 @@ def compare_snapshots(before,after):
     require(before[0]==after[0],"Changed evaluated transition topology")
     return vertex_transition(before[1],after[1])
 
-def surface_geometry(objects):
+def surface_geometry(objects, water=None, actor=None):
     """Build world-space triangle BVH; retain bounded deterministic vertex samples."""
     vertices=[]
     triangles=[]
@@ -299,6 +301,9 @@ def surface_geometry(objects):
             evaluated.to_mesh_clear()
     require(vertices and triangles,"Missing surface geometry")
     require(all(math.isfinite(x) for v in vertices for x in v),"Nonfinite surface geometry")
+    if water is not None:
+        require(actor in (BEAR,FISH),"Missing water actor identity")
+        water[actor]=measure_water(vertices,triangles)
     samples=[vertices[i] for i in sample_indices(len(vertices))]
     tree=BVHTree.FromPolygons(vertices,triangles,all_triangles=True)
     require(tree is not None,"Surface BVH construction failed")
@@ -513,13 +518,14 @@ def main():
     plane("Water review surface", (distance/2, 0, 0), ocean_extent, materials["water"])
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 4 if config["synthetic"] else 12
+    render_profile = profile(config["renderProfile"], config["synthetic"])
+    scene.cycles.samples = render_profile["samples"]
     scene.cycles.use_denoising = True
     scene.cycles.seed = 0
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 4
-    scene.render.resolution_x = 320 if config["synthetic"] else 960
-    scene.render.resolution_y = 240 if config["synthetic"] else 540
+    scene.render.resolution_x = render_profile["width"]
+    scene.render.resolution_y = render_profile["height"]
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGB"
@@ -610,8 +616,9 @@ def main():
                 "fishWaterVerticalExtentMetres":[fish_bounds[0][2],fish_bounds[1][2]],
                 "bearCollisionProxy":relation(bear_bounds,proxy_bounds(bear))}
             contact_started=time.monotonic()
-            bear_tree,bear_samples=surface_geometry(bear_pose)
-            fish_tree,fish_samples=surface_geometry(fish_pose)
+            water={}
+            bear_tree,bear_samples=surface_geometry(bear_pose,water,BEAR)
+            fish_tree,fish_samples=surface_geometry(fish_pose,water,FISH)
             contact={"bearToFish":closest(bear_samples,fish_tree),
                      "fishToBear":closest(fish_samples,bear_tree),
                      "bearFloeSupport":{k:support(bear_samples,tree,environment[k][1][2],environment[k][0][2])
@@ -621,6 +628,8 @@ def main():
             row["sampledSurfaceDiagnostics"]=contact
             row["landmarkDiagnostics"]=landmark_evidence(mapping,config["synthetic"],bear_points,fish_points,
                                                          fish_tree,floe_surfaces,environment)
+            row["waterDiagnostics"]=water
+            validate_water(water,row)
             row["visibilityDiagnostics"]=visibility_evidence(scene,camera,
                 dict(environment_surfaces,**{BEAR:bear_tree,FISH:fish_tree}),
                 {BEAR:bear_samples,FISH:fish_samples})
@@ -731,8 +740,9 @@ def main():
             apply_effects(frame_by_name[sample["to"]],effect_rows,cards,camera)
             blend_seconds=time.monotonic()-blend_started
             image=render(sample["name"],(.45,-1,.75),focus)
-            bear_tree,bear_samples=surface_geometry(bear_pose)
-            fish_tree,fish_samples=surface_geometry(fish_pose)
+            water={}
+            bear_tree,bear_samples=surface_geometry(bear_pose,water,BEAR)
+            fish_tree,fish_samples=surface_geometry(fish_pose,water,FISH)
             visibility=visibility_evidence(scene,camera,
                 dict(environment_surfaces,**{BEAR:bear_tree,FISH:fish_tree}),
                 {BEAR:bear_samples,FISH:fish_samples})
@@ -740,7 +750,8 @@ def main():
             blends.append(dict(sample,**image,method=BLEND_METHOD,bearBounds=bear_bounds,
                           fishBounds=fish_bounds,bearBlend=bear_metrics,fishBlend=fish_metrics,
                           blendSeconds=blend_seconds,visibilityDiagnostics=visibility,
-                          cameraLocationMetres=list(camera.location)))
+                          cameraLocationMetres=list(camera.location),waterDiagnostics=water))
+            validate_water(water,blends[-1])
         finally:
             clear(bear_pose+fish_pose)
     validate_blends(blends,frames)
@@ -756,9 +767,9 @@ def main():
     plane("Water review swatch",(0,-1.2,0),1,materials["water"])
     swatches = render("material-swatches",(0,-.8,1.5),Vector((0,-.4,0)),2.6)
     result = {"synthetic":config["synthetic"],"blender":bpy.app.version_string,
-              "frames":frames,"materialSwatches":swatches,
+              "frames":frames,"materialSwatches":swatches,"renderProfile":render_profile,
               "sequenceBoundaryDiagnostics":boundaries,"transitionDiagnosticSeconds":transition_seconds,
-              "blendReviews":blends,
+              "blendReviews":blends,"waterPlaneMetres":0.,"waterTransitions":water_events(frames),
               "environmentBounds":environment,"surfaceSetupSeconds":surface_setup_seconds,
               "floeSeparation":relation(environment["ice-floe-a"],environment["ice-floe-b"]),
               "sceneInputSHA256":sha(args.input),
@@ -776,6 +787,7 @@ def main():
                 "Corresponding endpoint vertex displacement measures geometric change, not perceptual quality or continuous motion",
                 "AABB intersections, frustum bounds and water heights do not establish mesh contact, visibility or fluid simulation",
                 "Visibility probes treat actor/floe/iceberg triangles as opaque, exclude water and effects, and are not pixel coverage or rendered optical visibility",
+                "Water diagnostics clip sampled triangles against an infinite horizontal plane; no floe masking, displaced volume, waves, buoyancy or continuous entry time",
                 "Sampled vertex-to-triangle distances are upper bounds on minimum surface distance; vertical clearance is not penetration depth or paw contact",
                 "Explicit bone-local landmarks are unverified reviewer mappings or synthetic probes, not anatomical or attachment acceptance",
                 "Matched capture views force translation at prescribed samples, preserve fish orientation, and do not establish catch eligibility, release continuity or physics",

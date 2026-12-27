@@ -1,6 +1,7 @@
 """Bounded independent glTF TRS sampling and world-space linear blend skinning."""
 import bisect
 import hashlib
+import json
 import math
 import struct
 import time
@@ -10,7 +11,9 @@ from source_verify_glb import (parse, lookup, product, matrix_rows, attribute_re
 
 MAX_CHANNELS = 4096
 MAX_KEYS = 500000
-MAX_SAMPLES = 60
+MAX_SAMPLES = 300
+MAX_SAMPLES_PER_CLIP = 25
+MAX_EXTRA_VERTEX_SAMPLES = 12000000
 MAX_VERTICES = 32
 TIME_TOLERANCE = 1e-5
 POSITION_TOLERANCE = 2e-4
@@ -161,11 +164,30 @@ def verify_animation(data,result,vertices):
             all(vertices[i] is not None for i in indices), "Incomplete animated vertex correspondence")
     animations = {clip["name"]:clip for clip in document.get("animations",[])}
     reports = {}
-    total_samples,total_keys = 0,0
+    total_samples,total_keys,total_extra = 0,0,0
     for name,clip in sorted(witness["clips"].items()):
         if "unsupported" in clip:
             reports[name] = {"status":"unsupported","reason":clip["unsupported"]}
             continue
+        source_frames = [row["frame"] for row in clip["samples"]]
+        first,last = clip["firstFrame"],clip["lastFrame"]
+        period = clip["secondsPerFrame"]
+        require(type(first) is int and type(last) is int and last-first>=2
+                and math.isfinite(period) and period>0
+                and 3<=len(source_frames)<=MAX_SAMPLES_PER_CLIP
+                and all(type(f) is int for f in source_frames)
+                and source_frames == sorted(set(source_frames))
+                and source_frames[0]==first and source_frames[-1]==last
+                and abs((last-first)*period-clip["duration"])<=TIME_TOLERANCE,
+                "Invalid native animation sample schedule")
+        extra = clip["extraVertexSamples"]
+        require(type(extra) is int and extra>=0 and type(clip["budgetLimited"]) is bool,
+                "Invalid extra native sample accounting")
+        total_extra += extra
+        require(total_extra<=MAX_EXTRA_VERTEX_SAMPLES, "Extra native vertex sample budget exceeded")
+        coverage = {"nativeFramesAvailable":last-first+1, "nativeFramesSampled":len(source_frames),
+                    "sampleFrames":source_frames, "maxNativeFrameGap":max(b-a for a,b in zip(source_frames,source_frames[1:])),
+                    "extraVertexSamples":extra,"budgetLimited":clip["budgetLimited"]}
         tracks,keys = channels(document,binary,animations[name],relevant)
         total_keys += keys
         require(total_keys <= MAX_KEYS, "Cumulative animation key budget exceeded")
@@ -173,7 +195,8 @@ def verify_animation(data,result,vertices):
         end = max(t[0][-1] for t in tracks.values())
         if abs(end-start-clip["duration"])>TIME_TOLERANCE:
             reports[name] = {"status":"unsupported","reason":"Source/export skeletal time span differs",
-                             "sourceDuration":clip["duration"],"runtimeDuration":end-start}
+                             "sourceDuration":clip["duration"],"runtimeDuration":end-start,
+                             **coverage}
             continue
         maximum,squares,count = 0.,0.,0
         for row in clip["samples"]:
@@ -181,6 +204,7 @@ def verify_animation(data,result,vertices):
             require(total_samples <= MAX_SAMPLES, "Animation sample budget exceeded")
             time_seconds = row["seconds"]
             require(0<=time_seconds<=clip["duration"]+TIME_TOLERANCE and
+                    abs(time_seconds-(row["frame"]-first)*period)<=TIME_TOLERANCE and
                     len(row["positions"])==len(indices), "Invalid source animation sample")
             worlds = joint_worlds(document,parents,relevant,tracks,start+time_seconds)
             transforms = {name:product(worlds[index],inverse) for name,(index,inverse) in joints.items()}
@@ -199,11 +223,13 @@ def verify_animation(data,result,vertices):
         require(count>0, "Empty animation comparison")
         reports[name] = {"status":"matched" if maximum<=POSITION_TOLERANCE else "mismatch",
                          "samples":len(clip["samples"]),"vertices":len(indices),
-                         "maxPositionResidualMetres":maximum,"rmsPositionResidualMetres":math.sqrt(squares/count)}
+                         "maxPositionResidualMetres":maximum,"rmsPositionResidualMetres":math.sqrt(squares/count),
+                         **coverage}
     status = ("mismatch" if any(r["status"]=="mismatch" for r in reports.values()) else
               "matched" if reports and all(r["status"]=="matched" for r in reports.values()) else "unsupported")
     return {"status":status,"mesh":witness["mesh"],"clips":reports,"positionToleranceMetres":POSITION_TOLERANCE,
             "runtimeSHA256":hashlib.sha256(data).hexdigest(),"keyCount":total_keys,
+            "totalExtraVertexSamples":total_extra,"totalTimeSamples":total_samples,
             "elapsedSeconds":time.monotonic()-started}
 
 
@@ -224,3 +250,82 @@ def mutation_regression(data,result,vertices):
     require(report["clips"][clip["name"]]["status"]=="mismatch",
             "Corrupted animated rotation not detected")
     return "exported-animated-rotation-corruption"
+
+
+def transient_mutation_regression(data,result,vertices):
+    """Inject a one-frame defect into a synthetic dense rotation sampler.
+
+    The real exporter may reduce key counts. Construct a native-frame
+    control from the original sampler and first prove that it matches the
+    dense Blender witness, before changing exactly one rotation key.
+    """
+    document,binary,_ = parse(data)
+    witness = result["sourceAnimationWitness"]
+    name = sorted(witness["clips"])[0]
+    clip = next(c for c in document["animations"] if c["name"]==name)
+    node = next(n for n in document["nodes"] if n.get("name")==witness["mesh"] and "skin" in n)
+    skin = lookup(document["skins"],node["skin"])
+    _,relevant = ancestors(document,skin["joints"])
+    tracks,_ = channels(document,binary,clip,relevant)
+    channel = next(c for c in clip["channels"]
+                   if (c["target"]["node"],c["target"]["path"]) in tracks
+                   and c["target"]["path"]=="rotation")
+    track = tracks[(channel["target"]["node"],"rotation")]
+    source = witness["clips"][name]
+    require(source["firstFrame"]==1 and source["lastFrame"]==25
+            and [row["frame"] for row in source["samples"]]==list(range(1,26)),
+            "Unexpected transient fixture frame range")
+    start = min(t[0][0] for t in tracks.values())
+    times = [start+row["seconds"] for row in source["samples"]]
+    rotations = [sample(track,"rotation",t) for t in times]
+    # Append private accessors and a sampler, leaving all original buffer
+    # views and every other channel intact (including shared samplers).
+    payload = bytearray(binary)
+    def append_accessor(values,kind,width):
+        payload.extend(b"\0"*((-len(payload))%4))
+        offset = len(payload)
+        flat = [v for row in values for v in row]
+        payload.extend(struct.pack("<"+str(len(flat))+"f",*flat))
+        view_index = len(document["bufferViews"])
+        document["bufferViews"].append({"buffer":0,"byteOffset":offset,"byteLength":len(flat)*4})
+        accessor_index = len(document["accessors"])
+        accessor = {"bufferView":view_index,"componentType":5126,"count":len(values),"type":kind}
+        if width==1:
+            accessor.update(min=[flat[0]],max=[flat[-1]])
+        document["accessors"].append(accessor)
+        return accessor_index,offset
+    input_index,_ = append_accessor([(t,) for t in times],"SCALAR",1)
+    output_index,rotation_offset = append_accessor(rotations,"VEC4",4)
+    channel["sampler"] = len(clip["samplers"])
+    clip["samplers"].append({"input":input_index,"output":output_index,"interpolation":track[2]})
+    document["buffers"][0]["byteLength"] = len(payload)
+    def encode():
+        raw = json.dumps(document,separators=(",",":"),allow_nan=False).encode()
+        raw += b" "*((-len(raw))%4)
+        padded = bytes(payload)+b"\0"*((-len(payload))%4)
+        return (struct.pack("<4sII",b"glTF",2,28+len(raw)+len(padded))
+                +struct.pack("<I4s",len(raw),b"JSON")+raw
+                +struct.pack("<I4s",len(padded),b"BIN\0")+padded)
+    control = encode()
+    require(verify_animation(control,result,vertices)["status"]=="matched",
+            "Resampled transient control does not match the Blender witness")
+    # Frame 3 is absent from the previous 1,7,13,19,25 grid. Adjacent
+    # native keys bound the transient, and old sample times are retained.
+    index = 2
+    x,y,z,w = rotations[index]
+    k = math.sqrt(.5)
+    struct.pack_into("<4f",payload,rotation_offset+index*16,
+                     k*(x+w),k*(y-z),k*(z+y),k*(w-x))
+    changed = encode()
+    sparse = dict(result)
+    sparse_witness = dict(witness)
+    sparse_witness["clips"] = dict(witness["clips"])
+    sparse_witness["clips"][name] = dict(source, samples=[row for row in source["samples"]
+                                                         if row["frame"] in (1,7,13,19,25)])
+    sparse["sourceAnimationWitness"] = sparse_witness
+    require(verify_animation(changed,sparse,vertices)["clips"][name]["status"]=="matched",
+            "Transient mutation also affected old sparse sample grid")
+    report = verify_animation(changed,result,vertices)
+    require(report["clips"][name]["status"]=="mismatch",
+            "Dense native sampling missed transient rotation corruption")
+    return "exported-single-native-key-corruption"

@@ -43,6 +43,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--source", action="store_true", help="Verify masters in the bubblewrap sandbox")
     parser.add_argument("--scene", action="store_true", help="Render the integrated scene")
+    parser.add_argument("--render-profile", choices=("full-review", "pr-regression"), default="full-review",
+                        help="Explicit image resolution profile; no changes to scene diagnostics")
     args = parser.parse_args()
     require(not args.out.resolve().is_relative_to(preview.ROOT), "Output must remain outside the repository")
     actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True).strip()
@@ -68,8 +70,10 @@ def main():
                     result["sourceVerified"].append(asset)
         if args.scene:
             source = preview.GitSource(api.main(), repo)
-            scene = scene_preview.render(blender, source, report["selection"], args.out.resolve() / "scene", args.head, False)
-            result["scene"] = {"images": scene["evidenceImages"], "packageBytes": scene["previewPackageBytes"]}
+            scene = scene_preview.render(blender, source, report["selection"], args.out.resolve() / "scene", args.head, False,
+                                         render_profile=args.render_profile)
+            result["scene"] = {"images": scene["evidenceImages"], "packageBytes": scene["previewPackageBytes"],
+                               "renderProfile": scene["renderProfile"], "elapsedSeconds": scene["elapsedSeconds"]}
     (args.out / "review.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
 

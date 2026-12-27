@@ -1,6 +1,8 @@
 import unittest
 from scene_effects import atlas, frame_at, uv_rect, schedule, CARDS, CONTROL_SAMPLE, EFFECTS
 from scene_sequence import plan
+# Keep catch regressions in the existing scene CI entrypoint without changing its workflow.
+from test_scene_catch import CatchTests
 
 class EffectsTests(unittest.TestCase):
     def test_grid(self):
