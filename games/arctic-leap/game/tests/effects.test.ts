@@ -1,4 +1,4 @@
-import { InstancedBufferGeometry, Mesh } from 'three';
+import { InstancedBufferGeometry, Mesh, ShaderMaterial } from 'three';
 import { describe, expect, test } from 'vitest';
 import type { Moment } from '../src/feedback/moments';
 import { floePose, floeTop, toLocal, toWorld, type FloePose } from '../src/simulation/course';
@@ -129,4 +129,23 @@ describe('effects', () => {
     expect(breaths({ charge: 0.4 })).toBe(0);
     expect(breaths({ mode: 'swim' })).toBe(0);
   });
+});
+
+test.each(LEVELS)('%s: water effects share game time and the ocean origin without moving snow or prints', (level) => {
+  const course = defaultCourse(), effects = new Effects(course, level), { bear } = createGame(course);
+  const at = { x: 7, y: 0, z: -13 };
+  effects.update(2.5, poses(2.5), at, 0, at, bear);
+  const materials: ShaderMaterial[] = [];
+  effects.group.traverse(o => { if (o instanceof Mesh && o.material instanceof ShaderMaterial) materials.push(o.material); });
+  const foam = materials.find(m => m.vertexShader.includes('at.y += waterSurface'));
+  const air = materials.find(m => m.vertexShader.includes('ground = waterSurface'));
+  expect(foam).toBeDefined();
+  expect(air).toBeDefined();
+  for (const material of [foam!, air!]) {
+    expect(material.uniforms.uTime!.value).toBe(2.5);
+    expect(material.uniforms.uWaterOrigin!.value.toArray()).toEqual([7, -13]);
+  }
+  expect(air!.vertexShader).toContain('ground == 0.0');
+  expect(materials.filter(m => m.vertexShader.includes('waterSurface('))).toHaveLength(2);
+  effects.dispose();
 });
