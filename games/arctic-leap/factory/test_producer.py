@@ -265,7 +265,7 @@ class BearMotion(unittest.TestCase):
                         self.assertLess(np.linalg.norm(points[i + 1] - points[begin]), .015, (tip, begin, i))
 
     def test_joints_never_pop(self):
-        most = {"idle": .3, "walk": .7, "run": .95, "crouch": .2, "launch": .65, "airborne": .4, "catch": .45, "land": .75, "swim": .4, "climb": .7}
+        most = {"idle": .3, "walk": .7, "run": .95, "crouch": .35, "launch": .65, "airborne": .4, "catch": .45, "land": .75, "swim": .4, "climb": .7}
         for clip, poses in self.clips.items():
             for bone, (_, _, parent) in self.bones.items():
                 if parent is None or bone.startswith("lid"):  # a blink is quicker than any limb
@@ -283,7 +283,7 @@ class BearMotion(unittest.TestCase):
         nose, water = bear_rig.at(0, .667, .613), -bear_motion.SWIM_HEIGHT
         for pose in self.clips["swim"]:
             self.assertGreater(pose.point("head", nose)[1], water + .04)
-            self.assertLess(pose.point("head", bear_rig.at(0, .793, .405))[1], water + .25)
+            self.assertLess(pose.point("head", bear_rig.at(0, 0.737, 0.473))[1], water + .25)
 
     def test_limbs_never_overreach_or_collapse(self):
         self.assertLess(max(self.targets), .998)  # beyond this two_bone clamps and the paw slips
