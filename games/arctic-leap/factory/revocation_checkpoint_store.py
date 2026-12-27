@@ -17,6 +17,7 @@ from verify_acceptance import canonical, need, sha, strict_json
 
 MAX_STATE_BYTES = 16_384
 MAX_GENERATION = (1 << 63) - 1
+MAX_TRANSITION_BYTES = 16_384
 
 
 def _configuration(witness_raw, expected_witness_digest, revocation_raw, acceptance_raw):
@@ -63,16 +64,17 @@ def _validate(raw):
 
 
 @contextmanager
-def _transaction(path):
+def _transaction(path, *, read_only=False):
     path = Path(path)
     need(path.is_file() and not path.is_symlink(), "Checkpoint store not provisioned")
     # The operator owns a private directory; no untrusted writers or path
     # replacement are permitted. rw mode prevents implicit creation.
-    db = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True,
+    db = sqlite3.connect(path.resolve().as_uri() + ("?mode=ro" if read_only else "?mode=rw"), uri=True,
                          timeout=5, isolation_level=None)
     try:
-        db.execute("PRAGMA synchronous=FULL")
-        db.execute("BEGIN IMMEDIATE")
+        if not read_only:
+            db.execute("PRAGMA synchronous=FULL")
+        db.execute("BEGIN" if read_only else "BEGIN IMMEDIATE")
         yield db
         db.execute("COMMIT")
     except BaseException:
@@ -119,11 +121,15 @@ class CheckpointStore:
         need(type(now) is int and now > 0 and now >= floor, "Trusted checkpoint clock rollback")
         return now
 
-    def _read(self, db, expected_anchor):
+    def _read_state(self, db):
         row = db.execute("SELECT raw FROM state WHERE id=1").fetchone()
         need(row is not None, "Missing checkpoint state")
         state = _validate(row[0])
         need(state["configuration"] == self.config, "Checkpoint store policy mismatch")
+        return state
+
+    def _read(self, db, expected_anchor):
+        state = self._read_state(db)
         need(isinstance(expected_anchor, dict)
              and canonical(expected_anchor) == canonical(_anchor(state)),
              "Independent checkpoint store anchor mismatch")
@@ -171,7 +177,95 @@ class CheckpointStore:
             current.update(generation=state["generation"]+1, checkpoint=report["checkpoint"],
                            lastReceiptSHA256=report["witnessReceiptSHA256"],
                            lastObservedAtMs=now, pending=None)
-            self._write(db, current)
             anchor = _anchor(current)
+            self._retain_transition(db, state, current, receipt_raw, ledger_raw, observed)
+            self._write(db, current)
         return dict(report, retainedAnchor=anchor, checkpointStateCommitted=True,
                     committedAtMs=now, externalAnchorRetentionRequired=True)
+
+
+    def _retain_transition(self, db, prior, current, receipt_raw, ledger_raw, observed):
+        # Append only; a duplicate generation is a refusal, never an overwrite.
+        # Existing provisioned stores acquire this table within the same commit
+        # as their first new transition; older transitions cannot be reconstructed.
+        db.execute("CREATE TABLE IF NOT EXISTS transitions "
+                   "(generation INTEGER PRIMARY KEY, metadata BLOB NOT NULL, receipt BLOB NOT NULL)")
+        evidence = {"version":1,"priorAnchor":_anchor(prior),"nextAnchor":_anchor(current),
+                    "challenge":prior["pending"],"observedAtMs":observed,
+                    "committedAtMs":current["lastObservedAtMs"],
+                    "ledgerSHA256":sha(ledger_raw),"receiptSHA256":sha(receipt_raw)}
+        raw = canonical(evidence)
+        need(len(raw) <= MAX_TRANSITION_BYTES, "Checkpoint transition size limit")
+        db.execute("INSERT INTO transitions VALUES (?,?,?)",
+                   (current["generation"],raw,receipt_raw))
+
+    def _recovery_snapshot(self, db, prior_anchor):
+        current = self._read_state(db)
+        need(isinstance(prior_anchor, dict)
+             and set(prior_anchor) == set(_anchor(current))
+             and type(prior_anchor["generation"]) is int
+             and 0 <= prior_anchor["generation"] < MAX_GENERATION
+             and prior_anchor["generation"] + 1 == current["generation"]
+             and prior_anchor["storeId"] == current["storeId"]
+             and prior_anchor["configuration"] == current["configuration"]
+             and current["pending"] is None,
+             "Recovery requires exactly one unacknowledged checkpoint advance")
+        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='transitions'").fetchone()
+        need(exists is not None, "Missing retained checkpoint transition")
+        row = db.execute("SELECT metadata,receipt FROM transitions WHERE generation=?",
+                         (current["generation"],)).fetchone()
+        need(row is not None and isinstance(row[0],bytes) and 0 < len(row[0]) <= MAX_TRANSITION_BYTES
+             and isinstance(row[1],bytes) and 0 < len(row[1]) <= 16384,
+             "Missing or invalid retained checkpoint transition")
+        return current, row
+
+    def recover(self, prior_anchor, *, retained_challenge, receipt_raw, ledger_raw, observed_ms):
+        """Read-only one-step recovery using independently retained original inputs.
+
+        The trusted caller must have retained the challenge and signed response
+        before consumption. Never source the independent inputs from this store.
+        """
+        with _transaction(self.path, read_only=True) as db:
+            current, row = self._recovery_snapshot(db, prior_anchor)
+        raw, retained_receipt = row
+        metadata = strict_json(raw)
+        need(isinstance(metadata,dict) and set(metadata) == {
+            "version","priorAnchor","nextAnchor","challenge","observedAtMs","committedAtMs",
+            "ledgerSHA256","receiptSHA256"} and canonical(metadata) == raw
+            and type(metadata["version"]) is int and metadata["version"] == 1
+            and canonical(metadata["priorAnchor"]) == canonical(prior_anchor)
+            and canonical(metadata["nextAnchor"]) == canonical(_anchor(current)),
+            "Retained transition anchor mismatch")
+        need(isinstance(retained_challenge,dict) and set(retained_challenge) ==
+             {"challenge","startedAtMs","priorCheckpoint"}
+             and canonical(retained_challenge["priorCheckpoint"]) == canonical(prior_anchor["checkpoint"])
+             and canonical(metadata["challenge"]) == canonical({
+                 "challenge":retained_challenge["challenge"],"startedAtMs":retained_challenge["startedAtMs"]}),
+             "Independent recovery challenge mismatch")
+        need(isinstance(receipt_raw,bytes) and isinstance(ledger_raw,bytes)
+             and receipt_raw == retained_receipt
+             and metadata["receiptSHA256"] == sha(receipt_raw) == current["lastReceiptSHA256"]
+             and metadata["ledgerSHA256"] == sha(ledger_raw),
+             "Independent recovery evidence mismatch")
+        started = retained_challenge["startedAtMs"]
+        need(type(started) is int and type(observed_ms) is int
+             and type(metadata["observedAtMs"]) is int and type(metadata["committedAtMs"]) is int
+             and 0 < started <= observed_ms <= metadata["observedAtMs"] <= metadata["committedAtMs"]
+             and metadata["committedAtMs"] == current["lastObservedAtMs"]
+             and metadata["committedAtMs"] - started <= MAX_CHALLENGE_MS,
+             "Retained transition time mismatch")
+        # Authenticate the original response relative to the independently
+        # retained observation time, not the current recovery clock.
+        report = verify_witnessed_chain(
+            ledger_raw,self.revocation_raw,self.acceptance_raw,receipt_raw=receipt_raw,
+            witness_raw=self.witness_raw,expected_witness_digest=self.witness_digest,
+            prior_checkpoint=prior_anchor["checkpoint"],challenge=retained_challenge["challenge"],
+            started_ms=started,observed_ms=observed_ms)
+        need(report["checkpoint"] == current["checkpoint"], "Recovered checkpoint mismatch")
+        with _transaction(self.path, read_only=True) as db:
+            state, reread = self._recovery_snapshot(db, prior_anchor)
+            need(canonical(state) == canonical(current) and reread == row,
+                 "Checkpoint transition changed during recovery")
+        return dict(report, retainedAnchor=_anchor(current), checkpointStateCommitted=True,
+                    committedAtMs=metadata["committedAtMs"], recoveredTransition=True,
+                    externalAnchorRetentionRequired=True)
