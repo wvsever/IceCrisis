@@ -300,8 +300,26 @@ def main():
         result = run_model(args.blender, glb, meta["runtime"]["sha256"], descriptor, output)
         entries.append({"id": c["id"], "revision": revision, "path": relative, "render": result})
     index_html(args.out, entries)
+    # Separate evidence route for structurally validated non-model runtime
+    # bytes; the Blender worker still never opens these as model assets.
+    subprocess.run(["node", "--test", str(SCRIPT.with_name("nonmodel_review.test.cjs"))],
+                   check=True, timeout=60)
+    nonmodel_out = args.out / "nonmodel"
+    subprocess.run(["node", str(SCRIPT.with_name("nonmodel_review.cjs")),
+                    str(args.structural), actual, str(nonmodel_out)],
+                   check=True, timeout=180)
+    nonmodel_report = json.loads((nonmodel_out / "review.json").read_text())
+    require(nonmodel_report["head"] == actual and
+            nonmodel_report["artisticAcceptance"] is False and
+            nonmodel_report["runtimeAcceptance"] is False,
+            "Non-model evidence identity or acceptance mismatch")
+    with (args.out / "index.html").open("a") as f:
+        f.write('<p><a href="nonmodel/index.html">Non-model review evidence</a></p>')
     summary = {"head": actual, "fixturePassed": True, "productionRevisionsRendered": len(candidates),
                "nonModelRevisionsNotRendered": nonmodels,
+               "nonModelReviewEvidence": {"path": "nonmodel/review.json",
+                                          "sha256": digest(nonmodel_out / "review.json"),
+                                          "revisionCount": len(nonmodel_report["revisions"])},
                "revisions": entries, "artisticAcceptance": False, "runtimeAcceptance": False}
     (args.out / "visual-summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False))
     import os

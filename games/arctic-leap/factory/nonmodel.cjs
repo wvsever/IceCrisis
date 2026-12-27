@@ -47,7 +47,7 @@ function metadata(m,spec,manifest) {
 const crcTable=Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
 function crc(b){let c=0xffffffff;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
 function paeth(a,b,c){const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return pa<=pb&&pa<=pc?a:pb<=pc?b:c;}
-function png(data,maxEdge=4096,layout=null) {
+function png(data,maxEdge=4096,layout=null,observeRow=null) {
   check(data.length>=45&&data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'Invalid PNG signature');
   let offset=8,w,h,channels,type,seenHeader=false,seenEnd=false,seenData=false,dataEnded=false;
   const chunks=[];
@@ -98,6 +98,7 @@ function png(data,maxEdge=4096,layout=null) {
       }
       if(a<255)transparent++;
     }
+    if(observeRow)observeRow(row,y,w,h,channels,type);
     prior=row;
   }
   check(visible>0,'Fully transparent image');
