@@ -2,6 +2,7 @@
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -66,6 +67,21 @@ class Rig(unittest.TestCase):
         _, end = rig.two_bone(np.zeros(3), np.array([0, -9., 0]), .2, .2, np.array([0, 0, 1.]))
         self.assertLess(np.linalg.norm(end), .4)
 
+    def test_track_holds_still_between_equal_keys_and_never_overshoots(self):
+        at = rig.track([(0, 0), (2, 1), (5, 1), (6, -1)])
+        self.assertEqual([at(t) for t in (0, 2, 3.5, 5, 6)], [0, 1, 1, 1, -1])
+        self.assertTrue(all(-1 <= at(t) <= 1 for t in np.linspace(0, 6, 61)))
+        with self.assertRaisesRegex(ValueError, "order"):
+            rig.track([(1, 0), (1, 1)])
+
+    def test_spring_trails_and_settles(self):
+        still = rig.spring(np.zeros((9, 3)), 3, .4, .02, 24, False)
+        self.assertEqual(np.abs(still).max(), 0)
+        t = np.linspace(0, 2 * np.pi, 25)[:, None]
+        lag = rig.spring(np.cos(t) * [0, .05, 0], 3, .4, .02, 24, True)
+        np.testing.assert_array_equal(lag[0], lag[-1])
+        self.assertTrue(0 < np.abs(lag).max() <= .02)
+
     def test_weight_limit(self):
         w = rig.limit(np.random.default_rng(1).random((50, 9)))
         self.assertLessEqual((w > 0).sum(1).max(), 4)
@@ -84,6 +100,20 @@ class BearMotion(unittest.TestCase):
         with mock.patch.object(bear_motion, "two_bone", reach):
             cls.clips = bear_motion.clips(cls.bones)
 
+    # Frames at 24 per second that the game's timing relies on; idle loops by its own length.
+    FRAMES = {"walk": 27, "run": 14, "crouch": 15, "launch": 10, "airborne": 25, "catch": 15, "land": 21, "swim": 33, "climb": 41}
+
+    def path(self, clip, bone):
+        return np.array([pose.pos[bone] for pose in self.clips[clip]])
+
+    def ground(self, tip):
+        return self.bones[tip][0][1] + 1e-6
+
+    def test_clips_keep_their_lengths(self):
+        lengths = {name: len(poses) for name, poses in self.clips.items()}
+        self.assertTrue(97 <= lengths.pop("idle") <= 289)
+        self.assertEqual(lengths, self.FRAMES)
+
     def test_loops_close_and_documented_transitions_meet(self):
         loops = ("idle", "walk", "run", "airborne", "swim")
         chains = (("idle", "crouch", "launch", "airborne", "catch", "airborne", "land", "idle"), ("swim", "climb", "idle"))
@@ -94,13 +124,86 @@ class BearMotion(unittest.TestCase):
                 np.testing.assert_allclose(end.pos[bone], start.pos[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
 
     def test_planted_paws_move_back_at_the_documented_speed(self):
-        for clip, speed in (("walk", .39), ("run", 1.85)):
+        for clip, speed, least in (("walk", .39, 15), ("run", 1.85, 4)):
             for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
-                p = np.array([pose.pos[tip] for pose in self.clips[clip]])
-                down = p[:, 1] < self.bones[tip][0][1] + 1e-6
+                p = self.path(clip, tip)
+                down = p[:, 1] < self.ground(tip)
                 planted = down[:-1] & down[1:]
-                self.assertGreaterEqual(planted.sum(), 3, (clip, tip))
+                self.assertGreaterEqual(planted.sum(), least, (clip, tip))
                 np.testing.assert_allclose(np.diff(p[:, 2])[planted] * 24, -speed, atol=.01, err_msg=f"{clip} {tip}")
+                self.assertLess(np.ptp(p[down, 0]), 1e-9, (clip, tip))
+
+    def test_standing_paws_never_slide(self):
+        for clip in ("idle", "crouch", "launch", "land"):
+            for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
+                p = self.path(clip, tip)
+                down = p[:, 1] < self.ground(tip)
+                planted = down[:-1] & down[1:]
+                self.assertLess(np.abs(np.diff(p, axis=0)[planted]).max(initial=0), 1e-3, (clip, tip))
+
+    def test_landing_puts_the_paws_down_on_time(self):
+        for tip, frame in (("fingers.L", 4), ("fingers.R", 4), ("toes.L", 7), ("toes.R", 7)):
+            pose = self.clips["land"][frame]
+            self.assertLess(pose.pos[tip][1], self.ground(tip), tip)
+            paw = {"fingers": "paw.", "toes": "foot."}[tip[:-2]] + tip[-1]
+            self.assertAlmostEqual(pose.rot[paw][1, 1], 1, places=3, msg=tip)  # flat
+
+    def test_climbing_paws_hold_the_ice_along_the_path_of_the_game(self):
+        game = HERE.parent / "game/src/simulation"
+        source = (game / "constants.ts").read_text() + (game / "shapes.ts").read_text()
+
+        def constants(name):
+            return [float(x) for x in re.findall(rf"\b{name}: (-?[\d.]+)", source)]
+        (swim,), (clearance,), (inset,) = constants("swimHeight"), constants("bodyClearance"), constants("climbInset")
+        self.assertIn("climbTime: 40 / 24", source)
+        tops = constants("top")
+        self.assertGreaterEqual(len(tops), 2)
+        for top in tops:
+            held = {tip: [] for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R")}
+            for frame, pose in enumerate(self.clips["climb"]):
+                # stepClimb: up over the first 70 % of the time, forward over the last 70 %.
+                up, along = (float(core.smoothstep(a, b, frame / 40)) for a, b in ((0, .7), (.3, 1)))
+                origin = np.array([0, (swim - top) * (1 - up), -clearance + (clearance + inset) * along])
+                for tip in held:
+                    held[tip].append(pose.pos[tip] + origin - [0, self.bones[tip][0][1], 0])
+            for tip, points in held.items():
+                points = np.array(points)
+                on = (np.abs(points[:, 1]) < .015) & (points[:, 2] > 0)
+                step = np.linalg.norm(np.diff(points[:, [0, 2]], axis=0), axis=1)
+                still = on[:-1] & on[1:] & (step < .015)
+                first = int(np.argmax(still))
+                self.assertTrue(still.any(), tip)
+                if tip.startswith("fingers"):
+                    self.assertLessEqual(first, 9, tip)  # hooked 10-15 cm inside the edge soon after the start
+                    self.assertTrue(.10 <= points[first, 2] <= .15, (tip, points[first]))
+                    self.assertGreaterEqual(int(np.argmin(still[first:])), 14, tip)
+                # Every hold keeps to the one point it began on.
+                begin = None
+                for i, held_now in enumerate(still):
+                    begin = (i if begin is None else begin) if held_now else None
+                    if begin is not None:
+                        self.assertLess(np.linalg.norm(points[i + 1] - points[begin]), .015, (tip, begin, i))
+
+    def test_joints_never_pop(self):
+        most = {"idle": .3, "walk": .7, "run": .95, "crouch": .2, "launch": .65, "airborne": .4, "catch": .45, "land": .75, "swim": .4, "climb": .75}
+        for clip, poses in self.clips.items():
+            for bone, (_, _, parent) in self.bones.items():
+                if parent is None or bone.startswith("lid"):  # a blink is quicker than any limb
+                    continue
+                local = np.array([pose.rot[parent].T @ pose.rot[bone] for pose in poses])
+                turn = np.arccos(np.clip((np.einsum("nij,nij->n", local[:-1], local[1:]) - 1) / 2, -1, 1))
+                self.assertLess(turn.max(), most[clip], (clip, bone, int(turn.argmax())))
+
+    def test_jaws_open_wide_and_snap_shut(self):
+        jaw = [np.arccos(np.clip((np.trace(p.rot["head"].T @ p.rot["jaw"]) - 1) / 2, -1, 1)) for p in self.clips["catch"]]
+        self.assertGreaterEqual(jaw[4], .42)
+        self.assertLess(jaw[6], .12)
+
+    def test_swimming_bear_lies_low_with_its_nose_clear(self):
+        nose, water = bear_rig.at(0, .667, .613), -bear_motion.SWIM_HEIGHT
+        for pose in self.clips["swim"]:
+            self.assertGreater(pose.point("head", nose)[1], water + .04)
+            self.assertLess(pose.point("head", bear_rig.at(0, .793, .405))[1], water + .25)
 
     def test_limbs_never_overreach_or_collapse(self):
         self.assertLess(max(self.targets), .998)  # beyond this two_bone clamps and the paw slips
