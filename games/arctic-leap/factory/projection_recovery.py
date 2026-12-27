@@ -46,7 +46,7 @@ def verify_recorded_projection(store,read_api,request):
          "PROJECTION_BINDING_MISMATCH")
     return verified
 
-def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
+def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120,*,journal=None):
     """One bounded page, sequential attempts, no hidden retries or ref repairs.
 
     Admission deadline is checked before every request, including the first
@@ -55,6 +55,8 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
     """
     need(type(admission_seconds) is int and 1<=admission_seconds<=900,"INVALID_DEADLINE")
     started=time.monotonic()
+    if journal is not None:
+        journal.check_ready(store)
     selected,more=pending_page(store,limit,after)
     outcomes=[]
     stopped=None
@@ -68,6 +70,17 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
         request=row["requestId"]
         attempt=time.monotonic()
         result={"requestId":request,"asset":row["asset"]}
+        journal_attempt=None
+        if journal is not None:
+            # Commit the attempt before any projection side effects. If the
+            # worker dies or outcome persistence fails, the tail stays unresolved.
+            journal_attempt=journal.begin(store,request)
+            result["journalAttemptId"]=journal_attempt
+            if time.monotonic()-started>=admission_seconds:
+                journal.finish(store,journal_attempt,dict(result,status="not-dispatched-deadline",
+                    elapsedMs=round((time.monotonic()-attempt)*1000,3)))
+                deadline_reached=True
+                break
         recorded=False
         try:
             projection=store.project(request,write_api)
@@ -101,6 +114,11 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
         if recorded and stopped:
             result["reconciliationRequired"]=True
         result["elapsedMs"]=round((time.monotonic()-attempt)*1000,3)
+        if journal is not None and journal.finish(store,journal_attempt,result):
+            # Persisted ambiguous observations require explicit quiesced
+            # reconciliation before any later journalled projection.
+            result["reconciliationRequired"]=True
+            stopped=stopped or "RECOVERY_JOURNAL_RECONCILIATION_REQUIRED"
         outcomes.append(result)
         if stopped:
             break
@@ -117,4 +135,6 @@ def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
             "verified":sum(x["status"]=="verified-projected" for x in outcomes),
             "deferred":sum(x["status"].startswith("deferred-") for x in outcomes),
             "elapsedMs":round((time.monotonic()-started)*1000,3),
-            "outcomes":outcomes,"productionReady":False}
+            "outcomes":outcomes,
+            "journalScope":"local-operator-observations" if journal is not None else "invocation-only",
+            "productionReady":False}
