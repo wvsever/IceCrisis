@@ -147,6 +147,8 @@ for (const quality of ['medium', 'high']) test(`${quality} graphics draw the sce
 test('the built page carries the content policy and uses relative paths', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
+  // Unreviewed factory drafts never reach a build, even when the folder is there.
+  await expect(page.locator('#models')).toContainText('temporary shapes');
   for (const url of await page.locator('script[src], link[rel=stylesheet]').evaluateAll((all) => all.map((e) => e.getAttribute('src') ?? e.getAttribute('href'))))
     expect(url).toMatch(/^\.\//);
 });

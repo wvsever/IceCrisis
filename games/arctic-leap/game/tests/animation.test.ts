@@ -1,0 +1,62 @@
+import { AnimationClip, Object3D, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
+import { expect, test } from 'vitest';
+import { BearAnimation } from '../src/rendering/animation';
+import { BEAR, DT } from '../src/simulation/constants';
+import { createGame, type Bear } from '../src/simulation/simulation';
+import { defaultCourse } from './helpers';
+
+/** Every clip holds its own marker at 1, so the markers show the weights in use; x shows the clip's own progress. */
+const LENGTHS = { idle: 4, walk: 26 / 24, run: 13 / 24, crouch: 14 / 24, launch: 9 / 24, airborne: 1, catch: 14 / 24, land: 20 / 24, swim: 32 / 24, climb: 40 / 24 };
+type Clip = keyof typeof LENGTHS;
+
+function setup() {
+  const model = new Object3D(), markers = {} as Record<Clip, Object3D>;
+  for (const name of Object.keys(LENGTHS) as Clip[]) { markers[name] = new Object3D(); markers[name].name = `m_${name}`; model.add(markers[name]); }
+  model.animations = (Object.entries(LENGTHS) as [Clip, number][]).map(([name, length]) => new AnimationClip(name, length, [
+    new VectorKeyframeTrack(`m_${name}.position`, [0, length], [0, 1, 0, 1, 1, 0]), new QuaternionKeyframeTrack(`m_${name}.quaternion`, [0], [0, 0, 0, 1]),
+  ]));
+  const animation = new BearAnimation(model), bear: Bear = createGame(defaultCourse()).bear;
+  let time = 0;
+  const play = (seconds: number, change: Partial<Bear> = {}, speed = 0) => {
+    Object.assign(bear, change);
+    for (let t = 0; t < seconds - 1e-9; t += DT) animation.update(bear, speed, DT, (time += DT));
+    return Object.fromEntries((Object.keys(LENGTHS) as Clip[]).map((n) => [n, markers[n].position.y])) as Record<Clip, number>;
+  };
+  return { play, markers };
+}
+
+test('the bear plays the clip that fits its state', () => {
+  const { play, markers } = setup();
+  expect(play(0.3).idle).toBeCloseTo(1);
+  expect(play(0.3, {}, BEAR.walkSpeed).walk).toBeCloseTo(1);
+  expect(play(0.3, {}, BEAR.runSpeed).run).toBeCloseTo(1);
+  expect(play(0.3, { charge: 0.5 }).crouch).toBeCloseTo(1);
+  expect(markers.crouch.position.x).toBeCloseTo(0.5);
+  expect(play(0.2, { charge: -1, mode: 'air' }).launch).toBeCloseTo(1);
+  expect(play(0.4).airborne).toBeCloseTo(1);
+  expect(play(0.2, { catchTime: 0.35 }).catch).toBeCloseTo(1);
+  expect(play(0.2, { catchTime: 0, mode: 'ice' }).land).toBeCloseTo(1);
+  expect(play(1.2).idle).toBeCloseTo(1);
+  expect(play(0.3, { mode: 'swim' }).swim).toBeCloseTo(1);
+});
+
+test('running off after a landing cuts the landing short', () => {
+  const { play } = setup();
+  play(0.5, { mode: 'air' });
+  expect(play(0.6, { mode: 'ice' }, BEAR.runSpeed).run).toBeCloseTo(1);
+});
+
+test('blends never stretch or shrink the pose: the weights add up to one', () => {
+  const { play } = setup();
+  for (const [change, speed] of [[{}, 1], [{ charge: 0.1 }, 0], [{ charge: -1, mode: 'air' }, 0], [{ catchTime: 0.3 }, 0], [{ mode: 'swim' }, 0]] as const)
+    for (let i = 0; i < 12; i++) expect(Object.values(play(DT, change, speed)).reduce((a, b) => a + b)).toBeCloseTo(1);
+});
+
+test('one loop of a gait covers the ground its paws do', () => {
+  const { play, markers } = setup();
+  play(0.5, {}, BEAR.runSpeed);
+  const before = markers.run.position.x;
+  play(13 / 24, {}, BEAR.runSpeed);
+  const drift = Math.abs(markers.run.position.x - before);
+  expect(Math.min(drift, 1 - drift)).toBeLessThan(0.05);
+});

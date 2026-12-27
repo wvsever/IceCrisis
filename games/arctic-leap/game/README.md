@@ -1,6 +1,6 @@
 # Arctic Leap: the game
 
-A playable prototype (milestones M0 and M1) with the lighting, sky and ocean of M2. The bear, fish and ice are still temporary shapes; no factory assets are used.
+A playable prototype (milestones M0 and M1) with the lighting, sky and ocean of M2. Builds draw the bear, fish and ice as temporary shapes, because no factory model has been accepted yet. Local play can use [factory drafts](#factory-drafts).
 
 ## Run it
 You need a desktop computer, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
@@ -47,13 +47,18 @@ Choose the graphics level on the title page; the browser remembers it. `?quality
 | Medium | Sky, ice and bear, at half resolution | 1.5 | 2048 |
 | High | Sky, ice and bear, at full resolution | 2 | 4096 |
 
+## Factory drafts
+Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing stay temporary shapes. To make them, run [the producer](../docs/producer.md) and copy each `model.glb`.
+
+Drafts are unreviewed. Git ignores the folder, and only the development server uses it: `npm run build` never includes them.
+
 ## How it is built
 `src/simulation`, `src/world` and `src/session` hold the rules and use no browser or rendering code; a test enforces this. Everything else draws the state or collects input.
 
 - **Fixed steps.** 60 per second. The same course and controls give exactly the same run. After a stall the game slows down instead of catching up.
 - **Floe motion is a function of time.** The jump preview therefore flies the real jump, with the floes where they will be. Tolerance: a landing is within 1 mm of the preview at the moment of release (500 random jumps in `tests/jump.test.ts`). "Uncertain" means less than 0.25 m inside the edge.
 - **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps over the middle of the gap, where a good jump passes, clear of the ice.
-- **Assets** come only through `src/assets/loader.ts`, which maps factory model IDs to placeholder shapes. **The page around the game** is reached only through `src/host/host.ts`.
+- **Assets** come only through `src/assets/loader.ts`, which gives a factory model where the host has one and a temporary shape otherwise. `src/rendering/animation.ts` plays the factory clips; the game state sets their timing, so paws, crouch, climb and leap keep step with the rules. **The page around the game** is reached only through `src/host/host.ts`.
 - **No external requests.** The built page carries a content policy that blocks them, and the browser tests check for them.
 - **One sky.** `src/rendering/sky.ts` defines the sky once: the dome, the light on every object and the reflections in the water all use it.
 - **Waves are decoration.** The rules use flat water at height zero. The swell stays below the lip of the ice, so it never hides where the bear can stand. Foam follows the real ice edge.
@@ -68,7 +73,7 @@ Metres, Y up, +Z forward, water at height zero, as in the factory.
 | Fish | 0.445 m long, origin at the centre |
 | Floe A, floe B | 5.65 × 5.23 m and 4.75 × 5.91 m overall; collision box 4.97 × 4.60 m and 4.18 × 5.20 m |
 
-- The floe sizes were measured on the producer's shape before mesh simplification. Compare them with the exported models in M2.
+- The floe boxes and the bear capsule match the exported draft models to the millimetre. The foam follows their measured waterline.
 - The factory's collision box is a rectangle, but the floes are rounded: 12% (A) and 16% (B) of the box is over open water, up to 0.9 m past the ice. The game keeps the box's size and height and cuts its corners to the ice.
 - The bear is supported at its origin, so its paws can reach over the edge. The capsule is shown for scale; it does not collide by itself yet.
 

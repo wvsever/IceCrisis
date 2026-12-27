@@ -1,7 +1,7 @@
 import { BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, Shape, SphereGeometry, type BufferGeometry } from 'three';
 import type { Point } from '../simulation/math';
 import { FISH_LENGTH, FLOE_SHAPES, ICE_EDGE, type FloeModel } from '../simulation/shapes';
-import type { ModelId } from './loader';
+import type { ModelId } from './ids';
 
 const paint = (color: number, roughness = 0.9) => new MeshStandardMaterial({ color, roughness, flatShading: true });
 
@@ -23,7 +23,7 @@ function prism(outline: readonly Point[], bottom: number, top: number): BufferGe
 
 function floe(model: FloeModel): Group {
   const group = new Group(), { outline, top } = FLOE_SHAPES[model];
-  const edge = ICE_EDGE[model].map((r, i) => ({ x: r * Math.cos((i * Math.PI) / 8), z: r * Math.sin((i * Math.PI) / 8) }));
+  const edge = ICE_EDGE[model].map((r, i, all) => ({ x: (r + 0.1) * Math.cos((i / all.length) * 2 * Math.PI), z: (r + 0.1) * Math.sin((i / all.length) * 2 * Math.PI) }));
   // White: where the bear can stand. Blue: the ice lip and keel around it.
   const snow = prism(outline, top - 0.1, top);
   // Skip the hidden underside, which comes first: water reflections cut the ice at the waterline and would show it from inside.
