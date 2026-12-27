@@ -22,6 +22,10 @@ elif mode in {"external-image", "packed"}:
     if mode == "packed":
         image.pack()
         mesh = next(o for o in bpy.context.scene.objects if o.type == "MESH")
+        # Also exercise a real normalized two-bone blend on one vertex.
+        for group in mesh.vertex_groups:
+            group.remove([0])
+            group.add([0], 0.5, "REPLACE")
         mat = mesh.data.materials[0]
         mat.use_nodes = True
         node = mat.node_tree.nodes.new("ShaderNodeTexImage")
@@ -34,6 +38,29 @@ elif mode == "weight":
 elif mode == "clip":
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     rig.animation_data.nla_tracks[0].name = "synthetic-wrong-clip-name"
+elif mode in {"unweighted-clip", "ancestor-clip", "inactive-armature", "rotation-mode-clip"}:
+    rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+    mesh = next(o for o in bpy.context.scene.objects if o.type == "MESH")
+    if mode == "inactive-armature":
+        next(m for m in mesh.modifiers if m.type == "ARMATURE").show_viewport = False
+    elif mode == "rotation-mode-clip":
+        rig.pose.bones["tip"].rotation_mode = "QUATERNION"
+    else:
+        indices = [v.index for v in mesh.data.vertices]
+        for group in mesh.vertex_groups:
+            group.remove(indices)
+        # Keep every vertex normalized, but remove all direct weights from
+        # the animated tip (negative) or root (positive ancestor case).
+        mesh.vertex_groups["root" if mode == "unweighted-clip" else "tip"].add(indices, 1, "REPLACE")
+        if mode == "ancestor-clip":
+            rig.pose.bones["root"].rotation_mode = "XYZ"
+            strip = rig.animation_data.nla_tracks[0].strips[0]
+            for layer in strip.action.layers:
+                for action_strip in layer.strips:
+                    for bag in action_strip.channelbags:
+                        if bag.slot_handle == strip.action_slot.handle:
+                            for curve in bag.fcurves:
+                                curve.data_path = rig.pose.bones["root"].path_from_id("rotation_euler")
 elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     track = rig.animation_data.nla_tracks[0]
@@ -59,7 +86,7 @@ elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
 else:
     raise RuntimeError("Unknown synthetic fixture variant")
 bpy.ops.wm.save_as_mainfile(filepath=target, compress=False)
-if mode == "packed":
+if mode in {"packed", "ancestor-clip"}:
     bpy.ops.export_scene.gltf(filepath=str(Path(target).with_suffix(".glb")), export_format="GLB",
         export_animations=True, export_animation_mode="NLA_TRACKS",
         export_force_sampling=True, export_frame_range=False, export_yup=True)
