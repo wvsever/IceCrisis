@@ -1,5 +1,6 @@
 import copy
 import unittest
+from scene_capture import SAMPLES as CAPTURE_SAMPLES, scheduled, translation, validate_capture
 from scene_landmarks import (BEAR, FISH, PAWS, fixture_mapping, validate_mapping, validate_evidence, relative)
 from scene_contacts import sample_indices, validate_contacts, MAX_SAMPLES
 from scene_sequence import (plan, relation, transition, validate_schedule, STAGES,
@@ -136,6 +137,40 @@ class SequenceTests(unittest.TestCase):
                 validate_evidence(broken,mapping,True)
         with self.assertRaises(ValueError):
             validate_evidence(row,None,False)
+
+    def test_prescribed_capture(self):
+        rows=plan(4,3,.6)
+        self.assertEqual(tuple(r["name"] for r in rows if scheduled(r,True)),CAPTURE_SAMPLES)
+        self.assertFalse(any(scheduled(r,False) for r in rows))
+        mouth=[1.,2.,3.]
+        anchor=[4.,2.,3.]
+        self.assertEqual(translation(mouth,anchor),[-3.,0.,0.])
+        row={"name":CAPTURE_SAMPLES[0],"fishBounds":[[3.,1.,2.],[5.,3.,4.]],
+             "landmarkDiagnostics":{"positionsMetres":{BEAR:{"mouth":mouth},FISH:{"captureAnchor":anchor}}}}
+        with self.assertRaises(ValueError):
+            validate_capture(row,True)
+        validate_capture(row,False)
+        row["captureReview"]={"status":"PRESCRIBED_TRANSLATION_ONLY","file":row["name"]+"-attached.png",
+            "sha256":"a"*64,"renderSeconds":.2,"appliedTranslationMetres":[-3.,0.,0.],
+            "attachedAnchorMetres":mouth,"attachedFishBounds":[[0.,1.,2.],[2.,3.,4.]],
+            "freeAnchorDistanceMetres":3.,"attachmentResidualMetres":0.}
+        validate_capture(row,True)
+        for key,value in (("attachedAnchorMetres",[1.,2.,3.1]),
+                          ("appliedTranslationMetres",[-2.,0.,0.]),
+                          ("attachedFishBounds",[[0.,1.,2.],[3.,3.,4.]]),
+                          ("freeAnchorDistanceMetres",0.),
+                          ("attachmentResidualMetres",.1),
+                          ("file","other.png")):
+            broken=copy.deepcopy(row)
+            broken["captureReview"][key]=value
+            with self.assertRaises(ValueError):
+                validate_capture(broken,True)
+        with self.assertRaises(ValueError):
+            validate_capture(row,False)
+        wrong=copy.deepcopy(row)
+        wrong["name"]="00-crouch-00"
+        with self.assertRaises(ValueError):
+            validate_capture(wrong,True)
 
 if __name__=="__main__":
     unittest.main()
