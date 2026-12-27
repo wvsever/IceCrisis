@@ -12,6 +12,7 @@ import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simu
 import { BearAnimation, climbLead, FishAnimation } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
+import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
 import { Fur, layersAsked } from './fur';
 import { dryCoat, weather } from './fur-weather';
@@ -31,6 +32,7 @@ export class SceneView {
   /** Null for a bear without hair data. */
   private readonly fur: Fur | null;
   private readonly springs: Springs;
+  private readonly shake: Shake;
   private weathering = dryCoat();
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
@@ -97,6 +99,7 @@ export class SceneView {
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
     this.springs = new Springs(this.bear);
+    this.shake = new Shake(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
     this.stats = debug ? new Stats(container, this.renderer, quality.name, this.fur?.describe()) : null;
 
@@ -138,7 +141,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.weathering = dryCoat(); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.shake.reset(); this.weathering = dryCoat(); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
@@ -204,7 +207,9 @@ export class SceneView {
       this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - lead * Math.sin(yaw);
       this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
       this.springs.release();
+      this.shake.release();
       this.bearClips.update(bear, own, seconds, time, stride);
+      this.shake.apply(bear, own, seconds);
       this.springs.apply(seconds);
       this.weathering = weather(this.weathering, time, bear.mode, at.y, own);
       this.fur?.weather(this.weathering);
