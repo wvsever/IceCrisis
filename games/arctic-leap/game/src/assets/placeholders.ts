@@ -1,16 +1,25 @@
 import { BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, Shape, SphereGeometry, type BufferGeometry } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Point } from '../simulation/math';
 import { FISH_LENGTH, FLOE_SHAPES, ICE_EDGE, type FloeModel } from '../simulation/shapes';
 import type { ModelId } from './ids';
 
 const paint = (color: number, roughness = 0.9) => new MeshStandardMaterial({ color, roughness, flatShading: true });
 
-function part(geometry: BufferGeometry, material: MeshStandardMaterial, x: number, y: number, z: number, name = ''): Mesh {
+function part(geometry: BufferGeometry, material: MeshStandardMaterial, x: number, y: number, z: number, name = ''): Mesh<BufferGeometry, MeshStandardMaterial> {
   const mesh = new Mesh(geometry, material);
   mesh.position.set(x, y, z);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.name = name;
   return mesh;
+}
+
+/** One mesh for parts of the same paint that never move apart: each mesh is drawn once per picture, and there are three. */
+function joined(...parts: Mesh<BufferGeometry, MeshStandardMaterial>[]): Mesh {
+  const geometries = parts.map((p) => { p.updateMatrix(); return p.geometry.applyMatrix4(p.matrix); });
+  const whole = part(mergeGeometries(geometries), parts[0]!.material, 0, 0, 0);
+  for (const geometry of geometries) geometry.dispose();
+  return whole;
 }
 
 /** Vertical prism between two heights. */
@@ -42,20 +51,16 @@ function bear(): Group {
   const head = new Group();
   head.name = 'head';
   head.position.set(0, 0.58, 0.36);
-  head.add(part(new SphereGeometry(0.135, 10, 8), fur, 0, 0.04, 0.08));
-  head.add(part(new CapsuleGeometry(0.06, 0.08, 3, 8).rotateX(Math.PI / 2), fur, 0, 0, 0.21));
-  head.add(part(new SphereGeometry(0.028, 6, 5), dark, 0, 0.02, 0.31));
-  for (const side of [1, -1]) {
-    head.add(part(new SphereGeometry(0.04, 6, 5), fur, side * 0.095, 0.155, 0.03));
-    head.add(part(new SphereGeometry(0.016, 6, 5), dark, side * 0.06, 0.075, 0.195));
-  }
+  const ear = (side: number) => part(new SphereGeometry(0.04, 6, 5), fur, side * 0.095, 0.155, 0.03);
+  const eye = (side: number) => part(new SphereGeometry(0.016, 6, 5), dark, side * 0.06, 0.075, 0.195);
+  head.add(joined(part(new SphereGeometry(0.135, 10, 8), fur, 0, 0.04, 0.08), part(new CapsuleGeometry(0.06, 0.08, 3, 8).rotateX(Math.PI / 2), fur, 0, 0, 0.21), ear(1), ear(-1)));
+  head.add(joined(part(new SphereGeometry(0.028, 6, 5), dark, 0, 0.02, 0.31), eye(1), eye(-1)));
   body.add(head);
   for (const [name, x, z] of [['FL', 0.12, 0.2], ['FR', -0.12, 0.2], ['HL', 0.12, -0.34], ['HR', -0.12, -0.34]] as const) {
     const leg = new Group();
     leg.name = name;
     leg.position.set(x, 0.42, z);
-    leg.add(part(new BoxGeometry(0.13, 0.4, 0.15), fur, 0, -0.2, 0));
-    leg.add(part(new BoxGeometry(0.14, 0.07, 0.2), fur, 0, -0.385, 0.04));
+    leg.add(joined(part(new BoxGeometry(0.13, 0.4, 0.15), fur, 0, -0.2, 0), part(new BoxGeometry(0.14, 0.07, 0.2), fur, 0, -0.385, 0.04)));
     body.add(leg);
   }
   return group;
@@ -69,18 +74,19 @@ function fish(): Group {
   tail.rotation.x = Math.PI / 2;
   tail.scale.x = 0.25;
   tail.name = 'tail';
-  group.add(body, tail, part(new CylinderGeometry(0.004, 0.02, 0.07, 4), skin, 0, 0.06, 0.02));
+  group.add(joined(body, part(new CylinderGeometry(0.004, 0.02, 0.07, 4), skin, 0, 0.06, 0.02)), tail);
   return group;
 }
 
 function iceberg(): Group {
   const group = new Group(), ice = paint(0xd5e8f0);
-  for (const [x, z, radius, height] of [[-2.6, -0.5, 7.4, 13.6], [5.2, 0.8, 6.2, 8.8], [-9, 1.2, 4.2, 5.8]] as const) {
+  const peaks = joined(...([[-2.6, -0.5, 7.4, 13.6], [5.2, 0.8, 6.2, 8.8], [-9, 1.2, 4.2, 5.8]] as const).map(([x, z, radius, height]) => {
     const peak = part(new IcosahedronGeometry(1, 1), ice, x, 0, z);
     peak.scale.set(radius, height, radius);
-    peak.castShadow = false;
-    group.add(peak);
-  }
+    return peak;
+  }));
+  peaks.castShadow = false;
+  group.add(peaks);
   return group;
 }
 

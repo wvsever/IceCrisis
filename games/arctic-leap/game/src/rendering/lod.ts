@@ -62,7 +62,8 @@ export class Detail {
   /** Call before drawing a picture. `standing` is the index of the subject that carries the bear, which is always drawn in full, or -1. */
   use(view: View, camera: PerspectiveCamera, standing: number) {
     const scale = REFERENCE_HEIGHT / (2 * Math.tan((camera.fov * Math.PI) / 360)), { position } = camera;
-    const near = this.subjects.map(({ model, radius }) => scale / Math.max(0.5, model.position.distanceTo(position) - radius));
+    // A model drawn larger shows its errors larger.
+    const near = this.subjects.map(({ model, radius }) => (scale * model.scale.x) / Math.max(0.5, model.position.distanceTo(position) - radius * model.scale.x));
     for (const part of this.parts) {
       const { tolerance } = this.subjects[part.owner]!, full = view === 'main' && part.owner === standing;
       part.at[view] = full ? 0 : chooseLevel(part.levels.map((l) => l.error), near[part.owner]!, view === 'main' ? tolerance : MIRROR_TOLERANCE, part.at[view]);

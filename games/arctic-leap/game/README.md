@@ -1,6 +1,6 @@
 # Arctic Leap: the game
 
-A playable prototype (milestones M0 and M1) with the lighting, sky and ocean of M2. Builds draw the bear, fish and ice as temporary shapes and make their sounds in code, because no factory model has been accepted yet. Local play can use [factory drafts](#factory-drafts).
+A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. Builds draw the bear, fish and ice as temporary shapes and make their sounds in code, because no factory model has been accepted yet. Local play can use [factory drafts](#factory-drafts).
 
 ## Run it
 You need a desktop computer, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
@@ -78,6 +78,7 @@ Drafts are unreviewed. Git ignores the folder, and only the development server u
 - **Distant models are simpler.** `src/rendering/lod.ts` picks the simplest version whose error stays below about two pixels, separately for the view and the reflection. The floe under the bear is always drawn in full.
 - **One list of moments.** `src/feedback/moments.ts` turns the game state into what just happened (a paw comes down, a fish breaks the surface, the landing becomes safe). It is meant for everything that reacts to play, such as effects and sound, and it never changes the game.
 - **Effects are decoration.** `src/rendering/effects.ts` draws splashes, kicked-up snow, prints, breath and snowfall in at most four draw calls, from pools of fixed size and pictures made in code. They follow the game time, so they stop with the game.
+- **Scenery is decoration.** `src/world/decoration.ts` places it from its own random numbers, derived from the seed, so the course stays the same. Drifting ice keeps at least 4 m from every floe, jump and fish. For now it lies around the first three floes; `DRIFT_ICE_FLOES` there extends it to the whole course.
 - **Sound starts with Start.** `src/audio` turns moments into sound. Builds make every sound in code, as stand-ins for the factory's. Without audio the game plays silently.
 - **One sky.** `src/rendering/sky.ts` defines the sky once: the dome, the light on every object and the reflections in the water all use it.
 - **Waves are decoration.** The rules use flat water at height zero. The swell stays below the lip of the ice, so it never hides where the bear can stand. Foam follows the real ice edge.

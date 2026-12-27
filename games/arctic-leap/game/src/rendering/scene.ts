@@ -1,6 +1,6 @@
 import {
-  ACESFilmicToneMapping, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CylinderGeometry, DirectionalLight, Fog, Group, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Scene, Texture,
+  ACESFilmicToneMapping, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Scene, Texture,
   Vector3, WebGLRenderer, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
@@ -15,6 +15,7 @@ import { Effects } from './effects';
 import { Detail, SUBMERGED } from './lod';
 import { Ocean } from './ocean';
 import type { Quality } from './quality';
+import { Scenery } from './scenery';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
@@ -31,10 +32,10 @@ export class SceneView {
   private readonly light: ReturnType<typeof skyLight>;
   private readonly ocean: Ocean;
   private readonly detail: Detail;
-  private readonly bergs: Object3D[] = [];
   /** Present only with `?debug`. */
   readonly stats: Stats | null;
   private readonly sky: Mesh;
+  private readonly scenery: Scenery;
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -78,10 +79,12 @@ export class SceneView {
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
-    this.placeScenery(assets);
+    this.scenery = new Scenery(course, quality, assets);
+    this.scene.add(this.scenery.group);
+    this.floes.at(-1)!.add(this.scenery.flag);
     this.detail = new Detail(this.renderer, [
       ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 2 })),
-      ...this.bergs.map((model) => ({ model, radius: 10, tolerance: 2 })),
+      ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 2 })),
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
@@ -108,24 +111,6 @@ export class SceneView {
   }
 
   get canvas() { return this.renderer.domElement; }
-
-  /** Landmarks beyond the finish, and a flag on the last floe. */
-  private placeScenery(assets: AssetLibrary) {
-    const last = this.course.floes.at(-1)!;
-    for (const [dx, dz, turn] of [[-24, 34, 0.4], [30, 52, 2.1], [-46, -18, 1.2]] as const) {
-      const berg = assets.create('iceberg');
-      berg.position.set(last.anchor.x + dx, -0.3, last.anchor.z + dz);
-      berg.rotation.y = turn;
-      this.bergs.push(berg);
-      this.scene.add(berg);
-    }
-    const flag = new Group(), pole = new Mesh(new CylinderGeometry(0.035, 0.035, 2.6, 6), new MeshStandardMaterial({ color: 0x3b4a52 }));
-    const cloth = new Mesh(new BoxGeometry(0.8, 0.5, 0.03), new MeshStandardMaterial({ color: 0xd8344a, roughness: 0.8 }));
-    pole.position.y = FLOE_SHAPES[last.model].top + 1.3;
-    cloth.position.set(0.42, FLOE_SHAPES[last.model].top + 2.3, 0);
-    flag.add(pole, cloth);
-    this.floes.at(-1)!.add(flag);
-  }
 
   toggleCollision() { this.collision.visible = !this.collision.visible; }
 
@@ -167,6 +152,7 @@ export class SceneView {
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
     this.ocean.update(time, at, bear.mode === 'swim', poses);
+    this.scenery.update(time, at);
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.
     this.sun.target.position.set(Math.round(at.x / 2) * 2, 0, Math.round(at.z / 2) * 2 + 4);
@@ -174,7 +160,7 @@ export class SceneView {
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
-    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, this.collision,
+    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');
     this.detail.use('main', camera, bear.floe);
@@ -264,6 +250,7 @@ export class SceneView {
     this.cues.dispose();
     this.effects.dispose();
     this.ocean.dispose();
+    this.scenery.dispose();
     this.light.dispose();
     this.sun.shadow.dispose();
     this.renderer.dispose();

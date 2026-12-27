@@ -1,6 +1,6 @@
 # IceCrisis: Arctic Leap
 
-Status: a [greybox prototype](game/README.md) with temporary shapes and the first M2 graphics (lighting, sky and ocean) is playable (M0 and M1; the owner's fun check is open), and the baseline asset Factory is implemented. No independently accepted 3D assets are established. See the [agent instructions](AGENTS.md) and exact-head readiness inventory.
+Status: a [greybox prototype](game/README.md) with temporary shapes and most of M2 (lighting, sky, ocean, effects, sound and scenery) is playable (M0 and M1; the owner's fun check is open), and the baseline asset Factory is implemented. No independently accepted 3D assets are established. See the [agent instructions](AGENTS.md) and exact-head readiness inventory.
 
 A realistic, desktop-only, third-person 3D arcade game, built in this repository and later offered in Keystone: a natural polar bear leaps between drifting Arctic ice floes and intercepts fish in mid-air. Nightrunner remains a distinct 2D game.
 
