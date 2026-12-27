@@ -38,13 +38,20 @@ This runs the drafts through the existing publication core in a temporary local 
 | `blender_io.py` | Editable scene assembly and the export profile |
 
 Conventions the engine needs:
-- Clips play in place at 24 fps. `idle`, `walk`, `run`, `airborne`, `swim` (bear) and `swim` (fish) loop, with the last frame equal to the first. `crouch` → `launch` → `airborne` → `catch` → `airborne` → `land` → `idle` follow each other. The airborne chain meets exactly; blend briefly into and out of `idle`, and for about 0.2 s from `swim` to `climb`, whose first pose differs.
+- Clips play in place at 24 fps. `idle`, `walk`, `run`, `airborne`, `swim` (bear) and `swim` (fish) loop, with the last frame equal to the first. `crouch` → `launch` → `airborne` → `catch` → `airborne` → `land` → `idle` and `swim` → `climb` → `idle` meet exactly in pose, though not in speed; a short blend helps from `swim` to `climb`.
 - Stance paws move back at a constant 0.39 m/s in `walk` and 1.85 m/s in `run`; move the bear at that speed to avoid sliding.
 - No clip declares ground contacts, so visual QA reports foot contact as not measured. Blender's `NLA_TRACKS` export drops animation extras, and markers added to the GLB afterwards would break exact re-export.
 - Floes use the waterline as height zero. Their collision box is inset to 88% of the width so the bear cannot stand on the overhanging lip.
-- The snow-particle atlas is sixteen variants, not a sequence.
+- The bear's fur is single-sided and its jaw opens in `catch`. The fish has a `tail.tip` bone and swims two beats per loop.
+- The iceberg ends flat at height zero; sink it slightly where waves could expose the base.
+- The splash waterline is at 82% of the cell height, with rings below it. Its last frame is almost empty.
+- The snow-particle atlas is sixteen variants (four crystals, twelve clumps), not a sequence.
+- Water waves travel along V. Fur runtime maps are 512 px, the other materials 1024 px.
+- Audio is 44.1 kHz; the ambience is a seamless 14 s loop.
 
 ## Export rules
+Opaque model textures are JPEG without chroma subsampling, encoded in `blender_io.py` and packed, so the exporter copies the bytes unchanged. Textures with alpha stay PNG. Occlusion/roughness/metalness maps of 1024 px or more are halved.
+
 Tangents are exported when a material has a normal map. `source_verify_worker.py` applies the same rule, so other masters export as before. Both run Blender on one thread: Blender accumulates tangents across threads, and more than one changes their last bits between runs.
 
 GLB, PNG and WAV bytes repeat on the same machine and tool versions. `.blend` files do not (they contain memory addresses), so a rebuild gives a model a new revision even when its GLB is identical. Keep the folder you intend to submit.
