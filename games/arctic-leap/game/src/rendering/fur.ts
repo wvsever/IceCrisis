@@ -1,11 +1,12 @@
 import {
-  CustomBlending, InstancedBufferGeometry, Material, MeshStandardMaterial, OneFactor, SkinnedMesh, ZeroFactor,
-  type BufferGeometry, type Object3D,
+  CustomBlending, InstancedBufferGeometry, Material, MeshStandardMaterial, OneFactor, SkinnedMesh, Vector3, ZeroFactor,
+  type BufferGeometry, type Camera, type Object3D,
 } from 'three';
 import type { Level } from './lod';
 import type { Quality } from './quality';
 import { measureLocks } from './fur-locks';
-import { furnish, furUniforms, type FurPart, type FurUniforms } from './fur-shader';
+import { furnish, furShadow, furUniforms, type FurPart, type FurUniforms } from './fur-shader';
+import type { Weathering } from './fur-weather';
 import { strandTexture } from './fur-strands';
 
 export type Picture = 'main' | 'mirror';
@@ -17,6 +18,10 @@ export function layersAsked(search: string): number | null {
   const asked = new URLSearchParams(search).get('fur');
   return asked && /^\d+$/.test(asked) ? Math.min(MOST, Number(asked)) : null;
 }
+
+/** Beyond the distance of the game camera, in metres, fewer layers do: they lie closer together in the picture. */
+const NEAR = 7;
+export const layersAt = (layers: number, distance: number) => (distance <= NEAR ? layers : Math.max(Math.min(layers, 4), Math.round((layers * NEAR) / distance)));
 
 const triangles = (geometry: BufferGeometry) => (geometry.index?.count ?? geometry.attributes.position!.count) / 3;
 
@@ -37,6 +42,7 @@ export class Fur {
   /** One material per picture: only the view has the smoothed edges that soft hair needs. */
   private readonly looks: { mesh: SkinnedMesh; main: Material; mirror: Material }[] = [];
   private readonly made: Material[] = [];
+  private readonly at = new Vector3();
 
   /** Null for a model without hair data, which is then drawn as it is. */
   static grow(model: Object3D, quality: Quality['fur'], asked: number | null = null): Fur | null {
@@ -64,7 +70,7 @@ export class Fur {
       look.normalMap = null;
       return look;
     };
-    const main = shell(3, true), mirror = shell(1, false);
+    const main = shell(4, true), mirror = shell(1, false);
     this.shell = new SkinnedMesh(geometry, main);
     this.shell.name = 'Bear hair';
     this.shell.bind(skin.skeleton, skin.bindMatrix);
@@ -78,12 +84,18 @@ export class Fur {
     model.traverse((o) => {
       const mesh = o as SkinnedMesh;
       if (mesh === this.shell || !(mesh.material instanceof MeshStandardMaterial)) return;
-      if (mesh === skin) skin.material = this.hair(source, 'skin', false);
+      if (mesh === skin) {
+        skin.material = this.hair(source, 'skin', false);
+        skin.customDepthMaterial = furShadow();
+        this.made.push(skin.customDepthMaterial);
+      }
       else if (mesh.material.name === 'bear-fur') {
         measureLocks(mesh.geometry, skin.geometry);
         const soft = this.hair(mesh.material, 'lock', true), hard = this.hair(mesh.material, 'lock', false);
         mesh.material = soft;
         mesh.renderOrder = 0.4;
+        // The shadow of the coat is broad enough without them.
+        mesh.castShadow = false;
         this.looks.push({ mesh, main: soft, mirror: hard });
       }
     });
@@ -106,9 +118,17 @@ export class Fur {
     return material;
   }
 
+  /** Shows what water and snow have done to the coat. */
+  weather({ wet, line, snow }: Weathering) {
+    this.uniforms.uWet.value = wet;
+    this.uniforms.uWetLine.value = line;
+    this.uniforms.uSnow.value = snow;
+  }
+
   /** Call before drawing a picture. */
-  use(picture: Picture) {
-    const layers = this.layers[picture];
+  use(picture: Picture, camera?: Camera) {
+    const distance = camera ? this.shell.getWorldPosition(this.at).distanceTo(camera.position) : 0;
+    const layers = layersAt(this.layers[picture], distance);
     this.shell.visible = layers > 0;
     this.shell.geometry.instanceCount = layers;
     this.uniforms.uLayers.value = layers;

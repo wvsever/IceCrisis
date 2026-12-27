@@ -1,0 +1,171 @@
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderLib, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
+import { describe, expect, test } from 'vitest';
+import { Fur, layersAsked, layersAt } from '../src/rendering/fur';
+import { furBases } from '../src/rendering/fur-base';
+import { measureLocks } from '../src/rendering/fur-locks';
+import { furnish, furShadow, furUniforms, type FurPart } from '../src/rendering/fur-shader';
+import { strandField } from '../src/rendering/fur-strands';
+import { QUALITY } from '../src/rendering/quality';
+import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
+
+const triangles = (g: BufferGeometry) => g.index!.count / 3;
+
+/** A ball with hair that stands off by 2 cm on its upper half and is bare below. */
+function hairyBall(segments = 64): BufferGeometry {
+  const geometry = new SphereGeometry(0.3, segments, segments / 2), { normal, position } = geometry.attributes, count = position!.count;
+  const uv1 = new Float32Array(count * 2), uv2 = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const length = position!.getY(i) > 0 ? 0.02 : 0;
+    uv1.set([normal!.getX(i) * length, normal!.getY(i) * length], i * 2);
+    uv2.set([normal!.getZ(i) * length, 0.5], i * 2);
+  }
+  geometry.setAttribute('uv1', new BufferAttribute(uv1, 2)).setAttribute('uv2', new BufferAttribute(uv2, 2));
+  geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(count * 4), 4)).setAttribute('skinWeight', new BufferAttribute(new Float32Array(count * 4), 4));
+  return geometry;
+}
+
+function bear(geometry = hairyBall()) {
+  const model = new Object3D(), joint = new Object3D(), skeleton = new Skeleton([joint as never]);
+  const coat = new MeshStandardMaterial({ name: 'bear-coat' }), body = new SkinnedMesh(geometry, coat);
+  model.add(joint, body);
+  model.updateMatrixWorld(true);
+  body.bind(skeleton);
+  return { model, body, coat, skeleton };
+}
+
+describe('layers', () => {
+  test('one instanced mesh repeats the skin on the same skeleton, within the triangles of each quality', () => {
+    for (const { fur: quality } of Object.values(QUALITY)) {
+      const { model, body, skeleton } = bear(), fur = Fur.grow(model, quality)!;
+      expect(fur.shell.skeleton).toBe(skeleton);
+      expect(fur.shell.parent).toBe(body.parent);
+      expect(fur.shell.castShadow).toBe(false);
+      expect(fur.shell.geometry.userData.levels).toBeUndefined();
+      expect(fur.shell.geometry.attributes.position).toBe(body.geometry.attributes.position);
+      expect(fur.shell.geometry.instanceCount * triangles(fur.shell.geometry)).toBeLessThanOrEqual(quality.layers * quality.triangles * 1.05);
+      fur.dispose();
+    }
+  });
+
+  test('a model that is too detailed gets fewer layers, not more triangles', () => {
+    const { model } = bear(hairyBall(128)), fur = Fur.grow(model, { layers: 16, mirror: 4, triangles: 4000 })!;
+    expect(triangles(fur.shell.geometry)).toBeGreaterThan(8000);
+    expect(fur.layers.main).toBeLessThan(10);
+    expect(fur.layers.main).toBeGreaterThan(2);
+    fur.dispose();
+  });
+
+  test('the mirror image has its own number, and none at all hides the hair', () => {
+    const { model, body } = bear(), fur = Fur.grow(model, { layers: 10, mirror: 0, triangles: 4000 })!;
+    fur.use('mirror');
+    expect(fur.shell.visible).toBe(false);
+    fur.use('main');
+    expect([fur.shell.visible, fur.shell.geometry.instanceCount]).toEqual([true, 10]);
+    expect(body.castShadow).toBe(false);
+    fur.dispose();
+  });
+
+  test('from far away fewer layers do, but the game camera gets them all', () => {
+    expect(layersAt(16, 5.4)).toBe(16);
+    expect(layersAt(16, 14)).toBe(8);
+    expect(layersAt(16, 500)).toBe(4);
+    expect(layersAt(2, 500)).toBe(2);
+    const { model } = bear(), fur = Fur.grow(model, { layers: 16, mirror: 4, triangles: 4000 })!, camera = new PerspectiveCamera();
+    camera.position.set(0, 0, 14);
+    fur.use('main', camera);
+    expect(fur.shell.geometry.instanceCount).toBe(8);
+    fur.dispose();
+  });
+
+  test('a model without hair data stays as it is', () => {
+    const { model, body, coat } = bear();
+    body.geometry.deleteAttribute('uv2');
+    expect(Fur.grow(model, QUALITY.high.fur)).toBeNull();
+    expect(body.material).toBe(coat);
+    expect(model.children).toHaveLength(2);
+    expect(Fur.grow(new Object3D().add(new Mesh(new PlaneGeometry(), coat)), QUALITY.high.fur)).toBeNull();
+  });
+
+  test('releases every material and the hair picture', () => {
+    const { model, body } = bear(), fur = Fur.grow(model, QUALITY.high.fur)!, released: string[] = [];
+    for (const m of [fur.shell.material, body.material as MeshStandardMaterial, body.customDepthMaterial!]) m.addEventListener('dispose', () => released.push(m.type));
+    fur.dispose();
+    expect(released).toHaveLength(3);
+  });
+
+  test('the address can ask for a number of layers', () => {
+    expect(layersAsked('?debug&fur=0')).toBe(0);
+    expect(layersAsked('?debug&fur=24')).toBe(24);
+    expect(layersAsked('?debug&fur=999')).toBe(32);
+    for (const search of ['?debug', '?fur=', '?fur=-3', '?fur=many', '?fur=2.5']) expect(layersAsked(search)).toBeNull();
+  });
+});
+
+test('the simplified base keeps the hairy part only', async () => {
+  await MeshoptSimplifier.ready;
+  const skin = hairyBall(), [fine, coarse] = furBases(skin, [1000, 400]) as [BufferGeometry, BufferGeometry], { position } = fine.attributes;
+  expect(triangles(fine)).toBeLessThanOrEqual(1000);
+  expect(triangles(coarse)).toBeLessThanOrEqual(400);
+  expect(triangles(coarse)).toBeGreaterThan(200);
+  for (const i of fine.index!.array) expect(position!.getY(i)).toBeGreaterThan(-0.05);
+});
+
+describe('strands', () => {
+  const size = 32, data = strandField(size, 10, 2), mean = (channel: number, of = (v: number) => v) => {
+    let sum = 0;
+    for (let i = channel; i < data.length; i += 4) sum += of(data[i]! / 255);
+    return sum / size ** 3;
+  };
+  test('are the same every time', () => expect(strandField(size, 10, 2)).toEqual(data));
+  test('leave no bare skin and are of different lengths', () => {
+    let least = 255, most = 0;
+    for (let i = 0; i < data.length; i += 4) { least = Math.min(least, data[i]!); most = Math.max(most, data[i]!); }
+    expect(least).toBeGreaterThan(40);
+    expect(most).toBeGreaterThan(220);
+    expect(mean(0)).toBeGreaterThan(0.3);
+    expect(mean(0)).toBeLessThan(0.75);
+  });
+  test('gather into tufts without a seam in any direction', () => {
+    for (const across of [1, size, size * size]) for (let i = 0; i < size ** 3; i++) {
+      const at = Math.floor(i / across) % size, next = at + 1 < size ? i + across : i - across * (size - 1);
+      expect(Math.abs(data[i * 4 + 2]! - data[next * 4 + 2]!)).toBeLessThan(70);
+    }
+  });
+  test('carry the square of their height', () => expect(mean(1)).toBeCloseTo(mean(0, (v) => v * v), 1));
+});
+
+describe('locks', () => {
+  /** One upright strip on top of the ball; `turned` has the picture upside down. */
+  const strip = (turned: boolean) => {
+    const g = new PlaneGeometry(0.01, 0.04, 1, 2).translate(0, 0.32, 0), { uv } = g.attributes;
+    if (turned) for (let i = 0; i < uv!.count; i++) uv!.setY(i, 1 - uv!.getY(i));
+    return g;
+  };
+  test('know their root and their height in the coat, whichever way the picture runs', () => {
+    for (const turned of [false, true]) {
+      const g = strip(turned);
+      measureLocks(g, hairyBall());
+      const { furLock, position } = g.attributes;
+      for (let i = 0; i < position!.count; i++) {
+        expect(furLock!.getX(i)).toBeCloseTo((position!.getY(i) - 0.3) / 0.04, 4);
+        expect(furLock!.getY(i)).toBeCloseTo((position!.getY(i) - 0.3) / 0.02, 1);
+      }
+    }
+  });
+});
+
+test('every piece of the shader still finds its place in Three', () => {
+  const uniforms = furUniforms(null as never);
+  for (const part of ['shell', 'skin', 'lock'] as FurPart[]) {
+    const material = new MeshStandardMaterial(), shader = { ...ShaderLib.physical } as never as { uniforms: object; vertexShader: string; fragmentShader: string };
+    shader.uniforms = {};
+    furnish(material, part, uniforms);
+    material.onBeforeCompile(shader as never, null as never);
+    expect(shader.uniforms).toMatchObject({ uStrands: uniforms.uStrands });
+    expect(shader.fragmentShader).toContain('RE_Direct_Fur');
+    expect(shader.vertexShader).toContain('vFurRoot = position');
+  }
+  const shadow = { vertexShader: ShaderLib.depth.vertexShader };
+  furShadow().onBeforeCompile(shadow as never, null as never);
+  expect(shadow.vertexShader).toContain('uv2.x');
+});

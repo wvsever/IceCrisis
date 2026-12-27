@@ -12,7 +12,9 @@ import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simu
 import { BearAnimation, FishAnimation } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
+import { Springs } from './bear-springs';
 import { Fur, layersAsked } from './fur';
+import { dryCoat, weather } from './fur-weather';
 import { Detail, SUBMERGED } from './lod';
 import { Ocean } from './ocean';
 import type { Quality } from './quality';
@@ -28,6 +30,8 @@ export class SceneView {
   private readonly parts: Record<string, Object3D> = {};
   /** Null for a bear without hair data. */
   private readonly fur: Fur | null;
+  private readonly springs: Springs;
+  private weathering = dryCoat();
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
@@ -91,6 +95,7 @@ export class SceneView {
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
+    this.springs = new Springs(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
     this.stats = debug ? new Stats(container, this.renderer, quality.name, this.fur?.describe()) : null;
 
@@ -129,7 +134,7 @@ export class SceneView {
   release(jump: JumpPrediction) { this.cues.release(jump); }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.weathering = dryCoat(); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
@@ -164,12 +169,12 @@ export class SceneView {
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
-    this.fur?.use('mirror');
+    this.fur?.use('mirror', camera);
     this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');
     this.detail.use('main', camera, bear.floe);
-    this.fur?.use('main');
+    this.fur?.use('main', camera);
     this.renderer.render(this.scene, camera);
     this.stats?.drew('main');
     this.stats?.end();
@@ -194,7 +199,11 @@ export class SceneView {
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
       this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw);
       this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw);
+      this.springs.release();
       this.bearClips.update(bear, own, seconds, time, stride);
+      this.springs.apply(seconds);
+      this.weathering = weather(this.weathering, time, bear.mode, at.y, own);
+      this.fur?.weather(this.weathering);
       return;
     }
     this.stride += seconds * (bear.mode === 'swim' ? 5 : own * 6);
