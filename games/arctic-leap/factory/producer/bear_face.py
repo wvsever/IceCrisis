@@ -165,7 +165,7 @@ def eye_rim(segments=32):
     """Dark skin around the opening, from its rounded edge out to below the coat."""
     a = np.linspace(0, 2 * np.pi, segments + 1)
     az, el = opening(a)
-    grow, rise, shade = np.array([(1.02, -.0004, 0), (1, .0008, .05), (1.07, .0013, .18), (1.25, .0014, .55),
+    grow, rise, shade = np.array([(1.02, -.0004, 0), (1, .0008, .05), (1.07, .0013, .20), (1.25, .0014, .62),
                                   (2.1, .0012, .9), (3.0, -.0025, 1)]).T[..., None]
     points = EYE + on_eye(az * np.minimum(grow, 1.55), el * grow) * (EYE_R + rise)[..., None]
     uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, segments + 1), shade), -1)
@@ -189,7 +189,7 @@ def nostril(q):
     """Comma-shaped opening: a round hole beside the septum that runs out to the side as a slit."""
     a = np.abs(q[..., :1])
     q = np.concatenate([a, q[..., 1:]], -1)
-    return np.minimum(capsule(q, (.0098, .6650, .6260), (.0105, .6645, .6090), .0044, .0034),
+    return np.minimum(capsule(q, (.0098, .6650, .6260), (.0105, .6645, .6090), .0052, .0040),
                       np.minimum(capsule(q, (.0115, .6625, .6240), (.0185, .6605, .6190), .0026, .0017),
                                  capsule(q, (.0185, .6605, .6190), (.0238, .6640, .6110), .0017, .0008)))
 
@@ -285,8 +285,8 @@ def jaws():
 
 
 def jaw_share(z):
-    """How far lower lip and mouth floor follow the jaw; the corners stay in between."""
-    return smoothstep(LIP_CORNER - .020, LIP_CORNER + .022, z)
+    """How far lower lip and mouth floor follow the jaw: not at all in the corner, so it stays closed and round."""
+    return smoothstep(LIP_CORNER - .002, LIP_CORNER + .042, z)
 
 
 def lining(verts, tri, field):
@@ -301,7 +301,7 @@ def lining(verts, tri, field):
     below = lip[:, 1] < mouth(z)
     sign, wide = np.where(below, -1, 1), smoothstep(LIP_CORNER, LIP_CORNER + .03, z)
     rows, uv, share = [lip], [np.stack([lip[:, 0] * 8 + .5, 0 * z], 1)], [below * jaw_share(z)]
-    for across, up, along, part, shade in ((.86, .0120, .93, 0, .28), (.55, .0165, .72, 0, .5), (.30, .010, .30, .1, .78), (.12, 0, .10, .5, 1)):
+    for across, up, along, part, shade in ((.86, .0095, .93, 0, .28), (.55, .0115, .72, 0, .5), (.30, .008, .30, .1, .78), (.12, 0, .10, .5, 1)):
         rows.append(np.stack([lip[:, 0] * across, mouth(z) + sign * up * wide, .488 + (z - .488) * along], 1))
         uv.append(np.stack([lip[:, 0] * 8 + .5, 0 * z + shade], 1))
         share.append(jaw_share(z) * np.where(below, 1 - part, part))

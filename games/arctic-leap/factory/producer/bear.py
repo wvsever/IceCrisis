@@ -7,7 +7,7 @@ import blender_io as bio
 import core
 from bear_coat import FUR, NOSE, PAD, hair
 from bear_motion import clips
-from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, FORE_OUT, HIND_OUT, HIP, KNEE, RADII, SHIFT, SHOULDER, WRIST,
+from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HIP, KNEE, RADII, SHIFT, SHOULDER, WRIST,
                       at, side_of, skeleton)
 from core import capsule, ellipsoid, fbm, loft, smax, smin, smoothstep
 from rig import limit, skin_weights
@@ -20,7 +20,7 @@ TRUNK = core.curve([
     (.170, .672, .358, .126), (.215, .662, .388, .115), (.255, .650, .420, .096), (.300, .635, .475, .068), (.360, .615, .555, .030)])
 SKULL = core.curve([
     (.250, .670, .620, .020), (.300, .705, .598, .048), (.345, .737, .586, .071), (.385, .754, .580, .082),
-    (.420, .756, .581, .084), (.455, .747, .584, .078), (.485, .730, .587, .068), (.510, .716, .590, .058),
+    (.420, .756, .581, .084), (.455, .747, .584, .078), (.485, .730, .587, .0645), (.510, .716, .590, .0545),
     (.535, .705, .594, .0490), (.565, .697, .598, .0405), (.590, .691, .603, .0360), (.606, .685, .609, .0305),
     (.617, .676, .619, .0225), (.624, .660, .634, .010)])
 
@@ -58,7 +58,7 @@ def field(p):
         d = smin(d, shape, k)
     # Face: chewing muscle, brow, lips.
     add(ellipsoid(q, (.050, .640, .425), (.038, .046, .052)), .03)
-    add(capsule(q, (.030, .713, .494), (.054, .706, .466), .007, .010), .026)
+    add(capsule(q, (.037, .7085, .492), (.054, .705, .468), .007, .010), .034)
     add(ellipsoid(q, (.0145, .6415, .592), (.0185, .0155, .0270)), .016)
     ear = smax(ellipsoid(q, (.080, .738, .352), (.0190, .0230, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
     add(ear, .030)
@@ -85,6 +85,8 @@ def field(p):
             d[low] = smin(d[low], paw(near, pivot, angle, front), .022)
     # The lower jaw is narrower and shorter than the lips above it.
     d = d + .0030 * smoothstep(.0015, -.0050, q[..., 1] - bear_face.mouth(q[..., 2])) * smoothstep(.495, .535, q[..., 2])
+    # The socket: wherever the brow goes, the skin stays behind the front of the eye.
+    d = smax(d, EYE_R - .0010 - np.linalg.norm(q - (EYE - s).astype(np.float32), axis=-1), .003)
     # Fat, muscle and bone under a loose skin: no two places are quite alike.
     p = np.asarray(p, np.float32)
     body = smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
@@ -133,8 +135,10 @@ def weigh(verts, tri, kind, bones):
         pull("ham." + side, .55 * np.exp(-(((q - [m * .100, .420, -.330]) / [.065, .110, .065]) ** 2).sum(1)))
     # The lower lip belongs to the jaw outright, so the mouth opens along the cut.
     upper = q[:, 1] > bear_face.mouth(q[:, 2])
-    pull("head", upper * smoothstep(.465, .500, q[:, 2]))
-    pull("jaw", ~upper * bear_face.jaw_share(q[:, 2]))
+    below = bear_face.mouth(q[:, 2]) - q[:, 1]
+    pull("head", smoothstep(.465, .500, q[:, 2]) * smoothstep(.040, .004, below))
+    share = bear_face.jaw_share(q[:, 2])
+    pull("jaw", ~upper * (share + (1 - share) * .7 * smoothstep(.002, .028, below) * smoothstep(.455, .500, q[:, 2])))
     pull("head", (kind == NOSE) * 1.)
     pads, fur = np.nonzero(kind == PAD)[0], np.nonzero(kind == FUR)[0]
     w[pads] = w[fur[nearest(verts[pads], verts[fur])]]

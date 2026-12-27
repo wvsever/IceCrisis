@@ -15,12 +15,12 @@ def turned(p, pivot, angle):
     return pivot + np.array([c * d[0] + s * d[2], d[1], c * d[2] - s * d[0]])
 
 
-FORE_OUT, HIND_OUT = .21, .17  # paws point slightly outwards
+FORE_OUT, HIND_OUT = -.21, .17  # fore paws point slightly inwards, hind paws outwards
 SHOULDER, ELBOW, WRIST = at(.103, .455, .175), at(.128, .295, .105), at(.118, .088, .150)
 FBALL, FTOE = turned(at(.118, .026, .228), WRIST, FORE_OUT), turned(at(.118, .020, .290), WRIST, FORE_OUT)
 HIP, KNEE, ANKLE = at(.098, .450, -.255), at(.128, .282, -.155), at(.118, .092, -.305)
 HBALL, HTOE = turned(at(.118, .026, -.185), ANKLE, HIND_OUT), turned(at(.118, .020, -.123), ANKLE, HIND_OUT)
-EYE, EYE_R = at(.0466, .6898, .4954), .0115
+EYE, EYE_R = at(.0470, .6900, .4950), .0115
 # Turning about x (the axis across the head) by these angles shuts an eye: upper lids down, lower lids up.
 LID_CLOSED, LIDLOW_CLOSED = .84, -.40
 

@@ -70,13 +70,13 @@ def lay(p, n):
     return f * np.cos(turn) + np.cross(n, f) * np.sin(turn)
 
 
-def bare(q):
-    """Skin without hair around the eyes, along the lips and beside the nose."""
+def bare(q, dark=False):
+    """Skin without hair around the eyes, along the lips and beside the nose; or how dark it is."""
     m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
-    eye = smoothstep(.0150, .0124, np.linalg.norm(m - (EYE - SHIFT), axis=1))
+    eye = smoothstep(.0148, .0124, np.linalg.norm(m - (EYE - SHIFT), axis=1)) * (.45 if dark else 1)
     lip = smoothstep(.0026, .0010, np.abs(q[:, 1] - mouth(q[:, 2]) + .0010)) * smoothstep(LIP_CORNER + .004, LIP_CORNER + .024, q[:, 2])
     nose = smoothstep(1.22, 1.02, np.linalg.norm((m - [0, .667, .612]) / [.0225, .0165, .0165], axis=1))
-    philtrum = .55 * smoothstep(.0019, .0004, m[:, 0]) * (np.abs(q[:, 1] - .641) < .016) * smoothstep(.595, .605, q[:, 2])
+    philtrum = .42 * smoothstep(.0019, .0004, m[:, 0]) * (np.abs(q[:, 1] - .641) < .016) * smoothstep(.595, .605, q[:, 2])
     return np.max([eye, lip, nose, philtrum], 0)
 
 
@@ -150,6 +150,7 @@ def tint(p):
     warm = np.max([.75 * smoothstep(-.18, -.36, z), .60 * smoothstep(.50, .33, y), .85 * smoothstep(.16, .05, y)], 0)
     warm = np.clip(warm * (1 - r["head"]) + .38 * patch, 0, 1)
     color = mix((.905, .878, .812), (.850, .800, .700), warm)
+    color = mix(color, (.700, .650, .575), .8 * smoothstep(.030, .012, y))  # the soles are never clean
     return mix(color, (.915, .890, .832), r["head"] * (1 - .3 * r["muzzle"]))
 
 
@@ -164,7 +165,7 @@ def coat(p, n, kind):
     for i in range(-3, 4):
         clump = clump + noise((p + f * i * .010) @ TILT * 62, 9) * (1 - abs(i) / 5)
     strand, clump = strand / 3.1, clump / 2.4
-    skin = bare(q)
+    skin = bare(q, dark=True)
     color = tint(p) * (1 + .055 * strand + .055 * clump)[:, None]
     color = mix(color, (.085, .072, .070), skin * .92)
     rough = .80 + .06 * strand - .22 * skin
@@ -175,9 +176,9 @@ def coat(p, n, kind):
     blotch = fbm(p * 90, 2, 53)
     m = kind == NOSE
     color = mix(color, np.array([.140, .126, .128]) * ((1 + .30 * pebble + .25 * blotch) * (1 - .85 * smoothstep(.0008, -.0002, nostril(q))))[:, None], m)
-    rough, relief = np.where(m, .58 - .14 * pebble, rough), np.where(m, .00016 * pebble, relief)
+    rough, relief = np.where(m, .50 - .14 * pebble, rough), np.where(m, .00016 * pebble, relief)
     m = kind == PAD
-    color = mix(color, np.array([.225, .195, .175]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
+    color = mix(color, np.array([.290, .252, .228]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
     rough, relief = np.where(m, .88 - .10 * pebble, rough), np.where(m, .00055 * pebble, relief)
     under = np.where(kind == FUR, smoothstep(-.2, -1, n[:, 1]) * smoothstep(.15, .35, q[:, 1]), 0)
     return np.clip(color, 0, 1), np.clip(rough, .2, 1), 1 - .22 * under, relief
@@ -221,7 +222,7 @@ def locks(p, n, t, w, count, segments=3):
     under = smoothstep(-.1, -.7, n[:, 1]) * smoothstep(.24, .30, q[:, 1])
     behind = smoothstep(-.35, -.85, n[:, 2]) * smoothstep(.13, .20, q[:, 1])
     inner = smoothstep(-.2, -.7, n[:, 0] * np.sign(q[:, 0])) * smoothstep(.36, .30, q[:, 1])
-    keep = smoothstep(.030, .05, length) * np.maximum(under, behind) * (1 - inner)
+    keep = smoothstep(.030, .05, length) * np.maximum(under * smoothstep(.27, .20, q[:, 2]), behind) * (1 - inner)
     pick = rng.choice(len(p), count, replace=False, p=keep / keep.sum())
     p, n, t, w, length = p[pick], n[pick], t[pick], w[pick], length[pick, None]
     f = t - (t * n).sum(1, keepdims=True) * n
