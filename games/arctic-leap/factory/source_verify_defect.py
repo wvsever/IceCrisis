@@ -109,6 +109,18 @@ elif mode in {"duplicated-vertices", "reordered-vertices", "stable-modifier"}:
         group.links.new(sort.outputs["Geometry"], out.inputs["Geometry"])
         modifier = mesh.modifiers.new("Synthetic equal-count reorder", "NODES")
         modifier.node_group = group
+elif mode in {"rest-revision", "hierarchy-revision"}:
+    rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+    bpy.context.view_layer.objects.active = rig
+    rig.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    tip = rig.data.edit_bones["tip"]
+    if mode == "rest-revision":
+        tip.tail.x += .05
+    else:
+        tip.use_connect = False
+        tip.parent = None
+    bpy.ops.object.mode_set(mode="OBJECT")
 elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     track = rig.animation_data.nla_tracks[0]
@@ -134,7 +146,7 @@ elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
 else:
     raise RuntimeError("Unknown synthetic fixture variant")
 bpy.ops.wm.save_as_mainfile(filepath=target, compress=False)
-if mode in {"packed", "ancestor-clip", "stable-modifier"}:
+if mode in {"packed", "ancestor-clip", "stable-modifier", "rest-revision", "hierarchy-revision"}:
     bpy.ops.export_scene.gltf(filepath=str(Path(target).with_suffix(".glb")), export_format="GLB",
         export_animations=True, export_animation_mode="NLA_TRACKS",
         export_force_sampling=True, export_frame_range=False, export_yup=True)
