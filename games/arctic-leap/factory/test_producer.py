@@ -70,6 +70,36 @@ class Rig(unittest.TestCase):
         _, end = rig.two_bone(np.zeros(3), np.array([0, -9., 0]), .2, .2, np.array([0, 0, 1.]))
         self.assertLess(np.linalg.norm(end), .4)
 
+    def test_degenerate_limb_inputs_are_rejected_without_nan(self):
+        root = np.zeros(3)
+        target = np.array([0., -0.3, 0.])
+        pole = np.array([0., 0., 1.])
+        with np.errstate(all="raise"):
+            for t, a, b, p in ((root, .2, .2, pole),
+                               (target, .2, .2, target),
+                               (target, .2, .2, np.zeros(3)),
+                               (target, .2, 0., pole),
+                               (target, np.inf, .2, pole),
+                               (np.array([np.nan, 0., 0.]), .2, .2, pole)):
+                with self.subTest(target=t, a=a, b=b, pole=p):
+                    with self.assertRaises(ValueError):
+                        rig.two_bone(root, t, a, b, p)
+            with self.assertRaises(ValueError):
+                rig.align(root, pole)
+
+    def test_unusual_limb_proportions_preserve_segment_lengths(self):
+        root = np.zeros(3)
+        pole = np.array([0., 0., 1.])
+        for a, b in ((.2, .001), (.001, .2), (.00001, .00001)):
+            for distance in (1e-5, .15, 2.):
+                target = np.array([0., -distance, 0.])
+                mid, end = rig.two_bone(root, target, a, b, pole)
+                self.assertAlmostEqual(np.linalg.norm(mid), a, delta=1e-9)
+                self.assertAlmostEqual(np.linalg.norm(end - mid), b, delta=1e-9)
+                self.assertGreater(mid[2], 0.)
+                again = rig.two_bone(root, target, a, b, pole)
+                np.testing.assert_array_equal([mid, end], again)
+
     def test_track_holds_still_between_equal_keys_and_never_overshoots(self):
         at = rig.track([(0, 0), (2, 1), (5, 1), (6, -1)])
         self.assertEqual([at(t) for t in (0, 2, 3.5, 5, 6)], [0, 1, 1, 1, -1])
@@ -291,6 +321,29 @@ class BearMotion(unittest.TestCase):
         for pose in self.clips["swim"]:
             self.assertGreater(pose.point("head", nose)[1], water + .04)
             self.assertLess(pose.point("head", bear_rig.at(0, 0.737, 0.473))[1], water + .25)
+
+    def test_every_canonical_frame_preserves_rigid_limb_segments(self):
+        # Actual author-space poses, not the simplified gameplay proxy.
+        chains = [
+            tuple(name + "." + side for name in limb)
+            for side in ("L", "R")
+            for limb in (("upperarm", "forearm", "paw", "fingers"),
+                         ("thigh", "shin", "foot", "toes"))
+        ]
+        for clip, poses in self.clips.items():
+            for frame, pose in enumerate(poses):
+                for name in self.bones:
+                    with self.subTest(clip=clip, frame=frame, bone=name):
+                        rotation = pose.rot[name]
+                        self.assertTrue(np.isfinite(pose.pos[name]).all())
+                        np.testing.assert_allclose(rotation.T @ rotation, np.eye(3), atol=1e-9)
+                        self.assertAlmostEqual(np.linalg.det(rotation), 1., delta=1e-9)
+                for chain in chains:
+                    for parent, child in zip(chain, chain[1:]):
+                        rest = np.linalg.norm(self.bones[child][0] - self.bones[parent][0])
+                        actual = np.linalg.norm(pose.pos[child] - pose.pos[parent])
+                        self.assertAlmostEqual(actual, rest, delta=1e-9,
+                                               msg=f"{clip} frame {frame}: {parent} -> {child}")
 
     def test_limbs_never_overreach_or_collapse(self):
         self.assertLess(max(self.targets), .998)  # beyond this two_bone clamps and the paw slips
