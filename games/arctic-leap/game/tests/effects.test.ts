@@ -1,0 +1,132 @@
+import { InstancedBufferGeometry, Mesh } from 'three';
+import { describe, expect, test } from 'vitest';
+import type { Moment } from '../src/feedback/moments';
+import { floePose, floeTop, toLocal, toWorld, type FloePose } from '../src/simulation/course';
+import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';
+import { createGame } from '../src/simulation/simulation';
+import { Effects, EFFECTS } from '../src/rendering/effects';
+import { Pool } from '../src/rendering/effects/pool';
+import { defaultCourse, makeCourse, makeFloe } from './helpers';
+
+const LEVELS = ['low', 'medium', 'high'] as const;
+const origin = { x: 0, y: 0, z: 0 };
+const splash: Moment = { type: 'splash', position: origin, speed: 7 };
+const poses = (time: number): FloePose[] => defaultCourse().floes.map((f) => floePose(f, time));
+const contents = (pool: Pool) => ['from', 'go', 'look', 'more'].map((name) => pool.geometry.getAttribute(name)).filter(Boolean).map((a) => [...a!.array]);
+
+describe('pool', () => {
+  test('reuses the oldest quad and never grows', () => {
+    const pool = new Pool(4, ['from', 'go']);
+    expect([0, 1, 2, 3, 4, 5].map((t) => pool.add(t, 10))).toEqual([0, 1, 2, 3, 0, 1]);
+    expect(pool.alive(5)).toBe(4);
+    expect(pool.read(0, 0)[3]).toBe(4);
+    expect(pool.geometry.instanceCount).toBe(4);
+  });
+
+  test('knows when there is nothing left to draw', () => {
+    const pool = new Pool(2, ['from', 'go']);
+    expect(pool.busy(0)).toBe(false);
+    pool.add(1, 2);
+    expect(pool.busy(2.9)).toBe(true);
+    expect(pool.busy(3)).toBe(false);
+    pool.add(4, 2);
+    pool.clear();
+    expect(pool.busy(4.5)).toBe(false);
+    expect(pool.alive(4.5)).toBe(0);
+  });
+});
+
+describe('effects', () => {
+  test.each(LEVELS)('%s: a splash fits in the pool, starts with the event and is gone within two seconds and a bit', (level) => {
+    const effects = new Effects(defaultCourse(), level);
+    effects.handle(splash, 10);
+    expect(effects.air.alive(9.99)).toBe(0);
+    expect(effects.air.alive(10.1)).toBe(EFFECTS[level].splash);
+    expect(effects.foam.alive(10.2)).toBe(EFFECTS[level].splashFoam);
+    expect(effects.air.busy(12.2) || effects.foam.busy(12.2)).toBe(false);
+  });
+
+  test('lower levels draw less, and Low has no snowfall or breath', () => {
+    for (const key of ['air', 'foam', 'prints', 'splash', 'fish', 'kick', 'drips', 'breath', 'flakes'] as const) {
+      expect(EFFECTS.low[key]).toBeLessThan(EFFECTS.medium[key]);
+      expect(EFFECTS.medium[key]).toBeLessThan(EFFECTS.high[key]);
+    }
+    expect(EFFECTS.low.flakes + EFFECTS.low.breath).toBe(0);
+  });
+
+  test.each(LEVELS)('%s: at most four draw calls and 2,400 triangles, none of them casting shadows', (level) => {
+    const meshes: Mesh[] = [];
+    new Effects(defaultCourse(), level).group.traverse((o) => { if (o instanceof Mesh) meshes.push(o); });
+    expect(meshes.length).toBeLessThanOrEqual(4);
+    expect(meshes.reduce((sum, m) => sum + (m.geometry as InstancedBufferGeometry).instanceCount * 2, 0)).toBeLessThanOrEqual(2400);
+    expect(meshes.some((m) => m.castShadow)).toBe(false);
+  });
+
+  test('the same run gives the same effects, also after a restart', () => {
+    const play = (effects: Effects) => {
+      effects.handle(splash, 1);
+      effects.handle({ type: 'land', position: { x: 0, y: 0.26, z: 0 }, yaw: 1, floe: 0, speed: 6, inset: 1 }, 2);
+      return [contents(effects.air), contents(effects.foam), contents(effects.prints)];
+    };
+    const a = new Effects(defaultCourse(), 'medium'), first = play(a);
+    expect(play(new Effects(defaultCourse(), 'medium'))).toEqual(first);
+    a.reset();
+    expect(a.air.alive(1.1)).toBe(0);
+    expect(play(a)).toEqual(first);
+  });
+
+  test('a print lies under its paw, on top of the ice, and rides on the drifting floe', () => {
+    const floe = makeFloe(0, 3, 4, { heading: 0.8, driftX: { amplitude: 0.4, rate: 0.5, phase: 0 }, turn: { amplitude: 0.15, rate: 0.4, phase: 1 } });
+    const course = makeCourse([floe]), effects = new Effects(course, 'high'), time = 7, paw = { x: 3.6, y: floeTop(floe), z: 4.5 };
+    effects.handle({ type: 'step', position: paw, yaw: 0.5, paw: 'FL', floe: 0, running: false }, time);
+    const [x, y, z] = effects.prints.read(0, 0), back = toWorld(floePose(floe, time), x, z);
+    expect(back.x).toBeCloseTo(paw.x, 5);
+    expect(back.z).toBeCloseTo(paw.z, 5);
+    expect(y - floeTop(floe)).toBeGreaterThan(0);
+    expect(y - floeTop(floe)).toBeLessThan(0.02);
+    // It appears when the paw leaves, not while it still stands there.
+    expect(effects.prints.alive(time + 0.1)).toBe(0);
+    expect(effects.prints.alive(time + 1)).toBe(1);
+  });
+
+  test('no print hangs over the edge of the ice', () => {
+    const floe = makeFloe(0, 0, 0), effects = new Effects(makeCourse([floe]), 'high'), shape = FLOE_SHAPES[floe.model];
+    let kept = 0;
+    for (let i = 0; i < 90; i++) {
+      const position = { x: -3.5 + (i % 10) * 0.75, y: shape.top, z: -3 + Math.floor(i / 10) * 0.75 }, inside = edgeInfo(shape.outline, position.x, position.z).inset > 0.04;
+      effects.handle({ type: 'step', position, yaw: 0, paw: 'HR', floe: 0, running: false }, 1);
+      if (inside) kept++;
+      expect(effects.prints.alive(3)).toBe(kept);
+      if (!kept) continue;
+      const [x, , z] = effects.prints.read(kept - 1, 0), local = toLocal(floePose(floe, 1), x, z);
+      expect(edgeInfo(shape.outline, local.x, local.z).inset).toBeGreaterThan(0);
+    }
+    expect(kept).toBeGreaterThan(20);
+  });
+
+  test('a wet bear drips for a while and then stops; a pause adds nothing', () => {
+    const course = defaultCourse(), effects = new Effects(course, 'high'), { bear } = createGame(course), at = bear.position;
+    effects.handle({ type: 'climb', position: origin, yaw: 0, floe: 0 }, 5);
+    effects.handle({ type: 'climbed', position: at, yaw: 0, floe: 0 }, 5);
+    const update = (time: number) => effects.update(time, poses(time), at, 0, at, { ...bear, charge: 0.5 });
+    for (let t = 5; t < 7; t += 0.1) update(t);
+    const during = effects.air.alive(6.9), before = contents(effects.air);
+    expect(during).toBeGreaterThan(0);
+    for (let i = 0; i < 20; i++) update(6.9);
+    expect(contents(effects.air)).toEqual(before);
+    for (let t = 7; t < 12; t += 0.1) update(t);
+    expect(effects.air.alive(11.9)).toBe(0);
+  });
+
+  test('breath only on the ice, and never while the player aims', () => {
+    const course = defaultCourse(), { bear } = createGame(course), breaths = (change: object) => {
+      const effects = new Effects(course, 'high');
+      let seen = 0;
+      for (let t = 0; t < 10; t += 0.1) { effects.update(t, poses(t), bear.position, 0, bear.position, { ...bear, ...change }); seen = Math.max(seen, effects.air.alive(t + 0.35)); }
+      return seen;
+    };
+    expect(breaths({})).toBeGreaterThan(0);
+    expect(breaths({ charge: 0.4 })).toBe(0);
+    expect(breaths({ mode: 'swim' })).toBe(0);
+  });
+});

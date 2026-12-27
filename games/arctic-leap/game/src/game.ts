@@ -87,7 +87,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
 
   function show(event: Moment, now: number, aimed: JumpPrediction | null) {
     if (event.type === 'launch' && aimed) scene.release(aimed);
-    if (event.type === 'splash') scene.ring(event.position, 1.8, 1.2);
+    scene.effects.handle(event, state.tick * DT);
     if (event.type === 'catch') { scene.hold(event.fish, now); hud.announce(`+${event.points}`, now); }
     if (event.type === 'land' && event.inset < 0) hud.announce('Just made it', now);
   }
