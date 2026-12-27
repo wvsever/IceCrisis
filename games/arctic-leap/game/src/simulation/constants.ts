@@ -10,7 +10,7 @@ export const BEAR = {
   swimSpeed: 1.1,
   turnRate: 9,
   /** Height of the bear's origin (between the paws) while swimming. */
-  swimHeight: -0.35,
+  swimHeight: -0.47,
   /** Mouth position relative to the origin: forward, up. */
   mouthForward: 0.55,
   mouthUp: 0.55,

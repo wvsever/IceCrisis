@@ -1,16 +1,35 @@
-import type { Object3D } from 'three';
+import type { AnimationClip, Object3D } from 'three';
 import type { HostAdapter } from '../host/host';
+import { MODEL_IDS, type ModelId } from './ids';
 import { createPlaceholder } from './placeholders';
 
-/** Canonical IDs of the factory models used by the game. */
-export type ModelId = 'polar-bear-cub' | 'arctic-fish' | 'ice-floe-a' | 'ice-floe-b' | 'iceberg';
-
 export interface AssetLibrary {
-  /** A new instance in metres, Y up, facing +Z, with the origin the factory uses for this model. */
+  /**
+   * A new instance in metres, Y up, facing +Z, with the origin the factory uses for this model.
+   * Factory models carry their clips in `animations`; temporary shapes have none.
+   */
   create(id: ModelId): Object3D;
 }
 
-/** The only place that decides where a model comes from. M1 has temporary shapes only. */
-export async function loadAssets(_host: HostAdapter): Promise<AssetLibrary> {
-  return { create: createPlaceholder };
+/** The only place that decides where a model comes from: a factory file where the host has one, otherwise a temporary shape. */
+export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
+  const ids = MODEL_IDS.filter((id) => host.models?.includes(id));
+  if (!ids.length) return { create: createPlaceholder };
+  const [{ GLTFLoader }, { clone }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
+  const loader = new GLTFLoader(), originals = new Map<ModelId, { scene: Object3D; animations: AnimationClip[] }>();
+  await Promise.all(ids.map(async (id) => {
+    const { scene, animations } = await loader.loadAsync(`${host.assetBaseUrl}${id}.glb`);
+    scene.traverse((o) => { o.receiveShadow = true; o.castShadow = id !== 'iceberg'; });
+    originals.set(id, { scene, animations });
+  }));
+  return {
+    create(id) {
+      const original = originals.get(id);
+      if (!original) return createPlaceholder(id);
+      // Instances share geometry and textures but have their own skeleton.
+      const model = clone(original.scene);
+      model.animations = original.animations;
+      return model;
+    },
+  };
 }

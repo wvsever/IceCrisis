@@ -13,9 +13,12 @@ const chosen = parameters.get('quality') ?? remembered();
 if (isQuality(chosen)) quality.value = chosen;
 quality.addEventListener('change', () => { try { localStorage.setItem(REMEMBER, quality.value); } catch { /* not kept */ } });
 
+if (DRAFT_MODELS.length) find('models').textContent = `Local build with ${DRAFT_MODELS.length} factory drafts. They have not been reviewed or accepted.`;
+
 /** The standalone page is the first host. */
 const host: HostAdapter = {
-  assetBaseUrl: new URL('assets/', document.baseURI).href,
+  assetBaseUrl: new URL('drafts/', document.baseURI).href,
+  models: DRAFT_MODELS,
   onExit() {
     container.hidden = true;
     title.hidden = false;

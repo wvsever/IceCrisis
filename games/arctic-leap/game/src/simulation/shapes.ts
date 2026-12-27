@@ -33,10 +33,10 @@ export const FLOE_SHAPES: Record<FloeModel, FloeShape> = {
   },
 };
 
-/** Distance from the centre to the real ice edge, every 22.5 degrees from +X towards +Z, measured on the factory shape. For drawing only. */
+/** Distance from the centre to the ice at the waterline, in 32 directions from +X towards +Z, measured on the exported factory model. For drawing only. */
 export const ICE_EDGE: Record<FloeModel, number[]> = {
-  'ice-floe-a': [2.71, 2.77, 2.55, 2.57, 2.54, 2.52, 2.59, 2.91, 2.79, 2.66, 2.67, 2.38, 2.58, 2.59, 2.87, 2.82],
-  'ice-floe-b': [2.27, 2.24, 2.59, 2.57, 2.76, 3.01, 2.5, 2.17, 2.45, 2.22, 2.49, 2.64, 2.94, 2.79, 2.31, 2.36],
+  'ice-floe-a': [2.6, 2.63, 2.64, 2.41, 2.42, 2.4, 2.42, 2.45, 2.32, 2.4, 2.38, 2.39, 2.43, 2.56, 2.75, 2.72, 2.64, 2.6, 2.52, 2.59, 2.57, 2.4, 2.28, 2.33, 2.39, 2.51, 2.44, 2.59, 2.74, 2.65, 2.64, 2.67],
+  'ice-floe-b': [2.1, 2.07, 2.13, 2.2, 2.4, 2.55, 2.41, 2.47, 2.61, 2.68, 2.89, 2.47, 2.27, 2.13, 2.02, 2.14, 2.2, 2.15, 2.13, 2.15, 2.4, 2.47, 2.54, 2.62, 2.81, 2.72, 2.63, 2.38, 2.18, 2.2, 2.16, 2.18],
 };
 
 /** Factory bear capsule, lying along +Z. */

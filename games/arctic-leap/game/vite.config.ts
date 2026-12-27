@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import type { Plugin } from 'vite';
+import { MODEL_IDS } from './src/assets/ids.ts';
 import { defineConfig } from 'vitest/config';
 
 /** The built page may only talk to its own origin; the browser enforces it. */
@@ -10,11 +12,17 @@ const contentPolicy: Plugin = {
   transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: POLICY }, injectTo: 'head-prepend' }],
 };
 
-export default defineConfig({
+/** Unreviewed factory drafts, for local play only: the folder is ignored by Git, and only the development server uses it. */
+const drafts = MODEL_IDS.filter((id) => existsSync(new URL(`drafts/${id}.glb`, import.meta.url)));
+
+export default defineConfig(({ command, isPreview }) => ({
   base: './',
+  define: { DRAFT_MODELS: JSON.stringify(command === 'serve' && !isPreview ? drafts : []) },
   plugins: [contentPolicy],
   test: { include: ['tests/**/*.test.ts'] },
+  // Loaded on demand by the game; finding them late would reload the page while it starts.
+  optimizeDeps: { include: ['three', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/utils/SkeletonUtils.js'] },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-});
+}));

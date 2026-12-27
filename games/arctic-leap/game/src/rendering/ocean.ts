@@ -55,7 +55,7 @@ uniform sampler2D uMirror;
 uniform mat4 uMirrorMatrix;
 uniform vec4 uFloes[FLOES];
 uniform float uModels[FLOES];
-uniform float uEdge[32];
+uniform float uEdge[64];
 uniform vec4 uSwimmer;
 uniform vec3 uSunColor;
 varying vec3 vWorld;
@@ -78,8 +78,8 @@ float shore(vec2 p) {
   if (floe < 0) return 9.0;
   vec4 f = uFloes[floe];
   vec2 d = p - f.xy, local = vec2(d.x * f.z - d.y * f.w, d.x * f.w + d.y * f.z);
-  float turn = atan(local.y, local.x) / 6.2831853 * 16.0 + 16.0;
-  int a = int(turn) % 16, b = (a + 1) % 16, first = int(uModels[floe]) * 16;
+  float turn = atan(local.y, local.x) / 6.2831853 * 32.0 + 32.0;
+  int a = int(turn) % 32, b = (a + 1) % 32, first = int(uModels[floe]) * 32;
   return sqrt(closest) - mix(uEdge[first + a], uEdge[first + b], fract(turn));
 }
 

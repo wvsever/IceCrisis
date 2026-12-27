@@ -1,0 +1,131 @@
+import { AnimationMixer, Object3D, Vector3, type AnimationAction } from 'three';
+import { BEAR, RECOVERY } from '../simulation/constants';
+import { clamp, lerp } from '../simulation/math';
+import type { Bear } from '../simulation/simulation';
+
+/** Seconds to blend from one clip to the next. */
+const BLEND = 0.12;
+/** Metres covered by one loop of the factory clips at the speed they were made for. */
+const WALK_STRIDE = BEAR.walkSpeed * (26 / 24), RUN_STRIDE = BEAR.runSpeed * (13 / 24);
+
+/** Plays factory clips at chosen times and weights. The game state decides both, so nothing can drift out of step. */
+class ClipBlender {
+  private readonly mixer: AnimationMixer;
+  private readonly actions = new Map<string, AnimationAction>();
+  private readonly weights = new Map<string, number>();
+
+  constructor(model: Object3D) {
+    this.mixer = new AnimationMixer(model);
+    for (const clip of model.animations) {
+      const action = this.mixer.clipAction(clip);
+      action.play();
+      action.setEffectiveWeight(0);
+      this.actions.set(clip.name, action);
+      this.weights.set(clip.name, 0);
+    }
+  }
+
+  length(name: string) { return this.actions.get(name)?.getClip().duration ?? 1; }
+
+  /** Sets a clip's time; loops wrap around, other clips stop on their last pose. */
+  at(name: string, time: number, loop = false) {
+    const action = this.actions.get(name), length = this.length(name);
+    if (action) action.time = loop ? ((time % length) + length) % length : clamp(time, 0, length - 1e-4);
+  }
+
+  /** Moves towards the wanted mix and applies the pose. */
+  show(wanted: Readonly<Record<string, number>>, seconds: number) {
+    let sum = 0;
+    for (const [name, weight] of this.weights) {
+      const goal = wanted[name] ?? 0, step = seconds / BLEND, next = weight + clamp(goal - weight, -step, step);
+      this.weights.set(name, next);
+      sum += next;
+    }
+    // The first picture has nothing to blend from.
+    if (sum < 1e-3) for (const [name] of this.weights) { this.weights.set(name, wanted[name] ?? 0); sum += wanted[name] ?? 0; }
+    for (const [name, action] of this.actions) action.setEffectiveWeight(this.weights.get(name)! / (sum || 1));
+    this.mixer.update(0);
+  }
+}
+
+/** Chooses the bear's clips from the game state. */
+export class BearAnimation {
+  private readonly clips: ClipBlender;
+  private readonly jaw: Object3D | undefined;
+  private mode: Bear['mode'] = 'ice';
+  /** Seconds since the bear took off, landed or snapped. */
+  private flight = 0;
+  private landed = Infinity;
+  private snap = Infinity;
+  private stride = 0;
+  private catchTime = 0;
+
+  constructor(private readonly model: Object3D) {
+    this.clips = new ClipBlender(model);
+    this.jaw = model.getObjectByName('jaw');
+    // The skeleton moves the bear far outside the box of its resting pose.
+    model.traverse((o) => { o.frustumCulled = false; });
+  }
+
+  update(bear: Bear, speed: number, seconds: number, time: number) {
+    const { clips } = this;
+    if (bear.mode !== this.mode) {
+      if (bear.mode === 'air') this.flight = 0;
+      this.landed = this.mode === 'air' && bear.mode === 'ice' ? 0 : Infinity;
+      this.mode = bear.mode;
+    }
+    if (bear.catchTime > this.catchTime) this.snap = 0;
+    this.catchTime = bear.catchTime;
+    this.flight += seconds;
+    this.landed += seconds;
+    this.snap += seconds;
+
+    const wanted: Record<string, number> = {};
+    if (bear.mode === 'swim') {
+      clips.at('swim', time, true);
+      wanted.swim = 1;
+    } else if (bear.mode === 'climb') {
+      clips.at('climb', (bear.climb.time / RECOVERY.climbTime) * clips.length('climb'));
+      wanted.climb = 1;
+    } else if (bear.mode === 'air') {
+      const start = clips.length('launch');
+      if (this.snap < clips.length('catch')) { clips.at('catch', this.snap); wanted.catch = 1; }
+      else if (this.flight < start) { clips.at('launch', this.flight); wanted.launch = 1; }
+      else { clips.at('airborne', this.flight - start, true); wanted.airborne = 1; }
+    } else if (bear.charge >= 0) {
+      clips.at('crouch', bear.charge * clips.length('crouch'));
+      wanted.crouch = 1;
+    } else if (this.landed < clips.length('land') && (speed < 0.3 || this.landed < 0.35)) {
+      clips.at('land', this.landed);
+      wanted.land = 1;
+    } else {
+      // Walk and run share one phase, and each step covers the ground it should, so the paws do not slide.
+      const moving = clamp(speed / BEAR.walkSpeed, 0, 1), fast = clamp((speed - BEAR.walkSpeed) / (BEAR.runSpeed - BEAR.walkSpeed), 0, 1);
+      this.stride += (speed * seconds) / lerp(WALK_STRIDE, RUN_STRIDE, fast);
+      clips.at('walk', (this.stride % 1) * clips.length('walk'), true);
+      clips.at('run', (this.stride % 1) * clips.length('run'), true);
+      clips.at('idle', time, true);
+      Object.assign(wanted, { idle: 1 - moving, walk: moving * (1 - fast), run: moving * fast });
+    }
+    clips.show(wanted, seconds);
+  }
+
+  /** Where a caught fish is held, or null if this bear has no jaw. */
+  mouth(into: Vector3): Vector3 | null {
+    if (!this.jaw) return null;
+    this.model.updateMatrixWorld(true);
+    return this.jaw.localToWorld(into.set(0, 0.11, 0));
+  }
+}
+
+/** Swims in a loop and follows the game's leap exactly. */
+export class FishAnimation {
+  private readonly clips: ClipBlender;
+  constructor(model: Object3D) { this.clips = new ClipBlender(model); }
+
+  update(leaping: boolean, elapsed: number, seconds: number, time: number) {
+    this.clips.at('swim', time * 1.6, true);
+    this.clips.at('leap', leaping ? elapsed : 0);
+    this.clips.show(leaping ? { leap: 1 } : { swim: 1 }, seconds);
+  }
+}
