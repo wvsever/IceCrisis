@@ -6,6 +6,10 @@ import type { Bear } from '../simulation/simulation';
 
 /** Seconds to blend from one clip to the next. */
 const BLEND = 0.12;
+/** The `land` clip needs this long to bring the fore paws down, so it starts this much before touchdown. */
+export const REACH = 4 / 24;
+/** Seconds from stretched to gathered in a fall without a jump. */
+const GATHER = 0.4;
 
 /** Plays factory clips at chosen times and weights. The game state decides both, so nothing can drift out of step. */
 class ClipBlender {
@@ -58,6 +62,8 @@ export class BearAnimation {
   private snap = Infinity;
   private stride = 0;
   private catchTime = 0;
+  /** Length of the flight if it ends on ice. */
+  private arrival = Infinity;
 
   constructor(private readonly model: Object3D) {
     this.clips = new ClipBlender(model);
@@ -66,12 +72,19 @@ export class BearAnimation {
     model.traverse((o) => { o.frustumCulled = false; });
   }
 
+  /** The bear jumps and will touch down after this many seconds; Infinity for a jump into the water. */
+  release(arrival: number) { this.arrival = arrival; }
+
+  /** The paws reach for the ice in the last moment of a jump. */
+  get reaching() { return this.mode === 'air' && this.flight > this.arrival - REACH; }
+
   /** `stride` counts the strides taken; without it the bear counts its own. */
   update(bear: Bear, speed: number, seconds: number, time: number, stride?: number) {
     const { clips } = this;
     if (bear.mode !== this.mode) {
       if (bear.mode === 'air') this.flight = 0;
-      this.landed = this.mode === 'air' && bear.mode === 'ice' ? 0 : Infinity;
+      this.landed = this.mode === 'air' && bear.mode === 'ice' ? REACH : Infinity;
+      if (this.mode === 'air') this.arrival = Infinity;
       this.mode = bear.mode;
     }
     if (bear.catchTime > this.catchTime) this.snap = 0;
@@ -88,14 +101,20 @@ export class BearAnimation {
       clips.at('climb', (bear.climb.time / RECOVERY.climbTime) * clips.length('climb'));
       wanted.climb = 1;
     } else if (bear.mode === 'air') {
-      const start = clips.length('launch');
-      if (this.snap < clips.length('catch')) { clips.at('catch', this.snap); wanted.catch = 1; }
+      const start = clips.length('launch'), known = Number.isFinite(this.arrival);
+      if (this.reaching) { clips.at('land', this.flight - this.arrival + REACH); wanted.land = 1; }
+      else if (this.snap < clips.length('catch')) { clips.at('catch', this.snap); wanted.catch = 1; }
       else if (this.flight < start) { clips.at('launch', this.flight); wanted.launch = 1; }
-      else { clips.at('airborne', this.flight - start, true); wanted.airborne = 1; }
+      else {
+        // The first half of the clip goes from stretched to gathered for the landing.
+        const span = known ? Math.max(0.1, this.arrival - REACH - start) : GATHER;
+        clips.at('airborne', (clamp((this.flight - start) / span, 0, 1) * clips.length('airborne')) / 2);
+        wanted.airborne = 1;
+      }
     } else if (bear.charge >= 0) {
       clips.at('crouch', bear.charge * clips.length('crouch'));
       wanted.crouch = 1;
-    } else if (this.landed < clips.length('land') && (speed < 0.3 || this.landed < 0.35)) {
+    } else if (this.landed < clips.length('land') && (speed < 0.3 || this.landed < 0.35 + REACH)) {
       clips.at('land', this.landed);
       wanted.land = 1;
     } else {

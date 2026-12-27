@@ -122,7 +122,10 @@ export class SceneView {
   }
 
   /** The bear has jumped: keep showing where it will land. */
-  release(jump: JumpPrediction) { this.cues.release(jump); }
+  release(jump: JumpPrediction) {
+    this.cues.release(jump);
+    this.bearClips?.release(jump.floe < 0 ? Infinity : jump.flightTime);
+  }
 
   /** Forgets the previous run. */
   reset() { this.cues.reset(); this.effects.reset(); }
@@ -181,9 +184,9 @@ export class SceneView {
     this.capsule.rotation.y = yaw;
     const own = bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT;
     if (this.bearClips) {
-      // Follow the curve of the jump, turning about the middle of the body instead of the paws.
-      const lean = bear.mode === 'air' ? -Math.atan2(bear.velocity.y, 5) * 0.5 : 0, middle = BEAR_CAPSULE.center[1];
-      this.lean += (lean - this.lean) * Math.min(1, seconds * 10);
+      // Follow the curve of the jump, turning about the middle of the body instead of the paws, and level out for the landing.
+      const { reaching } = this.bearClips, lean = bear.mode === 'air' && !reaching ? -Math.atan2(bear.velocity.y, 5) * 0.5 : 0, middle = BEAR_CAPSULE.center[1];
+      this.lean += (lean - this.lean) * Math.min(1, seconds * (reaching ? 25 : 10));
       this.bear.rotation.set(this.lean, yaw, 0, 'YXZ');
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
       this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw);

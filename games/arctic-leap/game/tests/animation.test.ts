@@ -1,6 +1,6 @@
 import { AnimationClip, Object3D, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
 import { expect, test } from 'vitest';
-import { BearAnimation } from '../src/rendering/animation';
+import { BearAnimation, REACH } from '../src/rendering/animation';
 import { BEAR, DT } from '../src/simulation/constants';
 import { createGame, type Bear } from '../src/simulation/simulation';
 import { defaultCourse } from './helpers';
@@ -22,7 +22,7 @@ function setup() {
     for (let t = 0; t < seconds - 1e-9; t += DT) animation.update(bear, speed, DT, (time += DT));
     return Object.fromEntries((Object.keys(LENGTHS) as Clip[]).map((n) => [n, markers[n].position.y])) as Record<Clip, number>;
   };
-  return { play, markers };
+  return { play, markers, animation };
 }
 
 test('the bear plays the clip that fits its state', () => {
@@ -59,4 +59,37 @@ test('one loop of a gait covers the ground its paws do', () => {
   play(13 / 24, {}, BEAR.runSpeed);
   const drift = Math.abs(markers.run.position.x - before);
   expect(Math.min(drift, 1 - drift)).toBeLessThan(0.05);
+});
+
+test('the paws reach for the ice before touchdown, and the landing carries on where the reach ended', () => {
+  const { play, markers, animation } = setup(), flight = 1.2;
+  animation.release(flight);
+  play(flight - REACH - 0.05, { mode: 'air' });
+  // Half of the clip is the way from stretched to gathered.
+  expect(markers.airborne.position.x).toBeGreaterThan(0.4);
+  expect(markers.airborne.position.x).toBeLessThanOrEqual(0.5);
+  expect(animation.reaching).toBe(false);
+  play(REACH);
+  expect(animation.reaching).toBe(true);
+  const last = markers.land.position.x;
+  expect(last).toBeGreaterThan(0);
+  play(0.05);
+  expect(play(DT, { mode: 'ice' }).land).toBeGreaterThan(0.95);
+  expect(markers.land.position.x).toBeCloseTo((REACH + DT) / LENGTHS.land, 1);
+  expect(markers.land.position.x).toBeGreaterThan(last);
+});
+
+test('a jump into the water never reaches for ice', () => {
+  const { play, animation } = setup();
+  animation.release(Infinity);
+  expect(play(2, { mode: 'air' }).land).toBe(0);
+  expect(animation.reaching).toBe(false);
+});
+
+test('an earlier jump does not make a later fall reach for the ice', () => {
+  const { play, animation } = setup();
+  animation.release(0.5);
+  play(0.5, { mode: 'air' });
+  play(1, { mode: 'ice' });
+  expect(play(2, { mode: 'air' }).land).toBe(0);
 });
