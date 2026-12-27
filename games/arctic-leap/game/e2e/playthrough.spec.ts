@@ -2,10 +2,11 @@ import { expect, test } from '@playwright/test';
 import { Bot } from './bot';
 
 // A whole crossing with real key and mouse events, including one deliberate miss. The video is the playtest record.
-test.use({ video: { mode: 'on', size: { width: 960, height: 540 } }, viewport: { width: 960, height: 540 } });
+// The window is small because machines without a graphics card draw slowly, and the game then runs slower than real time.
+test.use({ video: { mode: 'on', size: { width: 640, height: 360 } }, viewport: { width: 640, height: 360 } });
 
 test('crosses all ten floes, catches fish and falls in once', async ({ page }, info) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   await page.goto('/?debug&quality=low');
   await page.check('#drag');
   await page.click('#start');
