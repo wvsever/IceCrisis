@@ -9,10 +9,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: arctic-leap-producer-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: arctic-leap-producer-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  produce:
+  build:
+    name: Generate all canonical assets
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -60,12 +61,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 games/arctic-leap/factory/produce.py --blender "$BLENDER_DIR/blender" --jobs 3 --out "$RUNNER_TEMP/arctic-producer/produced"
-      - name: Verify masters in the sandbox and render the integrated scene
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 games/arctic-leap/factory/produce_review.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" \
-            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" --source --scene
       - name: Remove temporary Blender installation
         if: always()
         shell: bash
@@ -76,7 +71,130 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: arctic-leap-producer-input-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer/produced
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+  review:
+    name: Producer review (${{ matrix.stage }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        stage: [source, scene]
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Restore checksum-addressed Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Verify exact checkout and acquire pinned tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          if ! command -v bwrap; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d /tmp/arctic-blender.XXXXXXXX)"
+          chmod 755 "$install_root"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: arctic-leap-producer-input-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer/produced
+      - name: Review the exact same generated assets
+        shell: bash
+        env:
+          REVIEW_STAGE: ${{ matrix.stage }}
+        run: |
+          set -euo pipefail
+          case "$REVIEW_STAGE" in source|scene) ;; *) exit 1 ;; esac
+          python3 games/arctic-leap/factory/produce_review.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" \
+            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" "--$REVIEW_STAGE"
+      - name: Remove temporary Blender installation
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${BLENDER_DIR:-}" == /tmp/arctic-blender.*/blender-* ]]; then
+            rm -rf -- "$(dirname "$BLENDER_DIR")"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-leap-producer-${{ matrix.stage }}-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer/review
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+  produce:
+    # Preserve the existing required check and artifact layout.
+    name: produce
+    needs: [build, review]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BUILD_RESULT: ${{ needs.build.result }}
+      REVIEW_RESULT: ${{ needs.review.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify checkout and test evidence aggregation
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          cd games/arctic-leap/factory
+          python3 -m unittest -v test_producer_ci_review
+      - uses: actions/download-artifact@v4
+        with:
+          name: arctic-leap-producer-input-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer/produced
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          name: arctic-leap-producer-source-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer/review-source
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          name: arctic-leap-producer-scene-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer/review-scene
+      - name: Require complete exact-input review evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$BUILD_RESULT" = success
+          test "$REVIEW_RESULT" = success
+          python3 games/arctic-leap/factory/producer_ci_review.py --head "$HEAD_SHA" --root "$RUNNER_TEMP/arctic-producer"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: arctic-leap-producer-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/arctic-producer
           if-no-files-found: error
+          overwrite: true
           retention-days: 30
