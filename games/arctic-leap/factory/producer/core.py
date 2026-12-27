@@ -256,8 +256,23 @@ def encode_normal(n):
     return to8(n * .5 + .5)
 
 
+def _filtered(a):
+    """All five PNG filters of every row, as (filter, row, bytes)."""
+    h, w, c = a.shape
+    flat = a.reshape(h, w * c).astype(np.int16)
+    up = np.vstack([np.zeros((1, w * c), np.int16), flat[:-1]])
+    left = np.hstack([np.zeros((h, c), np.int16), flat[:, :-c]])
+    corner = np.hstack([np.zeros((h, c), np.int16), up[:, :-c]])
+    pa, pb, pc = np.abs(up - corner), np.abs(left - corner), np.abs(left + up - 2 * corner)
+    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, corner))
+    return np.stack([(flat - o).astype(np.uint8) for o in (np.int16(0), left, up, (left + up) // 2, paeth)])
+
+
 def png_bytes(a):
-    """8-bit noninterlaced PNG for (H,W), (H,W,3) or (H,W,4) uint8 arrays."""
+    """8-bit noninterlaced PNG for (H,W), (H,W,3) or (H,W,4) uint8 arrays.
+
+    Several filter plans are deflated and the smallest is kept; pixels never change.
+    """
     a = np.ascontiguousarray(a)
     if a.dtype != np.uint8:
         raise ValueError("PNG input must be uint8")
@@ -265,19 +280,25 @@ def png_bytes(a):
         a = a[..., None]
     h, w, c = a.shape
     kind = {1: 0, 3: 2, 4: 6}[c]
-    flat = a.reshape(h, w * c).astype(np.int16)
-    up = np.vstack([np.zeros((1, w * c), np.int16), flat[:-1]])
-    left = np.hstack([np.zeros((h, c), np.int16), flat[:, :-c]])
-    coded = np.stack([o.astype(np.uint8) for o in (flat, flat - left, flat - up, flat - (left + up) // 2)])
-    best = np.abs(coded.astype(np.int8).astype(np.int32)).sum(2).argmin(0)
-    rows = np.empty((h, w * c + 1), np.uint8)
-    rows[:, 0] = best
-    rows[:, 1:] = coded[best, np.arange(h)]
+    coded = np.concatenate([_filtered(a[max(y - 1, 0):y + 256])[:, min(y, 1):] for y in range(0, h, 256)], 1)
+    cost = np.abs(coded.view(np.int8).astype(np.int16)).sum(2, dtype=np.int64)
+
+    def rows(plan):
+        return np.hstack([plan[:, None].astype(np.uint8), coded[plan, np.arange(h)]]).tobytes()
+
+    def deflate(data, level, strategy=zlib.Z_DEFAULT_STRATEGY, memory=9):
+        z = zlib.compressobj(level, zlib.DEFLATED, 15, memory, strategy)
+        return z.compress(data) + z.flush()
+    trials = [rows(p) for p in [cost.argmin(0), cost[:4].argmin(0)] + [np.full(h, f) for f in (0, 1, 2, 4)]]
+    trials.sort(key=lambda t: len(deflate(t, 4)))
+    level = 9 if a.nbytes <= 2 ** 22 else 6  # masters: level 9 costs seconds and saves under 2%
+    data = min((deflate(trials[i], level, s, m) for i, s, m in ((0, zlib.Z_DEFAULT_STRATEGY, 8), (0, zlib.Z_FILTERED, 9),
+                                                         (1, zlib.Z_FILTERED, 9))), key=len)
 
     def chunk(name, data):
         return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, kind, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows.tobytes(), 6)) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", data) + chunk(b"IEND", b""))
 
 
 def wav_bytes(samples, rate=48000):
