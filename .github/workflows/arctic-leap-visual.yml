@@ -40,6 +40,11 @@ jobs:
       - name: Test archive acquisition and checksum enforcement
         working-directory: games/arctic-leap/factory
         run: python3 -m unittest -v test_blender_archive test_contact_metrics
+      - name: Restore checksum-addressed Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
       - name: Install versioned Blender CPU renderer
         shell: bash
         run: |
