@@ -79,6 +79,21 @@ def describe(asset, folder, facts, author, license_name):
     return m
 
 
+def install(staged, out, spec):
+    """Place a validated candidate atomically; an existing folder must validate again."""
+    parent = out / "candidates" / spec["category"] / spec["id"]
+    parent.mkdir(parents=True, exist_ok=True)
+    real = parent.resolve()
+    require(real.is_relative_to(out) and not real.is_relative_to(REPOSITORY), "Output path escapes the output folder")
+    destination = parent / staged.name
+    if destination.exists():
+        node(VALIDATE, destination, spec["id"])
+        return destination
+    with tempfile.TemporaryDirectory(prefix=".incomplete-", dir=parent) as tmp:
+        shutil.copytree(staged, Path(tmp) / staged.name).rename(destination)
+    return destination
+
+
 def produce(asset, blender, out, author, license_name):
     """Build in private staging; only a validated candidate is moved into place."""
     started, spec = time.monotonic(), SPECS[asset]
@@ -102,10 +117,7 @@ def produce(asset, blender, out, author, license_name):
         folder.rename(staged)
         result = json.loads(node(VALIDATE, staged, asset))
         require(result["id"] == asset and result["revision"] == m["revision"], "Validator identity mismatch")
-        destination = out / "candidates" / spec["category"] / asset / m["revision"]
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if not destination.exists():
-            shutil.copytree(staged, destination)
+        destination = install(staged, out, spec)
         metrics = result["metrics"]
         if spec["kind"] == "model":
             row.update({k: metrics[k] for k in ("dimensions", "triangles", "drawCalls", "textureBytes", "clips")})
@@ -137,7 +149,7 @@ def main():
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             return asset, None, str(exc)
     with ThreadPoolExecutor(args.jobs) as pool:
-        for asset, row, error in pool.map(attempt, args.asset or list(SPECS)):
+        for asset, row, error in pool.map(attempt, dict.fromkeys(args.asset or SPECS)):
             print(("ok    " if row else "FAIL  ") + asset + ("  %.1fs" % row["elapsedSeconds"] if row else "\n" + error), flush=True)
             if row:
                 rows.append(row)

@@ -38,7 +38,7 @@ This runs the drafts through the existing publication core in a temporary local 
 | `blender_io.py` | Editable scene assembly and the export profile |
 
 Conventions the engine needs:
-- Clips play in place at 24 fps. `idle`, `walk`, `run`, `airborne`, `swim` (bear) and `swim` (fish) loop, with the last frame equal to the first. `crouch` → `launch` → `airborne` → `catch` → `airborne` → `land` → `idle` and `swim` → `climb` → `idle` are authored to meet at their ends.
+- Clips play in place at 24 fps. `idle`, `walk`, `run`, `airborne`, `swim` (bear) and `swim` (fish) loop, with the last frame equal to the first. `crouch` → `launch` → `airborne` → `catch` → `airborne` → `land` → `idle` follow each other. The airborne chain meets exactly; blend briefly into and out of `idle`, and for about 0.2 s from `swim` to `climb`, whose first pose differs.
 - Stance paws move back at a constant 0.39 m/s in `walk` and 1.85 m/s in `run`; move the bear at that speed to avoid sliding.
 - No clip declares ground contacts, so visual QA reports foot contact as not measured. Blender's `NLA_TRACKS` export drops animation extras, and markers added to the GLB afterwards would break exact re-export.
 - Floes use the waterline as height zero. Their collision box is inset to 88% of the width so the bear cannot stand on the overhanging lip.

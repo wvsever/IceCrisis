@@ -1,10 +1,14 @@
 """Producer building blocks and orchestration rules. Needs numpy, but not Blender."""
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import wave
+import zlib
 
 import numpy as np
 
@@ -93,6 +97,40 @@ class Audio(unittest.TestCase):
         self.assertLess(np.abs(x[0] - x[-1]).max(), np.abs(np.diff(x, axis=0)).max())
 
 
+class Encoders(unittest.TestCase):
+    def test_png_pixels_survive_every_filter(self):
+        y, x = np.mgrid[0:48, 0:40]
+        noisy = np.random.default_rng(2).integers(0, 256, (12, 40))
+        plane = np.concatenate([(3 * x)[:12], (5 * y)[12:24], (4 * x + 4 * y)[24:36], noisy]).astype(np.uint8)
+        used = set()
+        for channels in (1, 3, 4):
+            image = np.stack([np.roll(plane, k, 1) for k in range(channels)], -1)
+            data, at, packed = core.png_bytes(image), 8, b""
+            while at < len(data):
+                size = int.from_bytes(data[at:at + 4], "big")
+                packed += data[at + 8:at + 8 + size] if data[at + 4:at + 8] == b"IDAT" else b""
+                at += size + 12
+            raw, stride, above = zlib.decompress(packed), 40 * channels, bytes(40 * channels)
+            for row in range(48):
+                kind, *line = raw[row * (stride + 1):(row + 1) * (stride + 1)]
+                for i in range(stride):
+                    a, b, c = (line[i - channels] if i >= channels else 0), above[i], (above[i - channels] if i >= channels else 0)
+                    p = a + b - c
+                    paeth = min((abs(p - v), k, v) for k, v in enumerate((a, b, c)))[2]
+                    line[i] = (line[i] + (0, a, b, (a + b) // 2, paeth)[kind]) % 256
+                self.assertEqual(line, image[row].reshape(-1).tolist())
+                above = line
+                used.add(kind)
+        self.assertGreater(len(used), 2)
+
+    def test_wav_reads_back(self):
+        samples = np.random.default_rng(3).uniform(-1, 1, (500, 2))
+        with wave.open(io.BytesIO(core.wav_bytes(samples, 44100))) as f:
+            self.assertEqual(f.getparams()[:4], (2, 2, 44100, 500))
+            read = np.frombuffer(f.readframes(500), "<i2").reshape(-1, 2) / 32767
+        np.testing.assert_allclose(read, samples, atol=1 / 32767)
+
+
 class Orchestrator(unittest.TestCase):
     def test_every_manifest_asset_has_a_producer(self):
         source = (HERE / "producer" / "worker.py").read_text()
@@ -106,6 +144,47 @@ class Orchestrator(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("outside the repository", run.stderr)
         self.assertFalse((HERE.parent / "candidates" / "refused").exists())
+
+    def test_symlinked_output_into_the_repository_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp).resolve() / "out"
+            (Path(tmp) / "elsewhere").mkdir(), out.mkdir()
+            (out / "candidates").symlink_to(Path(tmp) / "elsewhere")
+            with self.assertRaisesRegex(ValueError, "escapes"):
+                produce.install(Path(tmp), out, produce.SPECS["game-hud"])
+
+    def test_damaged_existing_revision_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, blender = Path(tmp).resolve(), Path(tmp) / "python"
+            blender.write_text('#!/bin/sh\nwhile [ "$1" != "--python" ]; do shift; done\nshift\nexec "%s" "$@"\n' % sys.executable)
+            blender.chmod(0o755)
+            row = produce.produce("game-hud", blender, out, "Test", "Test license")
+            self.assertEqual(produce.produce("game-hud", blender, out, "Test", "Test license")["revision"], row["revision"])
+            (out / row["path"] / "hud.png").write_bytes(b"partial")
+            with self.assertRaisesRegex(ValueError, "Canonical validator"):
+                produce.produce("game-hud", blender, out, "Test", "Test license")
+            self.assertEqual([p.name for p in (out / row["path"]).parent.iterdir()], [row["revision"]])
+
+    def test_failed_worker_exits_nonzero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = subprocess.run([sys.executable, str(HERE / "produce.py"), "--blender", "/bin/false", "--out", tmp,
+                                  "--asset", "game-hud", "--asset", "game-hud"], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)
+            self.assertEqual(run.stdout.count("FAIL"), 1)
+            self.assertIn("game-hud", json.loads((Path(tmp) / "production.json").read_text())["failures"])
+
+    def test_master_that_does_not_reproduce_its_runtime_is_refused(self):
+        def worker(blender, home, *args):
+            if "--reexport" in args:
+                args[-1].write_bytes(b"different")
+            else:
+                folder = args[args.index("--folder") + 1]
+                (folder / "model.glb").write_bytes(b"original")
+                (folder / "facts.json").write_text(json.dumps({"report": {"blender": produce.BLENDER}}))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(produce, "blender_worker", worker):
+            with self.assertRaisesRegex(ValueError, "does not reproduce"):
+                produce.produce("iceberg", Path("unused"), Path(tmp).resolve(), "Test", "Test license")
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_produced_hud_passes_and_tampering_fails_canonical_validation(self):
         with tempfile.TemporaryDirectory() as tmp:

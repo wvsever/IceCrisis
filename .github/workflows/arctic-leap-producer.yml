@@ -8,6 +8,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: arctic-leap-producer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   produce:
     runs-on: ubuntu-24.04
@@ -76,3 +79,4 @@ jobs:
           name: arctic-leap-producer-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/arctic-producer
           if-no-files-found: error
+          retention-days: 30

@@ -5,6 +5,7 @@ Uses a temporary local Git repository; nothing reaches GitHub, candidates/ or as
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 
 import runtime_preview as preview
@@ -22,6 +23,8 @@ def load(out):
     """Read every produced candidate; the publication core re-validates the bytes."""
     report = json.loads((out / "production.json").read_text())
     require(not report["failures"], "Production has failures")
+    if report["notProduced"]:
+        print("Partial set; not reviewed: " + ", ".join(report["notProduced"]))
     rows = {}
     for row in report["assets"]:
         folder = out / row["path"]
@@ -40,10 +43,12 @@ def main():
     parser.add_argument("--scene", action="store_true", help="Render the integrated scene")
     args = parser.parse_args()
     require(not args.out.resolve().is_relative_to(preview.ROOT), "Output must remain outside the repository")
+    actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True).strip()
+    require(args.head == actual, "--head must be the exact checked-out commit")
     blender = args.blender.resolve()
     report, rows = load(args.produced)
     args.out.mkdir(parents=True, exist_ok=True)
-    result = {"head": args.head, "publishedInIsolation": [], "sourceVerified": [], "scene": None,
+    result = {"head": args.head, "notReviewed": report["notProduced"], "publishedInIsolation": [], "sourceVerified": [], "scene": None,
               "artisticAcceptance": False, "runtimeAcceptance": False, "releaseReady": False}
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "isolated-git"
