@@ -28,6 +28,10 @@ json.bufferViews[3].byteLength=48;
 json.buffers[0].byteLength=wide.length;
 process.stdout.write(encode(json,wide));
 """], cwd=HERE)
+    return replace_runtime(files, data)
+
+
+def replace_runtime(files, data):
     m = json.loads(files["candidate.json"])
     m["runtime"]["sha256"] = p.sha(data)
     m["revision"] = subprocess.check_output(["node", "-e",
@@ -39,6 +43,37 @@ process.stdout.write(encode(json,wide));
 
 
 class OptimizedPreviewTests(unittest.TestCase):
+    def test_exact_image_profile_committed_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            api = LocalGitAPI(root)
+            _, files = fixture("ice-floe-a")
+            glb = subprocess.check_output(["node", "-e",
+                "process.stdout.write(require('./synthetic_image_fixture.cjs').duplicateImageFixture());"], cwd=HERE)
+            revision, files = replace_runtime(files, glb)
+            folder = root / p.PREFIX / SPECS["ice-floe-a"]["category"] / "ice-floe-a" / revision
+            folder.mkdir(parents=True)
+            for name, data in files.items():
+                (folder / name).write_bytes(data)
+            api.git("add", ".")
+            api.git("commit", "-m", "Synthetic duplicate embedded image fixture")
+            head = api.main()
+            source = lambda: p.GitSource(head, root)
+            profile = "core-glb-identical-image-views-v1"
+            selection = {"ice-floe-a": revision}
+            path = Path(tmp) / "images.zip"
+            metrics = o.write_comparison(path, source(), selection, profile)
+            rebuilt = o.verify_rebuild(path, metrics["manifestSHA256"], source())
+            self.assertEqual(rebuilt["optimizationProfile"], profile)
+            self.assertGreater(metrics["canonicalRuntimeBytes"], metrics["optimizedRuntimeBytes"])
+            self.assertEqual(rebuilt["assets"][0]["runtime"][0]["derivative"]["identity"]["sourceRuntimeSHA256"], p.sha(glb))
+            again = Path(tmp) / "again.zip"
+            o.write_comparison(again, source(), selection, profile)
+            self.assertEqual(path.read_bytes(), again.read_bytes())
+            self.assertEqual((folder / "model.glb").read_bytes(), glb)
+            print("SYNTHETIC_IMAGE_PACKAGE_EVIDENCE " + json.dumps(metrics, sort_keys=True))
+
     def test_exact_committed_rebuild_and_measurement(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
