@@ -16,7 +16,11 @@ revocation ledger.
 * verify_archive(path, expected_digest) requires the independently retained
   SHA-256 digest and checks the archive's bytes, inventory, policy, evidence
   hashes, review body and identity bindings. It performs no extraction and
-  does not accept a path name as a trusted digest.
+  does not accept a path name as a trusted digest. It hashes a bounded private
+  snapshot and parses those same bytes, rather than reopening the source path
+  between digest checks. A concurrent source replacement cannot substitute
+  different evidence under the expected digest. The verification applies to
+  the captured bytes, not the future contents of the source pathname.
 
 This proves historical evidence integrity against a separately trusted digest.
 It is not a detached GitHub signature, a proof of evidence truth, a current
