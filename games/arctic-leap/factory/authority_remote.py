@@ -94,7 +94,11 @@ def observe(payload):
         return unavailable
 
 def run_observation(payload, timeout):
-    """Bound communication with a disposable child, kill/reap on timeout.
+    """Read-only identity/ref worker; never accepts a mutation operation."""
+    return run_worker(payload,timeout,WORKER)
+
+def run_worker(payload,timeout,worker):
+    """Bound communication with a trusted disposable child, kill/reap on timeout.
 
     The subprocess deadline covers DNS, connection, TLS and response reading
     after spawn; process creation and OS scheduling are not hard real-time.
@@ -107,7 +111,7 @@ def run_observation(payload, timeout):
         # Do not inherit credentials, proxy variables, Python injection or
         # TLS environment overrides. Default OS/Python trust stays mandatory.
         env={k:os.environ[k] for k in ("PATH","SYSTEMROOT","LANG","LC_ALL") if k in os.environ}
-        completed=subprocess.run([sys.executable,"-I",str(WORKER)],input=raw,
+        completed=subprocess.run([sys.executable,"-I",str(worker)],input=raw,
             stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=timeout,env=env)
         if completed.returncode or len(completed.stdout)>MAX_CONTROL:
             return unavailable

@@ -567,6 +567,82 @@ class ProjectionRecoveryTests(unittest.TestCase):
             journal.diagnostics(self.store)
         self.assertEqual(self.api.ref_writes,0)
 
+    def test_bounded_projection_final_ref_timeout_preserves_exact_intent_for_retry(self):
+        import time
+        from authority_projection_api import ProjectionAPI
+        from authority_remote import run_observation
+        request,asset,revision,_=self.requests[0]
+        branch="arctic-leap/candidate/"+asset+"/"+revision
+        api=ProjectionAPI("wvsever/IceCrisis","a"*30)
+        worker=Path(self.tmp.name)/"sleeping-observation.py"
+        worker.write_text("import sys,time\nsys.stdin.buffer.read()\ntime.sleep(30)\n")
+        # Only the final ref check inside the writer stalls. Other operations
+        # use actual isolated Git, including a committed immutable intent.
+        reads=0
+        def observe(payload,timeout):
+            nonlocal reads
+            reads+=1
+            if reads==4:
+                return run_observation(payload,timeout)
+            try:
+                head=self.api.get("git/ref/"+payload["ref"].removeprefix("refs/"))["object"]["sha"]
+            except ValueError:
+                return {"status":"not-found"}
+            return {"status":"ok","sha":head}
+        def create(payload,timeout,worker):
+            body={k:payload[k] for k in ("ref","sha")}
+            self.api.call("POST","git/refs",body)
+            return {"status":"created",**body}
+        def objects(adapter,method,path,body=None):
+            return self.api.get(path) if method=="GET" else self.api.call(method,path,body)
+        with patch("publish_candidate.API.call",autospec=True,side_effect=objects), \
+             patch("authority_projection_api.run_observation",side_effect=observe), \
+             patch("authority_projection_api.run_worker",side_effect=create) as creation, \
+             patch("authority_remote.WORKER",worker), \
+             patch("authority_projection_api.REF_DEADLINE_SECONDS",0.2):
+            started=time.monotonic()
+            with self.assertRaisesRegex(Refused,"REMOTE_REF_UNAVAILABLE"):
+                self.store.project(request,api)
+            elapsed=time.monotonic()-started
+            self.assertGreaterEqual(elapsed,0.18)
+            self.assertEqual(reads,4)
+            self.assertIsNone(self.store.projection(request))
+            intent=self.store.projection_intent(request)
+            self.assertEqual(intent["commit"],self.api.get("git/ref/heads/"+branch)["object"]["sha"])
+            metrics=self.store.telemetry()["writerDiagnostics"]["metrics"]["projectionRefCheckUnderWriter"]
+            self.assertEqual(metrics["count"],1)
+            self.assertEqual(metrics["failed"],1)
+            self.assertLess(metrics["maxMs"],5000)
+            print("Isolated bounded projection final-ref refusal: %d ms" % metrics["maxMs"])
+            result=self.store.project(request,api)
+            self.assertEqual(result["git"]["commit"],intent["commit"])
+            creation.assert_called_once()
+        self.assertEqual(self.api.ref_writes,1)
+
+    def test_bounded_projection_ambiguous_create_recovers_only_exact_ref(self):
+        from authority_projection_api import ProjectionAPI
+        request,asset,revision,_=self.requests[0]
+        api=ProjectionAPI("wvsever/IceCrisis","a"*30)
+        def observe(payload,timeout):
+            try:
+                head=self.api.get("git/ref/"+payload["ref"].removeprefix("refs/"))["object"]["sha"]
+            except ValueError:
+                return {"status":"not-found"}
+            return {"status":"ok","sha":head}
+        def create(payload,timeout,worker):
+            self.api.call("POST","git/refs",{k:payload[k] for k in ("ref","sha")})
+            return {"status":"unavailable"}
+        def objects(adapter,method,path,body=None):
+            return self.api.get(path) if method=="GET" else self.api.call(method,path,body)
+        with patch("publish_candidate.API.call",autospec=True,side_effect=objects), \
+             patch("authority_projection_api.run_observation",side_effect=observe), \
+             patch("authority_projection_api.run_worker",side_effect=create) as creation:
+            report=recover_pending(self.store,api,limit=1)
+            self.assertEqual(report["verified"],1)
+            self.assertEqual(self.store.projection_intent(request)["commit"],report["outcomes"][0]["head"])
+            creation.assert_called_once()
+        self.assertEqual(self.api.ref_writes,1)
+
     def test_invalid_cursor_and_limits_fail_without_writes(self):
         for kwargs in ({"after":"f"*32},{"after":"bad"},{"limit":51},{"limit":0}):
             with self.assertRaises(Refused):
