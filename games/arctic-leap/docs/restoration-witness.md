@@ -1,0 +1,50 @@
+# Independent restoration witness — reference protocol, not deployed
+
+Refs #78, #60, #70. The existing schema-v2 local authority is isolated-only.
+An explicitly provisioned schema-v3 database binds a separately provisioned
+64-hex authority epoch and an independent monotonic checkpoint. No implicit
+migration from v2, no automatic witness initialization, no reset API.
+
+The operator adapter must provide linearizable, durable read(epoch) and
+advance(epoch, expected, successor) compare-and-swap. Checkpoints are tuples
+(sequence, 64-hex random token). The operator must provision the witness at
+sequence zero with a fresh token before initializing a new v3 database.
+Use a witness in a separate administrative and backup failure domain, with
+authenticated transport, bounded deadlines, no rewind or rollback, and
+exclusive operator configuration. The repository provides no real adapter or
+production endpoint. The in-memory implementation is a synthetic test double.
+
+Every transaction checks exact epoch/checkpoint equality before using local
+state. Before a mutated transaction commits, the successor is written locally
+and the external CAS is performed. The SQLite commit follows CAS success.
+An unchanged transaction checks equality again before returning. Telemetry
+checks on both sides of the observation. The existing audit and receipt reads
+use the guarded transaction. A witnessed database refuses local-only access;
+a configured witness refuses schema v2.
+
+Failure outcomes:
+- Before CAS, if the transaction rolls back without external advancement,
+  exact equality allows retry.
+- CAS wins, response is lost or SQLite fails before durable commit: external
+  state is ahead. Refuse all operations; do not guess, replay a new checkpoint,
+  rewind, or reinitialize. This is intentionally availability-sacrificing.
+- SQLite commit is durable but client response is lost: checkpoint equality
+  permits recovery of the original request receipt, not a second decision.
+- Restored coherent earlier copy: exact mismatch refuses reads and writes.
+- Two copies race: CAS permits one successor; the loser rolls back and fences.
+
+The checkpoint proves freshness only under the independent witness contract.
+It is not a cryptographic digest of all database bytes or proof against a
+privileged malicious rewrite. Local integrity audits remain mandatory. No
+automatic recovery from ambiguous advance, epoch replacement, migration,
+backup restoration, or external Git-side fencing is implemented. An external
+Git write in flight is not revoked by a witness CAS; repository controls and
+projection-principal isolation remain mandatory. Operational readiness must
+not infer live freshness from synthetic checks.
+
+No production service CLI is wired to the adapter; schema v3 requires explicit
+trusted integration. No production activation is authorized. Test coverage
+uses isolated local SQLite and an in-memory witness, including stale copies,
+concurrent copied stores, missing configuration, lost CAS response and
+transaction interruption. Real independent infrastructure, operator recovery
+and live adversarial verification remain required.
