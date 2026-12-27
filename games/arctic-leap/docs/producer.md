@@ -29,7 +29,8 @@ This runs the drafts through the existing publication core in a temporary local 
 ## Where to change things
 | File in `factory/producer/` | Contents |
 |---|---|
-| `bear.py` | Anatomy, coat, fur cards, skeleton, ten clips |
+| `bear.py` | Anatomy, coat, hair data, locks |
+| `bear_rig.py`, `bear_motion.py` | Joints and landmarks; ten clips |
 | `fish.py` | Body, fins, skin maps, swim and leap |
 | `ice.py` | Both floes and the iceberg |
 | `flat.py` | Five materials, three effect atlases, HUD (`HUD_REGIONS` gives the sprite rectangles) |
@@ -41,6 +42,8 @@ Conventions the engine needs:
 - Clips play in place at 24 fps. `idle`, `walk`, `run`, `airborne`, `swim` (bear) and `swim` (fish) loop, with the last frame equal to the first. `crouch` → `launch` → `airborne` → `catch` → `airborne` → `land` → `idle` and `swim` → `climb` → `idle` meet exactly in pose, though not in speed; a short blend helps from `swim` to `climb`.
 - Stance paws move back at a constant 0.39 m/s in `walk` and 1.85 m/s in `run`; move the bear at that speed to avoid sliding.
 - No clip declares ground contacts, so visual QA reports foot contact as not measured. Blender's `NLA_TRACKS` export drops animation extras, and markers added to the GLB afterwards would break exact re-export.
+- Each point of the bear's skin carries its hair for the game's fur shader: `TEXCOORD_1` and the first half of `TEXCOORD_2` hold the vector from hair root to tip in metres, in model space at rest; the second half is how far hairs gather into locks (0 even, 1 separate).
+- `belly`, `ham.*`, `lid.*`, `lidlow.*` and `tongue` are extra joints of the bear for soft tissue and face.
 - Floes use the waterline as height zero. Their collision box is inset to 88% of the width so the bear cannot stand on the overhanging lip.
 - The bear's fur is single-sided and its jaw opens in `catch`. The fish has a `tail.tip` bone and swims two beats per loop.
 - The iceberg ends flat at height zero; sink it slightly where waves could expose the base.

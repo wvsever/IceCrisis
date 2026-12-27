@@ -23,7 +23,8 @@ try:
     import bpy  # noqa: F401
 except ImportError:  # the shapes, motion and encoder below are plain numpy
     sys.modules.update(bpy=mock.MagicMock(), mathutils=mock.MagicMock())
-import bear
+import bear_motion
+import bear_rig
 import blender_io
 import fish
 import ice
@@ -74,14 +75,14 @@ class Rig(unittest.TestCase):
 class BearMotion(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.bones = bear.skeleton()
+        cls.bones = bear_rig.skeleton()
         cls.targets = []
 
         def reach(root, target, a, b, pole):
             cls.targets.append(np.linalg.norm(target - root) / (a + b))
             return rig.two_bone(root, target, a, b, pole)
-        with mock.patch.object(bear, "two_bone", reach):
-            cls.clips = bear.clips(cls.bones)
+        with mock.patch.object(bear_motion, "two_bone", reach):
+            cls.clips = bear_motion.clips(cls.bones)
 
     def test_loops_close_and_documented_transitions_meet(self):
         loops = ("idle", "walk", "run", "airborne", "swim")

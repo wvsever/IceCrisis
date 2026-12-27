@@ -53,6 +53,14 @@ def mesh_object(name, verts, tri, uv=None, normals=None, material_index=None):
     return obj
 
 
+def extra(obj, tri, values):
+    """Four numbers per vertex in the second and third texture coordinates, where the game's shaders find them unchanged."""
+    for name, pair in (("ExtraA", values[:, :2]), ("ExtraB", values[:, 2:])):
+        # The exporter turns v upside down.
+        layer = obj.data.uv_layers.new(name=name, do_init=False)
+        layer.data.foreach_set("uv", (pair * [1, -1] + [0, 1])[tri.ravel()].astype(np.float32).ravel())
+
+
 def unwrap(verts, tri, angle=66, margin=.002):
     """Return per-corner UVs from Blender's angle-based projection."""
     obj = mesh_object("unwrap", verts, tri)
