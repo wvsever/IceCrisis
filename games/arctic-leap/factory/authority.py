@@ -16,6 +16,7 @@ from pathlib import Path
 from publish_candidate import (describe, check_dependencies, lookup, read_remote, MANIFEST, MAX_TOTAL, MAX_FILE,
                                optional_ref, exact_directory, verify_commit, digest, _project_candidate)
 from verify_acceptance import canonical, strict_json
+from authority_witness import WitnessGuard, WitnessError
 
 # Only bounded, fixed-cardinality counters; never store user text, credentials,
 # capabilities, request identifiers or candidate contents in telemetry.
@@ -26,6 +27,12 @@ REJECTION_COUNTERS = {
     "REVISION_ALREADY_PUBLISHED":"revisionConflicts", "PROJECTION_REF_CHANGED":"projectionConflicts",
     "UNRECORDED_PROJECTION_REF":"projectionConflicts", "CLOCK_UNAVAILABLE":"clockFailures",
 }
+
+# Fixed cardinality, no asset/actor/request labels. Bucket upper bounds in ms.
+LATENCY_KINDS = ("claim","renew","release","publication","projection")
+LATENCY_BOUNDS = (0,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,
+                  30000,60000,120000,300000)
+LATENCY_LABELS = tuple(str(v) for v in LATENCY_BOUNDS)+("overflow",)
 
 SCHEMA = """
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL,
@@ -49,6 +56,9 @@ CREATE TABLE projections (request TEXT PRIMARY KEY REFERENCES publications(reque
                           receipt BLOB NOT NULL);
 CREATE TABLE projection_intents (request TEXT PRIMARY KEY REFERENCES publications(request),
                                  intent BLOB NOT NULL);
+CREATE TABLE successor_attestations (digest TEXT PRIMARY KEY,
+    request TEXT NOT NULL REFERENCES publications(request), receipt BLOB NOT NULL);
+CREATE INDEX successor_attestations_request ON successor_attestations(request);
 CREATE TABLE counters (name TEXT PRIMARY KEY, count INTEGER NOT NULL CHECK(count>=0));
 CREATE TABLE durations (kind TEXT PRIMARY KEY, count INTEGER NOT NULL, total INTEGER NOT NULL, maximum INTEGER NOT NULL);
 """
@@ -64,9 +74,12 @@ def need(ok, code):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
-def initialize(path, manifest, producers):
+def initialize(path, manifest, producers, *, witness=None, witness_epoch=None):
     """Explicit offline provisioning. Never implicitly recreate missing state."""
     path = Path(path)
+    need((witness is None)==(witness_epoch is None),"WITNESS_CONFIGURATION_MISMATCH")
+    guard=WitnessGuard(witness,witness_epoch) if witness is not None else None
+    genesis=guard.genesis() if guard else None
     need(not path.exists(), "STATE_ALREADY_EXISTS")
     import os
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -74,11 +87,16 @@ def initialize(path, manifest, producers):
     with closing(sqlite3.connect(path)) as db:
         with db:
             db.executescript(SCHEMA)
-            db.execute("INSERT INTO meta VALUES (1,2,?,?,0)",
-                       (sha(manifest), sha(canonical(sorted(producers)))))
+            db.execute("INSERT INTO meta VALUES (1,?,?,?,0)",
+                       (5 if guard else 4,sha(manifest),sha(canonical(sorted(producers)))))
+            if guard:
+                db.execute("CREATE TABLE witness_checkpoint (epoch TEXT PRIMARY KEY, "
+                           "sequence INTEGER NOT NULL CHECK(sequence>=0), token TEXT NOT NULL)")
+                db.execute("INSERT INTO witness_checkpoint VALUES (?,?,?)",(witness_epoch,*genesis))
 
 class Authority:
-    def __init__(self, path, manifest, producers, read_api, clock=None, validator=None):
+    def __init__(self, path, manifest, producers, read_api, clock=None, validator=None, *,
+                 witness=None, witness_epoch=None):
         self.path = Path(path).resolve()
         self.manifest = bytes(manifest)
         self.specs = {s["id"]: s for s in strict_json(self.manifest)["assets"]}
@@ -88,6 +106,26 @@ class Authority:
         self.clock = clock or (lambda: time.time_ns() // 1_000_000)
         # Dependency injection is for trusted deployment/test code only.
         self.validator = validator
+        need((witness is None)==(witness_epoch is None),"WITNESS_CONFIGURATION_MISMATCH")
+        self.witness=WitnessGuard(witness,witness_epoch) if witness is not None else None
+
+    def check_binding(self, db, meta):
+        need(meta is not None and meta["inventory"] == sha(self.manifest)
+             and meta["policy"] == sha(canonical(sorted(self.producers))),"STATE_BINDING_MISMATCH")
+        need(meta["version"] in (2,3,4,5),"STATE_BINDING_MISMATCH")
+        need((meta["version"] in (3,5))==(self.witness is not None),"WITNESS_CONFIGURATION_MISMATCH")
+        if meta["version"] in (4,5):
+            need(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='successor_attestations'").fetchone()
+                 is not None,"STATE_CORRUPT")
+        return self.witness.check(db) if self.witness else None
+
+    def commit_checked(self,db,previous,changes):
+        if self.witness:
+            if db.total_changes!=changes:
+                self.witness.before_commit(db,previous)
+            else:
+                need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
+        db.commit()
 
     @contextmanager
     def transaction(self):
@@ -99,8 +137,8 @@ class Authority:
             db.execute("PRAGMA synchronous=FULL")
             db.execute("BEGIN IMMEDIATE")
             meta = db.execute("SELECT * FROM meta WHERE id=1").fetchone()
-            need(meta is not None and meta["version"] == 2 and meta["inventory"] == sha(self.manifest)
-                 and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
+            previous=self.check_binding(db,meta)
+            changes=db.total_changes
             db.execute("SAVEPOINT operation")
             try:
                 yield db
@@ -112,9 +150,13 @@ class Authority:
                 db.execute("UPDATE meta SET last_time=max(last_time,?) WHERE id=1", (observed,))
                 if exc.code in REJECTION_COUNTERS:
                     self.count(db, REJECTION_COUNTERS[exc.code])
-                db.commit()
+                self.commit_checked(db,previous,changes)
                 raise
-            db.commit()
+            self.commit_checked(db,previous,changes)
+        except WitnessError as exc:
+            if db is not None:
+                db.rollback()
+            raise Refused(str(exc)) from None
         except sqlite3.Error:
             if db is not None:
                 db.rollback()
@@ -126,6 +168,28 @@ class Authority:
         finally:
             if db is not None:
                 db.close()
+
+    @contextmanager
+    def read_transaction(self):
+        """Read committed snapshot without reserving SQLite's sole writer slot."""
+        try:
+            with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,
+                                         timeout=15,isolation_level=None)) as db:
+                db.row_factory=sqlite3.Row
+                db.execute("PRAGMA query_only=ON")
+                db.execute("BEGIN")
+                meta=db.execute("SELECT * FROM meta WHERE id=1").fetchone()
+                previous=self.check_binding(db,meta)
+                yield db
+                # A witnessed snapshot must still match the external checkpoint
+                # at the end of observation. No witness advance for pure reads.
+                if self.witness:
+                    need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
+                db.rollback()
+        except WitnessError as exc:
+            raise Refused(str(exc)) from None
+        except sqlite3.Error:
+            raise Refused("STATE_UNAVAILABLE") from None
 
     def now(self, db):
         now = self.clock()
@@ -140,10 +204,43 @@ class Authority:
 
     @staticmethod
     def duration(db, kind, started):
+        need(kind in LATENCY_KINDS,"INVALID_METRIC_KIND")
         elapsed = max(0, (time.monotonic_ns()-started)//1_000_000)
         db.execute("INSERT INTO durations VALUES (?,1,?,?) ON CONFLICT(kind) DO UPDATE SET "
                    "count=count+1,total=total+excluded.total,maximum=max(maximum,excluded.maximum)",
                    (kind,elapsed,elapsed))
+        bucket=next((str(bound) for bound in LATENCY_BOUNDS if elapsed<=bound),"overflow")
+        Authority.count(db,"latency:"+kind+":"+bucket)
+
+    @staticmethod
+    def latency_summary(row, counters):
+        kind=row["kind"]
+        count,total,maximum=row["count"],row["total"],row["maximum"]
+        need(kind in LATENCY_KINDS and type(count) is int and count>0
+             and type(total) is int and type(maximum) is int and total>=maximum>=0,
+             "STATE_CORRUPT")
+        samples=[counters.get("latency:"+kind+":"+label,0) for label in LATENCY_LABELS]
+        need(all(type(v) is int and v>=0 for v in samples) and sum(samples)<=count,
+             "STATE_CORRUPT")
+        covered=sum(samples)
+        # Existing schema-v2 aggregates may predate buckets. Never estimate
+        # quantiles from an incomplete sample or silently discard old totals.
+        bounds=(*LATENCY_BOUNDS,maximum)
+        def upper(percent):
+            if covered!=count:
+                return None
+            rank=(count*percent+99)//100
+            cumulative=0
+            for n,bound in zip(samples,bounds):
+                cumulative+=n
+                if cumulative>=rank:
+                    return min(bound,maximum)
+            raise Refused("STATE_CORRUPT")
+        return {"count":count,"meanMs":round(total/count,3),"maxMs":maximum,
+                "histogramSamples":covered,"histogramComplete":covered==count,
+                "percentileMethod":"nearest-rank bucket upper bound; not exact quantile",
+                "p50UpperBoundMs":upper(50),"p95UpperBoundMs":upper(95),
+                "p99UpperBoundMs":upper(99)}
 
     def observe_rejection(self, code):
         # A caller authentication failure can happen before a normal transaction.
@@ -352,6 +449,7 @@ class Authority:
             return {"asset": asset, "fence": row["fence"], "expiresAtMs": row["expiry"], "observedAtMs": now}
 
     def change(self, actor, asset, request, capability, action, generation=None, ttl=3600):
+        started=time.monotonic_ns()
         need(action in ("claim", "renew", "release") and type(ttl) is int and 60 <= ttl <= 86400,
              "INVALID_OPERATION")
         need(generation is None if action == "claim" else type(generation) is int and generation > 0,
@@ -384,6 +482,7 @@ class Authority:
             db.execute("INSERT INTO lease_events VALUES (?,?,?,?,?)",(asset,fence,request,raw,sha(raw)))
             if action=="claim":
                 db.execute("INSERT INTO used_capabilities VALUES (?,?)",(asset,cap))
+            self.duration(db,action,started)
             return receipt
 
     def submit(self, actor, asset, request, capability, generation, base, files):
@@ -436,14 +535,14 @@ class Authority:
 
     def status(self, actor, request):
         self.actor(actor)
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row = db.execute("SELECT * FROM requests WHERE id=?",(request,)).fetchone()
             need(row is not None and row["actor"] == actor,"REQUEST_NOT_FOUND")
             return self.checked_request(db,row)
 
     def publication_bytes(self, request):
         """Trusted projection worker only, not a producer endpoint."""
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row=db.execute("SELECT * FROM requests WHERE id=?",(request,)).fetchone()
             need(row is not None,"REQUEST_NOT_FOUND")
             receipt=self.checked_request(db,row)
@@ -453,7 +552,7 @@ class Authority:
             return receipt, files
 
     def projection(self, request):
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row = db.execute("SELECT receipt FROM projections WHERE request=?", (request,)).fetchone()
             return strict_json(row["receipt"]) if row else None
 
@@ -463,7 +562,7 @@ class Authority:
         return {"authority":receipt,"gitProjection":self.projection(request)}
 
     def projection_intent(self, request):
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row = db.execute("SELECT intent FROM projection_intents WHERE request=?", (request,)).fetchone()
             return strict_json(row["intent"]) if row else None
 
@@ -507,7 +606,7 @@ class Authority:
     def pending_projections(self, limit=100):
         """Operator-only bounded deterministic recovery inventory."""
         need(type(limit) is int and 1 <= limit <= 1000,"INVALID_LIMIT")
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             return [r["request"] for r in db.execute(
                 "SELECT p.request FROM publications p LEFT JOIN projections g ON p.request=g.request "
                 "WHERE g.request IS NULL ORDER BY p.rowid LIMIT ?",(limit,))]
@@ -549,7 +648,7 @@ class Authority:
 
     def verify_publication(self, api, asset, revision, base, head, actor):
         """Read exact authoritative bytes and recorded projection; no Git writes."""
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             row = db.execute("SELECT request FROM publications WHERE asset=? AND revision=?",(asset,revision)).fetchone()
             need(row is not None,"PUBLICATION_RECEIPT_MISSING")
             request = row["request"]
@@ -577,26 +676,43 @@ class Authority:
         need(records == git["verified"], "PROJECTION_BINDING_MISMATCH")
         verify_commit(api,head,git["tree"],records,scoped)
         need(optional_ref(api,branch) == head,"PROJECTION_REF_CHANGED")
+        # Check current local/witness binding after remote readback; compare
+        # exact immutable records, not an earlier cached observation.
+        with self.read_transaction() as db:
+            row=db.execute("SELECT receipt FROM publications WHERE request=?",(request,)).fetchone()
+            projection=db.execute("SELECT receipt FROM projections WHERE request=?",(request,)).fetchone()
+            recorded=db.execute("SELECT intent FROM projection_intents WHERE request=?",(request,)).fetchone()
+            need(row is not None and row["receipt"]==canonical(receipt)
+                 and projection is not None and projection["receipt"]==canonical(projected)
+                 and recorded is not None and recorded["intent"]==canonical(intent),
+                 "PUBLICATION_BINDING_MISMATCH")
         return {"authority":receipt,"gitProjection":projected}
 
-    def reconciliation_snapshot(self, limit):
+    def reconciliation_snapshot(self, limit, after=None):
         need(type(limit) is int and 1<=limit<=1000,"INVALID_LIMIT")
-        with self.transaction() as db:
+        need(after is None or (isinstance(after,str) and re.fullmatch(r"[a-f0-9]{32}",after)),
+             "INVALID_CURSOR")
+        with self.read_transaction() as db:
+            if after is not None:
+                need(db.execute("SELECT 1 FROM publications WHERE request=?",(after,)).fetchone()
+                     is not None,"INVALID_CURSOR")
             total=db.execute("SELECT count(*) FROM publications").fetchone()[0]
+            remaining=db.execute("SELECT count(*) FROM publications WHERE request>?",(after or "",)).fetchone()[0]
             rows=[]
             for row in db.execute("SELECT p.request,p.asset,p.revision,p.receipt,i.intent,g.receipt AS projection "
                                   "FROM publications p LEFT JOIN projection_intents i ON p.request=i.request "
-                                  "LEFT JOIN projections g ON p.request=g.request ORDER BY p.rowid LIMIT ?",(limit,)):
+                                  "LEFT JOIN projections g ON p.request=g.request "
+                                  "WHERE p.request>? ORDER BY p.request LIMIT ?",(after or "",limit)):
                 receipt=self.checked_request(db,db.execute("SELECT * FROM requests WHERE id=?",(row["request"],)).fetchone())
                 rows.append({"requestId":row["request"],"asset":row["asset"],"revision":row["revision"],
                              "base":receipt["base"],"actorId":receipt["actorId"],
                              "intent":strict_json(row["intent"]) if row["intent"] else None,
                              "projection":strict_json(row["projection"]) if row["projection"] else None})
-            return total,rows
+            return total,remaining,rows
 
-    def reconcile_projections(self, api, limit=100):
-        """Bounded, read-only remote diagnostics. Never authorizes ref repair."""
-        total,rows=self.reconciliation_snapshot(limit)
+    def reconcile_projections(self, api, limit=100, after=None):
+        """Bounded keyset page; not an atomic audit across multiple pages."""
+        total,remaining,rows=self.reconciliation_snapshot(limit,after)
         main=api.get("git/ref/heads/main")["object"]["sha"]
         need(isinstance(main,str) and re.fullmatch(r"[a-f0-9]{40}",main),"REMOTE_STATE_UNAVAILABLE")
         findings=[]
@@ -641,16 +757,19 @@ class Authority:
             findings.append(result)
             if "ref" in locals():
                 del ref
-        need(self.reconciliation_snapshot(limit)==(total,rows)
+        need(self.reconciliation_snapshot(limit,after)==(total,remaining,rows)
              and api.get("git/ref/heads/main")["object"]["sha"]==main,"RECONCILIATION_CHANGED")
+        more=remaining>len(rows)
         return {"status":"observed-bounded-reconciliation","main":main,"totalPublications":total,
-                "observedPublications":len(rows),"complete":len(rows)==total,"findings":findings,
+                "observedPublications":len(rows),"complete":after is None and not more,
+                "afterRequest":after,"nextCursor":rows[-1]["requestId"] if more else None,
+                "remainingAfterPage":remaining-len(rows),"crossPageAtomic":False,"findings":findings,
                 "orphanRefInventory":"not-enumerated","authorizationEnforced":False,
                 "externalBackupFreshness":"not-verified","repairAuthorized":False}
 
     def audit_state(self):
         """Operator-only consistent local audit; no Git writes or remote claims."""
-        with self.transaction() as db:
+        with self.read_transaction() as db:
             need([r[0] for r in db.execute("PRAGMA quick_check")]==["ok"]
                  and not db.execute("PRAGMA foreign_key_check").fetchall(),"STATE_CORRUPT")
             for table in ("leases","lease_events","used_capabilities","publications"):
@@ -701,9 +820,13 @@ class Authority:
                     pending+=1
                 published+=1
             need(db.execute("SELECT count(*) FROM requests").fetchone()[0]==events+published,"STATE_CORRUPT")
+            from successor_revalidation import audit_attestations
+            successor_count=audit_attestations(self,db)
             return {"status":"local-state-verified","leaseEvents":events,"publications":published,
+                    "successorAttestations":successor_count,
                     "projections":projected,"pendingProjections":pending,"remoteRefIntegrity":"not-verified",
-                    "externalBackupFreshness":"not-verified"}
+                    "externalBackupFreshness":"not-verified",
+                    "witnessCheckpoint":"matched-at-observation" if self.witness else "not-configured"}
 
     def telemetry(self):
         """Read-only observation of durable successful state; no invented failure counts."""
@@ -712,8 +835,7 @@ class Authority:
                 db.row_factory=sqlite3.Row
                 db.execute("BEGIN")
                 meta=db.execute("SELECT * FROM meta WHERE id=1").fetchone()
-                need(meta is not None and meta["version"] == 2 and meta["inventory"] == sha(self.manifest)
-                     and meta["policy"] == sha(canonical(sorted(self.producers))), "STATE_BINDING_MISMATCH")
+                previous=self.check_binding(db,meta)
                 now=self.clock()
                 need(type(now) is int and now > 0 and now >= meta["last_time"], "CLOCK_UNAVAILABLE")
                 leases=[row for asset in sorted(self.specs) if (row:=self.lease(db,asset)) is not None]
@@ -723,9 +845,12 @@ class Authority:
                 intents=db.execute("SELECT count(*) FROM projection_intents").fetchone()[0]
                 need(projected <= intents <= committed,"STATE_CORRUPT")
                 counters={r["name"]:r["count"] for r in db.execute("SELECT * FROM counters")}
-                durations={r["kind"]:{"count":r["count"],"meanMs":round(r["total"]/r["count"],3),
-                                      "maxMs":r["maximum"]} for r in db.execute("SELECT * FROM durations")}
+                durations={r["kind"]:self.latency_summary(r,counters)
+                           for r in db.execute("SELECT * FROM durations")}
+                if self.witness:
+                    need(self.witness.check(db)==previous,"WITNESS_STATE_DIVERGED")
                 return {"status":"observed-local-authority","observedAtMs":now,
+                        "witnessCheckpoint": "matched-at-observation" if self.witness else "not-configured",
                         "counterScope":"committed local authority observations; failed storage and unobserved external requests excluded",
                         "activeLeases":sum(self.active(row,now) for row in leases),
                         "expiredLeases":sum(not row["released"] and now >= row["expiry"] for row in leases),
@@ -734,6 +859,10 @@ class Authority:
                         **{k:counters.get(k,0) for k in ("staleRejections","authorizationFailures","duplicateSuppression",
                            "claimContention","recoveryOperations","requestConflicts","revisionConflicts","projectionConflicts","clockFailures")},
                         "publicationLatency":durations.get("publication"),
-                        "projectionLatency":durations.get("projection"),"strandedStates":None}
+                        "projectionLatency":durations.get("projection"),
+                        "claimLatency":durations.get("claim"),"renewLatency":durations.get("renew"),
+                        "releaseLatency":durations.get("release"),"strandedStates":None}
+        except WitnessError as exc:
+            raise Refused(str(exc)) from None
         except sqlite3.Error:
             raise Refused("STATE_UNAVAILABLE") from None

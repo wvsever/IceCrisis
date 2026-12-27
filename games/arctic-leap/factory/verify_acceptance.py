@@ -55,8 +55,10 @@ def numeric_id(x):
 
 def load_policy(raw):
     p = strict_json(raw)
-    need(isinstance(p, dict) and set(p) == {"version", "repository", "producerIds", "gates"}, "Invalid policy fields")
-    need(type(p["version"]) is int and p["version"] == 1 and p["repository"] == REPO, "Invalid policy version/repo")
+    need(isinstance(p, dict) and type(p.get("version")) is int and p["version"] in (1,2), "Invalid policy version")
+    fields={"version","repository","producerIds","gates"}
+    need(set(p)==(fields|{"revalidatorIds"} if p["version"]==2 else fields), "Invalid policy fields")
+    need(p["repository"] == REPO, "Invalid policy version/repo")
     producers = p["producerIds"]
     need(isinstance(producers, list) and producers and all(map(numeric_id, producers)) and len(set(producers)) == len(producers), "Missing or invalid trusted producer IDs")
     need(isinstance(p["gates"], dict) and set(p["gates"]) == set(GATES), "Policy must define all three gates")
@@ -71,6 +73,11 @@ def load_policy(raw):
         need(isinstance(rule["criteriaSHA256"], str) and HEX.fullmatch(rule["criteriaSHA256"]), "Invalid criteria digest")
         names = rule["requiredEvidence"]
         need(isinstance(names, list) and names and len(names) <= 32 and all(isinstance(n, str) and NAME.fullmatch(n) for n in names) and len(set(names)) == len(names), "Invalid required evidence")
+    if p["version"]==2:
+        ids=p["revalidatorIds"]
+        need(isinstance(ids,list) and ids and all(map(numeric_id,ids)) and len(set(ids))==len(ids),
+             "Invalid revalidator identities")
+        need(not set(ids).intersection(set(producers)|all_reviewers),"Revalidators must be disjoint")
     return p
 
 
@@ -195,7 +202,8 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir, autho
     changes = api.get("pulls/" + str(pr) + "/files?per_page=100")
     need(isinstance(changes, list) and len(changes) < 100 and {f["filename"] for f in changes} == expected_paths
          and all(f["status"] == "added" for f in changes), "PR is not a single complete new candidate revision")
-    publication = authority.verify_publication(api, asset, revision, base, head, info["user"]["id"])
+    from successor_revalidation import verify_for_acceptance
+    publication = verify_for_acceptance(authority,api,pr,asset,revision,base,head,info["user"]["id"],policy_raw)
     evidence = local_hashes(evidence_dir, rule["requiredEvidence"])
     expected = receipt_payload(pr, head, asset, revision, gate, None, sha(raw), files, evidence,
                                rule["criteriaSHA256"], sha(policy_raw), base=base, inventory_hash=sha(inventory_raw))
@@ -207,7 +215,7 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir, autho
     current = api.get("pulls/" + str(pr))
     check_pr(current)
     need(current["base"]["sha"] == base and current["user"]["id"] == info["user"]["id"], "PR base or author changed")
-    need(authority.verify_publication(api, asset, revision, base, head, info["user"]["id"]) == publication,
+    need(verify_for_acceptance(authority,api,pr,asset,revision,base,head,info["user"]["id"],policy_raw) == publication,
          "Authoritative publication changed during verification")
     return {"status": "authenticated-review-receipt-verified", "binding": expected, "reviews": accepted,
             "publicationAuthority": publication,
