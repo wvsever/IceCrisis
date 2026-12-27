@@ -163,5 +163,132 @@ class WitnessTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"receipt binding"):
             self.check(records,self.receipt(records,acceptancePolicySHA256="0"*64))
 
+    def provision_store(self):
+        import revocation_checkpoint_store as durable
+        path = self.root/"checkpoint.db"
+        args = dict(witness_raw=self.witness_raw,expected_witness_digest=v.sha(self.witness_raw),
+                    revocation_raw=self.revocation,acceptance_raw=self.acceptance)
+        anchor = durable.initialize(path,initial_checkpoint=self.prior,**args)
+        return path,args,anchor,durable.CheckpointStore(path,clock=lambda:self.observed,**args)
+
+    def store_receipt(self, store, anchor, records):
+        pending = store.issue(anchor)
+        self.challenge = pending["challenge"]
+        self.started = pending["startedAtMs"]
+        self.prior = pending["priorCheckpoint"]
+        self.observed = self.started+1000
+        return pending,self.receipt(records)
+
+    def test_durable_checkpoint_restart_and_same_head_replay(self):
+        import revocation_checkpoint_store as durable
+        path,args,anchor,store = self.provision_store()
+        first = self.record()
+        pending,receipt = self.store_receipt(store,anchor,[first])
+        restarted = durable.CheckpointStore(path,clock=lambda:self.observed,**args)
+        self.assertEqual(restarted.issue(anchor),pending)
+        report = restarted.consume(anchor,receipt,v.canonical([first]))
+        new = report["retainedAnchor"]
+        self.assertTrue(report["checkpointStateCommitted"])
+        self.assertEqual(new["generation"],1)
+        self.assertEqual(new["checkpoint"],self.head([first]))
+        self.assertEqual(new["lastReceiptSHA256"],v.sha(receipt))
+        self.assertFalse(report["promotionAuthorized"])
+        with self.assertRaisesRegex(ValueError,"anchor mismatch"):
+            store.consume(anchor,receipt,v.canonical([first]))
+        with self.assertRaisesRegex(ValueError,"No outstanding"):
+            store.consume(new,receipt,v.canonical([first]))
+        # Same ledger head still consumes a unique challenge and advances the
+        # retained generation, so restoring the prior DB cannot reenable it.
+        self.observed += 1
+        pending2,receipt2 = self.store_receipt(store,new,[first])
+        self.assertNotEqual(pending2["challenge"],pending["challenge"])
+        before = path.read_bytes()
+        same = store.consume(new,receipt2,v.canonical([first]))["retainedAnchor"]
+        self.assertEqual(same["checkpoint"],new["checkpoint"])
+        self.assertEqual(same["generation"],2)
+        restored = self.root/"restored.db"
+        restored.write_bytes(before)
+        restored_store = durable.CheckpointStore(restored,clock=lambda:self.observed,**args)
+        with self.assertRaisesRegex(ValueError,"anchor mismatch"):
+            restored_store.consume(same,receipt2,v.canonical([first]))
+
+    def test_durable_expiry_and_interrupted_transaction(self):
+        from unittest.mock import patch
+        import revocation_checkpoint_store as durable
+        path,args,anchor,store = self.provision_store()
+        first = self.record()
+        pending,receipt = self.store_receipt(store,anchor,[first])
+        self.observed = pending["startedAtMs"]+60001
+        with self.assertRaisesRegex(ValueError,"expired witness challenge"):
+            store.consume(anchor,receipt,v.canonical([first]))
+        fresh,fresh_receipt = self.store_receipt(store,anchor,[first])
+        self.assertNotEqual(fresh["challenge"],pending["challenge"])
+        with self.assertRaisesRegex(ValueError,"receipt binding"):
+            store.consume(anchor,receipt,v.canonical([first]))
+        original = store._write
+        def interrupted(db,state):
+            original(db,state)
+            raise RuntimeError("synthetic interrupted transaction")
+        with patch.object(store,"_write",side_effect=interrupted):
+            with self.assertRaisesRegex(RuntimeError,"interrupted"):
+                store.consume(anchor,fresh_receipt,v.canonical([first]))
+        restarted = durable.CheckpointStore(path,clock=lambda:self.observed,**args)
+        self.assertEqual(restarted.issue(anchor),fresh)
+        self.assertEqual(restarted.consume(anchor,fresh_receipt,v.canonical([first]))
+                         ["retainedAnchor"]["generation"],1)
+
+    def test_durable_concurrent_consumption_exactly_one_winner(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from unittest.mock import patch
+        import revocation_checkpoint_store as durable
+        path,args,anchor,store = self.provision_store()
+        first = self.record()
+        _,receipt = self.store_receipt(store,anchor,[first])
+        barrier = Barrier(2)
+        original = durable.verify_witnessed_chain
+        def verified(*a,**kw):
+            result = original(*a,**kw)
+            barrier.wait(timeout=10)
+            return result
+        def consume():
+            local = durable.CheckpointStore(path,clock=lambda:self.observed,**args)
+            try:
+                return local.consume(anchor,receipt,v.canonical([first]))
+            except ValueError as exc:
+                return str(exc)
+        with patch.object(durable,"verify_witnessed_chain",side_effect=verified):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _:consume(),range(2)))
+        winners = [r for r in results if isinstance(r,dict)]
+        self.assertEqual(len(winners),1)
+        self.assertIn("Independent checkpoint store anchor mismatch",results)
+        self.assertEqual(winners[0]["retainedAnchor"]["generation"],1)
+
+    def test_durable_expiry_at_commit_and_policy_anchor_refusal(self):
+        from unittest.mock import patch
+        import revocation_checkpoint_store as durable
+        path,args,anchor,store = self.provision_store()
+        first = self.record()
+        pending,receipt = self.store_receipt(store,anchor,[first])
+        original = durable.verify_witnessed_chain
+        def slow(*a,**kw):
+            result = original(*a,**kw)
+            self.observed = pending["startedAtMs"]+60001
+            return result
+        with patch.object(durable,"verify_witnessed_chain",side_effect=slow):
+            with self.assertRaisesRegex(ValueError,"expired before commit"):
+                store.consume(anchor,receipt,v.canonical([first]))
+        with self.assertRaises(FileExistsError):
+            durable.initialize(path,initial_checkpoint=self.prior,**args)
+        wrong = dict(anchor,storeId="0"*64)
+        with self.assertRaisesRegex(ValueError,"anchor mismatch"):
+            store.issue(wrong)
+        self.observed = pending["startedAtMs"]-1
+        with self.assertRaisesRegex(ValueError,"clock rollback"):
+            store.issue(anchor)
+        self.observed = pending["startedAtMs"]+60001
+        self.assertNotEqual(store.issue(anchor)["challenge"],pending["challenge"])
+
 if __name__ == "__main__":
     unittest.main()

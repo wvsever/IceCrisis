@@ -40,6 +40,54 @@ def two_bone(root, target, la, lb, pole):
     return root + axis * along + side * np.sqrt(max(la * la - along * along, 0)), root + axis * dist
 
 
+def track(keys):
+    """Curve through sparse (time, value) keys: smooth, flat at every turn, never past a key, and still between equal keys."""
+    times = np.array([k[0] for k in keys], float)
+    values = np.array([k[1] for k in keys], float)
+    if (np.diff(times) <= 0).any():
+        raise ValueError(f"Keys out of order: {times.tolist()}")
+    h = np.diff(times).reshape(-1, *[1] * (values.ndim - 1))
+    rise = np.diff(values, axis=0) / h
+    slope = np.zeros_like(values)
+    a, b = rise[:-1], rise[1:]
+    wa, wb = h[:-1] + 2 * h[1:], 2 * h[:-1] + h[1:]
+    same = a * b > 0
+    slope[1:-1] = np.where(same, (wa + wb) / (wa / np.where(same, a, 1) + wb / np.where(same, b, 1)), 0)
+
+    def at(t):
+        i = int(np.clip(np.searchsorted(times, t, "right") - 1, 0, len(times) - 2))
+        u = (t - times[i]) / float(h[i].ravel()[0])
+        x = ((2 * u**3 - 3 * u**2 + 1) * values[i] + (3 * u**2 - 2 * u**3) * values[i + 1]
+             + h[i] * ((u**3 - 2 * u**2 + u) * slope[i] + (u**3 - u**2) * slope[i + 1]))
+        return tuple(x.tolist()) if x.ndim else float(x)
+    return at
+
+
+def spring(points, hertz, damping, most, fps, loop):
+    """How far a soft mass trails behind the moving points it hangs from. One-off movements begin and end at rest."""
+    n, sub, w = len(points) - 1, 8, 2 * np.pi * hertz
+    dt = 1 / fps / sub
+    lag, speed, out = np.zeros(3), np.zeros(3), np.zeros_like(points)
+    steps = np.diff(points, axis=0) * fps
+    before = steps[-1] if loop else np.zeros(3)
+    for k in range((6 if loop else 1) * n):
+        out[k % n] = lag
+        push = (steps[k % n] - before) * fps
+        before = steps[k % n]
+        for _ in range(sub):
+            speed = speed - (w * w * lag + 2 * damping * w * speed + push) * dt
+            lag = lag + speed * dt
+    out[n] = out[0] if loop else lag
+    if loop:  # other clips join at the first frame, where nothing may be out of place
+        out -= out[0]
+    size = np.linalg.norm(out, axis=1, keepdims=True) + 1e-12
+    out = out / size * most * np.tanh(size / most)
+    if not loop:
+        t = np.arange(n + 1) / n
+        out *= (np.clip(np.minimum(t, 1 - t) * 5, 0, 1) ** 2)[:, None]
+    return out
+
+
 class Pose:
     """World rotation and joint position per bone, following the parent unless set."""
 
@@ -93,6 +141,8 @@ def skin_weights(verts, faces, bones, radii, sided, smooth=10):
 
 
 def limit(w):
-    cut = np.sort(w, axis=1)[:, -4][:, None]
-    w = np.where((w >= cut) & (w > .004), w, 0)
+    """The four strongest joints per vertex, without the traces that the exporter would drop."""
+    kept = np.zeros(w.shape, bool)
+    np.put_along_axis(kept, np.argsort(-w, axis=1, kind="stable")[:, :4], True, 1)
+    w = np.where(kept & (w > .004), w, 0)
     return w / w.sum(1, keepdims=True)

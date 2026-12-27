@@ -2,6 +2,7 @@
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,6 +25,10 @@ try:
 except ImportError:  # the shapes, motion and encoder below are plain numpy
     sys.modules.update(bpy=mock.MagicMock(), mathutils=mock.MagicMock())
 import bear
+import bear_coat
+import bear_face
+import bear_motion
+import bear_rig
 import blender_io
 import fish
 import ice
@@ -65,23 +70,136 @@ class Rig(unittest.TestCase):
         _, end = rig.two_bone(np.zeros(3), np.array([0, -9., 0]), .2, .2, np.array([0, 0, 1.]))
         self.assertLess(np.linalg.norm(end), .4)
 
+    def test_track_holds_still_between_equal_keys_and_never_overshoots(self):
+        at = rig.track([(0, 0), (2, 1), (5, 1), (6, -1)])
+        self.assertEqual([at(t) for t in (0, 2, 3.5, 5, 6)], [0, 1, 1, 1, -1])
+        self.assertTrue(all(-1 <= at(t) <= 1 for t in np.linspace(0, 6, 61)))
+        with self.assertRaisesRegex(ValueError, "order"):
+            rig.track([(1, 0), (1, 1)])
+
+    def test_spring_trails_and_settles(self):
+        still = rig.spring(np.zeros((9, 3)), 3, .4, .02, 24, False)
+        self.assertEqual(np.abs(still).max(), 0)
+        t = np.linspace(0, 2 * np.pi, 25)[:, None]
+        lag = rig.spring(np.cos(t) * [0, .05, 0], 3, .4, .02, 24, True)
+        np.testing.assert_array_equal(lag[0], lag[-1])
+        self.assertTrue(0 < np.abs(lag).max() <= .02)
+
+    def test_weights_that_the_export_would_change_are_refused(self):
+        obj = mock.Mock()
+        for bad in ([[1 - 5e-5, 5e-5, 0, 0, 0]], [[.2] * 5]):
+            with self.assertRaisesRegex(ValueError, "change in the export"):
+                blender_io.bind(obj, None, list("abcde"), np.array(bad))
+            blender_io.bind(obj, None, list("abcde"), rig.limit(np.array(bad)))
+
     def test_weight_limit(self):
         w = rig.limit(np.random.default_rng(1).random((50, 9)))
         self.assertLessEqual((w > 0).sum(1).max(), 4)
         np.testing.assert_allclose(w.sum(1), 1)
 
 
+class BearSurface(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        v, q = core.surface_nets(bear.field, (-.27, -.02, -.72), (.27, .82, .62), .016)
+        cls.v = core.largest_component(v, q)[0].astype(np.float64)
+        n = core.gradient(bear.field, cls.v.astype(np.float32), .002).astype(np.float64)
+        cls.n = n / np.linalg.norm(n, axis=1, keepdims=True)
+        cls.q = cls.v - bear_rig.SHIFT
+        cls.hair = bear_coat.hair(cls.v, cls.n)
+
+    def test_body_keeps_the_size_that_the_game_collides_with(self):
+        size = np.ptp(self.v, axis=0)
+        self.assertTrue(.30 < size[0] < .42 and .72 < size[1] < .80 and .98 < size[2] < 1.08, size)
+        self.assertAlmostEqual(self.v[:, 1].min(), .0065, delta=.004)  # the pads fill the rest
+
+    def test_hair_is_finite_bounded_and_points_away_from_the_skin(self):
+        length = np.linalg.norm(self.hair, axis=1)
+        self.assertTrue(np.isfinite(self.hair).all())
+        self.assertLess(length.max(), .10)
+        furry = bear_coat.bare(self.q) < .5
+        self.assertGreater(length[furry].min(), .003)
+        rise = (self.hair * self.n).sum(1)[furry] / length[furry]
+        self.assertTrue((rise > .25).all() and (rise < .70).all())
+
+    def test_hair_lengths_follow_the_parts_of_the_body(self):
+        length, (x, y, z) = np.linalg.norm(self.hair, axis=1), self.q.T
+        muzzle = length[(z > .55) & (y > .655)].mean()
+        back = length[(y > .63) & (np.abs(z) < .1)].mean()
+        belly = length[(self.n[:, 1] < -.9) & (y > .2) & (np.abs(z + .05) < .08)].mean()
+        self.assertTrue(muzzle < .015 < .035 < back < .055 < .065 < belly, (muzzle, back, belly))
+
+    def test_bare_skin_carries_no_hair(self):
+        points = np.stack([bear_rig.EYE, bear_rig.at(0, .668, .625)])
+        self.assertEqual(np.abs(bear_coat.hair(points, np.tile([0, 0, 1.], (2, 1)))).max(), 0)
+
+    def test_closed_lids_meet_and_cover_the_opening_and_open_ones_clear_it(self):
+        upper, lower = bear_face.lid(True), bear_face.lid(False)
+        turned = [(p[0] - bear_rig.EYE) @ rig.rx(a).T for p, a in ((upper, bear_rig.LID_CLOSED), (lower, bear_rig.LIDLOW_CLOSED))]
+        np.testing.assert_allclose(turned[0][:13], turned[1][:13], atol=1e-9)  # the first row is the edge
+        az, el = bear_face.opening(np.linspace(0, 2 * np.pi, 60))
+        edge = bear_face.seam(az)
+        self.assertTrue((el.max() < 46) and (el.min() > -58) and (np.abs(az) < 62).all() and (edge < 25).all())
+        for (points, *_), sign in ((upper, 1), (lower, -1)):
+            d = (points[:13] - bear_rig.EYE) / np.linalg.norm(points[:13] - bear_rig.EYE, axis=1)[:, None]
+            across = np.degrees(np.arctan2(d @ bear_face.OUT, d @ bear_face.GAZE))
+            height = np.interp(az, across, np.degrees(np.arcsin(d @ bear_face.UP)))
+            half = sign * (el - edge) > 5
+            self.assertTrue((sign * (height - el)[half] > -2).all(), (sign * (height - el)[half]).min())
+
+    def test_mouth_parts_hang_from_their_own_joints(self):
+        parts = bear_face.jaws()
+        count = {joint: sum(j == joint for _, j in parts) for joint in ("head", "jaw", "tongue")}
+        self.assertEqual(count, {"head": 17, "jaw": 17, "tongue": 1})
+        for (v, t, uv, n), _ in parts:
+            self.assertTrue(np.isfinite(n).all() and uv.min() >= 0 and uv.max() <= 1)
+            self.assertEqual(len(uv), 3 * len(t))
+            self.assertLess(bear.field(v.astype(np.float32)).max(), 0)  # inside the closed mouth
+
+    def test_ten_pads_and_claws_belong_to_each_pair_of_paws(self):
+        claws = bear_face.claws()
+        self.assertEqual(len(claws), 20)
+        for (v, _, _, _), joint in claws:
+            self.assertEqual(np.sign(v[:, 0]).min(), np.sign(v[:, 0]).max())
+            self.assertEqual(np.sign(v[0, 0]), bear_rig.side_of(joint))
+            self.assertGreater(v[:, 1].min(), 0)
+        self.assertGreater(bear_face.pads()[0][:, 1].min(), 0)
+
+    def test_locks_are_rooted_in_long_hair_and_leave_the_skin(self):
+        w = np.eye(3)[np.arange(len(self.v)) % 3]
+        v, tri, uv, normal, weight = bear_coat.locks(self.v, self.n, self.hair, w, 200)
+        self.assertEqual((len(v), len(tri), len(uv)), (1600, 1200, 3600))
+        self.assertTrue(np.isfinite(v).all() and np.isfinite(normal).all())
+        depth = bear.field(v.astype(np.float32)).reshape(200, 4, 2).mean(2)
+        self.assertLess(np.abs(depth[:, 0]).max(), .012)
+        self.assertGreater(np.median(depth[:, 3]), .012)
+
+
 class BearMotion(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.bones = bear.skeleton()
+        cls.bones = bear_rig.skeleton()
         cls.targets = []
 
         def reach(root, target, a, b, pole):
             cls.targets.append(np.linalg.norm(target - root) / (a + b))
             return rig.two_bone(root, target, a, b, pole)
-        with mock.patch.object(bear, "two_bone", reach):
-            cls.clips = bear.clips(cls.bones)
+        with mock.patch.object(bear_motion, "two_bone", reach):
+            cls.clips = bear_motion.clips(cls.bones)
+
+    # Frames at 24 per second that the game's timing relies on; idle loops by its own length.
+    FRAMES = {"walk": 27, "run": 14, "crouch": 15, "launch": 10, "airborne": 25, "catch": 15, "land": 21, "swim": 33, "climb": 41}
+
+    def path(self, clip, bone):
+        return np.array([pose.pos[bone] for pose in self.clips[clip]])
+
+    def ground(self, tip):
+        return self.bones[tip][0][1] + 1e-6
+
+    def test_clips_keep_their_lengths(self):
+        lengths = {name: len(poses) for name, poses in self.clips.items()}
+        self.assertTrue(97 <= lengths.pop("idle") <= 289)
+        self.assertEqual(lengths, self.FRAMES)
 
     def test_loops_close_and_documented_transitions_meet(self):
         loops = ("idle", "walk", "run", "airborne", "swim")
@@ -93,13 +211,86 @@ class BearMotion(unittest.TestCase):
                 np.testing.assert_allclose(end.pos[bone], start.pos[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
 
     def test_planted_paws_move_back_at_the_documented_speed(self):
-        for clip, speed in (("walk", .39), ("run", 1.85)):
+        for clip, speed, least in (("walk", .39, 15), ("run", 1.85, 4)):
             for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
-                p = np.array([pose.pos[tip] for pose in self.clips[clip]])
-                down = p[:, 1] < self.bones[tip][0][1] + 1e-6
+                p = self.path(clip, tip)
+                down = p[:, 1] < self.ground(tip)
                 planted = down[:-1] & down[1:]
-                self.assertGreaterEqual(planted.sum(), 3, (clip, tip))
+                self.assertGreaterEqual(planted.sum(), least, (clip, tip))
                 np.testing.assert_allclose(np.diff(p[:, 2])[planted] * 24, -speed, atol=.01, err_msg=f"{clip} {tip}")
+                self.assertLess(np.ptp(p[down, 0]), 1e-9, (clip, tip))
+
+    def test_standing_paws_never_slide(self):
+        for clip in ("idle", "crouch", "launch", "land"):
+            for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
+                p = self.path(clip, tip)
+                down = p[:, 1] < self.ground(tip)
+                planted = down[:-1] & down[1:]
+                self.assertLess(np.abs(np.diff(p, axis=0)[planted]).max(initial=0), 1e-3, (clip, tip))
+
+    def test_landing_puts_the_paws_down_on_time(self):
+        for tip, frame in (("fingers.L", 4), ("fingers.R", 4), ("toes.L", 7), ("toes.R", 7)):
+            pose = self.clips["land"][frame]
+            self.assertLess(pose.pos[tip][1], self.ground(tip), tip)
+            paw = {"fingers": "paw.", "toes": "foot."}[tip[:-2]] + tip[-1]
+            self.assertAlmostEqual(pose.rot[paw][1, 1], 1, places=3, msg=tip)  # flat
+
+    def test_climbing_paws_hold_the_ice_along_the_path_of_the_game(self):
+        game = HERE.parent / "game/src/simulation"
+        source = (game / "constants.ts").read_text() + (game / "shapes.ts").read_text()
+
+        def constants(name):
+            return [float(x) for x in re.findall(rf"\b{name}: (-?[\d.]+)", source)]
+        (swim,), (clearance,), (inset,) = constants("swimHeight"), constants("bodyClearance"), constants("climbInset")
+        self.assertIn("climbTime: 40 / 24", source)
+        tops = constants("top")
+        self.assertGreaterEqual(len(tops), 2)
+        for top in tops:
+            held = {tip: [] for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R")}
+            for frame, pose in enumerate(self.clips["climb"]):
+                # stepClimb: up over the first 70 % of the time, forward over the last 70 %.
+                up, along = (float(core.smoothstep(a, b, frame / 40)) for a, b in ((0, .7), (.3, 1)))
+                origin = np.array([0, (swim - top) * (1 - up), -clearance + (clearance + inset) * along])
+                for tip in held:
+                    held[tip].append(pose.pos[tip] + origin - [0, self.bones[tip][0][1], 0])
+            for tip, points in held.items():
+                points = np.array(points)
+                on = (np.abs(points[:, 1]) < .015) & (points[:, 2] > 0)
+                step = np.linalg.norm(np.diff(points[:, [0, 2]], axis=0), axis=1)
+                still = on[:-1] & on[1:] & (step < .015)
+                first = int(np.argmax(still))
+                self.assertTrue(still.any(), tip)
+                if tip.startswith("fingers"):
+                    self.assertLessEqual(first, 9, tip)  # hooked 10-15 cm inside the edge soon after the start
+                    self.assertTrue(.10 <= points[first, 2] <= .15, (tip, points[first]))
+                    self.assertGreaterEqual(int(np.argmin(still[first:])), 14, tip)
+                # Every hold keeps to the one point it began on.
+                begin = None
+                for i, held_now in enumerate(still):
+                    begin = (i if begin is None else begin) if held_now else None
+                    if begin is not None:
+                        self.assertLess(np.linalg.norm(points[i + 1] - points[begin]), .015, (tip, begin, i))
+
+    def test_joints_never_pop(self):
+        most = {"idle": .3, "walk": .7, "run": .95, "crouch": .35, "launch": .65, "airborne": .4, "catch": .45, "land": .75, "swim": .4, "climb": .7}
+        for clip, poses in self.clips.items():
+            for bone, (_, _, parent) in self.bones.items():
+                if parent is None or bone.startswith("lid"):  # a blink is quicker than any limb
+                    continue
+                local = np.array([pose.rot[parent].T @ pose.rot[bone] for pose in poses])
+                turn = np.arccos(np.clip((np.einsum("nij,nij->n", local[:-1], local[1:]) - 1) / 2, -1, 1))
+                self.assertLess(turn.max(), most[clip], (clip, bone, int(turn.argmax())))
+
+    def test_jaws_open_wide_and_snap_shut(self):
+        jaw = [np.arccos(np.clip((np.trace(p.rot["head"].T @ p.rot["jaw"]) - 1) / 2, -1, 1)) for p in self.clips["catch"]]
+        self.assertGreaterEqual(jaw[4], .42)
+        self.assertLess(jaw[6], .12)
+
+    def test_swimming_bear_lies_low_with_its_nose_clear(self):
+        nose, water = bear_rig.at(0, .667, .613), -bear_motion.SWIM_HEIGHT
+        for pose in self.clips["swim"]:
+            self.assertGreater(pose.point("head", nose)[1], water + .04)
+            self.assertLess(pose.point("head", bear_rig.at(0, 0.737, 0.473))[1], water + .25)
 
     def test_limbs_never_overreach_or_collapse(self):
         self.assertLess(max(self.targets), .998)  # beyond this two_bone clamps and the paw slips
