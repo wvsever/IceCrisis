@@ -41,6 +41,7 @@ jobs:
           ARCTIC_STEP_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-step-optimization.json
           ARCTIC_LINEAR_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-linear-optimization.json
           ARCTIC_QUATERNION_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-quaternion-optimization.json
+          ARCTIC_COMBINED_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-combined-optimization.json
         run: node --max-old-space-size=768 --test optimize_glb.test.cjs
       - uses: actions/upload-artifact@v4
         with:
@@ -53,4 +54,5 @@ jobs:
             ${{ runner.temp }}/arctic-step-optimization.json
             ${{ runner.temp }}/arctic-linear-optimization.json
             ${{ runner.temp }}/arctic-quaternion-optimization.json
+            ${{ runner.temp }}/arctic-combined-optimization.json
           if-no-files-found: error
