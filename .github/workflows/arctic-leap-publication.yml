@@ -18,6 +18,7 @@ on:
       - 'games/arctic-leap/factory/verify_acceptance.py'
       - 'games/arctic-leap/factory/successor_revalidation.py'
       - 'games/arctic-leap/factory/projection_recovery.py'
+      - 'games/arctic-leap/factory/recovery_journal.py'
       - 'games/arctic-leap/factory/orphan_ref_inventory.py'
       - 'games/arctic-leap/factory/runtime_preview.py'
       - 'games/arctic-leap/factory/test_publish_candidate.py'
