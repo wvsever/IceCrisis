@@ -6,6 +6,7 @@ All coordinates are evaluated world-space metres.
 import math
 import time
 import resource
+from component_occupancy import (component_occupancy, MAX_VERTEX_TESTS_MODEL, MAX_FACE_TESTS_MODEL)
 
 MAX_TRIANGLES_POSE = 100000
 MAX_TRIANGLES_MODEL = 800000
@@ -216,7 +217,9 @@ def sampled_occupancy(boxes, budget, eps):
 def new_budget():
     return {"trianglesRemaining": MAX_TRIANGLES_MODEL,
             "sweepStepsRemaining": MAX_SWEEP_MODEL,
-            "solidFaceTestsRemaining": MAX_SOLID_FACE_TESTS_MODEL}
+            "solidFaceTestsRemaining": MAX_SOLID_FACE_TESTS_MODEL,
+            "componentVertexTestsRemaining": MAX_VERTEX_TESTS_MODEL,
+            "componentFaceTestsRemaining": MAX_FACE_TESTS_MODEL}
 
 
 def diagnose(triangles, budget, extent):
@@ -235,10 +238,11 @@ def diagnose(triangles, budget, extent):
               "coplanarPairs": 0, "coplanarSameObjectPairs": 0, "coplanarDifferentObjectPairs": 0,
               "maxCoplanarOverlapSquareMetres": 0.0, "coplanarWitnesses": [],
               "solidOccupancy": {"status": "unmeasured-sweep-incomplete"},
+              "componentOccupancy": {"status": "unmeasured-sweep-incomplete"},
               "adjacentPairsExcluded": 0, "degenerateTrianglesExcluded": 0,
               "toleranceMetres": eps, "witnesses": [],
               "unsupported": ["boundary-only touching", "complete containment certification",
-                              "same-object interior occupancy", "open or inconsistently oriented shells",
+                              "interior occupancy within one connected component", "open or inconsistently oriented target shells",
                               "adjacent faces", "intentional-overlap classification",
                               "unsampled poses"]}
     def finish():
@@ -314,4 +318,5 @@ def diagnose(triangles, budget, extent):
         active = survivors
     budget["sweepStepsRemaining"] -= result["sweepSteps"]
     result["solidOccupancy"]=sampled_occupancy(boxes,budget,eps)
+    result["componentOccupancy"]=component_occupancy(boxes,budget,eps,solid_angle)
     return finish()
