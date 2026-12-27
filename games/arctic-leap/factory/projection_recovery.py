@@ -1,0 +1,88 @@
+"""Bounded operator-only projection recovery; no producer RPC or deployment."""
+import re
+import subprocess
+import time
+
+from authority import Refused,need
+
+MAX_PAGE=50
+# Only explicit projection ref conflicts are safe to defer and move past.
+# Unknown integrity, witness, or programming errors must stop the batch.
+CONFLICTS={"UNRECORDED_PROJECTION_REF","PROJECTION_REF_CHANGED"}
+
+def pending_page(store,limit=10,after=None):
+    need(type(limit) is int and 1<=limit<=MAX_PAGE,"INVALID_LIMIT")
+    need(after is None or isinstance(after,str) and re.fullmatch(r"[a-f0-9]{32}",after),
+         "INVALID_CURSOR")
+    with store.read_transaction() as db:
+        if after is not None:
+            need(db.execute("SELECT 1 FROM publications WHERE request=?",(after,)).fetchone()
+                 is not None,"INVALID_CURSOR")
+        rows=db.execute("SELECT p.request FROM publications p "
+                        "LEFT JOIN projections g ON p.request=g.request "
+                        "WHERE g.request IS NULL AND p.request>? "
+                        "ORDER BY p.request LIMIT ?",(after or "",limit+1)).fetchall()
+        selected=[]
+        for row in rows[:limit]:
+            request=row["request"]
+            receipt=store.checked_request(db,db.execute("SELECT * FROM requests WHERE id=?",
+                                                         (request,)).fetchone())
+            need(receipt.get("status")=="authority-committed","STATE_CORRUPT")
+            selected.append({"requestId":request,"asset":receipt["asset"],
+                             "revision":receipt["revision"],"base":receipt["base"],
+                             "actorId":receipt["actorId"]})
+        return selected,len(rows)>limit
+
+def recover_pending(store,write_api,limit=10,after=None,admission_seconds=120):
+    """One bounded page, sequential attempts, no hidden retries or ref repairs.
+
+    Admission deadline is checked between requests; it does not interrupt an
+    in-flight authoritative decision. A fresh sweep must eventually start at
+    the beginning again, because pending records may be inserted before a cursor.
+    """
+    need(type(admission_seconds) is int and 1<=admission_seconds<=900,"INVALID_DEADLINE")
+    started=time.monotonic()
+    selected,more=pending_page(store,limit,after)
+    outcomes=[]
+    stopped=None
+    for row in selected:
+        if outcomes and time.monotonic()-started>=admission_seconds:
+            break
+        request=row["requestId"]
+        attempt=time.monotonic()
+        result={"requestId":request,"asset":row["asset"]}
+        try:
+            projection=store.project(request,write_api)
+            verified=store.verify_publication(write_api,row["asset"],row["revision"],
+                                               row["base"],projection["git"]["commit"],row["actorId"])
+            need(verified["gitProjection"]==projection,"PROJECTION_BINDING_MISMATCH")
+            result.update(status="verified-projected",head=projection["git"]["commit"])
+        except Refused as exc:
+            if exc.code in CONFLICTS:
+                result.update(status="deferred-conflict",code=exc.code)
+            else:
+                result.update(status="stopped-authority-or-verification",code=exc.code)
+                stopped=exc.code
+        except (OSError,subprocess.SubprocessError):
+            result.update(status="deferred-unavailable",code="REMOTE_OR_VALIDATOR_UNAVAILABLE")
+        except (ValueError,KeyError,TypeError):
+            # Plain exceptions can indicate malformed state or a remote error;
+            # never echo details or pretend the outcome was verified.
+            result.update(status="stopped-unclassified",code="RECOVERY_RECONCILIATION_REQUIRED")
+            stopped=result["code"]
+        result["elapsedMs"]=round((time.monotonic()-attempt)*1000,3)
+        outcomes.append(result)
+        if stopped:
+            break
+    attempted=len(outcomes)
+    remaining=more or attempted<len(selected)
+    next_cursor=outcomes[-1]["requestId"] if remaining and outcomes and not stopped else None
+    return {"status":"stopped" if stopped else "bounded-recovery-observation",
+            "afterRequest":after,"nextCursor":next_cursor,
+            "restartRequired":bool(stopped),"crossPageAtomic":False,
+            "pageExhausted":not remaining and not stopped,
+            "attempted":attempted,
+            "verified":sum(x["status"]=="verified-projected" for x in outcomes),
+            "deferred":sum(x["status"].startswith("deferred-") for x in outcomes),
+            "elapsedMs":round((time.monotonic()-started)*1000,3),
+            "outcomes":outcomes,"productionReady":False}

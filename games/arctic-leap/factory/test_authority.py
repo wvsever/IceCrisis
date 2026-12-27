@@ -1,0 +1,415 @@
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+import authority as a
+from test_publish_candidate import MAIN, MANIFEST, fixture
+
+class API:
+    def get(self,path):
+        if path=="git/ref/heads/main":
+            return {"object":{"sha":MAIN}}
+        return {"tree":{"sha":"b"*40}}
+
+class AuthorityTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"authority.db"
+        self.now=1000000
+        a.initialize(self.path,MANIFEST,[1,2])
+        self.store=a.Authority(self.path,MANIFEST,[1,2],API(),lambda:self.now)
+        self.cap=b"a"*32
+    def claim(self,actor=1,request="1"*32,cap=None):
+        return self.store.change(actor,"iceberg",request,cap or self.cap,"claim",ttl=60)
+    def submit(self,request="2"*32,fence=1,validate=None):
+        with patch.object(a,"lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==a.MANIFEST else None),patch.object(a,"read_remote",return_value=MANIFEST),patch.object(a,"check_dependencies",side_effect=validate):
+            return self.store.submit(1,"iceberg",request,self.cap,fence,MAIN,fixture())
+    def test_observations_do_not_wait_for_reserved_writer_slot(self):
+        import time
+        original=self.claim()
+        entered=threading.Event()
+        release=threading.Event()
+        def writer():
+            with self.store.transaction() as db:
+                db.execute("INSERT INTO counters VALUES ('test-writer',1)")
+                entered.set()
+                if not release.wait(10):
+                    raise RuntimeError("test writer was not released")
+        def observe():
+            started=time.monotonic()
+            self.assertEqual(self.store.status(1,"1"*32),original)
+            self.assertEqual(self.store.pending_projections(),[])
+            self.assertEqual(self.store.audit_state()["leaseEvents"],1)
+            return time.monotonic()-started
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            held=pool.submit(writer)
+            try:
+                self.assertTrue(entered.wait(5))
+                reader=pool.submit(observe)
+                elapsed=reader.result(timeout=3)
+                self.assertFalse(held.done())
+                print("Isolated read-only observations under reserved writer: %.3f ms" % (elapsed*1000))
+            finally:
+                release.set()
+            held.result(timeout=5)
+
+    def test_read_snapshot_rejects_writes(self):
+        with self.assertRaisesRegex(a.Refused,"STATE_UNAVAILABLE"):
+            with self.store.read_transaction() as db:
+                db.execute("DELETE FROM meta")
+        self.assertEqual(self.claim()["fence"],1)
+
+    def test_contention(self):
+        barrier=threading.Barrier(2)
+        def run(actor):
+            barrier.wait()
+            try:
+                return self.claim(actor,str(actor)*32,bytes([actor])*32)["actorId"]
+            except a.Refused as exc:
+                return exc.code
+        with ThreadPoolExecutor(2) as pool:
+            result=list(pool.map(run,[1,2]))
+        self.assertIn("CLAIM_CONTENTION",result)
+        self.assertEqual(len([v for v in result if type(v) is int]),1)
+        self.assertEqual(self.store.telemetry()["claimContention"],1)
+    def test_expiry_during_validation(self):
+        self.claim()
+        def expire(*args,**kwargs):
+            self.now+=60000
+        with self.assertRaisesRegex(a.Refused,"LEASE_INACTIVE"):
+            self.submit(validate=expire)
+        with self.assertRaisesRegex(a.Refused,"REQUEST_NOT_FOUND"):
+            self.store.status(1,"2"*32)
+    def test_reassignment_during_validation(self):
+        self.claim()
+        def reassign(*args,**kwargs):
+            self.now+=60000
+            self.claim(2,"3"*32,b"b"*32)
+        with self.assertRaisesRegex(a.Refused,"STALE_FENCE"):
+            self.submit(validate=reassign)
+    def test_lost_response_and_replay_after_expiry(self):
+        self.claim()
+        receipt=self.submit()
+        self.now+=60000
+        self.claim(2,"3"*32,b"b"*32)
+        self.assertEqual(self.submit(),receipt)
+        self.assertEqual(self.store.status(1,"2"*32),receipt)
+        self.assertEqual(self.store.publication_bytes("2"*32)[1],fixture())
+        with self.assertRaisesRegex(a.Refused,"REQUEST_CONFLICT"):
+            self.submit(fence=2)
+    def test_unauthorized_wrong_capability_and_fence(self):
+        self.claim()
+        with self.assertRaisesRegex(a.Refused,"UNAUTHORIZED"):
+            self.store.discover(9)
+        with self.assertRaisesRegex(a.Refused,"INVALID_CAPABILITY"):
+            self.store.check(1,"iceberg",1,b"x"*32)
+        with self.assertRaisesRegex(a.Refused,"STALE_FENCE"):
+            self.store.check(1,"iceberg",2,self.cap)
+        with self.assertRaisesRegex(a.Refused,"REQUEST_NOT_FOUND"):
+            self.store.status(2,"1"*32)
+        self.assertEqual(self.store.telemetry()["authorizationFailures"],2)
+        self.assertEqual(self.store.telemetry()["staleRejections"],1)
+    def test_renew_release_and_stale_submission(self):
+        self.claim()
+        self.store.change(1,"iceberg","3"*32,self.cap,"renew",1,60)
+        with self.assertRaisesRegex(a.Refused,"STALE_FENCE"):
+            self.submit()
+        self.store.change(1,"iceberg","4"*32,self.cap,"release",2)
+        with self.assertRaisesRegex(a.Refused,"LEASE_INACTIVE"):
+            self.submit(fence=2)
+    def test_duplicate_revision(self):
+        self.claim()
+        self.submit()
+        with self.assertRaisesRegex(a.Refused,"REVISION_ALREADY_PUBLISHED"):
+            self.submit("3"*32)
+    def test_failed_validation_has_no_receipt(self):
+        self.claim()
+        with self.assertRaisesRegex(ValueError,"invalid"):
+            self.submit(validate=ValueError("invalid"))
+        with self.assertRaisesRegex(a.Refused,"REQUEST_NOT_FOUND"):
+            self.store.status(1,"2"*32)
+    def test_unavailable_state_does_not_recreate(self):
+        self.path.unlink()
+        with self.assertRaisesRegex(a.Refused,"STATE_UNAVAILABLE"):
+            self.claim()
+        self.assertFalse(self.path.exists())
+    def test_corrupt_state(self):
+        self.path.write_bytes(b"not a database")
+        with self.assertRaisesRegex(a.Refused,"STATE_UNAVAILABLE"):
+            self.claim()
+    def test_clock_rollback(self):
+        self.claim()
+        self.now-=1
+        with self.assertRaisesRegex(a.Refused,"CLOCK_UNAVAILABLE"):
+            self.store.discover(1)
+    def test_rejected_expiry_retains_clock_high_water(self):
+        self.claim()
+        self.now+=60000
+        with self.assertRaisesRegex(a.Refused,"LEASE_INACTIVE"):
+            self.store.check(1,"iceberg",1,self.cap)
+        self.now-=1
+        with self.assertRaisesRegex(a.Refused,"CLOCK_UNAVAILABLE"):
+            self.store.check(1,"iceberg",1,self.cap)
+
+    def test_independent_assets_and_durable_telemetry(self):
+        import json
+        manifest=json.dumps({"assets":[{"id":"iceberg"},{"id":"fish"}]}).encode()
+        path=Path(self.tmp.name)/"second.db"
+        a.initialize(path,manifest,[1,2])
+        store=a.Authority(path,manifest,[1,2],API(),lambda:self.now)
+        with ThreadPoolExecutor(2) as pool:
+            futures=[pool.submit(store.change,i,asset,str(i)*32,bytes([i])*32,"claim") for i,asset in [(1,"iceberg"),(2,"fish")]]
+            self.assertEqual({f.result()["asset"] for f in futures},{"iceberg","fish"})
+        self.assertEqual(store.telemetry()["activeLeases"],2)
+        self.assertEqual(store.telemetry()["claimContention"],0)
+        self.assertEqual(store.telemetry()["successes"],0)
+
+    def test_durable_latency_buckets_quantiles_and_legacy_coverage(self):
+        from unittest.mock import patch
+        # Deterministic isolated observations, not live performance results.
+        with self.store.transaction() as db:
+            for ms in [1]*50+[11]*45+[51]*4+[400000]:
+                with patch("authority.time.monotonic_ns",return_value=ms*1_000_000):
+                    self.store.duration(db,"publication",0)
+            # Old v2 aggregate without corresponding histogram counters.
+            db.execute("INSERT INTO durations VALUES ('projection',1,5,5)")
+        metrics=self.store.telemetry()
+        latency=metrics["publicationLatency"]
+        self.assertEqual(latency["count"],100)
+        self.assertEqual(latency["histogramSamples"],100)
+        self.assertTrue(latency["histogramComplete"])
+        self.assertEqual([latency["p50UpperBoundMs"],latency["p95UpperBoundMs"],
+                          latency["p99UpperBoundMs"]],[1,20,100])
+        self.assertEqual(latency["maxMs"],400000)
+        legacy=metrics["projectionLatency"]
+        self.assertEqual(legacy["meanMs"],5)
+        self.assertEqual(legacy["histogramSamples"],0)
+        self.assertFalse(legacy["histogramComplete"])
+        self.assertIsNone(legacy["p50UpperBoundMs"])
+        with self.assertRaises(RuntimeError):
+            with self.store.transaction() as db:
+                self.store.duration(db,"publication",0)
+                raise RuntimeError("interrupted metric transaction")
+        self.assertEqual(self.store.telemetry()["publicationLatency"],latency)
+
+    def test_successful_lease_latency_excludes_replay_and_refusal(self):
+        from unittest.mock import patch
+        with patch("authority.time.monotonic_ns",side_effect=[0,5_000_000,0]):
+            original=self.claim()
+            self.assertEqual(self.claim(),original)
+        claim=self.store.telemetry()["claimLatency"]
+        self.assertEqual(claim["count"],1)
+        self.assertEqual(claim["p95UpperBoundMs"],5)
+        with self.assertRaisesRegex(a.Refused,"CLAIM_CONTENTION"):
+            self.claim(actor=2,request="3"*32,cap=b"b"*32)
+        self.assertEqual(self.store.telemetry()["claimLatency"],claim)
+
+    def test_concurrent_duplicate_publication(self):
+        self.claim()
+        barrier=threading.Barrier(2)
+        with patch.object(a,"lookup",side_effect=lambda api,tree,path: {"manifest":True} if path==a.MANIFEST else None),patch.object(a,"read_remote",return_value=MANIFEST),patch.object(a,"check_dependencies",side_effect=lambda *args,**kwargs:barrier.wait(timeout=10)):
+            with ThreadPoolExecutor(2) as pool:
+                futures=[pool.submit(self.store.submit,1,"iceberg","2"*32,self.cap,1,MAIN,fixture()) for _ in range(2)]
+                self.assertEqual(futures[0].result(),futures[1].result())
+        self.assertEqual(self.store.telemetry()["successes"],1)
+        self.assertEqual(self.store.telemetry()["pendingProjections"],1)
+        self.assertEqual(self.store.telemetry()["duplicateSuppression"],1)
+        self.assertEqual(self.store.telemetry()["publicationLatency"]["count"],1)
+        self.assertEqual(self.store.pending_projections(),["2"*32])
+
+    def test_history_replay_and_capability_reuse_after_intervening_claim(self):
+        self.claim()
+        self.store.change(1,"iceberg","3"*32,self.cap,"release",1)
+        self.claim(2,"4"*32,b"b"*32)
+        self.store.change(2,"iceberg","5"*32,b"b"*32,"release",3)
+        with self.assertRaisesRegex(a.Refused,"FRESH_CAPABILITY_REQUIRED"):
+            self.claim(1,"6"*32,self.cap)
+        self.assertEqual(self.store.audit_state()["leaseEvents"],4)
+
+    def test_corrupt_mutable_lease_cache_cannot_grant_authority(self):
+        import sqlite3
+        self.claim()
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE leases SET actor=2,fence=9")
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.check(2,"iceberg",9,self.cap)
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.audit_state()
+
+    def test_deleted_lease_cache_cannot_reissue_first_fence(self):
+        import sqlite3
+        self.claim()
+        with sqlite3.connect(self.path) as db:
+            db.execute("DELETE FROM leases")
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.claim(2,"3"*32,b"b"*32)
+
+    def test_historical_event_corruption_detected(self):
+        import sqlite3
+        self.claim()
+        self.store.change(1,"iceberg","3"*32,self.cap,"renew",1)
+        self.store.change(1,"iceberg","4"*32,self.cap,"renew",2)
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE lease_events SET event=? WHERE fence=1",(b'{}',))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.audit_state()
+
+    def test_audit_checks_publication_bytes_and_lease_history(self):
+        import sqlite3
+        self.claim()
+        self.submit()
+        result=self.store.audit_state()
+        self.assertEqual((result["leaseEvents"],result["publications"],result["pendingProjections"]),(1,1,1))
+        self.assertEqual(result["externalBackupFreshness"],"not-verified")
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE files SET data=? WHERE name='model.glb'",(b'corrupt',))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.audit_state()
+
+    def test_corrupt_request_receipt_refused_on_status_and_retry(self):
+        import sqlite3
+        self.claim()
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE requests SET receipt=? WHERE id=?",(b'{}',"1"*32))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.status(1,"1"*32)
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.claim()
+
+    def test_corrupt_publication_fingerprint_refused_on_status(self):
+        import sqlite3
+        self.claim()
+        self.submit()
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE requests SET fingerprint=? WHERE id=?",("0"*64,"2"*32))
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.status(1,"2"*32)
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.publication_bytes("2"*32)
+        with self.assertRaisesRegex(a.Refused,"STATE_CORRUPT"):
+            self.store.audit_state()
+
+    def test_transaction_rolls_back_on_interruption(self):
+        self.claim()
+        with patch.object(self.store,"record",side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError,"interrupted"):
+                self.submit()
+        self.assertEqual(self.submit()["status"],"authority-committed")
+
+
+class RestorationWitnessTests(unittest.TestCase):
+    class Witness:
+        """Synthetic linearizable adapter; never production infrastructure."""
+        def __init__(self):
+            self.epoch="e"*64
+            self.value=(0,"a"*64)
+            self.lock=threading.Lock()
+            self.failure=None
+        def read(self,epoch):
+            with self.lock:
+                if epoch!=self.epoch or self.failure=="read":
+                    raise OSError("unavailable")
+                return self.value
+        def advance(self,epoch,expected,successor):
+            with self.lock:
+                if epoch!=self.epoch or self.failure=="before":
+                    raise OSError("unavailable")
+                if self.value!=expected:
+                    return self.value
+                self.value=successor
+                if self.failure=="after":
+                    raise OSError("response lost")
+                return self.value
+
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"authority.db"
+        self.witness=self.Witness()
+        self.config={"witness":self.witness,"witness_epoch":self.witness.epoch}
+        a.initialize(self.path,MANIFEST,[1,2],**self.config)
+        self.store=self.open(self.path)
+    def open(self,path):
+        return a.Authority(path,MANIFEST,[1,2],API(),lambda:1000000,**self.config)
+    def claim(self,store,request="1"*32):
+        return store.change(1,"iceberg",request,b"a"*32,"claim",ttl=60)
+    def copy(self,name):
+        import shutil
+        target=Path(self.tmp.name)/name
+        shutil.copyfile(self.path,target)
+        return target
+    def test_coherent_stale_restore_is_refused_even_on_reads(self):
+        backup=self.copy("backup.db")
+        receipt=self.claim(self.store)
+        self.assertEqual(self.store.status(1,"1"*32),receipt)
+        stale=self.open(backup)
+        for operation in (lambda: stale.audit_state(),lambda: stale.telemetry(),
+                          lambda: stale.status(1,"1"*32),lambda: self.claim(stale)):
+            with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+                operation()
+        self.assertEqual(self.store.status(1,"1"*32),receipt)
+    def test_witnessed_store_cannot_fall_back_to_local_mode(self):
+        unwitnessed=a.Authority(self.path,MANIFEST,[1,2],API(),lambda:1000000)
+        with self.assertRaisesRegex(a.Refused,"WITNESS_CONFIGURATION_MISMATCH"):
+            unwitnessed.audit_state()
+        with self.assertRaisesRegex(a.Refused,"WITNESS_CONFIGURATION_MISMATCH"):
+            unwitnessed.telemetry()
+    def test_unavailable_witness_and_pre_advance_failure_allow_safe_retry(self):
+        self.witness.failure="read"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_UNAVAILABLE"):
+            self.claim(self.store)
+        self.witness.failure="before"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_ADVANCE_UNCERTAIN"):
+            self.claim(self.store)
+        self.assertEqual(self.witness.value[0],0)
+        self.witness.failure=None
+        self.assertEqual(self.claim(self.store)["fence"],1)
+    def test_lost_advance_response_fences_old_local_state(self):
+        self.witness.failure="after"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_ADVANCE_UNCERTAIN"):
+            self.claim(self.store)
+        self.assertEqual(self.witness.value[0],1)
+        self.witness.failure=None
+        for operation in (lambda: self.claim(self.store),lambda: self.store.audit_state()):
+            with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+                operation()
+    def test_competing_copies_cannot_both_commit(self):
+        other=self.open(self.copy("other.db"))
+        barrier=threading.Barrier(2)
+        original=self.witness.advance
+        def advance(*args):
+            barrier.wait(timeout=5)
+            return original(*args)
+        with patch.object(self.witness,"advance",side_effect=advance):
+            def attempt(store):
+                try:
+                    return self.claim(store)
+                except a.Refused as exc:
+                    return exc.code
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(attempt,(self.store,other)))
+        self.assertEqual(sum(isinstance(x,dict) for x in results),1)
+        self.assertIn("WITNESS_STATE_DIVERGED",results)
+        self.assertEqual(self.witness.value[0],1)
+    def test_read_snapshot_fences_when_external_checkpoint_changes(self):
+        previous=self.witness.value
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            with self.store.read_transaction() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM requests").fetchone()[0],0)
+                self.witness.advance(self.witness.epoch,previous,(1,"b"*64))
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            self.store.audit_state()
+
+    def test_interrupted_local_transaction_before_advance(self):
+        with self.assertRaises(RuntimeError):
+            with self.store.transaction() as db:
+                self.store.now(db)
+                raise RuntimeError("interrupted")
+        self.assertEqual(self.witness.value[0],0)
+        self.assertEqual(self.claim(self.store)["fence"],1)
+
+if __name__=="__main__":
+    unittest.main()

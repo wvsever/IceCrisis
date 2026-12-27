@@ -55,8 +55,10 @@ def numeric_id(x):
 
 def load_policy(raw):
     p = strict_json(raw)
-    need(isinstance(p, dict) and set(p) == {"version", "repository", "producerIds", "gates"}, "Invalid policy fields")
-    need(type(p["version"]) is int and p["version"] == 1 and p["repository"] == REPO, "Invalid policy version/repo")
+    need(isinstance(p, dict) and type(p.get("version")) is int and p["version"] in (1,2), "Invalid policy version")
+    fields={"version","repository","producerIds","gates"}
+    need(set(p)==(fields|{"revalidatorIds"} if p["version"]==2 else fields), "Invalid policy fields")
+    need(p["repository"] == REPO, "Invalid policy version/repo")
     producers = p["producerIds"]
     need(isinstance(producers, list) and producers and all(map(numeric_id, producers)) and len(set(producers)) == len(producers), "Missing or invalid trusted producer IDs")
     need(isinstance(p["gates"], dict) and set(p["gates"]) == set(GATES), "Policy must define all three gates")
@@ -71,6 +73,11 @@ def load_policy(raw):
         need(isinstance(rule["criteriaSHA256"], str) and HEX.fullmatch(rule["criteriaSHA256"]), "Invalid criteria digest")
         names = rule["requiredEvidence"]
         need(isinstance(names, list) and names and len(names) <= 32 and all(isinstance(n, str) and NAME.fullmatch(n) for n in names) and len(set(names)) == len(names), "Invalid required evidence")
+    if p["version"]==2:
+        ids=p["revalidatorIds"]
+        need(isinstance(ids,list) and ids and all(map(numeric_id,ids)) and len(set(ids))==len(ids),
+             "Invalid revalidator identities")
+        need(not set(ids).intersection(set(producers)|all_reviewers),"Revalidators must be disjoint")
     return p
 
 
@@ -157,7 +164,7 @@ def select_review(reviews, expected, allowed, forbidden):
     return sorted(accepted, key=lambda x: x["reviewId"])
 
 
-def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
+def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir, authority=None):
     need(numeric_id(pr) and SHA.fullmatch(head) and ID.fullmatch(asset) and HEX.fullmatch(revision) and gate in GATES, "Invalid receipt identity")
     policy = load_policy(policy_raw)
     rule = policy["gates"][gate]
@@ -168,6 +175,7 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
         need(numeric_id(info["user"]["id"]), "Missing PR author identity")
         need(info["user"]["id"] in policy["producerIds"], "PR author is not an authorized producer")
     check_pr(info)
+    need(authority is not None, "AUTHORITY_UNAVAILABLE: operator-trusted publication authority required")
     forbidden = set(policy["producerIds"]) | {info["user"]["id"]}
     need(not forbidden.intersection(rule["reviewerIds"]), "Gate reviewer overlaps producer or PR author")
     commit = api.get("git/commits/" + head)
@@ -194,6 +202,8 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
     changes = api.get("pulls/" + str(pr) + "/files?per_page=100")
     need(isinstance(changes, list) and len(changes) < 100 and {f["filename"] for f in changes} == expected_paths
          and all(f["status"] == "added" for f in changes), "PR is not a single complete new candidate revision")
+    from successor_revalidation import verify_for_acceptance
+    publication = verify_for_acceptance(authority,api,pr,asset,revision,base,head,info["user"]["id"],policy_raw)
     evidence = local_hashes(evidence_dir, rule["requiredEvidence"])
     expected = receipt_payload(pr, head, asset, revision, gate, None, sha(raw), files, evidence,
                                rule["criteriaSHA256"], sha(policy_raw), base=base, inventory_hash=sha(inventory_raw))
@@ -205,7 +215,10 @@ def verify(api, pr, head, asset, revision, gate, policy_raw, evidence_dir):
     current = api.get("pulls/" + str(pr))
     check_pr(current)
     need(current["base"]["sha"] == base and current["user"]["id"] == info["user"]["id"], "PR base or author changed")
+    need(verify_for_acceptance(authority,api,pr,asset,revision,base,head,info["user"]["id"],policy_raw) == publication,
+         "Authoritative publication changed during verification")
     return {"status": "authenticated-review-receipt-verified", "binding": expected, "reviews": accepted,
+            "publicationAuthority": publication,
             "promotionAuthorized": False, "otherGatesVerified": False,
             "limitations": "Receipt verifies GitHub review identity and evidence binding, not evidence truth or runtime performance."}
 
@@ -219,10 +232,18 @@ def main():
     parser.add_argument("--gate", choices=GATES, required=True)
     parser.add_argument("--trusted-policy", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--authority-db", type=Path, required=True,
+                        help="Operator-trusted local authority database; never from candidate checkout")
     args = parser.parse_args()
     need(0 < args.trusted_policy.stat().st_size <= 65536, "Policy size limit")
     policy = args.trusted_policy.read_bytes()
-    result = verify(API(REPO, token()), args.pr, args.head, args.asset, args.revision, args.gate, policy, args.evidence)
+    from authority import Authority
+    api = API(REPO, token())
+    info = api.get("pulls/" + str(args.pr))
+    base_tree = api.get("git/commits/" + info["base"]["sha"])["tree"]["sha"]
+    manifest = blob(api, base_tree, "games/arctic-leap/factory/manifest.json", 65536)
+    authority = Authority(args.authority_db, manifest, load_policy(policy)["producerIds"], api)
+    result = verify(api, args.pr, args.head, args.asset, args.revision, args.gate, policy, args.evidence, authority)
     print(json.dumps(result, indent=2))
 
 

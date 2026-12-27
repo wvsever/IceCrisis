@@ -175,6 +175,218 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
             self.assertEqual(preview.verify_package(first, digest, api.main()), report)
 
+    def test_authoritative_projection_lost_response_and_exact_receipt(self):
+        from authority import Authority, initialize, Refused
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo"
+            root.mkdir()
+            api=LocalGitAPI(root)
+            path=Path(tmp)/"private.db"
+            initialize(path,MANIFEST,[1,2])
+            now=[1000000]
+            store=Authority(path,MANIFEST,[1,2],api,lambda:now[0])
+            base=api.main()
+            revision,files=fixture("game-hud")
+            claim=store.change(1,"game-hud","1"*32,b"a"*32,"claim",ttl=60)
+            receipt=store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],base,files)
+            self.assertEqual(api.ref_writes,0)
+            self.assertEqual(store.reconcile_projections(api)["findings"][0]["status"],"unprepared-no-ref")
+            now[0]+=60000
+            store.change(2,"game-hud","3"*32,b"b"*32,"claim")
+            # Authority receipt was committed before expiry; downstream recovery
+            # is not permission for the old producer to submit a second revision.
+            api.git("commit","--allow-empty","-m","Advance isolated main")
+            api.lose_response=True
+            # Simulate crash after ref creation but before the projection receipt.
+            original_transaction=store.transaction
+            from contextlib import contextmanager
+            @contextmanager
+            def interrupted():
+                with original_transaction() as db:
+                    yield db
+                    if db.execute("SELECT 1 FROM projections").fetchone():
+                        raise RuntimeError("interrupted projection receipt")
+            with patch.object(store,"transaction",side_effect=interrupted):
+                with self.assertRaisesRegex(RuntimeError,"interrupted projection receipt"):
+                    store.project("2"*32,api)
+            self.assertEqual(store.pending_projections(),["2"*32])
+            self.assertIsNotNone(store.projection_intent("2"*32))
+            self.assertIsNone(store.projection("2"*32))
+            observation=store.reconcile_projections(api)["findings"][0]
+            self.assertEqual(observation["status"],"prepared-ref-exact-verified")
+            self.assertFalse(observation["baseCurrent"])
+            projected=store.project("2"*32,api)
+            self.assertEqual(api.ref_writes,1)
+            self.assertEqual(store.project("2"*32,api),projected)
+            self.assertEqual(api.ref_writes,1)
+            head=projected["git"]["commit"]
+            self.assertEqual(store.verify_publication(api,"game-hud",revision,base,head,1)["authority"],receipt)
+            self.assertEqual(store.reconcile_projections(api)["findings"][0]["status"],"completed-exact-verified")
+            self.assertEqual(store.audit_state()["projections"],1)
+            with self.assertRaisesRegex(Refused,"PUBLICATION_BINDING_MISMATCH"):
+                store.verify_publication(api,"game-hud",revision,api.main(),head,1)
+            branch=projected["git"]["branch"]
+            api.git("update-ref","refs/heads/"+branch,api.main(),head)
+            self.assertEqual(store.reconcile_projections(api)["findings"][0]["status"],"completed-ref-conflict")
+            with self.assertRaisesRegex(Refused,"PROJECTION_REF_CHANGED"):
+                store.verify_publication(api,"game-hud",revision,base,head,1)
+            with self.assertRaisesRegex(Refused,"PROJECTION_REF_CHANGED"):
+                store.project("2"*32,api)
+            self.assertEqual(store.telemetry()["gitProjections"],1)
+            self.assertEqual(store.pending_projections(),[])
+            self.assertGreaterEqual(store.telemetry()["recoveryOperations"],1)
+
+    def test_remote_reconciliation_paginates_without_hiding_later_records(self):
+        from authority import Authority, initialize, Refused
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo"
+            root.mkdir()
+            api=LocalGitAPI(root)
+            path=Path(tmp)/"private.db"
+            initialize(path,MANIFEST,[1,2])
+            store=Authority(path,MANIFEST,[1,2],api,lambda:1000000)
+            base=api.main()
+            # Deliberately insert in the opposite order to immutable request keys.
+            for asset,claim_id,request in (("game-hud","1"*32,"e"*32),
+                                           ("ice-floe-a","3"*32,"2"*32)):
+                _,files=fixture(asset)
+                claim=store.change(1,asset,claim_id,b"a"*32,"claim")
+                store.submit(1,asset,request,b"a"*32,claim["fence"],base,files)
+            first=store.reconcile_projections(api,limit=1)
+            self.assertEqual(first["totalPublications"],2)
+            self.assertEqual(first["findings"][0]["requestId"],"2"*32)
+            self.assertEqual(first["nextCursor"],"2"*32)
+            self.assertEqual(first["remainingAfterPage"],1)
+            self.assertFalse(first["complete"])
+            second=store.reconcile_projections(api,limit=1,after=first["nextCursor"])
+            self.assertEqual(second["findings"][0]["requestId"],"e"*32)
+            self.assertIsNone(second["nextCursor"])
+            self.assertEqual(second["remainingAfterPage"],0)
+            self.assertFalse(second["complete"])
+            self.assertFalse(second["crossPageAtomic"])
+            self.assertTrue(store.reconcile_projections(api,limit=2)["complete"])
+            with self.assertRaisesRegex(Refused,"INVALID_CURSOR"):
+                store.reconcile_projections(api,limit=1,after="f"*32)
+            self.assertEqual(api.ref_writes,0)
+
+    def test_successor_revalidation_requires_new_independent_exact_base_review(self):
+        from authority import Authority, initialize
+        from successor_revalidation import prepare,record,verify_for_acceptance
+        from verify_acceptance import REPO,GATES,receipt_payload,verify,sha
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo"
+            root.mkdir()
+            api=LocalGitAPI(root)
+            path=Path(tmp)/"private.db"
+            initialize(path,MANIFEST,[1,2])
+            store=Authority(path,MANIFEST,[1,2],api,lambda:1000000)
+            old=api.main()
+            revision,files=fixture("game-hud")
+            claim=store.change(1,"game-hud","1"*32,b"a"*32,"claim")
+            original=store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],old,files)
+            projected=store.project("2"*32,api)
+            head=projected["git"]["commit"]
+            api.git("commit","--allow-empty","-m","Advance main independently")
+            base=api.main()
+            policy=json.dumps({"version":2,"repository":REPO,"producerIds":[1,2],
+                  "revalidatorIds":[6],"gates":{g:{"reviewerIds":[i],
+                  "criteriaSHA256":"a"*64,"requiredEvidence":["qa.json"]}
+                  for i,g in enumerate(GATES,3)}}).encode()
+            reviews=[]
+            old_get=api.get
+            def get(path):
+                if path=="pulls/1":
+                    return {"state":"open","head":{"sha":head,"repo":{"full_name":REPO}},
+                            "base":{"sha":api.main(),"ref":"main","repo":{"full_name":REPO}},
+                            "user":{"id":1}}
+                if path=="pulls/1/reviews?per_page=100":
+                    return list(reviews)
+                if path=="pulls/1/files?per_page=100":
+                    _,_,candidate_path=pub.describe(files,SPECS)
+                    return [{"filename":candidate_path+"/"+name,"status":"added"} for name in files]
+                return old_get(path)
+            args=(store,api,1,"game-hud",revision,base,head,1,policy)
+            with patch.object(api,"get",side_effect=get):
+                payload,_=prepare(*args)
+                def review(uid,body):
+                    return {"id":7,"state":"APPROVED","commit_id":head,
+                            "submitted_at":"2026-01-01T00:00:00Z",
+                            "user":{"id":uid,"type":"User","login":"synthetic"},
+                            "body":json.dumps(dict(body,reviewerId=uid))}
+                reviews[:]=[review(1,payload)]
+                with self.assertRaisesRegex(ValueError,"No current"):
+                    record(*args)
+                reviews[:]=[review(6,dict(payload,base=old))]
+                with self.assertRaisesRegex(ValueError,"No current"):
+                    record(*args)
+                reviews[:]=[review(6,payload)]
+                with self.assertRaisesRegex(ValueError,"SUCCESSOR_ATTESTATION_MISSING"):
+                    verify_for_acceptance(*args)
+                attestation=record(*args)
+                self.assertEqual(record(*args),attestation)
+                result=verify_for_acceptance(*args)
+                self.assertEqual(result["authority"],original)
+                self.assertEqual(result["gitProjection"],projected)
+                self.assertEqual(result["successorRevalidation"],attestation)
+                self.assertEqual(api.ref_writes,1)
+                # Full acceptance still requires a separate exact-new-base gate approval.
+                evidence=Path(tmp)/"evidence"
+                evidence.mkdir()
+                (evidence/"qa.json").write_bytes(b"synthetic evidence")
+                gate_payload=receipt_payload(1,head,"game-hud",revision,"structural",None,
+                    sha(files["candidate.json"]),{k:sha(v) for k,v in files.items() if k!="candidate.json"},
+                    {"qa.json":sha(b"synthetic evidence")},"a"*64,sha(policy),
+                    base=base,inventory_hash=sha(MANIFEST))
+                reviews.append(review(3,dict(gate_payload,base=old)))
+                with self.assertRaisesRegex(ValueError,"No current"):
+                    verify(api,1,head,"game-hud",revision,"structural",policy,evidence,store)
+                reviews[-1]=review(3,gate_payload)
+                gate=verify(api,1,head,"game-hud",revision,"structural",policy,evidence,store)
+                self.assertEqual(gate["publicationAuthority"]["successorRevalidation"],attestation)
+                self.assertFalse(gate["promotionAuthorized"])
+                self.assertEqual(store.audit_state()["successorAttestations"],1)
+                reviews[0]["state"]="DISMISSED"
+                with self.assertRaisesRegex(ValueError,"No current"):
+                    verify_for_acceptance(*args)
+                reviews[:]=[review(6,payload)]
+                api.git("commit","--allow-empty","-m","Advance again")
+                with self.assertRaisesRegex(ValueError,"SUCCESSOR_PR_CHANGED"):
+                    verify_for_acceptance(*args)
+            self.assertEqual(store.publication_bytes("2"*32)[0],original)
+            self.assertEqual(store.projection("2"*32),projected)
+            with store.read_transaction() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM successor_attestations").fetchone()[0],1)
+            # Corrupt an immutable attestation and require the local audit to refuse.
+            with store.transaction() as db:
+                db.execute("UPDATE successor_attestations SET receipt=?",(b"{}",))
+            with self.assertRaisesRegex(ValueError,"STATE_CORRUPT"):
+                store.audit_state()
+
+    def test_unrecorded_identical_branch_is_not_adopted(self):
+        from authority import Authority, initialize, Refused
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo"
+            root.mkdir()
+            api=LocalGitAPI(root)
+            path=Path(tmp)/"private.db"
+            initialize(path,MANIFEST,[1,2])
+            store=Authority(path,MANIFEST,[1,2],api,lambda:1000000)
+            base=api.main()
+            revision,files=fixture("game-hud")
+            claim=store.change(1,"game-hud","1"*32,b"a"*32,"claim")
+            store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],base,files)
+            rogue=pub.publish(api,base,files,MANIFEST)
+            self.assertEqual(store.reconcile_projections(api)["findings"][0]["status"],"unrecorded-ref-conflict")
+            with self.assertRaisesRegex(Refused,"UNRECORDED_PROJECTION_REF"):
+                store.project("2"*32,api)
+            self.assertIsNone(store.projection_intent("2"*32))
+            self.assertIsNone(store.projection("2"*32))
+            self.assertEqual(store.pending_projections(),["2"*32])
+            self.assertEqual(store.telemetry()["projectionConflicts"],1)
+            self.assertEqual(api.ref_writes,1)
+
     def test_conflicting_closure_refused_before_any_new_ref(self):
         with tempfile.TemporaryDirectory() as tmp:
             api = LocalGitAPI(Path(tmp))

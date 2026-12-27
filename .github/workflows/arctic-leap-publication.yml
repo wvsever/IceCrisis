@@ -24,4 +24,4 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - name: Test publication transaction without credentials
         working-directory: games/arctic-leap/factory
-        run: python3 -m unittest -v test_publish_candidate
+        run: python3 -m unittest -v test_publish_candidate test_authority test_authority_service

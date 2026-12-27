@@ -207,6 +207,7 @@ def main():
     parser.add_argument("--secret-file", type=Path)
     parser.add_argument("--ttl", type=int, default=3600)
     args = parser.parse_args()
+    need(args.action in ("discover", "check"), "AUTHORITY_UNAVAILABLE: cooperative lease mutations disabled")
     need(0 < args.trusted_policy.stat().st_size <= 65536, "Policy size limit")
     policy = load_policy(args.trusted_policy.read_bytes())
     api = GithubLeaseAPI(REPO, token())
