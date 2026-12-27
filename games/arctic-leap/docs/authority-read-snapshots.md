@@ -30,3 +30,23 @@ SQLite `BEGIN IMMEDIATE` uses a separate operator-configurable busy wait (defaul
 ## Bounded outbound exact-ref observation (#161)
 
 The isolated service and read-only operator adapter route exact main and canonical candidate reference GETs through a disposable standard-library child with a five-second communication timeout. A timeout kills and reaps the read-only child; the final main check still occurs inside the writer transaction and refuses rather than trusting a cached or pre-read ref. The child bounds the response, checks the exact ref name, commit type and SHA, refuses redirects/proxies and receives credentials only on stdin. A candidate 404 remains the explicit missing-ref case; a main 404 is unavailable. Generic tree/blob reads and separately supplied projection-write and witness adapters are unchanged. This bounds the child communication, not process creation, OS scheduling, commit/fsync, or an entire operation. No production benchmark or activation.
+
+## Bounded projection ref transport (#225)
+
+Trusted operator code may explicitly construct `ProjectionAPI(repository,
+operator_credential)` from `authority_projection_api.py` and pass it to the
+existing projection/recovery entry points. This separate adapter routes exact
+ref GET through the existing read-only worker (five-second communication
+budget) and canonical create-only candidate ref POST through a separate
+trusted child (ten seconds). The creation child accepts only the fixed GitHub
+endpoint, exact canonical ref and commit SHA; it bounds response bytes and
+validates HTTP 201, ref identity, commit type and SHA. Credentials enter on
+stdin, no proxy/redirect or update/delete. A timeout or invalid/error response
+is ambiguous, never proof that the ref was not created. Existing immutable
+intent and exact readback logic handles a lost response; a different or
+missing head does not become an authorized publication. No automatic mutation
+retry is performed by the adapter. The final candidate ref observation remains
+inside the writer transaction. Generic immutable blob/tree/commit operations
+retain the shared transport outside the writer; no full-operation deadline.
+Custom trusted adapters are not automatically bounded. No production service,
+credential, protection change or activation is supplied.
