@@ -86,6 +86,40 @@ def ellipsoid(p, c, r):
     return k0 * (k0 - 1) / np.maximum(k1, 1e-9)
 
 
+def curve(table, samples=1024):
+    """Smooth curves through the rows (position, value, ...) of a table: returns (first position, spacing, values, slopes)."""
+    t = np.asarray(table, np.float64)
+    x, y = t[:, 0], t[:, 1:]
+    slope = np.gradient(y, x, axis=0)
+    at = np.linspace(x[0], x[-1], samples)
+    i = np.clip(np.searchsorted(x, at, "right") - 1, 0, len(x) - 2)
+    h = (x[i + 1] - x[i])[:, None]
+    u = (at - x[i])[:, None] / h
+    v = ((2 * u**3 - 3 * u**2 + 1) * y[i] + (u**3 - 2 * u**2 + u) * h * slope[i]
+         + (3 * u**2 - 2 * u**3) * y[i + 1] + (u**3 - u**2) * h * slope[i + 1])
+    return at[0], at[1] - at[0], v.astype(np.float32), np.gradient(v, at, axis=0).astype(np.float32)
+
+
+def loft(p, made, egg=0.0, power=2.0):
+    """Body along +Z from curves of top, bottom and half width. egg narrows its upper half, power above 2 squares it."""
+    start, step, value, slope = made
+    s = (p[..., 2] - start) / step
+    i = np.clip(np.rint(s), 0, len(value) - 1).astype(np.int32)
+    (top, low, wide), (dtop, dlow, dwide) = np.moveaxis(value[i], -1, 0), np.moveaxis(slope[i], -1, 0)
+    c, h = (top + low) / 2, (top - low) / 2
+    v = (p[..., 1] - c) / h
+    wide = wide * (1 - egg * np.clip(v, -1, 1))
+    u = np.abs(p[..., 0]) / wide
+    k = (u ** power + np.abs(v) ** power) ** (1 / power)
+    # Distance to the outline in this slice, corrected for how steeply the outline changes along the body.
+    r = np.hypot(p[..., 0], p[..., 1] - c)
+    radius = np.where(k > 1e-3, r / np.maximum(k, 1e-3), h)
+    lean = (u ** 2 * dwide + v ** 2 * (dtop - dlow) / 2 + v * (dtop + dlow) / 2) / np.maximum(k, 1e-3) ** 2
+    d = (r - radius) / np.sqrt(1 + np.minimum(lean ** 2, 6))
+    beyond = np.maximum(-s, s - (len(value) - 1)) * step
+    return np.where(beyond > 0, np.hypot(np.maximum(d, 0), beyond), np.maximum(d, beyond))
+
+
 def surface_nets(field, lo, hi, step, project=3):
     """Mesh field(p) == 0 as outward quads, then pull vertices onto the true surface."""
     axes = [np.arange(l, h + step, step, dtype=np.float32) for l, h in zip(lo, hi)]

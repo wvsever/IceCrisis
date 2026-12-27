@@ -53,6 +53,14 @@ def mesh_object(name, verts, tri, uv=None, normals=None, material_index=None):
     return obj
 
 
+def extra(obj, tri, values):
+    """Four numbers per vertex in the second and third texture coordinates, where the game's shaders find them unchanged."""
+    for name, pair in (("ExtraA", values[:, :2]), ("ExtraB", values[:, 2:])):
+        # The exporter turns v upside down.
+        layer = obj.data.uv_layers.new(name=name, do_init=False)
+        layer.data.foreach_set("uv", (pair * [1, -1] + [0, 1])[tri.ravel()].astype(np.float32).ravel())
+
+
 def unwrap(verts, tri, angle=66, margin=.002):
     """Return per-corner UVs from Blender's angle-based projection."""
     obj = mesh_object("unwrap", verts, tri)
@@ -123,11 +131,14 @@ def collapse(verts, tri, edges):
     return verts[used], tri.reshape(-1, 3)
 
 
-def surface(verts, tri, normal_of, angle=66):
-    """Unwrap, removing the rare triangles for which Blender cannot build a tangent frame."""
+def surface(verts, tri, normal_of, angle=66, spread=None):
+    """Unwrap, removing the rare triangles for which Blender cannot build a tangent frame.
+
+    spread moves vertices for the layout only, to give some places more texels.
+    """
     for _ in range(8):
         normals = normal_of(verts)
-        uv = unwrap(verts, tri, angle)
+        uv = unwrap(verts if spread is None else spread(verts), tri, angle)
         obj = mesh_object("tangents", verts, tri, uv, normals)
         mesh = obj.data
         mesh.calc_tangents()
@@ -332,6 +343,9 @@ def armature(name, bones):
 
 def bind(obj, rig, names, weights):
     # glTF ignores parent transforms on skinned meshes, so the mesh stays at the scene root.
+    # Its exporter drops weights under 1e-4 and scales up the rest, so the file would differ from its master.
+    if ((weights > 0) & (weights < 1e-3)).any() or (np.count_nonzero(weights, axis=1) > 4).any():
+        raise ValueError(f"Weights of {obj.name} would change in the export; pass them through rig.limit")
     for i, name in enumerate(names):
         used = np.nonzero(weights[:, i])[0]
         group = obj.vertex_groups.new(name=name)
