@@ -4,7 +4,7 @@ import { STRAND_TILE } from './fur-strands';
 /** What the coat shader draws: a layer of hair, the skin under it, or a loose lock. */
 export type FurPart = 'shell' | 'skin' | 'lock';
 
-export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number> }
+export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uBounce: IUniform<number> }
 
 export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uStrands: { value: strands },
@@ -14,6 +14,8 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uWetLine: { value: 0 },
   /** Snow on the paws, 0 to 1. */
   uSnow: { value: 0 },
+  /** Light that comes up from the snow, 0 to 1. */
+  uBounce: { value: 1 },
   uRootTint: { value: new Color(0.88, 0.78, 0.64) },
 });
 
@@ -112,6 +114,7 @@ precision highp sampler3D;
 uniform sampler3D uStrands;
 uniform float uLayers;
 uniform float uSnow;
+uniform float uBounce;
 uniform vec3 uRootTint;
 varying vec3 vFurRoot;
 varying vec3 vFurNormal;
@@ -307,6 +310,9 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
 const FRAGMENT_OCCLUSION = /* glsl */ `
   // Pale hair passes light on from hair to hair, so its shade stays bright and takes the colour of the sky.
   reflectedLight.indirectDiffuse *= mix(vec3(1.0), mix(mix(0.5, 0.8, furFar), 1.0, 0.5 * furDepth + 0.5 * furTip) * vec3(1.20, 1.22, 1.25), furShare);
+  // Sunlit snow lights the bear from below. The sky light does not know about the ground.
+  float furDown = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y;
+  reflectedLight.indirectDiffuse += uBounce * furDown * furDown * vec3(0.70, 0.73, 0.77) * mix(0.35, 1.0, furLight) * BRDF_Lambert(material.diffuseContribution);
   reflectedLight.indirectSpecular *= mix(1.0, 0.45 * furDepth, furShare);
 `;
 

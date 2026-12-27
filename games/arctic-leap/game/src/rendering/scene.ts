@@ -20,11 +20,15 @@ import { Detail, SUBMERGED } from './lod';
 import { Ocean, swellAt } from './ocean';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
+import { Contact } from './contact';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
+
+/** Share of the snow's reflected light that reaches the bear from below. */
+const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
@@ -35,6 +39,9 @@ export class SceneView {
   /** Null for a bear without hair data. */
   private readonly fur: Fur | null;
   private readonly springs: Springs;
+  private readonly contact: Contact;
+  /** Light that snow throws up at the bear: 1 on ice, little over water. */
+  private bounce = 1;
   private readonly shake: Shake;
   private weathering = dryCoat();
   private readonly floes: Object3D[];
@@ -103,6 +110,7 @@ export class SceneView {
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
+    this.contact = new Contact(this.bear, this.floes);
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
@@ -168,6 +176,9 @@ export class SceneView {
     });
     this.poseBear(bear, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
     this.poseFish(state, time, at, yaw, seconds, now);
+    this.contact.update(this.bear, bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model].top : null);
+    this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
+    this.fur?.lit(this.bounce);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
