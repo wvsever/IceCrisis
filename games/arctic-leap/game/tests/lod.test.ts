@@ -78,6 +78,15 @@ describe('models with levels', () => {
     expect(plain.geometry).toBe(shape);
   });
 
+  test('a model drawn larger keeps its detail for longer', () => {
+    const { detail, mesh } = setUp();
+    detail.use('main', camera(8), -1);
+    const normal = triangles(mesh.geometry);
+    mesh.scale.setScalar(5);
+    detail.use('main', camera(8), -1);
+    expect(triangles(mesh.geometry)).toBeGreaterThan(normal);
+  });
+
   test('shadows use their own level, only of what is above water, and the view gets its own back', () => {
     const { detail, mesh, seen, shadowMap, original } = setUp();
     detail.use('main', camera(1.2), -1);
