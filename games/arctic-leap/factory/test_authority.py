@@ -595,6 +595,58 @@ class RestorationWitnessTests(unittest.TestCase):
         self.assertEqual(self.witness.value[0],0)
         self.witness.failure=None
         self.assertEqual(self.claim(self.store)["fence"],1)
+    def test_unchanged_clock_and_rolled_back_refusal_do_not_advance_witness(self):
+        self.claim(self.store)
+        checkpoint=self.witness.value
+        self.witness.failure="after"
+        with patch.object(self.witness,"advance",wraps=self.witness.advance) as advance:
+            self.assertEqual(self.store.check(1,"iceberg",1,b"a"*32)["observedAtMs"],1000000)
+            self.store.discover(1)
+            with self.assertRaisesRegex(a.Refused,"SYNTHETIC_REFUSAL"):
+                with self.store.transaction() as db:
+                    self.store.now(db)
+                    db.execute("INSERT INTO counters VALUES ('rolled-back-only',1)")
+                    raise a.Refused("SYNTHETIC_REFUSAL")
+            advance.assert_not_called()
+        self.assertEqual(self.witness.value,checkpoint)
+        with self.store.read_transaction() as db:
+            self.assertIsNone(db.execute("SELECT count FROM counters WHERE name='rolled-back-only'").fetchone())
+        self.assertEqual(self.store.status(1,"1"*32)["fence"],1)
+
+    def test_refusal_retains_clock_and_counted_rejection_with_witness(self):
+        self.claim(self.store)
+        checkpoint=self.witness.value
+        self.store.clock=lambda:1000001
+        with self.assertRaisesRegex(a.Refused,"SYNTHETIC_REFUSAL"):
+            with self.store.transaction() as db:
+                self.store.now(db)
+                db.execute("INSERT INTO counters VALUES ('rolled-back-only',1)")
+                raise a.Refused("SYNTHETIC_REFUSAL")
+        self.assertEqual(self.witness.value[0],checkpoint[0]+1)
+        with self.store.read_transaction() as db:
+            self.assertEqual(db.execute("SELECT last_time FROM meta WHERE id=1").fetchone()[0],1000001)
+            self.assertIsNone(db.execute("SELECT count FROM counters WHERE name='rolled-back-only'").fetchone())
+        # A counted rejection is a real durable mutation even at the same time.
+        checkpoint=self.witness.value
+        with self.assertRaisesRegex(a.Refused,"CLAIM_CONTENTION"):
+            self.store.change(2,"iceberg","2"*32,b"b"*32,"claim")
+        self.assertEqual(self.witness.value[0],checkpoint[0]+1)
+        self.assertEqual(self.store.telemetry()["claimContention"],1)
+        self.store.clock=lambda:1000000
+        with self.assertRaisesRegex(a.Refused,"CLOCK_UNAVAILABLE"):
+            self.store.discover(1)
+        self.assertEqual(self.witness.value[0],checkpoint[0]+2)
+
+    def test_noop_transaction_still_checks_external_checkpoint_before_return(self):
+        self.claim(self.store)
+        previous=self.witness.value
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            with self.store.transaction() as db:
+                self.store.now(db)
+                self.witness.advance(self.witness.epoch,previous,(previous[0]+1,"d"*64))
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            self.store.audit_state()
+
     def test_lost_advance_response_fences_old_local_state(self):
         self.witness.failure="after"
         with self.assertRaisesRegex(a.Refused,"WITNESS_ADVANCE_UNCERTAIN"):

@@ -225,7 +225,11 @@ class Authority:
                 # mark. Roll back domain writes, retain the writer lock and clock.
                 observed = db.execute("SELECT last_time FROM meta WHERE id=1").fetchone()[0]
                 db.execute("ROLLBACK TO operation")
-                db.execute("UPDATE meta SET last_time=max(last_time,?) WHERE id=1", (observed,))
+                # SQLite total_changes includes rolled-back writes. Compare
+                # only mutations that will survive the savepoint rollback.
+                changes=db.total_changes
+                db.execute("UPDATE meta SET last_time=? WHERE id=1 AND last_time<?",
+                           (observed,observed))
                 if exc.code in REJECTION_COUNTERS:
                     self.count(db, REJECTION_COUNTERS[exc.code])
                 self.commit_checked(db,previous,changes)
@@ -282,7 +286,8 @@ class Authority:
         now = self.clock()
         prior = db.execute("SELECT last_time FROM meta WHERE id=1").fetchone()[0]
         need(type(now) is int and now > 0 and now >= prior, "CLOCK_UNAVAILABLE")
-        db.execute("UPDATE meta SET last_time=? WHERE id=1", (now,))
+        if now>prior:
+            db.execute("UPDATE meta SET last_time=? WHERE id=1", (now,))
         return now
 
     @staticmethod
