@@ -777,7 +777,9 @@ class Authority:
                  "PUBLICATION_BINDING_MISMATCH")
         return {"authority":receipt,"gitProjection":projected}
 
-    def reconciliation_snapshot(self, limit, after=None):
+    def reconciliation_snapshot(self, limit, after=None, *, include_totals=True):
+        """Return validated page and optional counts; count-free mode uses one lookahead."""
+        need(type(include_totals) is bool,"INVALID_AUDIT_SCOPE")
         need(type(limit) is int and 1<=limit<=1000,"INVALID_LIMIT")
         need(after is None or (isinstance(after,str) and re.fullmatch(r"[a-f0-9]{32}",after)),
              "INVALID_CURSOR")
@@ -785,13 +787,19 @@ class Authority:
             if after is not None:
                 need(db.execute("SELECT 1 FROM publications WHERE request=?",(after,)).fetchone()
                      is not None,"INVALID_CURSOR")
-            total=db.execute("SELECT count(*) FROM publications").fetchone()[0]
-            remaining=db.execute("SELECT count(*) FROM publications WHERE request>?",(after or "",)).fetchone()[0]
+            total=db.execute("SELECT count(*) FROM publications").fetchone()[0] if include_totals else None
+            remaining=db.execute("SELECT count(*) FROM publications WHERE request>?",(after or "",)).fetchone()[0] if include_totals else None
             rows=[]
+            lookahead=None
             for row in db.execute("SELECT p.request,p.asset,p.revision,p.receipt,i.intent,g.receipt AS projection "
                                   "FROM publications p LEFT JOIN projection_intents i ON p.request=i.request "
                                   "LEFT JOIN projections g ON p.request=g.request "
-                                  "WHERE p.request>? ORDER BY p.request LIMIT ?",(after or "",limit)):
+                                  "WHERE p.request>? ORDER BY p.request LIMIT ?",(after or "",limit if include_totals else limit+1)):
+                if len(rows)==limit:
+                    # Only the key is needed to detect a next page and recheck
+                    # the observed boundary. Do not validate another receipt.
+                    lookahead=row["request"]
+                    break
                 receipt=self.checked_request(db,db.execute("SELECT * FROM requests WHERE id=?",(row["request"],)).fetchone())
                 need(receipt.get("status")=="authority-committed","STATE_CORRUPT")
                 receipt_digest=sha(canonical(receipt))
@@ -817,11 +825,11 @@ class Authority:
                 rows.append({"requestId":row["request"],"asset":row["asset"],"revision":row["revision"],
                              "base":receipt["base"],"actorId":receipt["actorId"],
                              "receiptSHA256":receipt_digest,"intent":intent,"projection":projection})
-            return total,remaining,rows
+            return total,remaining,rows,lookahead
 
-    def reconcile_projections(self, api, limit=100, after=None):
+    def reconcile_projections(self, api, limit=100, after=None, *, include_totals=True):
         """Bounded keyset page; not an atomic audit across multiple pages."""
-        total,remaining,rows=self.reconciliation_snapshot(limit,after)
+        total,remaining,rows,lookahead=self.reconciliation_snapshot(limit,after,include_totals=include_totals)
         main=api.get("git/ref/heads/main")["object"]["sha"]
         need(isinstance(main,str) and re.fullmatch(r"[a-f0-9]{40}",main),"REMOTE_STATE_UNAVAILABLE")
         findings=[]
@@ -872,13 +880,15 @@ class Authority:
         # This catches persistent drift during a page, not ABA or a global snapshot.
         for branch,observed in observed_refs.items():
             need(optional_ref(api,branch)==observed,"RECONCILIATION_CHANGED")
-        need(self.reconciliation_snapshot(limit,after)==(total,remaining,rows)
+        need(self.reconciliation_snapshot(limit,after,include_totals=include_totals)==(total,remaining,rows,lookahead)
              and api.get("git/ref/heads/main")["object"]["sha"]==main,"RECONCILIATION_CHANGED")
-        more=remaining>len(rows)
+        more=remaining>len(rows) if include_totals else lookahead is not None
         return {"status":"observed-bounded-reconciliation","main":main,"totalPublications":total,
+                "populationCounts":"exact-at-observation" if include_totals else "not-computed",
                 "observedPublications":len(rows),"complete":after is None and not more,
                 "afterRequest":after,"nextCursor":rows[-1]["requestId"] if more else None,
-                "remainingAfterPage":remaining-len(rows),"crossPageAtomic":False,"findings":findings,
+                "remainingAfterPage":remaining-len(rows) if include_totals else None,
+                "crossPageAtomic":False,"findings":findings,
                 "orphanRefInventory":"not-enumerated","authorizationEnforced":False,
                 "externalBackupFreshness":"not-verified","repairAuthorized":False}
 

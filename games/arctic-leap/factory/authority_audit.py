@@ -20,7 +20,8 @@ def build_audit(authority,remote_api=None,limit=100,after=None,*,page_only=False
             "telemetry":None if page_only else authority.telemetry(),
             "remoteReconciliation":None,"productionReady":False}
     if remote_api is not None:
-        result["remoteReconciliation"]=authority.reconcile_projections(remote_api,limit,after)
+        result["remoteReconciliation"]=authority.reconcile_projections(remote_api,limit,after,
+                                                                       include_totals=not page_only)
     return result
 
 def audit_exit(result):
