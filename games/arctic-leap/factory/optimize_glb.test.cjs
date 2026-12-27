@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {fixture}=require('./synthetic_model_fixture.cjs');
 const {parseGlb}=require('./validate.cjs');
-const {repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence}=require('./optimize_glb.cjs');
+const {repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,geometryPayload}=require('./optimize_glb.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function padded(){
   const {json,bin}=parseGlb(fixture());
@@ -54,6 +54,8 @@ test('canonical structural verification before and after plus immutable fixture 
   assert.equal(result.report.identity.sourceRuntimeSHA256,sha(input));
   assert.equal(result.report.identity.derivedRuntimeSHA256,sha(result.bytes));
   assert.equal(result.report.before.triangles,result.report.after.triangles);
+  assert.deepEqual(result.report.before.geometryReferencedViewBytes,{vertex:128,index:24,combined:152,sharedBetweenVertexAndIndex:0});
+  assert.deepEqual(result.report.after.geometryReferencedViewBytes,result.report.before.geometryReferencedViewBytes);
   await assert.rejects(optimize(input,spec,{...m,runtime:{sha256:'0'.repeat(64)}}),/digest mismatch/);
   console.log('SYNTHETIC_OPTIMIZATION_EVIDENCE '+JSON.stringify(result.report));
   if(process.env.ARCTIC_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_OPTIMIZATION_REPORT,JSON.stringify({...result.report,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
@@ -77,6 +79,8 @@ test('explicit index profile narrows exact decoded indices and is deterministic'
   assert.equal(result.report.before.indexAccessorBytes,48);
   assert.equal(result.report.after.indexAccessorBytes,24);
   assert.equal(result.report.indexAccessorBytesSaved,24);
+  assert.deepEqual(result.report.before.geometryReferencedViewBytes,{vertex:128,index:48,combined:176,sharedBetweenVertexAndIndex:0});
+  assert.deepEqual(result.report.after.geometryReferencedViewBytes,{vertex:128,index:24,combined:152,sharedBetweenVertexAndIndex:0});
   assert.ok(result.report.bytesSaved>0);
   assert.equal(result.report.before.triangles,result.report.after.triangles);
   assert.equal(result.report.releaseReady,false);
@@ -104,4 +108,16 @@ test('index narrowing skips shared, overlapping and out-of-range index data',()=
   const data=Buffer.from(bin);data.writeUInt32LE(65535,128);
   assert.deepEqual(narrowIndices(encode(json,data)).converted,[]);
   assert.deepEqual(narrowIndices(fixture()).converted,[]);
+});
+
+test('geometry payload counts physical union, not repeated references or instances',()=>{
+  const {json,bin}=parseGlb(fixture());
+  json.meshes[0].primitives.push(structuredClone(json.meshes[0].primitives[0]));
+  json.nodes.push({mesh:0});json.scenes[0].nodes.push(1);
+  assert.deepEqual(geometryPayload(encode(json,bin)),{vertex:128,index:24,combined:152,sharedBetweenVertexAndIndex:0});
+  // Deliberately overlapping synthetic views exercise range accounting only.
+  // This is not a structurally accepted model fixture.
+  json.bufferViews[1].byteOffset=0;
+  json.bufferViews[3].byteOffset=104;
+  assert.deepEqual(geometryPayload(encode(json,bin)),{vertex:80,index:24,combined:80,sharedBetweenVertexAndIndex:24});
 });

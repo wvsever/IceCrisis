@@ -164,8 +164,41 @@ function narrowIndices(bytes){
   verifyIndexEquivalence(bytes,candidate,converted);
   return {bytes:candidate,converted};
 }
+// Measure physical GLB byte ranges referenced by mesh definitions, once per
+// range even when accessors, primitives or instances share/overlap views.
+// Whole views can include stride padding or other data. This is a source
+// payload proxy, not a GPU allocation or a claim about engine upload layout.
+function geometryPayload(decoded){
+  const {json:j,ranges}=decoded;
+  const vertex=new Set(),index=new Set();
+  function use(set,i){
+    const a=j.accessors[i];
+    requireThat(a!==undefined,'Invalid geometry accessor');
+    const add=v=>{
+      requireThat(Number.isSafeInteger(v)&&v>=0&&v<ranges.length,'Invalid geometry buffer view');
+      set.add(v);
+    };
+    if(a.bufferView!==undefined)add(a.bufferView);
+    if(a.sparse){add(a.sparse.indices.bufferView);add(a.sparse.values.bufferView);}
+  }
+  for(const mesh of j.meshes)for(const primitive of mesh.primitives){
+    for(const i of Object.values(primitive.attributes))use(vertex,i);
+    for(const target of primitive.targets||[])for(const i of Object.values(target))use(vertex,i);
+    if(primitive.indices!==undefined)use(index,primitive.indices);
+  }
+  function unionBytes(views){
+    let end=0,total=0;
+    for(const r of [...views].map(i=>ranges[i]).sort((a,b)=>a.start-b.start||a.end-b.end)){
+      total+=Math.max(0,r.end-Math.max(r.start,end));
+      end=Math.max(end,r.end);
+    }
+    return total;
+  }
+  const v=unionBytes(vertex),i=unionBytes(index),combined=unionBytes(new Set([...vertex,...index]));
+  return {vertex:v,index:i,combined,sharedBetweenVertexAndIndex:v+i-combined};
+}
 function counts(bytes,metrics){
-  const {json:j}=decode(bytes);
+  const decoded=decode(bytes),{json:j}=decoded;
   let vertices=0;
   const stack=[...j.scenes[j.scene].nodes];
   while(stack.length){const n=j.nodes[stack.pop()];if(n.mesh!==undefined)
@@ -182,7 +215,7 @@ function counts(bytes,metrics){
   const indexAccessorBytes=[...indices].reduce((n,i)=>{
     const a=j.accessors[i];return n+a.count*({5121:1,5123:2,5125:4}[a.componentType]);
   },0);
-  return {glbBytes:bytes.length,indexAccessorBytes,triangles:metrics.triangles,vertices,drawCalls:metrics.drawCalls,
+  return {glbBytes:bytes.length,indexAccessorBytes,geometryReferencedViewBytes:geometryPayload(decoded),triangles:metrics.triangles,vertices,drawCalls:metrics.drawCalls,
     estimatedTextureMemoryBytes:metrics.textureBytes,animationReferencedViewBytes:[...views].reduce((n,i)=>n+j.bufferViews[i].byteLength,0),clips:metrics.clips};
 }
 async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
@@ -194,8 +227,13 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   const out=result.bytes;
   const after=await inspectModel(out,spec,descriptor);
   const a=counts(bytes,before),b=counts(out,after);
-  assert.deepStrictEqual({...a,glbBytes:0,indexAccessorBytes:0},{...b,glbBytes:0,indexAccessorBytes:0},'Structural metrics changed');
-  requireThat(b.indexAccessorBytes<=a.indexAccessorBytes,'Index payload grew');
+  assert.deepStrictEqual({...a,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null},
+    {...b,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null},'Structural metrics changed');
+  const saved=a.indexAccessorBytes-b.indexAccessorBytes;
+  requireThat(saved>=0,'Index payload grew');
+  const av=a.geometryReferencedViewBytes,bv=b.geometryReferencedViewBytes;
+  assert.deepStrictEqual(bv,{...av,index:av.index-saved,combined:av.combined-saved},
+    'Unexpected geometry buffer-view payload change');
   const identity={algorithm:profile,assetId:descriptor.id,sourceRevision:descriptor.revision,
     sourceMasterSHA256:descriptor.source.sha256,sourceRuntimeSHA256:sha(bytes),derivedRuntimeSHA256:sha(out)};
   return {bytes:out,report:{version:1,identity,derivativeId:sha(JSON.stringify(identity)),
@@ -204,6 +242,7 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
     equivalence:result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
     geometryAndAnimation:'exact decoded core data preserved; no rendered deviation measurement',
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
+    geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
     elapsedMilliseconds:performance.now()-t,processPeakRSSKiB:process.resourceUsage().maxRSS}};
 }
 function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..')){
@@ -231,5 +270,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
