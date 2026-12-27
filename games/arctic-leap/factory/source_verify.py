@@ -14,11 +14,12 @@ import time
 
 import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
-from source_verify_glb import verify_inverse_binds, mutation_regressions
+from source_verify_glb import (verify_inverse_binds, mutation_regressions,
+                               verify_vertex_weights, vertex_weight_mutation_regressions)
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v9"
+PROFILE = "blender-4.5.14-nla-core-glb-v10"
 
 def require(ok, message):
     if not ok:
@@ -72,7 +73,7 @@ def validate_skin_bindings(result, spec):
         require(row["bindingSHA256"] == digest(encoded), "Skin binding summary digest mismatch")
 
 
-def verify(blender, spec, descriptor, files):
+def verify(blender, spec, descriptor, files, test_weight_mutations=False):
     started = time.monotonic()
     source = files[descriptor["source"]["path"]]
     runtime = files[descriptor["runtime"]["path"]]
@@ -123,8 +124,10 @@ def verify(blender, spec, descriptor, files):
         require(process.returncode == 0, "Isolated worker refused: " + tail[-4000:])
         exported = output_dir / "reexport.glb"
         evidence = output_dir / "source-evidence.json"
-        require(set(p.name for p in output_dir.iterdir()) == {exported.name, evidence.name}, "Unexpected sandbox output")
-        for p, limit in ((exported, LIMIT), (evidence, 1024 * 1024)):
+        witness = output_dir / "skin-vertices.jsonl"
+        require(set(p.name for p in output_dir.iterdir()) == {exported.name, evidence.name, witness.name},
+                "Unexpected sandbox output")
+        for p, limit in ((exported, LIMIT), (evidence, 1024 * 1024), (witness, LIMIT)):
             st = p.lstat()
             require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit, "Invalid sandbox output")
         data = exported.read_bytes()
@@ -137,7 +140,10 @@ def verify(blender, spec, descriptor, files):
         require(master.read_bytes() == source, "Master modified")
         require(data == runtime, "Exact re-export mismatch; source/runtime correspondence not verified")
         inverse_binds = verify_inverse_binds(runtime, result)
-        return dict(result, exportedInverseBindEvidence=inverse_binds, profile=PROFILE, revision=descriptor["revision"],
+        vertex_weights = verify_vertex_weights(runtime, result, witness)
+        mutations = vertex_weight_mutation_regressions(runtime, result, witness) if test_weight_mutations else []
+        return dict(result, exportedInverseBindEvidence=inverse_binds,
+                    exportedVertexWeightEvidence=vertex_weights, vertexWeightMutationRegressions=mutations, profile=PROFILE, revision=descriptor["revision"],
                     runtimeSHA256=digest(runtime), exactReexport=True, sourceVerified=True,
                     runtimeAcceptance=False, artisticAcceptance=False,
                     elapsedSeconds=time.monotonic() - started)
@@ -185,7 +191,7 @@ def fixture(blender):
             blender_run(blender, asset, folder, "reopen")
             m, files = candidate(asset, folder)
             preview.validate_snapshot(files, m, spec)
-            verified = verify(blender, spec, m, files)
+            verified = verify(blender, spec, m, files, test_weight_mutations=asset == "polar-bear-cub")
             require(all(verified["movingBoundPoseCurvesByClip"].get(clip, 0) > 0
                         for clip in spec["clips"]), "Positive skeletal clip coverage incomplete")
             require(set(verified["evaluatedMeshMotionByClip"]) == set(spec["clips"]) and
@@ -198,6 +204,10 @@ def fixture(blender):
                     "Positive evaluated mesh motion coverage incomplete")
             require(verified["exportedInverseBindEvidence"]["jointCount"] == 2,
                     "Positive fixture inverse-bind coverage incomplete")
+            weight_evidence = verified["exportedVertexWeightEvidence"]
+            require(weight_evidence["sourceVertices"] == 8 and weight_evidence["runtimeVertices"] > 8,
+                    "Positive fixture did not exercise split runtime vertices")
+            refused.extend(verified["vertexWeightMutationRegressions"])
             rows.append(verified)
             if asset == "polar-bear-cub":
                 refused.extend(mutation_regressions(files[m["runtime"]["path"]], verified))

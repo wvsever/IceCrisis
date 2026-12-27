@@ -1,5 +1,6 @@
 """Independent core GLB inverse-bind verification for the pinned Y-up exporter."""
 import hashlib
+import itertools
 import json
 import math
 import struct
@@ -148,4 +149,220 @@ def mutation_regressions(data, result):
             require(reason in str(exc), "Wrong inverse-bind rejection for "+name+": "+str(exc))
         else:
             raise ValueError("Invalid inverse-bind accepted: "+name)
+    return list(cases)
+
+
+# Correspondence is geometric, not an assumption that glTF preserves Blender
+# vertex indices. The pinned exporter bakes skinned positions in Y-up world
+# space; UV and normal splits legitimately duplicate vertices.
+POSITION_TOLERANCE = 1e-5
+WEIGHT_TOLERANCE = 1e-5
+MAX_SOURCE_VERTICES = 250000
+MAX_RUNTIME_VERTICES = 1000000
+MAX_COMPARISONS = 8000000
+MAX_PRIMITIVES = 32
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=True,
+                      separators=(",", ":"), allow_nan=False).encode()
+
+
+def cell(position):
+    return tuple(math.floor(v/POSITION_TOLERANCE) for v in position)
+
+
+def read_source_vertices(path, result):
+    bindings = result["skinBindingByMesh"]
+    worlds = result["meshWorldMatrixByMesh"]
+    require(set(bindings) == set(worlds), "Mesh world witness coverage mismatch")
+    matrices = {name: product(Y_UP, source_matrix(matrix)) for name, matrix in worlds.items()}
+    counters = {name: [0, hashlib.sha256(), hashlib.sha256()] for name in bindings}
+    grids = {name: {} for name in bindings}
+    count = 0
+    with path.open("rb") as stream:
+        require(stream.readline(128) == b'["source-skin-vertices-v1"]\n', "Invalid source vertex witness")
+        for raw in stream:
+            require(len(raw) <= 65536, "Oversized source vertex witness row")
+            name, index, coordinates, influences = json.loads(raw)
+            require(name in bindings, "Unknown source vertex mesh")
+            counter = counters[name]
+            require(type(index) is int and index == counter[0] and
+                    index < bindings[name]["binding"]["vertexCount"], "Invalid source vertex index")
+            count += 1
+            require(count <= MAX_SOURCE_VERTICES, "Source correspondence vertex budget exceeded")
+            require(len(coordinates) == 3 and 0 < len(influences) <= MAX_JOINTS,
+                    "Invalid source vertex witness row")
+            local = [float.fromhex(v) for v in coordinates]
+            names = [pair[0] for pair in influences]
+            contract = result["skeletalContractByRig"][bindings[name]["binding"]["rig"]]
+            allowed = {row["bone"] for row in contract["hierarchy"] if row["deform"]}
+            require(names == sorted(set(names)) and set(names) <= allowed, "Invalid source vertex joint names")
+            values = [float.fromhex(pair[1]) for pair in influences]
+            total = sum(values)
+            require(all(math.isfinite(v) for v in local) and
+                    all(math.isfinite(v) and 0 < v <= 1 for v in values) and abs(total-1) <= .001,
+                    "Invalid source vertex weights/coordinates")
+            matrix = matrices[name]
+            position = tuple(sum(matrix[4*r+k]*local[k] for k in range(3))+matrix[4*r+3] for r in range(3))
+            require(all(math.isfinite(v) and abs(v) <= 10000 for v in position),
+                    "Source correspondence position outside profile")
+            weights = dict(zip(names, (v/total for v in values)))
+            grids[name].setdefault(cell(position), []).append((index, position, weights))
+            counter[0] += 1
+            counter[1].update(canonical([index, coordinates])+b"\n")
+            counter[2].update(canonical([index, influences])+b"\n")
+    for name, (n, positions, weights) in counters.items():
+        b = bindings[name]["binding"]
+        require(n == b["vertexCount"] and positions.hexdigest() == b["authoredPositionsSHA256"]
+                and weights.hexdigest() == b["deformWeightsSHA256"], "Source vertex witness digest mismatch")
+    return grids, count
+
+
+def attribute_reader(document, binary, index, kind, components, formats):
+    a = lookup(document["accessors"], index)
+    require(a.get("type") == kind and a.get("componentType") in formats and
+            not a.get("normalized") and "sparse" not in a, "Unsupported skin vertex accessor")
+    v = lookup(document["bufferViews"], a.get("bufferView"))
+    require(v.get("buffer") == 0, "Invalid skin vertex buffer")
+    fmt, component_size = formats[a["componentType"]]
+    size = components*component_size
+    base, length, offset = v.get("byteOffset", 0), v["byteLength"], a.get("byteOffset", 0)
+    stride, count = v.get("byteStride", size), a["count"]
+    require(all(type(x) is int and x >= 0 for x in (base, length, offset, stride, count))
+            and 0 < count <= MAX_RUNTIME_VERTICES and size <= stride <= 252
+            and stride % component_size == 0 and (base+offset) % component_size == 0
+            and base+length <= len(binary) and offset+(count-1)*stride+size <= length,
+            "Skin vertex accessor outside buffer")
+    return count, base+offset, stride, "<"+str(components)+fmt
+
+
+def values_at(binary, reader, index):
+    count, base, stride, fmt = reader
+    require(0 <= index < count, "Skin vertex index outside accessor")
+    return struct.unpack_from(fmt, binary, base+index*stride)
+
+
+def primitive_readers(document, binary, primitive):
+    attrs = primitive["attributes"]
+    pos = attribute_reader(document, binary, attrs["POSITION"], "VEC3", 3, {5126: ("f", 4)})
+    joints = {k for k in attrs if k.startswith("JOINTS_")}
+    weights = {k for k in attrs if k.startswith("WEIGHTS_")}
+    require(1 <= len(joints) <= 4 and joints == {"JOINTS_"+str(i) for i in range(len(joints))}
+            and weights == {"WEIGHTS_"+str(i) for i in range(len(joints))}, "Unsupported skin influence sets")
+    pairs = []
+    for i in range(len(joints)):
+        j = attribute_reader(document, binary, attrs["JOINTS_"+str(i)], "VEC4", 4, {5121: ("B", 1), 5123: ("H", 2)})
+        w = attribute_reader(document, binary, attrs["WEIGHTS_"+str(i)], "VEC4", 4, {5126: ("f", 4)})
+        require(j[0] == w[0] == pos[0], "Skin attribute vertex count mismatch")
+        pairs.append((j,w))
+    return pos,pairs
+
+
+def weight_difference(a,b):
+    if set(a) != set(b):
+        return math.inf
+    return max((abs(a[k]-b[k]) for k in a), default=0.)
+
+
+def verify_vertex_weights(data, result, witness):
+    started = time.monotonic()
+    document, binary, _ = parse(data)
+    grids, source_count = read_source_vertices(witness, result)
+    nodes, skins = document.get("nodes", []), document.get("skins", [])
+    require(len(nodes) <= MAX_NODES and len(skins) <= MAX_JOINTS, "Skin vertex verification budget exceeded")
+    seen, reports, total, comparisons, primitives = set(), [], 0, 0, 0
+    for node in nodes:
+        if "mesh" not in node:
+            continue
+        name = node.get("name")
+        if not grids:
+            require("skin" not in node, "Unexpected exported skin vertex mesh")
+            continue
+        require(name in grids and name not in seen and "skin" in node, "Unmapped or ambiguous exported mesh")
+        seen.add(name)
+        binding = result["skinBindingByMesh"][name]["binding"]
+        skin = lookup(skins, node["skin"])
+        require(skin.get("name") == binding["rig"], "Exported mesh bound to wrong rig")
+        joint_names = [lookup(nodes, j).get("name") for j in skin["joints"]]
+        mesh = lookup(document["meshes"], node["mesh"])
+        covered, vertices, ambiguous, maximum = set(), 0, 0, 0.
+        for primitive in mesh["primitives"]:
+            primitives += 1
+            require(primitives <= MAX_PRIMITIVES, "Skin primitive budget exceeded")
+            pos, pairs = primitive_readers(document, binary, primitive)
+            total += pos[0]
+            require(total <= MAX_RUNTIME_VERTICES, "Runtime correspondence vertex budget exceeded")
+            for index in range(pos[0]):
+                point = values_at(binary, pos, index)
+                require(all(math.isfinite(v) and abs(v) <= 10000 for v in point), "Invalid runtime skin position")
+                key = cell(point)
+                matches = []
+                for delta in itertools.product((-1,0,1), repeat=3):
+                    bucket = grids[name].get(tuple(key[k]+delta[k] for k in range(3)), ())
+                    comparisons += len(bucket)
+                    require(comparisons <= MAX_COMPARISONS, "Skin position comparison budget exceeded")
+                    for row in bucket:
+                        if max(abs(a-b) for a,b in zip(point,row[1])) <= POSITION_TOLERANCE:
+                            matches.append(row)
+                require(matches, "Runtime vertex has no authored position correspondence")
+                expected = matches[0][2]
+                # Resolve correspondence without using the observed runtime weights.
+                require(all(weight_difference(expected, row[2]) <= WEIGHT_TOLERANCE for row in matches),
+                        "Ambiguous authored position has conflicting weights")
+                observed = {}
+                for j,w in pairs:
+                    for slot,value in zip(values_at(binary,j,index), values_at(binary,w,index)):
+                        require(slot < len(joint_names) and math.isfinite(value) and 0 <= value <= 1,
+                                "Invalid exported joint or weight")
+                        if value > 0:
+                            bone = joint_names[slot]
+                            require(bone not in observed, "Duplicate positive exported joint")
+                            observed[bone] = value
+                require(abs(sum(observed.values())-1) <= WEIGHT_TOLERANCE, "Non-normalized exported vertex weights")
+                error = max(weight_difference(row[2], observed) for row in matches)
+                require(error <= WEIGHT_TOLERANCE, "Exported vertex weight correspondence mismatch")
+                maximum = max(maximum,error)
+                ambiguous += int(len(matches)>1)
+                covered.update(row[0] for row in matches)
+                vertices += 1
+        require(len(covered) == binding["vertexCount"], "Incomplete authored position coverage")
+        reports.append({"mesh":name, "sourceVerticesCovered":len(covered), "runtimeVertices":vertices,
+                        "equivalentPositionMatches":ambiguous, "maxWeightResidual":maximum})
+    require(seen == set(grids), "Exported mesh coverage mismatch")
+    return {"meshes":sorted(reports,key=lambda row:row["mesh"]), "sourceVertices":source_count,
+            "runtimeVertices":total, "positionComparisons":comparisons,
+            "positionTolerance":POSITION_TOLERANCE, "weightTolerance":WEIGHT_TOLERANCE,
+            "runtimeSHA256":hashlib.sha256(data).hexdigest(),
+            "elapsedSeconds":time.monotonic()-started}
+
+
+def vertex_weight_mutation_regressions(data,result,witness):
+    document,binary,start = parse(data)
+    node = next(n for n in document["nodes"] if "skin" in n and "mesh" in n)
+    primitive = document["meshes"][node["mesh"]]["primitives"][0]
+    _, pairs = primitive_readers(document,binary,primitive)
+    j,w = pairs[0]
+    js,ws = values_at(binary,j,0),values_at(binary,w,0)
+    positive = next(i for i,v in enumerate(ws) if v == 1.)
+    zero = next(i for i,v in enumerate(ws) if v == 0.)
+    other = (js[positive]+1)%len(document["skins"][node["skin"]]["joints"])
+    component = j[3][-1]
+    width = struct.calcsize("<"+component)
+    changed = bytearray(data)
+    struct.pack_into("<"+component,changed,start+j[1]+positive*width,other)
+    cases = {"exported-joint-reassignment":changed}
+    changed = bytearray(data)
+    struct.pack_into("<"+component,changed,start+j[1]+zero*width,other)
+    struct.pack_into("<f",changed,start+w[1]+positive*4,.75)
+    struct.pack_into("<f",changed,start+w[1]+zero*4,.25)
+    cases["exported-normalized-weight-corruption"] = changed
+    for name,payload in cases.items():
+        try:
+            verify_vertex_weights(payload,result,witness)
+        except ValueError as exc:
+            require("Exported vertex weight correspondence mismatch" in str(exc),
+                    "Wrong vertex weight rejection for "+name+": "+str(exc))
+        else:
+            raise ValueError("Invalid exported vertex weights accepted: "+name)
     return list(cases)
