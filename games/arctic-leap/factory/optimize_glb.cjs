@@ -80,7 +80,11 @@ const VERTEX_PROFILE='core-glb-exact-vertex-tuples-v1';
 const STEP_PROFILE='core-glb-exact-step-keys-v1';
 const LINEAR_PROFILE='core-glb-exact-linear-trs-keys-v1';
 const QUAT_PROFILE='core-glb-exact-quaternion-plateaus-v1';
-const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE,QUAT_PROFILE];
+const COMBINED_PROFILE='core-glb-combined-lossless-v1';
+const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE,QUAT_PROFILE,COMBINED_PROFILE];
+// Immutable algorithm order for v1. Image view indices may be renumbered,
+// so perform that operation last. Vertex remapping precedes index narrowing.
+const COMBINED_STAGES=Object.freeze([GAP_PROFILE,VERTEX_PROFILE,INDEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE,QUAT_PROFILE,IMAGE_PROFILE]);
 
 // Only exclusively owned, tightly packed float32 STEP TRS samplers.
 // Shared input timelines, morph weights, sparse/interleaved views and other
@@ -718,9 +722,73 @@ function counts(bytes,metrics){
   return {glbBytes:bytes.length,indexAccessorBytes,geometryReferencedViewBytes:geometryPayload(decoded),triangles:metrics.triangles,vertices,drawCalls:metrics.drawCalls,
     estimatedTextureMemoryBytes:metrics.textureBytes,animationReferencedViewBytes:[...views].reduce((n,i)=>n+j.bufferViews[i].byteLength,0),clips:metrics.clips};
 }
+// Every stage runs its original independent proof and canonical validation.
+// Stage receipts are compact and stage-local; they are NOT new candidates.
+// The outer identity binds the original committed runtime directly to final bytes.
+function combinedReceipt(r){
+  return {profile:r.identity.algorithm,inputSHA256:r.identity.sourceRuntimeSHA256,
+    outputSHA256:r.identity.derivedRuntimeSHA256,inputBytes:r.before.glbBytes,outputBytes:r.after.glbBytes,
+    bytesSaved:r.bytesSaved,indexAccessorBytesSaved:r.indexAccessorBytesSaved,
+    removedDuplicateVertices:r.removedDuplicateVertices,vertexPayloadBytesSaved:r.vertexPayloadBytesSaved,
+    removedStepKeys:r.removedStepKeys,removedLinearKeys:r.removedLinearKeys,removedQuaternionKeys:r.removedQuaternionKeys,
+    animationPayloadBytesSaved:r.animationPayloadBytesSaved,embeddedImageBytesSaved:r.embeddedImageBytesSaved,
+    convertedIndexAccessorCount:r.convertedIndexAccessors.length,duplicateImageViewCount:r.duplicateImageViews.length};
+}
+async function optimizeCombined(bytes,spec,descriptor){
+  const t=performance.now(),sourceDigest=sha(bytes);
+  requireThat(sourceDigest===descriptor.runtime.sha256,'Source runtime digest mismatch');
+  let current=bytes,before=null,after=null,previousDigest=sourceDigest;
+  const stages=[];
+  for(const profile of COMBINED_STAGES){
+    const stage=await optimize(current,spec,{...descriptor,runtime:{...descriptor.runtime,sha256:previousDigest}},profile);
+    const r=stage.report,receipt=combinedReceipt(r);
+    requireThat(receipt.inputSHA256===previousDigest&&receipt.outputSHA256===sha(stage.bytes)&&
+      receipt.inputBytes===current.length&&receipt.outputBytes===stage.bytes.length&&
+      receipt.bytesSaved===current.length-stage.bytes.length&&receipt.bytesSaved>=0,'Invalid combined stage chain');
+    if(after!==null)assert.deepStrictEqual(r.before,after,'Combined stage metrics discontinuity');
+    before??=r.before;after=r.after;stages.push(receipt);
+    current=stage.bytes;previousDigest=receipt.outputSHA256;
+  }
+  const sum=k=>stages.reduce((n,s)=>n+s[k],0);
+  const bytesSaved=bytes.length-current.length,indexSaved=sum('indexAccessorBytesSaved'),
+    vertexSaved=sum('vertexPayloadBytesSaved'),animationSaved=sum('animationPayloadBytesSaved'),
+    imageSaved=sum('embeddedImageBytesSaved');
+  requireThat(sum('bytesSaved')===bytesSaved&&before.glbBytes-after.glbBytes===bytesSaved&&
+    before.indexAccessorBytes-after.indexAccessorBytes===indexSaved&&
+    before.animationReferencedViewBytes-after.animationReferencedViewBytes===animationSaved&&
+    embeddedImageBytes(bytes)-embeddedImageBytes(current)===imageSaved,'Combined payload accounting mismatch');
+  const av=before.geometryReferencedViewBytes,bv=after.geometryReferencedViewBytes;
+  assert.deepStrictEqual(bv,{...av,vertex:av.vertex-vertexSaved,index:av.index-indexSaved,
+    combined:av.combined-vertexSaved-indexSaved},'Combined geometry accounting mismatch');
+  const identity={algorithm:COMBINED_PROFILE,assetId:descriptor.id,sourceRevision:descriptor.revision,
+    sourceMasterSHA256:descriptor.source.sha256,sourceRuntimeSHA256:sourceDigest,derivedRuntimeSHA256:previousDigest};
+  return {bytes:current,report:{version:1,identity,derivativeId:sha(JSON.stringify(identity)),
+    status:bytesSaved>0?'reduced':'no-benefit',before,after,bytesSaved,stages,
+    indexAccessorBytesSaved:indexSaved,removedDuplicateVertices:sum('removedDuplicateVertices'),
+    vertexPayloadBytesSaved:vertexSaved,removedStepKeys:sum('removedStepKeys'),removedLinearKeys:sum('removedLinearKeys'),
+    removedQuaternionKeys:sum('removedQuaternionKeys'),animationPayloadBytesSaved:animationSaved,
+    embeddedImageBytesBefore:embeddedImageBytes(bytes),embeddedImageBytesAfter:embeddedImageBytes(current),
+    embeddedImageBytesSaved:imageSaved,convertedIndexAccessorCount:sum('convertedIndexAccessorCount'),
+    duplicateImageViewCount:sum('duplicateImageViewCount'),
+    equivalence:'ordered composition of independently checked exact stage transformations',
+    geometryAndAnimation:'exact corner attributes and mathematical supported animation functions; vertex identity/connectivity and engine rounding may differ',
+    visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
+    geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
+    elapsedMilliseconds:performance.now()-t,processPeakRSSKiB:process.resourceUsage().maxRSS}};
+}
+// Reconstruct from the original immutable bytes, not a supplied intermediate.
+// Timing and process metrics are intentionally not part of deterministic proof.
+async function verifyCombinedEquivalence(before,after,spec,descriptor,report){
+  const rebuilt=await optimizeCombined(before,spec,descriptor);
+  requireThat(Buffer.isBuffer(after)&&rebuilt.bytes.equals(after),'Combined derivative bytes mismatch');
+  const stable=r=>{const {elapsedMilliseconds,processPeakRSSKiB,...rest}=r;return rest;};
+  assert.deepStrictEqual(stable(report),stable(rebuilt.report),'Combined proof or provenance mismatch');
+  return true;
+}
 async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   const t=performance.now();
   requireThat(PROFILES.includes(profile),'Unsupported optimization profile');
+  if(profile===COMBINED_PROFILE)return optimizeCombined(bytes,spec,descriptor);
   requireThat(sha(bytes)===descriptor.runtime.sha256,'Source runtime digest mismatch');
   const before=await inspectModel(bytes,spec,descriptor);
   const result=profile===INDEX_PROFILE?narrowIndices(bytes):
@@ -778,7 +846,7 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
 async function main(){
   const [dir,out,flag,profile]=process.argv.slice(2);
   requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
-    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1|core-glb-exact-quaternion-plateaus-v1]');
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1|core-glb-exact-quaternion-plateaus-v1|core-glb-combined-lossless-v1]');
   const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
@@ -794,5 +862,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,reduceQuaternionKeys,verifyQuaternionEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,reduceQuaternionKeys,verifyQuaternionEquivalence,verifyCombinedEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
