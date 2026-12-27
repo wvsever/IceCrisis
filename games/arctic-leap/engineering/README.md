@@ -11,3 +11,11 @@ Run tests in the engineering directory with python3 -m unittest -v test_ledger.
 ## Cross-PR scope admission (Refs #139)
 
 The claim snapshot must additionally provide `openPRPathsComplete: true` and `openPRPaths`: the complete union of changed paths of **all** open repository PRs (including old and new names for renames). Missing, invalid or oversized inventories fail closed. An unrelated PR can block a claim by exact path or ancestor/descendant overlap; unrelated disjoint paths do not block it. Candidate and final asset paths are not eligible engineering scopes. A trusted adapter must obtain this inventory using complete pagination and exact PR heads; this patch does not implement that adapter, prevent changes after observation, verify actual engineering PR paths, or activate shared service access. The old snapshot format is intentionally rejected. #139 remains open.
+
+## Trusted GitHub discovery (Refs #139)
+
+`discovery.py` adds a GET-only fixed-repository adapter and an operator-supplied issue policy (integer issue IDs mapped to explicit scope, priority, dependencies). Unclassified issues are reported, not automatically authorized; #70 cannot enter the policy. Discovery enumerates open issues and every open PR using bounded pagination with a terminal page, checks changed-file counts, includes both rename paths, rereads individual PR bindings and both inventories, and fails closed on observed drift or budget exhaustion. A PR mention blocks allocation conservatively; text never proves closure. Issues with dependencies remain blocked until a verified closure provider is available. The snapshot is dated at discovery start, not at completion.
+
+The adapter is read-only and has no public network listener. Its injected API and operator policy are trusted inputs, not an agent API. Double reads cannot establish an atomic GitHub snapshot or rule out changes after observation. A real authenticated service and verified closure provider remain necessary; do not activate production or pretend this is deployed.
+
+Run `python3 -m unittest -v test_ledger test_discovery` in this directory.
