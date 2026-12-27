@@ -17,7 +17,7 @@ from rigged_lifecycle import blender_run, candidate
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v5"
+PROFILE = "blender-4.5.14-nla-core-glb-v6"
 
 def require(ok, message):
     if not ok:
@@ -144,6 +144,7 @@ def fixture(blender):
                         and v["maxArmatureContributionChange"] > 1e-6
                         and v["maxArmatureContribution"] > 0
                         and v["pairedVertexSamples"] > 0
+                        and v["authoredVertexIdentityVerified"] is True
                         for v in verified["evaluatedMeshMotionByClip"].values()),
                     "Positive evaluated mesh motion coverage incomplete")
             rows.append(verified)
@@ -168,7 +169,9 @@ def fixture(blender):
                              ("rotation-mode-clip", "Required clip lacks varying bound skeletal channel"),
                              ("inactive-armature", "Inactive vertex-group armature deformation"),
                              ("constrained-clip", "Required clip lacks evaluated mesh movement"),
-                             ("shape-key-masks-static-rig", "Required clip lacks changing armature contribution")):
+                             ("shape-key-masks-static-rig", "Required clip lacks changing armature contribution"),
+                             ("duplicated-vertices", "Evaluated authored vertex identity count mismatch"),
+                             ("reordered-vertices", "Evaluated authored vertex identity order mismatch")):
             defect = root / (mode + ".blend")
             subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
                             "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
@@ -199,6 +202,19 @@ def fixture(blender):
                 and any("root" in names for names in positive["skinInfluencingBonesByRig"].values()),
                 "Positive unweighted ancestor fixture not exercised")
         positive["fixtureVariant"] = "unweighted-ancestor-animation"
+        rows.append(positive)
+        stable = root / "stable-modifier.blend"
+        subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
+                        "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
+                        "--", str(folder / "master.blend"), str(stable), "stable-modifier"], check=True, timeout=60)
+        stable_m, stable_files = revised(m, files, source=stable.read_bytes(),
+                                           runtime=stable.with_suffix(".glb").read_bytes())
+        preview.validate_snapshot(stable_files, stable_m, spec)
+        positive = verify(blender, spec, stable_m, stable_files)
+        require(all(v["authoredVertexIdentityVerified"] is True
+                    for v in positive["evaluatedMeshMotionByClip"].values()),
+                "Topology-preserving modifier identity regression")
+        positive["fixtureVariant"] = "topology-preserving-smooth-modifier"
         rows.append(positive)
     return {"synthetic": True, "productionArtwork": False, "assets": rows,
             "defectsRefused": refused, "artisticAcceptance": False, "runtimeAcceptance": False}

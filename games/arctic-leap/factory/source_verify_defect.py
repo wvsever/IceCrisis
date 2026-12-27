@@ -80,6 +80,35 @@ elif mode in {"constrained-clip", "shape-key-masks-static-rig"}:
             shape.value = value
             shape.keyframe_insert(data_path="value", frame=frame)
         bpy.context.scene.frame_set(1)
+elif mode in {"duplicated-vertices", "reordered-vertices", "stable-modifier"}:
+    mesh = next(o for o in bpy.context.scene.objects if o.type == "MESH")
+    if mode == "duplicated-vertices":
+        modifier = mesh.modifiers.new("Synthetic repeated authored IDs", "ARRAY")
+        modifier.count = 2
+    elif mode == "stable-modifier":
+        modifier = mesh.modifiers.new("Synthetic topology-preserving smooth", "SMOOTH")
+        modifier.factor = .1
+        modifier.iterations = 1
+    else:
+        # Sort the points by negative original index. The geometry and
+        # vertex count are unchanged, but vertex ordering is reversed.
+        group = bpy.data.node_groups.new("Synthetic vertex order reversal", "GeometryNodeTree")
+        group.interface.new_socket(name="Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+        group.interface.new_socket(name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+        inp = group.nodes.new("NodeGroupInput")
+        out = group.nodes.new("NodeGroupOutput")
+        index = group.nodes.new("GeometryNodeInputIndex")
+        negative = group.nodes.new("ShaderNodeMath")
+        negative.operation = "MULTIPLY"
+        negative.inputs[1].default_value = -1
+        sort = group.nodes.new("GeometryNodeSortElements")
+        sort.domain = "POINT"
+        group.links.new(inp.outputs["Geometry"], sort.inputs["Geometry"])
+        group.links.new(index.outputs["Index"], negative.inputs[0])
+        group.links.new(negative.outputs[0], sort.inputs["Sort Weight"])
+        group.links.new(sort.outputs["Geometry"], out.inputs["Geometry"])
+        modifier = mesh.modifiers.new("Synthetic equal-count reorder", "NODES")
+        modifier.node_group = group
 elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     track = rig.animation_data.nla_tracks[0]
@@ -105,7 +134,7 @@ elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
 else:
     raise RuntimeError("Unknown synthetic fixture variant")
 bpy.ops.wm.save_as_mainfile(filepath=target, compress=False)
-if mode in {"packed", "ancestor-clip"}:
+if mode in {"packed", "ancestor-clip", "stable-modifier"}:
     bpy.ops.export_scene.gltf(filepath=str(Path(target).with_suffix(".glb")), export_format="GLB",
         export_animations=True, export_animation_mode="NLA_TRACKS",
         export_force_sampling=True, export_frame_range=False, export_yup=True)
