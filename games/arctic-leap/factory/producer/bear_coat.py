@@ -99,14 +99,16 @@ def fur_length(q, n):
     trunk = mix(trunk, .062, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
     limb = .034 + .012 * smoothstep(.15, .30, y) + .034 * behind * smoothstep(.10, .17, y)
     length = mix(mix(trunk, limb, r["limb"]), .076, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
-    length = mix(length, .021 - .004 * smoothstep(-.3, -.8, n[:, 1]), r["paw"])
-    length = length * (1 - .48 * toe_front(q))
+    length = mix(length, .021 - .011 * smoothstep(-.3, -.8, n[:, 1]), r["paw"])
+    length = length * (1 - .62 * toe_front(q))
     face = mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
     face = mix(face, .0145, smoothstep(.45, .50, z))
     face = mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
     # Shorter towards the eyes, so none hangs into them.
-    eye = np.linalg.norm(np.stack([a, y, z], 1) - (EYE - SHIFT), axis=1)
-    length = mix(length, face * (1 - .30 * smoothstep(.032, .016, eye)), r["head"])
+    # Most of all in front of them: the hair is combed back, so there it would lie across the ball.
+    d = np.stack([a, y, z], 1) - (EYE - SHIFT)
+    eye = np.linalg.norm(d, axis=1)
+    length = mix(length, face * (1 - (.30 + .38 * smoothstep(-.004, .008, d[:, 2])) * smoothstep(.034, .017, eye)), r["head"])
     return mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71))
 
 

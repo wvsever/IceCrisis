@@ -112,7 +112,10 @@ def eye_texture(size=256):
     color = mix(iris, (.010, .007, .006), smoothstep(17, 14, r))
     color = mix(color, (.020, .013, .010), smoothstep(33, 39, r))
     white = np.array([.33, .25, .215]) * (1 + .25 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
-    return core.to8(np.clip(mix(color, white, smoothstep(43, 50, r)), 0, 1))
+    color = mix(color, white, smoothstep(43, 50, r))
+    # The bright sky that a wet eye always mirrors, just above the pupil: the real reflection is lost under the lid.
+    sky = smoothstep(1, .55, np.hypot(x / .115, (y + .15) / .062))
+    return core.to8(np.clip(mix(color, (.80, .87, .93), .85 * sky), 0, 1))
 
 
 def claw_texture(size=64):
@@ -142,7 +145,7 @@ def opening(a):
     """Almond outline between the lids as angles around the gaze; the inner corner is drawn out and lower."""
     c, s = np.cos(a), np.sin(a)
     az = np.where(c > 0, 39, 45) * np.sign(c) * np.abs(c) ** .92
-    el = np.where(s > 0, 25 * np.abs(s) ** .95, -19 * np.abs(s) ** 1.1)
+    el = np.where(s > 0, 29 * np.abs(s) ** .95, -22 * np.abs(s) ** 1.1)
     return az, el + 5 * c - 4 * np.clip(-c, 0, 1) ** 2
 
 
@@ -259,7 +262,7 @@ def tongue():
     wide = .0195 * (.85 + .15 * s) * np.sqrt(np.clip(1 - (np.maximum(s - .55, 0) / .4505) ** 2.6, 0, 1))
     thick = .0062 * np.sqrt(np.clip(1 - (np.maximum(s - .65, 0) / .3505) ** 2, 0, 1))
     x = wide * np.sign(c) * np.abs(c) ** .8
-    y = .6205 + .0035 * smoothstep(.1, .6, s) - .003 * smoothstep(.8, 1, s) + thick * h
+    y = .6205 + .0035 * smoothstep(.1, .6, s) - .008 * smoothstep(.55, 1, s) + .004 * np.sin(np.pi * s) + thick * h
     y = y - .0018 * np.exp(-(x / .0035) ** 2) * (h > 0) * (thick > .003)
     points = np.stack(np.broadcast_arrays(x, y, .492 + .098 * s), -1) + SHIFT
     uv = np.stack(np.broadcast_arrays(s, np.linspace(0, 1, 13)), -1)
@@ -415,7 +418,7 @@ def claws():
     for front, joint in ((True, "fingers."), (False, "toes.")):
         for _, x, tip in toes(front):
             step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) / 5
-            path = np.array([x, .0385, tip + .007]) + np.cumsum(step, 0) - step[0]
+            path = np.array([x, .0400, tip + .009]) + np.cumsum(step, 0) - step[0]
             v, t, uv, n = tube(path, np.array([.0046, .0044, .0038, .0029, .0018, .0003]), lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):
