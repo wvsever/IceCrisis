@@ -158,6 +158,100 @@ class ProjectionRecoveryTests(unittest.TestCase):
         self.assertEqual(later["attempts"][0]["status"],"verified-projected")
         self.assertIsNone(later["nextCursor"])
 
+    def test_journal_sweep_excludes_competing_inventory_and_reconciliation(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        competing=RecoveryJournal(path)
+        entered=threading.Event()
+        release=threading.Event()
+        original=self.store.project
+        def paused(request,api):
+            entered.set()
+            if not release.wait(10):
+                raise AssertionError("test release missing")
+            return original(request,api)
+        with patch.object(self.store,"project",side_effect=paused) as dispatch:
+            with ThreadPoolExecutor(1) as pool:
+                future=pool.submit(recover_pending,self.store,self.api,limit=1,journal=journal)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    with patch("projection_recovery.pending_page",
+                               side_effect=AssertionError("busy worker selected inventory")):
+                        with self.assertRaisesRegex(Refused,"RECOVERY_WORKER_BUSY"):
+                            recover_pending(self.store,self.api,journal=competing)
+                    with self.assertRaisesRegex(Refused,"RECOVERY_WORKER_BUSY"):
+                        competing.reconcile(self.store,self.api,operator_quiesced=True)
+                    self.assertEqual(dispatch.call_count,1)
+                finally:
+                    release.set()
+                self.assertEqual(future.result(timeout=30)["verified"],1)
+        report=recover_pending(self.store,self.api,limit=1,journal=competing)
+        self.assertEqual(report["outcomes"][0]["requestId"],self.requests[1][0])
+        self.assertEqual(self.api.ref_writes,2)
+
+    def test_journal_worker_lock_cross_process_and_abrupt_exit(self):
+        import subprocess
+        import sys
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        code=("import os,sys; from pathlib import Path; "
+              "from authority import Authority; from recovery_journal import RecoveryJournal; "
+              "store=Authority(Path(sys.argv[1]),Path('manifest.json').read_bytes(),[1,2],None); "
+              "journal=RecoveryJournal(Path(sys.argv[2])); "
+              "guard=journal.exclusive_worker(store); guard.__enter__(); "
+              "journal.begin(store,sys.argv[3]); print('locked',flush=True); "
+              "sys.stdin.buffer.read(1); os._exit(17)")
+        child=subprocess.Popen([sys.executable,"-c",code,str(self.store.path),str(path),
+                                self.requests[0][0]],cwd=Path(__file__).resolve().parent,
+                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        try:
+            # Wait for the durable attempt rather than blocking on a pipe read.
+            import time
+            until=time.monotonic()+10
+            while journal.latest(self.store) is None and child.poll() is None:
+                if time.monotonic()>=until:
+                    self.fail("child failed to acquire worker lock")
+                time.sleep(0.02)
+            self.assertIsNone(child.poll())
+            with self.assertRaisesRegex(Refused,"RECOVERY_WORKER_BUSY"):
+                recover_pending(self.store,self.api,journal=journal)
+            with self.assertRaisesRegex(Refused,"RECOVERY_WORKER_BUSY"):
+                journal.reconcile(self.store,self.api,operator_quiesced=True)
+            out,err=child.communicate(input=b"x",timeout=10)
+            self.assertEqual(child.returncode,17,err.decode(errors="replace"))
+            self.assertIn(b"locked",out)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.communicate()
+        # OS exclusion disappears on exit, but durable recovery fencing remains.
+        with self.assertRaisesRegex(Refused,"RECOVERY_JOURNAL_RECONCILIATION_REQUIRED"):
+            recover_pending(self.store,self.api,journal=journal)
+        self.assertEqual(journal.reconcile(self.store,self.api,operator_quiesced=True)["status"],
+                         "observed-pending-projection")
+        self.assertEqual(self.api.ref_writes,0)
+
+    def test_journal_worker_lock_releases_on_exception_and_refuses_unsupported(self):
+        from recovery_journal import RecoveryJournal,initialize_journal
+        path=Path(self.tmp.name)/"recovery.db"
+        initialize_journal(path,self.store)
+        journal=RecoveryJournal(path)
+        with self.assertRaises(KeyboardInterrupt):
+            with journal.exclusive_worker(self.store):
+                raise KeyboardInterrupt
+        with journal.exclusive_worker(self.store):
+            pass
+        with patch("recovery_journal.fcntl",None):
+            with self.assertRaisesRegex(Refused,"RECOVERY_LOCK_UNSUPPORTED"):
+                recover_pending(self.store,self.api,journal=journal)
+        self.assertEqual(self.api.ref_writes,0)
+
     def test_journal_persists_admission_across_abrupt_process_exit(self):
         import subprocess
         import sys
