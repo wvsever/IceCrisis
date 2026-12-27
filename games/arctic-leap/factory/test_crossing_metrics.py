@@ -1,6 +1,7 @@
 import unittest
 from crossing_metrics import diagnose, new_budget, proper_crossing, coplanar_overlap
 from anatomical_regions import parse_anatomy, vertex_region, triangle_region
+from containment_boundary import separation, concave_fixture_geometry
 
 A = ((-1.,-1.,0.), (1.,-1.,0.), (0.,1.,0.))
 B = ((0.,-.5,-1.), (0.,-.5,1.), (0.,.5,0.))
@@ -186,6 +187,57 @@ class AnatomyTests(unittest.TestCase):
         budget=new_budget();budget["sweepStepsRemaining"]=1
         result=diagnose([tri("body",0,A),tri("paw",0,B),tri("third",0,B)],budget,2,labels)
         self.assertEqual(result["anatomicalRegionPairs"]["status"],"partial-geometric-sweep")
+
+
+class BoundaryReviewTests(unittest.TestCase):
+    def fixture(self):
+        vertices,faces,bridge=concave_fixture_geometry()
+        shell=[tri("shell",i,tuple(vertices[j] for j in face),face) for i,face in enumerate(faces)]
+        return shell,tri("bridge",0,tuple(bridge))
+
+    def test_concave_shell_bridge_has_interior_vertices_but_exterior_edge(self):
+        shell,bridge=self.fixture()
+        report=diagnose(shell+[bridge],new_budget(),4)["componentOccupancy"]
+        self.assertEqual(report["allVerticesInsidePairs"],1)
+        boundary=report["boundaryReview"]
+        self.assertEqual(boundary["possibleBoundaryContactPairs"],1)
+        self.assertEqual(boundary["separatedSurfacePairs"],0)
+        self.assertEqual(boundary["exteriorWitnessPairs"],1)
+        self.assertEqual(boundary["witnesses"][0]["exteriorProbe"]["kind"],"edge-midpoint")
+
+    def test_nested_surface_and_budget_refusal(self):
+        shell,_=self.fixture()
+        inside=tri("inside",0,((.2,.3,.4),(.4,.3,.6),(.3,.5,.7)))
+        report=diagnose(shell+[inside],new_budget(),4)["componentOccupancy"]["boundaryReview"]
+        self.assertEqual(report["separatedSurfacePairs"],1)
+        self.assertEqual(report["trianglePairTests"],len(shell))
+        self.assertGreater(report["witnesses"][0]["minimumWitnessProjectionGapMetres"],0)
+        budget=new_budget();budget["boundaryPairTestsRemaining"]=1
+        report=diagnose(shell+[inside],budget,4)["componentOccupancy"]["boundaryReview"]
+        self.assertEqual(report["status"],"partial-boundary-budget")
+        self.assertEqual(report["unmeasuredBoundaryPairs"],1)
+        self.assertEqual(report["separatedSurfacePairs"],0)
+        self.assertEqual(budget["boundaryPairTestsRemaining"],0)
+
+    def test_coplanar_separation_touching_and_near_margin(self):
+        a=((0.,0.,0.),(2.,0.,0.),(0.,2.,0.))
+        separated=((1.5,1.5,0.),(2.,1.5,0.),(1.5,2.,0.))
+        self.assertGreater(separation(a,separated,1e-8),0)
+        self.assertIsNone(separation(a,a,1e-8))
+        touching=((2.,0.,0.),(3.,0.,0.),(2.,1.,0.))
+        self.assertIsNone(separation(a,touching,1e-8))
+        near=tuple((x,y,z+1e-10) for x,y,z in a)
+        self.assertIsNone(separation(a,near,1e-8))
+        self.assertIsNone(separation(A,B,1e-8))
+
+    def test_possible_contact_retained_when_exterior_probe_budget_exhausted(self):
+        shell,bridge=self.fixture()
+        budget=new_budget();budget["boundaryProbeFaceTestsRemaining"]=0
+        report=diagnose(shell+[bridge],budget,4)["componentOccupancy"]["boundaryReview"]
+        self.assertEqual(report["status"],"partial-boundary-budget")
+        self.assertEqual(report["possibleBoundaryContactPairs"],1)
+        self.assertEqual(report["exteriorWitnessPairs"],0)
+        self.assertEqual(report["probeBudgetExhaustedPairs"],1)
 
 
 if __name__ == "__main__":

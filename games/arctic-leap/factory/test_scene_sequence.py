@@ -1,5 +1,6 @@
 import copy
 import unittest
+from scene_blend import blend_weight, blend_plan, validate_blends, METHOD, render_timeout_seconds
 from scene_capture import SAMPLES as CAPTURE_SAMPLES, scheduled, translation, validate_capture
 from scene_landmarks import (BEAR, FISH, PAWS, fixture_mapping, validate_mapping, validate_evidence, relative)
 from scene_contacts import sample_indices, validate_contacts, MAX_SAMPLES
@@ -171,6 +172,46 @@ class SequenceTests(unittest.TestCase):
         wrong["name"]="00-crouch-00"
         with self.assertRaises(ValueError):
             validate_capture(wrong,True)
+
+    def test_render_budget(self):
+        self.assertEqual(render_timeout_seconds(True,False),420)
+        self.assertEqual(render_timeout_seconds(True,True),420)
+        self.assertEqual(render_timeout_seconds(False,False),690)
+        self.assertEqual(render_timeout_seconds(False,True),765)
+        for args in ((1,False),(False,1),(False,None)):
+            with self.assertRaises(ValueError):
+                render_timeout_seconds(*args)
+
+    def test_blend_review(self):
+        frames=plan(4,3,.6)
+        samples=blend_plan(frames)
+        self.assertEqual(len(samples),18)
+        self.assertEqual([blend_weight(t) for t in (0,.25,.5,.75,1)],
+                         [0,.15625,.5,.84375,1])
+        self.assertEqual(samples[0]["bearClips"],["crouch","launch"])
+        self.assertEqual(samples[-1]["bearClips"],["swim","climb"])
+        self.assertEqual(samples[1]["outgoingPhase"],.875)
+        self.assertEqual(samples[1]["incomingPhase"],.125)
+        for t in (-1,2,float("nan")):
+            with self.assertRaises(ValueError):
+                blend_weight(t)
+        metrics={"transformCount":3,"shapeCount":0,"maxSourceRotationRadians":.2,
+                 "maxAppliedMatrixResidual":0.,"maxAppliedShapeResidual":0.}
+        rows=[dict(s,file=s["name"]+".png",method=METHOD,blendSeconds=.1,renderSeconds=.2,
+                   bearBounds=[[0,0,0],[1,1,1]],fishBounds=[[0,0,0],[1,1,1]],
+                   bearBlend=copy.deepcopy(metrics),fishBlend=copy.deepcopy(metrics)) for s in samples]
+        validate_blends(rows,frames)
+        for key,value in (("weight",.9),("file","wrong.png"),("blendSeconds",-1)):
+            broken=copy.deepcopy(rows)
+            broken[0][key]=value
+            with self.assertRaises(ValueError):
+                validate_blends(broken,frames)
+        broken=copy.deepcopy(rows)
+        broken[0]["bearBlend"]["maxAppliedMatrixResidual"]=.1
+        with self.assertRaises(ValueError):
+            validate_blends(broken,frames)
+        with self.assertRaises(ValueError):
+            validate_blends(rows[:-1],frames)
 
 if __name__=="__main__":
     unittest.main()
