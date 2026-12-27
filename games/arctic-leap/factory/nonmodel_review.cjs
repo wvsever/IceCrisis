@@ -6,7 +6,7 @@ const {execFileSync}=require('node:child_process');
 const n=require('./nonmodel.cjs');
 const manifest=require('./manifest.json');
 const ROOT=path.resolve(__dirname,'..');
-const limits={bytes:128*1024*1024,pixels:64*1024*1024,samples:24*1024*1024};
+const limits={bytes:128*1024*1024,pixels:64*1024*1024,samples:24*1024*1024,atlasColorPixels:16*1024*1024};
 function check(ok,msg){if(!ok)throw new Error(msg);}
 function budget(){return {...limits};}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -36,6 +36,9 @@ function imageMetrics(b,role,layout,maxEdge,remaining){
   const cw=w/cols,ch=h/rows;
   const frames=Array.from({length:cols*rows},()=>frameSummary(cw,ch));
   const alpha=layout?Buffer.alloc(count):null;
+  const colorEligible=!!layout&&count<=4*1024*1024&&count<=(remaining.atlasColorPixels??0);
+  const colors=colorEligible?Buffer.alloc(count*3):null;
+  if(colors)remaining.atlasColorPixels-=count;
   let normalSumSq=0,normalMax=0,negativeZ=0;
   const decoded=n.png(b,maxEdge,layout,(row,y,width,height,nc,type)=>{
     while(channels.length<nc)channels.push({min:255,max:0,sum:0});
@@ -56,6 +59,7 @@ function imageMetrics(b,role,layout,maxEdge,remaining){
         const a=row[i+nc-1],frame=Math.floor(y/ch)*cols+Math.floor(x/cw);
         alphaPixel(frames[frame],x%cw,y%ch,a);
         if(alpha)alpha[y*w+x]=a;
+        if(colors){const at=(y*w+x)*3;for(let k=0;k<3;k++)colors[at+k]=row[i+(type===4?0:k)];}
       }
     }
   });
@@ -70,17 +74,32 @@ function imageMetrics(b,role,layout,maxEdge,remaining){
     const changes=[];
     if(frames.length>1)for(let f=0;f<frames.length;f++){
       const g=(f+1)%frames.length;
-      let sum=0,changed=0;
+      let sum=0,changed=0,blackDelta=0,whiteDelta=0,colorChanged=0;
       for(let y=0;y<ch;y++){
         const a=(Math.floor(f/cols)*ch+y)*w+(f%cols)*cw;
         const b=(Math.floor(g/cols)*ch+y)*w+(g%cols)*cw;
         for(let x=0;x<cw;x++){
-          const delta=Math.abs(alpha[a+x]-alpha[b+x]);sum+=delta;if(delta)changed++;
+          const ai=a+x,bi=b+x,aa=alpha[ai],ab=alpha[bi];
+          const delta=Math.abs(aa-ab);sum+=delta;if(delta)changed++;
+          if(colors){
+            let visible=false;
+            for(let k=0;k<3;k++){
+              const d=colors[ai*3+k]*aa-colors[bi*3+k]*ab;
+              const e=d+255*(ab-aa);
+              blackDelta+=Math.abs(d);whiteDelta+=Math.abs(e);
+              if(d||e)visible=true;
+            }
+            if(visible)colorChanged++;
+          }
         }
       }
-      changes.push({from:f,to:g,meanAbsoluteAlphaDelta:sum/(255*cw*ch),changedAlphaPixels:changed,loopBoundary:g===0});
+      const row={from:f,to:g,meanAbsoluteAlphaDelta:sum/(255*cw*ch),changedAlphaPixels:changed,loopBoundary:g===0};
+      if(colors)Object.assign(row,{meanAbsoluteEncodedCompositeDeltaBlack:blackDelta/(65025*3*cw*ch),meanAbsoluteEncodedCompositeDeltaWhite:whiteDelta/(65025*3*cw*ch),changedCompositePixels:colorChanged});
+      changes.push(row);
     }
-    result.atlas={columns:cols,rows,frames:frames.length,fps:layout.fps,cellWidth:cw,cellHeight:ch,alphaTransitions:changes};
+    result.atlas={columns:cols,rows,frames:frames.length,fps:layout.fps,cellWidth:cw,cellHeight:ch,alphaTransitions:changes,
+      colorTransitionStatus:colors?'measured-encoded-composite':'unmeasured-color-pixel-budget',
+      interpretation:'Alpha and encoded RGB compositing against black/white; not linear-light, perceptual or runtime rendering. Wrap boundary is hypothetical.'};
   }
   return result;
 }
@@ -100,22 +119,45 @@ function audioMetrics(b,spec,remaining,expected){
   const frames=data.length/(2*info.channels),bins=Math.min(256,frames);
   check(frames*info.channels===count,'PCM sample count mismatch');
   const stats=Array.from({length:info.channels},()=>({sum:0,sumSq:0,peak:0,rails:0,
+    first:null,second:null,penultimate:null,last:null,maxAdjacentStep:0,maxAdjacentStepFrame:null,
     waveform:Array.from({length:bins},()=>[32767,-32768])}));
+  let cross=0,monoSumSq=0;
   for(let i=0;i<frames;i++){
     const bin=Math.floor(i*bins/frames);
     for(let c=0;c<info.channels;c++){
       const value=data.readInt16LE((i*info.channels+c)*2),x=value/32768,s=stats[c],w=s.waveform[bin];
       s.sum+=x;s.sumSq+=x*x;s.peak=Math.max(s.peak,Math.abs(x));
+      if(i===0)s.first=value;
+      if(i===1)s.second=value;
+      if(i===frames-2)s.penultimate=value;
+      if(i>0){const step=Math.abs(value-s.last);if(step>s.maxAdjacentStep){s.maxAdjacentStep=step;s.maxAdjacentStepFrame=i;}}
+      s.last=value;
       if(value===-32768||value===32767)s.rails++;
       w[0]=Math.min(w[0],value);w[1]=Math.max(w[1],value);
     }
+    if(info.channels===2){
+      const l=stats[0].last/32768,rr=stats[1].last/32768;
+      cross+=l*rr;monoSumSq+=((l+rr)/2)**2;
+    }
   }
   const db=v=>v?20*Math.log10(v):null;
+  let stereo=null;
+  if(info.channels===2){
+    const [l,rr]=stats,lv=Math.max(0,l.sumSq-l.sum*l.sum/frames),rv=Math.max(0,rr.sumSq-rr.sum*rr.sum/frames);
+    const denom=Math.sqrt(lv*rv),energy=(l.sumSq+rr.sumSq)/2;
+    stereo={centeredCorrelation:denom?Math.max(-1,Math.min(1,(cross-l.sum*rr.sum/frames)/denom)):null,
+      monoFoldDownRmsDbFS:db(Math.sqrt(monoSumSq/frames)),monoToMeanChannelEnergyRatio:energy?monoSumSq/energy:null,
+      interpretation:'Equal-weight sample-domain mono fold-down, not device playback or loudness.'};
+  }
   return {status:'measured',sampleFrames:frames,sampleRate:info.sampleRate,channels:info.channels,
-    durationSeconds:info.durationSeconds,perChannel:stats.map(s=>({
+    durationSeconds:info.durationSeconds,stereo,perChannel:stats.map(s=>({
       peakDbFS:db(s.peak),rmsDbFS:db(Math.sqrt(s.sumSq/frames)),dcOffset:s.sum/frames,
-      railSamples:s.rails,waveform:s.waveform})),
-    interpretation:'Sample peak and unweighted RMS dBFS, not true peak or perceptual LUFS; rail samples are a review indicator'};
+      railSamples:s.rails,waveform:s.waveform,
+      boundary:{firstSample:s.first,lastSample:s.last,maxInteriorAdjacentStepFS:s.maxAdjacentStep/32768,
+        maxInteriorAdjacentStepFrame:s.maxAdjacentStepFrame,
+        hypotheticalWrapStepFS:Math.abs(s.first-s.last)/32768,
+        hypotheticalWrapSlopeMismatchFSPerSample:frames>=2?Math.abs((s.second-s.first)-(s.last-s.penultimate))/32768:null}})),
+    interpretation:'Sample peak and unweighted RMS dBFS, not true peak or perceptual LUFS; rail samples and hypothetical wrap discontinuities are review indicators, not a declared loop policy'};
 }
 function readRegular(file,max){
   const st=fs.lstatSync(file);
