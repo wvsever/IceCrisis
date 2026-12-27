@@ -41,7 +41,8 @@ export function describe(r: Report): string {
   return [
     r.renderer,
     `${r.quality} graphics, ${r.width} x ${r.height} drawn pixels, pixel ratio ${r.pixelRatio}`,
-    `Frame    ${ms(r.frame)}  (${r.frame.p50 ? (1000 / r.frame.p50).toFixed(0) : 0} per second, last ${r.frame.samples})`,
+    `Frame    ${ms(r.frame)}`,
+    `         ${r.frame.p50 ? (1000 / r.frame.p50).toFixed(0) : 0} per second, last ${r.frame.samples} frames`,
     `Script   ${ms(r.cpu)}`,
     ...(['shadow', 'mirror', 'main', 'total'] as const).map((p) => line(p[0]!.toUpperCase() + p.slice(1), r.passes[p])),
     line('Main max', r.peak.main), line('All max', r.peak.total),
@@ -87,8 +88,9 @@ export class Stats {
 
   private build(container: HTMLElement) {
     // Set through script, because the content policy of a build refuses style attributes in the page.
-    Object.assign(this.panel.style, { position: 'absolute', left: '1rem', bottom: '1rem', zIndex: '1', padding: '.4rem .6rem', borderRadius: '.4rem', background: '#0a1c25c0', pointerEvents: 'none' });
-    Object.assign(this.text.style, { margin: '0', font: '11px/1.4 ui-monospace, Consolas, monospace', userSelect: 'text' });
+    // Beside the jump and energy bars, which are 20rem wide in the middle.
+    Object.assign(this.panel.style, { position: 'absolute', maxWidth: 'max(18rem, calc(50% - 12rem))', left: '1rem', bottom: '1rem', zIndex: '1', padding: '.4rem .6rem', borderRadius: '.4rem', background: '#0a1c25c0', pointerEvents: 'none' });
+    Object.assign(this.text.style, { margin: '0', whiteSpace: 'pre-wrap', font: '11px/1.4 ui-monospace, Consolas, monospace', userSelect: 'text' });
     this.panel.id = 'stats';
     const copy = document.createElement('button');
     copy.type = 'button';
