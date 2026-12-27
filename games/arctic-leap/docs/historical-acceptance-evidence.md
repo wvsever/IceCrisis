@@ -38,3 +38,24 @@ acceptance/revocation records under witnessed authority, dependency-specific
 invalidations, current post-merge eligibility checking, and independently
 authorized promotion (still disabled). Do not use archive verification as
 promotion authorization. Tests use synthetic fixtures only.
+
+
+## Successor attestations
+
+Successor archives cross-check the exact original authority receipt and projection,
+request, producer, candidate, base/head, inventory and policy digests, and root
+file hashes against the gate binding. Retained revalidator summaries must use
+distinct IDs authorized by the archived revalidation policy and match the
+canonical successor receipt digest. Dependency entries are checked structurally;
+offline verification cannot reconstruct the transitive dependency graph from
+summaries alone.
+
+New successor captures use archive record version 2, retaining the actual
+gate-relevant revalidator review observations alongside the gate observations.
+Both are reread before archival publication. Offline verification reruns review
+selection and checks the retained summary against those observations. Version 1
+archives are not rewritten; legacy successor records receive stricter binding
+checks but report `successorReviewObservationsVerified: false`, because their
+original review observations were not retained. Version 2 reports true only for
+a successfully checked successor archive. This is not a new live GitHub
+authentication, a current eligibility or revocation check, or promotion authority.
