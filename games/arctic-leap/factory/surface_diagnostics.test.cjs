@@ -59,3 +59,41 @@ test('ambiguous edge incidence and exhausted seam budget never imply clean seams
   assert.equal(limited.uvDiscontinuousEdges,undefined);
   assert.equal(seamDiagnostics(points,null,indices).reason,'unsupported-accessor');
 });
+
+const {tangentReferenceDiagnostics}=require('./surface_diagnostics.cjs');
+const av=values=>({count:values.length,get:i=>values[i]});
+test('orthonormal but rotated/reversed tangents and flipped handedness differ from local UV reference',()=>{
+ const pos=av([[0,0,0],[1,0,0],[0,1,0]]),uv=av([[0,0],[1,0],[0,1]]),
+   normals=av(Array(3).fill([0,0,1])),idx=av([[0],[1],[2]]);
+ const measure=t=>tangentReferenceDiagnostics(pos,uv,normals,av(t),idx);
+ const good=measure(Array(3).fill([1,0,0,1]));
+ assert.equal(good.measuredVertices,3);assert.equal(good.maxAngleRadians,0);assert.equal(good.handednessMismatches,0);
+ const bad=measure([[0,1,0,1],[-1,0,0,1],[1,0,0,-1]]);
+ assert.ok(Math.abs(bad.maxAngleRadians-Math.PI)<1e-12);
+ assert.equal(bad.maxAngleVertex,1);assert.equal(bad.handednessMismatches,1);
+ const mirrored=tangentReferenceDiagnostics(pos,av([[0,0],[0,1],[1,0]]),normals,av(Array(3).fill([0,1,0,-1])),idx);
+ assert.equal(mirrored.maxAngleRadians,0);assert.equal(mirrored.handednessMismatches,0);
+});
+test('conflicting incident derivatives and degenerate UVs never fabricate a unique reference',()=>{
+ const pos=av([[0,0,0],[1,0,0],[0,1,0],[-1,0,0],[0,-1,0]]),
+  uv=av([[0,0],[1,0],[0,1],[1,0],[0,1]]),n=av(Array(5).fill([0,0,1])),
+  t=av(Array(5).fill([1,0,0,1])),idx=av([[0],[1],[2],[0],[3],[4]]);
+ const m=tangentReferenceDiagnostics(pos,uv,n,t,idx);
+ assert.equal(m.ambiguousVertices,1);assert.equal(m.measuredVertices,4);
+ const d=tangentReferenceDiagnostics(pos,av(Array(5).fill([0,0])),n,t,idx);
+ assert.equal(d.status,'unmeasured-no-consistent-reference');assert.equal(d.unmeasuredVertices,5);
+ assert.equal(d.maxAngleRadians,null);
+});
+test('actual GLB accessor evidence does not use scene-transformed coordinates',()=>{
+ const {json,bin:original}=parseGlb(fixture());
+ const bin=Buffer.concat([original,Buffer.alloc(64)]);
+ for(let i=152;i<216;i+=16){bin.writeFloatLE(1,i);bin.writeFloatLE(1,i+12);}
+ json.bufferViews.push({buffer:0,byteOffset:152,byteLength:64});
+ json.accessors.push({bufferView:4,componentType:5126,count:4,type:'VEC4'});
+ const prim=json.meshes[0].primitives[0];prim.attributes.TANGENT=4;
+ const local=Array.from({length:4},(_,i)=>[0,1,2].map(k=>bin.readFloatLE(i*12+k*4)));
+ const scene=local.map(([x,y,z])=>[-z+5,y*2,x]);
+ const a=surfaceDiagnostics(json,bin,prim,local).authoredTangentReference;
+ const b=surfaceDiagnostics(json,bin,prim,scene).authoredTangentReference;
+ for(const k of ['status','measuredVertices','ambiguousVertices','maxAngleRadians','handednessMismatches'])assert.equal(a[k],b[k]);
+});
