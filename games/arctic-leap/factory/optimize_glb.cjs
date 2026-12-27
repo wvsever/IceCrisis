@@ -76,7 +76,134 @@ function repack(bytes){
 const GAP_PROFILE='core-glb-gap-repack-v1';
 const INDEX_PROFILE='core-glb-u16-indices-v1';
 const IMAGE_PROFILE='core-glb-identical-image-views-v1';
-const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE];
+const VERTEX_PROFILE='core-glb-exact-vertex-tuples-v1';
+const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE];
+
+// First conservative profile: one indexed triangle primitive, no morph
+// targets, no custom attributes or shared/interleaved/sparse backing views.
+// All core vertex attributes (including joints and weights) participate.
+const COMPONENT_BYTES={5120:1,5121:1,5122:2,5123:2,5125:4,5126:4};
+function vertexLayout({json:j,ranges}){
+  if(j.meshes?.length!==1||j.meshes[0].primitives.length!==1)return null;
+  const p=j.meshes[0].primitives[0];
+  if((p.mode??4)!==4||p.indices===undefined||p.targets?.length)return null;
+  const keys=Object.keys(p.attributes).sort();
+  if(!keys.includes('POSITION')||keys.length>16||
+    !keys.every(k=>/^(POSITION|NORMAL|TANGENT|TEXCOORD_[0-9]+|COLOR_[0-9]+|JOINTS_[0-9]+|WEIGHTS_[0-9]+)$/.test(k)))return null;
+  const ids=[...keys.map(k=>p.attributes[k]),p.indices];
+  if(new Set(ids).size!==ids.length)return null;
+  const other=new Set();
+  for(const s of j.skins||[])other.add(s.inverseBindMatrices);
+  for(const a of j.animations||[])for(const s of a.samplers){other.add(s.input);other.add(s.output);}
+  const viewUses=new Map();
+  const use=i=>{if(i!==undefined)viewUses.set(i,(viewUses.get(i)||0)+1);};
+  for(const a of j.accessors){use(a.bufferView);if(a.sparse){use(a.sparse.indices.bufferView);use(a.sparse.values.bufferView);}}
+  for(const i of j.images||[])use(i.bufferView);
+  const sorted=[...ranges].sort((a,b)=>a.start-b.start||a.end-b.end||a.i-b.i),exclusive=new Set();
+  let end=-1;
+  for(let n=0;n<sorted.length;n++){
+    const r=sorted[n];
+    if(end<=r.start&&(n+1===sorted.length||sorted[n+1].start>=r.end))exclusive.add(r.i);
+    end=Math.max(end,r.end);
+  }
+  const attrs=[];let count=null,totalWidth=0;
+  for(const [n,id] of ids.entries()){
+    const index=n===keys.length,a=j.accessors[id],v=j.bufferViews[a?.bufferView],r=ranges[a?.bufferView];
+    if(!a||!v||!r||other.has(id)||a.sparse||(a.byteOffset??0)!==0||v.byteStride!==undefined||
+      viewUses.get(a.bufferView)!==1||!exclusive.has(a.bufferView)||
+      !Object.keys(v).every(k=>['buffer','byteOffset','byteLength','target','name'].includes(k))||
+      !Object.keys(a).every(k=>['bufferView','byteOffset','componentType','count','type','normalized','min','max','name'].includes(k)))return null;
+    const size=COMPONENT_BYTES[a.componentType],components={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type],width=size*components;
+    if(!Number.isSafeInteger(a.count)||a.count<=0||!size||!components||r.end-r.start!==width*a.count)return null;
+    const row={id,view:a.bufferView,width,count:a.count};
+    if(index){
+      if(a.type!=='SCALAR'||![5121,5123,5125].includes(a.componentType)||a.normalized||
+        a.count%3!==0||a.count>240000||v.target!==34963)return null;
+      return {attrs,index:row,count,totalWidth};
+    }
+    if(width%4!==0||v.target!==34962||a.type==='SCALAR'||a.count>100000)return null;
+    if(count===null)count=a.count;
+    if(count!==a.count)return null;
+    totalWidth+=width;if(totalWidth>256)return null;
+    attrs.push(row);
+  }
+  return null;
+}
+function vertexRow(decoded,a,i){
+  const r=decoded.ranges[a.view],start=r.start+i*a.width;
+  return decoded.bin.subarray(start,start+a.width);
+}
+function vertexIndex(decoded,a,i){return vertexRow(decoded,a,i).readUIntLE(0,a.width);}
+function verifyVertexEquivalence(before,after,mapping){
+  const a=decode(before),b=decode(after),x=vertexLayout(a),y=vertexLayout(b);
+  requireThat(x&&y&&Array.isArray(mapping)&&mapping.length===x.count&&y.count<=x.count,'Invalid vertex conversion proof');
+  const seen=new Set(),changed=new Set();
+  for(let i=0;i<x.count;i++){
+    const target=mapping[i];
+    requireThat(Number.isSafeInteger(target)&&target>=0&&target<y.count,'Invalid vertex mapping');
+    if(!seen.has(target)){requireThat(target===seen.size,'Noncanonical vertex mapping');seen.add(target);}
+    for(let k=0;k<x.attrs.length;k++)
+      requireThat(vertexRow(a,x.attrs[k],i).equals(vertexRow(b,y.attrs[k],target)),'Vertex attribute tuple changed');
+  }
+  requireThat(seen.size===y.count,'Unmapped output vertex');
+  const expected=normalized(a.json);
+  for(const attr of x.attrs){
+    expected.accessors[attr.id].count=y.count;
+    expected.bufferViews[attr.view].byteLength=y.count*attr.width;
+    changed.add(attr.view);
+  }
+  let min=Infinity,max=-Infinity;
+  for(let i=0;i<x.index.count;i++){
+    const old=vertexIndex(a,x.index,i),value=vertexIndex(b,y.index,i);
+    requireThat(old<x.count&&value===mapping[old],'Triangle corner mapping changed');
+    min=Math.min(min,value);max=Math.max(max,value);
+  }
+  const index=expected.accessors[x.index.id];
+  if(index.min!==undefined)index.min=[min];
+  if(index.max!==undefined)index.max=[max];
+  changed.add(x.index.view);
+  assert.deepStrictEqual(expected,normalized(b.json),'Unexpected non-layout vertex JSON change');
+  for(const r of a.ranges){
+    requireThat(r.start%4===b.ranges[r.i].start%4,'Changed alignment');
+    if(!changed.has(r.i))requireThat(viewBytes(a,r.i).equals(viewBytes(b,r.i)),'Non-vertex buffer view bytes changed');
+  }
+  return true;
+}
+function deduplicateVertices(bytes){
+  const source=decode(bytes),baseline=repack(bytes),layout=vertexLayout(source);
+  if(!layout)return {bytes:baseline,removedVertices:0,vertexBytesSaved:0};
+  const {attrs,index,count,totalWidth}=layout;
+  const seen=new Map(),mapping=[],representatives=[];
+  // Exact fixed-width tuple keys, not epsilon welding or hash-only matching.
+  for(let i=0;i<count;i++){
+    const key=Buffer.concat(attrs.map(a=>vertexRow(source,a,i)),totalWidth).toString('base64');
+    if(!seen.has(key)){seen.set(key,representatives.length);representatives.push(i);}
+    mapping.push(seen.get(key));
+  }
+  const removedVertices=count-representatives.length;
+  if(!removedVertices)return {bytes:baseline,removedVertices:0,vertexBytesSaved:0};
+  const json=structuredClone(source.json),data=Buffer.from(source.bin);
+  for(const attr of attrs){
+    const r=source.ranges[attr.view];
+    for(const [n,i] of representatives.entries())vertexRow(source,attr,i).copy(data,r.start+n*attr.width);
+    json.accessors[attr.id].count=representatives.length;
+    json.bufferViews[attr.view].byteLength=representatives.length*attr.width;
+  }
+  let min=Infinity,max=-Infinity;
+  for(let n=0;n<index.count;n++){
+    const old=vertexIndex(source,index,n);
+    requireThat(old<count,'Index outside vertex range');
+    const value=mapping[old];
+    data.writeUIntLE(value,source.ranges[index.view].start+n*index.width,index.width);
+    min=Math.min(min,value);max=Math.max(max,value);
+  }
+  if(json.accessors[index.id].min!==undefined)json.accessors[index.id].min=[min];
+  if(json.accessors[index.id].max!==undefined)json.accessors[index.id].max=[max];
+  const candidate=repack(encode(json,data));
+  if(candidate.length>=baseline.length)return {bytes:baseline,removedVertices:0,vertexBytesSaved:0};
+  verifyVertexEquivalence(bytes,candidate,mapping);
+  return {bytes:candidate,removedVertices,vertexBytesSaved:removedVertices*totalWidth};
+}
 
 // Only exclusive, non-overlapping, plain image views can be removed.
 // Preserve separate image, texture and sampler objects and every image byte.
@@ -326,17 +453,24 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   requireThat(sha(bytes)===descriptor.runtime.sha256,'Source runtime digest mismatch');
   const before=await inspectModel(bytes,spec,descriptor);
   const result=profile===INDEX_PROFILE?narrowIndices(bytes):
-    profile===IMAGE_PROFILE?deduplicateImages(bytes):{bytes:repack(bytes)};
-  result.converted??=[];result.imagePairs??=[];
+    profile===IMAGE_PROFILE?deduplicateImages(bytes):
+    profile===VERTEX_PROFILE?deduplicateVertices(bytes):{bytes:repack(bytes)};
+  result.converted??=[];result.imagePairs??=[];result.removedVertices??=0;result.vertexBytesSaved??=0;
   const out=result.bytes;
   const after=await inspectModel(out,spec,descriptor);
   const a=counts(bytes,before),b=counts(out,after);
-  assert.deepStrictEqual({...a,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null},
-    {...b,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null},'Structural metrics changed');
+  assert.deepStrictEqual({...a,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null,vertices:0},
+    {...b,glbBytes:0,indexAccessorBytes:0,geometryReferencedViewBytes:null,vertices:0},'Structural metrics changed');
+  const decodedSource=decode(bytes);
+  const sceneStack=[...decodedSource.json.scenes[decodedSource.json.scene].nodes];let instances=0;
+  while(sceneStack.length){const node=decodedSource.json.nodes[sceneStack.pop()];
+    if(node.mesh!==undefined)instances++;sceneStack.push(...(node.children||[]));}
+  requireThat(a.vertices-b.vertices===result.removedVertices*instances,'Unexpected vertex count change');
+  assert.deepStrictEqual(before.dimensions,after.dimensions,'World dimensions changed');
   const saved=a.indexAccessorBytes-b.indexAccessorBytes;
   requireThat(saved>=0,'Index payload grew');
   const av=a.geometryReferencedViewBytes,bv=b.geometryReferencedViewBytes;
-  assert.deepStrictEqual(bv,{...av,index:av.index-saved,combined:av.combined-saved},
+  assert.deepStrictEqual(bv,{...av,vertex:av.vertex-result.vertexBytesSaved,index:av.index-saved,combined:av.combined-saved-result.vertexBytesSaved},
     'Unexpected geometry buffer-view payload change');
   const imageBefore=embeddedImageBytes(bytes),imageAfter=embeddedImageBytes(out);
   const decodeForImageProof=decode(bytes);
@@ -347,10 +481,11 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
   return {bytes:out,report:{version:1,identity,derivativeId:sha(JSON.stringify(identity)),
     status:out.length<bytes.length?'reduced':'no-benefit',before:a,after:b,bytesSaved:bytes.length-out.length,
     convertedIndexAccessors:result.converted,indexAccessorBytesSaved:a.indexAccessorBytes-b.indexAccessorBytes,
+    removedDuplicateVertices:result.removedVertices,vertexPayloadBytesSaved:result.vertexBytesSaved,
     duplicateImageViews:result.imagePairs,embeddedImageBytesBefore:imageBefore,embeddedImageBytesAfter:imageAfter,
     embeddedImageBytesSaved:imageSaved,
-    equivalence:result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
-    geometryAndAnimation:'exact decoded core data preserved; no rendered deviation measurement',
+    equivalence:result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
+    geometryAndAnimation:result.removedVertices?'exact corner attributes preserved; vertex identity/connectivity changed by welding; no rendered deviation measurement':'exact decoded core data preserved; no rendered deviation measurement',
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
     geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
     elapsedMilliseconds:performance.now()-t,processPeakRSSKiB:process.resourceUsage().maxRSS}};
@@ -364,7 +499,7 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
 async function main(){
   const [dir,out,flag,profile]=process.argv.slice(2);
   requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
-    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1]');
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1]');
   const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
@@ -380,5 +515,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

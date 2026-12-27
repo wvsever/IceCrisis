@@ -123,7 +123,7 @@ def select_smallest(destination, source, selection, profiles):
     not a reason to silently omit that profile from the comparison.
     """
     start = time.perf_counter()
-    p.require(isinstance(profiles, (list, tuple)) and 1 <= len(profiles) <= 3 and
+    p.require(isinstance(profiles, (list, tuple)) and 1 <= len(profiles) <= len(p.PROFILES) and
               all(isinstance(profile, str) and profile in p.PROFILES for profile in profiles) and
               len(set(profiles)) == len(profiles), "Explicit unique allowlisted profiles required")
     profiles = sorted(profiles)
@@ -140,7 +140,7 @@ def select_smallest(destination, source, selection, profiles):
         best = None
         for profile in profiles:
             # Fresh bounded reader per attempt, always pinned to the same head.
-            # At most three independent reads/optimizations; never keep every
+            # At most one read/optimization per allowlisted profile; never keep every
             # profile's objects or ZIP in memory or on disk simultaneously.
             attempt = p.GitSource(source.head, source.root)
             attempt_start = time.perf_counter()
