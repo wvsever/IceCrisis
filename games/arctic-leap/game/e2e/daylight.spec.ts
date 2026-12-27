@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { expectWithinBudget } from './budget';
 
@@ -22,6 +23,8 @@ test('daylight atmosphere evidence at the starting floe', async ({ page }, info)
   expect(evidence.report.passes.shadow.calls).toBeGreaterThan(0);
   await expectWithinBudget(page);
   await page.locator('#game canvas').screenshot({ path: info.outputPath('daylight.png') });
-  await info.attach('daylight-measurements', { body: JSON.stringify({ seed: 42, ...evidence }, null, 2), contentType: 'application/json' });
+  const measurements = info.outputPath('daylight-measurements.json');
+  await writeFile(measurements, JSON.stringify({ seed: 42, ...evidence }, null, 2));
+  await info.attach('daylight-measurements', { path: measurements, contentType: 'application/json' });
   expect(errors).toEqual([]);
 });
