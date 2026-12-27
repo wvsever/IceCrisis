@@ -117,9 +117,10 @@ void main() {
   vec3 reflected = skyColor(normalize(bounce));
   #ifdef MIRROR
     vec4 q = uMirrorMatrix * vec4(p.x, 0.0, p.y, 1.0);
-    vec2 uv = q.xy / q.w + slope * vec2(0.12, 0.40);
+    // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
+    vec2 uv = q.xy / q.w + slope * vec2(0.12, 0.40) / (1.0 + distance * 0.05);
     // Objects only, already weighted by their coverage; the sky between them varies with every wave.
-    vec4 objects = texture2D(uMirror, clamp(uv, 0.002, 0.998));
+    vec4 objects = texture2D(uMirror, clamp(uv, 0.002, 0.998), 0.4);
     reflected = reflected * (1.0 - objects.a) + objects.rgb;
   #endif
 
@@ -219,7 +220,11 @@ export class Ocean {
 
   constructor(course: Course, private readonly quality: Quality) {
     this.floes = course.floes.map(() => new Vector4());
-    this.mirror = quality.mirror ? new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0 }) : null;
+    this.mirror = quality.mirror ? new WebGLRenderTarget(1, 1, {
+      type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0,
+      // Waves send neighbouring pixels to distant spots of the picture. Without smaller versions to blend from, the thin dark ice edge breaks up into speckle.
+      generateMipmaps: true, minFilter: LinearMipmapLinearFilter,
+    }) : null;
     const material = new ShaderMaterial({
       vertexShader, fragmentShader, transparent: true, depthWrite: false,
       defines: { FLOES: course.floes.length, ...(this.mirror ? { MIRROR: '', FINE: '' } : {}) },
