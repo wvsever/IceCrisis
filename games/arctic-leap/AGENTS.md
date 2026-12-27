@@ -28,3 +28,6 @@ Merging the authority implementation or its documentation does not activate prod
 
 ## Current limitations and ongoing work
 Check actual main and workflow results rather than assuming open PRs are merged. Editable-master lifecycle coverage, production-grade animation and visual defect diagnostics, optimization, integrated rendered scenes and real production evidence are separate workstreams. Pending changes must be reconciled before relying on them. Never report completion, performance, artistic acceptance or runtime acceptance without exact supporting evidence.
+
+## Visual polish and runtime workstreams
+Follow [visual and gameplay polish](docs/visual-polish.md) for prioritized M2/M3 increments. Reconcile its baseline PRs against current main and active claims before selecting a narrow scope; a workstream label is not an exclusive claim. Keep game, Factory verification and individual asset changes separate. Deliver comparable exact-build browser evidence with positive/negative fixtures and measured budgets; do not infer acceptance from the owner reference screenshot or a Factory preview. Never bypass the production stop for a more realistic demo.
