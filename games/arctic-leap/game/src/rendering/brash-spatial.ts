@@ -45,11 +45,11 @@ export class SpatialBrash {
   private readonly resources = new Map<number, ReturnType<typeof brashResources>>();
   private disposed = false;
 
-  constructor(pieces: readonly IcePiece[], cellSize: number) {
+  constructor(pieces: readonly IcePiece[], cellSize: number, factory = brashResources) {
     this.batches = partitionIce(pieces, cellSize).map(cell => {
       let resources = this.resources.get(cell.variant);
       if (!resources) {
-        resources = brashResources(cell.variant);
+        resources = factory(cell.variant);
         this.resources.set(cell.variant, resources);
       }
       const batch = brokenIce(cell.variant, cell.pieces, resources);
@@ -78,6 +78,29 @@ export class SpatialBrash {
       result.triangles += (mesh.geometry.index!.count / 3) * mesh.count;
     }
     return result;
+  }
+
+  /** Exact typed-array byte lengths of owned geometry/index/instance buffers.
+   * Not GPU allocation, driver overhead, texture memory or residency. */
+  bufferBytes(): { geometry: number; instances: number; total: number } {
+    if (this.disposed) return { geometry: 0, instances: 0, total: 0 };
+    const seen = new Set<ArrayBufferLike>();
+    const bytes = (array: ArrayBufferView) => {
+      if (seen.has(array.buffer)) return 0;
+      seen.add(array.buffer);
+      return array.buffer.byteLength;
+    };
+    let geometry = 0, instances = 0;
+    for (const resource of this.resources.values()) {
+      const g = resource.geometry;
+      if (g.index) geometry += bytes(g.index.array);
+      for (const attribute of Object.values(g.attributes)) geometry += bytes(attribute.array);
+    }
+    for (const { mesh } of this.batches) {
+      instances += bytes(mesh.instanceMatrix.array);
+      if (mesh.instanceColor) instances += bytes(mesh.instanceColor.array);
+    }
+    return { geometry, instances, total: geometry + instances };
   }
 
   get meshes(): readonly InstancedMesh[] { return this.batches.map(batch => batch.mesh); }
