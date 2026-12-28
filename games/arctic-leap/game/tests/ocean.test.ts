@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { swellAt } from '../src/rendering/ocean';
+import { Ocean, swellAt } from '../src/rendering/ocean';
+import { swimWake } from '../src/rendering/swim-wake';
+import { BEAR, DT } from '../src/simulation/constants';
+import type { BearMode } from '../src/simulation/simulation';
+import { floePose } from '../src/simulation/course';
+import { QUALITY } from '../src/rendering/quality';
+import { defaultCourse } from './helpers';
 import { waterSurfaceAt, SWELL_FADE, WATER_SURFACE_GLSL } from '../src/rendering/water-surface';
 
 test('the swell stays below the lip of the ice and moves without jumps', () => {
@@ -22,4 +28,47 @@ test('cosmetic water height uses the same world phase and distance attenuation a
     expect(Math.abs(waterSurfaceAt(x, z, time, x + 100, z))).toBeLessThanOrEqual(Math.abs(h));
   }
   expect(WATER_SURFACE_GLSL).toContain('swell(p, h, slope)');
+});
+
+const swimmer = (x = 0, z = 0, vx = 0, vz = 0, mode: BearMode = 'swim') =>
+  ({ mode, position: { x, y: BEAR.swimHeight, z }, velocity: { x: vx, y: 0, z: vz } });
+
+test('swim wake follows actual fixed-step movement in world space', () => {
+  const before = swimmer();
+  const east = swimmer(BEAR.swimSpeed * DT, 0, BEAR.swimSpeed, 0);
+  expect(swimWake(before, east)).toEqual({ x: 1, z: 0, strength: 1 });
+  const north = swimmer(0, -BEAR.swimSpeed * DT, 0, -BEAR.swimSpeed);
+  expect(swimWake(before, north)).toEqual({ x: 0, z: -1, strength: 1 });
+  const slow = swimmer(BEAR.swimSpeed * DT / 2, 0, BEAR.swimSpeed, 0);
+  expect(swimWake(before, slow).strength).toBeCloseTo(0.5);
+  const diagonal = swimWake(before, swimmer(DT, DT, 1, 1));
+  expect(Math.hypot(diagonal.x, diagonal.z)).toBeCloseTo(1);
+  expect(diagonal.strength).toBe(1);
+});
+
+test('no propulsion wake on entry, exit, pause in place or non-propulsive contact correction', () => {
+  const before = swimmer(), moving = swimmer(DT, 0, 1, 0);
+  for (const [a, b] of [
+    [swimmer(0, 0, 0, 0, 'air'), moving],
+    [before, swimmer(DT, 0, 1, 0, 'climb')],
+    [before, swimmer(0, 0, 1, 0)],
+    [before, swimmer(DT, 0, 0, 0)],
+    [before, swimmer(-DT, 0, 1, 0)],
+    [before, swimmer(Number.NaN, 0, 1, 0)],
+  ] as const) expect(swimWake(a, b).strength).toBe(0);
+  expect(swimWake(before, moving)).toEqual(swimWake(before, moving));
+});
+
+test.each(['low', 'medium', 'high'] as const)('%s ocean updates wake uniforms without additional meshes or history', quality => {
+  const course = defaultCourse(), ocean = new Ocean(course, QUALITY[quality]);
+  const poses = course.floes.map(f => floePose(f, 2));
+  const before = swimmer(), current = swimmer(BEAR.swimSpeed * DT, 0, BEAR.swimSpeed, 0);
+  ocean.update(2, current.position, 0, 1, poses, swimWake(before, current));
+  expect(ocean.mesh.material.uniforms.uWake!.value.toArray()).toEqual([1, 0, 1]);
+  expect(ocean.mesh.material.uniforms.uSwimmer!.value.toArray()).toEqual([current.position.x, 0, 0, 1]);
+  ocean.update(0, before.position, 0, 0, poses, swimWake(before, before));
+  expect(ocean.mesh.material.uniforms.uWake!.value.toArray()).toEqual([0, 1, 0]);
+  ocean.mesh.geometry.dispose();
+  ocean.mesh.material.dispose();
+  ocean.dispose();
 });

@@ -9,6 +9,7 @@ import type { Quality } from './quality';
 import { SKY_GLSL, SUN_COLOR } from './sky';
 
 import { SWELL_FADE, WAVES_GLSL } from './water-surface';
+import type { SwimWake } from './swim-wake';
 export { swellAt } from './water-surface';
 
 const vertexShader = /* glsl */ `
@@ -36,7 +37,8 @@ uniform mat4 uMirrorMatrix;
 uniform vec4 uFloes[FLOES];
 uniform float uModels[FLOES];
 uniform float uEdge[64];
-uniform vec4 uSwimmer; // place, heading, 1 while swimming
+uniform vec4 uSwimmer; // place, body heading, immersion blend
+uniform vec3 uWake; // normalized travel direction (xz), propulsion strength
 uniform vec3 uSunColor;
 varying vec3 vWorld;
 varying float vHeight;
@@ -125,12 +127,25 @@ void main() {
   float wash = edge - 0.05 - 0.05 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) - vHeight * 0.5;
   float band = exp(-max(wash, 0.0) * 6.5);
   if (uSwimmer.w > 0.0 && distance < 60.0) {
-    // Broken water along the back and shoulders, and two lines of it that spread out behind.
+    // Body contact follows the bear's orientation. A propulsion wake follows
+    // actual travel, even while the head and body are turning.
     vec2 off = p - uSwimmer.xy, ahead = vec2(sin(uSwimmer.z), cos(uSwimmer.z));
-    float along = dot(off, ahead), aside = abs(off.x * ahead.y - off.y * ahead.x), behind = -along - 0.25;
+    float along = dot(off, ahead), aside = abs(off.x * ahead.y - off.y * ahead.x);
     float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.17;
-    float trail = behind > 0.0 ? exp(-abs(aside - 0.19 - behind * 0.34) * 11.0 - behind * 1.3) : 0.0;
-    band = max(band, uSwimmer.w * max(0.62 * exp(-abs(skin - 0.02) * 9.0), 0.66 * trail));
+    float contact = mix(0.20, 0.62, uWake.z) * exp(-abs(skin - 0.02) * 9.0);
+    float trail = 0.0;
+    if (uWake.z > 0.0) {
+      // A widening, broken V, bounded to a few metres at full swim speed.
+      float back = -dot(off, uWake.xy) - 0.25;
+      float cross = abs(off.x * uWake.y - off.y * uWake.x);
+      float reach = mix(0.35, 3.0, uWake.z);
+      if (back > 0.0 && back < reach) {
+        float width = 0.19 + back * 0.34;
+        float taper = smoothstep(0.0, 0.12, back) * (1.0 - smoothstep(reach * 0.55, reach, back));
+        trail = 0.66 * uWake.z * taper * exp(-abs(cross - width) * 11.0 - back * 0.65);
+      }
+    }
+    band = max(band, uSwimmer.w * max(contact, trail) * smoothstep(-0.15, 0.12, edge));
   }
   float foam = 0.0;
   if (band > 0.03) {
@@ -200,6 +215,7 @@ export class Ocean {
   private readonly ripples = rippleTexture();
   private readonly floes: Vector4[];
   private readonly swimmer = new Vector4();
+  private readonly wake = new Vector3(0, 1, 0);
   private readonly mirror: WebGLRenderTarget | null;
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly mirrorMatrix = new Matrix4();
@@ -225,6 +241,7 @@ export class Ocean {
         uModels: { value: course.floes.map((f) => (f.model === 'ice-floe-a' ? 0 : 1)) },
         uEdge: { value: [...ICE_EDGE['ice-floe-a'], ...ICE_EDGE['ice-floe-b']] },
         uSwimmer: { value: this.swimmer },
+        uWake: { value: this.wake },
         uSunColor: { value: SUN_COLOR },
       },
     });
@@ -237,11 +254,12 @@ export class Ocean {
     this.mirror?.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
   }
 
-  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[]) {
+  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[], wake: SwimWake) {
     this.mesh.material.uniforms.uTime!.value = time;
     this.mesh.position.set(at.x, 0, at.z);
     poses.forEach((p, i) => this.floes[i]!.set(p.x, p.z, p.cos, p.sin));
     this.swimmer.set(at.x, at.z, yaw, afloat);
+    this.wake.set(wake.x, wake.z, wake.strength);
   }
 
   /** Draws the objects that the water reflects: everything above the surface, seen from below it, on a transparent ground. */
