@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>VP-01 proxy comparison</title></head>
 <body style="margin:0;background:#43566a"><script type="module">
-import { ACESFilmicToneMapping, DirectionalLight, HemisphereLight, Mesh, OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, DirectionalLight, HemisphereLight, Mesh, OrthographicCamera, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three';
 import { createPlaceholder } from '../../src/assets/placeholders.ts';
 import { baselineBear } from './bear-proxy-baseline.ts';
 
@@ -36,8 +36,13 @@ window.proxyCompare = (version, view) => {
   camera.updateMatrixWorld();
   renderer.render(scene, camera);
   let vertices = 0, triangles = 0, geometryBytes = 0;
+  const materialTextures = new Set();
   models[version].traverse(object => {
     if (!(object instanceof Mesh)) return;
+    // Renderer memory includes internally allocated lookup textures, not just model maps.
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      for (const value of Object.values(material)) if (value instanceof Texture) materialTextures.add(value);
+    }
     const g = object.geometry;
     vertices += g.attributes.position.count;
     triangles += g.index.count / 3;
@@ -51,7 +56,7 @@ window.proxyCompare = (version, view) => {
     if (pixels[i] !== pixels[0] || pixels[i+1] !== pixels[1] || pixels[i+2] !== pixels[2]) subjectPixels++;
   }
   return { version, view, width, height, vertices, triangles, geometryBytes, drawCalls: renderer.info.render.calls,
-    renderedTriangles: renderer.info.render.triangles, textures: renderer.info.memory.textures,
+    renderedTriangles: renderer.info.render.triangles, modelTextures: materialTextures.size, rendererTextures: renderer.info.memory.textures,
     subjectPixels, renderer: gl.getParameter(gl.RENDERER) };
 };
 window.proxyDispose = () => {

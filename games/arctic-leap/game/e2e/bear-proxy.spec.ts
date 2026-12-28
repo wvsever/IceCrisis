@@ -3,7 +3,7 @@ import { createServer } from 'vite';
 
 interface Measurement {
   version: string; view: string; triangles: number; vertices: number; geometryBytes: number;
-  drawCalls: number; renderedTriangles: number; textures: number; subjectPixels: number;
+  drawCalls: number; renderedTriangles: number; modelTextures: number; rendererTextures: number; subjectPixels: number;
 }
 declare global {
   interface Window {
@@ -32,12 +32,13 @@ test('proxy front, side, rear and gameplay-distance comparison', async ({ page }
         expect(measured.subjectPixels).toBeGreaterThan(100);
         expect(measured.drawCalls).toBe(7);
         expect(measured.renderedTriangles).toBe(measured.triangles);
-        expect(measured.textures).toBe(0);
+        expect(measured.modelTextures).toBe(0);
         pair.push(measured);
         await page.screenshot({ path: info.outputPath(`proxy-${view}-${version}.png`) });
       }
       expect(pair[1]!.triangles).toBeLessThan(pair[0]!.triangles);
       expect(pair[1]!.geometryBytes).toBeLessThan(pair[0]!.geometryBytes);
+      expect(pair[1]!.rendererTextures).toBe(pair[0]!.rendererTextures);
       results.push(...pair);
     }
     await info.attach('proxy-comparison', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
