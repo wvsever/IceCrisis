@@ -390,6 +390,30 @@ class BearMotion(unittest.TestCase):
         self.assertGreaterEqual(jaw[4], .42)
         self.assertLess(jaw[6], .12)
 
+    def test_swimming_paddle_reversals_have_continuous_velocity(self):
+        h = 1e-6
+        for t in (0., .5, 1.):
+            with self.subTest(phase=t):
+                at = np.array(bear_motion.swim_forepaw(t))
+                before = np.array(bear_motion.swim_forepaw(t - h))
+                after = np.array(bear_motion.swim_forepaw(t + h))
+                np.testing.assert_allclose((at - before) / h, (after - at) / h, atol=1e-4)
+        np.testing.assert_allclose(bear_motion.swim_forepaw(0), (.285, .074, .85, .03, 0), atol=1e-12)
+        np.testing.assert_allclose(bear_motion.swim_forepaw(.5), (-.095, .074, 1.55, .03, 0), atol=1e-12)
+
+    def test_swimming_pull_is_deeper_and_wider_than_recovery(self):
+        samples = np.array([bear_motion.swim_forepaw(t / 1000) for t in range(1001)])
+        self.assertAlmostEqual(samples[:, 1].min(), -.018, delta=1e-5)
+        self.assertAlmostEqual(samples[:, 1].max(), .184, delta=1e-5)
+        # From the forward reach to the trailing reversal, the paddle moves back;
+        # recovery moves forward with the paw raised and closer to the body.
+        self.assertTrue((np.diff(samples[:501, 0]) <= 1e-12).all())
+        self.assertTrue((np.diff(samples[500:, 0]) >= -1e-12).all())
+        self.assertTrue((samples[1:500, 1] < .074).all())
+        self.assertTrue((samples[501:1000, 1] > .074).all())
+        self.assertTrue((samples[1:500, 3] > .03).all())
+        self.assertTrue((samples[501:1000, 3] < .03).all())
+
     def test_swimming_bear_lies_low_with_its_nose_clear(self):
         nose, water = bear_rig.at(0, .667, .613), -bear_motion.SWIM_HEIGHT
         for pose in self.clips["swim"]:

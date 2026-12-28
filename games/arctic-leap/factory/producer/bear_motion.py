@@ -147,6 +147,23 @@ GATHER = pose(y=.005, z=-.015, pitch=.10, pelvis=-.20, chest=.10, neck=.26, head
               **pair(("FL", "FR"), .200, .045, .05, .012, split=.014), **pair(("HL", "HR"), .075, .045, .30, .025, split=-.018))
 
 
+def swim_forepaw(phase):
+    """Alternating pectoral paddle: deep, wide pull and folded, shallow recovery.
+
+    The asymmetric depth curve is smooth through both reversals. Keep the
+    existing reach and depth extrema and half-cycle timing (climb entry uses
+    the exact phase-zero pose). See Pagano et al. (2019), doi:10.1111/mms.12556
+    for subadult polar bear aquatic locomotion; dimensions here are authored.
+    """
+    t = 2 * np.pi * (phase % 1)
+    a = t - .35 * np.sin(t)
+    s, c = np.sin(a), np.cos(a)
+    pull = float(smoothstep(-.35, .35, s))
+    depth = .074 - (.101 - .009 * s) * s
+    return paw(.095 + .19 * c, depth, .95 - .35 * c - .55 * s + .5 * pull,
+               .030 + .050 * s, .12 * s)
+
+
 def climb_path(frame, last=40):
     """Where the game has the bear's origin, from the ice edge and from the ice top, while it climbs out."""
     u = frame / last
@@ -311,13 +328,6 @@ def clips(bones):
                HR=[(3, (-.16, .110, 1.2, .03)), (5.3, (.02, .060, .45, .02)), (7, (0, 0, 0))])
 
     def swim(t):
-        def paddle(o):
-            # The pull is wide and deep with the sole to the water; the paw comes back folded, close under the chest.
-            a = tau * (t + o) - .35 * np.sin(tau * (t + o))
-            pull = float(smoothstep(-.35, .35, np.sin(a)))
-            return paw(.095 + .19 * np.cos(a), .074 - (.092 if np.sin(a) > 0 else .110) * np.sin(a), .95 - .35 * np.cos(a) - .55 * np.sin(a) + .5 * pull,
-                       .030 + .050 * np.sin(a), .12 * np.sin(a))
-
         def trail(o):
             a = tau * (t + o)
             return paw(-.44 + .030 * np.cos(a), .100 + .028 * np.sin(a), 2.35 + .16 * np.sin(a + .9), -.035 + .010 * np.sin(a - .5))
@@ -326,7 +336,7 @@ def clips(bones):
                     pelvis=.08, hips=-.05 * np.cos(tau * (t - .35)), hiproll=-.03 * once, chest=-.05, ribs=-.05 * once, ribroll=.02 * once,
                     neck=-.24 + .020 * np.cos(2 * tau * (t - .3)), head=.23 - .015 * np.cos(2 * tau * (t - .34)), turn=.05 * once, tilt=-.045 * once,
                     earL=-.25, earR=-.25, tail=-.35, wag=.1 * np.cos(tau * (t - .5)), elbow=.18, knee=.1,
-                    FL=paddle(0), FR=paddle(.5), HL=trail(.55), HR=trail(.05))
+                    FL=swim_forepaw(t), FR=swim_forepaw(t + .5), HL=trail(.55), HR=trail(.05))
 
     def climb():
         start = pose(**swim(0))
