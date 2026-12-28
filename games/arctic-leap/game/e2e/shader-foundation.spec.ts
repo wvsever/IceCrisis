@@ -50,6 +50,30 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         expect(result.dispatch?.plan.status).toBe('unsupported');
       }
       expect(errors).toEqual([]);
+      // Separate page/fixture so GPU-09 can independently maintain the
+      // original backend and optical witness implementation.
+      await page.goto(`http://127.0.0.1:${address.port}/e2e/fixtures/shader-normals.html`);
+      await page.waitForFunction(() => 'normalWitness' in window);
+      const normals = await page.evaluate(async requested => {
+        const fixture = window as unknown as { normalWitness(backend: string): Promise<{
+          actual: string; compile: { status: string }; negative: { status: string; reason?: string };
+          flat: number[]; perturbed: number[]; afterRejected: number[]; invalidStrength: boolean;
+          invalidColorSpace: boolean; replacementRejected: boolean; textureRetained: boolean;
+        }> };
+        return fixture.normalWitness(requested);
+      }, backend);
+      await info.attach('shader-normal-graph-witness', { body: JSON.stringify(normals, null, 2), contentType: 'application/json' });
+      expect(normals.actual).toBe(backend);
+      expect(normals.compile.status).toBe('completed');
+      expect(normals.perturbed[0]).toBeGreaterThan(normals.flat[0] + 10);
+      expect(normals.afterRejected).toEqual(normals.perturbed);
+      expect(normals.invalidStrength).toBe(true);
+      expect(normals.invalidColorSpace).toBe(true);
+      expect(normals.replacementRejected).toBe(true);
+      expect(normals.textureRetained).toBe(true);
+      expect(normals.negative.status).toBe('failed');
+      expect(normals.negative.reason).toContain('GPU02_INTENTIONAL_GRAPH_FAILURE');
+      expect(errors).toEqual([]);
     } finally { await server.close(); }
   });
 }
