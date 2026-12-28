@@ -1,7 +1,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, Vector4, type Material, type Mesh, type Object3D } from 'three';
 import { createRandom } from '../simulation/math';
 import { CONTACT_GLSL, CONTACT_VERTEX_GLSL, type Contact } from './contact';
-import { DAYLIGHT, type LightProfile } from './light';
+import { DAYLIGHT, dimmed, type LightProfile } from './light';
 import { sunGlsl } from './sky';
 
 const pars = (light: LightProfile) => /* glsl */ `
@@ -68,7 +68,7 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   // Light from the sun that has come through the ice shows on steep faces turned away from it, most where one looks towards the sun.
   vec3 iceNormal = inverseTransformDirection(normal, viewMatrix), iceView = inverseTransformDirection(-geometryViewDir, viewMatrix);
   float through = smoothstep(0.75, 0.2, abs(iceNormal.y)) * smoothstep(-0.2, 0.8, -dot(iceNormal, SUN));
-  reflectedLight.directDiffuse += through * (0.45 + 0.55 * max(dot(iceView, SUN), 0.0)) * vec3(0.05, 0.30, 0.40);
+  reflectedLight.directDiffuse += through * (0.45 + 0.55 * max(dot(iceView, SUN), 0.0)) * vec3(0.05, 0.30, 0.40)${dimmed(light)};
   #ifdef SPARKLE
   {
     // Single crystals that happen to mirror the sun. They fade where a pixel covers more than one.

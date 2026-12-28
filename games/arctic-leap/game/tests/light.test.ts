@@ -1,7 +1,9 @@
 import { Color, Mesh, ShaderMaterial, Vector3, type Object3D } from 'three';
 import { expect, test } from 'vitest';
 import { Effects } from '../src/rendering/effects';
-import { DAYLIGHT, type LightProfile } from '../src/rendering/light';
+import { AURORA_STEPS, auroraGlow } from '../src/rendering/aurora';
+import { DAYLIGHT, dimmed, LIGHTS, type LightProfile } from '../src/rendering/light';
+import { isLight, LIGHT_NAMES } from '../src/rendering/light-names';
 import { Ocean } from '../src/rendering/ocean';
 import { paintHorizon } from '../src/rendering/panorama';
 import { QUALITY } from '../src/rendering/quality';
@@ -51,4 +53,35 @@ test('water, effects and land all follow the light they are given', () => {
   });
   const { horizon } = decorate(course), bright = (light?: LightProfile) => (paintHorizon(horizon, 256, light).image.data as Uint8Array).reduce((sum, v) => sum + v, 0);
   expect(bright(OTHER)).toBeLessThan(bright() * 0.8);
+});
+
+test('daylight shaders know nothing of the night', () => {
+  const course = defaultCourse(), sky = createSky(3).material as ShaderMaterial, water = new Ocean(course, QUALITY.medium).mesh.material;
+  for (const { fragmentShader, uniforms, defines } of [sky, water]) {
+    expect(fragmentShader).not.toMatch(/aurora|stars|moonFace/i);
+    expect(uniforms.uAurora).toBeUndefined();
+    expect(defines.AURORA_STEPS).toBeUndefined();
+  }
+  expect(dimmed(DAYLIGHT)).toBe('');
+});
+
+test('every light that can be chosen exists, and nothing else can be', () => {
+  expect(Object.keys(LIGHTS)).toEqual([...LIGHT_NAMES]);
+  for (const name of LIGHT_NAMES) {
+    expect(isLight(name)).toBe(true);
+    expect(LIGHTS[name].name).toBe(name);
+    expect(LIGHTS[name].sun.direction.length()).toBeCloseTo(1, 12);
+  }
+  for (const other of ['', 'night', 'toString', null, undefined, 1]) expect(isLight(other)).toBe(false);
+});
+
+test('the northern lights brighten and fade slowly, and never flash', () => {
+  for (let t = 0; t < 600; t += 0.1) {
+    expect(auroraGlow(t)).toBeGreaterThan(0.55);
+    expect(auroraGlow(t)).toBeLessThanOrEqual(1);
+    // Less than three percent in a second.
+    expect(Math.abs(auroraGlow(t + 1) - auroraGlow(t))).toBeLessThan(0.03);
+  }
+  expect(AURORA_STEPS.low).toBeLessThan(AURORA_STEPS.medium);
+  expect(AURORA_STEPS.medium).toBeLessThan(AURORA_STEPS.high);
 });
