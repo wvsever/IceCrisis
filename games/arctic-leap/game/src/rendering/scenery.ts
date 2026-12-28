@@ -5,19 +5,21 @@ import type { AssetLibrary } from '../assets/loader';
 import type { Course } from '../simulation/course';
 import { clamp, createRandom, lerp, type Vec3 } from '../simulation/math';
 import { FLOE_SHAPES } from '../simulation/shapes';
+import { placePack } from '../world/pack';
 import { decorate, icePose, type FarBerg, type IcePiece } from '../world/decoration';
 import { airAt } from './film';
 import { createPanorama } from './panorama';
+import { PackIce } from './pack-ice';
 import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
 import type { Quality, QualityName } from './quality';
 import { DAYLIGHT, type LightProfile } from './light';
 import { skyGlsl } from './sky';
 
 /** Quality changes how much is drawn, never where: each level shows the first part of the same lists. */
-export const SCENERY: Record<QualityName, { ice: number; farBergs: number; columns: number }> = {
-  low: { ice: 0.35, farBergs: 7, columns: 4096 },
-  medium: { ice: 0.65, farBergs: 10, columns: 4096 },
-  high: { ice: 1, farBergs: 13, columns: 8192 },
+export const SCENERY: Record<QualityName, { ice: number; pack: number; farBergs: number; columns: number }> = {
+  low: { ice: 0.35, pack: 0.35, farBergs: 7, columns: 4096 },
+  medium: { ice: 0.65, pack: 0.6, farBergs: 10, columns: 4096 },
+  high: { ice: 1, pack: 1, farBergs: 13, columns: 8192 },
 };
 
 const NOISE_GLSL = /* glsl */ `
@@ -39,6 +41,8 @@ export class Scenery {
   readonly icebergs: Object3D[];
   private readonly land: Mesh;
   private readonly ice: { mesh: InstancedMesh; pieces: IcePiece[] }[];
+  /** Floes out of the player's reach, all around the course. */
+  readonly pack: PackIce;
   private readonly slush: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly cloth: { mesh: Mesh<BufferGeometry>; rest: Float32Array };
 
@@ -56,11 +60,13 @@ export class Scenery {
     const pieces = plan.ice.slice(0, Math.round(plan.ice.length * level.ice));
     this.ice = Array.from({ length: ICE_VARIANTS }, (_, variant) => pieces.filter((p) => iceVariant(p) === variant))
       .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch)] : []);
+    const pack = placePack(course, plan.nearBergs);
+    this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)));
     this.flag = new Group();
     this.cloth = pennant();
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);
     this.flag.add(this.cloth.mesh);
-    this.unreflected = [this.slush, ...this.ice.map((i) => i.mesh)];
+    this.unreflected = [this.slush, this.pack.group, ...this.ice.map((i) => i.mesh)];
     this.group.add(this.land, farBergs(plan.farBergs.slice(0, level.farBergs), light), ...this.icebergs, ...this.unreflected);
   }
 
@@ -90,7 +96,7 @@ export class Scenery {
   }
 
   /** Geometry, materials and textures are released with the scene. */
-  dispose() { for (const { mesh } of this.ice) mesh.dispose(); }
+  dispose() { for (const { mesh } of this.ice) mesh.dispose(); this.pack.dispose(); }
 }
 
 function geometryOf(positions: number[], index: number[], colors?: number[]): BufferGeometry {

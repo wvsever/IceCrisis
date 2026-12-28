@@ -1,3 +1,4 @@
+import { PerspectiveCamera, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { Ocean, swellAt } from '../src/rendering/ocean';
 import { swimWake } from '../src/rendering/swim-wake';
@@ -70,5 +71,25 @@ test.each(['low', 'medium', 'high'] as const)('%s ocean updates wake uniforms wi
   expect(ocean.mesh.material.uniforms.uWake!.value.toArray()).toEqual([0, 1, 0]);
   ocean.mesh.geometry.dispose();
   ocean.mesh.material.dispose();
+  ocean.dispose();
+});
+
+test('only the water in view is drawn, with the same points in the same order', () => {
+  const course = defaultCourse(), ocean = new Ocean(course, QUALITY.medium), { index } = ocean.mesh.geometry, all = Array.from(index!.array), camera = new PerspectiveCamera(58, 16 / 9, 0.1, 1200);
+  const quads = (part: number[]) => { const set = new Set<string>(); for (let i = 0; i < part.length; i += 3) set.add(part.slice(i, i + 3).join()); return set; };
+  const whole = quads(all), { position } = ocean.mesh.geometry.attributes;
+  for (const [yaw, pitch] of [[0, -0.2], [2, -0.5], [4, 0.1]] as const) {
+    camera.position.set(3, 4, 6);
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    ocean.look(camera);
+    const { count } = ocean.mesh.geometry.drawRange, part = Array.from(index!.array).slice(0, count), kept = quads(part);
+    expect(count).toBeLessThan(all.length * 0.75);
+    for (const q of kept) expect(whole.has(q)).toBe(true);
+    // Every point that the camera sees still has all of its triangles.
+    const seen = (i: number) => { const p = new Vector3().fromBufferAttribute(position!, i).project(camera); return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && Math.abs(p.z) < 1; };
+    for (const q of whole) if (q.split(',').some((i) => seen(+i))) expect(kept.has(q)).toBe(true);
+    const order = [...whole].filter((q) => kept.has(q));
+    expect([...kept]).toEqual(order);
+  }
   ocean.dispose();
 });

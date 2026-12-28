@@ -236,6 +236,8 @@ export class SceneView {
 
     this.ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
     this.scenery.update(time, at);
+    this.scenery.pack.look(camera);
+    this.ocean.look(camera);
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.
     this.sun.target.position.set(Math.round(at.x / 2) * 2, 0, Math.round(at.z / 2) * 2 + 4);
