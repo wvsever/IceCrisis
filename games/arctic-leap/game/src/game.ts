@@ -4,6 +4,7 @@ import { FollowCamera } from './camera/camera';
 import type { HostAdapter, RunningGame } from './host/host';
 import { Input } from './input/input';
 import { MomentTracker, type Moment } from './feedback/moments';
+import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
@@ -118,7 +119,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       while (waiting >= DT && !state.outcome) {
         waiting -= DT;
         previous = structuredClone(state.bear);
-        const controls = input.take(), aimed = previewJump(course, state, controls.aimYaw, controls.aimPitch);
+        const controls = input.take(), aimed = releasePreview(course, state, controls);
         stepGame(course, state, controls);
         if (state.bear.mode === 'ice') furthest = Math.max(furthest, state.bear.floe);
         const found = moments.step(state);
