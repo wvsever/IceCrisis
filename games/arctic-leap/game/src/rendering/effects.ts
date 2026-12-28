@@ -1,5 +1,6 @@
 import { Group, Mesh, Vector2, Vector4, type ShaderMaterial } from 'three';
 import type { Moment, Paw } from '../feedback/moments';
+import type { SwimWake } from '../feedback/swim-wake';
 import { floePose, floeTop, toLocal, type Course, type FloePose } from '../simulation/course';
 import { createRandom, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
@@ -12,6 +13,8 @@ import type { QualityName } from './quality';
 export interface EffectLevel {
   /** Sprites in the air, pieces of foam and paw prints that can exist at once. */
   air: number; foam: number; prints: number;
+  /** Reserved persistent wake slots in the existing foam mesh. */
+  wake: number;
   /** Drops and foam when the bear or a fish hits the water, snow in a landing or take-off and per running step. */
   splash: number; splashFoam: number; fish: number; fishFoam: number; kick: number; puff: number;
   /** Drops per second from a wet coat, puffs in one breath, and flakes in the air. */
@@ -19,9 +22,9 @@ export interface EffectLevel {
 }
 
 export const EFFECTS: Record<QualityName, EffectLevel> = {
-  low: { air: 90, foam: 14, prints: 24, splash: 24, splashFoam: 6, fish: 8, fishFoam: 2, kick: 10, puff: 1, drips: 4, breath: 0, flakes: 0 },
-  medium: { air: 220, foam: 28, prints: 64, splash: 60, splashFoam: 11, fish: 16, fishFoam: 3, kick: 24, puff: 2, drips: 9, breath: 2, flakes: 250 },
-  high: { air: 400, foam: 40, prints: 96, splash: 110, splashFoam: 15, fish: 28, fishFoam: 4, kick: 40, puff: 3, drips: 16, breath: 3, flakes: 600 },
+  low: { air: 90, foam: 14, prints: 24, wake: 5, splash: 24, splashFoam: 6, fish: 8, fishFoam: 2, kick: 10, puff: 1, drips: 4, breath: 0, flakes: 0 },
+  medium: { air: 220, foam: 28, prints: 64, wake: 10, splash: 60, splashFoam: 11, fish: 16, fishFoam: 3, kick: 24, puff: 2, drips: 9, breath: 2, flakes: 250 },
+  high: { air: 400, foam: 40, prints: 96, wake: 12, splash: 110, splashFoam: 15, fish: 28, fishFoam: 4, kick: 40, puff: 3, drips: 16, breath: 3, flakes: 600 },
 };
 
 const WET_SECONDS = 5, PRINT_SECONDS = 12;
@@ -45,6 +48,7 @@ export class Effects {
   private readonly floes: Vector4[];
   private readonly size = new Vector2();
   private random = createRandom(1);
+  private wakeRandom = createRandom(1);
   private wetUntil = 0;
   private lastDrip = 0;
   private nextBreath = 1;
@@ -56,7 +60,7 @@ export class Effects {
     const level = (this.level = EFFECTS[quality]);
     this.floes = course.floes.map(() => new Vector4(0, 0, 1, 0));
     this.air = new Pool(level.air, ['from', 'go', 'look', 'more']);
-    this.foam = new Pool(level.foam, ['from', 'go', 'look']);
+    this.foam = new Pool(level.foam + level.wake, ['from', 'go', 'look'], level.wake);
     this.prints = new Pool(level.prints, ['from', 'go', 'look']);
     this.meshes = [
       { pool: this.prints, mesh: this.add(this.prints, printMaterial(this.uniforms, this.floes), 1) },
@@ -91,6 +95,7 @@ export class Effects {
   reset() {
     for (const { pool } of this.meshes) pool.clear();
     this.random = createRandom((this.course.seed ^ 0x5ea) >>> 0);
+    this.wakeRandom = createRandom((this.course.seed ^ 0x57a9e) >>> 0);
     this.wetUntil = this.lastDrip = this.effort = this.last = 0;
     this.nextBreath = 1;
   }
@@ -107,7 +112,7 @@ export class Effects {
       }
       case 'fish-out': this.splash(moment.position, time, level.fish, level.fishFoam, 0.6, 0.09); break;
       case 'fish-in': this.splash(moment.position, time, Math.ceil(level.fish * 0.7), level.fishFoam, 0.44, 0.09); break;
-      case 'stroke': this.stroke(moment.position, moment.yaw, time); break;
+      case 'stroke': this.stroke(moment.position, moment.yaw, time); this.wakeFoam(moment.position, moment.wake, time); break;
       case 'launch': this.kick(moment.position, moment.yaw, time, moment.floe, Math.ceil(level.kick * 0.6), -1.3); break;
       case 'land': this.kick(moment.position, moment.yaw, time, moment.floe, level.kick, 0.7); this.landed(moment.position, moment.yaw, moment.floe, time); break;
       case 'step': this.step(moment, time); break;
@@ -180,6 +185,30 @@ export class Effects {
     for (let i = 0; i < Math.ceil(this.level.fish / 4); i++)
       this.sprite(DROP, time + this.between(0, 0.1), 0.5, x, 0.02, z, this.between(-0.5, 0.5), this.between(0.6, 1.4), this.between(-0.5, 0.5), 0.014, 0.01, 0.7, 0, 0.5);
     if (this.level.fishFoam > 2) this.foamPatch({ x, y: 0, z }, time, 1, 0.1, 0.22);
+  }
+
+  /** Foam left at the stroke's world position, not attached to the bear. */
+  private wakeFoam(at: Vec3, wake: SwimWake | undefined, time: number) {
+    if (!wake || wake.strength <= 0) return;
+    const { x, z, strength } = wake;
+    const count = this.level.wake > 5 ? 2 : 1;
+    const first = this.wakeRandom() < 0.5 ? -1 : 1;
+    for (let i = 0; i < count; i++) {
+      const side = i === 0 ? first : -first;
+      const back = 0.38 + this.wakeRandom() * 0.18;
+      const width = 0.20 + this.wakeRandom() * 0.12;
+      const px = at.x - x * back + z * side * width, pz = at.z - z * back - x * side * width;
+      // Reject origins inside a moving floe's authoritative outline at emission.
+      if (this.course.floes.some(f => {
+        const local = toLocal(floePose(f, time), px, pz);
+        return edgeInfo(FLOE_SHAPES[f.model].outline, local.x, local.z).inset >= 0;
+      })) continue;
+      const slot = this.foam.addReserved(time, 2.4 + 0.6 * strength);
+      this.foam.set(slot, 0, px, 0.02, pz);
+      // Slow outward spread and residual backward motion, both cosmetic.
+      this.foam.set(slot, 1, (z * side * 0.34 - x * 0.15) * strength, 2.0, (-x * side * 0.34 - z * 0.15) * strength);
+      this.foam.set(slot, 2, 0.28 + 0.16 * strength, Math.atan2(-x, z), this.wakeRandom(), 0.55 * strength);
+    }
   }
 
   /** Powder pushed out by the paws. `along` is its speed in the direction the bear faces. */
