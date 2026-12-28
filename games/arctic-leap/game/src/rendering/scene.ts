@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, Texture,
-  Vector3, type WebGLRenderer, type PerspectiveCamera,
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Scene, ShaderMaterial, SkinnedMesh, Texture,
+  Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
@@ -22,7 +22,7 @@ import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { Fur, layersAsked } from './fur';
 import { CoatHistory } from './fur-weather';
 import { Detail, SUBMERGED, hiddenByWater } from './lod';
-import { Ocean, swellAt } from './ocean';
+import { Ocean, surface, swellAt } from './ocean';
 import { swimWake } from './swim-wake';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
@@ -35,6 +35,11 @@ import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
+import type { WebGPUGraphics } from './webgpu-graphics';
+import { NodeEnvironment } from './node-environment';
+import { NodeStats } from './node-stats';
+import { NodeCoatSkin, hasNodeGroom } from './fur-node-skin';
+import { createNodeEffectMaterials } from './effects/node-factory';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
@@ -49,8 +54,10 @@ const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
-  readonly graphics: LegacyGraphics;
-  private readonly renderer: WebGLRenderer;
+  readonly graphics: LegacyGraphics | WebGPUGraphics;
+  private readonly nodeEnvironment?: NodeEnvironment;
+  private readonly nodeWater?: BufferGeometry;
+  private readonly nodeCoats: { mesh: SkinnedMesh; original: MeshStandardMaterial; coat: NodeCoatSkin }[] = [];
   private disposed = false;
   private readonly scene = new Scene();
   private readonly bear: Object3D;
@@ -59,7 +66,7 @@ export class SceneView {
   private readonly fur: Fur | null;
   private readonly springs: Springs;
   private readonly contact: Contact;
-  private readonly snow: Snow;
+  private readonly snow?: Snow;
   /** Light that snow throws up at the bear: 1 on ice, little over water. */
   private bounce = 1;
   private readonly shake: Shake;
@@ -67,14 +74,14 @@ export class SceneView {
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
-  private readonly sun: DirectionalLight;
-  private readonly sunTracking: StableSunShadow;
-  private readonly light: ReturnType<typeof skyLight>;
-  private readonly ocean: Ocean;
+  private readonly sun?: DirectionalLight;
+  private readonly sunTracking?: StableSunShadow;
+  private readonly light?: ReturnType<typeof skyLight>;
+  private readonly ocean?: Ocean;
   private readonly detail: Detail;
   /** Present only with `?debug`. */
-  readonly stats: Stats | null;
-  private readonly sky: Mesh;
+  readonly stats: Stats | NodeStats | null;
+  private readonly sky?: Mesh;
   private readonly scenery: Scenery;
   readonly effects: Effects;
   private readonly collision = new Group();
@@ -100,32 +107,36 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT) {
-    this.graphics = new LegacyGraphics(container);
-    this.renderer = this.graphics.legacy;
-    this.renderer.shadowMap.enabled = true;
-
-    useFilm(this.renderer, profile);
-    // The shadows are drawn once per frame and shared with the reflection.
-    this.renderer.shadowMap.autoUpdate = false;
-
-    this.light = skyLight(this.renderer, quality.cloudDetail, profile);
-    this.scene.environment = this.light.texture;
-    this.scene.fog = new Fog(profile.haze, 40, 420);
-    this.sun = new DirectionalLight(profile.sun.color, profile.sun.intensity);
-    this.scene.add(this.sun, this.sun.target);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
-    Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
-    // Just enough for one step of the shadow map, or the shadow of a paw starts beside it.
-    this.sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
-    this.sun.shadow.bias = -0.0001;
-    this.sun.shadow.camera.updateProjectionMatrix();
-    this.sunTracking = new StableSunShadow(this.sun);
-
-    this.ocean = new Ocean(course, quality, profile);
-    this.sky = createSky(quality.cloudDetail, profile);
-    this.scene.add(this.ocean.mesh, this.sky);
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, nodes?: WebGPUGraphics) {
+    this.graphics = nodes ?? new LegacyGraphics(container);
+    const renderer = this.graphics instanceof LegacyGraphics ? this.graphics.legacy : null;
+    if (renderer) {
+      renderer.shadowMap.enabled = true;
+  
+      useFilm(renderer, profile);
+      // The shadows are drawn once per frame and shared with the reflection.
+      renderer.shadowMap.autoUpdate = false;
+  
+      this.light = skyLight(renderer, quality.cloudDetail, profile);
+      this.scene.environment = this.light.texture;
+      this.scene.fog = new Fog(profile.haze, 40, 420);
+      this.sun = new DirectionalLight(profile.sun.color, profile.sun.intensity);
+      this.scene.add(this.sun, this.sun.target);
+      this.sun.castShadow = true;
+      this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+      Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
+      // Just enough for one step of the shadow map, or the shadow of a paw starts beside it.
+      this.sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
+      this.sun.shadow.bias = -0.0001;
+      this.sun.shadow.camera.updateProjectionMatrix();
+      this.sunTracking = new StableSunShadow(this.sun);
+  
+      this.ocean = new Ocean(course, quality, profile);
+      this.sky = createSky(quality.cloudDetail, profile);
+      this.scene.add(this.ocean.mesh, this.sky);
+    } else {
+      container.append(this.graphics.canvas);
+    }
 
     this.floes = course.floes.map((f) => assets.create(f.model));
     // Before anything is put on the floes.
@@ -139,14 +150,34 @@ export class SceneView {
     this.scenery = new Scenery(course, quality, assets, profile);
     this.scene.add(this.scenery.group);
     this.floes.at(-1)!.add(this.scenery.flag);
-    this.detail = new Detail(this.renderer, [
+    this.detail = new Detail(renderer, [
       ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 3 })),
       ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 3 })),
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5, dives: true })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
     this.contact = new Contact(this.bear);
-    this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
+    if (nodes) {
+      // Only established node-compatible scenery is drawn. Legacy panorama,
+      // distant-berg and slush GLSL stay owned/disposed by Scenery but are omitted.
+      this.scenery.group.traverse(o => {
+        if (o instanceof Mesh && (Array.isArray(o.material) ? o.material : [o.material]).some(m => m instanceof ShaderMaterial)) {
+          o.visible = false; o.castShadow = false;
+        }
+      });
+      this.nodeWater = surface(...quality.ocean, 1100);
+      this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
+        this.bear, course.seed, quality, profile);
+      this.bear.traverse(o => {
+        if (!(o instanceof SkinnedMesh) || !(o.material instanceof MeshStandardMaterial) ||
+            o.material.transparent || o.material.alphaTest > 0 || !hasNodeGroom(o.geometry)) return;
+        const original = o.material, coat = new NodeCoatSkin(original, o.geometry);
+        o.material = coat.material;
+        this.nodeCoats.push({ mesh: o, original, coat });
+      });
+    } else {
+      this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
+    }
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear);
     this.look = new BearLook(this.bear);
@@ -154,12 +185,12 @@ export class SceneView {
     this.dodges = course.fish.map(() => new FishDodge());
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
-    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
-    this.stats = debug ? new Stats(container, this.renderer, quality.name, this.fur?.describe()) : null;
+    this.fur = nodes ? null : Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
+    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
-    this.cues = new Cues(course);
+    this.cues = new Cues(course, !!nodes);
     this.scene.add(this.cues.group);
-    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile);
+    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, nodes ? createNodeEffectMaterials() : undefined);
     this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });
@@ -184,7 +215,7 @@ export class SceneView {
   resize(width: number, height: number, density: number) {
     const used = Math.min(density, this.quality.density);
     this.graphics.resize(width, height, used);
-    this.ocean.resize(width, height, used);
+    this.ocean?.resize(width, height, used);
   }
 
   /** The bear has jumped: keep showing where it will land. */
@@ -233,32 +264,45 @@ export class SceneView {
     this.fur?.lit(this.bounce);
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
-    this.fur?.weather(this.weathering.sample(alpha));
+    const weather = this.weathering.sample(alpha);
+    this.fur?.weather(weather);
+    for (const { coat } of this.nodeCoats) coat.weather(weather);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
-    this.ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
     this.scenery.update(time, at);
-    this.sky.position.copy(camera.position);
-    // Align in the light's view plane, not coarse world X/Z steps.
-    this.sunTracking.follow({ x: at.x, y: 0, z: at.z + 4 }, this.profile.sun.direction);
-    if (this.stats) this.stats.shadowTracking(this.sunTracking.diagnostics());
-    this.renderer.shadowMap.needsUpdate = true;
-    this.stats?.begin();
-    renderPasses(() => {
-      this.detail.use('mirror', camera, bear.floe);
-      this.fur?.use('mirror', camera);
-      for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
-      this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
-        ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
-      this.stats?.drew('mirror');
-    }, () => {
+    if (this.nodeEnvironment) {
+      this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
+        this.higher(bear, time), climbing ? this.over(bear, time) : null);
       this.detail.use('main', camera, bear.floe);
-      this.fur?.use('main', camera);
+      this.stats?.begin();
       this.graphics.render(this.scene, camera);
       this.stats?.drew('main');
-    });
+    } else {
+      const renderer = (this.graphics as LegacyGraphics).legacy;
+      const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
+      ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
+      sky.position.copy(camera.position);
+      // Align in the light's view plane, not coarse world X/Z steps.
+      tracking.follow({ x: at.x, y: 0, z: at.z + 4 }, this.profile.sun.direction);
+      if (this.stats) this.stats.shadowTracking(tracking.diagnostics());
+      renderer.shadowMap.needsUpdate = true;
+      this.stats?.begin();
+      renderPasses(() => {
+        this.detail.use('mirror', camera, bear.floe);
+        this.fur?.use('mirror', camera);
+        for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
+        ocean.reflect(renderer, this.scene, camera, [sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
+          ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
+        this.stats?.drew('mirror');
+      }, () => {
+        this.detail.use('main', camera, bear.floe);
+        this.fur?.use('main', camera);
+        this.graphics.render(this.scene, camera);
+        this.stats?.drew('main');
+      });
+    }
     this.stats?.end();
   }
 
@@ -398,6 +442,9 @@ export class SceneView {
     this.stats?.dispose();
     this.detail.dispose();
     this.fur?.dispose();
+    this.nodeEnvironment?.dispose();
+    this.nodeWater?.dispose();
+    for (const { mesh, original, coat } of this.nodeCoats) { mesh.material = original; coat.dispose(); }
     this.scene.traverse((o) => {
       const { geometry, material } = o as Partial<Mesh>;
       geometry?.dispose();
@@ -408,11 +455,11 @@ export class SceneView {
     });
     this.cues.dispose();
     this.effects.dispose();
-    this.snow.dispose();
-    this.ocean.dispose();
+    this.snow?.dispose();
+    this.ocean?.dispose();
     this.scenery.dispose();
-    this.light.dispose();
-    this.sun.shadow.dispose();
+    this.light?.dispose();
+    this.sun?.shadow.dispose();
     this.graphics.dispose();
   }
 }

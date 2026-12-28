@@ -72,6 +72,25 @@ export class WebGPUGraphics implements SceneRenderer {
     return WebGPUGraphics.open(signal);
   }
 
+  /** Bound explicit game startup; never silently select another backend. */
+  static async openForGame(milliseconds = 15000): Promise<WebGPUOpen> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<WebGPUOpen>(resolve => {
+        timer = setTimeout(() => { controller.abort(); resolve({ status: 'timed-out' }); }, milliseconds);
+      });
+      const opened = WebGPUGraphics.open(controller.signal).then(result => {
+        if (controller.signal.aborted && result.status === 'ready') {
+          result.session.dispose();
+          return { status: 'timed-out' } as const;
+        }
+        return result;
+      }).catch((): WebGPUOpen => ({ status: 'initialization-failed' }));
+      return await Promise.race([opened, timeout]);
+    } finally { clearTimeout(timer); }
+  }
+
   /** Loss is terminal for this instance. A replacement must initialize and rebuild its resources. */
   dispose() {
     if (this.phase === 'disposed') return;

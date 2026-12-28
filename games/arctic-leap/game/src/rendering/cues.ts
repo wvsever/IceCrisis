@@ -6,6 +6,7 @@ import { clamp, lerp, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import type { JumpPrediction } from '../simulation/simulation';
 import { fishRipple } from './fish-ripple';
+import { createNodeMark } from './cue-node';
 
 const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
 /** A shape for every verdict, so that nobody has to tell them apart by colour. */
@@ -84,8 +85,22 @@ class Mark {
   readonly group = new Group();
   private readonly uniforms;
 
-  constructor(plane: PlaneGeometry, color: number, outline: number, through: number) {
+  constructor(plane: PlaneGeometry, color: number, outline: number, through: number, nodes: boolean) {
     this.uniforms = { uShape: { value: SHAPE.ring as number }, uColor: { value: new Color(color) }, uOpacity: { value: 1 }, uOutline: { value: outline }, uSize: { value: 1 } };
+    if (nodes) {
+      const add = (hidden: boolean) => {
+        const owner = createNodeMark(hidden);
+        const mesh = new Mesh(plane, owner.material);
+        mesh.renderOrder = 5;
+        if (hidden) mesh.name = 'through';
+        mesh.onBeforeRender = () => owner.update(this.uniforms.uShape.value, this.uniforms.uColor.value,
+          this.uniforms.uOpacity.value * (hidden ? through : 1), this.uniforms.uOutline.value, this.uniforms.uSize.value);
+        this.group.add(mesh);
+      };
+      add(false);
+      if (through > 0) add(true);
+      return;
+    }
     const paint = (hidden: boolean) => new ShaderMaterial({
       vertexShader, fragmentShader, transparent: true, depthWrite: false, depthFunc: hidden ? GreaterDepth : LessEqualDepth,
       uniforms: hidden ? { ...this.uniforms, uOpacity: { value: 0 } } : this.uniforms,
@@ -131,11 +146,11 @@ export class Cues {
   private released: JumpPrediction | null = null;
   private left = 0;
 
-  constructor(private readonly course: Course) {
+  constructor(private readonly course: Course, nodes = false) {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3));
-    this.landing = new Mark(plane, 0xffffff, 0.016, 0.2);
-    this.shade = new Mark(plane, 0x0f3560, 0, 0);
+    this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3, nodes));
+    this.landing = new Mark(plane, 0xffffff, 0.016, 0.2, nodes);
+    this.shade = new Mark(plane, 0x0f3560, 0, 0, nodes);
     this.dots = new InstancedMesh(new SphereGeometry(0.034, 10, 8), this.paint, DOTS);
     this.rims = new InstancedMesh(new SphereGeometry(0.046, 10, 8), new MeshBasicMaterial({ color: 0x0a2230, side: BackSide, toneMapped: false, fog: false }), DOTS);
     this.rims.instanceMatrix = this.dots.instanceMatrix;

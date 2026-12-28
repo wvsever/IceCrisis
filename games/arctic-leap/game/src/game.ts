@@ -8,6 +8,8 @@ import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
+import { WebGPUGraphics } from './rendering/webgpu-graphics';
+import { DAYLIGHT } from './rendering/light';
 import type { GraphicsDiagnostics } from './rendering/graphics';
 import { probeWebGPU, type ProbeResult } from './rendering/webgpu-probe';
 import type { Report } from './rendering/stats';
@@ -16,7 +18,7 @@ import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
 export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -26,8 +28,21 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
   const [assets, sound] = await Promise.all([loadAssets(host), Sound.open(options.audio, host, !!options.onDebug)]);
+  let nodes: WebGPUGraphics | undefined;
+  let scene: SceneView;
+  try {
+    if (options.graphicsBackend === 'webgpu') {
+      const opened = await WebGPUGraphics.openForGame();
+      if (opened.status !== 'ready') throw Error('Explicit WebGPU startup failed: ' + opened.status);
+      nodes = opened.session;
+    }
+    scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, DAYLIGHT, nodes);
+  } catch (error) {
+    try { nodes?.dispose(); } finally { sound.dispose(); }
+    throw error;
+  }
   const removeMute = options.audio?.mute.addButton(container);
-  const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug), hud = new Hud(container), camera = new FollowCamera();
+  const hud = new Hud(container), camera = new FollowCamera();
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = createGame(course), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
