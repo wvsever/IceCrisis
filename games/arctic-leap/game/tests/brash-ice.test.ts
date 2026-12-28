@@ -33,6 +33,8 @@ test.each([1, 3, 7])('quality thinning preserves families and conservative culli
       const batch = pieces.filter(p => iceVariant(p) === variant);
       if (!batch.length) continue;
       const { mesh } = brokenIce(variant, batch), sphere = mesh.boundingSphere!, vertices = mesh.geometry.getAttribute('position');
+      // Counted, because one assertion for each of half a million points takes too long.
+      let outside = 0, high = 0;
       count += mesh.count;
       expect(mesh.frustumCulled).toBe(true);
       for (const piece of batch) {
@@ -44,11 +46,12 @@ test.each([1, 3, 7])('quality thinning preserves families and conservative culli
           const matrix = new Matrix4().compose(new Vector3(pose.x, pose.y, pose.z), lean.multiply(turn), new Vector3(piece.size, piece.height, piece.size * 0.8));
           for (let i = 0; i < vertices.count; i++) {
             const point = new Vector3(vertices.getX(i), vertices.getY(i), vertices.getZ(i)).applyMatrix4(matrix);
-            expect(sphere.containsPoint(point)).toBe(true);
-            expect(point.y).toBeLessThanOrEqual(ICE_TOP + 1e-6);
+            if (!sphere.containsPoint(point)) outside++;
+            if (!(point.y <= ICE_TOP + 1e-6)) high++;
           }
         }
       }
+      expect({ outside, high }).toEqual({ outside: 0, high: 0 });
       // A stale construction-time bound would not enclose all the moving instances.
       expect(sphere.radius).toBeGreaterThan(0);
       mesh.geometry.dispose();

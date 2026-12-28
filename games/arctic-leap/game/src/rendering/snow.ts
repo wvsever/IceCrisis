@@ -38,8 +38,9 @@ const FRAGMENT: readonly (readonly [string, string])[] = [
   snowShare = max(snowShare, snowBridge);
   // An old crack that froze shut long ago: a pale blue line, level with the snow.
   float seamAlong = dot(vSnowAt.xz, vec2(-sin(uSnowSeam.x), cos(uSnowSeam.x)));
-  float seamAway = abs(dot(vSnowAt.xz, vec2(cos(uSnowSeam.x), sin(uSnowSeam.x))) - uSnowSeam.y - 0.55 * (texture2D(uSnowRelief, vec2(seamAlong * 0.11, uSnowSeam.y)).z - 0.5) - 0.10 * (texture2D(uSnowRelief, vec2(seamAlong * 0.6, uSnowSeam.x)).z - 0.5));
-  float seamWide = uSnowSeam.z * (0.5 + snowDrift.z), seamSoft = max(fwidth(seamAway), 0.004);
+  float seamAway = abs(dot(vSnowAt.xz, vec2(cos(uSnowSeam.x), sin(uSnowSeam.x))) - uSnowSeam.y - 1.1 * (texture2D(uSnowRelief, vec2(seamAlong * 0.13, uSnowSeam.y)).z - 0.5) - 0.16 * (texture2D(uSnowRelief, vec2(seamAlong * 0.9, uSnowSeam.x)).z - 0.5));
+  // It thins out and disappears under the snow here and there.
+  float seamWide = uSnowSeam.z * max(0.0, 2.6 * texture2D(uSnowRelief, vec2(seamAlong * 0.23, uSnowSeam.y + 0.4)).z - 0.7), seamSoft = max(fwidth(seamAway), 0.004);
   float seam = snowShare * (1.0 - snowBridge) * smoothstep(seamWide + seamSoft, seamWide - seamSoft, seamAway) * min(1.0, seamWide / seamSoft);
   // The wind has swept some places down to old, glazed snow.
   snowGlaze = snowShare * smoothstep(0.55, 0.68, 1.12 - snowBroad.z * 0.7 - snowDrift.z * 0.3);
@@ -132,7 +133,7 @@ export class Snow {
     const random = createRandom(seed ^ 0x5e0);
     for (const floe of floes) {
       const wind = random() * 2 * Math.PI, place = { value: new Vector4(random(), random(), Math.sin(wind), Math.cos(wind)) };
-      const seam = { value: new Vector4(random() * Math.PI, 2.6 * random() - 1.3, 0.012 + 0.03 * random() ** 2, 0.2 + 0.6 * random()) };
+      const seam = { value: new Vector4(random() * Math.PI, 2.6 * random() - 1.3, 0.004 + 0.009 * random() ** 2, 0.2 + 0.6 * random()) };
       floe.traverse((o) => {
         const mesh = o as Mesh, material = mesh.material;
         // The temporary shapes are plain colours and stay so.

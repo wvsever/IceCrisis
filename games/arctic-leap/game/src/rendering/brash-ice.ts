@@ -11,20 +11,21 @@ export function iceVariant(piece: IcePiece): number {
 }
 
 /**
- * Normalized brash ice: a submerged keel, fractured waterline, irregular shoulder
- * and off-centre crest. No level top or playable-sized silhouette. Keep every
+ * Normalized brash ice: a submerged keel, a worn waterline and a back that slopes from
+ * one high side to the water, as pieces do that have tipped over. No level top or playable-sized silhouette. Keep every
  * vertex within a horizontal radius of 0.5 and below normalized height 1.
  * The same geometry is reused across all pieces of a family.
  */
 export function brashGeometry(variant: number): BufferGeometry {
   const random = createRandom(2024 + variant * 193), spokes = variant % 2 ? 8 : 7;
   const positions: number[] = [], colors: number[] = [], index: number[] = [], tint = new Color();
-  const shoulder = [0.26, 0.18, 0.32, 0.22][variant]!;
-  const shoulderHeight = [0.54, 0.75, 0.45, 0.63][variant]!;
+  const shoulder = [0.30, 0.25, 0.34, 0.27][variant]!;
+  /** Middle height of the back, and how much it leans. */
+  const [middle, lean] = ([[0.62, 0.34], [0.58, 0.22], [0.52, 0.42], [0.60, 0.30]] as const)[variant]!;
   const stretch = [0.82, 0.62, 1, 0.74][variant]!;
   const crestX = [-0.13, 0.17, 0.06, -0.07][variant]!;
   const crestZ = [0.08, -0.04, -0.14, 0.16][variant]!;
-  const rings = [[0.30, -1.65, 0x327e99], [0.43, 0.15, 0x7db5c9], [shoulder, shoulderHeight, 0xb9d2dc]] as const;
+  const rings = [[0.30, -1.65, 0x327e99], [0.43, 0.15, 0x7db5c9], [shoulder, middle, 0xc9dde5]] as const;
   const chips = Array.from({ length: spokes }, () => lerp(0.75, 1.07, random()));
   rings.forEach(([radius, height, color], r) => {
     for (let s = 0; s < spokes; s++) {
@@ -32,14 +33,14 @@ export function brashGeometry(variant: number): BufferGeometry {
       const reach = radius * chips[s]!;
       const shift = r === 2 ? 0.32 : 0;
       positions.push(Math.cos(angle) * reach + crestX * shift,
-        height * (r ? lerp(0.62, 1.12, random()) : lerp(0.85, 1.10, random())),
+        r === 2 ? Math.min(0.97, middle + lean * Math.cos(angle - variant * 1.7) + 0.16 * (random() - 0.5)) : height * (r ? lerp(0.62, 1.12, random()) : lerp(0.85, 1.10, random())),
         Math.sin(angle) * reach * stretch + crestZ * shift);
       tint.set(color).multiplyScalar(lerp(0.82, 1.10, random())).toArray(colors, colors.length);
       const i = r * spokes + s, next = r * spokes + ((s + 1) % spokes);
       if (r) index.push(i - spokes, i, next - spokes, next - spokes, i, next);
     }
   });
-  positions.push(crestX, 1, crestZ);
+  positions.push(crestX, Math.min(1, middle + [0.16, 0.30, 0.10, 0.24][variant]! + lean * 0.3), crestZ);
   tint.set(variant === 2 ? 0xe0e7e8 : 0xc5dce2).toArray(colors, colors.length);
   for (let s = 0; s < spokes; s++) index.push(2 * spokes + s, 3 * spokes, 2 * spokes + ((s + 1) % spokes));
   const geometry = new BufferGeometry()
@@ -74,7 +75,7 @@ export function brashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[
 
 export function brokenIce(variant: number, pieces: IcePiece[]): { mesh: InstancedMesh; pieces: IcePiece[] } {
   const geometry = brashGeometry(variant), tint = new Color();
-  const mesh = new InstancedMesh(geometry, new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: variant === 2 ? 0.48 : 0.32 }), pieces.length);
+  const mesh = new InstancedMesh(geometry, new MeshStandardMaterial({ vertexColors: true, flatShading: variant % 2 === 0, roughness: variant === 2 ? 0.55 : 0.38 }), pieces.length);
   pieces.forEach((p, i) => mesh.setColorAt(i, tint.setRGB(lerp(0.62, 0.92, p.tone), lerp(0.82, 0.95, p.tone), lerp(0.95, 0.98, p.tone))));
   mesh.boundingSphere = brashBounds(geometry, pieces);
   mesh.receiveShadow = true;
