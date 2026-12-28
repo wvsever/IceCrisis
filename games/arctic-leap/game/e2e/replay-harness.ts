@@ -1,0 +1,149 @@
+import { expect, type Page } from '@playwright/test';
+import type { DebugView } from '../src/game';
+import { DT } from '../src/simulation/constants';
+import type { Course } from '../src/simulation/course';
+import type { GraphicsBackend } from '../src/rendering/graphics';
+import type { QualityName } from '../src/rendering/quality';
+import { createGame, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
+import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
+
+type Harness = Window & { arcticLeap: DebugView; gpu10Frame: (delta: number) => void; gpu10Context: () => string };
+export const tickMs = DT * 1000 + 0.0001; // One tick per frame; accumulated epsilon stays well below one tick.
+export const read = (page: Page) => page.evaluate(() => structuredClone((window as unknown as Harness).arcticLeap.state()));
+
+/** Test-only frame scheduler for the ordinary game, installed before Start.
+ * Controls still enter via the game's DOM input handlers. No production replay hook or state mutation.
+ * Artificial frame time makes these captures unsuitable for performance measurement.
+ */
+export async function installFrameDriver(page: Page) {
+  await page.evaluate(() => {
+    let next = 0, now = performance.now();
+    const pending = new Map<number, FrameRequestCallback>();
+    window.requestAnimationFrame = callback => { pending.set(++next, callback); return next; };
+    window.cancelAnimationFrame = id => { pending.delete(id); };
+    (window as unknown as Harness).gpu10Frame = delta => {
+      now += delta;
+      const batch = [...pending];
+      for (const [id, callback] of batch) {
+        if (pending.delete(id)) callback(now);
+      }
+    };
+  });
+}
+
+
+export interface ReplayConfiguration {
+  seed: number;
+  quality: QualityName;
+  expectedBackend: GraphicsBackend;
+  /** Supply only a supported gameplay selector when GPU-01 integrates it. */
+  backendParameters?: Record<string, string>;
+}
+
+/** Same ordinary built page for every backend; never create a diagnostic canvas
+ * in order to satisfy the actual-gameplay backend check.
+ */
+export async function startReplay(page: Page, config: ReplayConfiguration) {
+  const params = new URLSearchParams(config.backendParameters);
+  params.set('debug', '');
+  params.set('quality', config.quality);
+  params.set('seed', String(config.seed));
+  await page.goto('/?' + params);
+  await page.check('#drag');
+  await page.evaluate(() => {
+    const contexts = new WeakMap<HTMLCanvasElement, string>();
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, ...args: [string, ...unknown[]]) {
+      const context = Reflect.apply(original, this, args);
+      if (context && ['webgpu', 'webgl2', 'webgl', 'experimental-webgl'].includes(args[0])) contexts.set(this, args[0]);
+      return context;
+    } as typeof original;
+    (window as unknown as Harness).gpu10Context = () => {
+      const canvas = document.querySelector<HTMLCanvasElement>('#game canvas');
+      return canvas ? contexts.get(canvas) ?? 'unknown' : 'no-canvas';
+    };
+  });
+  await installFrameDriver(page);
+  await page.click('#start');
+  await expect(page.locator('#game canvas')).toHaveCount(1, { timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => 'arcticLeap' in window), { timeout: 60_000 }).toBe(true);
+  await page.evaluate(() => (window as unknown as Harness).gpu10Frame(0));
+  const identity = await page.evaluate(() => {
+    const h = window as unknown as Harness, view = h.arcticLeap;
+    return { course: view.course, graphics: view.graphics(), aim: view.aim(), canvasContext: h.gpu10Context(),
+      viewport: { width: innerWidth, height: innerHeight, devicePixelRatio }, userAgent: navigator.userAgent };
+  });
+  expect(identity.course.seed).toBe(config.seed);
+  requireGameplayBackend(config.expectedBackend, identity.graphics.backend, identity.canvasContext, identity.graphics.phase);
+  const initial = await read(page);
+  expect(initial.tick).toBe(0);
+  expect(divergence(initial, createGame(identity.course))).toBeNull();
+  return { identity, initial };
+}
+
+export async function restartAndExit(page: Page, initial: GameState) {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  await page.getByRole('button', { name: 'Restart' }).click();
+  const restarted = await read(page);
+  expect(restarted).toEqual(initial);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Exit' }).click();
+  await expect(page.locator('#game > *')).toHaveCount(0);
+  return restarted;
+}
+
+export async function driveTape(page: Page, course: Course, tape: readonly Controls[]) {
+  const canonical = canonicalTape(tape);
+  const oracle = createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
+  // The witness supplies world-space swimming directions. Translate them into W plus
+  // drag-to-aim DOM input, preserving the fixed tick schedule. Fractional mouse deltas
+  // are test-only synthetic inputs; they do not represent physical mouse precision.
+  // Read actual aim from the game and use it to independently compute the oracle input.
+  for (let offset = 0; offset < canonical.length; offset += 8) {
+    const frames = await page.evaluate(({ chunk, delta }) => {
+      const h = window as unknown as Harness, canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
+      const key = (code: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
+      const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
+      return chunk.map(control => {
+        const moving = Math.hypot(control.moveX, control.moveZ) > 0;
+        const yaw = moving ? Math.atan2(control.moveX, control.moveZ) : control.aimYaw;
+        const previous = h.arcticLeap.aim();
+        const dx = -wrap(yaw - previous.yaw) / 0.0024, dy = -(control.aimPitch - previous.pitch) / 0.0024;
+        if (dx !== 0 || dy !== 0) {
+          canvas.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
+          const drag = new MouseEvent('mousemove', { buttons: 2 });
+          Object.defineProperties(drag, { movementX: { value: dx }, movementY: { value: dy } });
+          window.dispatchEvent(drag);
+          window.dispatchEvent(new MouseEvent('mouseup', { button: 2, buttons: 0 }));
+        }
+        key('KeyW', moving);
+        key('Space', control.charge);
+        key('KeyE', control.climb);
+        key('ShiftLeft', control.walk);
+        if (control.cancel) { key('KeyQ', true); key('KeyQ', false); }
+        if (control.catch) {
+          canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, buttons: 1 }));
+          window.dispatchEvent(new MouseEvent('mouseup', { button: 0, buttons: 0 }));
+        }
+        const aim = h.arcticLeap.aim();
+        const input: Controls = { ...control, aimYaw: aim.yaw, aimPitch: aim.pitch,
+          moveX: moving ? Math.sin(aim.yaw) : 0, moveZ: moving ? Math.cos(aim.yaw) : 0 };
+        h.gpu10Frame(delta);
+        return { input, state: structuredClone(h.arcticLeap.state()) };
+      });
+    }, { chunk: canonical.slice(offset, offset + 8), delta: tickMs });
+    for (const frame of frames) {
+      const planned = canonical[actualControls.length]!;
+      expect(divergence(frame.input, planned, 'control'), 'input tick ' + (actualControls.length + 1)).toBeNull();
+      actualControls.push(frame.input);
+      stepGame(course, oracle, frame.input);
+      expect(frame.state.tick).toBe(actualControls.length);
+      expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
+      trace.push(frame.state);
+    }
+  }
+
+  return { actualControls, trace };
+}
+

@@ -9,7 +9,8 @@ import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
-import { DAYLIGHT } from './rendering/light';
+import { LIGHTS } from './rendering/light';
+import type { LightName } from './rendering/light-names';
 import type { GraphicsDiagnostics } from './rendering/graphics';
 import { probeWebGPU, type ProbeResult } from './rendering/webgpu-probe';
 import type { Report } from './rendering/stats';
@@ -18,13 +19,16 @@ import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
 export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
 
 export async function startGame(container: HTMLElement, host: HostAdapter, options: GameOptions = {}): Promise<RunningGame> {
+  const profile = LIGHTS[options.light ?? 'daylight'];
+  // Aurora still uses the established GLSL pipeline. Do not silently substitute daylight.
+  if (options.graphicsBackend === 'webgpu' && profile.night) throw Error('Experimental WebGPU startup failed: polar night is not yet supported');
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
   const [assets, sound] = await Promise.all([loadAssets(host), Sound.open(options.audio, host, !!options.onDebug)]);
@@ -36,7 +40,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       if (opened.status !== 'ready') throw Error('Explicit WebGPU startup failed: ' + opened.status);
       nodes = opened.session;
     }
-    scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, DAYLIGHT, nodes);
+    scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes);
   } catch (error) {
     try { nodes?.dispose(); } finally { sound.dispose(); }
     throw error;

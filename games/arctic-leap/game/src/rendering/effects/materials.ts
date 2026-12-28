@@ -1,5 +1,5 @@
 import { DoubleSide, ShaderMaterial, Vector4, type IUniform, type Texture } from 'three';
-import { DAYLIGHT, type LightProfile } from '../light';
+import { DAYLIGHT, dimmed, type LightProfile } from '../light';
 import { WATER_SURFACE_GLSL } from '../water-surface';
 import type { Vector2 } from 'three';
 
@@ -14,10 +14,10 @@ export interface EffectUniforms extends Record<string, IUniform> {
 
 const v = (n: { toArray(): number[] }) => `vec3(${n.toArray().slice(0, 3).map((x) => x.toFixed(4)).join(', ')})`;
 
-const lightGlsl = ({ sun, haze }: LightProfile) => /* glsl */ `
+const lightGlsl = (light: LightProfile) => /* glsl */ `
 /** What a white, evenly scattering speck returns under this sun and sky. */
-const vec3 WHITE = ${v(sun.color)} * 0.50 + vec3(0.20, 0.28, 0.38);
-vec3 haze(vec3 color, float distance) { return mix(color, ${v(haze)}, smoothstep(40.0, 420.0, distance)); }`;
+const vec3 WHITE = ${v(light.sun.color)} * 0.50 + vec3(0.20, 0.28, 0.38)${dimmed(light)};
+vec3 haze(vec3 color, float distance) { return mix(color, ${v(light.haze)}, smoothstep(40.0, 420.0, distance)); }`;
 
 const WIND = 'const vec3 WIND = vec3(0.45, 0.0, 0.18);';
 
@@ -91,8 +91,8 @@ void main() {
   vec3 color = WHITE * 0.95;
   if (vKind < 0.5) color *= vec3(0.92, 0.98, 1.0) * (0.85 + 0.25 * vUv.y);
   // Snow in the air is seen against snow, so its shaded side has to show.
-  else if (vKind < 1.5) color = mix(vec3(0.42, 0.60, 0.86), WHITE, smoothstep(0.35, 0.85, vLit));
-  else if (vKind < 2.5) color = mix(vec3(0.62, 0.80, 1.02), WHITE, 0.7 * smoothstep(0.35, 0.95, vLit));
+  else if (vKind < 1.5) color = mix(vec3(0.42, 0.60, 0.86)${dimmed(light)}, WHITE, smoothstep(0.35, 0.85, vLit));
+  else if (vKind < 2.5) color = mix(vec3(0.62, 0.80, 1.02)${dimmed(light)}, WHITE, 0.7 * smoothstep(0.35, 0.95, vLit));
   else if (vKind < 3.5) color = WHITE * vec3(0.90, 1.0, 1.06) * (0.92 + 0.18 * vLit);
   if (vKind > 2.5 && vKind < 3.5) {
     // It tears into threads and drops on its way, instead of thinning out like smoke.
@@ -144,7 +144,7 @@ void main() {
   float r = length(vUv), gone = 0.40 + 0.34 * r * r + 0.42 * vAge * vAge;
   float alpha = smoothstep(gone, gone + 0.16, net) * smoothstep(1.0, 0.6, r) * smoothstep(1.0, 0.7, vAge) * smoothstep(0.0, 0.06, vAge) * vAlpha;
   if (alpha < 0.004) discard;
-  gl_FragColor = vec4(haze(vec3(1.00, 1.18, 1.30), vDistance), alpha);
+  gl_FragColor = vec4(haze(vec3(1.00, 1.18, 1.30)${dimmed(light)}, vDistance), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`);
@@ -186,7 +186,7 @@ void main() {
   // The wall nearest the sun lies in shade; the opposite wall catches it. The bottom gets less of the sky.
   float shade = clamp(deep * 0.62 - slope * 0.8, 0.0, 1.0), lit = clamp(slope * 1.1 - deep * 0.25, 0.0, 1.0), alpha = min(1.0, shade + lit) * vAlpha;
   if (alpha < 0.004) discard;
-  gl_FragColor = vec4(haze(mix(vec3(0.26, 0.43, 0.70), WHITE * 1.12, lit / max(shade + lit, 1e-3)), vDistance), alpha);
+  gl_FragColor = vec4(haze(mix(vec3(0.26, 0.43, 0.70)${dimmed(light)}, WHITE * 1.12, lit / max(shade + lit, 1e-3)), vDistance), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`, { FLOES: floes.length });

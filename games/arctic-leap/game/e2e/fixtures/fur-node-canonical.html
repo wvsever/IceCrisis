@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>GPU-03 canonical character qualification</title></head>
+<body style="margin:0;background:#222"><script type="module">
+import { AnimationMixer, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
+import { WebGPURenderer } from 'three/webgpu';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { unpackLevels } from '../../src/assets/levels.ts';
+import { NodeBearCoat } from '../../src/rendering/fur-node-coat.ts';
+import { dryCoat } from '../../src/rendering/fur-weather.ts';
+import { QUALITY } from '../../src/rendering/quality.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+const resources = [];
+let disposed = false;
+window.disposeCanonicalCoat = () => {
+  if (disposed) return;
+  disposed = true;
+  for (const release of resources.reverse()) release();
+};
+async function asset(name) {
+  const response = await fetch('/models/' + name);
+  if (!response.ok) throw Error(name + ': ' + response.status);
+  const bytes = await response.arrayBuffer();
+  const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2,'0')).join('');
+  return { bytes, sha256 };
+}
+async function initialize() {
+  if (requested === 'webgpu' && !(await navigator.gpu?.requestAdapter())) {
+    window.canonicalCoat = { status:'unavailable', reason:'No WebGPU adapter exposed' }; return;
+  }
+  const renderer = new WebGPURenderer({ antialias:true, forceWebGL:requested==='webgl' });
+  resources.push(() => {renderer.dispose(); renderer.domElement.remove();});
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl' : 'unknown';
+  if (actual !== requested) throw Error('Backend mismatch: ' + actual);
+  const [glb, derivative] = await Promise.all([asset('polar-bear-cub.glb'),asset('polar-bear-cub.levels')]);
+  // Bind the receipt to the exact bytes actually parsed, not a second request.
+  const {scene:model,animations} = await new GLTFLoader().parseAsync(glb.bytes, '/models/');
+  unpackLevels(model, derivative.bytes);
+  const meshes = [], geometries = new Set(), materials = new Set(), textures = new Set(), skeletons = new Set();
+  model.traverse(o => {
+    o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true;
+    if (!o.isMesh) return;
+    meshes.push({mesh:o,geometry:o.geometry,material:o.material});
+    geometries.add(o.geometry);
+    for (const entry of o.geometry.userData.levels ?? []) geometries.add(entry.geometry);
+    for (const entry of o.geometry.userData.fur ?? []) geometries.add(entry);
+    if(o.skeleton) skeletons.add(o.skeleton);
+    for(const material of Array.isArray(o.material)?o.material:[o.material]){
+      materials.add(material);
+      for(const value of Object.values(material)) if(value?.isTexture) textures.add(value);
+    }
+  });
+  resources.push(() => {
+    for(const g of geometries) g.dispose();
+    for(const m of materials) m.dispose();
+    for(const t of textures) t.dispose();
+    for(const s of skeletons) s.dispose();
+  });
+  const scene = new Scene(), camera = new PerspectiveCamera(38, 320/240, 0.1, 25);
+  camera.position.set(1.7,1.05,2.4); camera.lookAt(0,0.35,0);
+  scene.add(model);
+  const direct = new DirectionalLight(0xffefd7, 3); direct.position.set(-2,3,2); direct.castShadow=true;
+  direct.shadow.mapSize.set(512,512);
+  Object.assign(direct.shadow.camera,{left:-2,right:2,top:2,bottom:-2,near:0.1,far:12});
+  direct.shadow.camera.updateProjectionMatrix();
+  scene.add(direct,new HemisphereLight(0xc3dfff,0xc7d7e5,1.2));
+  resources.push(()=>direct.shadow.dispose());
+  const ground = new Mesh(new PlaneGeometry(8,8),new MeshStandardMaterial({color:0xb8c6d6}));
+  ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+  resources.push(()=>{ground.geometry.dispose();ground.material.dispose();});
+  const coat = NodeBearCoat.install(model,QUALITY.medium.fur);
+  if(!coat || !coat.locks.length) throw Error('Canonical groom or lock cards missing');
+  resources.push(()=>coat.dispose());
+  const mixer = new AnimationMixer(model);
+  resources.push(()=>{mixer.stopAllAction();mixer.uncacheRoot(model);});
+  const needed = ['walk','crouch','launch','catch','land','swim','climb'];
+  for(const name of needed) if(!animations.some(c=>c.name===name)) throw Error('Canonical clip missing: '+name);
+  renderer.info.autoReset=false; renderer.shadowMap.enabled=true;
+  renderer.setPixelRatio(1); renderer.setSize(320,240); renderer.setClearColor(0x44576b);
+  document.body.append(renderer.domElement);
+  const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  function bytes(geometry) {
+    const arrays = new Set();
+    for(const attribute of Object.values(geometry.attributes)) arrays.add(attribute.isInterleavedBufferAttribute ? attribute.data.array : attribute.array);
+    if(geometry.index) arrays.add(geometry.index.array);
+    return [...arrays].reduce((sum,array)=>sum+array.byteLength,0);
+  }
+  window.drawCanonicalCoat = async name => {
+    const clip = animations.find(c=>c.name===name);
+    if(!clip) throw Error('Unknown clip: '+name);
+    mixer.stopAllAction();
+    const action=mixer.clipAction(clip); action.reset().play(); action.time=clip.duration*0.45;
+    mixer.update(0); model.updateMatrixWorld(true);
+    const wet=name==='swim'||name==='climb';
+    coat.weather({...dryCoat(),wet:wet?1:0,line:wet?1:0,snow:name==='land'?0.45:0,coatSnow:name==='land'?0.2:0});
+    coat.use('main',camera);
+    for(let i=0;i<2;i++){await nextFrame();renderer.info.reset();renderer.render(scene,camera);}
+    return {actual,name,time:action.time,duration:clip.duration,draws:renderer.info.render.drawCalls,
+      triangles:renderer.info.render.triangles,layers:coat.shell.mesh.geometry.instanceCount,
+      lockCount:coat.locks.length,lockGeometryBytes:coat.locks.reduce((sum,l)=>sum+bytes(l.geometry),0),
+      shellGeometryBytes:bytes(coat.shell.mesh.geometry),hardware:'unqualified browser; GPU time not measured'};
+  };
+  window.restoreCanonicalCoat=()=>{
+    coat.dispose();
+    return meshes.every(({mesh,geometry,material})=>mesh.geometry===geometry&&mesh.material===material)
+      && !coat.shell.mesh.parent;
+  };
+  const first=await window.drawCanonicalCoat('walk');
+  window.canonicalCoat={status:'ready',actual,glbSha256:glb.sha256,derivativeSha256:derivative.sha256,
+    clips:animations.map(c=>c.name),first,sourceMeshes:meshes.length};
+}
+initialize().catch(error=>{window.canonicalCoat={status:'failed',reason:String(error)};});
+</script></body></html>

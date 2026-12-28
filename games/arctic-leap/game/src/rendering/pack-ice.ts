@@ -1,0 +1,153 @@
+import { BufferAttribute, BufferGeometry, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
+import { createRandom, lerp } from '../simulation/math';
+import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pack';
+
+/** How deep the sides go, as a share of the height of the snow. Farther down the water hides them. */
+const KEEL = -1.2;
+/** Metres from the camera beyond which the simple shapes are enough. */
+export const PACK_FAR = 45;
+
+/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version retains the main corners and representative ridge slabs. */
+export function packGeometry(shape: number, simple = false): BufferGeometry {
+  const random = createRandom(611 + shape * 97), between = (lo: number, hi: number) => lo + (hi - lo) * random();
+  const corners = 6 + Math.floor(random() * 3), turns = Array.from({ length: corners }, (_, i) => ((i + between(-0.3, 0.3)) / corners) * 2 * Math.PI);
+  const places = turns.map((a) => { const reach = between(0.76, 0.97); return [Math.cos(a) * reach, Math.sin(a) * reach] as const; });
+  // Each side is broken in the middle, a little in or out.
+  const outline = places.flatMap(([x, z], i) => { const [u, v] = places[(i + 1) % corners]!, k = between(0.94, 1.04), at = between(0.35, 0.65); return [[x, z] as const, [lerp(x, u, at) * k, lerp(z, v, at) * k] as const]; });
+  const positions: number[] = [], index: number[] = [];
+  // Generate all random values before selecting corners so both LODs share the same shape stream.
+  const fullRim = outline.map(() => between(0.72, 1.05)), fullInner = outline.map(() => between(0.80, 0.90));
+  const selected = outline.map((_, i) => i).filter(i => !simple || i % 2 === 0);
+  const edgePoints = selected.map(i => outline[i]!), rim = selected.map(i => fullRim[i]!), inner = selected.map(i => fullInner[i]!);
+  const spokes = edgePoints.length;
+  const bottom = (s: number) => [0.94 + 0.02 * (s % 2), KEEL] as const, edge = (s: number) => [1, rim[s]!] as const;
+  const rings: ((s: number) => readonly [number, number])[] = simple ? [bottom, edge] : [bottom, edge, (s) => [inner[s]!, 1.12], (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((s * 7) % 3) / 2)]];
+  rings.forEach((ring, r) => edgePoints.forEach(([x, z], s) => {
+    const [reach, y] = ring(s), next = (s + 1) % spokes, i = r * spokes + s, j = r * spokes + next;
+    positions.push(x * reach, y, z * reach);
+    if (r) index.push(i - spokes, i, j - spokes, j - spokes, i, j);
+  }));
+  positions.push(0, 1.2, 0);
+  for (let s = 0; s < spokes; s++) index.push((rings.length - 1) * spokes + s, rings.length * spokes, (rings.length - 1) * spokes + ((s + 1) % spokes));
+  if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, random, simple);
+  const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)).setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Where two floes have pushed against each other, slabs stand up in an untidy line. */
+function ridge(positions: number[], index: number[], random: () => number, simple: boolean) {
+  const between = (lo: number, hi: number) => lo + (hi - lo) * random(), slabs = 6, heading = random() * Math.PI, corner = new Vector3(), turn = new Quaternion(), lean = new Quaternion();
+  for (let n = 0; n < slabs; n++) {
+    const along = lerp(-0.62, 0.62, (n + between(0.2, 0.8)) / slabs), aside = between(-0.09, 0.09), x = Math.cos(heading) * along - Math.sin(heading) * aside, z = Math.sin(heading) * along + Math.cos(heading) * aside;
+    const wide = between(0.10, 0.24), deep = between(0.08, 0.20), tall = between(1.0, 3.2) * (1 - 0.5 * Math.abs(along)), first = positions.length / 3;
+    turn.setFromAxisAngle(corner.set(0, 1, 0), random() * Math.PI);
+    lean.setFromAxisAngle(corner.set(1, 0, 0), between(-0.09, 0.09));
+    // The top is smaller than the foot and slopes, so no slab looks like a box.
+    for (const [a, b, c] of [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]] as const) {
+      corner.set(a * wide * (b ? between(0.35, 0.8) : 1), b * tall * between(0.7, 1), c * deep * (b ? between(0.2, 0.6) : 1)).applyQuaternion(lean).applyQuaternion(turn);
+      if (!simple || n % 2 === 0) positions.push(x + corner.x, 0.9 + corner.y, z + corner.z);
+    }
+    if (simple && n % 2 !== 0) continue;
+    for (const [a, b, c, d] of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]] as const) index.push(first + a, first + d, first + b, first + b, first + d, first + c);
+  }
+}
+
+const VERTEX = /* glsl */ `
+#ifdef USE_INSTANCING
+  vPackAt = (instanceMatrix * vec4(position, 1.0)).xyz;
+  vPack = vec3(position.y, aPack);
+#endif`;
+
+/** Snow on top, blue broken ice at the sides, dark and wet at the water. Everything is placed in the world, so no two floes look alike. */
+const COLOR = /* glsl */ `
+  vec3 packFace = normalize(cross(dFdx(vPackAt), dFdy(vPackAt)));
+  float packUp = smoothstep(0.45, 0.85, abs(packFace.y)), packPixel = length(fwidth(vPackAt.xz));
+  float packBroad = packNoise(vPackAt.xz * 0.32 + vPack.y * 9.0), packFine = mix(0.5, packNoise(vPackAt.xz * vec2(1.3, 2.4)), 1.0 - smoothstep(0.3, 1.2, packPixel));
+  // The wind has swept parts of the old floes down to blue ice.
+  float packBare = smoothstep(0.50, 0.68, 0.7 * packBroad + 0.3 * packFine + 0.22 * (vPack.y - 0.5));
+  // Long drifts across the wind, each with a lit and a shaded side.
+  float packDrift = packNoise(vPackAt.xz * mat2(0.9, 0.44, -0.44, 0.9) * vec2(0.28, 1.1) + vPack.y * 5.0);
+  vec3 packTop = mix(vec3(0.68, 0.78, 0.88), vec3(0.90, 0.93, 0.96), smoothstep(0.25, 0.65, 0.75 * packDrift + 0.25 * packFine));
+  packTop = mix(packTop, vec3(0.36, 0.62, 0.74), 0.7 * packBare);
+  // Near the course the snow is gone: wet, dull ice that is no place to land.
+  packTop = mix(packTop, mix(vec3(0.20, 0.38, 0.48), vec3(0.42, 0.58, 0.66), packFine), 0.85 * vPack.z);
+  vec3 packSide = mix(vec3(0.30, 0.62, 0.74), vec3(0.76, 0.90, 0.95), clamp(vPack.x * 0.7 + 0.5 * (packFine - 0.5), 0.0, 1.0));
+  // Slabs of a ridge are clear ice with snow on their shoulders.
+  diffuseColor.rgb = mix(packSide, packTop, packUp);
+  float packWet = 1.0 - smoothstep(0.03, 0.10 + 0.06 * packFine, vPackAt.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.30, 0.38), 0.75 * packWet);`;
+
+const PARS = /* glsl */ `
+varying vec3 vPackAt, vPack;
+float packHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float packNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(packHash(i), packHash(i + vec2(1, 0)), f.x), mix(packHash(i + vec2(0, 1)), packHash(i + vec2(1, 1)), f.x), f.y);
+}`;
+
+function after(source: string, find: string, more: string) {
+  if (!source.includes(find)) throw new Error(`Pack ice: the shader has no ${find}`);
+  return source.replace(find, () => find + more);
+}
+
+interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[] }
+
+/** Draws the field of ice around the course. The floes lie still; only those in view are sent to the graphics card. */
+export class PackIce {
+  readonly group = new Group();
+  private readonly batches: Batch[];
+  private readonly frustum = new Frustum();
+  private readonly seen = new Matrix4();
+
+  constructor(floes: readonly PackFloe[]) {
+    const material = new MeshStandardMaterial({ roughness: 0.62, flatShading: true });
+    material.customProgramCacheKey = () => 'pack';
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = after(after(shader.vertexShader, '#include <common>', '\nattribute vec2 aPack;\nvarying vec3 vPackAt, vPack;'), '#include <begin_vertex>', VERTEX);
+      shader.fragmentShader = after(after(shader.fragmentShader, '#include <common>', PARS), '#include <map_fragment>', COLOR);
+    };
+    const matrix = new Matrix4(), place = new Vector3(), size = new Vector3(), turn = new Quaternion(), lean = new Quaternion(), axis = new Vector3();
+    this.batches = Array.from({ length: PACK_SHAPES }, (_, shape) => floes.filter((f) => f.shape === shape)).flatMap((mine, shape) => {
+      if (!mine.length) return [];
+      const matrices = new Float32Array(mine.length * 16), looks = new Float32Array(mine.length * 2);
+      mine.forEach((f, i) => {
+        lean.setFromAxisAngle(axis.set(Math.cos(f.tiltTowards), 0, Math.sin(f.tiltTowards)), f.tilt).multiply(turn.setFromAxisAngle(axis.set(0, 1, 0), f.yaw));
+        matrix.compose(place.set(f.x, 0, f.z), lean, size.set(f.radius, f.height, f.radius * f.stretch)).toArray(matrices, i * 16);
+        looks.set([f.tone, f.bare], i * 2);
+      });
+      const draw = (simple: boolean) => {
+        const geometry = packGeometry(shape, simple).setAttribute('aPack', new InstancedBufferAttribute(new Float32Array(looks.length), 2));
+        const mesh = new InstancedMesh(geometry, material, mine.length);
+        // Chosen one by one below.
+        mesh.frustumCulled = false;
+        this.group.add(mesh);
+        return mesh;
+      };
+      return [{ near: draw(false), far: draw(true), matrices, looks, spheres: mine.map((f) => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1)) }];
+    });
+  }
+
+  /** Call when the camera has its place for this picture. */
+  look(camera: PerspectiveCamera) {
+    camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(this.seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { near, far, matrices, looks, spheres } of this.batches) {
+      near.count = far.count = 0;
+      spheres.forEach((sphere, i) => {
+        if (!this.frustum.intersectsSphere(sphere)) return;
+        const mesh = sphere.distanceToPoint(camera.position) < PACK_FAR ? near : far, to = mesh.count++;
+        mesh.instanceMatrix.array.set(matrices.subarray(i * 16, i * 16 + 16), to * 16);
+        mesh.geometry.getAttribute('aPack').array.set(looks.subarray(i * 2, i * 2 + 2), to * 2);
+      });
+      for (const mesh of [near, far]) {
+        mesh.visible = mesh.count > 0;
+        mesh.instanceMatrix.needsUpdate = (mesh.geometry.getAttribute('aPack') as InstancedBufferAttribute).needsUpdate = true;
+      }
+    }
+  }
+
+  /** Geometry and material are released with the scene. */
+  dispose() { for (const { near, far } of this.batches) { near.dispose(); far.dispose(); } }
+}

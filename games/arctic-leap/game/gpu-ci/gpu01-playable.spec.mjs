@@ -35,7 +35,7 @@ async function qualify(page, info) {
   });
   page.on('pageerror', e => errors.push(e.message));
   // Explicit WebGPU is fail-closed in the WebGL-only environment.
-  await page.goto('/?debug&backend=webgpu&quality=low&seed=123');
+  await page.goto('/?debug&backend=webgpu&quality=low&light=daylight&seed=123');
   await page.check('#drag');
   await page.click('#start');
   if (requested === 'webgl2') {

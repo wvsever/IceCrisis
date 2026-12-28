@@ -2,18 +2,23 @@ import { Mute, openAudio } from './audio/mute';
 import { MODEL_IDS } from './assets/ids';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
+import { isLight } from './rendering/light-names';
 import { isQuality } from './rendering/quality';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const title = find('title'), container = find('game'), start = find<HTMLButtonElement>('start'), problem = find('problem');
 const parameters = new URLSearchParams(location.search), seed = Number(parameters.get('seed'));
 
-const quality = find<HTMLSelectElement>('quality'), REMEMBER = 'arctic-leap.graphics';
-/** Browser storage may be switched off; then the choice lasts for this visit only. */
-const remembered = () => { try { return localStorage.getItem(REMEMBER); } catch { return null; } };
-const chosen = parameters.get('quality') ?? remembered();
-if (isQuality(chosen)) quality.value = chosen;
-quality.addEventListener('change', () => { try { localStorage.setItem(REMEMBER, quality.value); } catch { /* not kept */ } });
+/** A choice on the title page: from the address first, else what the player chose last time. Browser storage may be switched off; then the choice lasts for this visit only. */
+function choice(name: string, key: string, allowed: (value: unknown) => boolean) {
+  const select = find<HTMLSelectElement>(name);
+  let chosen = parameters.get(name);
+  try { chosen ??= localStorage.getItem(key); } catch { /* not kept */ }
+  if (chosen !== null && allowed(chosen)) select.value = chosen;
+  select.addEventListener('change', () => { try { localStorage.setItem(key, select.value); } catch { /* not kept */ } });
+  return select;
+}
+const quality = choice('quality', 'arctic-leap.graphics', isQuality), light = choice('light', 'arctic-leap.light', isLight);
 
 /** Drafts on this computer replace the models of the game. `?shapes` draws temporary shapes instead, for tests and comparison. */
 const drafts = DRAFT_MODELS.length > 0 || DRAFT_SOUNDS.length > 0, shapes = parameters.has('shapes');
@@ -54,6 +59,7 @@ start.addEventListener('click', async () => {
       graphicsProbe: parameters.has('gpuProbe'),
       graphicsRecoveryProbe: parameters.has('debug') && parameters.get('gpuProbe') === 'recovery',
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
+      ...(isLight(light.value) ? { light: light.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
       // Read by the browser test and by playtest scripts; the game itself never uses it.
       ...(parameters.has('debug') ? { onDebug: (view: DebugView) => Object.assign(window, { arcticLeap: view }) } : {}),
@@ -65,7 +71,9 @@ start.addEventListener('click', async () => {
     start.disabled = false;
     host.onExit();
     problem.textContent = parameters.has('debug') && parameters.get('backend') === 'webgpu'
-      ? 'Experimental WebGPU startup failed. Remove backend=webgpu to use the established WebGL 2 game.'
+      ? (light.value === 'aurora'
+        ? 'Experimental WebGPU startup failed: polar night is not yet supported. Choose daylight or remove backend=webgpu.'
+        : 'Experimental WebGPU startup failed. Remove backend=webgpu to use the established WebGL 2 game.')
       : 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
     problem.hidden = false;
   } finally {
