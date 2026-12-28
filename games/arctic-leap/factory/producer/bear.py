@@ -54,6 +54,31 @@ def socket(q, d):
     return smax(d, -ellipsoid(turned, (-.0050, .0005, .0225), (.0190, .0088, .0170)), .004)
 
 
+def facial_recesses(q, d):
+    """Refine the orbit and ear bowl after union with the skull.
+
+    q is already folded to the left half, in author-space metres.
+    These are authored contours, not calibrated zoological measurements.
+    """
+    eye = q - (EYE - SHIFT).astype(np.float32)
+    # A shallow outward-facing opening rather than a spherical hole entirely
+    # inside the skull. Use the same optical frame as the separate eyelids.
+    orbital = np.stack([eye @ bear_face.OUT, eye @ bear_face.UP,
+                        eye @ bear_face.GAZE], axis=-1)
+    aperture = ellipsoid(orbital, (0, 0, .012), (.0098, .0070, .0180))
+    d = smax(d, -aperture, .0015)
+    # Carve the bowl after blending the ear root into the skull, otherwise
+    # the smooth union partially fills the recess. Keep the posterior wall.
+    bowl = ellipsoid(q, (.086, .745, .365), (.0105, .0130, .0095))
+    d = smax(d, -bowl, .002)
+    # A shallow midline groove below the nose separates the upper muzzle
+    # pads without cutting the mouth seam or changing the jaw attachment.
+    x, y, z = np.moveaxis(q, -1, 0)
+    groove = np.exp(-((x / .0045)**2 + ((y - .643) / .010)**2
+                      + ((z - .613) / .014)**2))
+    return d + .0020 * groove * smoothstep(.003, .009, y - bear_face.mouth(z))
+
+
 def field(p):
     q = np.array(p, np.float32)
     q -= SHIFT.astype(np.float32)
@@ -67,10 +92,11 @@ def field(p):
     def add(shape, k):
         nonlocal d
         d = smin(d, shape, k)
-    # Face: chewing muscle, brow, lips.
+    # Face: continuous cheek, restrained supraorbital ridge and paired
+    # upper muzzle pads. Retain the skull, eye and lip landmarks.
     add(ellipsoid(q, (.050, .640, .425), (.038, .046, .052)), .03)
-    add(capsule(q, (.037, .7085, .492), (.054, .705, .468), .007, .010), .034)
-    add(ellipsoid(q, (.0145, .6415, .592), (.0185, .0155, .0270)), .016)
+    add(capsule(q, (.037, .7085, .492), (.054, .705, .468), .007, .010), .026)
+    add(ellipsoid(q, (.0170, .6415, .592), (.0200, .0160, .0270)), .014)
     ear = smax(ellipsoid(q, (.080, .738, .352), (.0190, .0230, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
     add(ear, .030)
     d = socket(q, d)
@@ -107,11 +133,15 @@ def field(p):
     d = d + .0030 * smoothstep(.0015, -.0050, q[..., 1] - bear_face.mouth(q[..., 2])) * smoothstep(.495, .535, q[..., 2])
     # The socket: wherever the brow goes, the skin stays behind the front of the eye.
     d = smax(d, EYE_R - .0025 - np.linalg.norm(q - (EYE - s).astype(np.float32), axis=-1), .003)
+    d = facial_recesses(q, d)
     # The skin under the nose may not close the nostrils from inside.
     d = smax(d, .0015 - bear_face.nostril(q), .001)
     # Fat, muscle and bone under a loose skin: no two places are quite alike.
     p = np.asarray(p, np.float32)
-    body = smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
+    # Keep authored cranial recesses symmetric: fade asymmetric body relief
+    # out before the upper skull and ear bowl, without changing torso relief.
+    body = (smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
+            * smoothstep(.72, .66, q[..., 1]))
     # The rump carries the thickest fat, which evens it out.
     even = 1 - .75 * smoothstep(-.10, -.24, q[..., 2]) * smoothstep(.34, .44, q[..., 1])
     d = d - (.0060 * fbm(p * 5, 2, 5) + .0030 * fbm(p * 14, 2, 6)) * body * even
