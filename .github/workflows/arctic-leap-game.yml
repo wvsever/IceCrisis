@@ -41,6 +41,9 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           npm ci --no-audit --no-fund
+      - name: Test duration-aware shard planner
+        if: matrix.shard == 1
+        run: node --test ci/browser-shards.test.mjs
       - name: Simulation tests (once per exact head)
         if: matrix.shard == 1
         run: time npm test
@@ -58,13 +61,23 @@ jobs:
           key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install Chromium and system dependencies
         run: time npx playwright install --with-deps chromium
+      - name: Discover and balance the complete browser inventory
+        env:
+          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/discovery-${{ matrix.shard }}.json
+        run: |
+          set -euo pipefail
+          mkdir -p ci-evidence/sharding
+          npx playwright test --list --reporter=./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt"
       - name: Play the regular browser suite
         id: regular
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/regular-${{ matrix.shard }}.json
+          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/selected-${{ matrix.shard }}.json
         run: |
           mkdir -p ci-evidence/timing
-          time npm run test:browser -- --grep-invert 'crosses all ten floes, catches fish and falls in once, with (the models of the game|temporary shapes)$' --shard=${{ matrix.shard }}/2 --output=test-results/regular --reporter=list,json
+          time npm run test:browser -- --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --output=test-results/regular --reporter=list,json,./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-${{ matrix.shard }}.json" "$ARCTIC_TEST_INVENTORY" ${{ matrix.shard }}
       - name: Play one complete crossing per shard
         # Both long crossings remain mandatory; generic sharding balances counts, not durations.
         if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') }}
@@ -163,6 +176,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$BROWSER_RESULT" = success
+          cmp ci-evidence/sharding/plan-1.json ci-evidence/sharding/plan-2.json
           test -f ci-evidence/dist/index.html
           test -n "$(find ci-evidence/test-results/playthrough-1 -type f -name '*.webm' -print -quit)"
           test -n "$(find ci-evidence/test-results/playthrough-2 -type f -name '*.webm' -print -quit)"
