@@ -1,6 +1,6 @@
-import { MeshStandardMaterial, type BufferGeometry } from 'three';
+import { DoubleSide, MeshStandardMaterial, type BufferGeometry } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { attribute, dot, materialColor, materialRoughness, mix, normalGeometry, positionGeometry, smoothstep, uniform, varying, vec3 } from 'three/tsl';
+import { attribute, dot, materialColor, materialRoughness, mix, normalGeometry, normalLocal, positionGeometry, positionLocal, smoothstep, uniform, varying, vec3 } from 'three/tsl';
 import type { Weathering } from './fur-weather';
 
 /** First GPU-03 slice: the skinned base coat, not shell coverage or a replacement for Fur.
@@ -32,9 +32,16 @@ export class NodeCoatSkin {
     // Copy the standard PBR properties, not the legacy onBeforeCompile hooks or node slots.
     MeshStandardMaterial.prototype.copy.call(this.material, source);
     const xy = attribute('uv1', 'vec2'), zw = attribute('uv2', 'vec2');
+    const restStand = dot(vec3(xy, zw.x), normalGeometry).max(0);
+    const restWet = this.wet.mul(smoothstep(this.line.sub(0.04), this.line.add(0.05), positionGeometry.y).oneMinus());
+    // Shadow-only displacement: one skinned envelope, not every shell.
+    // The visible skin and authoritative body remain at their original positions.
+    this.material.castShadowPositionNode = positionLocal.add(normalLocal.normalize()
+      .mul(restStand.mul(0.6).mul(restWet.mul(0.35).oneMinus())));
+    this.material.shadowSide = DoubleSide;
     const root = varying(positionGeometry);
     const up = varying(normalGeometry.y);
-    const stand = varying(dot(vec3(xy, zw.x), normalGeometry).max(0));
+    const stand = varying(restStand);
     const share = smoothstep(0.0004, 0.003, stand);
     const long = smoothstep(0.006, 0.020, stand);
     // Rest-space weather masks remain attached to the animated skin.

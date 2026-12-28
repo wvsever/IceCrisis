@@ -1,15 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>GPU-02 normal-map and graph witness</title></head>
 <body><script type="module">
-import { Color, DataTexture, DirectionalLight, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { Fn } from 'three/tsl';
+import { Color, DataTexture, DirectionalLight, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, Vector2, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { Fn, uniform, vec3 } from 'three/tsl';
+import { latticeHash2D, valueNoise2D, fractalNoise2D } from '../../src/rendering/shaders/noise.ts';
 import { createSurface } from '../../src/rendering/shaders/surface.ts';
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
 import { inspectGraphBuild } from '../../src/rendering/shaders/graph-diagnostics.ts';
 
 window.normalWitness = async requested => {
   const renderer = new WebGPURenderer({ forceWebGL: requested === 'webgl2', antialias: false });
-  let target, geometry, material, map, badMap, invalid;
+  let target, geometry, material, map, badMap, invalid, procedural;
   try {
     await renderer.init();
     const actual = observedBackend(renderer.backend);
@@ -58,6 +59,18 @@ window.normalWitness = async requested => {
     material.dispose();
     material = undefined;
     const textureRetained = disposed === 0;
+    // Numeric diagnostics through a linear RGBA8 target, not a screenshot.
+    // Reuse a single graph with uniform coordinate changes between draws.
+    procedural = new MeshBasicNodeMaterial({ toneMapped: false });
+    const coordinate = uniform(new Vector2());
+    procedural.colorNode = vec3(latticeHash2D(coordinate), valueNoise2D(coordinate), fractalNoise2D(coordinate, 3));
+    mesh.material = procedural;
+    await renderer.compileAsync(scene, camera);
+    const noiseSamples = [];
+    for (const point of [[0, 0], [0.25, 0.75], [-1.25, 2.5], [251, 0], [251.25, 0.75], [1, 0], [0, 1], [0.25, 0.75]]) {
+      coordinate.value.set(...point);
+      noiseSamples.push({ point, pixel: await sample() });
+    }
     if (gpuErrors.length) throw Error(gpuErrors.join('; '));
     // Deliberately fail during TSL graph construction, not native shader
     // compilation. Preserve the exact failure marker in the diagnostic.
@@ -84,12 +97,13 @@ window.normalWitness = async requested => {
       // callback exception, never an invented success/failure marker.
       if (graphFailure) throw graphFailure;
     });
-    return { actual, compile, negative, flat, perturbed, afterRejected, invalidStrength, invalidColorSpace,
+    return { actual, compile, negative, noiseSamples, flat, perturbed, afterRejected, invalidStrength, invalidColorSpace,
       replacementRejected, textureRetained };
   } finally {
     renderer.setRenderTarget(null);
     target?.dispose();
     invalid?.dispose();
+    procedural?.dispose();
     material?.dispose();
     geometry?.dispose();
     map?.dispose();
