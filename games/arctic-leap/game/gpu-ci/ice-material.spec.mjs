@@ -1,18 +1,24 @@
-import { expect, test } from '@playwright/test';
+import { chromium, expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 const backend = process.env.GPU_CI_BACKEND;
-test('GPU-05 actual-backend material fixture and authored floe comparison', async ({ page, browser }, info) => {
+test('GPU-05 actual-backend material fixture and authored floe comparison', async ({}, info) => {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
   const errors = [], external = [], measurements = [];
-  let status;
+  let status, browser, page;
+  // The preceding native capability test deliberately destroys devices. Use a
+  // fresh browser process, retaining the exact matrix launch arguments.
+  const { channel, launchOptions, viewport } = info.project.use;
   try {
+    browser = await chromium.launch({ ...launchOptions, channel });
+    page = await browser.newPage({ viewport });
     await server.listen();
     const address = server.httpServer?.address();
     if (!address || typeof address === 'string') throw Error('No fixture TCP address');
     const origin = 'http://127.0.0.1:' + address.port;
+    page.on('response', response => { if (response.status() >= 400) errors.push('HTTP ' + response.status() + ' ' + response.url()); });
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     page.on('request', request => {
@@ -53,10 +59,11 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     const report = info.outputPath('ice-material.json');
     await mkdir(dirname(report), { recursive: true });
     await writeFile(report, JSON.stringify({
-      head: process.env.HEAD_SHA ?? null, browser: browser.version(), requested: backend, status,
+      head: process.env.HEAD_SHA ?? null, browser: browser?.version() ?? null, requested: backend, status,
       environment: 'software CI, isolated material fixture, not playable scene or physical performance',
       measurements, errors, external,
     }, null, 2));
+    await browser?.close();
     await server.close();
   }
 });
