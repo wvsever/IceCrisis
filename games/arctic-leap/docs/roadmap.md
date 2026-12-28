@@ -19,16 +19,7 @@ Load the factory's draft bear, fish, floes and ocean through the asset loader in
 Difficulty progression, readable fish cues, procedural courses, safe spawn logic, tuned jump/catch windows, sound and quality presets. Add tests for boundary conditions, impossible jumps, double catches and resource cleanup.
 
 ## Client GPU work within M2–M3
-Retain hardware-accelerated WebGL 2; verify adapter capability reporting, actual GPU timing where available, context recovery and resource cleanup. Retain Three.js; develop the advanced WebGPU tier in independently scoped increments while preserving the complete WebGL 2 compatibility tier. See [two-tier rendering strategy](architecture.md#two-tier-rendering-strategy-owner-decision-28-december-2026). Compare identical gameplay on physical integrated/discrete GPU laptops and software CI where appropriate. Preserve deterministic gameplay and visual readability across backends and profiles. Do not establish numerical performance targets before collecting and reviewing actual hardware measurements. Keep all mandatory CI and Factory workflows compatible with GitHub Free CPU runners; no GPU infrastructure or Keystone rendering service.
-
-### Advanced graphics delivery (within M2–M3)
-
-1. Establish the shared presentation boundary, capability/fallback behavior, deterministic replay and reproducible physical-GPU baselines. Inventory existing Three.js shader-chunk and GLSL dependencies.
-2. Build a representative WebGPU vertical slice using the same game state, approved or permitted local draft assets, camera, ocean and moving ice; verify animation, contact, landing cues and browser cleanup against WebGL 2.
-3. Extend character fur/wetness and natural motion, ice/snow detail, ocean reflections/refraction/foam, lighting and atmosphere, scalable particles and GPU-driven optimization in focused VP workstreams. Prefer visual gains at actual gameplay camera distances over infrastructure.
-4. Qualify backend/profile selection and fallback through equivalent replay, visual, security, resource and physical-hardware evidence. Enable WebGPU by default on qualified devices only after review; keep the WebGL 2 tier playable and maintained.
-
-These are planned engineering increments, not release claims or additional asset authorization. Keep all existing M4/M5 gates; no migration to Babylon.js is planned.
+Retain Three.js and develop WebGPU first, with the current WebGL 2 path retained during qualification. Follow the [rendering strategy and delivery plan](rendering-strategy.md#delivery-and-acceptance). Compare identical gameplay on physical integrated/discrete GPU laptops and software CI where appropriate. Preserve deterministic gameplay and visual readability across backends and profiles. Do not establish numerical performance targets before collecting and reviewing actual hardware measurements. Keep all mandatory CI and Factory workflows compatible with GitHub Free CPU runners; no GPU infrastructure or Keystone rendering service.
 
 ## M4 — Hosting in Keystone
 Serve the static build from Keystone through the host adapter: internal-only asset delivery, menu entry, access control and clean start/stop, agreed leaderboard validation and privacy. Test VPN deployment, CSP, permissions and regression of existing games. No production leaderboard before its trust model is approved.
