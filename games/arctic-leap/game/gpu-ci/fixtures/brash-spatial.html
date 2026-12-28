@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>GPU-08 spatial brash witness</title></head>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-08 spatial brash witness</title><link rel="icon" href="data:,"></head>
 <body style="margin:0"><script type="module">
 import { DirectionalLight, HemisphereLight, Matrix4, PerspectiveCamera, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
@@ -11,6 +11,27 @@ async function initialize() {
   await renderer.init();
   const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
   if (actual !== requested) { renderer.dispose(); throw Error('Requested ' + requested + ', initialized ' + actual); }
+  const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+  if (actual === 'webgpu' && !device) throw Error('WebGPU renderer has no device');
+  let loss;
+  const gpuErrors = [];
+  if (device) {
+    device.lost.then(info => { loss = { reason: info.reason, message: info.message }; });
+    device.addEventListener('uncapturederror', event => gpuErrors.push(event.error.message));
+  }
+  async function checked(operation) {
+    if (device) device.pushErrorScope('validation');
+    try {
+      await operation();
+      if (device) await device.queue.onSubmittedWorkDone();
+    } finally {
+      if (device) {
+        const validation = await device.popErrorScope();
+        if (validation) gpuErrors.push(validation.message);
+      }
+    }
+    if (loss || gpuErrors.length) throw Error(JSON.stringify({ loss, gpuErrors }));
+  }
   renderer.setPixelRatio(1);
   renderer.setSize(320, 240);
   renderer.setClearColor(0x263e58);
@@ -19,6 +40,8 @@ async function initialize() {
   const scene = new Scene(), camera = new PerspectiveCamera(55, 320 / 240, 0.1, 200);
   camera.position.set(0, 1.4, 3);
   camera.lookAt(0, 0, -6);
+  camera.coordinateSystem = renderer.coordinateSystem;
+  camera.updateProjectionMatrix();
   const light = new DirectionalLight(0xffefd7, 2);
   light.position.set(2, 5, 4);
   scene.add(light, new HemisphereLight(0xc3dfff, 0x586776, 1.2));
@@ -30,18 +53,42 @@ async function initialize() {
   })));
   const spatial = new SpatialBrash(pieces, 16, brashNodeResources);
   scene.add(spatial.group);
+  // Count submitted brash meshes separately from the renderer's output pass.
+  // The latter can add one fullscreen triangle without adding any ice geometry.
+  let submitted;
+  for (const mesh of spatial.meshes) {
+    mesh.onAfterRender = () => {
+      if (!submitted) return;
+      submitted.batches++;
+      submitted.instances += mesh.count;
+      submitted.triangles += mesh.geometry.index.count / 3 * mesh.count;
+    };
+  }
+  await checked(() => renderer.compileAsync(scene, camera));
   window.drawBrash = async time => {
     spatial.update(time);
     camera.updateMatrixWorld(true);
     const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    await new Promise(resolve => requestAnimationFrame(resolve));
+    const candidate = spatial.visibility(projection, camera.coordinateSystem);
     renderer.info.reset();
-    renderer.render(scene, camera);
-    return { requested, actual, time, candidate: spatial.visibility(projection, camera.coordinateSystem),
-      triangles: renderer.info.render.triangles, draws: renderer.info.render.drawCalls,
-      totalInstances: pieces.length, bytes: spatial.bufferBytes(), gpuTiming: 'not measured' };
+    submitted = { batches: 0, instances: 0, triangles: 0 };
+    let triangles, draws;
+    try {
+      await checked(() => {
+        renderer.render(scene, camera);
+        triangles = renderer.info.render.triangles;
+        draws = renderer.info.render.drawCalls;
+      });
+      return { requested, actual, time, candidate, submitted: { ...submitted }, triangles, draws,
+        totalInstances: pieces.length, bytes: spatial.bufferBytes(), gpuTiming: 'not measured' };
+    } finally { submitted = undefined; }
   };
-  window.disposeBrash = () => { spatial.dispose(); renderer.dispose(); return spatial.bufferBytes(); };
+  window.disposeBrash = () => {
+    spatial.dispose();
+    renderer.dispose();
+    renderer.domElement.remove();
+    return spatial.bufferBytes();
+  };
   await window.drawBrash(0);
   window.brashResult = { status: 'ready', actual };
 }
