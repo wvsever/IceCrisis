@@ -108,7 +108,7 @@ void main() {
   vec3 bounce = reflect(-view, normal);
   // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
   bounce.y = sqrt(bounce.y * bounce.y + 0.025);
-  vec3 reflected = skyColor(normalize(bounce))${light.night ? ' + auroraSoft(normalize(reflect(-view, normalize(vec3(-slope.x * 0.3, 1.0, -slope.y * 0.3)))))' : ''};
+  vec3 reflected = skyColor(normalize(bounce))${light.night ? ' + auroraSoft(normalize(reflect(-view, normalize(vec3(-slope.x * 0.14, 1.0, -slope.y * 0.14)))))' : ''};
   #ifdef MIRROR
     vec4 q = uMirrorMatrix * vec4(p.x, 0.0, p.y, 1.0);
     // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
@@ -292,7 +292,8 @@ export class Ocean {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly patches: Patches;
   private readonly ripples = rippleTexture();
-  private readonly floes: Vector4[];
+  /** Place of every floe, with the cosine and sine of its turn. */
+  readonly floes: Vector4[];
   private readonly swimmer = new Vector4();
   private readonly wake = new Vector3(0, 1, 0);
   private readonly mirror: WebGLRenderTarget | null;
