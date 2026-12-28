@@ -32,6 +32,14 @@ function baseOf(skin: BufferGeometry, most: number): BufferGeometry {
   return found.find((g) => triangles(g) <= most) ?? found.at(-1)!;
 }
 
+/** Half the length over which the slope of the water at the bear is measured, in metres. */
+const REACH = 0.5;
+/** The water around a place as a plane: its height at x = z = 0, and its slope along x and z. */
+export function waterPlane(height: (x: number, z: number) => number, x: number, z: number): [number, number, number] {
+  const sx = (height(x + REACH, z) - height(x - REACH, z)) / (2 * REACH), sz = (height(x, z + REACH) - height(x, z - REACH)) / (2 * REACH);
+  return [height(x, z) - sx * x - sz * z, sx, sz];
+}
+
 /** The coat of the bear: layers of hair over the skin, and one kind of shading for hair, skin and loose locks. */
 export class Fur {
   /** Layers of hair in each picture; 0 draws none. */
@@ -121,14 +129,18 @@ export class Fur {
   }
 
   /** Shows what water and snow have done to the coat. */
-  weather({ wet, line, snow }: Weathering) {
+  weather({ wet, line, snow, coatSnow }: Weathering) {
     this.uniforms.uWet.value = wet;
     this.uniforms.uWetLine.value = line;
     this.uniforms.uSnow.value = snow;
+    this.uniforms.uCoatSnow.value = coatSnow;
   }
 
   /** Light that comes up from the snow, 0 to 1. */
   lit(bounce: number) { this.uniforms.uBounce.value = bounce; }
+
+  /** The water that the bear is in: `height` tells how high it stands at a place. */
+  float(height: (x: number, z: number) => number, x: number, z: number) { this.uniforms.uSea.value.set(...waterPlane(height, x, z)); }
 
   /** Call before drawing a picture. */
   use(picture: Picture, camera?: Camera) {

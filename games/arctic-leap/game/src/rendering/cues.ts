@@ -1,11 +1,11 @@
 import {
   BackSide, Color, GreaterDepth, Group, InstancedMesh, LessEqualDepth, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry,
 } from 'three';
-import { FISH } from '../simulation/constants';
-import { fishPose, toLocal, type Course, type Fish, type FloePose } from '../simulation/course';
+import { toLocal, type Course, type Fish, type FloePose } from '../simulation/course';
 import { clamp, lerp, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import type { JumpPrediction } from '../simulation/simulation';
+import { fishRipple } from './fish-ripple';
 
 const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
 /** A shape for every verdict, so that nobody has to tell them apart by colour. */
@@ -15,7 +15,11 @@ const DOTS = 36;
 /** Metres in front of the bear where the preview starts: any closer and it is painted over the bear's back. */
 const CLEAR = 1;
 /** Seconds the marker stays after touchdown. */
-const LINGER = 0.3;
+const LINGER = 0.15;
+/** How strongly the landing stays marked once the bear has jumped: nothing is left to choose. */
+const FLYING = 0.7;
+/** Metres over which the mark of a fall into the water fades at the end, or it would lie across the bear and its splash. */
+const ABOVE = 0.9;
 /** Ripples further away than this are not shown through the bear. */
 const NEAR = 14;
 
@@ -35,6 +39,8 @@ uniform int uShape;
 uniform vec3 uColor;
 uniform float uOpacity;
 uniform float uOutline;
+/** Metres from the middle of the mark to its edge: lines have a width in metres, however large the mark is. */
+uniform float uSize;
 varying vec2 vAt;
 /** Half the width of a line: its size on the ground, but never thinner than this many pixels. */
 float line(float distance, float width, float pixels, float pixel) {
@@ -46,22 +52,24 @@ void main() {
   if (uShape == ${SHAPE.shade}) {
     fill = 1.0 - smoothstep(0.15, 1.0, r);
   } else if (uShape == ${SHAPE.water}) {
-    float d = min(abs(vAt.x - vAt.y), abs(vAt.x + vAt.y)) * 0.7071, p = fwidth(d);
+    float d = min(abs(vAt.x - vAt.y), abs(vAt.x + vAt.y)) * 0.7071, p = fwidth(d), w = 0.030 / uSize, rim = uOutline / uSize;
     float inside = 1.0 - smoothstep(0.74, 0.76, r), around = 1.0 - smoothstep(0.80, 0.82, r);
-    fill = line(d, 0.09, 1.3, p) * inside;
-    dark = line(d, 0.09 + uOutline, 2.4, p) * around;
+    fill = line(d, w, 1.3, p) * inside;
+    dark = line(d, w + rim, 2.2, p) * around;
   } else {
-    float d = abs(r - 0.7);
-    fill = line(d, 0.075, 1.2, pixel);
-    dark = line(d, 0.075 + uOutline, 2.3, pixel);
+    float d = abs(r - 0.7), w = (uShape == ${SHAPE.ring} ? 0.024 : 0.026) / uSize, rim = uOutline / uSize;
+    fill = line(d, w, 1.2, pixel);
+    dark = line(d, w + rim, 2.2, pixel);
+    // Within the ring of a fish lie the finer ripples of the water that it stirs.
+    if (uShape == ${SHAPE.ring}) fill = max(fill, 0.45 * max(line(abs(r - 0.44), 0.5 * w, 0.7, pixel), 0.7 * line(abs(r - 0.21), 0.5 * w, 0.7, pixel)));
     if (uShape == ${SHAPE.uncertain}) {
       float gaps = cos(atan(vAt.y, vAt.x) * 6.0);
       fill *= smoothstep(-0.15, 0.05, gaps);
       dark *= smoothstep(-0.5, -0.3, gaps);
     }
     if (uShape == ${SHAPE.safe}) {
-      fill = max(fill, 1.0 - smoothstep(0.13, 0.15, r));
-      dark = max(dark, 1.0 - smoothstep(0.13 + uOutline, 0.15 + uOutline, r));
+      fill = max(fill, 1.0 - smoothstep(0.10, 0.12, r));
+      dark = max(dark, 1.0 - smoothstep(0.10 + rim, 0.12 + rim, r));
     }
   }
   dark *= step(0.001, uOutline);
@@ -77,7 +85,7 @@ class Mark {
   private readonly uniforms;
 
   constructor(plane: PlaneGeometry, color: number, outline: number, through: number) {
-    this.uniforms = { uShape: { value: SHAPE.ring as number }, uColor: { value: new Color(color) }, uOpacity: { value: 1 }, uOutline: { value: outline } };
+    this.uniforms = { uShape: { value: SHAPE.ring as number }, uColor: { value: new Color(color) }, uOpacity: { value: 1 }, uOutline: { value: outline }, uSize: { value: 1 } };
     const paint = (hidden: boolean) => new ShaderMaterial({
       vertexShader, fragmentShader, transparent: true, depthWrite: false, depthFunc: hidden ? GreaterDepth : LessEqualDepth,
       uniforms: hidden ? { ...this.uniforms, uOpacity: { value: 0 } } : this.uniforms,
@@ -100,6 +108,7 @@ class Mark {
     this.group.position.set(at.x, at.y, at.z);
     this.group.scale.setScalar(size);
     this.uniforms.uOpacity.value = opacity;
+    this.uniforms.uSize.value = size;
     this.uniforms.uShape.value = shape;
     if (color !== undefined) this.uniforms.uColor.value.set(color);
   }
@@ -124,11 +133,11 @@ export class Cues {
 
   constructor(private readonly course: Course) {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.4));
-    this.landing = new Mark(plane, 0xffffff, 0.07, 0.45);
-    this.shade = new Mark(plane, 0x04121c, 0, 0);
-    this.dots = new InstancedMesh(new SphereGeometry(0.045, 8, 6), this.paint, DOTS);
-    this.rims = new InstancedMesh(new SphereGeometry(0.066, 8, 6), new MeshBasicMaterial({ color: 0x0a2230, side: BackSide, toneMapped: false, fog: false }), DOTS);
+    this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3));
+    this.landing = new Mark(plane, 0xffffff, 0.016, 0.2);
+    this.shade = new Mark(plane, 0x0f3560, 0, 0);
+    this.dots = new InstancedMesh(new SphereGeometry(0.034, 10, 8), this.paint, DOTS);
+    this.rims = new InstancedMesh(new SphereGeometry(0.046, 10, 8), new MeshBasicMaterial({ color: 0x0a2230, side: BackSide, toneMapped: false, fog: false }), DOTS);
     this.rims.instanceMatrix = this.dots.instanceMatrix;
     this.dots.frustumCulled = this.rims.frustumCulled = false;
     this.group.add(...this.fish.map((m) => m.group), this.shade.group, this.landing.group, this.rims, this.dots);
@@ -153,7 +162,7 @@ export class Cues {
     const jump = preview ?? this.released;
     if (jump) {
       const { path, end, verdict } = jump, start = path[0]!, reach = Math.hypot(end.x - start.x, end.z - start.z);
-      const opacity = (preview ? clamp((reach - CLEAR) / 0.5, 0, 1) : clamp(this.left / LINGER, 0, 1));
+      const opacity = (preview ? clamp((reach - CLEAR) / 0.5, 0, 1) : FLYING * clamp(this.left / LINGER, 0, 1) * (end.y < 0.1 ? flying ? clamp((bear.y - end.y) / ABOVE, 0, 1) : 0 : 1));
       this.landing.show({ x: end.x, y: Math.max(0.02, end.y + 0.02), z: end.z }, 0.58, opacity, VERDICT_SHAPE[verdict], VERDICT_COLOR[verdict]);
     } else this.landing.hide();
 
@@ -161,13 +170,14 @@ export class Cues {
     else this.shade.hide();
   }
 
-  /** Ripples tighten on the spot where the fish will break the surface. */
-  showFish(i: number, fish: Fish, time: number, cue: number, bear: Vec3) {
-    if (cue <= 0) return this.fish[i]!.hide();
-    const start = fishPose(fish, time + (1 - cue) * FISH.cueTime + 0.02);
+  /** `strength` is less than 1 while no fish can be caught. Anticipate emergence; expand a separate, surface-anchored ring on re-entry. */
+  showFish(i: number, fish: Fish, time: number, cue: number, bear: Vec3, strength = 1) {
+    const ripple = fishRipple(fish, time, cue);
+    if (!ripple) return this.fish[i]!.hide();
+    const { at, radius, opacity, anticipation } = ripple;
     // The line sits at 0.7 of the mark's size.
-    this.fish[i]!.show({ x: start.x, y: 0.025, z: start.z }, (1.0 - 0.72 * cue) / 0.7, 0.45 + 0.5 * cue);
-    this.fish[i]!.through = Math.hypot(start.x - bear.x, start.z - bear.z) < NEAR;
+    this.fish[i]!.show(at, radius / 0.7, opacity * strength);
+    this.fish[i]!.through = anticipation && Math.hypot(at.x - bear.x, at.z - bear.z) < NEAR;
   }
 
   hideFish(i: number) { this.fish[i]!.hide(); }

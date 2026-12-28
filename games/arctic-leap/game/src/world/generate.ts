@@ -6,11 +6,15 @@ import { predictJump, type JumpPrediction } from '../simulation/simulation';
 
 export const DEFAULT_SEED = 20261227;
 export const FLOE_COUNT = 10;
+export type CourseProfile = 'legacy-v1' | 'curved-v2';
+/** The original default seed remains the reproducible ten-floe baseline. */
+export const courseProfile = (seed: number): CourseProfile => seed === DEFAULT_SEED ? 'legacy-v1' : 'curved-v2';
 
 /** Open water kept between any two floes, and the widest gap a hop may ever have. */
 export const GAP = { min: 1.2, max: 3.3 };
-/** Floes this far apart cannot come close: twice the largest radius (3.1 m) and drift (0.5 m), plus the minimum gap. */
-const FAR_APART = 8.5;
+/** Conservative swept radius from the authoritative collision outline and both drift amplitudes. */
+const sweptRadius = (f: Floe) => Math.max(...FLOE_SHAPES[f.model].outline.map(p => Math.hypot(p.x, p.z)))
+  + Math.hypot(f.driftX.amplitude, f.driftZ.amplitude);
 /** Every hop is checked at this spacing over this many seconds of drift. */
 const CHECK = { seconds: 240, gapStep: 0.5, jumpStep: 4 };
 
@@ -30,9 +34,21 @@ function nearestOnEdge(outline: Point[], p: Point): Point {
   return best;
 }
 
-/** Closest points of two separate floes at time `t`. */
+/** Convex collision outlines: overlap and containment have zero gap, even if no vertex touches an edge. */
+function overlaps(a: Point[], b: Point[]): boolean {
+  const separated = (polygon: Point[], other: Point[]) => polygon.some((p, i) => {
+    const q = polygon[(i + 1) % polygon.length]!, nx = q.z - p.z, nz = p.x - q.x;
+    const project = (v: Point) => v.x * nx + v.z * nz;
+    const x = polygon.map(project), y = other.map(project);
+    return Math.max(...x) < Math.min(...y) || Math.max(...y) < Math.min(...x);
+  });
+  return !separated(a, b) && !separated(b, a);
+}
+
+/** Closest points of two separate floes at time `t`; intersecting outlines have zero gap. */
 export function gapBetween(a: Floe, b: Floe, t: number): { distance: number; from: Point; to: Point } {
   const pa = worldOutline(a, t), pb = worldOutline(b, t);
+  if (overlaps(pa, pb)) return { distance: 0, from: pa[0]!, to: pb[0]! };
   let best = { distance: Infinity, from: pa[0]!, to: pb[0]! };
   const consider = (from: Point, to: Point) => {
     const distance = Math.hypot(from.x - to.x, from.z - to.z);
@@ -79,7 +95,7 @@ export function courseProblem(course: Course): string | null {
   for (let t = 0; t <= CHECK.seconds; t += CHECK.gapStep) {
     for (let i = 0; i < floes.length; i++) for (let j = i + 1; j < floes.length; j++) {
       const a = floes[i]!, b = floes[j]!;
-      if (j > i + 1 && Math.hypot(a.anchor.x - b.anchor.x, a.anchor.z - b.anchor.z) > FAR_APART) continue;
+      if (j > i + 1 && Math.hypot(a.anchor.x - b.anchor.x, a.anchor.z - b.anchor.z) > sweptRadius(a) + sweptRadius(b) + GAP.min) continue;
       const { distance } = gapBetween(a, b, t);
       if (distance < GAP.min) return `floes ${i} and ${j} come too close`;
       if (j === i + 1 && distance > GAP.max) return `gap ${i} to ${j} becomes too wide`;
@@ -103,9 +119,32 @@ export function courseProblem(course: Course): string | null {
   return null;
 }
 
+/**
+ * A second chance in the same gap: the same path half a cycle later, so the two never leap together or meet under water.
+ * Made from the first fish without drawing random numbers, so a seed keeps its course.
+ */
+const followUp = (first: Fish, _: number, all: readonly Fish[]): Fish => ({ ...first, id: first.id + all.length, offset: (first.offset + first.period / 2) % first.period });
+
 /** Builds a course floe by floe, keeping only additions that pass the full check. */
-export function generateCourse(seed: number, count = FLOE_COUNT): Course {
-  const random = createRandom(seed), between = (lo: number, hi: number) => lo + (hi - lo) * random();
+class CoursePlacementError extends Error {}
+
+export function generateCourse(seed: number, count = FLOE_COUNT, profile: CourseProfile = courseProfile(seed)): Course {
+  if (profile === 'legacy-v1') return buildCourse(seed, count, profile, seed);
+  if (!Number.isSafeInteger(seed) || !Number.isInteger(count) || count < 2 || count > 10) throw new RangeError('curved-v2 requires an integer seed and 2–10 floes');
+  // Retry complete candidates, never silently return a legacy or partially validated course.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const candidate = buildCourse(seed, count, profile, (seed ^ Math.imul(attempt, 0x9e3779b1)) >>> 0);
+      if (!courseProblem(candidate)) return candidate;
+    } catch (error) {
+      if (!(error instanceof CoursePlacementError)) throw error;
+    }
+  }
+  throw new Error(`Seed ${seed}: no complete validated curved-v2 course`);
+}
+
+function buildCourse(seed: number, count: number, profile: CourseProfile, streamSeed: number): Course {
+  const random = createRandom(streamSeed), between = (lo: number, hi: number) => lo + (hi - lo) * random();
   const sway = (amplitude: number, periodLo: number, periodHi: number) =>
     ({ amplitude, rate: (2 * Math.PI) / between(periodLo, periodHi), phase: between(0, 2 * Math.PI) });
   const makeFloe = (id: number, anchor: Point): Floe => ({
@@ -119,10 +158,19 @@ export function generateCourse(seed: number, count = FLOE_COUNT): Course {
 
   let floes = [makeFloe(0, { x: 0, z: 0 })], fish: Fish[] = [];
   let bearing = 0;
+  // Fixed seed-derived shape phase; do not consume additional draws in legacy-v1.
+  const phase = profile === 'curved-v2' ? (seed >>> 0) % 2 * Math.PI : 0;
   for (let id = 1; id < count; id++) {
     let accepted = false;
     for (let attempt = 0; attempt < 300 && !accepted; attempt++) {
-      const last = floes[id - 1]!, turn = Math.max(-0.6, Math.min(0.6, bearing * 0.5 + between(-0.45, 0.45))), distance = between(6.6, 8.6);
+      const last = floes[id - 1]!;
+      const progress = (id - 1) / Math.max(1, count - 2);
+      const turn = profile === 'legacy-v1'
+        ? Math.max(-0.6, Math.min(0.6, bearing * 0.5 + between(-0.45, 0.45)))
+        : Math.max(-1, Math.min(1, 0.82 * Math.sin(phase + id * 0.95) + between(-0.18, 0.18)));
+      // Increasing spacing preference, not a change to the authoritative jump rules.
+      const distance = profile === 'legacy-v1' ? between(6.6, 8.6)
+        : between(6.6 + 0.45 * progress, 7.8 + 0.8 * progress);
       const floe = makeFloe(id, { x: last.anchor.x + Math.sin(turn) * distance, z: last.anchor.z + Math.cos(turn) * distance });
       const pairFloes = [{ ...last, id: 0 }, { ...floe, id: 1 }], period = between(3.6, 4.8);
       const open: Course = { seed, floes: pairFloes, fish: [] }, center = { x: 0, z: 0 }, samples = 12;
@@ -136,7 +184,7 @@ export function generateCourse(seed: number, count = FLOE_COUNT): Course {
       }
       if (missing) continue;
       const crossing: Fish = {
-        id: id - 1,
+        id: id - 1, gap: id - 1,
         center,
         heading: turn + (random() < 0.5 ? 1 : -1) * (Math.PI / 2),
         span: between(1.1, 1.5), period, offset: between(0, period),
@@ -144,14 +192,14 @@ export function generateCourse(seed: number, count = FLOE_COUNT): Course {
       // Only the new pair can introduce a problem that the previous check did not cover, apart from overlaps with older floes.
       const older = floes.slice(0, -1).some((f) => gapBetween(f, floe, 0).distance < GAP.min + 1.5);
       if (older) continue;
-      const pair: Course = { seed, floes: pairFloes, fish: [{ ...crossing, id: 0 }] };
+      const pair: Course = { seed, floes: pairFloes, fish: [{ ...crossing, id: 0, gap: 0 }] };
       if (courseProblem(pair)) continue;
       floes = [...floes, floe];
       fish = [...fish, crossing];
       bearing = turn;
       accepted = true;
     }
-    if (!accepted) throw new Error(`Seed ${seed}: no reachable place for floe ${id}`);
+    if (!accepted) throw new CoursePlacementError(`Seed ${seed}: no reachable place for floe ${id}`);
   }
-  return { seed, floes, fish };
+  return { seed, floes, fish: [...fish, ...fish.map(followUp)] };
 }

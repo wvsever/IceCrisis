@@ -44,3 +44,16 @@ test('nothing is painted over the bear itself', () => {
     expect(Math.hypot(m[i * 16 + 12]! - state.bear.position.x, m[i * 16 + 14]! - state.bear.position.z)).toBeGreaterThan(0.9);
   }
 });
+
+test('the mark of a fall into the water is clear in flight, and gone before the bear is in it', () => {
+  const cues = new Cues(course), j = jump(1), opacity = () => ((marked(cues, j.end)[0]!.children[0] as Mesh).material as ShaderMaterial).uniforms.uOpacity!.value as number;
+  expect(j.end.y).toBeLessThan(0.1);
+  cues.release(j);
+  cues.update(null, { x: j.end.x + 0.5, y: j.end.y + 1, z: j.end.z }, true, poses, 0.016);
+  const clear = opacity();
+  expect(clear).toBeGreaterThan(0.6);
+  cues.update(null, { x: j.end.x + 0.5, y: j.end.y + 0.3, z: j.end.z }, true, poses, 0.016);
+  expect(opacity()).toBeLessThan(clear / 2);
+  cues.update(null, j.end, false, poses, 0.016);
+  expect(marked(cues, j.end).length && opacity()).toBe(0);
+});

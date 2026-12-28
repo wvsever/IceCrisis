@@ -35,9 +35,11 @@ uniform vec2 uWaterOrigin;
 attribute vec4 from, go, look, more;
 varying vec2 vUv;
 varying float vAlpha, vKind, vLit, vHigh, vDistance;
+varying vec2 vTorn; // place in the pattern that tears spray, and how far it is torn
 void main() {
   float age = uTime - from.w, u = age / max(go.w, 1e-4), k = more.y;
   vKind = look.z;
+  vTorn = vec2(more.z, u);
   vUv = uv;
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
   if (age < 0.0 || u >= 1.0) return;
@@ -65,6 +67,13 @@ void main() {
     if (speed > 0.05) along = path / speed;
     corner.x += position.x * speed * 0.016;
   }
+  // Spray is a sheet of water flung along its path.
+  else if (vKind > 2.5 && vKind < 3.5) {
+    vec2 path = (viewMatrix * vec4(velocity, 0.0)).xy;
+    float speed = length(path);
+    if (speed > 0.05) along = path / speed;
+    corner.x += position.x * speed * 0.05;
+  }
   vec2 off = along * corner.x + vec2(-along.y, along.x) * corner.y;
   view.xy += off;
   vHigh = at.y + dot(viewMatrix[1].xy, off) - ground;
@@ -74,6 +83,7 @@ ${LIGHT}
 uniform sampler2D uSprites;
 varying vec2 vUv;
 varying float vAlpha, vKind, vLit, vHigh, vDistance;
+varying vec2 vTorn; // place in the pattern that tears spray, and how far it is torn
 void main() {
   vec4 t = texture2D(uSprites, vUv);
   float shape = vKind < 1.5 ? t.r : t.g;
@@ -81,9 +91,14 @@ void main() {
   vec3 color = WHITE * 0.95;
   if (vKind < 0.5) color *= vec3(0.92, 0.98, 1.0) * (0.85 + 0.25 * vUv.y);
   // Snow in the air is seen against snow, so its shaded side has to show.
-  else if (vKind < 1.5) color = mix(vec3(0.24, 0.37, 0.58), WHITE, smoothstep(0.35, 0.85, vLit));
-  else if (vKind < 2.5) color = mix(vec3(0.34, 0.47, 0.66), WHITE, 0.55 * smoothstep(0.35, 0.95, vLit));
-  else if (vKind < 3.5) color = WHITE * (0.78 + 0.2 * vLit);
+  else if (vKind < 1.5) color = mix(vec3(0.42, 0.60, 0.86), WHITE, smoothstep(0.35, 0.85, vLit));
+  else if (vKind < 2.5) color = mix(vec3(0.62, 0.80, 1.02), WHITE, 0.7 * smoothstep(0.35, 0.95, vLit));
+  else if (vKind < 3.5) color = WHITE * vec3(0.90, 1.0, 1.06) * (0.92 + 0.18 * vLit);
+  if (vKind > 2.5 && vKind < 3.5) {
+    // It tears into threads and drops on its way, instead of thinning out like smoke.
+    float web = texture2D(uSprites, vUv * vec2(0.55, 1.3) + vTorn.x).b, torn = mix(0.30, 0.62, vTorn.y);
+    shape *= smoothstep(torn - 0.10, torn + 0.10, web + 0.22 * shape);
+  }
   float alpha = shape * vAlpha;
   // Large soft puffs fade out where they meet the ground, instead of being cut by it.
   if (vKind > 1.5) alpha *= smoothstep(0.0, 0.14, vHigh);
@@ -108,8 +123,10 @@ void main() {
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
   if (age < 0.0 || vAge >= 1.0) return;
   float slow = (1.0 - exp(-2.2 * age)) / 2.2, c = cos(look.y), s = sin(look.y), size = look.x * (0.55 + 0.45 * sqrt(vAge));
-  vec2 corner = position.xy * size;
-  vec3 at = from.xyz + go.xyz * slow + vec3(c * corner.x - s * corner.y, 0.0, s * corner.x + c * corner.y);
+  // go.y is an optional longitudinal aspect; ordinary splash foam stores zero.
+  vec2 corner = position.xy * size * vec2(1.0, max(1.0, go.y));
+  vec3 drift = vec3(go.x, 0.0, go.z);
+  vec3 at = from.xyz + drift * slow + vec3(c * corner.x - s * corner.y, 0.0, s * corner.x + c * corner.y);
   // Displace each corner so the patch follows the same swell as the ocean.
   at.y += waterSurface(at.xz, uWaterOrigin);
   vPattern = look.z * vec2(1.0, 1.7) + position.xy * look.x * 0.75;
@@ -127,7 +144,7 @@ void main() {
   float r = length(vUv), gone = 0.40 + 0.34 * r * r + 0.42 * vAge * vAge;
   float alpha = smoothstep(gone, gone + 0.16, net) * smoothstep(1.0, 0.6, r) * smoothstep(1.0, 0.7, vAge) * smoothstep(0.0, 0.06, vAge) * vAlpha;
   if (alpha < 0.004) discard;
-  gl_FragColor = vec4(haze(vec3(0.72, 0.82, 0.87), vDistance), alpha);
+  gl_FragColor = vec4(haze(vec3(1.00, 1.18, 1.30), vDistance), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`);
@@ -165,11 +182,11 @@ uniform sampler2D uSprites;
 varying vec2 vUv, vSun;
 varying float vAlpha, vDistance;
 void main() {
-  float deep = texture2D(uSprites, vUv).a, slope = texture2D(uSprites, vUv + vSun * 0.05).a - texture2D(uSprites, vUv - vSun * 0.05).a;
-  // The wall facing away from the sun is in shade; the opposite wall catches it.
-  float shade = clamp(deep * 0.85 + slope * 0.6, 0.0, 1.0);
-  if (shade * vAlpha < 0.004) discard;
-  gl_FragColor = vec4(haze(vec3(0.20, 0.33, 0.52), vDistance), shade * vAlpha);
+  float deep = texture2D(uSprites, vUv).a, slope = texture2D(uSprites, vUv - vSun * 0.08).a - texture2D(uSprites, vUv + vSun * 0.08).a;
+  // The wall nearest the sun lies in shade; the opposite wall catches it. The bottom gets less of the sky.
+  float shade = clamp(deep * 0.62 - slope * 0.8, 0.0, 1.0), lit = clamp(slope * 1.1 - deep * 0.25, 0.0, 1.0), alpha = min(1.0, shade + lit) * vAlpha;
+  if (alpha < 0.004) discard;
+  gl_FragColor = vec4(haze(mix(vec3(0.26, 0.43, 0.70), WHITE * 1.12, lit / max(shade + lit, 1e-3)), vDistance), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`, { FLOES: floes.length });

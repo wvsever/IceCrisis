@@ -1,0 +1,34 @@
+import { expect, test } from 'vitest';
+import { clearSkyRadiance, horizonRadiance, HORIZON_RISE, SKY_GLSL, SUN_DIRECTION } from '../src/rendering/sky';
+
+test('directional horizon radiance matches the clear sky at the reference ray', () => {
+  const length = Math.hypot(1, HORIZON_RISE);
+  for (let i = 0; i <= 360; i++) {
+    const heading = i * Math.PI / 180;
+    const x = Math.sin(heading) / length, y = HORIZON_RISE / length, z = Math.cos(heading) / length;
+    const s = Math.max(0, x * SUN_DIRECTION.x + y * SUN_DIRECTION.y + z * SUN_DIRECTION.z);
+    const a = 1 - Math.exp(-y * 8), b = 1 - Math.exp(-y * 1.5);
+    const glow = 0.22 * s ** 6 * Math.exp(-y * 4) + 0.35 * s ** 60;
+    const expected = [0.50, 0.70, 0.86].map((c, channel) =>
+      (c * (1 - a) + [0.17, 0.41, 0.76][channel]! * a) * (1 - b) +
+      [0.075, 0.20, 0.46][channel]! * b + [1, 0.88, 0.70][channel]! * glow);
+    const actual = horizonRadiance(heading);
+    actual.forEach((v, channel) => {
+      expect(v).toBeCloseTo(expected[channel]!, 8);
+      expect(v).toBeGreaterThan(0);
+      expect(v).toBeLessThan(1.4); // panorama texture's existing linear range
+    });
+  }
+  expect(SKY_GLSL).toContain('smoothstep(0.012, 0.035, h)');
+  expect(SKY_GLSL).toContain('vec3(0.50000, 0.70000, 0.86000)');
+});
+
+test('the horizon is continuous around the azimuth seam and warmer towards the sun', () => {
+  const a = horizonRadiance(0), b = horizonRadiance(2 * Math.PI);
+  a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 10));
+  const sunward = Math.atan2(SUN_DIRECTION.x, SUN_DIRECTION.z);
+  const sun = horizonRadiance(sunward), away = horizonRadiance(sunward + Math.PI);
+  expect(sun[0]).toBeGreaterThan(away[0]);
+  expect(sun[0] - away[0]).toBeGreaterThan(sun[2] - away[2]);
+  expect(clearSkyRadiance(0, 1, 0)[0]).toBeLessThan(away[0]);
+});

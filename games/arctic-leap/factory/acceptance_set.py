@@ -165,3 +165,22 @@ def assess_witnessed(archives, ledger_raw, revocation_raw, acceptance_raw, *,
     report, _, _ = _verified_set(archives, ledger_raw, revocation_raw, acceptance_raw,
                                  witness["checkpoint"], prior_checkpoint=witness["priorCheckpoint"])
     return dict(report, checkpointWitness=dict(witness, retainedCheckpointContinuityVerified=True))
+
+
+def assess_durable_postmerge(api, store, archives, ledger_raw, current_policy_raw, *,
+                             expected_anchor, prior_anchor, retained_challenge,
+                             receipt_raw, observed_ms):
+    """Observe post-merge impact at an independently retained committed checkpoint.
+
+    Reauthenticate the retained transition and require stable local observations
+    across the complete assessment. Never infer global freshness or promotion.
+    """
+    with store.observe_committed(
+            expected_anchor, prior_anchor, retained_challenge=retained_challenge,
+            receipt_raw=receipt_raw, ledger_raw=ledger_raw, observed_ms=observed_ms) as witness:
+        report = assess_postmerge(api, archives, ledger_raw, store.revocation_raw,
+                                  store.acceptance_raw, witness["checkpoint"], current_policy_raw)
+        result = dict(report, checkpointWitness=witness)
+    # Return only after the context manager's final durable-state readback.
+    return dict(result, durableCheckpointObservationVerified=True,
+                durableCheckpointObservationAtomic=False)

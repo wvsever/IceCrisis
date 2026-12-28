@@ -2,7 +2,8 @@ import { BufferAttribute, type BufferGeometry } from 'three';
 import type { Level } from './lod';
 
 const CELL = 0.02;
-const cellOf = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512;
+const cellKey = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
+const cellOf = (x: number, y: number, z: number) => cellKey(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL));
 
 /**
  * Tells the shader how each corner of the loose locks lies in the coat, as the attribute `furLock`:
@@ -19,12 +20,24 @@ export function measureLocks(locks: BufferGeometry, skin: BufferGeometry): void 
   for (let i = 0; i < q!.count; i++) {
     const x = q!.getX(i), y = q!.getY(i), z = q!.getZ(i);
     let nearest = -1, best = Infinity;
-    // Hair can stand further off the skin than one cell.
-    for (let reach = 1; reach <= 3 && nearest < 0; reach++) for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) for (let c = -reach; c <= reach; c++) {
-      for (const k of cells.get(cellOf(x + a * CELL, y + b * CELL, z + c * CELL)) ?? []) {
-        const d = (p!.getX(k) - x) ** 2 + (p!.getY(k) - y) ** 2 + (p!.getZ(k) - z) ** 2;
-        if (d < best) { best = d; nearest = k; }
+    // A vertex in the first occupied ring need not be the closest: it may be on
+    // the opposite side of the query cell. Search each ring only once and stop
+    // early only if the unsearched space cannot contain a closer root.
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), cz = Math.floor(z / CELL);
+    for (let reach = 0; reach <= 3; reach++) {
+      for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) for (let c = -reach; c <= reach; c++) {
+        if (Math.max(Math.abs(a), Math.abs(b), Math.abs(c)) !== reach) continue;
+        for (const k of cells.get(cellKey(cx + a, cy + b, cz + c)) ?? []) {
+          const d = (p!.getX(k) - x) ** 2 + (p!.getY(k) - y) ** 2 + (p!.getZ(k) - z) ** 2;
+          if (d < best || (d === best && k < nearest)) { best = d; nearest = k; }
+        }
       }
+      const outside = Math.max(0, Math.min(
+        x - (cx - reach) * CELL, (cx + reach + 1) * CELL - x,
+        y - (cy - reach) * CELL, (cy + reach + 1) * CELL - y,
+        z - (cz - reach) * CELL, (cz + reach + 1) * CELL - z,
+      ));
+      if (best < outside * outside) break;
     }
     let height = 1;
     if (nearest >= 0) {

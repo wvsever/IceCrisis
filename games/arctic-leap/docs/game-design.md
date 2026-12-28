@@ -15,7 +15,7 @@ WASD moves on ice and in water; mouse aims/orbits; hold/release Space charges/la
 ## Mechanics
 - Predict launch velocity using aim and charge. Preview the actual simulated trajectory and predicted moving-platform intersection; do not promise a landing when uncertain.
 - Ice floes drift and rotate; use stable floe collision geometry. Initial prototype uses predictable motion; buoyancy, cracking, melting and sliding are later features.
-- Fish swim below the surface, then leap on readable arcs with splash cues; a catch requires proximity and timing, not visual overlap alone. A fish scores once.
+- Fish swim below the surface, then leap on readable arcs with splash cues; a catch requires proximity and timing, not visual overlap alone. A fish scores once. Each gap has two fish that take turns; it gives one catch.
 - Swimming is recoverable; no graphic harm. Keep recovery rules visible and avoid instant failure on minor misses.
 - Score combines distance, fish and streaks; prototype scoring: common fish 10, rare 50, combo capped at 4x (tuning values only). Track forward progress once, not repeated backtracking.
 - Ensure generated routes have reachable landing options, and reject impossible transitions. Seed course generation for reproducible tests.
