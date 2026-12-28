@@ -9,7 +9,7 @@ describe.each([1, 2, 7])('distant icebergs of seed %i', (seed) => {
 
   test('keep to their place and size, with whole surfaces', () => {
     for (const b of farBergs) {
-      const { position, normal } = farBergGeometry(b).attributes, p = new Vector3();
+      const { position, normal } = farBergGeometry([b]).attributes, p = new Vector3();
       let top = 0;
       for (let i = 0; i < position!.count; i++) {
         p.fromBufferAttribute(position!, i);
@@ -24,7 +24,7 @@ describe.each([1, 2, 7])('distant icebergs of seed %i', (seed) => {
 
   test('close around without a seam in the light', () => {
     for (const b of farBergs) {
-      const { position, normal } = farBergGeometry(b).attributes, spokes = 60;
+      const { position, normal } = farBergGeometry([b]).attributes, spokes = 60;
       for (let first = 0; first + spokes < normal!.count - 1; first += spokes + 1) for (const attribute of [position!, normal!])
         expect(new Vector3().fromBufferAttribute(attribute, first).distanceTo(new Vector3().fromBufferAttribute(attribute, first + spokes))).toBeLessThan(1e-4);
     }

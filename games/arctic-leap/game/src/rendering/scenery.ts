@@ -136,7 +136,7 @@ void main() {
   // Walls are broken faces, tops are rounded snow.
   vec3 n = normalize(mix(smoothed, flat_, 0.55 * wall));
   // Detail smaller than a pixel would shimmer.
-  float pixel = length(fwidth(vWorld)), fine = smoothstep(0.7, 0.15, pixel), middle = smoothstep(2.2, 0.6, pixel);
+  float pixel = length(fwidth(vWorld)), fine = 1.0 - smoothstep(0.15, 0.7, pixel), middle = 1.0 - smoothstep(0.6, 2.2, pixel);
   // Cracks wander a little on their way down.
   // Measured across the world and not along the outline, so no seam closes the circle.
   float along = dot(vWorld.xz, abs(smoothed.x) > abs(smoothed.z) ? vec2(0.35, 0.94) : vec2(0.94, 0.35));
@@ -154,7 +154,11 @@ void main() {
   float layers = noise(vec2(q.x * 0.03 + id, q.y * 1.1)) - 0.5, cap = smoothstep(0.80, 0.90, vLocal.w + 0.10 * (noise(vec2(q.x * 0.35, id)) - 0.5) + 0.05 * small.x);
   float sun = max(dot(n, SUN), 0.0), bare = wall * (1.0 - 0.85 * cap);
   vec3 snow = vec3(0.86, 0.90, 0.94), ice = mix(vec3(0.42, 0.65, 0.78), vec3(0.76, 0.86, 0.91), clamp(0.12 + 0.7 * rough + 0.7 * layers + 0.16 * big.x * broken, 0.0, 1.0));
-  vec3 body = mix(snow, ice, bare);
+  // Faint compressed ice strata and scoured shoulders supplement the existing cap and slabs.
+  float strata = 0.5 + 0.5 * sin(q.y * 1.65 + rough * 4.0 + layers * 0.65);
+  ice *= 1.0 - 0.13 * smoothstep(0.65, 0.95, strata) * fine;
+  float exposed = clamp(bare + 0.20 * (1.0 - wall) * smoothstep(0.55, 0.8, drift), 0.0, 1.0);
+  vec3 body = mix(snow, ice, exposed);
   vec3 color = body * (uSunColor * sun + vec3(0.24, 0.38, 0.58) * (0.65 + 0.35 * n.y) * mix(0.8, 1.0, rough));
   color = mix(color, vec3(0.13, 0.30, 0.43), 0.6 * crack);
   // Old meltwater has frozen into a few clear blue veins.
@@ -177,55 +181,58 @@ export const byLooks = (bergs: readonly FarBerg[]) => [...bergs].sort((a, b) => 
 /** Icebergs too far away to need a model. Each has its own mesh, so those out of view are not drawn. */
 function farBergs(bergs: readonly FarBerg[], light: LightProfile): Group {
   const group = new Group(), material = new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment(light), uniforms: { uSunColor: { value: light.sun.color } } });
-  for (const b of bergs) group.add(new Mesh(farBergGeometry(b), material));
+  for (const b of bergs) group.add(new Mesh(farBergGeometry([b]), material));
   return group;
 }
 
 /** Four families of outline, and no two alike. */
-export function farBergGeometry(b: FarBerg): BufferGeometry {
+export function farBergGeometry(bergs: readonly FarBerg[]): BufferGeometry {
   const positions: number[] = [], local: number[] = [], index: number[] = [], spokes = 60;
   // The sea eats a notch into the foot of the wall.
   const rings = [[1.03, -0.1], [0.965, 0.05], [1, 0.13], [0.985, 0.55], [0.965, 0.93], [0.9, 1], [0.55, 1]] as const;
-  const random = createRandom(b.seed), first = 0, waves = Array.from({ length: 6 }, (_, i) => [i + 2, (0.13 / (i + 1.5)) * (0.4 + random()), random() * 7] as const);
-  // Slabs of different width stand forward or have fallen away, so the wall turns in corners and not in folds.
-  const chips: number[] = [];
-  while (chips.length < spokes) { const step = random() - 0.5, wide = 2 + Math.floor(random() * 4); for (let i = 0; i < wide; i++) chips.push(step); }
-  const outline = (a: number) => 1 + waves.reduce((sum, [n, h, p]) => sum + h * Math.sin(n * a + p), 0);
-  const peaks = Array.from({ length: b.kind === 'peaks' ? 4 : 2 }, (_, i) => ({ x: random() * 1.3 - 0.65, z: random() * 0.9 - 0.45, high: i ? 0.45 + 0.4 * random() : 1, wide: 0.22 + 0.22 * random() }));
-  const lean = random() * 0.3, bumps = [random() * 7, random() * 7, random() * 7];
-  const scars = random() * 2 * Math.PI, shelf = 0.05 + random() * 0.07, taper = { table: 0.02, dome: 0.045, wedge: 0.06, peaks: 0.09 }[b.kind];
-  /** Share of the full height, over a disc of radius 1. */
-  const top = (x: number, z: number) => {
-    const rough = 0.05 * Math.sin(5.1 * x + bumps[0]!) * Math.sin(4.3 * z + bumps[1]!) + 0.03 * Math.sin(11 * x + 7 * z + bumps[2]!);
-    const peak = peaks.reduce((most, p) => Math.max(most, p.high * Math.exp(-(((x - p.x) / p.wide) ** 2 + ((z - p.z) / (p.wide * 1.4)) ** 2))), 0);
-    if (b.kind === 'table') return 0.84 + lean * 0.5 * x + rough * 0.9 - 0.16 * Math.exp(-(((x + z * 0.45 - 0.25) / 0.16) ** 2));
-    if (b.kind === 'peaks') return 0.26 + 0.74 * peak + rough * 1.6;
-    if (b.kind === 'wedge') return 0.24 + 0.72 * smoothRise((x + 0.8) / 1.5) + rough * 1.2;
-    return 0.35 + 0.6 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) * 0.95)) + 0.12 * peak + rough;
-  };
-  const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), add = (x: number, z: number, y: number, along: number) => {
-    const px = (x * b.width) / 2, pz = (z * b.depth) / 2;
-    positions.push(b.x + px * cos + pz * sin, y, b.z - px * sin + pz * cos);
-    local.push(along, y, (b.seed % 1000) / 100, y / Math.max(1, top(x, z) * b.height));
-  };
-  rings.forEach(([reach, rise], r) => {
-    for (let s = 0; s <= spokes; s++) {
-      const a = ((s % spokes) / spokes) * 2 * Math.PI, dent = r > 0 && r < 6 ? 0.012 * Math.sin(r * 1.7) + (b.kind === 'table' ? 0.09 : 0.07) * chips[s % spokes]! : 0, scar = r > 1 && r < 6 ? shelf * Math.max(0, Math.cos(3 * a + scars)) ** 6 * (r === 2 ? 0.3 : 1) : 0, k = outline(a) * (reach * (r > 1 ? 1 - taper * rise : 1) + dent - scar), x = Math.cos(a) * k, z = Math.sin(a) * k;
-      add(x, z, rise < 0 ? -2 : top(x, z) * rise * b.height * (r > 3 && r < 6 ? 1 + 0.10 * chips[s % spokes]! : 1), (s / spokes) * Math.PI * 0.5 * (b.width + b.depth));
-      if (!r || !s) continue;
-      const i = first + r * (spokes + 1) + s;
-      index.push(i - spokes - 2, i - 1, i, i, i - spokes - 1, i - spokes - 2);
-    }
-  });
-  add(0, 0, top(0, 0) * b.height, 0);
-  const centre = positions.length / 3 - 1, ring = first + (rings.length - 1) * (spokes + 1);
-  for (let s = 0; s < spokes; s++) index.push(ring + s, centre, ring + s + 1);
+  for (const b of bergs) {
+    const random = createRandom(b.seed), first = positions.length / 3, waves = Array.from({ length: 6 }, (_, i) => [i + 2, (0.13 / (i + 1.5)) * (0.4 + random()), random() * 7] as const);
+    // Slabs of different width stand forward or have fallen away, so the wall turns in corners and not in folds.
+    const chips: number[] = [];
+    while (chips.length < spokes) { const step = random() - 0.5, wide = 2 + Math.floor(random() * 4); for (let i = 0; i < wide; i++) chips.push(step); }
+    const outline = (a: number) => 1 + waves.reduce((sum, [n, h, p]) => sum + h * Math.sin(n * a + p), 0);
+    const peaks = Array.from({ length: b.kind === 'peaks' ? 4 : 2 }, (_, i) => ({ x: random() * 1.3 - 0.65, z: random() * 0.9 - 0.45, high: i ? 0.45 + 0.4 * random() : 1, wide: 0.22 + 0.22 * random() }));
+    const lean = random() * 0.3, bumps = [random() * 7, random() * 7, random() * 7];
+    const scars = random() * 2 * Math.PI, shelf = 0.05 + random() * 0.07, taper = { table: 0.02, dome: 0.045, wedge: 0.06, peaks: 0.09 }[b.kind];
+    /** Share of the full height, over a disc of radius 1. */
+    const top = (x: number, z: number) => {
+      const rough = 0.05 * Math.sin(5.1 * x + bumps[0]!) * Math.sin(4.3 * z + bumps[1]!) + 0.03 * Math.sin(11 * x + 7 * z + bumps[2]!);
+      const peak = peaks.reduce((most, p) => Math.max(most, p.high * Math.exp(-(((x - p.x) / p.wide) ** 2 + ((z - p.z) / (p.wide * 1.4)) ** 2))), 0);
+      if (b.kind === 'table') return 0.84 + lean * 0.5 * x + rough * 0.9 - 0.16 * Math.exp(-(((x + z * 0.45 - 0.25) / 0.16) ** 2));
+      if (b.kind === 'peaks') return 0.26 + 0.74 * peak + rough * 1.6;
+      if (b.kind === 'wedge') return 0.24 + 0.72 * smoothRise((x + 0.8) / 1.5) + rough * 1.2;
+      return 0.35 + 0.6 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) * 0.95)) + 0.12 * peak + rough;
+    };
+    const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), add = (x: number, z: number, y: number, along: number) => {
+      const px = (x * b.width) / 2, pz = (z * b.depth) / 2;
+      positions.push(b.x + px * cos + pz * sin, y, b.z - px * sin + pz * cos);
+      local.push(along, y, (b.seed % 1000) / 100, y / Math.max(1, top(x, z) * b.height));
+    };
+    rings.forEach(([reach, rise], r) => {
+      for (let s = 0; s <= spokes; s++) {
+        const a = ((s % spokes) / spokes) * 2 * Math.PI, dent = r > 0 && r < 6 ? 0.012 * Math.sin(r * 1.7) + (b.kind === 'table' ? 0.09 : 0.07) * chips[s % spokes]! : 0, scar = r > 1 && r < 6 ? shelf * Math.max(0, Math.cos(3 * a + scars)) ** 6 * (r === 2 ? 0.3 : 1) : 0, k = outline(a) * (reach * (r > 1 ? 1 - taper * rise : 1) + dent - scar), x = Math.cos(a) * k, z = Math.sin(a) * k;
+        add(x, z, rise < 0 ? -2 : top(x, z) * rise * b.height * (r > 3 && r < 6 ? 1 + 0.10 * chips[s % spokes]! : 1), (s / spokes) * Math.PI * 0.5 * (b.width + b.depth));
+        if (!r || !s) continue;
+        const i = first + r * (spokes + 1) + s;
+        index.push(i - spokes - 2, i - 1, i, i, i - spokes - 1, i - spokes - 2);
+      }
+    });
+    add(0, 0, top(0, 0) * b.height, 0);
+    const centre = positions.length / 3 - 1, ring = first + (rings.length - 1) * (spokes + 1);
+    for (let s = 0; s < spokes; s++) index.push(ring + s, centre, ring + s + 1);
+  }
   const geometry = geometryOf(positions, index);
   geometry.setAttribute('aLocal', new BufferAttribute(new Float32Array(local), 4));
   geometry.computeVertexNormals();
   // The first and the last corner of a ring are the same place, so they share a normal.
-  const normal = geometry.getAttribute('normal'), sum = new Vector3(), other = new Vector3();
-  for (let first = 0; first + 1 < normal.count; first += spokes + 1) {
+  const normal = geometry.getAttribute('normal'), sum = new Vector3(), other = new Vector3(), each = rings.length * (spokes + 1) + 1;
+  for (let berg = 0; berg < bergs.length; berg++) for (let r = 0; r < rings.length; r++) {
+    const first = berg * each + r * (spokes + 1);
     sum.fromBufferAttribute(normal, first).add(other.fromBufferAttribute(normal, first + spokes)).normalize();
     for (const i of [first, first + spokes]) normal.setXYZ(i, sum.x, sum.y, sum.z);
   }

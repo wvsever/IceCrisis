@@ -2,6 +2,7 @@ import { Quaternion, Vector3, type Object3D } from 'three';
 import { clamp } from '../simulation/math';
 import type { Bear } from '../simulation/simulation';
 import { IdleEars } from './bear-idle-ears';
+import { RecoveryBreathing } from './bear-recovery-breathing';
 
 /** Seconds that a wet bear stands still before it shakes, how long it shakes, and how fast it stops when the player moves on. */
 const WAIT = 0.35, LENGTH = 1.5, STOP = 0.12;
@@ -21,6 +22,7 @@ export function rollAt(seconds: number, most: number, delay: number): number {
 export class Shake {
   private readonly joints = new Map<string, { joint: Object3D; turn: Quaternion }>();
   private readonly ears: IdleEars;
+  private readonly breathing: RecoveryBreathing;
   private due = false;
   private stopping = false;
   private still = 0;
@@ -32,6 +34,7 @@ export class Shake {
 
   constructor(model: Object3D) {
     this.ears = new IdleEars(model);
+    this.breathing = new RecoveryBreathing(model);
     // The loader leaves the dots out of names.
     for (const name of [...ROLL.map(([n]) => n), ...LEGS.chest, ...LEGS.pelvis]) {
       const joint = model.getObjectByName(name) ?? model.getObjectByName(name.replace('.', ''));
@@ -41,11 +44,12 @@ export class Shake {
 
   private finish() { this.due = this.stopping = false; this.still = this.strength = this.time = 0; }
 
-  reset() { this.finish(); this.ears.reset(); }
+  reset() { this.finish(); this.ears.reset(); this.breathing.reset(); }
 
   /** Call before the clips are applied, like the springs. */
   release() {
     this.ears.release();
+    this.breathing.release();
     for (const { joint, turn } of this.joints.values()) joint.quaternion.copy(turn);
   }
 
@@ -56,6 +60,7 @@ export class Shake {
     if (bear.mode === 'climb') this.due = true;
     const calm = bear.mode === 'ice' && bear.charge < 0 && speed < 0.05;
     this.ears.apply(calm && !this.due && this.time === 0, seconds);
+    this.breathing.apply(bear, speed, seconds, !this.due && this.time === 0);
     this.still = calm ? this.still + seconds : 0;
     // Once interrupted, finish the fade even if the player immediately stops again.
     // The wet-coat shake is consumed, not frozen or restarted midway through.

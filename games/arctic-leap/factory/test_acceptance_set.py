@@ -35,11 +35,11 @@ class CombinedAcceptanceTests(unittest.TestCase):
 
     def archive(self, gate, *, overrides=None, policy_raw=None, publication_variant=False,
                 review_id=None, successor=False, successor_review_id=50,
-                legacy=False, note=None):
+                legacy=False, note=None, evidence_raw=None):
         policy_raw = self.policy_raw if policy_raw is None else policy_raw
         policy = json.loads(policy_raw)
         uid = policy["gates"][gate]["reviewerIds"][0]
-        raw = {gate+".json":("synthetic "+gate).encode()}
+        raw = {gate+".json":("synthetic "+gate).encode()} if evidence_raw is None else evidence_raw
         binding = v.receipt_payload(1,"b"*40,"game-hud","c"*64,gate,None,"d"*64,
             {"asset.png":"e"*64,"source.png":"f"*64},
             {name:v.sha(data) for name,data in raw.items()},
@@ -355,6 +355,138 @@ class CombinedAcceptanceTests(unittest.TestCase):
             observe.side_effect = concurrent_issue
             with self.assertRaisesRegex(ValueError,"changed during assessment"):
                 assess()
+
+    def provenance_fixture(self):
+        import source_provenance as provenance
+        key = self.root/"source-attester.pem"
+        subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(key)],
+                       check=True,capture_output=True,timeout=5)
+        public = subprocess.check_output(["openssl","pkey","-in",str(key),
+                       "-pubout","-outform","DER"],timeout=5)
+        asset_id, revision = "polar-bear-cub", "c"*64
+        spec = {"id":asset_id,"kind":"model","category":"characters"}
+        inventory = v.canonical({"assets":[spec]})
+        descriptor = {"id":asset_id,"revision":revision,
+            "source":{"path":"master.blend","sha256":"e"*64},
+            "runtime":{"path":"runtime.glb","sha256":"f"*64}}
+        descriptor_raw = v.canonical(descriptor)
+        verification_head = "7"*40
+        profile = "blender-4.5.14-nla-core-glb-v13"
+        policy = {"version":1,"repository":v.REPO,"acceptancePolicySHA256":v.sha(self.policy_raw),
+            "attesterId":8,"publicKey":base64.b64encode(public[12:]).decode(),
+            "verificationHead":verification_head,"profile":profile,"evidenceName":"structural.json"}
+        report = {"synthetic":False,"head":verification_head,
+            "artisticAcceptance":False,"runtimeAcceptance":False,"assets":[{
+                "asset":asset_id,"revision":revision,"profile":profile,"sourceVerified":True,
+                "exactReexport":True,"artisticAcceptance":False,"runtimeAcceptance":False,
+                "blenderVersionTuple":[4,5,14],"sourceSHA256":"e"*64,
+                "runtimeSHA256":"f"*64,"reexportSHA256":"f"*64}]}
+        root = "games/arctic-leap/candidates/characters/"+asset_id+"/"+revision
+        closure = {asset_id:{"revision":revision,"path":root,"tree":"6"*40},
+                   "ice":{"revision":"5"*64,"path":"dependency/ice","tree":"4"*40}}
+        def signed_inputs(report_value=None, policy_value=None, gate="structural", payload_overrides=None):
+            raw = v.canonical(report if report_value is None else report_value)
+            source_policy = v.canonical(policy if policy_value is None else policy_value)
+            path,digest = self.archive(gate,overrides={"asset":asset_id,"revision":revision,
+                "descriptorSHA256":v.sha(descriptor_raw),"inventorySHA256":v.sha(inventory),
+                "assetFiles":{"master.blend":"e"*64,"runtime.glb":"f"*64}},
+                evidence_raw={gate+".json":raw})
+            verified = evidence.verify_archive(path,digest)
+            payload = {"version":1,"kind":"arctic-leap-model-source-provenance","repository":v.REPO,
+                "sourcePolicySHA256":v.sha(source_policy),"acceptancePolicySHA256":v.sha(self.policy_raw),
+                "attesterId":policy["attesterId"],"archiveSHA256":digest,
+                "acceptanceBindingSHA256":v.sha(v.canonical(verified["binding"])),
+                "publicationBindingSHA256":verified["publicationBindingSHA256"],
+                "reportSHA256":v.sha(raw),"verificationHead":verification_head,"profile":profile}
+            payload.update(payload_overrides or {})
+            data = self.root/"source-payload"
+            data.write_bytes(v.canonical(payload))
+            sig = subprocess.check_output(["openssl","pkeyutl","-sign","-inkey",str(key),
+                       "-rawin","-in",str(data)],timeout=5)
+            envelope = v.canonical({"payload":payload,"signature":base64.b64encode(sig).decode()})
+            return [None,path,digest,raw,envelope,source_policy,v.sha(source_policy),self.policy_raw]
+        def observe_tree(api,tree,path):
+            return next(row["tree"] for row in closure.values() if row["path"] == path)
+        def read(api,entry,limit):
+            return inventory if entry == provenance.MANIFEST else descriptor_raw
+        return provenance,policy,report,closure,signed_inputs,observe_tree,read
+
+    def test_source_provenance_signed_archive_and_exact_closure(self):
+        provenance,policy,report,closure,inputs,observe,read = self.provenance_fixture()
+        with (patch.object(provenance,"historical_closure",return_value=closure) as history,
+              patch.object(provenance,"tree_at",return_value="3"*40),
+              patch.object(provenance,"lookup",side_effect=lambda api,tree,path:path),
+              patch.object(provenance,"read_remote",side_effect=read),
+              patch.object(provenance,"tree_identity",side_effect=observe) as trees):
+            result = provenance.assess(*inputs())
+            self.assertEqual(result["status"],"authenticated-historical-model-source-provenance")
+            self.assertTrue(result["sourceAttestationAuthenticated"])
+            self.assertTrue(result["verificationCommitClosureVerified"])
+            self.assertEqual(result["dependencyClosure"],closure)
+            self.assertEqual(result["sourceSHA256"],"e"*64)
+            self.assertEqual(result["runtimeSHA256"],"f"*64)
+            self.assertFalse(result["workflowExecutionVerified"])
+            self.assertFalse(result["currentAcceptanceVerified"])
+            self.assertFalse(result["promotionAuthorized"])
+            self.assertEqual(history.call_count,1)
+            self.assertEqual(trees.call_count,2)
+            trees.side_effect = lambda api,tree,path: "0"*40 if path=="dependency/ice" else observe(api,tree,path)
+            with self.assertRaisesRegex(ValueError,"dependency tree mismatch"):
+                provenance.assess(*inputs())
+            trees.side_effect = observe
+            with patch.object(provenance,"read_remote",return_value=b"changed inventory"):
+                with self.assertRaisesRegex(ValueError,"inventory mismatch"):
+                    provenance.assess(*inputs())
+
+    def test_source_provenance_refuses_signed_bad_report(self):
+        provenance,policy,report,closure,inputs,observe,read = self.provenance_fixture()
+        with (patch.object(provenance,"historical_closure",return_value=closure),
+              patch.object(provenance,"tree_at",return_value="3"*40),
+              patch.object(provenance,"lookup",side_effect=lambda api,tree,path:path),
+              patch.object(provenance,"read_remote",side_effect=read),
+              patch.object(provenance,"tree_identity",side_effect=observe)):
+            for change in ({"synthetic":True},{"head":"0"*40},{"runtimeAcceptance":True}):
+                with self.subTest(change=change):
+                    with self.assertRaisesRegex(ValueError,"Nonproduction or mismatched"):
+                        provenance.assess(*inputs(report_value=dict(report,**change)))
+            for change in ({"sourceVerified":False},{"exactReexport":False},{"profile":"other"},
+                           {"revision":"0"*64},{"fixtureVariant":"fake"}):
+                with self.subTest(change=change):
+                    bad = dict(report,assets=[dict(report["assets"][0],**change)])
+                    with self.assertRaisesRegex(ValueError,"asset or verification profile mismatch"):
+                        provenance.assess(*inputs(report_value=bad))
+            for field in ("sourceSHA256","runtimeSHA256","reexportSHA256"):
+                bad = dict(report,assets=[dict(report["assets"][0],**{field:"0"*64})])
+                with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                    provenance.assess(*inputs(report_value=bad))
+
+    def test_source_provenance_policy_signature_and_archive_binding(self):
+        provenance,policy,report,closure,inputs,observe,read = self.provenance_fixture()
+        for actor in range(1,6):
+            with self.subTest(actor=actor):
+                with self.assertRaisesRegex(ValueError,"overlaps acceptance role"):
+                    provenance.assess(*inputs(policy_value=dict(policy,attesterId=actor)))
+        args = inputs()
+        args[6] = "0"*64
+        with self.assertRaisesRegex(ValueError,"Independent source provenance policy"):
+            provenance.assess(*args)
+        args = inputs()
+        args[3] += b" "
+        with self.assertRaisesRegex(ValueError,"not bound"):
+            provenance.assess(*args)
+        with self.assertRaisesRegex(ValueError,"Structural archive"):
+            provenance.assess(*inputs(gate="artistic"))
+        with self.assertRaisesRegex(ValueError,"attestation binding mismatch"):
+            provenance.assess(*inputs(payload_overrides={"archiveSHA256":"0"*64}))
+        args = inputs()
+        envelope = json.loads(args[4])
+        signature = bytearray(base64.b64decode(envelope["signature"]))
+        signature[0] ^= 1
+        envelope["signature"] = base64.b64encode(signature).decode()
+        args[4] = v.canonical(envelope)
+        with self.assertRaisesRegex(ValueError,"Invalid revocation signature"):
+            provenance.assess(*args)
+
 
 if __name__ == "__main__":
     unittest.main()

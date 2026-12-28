@@ -769,6 +769,137 @@ class RestorationWitnessTests(unittest.TestCase):
         self.assertEqual(valid.read_bytes(),valid_bytes)
         self.assertEqual(self.witness.value,checkpoint)
 
+    def test_offline_checkpoint_diagnostic_classifies_actual_lost_advance(self):
+        import hashlib
+        from restoration_candidate import diagnose_restoration_checkpoint,verify_restoration_candidate
+        self.witness.failure="before"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_ADVANCE_UNCERTAIN"):
+            self.claim(self.store)
+        self.witness.failure=None
+        backup=self.copy("before.db")
+        before=backup.read_bytes()
+        inputs=dict(self.config,expected_sha256=hashlib.sha256(before).hexdigest())
+        with patch.object(self.witness,"advance",wraps=self.witness.advance) as advance:
+            report=diagnose_restoration_checkpoint(backup,MANIFEST,[1,2],**inputs)
+            self.assertEqual(report["relation"],"checkpoint-match")
+            self.assertEqual(report["localSequence"],0)
+            self.assertEqual(report["remoteSequence"],0)
+            self.assertEqual(report["localIntegrityAudit"],"not-performed")
+            self.assertFalse(report["restoreAuthorized"])
+            self.assertFalse(report["receiptAccessAuthorized"])
+            self.assertFalse(report["repairAuthorized"])
+            self.assertFalse(report["productionReady"])
+            advance.assert_not_called()
+        self.witness.failure="after"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_ADVANCE_UNCERTAIN"):
+            self.claim(self.store)
+        self.witness.failure=None
+        checkpoint=self.witness.value
+        with patch.object(self.witness,"advance",wraps=self.witness.advance) as advance, \
+             patch.object(a.Authority,"audit_state",side_effect=AssertionError("not a full audit")), \
+             patch.object(a.Authority,"read_transaction",side_effect=AssertionError("no receipt access")):
+            report=diagnose_restoration_checkpoint(backup,MANIFEST,[1,2],**inputs)
+            self.assertEqual(report["relation"],"remote-ahead")
+            self.assertEqual(report["remoteSequence"],1)
+            self.assertEqual(report["localSequence"],0)
+            self.assertNotIn(checkpoint[1],str(report))
+            self.assertNotIn("a"*64,str(report))
+            self.assertNotIn(self.witness.epoch,str(report))
+            advance.assert_not_called()
+        self.assertEqual(backup.read_bytes(),before)
+        self.assertEqual(self.witness.value,checkpoint)
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            self.store.audit_state()
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            verify_restoration_candidate(backup,MANIFEST,[1,2],**inputs)
+
+    def test_offline_checkpoint_diagnostic_classifies_local_ahead_and_token_conflict(self):
+        import hashlib
+        import sqlite3
+        from restoration_candidate import diagnose_restoration_checkpoint
+        candidate=self.copy("diagnostic.db")
+        def diagnose():
+            return diagnose_restoration_checkpoint(candidate,MANIFEST,[1,2],**self.config,
+                         expected_sha256=hashlib.sha256(candidate.read_bytes()).hexdigest())
+        for seq,token,relation in ((1,"b"*64,"local-ahead"),(0,"c"*64,"same-sequence-different-token")):
+            with self.subTest(relation=relation):
+                with sqlite3.connect(candidate) as db:
+                    db.execute("UPDATE witness_checkpoint SET sequence=?,token=?",(seq,token))
+                before=candidate.read_bytes()
+                report=diagnose()
+                self.assertEqual(report["relation"],relation)
+                self.assertEqual(report["localSequence"],seq)
+                self.assertEqual(report["remoteSequence"],0)
+                self.assertNotIn(token,str(report))
+                self.assertEqual(candidate.read_bytes(),before)
+        self.assertEqual(self.witness.value,(0,"a"*64))
+
+    def test_offline_checkpoint_diagnostic_refuses_untrusted_or_unstable_observations(self):
+        import hashlib
+        import sqlite3
+        from restoration_candidate import diagnose_restoration_checkpoint
+        candidate=self.copy("diagnostic.db")
+        original=candidate.read_bytes()
+        def diagnose(**kwargs):
+            return diagnose_restoration_checkpoint(candidate,MANIFEST,[1,2],**self.config,
+                         **dict({"expected_sha256":hashlib.sha256(candidate.read_bytes()).hexdigest()},**kwargs))
+        with self.assertRaisesRegex(a.Refused,"BACKUP_DIGEST_MISMATCH"):
+            diagnose(expected_sha256="b"*64)
+        self.witness.failure="read"
+        with self.assertRaisesRegex(a.Refused,"WITNESS_UNAVAILABLE"):
+            diagnose()
+        self.witness.failure=None
+        with patch.object(self.witness,"read",side_effect=[(0,"a"*64),(1,"b"*64)]):
+            with self.assertRaisesRegex(a.Refused,"WITNESS_OBSERVATION_CHANGED"):
+                diagnose()
+        with patch.object(self.witness,"read",return_value=(0,"invalid")):
+            with self.assertRaisesRegex(a.Refused,"WITNESS_INVALID_RESPONSE"):
+                diagnose()
+        for statement,code in (("UPDATE meta SET policy='"+("f"*64)+"'","STATE_BINDING_MISMATCH"),
+                               ("UPDATE witness_checkpoint SET epoch='"+("f"*64)+"'","WITNESS_EPOCH_MISMATCH"),
+                               ("UPDATE witness_checkpoint SET token='invalid'","STATE_CORRUPT"),
+                               ("UPDATE meta SET version=4","WITNESS_CONFIGURATION_MISMATCH")):
+            with self.subTest(code=code):
+                candidate.write_bytes(original)
+                with sqlite3.connect(candidate) as db:
+                    db.execute(statement)
+                with self.assertRaisesRegex(a.Refused,code):
+                    diagnose()
+        candidate.write_bytes(original)
+        self.assertEqual(diagnose()["relation"],"checkpoint-match")
+        self.assertEqual(candidate.read_bytes(),original)
+
+    def test_offline_checkpoint_diagnostic_reads_exact_snapshot_not_replaced_path(self):
+        import hashlib
+        import os
+        import sqlite3
+        import restoration_candidate as diagnostic
+        valid=self.copy("valid.db")
+        candidate=self.copy("candidate.db")
+        with sqlite3.connect(candidate) as db:
+            db.execute("UPDATE meta SET policy=?",("f"*64,))
+        original=candidate.read_bytes()
+        saved=candidate.with_name("saved.db")
+        snapshots=[]
+        read=diagnostic.local_checkpoint
+        def replace_path(snapshot,*args):
+            snapshots.append(snapshot)
+            os.replace(candidate,saved)
+            candidate.write_bytes(valid.read_bytes())
+            try:
+                return read(snapshot,*args)
+            finally:
+                os.replace(saved,candidate)
+        with patch.object(diagnostic,"local_checkpoint",side_effect=replace_path):
+            with self.assertRaisesRegex(a.Refused,"STATE_BINDING_MISMATCH"):
+                diagnostic.diagnose_restoration_checkpoint(candidate,MANIFEST,[1,2],**self.config,
+                    expected_sha256=hashlib.sha256(original).hexdigest())
+        self.assertEqual(len(snapshots),1)
+        self.assertNotEqual(snapshots[0],candidate)
+        self.assertFalse(snapshots[0].parent.exists())
+        self.assertEqual(candidate.read_bytes(),original)
+        self.assertEqual(self.witness.value,(0,"a"*64))
+
     def test_ambiguous_witness_advance_does_not_authorize_old_backup(self):
         import hashlib
         from restoration_candidate import verify_restoration_candidate
