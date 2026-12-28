@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-02 normal-map and graph witness</title></head>
+<body><script type="module">
+import { Color, DataTexture, DirectionalLight, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { Fn } from 'three/tsl';
+import { createSurface } from '../../src/rendering/shaders/surface.ts';
+import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { inspectGraphBuild } from '../../src/rendering/shaders/graph-diagnostics.ts';
+
+window.normalWitness = async requested => {
+  const renderer = new WebGPURenderer({ forceWebGL: requested === 'webgl2', antialias: false });
+  let target, geometry, material, map, badMap, invalid;
+  try {
+    await renderer.init();
+    const actual = observedBackend(renderer.backend);
+    if (actual !== requested) throw Error('Normal witness backend mismatch: ' + actual);
+    const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+    const gpuErrors = [];
+    if (device) device.addEventListener('uncapturederror', e => gpuErrors.push(e.error.message));
+    renderer.setSize(64, 64);
+    renderer.setPixelRatio(1);
+    target = new RenderTarget(64, 64);
+    renderer.setRenderTarget(target);
+    const scene = new Scene(), camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+    camera.position.z = 3;
+    const light = new DirectionalLight(0xffffff, 3);
+    light.position.set(3, 0, 1);
+    scene.add(light);
+    map = new DataTexture(new Uint8Array([230, 128, 204, 255]), 1, 1);
+    map.needsUpdate = true;
+    let disposed = 0;
+    map.addEventListener('dispose', () => disposed++);
+    const input = { base: new Color(0.35, 0.35, 0.35), upper: new Color(0.35, 0.35, 0.35),
+      lowerHeight: -1, upperHeight: 1, roughness: 1, metalness: 0, normalMap: map, normalStrength: 0 };
+    material = createSurface(input);
+    geometry = new PlaneGeometry(1.5, 1.5);
+    const mesh = new Mesh(geometry, material.material);
+    scene.add(mesh);
+    const compile = await inspectGraphBuild(requested, renderer.backend, 'normal-map PBR', () => renderer.compileAsync(scene, camera));
+    if (compile.status !== 'completed') throw Error(JSON.stringify(compile));
+    const sample = async () => {
+      renderer.render(scene, camera);
+      const row = await renderer.readRenderTargetPixelsAsync(target, 0, 32, 64, 1);
+      if (row.length !== 256) throw Error('Invalid normal witness readback');
+      return Array.from(row).slice(128, 132);
+    };
+    const flat = await sample();
+    material.update({ ...input, normalStrength: 1 });
+    const perturbed = await sample();
+    let invalidStrength = false, invalidColorSpace = false, replacementRejected = false;
+    try { material.update({ ...input, normalStrength: -1 }); } catch { invalidStrength = true; }
+    badMap = new DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+    badMap.colorSpace = SRGBColorSpace;
+    try { const bad = createSurface({ ...input, normalMap: badMap }); bad.dispose(); } catch { invalidColorSpace = true; }
+    badMap.colorSpace = map.colorSpace;
+    try { material.update({ ...input, normalMap: badMap }); } catch { replacementRejected = true; }
+    const afterRejected = await sample();
+    material.dispose();
+    material = undefined;
+    const textureRetained = disposed === 0;
+    if (gpuErrors.length) throw Error(gpuErrors.join('; '));
+    // Deliberately fail during TSL graph construction, not native shader
+    // compilation. Preserve the exact failure marker in the diagnostic.
+    invalid = new MeshBasicNodeMaterial();
+    scene.remove(mesh);
+    const invalidMesh = new Mesh(geometry, invalid);
+    scene.add(invalidMesh);
+    let graphFailure;
+    const negative = await inspectGraphBuild(requested, renderer.backend, 'invalid TSL graph', async () => {
+      invalid.colorNode = Fn(() => {
+        graphFailure = Error('GPU02_INTENTIONAL_GRAPH_FAILURE');
+        throw graphFailure;
+      })();
+      invalid.needsUpdate = true;
+      try {
+        // A compile promise can complete without visiting a newly assigned
+        // material graph. Force a fresh actual draw if the callback was not run.
+        await renderer.compileAsync(scene, camera);
+        if (!graphFailure) renderer.render(scene, camera);
+      } catch (error) {
+        if (!graphFailure) throw error;
+      }
+      // Some backends catch graph exceptions internally. Report the actual
+      // callback exception, never an invented success/failure marker.
+      if (graphFailure) throw graphFailure;
+    });
+    return { actual, compile, negative, flat, perturbed, afterRejected, invalidStrength, invalidColorSpace,
+      replacementRejected, textureRetained };
+  } finally {
+    renderer.setRenderTarget(null);
+    target?.dispose();
+    invalid?.dispose();
+    material?.dispose();
+    geometry?.dispose();
+    map?.dispose();
+    badMap?.dispose();
+    renderer.dispose();
+    renderer.domElement.remove();
+  }
+};
+</script></body></html>
