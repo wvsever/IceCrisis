@@ -8,6 +8,8 @@ import type { Bear } from '../simulation/simulation';
 const BLEND = 0.12;
 /** The `land` clip needs this long to bring the fore paws down, so it starts this much before touchdown. */
 export const REACH = 4 / 24;
+/** In the `catch` clip the mouth is widest here. It stays open until it closes on a fish or the attempt is over. */
+const OPEN = 4 / 24;
 /** Seconds from stretched to gathered in a fall without a jump. */
 const GATHER = 0.4;
 
@@ -97,6 +99,9 @@ export class BearAnimation {
   private flight = 0;
   private landed = Infinity;
   private snap = Infinity;
+  /** The mouth has closed on a fish; `bites` holds that until the next picture. */
+  private bitten = false;
+  private bites = false;
   private stride = 0;
   private catchTime = 0;
   /** High-water mark of the interpolated fixed-step simulation clock. */
@@ -113,6 +118,9 @@ export class BearAnimation {
 
   /** The bear jumps and will touch down after this many seconds; Infinity for a jump into the water. */
   release(arrival: number) { this.arrival = arrival; }
+
+  /** The bear has caught a fish: its mouth may shut. */
+  bite() { this.bites = true; }
 
   /** The paws reach for the ice in the last moment of a jump. */
   get reaching() { return this.mode === 'air' && this.flight > this.arrival - REACH; }
@@ -140,8 +148,11 @@ export class BearAnimation {
     // A catch observed after several ticks may already be partway through its window.
     // Keep the remaining cosmetic follow-through on the same simulation clock.
     if (bear.mode !== 'air') this.snap = Infinity;
-    else if (bear.catchTime > this.catchTime) this.snap = clamp(CATCH.window - bear.catchTime, 0, CATCH.window);
+    else if (bear.catchTime > this.catchTime) { this.snap = clamp(CATCH.window - bear.catchTime, 0, CATCH.window); this.bitten = false; }
     else this.snap += elapsed;
+    this.bitten ||= this.bites;
+    this.bites = false;
+    if (bear.catchTime > 0 && !this.bitten) this.snap = Math.min(this.snap, OPEN);
     this.catchTime = bear.catchTime;
     this.flight += elapsed;
     this.landed += elapsed;
