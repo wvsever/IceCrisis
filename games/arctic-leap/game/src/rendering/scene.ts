@@ -16,7 +16,7 @@ import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
 import { Fur, layersAsked } from './fur';
 import { dryCoat, weather } from './fur-weather';
-import { Detail, SUBMERGED } from './lod';
+import { Detail, SUBMERGED, hiddenByWater } from './lod';
 import { Ocean, swellAt } from './ocean';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
@@ -111,9 +111,9 @@ export class SceneView {
     this.scene.add(this.scenery.group);
     this.floes.at(-1)!.add(this.scenery.flag);
     this.detail = new Detail(this.renderer, [
-      ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 2 })),
-      ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 2 })),
-      ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
+      ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 3 })),
+      ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 3 })),
+      ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5, dives: true })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
     this.contact = new Contact(this.bear);
@@ -200,6 +200,7 @@ export class SceneView {
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
     this.fur?.use('mirror', camera);
+    for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
     this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');

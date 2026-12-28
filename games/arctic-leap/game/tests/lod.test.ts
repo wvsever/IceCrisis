@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, PerspectiveCamera, PlaneGeometry, SphereGeometry, type WebGLRenderer } from 'three';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { addLevels } from '../src/assets/simplify';
-import { chooseLevel, Detail, SUBMERGED, type Level } from '../src/rendering/lod';
+import { chooseLevel, Detail, hiddenByWater, SUBMERGED, type Level } from '../src/rendering/lod';
 
 const triangles = (g: BufferGeometry) => g.index!.count / 3;
 
@@ -26,6 +26,14 @@ describe('choosing a level', () => {
     }
     expect(switches).toBeLessThanOrEqual(1);
   });
+});
+
+test('only fish that are both deep and far away are left out', () => {
+  expect(hiddenByWater(-1, 60)).toBe(true);
+  // One in reach of the bear, one that leaps far away, and one that breaks the surface there.
+  expect(hiddenByWater(-1, 12)).toBe(false);
+  expect(hiddenByWater(1.2, 60)).toBe(false);
+  expect(hiddenByWater(SUBMERGED, 60)).toBe(false);
 });
 
 describe('models with levels', () => {
@@ -66,6 +74,14 @@ describe('models with levels', () => {
     const detail = new Detail({ shadowMap } as unknown as WebGLRenderer, [{ model: mesh, radius: 1, tolerance: 1.5 }, { model: plain, radius: 1, tolerance: 1.5 }]);
     return { detail, mesh, plain, seen, shadowMap, original: bumpy.geometry };
   };
+
+  test('a fish under water is drawn more simply than the same fish in the air', () => {
+    const mesh = new Mesh(bumpy.geometry), detail = new Detail({ shadowMap: { render() {} } } as unknown as WebGLRenderer, [{ model: mesh, radius: 0, tolerance: 1.5, dives: true }]);
+    const drawn = (y: number, distance: number) => { mesh.position.y = y; detail.use('main', camera(distance), -1); return triangles(mesh.geometry); };
+    const distances = Array.from({ length: 40 }, (_, i) => 0.6 * 1.15 ** i), air = distances.map((d) => drawn(0, d)), water = distances.map((d) => drawn(SUBMERGED - 0.1, d));
+    water.forEach((n, i) => expect(n).toBeLessThanOrEqual(air[i]!));
+    expect(water.some((n, i) => n < air[i]!)).toBe(true);
+  });
 
   test('distance simplifies the view; the ice under the bear stays complete; temporary shapes never change', () => {
     const { detail, mesh, plain, original } = setUp(), shape = plain.geometry;
