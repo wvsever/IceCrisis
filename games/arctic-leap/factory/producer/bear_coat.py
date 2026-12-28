@@ -80,6 +80,42 @@ def bare(q, dark=False):
     return np.max([eye, lip, nose, philtrum], 0)
 
 
+# Irregular, deliberately different patterns on the two muzzle sides.
+# Anderson et al. (2007), Journal of Zoology, doi:10.1111/j.1469-7998.2007.00340.x:
+# individual polar bears can be distinguished by whisker spot patterns.
+# Positions and radii below are authored metres, not measured juvenile anatomy.
+# (height, forward position, spot radius); the fur parts around a small dark root.
+FOLLICLES = (
+    ((.650, .570, .0018), (.653, .581, .0016), (.650, .593, .0014),
+     (.640, .566, .0015), (.641, .578, .0020), (.641, .589, .0016),
+     (.633, .576, .0014), (.633, .587, .0017)),
+    ((.650, .568, .0016), (.653, .580, .0019), (.649, .591, .0015),
+     (.641, .564, .0017), (.639, .575, .0014), (.642, .586, .0018),
+     (.633, .573, .0015), (.635, .585, .0016), (.638, .596, .0013)),
+)
+
+
+def follicle_mask(q, n):
+    """Small, soft, lateral muzzle spots; exclude the nose, lips and midline."""
+    x, y, z = q.T
+    side = np.sign(x)
+    out = np.zeros(len(q))
+    for sign, spots in zip((1, -1), FOLLICLES):
+        for cy, cz, radius in spots:
+            distance = np.hypot((y - cy) / radius, (z - cz) / (radius * 1.18))
+            out = np.maximum(out, smoothstep(1.25, .38, distance) * (side == sign))
+    lateral = smoothstep(.010, .025, np.abs(x)) * smoothstep(.15, .55, n[:, 0] * side)
+    above_lip = smoothstep(.002, .006, y - mouth(z))
+    return out * lateral * above_lip
+
+
+def ear_recess(q, n):
+    """Dark, short fur within the forward-facing ear bowl, leaving a pale rim."""
+    x, y, z = q.T
+    distance = np.hypot((np.abs(x) - .086) / .010, (y - .745) / .013)
+    return smoothstep(1.12, .40, distance) * smoothstep(.353, .360, z) * smoothstep(.05, .70, n[:, 2])
+
+
 def toe_front(q):
     """1 over the front half of the paws, where the hair is short enough to show the toes."""
     m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
@@ -125,7 +161,10 @@ def hair(p, n):
     q = p - SHIFT
     s = stand(q, n)[:, None]
     f = lay(p, n) * np.sqrt(1 - s ** 2) + n * s
-    return f * (fur_length(q, n) * (1 - bare(q)))[:, None]
+    # Retain short hair over the roots, and substantially shorter hair in
+    # the ear bowl. Neither mask changes the global grooming/UV contract.
+    detail = (1 - .25 * follicle_mask(q, n)) * (1 - .58 * ear_recess(q, n))
+    return f * (fur_length(q, n) * (1 - bare(q)) * detail)[:, None]
 
 
 def clumping(p):
@@ -171,6 +210,12 @@ def coat(p, n, kind):
     color = mix(color, (.085, .072, .070), skin * .92)
     rough = .80 + .06 * strand - .22 * skin
     relief = (.00050 * strand + .0011 * clump) * (1 - skin) * (1 - .5 * regions(q)["muzzle"])
+    follicles = follicle_mask(q, n)
+    recess = ear_recess(q, n)
+    color = mix(color, (.22, .18, .16), .72 * follicles)
+    color = mix(color, (.32, .27, .23), .58 * recess)
+    rough = rough - .08 * follicles
+    relief = relief * (1 - .65 * follicles) * (1 - .42 * recess)
     # Pebbled skin: rounded grains with narrow furrows between them.
     grain, fine = noise(p * 620, 51), noise(p * 1500, 52)
     pebble = np.sqrt(np.abs(grain)) * .8 + .2 * fine
