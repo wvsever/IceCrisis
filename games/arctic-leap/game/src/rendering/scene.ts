@@ -16,7 +16,7 @@ import { BearBody } from './bear-body';
 import { BearLook } from './bear-look';
 import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
-import { FishDodge, gulp, wriggle } from './fish-dodge';
+import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { Fur, layersAsked } from './fur';
 import { CoatHistory } from './fur-weather';
 import { Detail, SUBMERGED, hiddenByWater } from './lod';
@@ -84,6 +84,7 @@ export class SceneView {
   private readonly body: BearBody;
   private readonly look: BearLook;
   private readonly dodges: FishDodge[];
+  private readonly heights: number[];
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -136,6 +137,7 @@ export class SceneView {
     this.look = new BearLook(this.bear);
     this.body = new BearBody(this.bear);
     this.dodges = course.fish.map(() => new FishDodge());
+    this.heights = course.fish.map(() => 1);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
     this.stats = debug ? new Stats(container, this.renderer, quality.name, this.fur?.describe()) : null;
 
@@ -177,7 +179,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
@@ -331,7 +333,8 @@ export class SceneView {
         return;
       }
       model.visible = true;
-      model.position.set(pose.x, pose.y, pose.z).add(this.dodges[i]!.update(fish, time, this.body.limbs, moving, falling, seconds));
+      const height = this.heights[i] = leapHeight(this.heights[i]!, bear.floe > fish.gap, pose.y > 0, falling, seconds);
+      model.position.set(pose.x, lowered(pose.y, height), pose.z).add(this.dodges[i]!.update(fish, time, this.body.limbs, moving, falling, seconds, height));
       // The factory's leap clip already contains the turn from rising to falling.
       const clips = this.fishClips[i];
       model.rotation.set(clips ? 0 : -pose.pitch, pose.yaw, 0, 'YXZ');

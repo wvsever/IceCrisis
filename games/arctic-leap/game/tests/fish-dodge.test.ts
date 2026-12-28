@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Object3D, Vector3 } from 'three';
 import { BearBody, type Limb } from '../src/rendering/bear-body';
-import { FishDodge, gulp, GULP, MOST } from '../src/rendering/fish-dodge';
+import { FishDodge, gulp, GULP, leapHeight, lowered, MOST } from '../src/rendering/fish-dodge';
 import { DT, FISH } from '../src/simulation/constants';
 import { fishPose, type Fish } from '../src/simulation/course';
 
@@ -80,4 +80,16 @@ test('the body follows the joints of the bear, and temporary shapes have one too
   jointed.update();
   expect(jointed.limbs).toHaveLength(1);
   expect(jointed.limbs[0]!.b.z).toBeCloseTo(0.3);
+});
+
+test('behind the bear a fish leaps low, never changes during a leap, and has its true path back when the bear jumps', () => {
+  expect(leapHeight(1, true, false, false, DT)).toBeLessThan(0.5);
+  expect(leapHeight(1, true, true, false, DT)).toBe(1);
+  expect(leapHeight(1, false, false, false, DT)).toBe(1);
+  let height = leapHeight(1, true, false, false, DT);
+  for (let t = 0; t < 0.25; t += DT) { const next = leapHeight(height, true, true, true, DT); expect(next - height).toBeLessThan(0.08); height = next; }
+  expect(height).toBe(1);
+  // Through the surface nothing jumps, and the moment stays the same.
+  expect(lowered(0, 0.35)).toBe(0);
+  expect(lowered(-0.2, 0.35)).toBe(-0.2);
 });

@@ -50,9 +50,9 @@ export class FishDodge {
 
   reset() { this.far = 0; this.offset.set(0, 0, 0); }
 
-  /** `velocity` is that of the bear; `falling` when nothing holds it up. */
-  update(fish: Fish, time: number, limbs: readonly Limb[], velocity: Vec3, falling: boolean, seconds: number): Vector3 {
-    const now = fishPose(fish, time), near = limbs[0]!.a.distanceToSquared(point.set(now.x, now.y, now.z)) < NEAR * NEAR;
+  /** `velocity` is that of the bear; `falling` when nothing holds it up; `height` as in `lowered`. */
+  update(fish: Fish, time: number, limbs: readonly Limb[], velocity: Vec3, falling: boolean, seconds: number, height = 1): Vector3 {
+    const now = fishPose(fish, time), near = limbs[0]!.a.distanceToSquared(point.set(now.x, lowered(now.y, height), now.z)) < NEAR * NEAR;
     this.far *= Math.exp(-Math.max(0, seconds) / RETURN);
     if (!near) this.far = this.far < 0.002 ? 0 : this.far;
     else {
@@ -61,7 +61,7 @@ export class FishDodge {
         const s = i * STEP, p = fishPose(fish, time + s), tilt = p.pitch * TILT, flat = Math.cos(tilt) * FISH_LENGTH;
         POINTS.forEach((share, k) => this.fish[i * POINTS.length + k]!.set(
           p.x + Math.sin(p.yaw) * flat * share - velocity.x * s,
-          p.y + Math.sin(tilt) * FISH_LENGTH * share - velocity.y * s + (falling ? (GRAVITY * s * s) / 2 : 0),
+          lowered(p.y, height) + Math.sin(tilt) * FISH_LENGTH * share - velocity.y * s + (falling ? (GRAVITY * s * s) / 2 : 0),
           p.z + Math.cos(p.yaw) * flat * share - velocity.z * s));
       }
       if (this.far < 0.002) { this.far = 0; if (!this.chooseSide(limbs)) { this.offset.set(0, 0, 0); return this.offset; } }
@@ -106,6 +106,19 @@ export class FishDodge {
     }
     return Math.min(far, MOST);
   }
+}
+
+/** Share of its height that a fish leaps in a gap that the bear has left behind. */
+const LOW = 0.35;
+/** Height above the water of a fish that leaps `height` times as high. Under water nothing changes, so it breaks the surface at the same moment. */
+export const lowered = (y: number, height: number) => (y > 0 ? y * height : y);
+/**
+ * How high a fish leaps, as a share. Behind the back of a bear on the ice it would cross the view of the bear at its full height, as if it went
+ * through it. It changes under water, never during a leap; only a bear that jumps gets the true path back at once, because then it can catch it.
+ */
+export function leapHeight(current: number, passed: boolean, leaping: boolean, flying: boolean, seconds: number): number {
+  if (flying) return Math.min(1, current + Math.max(0, seconds) / 0.25);
+  return leaping ? current : passed ? LOW : 1;
 }
 
 /** Seconds in which a caught fish goes from where it was drawn into the mouth. */
