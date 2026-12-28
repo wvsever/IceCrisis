@@ -216,6 +216,33 @@ class BearSurface(unittest.TestCase):
             self.assertEqual(len(uv), 3 * len(t))
             self.assertLess(bear.field(v.astype(np.float32)).max(), 0)  # inside the closed mouth
 
+    def test_muzzle_follicles_are_lateral_bounded_and_asymmetric(self):
+        points = np.array([[.035, .650, .570], [-.035, .650, .570],
+                           [0., .650, .570], [.035, .650, .570],
+                           [.035, .630, .450], [.035, .620, .570]])
+        normals = np.array([[1., 0, 0], [-1., 0, 0], [1., 0, 0],
+                            [-1., 0, 0], [1., 0, 0], [1., 0, 0]])
+        mask = bear_coat.follicle_mask(points, normals)
+        self.assertAlmostEqual(mask[0], 1.)
+        self.assertLess(mask[1], .25)
+        np.testing.assert_array_equal(mask[2:], 0.)
+        np.testing.assert_array_equal(mask, bear_coat.follicle_mask(points, normals))
+        self.assertTrue(((mask >= 0) & (mask <= 1)).all())
+
+    def test_ear_bowl_keeps_pale_rim_and_shorter_inner_fur(self):
+        q = np.array([[.086, .745, .364], [-.086, .745, .364],
+                      [.099, .745, .364], [.086, .745, .346],
+                      [.086, .745, .364]])
+        n = np.array([[0., 0, 1], [0., 0, 1], [0., 0, 1], [0., 0, 1], [0., 0, -1]])
+        mask = bear_coat.ear_recess(q, n)
+        np.testing.assert_allclose(mask, [1., 1., 0., 0., 0.])
+        p = q + bear_rig.SHIFT
+        color, roughness, occlusion, relief = bear_coat.coat(p, n, np.full(len(q), bear_coat.FUR))
+        self.assertLess(color[0].mean(), color[2].mean())
+        self.assertTrue(np.isfinite([*color.ravel(), *roughness, *occlusion, *relief]).all())
+        hair = np.linalg.norm(bear_coat.hair(p, n), axis=1)
+        self.assertLess(hair[0], .65 * hair[2])
+
     def test_ten_pads_and_claws_belong_to_each_pair_of_paws(self):
         claws = bear_face.claws()
         self.assertEqual(len(claws), 20)
@@ -269,6 +296,23 @@ class BearMotion(unittest.TestCase):
             for bone in self.bones:
                 np.testing.assert_allclose(end.rot[bone], start.rot[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
                 np.testing.assert_allclose(end.pos[bone], start.pos[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
+
+    def test_gait_swing_matches_stance_velocity_at_both_contacts(self):
+        # The canonical walk and lope have different duty factors. Check the
+        # continuous target curve, not just the exported 24 Hz sample positions.
+        h = 1e-6
+        for duty, speed, frames in ((.72, .39, 26), (.43, 1.85, 13)):
+            stride = speed * frames / bear_motion.FPS * duty
+            def forward(t):
+                return bear_motion.step(t, duty, stride, .06)[0]
+            expected = -stride / duty
+            for contact in (0., duty, 1.):
+                with self.subTest(duty=duty, contact=contact):
+                    at = forward(contact)
+                    self.assertAlmostEqual((at - forward(contact - h)) / h, expected, delta=1e-4)
+                    self.assertAlmostEqual((forward(contact + h) - at) / h, expected, delta=1e-4)
+            self.assertAlmostEqual(forward(0) - forward(duty), stride)
+            self.assertAlmostEqual(forward(0), forward(1))
 
     def test_planted_paws_move_back_at_the_documented_speed(self):
         for clip, speed, least in (("walk", .39, 15), ("run", 1.85, 4)):

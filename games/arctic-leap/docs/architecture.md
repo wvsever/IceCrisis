@@ -40,7 +40,7 @@ games/arctic-leap/game/
 The simulation runs in Node without a browser, so its tests are fast and reproducible. Create folders when they are needed, not in advance.
 
 ## Draft and accepted assets
-The [producer](producer.md) writes draft assets outside the repository. A local development build may read that output folder through the asset loader. Do not commit draft binaries with the game or include them in a released build: the production stop in [AGENTS.md](../AGENTS.md) and issue #70 still apply.
+The [producer](producer.md) writes draft assets outside the repository. A local development build may read that output folder through the asset loader. Do not commit draft binaries with the game or include them in a released build: the production stop in [AGENTS.md](../AGENTS.md) and issue #70 still apply. The one exception is the [five models approved by the owner](owner-approved-models.md), which are part of every build.
 
 Older factory documents refer to a "private engine" for runtime compatibility and performance. For Arctic Leap that engine is now this game. The runtime acceptance gate itself is unchanged and still needs measured evidence and an independent reviewer.
 

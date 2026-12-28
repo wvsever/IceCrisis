@@ -4,12 +4,13 @@ import { FollowCamera } from './camera/camera';
 import type { HostAdapter, RunningGame } from './host/host';
 import { Input } from './input/input';
 import { MomentTracker, type Moment } from './feedback/moments';
+import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import type { Report } from './rendering/stats';
 import { DT } from './simulation/constants';
-import type { Course } from './simulation/course';
+import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
@@ -74,7 +75,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     input.deactivate();
     const { score, outcome } = state;
     hud.showPanel(outcome === 'arrived' ? 'You crossed the ice' : 'Out of energy',
-      `${score.points} points\n${score.fish} of ${course.fish.length} fish, ${score.metres} m in ${Math.round(state.tick * DT)} s`,
+      `${score.points} points\n${score.fish} of ${catchable(course)} fish, ${score.metres} m in ${Math.round(state.tick * DT)} s`,
       [{ label: 'Play again', run: restart }, { label: 'Exit', run: exit }]);
   }
 
@@ -118,7 +119,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       while (waiting >= DT && !state.outcome) {
         waiting -= DT;
         previous = structuredClone(state.bear);
-        const controls = input.take(), aimed = previewJump(course, state, controls.aimYaw, controls.aimPitch);
+        const controls = input.take(), aimed = releasePreview(course, state, controls);
         stepGame(course, state, controls);
         if (state.bear.mode === 'ice') furthest = Math.max(furthest, state.bear.floe);
         const found = moments.step(state);

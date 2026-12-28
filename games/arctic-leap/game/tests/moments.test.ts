@@ -61,7 +61,7 @@ describe('moments', () => {
     expect(types(back)).toEqual(['climb', 'climbed']);
   });
 
-  const fish: Fish = { id: 0, center: { x: 0, z: 3.8 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 2 };
+  const fish: Fish = { id: 0, gap: 0, center: { x: 0, z: 3.8 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 2 };
 
   test('a fish announces itself, breaks the surface and falls back, at the water line', () => {
     const { course, state, tracker } = setUp([fish]);

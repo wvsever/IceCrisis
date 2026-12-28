@@ -78,7 +78,7 @@ describe('charging', () => {
 });
 
 describe('catch timing', () => {
-  const fish: Fish = { id: 0, center: { x: 0, z: 0 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 0 };
+  const fish: Fish = { id: 0, gap: 0, center: { x: 0, z: 0 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 0 };
   const course: Course = makeCourse([makeFloe(0, 40, 0), makeFloe(1, 0, 60)], [fish]);
   const at = (tick: number) => fishPose(fish, tick * DT);
   /** Bear whose mouth is at this offset from the fish. */
@@ -175,7 +175,7 @@ test('landing on the last floe ends the run and counts the distance', () => {
 
 describe('courses are rejected when', () => {
   const pair = (second: Partial<Floe>, fish: Fish[] = []) => makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7.4, second)], fish);
-  const fish: Fish = { id: 0, center: { x: 0.65, z: 3.7 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 0 };
+  const fish: Fish = { id: 0, gap: 0, center: { x: 0.65, z: 3.7 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 0 };
   test('nothing is wrong: accepted', () => expect(courseProblem(pair({}, [fish]))).toBeNull());
   test('a fish leaps off the jump line', () => expect(courseProblem(pair({}, [{ ...fish, center: { x: 2, z: 3.7 } }]))).toMatch(/out of reach/));
   test('a fish swims through the ice', () => expect(courseProblem(pair({}, [{ ...fish, heading: 0, span: 6 }]))).toMatch(/hits floe/));

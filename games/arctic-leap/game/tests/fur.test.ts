@@ -194,3 +194,23 @@ test('every piece of the shader still finds its place in Three', () => {
   furShadow().onBeforeCompile(shadow as never, null as never);
   expect(shadow.vertexShader).toContain('uv2.x');
 });
+
+
+test('layered groom uses authored height and a shared strand field in both shell passes', () => {
+  const uniforms = furUniforms(null as never);
+  for (const steps of [1, 4]) {
+    const material = new MeshStandardMaterial(), shader = { ...ShaderLib.physical, uniforms: {} };
+    furnish(material, 'shell', uniforms, steps);
+    material.onBeforeCompile(shader as never, null as never);
+    const fragment = shader.fragmentShader;
+    expect(material.defines?.FUR_STEPS).toBe(steps);
+    expect(fragment).toContain('if (vFur.y <= 0.0004) discard;');
+    expect(fragment).toContain('float undercoatHeight = mix(0.52, 0.38, longHair);');
+    expect(fragment).toContain('float undercoatDensity = mix(0.96, 0.86, longHair);');
+    expect(fragment).toContain('float underReach = undercoatHeight + 0.12 * (reach.w - 0.5);');
+    expect(fragment).toContain('float a = max(guardCoverage, underCoverage);');
+    expect(fragment).toContain('alpha * furSkinShare * smoothstep');
+    expect(fragment.match(/textureGrad\(uStrands, root, dx, dy\)/g)).toHaveLength(1);
+    material.dispose();
+  }
+});

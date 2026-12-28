@@ -10,6 +10,8 @@ from scene_contacts import number, require
 from scene_landmarks import BEAR, FISH, validate_mapping, validate_evidence
 from scene_capture import validate_capture
 from scene_sequence import plan, validate_schedule
+from scene_render_profile import profile as render_profile, validate_profile
+from scene_catch_motion import validate_dense, motion_review
 
 MAX_REPORT_BYTES=16*1024*1024
 MAX_PROFILE_BYTES=65536
@@ -31,7 +33,7 @@ def evaluate(report_bytes, expected_head, expected_digest, profile_bytes):
     require(sha(report_bytes)==expected_digest,"Scene report digest mismatch")
     report=parse(report_bytes)
     profile=parse(profile_bytes)
-    require(type(report.get("version")) is int and report["version"]==10 and
+    require(type(report.get("version")) is int and report["version"] in (10,11,12) and
             report["head"]==expected_head,"Unsupported scene report version or head")
     require(type(report["synthetic"]) is bool and report["artisticAcceptance"] is False and
             report["runtimeAcceptance"] is False and report["releaseReady"] is False,
@@ -39,6 +41,10 @@ def evaluate(report_bytes, expected_head, expected_digest, profile_bytes):
     render=report["render"]
     require(render["synthetic"] is report["synthetic"] and render["artisticAcceptance"] is False and
             render["runtimeAcceptance"] is False,"Invalid worker review identity")
+    if report["version"]>=11:
+        expected_profile=render_profile(report["renderProfile"]["name"],report["synthetic"])
+        validate_profile(report["renderProfile"],expected_profile)
+        validate_profile(render["renderProfile"],expected_profile)
     require(isinstance(profile,dict) and set(profile)=={"version","landmarkMappingSHA256",
             "maxAnchorDistanceMetres","maxMouthSurfaceDistanceMetres"} and
             type(profile["version"]) is int and profile["version"]==1,"Invalid catch profile")
@@ -88,7 +94,12 @@ def evaluate(report_bytes, expected_head, expected_digest, profile_bytes):
         results.append(row)
     require(len(results)==3,"Incomplete catch sample inventory")
     first=next((row for row in results if row["status"]=="ELIGIBLE_REVIEW_SAMPLE"),None)
-    return {"version":1,"method":METHOD,"sceneHead":expected_head,
+    motion={"status":"UNSUPPORTED_LEGACY_REPORT","samples":[],"anchorSegments":[],
+            "firstEligibleSample":None}
+    if report["version"]==12:
+        validate_dense(render["catchMotion"],frames,mapping is not None)
+        motion=motion_review(render["catchMotion"],profile)
+    return {"version":2,"method":METHOD,"denseMotion":motion,"sceneHead":expected_head,
             "sceneReportSHA256":expected_digest,"profileSHA256":sha(profile_bytes),
             "profile":profile,"synthetic":report["synthetic"],
             "status":"UNSUPPORTED_NO_MAPPING" if mapping is None else
@@ -97,7 +108,8 @@ def evaluate(report_bytes, expected_head, expected_digest, profile_bytes):
             "samples":results,"captureApplied":False,"artisticAcceptance":False,
             "runtimeAcceptance":False,"releaseReady":False,
             "limitations":["Explicit unverified review thresholds, not a gameplay policy",
-                "Only three discrete authored catch samples; no swept or continuous contact",
+                "Baseline decisions use three poses; v12 separately evaluates 17 poses and linear anchor-only segments",
+                "No between-sample surface contact is established by the linear anchor approximation",
                 "No mouth orientation, bite volume, collision response, or capture ownership",
                 "Prescribed attachment alternatives are controls, not evidence of eligibility",
                 "Report digest must be obtained independently; no producer or reviewer authentication"]}

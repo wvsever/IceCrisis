@@ -16,6 +16,8 @@ export interface Floe {
 
 export interface Fish {
   readonly id: number;
+  /** The gap it leaps over: 0 is the one after the first floe. A gap gives one catch, however many fish it has. */
+  readonly gap: number;
   /** Middle of the leap; the fish crosses the gap along `heading`. */
   readonly center: Point;
   readonly heading: number;
@@ -55,6 +57,9 @@ export function floeVelocityAt(floe: Floe, t: number, x: number, z: number): Poi
 }
 
 export const floeTop = (floe: Floe) => FLOE_SHAPES[floe.model].top;
+
+/** How many fish can be caught. */
+export const catchable = (course: Course) => new Set(course.fish.map((f) => f.gap)).size;
 
 export type FishPhase = 'swim' | 'cue' | 'leap';
 /** `elapsed` counts the seconds since the last leap began. */

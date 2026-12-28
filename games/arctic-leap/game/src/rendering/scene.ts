@@ -16,17 +16,22 @@ import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
 import { Fur, layersAsked } from './fur';
 import { dryCoat, weather } from './fur-weather';
-import { Detail, SUBMERGED } from './lod';
+import { Detail, SUBMERGED, hiddenByWater } from './lod';
 import { Ocean, swellAt } from './ocean';
+import { swimWake } from './swim-wake';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
 import { Contact } from './contact';
 import { useFilm } from './film';
+import { Snow } from './snow';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
+
+/** How deep the paws press into the snow, in metres. Visual only. */
+const SINK = 0.01;
 
 /** Share of the snow's reflected light that reaches the bear from below. */
 const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
@@ -41,6 +46,7 @@ export class SceneView {
   private readonly fur: Fur | null;
   private readonly springs: Springs;
   private readonly contact: Contact;
+  private readonly snow: Snow;
   /** Light that snow throws up at the bear: 1 on ice, little over water. */
   private bounce = 1;
   private readonly shake: Shake;
@@ -66,6 +72,7 @@ export class SceneView {
   private lean = 0;
   /** How far the bear rides the swell: 1 while it swims, 0 on ice and in the air. */
   private afloat = 0;
+  private sunk = 0;
   private held = { fish: -1, until: 0 };
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
@@ -105,12 +112,13 @@ export class SceneView {
     this.scene.add(this.scenery.group);
     this.floes.at(-1)!.add(this.scenery.flag);
     this.detail = new Detail(this.renderer, [
-      ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 2 })),
-      ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 2 })),
-      ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
+      ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 3 })),
+      ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 3 })),
+      ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5, dives: true })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
-    this.contact = new Contact(this.bear, this.floes);
+    this.contact = new Contact(this.bear);
+    this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high');
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
@@ -183,7 +191,7 @@ export class SceneView {
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
-    this.ocean.update(time, at, yaw, this.afloat, poses);
+    this.ocean.update(time, at, yaw, this.afloat, poses, swimWake(previous, bear));
     this.scenery.update(time, at);
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.
@@ -193,6 +201,7 @@ export class SceneView {
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
     this.fur?.use('mirror', camera);
+    for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
     this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');
@@ -227,6 +236,9 @@ export class SceneView {
       this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
       this.afloat = clamp(this.afloat + (bear.mode === 'swim' ? seconds : -seconds) / FLOAT, 0, 1);
       this.bear.position.y += this.afloat * swellAt(at.x, at.z, time);
+      // The snow gives a little under its paws.
+      this.sunk = clamp(this.sunk + (bear.mode === 'ice' ? seconds : -seconds) / 0.12, 0, 1);
+      this.bear.position.y -= SINK * this.sunk;
       this.shake.apply(bear, own, seconds);
       this.springs.apply(seconds);
       this.weathering = weather(this.weathering, time, bear.mode, at.y, own);
@@ -292,6 +304,7 @@ export class SceneView {
     });
     this.cues.dispose();
     this.effects.dispose();
+    this.snow.dispose();
     this.ocean.dispose();
     this.scenery.dispose();
     this.light.dispose();

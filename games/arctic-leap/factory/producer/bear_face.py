@@ -379,8 +379,18 @@ def cut_mouth(verts, tri):
 
 def toes(front):
     """Of each toe, in the frame of its paw: sideways offset at the knuckle and at the tip, and how far ahead the tip is."""
-    reach, spread, bow = (.100, 1.12, 4.6) if front else (.140, .88, 5.0)
-    return [(o * spread * .80, o * spread * 1.03, reach - bow * (o * spread) ** 2) for o in (-.050, -.0255, 0, .0255, .050)]
+    reach, spread, bow = (.100, 1.12, 4.6) if front else (.140, 1.02, 4.4)
+    # The medial digit is shorter; do not make five interchangeable fingers
+    # or a symmetric semicircle. Keep the existing maximum reach and spread.
+    offsets = (-.048, -.0255, 0, .0255, .050)
+    setback = (.008, .002, 0, .001, .002)
+    return [(o * spread * .80, o * spread * 1.03, reach - bow * (o * spread) ** 2 - d)
+            for o, d in zip(offsets, setback)]
+
+
+# Provisional digit-specific pad/claw proportions, ordered medial to lateral.
+# The shared landmarks above also drive the skin field in bear.py.
+DIGIT_SCALE = (.86, .96, 1.0, 1.0, .94)
 
 
 def paw_place(p, front, m):
@@ -411,10 +421,12 @@ def pads():
     """All pads of all paws: vertices and triangles in model space."""
     vs, ts, count = [], [], 0
     for front in (True, False):
-        parts = [pad(x * 1.01, tip + .001, lambda a: (.0098 * np.cos(a), .0122 * np.sin(a) * (1 - .12 * np.sin(a))), .0058, .0012)
-                 for _, x, tip in toes(front)]
+        parts = [pad(x * 1.01, tip + .001,
+                     lambda a: (.0098 * scale * np.cos(a), .0122 * scale * np.sin(a) * (1 - .12 * np.sin(a))),
+                     .0058, .0012)
+                 for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE)]
         # Main pad: wide, bulging forwards, with a dent behind.
-        wide, deep, z = (.0480, .0225, .040) if front else (.0400, .0215, .080)
+        wide, deep, z = (.0480, .0225, .040) if front else (.0450, .0225, .080)
         parts.append(pad(0, z, lambda a: (wide * np.cos(a), deep * np.sin(a) - .0085 * np.cos(a) ** 2 + .004 * np.cos(3 * a) * (np.sin(a) > 0)),
                          .0066, .0010, 6, 22))
         if not front:
@@ -431,10 +443,10 @@ def claws():
     made = []
     bend = 1.15 * np.linspace(0, 1, 6)
     for front, joint in ((True, "fingers."), (False, "toes.")):
-        for _, x, tip in toes(front):
-            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) / 5
+        for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE):
+            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) * scale / 5
             path = np.array([x, .0400, tip + .009]) + np.cumsum(step, 0) - step[0]
-            v, t, uv, n = tube(path, np.array([.0046, .0044, .0038, .0029, .0018, .0003]), lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
+            v, t, uv, n = tube(path, np.array([.0046, .0044, .0038, .0029, .0018, .0003]) * scale, lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):
                 made.append((mirror((v, t, uv, smooth_normals(v, t)), m), joint + side))

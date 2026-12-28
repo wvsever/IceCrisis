@@ -1,11 +1,11 @@
 import {
   BackSide, Color, GreaterDepth, Group, InstancedMesh, LessEqualDepth, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry,
 } from 'three';
-import { FISH } from '../simulation/constants';
-import { fishPose, toLocal, type Course, type Fish, type FloePose } from '../simulation/course';
+import { toLocal, type Course, type Fish, type FloePose } from '../simulation/course';
 import { clamp, lerp, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import type { JumpPrediction } from '../simulation/simulation';
+import { fishRipple } from './fish-ripple';
 
 const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
 /** A shape for every verdict, so that nobody has to tell them apart by colour. */
@@ -126,7 +126,7 @@ export class Cues {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.4));
     this.landing = new Mark(plane, 0xffffff, 0.07, 0.45);
-    this.shade = new Mark(plane, 0x04121c, 0, 0);
+    this.shade = new Mark(plane, 0x0f3560, 0, 0);
     this.dots = new InstancedMesh(new SphereGeometry(0.045, 8, 6), this.paint, DOTS);
     this.rims = new InstancedMesh(new SphereGeometry(0.066, 8, 6), new MeshBasicMaterial({ color: 0x0a2230, side: BackSide, toneMapped: false, fog: false }), DOTS);
     this.rims.instanceMatrix = this.dots.instanceMatrix;
@@ -161,13 +161,14 @@ export class Cues {
     else this.shade.hide();
   }
 
-  /** Ripples tighten on the spot where the fish will break the surface. */
+  /** Anticipate emergence; expand a separate, surface-anchored ring on re-entry. */
   showFish(i: number, fish: Fish, time: number, cue: number, bear: Vec3) {
-    if (cue <= 0) return this.fish[i]!.hide();
-    const start = fishPose(fish, time + (1 - cue) * FISH.cueTime + 0.02);
+    const ripple = fishRipple(fish, time, cue);
+    if (!ripple) return this.fish[i]!.hide();
+    const { at, radius, opacity, anticipation } = ripple;
     // The line sits at 0.7 of the mark's size.
-    this.fish[i]!.show({ x: start.x, y: 0.025, z: start.z }, (1.0 - 0.72 * cue) / 0.7, 0.45 + 0.5 * cue);
-    this.fish[i]!.through = Math.hypot(start.x - bear.x, start.z - bear.z) < NEAR;
+    this.fish[i]!.show(at, radius / 0.7, opacity);
+    this.fish[i]!.through = anticipation && Math.hypot(at.x - bear.x, at.z - bear.z) < NEAR;
   }
 
   hideFish(i: number) { this.fish[i]!.hide(); }
