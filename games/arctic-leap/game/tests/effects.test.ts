@@ -149,3 +149,57 @@ test.each(LEVELS)('%s: water effects share game time and the ocean origin withou
   expect(materials.filter(m => m.vertexShader.includes('waterSurface('))).toHaveLength(2);
   effects.dispose();
 });
+
+test('reserved foam ring cannot overwrite splash slots, and reset clears both partitions', () => {
+  const pool = new Pool(5, ['from', 'go'], 2);
+  expect([pool.add(0, 3), pool.add(0, 3), pool.add(0, 3), pool.add(0, 3)]).toEqual([0, 1, 2, 0]);
+  expect([pool.addReserved(1, 3), pool.addReserved(1, 3), pool.addReserved(2, 3)]).toEqual([3, 4, 3]);
+  expect(pool.read(0, 0)[3]).toBe(0);
+  expect(pool.add(2, 3)).toBe(1);
+  expect(pool.read(4, 0)[3]).toBe(1);
+  pool.clear();
+  expect(pool.alive(2)).toBe(0);
+  expect(pool.add(2, 3)).toBe(0);
+  expect(pool.addReserved(2, 3)).toBe(3);
+});
+
+test.each(LEVELS)('%s persistent wake stays in world space, expires and is restart deterministic', level => {
+  const effects = new Effects(defaultCourse(), level);
+  const event: Moment = { type: 'stroke', position: { x: 1000, y: 0, z: 1000 }, yaw: 0, wake: { x: 1, z: 0, strength: 1 } };
+  const slot = EFFECTS[level].foam;
+  effects.handle(event, 1);
+  const first = contents(effects.foam);
+  const [x, y, z, birth] = effects.foam.read(slot, 0);
+  expect(x).toBeLessThan(1000);
+  expect(y).toBeCloseTo(0.02);
+  expect(Math.abs(z - 1000)).toBeGreaterThan(0.19);
+  expect(birth).toBe(1);
+  expect(effects.foam.read(slot, 1)[1]).toBe(2);
+  expect(effects.foam.read(slot, 1)[3]).toBe(3);
+  const { bear } = createGame(defaultCourse());
+  const elsewhere = { x: 1005, y: 0, z: 1004 };
+  for (const time of [2, 2, 3]) effects.update(time, poses(time), elsewhere, 1, elsewhere, { ...bear, mode: 'swim' });
+  expect(contents(effects.foam)).toEqual(first);
+  expect(effects.foam.alive(3)).toBeGreaterThan(0);
+  expect(effects.foam.alive(4)).toBe(0);
+  effects.reset();
+  expect(effects.foam.alive(2)).toBe(0);
+  effects.handle(event, 1);
+  expect(contents(effects.foam)).toEqual(first);
+  effects.dispose();
+});
+
+test('stationary contact and legacy stroke events produce no persistent wake', () => {
+  const effects = new Effects(defaultCourse(), 'high'), position = { x: 1000, y: 0, z: 1000 };
+  effects.handle({ type: 'stroke', position, yaw: 0 }, 1);
+  effects.handle({ type: 'stroke', position, yaw: 0, wake: { x: 0, z: 1, strength: 0 } }, 2);
+  expect(effects.foam.read(EFFECTS.high.foam, 1)[3]).toBe(0);
+  effects.dispose();
+});
+
+test('wake origin inside authoritative ice is rejected', () => {
+  const effects = new Effects(makeCourse([makeFloe(0, 0, 0)]), 'high');
+  effects.handle({ type: 'stroke', position: origin, yaw: 0, wake: { x: 0, z: 1, strength: 1 } }, 1);
+  expect(effects.foam.read(EFFECTS.high.foam, 1)[3]).toBe(0);
+  effects.dispose();
+});
