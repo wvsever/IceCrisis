@@ -50,3 +50,16 @@ test('vertical sun remains finite and invalid inputs do not mutate positions', (
   expect(sun.position.equals(before)).toBe(true);
   sun.shadow.dispose();
 });
+
+test('debug tracking reports actual alignment and bounded focus displacement', () => {
+  const sun = createDaylightSun(QUALITY.medium);
+  const tracking = new StableSunShadow(sun);
+  expect(() => tracking.diagnostics()).toThrow();
+  for (const x of [-120.55, -0.009, 0, 0.008, 64.23]) {
+    tracking.follow({ x, y: 0, z: 4.3 + x }, DAYLIGHT.sun.direction);
+    const result = tracking.diagnostics();
+    expect(result.residual.every(n => Math.abs(n) < 1e-8)).toBe(true);
+    expect(result.focusError).toBeLessThanOrEqual(Math.hypot(...result.texel) / 2 + 1e-8);
+  }
+  sun.shadow.dispose();
+});
