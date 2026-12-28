@@ -1,25 +1,37 @@
 import { chromium, expect, test } from '@playwright/test';
-import { createServer } from 'vite';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { build, preview } from 'vite';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 
 const backend = process.env.GPU_CI_BACKEND;
 test('GPU-05 actual-backend material fixture and authored floe comparison', async ({}, info) => {
-  // CI artifacts are written beneath the Vite root while this test renders.
-  // Never reload the document (and destroy its GPU device) on those writes.
-  const server = await createServer({
-    server: { host: '127.0.0.1', port: 0, strictPort: true, watch: null, hmr: false },
-    optimizeDeps: { noDiscovery: true, include: ['three', 'three/webgpu', 'three/tsl', 'three/examples/jsm/loaders/GLTFLoader.js'] },
-  });
+  // Build once before launching Chromium. A live Vite module graph can
+  // invalidate the document and its WebGPU instance; static preview has
+  // neither HMR nor runtime dependency optimization.
+  const outDir = await mkdtemp(join(tmpdir(), 'arctic-ice-material-'));
+  let server;
   const errors = [], external = [], measurements = [];
   let status, browser, page, navigations = 0;
   // The preceding native capability test deliberately destroys devices. Use a
   // fresh browser process, retaining the exact matrix launch arguments.
   const { channel, launchOptions, viewport } = info.project.use;
   try {
+    await build({
+      configFile: false,
+      base: '/',
+      build: {
+        outDir, target: 'es2022',
+        rollupOptions: { input: resolve('gpu-ci/fixtures/ice-material.html') },
+      },
+    });
+    server = await preview({
+      configFile: false, base: '/',
+      build: { outDir },
+      preview: { host: '127.0.0.1', port: 0, strictPort: true },
+    });
     browser = await chromium.launch({ ...launchOptions, channel });
     page = await browser.newPage({ viewport });
-    await server.listen();
     const address = server.httpServer?.address();
     if (!address || typeof address === 'string') throw Error('No fixture TCP address');
     const origin = 'http://127.0.0.1:' + address.port;
@@ -68,9 +80,16 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     await writeFile(report, JSON.stringify({
       head: process.env.HEAD_SHA ?? null, browser: browser?.version() ?? null, requested: backend, status,
       environment: 'software CI, isolated material fixture, not playable scene or physical performance',
-      measurements, errors, external, navigations,
+      measurements, errors, external, navigations, fixtureDelivery: 'prebuilt-static-preview',
     }, null, 2));
-    await browser?.close();
-    await server.close();
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        if (server) await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
+    }
   }
 });
