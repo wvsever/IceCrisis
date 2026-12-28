@@ -110,12 +110,13 @@ void main() {
   vec2 slope = vSlope;
   #endif
   vec3 r1 = windRipples(p, ${along(0)}, 0.137, 0.75);
-  vec3 r2 = windRipples(p, ${along(0.3)}, 0.43, 0.45);
+  // Smaller waves ride on the larger ones and cross them, so crests break up instead of running on as streaks.
+  vec3 r2 = windRipples(p + r1.xy * 0.09, ${along(0.75)}, 0.39, 0.45);
   #ifdef FINE
   vec3 r3 = windRipples(p, ${along(-0.35)}, 0.031, 1.3);
   float gust = 0.40 + 1.15 * r3.z;
-  vec3 r4 = windRipples(p, ${along(-0.4)}, 1.25, 0.28);
-  slope += (r1.xy * 0.20 + r2.xy * 0.21 * exp(-distance * 0.015) + r4.xy * 0.17 * exp(-distance * 0.05) + r3.xy * 0.09) * gust;
+  vec3 r4 = windRipples(p + r2.xy * 0.035, ${along(-0.85)}, 1.05, 0.28);
+  slope += (r1.xy * 0.20 + r2.xy * 0.21 * exp(-distance * 0.015) + r4.xy * 0.19 * exp(-distance * 0.05) + r3.xy * 0.09) * gust;
   #else
   slope += (r1.xy * 0.21 + r2.xy * 0.19 * exp(-distance * 0.015)) * 1.05;
   #endif
@@ -150,9 +151,9 @@ void main() {
   // Light scattered back out of the water, stronger in the crests and beside the ice.
   vec3 body = vec3(0.006, 0.040, 0.076) + vec3(0.008, 0.050, 0.070) * clamp(0.45 + vHeight * 5.0, 0.0, 1.0) + vec3(0.020, 0.150, 0.165) * nearIce;
   // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
-  body *= clamp(1.0 + 2.6 * (dot(normal, SUN) - SUN.y), 0.35, 2.2);
+  body *= clamp(1.0 + mix(2.0, 1.0, nearIce) * (dot(normal, SUN) - SUN.y), 0.45, 2.2);
   vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * 0.9;
-  float cover = mix(0.80, 0.52, nearIce);
+  float cover = mix(0.80, 0.40, nearIce);
   cover = mix(cover, 1.0, max(fresnel, 1.0 - exp(-distance * 0.03)));
 
   // Foam washes against the ice and around a swimming bear.
@@ -166,13 +167,16 @@ void main() {
     float trail = behind > 0.0 ? exp(-abs(aside - 0.19 - behind * 0.34) * 11.0 - behind * 1.3) : 0.0;
     band = max(band, uSwimmer.w * max(0.62 * exp(-abs(skin - 0.02) * 9.0), 0.66 * trail));
   }
-  float foam = 0.0;
+  // Thin foam lets the water through; it is white and closed only where it piles up.
+  float foam = 0.0, froth = 0.0;
   if (band > 0.03) {
   float pattern = 0.36 * ripples(p * 0.63 + slope * 0.2 + uTime * 0.012).z + 0.34 * ripples(p * 1.7 - uTime * 0.02).z + 0.30 * ripples(p * 4.3 + slope * 0.3 + uTime * 0.03).z;
-  foam = smoothstep(0.80 - band * 0.60, 0.98 - band * 0.60, pattern + band * 0.18) * smoothstep(0.03, 0.3, band);
+  float thick = pattern + band * 0.18 - (0.84 - band * 0.52), bubbles = ripples(p * 9.7 + slope * 0.2 - uTime * 0.02).z;
+  foam = smoothstep(0.0, 0.16, thick) * smoothstep(0.03, 0.3, band);
+  froth = smoothstep(0.02, 0.34, thick + (bubbles - 0.5) * 0.30);
   }
-  color = mix(color, vec3(1.02, 1.20, 1.32), foam * 0.85);
-  cover = max(cover, foam);
+  color = mix(color, mix(vec3(0.42, 0.66, 0.78), vec3(1.02, 1.18, 1.28), froth), foam * (0.45 + 0.45 * froth));
+  cover = max(cover, foam * (0.6 + 0.4 * froth));
 
   if (distance > 25.0) {
     float haze = 1.0 - exp(-pow(distance / 230.0, 1.6));
