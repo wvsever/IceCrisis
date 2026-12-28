@@ -14,7 +14,7 @@ test('GPU-04 actual-backend ocean node draws change with presentation time and q
     if (!address || typeof address === 'string') throw Error('No fixture TCP address');
     const origin = 'http://127.0.0.1:' + address.port;
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text() + ' @ ' + m.location().url); });
     page.on('request', request => {
       const u = new URL(request.url());
       if (!['data:', 'blob:'].includes(u.protocol) && u.origin !== origin) external.push(request.url());
@@ -33,6 +33,7 @@ test('GPU-04 actual-backend ocean node draws change with presentation time and q
       expect(result.actual).toBe(requested);
       expect(result.draws, JSON.stringify(result)).toBeGreaterThan(0);
       expect(result.triangles).toBeGreaterThan(0);
+      expect(result.distinctColors).toBeGreaterThan(16);
       images.push(await page.locator('#ocean-capture').screenshot({ path: info.outputPath('ocean-' + images.length + '.png') }));
     }
     expect(images[0].equals(images[1])).toBe(false);
