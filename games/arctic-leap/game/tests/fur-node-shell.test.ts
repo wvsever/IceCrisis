@@ -1,0 +1,48 @@
+import { Bone, BufferAttribute, MeshStandardMaterial, Object3D, PerspectiveCamera, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
+import { describe, expect, test } from 'vitest';
+import { NodeCoatShell } from '../src/rendering/fur-node-shell';
+import { dryCoat } from '../src/rendering/fur-weather';
+
+describe('node shell contract', () => {
+  test('shares the canonical skeleton and geometry attributes, bounds layers and restores ownership', () => {
+    const geometry = new SphereGeometry(0.35, 40, 24), count = geometry.attributes.position!.count;
+    const weights = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) weights[i * 4] = 1;
+    geometry.setAttribute('uv1', new BufferAttribute(new Float32Array(count * 2), 2));
+    geometry.setAttribute('uv2', new BufferAttribute(new Float32Array(count * 2), 2));
+    geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(count * 4), 4));
+    geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
+    const source = new MeshStandardMaterial(), parent = new Object3D(), bone = new Bone();
+    const skin = new SkinnedMesh(geometry, source), skeleton = new Skeleton([bone]);
+    parent.add(bone, skin); parent.updateMatrixWorld(true); skin.bind(skeleton);
+    const coat = new NodeCoatShell(skin, source, { layers: 16, mirror: 4, triangles: 3000 });
+    expect(coat.mesh.skeleton).toBe(skeleton);
+    expect(coat.mesh.geometry.getAttribute('position')).toBe(geometry.getAttribute('position'));
+    expect(coat.mesh.geometry.instanceCount).toBe(16);
+    expect(coat.mesh.castShadow).toBe(false);
+    coat.use('mirror');
+    expect(coat.mesh.geometry.instanceCount).toBe(4);
+    const camera = new PerspectiveCamera(); camera.position.z = 14;
+    coat.use('main', camera);
+    expect(coat.mesh.geometry.instanceCount).toBe(8);
+    coat.setLayers(1000);
+    expect(coat.mesh.geometry.instanceCount).toBe(16);
+    coat.setLayers(0);
+    expect(coat.mesh.visible).toBe(false);
+    expect(coat.mesh.geometry.instanceCount).toBe(0);
+    coat.use('main');
+    const graph = coat.mesh.material.positionNode;
+    coat.weather({ ...dryCoat(), wet: 1, line: 1 });
+    expect(coat.mesh.material.positionNode).toBe(graph);
+    const disposed: string[] = [];
+    geometry.addEventListener('dispose', () => disposed.push('skin'));
+    source.addEventListener('dispose', () => disposed.push('source'));
+    coat.mesh.geometry.addEventListener('dispose', () => disposed.push('shell'));
+    coat.mesh.material.addEventListener('dispose', () => disposed.push('material'));
+    coat.dispose(); coat.dispose();
+    expect(disposed).toEqual(['shell', 'material']);
+    expect(parent.children).toEqual([bone, skin]);
+    expect(skin.material).toBe(source);
+    geometry.dispose(); source.dispose(); skeleton.dispose();
+  });
+});

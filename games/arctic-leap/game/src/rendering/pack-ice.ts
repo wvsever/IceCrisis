@@ -7,15 +7,16 @@ const KEEL = -1.2;
 /** Metres from the camera beyond which the simple shapes are enough. */
 export const PACK_FAR = 45;
 
-/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version has the same outline and ridge. */
+/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version has the same corners and ridge, with straight sides between them. */
 export function packGeometry(shape: number, simple = false): BufferGeometry {
   const random = createRandom(611 + shape * 97), between = (lo: number, hi: number) => lo + (hi - lo) * random();
   const corners = 6 + Math.floor(random() * 3), turns = Array.from({ length: corners }, (_, i) => ((i + between(-0.3, 0.3)) / corners) * 2 * Math.PI);
   const places = turns.map((a) => { const reach = between(0.76, 0.97); return [Math.cos(a) * reach, Math.sin(a) * reach] as const; });
   // Each side is broken in the middle, a little in or out.
-  const outline = places.flatMap(([x, z], i) => { const [u, v] = places[(i + 1) % corners]!, k = between(0.94, 1.04), at = between(0.35, 0.65); return [[x, z] as const, [lerp(x, u, at) * k, lerp(z, v, at) * k] as const]; });
+  const whole = places.flatMap(([x, z], i) => { const [u, v] = places[(i + 1) % corners]!, k = between(0.94, 1.04), at = between(0.35, 0.65); return [[x, z] as const, [lerp(x, u, at) * k, lerp(z, v, at) * k] as const]; });
+  const rims = whole.map(() => between(0.72, 1.05)), inner = whole.map(() => between(0.80, 0.90));
+  const kept = <T>(all: T[]) => simple ? all.filter((_, i) => i % 2 === 0) : all, outline = kept(whole), rim = kept(rims);
   const positions: number[] = [], index: number[] = [], spokes = outline.length;
-  const rim = outline.map(() => between(0.72, 1.05)), inner = outline.map(() => between(0.80, 0.90));
   const bottom = (s: number) => [0.94 + 0.02 * (s % 2), KEEL] as const, edge = (s: number) => [1, rim[s]!] as const;
   const rings: ((s: number) => readonly [number, number])[] = simple ? [bottom, edge] : [bottom, edge, (s) => [inner[s]!, 1.12], (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((s * 7) % 3) / 2)]];
   rings.forEach((ring, r) => outline.forEach(([x, z], s) => {
