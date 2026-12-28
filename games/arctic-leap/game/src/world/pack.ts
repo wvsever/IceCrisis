@@ -8,7 +8,7 @@ export const PACK_VERSION = 1;
 /** From the edge of a floe in the field to the line through the course, in metres. The longest jump is 8.3 m and a swim ends after 16.5 m, so the player can neither land on this ice nor reach it. */
 export const PACK_CLEARANCE = 20;
 /** Within this distance of the course the ice is broken small and has lost its snow, so that it never looks like the next floe. */
-export const PACK_PLAIN = 70, PACK_SMALL = 2.2;
+export const PACK_PLAIN = 95, PACK_SMALL = 2.2;
 /** The field ends this far from the course, where the haze has taken over. */
 export const PACK_REACH = 190;
 /** Outlines to choose from. The last ones carry a ridge of broken slabs. */
@@ -53,7 +53,7 @@ export function placePack(course: Course, bergs: readonly NearBerg[]): PackFloe[
     // Drawn out along the wind, and closing up towards the horizon.
     const p = (x * sin + z * cos) / 75, q = (x * cos - z * sin) / 30, dense = 0.65 * noise(p, q) + 0.35 * noise(p * 2.7 + 9, q * 2.7 + 5);
     if (dense < lerp(0.48, 0.39, Math.min(1, away / 120)) || !free(x, z, radius)) continue;
-    const close = 1 - Math.min(1, Math.max(0, (away - PACK_PLAIN) / 40));
+    const close = 1 - Math.min(1, Math.max(0, (away - PACK_PLAIN) / 50));
     if (radius > lerp(12, PACK_SMALL, close)) continue;
     const ridged = radius > 1.4 && random() < lerp(0.3, 0.4, close);
     const floe: PackFloe = {
