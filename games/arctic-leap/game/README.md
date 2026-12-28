@@ -1,6 +1,6 @@
 # Arctic Leap: the game
 
-A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. Builds draw the bear, fish and ice as temporary shapes and make their sounds in code, because no factory model has been accepted yet. Local play can use [factory drafts](#factory-drafts).
+A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. The bear, fish and ice are [five factory models approved by the owner](../docs/owner-approved-models.md); the sounds are made in code. Local play can also use [factory drafts](#factory-drafts).
 
 ## Run it
 You need a desktop computer or laptop, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
@@ -16,6 +16,7 @@ Open http://localhost:5173 and press Start. Stop the server with Ctrl+C.
 |---|---|
 | `npm run dev` | Starts the game locally |
 | `npm test` | Tests the simulation in Node, without a browser |
+| `npm run models` | Calculates the simpler versions of the models again, after a model has changed |
 | `npm run build` | Checks types and writes the static site to `dist/` |
 | `npm run preview` | Serves `dist/` at http://localhost:4173 |
 | `npm run test:drafts` | Crosses the course with the [factory drafts](#factory-drafts) on this computer |
@@ -62,10 +63,17 @@ Add `?debug` to the address for a panel with frame times (p50, p95 and p99: half
 
 The existing WebGL renderer requests a high-performance GPU; actual adapter selection is controlled by the browser and operating system. GPU acceleration takes place on the player's device, not Keystone. WebGPU, automatic quality adaptation and actual GPU timing are investigation items, not claims of implemented support. Software-rendered CI does not establish hardware performance. Collect comparable measurements on physical laptops before defining numerical performance targets. See [client GPU architecture](../docs/architecture.md#client-gpu-and-evidence-led-performance).
 
-## Factory drafts
-Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing stay temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
+## Models
+`public/models/` holds the five models and, for each, a `.levels` file with its simpler versions for use at a distance and under the fur. They are calculated beforehand by `npm run models`, because the content policy of a build refuses the WebAssembly that makes them. `npm test` fails if they do not fit their model. Together the models take 15.5 MiB.
 
-The drafts have no simpler versions for use at a distance, so the development server makes them while loading, with the simplifier that comes with Three.js. A build cannot do that: its content policy refuses WebAssembly. Accepted models have to bring their own.
+Add `?shapes` to the address to play with temporary shapes instead.
+
+## Factory drafts
+Drafts on this computer replace the models of the game, for trying out new versions.
+
+Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing are drawn as temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
+
+The drafts have no simpler versions for use at a distance, so the development server makes them while loading, with the simplifier that comes with Three.js. A build cannot do that.
 
 Drafts are unreviewed. Git ignores the folder, and only the development server uses it: `npm run build` never includes them.
 

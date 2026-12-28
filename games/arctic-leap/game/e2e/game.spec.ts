@@ -220,12 +220,19 @@ test('without ?debug nothing is measured or exposed', async ({ page }) => {
 });
 
 test('the built page carries the content policy and uses relative paths', async ({ page }) => {
-  await page.goto('/');
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/?quality=low');
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
   // Unreviewed factory drafts never reach a build, even when the folder is there.
-  await expect(page.locator('#models')).toContainText('temporary shapes');
+  await expect(page.locator('#models')).not.toContainText(/draft|temporary/);
   for (const url of await page.locator('script[src], link[rel=stylesheet]').evaluateAll((all) => all.map((e) => e.getAttribute('src') ?? e.getAttribute('href'))))
     expect(url).toMatch(/^\.\//);
+  await page.click('#start');
+  await expect(page.locator('.hud .hint')).not.toBeEmpty({ timeout: 60_000 });
+  // The models that the owner approved come with the page, each with its simpler versions.
+  for (const id of ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']) for (const kind of ['glb', 'levels']) expect(asked).toContain(`/models/${id}.${kind}`);
+  expect(asked.filter((path) => path.startsWith('/drafts/'))).toEqual([]);
 });
 
 test('the content policy lets textures inside a model through, and nothing from outside', async ({ page }) => {
