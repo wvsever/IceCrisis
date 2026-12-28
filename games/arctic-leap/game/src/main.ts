@@ -56,6 +56,7 @@ start.addEventListener('click', async () => {
       ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
       graphicsProbe: parameters.has('gpuProbe'),
+      graphicsRecoveryProbe: parameters.has('debug') && parameters.get('gpuProbe') === 'recovery',
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(isLight(light.value) ? { light: light.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),

@@ -1,4 +1,4 @@
-import { Color, type Texture } from 'three';
+import { Color, NoColorSpace, type Texture } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { float, mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
 
@@ -11,9 +11,20 @@ export interface SurfaceInputs {
   roughness: number;
   metalness: number;
   map?: Texture;
+  /** Borrowed tangent-space normal map, linear data (glTF +Y convention). */
+  normalMap?: Texture;
+  /** Nonnegative tangent XY strength. Zero disables normal perturbation. */
+  normalStrength?: number;
 }
 
 export function validateSurfaceInputs(input: SurfaceInputs): void {
+  if (input.normalMap && input.normalMap.colorSpace !== NoColorSpace) {
+    throw Error('Normal map must be linear data (NoColorSpace)');
+  }
+  if (input.normalStrength !== undefined &&
+      (!input.normalMap || !Number.isFinite(input.normalStrength) || input.normalStrength < 0)) {
+    throw Error('Normal strength requires a map and a finite nonnegative value');
+  }
   for (const color of [input.base, input.upper]) {
     if (![color.r, color.g, color.b].every(value => Number.isFinite(value) && value >= 0)) {
       throw Error('Surface colour must be finite nonnegative linear RGB');
@@ -48,17 +59,20 @@ export function createSurface(input: SurfaceInputs) {
   const base = uniform(input.base.clone()), upper = uniform(input.upper.clone());
   const lowerHeight = uniform(input.lowerHeight), upperHeight = uniform(input.upperHeight);
   const roughness = uniform(input.roughness), metalness = uniform(input.metalness);
-  const map = input.map;
+  const map = input.map, normalMap = input.normalMap;
   const material = new MeshStandardNodeMaterial();
   const color = mix(base, upper, heightBlend(positionWorld.y, lowerHeight, upperHeight));
   material.colorNode = map ? color.mul(texture(map).rgb) : color;
+  material.normalMap = normalMap ?? null;
+  material.normalScale.setScalar(input.normalStrength ?? 1);
   material.roughnessNode = roughness;
   material.metalnessNode = metalness;
   return {
     material,
     update(next: SurfaceInputs) {
       validateSurfaceInputs(next);
-      if (next.map !== map) throw Error('Surface texture changes require a new material');
+      if (next.map !== map || next.normalMap !== normalMap) throw Error('Surface texture changes require a new material');
+      material.normalScale.setScalar(next.normalStrength ?? 1);
       base.value.copy(next.base);
       upper.value.copy(next.upper);
       lowerHeight.value = next.lowerHeight;

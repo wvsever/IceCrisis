@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type Material, type PerspectiveCamera } from 'three';
 import { createRandom, lerp } from '../simulation/math';
 import { icePose, type IcePiece } from '../world/decoration';
 
@@ -74,14 +74,15 @@ export function brashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[
 }
 
 /** Geometry and material may be shared by multiple spatial batches of the same family. */
-export function brashResources(variant: number) {
+export interface BrashResources { geometry: BufferGeometry; material: Material }
+export function brashResources(variant: number): BrashResources {
   return {
     geometry: brashGeometry(variant),
     material: new MeshStandardMaterial({ vertexColors: true, flatShading: variant % 2 === 0, roughness: variant === 2 ? 0.55 : 0.38 }),
   };
 }
 
-export function brokenIce(variant: number, pieces: IcePiece[], resources = brashResources(variant)): { mesh: InstancedMesh; pieces: IcePiece[]; update(time: number, camera?: PerspectiveCamera): void } {
+export function brokenIce(variant: number, pieces: IcePiece[], resources: BrashResources = brashResources(variant)): { mesh: InstancedMesh; pieces: IcePiece[]; update(time: number, camera?: PerspectiveCamera): void } {
   const { geometry, material } = resources, tint = new Color();
   const mesh = new InstancedMesh(geometry, material, pieces.length);
   pieces.forEach((p, i) => mesh.setColorAt(i, tint.setRGB(lerp(0.62, 0.92, p.tone), lerp(0.82, 0.95, p.tone), lerp(0.95, 0.98, p.tone))));
