@@ -25,6 +25,8 @@ async function start(page: Page) {
 }
 
 test('jump, miss, swim, climb out and jump again', async ({ page }) => {
+  // Build machines draw the real models slowly, and some are slower than others.
+  test.setTimeout(240_000);
   const bot = await start(page);
   expect((await bot.hop(1, false)).bear.floe).toBe(1);
   // A tap on Space from the edge falls short.
@@ -153,7 +155,7 @@ for (const quality of ['medium', 'high']) test(`${quality} graphics draw the sce
 
 test('a jump and a splash with every effect stay within the drawing budget', async ({ page }) => {
   // The most detailed picture of the real models, which a machine without a graphics card draws slowly.
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   await page.goto('/?debug&quality=high');
   await page.check('#drag');
   await page.click('#start');
