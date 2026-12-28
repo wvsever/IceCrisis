@@ -6,6 +6,22 @@ import { defineConfig } from 'vitest/config';
 /** The built page may only talk to its own origin; the browser enforces it. Textures inside a model arrive as blobs made by the page itself. */
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self'; base-uri 'none'; form-action 'none'";
 
+// Browser fixtures run as Vite pages, not as the production build. Prevent
+// Playwright trace/screenshot writes from triggering HMR and disposing live
+// graphics devices. Provide an explicit empty favicon for synthetic pages.
+const fixtureIsolation: Plugin = {
+  name: 'graphics-fixture-isolation',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      if (request.url === '/favicon.ico') {
+        response.statusCode = 204;
+        response.end();
+      } else next();
+    });
+  },
+};
+
 const contentPolicy: Plugin = {
   name: 'content-policy',
   apply: 'build',
@@ -22,11 +38,11 @@ export default defineConfig(({ command, isPreview }) => ({
     DRAFT_MODELS: JSON.stringify(command === 'serve' && !isPreview ? drafts : []),
     DRAFT_SOUNDS: JSON.stringify(command === 'serve' && !isPreview ? sounds : []),
   },
-  plugins: [contentPolicy],
+  plugins: [contentPolicy, fixtureIsolation],
   test: { include: ['tests/**/*.test.ts'] },
   // Loaded on demand by the game; finding them late would reload the page while it starts.
-  optimizeDeps: { include: ['three', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/utils/SkeletonUtils.js', 'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/libs/meshopt_simplifier.module.js'] },
-  server: { port: 5173, strictPort: true },
+  optimizeDeps: { include: ['three', 'three/webgpu', 'three/tsl', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/utils/SkeletonUtils.js', 'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/libs/meshopt_simplifier.module.js'] },
+  server: { port: 5173, strictPort: true, watch: { ignored: ['**/gpu-ci-results/**', '**/test-results/**', '**/playwright-report/**'] } },
   preview: { port: 4173, strictPort: true },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
 }));
