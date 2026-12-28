@@ -22,7 +22,12 @@ function setup() {
     for (let t = 0; t < seconds - 1e-9; t += DT) animation.update(bear, speed, DT, (time += DT));
     return Object.fromEntries((Object.keys(LENGTHS) as Clip[]).map((n) => [n, markers[n].position.y])) as Record<Clip, number>;
   };
-  return { play, markers, animation };
+  const frame = (seconds: number, change: Partial<Bear> = {}, speed = 0) => {
+    Object.assign(bear, change);
+    animation.update(bear, speed, seconds, (time += seconds));
+    return Object.fromEntries((Object.keys(LENGTHS) as Clip[]).map((n) => [n, markers[n].position.y])) as Record<Clip, number>;
+  };
+  return { play, frame, markers, animation };
 }
 
 test('the bear plays the clip that fits its state', () => {
@@ -145,4 +150,39 @@ test('visual pitch smoothing is invariant under equal-time frame subdivisions an
     expect(a).toBeCloseTo(b, 12);
     expect(smoothFlightPitch(a, 0, 0, settling)).toBeCloseTo(a, 12);
   }
+});
+
+test('the first moving pose starts with the requested mix, not a partially initialized fade', () => {
+  const { frame } = setup();
+  const speed = BEAR.walkSpeed + (BEAR.runSpeed - BEAR.walkSpeed) * 0.25;
+  const first = frame(DT, {}, speed);
+  expect(first.walk).toBeCloseTo(0.75);
+  expect(first.run).toBeCloseTo(0.25);
+  expect(first.idle).toBeCloseTo(0);
+});
+
+test('crossfading from a mixed gait preserves the proportions of the outgoing pose', () => {
+  const { frame } = setup();
+  const speed = BEAR.walkSpeed + (BEAR.runSpeed - BEAR.walkSpeed) * 0.25;
+  frame(0.12, {}, speed);
+  const next = frame(0.03, { charge: 0.5 });
+  expect(next.crouch).toBeCloseTo(0.25);
+  expect(next.walk).toBeCloseTo(0.5625);
+  expect(next.run).toBeCloseTo(0.1875);
+  expect(Object.values(next).reduce((a, b) => a + b)).toBeCloseTo(1);
+});
+
+test('an interrupted blend is subdivision invariant for each unchanged target', () => {
+  const a = setup(), b = setup();
+  const speed = (BEAR.walkSpeed + BEAR.runSpeed) / 2;
+  for (const x of [a, b]) x.frame(DT, {}, speed);
+  a.frame(0.06, { charge: 0.5 });
+  for (let i = 0; i < 3; i++) b.frame(0.02, { charge: 0.5 });
+  const one = a.frame(0.06, { mode: 'air', charge: -1 });
+  let many = b.frame(0.02, { mode: 'air', charge: -1 });
+  for (let i = 0; i < 2; i++) many = b.frame(0.02);
+  for (const name of Object.keys(LENGTHS) as Clip[]) expect(many[name]).toBeCloseTo(one[name], 6);
+  const paused = a.frame(0, { mode: 'swim' });
+  for (const name of Object.keys(LENGTHS) as Clip[]) expect(paused[name]).toBeCloseTo(one[name], 6);
+  expect(a.frame(0.12).swim).toBeCloseTo(1);
 });
