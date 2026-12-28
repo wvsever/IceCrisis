@@ -6,11 +6,22 @@ import { Vector3, type DirectionalLight } from 'three';
  * surfaces while the bear and moving ice continue to cast current-frame shadows.
  * This only positions a cosmetic light; callers retain simulation and render-pass ownership.
  */
+export interface ShadowTrackingDiagnostics {
+  texel: [number, number];
+  /** Residual fractional texels of the actual light target; zero is lattice alignment. */
+  residual: [number, number];
+  /** World-space displacement from the requested shadow focus, in metres. */
+  focusError: number;
+}
+
 export class StableSunShadow {
   private readonly axis = new Vector3();
   private readonly right = new Vector3();
   private readonly up = new Vector3();
   private readonly target = new Vector3();
+  private dx = 0;
+  private dy = 0;
+  private focusError = 0;
 
   constructor(private readonly sun: DirectionalLight) {}
 
@@ -39,10 +50,21 @@ export class StableSunShadow {
     const x = this.target.dot(this.right), y = this.target.dot(this.up);
     this.target.addScaledVector(this.right, Math.round(x / dx) * dx - x);
     this.target.addScaledVector(this.up, Math.round(y / dy) * dy - y);
+    this.dx = dx;
+    this.dy = dy;
+    this.focusError = Math.hypot(this.target.x - anchor.x, this.target.y - anchor.y, this.target.z - anchor.z);
     // Keep the depth component continuous; only projected X/Y need texel alignment.
     this.sun.target.position.copy(this.target);
     this.sun.position.copy(this.target).addScaledVector(this.axis, distance);
     this.sun.target.updateMatrixWorld(true);
     this.sun.updateMatrixWorld(true);
+  }
+
+  /** Debug-only snapshot after follow(); no renderer or simulation state is changed. */
+  diagnostics(): ShadowTrackingDiagnostics {
+    if (this.dx <= 0 || this.dy <= 0) throw new Error('Shadow tracking has not been initialized');
+    const x = this.sun.target.position.dot(this.right) / this.dx;
+    const y = this.sun.target.position.dot(this.up) / this.dy;
+    return { texel: [this.dx, this.dy], residual: [x - Math.round(x), y - Math.round(y)], focusError: this.focusError };
   }
 }

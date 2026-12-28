@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three';
+import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 import { createGpuTimer, type GpuDiagnostics, type GpuTimer } from './gpu-timer';
 
 export interface Spread { p50: number; p95: number; p99: number; samples: number }
@@ -33,6 +34,8 @@ export interface Report {
   frame: Spread; cpu: Spread;
   /** Delayed, completed GPU elapsed queries; not paired with the current CPU frame. */
   gpu?: GpuDiagnostics & { elapsed: Spread };
+  /** Latest directional shadow focus, available after the first scene render. */
+  shadowTracking?: ShadowTrackingDiagnostics;
   /** The latest frame. */
   passes: Record<Pass | 'total', Drawn>;
   /** The most that one frame has drawn since the start. */
@@ -74,6 +77,7 @@ export class Stats {
   private readonly text = document.createElement('pre');
   private readonly name: string;
   private readonly renderShadows: WebGLRenderer['shadowMap']['render'];
+  private shadowFocus: ShadowTrackingDiagnostics | undefined;
   private last = -1;
   private playing = false;
   private began = 0;
@@ -137,6 +141,8 @@ export class Stats {
     this.last = playing ? now : -1;
   }
 
+  shadowTracking(value: ShadowTrackingDiagnostics) { this.shadowFocus = value; }
+
   begin() {
     this.began = performance.now();
     this.renderer.info.reset();
@@ -172,6 +178,7 @@ export class Stats {
     return structuredClone({
       renderer: this.name, quality: this.quality, hair: this.hair, width: domElement.width, height: domElement.height, pixelRatio,
       frame: this.frames.spread(), cpu: this.cpu.spread(), passes: this.passes, peak: this.peak,
+      ...(this.shadowFocus ? { shadowTracking: this.shadowFocus } : {}),
       gpu: { ...(this.gpuTimer?.diagnostics() ?? { status: 'unsupported' as const, pending: 0, skipped: 0, discarded: 0, disjoint: 0 }), elapsed: this.gpuSamples.spread() },
     });
   }
