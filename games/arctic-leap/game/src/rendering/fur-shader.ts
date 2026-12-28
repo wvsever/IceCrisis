@@ -4,7 +4,7 @@ import { STRAND_TILE } from './fur-strands';
 /** What the coat shader draws: a layer of hair, the skin under it, or a loose lock. */
 export type FurPart = 'shell' | 'skin' | 'lock';
 
-export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uBounce: IUniform<number> }
+export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uCoatSnow: IUniform<number>; uBounce: IUniform<number> }
 
 export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uStrands: { value: strands },
@@ -14,6 +14,7 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uWetLine: { value: 0 },
   /** Snow on the paws, 0 to 1. */
   uSnow: { value: 0 },
+  uCoatSnow: { value: 0 },
   /** Light that comes up from the snow, 0 to 1. */
   uBounce: { value: 1 },
   uRootTint: { value: new Color(0.88, 0.80, 0.69) },
@@ -114,6 +115,7 @@ precision highp sampler3D;
 uniform sampler3D uStrands;
 uniform float uLayers;
 uniform float uSnow;
+uniform float uCoatSnow;
 uniform float uBounce;
 uniform vec3 uRootTint;
 varying vec3 vFurRoot;
@@ -137,10 +139,10 @@ float furShift;
 float furRelief;   // slope of the locks along the hair
 
 /** Mean and unevenness of the height that the hair rooted at a point reaches, after gathering into tufts. */
-vec3 furReach(vec3 root, vec3 dx, vec3 dy, float clump) {
+vec4 furReach(vec3 root, vec3 dx, vec3 dy, float clump) {
   vec4 s = textureGrad(uStrands, root, dx, dy);
   float limit = 1.0 - clump * (1.0 - s.b);
-  return vec3(s.r * limit, sqrt(max(s.g - s.r * s.r, 0.0)) * limit, s.a);
+  return vec4(s.r * limit, sqrt(max(s.g - s.r * s.r, 0.0)) * limit, s.a, s.r);
 }
 
 /** Wet hair hangs together in strings: 1 on a string, 0 in the parting between two. The slope along the hair in y, a shade per string in z. */
@@ -159,6 +161,7 @@ const LOCK = '0.33';
 
 const FRAGMENT_COVERAGE = /* glsl */ `
   furWet = vFur.w;
+  furRelief = 0.0;
   float furSkinShare = smoothstep(0.0004, 0.003, vFur.y);
   float furTone = 0.5;
   vec3 furRoot = vFurRoot / float(${STRAND_TILE});
@@ -192,8 +195,13 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   float furFacing = dot(furN, furV);
   #ifdef FUR_SHELL
   {
-    // Short hair lies flat and even; only a long coat falls into locks.
+    // Bare roots must not draw coincident shells over eyes, lips or pads.
+    if (vFur.y <= 0.0004) discard;
+    // Use the authored, dry standing height, not world position or a second regional map.
+    // Short facial/toe fur remains compact; the longer neck, belly and flank coat separates into locks.
     float longHair = smoothstep(0.006, 0.020, vFur.y / (1.0 - 0.35 * furWet)), clump = longHair * mix(vFur.z * 0.6, 0.55, furWet);
+    float undercoatHeight = mix(0.52, 0.38, longHair);
+    float undercoatDensity = mix(0.96, 0.86, longHair);
     // Large locks: the same tufts several times wider, drawn out along the hair.
     vec3 bend = vFurFlow * ${LOCK} * 0.4 / float(${STRAND_TILE}), lockDx = furDx * ${LOCK}, lockDy = furDy * ${LOCK};
     vec4 ahead = textureGrad(uStrands, furRoot * ${LOCK} + bend, lockDx, lockDy), behind = textureGrad(uStrands, furRoot * ${LOCK} - bend, lockDx, lockDy), lock = 0.5 * (ahead + behind);
@@ -213,9 +221,15 @@ const FRAGMENT_COVERAGE = /* glsl */ `
     vec3 root = furRoot + inward * 0.5;
     for (int i = 0; i < looks; i++) {
       float h = vFur.x - (float(i) + 0.5) * step;
-      vec3 reach = furReach(root, furDx, furDy, clump);
-      float a = clamp(((reach.x + along * reach.y) * top - h) / (2.2 * reach.y * top + 0.06) + 0.5, 0.0, 1.0);
-      if (a > alpha) { alpha = a; hit = h; furTone = reach.z; reached = reach.x * top; }
+      vec4 reach = furReach(root, furDx, furDy, clump);
+      float guardReach = reach.x * top;
+      float guardCoverage = clamp(((reach.x + along * reach.y) * top - h) / (2.2 * reach.y * top + 0.06) + 0.5, 0.0, 1.0);
+      // A dense undercoat fills gaps between sparse guard hairs without following their deep partings.
+      // Reuse the unclumped strand moment, so no additional texture lookup or geometry is needed.
+      float underReach = undercoatHeight + 0.12 * (reach.w - 0.5);
+      float underCoverage = undercoatDensity * (1.0 - smoothstep(underReach - 0.10, underReach + 0.10, h));
+      float a = max(guardCoverage, underCoverage);
+      if (a > alpha) { alpha = a; hit = h; furTone = reach.z; reached = max(guardReach, underReach); }
       root += inward;
     }
     if (alpha < 0.02) discard;
@@ -227,7 +241,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
     furTone += (reached - 0.5 * top) * (1.0 - furFar) * 1.2;
     furRelief = (behind.b - ahead.b) * parted;
     // No hair grows on dark skin, such as the lips and the pads.
-    diffuseColor.a *= alpha * smoothstep(0.12, 0.40, diffuseColor.r);
+    diffuseColor.a *= alpha * furSkinShare * smoothstep(0.12, 0.40, diffuseColor.r);
   }
   #else
     // Short hair hides its skin only in part, so there the skin has to look like hair. Without layers it is all there is to see.
@@ -258,7 +272,12 @@ const FRAGMENT_COVERAGE = /* glsl */ `
 #ifndef FUR_LOCK
   // Loose snow holds on to the hair of the paws.
   float furSnow = uSnow * furSkinShare * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, furTip) * smoothstep(0.40, 0.75, furTone);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), furSnow * 0.9);
+  // Powder settles on upward-facing exposed roots (back, head and shoulders), not the belly.
+  // Existing strand variation supplies patchiness without a new texture or render pass.
+  float exposed = smoothstep(0.15, 0.75, normalize(vFurNormal).y) * smoothstep(0.17, 0.36, vFurRoot.y);
+  float powder = uCoatSnow * exposed * furSkinShare * smoothstep(0.35, 0.85, furTip)
+    * smoothstep(0.40, 0.72, furTone) * (1.0 - furWet);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), clamp(furSnow * 0.9 + powder * 0.75, 0.0, 0.9));
 #endif
 #ifndef ALPHA_TO_COVERAGE
   if (diffuseColor.a < 0.5) discard;

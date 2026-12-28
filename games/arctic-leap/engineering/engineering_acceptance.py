@@ -128,7 +128,8 @@ def verify_one(ledger,api,issue,rule,required,ref):
             "ACCEPTANCE_EVIDENCE_DRIFT")
     return dict(reviewer=reviewer,request=ref["request"],criteriaDigest=ref["criteriaDigest"],
                 receiptDigest=res["evidenceDigest"],observationDigest=digest(obs),
-                observedAt=obs["observedAt"],main=obs["main"])
+                observedAt=obs["observedAt"],main=obs["main"],
+                producer=inp["producer"],fence=args["fence"],merge=obs["merge"])
 
 def verify_dependencies(ledger,api,policy,ci_policy,refs,needed,open_issues):
     """Revalidate selected receipts, including transitive dependencies.
