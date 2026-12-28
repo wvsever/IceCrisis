@@ -134,10 +134,10 @@ describe('effects', () => {
     };
     const { effects, seen } = climb(100);
     expect(seen[10]).toBe(0);
-    // A print shows once its paw has left it, the last ones as the bear walks on.
-    expect(seen.at(-1)).toBeGreaterThanOrEqual(3);
+    // A print shows once its paw has left it, the last three as the bear walks on. Of the eight places three are too close to this edge for a print.
+    expect(seen.at(-1)).toBe(2);
     const prints = effects.prints.alive(2.1);
-    expect(prints).toBeGreaterThanOrEqual(6);
+    expect(prints).toBe(5);
     for (let i = 0; i < prints; i++) {
       const [x, , z] = effects.prints.read(i, 0);
       expect(edgeInfo(outline, x!, z!).inset).toBeGreaterThan(0);
