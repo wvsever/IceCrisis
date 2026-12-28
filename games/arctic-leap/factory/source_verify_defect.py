@@ -38,6 +38,22 @@ elif mode == "weight":
 elif mode == "clip":
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     rig.animation_data.nla_tracks[0].name = "synthetic-wrong-clip-name"
+elif mode == "root-motion":
+    rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+    root = rig.pose.bones["root"]
+    root.rotation_mode = "XYZ"
+    strip = rig.animation_data.nla_tracks[0].strips[0]
+    for layer in strip.action.layers:
+        for action_strip in layer.strips:
+            for bag in action_strip.channelbags:
+                if bag.slot_handle == strip.action_slot.handle:
+                    for curve in list(bag.fcurves):
+                        curve.data_path = root.path_from_id("rotation_euler")
+                    curve = bag.fcurves.new(data_path=root.path_from_id("location"), index=0)
+                    for frame,value in ((1,0.),(13,.06),(25,.12)):
+                        curve.keyframe_points.insert(frame,value)
+                    curve.update()
+    bpy.context.scene.frame_set(1)
 elif mode in {"unweighted-clip", "ancestor-clip", "inactive-armature", "rotation-mode-clip"}:
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     mesh = next(o for o in bpy.context.scene.objects if o.type == "MESH")
@@ -157,7 +173,7 @@ elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
 else:
     raise RuntimeError("Unknown synthetic fixture variant")
 bpy.ops.wm.save_as_mainfile(filepath=target, compress=False)
-if mode in {"packed", "ancestor-clip", "stable-modifier", "rest-revision", "hierarchy-revision",
+if mode in {"packed", "ancestor-clip", "root-motion", "stable-modifier", "rest-revision", "hierarchy-revision",
             "material-revision", "binding-revision", "position-revision"}:
     bpy.ops.export_scene.gltf(filepath=str(Path(target).with_suffix(".glb")), export_format="GLB",
         export_animations=True, export_animation_mode="NLA_TRACKS",

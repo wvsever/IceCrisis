@@ -11,6 +11,20 @@ export const REACH = 4 / 24;
 /** Seconds from stretched to gathered in a fall without a jump. */
 const GATHER = 0.4;
 
+/** Extra visual pitch only: the authored launch already contains a powerful body extension. */
+export const MAX_FLIGHT_PITCH = 0.22;
+
+/** Follow the flight tangent gently, without pitching a quadruped upright on steep jumps. */
+export function flightPitch(velocity: Bear['velocity'], influence: number): number {
+  const horizontal = Math.hypot(velocity.x, velocity.z);
+  return clamp(-Math.atan2(velocity.y, Math.max(horizontal, 0.5)) * 0.35, -MAX_FLIGHT_PITCH, MAX_FLIGHT_PITCH) * clamp(influence, 0, 1);
+}
+
+/** Frame-rate-independent visual smoothing; zero elapsed time preserves a paused pose. */
+export function smoothFlightPitch(current: number, target: number, seconds: number, settling: boolean): number {
+  return target + (current - target) * Math.exp(-Math.max(0, seconds) * (settling ? 25 : 10));
+}
+
 /** The `climb` clip starts this far from its end: a bear swimming against the ice edge. */
 const CLIMB_PATH = RECOVERY.bodyClearance + RECOVERY.climbInset;
 /** Seconds until the fore paws of the `climb` clip hold the edge. */
@@ -89,6 +103,12 @@ export class BearAnimation {
 
   /** The paws reach for the ice in the last moment of a jump. */
   get reaching() { return this.mode === 'air' && this.flight > this.arrival - REACH; }
+
+  /** Suppress additional body pitch during the authored launch and landing reach. */
+  get flightPitchInfluence() {
+    if (this.mode !== 'air' || this.reaching) return 0;
+    return clamp((this.flight - this.clips.length('launch')) / BLEND, 0, 1);
+  }
 
   /** `stride` counts the strides taken; without it the bear counts its own. */
   update(bear: Bear, speed: number, seconds: number, time: number, stride?: number) {

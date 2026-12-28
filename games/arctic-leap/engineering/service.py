@@ -15,6 +15,7 @@ from registration import observe_registration
 from ci_evidence import observe_ci, read_ci_policy
 from engineering_acceptance import read_acceptance_refs, verify_dependencies
 from metrics import Metrics, MeteredAPI, elapsed_ns
+from discovery_flight import DiscoveryFlight
 import time
 
 ROUTE = "/v1/engineering/operate"
@@ -85,6 +86,7 @@ class EngineeringService:
         self.metrics=Metrics()
         self.api_factory = lambda: MeteredAPI(api_factory(),self.metrics)
         self.slots = BoundedSemaphore(max_inflight)
+        self.discovery_flight = DiscoveryFlight(self.metrics, self.ledger.clock)
 
     def authenticate(self, authorization):
         if not isinstance(authorization,str) or not re.fullmatch(r"Bearer [a-f0-9]{64}",authorization):
@@ -125,9 +127,9 @@ class EngineeringService:
                 def dependencies(api, needed, open_issues):
                     return verify_dependencies(self.ledger,api,self.policy,self.ci_policy,
                                                self.acceptance_refs,needed,open_issues)
-                kwargs["snapshot"] = discover(self.api_factory(),self.policy,
-                                              clock=self.ledger.clock,
-                                              dependency_verifier=dependencies)["snapshot"]
+                kwargs["snapshot"] = self.discovery_flight.get(
+                    lambda: discover(self.api_factory(),self.policy,clock=self.ledger.clock,
+                                     dependency_verifier=dependencies)["snapshot"])
             except Exception:
                 # A concurrent same-request winner may have committed while
                 # discovery was failing; only return an actual stored decision.
