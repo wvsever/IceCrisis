@@ -9,8 +9,8 @@ import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
  */
 export const DECORATION_VERSION = 1;
 
-/** Drifting ice surrounds this many floes from the start. Use `Infinity` for the whole course. */
-export const DRIFT_ICE_FLOES = 3;
+/** Drifting ice surrounds this many floes from the start: the whole course. */
+export const DRIFT_ICE_FLOES = Infinity;
 
 /** Distances that keep scenery away from play, in metres. */
 export const CLEARANCE = {

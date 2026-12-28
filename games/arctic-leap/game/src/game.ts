@@ -4,16 +4,17 @@ import { FollowCamera } from './camera/camera';
 import type { HostAdapter, RunningGame } from './host/host';
 import { Input } from './input/input';
 import { MomentTracker, type Moment } from './feedback/moments';
+import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import type { Report } from './rendering/stats';
 import { DT } from './simulation/constants';
-import type { Course } from './simulation/course';
+import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { seed?: number; dragOnly?: boolean; quality?: QualityName; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { seed?: number; dragOnly?: boolean; quality?: QualityName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
 export interface DebugView { course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -24,6 +25,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const [assets, sound] = await Promise.all([loadAssets(host), Sound.open(options.audio, host, !!options.onDebug)]);
   const removeMute = options.audio?.mute.addButton(container);
   const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug), hud = new Hud(container), camera = new FollowCamera();
+  const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = createGame(course), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
   let furthest = 0, waiting = 0, last = performance.now(), frame = 0;
@@ -61,6 +63,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     previous = structuredClone(state.bear);
     moments = new MomentTracker(course, state);
     scene.reset();
+    camera.reset();
     furthest = 0;
     input.aimYaw = 0;
     play();
@@ -72,7 +75,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     input.deactivate();
     const { score, outcome } = state;
     hud.showPanel(outcome === 'arrived' ? 'You crossed the ice' : 'Out of energy',
-      `${score.points} points\n${score.fish} of ${course.fish.length} fish, ${score.metres} m in ${Math.round(state.tick * DT)} s`,
+      `${score.points} points\n${score.fish} of ${catchable(course)} fish, ${score.metres} m in ${Math.round(state.tick * DT)} s`,
       [{ label: 'Play again', run: restart }, { label: 'Exit', run: exit }]);
   }
 
@@ -93,7 +96,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
 
   function show(event: Moment, now: number, aimed: JumpPrediction | null) {
-    if (event.type === 'launch' && aimed) scene.release(aimed);
+    if (event.type === 'launch') {
+      camera.release(aimed);
+      if (aimed) scene.release(aimed);
+    }
     scene.effects.handle(event, state.tick * DT);
     if (event.type === 'catch') { scene.hold(event.fish, now); hud.announce(`+${event.points}`, now); }
     if (event.type === 'land' && event.inset < 0) hud.announce('Just made it', now);
@@ -113,8 +119,9 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       while (waiting >= DT && !state.outcome) {
         waiting -= DT;
         previous = structuredClone(state.bear);
-        const controls = input.take(), aimed = previewJump(course, state, controls.aimYaw, controls.aimPitch);
+        const controls = input.take(), aimed = releasePreview(course, state, controls);
         stepGame(course, state, controls);
+        scene.advanceWeather(state);
         if (state.bear.mode === 'ice') furthest = Math.max(furthest, state.bear.floe);
         const found = moments.step(state);
         for (const moment of found) show(moment, now, aimed);
@@ -128,7 +135,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     else drawn = true;
     const alpha = state.outcome ? 1 : waiting / DT, jump = preview();
     if (phase === 'playing') sound.handle(moments.aim(jump), { x: 0, z: 0, yaw: 0 });
-    camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? seconds : 0);
+    camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? seconds : 0,
+      { mode: state.bear.mode, prediction: jump, reducedMotion: options.reducedMotion ?? motionPreference.matches });
     hud.update(course, state, jump, furthest, input.notice, now);
     scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now, moments.stride);
   }

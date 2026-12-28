@@ -14,8 +14,10 @@ from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
 from scene_render_profile import profile, validate_profile, validate_png_header
+from scene_render_shards import load_shard, merge as merge_render_shards
 from scene_visibility import validate_visibility
 from scene_water import validate_water, water_events
+from scene_catch_motion import validate_dense
 from scene_landmarks import BEAR, FISH
 from scene_blend import validate_blends, render_timeout_seconds
 from scene_landmarks import fixture_mapping, validate_mapping, validate_evidence
@@ -59,10 +61,13 @@ def build_fixture(blender, folder):
         selection[asset] = revision
     return preview.GitSource(api.main(), repo), selection
 
-def render(blender, source, selection, out, head, synthetic, landmark_mapping=None, *, render_profile=None):
+def render(blender, source, selection, out, head, synthetic, landmark_mapping=None, *, render_profile=None, render_shard=None, shard_folders=None):
     started = time.monotonic()
     render_profile = render_profile if render_profile is not None else ("synthetic" if synthetic else "full-review")
     expected_profile = profile(render_profile, synthetic)
+    require(not (render_shard is not None and shard_folders is not None), "Conflicting scene shard modes")
+    require((render_shard is None and shard_folders is None) or (not synthetic and landmark_mapping is None),
+            "Scene shards require unmapped producer evidence")
     check_selection(selection)
     metrics = {}
     def capture(files, descriptor, spec):
@@ -130,7 +135,16 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
                "--input",str(stage/"scene.json"),"--out",str(out/"frames")]
         worker_timeout=render_timeout_seconds(synthetic,landmark_mapping is not None)
         print(f"Scene worker hard timeout: {worker_timeout}s (synthetic={synthetic}, mapped={landmark_mapping is not None})",flush=True)
-        subprocess.run(cmd,check=True,timeout=worker_timeout,env=env)
+        input_digest = preview.sha((stage/"scene.json").read_bytes())
+        if shard_folders is not None:
+            merge_render_shards(shard_folders, out/"frames", input_digest, expected_profile)
+        else:
+            if render_shard is not None:
+                cmd.extend(["--render-shard", str(render_shard)])
+            subprocess.run(cmd,check=True,timeout=worker_timeout,env=env)
+        if render_shard is not None:
+            load_shard(out/"frames", render_shard, input_digest, expected_profile)
+            return {"sceneInputSHA256": input_digest, "renderProfile": expected_profile}
         rendered = preview.parse((out/"frames"/"render.json").read_bytes())
         require(rendered["synthetic"] is synthetic and rendered["artisticAcceptance"] is False
                 and rendered["runtimeAcceptance"] is False,"Scene evidence identity mismatch")
@@ -144,6 +158,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
         expected=plan(dims["ice-floe-a"][0]/2+dims["ice-floe-b"][0]/2+.8,
                       dims["ice-floe-b"][0],dims["polar-bear-cub"][0])
         validate_schedule(rendered["frames"],expected)
+        validate_dense(rendered["catchMotion"],rendered["frames"],landmark_mapping is not None)
         validate_boundaries(rendered["frames"],rendered["sequenceBoundaryDiagnostics"])
         validate_blends(rendered["blendReviews"],rendered["frames"])
         for blend in rendered["blendReviews"]:
@@ -207,7 +222,7 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
     package = out / "runtime-preview.zip"
     checksum = preview.write_package(package,report,objects)
     require(preview.verify_package(package,checksum,source.head)==report,"Scene package verification mismatch")
-    result={"version":11,"renderProfile":expected_profile,"workerTimeoutSeconds":worker_timeout,"landmarkMapping":landmark_mapping,
+    result={"version":12,"renderProfile":expected_profile,"workerTimeoutSeconds":worker_timeout,"landmarkMapping":landmark_mapping,
             "landmarkMappingSHA256":preview.sha(preview.canonical(landmark_mapping)),"head":head,"inputCommit":source.head,"synthetic":synthetic,
             "assets":assets,"validatedDependencyClosure":report["assets"],"previewManifestSHA256":checksum,
             "previewPackageSHA256":preview.sha(package.read_bytes()),"previewPackageBytes":package.stat().st_size,

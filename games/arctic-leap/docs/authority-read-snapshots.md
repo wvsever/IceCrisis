@@ -46,7 +46,28 @@ is ambiguous, never proof that the ref was not created. Existing immutable
 intent and exact readback logic handles a lost response; a different or
 missing head does not become an authorized publication. No automatic mutation
 retry is performed by the adapter. The final candidate ref observation remains
-inside the writer transaction. Generic immutable blob/tree/commit operations
-retain the shared transport outside the writer; no full-operation deadline.
+inside the writer transaction. At this increment, generic immutable blob/tree/commit operations
+retained the shared transport outside the writer; #235 below bounds them.
+No full-operation deadline.
 Custom trusted adapters are not automatically bounded. No production service,
 credential, protection change or activation is supplied.
+
+## Bounded immutable object transport (#235)
+
+The isolated read-only and explicit trusted projection adapters now use a
+fixed-route standard-library child for exact Git blob/tree/commit GET and
+immutable object POST. Read-only entry point cannot dispatch POST; a separate
+operator child permits only validated blob, single-candidate tree and commit
+creation. No reference or PR operation is exposed by either object worker.
+Per-call child communication budget is 60 seconds; metadata responses cap at
+4 MiB, blob wire responses at 80 MiB (50 MiB decoded limit plus base64/JSON
+framing). Requests and returned serialized data are bounded as well. Blob
+identity and bytes are checked before returning, with the original authority
+readback validation unchanged. Exact tree/commit SHA and metadata shapes are
+checked; truncated trees refuse. The shared 2D transport is unchanged.
+Credentials enter via stdin, no redirects/proxies, no automatic POST retry.
+An unavailable POST may have created an unreachable object, not a reference
+or committed projection. Object operations stay outside writer transactions.
+The limits bound individual trusted-child messages and communication, not
+aggregate memory across workers, total projection latency, OS scheduling,
+all custom adapters or the independent witness. No production activation.

@@ -327,10 +327,11 @@ def verify_vertex_weights(data, result, witness, sampled_vertices=None):
                 covered.update(row[0] for row in matches)
                 if sampled_vertices is not None:
                     for row in matches:
-                        if row[0] in sampled_vertices:
-                            # Keep one representative for each selected authored
-                            # index. All splits already passed weight comparison.
-                            sampled_vertices[row[0]] = sampled_vertices[row[0]] or (point, observed)
+                        key = (name, row[0])
+                        if key in sampled_vertices:
+                            # A mesh-qualified index prevents collisions across
+                            # objects with identical authored vertex indices.
+                            sampled_vertices[key] = sampled_vertices[key] or (point, observed)
                 vertices += 1
         require(len(covered) == binding["vertexCount"], "Incomplete authored position coverage")
         reports.append({"mesh":name, "sourceVerticesCovered":len(covered), "runtimeVertices":vertices,

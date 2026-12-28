@@ -1,48 +1,94 @@
-import { BEAR } from '../simulation/constants';
-import { clamp } from '../simulation/math';
-import type { BearMode } from '../simulation/simulation';
+import { BEAR, DT } from '../simulation/constants';
+import { clamp, lerp } from '../simulation/math';
+import type { BearMode, GameState } from '../simulation/simulation';
 
-/** What water and snow have done to the coat. Decoration only; the simulation does not know it. */
+/** Cosmetic coat history. Inputs are simulation mode, game time, height and speed; never wall time. */
 export interface Weathering {
-  /** Game time of this state in seconds. */
   time: number;
   mode: BearMode;
-  /** 0 dry to 1 dripping, up to this height above the paws of the resting bear, in metres. */
+  /** 0 dry to 1 dripping, below this resting-body height in metres. */
   wet: number; line: number;
   /** Loose snow on the paws and lower legs, 0 to 1. */
   snow: number;
+  /** Loose snow retained by exposed upper fur, 0 to 1. */
+  coatSnow: number;
 }
 
-/** Seconds until a soaked coat is dry again, and until loose snow has fallen off. */
+/** Artistic response constants, not measured thermodynamic properties. */
 export const DRYING = 32, SHEDDING = 45;
-/** A bear that falls in goes under up to here; later splashes reach this far above the water. */
-const PLUNGE = 1, SPLASH = 0.1;
-/** Water runs down the legs, which stay wet longest. */
-const LAST_WET = 0.2;
-const SOAKING = 0.25;
+const PLUNGE = 1, SPLASH = 0.1, LAST_WET = 0.2, SOAKING = 0.25;
+const COAT_SETTLING = 0.018, COAT_SHEDDING = 0.11, WASHING = 0.25;
 
-export const dryCoat = (time = 0): Weathering => ({ time, mode: 'ice', wet: 0, line: 0, snow: 0 });
+export const dryCoat = (time = 0): Weathering => ({ time, mode: 'ice', wet: 0, line: 0, snow: 0, coatSnow: 0 });
 
-/** The state at a later game time. `height` is that of the paws above the water, `speed` in metres per second. */
-export function weather(before: Weathering, time: number, mode: BearMode, height: number, speed: number): Weathering {
+/** Advance using authoritative bear mode and game time. Snowfall exposure is a cosmetic
+ * ambient-Arctic approximation, not a temperature, precipitation or contact simulation. */
+export function weather(before: Weathering, time: number, mode: BearMode, height: number, speed: number, contacts?: { splash: boolean; land: boolean }): Weathering {
+  if (![time, height, speed].every(Number.isFinite)) return before;
   const seconds = time - before.time;
-  // Time only runs backwards when a new run starts.
   if (seconds < 0) return { ...dryCoat(time), mode };
-  let { wet, line, snow } = before;
+  if (seconds === 0) return before;
+  let { wet, line, snow, coatSnow } = before;
+  const movement = clamp(speed / BEAR.runSpeed, 0, 1);
   if (mode === 'swim') {
     wet = Math.min(1, wet + seconds / SOAKING);
-    line = Math.max(line, before.mode === 'air' ? PLUNGE : -height + SPLASH);
-    snow = 0;
+    line = Math.max(line, (contacts?.splash ?? (before.mode === 'air')) ? PLUNGE : clamp(-height + SPLASH, 0, PLUNGE));
+    // Wash off loose snow progressively rather than popping it off on the first frame.
+    snow = Math.max(0, snow - seconds / WASHING);
+    coatSnow = Math.max(0, coatSnow - seconds / WASHING);
   } else {
     wet = Math.max(0, wet - seconds / DRYING);
-    line = wet ? Math.max(LAST_WET, line - (seconds * (PLUNGE - LAST_WET)) / DRYING) : 0;
-    snow -= seconds / SHEDDING;
+    line = wet ? Math.max(Math.min(line, LAST_WET), line - seconds * (PLUNGE - LAST_WET) / DRYING) : 0;
+    snow -= seconds * (1 / SHEDDING + 0.015 * movement);
     if (mode === 'ice') {
-      if (before.mode === 'air') snow += 0.45;
-      snow += seconds * 0.06 * Math.min(1, speed / BEAR.runSpeed);
+      // Only a transition from airborne to supported ice adds landing powder.
+      if (contacts?.land ?? (before.mode === 'air')) snow += 0.45;
+      snow += seconds * 0.06 * movement;
+      // Upper coat retains ambient powder at rest; movement shakes it loose.
+      coatSnow += seconds * (COAT_SETTLING * (1 - movement) * (1 - wet) - COAT_SHEDDING * movement);
+    } else {
+      coatSnow -= seconds * COAT_SHEDDING * (mode === 'climb' ? 1 : movement);
     }
-    // Snow melts into a wet coat.
     snow = clamp(snow, 0, 1 - wet);
+    coatSnow = clamp(coatSnow, 0, 1 - wet);
   }
-  return { time, mode, wet, line, snow };
+  return { time, mode, wet, line, snow, coatSnow };
+}
+
+/** Fixed-tick cosmetic history. Consume each completed simulation tick before its events
+ * are overwritten. Rendering only interpolates between the two committed samples. */
+export class CoatHistory {
+  private tick = 0;
+  private current = dryCoat();
+  private previous = this.current;
+
+  reset(): void {
+    this.tick = 0;
+    this.previous = this.current = dryCoat();
+  }
+
+  /** False for duplicate, stale or missing ticks: never fabricate intervening contacts. */
+  advance(state: GameState): boolean {
+    if (state.tick !== this.tick + 1) return false;
+    const { bear } = state;
+    const next = weather(this.current, state.tick * DT, bear.mode, bear.position.y,
+      Math.hypot(bear.velocity.x, bear.velocity.z), {
+        splash: state.events.some(event => event.type === 'splash'),
+        land: state.events.some(event => event.type === 'land'),
+      });
+    if (next === this.current) return false;
+    this.previous = this.current;
+    this.current = next;
+    this.tick = state.tick;
+    return true;
+  }
+
+  /** Read-only presentation sample; repeated or out-of-order draws cannot change history. */
+  sample(alpha = 1): Weathering {
+    const u = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
+    const a = this.previous, b = this.current;
+    return { time: lerp(a.time, b.time, u), mode: u < 1 ? a.mode : b.mode,
+      wet: lerp(a.wet, b.wet, u), line: lerp(a.line, b.line, u),
+      snow: lerp(a.snow, b.snow, u), coatSnow: lerp(a.coatSnow, b.coatSnow, u) };
+  }
 }

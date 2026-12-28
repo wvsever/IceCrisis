@@ -1,6 +1,5 @@
-import { MeshStandardMaterial, Vector2, Vector3, Vector4, type Material, type Mesh, type Object3D } from 'three';
+import { Vector2, Vector3, Vector4, type Object3D } from 'three';
 import { clamp } from '../simulation/math';
-import { SUN_GLSL } from './sky';
 
 /** Joints near the middle of what shades the snow, half the width and length of the shade in metres, how dark it is and up to which height. */
 const PARTS = [
@@ -10,17 +9,22 @@ const PARTS = [
   { joint: 'toes.R', size: [0.16, 0.22], depth: 0.6, reach: 0.16 },
   // The body takes away part of the sky.
   { joint: 'belly', size: [0.42, 0.72], depth: 0.3, reach: 0.5 },
+  // Only a chest that is laid on the snow, as in climbing out; `lies` is how high its joint then is.
+  { joint: 'chest', size: [0.24, 0.34], depth: 0.5, reach: 0.14, lies: 0.1 },
 ] as const;
+
+/** A paw stands this deep in the snow, in metres; and a height that no snow reaches. */
+const DEEP = 0.018, NOWHERE = 100;
 
 /** How dark the snow is under a part that is lifted by this height. */
 export const shadeAt = (lift: number, depth: number, reach: number) => depth * clamp(1 - Math.max(lift, 0) / reach, 0, 1) ** 2;
 
-const PARS = /* glsl */ `
-${SUN_GLSL}
+/** `contactLight` is the light left on the snow, `contactRim` the slope of the snow that the paws have pushed up. */
+export const CONTACT_GLSL = /* glsl */ `
 uniform vec4 uContact[${PARTS.length}]; // place, half width, half length
 uniform float uContactDepth[${PARTS.length}];
 uniform vec2 uContactTurn; // sine and cosine of the heading
-varying vec2 vContactAt;
+varying vec2 vContactAt, vSnowTurn;
 float contactLight() {
   float light = 1.0;
   for (int i = 0; i < ${PARTS.length}; i++) {
@@ -30,72 +34,72 @@ float contactLight() {
   }
   return light;
 }
+vec2 contactRim() {
+  vec2 slope = vec2(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec2 d = vContactAt - uContact[i].xy;
+    vec2 q = vec2(d.x * uContactTurn.y - d.y * uContactTurn.x, d.x * uContactTurn.x + d.y * uContactTurn.y) / uContact[i].zw;
+    float r = length(q), off = (r - 0.72) / 0.17;
+    slope -= normalize(d + 1e-5) * off * exp(-off * off) * uContactDepth[i] * 0.8;
+  }
+  return slope;
+}
 `;
 
-function replace(source: string, find: string, by: string): string {
-  if (!source.includes(find)) throw new Error(`Contact: the shader has no ${find}`);
-  return source.replace(find, by);
+/** Snow above a paw gives way: `contactYield(place, height)` is the height that is left. */
+export const CONTACT_VERTEX_GLSL = /* glsl */ `
+uniform vec4 uContact[${PARTS.length}];
+uniform vec2 uContactTurn;
+uniform float uContactSole[4];
+float contactYield(vec2 place, float height) {
+  float left = height;
+  for (int i = 0; i < 4; i++) {
+    vec2 d = place - uContact[i].xy;
+    d = vec2(d.x * uContactTurn.y - d.y * uContactTurn.x, d.x * uContactTurn.x + d.y * uContactTurn.y) / uContact[i].zw;
+    // Only what lies on top, not the underside of the ice.
+    float near = smoothstep(1.7, 0.85, length(d)) * step(uContactSole[i] - 0.12, height);
+    left = min(left, mix(height, min(height, uContactSole[i] + ${DEEP.toFixed(3)}), near));
+  }
+  return left;
 }
+`;
 
-/** The soft dark edge where paws press into the snow, which the shadow of the sun is too coarse to show. Also the light that comes through the edges of the ice. Part of the snow's own shading, so it follows every bump and costs no draw call. */
+/** Where the bear touches the snow: the soft dark edge that the shadow of the sun is too coarse to show, and the snow pushed up around the paws. Used by the snow's own shading, so it follows every bump and costs no draw call. */
 export class Contact {
   readonly uniforms = {
     uContact: { value: PARTS.map(({ size }) => new Vector4(0, 0, ...size)) },
     uContactDepth: { value: PARTS.map(() => 0) },
     uContactTurn: { value: new Vector2(0, 1) },
+    uContactSole: { value: [NOWHERE, NOWHERE, NOWHERE, NOWHERE] },
   };
   private readonly parts: { joint: Object3D; rest: number }[] = [];
   private readonly at = new Vector3();
 
-  constructor(bear: Object3D, ground: readonly Object3D[]) {
+  constructor(bear: Object3D) {
     bear.updateMatrixWorld(true);
-    for (const { joint: name } of PARTS) {
+    for (const part of PARTS) {
+      const { joint: name } = part;
       // The loader takes the dots out of the names of joints.
       const joint = bear.getObjectByName(name) ?? bear.getObjectByName(name.replace('.', ''));
       // A bear without these joints, such as the temporary one, has no shade.
-      if (joint) this.parts.push({ joint, rest: bear.worldToLocal(joint.getWorldPosition(new Vector3())).y });
+      if (joint) this.parts.push({ joint, rest: 'lies' in part ? part.lies : bear.worldToLocal(joint.getWorldPosition(new Vector3())).y });
     }
-    if (this.parts.length !== PARTS.length) { this.parts.length = 0; return; }
-    const done = new Set<Material>();
-    for (const model of ground) model.traverse((o) => {
-      for (const material of [(o as Mesh).material ?? []].flat()) {
-        if (!(material instanceof MeshStandardMaterial) || done.has(material)) continue;
-        done.add(material);
-        this.darken(material);
-      }
-    });
+    if (this.parts.length !== PARTS.length) this.parts.length = 0;
   }
 
-  private darken(material: MeshStandardMaterial) {
-    material.customProgramCacheKey = () => 'contact';
-    material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms);
-      shader.vertexShader = replace(replace(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vContactAt;'),
-        '#include <project_vertex>', '#include <project_vertex>\nvContactAt = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      shader.fragmentShader = replace(replace(shader.fragmentShader, '#include <common>', `#include <common>\n${PARS}`),
-        '#include <aomap_fragment>', `#include <aomap_fragment>
-  // What light is left has come through the snow, so it is blue.
-  vec3 contact = pow(vec3(contactLight()), vec3(1.25, 1.0, 0.8));
-  reflectedLight.directDiffuse *= contact;
-  reflectedLight.indirectDiffuse *= contact;
-  // Light from the sun that has come through the ice shows on steep faces turned away from it, most where one looks towards the sun.
-  vec3 iceNormal = inverseTransformDirection(normal, viewMatrix), iceView = inverseTransformDirection(-geometryViewDir, viewMatrix);
-  float through = smoothstep(0.75, 0.2, abs(iceNormal.y)) * smoothstep(-0.2, 0.8, -dot(iceNormal, SUN));
-  reflectedLight.directDiffuse += through * (0.45 + 0.55 * max(dot(iceView, SUN), 0.0)) * vec3(0.05, 0.30, 0.40);`);
-    };
-  }
-
-  /** `top` is the height of the ice under the bear, or null when there is none. */
-  update(bear: Object3D, top: number | null) {
-    const { uContact, uContactDepth, uContactTurn } = this.uniforms;
-    if (top === null || !this.parts.length) { uContactDepth.value.fill(0); return; }
+  /** `top` is the height of the ice under the bear, or null when there is none. `over` tells how far a part is over the ice, from 0 to 1, for a bear that is only partly on it. */
+  update(bear: Object3D, top: number | null, higher?: ((x: number, z: number) => number) | null, over?: ((x: number, z: number) => number) | null) {
+    const { uContact, uContactDepth, uContactTurn, uContactSole } = this.uniforms;
+    if (top === null || !this.parts.length) { uContactDepth.value.fill(0); uContactSole.value.fill(NOWHERE); return; }
     bear.updateMatrixWorld(true);
     uContactTurn.value.set(Math.sin(bear.rotation.y), Math.cos(bear.rotation.y));
     this.parts.forEach(({ joint, rest }, i) => {
       joint.getWorldPosition(this.at);
       uContact.value[i]!.x = this.at.x;
       uContact.value[i]!.y = this.at.z;
-      uContactDepth.value[i] = shadeAt(this.at.y - rest - top, PARTS[i]!.depth, PARTS[i]!.reach);
+      const share = over ? over(this.at.x, this.at.z) : 1;
+      if (i < 4) uContactSole.value[i] = share > 0 ? this.at.y - rest : NOWHERE;
+      uContactDepth.value[i] = share * shadeAt(this.at.y - rest - top - (higher?.(this.at.x, this.at.z) ?? 0), PARTS[i]!.depth, PARTS[i]!.reach);
     });
   }
 }
