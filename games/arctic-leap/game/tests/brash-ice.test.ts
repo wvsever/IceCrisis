@@ -121,5 +121,7 @@ test('brash compaction retains the matching matrices and colours when the paused
   batch.update(0);
   expect(mesh.count).toBe(2);
   expect(mesh.visible).toBe(true);
-  mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose();
+  mesh.geometry.dispose();
+  (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose());
+  mesh.dispose();
 });
