@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>GPU-04 ocean fixture</title></head>
+<body style="margin:0"><script type="module">
+import { Color, Mesh, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
+import { MeshBasicNodeMaterial, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+let renderer, geometry, owner, device, target, disposed = false;
+let deviceLoss = null;
+const errors = [];
+window.disposeOcean = () => {
+  if (disposed) return;
+  disposed = true;
+  renderer?.setRenderTarget(null);
+  target?.dispose(); owner?.material.dispose(); geometry?.dispose();
+  renderer?.dispose(); renderer?.domElement.remove();
+  document.querySelector('#ocean-capture')?.remove();
+};
+async function init() {
+  if (!isSecureContext) throw Error('Secure context required');
+  renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
+  if (actual !== requested) throw Error('Backend mismatch: ' + actual);
+  if (actual === 'webgpu') {
+    device = renderer.backend.device;
+    if (!device) throw Error('Missing GPU device');
+    device.addEventListener('uncapturederror', e => errors.push(e.error.message));
+    device.lost.then(info => { deviceLoss = info.reason + ': ' + info.message; });
+  }
+  const width = 240, height = 160;
+  renderer.setPixelRatio(1); renderer.setSize(width, height);
+  renderer.info.autoReset = false;
+  document.body.append(renderer.domElement);
+  const scene = new Scene();
+  scene.background = new Color(0x9bb7cc);
+  // Bounded isolated software fixture; not a production geometry budget.
+  geometry = new PlaneGeometry(80, 80, 96, 96);
+  geometry.rotateX(-Math.PI / 2);
+  const camera = new PerspectiveCamera(50, 1.5, 0.1, 220);
+  let ocean;
+  // Read the presented image in the same task as rendering. A later RAF can
+  // reset renderer counters or clear a non-preserved drawing buffer.
+  const capture = document.createElement('canvas');
+  capture.id = 'ocean-capture';
+  capture.width = width; capture.height = height;
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing fixture capture context');
+  document.body.append(capture);
+  renderer.domElement.style.display = 'none';
+  target = new RenderTarget(width, height);
+  renderer.setRenderTarget(target);
+  window.drawOcean = async ({ quality, time, distance }) => {
+    if (ocean) scene.remove(ocean);
+    owner?.material.dispose();
+    owner = createOceanWaveMaterial(quality);
+    owner.setTime(time);
+    ocean = new Mesh(geometry, owner.material);
+    scene.add(ocean);
+    camera.position.set(distance * 0.3, distance * 0.45, distance);
+    camera.lookAt(0, 0, 0);
+    if (device) device.pushErrorScope('validation');
+    let failure, stats, stage = 'compile';
+    try {
+      await renderer.compileAsync(scene, camera);
+      stage = 'draw';
+      renderer.info.reset();
+      renderer.render(scene, camera);
+      stats = { draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
+      stage = 'readback';
+      const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      if (bytes.length !== width * height * 4) throw Error('Unexpected render-target byte count: ' + bytes.length);
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
+      const colors = new Set();
+      for (let i = 0; i < bytes.length; i += 4) colors.add((bytes[i] << 16) | (bytes[i+1] << 8) | bytes[i+2]);
+      stats.distinctColors = colors.size;
+      if (device) await device.queue.onSubmittedWorkDone();
+    } catch (error) {
+      failure = stage + ': ' + String(error);
+    } finally {
+      if (device) {
+        try {
+          const validation = await device.popErrorScope();
+          if (validation) failure = [failure, validation.message].filter(Boolean).join('; ');
+        } catch (error) {
+          failure = [failure, String(error)].filter(Boolean).join('; ');
+        }
+      }
+    }
+    if (failure || deviceLoss || errors.length) throw Error([failure, deviceLoss, ...errors].filter(Boolean).join('; '));
+    return { requested, actual, quality, time, distance, ...stats,
+      gpuTime: 'not measured', reflectionPasses: 0 };
+  };
+  // A positive control on the same renderer/device distinguishes an
+  // initialization/readback failure from a failure of the ocean pipeline.
+  const baseline = new MeshBasicNodeMaterial({ color: 0xff0000, toneMapped: false });
+  const control = new Mesh(geometry, baseline);
+  scene.add(control);
+  camera.position.set(0, 5, 5); camera.lookAt(0, 0, 0);
+  try {
+    await renderer.compileAsync(scene, camera);
+    renderer.render(scene, camera);
+    const pixel = await renderer.readRenderTargetPixelsAsync(target, width / 2, height / 2, 1, 1);
+    if (pixel.length !== 4 || pixel[0] < 240 || pixel[1] > 15 || pixel[2] > 15) throw Error('Positive-control readback failed: ' + Array.from(pixel));
+  } finally { scene.remove(control); baseline.dispose(); }
+  window.oceanStatus = { status: 'ready', actual };
+}
+init().catch(e => { window.disposeOcean(); window.oceanStatus = { status: 'failed', reason: String(e) }; });
+</script></body></html>
