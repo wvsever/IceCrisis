@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { DebugView } from '../src/game';
-import { DT, SCORE } from '../src/simulation/constants';
+import { SCORE } from '../src/simulation/constants';
 import { buildCatchWitness } from './catch-witness';
 import { createGame, idleControls, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
 import { writeRuntimeEvidence } from './runtime-evidence.mjs';
 import { buildCourseWitness } from '../src/world/course-witness';
-import { compareReplays, divergence, REPLAY_CONTRACT_VERSION } from './replay-contract';
+import { compareReplays, REPLAY_CONTRACT_VERSION } from './replay-contract';
 import { driveTape, restartAndExit, startReplay, tickMs } from './replay-harness';
 
 type Harness = Window & { arcticLeap: DebugView; gpu10Frame: (delta: number) => void };
