@@ -3,15 +3,9 @@ import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer }
 import { float, fog, mix, positionLocal, positionView, smoothstep, vec2, vec3 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
+import { valueNoise2D } from './shaders/noise';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
-const hash = (p: Node<'vec2'>) => p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract();
-const noise = (p: Node<'vec2'>) => {
-  const i = p.floor(), f = p.fract();
-  const u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2)));
-  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x),
-    mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y);
-};
 
 /** Bounded quality-dependent cloud work, shared by dome and environment. */
 export function cloudOctaves(detail: number) {
@@ -32,7 +26,7 @@ function middleCloud(direction: Node<'vec3'>, elevation: Node<'float'>, sunAlign
   let weight = 0;
   for (let i = 0; i < octaves; i++) {
     const w = 0.5 ** (i + 1);
-    density = density.add(noise(p).mul(w));
+    density = density.add(valueNoise2D(p).mul(w));
     weight += w;
     p = vec2(p.x.mul(1.73).sub(p.y.mul(1.05)), p.x.mul(1.05).add(p.y.mul(1.73))).add(7.3);
   }
@@ -44,6 +38,15 @@ function middleCloud(direction: Node<'vec3'>, elevation: Node<'float'>, sunAlign
   const shaded = rgb(light.sky.cloud).mul(mix(float(0.65), float(0.95), cover.oneMinus()));
   const color = mix(shaded, rgb(light.sky.cloudAtSun), sunAlignment.pow(4)).add(rgb(light.sky.glow).mul(rim));
   return { color, opacity };
+}
+
+/** Reference for independent optical layers, using the same bounded opacity law as the graph. */
+export function cloudTransmission(opacities: readonly number[]): number {
+  return opacities.reduce((remaining, opacity) => remaining * (1 - Math.min(1, Math.max(0, opacity))), 1);
+}
+
+export function cloudTransmissionNode(bank: Node<'float'>, cirrus: Node<'float'>, middle: Node<'float'>) {
+  return bank.clamp(0, 1).oneMinus().mul(cirrus.clamp(0, 1).oneMinus()).mul(middle.clamp(0, 1).oneMinus());
 }
 
 /** Linear-radiance sky shared by the node dome and environment bake.
@@ -61,7 +64,7 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
     .add(rgb(light.sky.glow).mul(s.pow(6).mul(h.mul(-4).exp()).mul(0.22).add(s.pow(60).mul(0.35))));
   const lit = mix(rgb(light.sky.cloud), rgb(light.sky.cloudAtSun), s.pow(4));
   const p = d.xz.mul(5).add(vec2(0, h.mul(26)));
-  const shape = noise(p).mul(0.68).add(noise(p.mul(2.13).add(7.3)).mul(0.32));
+  const shape = valueNoise2D(p).mul(0.68).add(valueNoise2D(p.mul(2.13).add(7.3)).mul(0.32));
   const bank = smoothstep(0.42, 0.76, shape).mul(smoothstep(0.012, 0.035, h))
     .mul(smoothstep(0.05, 0.19, h).oneMinus());
   const broad = mix(clear, lit.mul(0.94), bank.mul(0.60));
@@ -72,14 +75,18 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
     projected.y.mul(1.5).sub(projected.x.mul(0.5)));
   let sum: Node<'float'> = float(0);
   for (let i = 0; i < octaves.cirrus; i++) {
-    sum = sum.add(noise(sample).mul(0.5 ** (i + 1)));
+    sum = sum.add(valueNoise2D(sample).mul(0.5 ** (i + 1)));
     sample = sample.mul(2.01).add(7.3);
   }
   const cirrus = smoothstep(0.56, 0.98, sum).mul(smoothstep(0.03, 0.22, h)).mul(0.55);
   const high = mix(broad, lit, cirrus);
-  const layer = middleCloud(d, h, s, light, octaves.middle, layeredStrength);
-  const upper = octaves.middle > 0 ? mix(high, layer.color, layer.opacity) : high;
-  const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(0.99955, 0.9998, s)).mul(light.sky.discStrength) : vec3(0, 0, 0);
+  const layer = octaves.middle > 0 ? middleCloud(d, h, s, light, octaves.middle, layeredStrength) : null;
+  const upper = layer ? mix(high, layer.color, layer.opacity) : high;
+  // The direct disc is behind all cloud layers; do not add unattenuated sunlight
+  // on top of a cloud. The broad atmospheric glow remains part of sky radiance.
+  const transmission = cloudTransmissionNode(bank.mul(0.60), cirrus, layer?.opacity ?? float(0));
+  const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(0.99955, 0.9998, s))
+    .mul(light.sky.discStrength).mul(transmission) : vec3(0, 0, 0);
   return mix(upper.add(disc), vec3(0.006, 0.042, 0.066), smoothstep(-0.04, 0, d.y).oneMinus());
 }
 

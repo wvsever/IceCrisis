@@ -6,7 +6,7 @@ import { WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { DAYLIGHT } from '../../src/rendering/light.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
-import { cloudOctaves, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
+import { cloudOctaves, cloudTransmission, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
 
 import { StableSunShadow } from '../../src/rendering/stable-sun-shadow.ts';
 
@@ -102,8 +102,12 @@ async function initialize() {
     scene.add(landmark);
   }
   const hazeReference = distances.map(depth => ({ depth, factor: daylightHazeFactor(depth) }));
+  const defaultLook = new Vector3(0, 0.85, 0);
+  const sunwardLook = camera.position.clone().addScaledVector(DAYLIGHT.sun.direction, 10);
+  const transmissionReference = cloudTransmission([0.6, 0.5, 0.25]);
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
   window.drawDaylight = async mode => {
+    camera.lookAt(mode === 'sunward' ? sunwardLook : defaultLook);
     cloudStrength.value = mode === 'no-layered-clouds' ? 0 : 1;
     hazeStrength.value = mode === 'no-haze' ? 0 : 1;
     scene.environment = mode === 'direct-only' ? null : environment.texture;
@@ -120,7 +124,7 @@ async function initialize() {
     await nextFrame();
     const stats = renderer.info.render;
     return { requested, actual, mode, triangles: stats.triangles, draws: stats.drawCalls,
-      bakeSubmissionMs, cpuSubmissionMs, cloudOctaves: cloudOctaves(QUALITY.medium.cloudDetail), hazeReference, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
+      bakeSubmissionMs, cpuSubmissionMs, cloudOctaves: cloudOctaves(QUALITY.medium.cloudDetail), transmissionReference, hazeReference, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
   };
   await window.drawDaylight('combined');
   window.daylightStatus = { status: 'ready', requested, actual };
