@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 const backend = process.env.GPU_CI_BACKEND;
 test('GPU-05 actual-backend material fixture and authored floe comparison', async ({ page, browser }, info) => {
@@ -49,7 +50,9 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     await page.evaluate(() => { window.disposeIce(); window.disposeIce(); });
     await expect(page.locator('canvas')).toHaveCount(0);
   } finally {
-    await writeFile(info.outputPath('ice-material.json'), JSON.stringify({
+    const report = info.outputPath('ice-material.json');
+    await mkdir(dirname(report), { recursive: true });
+    await writeFile(report, JSON.stringify({
       head: process.env.HEAD_SHA ?? null, browser: browser.version(), requested: backend, status,
       environment: 'software CI, isolated material fixture, not playable scene or physical performance',
       measurements, errors, external,
