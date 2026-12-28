@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 
 interface CoatResult { status: string; actual?: string; reason?: string }
-interface CoatMeasurement { requested: string; actual: string; profile: string; triangles: number; draws: number }
+interface CoatMeasurement { requested: string; actual: string; profile: string; triangles: number; draws: number; shellLayers: number }
 declare global {
   interface Window {
     coatResult?: CoatResult;
@@ -29,15 +29,22 @@ for (const backend of ['webgl', 'webgpu']) {
       expect(status.status, status.reason).toBe('ready');
       expect(status.actual).toBe(backend);
       const measurements: CoatMeasurement[] = [], captures: Uint8Array[] = [];
-      for (const profile of ['dry', 'wet', 'snow', 'deformed']) {
+      for (const profile of ['dry', 'wet', 'snow', 'deformed', 'skin-only', 'reduced']) {
         const measurement = await page.evaluate(profile => window.drawCoat!(profile), profile);
         expect(measurement.actual).toBe(backend);
         expect(measurement.triangles).toBeGreaterThan(0);
         expect(measurement.draws).toBeGreaterThan(0);
+        expect(measurement.shellLayers).toBe(profile === 'skin-only' ? 0 : profile === 'reduced' ? 4 : 12);
         measurements.push(measurement);
         captures.push(await page.locator('canvas').screenshot({ path: info.outputPath('node-coat-' + profile + '.png') }));
       }
       for (const image of captures.slice(1)) expect(image.length === captures[0]!.length && image.every((byte, i) => byte === captures[0]![i])).toBe(false);
+      const full = measurements.find(x => x.profile === 'dry')!;
+      const skinOnly = measurements.find(x => x.profile === 'skin-only')!;
+      const reduced = measurements.find(x => x.profile === 'reduced')!;
+      expect(full.draws).toBeGreaterThan(skinOnly.draws);
+      expect(full.triangles).toBeGreaterThan(reduced.triangles);
+      expect(reduced.triangles).toBeGreaterThan(skinOnly.triangles);
       await info.attach('synthetic-node-coat-measurements', { body: JSON.stringify(measurements, null, 2), contentType: 'application/json' });
       await page.evaluate(() => window.disposeCoat!());
       expect(errors).toEqual([]);

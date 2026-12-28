@@ -23,10 +23,10 @@ export function layersAsked(search: string): number | null {
 const NEAR = 7;
 export const layersAt = (layers: number, distance: number) => (distance <= NEAR ? layers : Math.max(Math.min(layers, 4), Math.round((layers * NEAR) / distance)));
 
-const triangles = (geometry: BufferGeometry) => (geometry.index?.count ?? geometry.attributes.position!.count) / 3;
+export const triangles = (geometry: BufferGeometry) => (geometry.index?.count ?? geometry.attributes.position!.count) / 3;
 
 /** The surface that the layers repeat: the finest made for the purpose or brought by the model that is simple enough, or else the simplest. */
-function baseOf(skin: BufferGeometry, most: number): BufferGeometry {
+export function baseOf(skin: BufferGeometry, most: number): BufferGeometry {
   const levels = (skin.userData.levels as Level[] | undefined)?.map((l) => l.geometry) ?? [skin];
   const found = [...((skin.userData.fur as BufferGeometry[] | undefined) ?? []), ...levels].sort((a, b) => triangles(b) - triangles(a));
   return found.find((g) => triangles(g) <= most) ?? found.at(-1)!;

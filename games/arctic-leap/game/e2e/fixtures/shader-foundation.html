@@ -7,6 +7,51 @@ import { float, vec3 } from 'three/tsl';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../src/rendering/shaders/optics.ts';
 import { createSurface } from '../../src/rendering/shaders/surface.ts';
 import { observedBackend, shaderCapabilities } from '../../src/rendering/shaders/capabilities.ts';
+import { planStorageDispatch } from '../../src/rendering/shaders/compute.ts';
+import { inspectWgsl } from '../../src/rendering/shaders/diagnostics.ts';
+
+// This verifies the actual Three-owned device, not a second adapter/device.
+// CPU readback is a synthetic qualification witness only.
+async function computeWitness(device, caps) {
+  const request = { count: 65, strideBytes: 4, workgroupSize: 16, budgetBytes: 1024 };
+  const plan = planStorageDispatch(caps, device?.limits, request);
+  if (!device) return { plan, status: 'unsupported' };
+  if (plan.status !== 'ready') throw Error('Expected supported bounded compute plan: ' + JSON.stringify(plan));
+  const oversized = planStorageDispatch(caps, device.limits, { ...request, budgetBytes: 259 });
+  if (oversized.status !== 'rejected') throw Error('Storage budget was not enforced');
+  const source = `
+    @group(0) @binding(0) var<storage, read_write> output: array<u32>;
+    @compute @workgroup_size(${plan.workgroupSize})
+    fn main(@builtin(global_invocation_id) id: vec3u) {
+      if (id.x >= arrayLength(&output)) { return; }
+      output[id.x] = id.x * 3u + 7u;
+    }
+  `;
+  const compiled = await inspectWgsl(device, 'GPU-02 bounded storage witness', source);
+  if (compiled.status !== 'compiled') throw Error(JSON.stringify(compiled));
+  let storage, readback;
+  try {
+    const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: compiled.module, entryPoint: 'main' } });
+    storage = device.createBuffer({ size: plan.storageBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    readback = device.createBuffer({ size: plan.storageBytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const binding = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: storage } }] });
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, binding);
+    pass.dispatchWorkgroups(plan.workgroups);
+    pass.end();
+    encoder.copyBufferToBuffer(storage, 0, readback, 0, plan.storageBytes);
+    device.queue.submit([encoder.finish()]);
+    await readback.mapAsync(GPUMapMode.READ);
+    const values = Array.from(new Uint32Array(readback.getMappedRange()));
+    readback.unmap();
+    return { plan, status: 'executed', oversized: oversized.status, values, messages: compiled.messages };
+  } finally {
+    readback?.destroy();
+    storage?.destroy();
+  }
+}
 
 window.shaderWitness = async (requested) => {
   let adapter;
@@ -83,23 +128,25 @@ window.shaderWitness = async (requested) => {
     textured = undefined;
     const textureRetained = textureDisposals === 0;
     // Deliberately invalid native source, separate from the positive TSL graph.
-    let nativeRejected = false;
+    let nativeRejected = false, nativeDiagnostics;
     if (device) {
-      device.pushErrorScope('validation');
-      const module = device.createShaderModule({ code: '@compute @workgroup_size(1) fn main() { invalid_token; }' });
-      const info = await module.getCompilationInfo();
-      const error = await device.popErrorScope();
-      nativeRejected = info.messages.some(m => m.type === 'error') || error !== null;
+      const bad = await inspectWgsl(device, 'GPU-02 invalid WGSL witness',
+        '@compute @workgroup_size(1) fn main() { invalid_token; }');
+      nativeRejected = bad.status === 'rejected';
+      nativeDiagnostics = { messages: bad.messages, validation: bad.validation };
     } else {
       const gl = renderer.domElement.getContext('webgl2');
       if (!gl) throw Error('No actual WebGL 2 context');
       const bad = gl.createShader(gl.VERTEX_SHADER);
       gl.shaderSource(bad, '#version 300 es\nvoid main() { invalid_token; }');
       gl.compileShader(bad);
-      nativeRejected = !gl.getShaderParameter(bad, gl.COMPILE_STATUS) && Boolean(gl.getShaderInfoLog(bad));
+      const log = gl.getShaderInfoLog(bad);
+      nativeRejected = !gl.getShaderParameter(bad, gl.COMPILE_STATUS) && Boolean(log);
+      nativeDiagnostics = { log };
       gl.deleteShader(bad);
     }
-    return { requested, actual, status: 'rendered', first, second, afterRejected, rejected, nativeRejected, texturePixel, textureAfterRejected, textureChangeRejected, textureRetained, opticsPixel, extinctionPixel, compute: caps.compute };
+    const dispatch = await computeWitness(device, caps);
+    return { requested, actual, status: 'rendered', nativeDiagnostics, dispatch, first, second, afterRejected, rejected, nativeRejected, texturePixel, textureAfterRejected, textureChangeRejected, textureRetained, opticsPixel, extinctionPixel, compute: caps.compute };
   } finally {
     optical?.dispose();
     textured?.dispose();
