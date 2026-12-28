@@ -42,7 +42,7 @@ Cross ten drifting floes and catch fish in mid-air on the way.
 | Amber dashed ring | Close to the edge |
 | Red cross | Lands in the water |
 
-The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. A clean white ring on the water is always a fish about to leap; it shows faintly through the bear.
+The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. Fine white rings on the water are always a fish about to leap; they show faintly through the bear. Lines have the same width at any size, and the landing fades a little once the bear has jumped.
 
 A full charge jumps too far for most floes: let go when the landing marker is well inside the next one, or press Q and charge again.
 
@@ -89,6 +89,8 @@ Drafts are unreviewed. Git ignores the folder, and only the development server u
 - **One list of moments.** `src/feedback/moments.ts` turns the game state into what just happened (a paw comes down, a fish breaks the surface, the landing becomes safe). It is meant for everything that reacts to play, such as effects and sound, and it never changes the game.
 - **Effects are decoration.** `src/rendering/effects.ts` draws splashes, kicked-up snow, prints, breath and snowfall in at most four draw calls, from pools of fixed size and pictures made in code. They follow the game time, so they stop with the game.
 - **Each paw stands on the snow under it.** The rules use a flat top, the visible snow is uneven. `bear-paws.ts` bends every leg by the difference (at most 6 cm), after the clips and springs.
+- **Fish go around the bear.** The rules let a fish cross the place of a bear that does not snap at it. `src/rendering/fish-dodge.ts` draws it past the bear (`bear-body.ts` knows where the drawn bear is) and `bear-look.ts` turns the head to the fish during a snap. A caught fish goes into the open mouth. None of this decides a catch: that is up to the rules alone.
+- **The camera steps aside when there is nothing to aim.** Right behind the bear a leap looks like standing up. In the air, in the water and on the way out the camera swings to the bear's side and comes closer; on the ice it goes back behind the aim. With reduced motion it stays behind.
 - **Scenery is decoration.** `src/world/decoration.ts` places it from its own random numbers, derived from the seed, so the course stays the same. Drifting ice keeps at least 4 m from every floe, jump and fish. It lies along the whole course.
 - **The coat is made in the game.** `src/rendering/fur.ts` draws the bear's hair as instanced layers over a simplified skin, from the direction and length stored in the model. `fur-shader.ts` colours it, and makes it wet after a swim and snowy on the paws; `bear-shake.ts` shakes the water out. All of it is visual only. `?debug&fur=N` sets the number of layers, for measuring on a real laptop. The temporary bear has no hair. From the distance of the game camera single hairs are too fine to see, so there it draws long locks along the hair instead, which the model brings in its occlusion map. Wet hair is darkest and shiniest where it leaves the water.
 - **Sound starts with Start.** `src/audio` turns moments into sound. Builds make every sound in code, as stand-ins for the factory's. Without audio the game plays silently.

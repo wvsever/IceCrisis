@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Scene, Texture,
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, Texture,
   Vector3, WebGLRenderer, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
@@ -12,9 +12,12 @@ import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simu
 import { BearAnimation, climbLead, FishAnimation, flightPitch, smoothFlightPitch } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
+import { BearBody } from './bear-body';
+import { BearLook } from './bear-look';
 import { PawLevel } from './bear-paws';
 import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
+import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { Fur, layersAsked } from './fur';
 import { CoatHistory } from './fur-weather';
 import { Detail, SUBMERGED, hiddenByWater } from './lod';
@@ -79,7 +82,11 @@ export class SceneView {
   private raised = 0;
   private readonly paws: PawLevel;
   private readonly levels = new Map<string, SnowLevel>();
-  private held = { fish: -1, until: 0 };
+  private readonly held = { fish: -1, since: 0, until: 0, from: new Vector3(), turn: new Quaternion() };
+  private readonly body: BearBody;
+  private readonly look: BearLook;
+  private readonly dodges: FishDodge[];
+  private readonly heights: number[];
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -129,6 +136,10 @@ export class SceneView {
     this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high');
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear);
+    this.look = new BearLook(this.bear);
+    this.body = new BearBody(this.bear);
+    this.dodges = course.fish.map(() => new FishDodge());
+    this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
     this.stats = debug ? new Stats(container, this.renderer, quality.name, this.fur?.describe()) : null;
@@ -171,13 +182,19 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.raised = 0; this.shake.reset(); this.paws.reset(); this.weathering.reset(); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
-  hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
+  hold(fish: number, now: number) {
+    const { position, quaternion } = this.fish[fish]!;
+    Object.assign(this.held, { fish, since: now, until: now + 900 });
+    this.held.from.copy(position);
+    this.held.turn.copy(quaternion);
+    this.bearClips?.bite();
+  }
 
   /**
    * `previous` is the bear one tick before `state`, `alpha` the position between the two.
@@ -195,8 +212,8 @@ export class SceneView {
       this.collision.children[i]!.rotation.y = pose.yaw;
     });
     this.followSnow(bear, at, yaw, poses, seconds);
-    this.poseBear(bear, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
-    this.poseFish(state, time, at, yaw, seconds, now);
+    this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
+    this.poseFish(state, previous, time, at, yaw, seconds, now);
     this.contact.update(this.bear, bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model].top + this.raised : null, this.higher(bear, time));
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
     this.fur?.lit(this.bounce);
@@ -250,7 +267,7 @@ export class SceneView {
     return (x, z) => { const at = toLocal(pose, x, z); return snowAbove(level, at.x, at.z, top) - this.raised; };
   }
 
-  private poseBear(bear: Bear, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
+  private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
     this.bear.position.set(at.x, at.y, at.z);
     this.bear.rotation.y = yaw;
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
@@ -260,6 +277,7 @@ export class SceneView {
       // Sample the current clip before using its reach state; do not stack a steep pitch on the authored launch.
       this.springs.release();
       this.shake.release();
+      this.look.release();
       this.paws.release();
       this.bearClips.update(bear, own, seconds, time, stride);
       const influence = this.bearClips.flightPitchInfluence, middle = BEAR_CAPSULE.center[1];
@@ -274,6 +292,7 @@ export class SceneView {
       this.sunk = clamp(this.sunk + (bear.mode === 'ice' ? seconds : -seconds) / 0.12, 0, 1);
       this.bear.position.y += this.raised - SINK * this.sunk;
       this.shake.apply(bear, own, seconds);
+      this.look.apply(this.prey(bear, caught, at, yaw, time), seconds);
       this.springs.apply(seconds);
       this.paws.apply(this.higher(bear, time), seconds);
       return;
@@ -296,19 +315,40 @@ export class SceneView {
     [FL, FR, HL, HR].forEach((leg, i) => { if (leg) { leg.rotation.x = legs[i]!; leg.scale.y = 1 + drop * (bear.mode === 'ice' ? 2.4 : 0); } });
   }
 
-  private poseFish(state: GameState, time: number, bearAt: Vec3, yaw: number, seconds: number, now: number) {
+  /** The fish that a snapping bear is after: the nearest one in the air in front of it. */
+  private prey(bear: Bear, caught: readonly boolean[], at: Vec3, yaw: number, time: number): Vec3 | null {
+    if (bear.mode !== 'air' || bear.catchTime <= 0) return null;
+    let best: Vec3 | null = null, least = 1.6;
+    const mouth = mouthOf(at, yaw);
+    for (const fish of this.course.fish) {
+      if (caught[fish.id]) continue;
+      const pose = fishPose(fish, time), far = Math.hypot(pose.x - mouth.x, pose.y - mouth.y, pose.z - mouth.z);
+      if (pose.phase === 'leap' && far < least) { least = far; best = pose; }
+    }
+    return best;
+  }
+
+  private poseFish(state: GameState, previous: Bear, time: number, bearAt: Vec3, yaw: number, seconds: number, now: number) {
+    const { bear } = state, falling = bear.mode === 'air', p = previous.position;
+    const moving = falling ? bear.velocity : { x: (bear.position.x - p.x) / DT, y: (bear.position.y - p.y) / DT, z: (bear.position.z - p.z) / DT };
+    this.bear.updateMatrixWorld(true);
+    this.body.update();
     this.course.fish.forEach((fish, i) => {
       const model = this.fish[i]!, pose = fishPose(fish, time);
       if (state.caught[i]) {
         this.cues.hideFish(i);
         model.visible = this.held.fish === i && now < this.held.until;
-        const mouth = this.bearClips?.mouth(this.point) ?? mouthOf(bearAt, yaw);
-        model.position.set(mouth.x, mouth.y, mouth.z);
+        if (!model.visible) return;
+        const mouth = this.bearClips?.mouth(this.point) ?? mouthOf(bearAt, yaw), since = (now - this.held.since) / 1000;
+        const share = gulp(this.held.from, { x: mouth.x, y: mouth.y, z: mouth.z }, yaw, since, model.position);
         model.rotation.set(0, yaw + Math.PI / 2, 0);
+        model.quaternion.slerp(this.held.turn, 1 - share);
+        this.fishClips[i]?.update(false, wriggle(since), seconds, time + i);
         return;
       }
       model.visible = true;
-      model.position.set(pose.x, pose.y, pose.z);
+      const height = this.heights[i] = leapHeight(this.heights[i]!, bear.floe > fish.gap, pose.y > 0, falling, seconds);
+      model.position.set(pose.x, lowered(pose.y, height), pose.z).add(this.dodges[i]!.update(fish, time, this.body.limbs, moving, falling, seconds, height));
       // The factory's leap clip already contains the turn from rising to falling.
       const clips = this.fishClips[i];
       model.rotation.set(clips ? 0 : -pose.pitch, pose.yaw, 0, 'YXZ');
