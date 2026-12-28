@@ -7,33 +7,36 @@ const KEEL = -1.2;
 /** Metres from the camera beyond which the simple shapes are enough. */
 export const PACK_FAR = 45;
 
-/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version has the same corners and ridge, with straight sides between them. */
+/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version retains the main corners and representative ridge slabs. */
 export function packGeometry(shape: number, simple = false): BufferGeometry {
   const random = createRandom(611 + shape * 97), between = (lo: number, hi: number) => lo + (hi - lo) * random();
   const corners = 6 + Math.floor(random() * 3), turns = Array.from({ length: corners }, (_, i) => ((i + between(-0.3, 0.3)) / corners) * 2 * Math.PI);
   const places = turns.map((a) => { const reach = between(0.76, 0.97); return [Math.cos(a) * reach, Math.sin(a) * reach] as const; });
   // Each side is broken in the middle, a little in or out.
-  const whole = places.flatMap(([x, z], i) => { const [u, v] = places[(i + 1) % corners]!, k = between(0.94, 1.04), at = between(0.35, 0.65); return [[x, z] as const, [lerp(x, u, at) * k, lerp(z, v, at) * k] as const]; });
-  const rims = whole.map(() => between(0.72, 1.05)), inner = whole.map(() => between(0.80, 0.90));
-  const kept = <T>(all: T[]) => simple ? all.filter((_, i) => i % 2 === 0) : all, outline = kept(whole), rim = kept(rims);
-  const positions: number[] = [], index: number[] = [], spokes = outline.length;
+  const outline = places.flatMap(([x, z], i) => { const [u, v] = places[(i + 1) % corners]!, k = between(0.94, 1.04), at = between(0.35, 0.65); return [[x, z] as const, [lerp(x, u, at) * k, lerp(z, v, at) * k] as const]; });
+  const positions: number[] = [], index: number[] = [];
+  // Generate all random values before selecting corners so both LODs share the same shape stream.
+  const fullRim = outline.map(() => between(0.72, 1.05)), fullInner = outline.map(() => between(0.80, 0.90));
+  const selected = outline.map((_, i) => i).filter(i => !simple || i % 2 === 0);
+  const edgePoints = selected.map(i => outline[i]!), rim = selected.map(i => fullRim[i]!), inner = selected.map(i => fullInner[i]!);
+  const spokes = edgePoints.length;
   const bottom = (s: number) => [0.94 + 0.02 * (s % 2), KEEL] as const, edge = (s: number) => [1, rim[s]!] as const;
   const rings: ((s: number) => readonly [number, number])[] = simple ? [bottom, edge] : [bottom, edge, (s) => [inner[s]!, 1.12], (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((s * 7) % 3) / 2)]];
-  rings.forEach((ring, r) => outline.forEach(([x, z], s) => {
+  rings.forEach((ring, r) => edgePoints.forEach(([x, z], s) => {
     const [reach, y] = ring(s), next = (s + 1) % spokes, i = r * spokes + s, j = r * spokes + next;
     positions.push(x * reach, y, z * reach);
     if (r) index.push(i - spokes, i, j - spokes, j - spokes, i, j);
   }));
   positions.push(0, 1.2, 0);
   for (let s = 0; s < spokes; s++) index.push((rings.length - 1) * spokes + s, rings.length * spokes, (rings.length - 1) * spokes + ((s + 1) % spokes));
-  if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, random);
+  if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, random, simple);
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)).setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
 }
 
 /** Where two floes have pushed against each other, slabs stand up in an untidy line. */
-function ridge(positions: number[], index: number[], random: () => number) {
+function ridge(positions: number[], index: number[], random: () => number, simple: boolean) {
   const between = (lo: number, hi: number) => lo + (hi - lo) * random(), slabs = 6, heading = random() * Math.PI, corner = new Vector3(), turn = new Quaternion(), lean = new Quaternion();
   for (let n = 0; n < slabs; n++) {
     const along = lerp(-0.62, 0.62, (n + between(0.2, 0.8)) / slabs), aside = between(-0.09, 0.09), x = Math.cos(heading) * along - Math.sin(heading) * aside, z = Math.sin(heading) * along + Math.cos(heading) * aside;
@@ -43,8 +46,9 @@ function ridge(positions: number[], index: number[], random: () => number) {
     // The top is smaller than the foot and slopes, so no slab looks like a box.
     for (const [a, b, c] of [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]] as const) {
       corner.set(a * wide * (b ? between(0.35, 0.8) : 1), b * tall * between(0.7, 1), c * deep * (b ? between(0.2, 0.6) : 1)).applyQuaternion(lean).applyQuaternion(turn);
-      positions.push(x + corner.x, 0.9 + corner.y, z + corner.z);
+      if (!simple || n % 2 === 0) positions.push(x + corner.x, 0.9 + corner.y, z + corner.z);
     }
+    if (simple && n % 2 !== 0) continue;
     for (const [a, b, c, d] of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]] as const) index.push(first + a, first + d, first + b, first + b, first + d, first + c);
   }
 }

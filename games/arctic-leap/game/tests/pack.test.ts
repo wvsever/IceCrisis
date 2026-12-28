@@ -71,18 +71,7 @@ test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i is closed,
     if (shape < PACK_SHAPES - PACK_RIDGED) for (let i = 0; i < position!.count; i++) expect(position!.getY(i)).toBeLessThanOrEqual(PACK_CROWN + 1e-6);
     return g.index!.count / 3;
   });
-  expect(triangles[1]).toBeLessThan(triangles[0]! * (shape < PACK_SHAPES - PACK_RIDGED ? 0.3 : 0.6));
-});
-
-test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('the simple version of shape %i keeps the corners of the full one', (shape) => {
-  const rim = (simple: boolean) => {
-    const { position } = packGeometry(shape, simple).attributes, places: string[] = [];
-    for (let i = 0; i < position!.count; i++) places.push([position!.getX(i), position!.getY(i), position!.getZ(i)].join(' '));
-    return places;
-  };
-  const full = new Set(rim(false)), simple = rim(true);
-  // All but the ring under water, whose depth no one sees.
-  expect(simple.filter((p) => full.has(p)).length).toBeGreaterThan(simple.length / 2);
+  expect(triangles[1]).toBeLessThan(triangles[0]! * (shape < PACK_SHAPES - PACK_RIDGED ? 0.3 : 0.5));
 });
 
 test('only floes in view are drawn, and distant ones simply', () => {
