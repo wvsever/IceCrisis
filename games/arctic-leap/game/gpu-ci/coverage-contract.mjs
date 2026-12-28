@@ -1,0 +1,83 @@
+// Explicit inventory of merged, mandatory witnesses. Additional tests may run,
+// but deleting, filtering or skipping an inventoried test cannot pass the lane.
+const requirement = (file, title, witnesses) => ({ file, title, witnesses });
+export function requiredProbes(suite, backend) {
+  if (!['webgpu', 'webgl2'].includes(backend)) throw Error('Unknown requested backend: ' + backend);
+  if (suite === 'tsl-fixtures') return [
+    ...['webgl2', 'webgpu'].map(api => requirement('shader-foundation.spec.ts', 'GPU-02 shared TSL graph on actual ' + api, [
+      { name: 'shader-backend-witness', actual: api, status: 'rendered' },
+      { name: 'shader-normal-graph-witness', actual: api },
+    ])),
+    ...['webgl', 'webgpu'].map(api => requirement('fur-node-skin.spec.ts', 'synthetic node base coat: ' + api, [
+      { name: 'backend-status', actual: api, status: 'ready' },
+      { name: 'synthetic-node-coat-measurements', actual: api, array: true },
+    ])),
+  ];
+  if (suite !== 'capability') throw Error('Unknown suite: ' + suite);
+  return [
+    requirement('capability.spec.mjs', 'actual software graphics API, shader compilation, pipeline and readback', [{ name: 'capability', actual: backend, status: 'verified', bound: true }]),
+    requirement('capability.spec.mjs', 'built game reports observed canvas backend and retains local-only startup', [{ name: 'game-startup', bound: true, gameStartup: true }]),
+    requirement('negative-paths.spec.mjs', 'backend rejects invalid shader input and remains usable', [{ name: 'negative-shader-paths', actual: backend, bound: true }]),
+    requirement('negative-paths.spec.mjs', 'built CSP blocks external connections and scripts, permits local fetch', [{ name: 'csp-negative-paths', bound: true }]),
+    requirement('negative-paths.spec.mjs', 'non-trustworthy HTTP origin does not expose WebGPU', [{ name: 'insecure-context', bound: true }]),
+    requirement('gpu01-session.spec.mjs', 'GPU-01 built game probe verifies a real Three frame without switching gameplay', [{ name: 'gpu01-frame-probe', bound: true, gpu01: 'frame' }]),
+    requirement('gpu01-session.spec.mjs', 'GPU-01 recovers a lost WebGPU session and verifies a fresh frame', [{ name: 'gpu01-device-recovery', bound: true, gpu01: 'recovery' }]),
+    requirement('ocean-wave.spec.mjs', 'GPU-04 actual-backend ocean node draws change with presentation time and quality', [{ name: 'ocean-wave.json', artifact: true, bound: true, ocean: true }]),
+    requirement('brash-spatial.spec.mjs', 'spatial brash node material renders on actual requested backend', [
+      { name: 'backend-status', actual: backend, status: 'ready' },
+      { name: 'brash-evidence', bound: true, brash: true },
+    ]),
+  ];
+}
+
+function matches(w, value, head, backend) {
+  if (!value || typeof value !== 'object') return false;
+  if (w.array) return Array.isArray(value) && value.length > 0 && value.every(v => v?.actual === w.actual);
+  if (Array.isArray(value)) return false;
+  if (w.bound && (value.head !== head || (value.requested !== backend && !w.brash))) return false;
+  if (w.actual && value.actual !== w.actual) return false;
+  if (w.status && value.status !== w.status) return false;
+  if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)
+    && ['webgpu', 'webgl2'].includes(value.actual) && value.sessions?.length === 2
+    && value.sessions.every(api => api === value.actual)
+    && (backend === 'webgpu' || value.actual === 'webgl2')
+    && value.status === (value.actual === backend ? 'backend-observed-startup-only' : 'fallback-observed-not-qualified');
+  if (w.gpu01) {
+    const reports = w.gpu01 === 'frame' ? value.results : [value.report];
+    return Array.isArray(reports) && reports.length === (w.gpu01 === 'frame' ? 2 : 1)
+      && reports.every(r => r?.backend === 'webgl2' && r.phase === 'ready'
+        && (backend === 'webgpu'
+          ? r.probe?.status === (w.gpu01 === 'frame' ? 'webgpu-frame-verified' : 'webgpu-recovery-verified')
+          : ['api-unavailable', 'fallback', 'initialization-failed'].includes(r.probe?.status)));
+  }
+  if (w.ocean) return value.status?.actual === backend && value.status.status === 'ready'
+    && value.measurements?.length > 0 && value.measurements.every(m => m.actual === backend);
+  if (w.brash) return value.frames?.length > 0 && value.frames.every(m => m.actual === backend);
+  return true;
+}
+
+export function inspectRequired({ suite, backend, head, tests, artifacts = [] }) {
+  const missing = [];
+  if (!/^[0-9a-f]{40}$/.test(head ?? '')) missing.push({ reason: 'Missing exact checked-out head' });
+  for (const { file, title, witnesses } of requiredProbes(suite, backend)) {
+    const candidates = tests.filter(t => t.name.includes(file) && t.name.endsWith(' > ' + title));
+    if (candidates.length !== 1) {
+      missing.push({ file, title, reason: 'Expected one test, found ' + candidates.length });
+      continue;
+    }
+    const test = candidates[0];
+    if (test.outcome !== 'expected' || test.attempts.length !== 1 || test.attempts[0].status !== 'passed') {
+      missing.push({ file, title, reason: 'Test did not pass exactly once' });
+      continue;
+    }
+    for (const w of witnesses) {
+      const records = (w.artifact ? artifacts : test.attempts[0].witnesses).filter(a => a.name === w.name);
+      let valid = false;
+      if (records.length === 1) {
+        try { valid = matches(w, JSON.parse(records[0].body), head, backend); } catch { /* malformed evidence */ }
+      }
+      if (!valid) missing.push({ file, title, witness: w.name, reason: 'Missing, duplicate, malformed or mismatched witness' });
+    }
+  }
+  return missing;
+}

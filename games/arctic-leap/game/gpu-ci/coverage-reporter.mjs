@@ -1,4 +1,21 @@
-import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { inspectRequired } from './coverage-contract.mjs';
+
+// Read both Playwright attachment forms without losing file-backed receipts.
+function witness(attachment) {
+  try { return { name: attachment.name, body: attachment.body ? attachment.body.toString('utf8') : readFileSync(attachment.path, 'utf8') }; }
+  catch { return { name: attachment.name, body: null }; }
+}
+function oceanArtifacts(root) {
+  const found = [];
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const path = join(root, entry.name);
+    if (entry.isDirectory() && !entry.name.startsWith('.')) found.push(...oceanArtifacts(path));
+    else if (entry.isFile() && entry.name === 'ocean-wave.json') found.push(witness({ name: entry.name, path }));
+  }
+  return found;
+}
 
 /** Report actual execution outcomes, including tests which never ran. A green
  * capability suite must not conceal skipped mandatory probes. */
@@ -12,23 +29,14 @@ export default class CoverageReporter {
       attempts: test.results.map(attempt => ({
         status: attempt.status,
         annotations: attempt.annotations ?? test.annotations,
-        witnesses: attempt.attachments.filter(a => a.contentType === 'application/json' && a.body).map(a => ({
-          name: a.name, body: a.body.toString('utf8'),
-        })),
+        witnesses: attempt.attachments.filter(a => a.contentType === 'application/json').map(witness),
       })),
       annotations: test.annotations,
     }));
-    // Explicit fixture inventory: accidental removal, filtering or skipped
-    // backend cases must not produce a successful strict fixture lane.
-    const expected = this.kind === 'tsl-fixtures' ? [
-      ['shader-foundation.spec.ts', 'GPU-02 shared TSL graph on actual webgl2', 'shader-backend-witness'],
-      ['shader-foundation.spec.ts', 'GPU-02 shared TSL graph on actual webgpu', 'shader-backend-witness'],
-      ['fur-node-skin.spec.ts', 'synthetic node base coat: webgl', 'backend-status'],
-      ['fur-node-skin.spec.ts', 'synthetic node base coat: webgpu', 'backend-status'],
-    ] : [];
-    const missing = expected.filter(([file, title, witness]) => !tests.some(test =>
-      test.name.includes(file) && test.name.endsWith(' > ' + title) &&
-      test.attempts.some(attempt => attempt.witnesses.some(a => a.name === witness))));
+    mkdirSync('gpu-ci-results', { recursive: true });
+    const artifacts = this.kind === 'capability' ? oceanArtifacts('gpu-ci-results') : [];
+    const missing = inspectRequired({ suite: this.kind, backend: process.env.GPU_CI_BACKEND,
+      head: process.env.HEAD_SHA, tests, artifacts });
     const incomplete = missing.length > 0 || tests.length === 0 || tests.some(test =>
       test.outcome !== 'expected' || test.attempts.length !== 1 ||
       test.attempts[0].status !== 'passed');
@@ -42,7 +50,7 @@ export default class CoverageReporter {
       suiteStatus: result.status,
       mandatoryProbesComplete: !incomplete && result.status === 'passed',
       gaps: [...new Map(gaps.map(gap => [JSON.stringify(gap), gap])).values()],
-      tests,
+      tests, artifacts,
     };
     mkdirSync('gpu-ci-results', { recursive: true });
     writeFileSync(this.kind === 'capability' ? 'gpu-ci-results/coverage.json' : 'gpu-ci-results/tsl-fixture-coverage.json', JSON.stringify(coverage, null, 2) + '\n');
