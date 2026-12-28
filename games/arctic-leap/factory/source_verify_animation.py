@@ -239,7 +239,18 @@ def verify_animation(data,result,vertices):
     roots = [row["bone"] for row in hierarchy if row["parent"] is None]
     require(root == (roots[0] if len(roots)==1 else None), "Invalid root motion witness binding")
     root_index = joints[root][0] if root is not None else None
-    indices = witness["indices"]
+    mesh_indices = witness["meshIndices"]
+    require(1<=len(mesh_indices)<=8 and witness["mesh"]==min(mesh_indices)
+            and set(mesh_indices)==set(result["skinBindingByMesh"]), "Incomplete animated mesh coverage")
+    indices = []
+    for name,local in sorted(mesh_indices.items()):
+        binding = result["skinBindingByMesh"][name]["binding"]
+        mesh_nodes = [n for n in document["nodes"] if n.get("name")==name and "skin" in n and "mesh" in n]
+        require(len(mesh_nodes)==1 and mesh_nodes[0]["skin"]==node["skin"]
+                and binding["rig"]==skin["name"], "Animated meshes do not share the verified skin")
+        require(local and all(type(i) is int and 0<=i<binding["vertexCount"] for i in local)
+                and local==sorted(set(local)), "Invalid mesh-qualified animation indices")
+        indices.extend((name,i) for i in local)
     require(0 < len(indices) <= MAX_VERTICES and set(vertices)==set(indices) and
             all(vertices[i] is not None for i in indices), "Incomplete animated vertex correspondence")
     animations = {clip["name"]:clip for clip in document.get("animations",[])}
@@ -280,6 +291,7 @@ def verify_animation(data,result,vertices):
             continue
         maximum,squares,count = 0.,0.,0
         root_source,root_runtime = [],[]
+        mesh_errors = {name:[0.,0.,0] for name in mesh_indices}
         for row in clip["samples"]:
             total_samples += 1
             require(total_samples <= MAX_SAMPLES, "Animation sample budget exceeded")
@@ -304,11 +316,20 @@ def verify_animation(data,result,vertices):
                 maximum = max(maximum,error)
                 squares += error*error
                 count += 1
+                stats = mesh_errors[i[0]]
+                stats[0] = max(stats[0],error)
+                stats[1] += error*error
+                stats[2] += 1
         require(count>0, "Empty animation comparison")
         root_report = (root_trajectory(root_source,root_runtime) if root_index is not None
                        else {"status":"unsupported","reason":"Requires exactly one authored skeletal root"})
         reports[name] = {"status":"matched" if maximum<=POSITION_TOLERANCE else "mismatch",
                          "rootMotion":root_report,
+                         "meshes":{name:{"status":"matched" if stats[0]<=POSITION_TOLERANCE else "mismatch",
+                                         "vertices":len(mesh_indices[name]),"positionComparisons":stats[2],
+                                         "maxPositionResidualMetres":stats[0],
+                                         "rmsPositionResidualMetres":math.sqrt(stats[1]/stats[2])}
+                                   for name,stats in sorted(mesh_errors.items())},
                          "samples":len(clip["samples"]),"vertices":len(indices),
                          "maxPositionResidualMetres":maximum,"rmsPositionResidualMetres":math.sqrt(squares/count),
                          **coverage}
@@ -317,7 +338,9 @@ def verify_animation(data,result,vertices):
     root_statuses = [row.get("rootMotion",{}).get("status","unsupported") for row in reports.values()]
     root_status = ("mismatch" if "mismatch" in root_statuses else
                    "matched" if root_statuses and all(v=="matched" for v in root_statuses) else "unsupported")
-    return {"status":status,"mesh":witness["mesh"],"clips":reports,"positionToleranceMetres":POSITION_TOLERANCE,
+    return {"status":status,"mesh":witness["mesh"],"meshCount":len(mesh_indices),
+            "sampledVerticesByMesh":{name:len(local) for name,local in sorted(mesh_indices.items())},
+            "clips":reports,"positionToleranceMetres":POSITION_TOLERANCE,
             "rootMotionStatus":root_status,"rootBone":root,
             "runtimeSHA256":hashlib.sha256(data).hexdigest(),"keyCount":total_keys,
             "totalExtraVertexSamples":total_extra,"totalTimeSamples":total_samples,
@@ -442,3 +465,20 @@ def root_translation_mutation(data,result,vertices):
     require(report["translationStatus"]=="mismatch" and report["maxTranslationResidualMetres"]>.04,
             "Root translation corruption not detected")
     return "exported-root-translation-corruption"
+
+
+def mesh_local_mutation(data,result,vertices):
+    """Corrupt one secondary mesh probe, preserving every primary mesh probe."""
+    witness = result["sourceAnimationWitness"]
+    require(len(witness["meshIndices"])==2, "Expected two-mesh fixture")
+    primary,secondary = sorted(witness["meshIndices"])
+    changed = dict(vertices)
+    key = (secondary,witness["meshIndices"][secondary][0])
+    point,weights = changed[key]
+    changed[key] = ((point[0]+.05,point[1],point[2]),weights)
+    report = verify_animation(data,result,changed)
+    require(report["status"]=="mismatch" and all(
+        clip["meshes"][primary]["status"]=="matched"
+        and clip["meshes"][secondary]["status"]=="mismatch"
+        for clip in report["clips"].values()), "Secondary mesh mismatch hidden by primary mesh")
+    return "secondary-mesh-local-sampled-position-corruption"
