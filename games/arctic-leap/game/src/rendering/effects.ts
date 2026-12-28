@@ -1,8 +1,10 @@
 import { Group, Mesh, Vector2, Vector4, type ShaderMaterial } from 'three';
 import type { Moment, Paw } from '../feedback/moments';
-import { floePose, floeTop, toLocal, type Course, type FloePose } from '../simulation/course';
+import type { SwimWake } from '../feedback/swim-wake';
+import { directionToWorld, floePose, floeTop, toLocal, toWorld, type Course, type FloePose } from '../simulation/course';
 import { createRandom, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
+import { RECOVERY } from '../simulation/constants';
 import type { Bear } from '../simulation/simulation';
 import { airMaterial, BREATH, DROP, foamMaterial, POWDER, printMaterial, SNOW, SPRAY, snowfallMaterial, type EffectUniforms } from './effects/materials';
 import { Pool } from './effects/pool';
@@ -12,6 +14,8 @@ import type { QualityName } from './quality';
 export interface EffectLevel {
   /** Sprites in the air, pieces of foam and paw prints that can exist at once. */
   air: number; foam: number; prints: number;
+  /** Reserved persistent wake slots in the existing foam mesh. */
+  wake: number;
   /** Drops and foam when the bear or a fish hits the water, snow in a landing or take-off and per running step. */
   splash: number; splashFoam: number; fish: number; fishFoam: number; kick: number; puff: number;
   /** Drops per second from a wet coat, puffs in one breath, and flakes in the air. */
@@ -19,12 +23,25 @@ export interface EffectLevel {
 }
 
 export const EFFECTS: Record<QualityName, EffectLevel> = {
-  low: { air: 90, foam: 14, prints: 24, splash: 24, splashFoam: 6, fish: 8, fishFoam: 2, kick: 10, puff: 1, drips: 4, breath: 0, flakes: 0 },
-  medium: { air: 220, foam: 28, prints: 64, splash: 60, splashFoam: 11, fish: 16, fishFoam: 3, kick: 24, puff: 2, drips: 9, breath: 2, flakes: 250 },
-  high: { air: 400, foam: 40, prints: 96, splash: 110, splashFoam: 15, fish: 28, fishFoam: 4, kick: 40, puff: 3, drips: 16, breath: 3, flakes: 600 },
+  low: { air: 90, foam: 14, prints: 24, wake: 5, splash: 24, splashFoam: 6, fish: 8, fishFoam: 2, kick: 10, puff: 1, drips: 4, breath: 0, flakes: 0 },
+  medium: { air: 220, foam: 28, prints: 64, wake: 10, splash: 60, splashFoam: 11, fish: 16, fishFoam: 3, kick: 24, puff: 2, drips: 9, breath: 2, flakes: 250 },
+  high: { air: 400, foam: 40, prints: 96, wake: 12, splash: 110, splashFoam: 15, fish: 28, fishFoam: 4, kick: 40, puff: 3, drips: 16, breath: 3, flakes: 600 },
 };
 
 const WET_SECONDS = 5, PRINT_SECONDS = 12;
+/** A bear that pulls itself out: this many times more water runs off it at first than drips later, for this many seconds. */
+const POUR = 17, POURING = 1.3;
+/** A climbing bear is drawn this far ahead of its place, in metres. */
+const HAULED = 0.16;
+/** The water heaves as it throws itself onto the edge, and where its hind legs kick: seconds from the start of the climb, metres behind its place and to the side, share of a full splash, force and width. */
+const HEAVES = [[0.10, 0.10, 0, 0.8, 0.8, 0.46], [0.32, 0.40, 0.14, 0.4, 0.75, 0.16], [0.54, 0.34, -0.14, 0.4, 0.75, 0.16]] as const;
+/** Where the paws come down in the `climb` clip: seconds from its start to touching and leaving the snow, metres inside the edge and to the left, share of the snow of a landing. */
+const GRIPS = [
+  [0.29, 0.88, 'FL', 0.23, 0.18, 0.4], [0.38, 1.00, 'FR', 0.22, -0.18, 0.4], [1.00, 1.50, 'FL', 0.50, 0.13, 0.25], [1.04, 1.29, 'HL', 0.02, 0.24, 0.35],
+  [1.17, 2, 'FR', 0.62, -0.10, 0.25], [1.21, 1.54, 'HR', 0.05, -0.19, 0.25], [1.46, 2, 'HL', 0.21, 0.14, 0.12], [1.58, 2, 'FL', 0.63, 0.10, 0.12],
+] as const;
+/** Its chest and belly slide over the edge and push loose snow off it, from and until these seconds, in so many goes. */
+const SLIDE = { from: 0.5, until: 0.98, goes: 6, share: 0.14 };
 /** How long a paw stays down, so that its print appears as the paw leaves. */
 const STANCE = { running: 0.17, walking: 0.66 };
 /** Where the paws come down in a landing: to the left, and ahead. */
@@ -45,18 +62,24 @@ export class Effects {
   private readonly floes: Vector4[];
   private readonly size = new Vector2();
   private random = createRandom(1);
+  private wakeRandom = createRandom(1);
   private wetUntil = 0;
+  /** How many of the heaves of this climb are done. */
+  private heaved: number = HEAVES.length;
+  /** How many paws have come down in this climb, and how often the belly has pushed snow off the edge. */
+  private gripped: number = GRIPS.length;
+  private slid = SLIDE.goes;
   private lastDrip = 0;
   private nextBreath = 1;
   /** Rises to 1 while running and settles again. */
   private effort = 0;
   private last = 0;
 
-  constructor(private readonly course: Course, quality: QualityName) {
+  constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null) {
     const level = (this.level = EFFECTS[quality]);
     this.floes = course.floes.map(() => new Vector4(0, 0, 1, 0));
     this.air = new Pool(level.air, ['from', 'go', 'look', 'more']);
-    this.foam = new Pool(level.foam, ['from', 'go', 'look']);
+    this.foam = new Pool(level.foam + level.wake, ['from', 'go', 'look'], level.wake);
     this.prints = new Pool(level.prints, ['from', 'go', 'look']);
     this.meshes = [
       { pool: this.prints, mesh: this.add(this.prints, printMaterial(this.uniforms, this.floes), 1) },
@@ -91,8 +114,12 @@ export class Effects {
   reset() {
     for (const { pool } of this.meshes) pool.clear();
     this.random = createRandom((this.course.seed ^ 0x5ea) >>> 0);
+    this.wakeRandom = createRandom((this.course.seed ^ 0x57a9e) >>> 0);
     this.wetUntil = this.lastDrip = this.effort = this.last = 0;
     this.nextBreath = 1;
+    this.heaved = HEAVES.length;
+    this.gripped = GRIPS.length;
+    this.slid = SLIDE.goes;
   }
 
   /** `time` is the game time at which it happened. */
@@ -107,11 +134,11 @@ export class Effects {
       }
       case 'fish-out': this.splash(moment.position, time, level.fish, level.fishFoam, 0.6, 0.09); break;
       case 'fish-in': this.splash(moment.position, time, Math.ceil(level.fish * 0.7), level.fishFoam, 0.44, 0.09); break;
-      case 'stroke': this.stroke(moment.position, moment.yaw, time); break;
+      case 'stroke': this.stroke(moment.position, moment.yaw, time); this.wakeFoam(moment.position, moment.wake, time); break;
       case 'launch': this.kick(moment.position, moment.yaw, time, moment.floe, Math.ceil(level.kick * 0.6), -1.3); break;
       case 'land': this.kick(moment.position, moment.yaw, time, moment.floe, level.kick, 0.7); this.landed(moment.position, moment.yaw, moment.floe, time); break;
       case 'step': this.step(moment, time); break;
-      case 'climb': this.wetUntil = Infinity; this.lastDrip = time; this.foamPatch(moment.position, time, Math.ceil(level.splashFoam / 3), 0.35, 0.3); break;
+      case 'climb': this.wetUntil = Infinity; this.lastDrip = time; this.heaved = this.gripped = this.slid = 0; break;
       case 'climbed': this.wetUntil = time + WET_SECONDS; break;
       default: break;
     }
@@ -127,6 +154,8 @@ export class Effects {
     if (seconds > 0) {
       const speed = Math.hypot(bear.velocity.x, bear.velocity.z), busy = bear.mode === 'ice' ? Math.min(1, speed / 1.8) : 1;
       this.effort += (busy - this.effort) * Math.min(1, seconds * (busy > this.effort ? 0.5 : 0.18));
+      this.heave(time, at, yaw, bear);
+      this.haul(time, bear);
       this.drip(time, at, yaw, bear);
       this.breathe(time, yaw, mouth, bear);
     }
@@ -146,23 +175,64 @@ export class Effects {
 
   /** A crown of drops thrown up and out, a little spray in the middle, and torn foam that stays behind. */
   private splash(at: Vec3, time: number, drops: number, foam: number, force: number, radius: number) {
-    const spray = Math.ceil(drops * 0.24), lean = this.between(0, 2 * Math.PI);
+    // A body throws up a wall of white water, a fish mostly loose drops.
+    const body = radius > 0.3, spray = Math.ceil(drops * (body ? 0.42 : 0.24)), lean = this.between(0, 2 * Math.PI);
     for (let i = 0; i < drops; i++) {
       const angle = this.between(0, 2 * Math.PI), out = 0.55 + 0.45 * this.random(), birth = time + this.between(0, 0.07);
       const x = at.x + Math.sin(angle) * radius * out, z = at.z + Math.cos(angle) * radius * out;
       // Uneven: one side throws higher than the other.
       const side = 0.72 + 0.28 * Math.cos(angle - lean);
       if (i < spray) {
-        const wide = this.between(0.2, 0.42) * force;
-        this.sprite(SPRAY, birth, this.between(0.25, 0.48), x, 0.02, z, Math.sin(angle) * 1.5 * force, this.between(2.2, 4.6) * force * side, Math.cos(angle) * 1.5 * force,
-          wide * 0.4, wide * 1.4, 0.46, 0, 3);
+        const wide = this.between(0.2, 0.42) * force * (body ? 1.15 : 1), away = (body ? this.between(1.6, 3) : 1.5) * force;
+        this.sprite(SPRAY, birth, this.between(0.25, 0.48), x, 0.02, z, Math.sin(angle) * away, (body ? this.between(1.3, 3.1) : this.between(2.2, 4.6)) * force * side, Math.cos(angle) * away,
+          wide * 0.4, wide * 1.4, body ? 0.85 : 0.6, 0, body ? 1.6 : 2.4);
       } else {
         const speed = this.between(0.5, 1.05) * force, up = this.between(3, 5.6) * speed * side, away = this.between(0.7, 2.6) * speed;
-        const size = this.random() < 0.25 ? this.between(0.035, 0.062) : this.between(0.012, 0.032);
+        const size = this.random() < 0.25 ? this.between(0.026, 0.044) : this.between(0.012, 0.032);
         this.sprite(DROP, birth, 1.1, x, 0.01, z, Math.sin(angle) * away, up, Math.cos(angle) * away, size * Math.min(1, force * 1.6), size * 0.8, 1, 0, 0.35);
       }
     }
     this.foamPatch(at, time, foam, radius * 1.5, Math.min(0.62, 0.62 * force));
+  }
+
+  /** The water around a bear that pulls itself out. Placed by where the bear is then, for it turns to the ice as it climbs. */
+  private heave(time: number, at: Vec3, yaw: number, bear: Bear) {
+    if (bear.mode !== 'climb') return;
+    const { level } = this, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    for (let next = HEAVES[this.heaved]; next && bear.climb.time >= next[0]; next = HEAVES[++this.heaved]) {
+      const [, back, side, share, force, radius] = next;
+      this.splash({ x: at.x - sin * back + cos * side, y: 0, z: at.z - cos * back - sin * side }, time, Math.ceil(level.splash * share), Math.ceil(level.splashFoam * share), force, radius);
+    }
+  }
+
+  /** Snow that the paws and the belly of a climbing bear push away, and the prints it leaves. Placed on the floe, so that both drift with it. */
+  private haul(time: number, bear: Bear) {
+    const floe = this.course.floes[bear.floe];
+    if (bear.mode !== 'climb' || !floe) return;
+    const { from, to, time: since } = bear.climb, { level } = this, pose = floePose(floe, time), top = floeTop(floe);
+    const path = Math.hypot(to.x - from.x, to.z - from.z) || 1, x = (to.x - from.x) / path, z = (to.z - from.z) / path;
+    // The climb ends this far inside the edge.
+    const spot = (inside: number, left: number) => { const on = inside - RECOVERY.climbInset; return toWorld(pose, to.x + x * on + z * left, to.z + z * on - x * left); };
+    const ahead = directionToWorld(pose, x, z);
+    for (let next = GRIPS[this.gripped]; next && since >= next[0]; next = GRIPS[++this.gripped]) {
+      const [down, up, paw, inside, left, share] = next, at = spot(inside, left);
+      this.crumbs(at, ahead, time, Math.ceil(level.kick * share), top, top, 0.10, 0.5);
+      this.print(at.x, at.z, Math.atan2(ahead.x, ahead.z), paw, bear.floe, time, up - down);
+    }
+    for (; this.slid < SLIDE.goes && since >= SLIDE.from + (SLIDE.until - SLIDE.from) * this.slid / (SLIDE.goes - 1); this.slid++)
+      this.crumbs(spot(-0.03, this.between(-0.2, 0.2)), ahead, time, Math.ceil(level.kick * SLIDE.share), top, 0, 0.12, -0.5);
+  }
+
+  /** Lumps of loose snow, and a little powder between them. `along` is their speed in the direction the bear faces. */
+  private crumbs(at: { x: number; z: number }, ahead: { x: number; z: number }, time: number, count: number, top: number, ground: number, spread: number, along: number) {
+    for (let i = 0; i < count; i++) {
+      const angle = this.between(0, 2 * Math.PI), sin = Math.sin(angle), cos = Math.cos(angle), out = this.between(0.3, 1.1), birth = time + this.between(0, 0.06);
+      const x = at.x + sin * spread, z = at.z + cos * spread, vx = sin * out + ahead.x * along, vz = cos * out + ahead.z * along;
+      if (i % 4) {
+        const size = this.between(0.016, 0.05);
+        this.sprite(SNOW, birth, this.between(0.4, 0.6), x, top + 0.02, z, vx, this.between(0.5, 1.6), vz, size, size * 0.8, 1, ground, 1.4);
+      } else this.sprite(POWDER, birth, this.between(0.35, 0.6), x, top + 0.04, z, vx, this.between(0.2, 0.7), vz, 0.08, this.between(0.18, 0.3), 0.5, ground, 6);
+    }
   }
 
   private foamPatch(at: Vec3, time: number, pieces: number, spread: number, size: number) {
@@ -180,6 +250,30 @@ export class Effects {
     for (let i = 0; i < Math.ceil(this.level.fish / 4); i++)
       this.sprite(DROP, time + this.between(0, 0.1), 0.5, x, 0.02, z, this.between(-0.5, 0.5), this.between(0.6, 1.4), this.between(-0.5, 0.5), 0.014, 0.01, 0.7, 0, 0.5);
     if (this.level.fishFoam > 2) this.foamPatch({ x, y: 0, z }, time, 1, 0.1, 0.22);
+  }
+
+  /** Foam left at the stroke's world position, not attached to the bear. */
+  private wakeFoam(at: Vec3, wake: SwimWake | undefined, time: number) {
+    if (!wake || wake.strength <= 0) return;
+    const { x, z, strength } = wake;
+    const count = this.level.wake > 5 ? 2 : 1;
+    const first = this.wakeRandom() < 0.5 ? -1 : 1;
+    for (let i = 0; i < count; i++) {
+      const side = i === 0 ? first : -first;
+      const back = 0.38 + this.wakeRandom() * 0.18;
+      const width = 0.20 + this.wakeRandom() * 0.12;
+      const px = at.x - x * back + z * side * width, pz = at.z - z * back - x * side * width;
+      // Reject origins inside a moving floe's authoritative outline at emission.
+      if (this.course.floes.some(f => {
+        const local = toLocal(floePose(f, time), px, pz);
+        return edgeInfo(FLOE_SHAPES[f.model].outline, local.x, local.z).inset >= 0;
+      })) continue;
+      const slot = this.foam.addReserved(time, 2.4 + 0.6 * strength);
+      this.foam.set(slot, 0, px, 0.02, pz);
+      // Slow outward spread and residual backward motion, both cosmetic.
+      this.foam.set(slot, 1, (z * side * 0.34 - x * 0.15) * strength, 2.0, (-x * side * 0.34 - z * 0.15) * strength);
+      this.foam.set(slot, 2, 0.28 + 0.16 * strength, Math.atan2(-x, z), this.wakeRandom(), 0.55 * strength);
+    }
   }
 
   /** Powder pushed out by the paws. `along` is its speed in the direction the bear faces. */
@@ -205,7 +299,7 @@ export class Effects {
     const slot = this.prints.add(time + delay, PRINT_SECONDS), left = paw[1] === 'L';
     // Paws turn in a little, and no two prints lie quite alike.
     const turn = yaw - pose.yaw + (left ? -0.12 : 0.12) + this.between(-0.08, 0.08);
-    this.prints.set(slot, 0, local.x, floeTop(floe) + 0.004, local.z);
+    this.prints.set(slot, 0, local.x, (this.snowAt?.(on, local.x, local.z) ?? floeTop(floe)) + 0.006, local.z);
     this.prints.set(slot, 1, on, paw[0] === 'H' ? 0.185 : 0.16, turn);
     this.prints.set(slot, 2, this.between(0.6, 0.8), 0.145, left ? 1 : -1, 0);
     return true;
@@ -227,16 +321,22 @@ export class Effects {
     }
   }
 
-  /** Water running out of the coat, less and less. */
+  /** Water running out of the coat, less and less: it pours while the bear pulls itself out, then drips. */
   private drip(time: number, at: Vec3, yaw: number, bear: Bear) {
     if (time >= this.wetUntil || (bear.mode !== 'climb' && bear.mode !== 'ice')) { this.lastDrip = time; return; }
-    const left = this.wetUntil === Infinity ? 1 : (this.wetUntil - time) / WET_SECONDS, gap = 1 / (this.level.drips * (0.15 + 0.85 * left * left)), sin = Math.sin(yaw), cos = Math.cos(yaw);
-    const ground = bear.mode === 'climb' ? 0 : floeTop(this.course.floes[bear.floe]!);
+    const climbing = bear.mode === 'climb', left = climbing ? 1 : (this.wetUntil - time) / WET_SECONDS, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const pour = climbing ? Math.max(0, 1 - bear.climb.time / POURING) : 0, gap = 1 / (this.level.drips * (0.15 + 0.85 * left * left + POUR * pour));
+    const floe = this.course.floes[bear.floe], pose = floe && floePose(floe, time);
     while (time - this.lastDrip >= gap) {
       this.lastDrip += gap;
-      const length = this.between(-0.35, 0.35), width = this.between(-0.14, 0.14), size = this.between(0.010, 0.018);
-      this.sprite(DROP, this.lastDrip, 0.7, at.x + sin * length + cos * width, at.y + this.between(0.22, 0.42), at.z + cos * length - sin * width,
-        this.between(-0.15, 0.15), 0, this.between(-0.15, 0.15), size, size, 0.8, ground, 0.4);
+      // From the flanks, the belly and the legs; the back sheds towards them.
+      const length = this.between(-0.38, 0.38) + HAULED * pour, side = this.random() < 0.5 ? -1 : 1, width = side * this.between(climbing ? 0.1 : 0.02, 0.17), size = this.between(0.010, 0.018) * (1 + 1.1 * pour);
+      const x = at.x + sin * length + cos * width, z = at.z + cos * length - sin * width, y = at.y + this.between(0.22, climbing ? 0.55 : 0.42);
+      const local = pose && toLocal(pose, x, z), ground = floe && local && edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset > 0 ? floeTop(floe) : 0;
+      if (y <= ground) continue;
+      const away = side * pour * this.between(0.1, 0.5);
+      if (pour > 0.2 && this.random() < 0.16) this.sprite(SPRAY, this.lastDrip, 0.36, x, y, z, cos * away, -0.7, -sin * away, 0.07, 0.18, 0.7, ground, 1);
+      else this.sprite(DROP, this.lastDrip, 0.7, x, y, z, this.between(-0.15, 0.15) + cos * away, 0, this.between(-0.15, 0.15) - sin * away, size, size, 0.85, ground, 0.4);
     }
   }
 

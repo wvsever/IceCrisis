@@ -71,3 +71,10 @@ button.mute { padding: .35rem .8rem; background: #2b4b5a; color: inherit; font-s
 @media (prefers-reduced-motion: reduce) {
   .hud .bottom, .hud .popup { transition: none; }
 }
+
+/* Keep sliders outside precision aiming. They are available on the title and while paused/ended. */
+.volume-control { display: flex; align-items: center; gap: .55rem; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.volume-control input { min-width: 0; width: 7rem; accent-color: #7ad7f0; }
+#title .volume-control { display: inline-flex; margin: 0 0 0 .75rem; vertical-align: middle; }
+#game .volume-control { display: none; position: absolute; z-index: 2; right: 1rem; bottom: 3.9rem; padding: .4rem .6rem; border-radius: .4rem; background: #102a38ed; }
+#game:has(.panel) .volume-control { display: flex; }

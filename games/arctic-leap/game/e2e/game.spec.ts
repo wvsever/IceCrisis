@@ -25,6 +25,8 @@ async function start(page: Page) {
 }
 
 test('jump, miss, swim, climb out and jump again', async ({ page }) => {
+  // Build machines draw the real models slowly, and some are slower than others.
+  test.setTimeout(240_000);
   const bot = await start(page);
   expect((await bot.hop(1, false)).bear.floe).toBe(1);
   // A tap on Space from the edge falls short.
@@ -152,6 +154,8 @@ for (const quality of ['medium', 'high']) test(`${quality} graphics draw the sce
 });
 
 test('a jump and a splash with every effect stay within the drawing budget', async ({ page }) => {
+  // The most detailed picture of the real models, which a machine without a graphics card draws slowly.
+  test.setTimeout(360_000);
   await page.goto('/?debug&quality=high');
   await page.check('#drag');
   await page.click('#start');
@@ -220,12 +224,19 @@ test('without ?debug nothing is measured or exposed', async ({ page }) => {
 });
 
 test('the built page carries the content policy and uses relative paths', async ({ page }) => {
-  await page.goto('/');
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/?quality=low');
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
   // Unreviewed factory drafts never reach a build, even when the folder is there.
-  await expect(page.locator('#models')).toContainText('temporary shapes');
+  await expect(page.locator('#models')).not.toContainText(/draft|temporary/);
   for (const url of await page.locator('script[src], link[rel=stylesheet]').evaluateAll((all) => all.map((e) => e.getAttribute('src') ?? e.getAttribute('href'))))
     expect(url).toMatch(/^\.\//);
+  await page.click('#start');
+  await expect(page.locator('.hud .hint')).not.toBeEmpty({ timeout: 60_000 });
+  // The models that the owner approved come with the page, each with its simpler versions.
+  for (const id of ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']) for (const kind of ['glb', 'levels']) expect(asked).toContain(`/models/${id}.${kind}`);
+  expect(asked.filter((path) => path.startsWith('/drafts/'))).toEqual([]);
 });
 
 test('the content policy lets textures inside a model through, and nothing from outside', async ({ page }) => {

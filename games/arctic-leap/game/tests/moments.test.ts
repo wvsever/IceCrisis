@@ -53,7 +53,10 @@ describe('moments', () => {
     const half = 60 * RECOVERY.energy * 0.35, swim = [...watch(course, state, tracker, { moveX: 1 }, half), ...watch(course, state, tracker, { moveX: -1 }, half)];
     expect(types(swim)).toEqual(['energy-low']);
     // Two for each loop of the clip, which has 32 intervals at 24 fps.
-    const strokes = swim.filter((m) => m.type === 'stroke').length, expected = ((2 * half) / 60) / (32 / 24 / 2);
+    const strokeEvents = swim.filter(m => m.type === 'stroke');
+    const strokes = strokeEvents.length, expected = ((2 * half) / 60) / (32 / 24 / 2);
+    expect(strokeEvents.every(m => m.type === 'stroke' && m.wake !== undefined)).toBe(true);
+    expect(strokeEvents.some(m => m.type === 'stroke' && (m.wake?.strength ?? 0) > 0)).toBe(true);
     expect(strokes).toBeGreaterThanOrEqual(Math.floor(expected) - 1);
     expect(strokes).toBeLessThanOrEqual(Math.ceil(expected));
 
@@ -61,7 +64,7 @@ describe('moments', () => {
     expect(types(back)).toEqual(['climb', 'climbed']);
   });
 
-  const fish: Fish = { id: 0, center: { x: 0, z: 3.8 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 2 };
+  const fish: Fish = { id: 0, gap: 0, center: { x: 0, z: 3.8 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 2 };
 
   test('a fish announces itself, breaks the surface and falls back, at the water line', () => {
     const { course, state, tracker } = setUp([fish]);

@@ -1,6 +1,6 @@
 # Arctic Leap: the game
 
-A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. Builds draw the bear, fish and ice as temporary shapes and make their sounds in code, because no factory model has been accepted yet. Local play can use [factory drafts](#factory-drafts).
+A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. The bear, fish and ice are [five factory models approved by the owner](../docs/owner-approved-models.md); the sounds are made in code. Local play can also use [factory drafts](#factory-drafts).
 
 ## Run it
 You need a desktop computer or laptop, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
@@ -16,6 +16,7 @@ Open http://localhost:5173 and press Start. Stop the server with Ctrl+C.
 |---|---|
 | `npm run dev` | Starts the game locally |
 | `npm test` | Tests the simulation in Node, without a browser |
+| `npm run models` | Calculates the simpler versions of the models again, after a model has changed |
 | `npm run build` | Checks types and writes the static site to `dist/` |
 | `npm run preview` | Serves `dist/` at http://localhost:4173 |
 | `npm run test:drafts` | Crosses the course with the [factory drafts](#factory-drafts) on this computer |
@@ -41,11 +42,11 @@ Cross ten drifting floes and catch fish in mid-air on the way.
 | Amber dashed ring | Close to the edge |
 | Red cross | Lands in the water |
 
-The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. A clean white ring on the water is always a fish about to leap; it shows faintly through the bear.
+The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. Fine white rings on the water are always a fish about to leap; they show faintly through the bear. Lines have the same width at any size, and the landing fades a little once the bear has jumped.
 
 A full charge jumps too far for most floes: let go when the landing marker is well inside the next one, or press Q and charge again.
 
-A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 seconds. Jump as it breaks the surface and click when it is near the bear's head. A fish gives 10 points, times up to 4 for a streak; falling in the water ends the streak. Each metre forward gives one point, once. In the water energy lasts 15 seconds. The run ends on the tenth floe or when energy runs out.
+A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 seconds. Every gap has two fish that take turns on the same path, so one leaps about every two seconds; the gap gives one catch, and the other fish then leaves. Jump as it breaks the surface and click when it is near the bear's head. A fish gives 10 points, times up to 4 for a streak; falling in the water ends the streak. Each metre forward gives one point, once. In the water energy lasts 15 seconds. The run ends on the tenth floe or when energy runs out.
 
 If the browser refuses to capture the mouse, drag to aim. Add `?seed=3` to the address for another course.
 
@@ -62,10 +63,17 @@ Add `?debug` to the address for a panel with frame times (p50, p95 and p99: half
 
 The existing WebGL renderer requests a high-performance GPU; actual adapter selection is controlled by the browser and operating system. GPU acceleration takes place on the player's device, not Keystone. WebGPU, automatic quality adaptation and actual GPU timing are investigation items, not claims of implemented support. Software-rendered CI does not establish hardware performance. Collect comparable measurements on physical laptops before defining numerical performance targets. See [client GPU architecture](../docs/architecture.md#client-gpu-and-evidence-led-performance).
 
-## Factory drafts
-Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing stay temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
+## Models
+`public/models/` holds the five models and, for each, a `.levels` file with its simpler versions for use at a distance and under the fur. They are calculated beforehand by `npm run models`, because the content policy of a build refuses the WebAssembly that makes them. `npm test` fails if they do not fit their model. Together the models take 15.5 MiB.
 
-The drafts have no simpler versions for use at a distance, so the development server makes them while loading, with the simplifier that comes with Three.js. A build cannot do that: its content policy refuses WebAssembly. Accepted models have to bring their own.
+Add `?shapes` to the address to play with temporary shapes instead.
+
+## Factory drafts
+Drafts on this computer replace the models of the game, for trying out new versions.
+
+Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing are drawn as temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
+
+The drafts have no simpler versions for use at a distance, so the development server makes them while loading, with the simplifier that comes with Three.js. A build cannot do that.
 
 Drafts are unreviewed. Git ignores the folder, and only the development server uses it: `npm run build` never includes them.
 
@@ -74,18 +82,24 @@ Drafts are unreviewed. Git ignores the folder, and only the development server u
 
 - **Fixed steps.** 60 per second. The same course and controls give exactly the same run. After a stall the game slows down instead of catching up.
 - **Floe motion is a function of time.** The jump preview therefore flies the real jump, with the floes where they will be. Tolerance: a landing is within 1 mm of the preview at the moment of release (500 random jumps in `tests/jump.test.ts`). "Uncertain" means less than 0.25 m inside the edge.
-- **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps over the middle of the gap, where a good jump passes, clear of the ice.
+- **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps over the middle of the gap, where a good jump passes, clear of the ice. The second fish of a gap follows the first half a cycle later and draws no random numbers, so a seed keeps its course.
 - **Assets** come only through `src/assets/loader.ts`, which gives a factory model where the host has one and a temporary shape otherwise. `src/rendering/animation.ts` plays the factory clips; the game state sets their timing, so paws, crouch, climb and leap keep step with the rules. **The page around the game** is reached only through `src/host/host.ts`.
 - **No external requests.** The built page carries a content policy that blocks them, and the browser tests check for them.
 - **Distant models are simpler.** `src/rendering/lod.ts` picks the simplest version whose error stays below about two pixels, separately for the view and the reflection. The floe under the bear is always drawn in full.
 - **One list of moments.** `src/feedback/moments.ts` turns the game state into what just happened (a paw comes down, a fish breaks the surface, the landing becomes safe). It is meant for everything that reacts to play, such as effects and sound, and it never changes the game.
 - **Effects are decoration.** `src/rendering/effects.ts` draws splashes, kicked-up snow, prints, breath and snowfall in at most four draw calls, from pools of fixed size and pictures made in code. They follow the game time, so they stop with the game.
-- **Scenery is decoration.** `src/world/decoration.ts` places it from its own random numbers, derived from the seed, so the course stays the same. Drifting ice keeps at least 4 m from every floe, jump and fish. For now it lies around the first three floes; `DRIFT_ICE_FLOES` there extends it to the whole course.
-- **The coat is made in the game.** `src/rendering/fur.ts` draws the bear's hair as instanced layers over a simplified skin, from the direction and length stored in the model. `fur-shader.ts` colours it, and makes it wet after a swim and snowy on the paws; `bear-shake.ts` shakes the water out. All of it is visual only. `?debug&fur=N` sets the number of layers, for measuring on a real laptop. The temporary bear has no hair.
+- **Each paw stands on the snow under it.** The rules use a flat top, the visible snow is uneven. `bear-paws.ts` bends every leg by the difference (at most 6 cm), after the clips and springs.
+- **Fish go around the bear.** The rules let a fish cross the place of a bear that does not snap at it. `src/rendering/fish-dodge.ts` draws it past the bear (`bear-body.ts` knows where the drawn bear is) and `bear-look.ts` turns the head to the fish during a snap. A caught fish goes into the open mouth. None of this decides a catch: that is up to the rules alone.
+- **The camera steps aside when there is nothing to aim.** Right behind the bear a leap looks like standing up. In the air, in the water and on the way out the camera swings to the bear's side and comes closer; on the ice it goes back behind the aim. With reduced motion it stays behind.
+- **A bear in the water is drawn a little beside its place.** The rules put it at its resting height at once and close against the ice. `bear-afloat.ts` lets it dive and bob after a fall, and draws it back so that its head stays out of the ice until the paws of the climb hold the edge.
+- **Scenery is decoration.** `src/world/decoration.ts` places it from its own random numbers, derived from the seed, so the course stays the same. Drifting ice keeps at least 4 m from every floe, jump and fish. It lies along the whole course.
+- **The coat is made in the game.** `src/rendering/fur.ts` draws the bear's hair as instanced layers over a simplified skin, from the direction and length stored in the model. `fur-shader.ts` colours it, and makes it wet after a swim and snowy on the paws; `bear-shake.ts` shakes the water out. All of it is visual only. `?debug&fur=N` sets the number of layers, for measuring on a real laptop. The temporary bear has no hair. From the distance of the game camera single hairs are too fine to see, so there it draws long locks along the hair instead, which the model brings in its occlusion map. Wet hair is darkest and shiniest where it leaves the water.
 - **Sound starts with Start.** `src/audio` turns moments into sound. Builds make every sound in code, as stand-ins for the factory's. Without audio the game plays silently.
 - **One sky.** `src/rendering/sky.ts` defines the sky once: the dome, the light on every object and the reflections in the water all use it.
 - **One film, one air.** `src/rendering/film.ts` turns light into picture colours for everything that is drawn, and gives floes, icebergs and distant land the same haze. Markers and cues are left out, so they keep their exact colours. It changes shader text of Three, and stops with an error if a new version of Three has no place for it.
-- **Snow and bear light each other.** `src/rendering/contact.ts` darkens the snow under each paw and the belly and lets the sun shine through the edges of the ice; the coat gets light back from the snow below, less in the air and almost none in the water. This is part of the existing materials and costs no draw calls. The temporary bear has no paw joints, so the temporary shapes do without.
+- **Snow and bear touch.** `src/rendering/contact.ts` follows the paws; the snow uses it for the shade and the rim of pushed-up snow around each paw, and the bear stands 1 cm deep in it. The rules use a flat top, but the snow one sees rises and falls by up to 6 cm around it, so `snow-level.ts` reads its height from the model: the bear is drawn at the mean height under its paws, and snow above a paw gives way in the shader. This moves only the picture. The coat gets light back from the snow below, less in the air and almost none in the water. The temporary bear has no paw joints, so it does without.
+- **Every floe has its own snow.** `src/rendering/snow.ts` adds wind ridges, glazed patches, grain and, on High, sparkle to the material of each floe, placed by the seed. Blown snow closes some of the open cracks, in other places on every floe, and each floe has an old crack that froze shut, so floes of one model do not look alike. It also lets the sun shine through the edges of the ice. It changes only colour and light: outline, height and collision stay the same. Temporary shapes keep their plain material.
+- **Waves run with one wind.** The ripples in `src/rendering/ocean.ts` are one repeating texture of pointed waves, drawn at up to five sizes. The large ones follow the wind, diagonal to the sun so that their sides catch it; the small ones cross them, so crests break up. Foam is white only where it piles up, and the water beside a floe is clear enough to show the ice below it.
 - **Waves are decoration.** The rules use flat water at height zero. The swell stays below the lip of the ice, so it never hides where the bear can stand. Foam follows the real ice edge.
 - Tuning values are in `src/simulation/constants.ts`.
 

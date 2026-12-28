@@ -1,4 +1,5 @@
 import { Mute, openAudio } from './audio/mute';
+import { MODEL_IDS } from './assets/ids';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isQuality } from './rendering/quality';
@@ -14,7 +15,10 @@ const chosen = parameters.get('quality') ?? remembered();
 if (isQuality(chosen)) quality.value = chosen;
 quality.addEventListener('change', () => { try { localStorage.setItem(REMEMBER, quality.value); } catch { /* not kept */ } });
 
-if (DRAFT_MODELS.length) find('models').textContent = `Local build with ${DRAFT_MODELS.length} factory drafts. They have not been reviewed or accepted.`;
+/** Drafts on this computer replace the models of the game. `?shapes` draws temporary shapes instead, for tests and comparison. */
+const drafts = DRAFT_MODELS.length > 0 || DRAFT_SOUNDS.length > 0, shapes = parameters.has('shapes');
+if (shapes) find('models').textContent = 'The bear, fish and ice are temporary shapes.';
+else if (DRAFT_MODELS.length) find('models').textContent = `Local build with ${DRAFT_MODELS.length} factory drafts. They have not been reviewed or accepted.`;
 
 const mute = new Mute();
 mute.addButton(find('sound'));
@@ -22,8 +26,9 @@ mute.listenForKey(window);
 
 /** The standalone page is the first host. */
 const host: HostAdapter = {
-  assetBaseUrl: new URL('drafts/', document.baseURI).href,
-  models: DRAFT_MODELS,
+  assetBaseUrl: new URL(drafts ? 'drafts/' : 'models/', document.baseURI).href,
+  models: shapes ? [] : drafts ? DRAFT_MODELS : MODEL_IDS,
+  levels: !drafts,
   sounds: DRAFT_SOUNDS,
   onExit() {
     container.hidden = true;

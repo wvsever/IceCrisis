@@ -365,8 +365,8 @@ class BearMotion(unittest.TestCase):
                 first = int(np.argmax(still))
                 self.assertTrue(still.any(), tip)
                 if tip.startswith("fingers"):
-                    self.assertLessEqual(first, 9, tip)  # hooked 10-15 cm inside the edge soon after the start
-                    self.assertTrue(.10 <= points[first, 2] <= .15, (tip, points[first]))
+                    self.assertLessEqual(first, 9, tip)  # soon after the start, 18-23 cm inside the edge: so far that the forearm lies over it
+                    self.assertTrue(.18 <= points[first, 2] <= .23, (tip, points[first]))
                     self.assertGreaterEqual(int(np.argmin(still[first:])), 14, tip)
                 # Every hold keeps to the one point it began on.
                 begin = None
@@ -374,6 +374,37 @@ class BearMotion(unittest.TestCase):
                     begin = (i if begin is None else begin) if held_now else None
                     if begin is not None:
                         self.assertLess(np.linalg.norm(points[i + 1] - points[begin]), .015, (tip, begin, i))
+
+    def climb_over_ice(self, name, frame):
+        ahead, above = bear_motion.climb_path(frame)
+        return self.clips["climb"][frame].pos[name] + [0, above, ahead]
+
+    def test_climbing_bear_leans_on_its_forearms_before_it_rises(self):
+        for frame in range(41):
+            wrists = [self.climb_over_ice("paw." + side, frame) for side in "LR"]
+            low = [w for w in wrists if w[2] > 0 and 0 < w[1] < .10]  # flat paws, not claws with the wrist in the air
+            chest = self.climb_over_ice("chest", frame)
+            if frame >= 9:
+                self.assertTrue(low, frame)  # one foreleg carries at any time
+            if frame <= 6:
+                self.assertLess(chest[1], .02, frame)  # not above the ice before a paw holds
+        for frame in range(9, 13):  # the pull begins with both forearms flat, the elbows at the edge
+            for side in "LR":
+                self.assertLess(self.climb_over_ice("paw." + side, frame)[1], .10, (side, frame))
+                self.assertLess(self.climb_over_ice("forearm." + side, frame)[1], .16, (side, frame))
+
+    def test_climbing_trunk_moves_steadily_up_and_onto_the_ice(self):
+        path = np.array([self.climb_over_ice("body", frame) for frame in range(41)])
+        steps = np.diff(path, axis=0)
+        self.assertGreater(steps[2:, 2].min(), 0)
+        self.assertGreater(steps[:, 1].min(), -.012)
+        self.assertLess(np.linalg.norm(steps, axis=1).max(), .10)
+        self.assertLess(np.linalg.norm(np.diff(steps, axis=0), axis=1).max(), .05)
+
+    def test_climbing_hind_legs_do_not_swing_out_sideways(self):
+        for frame, pose in enumerate(self.clips["climb"]):
+            for side, m in (("L", 1), ("R", -1)):
+                self.assertLess(m * pose.pos["foot." + side][0], .26, (side, frame))
 
     def test_joints_never_pop(self):
         most = {"idle": .3, "walk": .7, "run": .95, "crouch": .35, "launch": .65, "airborne": .4, "catch": .45, "land": .75, "swim": .4, "climb": .7}

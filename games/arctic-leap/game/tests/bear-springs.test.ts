@@ -79,3 +79,44 @@ test('missing joints are skipped', () => {
   frame(0); frame(1); frame(2);
   expect(joints.something!.position.toArray()).toEqual([0, 0.4, 0]);
 });
+
+test('constant acceleration gives the same spring state across frame subdivisions', () => {
+  for (const rate of [2.4, 5.5]) for (const damping of [0.3, 0.65, 1, 1.5]) {
+    const initial: [number, number] = [0.007, -0.02], acceleration = 3.5, duration = 0.1;
+    const one = swing(...initial, acceleration * duration, duration, rate, damping);
+    for (const frames of [2, 6, 12, 24]) {
+      let [offset, speed] = initial;
+      const dt = duration / frames;
+      for (let i = 0; i < frames; i++) [offset, speed] = swing(offset, speed, acceleration * dt, dt, rate, damping);
+      expect(offset).toBeCloseTo(one[0], 10);
+      expect(speed).toBeCloseTo(one[1], 10);
+    }
+  }
+});
+
+test('a late joint discontinuity clears every spring, including earlier joints', () => {
+  const { model, joints, frame, springs } = setup('belly', 'tail');
+  for (let i = 0; i < 5; i++) frame(0);
+  for (let i = 1; i < 4; i++) frame(i * 0.05);
+  expect(Math.abs(joints.belly!.position.x)).toBeGreaterThan(0.001);
+  springs.release();
+  joints.tail!.position.x = 20;
+  springs.apply(1 / 60);
+  expect(joints.belly!.position.x).toBe(0);
+  expect(joints.tail!.quaternion.angleTo(new Quaternion())).toBe(0);
+  // A paused or reset frame must not resurrect stale offsets.
+  springs.release();
+  springs.reset();
+  springs.apply(0);
+  expect(joints.belly!.position.x).toBe(0);
+  expect(model.position.x).toBeCloseTo(0.15);
+});
+
+test('overdamped springs remain finite through long intervals and zero time is a no-op', () => {
+  expect(swing(0.01, 0.3, 0, 0, 4, 1.5)).toEqual([0.01, 0.3]);
+  for (const damping of [1, 1.00001, 2, 10]) {
+    const [offset, speed] = swing(0.01, 0.3, 0, 30, 60, damping);
+    expect(Number.isFinite(offset) && Number.isFinite(speed)).toBe(true);
+    expect(Math.abs(offset) + Math.abs(speed)).toBeLessThan(1e-8);
+  }
+});
