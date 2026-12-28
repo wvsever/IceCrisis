@@ -147,6 +147,36 @@ class BearSurface(unittest.TestCase):
             half = sign * (el - edge) > 5
             self.assertTrue((sign * (height - el)[half] > -2).all(), (sign * (height - el)[half]).min())
 
+    def test_lids_clear_cornea_through_sampled_blinks(self):
+        # Check vertices, edge midpoints and triangle centres, not just
+        # the closed seam. Both mirrored sides have identical distances.
+        for upper, angle in ((True, bear_rig.LID_CLOSED), (False, bear_rig.LIDLOW_CLOSED)):
+            v, tri, _, _ = bear_face.lid(upper)
+            triangles = (v - bear_rig.EYE)[tri]
+            samples = np.concatenate([v - bear_rig.EYE, triangles.mean(1),
+                                      ((triangles + np.roll(triangles, 1, axis=1)) / 2).reshape(-1, 3)])
+            for t in np.linspace(0, 1, 33):
+                p = samples @ rig.rx(angle * t).T
+                radius = np.linalg.norm(p, axis=1)
+                polar = np.arccos(np.clip((p @ bear_face.GAZE) / radius, -1, 1))
+                self.assertGreater((radius - bear_face.cornea_radius(polar)).min(), .0001, (upper, t))
+
+    def test_eye_mesh_and_dark_brown_texture_are_deterministic(self):
+        v, tri, uv, n = bear_face.eye()
+        radius = np.linalg.norm(v - bear_rig.EYE, axis=1)
+        polar = np.arccos(np.clip(((v - bear_rig.EYE) @ bear_face.GAZE) / radius, -1, 1))
+        np.testing.assert_allclose(radius, bear_face.cornea_radius(polar), atol=1e-8)
+        self.assertTrue(np.isfinite(n).all() and uv.min() >= 0 and uv.max() <= 1)
+        self.assertEqual(len(uv), 3 * len(tri))
+        self.assertLess(len(tri), 800)  # bounded per-eye geometry, not a frame-time budget
+        tex = bear_face.eye_texture()
+        np.testing.assert_array_equal(tex, bear_face.eye_texture())
+        self.assertEqual(tex.shape, (256, 256, 3))
+        iris = tex[128, 164].astype(int)
+        pupil = tex[128, 128].astype(int)
+        self.assertTrue(iris[0] > iris[1] > iris[2])
+        self.assertGreater(iris.sum(), pupil.sum())
+
     def test_mouth_parts_hang_from_their_own_joints(self):
         parts = bear_face.jaws()
         count = {joint: sum(j == joint for _, j in parts) for joint in ("head", "jaw", "tongue")}
