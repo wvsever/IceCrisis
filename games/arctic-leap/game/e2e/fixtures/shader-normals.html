@@ -62,10 +62,27 @@ window.normalWitness = async requested => {
     // Deliberately fail during TSL graph construction, not native shader
     // compilation. Preserve the exact failure marker in the diagnostic.
     invalid = new MeshBasicNodeMaterial();
-    mesh.material = invalid;
+    scene.remove(mesh);
+    const invalidMesh = new Mesh(geometry, invalid);
+    scene.add(invalidMesh);
+    let graphFailure;
     const negative = await inspectGraphBuild(requested, renderer.backend, 'invalid TSL graph', async () => {
-      invalid.colorNode = Fn(() => { throw Error('GPU02_INTENTIONAL_GRAPH_FAILURE'); })();
-      await renderer.compileAsync(scene, camera);
+      invalid.colorNode = Fn(() => {
+        graphFailure = Error('GPU02_INTENTIONAL_GRAPH_FAILURE');
+        throw graphFailure;
+      })();
+      invalid.needsUpdate = true;
+      try {
+        // A compile promise can complete without visiting a newly assigned
+        // material graph. Force a fresh actual draw if the callback was not run.
+        await renderer.compileAsync(scene, camera);
+        if (!graphFailure) renderer.render(scene, camera);
+      } catch (error) {
+        if (!graphFailure) throw error;
+      }
+      // Some backends catch graph exceptions internally. Report the actual
+      // callback exception, never an invented success/failure marker.
+      if (graphFailure) throw graphFailure;
     });
     return { actual, compile, negative, flat, perturbed, afterRejected, invalidStrength, invalidColorSpace,
       replacementRejected, textureRetained };
