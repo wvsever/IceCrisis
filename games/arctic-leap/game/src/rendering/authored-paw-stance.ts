@@ -97,8 +97,9 @@ export function authoredStance(mode: BearMode, source: string | undefined,
  * Loop wraps are safe only for a forward step no larger than one source frame.
  * A new or removed contributor forces a reset; blend-weight changes alone do not. */
 export function continuousContactSamples(previous: readonly ClipContribution[], current: readonly ClipContribution[]): boolean {
+  if ([...previous, ...current].some(c => !Number.isFinite(c.weight) || c.weight < 0 || c.weight > 1)) return false;
   const before = previous.filter(c => c.weight > 0), after = current.filter(c => c.weight > 0);
-  if (!before.length || before.length !== after.length || new Set(before.map(c => c.name)).size !== before.length ||
+  if (!before.length || before.length > 10 || before.length !== after.length || new Set(before.map(c => c.name)).size !== before.length ||
       new Set(after.map(c => c.name)).size !== after.length) return false;
   return after.every(c => {
     const p = before.find(b => b.name === c.name);
