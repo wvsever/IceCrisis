@@ -113,8 +113,12 @@ export class SnowNodeMaterials {
     // sparkles. Fade entirely by 10 m; no time-dependent noise or extra pass.
     const fine = detail === 'high' ? sample(2.9, 1.7) : null;
     const crystalFade = smoothstep(3, 10, distance).oneMinus();
-    const crystals = fine && features.crystalDetail !== false
-      ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(crystalFade)
+    // Use the same graph for the enabled and disabled high-quality controls.
+    // A uniform avoids different compiler constant-folding of the base BRDF
+    // when the distance fade is exactly zero.
+    const crystalEnabled = uniform(features.crystalDetail !== false ? 1 : 0);
+    const crystals = fine
+      ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(crystalFade).mul(crystalEnabled)
       : float(0);
     m.roughnessNode = mix(baseRoughness, 0.27, crystals.mul(0.58));
     // The low path retains the authored normal map and avoids derivative relief.
