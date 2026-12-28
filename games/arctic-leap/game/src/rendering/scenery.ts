@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial, Vector3,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial, Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
 import type { Course } from '../simulation/course';
@@ -71,11 +71,11 @@ export class Scenery {
   }
 
   /** `time` is game time, so the scenery stands still while the game is paused. */
-  update(time: number, bear: Vec3) {
+  update(time: number, bear: Vec3, camera?: PerspectiveCamera) {
     this.land.position.x = bear.x;
     this.land.position.z = bear.z;
     this.slush.material.uniforms.uTime!.value = time;
-    for (const batch of this.ice) batch.update(time);
+    for (const batch of this.ice) batch.update(time, camera);
     wave(this.cloth, time);
   }
 
