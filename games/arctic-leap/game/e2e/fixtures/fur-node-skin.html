@@ -1,8 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>GPU-03 synthetic node base coat</title></head>
 <body style="margin:0;background:#222"><script type="module">
-import { Bone, BufferAttribute, DirectionalLight, HemisphereLight, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { Bone, BufferAttribute, DirectionalLight, HemisphereLight, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Skeleton, SkinnedMesh, SphereGeometry, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { NodeCoatSkin } from '../../src/rendering/fur-node-skin.ts';
 import { dryCoat } from '../../src/rendering/fur-weather.ts';
 
@@ -22,7 +21,20 @@ async function initialize() {
   renderer.setSize(320, 240);
   renderer.setPixelRatio(1);
   renderer.setClearColor(0x44576b);
-  document.body.append(renderer.domElement);
+  const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+  let deviceLoss = null;
+  const gpuErrors = [];
+  if (device) {
+    device.addEventListener('uncapturederror', e => gpuErrors.push(e.error.message));
+    device.lost.then(info => { deviceLoss = info.reason + ': ' + info.message; });
+  }
+  const target = new RenderTarget(320, 240);
+  renderer.setRenderTarget(target);
+  const capture = document.createElement('canvas');
+  capture.width = 320; capture.height = 240;
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+  document.body.append(capture);
   const scene = new Scene(), camera = new PerspectiveCamera(38, 320 / 240, 0.1, 30);
   camera.position.set(0, 0.55, 2);
   camera.lookAt(0, 0.4, 0);
@@ -49,23 +61,29 @@ async function initialize() {
   const model = new Object3D(), bone = new Bone(), skin = new SkinnedMesh(geometry, coat.material);
   model.add(bone, skin); scene.add(model); scene.updateMatrixWorld(true);
   const skeleton = new Skeleton([bone]); skin.bind(skeleton);
-  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  await renderer.compileAsync(scene, camera);
   window.drawCoat = async profile => {
     const dry = dryCoat();
     coat.weather(profile === 'wet' ? { ...dry, wet: 1, line: 1 } :
       profile === 'snow' ? { ...dry, snow: 1, coatSnow: 1 } : dry);
     bone.position.x = profile === 'deformed' ? 0.16 : 0;
-    for (let i = 0; i < 3; i++) {
-      await nextFrame();
-      renderer.info.reset();
-      renderer.render(scene, camera);
-    }
-    const stats = renderer.info.render;
+    if (device) device.pushErrorScope('validation');
+    renderer.info.reset();
+    renderer.render(scene, camera);
+    const stats = { ...renderer.info.render };
+    const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 320, 240);
+    const error = device ? await device.popErrorScope() : null;
+    if (bytes.length !== 320 * 240 * 4 || error || deviceLoss || gpuErrors.length)
+      throw Error('Coat readback failed: ' + [error?.message, deviceLoss, ...gpuErrors].filter(Boolean).join('; '));
+    const colors = new Set();
+    for (let i = 0; i < bytes.length; i += 4) colors.add((bytes[i] << 16) | (bytes[i+1] << 8) | bytes[i+2]);
+    if (colors.size < 2) throw Error('Coat render is a flat image');
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), 320, 240), 0, 0);
     return { requested, actual, profile, triangles: stats.triangles,
       draws: stats.drawCalls, hardware: 'unqualified browser fixture',
       gpuTime: 'not measured', geometryVertices: position.count };
   };
-  window.disposeCoat = () => { coat.dispose(); source.dispose(); geometry.dispose(); skeleton.dispose(); renderer.dispose(); };
+  window.disposeCoat = () => { renderer.setRenderTarget(null); target.dispose(); coat.dispose(); source.dispose(); geometry.dispose(); skeleton.dispose(); renderer.dispose(); };
   await window.drawCoat('dry');
   window.coatResult = { status: 'ready', actual };
 }
