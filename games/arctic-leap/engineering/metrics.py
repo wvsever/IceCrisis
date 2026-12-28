@@ -4,6 +4,7 @@ import math
 import time
 from collections import Counter
 from threading import Lock
+from uuid import uuid4
 
 BUCKET_MS=(1,5,10,25,50,100,250,500,1000,2500,5000,10000,30000,60000)
 BUCKET_NS=tuple(x*1000000 for x in BUCKET_MS)
@@ -23,6 +24,7 @@ class Metrics:
     """Fixed-cardinality process-local counters and latency histograms."""
     def __init__(self):
         self.lock=Lock()
+        self.epoch=uuid4().hex
         self.counters={key:0 for key in COUNTERS}
         self.hist={key:[0]*(len(BUCKET_NS)+1) for key in HISTOGRAMS}
         self.maxima={key:0 for key in HISTOGRAMS}
@@ -49,7 +51,7 @@ class Metrics:
                 seen+=n
                 if seen>=target:
                     return BUCKET_MS[i] if i<len(BUCKET_MS) else None
-        return dict(scope="process-since-construction",counters=counts,
+        return dict(scope="process-since-construction",epoch=self.epoch,counters=counts,
                     bucketUpperMs=list(BUCKET_MS),latencies={
                         key:dict(count=sum(bins),buckets=bins,
                                  p50UpperMs=percentile(bins,.5),p95UpperMs=percentile(bins,.95),
