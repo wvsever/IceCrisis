@@ -666,5 +666,40 @@ class Orchestrator(unittest.TestCase):
                 produce.node(produce.VALIDATE, final, "game-hud")
 
 
+class GroomRootDistribution(unittest.TestCase):
+    def test_weighted_roots_cover_distinct_cells_before_repeating(self):
+        # Unequal candidate density, plus a forbidden candidate in another cell.
+        points = np.array([[.001, 0, 0], [.002, 0, 0], [.003, 0, 0],
+                           [.021, 0, 0], [.041, 0, 0], [.061, 0, 0]])
+        weights = np.array([1., 1., 1., .2, .4, 0.])
+        def pick(count):
+            return bear_coat.lock_roots(points, weights, count, np.random.default_rng(42), cell=.01)
+        first = pick(3)
+        np.testing.assert_array_equal(first, pick(3))
+        self.assertEqual(len(np.unique(np.floor(points[first, 0] / .01))), 3)
+        self.assertNotIn(5, first)
+        all_roots = pick(5)
+        self.assertEqual(len(np.unique(all_roots)), 5)
+        np.testing.assert_array_equal(all_roots[:3], first)
+        self.assertEqual(len(pick(0)), 0)
+        with self.assertRaisesRegex(ValueError, "not enough eligible"):
+            pick(6)
+
+    def test_card_roots_follow_anatomical_weight_within_one_cell(self):
+        points = np.array([[.001, 0, 0], [.002, 0, 0]])
+        weights = np.array([1., .01])
+        picks = [bear_coat.lock_roots(points, weights, 1, np.random.default_rng(seed))[0]
+                 for seed in range(64)]
+        self.assertGreater(picks.count(0), 55)
+
+    def test_card_sampling_is_finite_and_repeatable(self):
+        points = np.array([[.001, 0, 0], [.021, 0, 0], [np.nan, 0, 0]])
+        weights = np.array([1., np.nan, 1.])
+        result = bear_coat.lock_roots(points, weights, 1, np.random.default_rng(7))
+        np.testing.assert_array_equal(result, [0])
+        with self.assertRaisesRegex(ValueError, "invalid fur lock sampling"):
+            bear_coat.lock_roots(points, weights, 1, np.random.default_rng(7), cell=0)
+
+
 if __name__ == "__main__":
     unittest.main()

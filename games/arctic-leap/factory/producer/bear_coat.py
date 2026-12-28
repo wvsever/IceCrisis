@@ -258,6 +258,33 @@ def lock_texture(size=512, columns=4):
     return core.to8(np.concatenate([np.clip(color, 0, 1), alpha[..., None]], -1))
 
 
+def lock_roots(p, keep, count, rng, cell=.012):
+    """Weighted, spatially stratified roots, without replacement.
+
+    The first pass visits distinct 12 mm author-space cells before allowing a
+    second root in any cell. Within each pass the exponential race preserves
+    the anatomical preference weights. Sparse cells are not given additional
+    candidates, and the original exact card budget is retained.
+    """
+    if not np.isfinite(cell) or cell <= 0 or count < 0:
+        raise ValueError("invalid fur lock sampling budget")
+    eligible = np.flatnonzero(np.isfinite(keep) & (keep > 0) & np.isfinite(p).all(axis=1))
+    if len(eligible) < count:
+        raise ValueError("not enough eligible fur lock roots")
+    if count == 0:
+        return eligible[:0]
+    cells = np.floor(p[eligible] / cell).astype(np.int64)
+    _, group = np.unique(cells, axis=0, return_inverse=True)
+    # A weighted random order, with stable tie-breaking by original index.
+    priority = -np.log(np.maximum(rng.random(len(eligible)), np.finfo(float).tiny)) / keep[eligible]
+    ordered = np.lexsort((eligible, priority, group))
+    grouped = group[ordered]
+    starts = np.maximum.accumulate(np.where(np.r_[True, grouped[1:] != grouped[:-1]], np.arange(len(ordered)), 0))
+    rank = np.empty(len(eligible), dtype=np.int64)
+    rank[ordered] = np.arange(len(ordered)) - starts
+    return eligible[np.lexsort((eligible, priority, rank))[:count]]
+
+
 def locks(p, n, t, w, count, segments=3):
     """Loose curved wisps for the outline, at candidate roots (point, normal, hair vector, joint weights) of the skin.
 
@@ -269,7 +296,10 @@ def locks(p, n, t, w, count, segments=3):
     behind = smoothstep(-.35, -.85, n[:, 2]) * smoothstep(.13, .20, q[:, 1])
     inner = smoothstep(-.2, -.7, n[:, 0] * np.sign(q[:, 0])) * smoothstep(.36, .30, q[:, 1])
     keep = smoothstep(.030, .05, length) * np.maximum(under * smoothstep(.27, .20, q[:, 2]), behind) * (1 - inner)
-    pick = rng.choice(len(p), count, replace=False, p=keep / keep.sum())
+    # A zero tangential vector cannot define the orientation of a card.
+    tangent = t - (t * n).sum(1, keepdims=True) * n
+    keep = np.where(np.linalg.norm(tangent, axis=1) > 1e-6, keep, 0.)
+    pick = lock_roots(p, keep, count, rng)
     p, n, t, w, length = p[pick], n[pick], t[pick], w[pick], length[pick, None]
     f = t - (t * n).sum(1, keepdims=True) * n
     f /= np.linalg.norm(f, axis=1, keepdims=True)
