@@ -18,6 +18,7 @@ import { Fur, layersAsked } from './fur';
 import { dryCoat, weather } from './fur-weather';
 import { Detail, SUBMERGED, hiddenByWater } from './lod';
 import { Ocean, swellAt } from './ocean';
+import { swimWake } from './swim-wake';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
 import { Contact } from './contact';
@@ -190,7 +191,7 @@ export class SceneView {
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
-    this.ocean.update(time, at, yaw, this.afloat, poses);
+    this.ocean.update(time, at, yaw, this.afloat, poses, swimWake(previous, bear));
     this.scenery.update(time, at);
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.
