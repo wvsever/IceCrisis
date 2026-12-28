@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
 import { createRandom, lerp } from '../simulation/math';
 import { icePose, type IcePiece } from '../world/decoration';
 
@@ -73,7 +73,7 @@ export function brashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[
   return bounds.getBoundingSphere(new Sphere());
 }
 
-export function brokenIce(variant: number, pieces: IcePiece[]): { mesh: InstancedMesh; pieces: IcePiece[]; update(time: number): void } {
+export function brokenIce(variant: number, pieces: IcePiece[]): { mesh: InstancedMesh; pieces: IcePiece[]; update(time: number, camera?: PerspectiveCamera): void } {
   const geometry = brashGeometry(variant), tint = new Color();
   const mesh = new InstancedMesh(geometry, new MeshStandardMaterial({ vertexColors: true, flatShading: variant % 2 === 0, roughness: variant === 2 ? 0.55 : 0.38 }), pieces.length);
   pieces.forEach((p, i) => mesh.setColorAt(i, tint.setRGB(lerp(0.62, 0.92, p.tone), lerp(0.82, 0.95, p.tone), lerp(0.95, 0.98, p.tone))));
@@ -83,16 +83,40 @@ export function brokenIce(variant: number, pieces: IcePiece[]): { mesh: Instance
   // Keep mutable scratch storage per batch, never per instance or frame.
   const matrix = new Matrix4(), turn = new Quaternion(), lean = new Quaternion();
   const axis = new Vector3(), place = new Vector3(), size = new Vector3(), up = new Vector3(0, 1, 0);
+  // Swept bounds include the complete sway, bob and rotated geometry envelope.
+  // Keep the original colour array: compacting visible instances must not change their tint.
+  const bounds = pieces.map(piece => brashBounds(geometry, [piece]));
+  const colors = new Float32Array(mesh.instanceColor?.array ?? []);
+  const frustum = new Frustum(), view = new Matrix4();
+  let selected = pieces.map((_, i) => i), next: number[] = [];
   let lastTime: number | undefined;
-  return { mesh, pieces, update(time) {
-    // Paused/repeated render passes need neither CPU transforms nor a GPU upload.
-    // Rewinds still rebuild the exact pose from authoritative game time.
-    if (time === lastTime) return;
-    pieces.forEach((piece, i) => {
+  return { mesh, pieces, update(time, camera) {
+    next.length = 0;
+    if (camera) {
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    }
+    for (let i = 0; i < pieces.length; i++) {
+      if (!camera || frustum.intersectsSphere(bounds[i]!)) next.push(i);
+    }
+    const changed = next.length !== selected.length || next.some((i, j) => i !== selected[j]);
+    // A paused camera can turn independently of game time.
+    if (!changed && time === lastTime) return;
+    if (changed) {
+      [selected, next] = [next, selected];
+      mesh.count = selected.length;
+      mesh.visible = mesh.count > 0;
+      if (mesh.instanceColor) {
+        selected.forEach((i, to) => mesh.instanceColor!.array.set(colors.subarray(i * 3, i * 3 + 3), to * 3));
+        mesh.instanceColor.needsUpdate = true;
+      }
+    }
+    selected.forEach((i, to) => {
+      const piece = pieces[i]!;
       const p = icePose(piece, time);
       turn.setFromAxisAngle(up, p.yaw);
       lean.setFromAxisAngle(axis.set(Math.cos(p.tiltTowards), 0, Math.sin(p.tiltTowards)), p.tilt);
-      mesh.setMatrixAt(i, matrix.compose(place.set(p.x, p.y, p.z), lean.multiply(turn), size.set(piece.size, piece.height, piece.size * 0.8)));
+      mesh.setMatrixAt(to, matrix.compose(place.set(p.x, p.y, p.z), lean.multiply(turn), size.set(piece.size, piece.height, piece.size * 0.8)));
     });
     mesh.instanceMatrix.needsUpdate = true;
     lastTime = time;
