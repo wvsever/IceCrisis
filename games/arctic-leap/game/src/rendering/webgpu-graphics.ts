@@ -11,7 +11,8 @@ export class WebGPUGraphics implements SceneRenderer {
   private phase: GraphicsPhase = 'ready';
   onChange?: (phase: GraphicsPhase) => void;
 
-  private constructor(readonly nodes: WebGPURenderer, readonly device: GPUDevice) {
+  private constructor(readonly nodes: WebGPURenderer, readonly device: GPUDevice,
+    private native: { instance: GPU; adapter: GPUAdapter } | null) {
     this.canvas.tabIndex = -1;
     this.canvas.setAttribute('aria-label', 'Game view');
     void device.lost.then(() => {
@@ -30,18 +31,28 @@ export class WebGPUGraphics implements SceneRenderer {
     if (!globalThis.isSecureContext) return { status: 'insecure-context' };
     if (!('gpu' in navigator) || !navigator.gpu) return { status: 'api-unavailable' };
     let renderer: WebGPURenderer | undefined;
+    let ownedDevice: GPUDevice | undefined;
     let initialized = false, transferred = false;
     try {
       const { WebGPURenderer } = await import('three/webgpu');
       if (signal.aborted) return { status: 'timed-out' };
-      renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
+      // Retain the native instance and adapter for the entire session, not just
+      // the initial frame. Chromium software WebGPU can otherwise lose the
+      // instance during asynchronous scene/pipeline creation.
+      const instance = navigator.gpu;
+      const adapter = await instance.requestAdapter({ powerPreference: 'high-performance' });
+      if (signal.aborted) return { status: 'timed-out' };
+      if (!adapter) return { status: 'initialization-failed' };
+      ownedDevice = await adapter.requestDevice();
+      if (signal.aborted) return { status: 'timed-out' };
+      renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', device: ownedDevice });
       await renderer.init();
       initialized = true;
       if (signal.aborted) return { status: 'timed-out' };
       if (observedBackend(renderer.backend) !== 'webgpu') return { status: 'fallback' };
       const device = deviceOf(renderer);
-      if (!device) return { status: 'initialization-failed' };
-      const session = new WebGPUGraphics(renderer, device);
+      if (device !== ownedDevice) return { status: 'initialization-failed' };
+      const session = new WebGPUGraphics(renderer, ownedDevice, { instance, adapter });
       // Observe an already-resolved device loss before handing ownership over.
       await Promise.resolve();
       if (session.diagnostics.phase !== 'ready') return { status: 'device-lost' };
@@ -51,7 +62,11 @@ export class WebGPUGraphics implements SceneRenderer {
     } catch {
       return { status: signal.aborted ? 'timed-out' : 'initialization-failed' };
     } finally {
-      if (renderer && !transferred) release(renderer, initialized);
+      if (!transferred) {
+        const attached = renderer && deviceOf(renderer) === ownedDevice;
+        try { if (renderer) release(renderer, initialized); }
+        finally { if (!attached) ownedDevice?.destroy(); }
+      }
     }
   }
 
@@ -96,7 +111,8 @@ export class WebGPUGraphics implements SceneRenderer {
     if (this.phase === 'disposed') return;
     this.phase = 'disposed';
     this.onChange = undefined;
-    release(this.nodes, true);
+    try { release(this.nodes, true); }
+    finally { if (this.native) this.native = null; }
   }
 }
 
