@@ -58,7 +58,7 @@ function readLevels(model: Object3D, file: ArrayBuffer): { found: BufferGeometry
     for (const [kind, entries] of [['levels', part.levels], ['fur', part.fur]] as const) {
       for (const entry of entries) {
         if (!entry || !Number.isSafeInteger(entry.start) || entry.start !== cursor ||
-            !Number.isSafeInteger(entry.count) || entry.count <= 0 || entry.count % 3 !== 0 ||
+            !Number.isSafeInteger(entry.count) || entry.count < 0 || entry.count % 3 !== 0 ||
             entry.count > indices.length - cursor || !Number.isFinite(entry.error) || entry.error < 0) throw invalid();
         if (kind === 'levels') {
           if (entry.count >= previousCount) throw invalid();
