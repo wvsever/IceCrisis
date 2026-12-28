@@ -1,4 +1,4 @@
-import { Vector2 } from 'three';
+import { Mesh, Vector2 } from 'three';
 import { float } from 'three/tsl';
 import { describe, expect, test } from 'vitest';
 import { airNodeMaterial } from '../src/rendering/effects/air-node';
@@ -43,8 +43,8 @@ describe('GPU-07 airborne node pass', () => {
     const effects = new Effects(defaultCourse(), 'high');
     const play = () => {
       for (let i = 0; i < 80; i++) {
-        effects.handle({ type: 'fish-out', position: { x: 2, y: 0, z: 3 } } as Parameters<Effects['handle']>[0], i / 60);
-        effects.handle({ type: 'fish-in', position: { x: 3, y: 0, z: 4 } } as Parameters<Effects['handle']>[0], i / 60);
+        effects.handle({ type: 'fish-out', position: { x: 2, y: 0, z: 3 }, fish: i % 3 }, i / 60);
+        effects.handle({ type: 'fish-in', position: { x: 3, y: 0, z: 4 }, fish: i % 3 }, i / 60);
       }
       return ['from', 'go', 'look', 'more'].map(name => [...effects.air.geometry.getAttribute(name).array]);
     };
@@ -58,7 +58,10 @@ describe('GPU-07 airborne node pass', () => {
       expect(play()).toEqual(first);
     } finally {
       effects.group.traverse(o => {
-        if ('geometry' in o && o.geometry instanceof Object && 'dispose' in o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
+        if (o instanceof Mesh) {
+          o.geometry.dispose();
+          for (const material of Array.isArray(o.material) ? o.material : [o.material]) material.dispose();
+        }
       });
       effects.dispose();
     }
