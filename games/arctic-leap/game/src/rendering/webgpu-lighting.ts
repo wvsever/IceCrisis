@@ -1,6 +1,6 @@
 import { AgXToneMapping, BackSide, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
 import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
-import { float, mix, positionLocal, smoothstep, vec2, vec3 } from 'three/tsl';
+import { float, fog, mix, positionLocal, positionView, smoothstep, vec2, vec3 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 
@@ -47,11 +47,30 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   return mix(upper.add(disc), vec3(0.006, 0.042, 0.066), smoothstep(-0.04, 0, d.y).oneMinus());
 }
 
+/** Shared atmospheric extinction scale in metres, matching the legacy film curve. */
+export const DAYLIGHT_EXTINCTION = { distance: 430, exponent: 1.35 } as const;
+
+/** CPU reference for regression and visual diagnostic measurements. */
+export function daylightHazeFactor(distance: number): number {
+  return -Math.expm1(-Math.pow(Math.max(distance, 0) / DAYLIGHT_EXTINCTION.distance, DAYLIGHT_EXTINCTION.exponent));
+}
+
 /** Same extinction law as the legacy film shader, for node-material consumers.
  * Distance is positive view-space metres, not normalized device depth.
  */
 export function daylightHazeNode(distance: Node<'float'>) {
-  return distance.max(0).div(430).pow(1.35).negate().exp().oneMinus();
+  return distance.max(0).div(DAYLIGHT_EXTINCTION.distance).pow(DAYLIGHT_EXTINCTION.exponent).negate().exp().oneMinus();
+}
+
+/** Scene-level aerial perspective, without a post-processing pass or depth texture.
+ * Assign to the node renderer's scene.fogNode; the legacy scene is unchanged.
+ * Materials with fog=false (sky, gameplay cues) opt out. Strength is a cosmetic
+ * diagnostic/quality control, normally 1; pass a uniform to compare without rebuilding.
+ * View depth deliberately matches the legacy extinction convention.
+ */
+export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node<'float'> = float(1)) {
+  return fog(vec3(light.haze.r, light.haze.g, light.haze.b),
+    daylightHazeNode(positionView.z.negate()).mul(strength.clamp(0, 1)));
 }
 
 /** The sky draws before opaque geometry; it never writes depth or casts shadows. */

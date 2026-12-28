@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { DAYLIGHT } from '../src/rendering/light';
 import { QUALITY } from '../src/rendering/quality';
-import { createDaylightSun, createNodeSky } from '../src/rendering/webgpu-lighting';
+import { createDaylightFog, createDaylightSun, createNodeSky, daylightHazeFactor } from '../src/rendering/webgpu-lighting';
 
 test('node sky is cosmetic and uses a depth-independent node material', () => {
   const sky = createNodeSky(QUALITY.medium.cloudDetail);
@@ -40,4 +40,16 @@ test('directional source follows the shared profile and quality', () => {
     expect(sun.shadow.normalBias).toBeGreaterThan(0);
     sun.shadow.dispose();
   }
+});
+
+test('aerial extinction preserves near-field contrast and progressively obscures distant scenery', () => {
+  const values = [0, 10, 40, 100, 430, 860, 2000].map(daylightHazeFactor);
+  expect(values[0]).toBe(0);
+  expect(values[1]).toBeLessThan(0.01);
+  expect(values[2]).toBeLessThan(0.05);
+  expect(values[4]).toBeCloseTo(1 - Math.exp(-1), 12);
+  expect(values[6]).toBeGreaterThan(0.99);
+  values.slice(1).forEach((value, i) => expect(value).toBeGreaterThan(values[i]!));
+  expect(daylightHazeFactor(-20)).toBe(0);
+  expect(createDaylightFog()).toBeTruthy();
 });

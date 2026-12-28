@@ -73,9 +73,17 @@ export function brashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[
   return bounds.getBoundingSphere(new Sphere());
 }
 
-export function brokenIce(variant: number, pieces: IcePiece[]): { mesh: InstancedMesh; pieces: IcePiece[]; update(time: number, camera?: PerspectiveCamera): void } {
-  const geometry = brashGeometry(variant), tint = new Color();
-  const mesh = new InstancedMesh(geometry, new MeshStandardMaterial({ vertexColors: true, flatShading: variant % 2 === 0, roughness: variant === 2 ? 0.55 : 0.38 }), pieces.length);
+/** Geometry and material may be shared by multiple spatial batches of the same family. */
+export function brashResources(variant: number) {
+  return {
+    geometry: brashGeometry(variant),
+    material: new MeshStandardMaterial({ vertexColors: true, flatShading: variant % 2 === 0, roughness: variant === 2 ? 0.55 : 0.38 }),
+  };
+}
+
+export function brokenIce(variant: number, pieces: IcePiece[], resources = brashResources(variant)): { mesh: InstancedMesh; pieces: IcePiece[]; update(time: number, camera?: PerspectiveCamera): void } {
+  const { geometry, material } = resources, tint = new Color();
+  const mesh = new InstancedMesh(geometry, material, pieces.length);
   pieces.forEach((p, i) => mesh.setColorAt(i, tint.setRGB(lerp(0.62, 0.92, p.tone), lerp(0.82, 0.95, p.tone), lerp(0.95, 0.98, p.tone))));
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   mesh.boundingSphere = brashBounds(geometry, pieces);
