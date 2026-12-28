@@ -37,7 +37,7 @@ const HAULED = 0.16;
 const HEAVES = [[0.10, 0.10, 0, 0.8, 0.8, 0.46], [0.32, 0.40, 0.14, 0.4, 0.75, 0.16], [0.54, 0.34, -0.14, 0.4, 0.75, 0.16]] as const;
 /** Where the paws come down in the `climb` clip: seconds from its start to touching and leaving the snow, metres inside the edge and to the left, share of the snow of a landing. */
 const GRIPS = [
-  [0.29, 0.88, 'FL', 0.23, 0.18, 0.4], [0.38, 1.00, 'FR', 0.22, -0.18, 0.4], [1.00, 1.50, 'FL', 0.50, 0.13, 0.25], [1.04, 1.29, 'HL', 0.02, 0.24, 0.35],
+  [0.29, 0.88, 'FL', 0.23, 0.18, 0.4], [0.38, 1.00, 'FR', 0.22, -0.18, 0.4], [1.00, 1.50, 'FL', 0.50, 0.13, 0.25], [1.00, 1.33, 'HL', 0.02, 0.25, 0.35],
   [1.17, 2, 'FR', 0.62, -0.10, 0.25], [1.21, 1.54, 'HR', 0.05, -0.19, 0.25], [1.46, 2, 'HL', 0.21, 0.14, 0.12], [1.58, 2, 'FL', 0.63, 0.10, 0.12],
 ] as const;
 /** Its chest and belly slide over the edge and push loose snow off it, from and until these seconds, in so many goes. */
