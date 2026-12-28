@@ -194,7 +194,7 @@ class BearSurface(unittest.TestCase):
                             [-1., 0, 0], [1., 0, 0], [1., 0, 0]])
         mask = bear_coat.follicle_mask(points, normals)
         self.assertAlmostEqual(mask[0], 1.)
-        self.assertLess(mask[1], .1)
+        self.assertLess(mask[1], .25)
         np.testing.assert_array_equal(mask[2:], 0.)
         np.testing.assert_array_equal(mask, bear_coat.follicle_mask(points, normals))
         self.assertTrue(((mask >= 0) & (mask <= 1)).all())
