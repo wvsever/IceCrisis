@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { GpuTimer, type TimerBackend } from '../src/rendering/gpu-timer';
+import { createGpuTimer, GpuTimer, type TimerBackend } from '../src/rendering/gpu-timer';
 
 function fixture() {
   let next = 0, active: number | null = null, lost = false, busy = false, failCreate = false;
@@ -80,4 +80,11 @@ test('invalid elapsed values never enter the timing distribution', () => {
   f.timer.poll();
   expect(f.samples).toEqual([2]);
   expect(f.timer.diagnostics().discarded).toBe(2);
+});
+
+test('unsupported extension never allocates or fabricates a timing sample', () => {
+  const samples: number[] = [];
+  const gl = { getExtension: () => null } as unknown as WebGL2RenderingContext;
+  expect(createGpuTimer(gl, ms => samples.push(ms))).toBeNull();
+  expect(samples).toEqual([]);
 });
