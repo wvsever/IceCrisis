@@ -1,7 +1,7 @@
 import { AnimationClip, Object3D, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
 import { expect, test } from 'vitest';
 import { BearAnimation, climbLead, flightPitch, MAX_FLIGHT_PITCH, REACH, smoothFlightPitch } from '../src/rendering/animation';
-import { BEAR, DT, RECOVERY } from '../src/simulation/constants';
+import { BEAR, CATCH, DT, RECOVERY } from '../src/simulation/constants';
 import { createGame, stepGame, type Bear } from '../src/simulation/simulation';
 import { defaultCourse } from './helpers';
 
@@ -22,9 +22,9 @@ function setup() {
     for (let t = 0; t < seconds - 1e-9; t += DT) animation.update(bear, speed, DT, (time += DT));
     return Object.fromEntries((Object.keys(LENGTHS) as Clip[]).map((n) => [n, markers[n].position.y])) as Record<Clip, number>;
   };
-  const frame = (seconds: number, change: Partial<Bear> = {}, speed = 0) => {
+  const frame = (seconds: number, change: Partial<Bear> = {}, speed = 0, simSeconds = seconds) => {
     Object.assign(bear, change);
-    animation.update(bear, speed, seconds, (time += seconds));
+    animation.update(bear, speed, seconds, (time += simSeconds));
     return Object.fromEntries((Object.keys(LENGTHS) as Clip[]).map((n) => [n, markers[n].position.y])) as Record<Clip, number>;
   };
   return { play, frame, markers, animation };
@@ -185,4 +185,44 @@ test('an interrupted blend is subdivision invariant for each unchanged target', 
   const paused = a.frame(0, { mode: 'swim' });
   for (const name of Object.keys(LENGTHS) as Clip[]) expect(paused[name]).toBeCloseTo(one[name], 6);
   expect(a.frame(0.12).swim).toBeCloseTo(1);
+});
+
+test('flight phase follows simulated elapsed time rather than slow rendering', () => {
+  const a = setup(), b = setup();
+  for (const x of [a, b]) { x.frame(DT); x.animation.release(1.2); }
+  a.frame(0.2, { mode: 'air' }, 0, 0.2);
+  b.frame(0.25, { mode: 'air' }, 0, 0.2);
+  expect(a.markers.launch.position.x).toBeCloseTo(b.markers.launch.position.x, 6);
+  a.frame(0.25, {}, 0, 0.25);
+  b.frame(0.8, {}, 0, 0.25);
+  expect(a.animation.flightPitchInfluence).toBeCloseTo(b.animation.flightPitchInfluence, 6);
+  a.frame(0.62, {}, 0, 0.62);
+  b.frame(1.3, {}, 0, 0.62);
+  expect(a.animation.reaching).toBe(true);
+  expect(b.animation.reaching).toBe(true);
+  expect(a.markers.land.position.x).toBeCloseTo(b.markers.land.position.x, 6);
+  const last = b.markers.land.position.x;
+  b.frame(0.25, {}, 0, 0);
+  expect(b.markers.land.position.x).toBeCloseTo(last, 6);
+});
+
+test('a late-observed catch starts at its authoritative elapsed window and clears outside flight', () => {
+  const { frame, markers } = setup();
+  frame(DT);
+  frame(0.4, { mode: 'air' });
+  const remaining = CATCH.window - 0.15;
+  expect(frame(0.15, { catchTime: remaining }).catch).toBeCloseTo(1);
+  expect(markers.catch.position.x).toBeCloseTo(0.15 / LENGTHS.catch, 6);
+  frame(0.2, { mode: 'swim', catchTime: 0 });
+  expect(frame(0.12, { mode: 'air' }).catch).toBeCloseTo(0);
+});
+
+test('a backward sample does not count the same simulated interval twice', () => {
+  const { frame, markers } = setup();
+  frame(DT);
+  frame(0.2, { mode: 'air' });
+  const before = markers.launch.position.x;
+  frame(0.05, {}, 0, -0.05);
+  frame(0.05, {}, 0, 0.05);
+  expect(markers.launch.position.x).toBeCloseTo(before, 6);
 });
