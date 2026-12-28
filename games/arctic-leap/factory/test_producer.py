@@ -128,6 +128,64 @@ class Rig(unittest.TestCase):
         np.testing.assert_allclose(w.sum(1), 1)
 
 
+class BearDistalWeights(unittest.TestCase):
+    def test_isolation_removes_unrelated_limb_pull_and_preserves_trunk(self):
+        from bear_weights import isolate_distal_weights
+        bones = bear_rig.skeleton()
+        names = list(bones)
+        points = np.array([bones[n][0] for n in
+                           ("paw.L", "paw.R", "foot.L", "foot.R", "body", "head")])
+        w = np.zeros((len(points), len(names)))
+        for i, name in enumerate(("paw.L", "paw.R", "foot.L", "foot.R", "body", "head")):
+            w[i, names.index(name)] = .65
+            w[i, names.index("tail")] = .35
+        corrected = isolate_distal_weights(points, names, w, bones)
+        np.testing.assert_array_equal(corrected[:4, names.index("tail")], 0.)
+        np.testing.assert_array_equal(corrected[4:], w[4:])
+        np.testing.assert_allclose(corrected.sum(axis=1), 1.)
+        np.testing.assert_array_equal(corrected, isolate_distal_weights(points, names, w, bones))
+        # Isolated foreign-joint translation: the old weights drag each paw,
+        # whereas the corrected weights leave each paw in place.
+        translation = np.array([.1, -.02, .04])
+        before = w[:4, names.index("tail"), None] * translation
+        after = corrected[:4, names.index("tail"), None] * translation
+        self.assertGreater(np.linalg.norm(before), 0.)
+        np.testing.assert_array_equal(after, 0.)
+
+    def test_missing_local_influence_falls_back_to_nearest_chain(self):
+        from bear_weights import isolate_distal_weights
+        bones = bear_rig.skeleton()
+        names = list(bones)
+        points = np.array([bones["paw.L"][0], bones["foot.R"][0]])
+        weights = np.zeros((2, len(names)))
+        weights[:, names.index("head")] = 1.
+        fixed = rig.limit(isolate_distal_weights(points, names, weights, bones))
+        for i, group in enumerate((("upperarm.L", "forearm.L", "paw.L", "fingers.L"),
+                                   ("thigh.R", "shin.R", "foot.R", "toes.R"))):
+            self.assertEqual(fixed[i, [names.index(n) for n in group]].sum(), 1.)
+        self.assertTrue(np.isfinite(fixed).all())
+
+    def test_distal_correction_fades_into_upper_body_and_is_mirrored(self):
+        from bear_weights import isolate_distal_weights
+        bones = bear_rig.skeleton()
+        names = list(bones)
+        heights = np.linspace(.10, .28, 19)
+        p = np.column_stack([np.full(len(heights), .118), heights,
+                             np.full(len(heights), bones["paw.L"][0][2])])
+        points = np.concatenate([p, p * [-1, 1, 1]])
+        weights = np.zeros((len(points), len(names)))
+        weights[:, names.index("body")] = .5
+        weights[:len(p), names.index("forearm.L")] = .5
+        weights[len(p):, names.index("forearm.R")] = .5
+        fixed = isolate_distal_weights(points, names, weights, bones)
+        share = fixed[:, names.index("body")].reshape(2, -1)
+        np.testing.assert_allclose(share[0], share[1], atol=1e-12)
+        self.assertEqual(share[0, 0], 0.)
+        self.assertEqual(share[0, -1], .5)
+        self.assertTrue((np.diff(share[0]) >= -1e-12).all())
+        self.assertLess(np.abs(np.diff(share[0])).max(), .15)
+
+
 class BearSurface(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -215,6 +273,31 @@ class BearSurface(unittest.TestCase):
             self.assertTrue(np.isfinite(n).all() and uv.min() >= 0 and uv.max() <= 1)
             self.assertEqual(len(uv), 3 * len(t))
             self.assertLess(bear.field(v.astype(np.float32)).max(), 0)  # inside the closed mouth
+
+    def test_orbital_opening_retains_posterior_skull_and_bilateral_symmetry(self):
+        eye = bear_rig.EYE
+        points = np.stack([eye + .014 * bear_face.GAZE,
+                           eye + .018 * bear_face.GAZE,
+                           eye - .024 * bear_face.GAZE])
+        distance = bear.field(points)
+        self.assertTrue((distance[:2] > .002).all(), distance)
+        self.assertLess(distance[2], 0.)
+        np.testing.assert_allclose(distance, bear.field(points * [-1, 1, 1]), atol=1e-7)
+
+    def test_ear_bowl_is_open_but_retains_rim_and_posterior_wall(self):
+        points = np.stack([bear_rig.at(.086, .745, .366),
+                           bear_rig.at(.086, .745, .350),
+                           bear_rig.at(.080, .757, .352)])
+        distance = bear.field(points)
+        self.assertGreater(distance[0], .002)
+        self.assertTrue((distance[1:] < 0.).all(), distance)
+        np.testing.assert_allclose(distance, bear.field(points * [-1, 1, 1]), atol=1e-7)
+
+    def test_facial_recesses_preserve_remote_skin_and_mouth_seam(self):
+        points = np.array([[.15, .55, -.10], [.11, .13, .20],
+                           [.03, bear_face.mouth(.59), .59]])
+        original = np.full(len(points), -.006)
+        np.testing.assert_allclose(bear.facial_recesses(points, original), original, atol=1e-7)
 
     def test_muzzle_follicles_are_lateral_bounded_and_asymmetric(self):
         points = np.array([[.035, .650, .570], [-.035, .650, .570],
@@ -420,6 +503,30 @@ class BearMotion(unittest.TestCase):
         jaw = [np.arccos(np.clip((np.trace(p.rot["head"].T @ p.rot["jaw"]) - 1) / 2, -1, 1)) for p in self.clips["catch"]]
         self.assertGreaterEqual(jaw[4], .42)
         self.assertLess(jaw[6], .12)
+
+    def test_swimming_paddle_reversals_have_continuous_velocity(self):
+        h = 1e-6
+        for t in (0., .5, 1.):
+            with self.subTest(phase=t):
+                at = np.array(bear_motion.swim_forepaw(t))
+                before = np.array(bear_motion.swim_forepaw(t - h))
+                after = np.array(bear_motion.swim_forepaw(t + h))
+                np.testing.assert_allclose((at - before) / h, (after - at) / h, atol=1e-4)
+        np.testing.assert_allclose(bear_motion.swim_forepaw(0), (.285, .074, .85, .03, 0), atol=1e-12)
+        np.testing.assert_allclose(bear_motion.swim_forepaw(.5), (-.095, .074, 1.55, .03, 0), atol=1e-12)
+
+    def test_swimming_pull_is_deeper_and_wider_than_recovery(self):
+        samples = np.array([bear_motion.swim_forepaw(t / 1000) for t in range(1001)])
+        self.assertAlmostEqual(samples[:, 1].min(), -.018, delta=1e-5)
+        self.assertAlmostEqual(samples[:, 1].max(), .184, delta=1e-5)
+        # From the forward reach to the trailing reversal, the paddle moves back;
+        # recovery moves forward with the paw raised and closer to the body.
+        self.assertTrue((np.diff(samples[:501, 0]) <= 1e-12).all())
+        self.assertTrue((np.diff(samples[500:, 0]) >= -1e-12).all())
+        self.assertTrue((samples[1:500, 1] < .074).all())
+        self.assertTrue((samples[501:1000, 1] > .074).all())
+        self.assertTrue((samples[1:500, 3] > .03).all())
+        self.assertTrue((samples[501:1000, 3] < .03).all())
 
     def test_swimming_bear_lies_low_with_its_nose_clear(self):
         nose, water = bear_rig.at(0, .667, .613), -bear_motion.SWIM_HEIGHT
@@ -695,6 +802,41 @@ class Orchestrator(unittest.TestCase):
                 f.write(b"x")
             with self.assertRaisesRegex(ValueError, "checksum"):
                 produce.node(produce.VALIDATE, final, "game-hud")
+
+
+class GroomRootDistribution(unittest.TestCase):
+    def test_weighted_roots_cover_distinct_cells_before_repeating(self):
+        # Unequal candidate density, plus a forbidden candidate in another cell.
+        points = np.array([[.001, 0, 0], [.002, 0, 0], [.003, 0, 0],
+                           [.021, 0, 0], [.041, 0, 0], [.061, 0, 0]])
+        weights = np.array([1., 1., 1., .2, .4, 0.])
+        def pick(count):
+            return bear_coat.lock_roots(points, weights, count, np.random.default_rng(42), cell=.01)
+        first = pick(3)
+        np.testing.assert_array_equal(first, pick(3))
+        self.assertEqual(len(np.unique(np.floor(points[first, 0] / .01))), 3)
+        self.assertNotIn(5, first)
+        all_roots = pick(5)
+        self.assertEqual(len(np.unique(all_roots)), 5)
+        np.testing.assert_array_equal(all_roots[:3], first)
+        self.assertEqual(len(pick(0)), 0)
+        with self.assertRaisesRegex(ValueError, "not enough eligible"):
+            pick(6)
+
+    def test_card_roots_follow_anatomical_weight_within_one_cell(self):
+        points = np.array([[.001, 0, 0], [.002, 0, 0]])
+        weights = np.array([1., .01])
+        picks = [bear_coat.lock_roots(points, weights, 1, np.random.default_rng(seed))[0]
+                 for seed in range(64)]
+        self.assertGreater(picks.count(0), 55)
+
+    def test_card_sampling_is_finite_and_repeatable(self):
+        points = np.array([[.001, 0, 0], [.021, 0, 0], [np.nan, 0, 0]])
+        weights = np.array([1., np.nan, 1.])
+        result = bear_coat.lock_roots(points, weights, 1, np.random.default_rng(7))
+        np.testing.assert_array_equal(result, [0])
+        with self.assertRaisesRegex(ValueError, "invalid fur lock sampling"):
+            bear_coat.lock_roots(points, weights, 1, np.random.default_rng(7), cell=0)
 
 
 if __name__ == "__main__":

@@ -83,7 +83,7 @@ float stars(vec3 d) {
     vec2 at = 0.2 + 0.6 * vec2(skyHash(cell + 3.1), skyHash(cell + 9.7));
     // Few are bright, many are faint.
     float power = pow(own, 11.0) * (i == 0 ? 1.0 : 0.45);
-    sum += power * smoothstep(radius, radius * 0.25, length(fract(p) - at));
+    sum += power * (1.0 - smoothstep(radius * 0.25, radius, length(fract(p) - at)));
   }
   return sum;
 }
@@ -95,7 +95,7 @@ float moonFace(vec3 d) {
 }`;
 const NIGHT_SKY = (stars: number) => /* glsl */ `
     // Thin air near the horizon swallows the stars, and the moon outshines those around it.
-    color += vec3(0.86, 0.93, 1.0) * stars(d) * ${stars.toFixed(2)} * smoothstep(0.03, 0.25, d.y) * smoothstep(0.9995, 0.98, dot(d, SUN));
+    color += vec3(0.86, 0.93, 1.0) * stars(d) * ${stars.toFixed(2)} * smoothstep(0.03, 0.25, d.y) * (1.0 - smoothstep(0.98, 0.9995, dot(d, SUN)));
     color += aurora(d, 0.5 + 0.9 * (skyHash(gl_FragCoord.xy) - 0.5));`;
 
 const fragmentShader = (light: LightProfile) => /* glsl */ `

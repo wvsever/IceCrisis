@@ -64,7 +64,7 @@ export const DAYLIGHT: LightProfile = {
 /** Polar night under northern lights. The moon stands ahead to the side, so it draws a rim of light around the bear and a path on the water. */
 export const AURORA: LightProfile = {
   name: 'aurora',
-  sun: { direction: towards(0.30, -0.95), color: new Color(0.064, 0.086, 0.128), intensity: 5.2 },
+  sun: { direction: towards(0.235, -0.95), color: new Color(0.076, 0.102, 0.152), intensity: 5.2 },
   sky: {
     horizon: [0.026, 0.050, 0.074], middle: [0.008, 0.021, 0.044], zenith: [0.003, 0.009, 0.024], glow: [0.050, 0.070, 0.095],
     cloud: [0.022, 0.036, 0.052], cloudAtSun: [0.090, 0.115, 0.145], disc: [1.0, 0.98, 0.92], discStrength: 1, discEdge: [0.99968, 0.99974],

@@ -34,13 +34,13 @@ vec3 aurora(vec3 d, float jitter) {
     float ray = 0.35 + 0.65 * smoothstep(0.25, 0.85, 0.6 * skyNoise(vec2(c.y * 9.0, uAurora * 0.05)) + 0.4 * skyNoise(vec2(c.y * 27.0, uAurora * 0.09)));
     sum += auroraTint(up) * (c.x * fade * mix(1.0, ray, smoothstep(0.0, 0.3, up)));
   }
-  return sum * (4.2 / float(AURORA_STEPS)) * smoothstep(0.02, 0.16, d.y) * AURORA_LIGHT;
+  return sum * (4.2 / float(AURORA_STEPS)) * smoothstep(0.02, 0.09, d.y) * AURORA_LIGHT;
 }
 /** The same curtains without rays, as rough water shows them. */
 vec3 auroraSoft(vec3 d) {
   vec2 p = d.xz / (d.y + 0.10);
   // Wide and even: every wave points somewhere else, and sharp curtains would break up into grains.
-  return vec3(0.12, 0.95, 0.45) * auroraCurtain(p * 1.15, 1.0).x * 0.32 * smoothstep(0.02, 0.16, d.y) * AURORA_LIGHT;
+  return vec3(0.12, 0.95, 0.45) * auroraCurtain(p * 1.15, 1.0).x * 0.32 * smoothstep(0.02, 0.09, d.y) * AURORA_LIGHT;
 }`;
 
 /** Steps up through the curtains, per graphics level. */
