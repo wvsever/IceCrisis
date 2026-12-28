@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, RepeatWrapping, SRGBColorSpace } from 'three';
 import { clamp, lerp, wrapAngle } from '../simulation/math';
 import type { Arc, Horizon } from '../world/decoration';
-import { SUN_COLOR, SUN_DIRECTION } from './sky';
+import { horizonRadiance, SUN_COLOR, SUN_DIRECTION } from './sky';
 
 /** The land is computed at its true size, 2 to 11 km away, and painted on a cylinder this far from the bear. */
 const RADIUS = 1000, REACH = 0.15, NEAR = 1.9, FAR = 11;
@@ -21,12 +21,6 @@ function createNoise(seed: number) {
     const top = hash(i, j) * (1 - a) + hash(i + 1, j) * a, bottom = hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a;
     return top * (1 - b) + bottom * b;
   };
-}
-
-/** Haze just above the horizon in this direction: the same colour that the far water fades into. */
-function hazeColor(heading: number): [number, number, number] {
-  const s = Math.max(0, Math.sin(heading) * SUN_DIRECTION.x + Math.cos(heading) * SUN_DIRECTION.z), glow = 0.21 * s ** 6 + 0.35 * s ** 60;
-  return [0.462 + glow, 0.665 + 0.88 * glow, 0.844 + 0.7 * glow];
 }
 
 /** How strongly an arc covers a heading: 1 inside, 0 outside, with a ragged soft edge. */
@@ -96,7 +90,7 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
   /** Gullies lean both ways and join downhill, as they do on a real face. */
   const gullies = (side: number, high: number) => 0.5 * noise(side * 11 + high * 9 + 31, high * 3.2 + 17) + 0.5 * noise(side * 11 - high * 9 + 71, high * 3.2 + 37);
   for (let c = 0; c < columns; c++) {
-    const heading = ((c + 0.5) / columns) * 2 * Math.PI, sin = Math.sin(heading), cos = Math.cos(heading), haze = hazeColor(heading);
+    const heading = ((c + 0.5) / columns) * 2 * Math.PI, sin = Math.sin(heading), cos = Math.cos(heading), haze = horizonRadiance(heading);
     const left = ((c - across + columns) % columns) * rows, right = ((c + across) % columns) * rows, arc = (2 * across * 2 * Math.PI) / columns;
     // Mirrored about the quiet direction, so that the pattern closes around the circle without a seam.
     const turned = wrapAngle(heading - horizon.calm), sunward = Math.sin(sun - heading);
