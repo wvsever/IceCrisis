@@ -4,7 +4,7 @@ Status: proposed M2/M3 development requirements following the owner-provided gam
 
 ## Target and screenshot assessment
 
-Create a realistic, cinematic desktop third-person Arctic adventure with accessible skill-based jumping and fish interception. Preserve the current standalone TypeScript/Three.js/WebGL 2 game and Keystone's role as a VPN-hosted static application. The screenshot shows convincing ocean direction, snowy ice, footprints and distant glacial scenery. It also shows an upright-looking airborne bear from the rear, a small hero silhouette, largely linear similar floes, a bright green landing marker and minimal score/progress HUD. A still frame cannot establish rig quality, animation continuity, contact correctness, dynamic motion, performance or current source revision. Reproduce in the game before diagnosing.
+Create a realistic, cinematic desktop third-person Arctic adventure with accessible skill-based jumping and fish interception. Preserve the standalone TypeScript/Three.js game, WebGL 2 compatibility tier and Keystone's role as a VPN-hosted static application. Owner decision (28 December 2026): pursue cinematic, highly detailed independent-PC-game quality using an advanced WebGPU tier and specialized Three.js rendering, not an engine migration. Follow the [two-tier rendering strategy](architecture.md#two-tier-rendering-strategy-owner-decision-28-december-2026). The screenshot shows convincing ocean direction, snowy ice, footprints and distant glacial scenery. It also shows an upright-looking airborne bear from the rear, a small hero silhouette, largely linear similar floes, a bright green landing marker and minimal score/progress HUD. A still frame cannot establish rig quality, animation continuity, contact correctness, dynamic motion, performance or current source revision. Reproduce in the game before diagnosing.
 
 ## Workstreams and ownership
 
@@ -24,6 +24,10 @@ P0 = next vertical-slice priority; P1 = subsequent polish. These are proposed pr
 | VP-10 | P0 | Integrated runtime verification and graphics performance: exact dependency closure, deterministic playback, representative browser captures, profiling and regression evidence. | #56, #65, #66, #95, PRs #197, #208 |
 
 At the baseline PRs #197–201 were open, covering performance, landing/fish cues, effects, sound and scenery respectively. Their titles identify scope, not verified outcomes. Existing Factory acceptance (#58/#67/#71) and authority (#60/#70) remain distinct; no production bypass or new authority implementation is requested here. Use [engineering coordination](../engineering/README.md) where supported and disclose unavailable shared allocation. No new canonical asset ID, required clip, format or extension without reviewed contract changes.
+
+## High-fidelity rendering direction
+
+Build on existing VP-01–VP-10 ownership rather than launch duplicate workstreams. VP-10 coordinates backend qualification, comparative evidence and shared resource budgets; each visual workstream owns its feature implementation in the two tiers. Prioritize gameplay-distance character detail (directional fur, wetness, lighting and natural motion), realistic ice and snow, coherent ocean reflections/refraction and foam, atmospheric depth, shadows and bounded GPU effects. Use TSL and backend-specific shaders/compute where justified; retain quality-appropriate compatibility implementations. Share material intent, simulation state, canonical assets and gameplay events, not necessarily shader source. No visual effect may alter authoritative physics or obscure precision gameplay. Do not claim WebGPU support or better visuals without actual comparative browser evidence.
 
 ## Technical and gameplay acceptance
 
