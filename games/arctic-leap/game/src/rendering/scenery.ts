@@ -12,7 +12,7 @@ import { createPanorama } from './panorama';
 import { PackIce } from './pack-ice';
 import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
 import type { Quality, QualityName } from './quality';
-import { DAYLIGHT, type LightProfile } from './light';
+import { DAYLIGHT, dimmed, type LightProfile } from './light';
 import { skyGlsl } from './sky';
 
 /** Quality changes how much is drawn, never where: each level shows the first part of the same lists. */
@@ -63,7 +63,7 @@ export class Scenery {
     const pack = placePack(course, plan.nearBergs);
     this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)));
     this.flag = new Group();
-    this.cloth = pennant();
+    this.cloth = pennant(light);
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);
     this.flag.add(this.cloth.mesh);
     this.unreflected = [this.slush, this.pack.group, ...this.ice.map((i) => i.mesh)];
@@ -143,14 +143,14 @@ void main() {
   ice *= 1.0 - 0.13 * smoothstep(0.65, 0.95, strata) * fine;
   float exposed = clamp(bare + 0.20 * (1.0 - wall) * smoothstep(0.55, 0.8, drift), 0.0, 1.0);
   vec3 body = mix(snow, ice, exposed);
-  vec3 color = body * (uSunColor * sun + vec3(0.24, 0.38, 0.58) * (0.65 + 0.35 * n.y) * mix(0.8, 1.0, rough));
-  color = mix(color, vec3(0.13, 0.30, 0.43), 0.6 * crack);
+  vec3 color = body * (uSunColor * sun + vec3(0.24, 0.38, 0.58)${dimmed(light)} * (0.65 + 0.35 * n.y) * mix(0.8, 1.0, rough));
+  color = mix(color, vec3(0.13, 0.30, 0.43)${dimmed(light)}, 0.6 * crack);
   // Old meltwater has frozen into a few clear blue veins.
   float vein = abs(noise(vec2(vWorld.x + vWorld.z, vLocal.y * 1.6) * 0.055 + id * 5.0) - 0.5);
-  color = mix(color, vec3(0.10, 0.38, 0.60), 0.5 * wall * (1.0 - smoothstep(0.004, 0.022, vein)) * middle);
+  color = mix(color, vec3(0.10, 0.38, 0.60)${dimmed(light)}, 0.5 * wall * (1.0 - smoothstep(0.004, 0.022, vein)) * middle);
   // Washed smooth and wet by the sea.
   float wet = 1.0 - smoothstep(0.3, 0.9 + 0.9 * rough, vWorld.y);
-  color = mix(color, vec3(0.10, 0.33, 0.42), wet * 0.6);
+  color = mix(color, vec3(0.10, 0.33, 0.42)${dimmed(light)}, wet * 0.6);
   float haze = ${airAt('distance')};
   haze = mix(haze, 1.0, 0.45 * exp(-max(vWorld.y, 0.0) * 0.5) * smoothstep(120.0, 400.0, distance));
   color = mix(color, skyColor(normalize(vec3(view.x, 0.012 * distance, view.z))), haze);
@@ -239,7 +239,7 @@ void main() {
   // Ice below the surface colours the water next to it.
   float glow = 0.55 * pow(1.0 - vOut, 2.0);
   float distance = length(cameraPosition - vWorld), haze = 1.0 - exp(-pow(distance / 230.0, 1.6));
-  vec3 color = mix(vec3(0.05, 0.30, 0.36), vec3(0.78, 0.86, 0.90), foam);
+  vec3 color = mix(vec3(0.05, 0.30, 0.36), vec3(0.78, 0.86, 0.90), foam)${dimmed(light)};
   color = mix(color, skyColor(normalize(vec3(vWorld.x - cameraPosition.x, 0.012 * distance, vWorld.z - cameraPosition.z))), haze);
   gl_FragColor = vec4(color, max(foam * 0.85, glow));
   #include <tonemapping_fragment>
@@ -301,7 +301,7 @@ void main() { vWorld = position; vOut = aOut; gl_Position = projectionMatrix * v
 const CLOTH = { across: 14, down: 4, length: 0.95, height: 0.5, top: 2.32 };
 
 /** A bamboo pole and a worn expedition pennant: orange with a dark band, unlike any of the landing colours. */
-function pennant(): { mesh: Mesh<BufferGeometry>; rest: Float32Array } {
+function pennant(light: LightProfile): { mesh: Mesh<BufferGeometry>; rest: Float32Array } {
   const positions: number[] = [], colors: number[] = [], index: number[] = [], tint = new Color(), { across, down, length, height, top } = CLOTH;
   for (let i = 0; i <= across; i++) for (let j = 0; j <= down; j++) {
     const u = i / across, v = j / down;
@@ -321,7 +321,8 @@ function pennant(): { mesh: Mesh<BufferGeometry>; rest: Float32Array } {
   for (let n = 0; n < cloth; n++) positions[n * 3]! += 0.012 * positions[n * 3 + 1]! ** 2;
   const geometry = geometryOf(positions, index, colors);
   geometry.computeVertexNormals();
-  const mesh = new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }));
+  // Moonlight has no red, so by night the finish shines a little by itself, like cloth with reflecting thread.
+  const mesh = new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide, ...(light.night ? { emissive: 0xd4560f, emissiveIntensity: 1.25 } : {}) }));
   mesh.rotation.z = 0.03;
   return { mesh, rest: new Float32Array(positions) };
 }

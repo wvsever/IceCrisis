@@ -6,8 +6,8 @@ import { horizonRadiance } from './sky';
 
 /** The land is computed at its true size, 2 to 11 km away, and painted on a cylinder this far from the bear. */
 const RADIUS = 1000, REACH = 0.15, NEAR = 1.9, FAR = 11;
-/** Brightest colour the texture can hold. */
-const RANGE = 1.4;
+/** Brightest colour the texture can hold; at night a smaller range keeps the dark colours apart. */
+const rangeOf = (light: LightProfile) => light.night ? 0.28 : 1.4;
 
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -33,7 +33,7 @@ const within = (arcs: readonly Arc[], heading: number, ragged: number, edge: num
  * Rays walk outwards over a height field, so nearer ridges hide farther ones and the air between them adds haze.
  */
 export function paintHorizon(horizon: Horizon, columns: number, light: LightProfile = DAYLIGHT): DataTexture {
-  const { direction: sunAt, color: sunColor } = light.sun;
+  const { direction: sunAt, color: sunColor } = light.sun, fill = light.night?.fill ?? [1, 1, 1], RANGE = rangeOf(light);
   const rows = 128, tall = columns / 32, data = new Uint8Array(columns * tall * 4);
   const noise = createNoise(horizon.seed), encode = new Uint8Array(4097);
   for (let i = 0; i <= 4096; i++) encode[i] = Math.round(255 * new Color(i / 4096, 0, 0).convertLinearToSRGB().r);
@@ -111,7 +111,7 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
       // The same pattern a little towards the sun tells which way each hump faces.
       const facing = gullies(lee, high) - gully + 0.5 * (noise(lee * 17 - high * 9 + 3, high * 24 + 8) - ledge);
       const lit = Math.max(0, at(1) * (1 - lerp(2.0, 0.5, frozen) * facing));
-      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) => (rock * (0.35 + 0.7 * grain + 0.6 * ledge) + (white - rock) * snow) * (sunlight[n]! * 0.95 * lit + sky * shade);
+      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) => (rock * (0.35 + 0.7 * grain + 0.6 * ledge) + (white - rock) * snow) * (sunlight[n]! * 0.95 * lit + sky * shade * fill[n]);
       mix(color, tone(0, 0.085, 0.80, 0.36), tone(1, 0.076, 0.86, 0.60), tone(2, 0.075, 0.94, 0.95), far, slope);
     };
     for (let k = 0; k < rows; k++) {
@@ -133,8 +133,8 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
           const texel = (y * columns + c) * 4, u = clamp((y - start) / (top - start || 1), 0, 1);
           let shown: readonly number[];
           if (first) {
-            const deep = (0.55 + 0.45 * smooth(0, 0.9, u)) * (0.72 + 0.34 * block) * (1 - 0.4 * smooth(0.55, 0.95, crack) * noise(sin * 70, cos * 70 + u * 3)), light = deep * (0.55 + 0.5 * facing);
-            mix(face, 0.42 * light + 0.06, 0.72 * light + 0.06, 0.95 * light + 0.05, far, (y / tall) * REACH);
+            const deep = (0.55 + 0.45 * smooth(0, 0.9, u)) * (0.72 + 0.34 * block) * (1 - 0.4 * smooth(0.55, 0.95, crack) * noise(sin * 70, cos * 70 + u * 3)), lightness = deep * (0.55 + 0.5 * facing);
+            mix(face, (0.42 * lightness + 0.06) * fill[0]!, (0.72 * lightness + 0.06) * fill[1]!, (0.95 * lightness + 0.05) * fill[2]!, far, (y / tall) * REACH);
             shown = face;
           } else {
             paint(u, (y / tall) * REACH);
@@ -183,7 +183,7 @@ export function createPanorama(horizon: Horizon, columns: number, light: LightPr
   }
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)).setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2)).setIndex(index);
   const material = new MeshBasicMaterial({ map: paintHorizon(horizon, columns, light), transparent: true, depthWrite: false, fog: false, side: DoubleSide });
-  material.color.setScalar(RANGE);
+  material.color.setScalar(rangeOf(light));
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   // Behind the water, which then closes the shore line.

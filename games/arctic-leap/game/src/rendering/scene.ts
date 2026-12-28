@@ -1,6 +1,6 @@
 import {
-  BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, Texture,
+  BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, HemisphereLight, 
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Scene, Texture,
   Vector3, type WebGLRenderer, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
@@ -30,6 +30,7 @@ import { Contact } from './contact';
 import { useFilm } from './film';
 import { Snow } from './snow';
 import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
+import { AURORA_STEPS, auroraGlow } from './aurora';
 import { createSky, skyLight } from './sky';
 import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
@@ -68,13 +69,17 @@ export class SceneView {
   private readonly fish: Object3D[];
   private readonly cues: Cues;
   private readonly sun: DirectionalLight;
+  /** Light of the aurora on ice and fur. */
+  private readonly glow: HemisphereLight | null = null;
+  private readonly behind: DirectionalLight | null = null;
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly sunTracking: StableSunShadow;
   private readonly light: ReturnType<typeof skyLight>;
   private readonly ocean: Ocean;
   private readonly detail: Detail;
   /** Present only with `?debug`. */
   readonly stats: Stats | null;
-  private readonly sky: Mesh;
+  private readonly sky: ReturnType<typeof createSky>;
   private readonly scenery: Scenery;
   readonly effects: Effects;
   private readonly collision = new Group();
@@ -114,6 +119,7 @@ export class SceneView {
     this.scene.fog = new Fog(profile.haze, 40, 420);
     this.sun = new DirectionalLight(profile.sun.color, profile.sun.intensity);
     this.scene.add(this.sun, this.sun.target);
+    if (profile.night) this.scene.add(this.glow = new HemisphereLight(profile.night.glow.color, 0x04100c, 0), this.behind = new DirectionalLight(0xd8fff0, 0), this.behind.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
     Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
@@ -124,7 +130,7 @@ export class SceneView {
     this.sunTracking = new StableSunShadow(this.sun);
 
     this.ocean = new Ocean(course, quality, profile);
-    this.sky = createSky(quality.cloudDetail, profile);
+    this.sky = createSky(quality.cloudDetail, profile, true, AURORA_STEPS[quality.name]);
     this.scene.add(this.ocean.mesh, this.sky);
 
     this.floes = course.floes.map((f) => assets.create(f.model));
@@ -134,6 +140,7 @@ export class SceneView {
     this.bear = assets.create('polar-bear-cub');
     this.bear.traverse((o) => { if (o.name) this.parts[o.name] = o; });
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
+    if (profile.night) this.shimmer(profile.night.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.scenery = new Scenery(course, quality, assets, profile);
@@ -230,7 +237,7 @@ export class SceneView {
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
     this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
-    this.fur?.lit(this.bounce);
+    this.fur?.lit(this.bounce * (this.profile.night?.bounce ?? 1));
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
     this.fur?.weather(this.weathering.sample(alpha));
@@ -243,6 +250,7 @@ export class SceneView {
     this.scenery.pack.look(camera);
     this.ocean.look(camera);
     this.sky.position.copy(camera.position);
+    this.aurora(time, camera);
     // Align in the light's view plane, not coarse world X/Z steps.
     this.sunTracking.follow({ x: at.x, y: 0, z: at.z + 4 }, this.profile.sun.direction);
     if (this.stats) this.stats.shadowTracking(this.sunTracking.diagnostics());
@@ -262,6 +270,33 @@ export class SceneView {
       this.stats?.drew('main');
     });
     this.stats?.end();
+  }
+
+  /** The moon draws a bright edge around the fish: dark on snow, light on dark water. They all share their materials. */
+  private shimmer(strength: number) {
+    this.fish[0]?.traverse((o) => {
+      const { material } = o as Partial<Mesh>;
+      if (!(material instanceof MeshStandardMaterial)) return;
+      material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance += vec3(0.78, 0.95, 1.0) * ${strength.toFixed(3)} * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);`);
+      };
+      material.customProgramCacheKey = () => 'moonlit fish';
+      material.needsUpdate = true;
+    });
+  }
+
+  /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
+  private aurora(time: number, camera: PerspectiveCamera) {
+    const { night } = this.profile;
+    if (!night || !this.glow || !this.behind) return;
+    const t = this.calm.matches ? 0 : time, sky = this.sky.material.uniforms;
+    sky.uAurora!.value = this.ocean.mesh.material.uniforms.uAurora!.value = t;
+    sky.uScreen!.value = this.renderer.domElement.height;
+    this.glow.intensity = night.glow.intensity * auroraGlow(t);
+    this.behind.intensity = night.behind * auroraGlow(t);
+    // From over the player's shoulder, low enough to reach the sides of things and hardly the snow.
+    camera.getWorldDirection(this.behind.position).setY(0).normalize().multiplyScalar(-1).setY(0.35);
   }
 
   bearPosition(state: GameState, previous: Bear, alpha: number): Vec3 {
