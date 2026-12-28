@@ -57,3 +57,11 @@ test.each(['truncated', 'trailing', 'misaligned', 'bad header'])('rejects %s pay
   expect(() => unpackLevels(group, bytes.buffer)).toThrow('Invalid geometry derivative');
   expect(a.geometry.userData.levels).toBeUndefined();
 });
+
+test('empty fur surfaces are valid when no authored vertices carry hair', () => {
+  const { group, a } = fixture();
+  a.geometry.userData.fur = [new BufferGeometry().setIndex([])];
+  const file = packLevels(group), fresh = fixture();
+  unpackLevels(fresh.group, file.buffer);
+  expect(fresh.a.geometry.userData.fur[0].index.count).toBe(0);
+});
