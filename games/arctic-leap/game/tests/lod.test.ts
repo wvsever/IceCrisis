@@ -103,6 +103,27 @@ describe('models with levels', () => {
     expect(triangles(mesh.geometry)).toBeGreaterThan(normal);
   });
 
+  test('mirroring and stretching an iceberg cannot reduce its required detail', () => {
+    const { detail, mesh, original } = setUp();
+    for (const view of ['main', 'mirror'] as const) {
+      const cam = camera(8);
+      const draw = (x: number, y: number, z: number) => {
+        // Reset hysteresis so every scale starts from the same level.
+        mesh.scale.set(x, y, z);
+        detail.use(view, camera(0.1), -1);
+        detail.use(view, cam, -1);
+        return mesh.geometry;
+      };
+      const uniform = draw(5, 5, 5);
+      expect(draw(-5, 5, 5)).toBe(uniform);
+      expect(draw(1, 5, 1)).toBe(uniform);
+      expect(draw(1, 1, -5)).toBe(uniform);
+      expect(triangles(uniform)).toBeGreaterThanOrEqual(triangles(draw(1, 1, 1)));
+      detail.use('main', camera(400), 0);
+      expect(mesh.geometry).toBe(original);
+    }
+  });
+
   test('shadows use their own level, only of what is above water, and the view gets its own back', () => {
     const { detail, mesh, seen, shadowMap, original } = setUp();
     detail.use('main', camera(1.2), -1);
