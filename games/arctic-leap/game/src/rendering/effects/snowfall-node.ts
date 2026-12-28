@@ -6,6 +6,7 @@ import {
 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile } from '../light';
 import type { EffectUniforms } from './materials';
+import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 
 /**
  * GPU-07: isolated TSL port of the ambient snowfall pass.
@@ -19,7 +20,7 @@ export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfi
   const material = new MeshBasicNodeMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.004,
   });
-  const seed = attribute('from', 'vec4');
+  const seed = attribute(EFFECT_ORIGIN_ATTRIBUTE, 'vec4');
   const own = fract(seed.x.mul(7.31).add(seed.z.mul(3.17)));
   const box = vec3(17, 7, 17);
   const drift = vec3(0.45, 0, 0.18).mul(own.mul(0.6).add(0.8))
