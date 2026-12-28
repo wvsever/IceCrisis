@@ -1,36 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { DebugView } from '../src/game';
 import { DT, SCORE } from '../src/simulation/constants';
-import type { Course } from '../src/simulation/course';
 import { buildCatchWitness } from './catch-witness';
 import { createGame, idleControls, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
 import { writeRuntimeEvidence } from './runtime-evidence.mjs';
 import { buildCourseWitness } from '../src/world/course-witness';
+import { compareReplays, divergence, REPLAY_CONTRACT_VERSION } from './replay-contract';
+import { driveTape, restartAndExit, startReplay, tickMs } from './replay-harness';
 
 type Harness = Window & { arcticLeap: DebugView; gpu10Frame: (delta: number) => void };
 const seed = 20261227;
-const tickMs = DT * 1000 + 0.0001; // One tick per frame; accumulated epsilon stays well below one tick.
-const read = (page: Page) => page.evaluate(() => structuredClone((window as unknown as Harness).arcticLeap.state()));
-
-/** Test-only frame scheduler for the ordinary game, installed before Start.
- * Controls still enter via the game's DOM input handlers. No production replay hook or state mutation.
- * Artificial frame time makes these captures unsuitable for performance measurement.
- */
-async function installFrameDriver(page: Page) {
-  await page.evaluate(() => {
-    let next = 0, now = performance.now();
-    const pending = new Map<number, FrameRequestCallback>();
-    window.requestAnimationFrame = callback => { pending.set(++next, callback); return next; };
-    window.cancelAnimationFrame = id => { pending.delete(id); };
-    (window as unknown as Harness).gpu10Frame = delta => {
-      now += delta;
-      const batch = [...pending];
-      for (const [id, callback] of batch) {
-        if (pending.delete(id)) callback(now);
-      }
-    };
-  });
-}
 
 // Preserve discrete state exactly, allowing only sub-nanometre-scale floating point differences
 // between the Node simulation oracle and the Chromium implementation.
@@ -43,26 +22,8 @@ function normalized(value: unknown): unknown {
 }
 
 async function replay(page: Page, quality: 'low' | 'medium') {
-  await page.goto('/?debug&quality=' + quality + '&seed=' + seed);
-  await page.check('#drag');
-  await installFrameDriver(page);
-  await page.click('#start');
-  await expect(page.locator('#game canvas')).toHaveCount(1, { timeout: 60_000 });
-  await expect.poll(() => page.evaluate(() => 'arcticLeap' in window), { timeout: 60_000 }).toBe(true);
-  const identity = await page.evaluate(() => {
-    const view = (window as unknown as Harness).arcticLeap;
-    return { course: view.course, graphics: view.graphics(), aim: view.aim() };
-  });
-  expect(identity.course.seed).toBe(seed);
-  expect(identity.graphics.backend).toBe('webgl2');
-  expect(identity.graphics.phase).toBe('ready');
-
-  // The scheduler was installed before game startup: its first timestamp precedes the game's
-  // initial clock, so the first rendered frame advances no authoritative simulation ticks.
-  await page.evaluate(() => (window as unknown as Harness).gpu10Frame(0));
-  const initial = await read(page), oracle = createGame(identity.course);
-  expect(initial.tick).toBe(0);
-  expect(normalized(initial)).toEqual(normalized(oracle));
+  const { identity, initial } = await startReplay(page, { seed, quality, expectedBackend: 'webgl2' });
+  const oracle = createGame(identity.course);
   const trace: GameState[] = [], controls: Controls[] = [];
   const advance = async (count: number, overrides: Partial<Controls> = {}) => {
     for (let i = 0; i < count; i++) {
@@ -107,14 +68,7 @@ async function replay(page: Page, quality: 'low' | 'medium') {
   expect(drawn.quality).toBe(quality);
   expect(drawn.passes.main.calls).toBeGreaterThan(0);
 
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
-  await page.getByRole('button', { name: 'Restart' }).click();
-  const restarted = await read(page);
-  expect(restarted).toEqual(initial);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Exit' }).click();
-  await expect(page.locator('#game > *')).toHaveCount(0);
+  const restarted = await restartAndExit(page, initial);
   return { quality, identity, controls, trace, initial, restarted };
 }
 
@@ -124,13 +78,12 @@ test('the playable game consumes identical tick inputs across low and medium qua
   const medium = await replay(page, 'medium');
   expect(low.identity.course).toEqual(medium.identity.course);
   expect(low.identity.aim).toEqual(medium.identity.aim);
-  expect(low.controls).toEqual(medium.controls);
-  expect(low.trace).toEqual(medium.trace);
+  expect(compareReplays(low, medium)).toBeNull();
   expect(low.restarted).toEqual(medium.restarted);
 
   const path = info.outputPath('runtime-tick-replay.json');
   await writeRuntimeEvidence(path, {
-    schema: 1, seed, browser: browser.version(), actualBackend: 'webgl2',
+    schema: 1, replayContractVersion: REPLAY_CONTRACT_VERSION, seed, browser: browser.version(), actualBackend: 'webgl2',
     viewport: page.viewportSize(),
     methodology: 'Test-only fixed RAF timestamps, ordinary built game, keyboard and synthetic DOM catch event; exact same-browser state equality at every tick and separately checked against simulation oracle. Not a performance benchmark.',
     limitations: ['WebGPU gameplay backend not yet exercised', 'No guaranteed successful catch or climb in this short tape; full-course and recovery witnesses are separate', 'No hardware or artistic acceptance'],
@@ -139,96 +92,10 @@ test('the playable game consumes identical tick inputs across low and medium qua
   await info.attach('runtime-tick-replay.json', { path, contentType: 'application/json' });
 });
 
-/** Absolute tolerance for continuous quantities across JS runtimes; discrete values and
- * object/array structure remain exact. Report the first divergent field, not a hash alone.
- */
-function divergence(a: unknown, b: unknown, path = 'state'): string | null {
-  if (typeof a === 'number' && typeof b === 'number') {
-    return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-8
-      ? null : path + ': ' + a + ' != ' + b;
-  }
-  if (a === b) return null;
-  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object'
-    || Array.isArray(a) !== Array.isArray(b)) return path + ': different value or type';
-  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
-  if (Object.keys(left).length !== Object.keys(right).length) return path + ': different field count';
-  for (const key of Object.keys(left)) {
-    if (!Object.hasOwn(right, key)) return path + '.' + key + ': missing field';
-    const found = divergence(left[key], right[key], path + '.' + key);
-    if (found) return found;
-  }
-  return null;
-}
-
-async function driveTape(page: Page, course: Course, tape: readonly Controls[]) {
-  const oracle = createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
-  // The witness supplies world-space swimming directions. Translate them into W plus
-  // drag-to-aim DOM input, preserving the fixed tick schedule. Fractional mouse deltas
-  // are test-only synthetic inputs; they do not represent physical mouse precision.
-  // Read actual aim from the game and use it to independently compute the oracle input.
-  for (let offset = 0; offset < tape.length; offset += 8) {
-    const frames = await page.evaluate(({ chunk, delta }) => {
-      const h = window as unknown as Harness, canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
-      const key = (code: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
-      const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
-      return chunk.map(control => {
-        const moving = Math.hypot(control.moveX, control.moveZ) > 0;
-        const yaw = moving ? Math.atan2(control.moveX, control.moveZ) : control.aimYaw;
-        const previous = h.arcticLeap.aim();
-        const dx = -wrap(yaw - previous.yaw) / 0.0024, dy = -(control.aimPitch - previous.pitch) / 0.0024;
-        if (dx !== 0 || dy !== 0) {
-          canvas.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
-          const drag = new MouseEvent('mousemove', { buttons: 2 });
-          Object.defineProperties(drag, { movementX: { value: dx }, movementY: { value: dy } });
-          window.dispatchEvent(drag);
-          window.dispatchEvent(new MouseEvent('mouseup', { button: 2, buttons: 0 }));
-        }
-        key('KeyW', moving);
-        key('Space', control.charge);
-        key('KeyE', control.climb);
-        if (control.catch) {
-          canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, buttons: 1 }));
-          window.dispatchEvent(new MouseEvent('mouseup', { button: 0, buttons: 0 }));
-        }
-        const aim = h.arcticLeap.aim();
-        const input: Controls = { ...control, aimYaw: aim.yaw, aimPitch: aim.pitch,
-          moveX: moving ? Math.sin(aim.yaw) : 0, moveZ: moving ? Math.cos(aim.yaw) : 0 };
-        h.gpu10Frame(delta);
-        return { input, state: structuredClone(h.arcticLeap.state()) };
-      });
-    }, { chunk: tape.slice(offset, offset + 8), delta: tickMs });
-    for (const frame of frames) {
-      actualControls.push(frame.input);
-      stepGame(course, oracle, frame.input);
-      expect(frame.state.tick).toBe(actualControls.length);
-      expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
-      trace.push(frame.state);
-    }
-  }
-
-  return { actualControls, trace };
-}
-
 test('the playable game replays a deliberate miss, swim and climb from its original spawn', async ({ page, browser }, info) => {
   test.setTimeout(360_000);
   const recoverySeed = 2;
-  await page.goto('/?debug&quality=low&seed=' + recoverySeed);
-  await page.check('#drag');
-  await installFrameDriver(page);
-  await page.click('#start');
-  await expect(page.locator('#game canvas')).toHaveCount(1, { timeout: 60_000 });
-  await expect.poll(() => page.evaluate(() => 'arcticLeap' in window), { timeout: 60_000 }).toBe(true);
-  const identity = await page.evaluate(() => {
-    const view = (window as unknown as Harness).arcticLeap;
-    return { course: view.course, graphics: view.graphics(), aim: view.aim() };
-  });
-  expect(identity.course.seed).toBe(recoverySeed);
-  expect(identity.graphics.backend).toBe('webgl2');
-  expect(identity.graphics.phase).toBe('ready');
-  await page.evaluate(() => (window as unknown as Harness).gpu10Frame(0));
-  const initial = await read(page);
-  expect(initial.tick).toBe(0);
-  expect(divergence(initial, createGame(identity.course))).toBeNull();
+  const { identity, initial } = await startReplay(page, { seed: recoverySeed, quality: 'low', expectedBackend: 'webgl2' });
 
   // Reuse the already-tested VP-04 uninterrupted course witness. Select only its first
   // deliberate water entry and complete return to spawn, not the whole ten-floe crossing.
@@ -265,18 +132,11 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
   const drawn = await page.evaluate(() => (window as unknown as Harness).arcticLeap.drawn());
   expect(drawn.passes.main.calls).toBeGreaterThan(0);
 
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
-  await page.getByRole('button', { name: 'Restart' }).click();
-  const restarted = await read(page);
-  expect(restarted).toEqual(initial);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Exit' }).click();
-  await expect(page.locator('#game > *')).toHaveCount(0);
+  const restarted = await restartAndExit(page, initial);
 
   const path = info.outputPath('runtime-recovery-replay.json');
   await writeRuntimeEvidence(path, {
-    schema: 2, seed: recoverySeed, browser: browser.version(), actualBackend: identity.graphics.backend,
+    schema: 2, replayContractVersion: REPLAY_CONTRACT_VERSION, seed: recoverySeed, browser: browser.version(), actualBackend: identity.graphics.backend,
     viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, restarted,
     methodology: 'Uninterrupted spawn-to-recovery witness, translated into synthetic DOM input at fixed RAF ticks. Every actual state compared to the simulation oracle with 1e-8 absolute continuous tolerance. No state injection.',
     limitations: ['One WebGL 2 quality preset; not cross-backend equivalence', 'No successful catch in this recovery tape', 'Synthetic frame timing; not a performance measurement or artistic acceptance'],
@@ -286,23 +146,7 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
 
 test('the playable game catches one fish, scores once and ignores repeated snaps', async ({ page, browser }, info) => {
   test.setTimeout(360_000);
-  await page.goto('/?debug&quality=low&seed=' + seed);
-  await page.check('#drag');
-  await installFrameDriver(page);
-  await page.click('#start');
-  await expect(page.locator('#game canvas')).toHaveCount(1, { timeout: 60_000 });
-  await expect.poll(() => page.evaluate(() => 'arcticLeap' in window), { timeout: 60_000 }).toBe(true);
-  const identity = await page.evaluate(() => {
-    const view = (window as unknown as Harness).arcticLeap;
-    return { course: view.course, graphics: view.graphics(), aim: view.aim() };
-  });
-  expect(identity.course.seed).toBe(seed);
-  expect(identity.graphics.backend).toBe('webgl2');
-  expect(identity.graphics.phase).toBe('ready');
-  await page.evaluate(() => (window as unknown as Harness).gpu10Frame(0));
-  const initial = await read(page);
-  expect(initial.tick).toBe(0);
-  expect(divergence(initial, createGame(identity.course))).toBeNull();
+  const { identity, initial } = await startReplay(page, { seed: seed, quality: 'low', expectedBackend: 'webgl2' });
 
   const tape = buildCatchWitness(identity.course);
   expect(tape.length).toBeLessThan(1400);
@@ -338,18 +182,11 @@ test('the playable game catches one fish, scores once and ignores repeated snaps
   const drawn = await page.evaluate(() => (window as unknown as Harness).arcticLeap.drawn());
   expect(drawn.passes.main.calls).toBeGreaterThan(0);
 
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
-  await page.getByRole('button', { name: 'Restart' }).click();
-  const restarted = await read(page);
-  expect(restarted).toEqual(initial);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Exit' }).click();
-  await expect(page.locator('#game > *')).toHaveCount(0);
+  const restarted = await restartAndExit(page, initial);
 
   const path = info.outputPath('runtime-catch-replay.json');
   await writeRuntimeEvidence(path, {
-    schema: 2, seed, browser: browser.version(), actualBackend: identity.graphics.backend,
+    schema: 2, replayContractVersion: REPLAY_CONTRACT_VERSION, seed, browser: browser.version(), actualBackend: identity.graphics.backend,
     viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, noSnap, restarted,
     methodology: 'Bounded offline search for a safe first-gap catch, replayed through actual DOM controls at fixed RAF ticks. Every state checked against the simulation oracle; repeated snaps must not rescore a caught gap. Negative control is simulation-only.',
     limitations: ['One WebGL 2 quality preset; not cross-backend equivalence', 'Synthetic frame timing; not a performance benchmark or artistic acceptance'],
