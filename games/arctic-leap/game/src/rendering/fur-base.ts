@@ -5,16 +5,27 @@ import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.mo
 const TRIANGLES = [4000, 3000], STANDING = 0.0015;
 /** A coat that stands this high hides a coarse skin. Shorter hair, on face and paws, needs a finer one. */
 const LONG = 0.016;
+const GROOM_WEIGHTS = [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.45, 0.35];
+
+/** Simplification-only attributes: preserve authored direction, standing-height transitions and clumping.
+ * No new vertex attributes are exported or uploaded to the GPU. Bare skin has no clumping signal.
+ */
+export function groomAttributes(n: readonly number[], hair: readonly number[], clumping: number): number[] {
+  const standing = Math.max(0, hair[0]! * n[0]! + hair[1]! * n[1]! + hair[2]! * n[2]!);
+  const care = 1 + 2 * Math.min(1, Math.max(0, 1 - standing / LONG));
+  const covered = Math.min(1, standing / STANDING);
+  return [...n.map((x) => x * care), ...hair.map((x) => x * 10), Math.min(1, standing / LONG), Math.max(0, Math.min(1, clumping)) * covered];
+}
 
 /** The part of a skin that carries hair, simplified to each number of triangles. The results share the vertices of the skin. */
 export function furBases(skin: BufferGeometry, wanted: readonly number[] = TRIANGLES): BufferGeometry[] {
   const { position, normal, uv1, uv2 } = skin.attributes, index = skin.index!, { count } = position!;
-  const positions = new Float32Array(count * 3), attributes = new Float32Array(count * 6), furry = new Uint8Array(count);
+  const positions = new Float32Array(count * 3), attributes = new Float32Array(count * GROOM_WEIGHTS.length), furry = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
     const n = [normal!.getX(i), normal!.getY(i), normal!.getZ(i)] as const, hair = [uv1!.getX(i), uv1!.getY(i), uv2!.getX(i)] as const;
     positions.set([position!.getX(i), position!.getY(i), position!.getZ(i)], i * 3);
-    const standing = hair[0] * n[0] + hair[1] * n[1] + hair[2] * n[2], care = 1 + 2 * Math.min(1, Math.max(0, 1 - standing / LONG));
-    attributes.set([...n.map((x) => x * care), ...hair.map((x) => x * 10)], i * 6);
+    const standing = hair[0] * n[0] + hair[1] * n[1] + hair[2] * n[2];
+    attributes.set(groomAttributes(n, hair, uv2!.getY(i)), i * GROOM_WEIGHTS.length);
     furry[i] = standing > STANDING ? 1 : 0;
   }
   const kept: number[] = [];
@@ -23,7 +34,7 @@ export function furBases(skin: BufferGeometry, wanted: readonly number[] = TRIAN
     if (furry[a] || furry[b] || furry[c]) kept.push(a, b, c);
   }
   return wanted.map((most) => {
-    const [triangles] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(kept), positions, 3, attributes, 6, [0.4, 0.4, 0.4, 0.4, 0.4, 0.4], null, most * 3, 1);
+    const [triangles] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(kept), positions, 3, attributes, GROOM_WEIGHTS.length, GROOM_WEIGHTS, null, most * 3, 1);
     const geometry = new BufferGeometry();
     for (const [name, attribute] of Object.entries(skin.attributes)) geometry.setAttribute(name, attribute);
     return geometry.setIndex(new BufferAttribute(count > 65535 ? triangles : Uint16Array.from(triangles), 1));

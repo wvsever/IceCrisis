@@ -460,5 +460,85 @@ class WindingReuseTests(unittest.TestCase):
         self.assertGreater(b[2],0)
 
 
+class GlobalBroadPhaseTests(unittest.TestCase):
+    def boxes(self,count):
+        # Long triangles overlap along the longest global axis, but occupy
+        # disjoint Y intervals. This defeats the legacy one-axis sweep.
+        return [BoundaryHierarchyTests.box("strip",i,((0.,i*2.,0.),(10000.,i*2.,0.),(0.,i*2.+.5,0.)))
+                for i in range(count)]
+
+    def test_hierarchy_equivalence_and_no_duplicate_pairs(self):
+        import random
+        from crossing_broadphase import BroadPhase
+        rng=random.Random(6523)
+        boxes=[]
+        for i in range(110):
+            x,y,z=(rng.randrange(-5,6)*.5 for _ in range(3))
+            boxes.append(BoundaryHierarchyTests.box("obj"+str(i%3),i,
+                ((x,y,z),(x+1,y,z),(x,y+1,z+.2))))
+        # Include exact coincident and near-margin boxes.
+        boxes.append(BoundaryHierarchyTests.box("coincident",110,boxes[0][5]))
+        for eps in (1e-8,.1):
+            legacy=BroadPhase(boxes,eps,200000,"legacy-sweep")
+            hierarchy=BroadPhase(boxes,eps,200000,"hierarchy")
+            def keys(pairs):
+                return [(a[2],a[3],b[2],b[3]) for a,b in pairs]
+            expected=keys(legacy.pairs())
+            actual=keys(hierarchy.pairs())
+            self.assertTrue(hierarchy.stats["complete"])
+            self.assertEqual(len(actual),len(set(actual)))
+            self.assertEqual(set(actual),set(expected))
+            reverse=BroadPhase(list(reversed(boxes)),eps,200000,"hierarchy")
+            self.assertEqual(actual,keys(reverse.pairs()))
+            self.assertEqual(hierarchy.stats["coveredUnorderedPairs"],len(boxes)*(len(boxes)-1)//2)
+
+    def test_favorable_strip_benchmark_with_unchanged_budget(self):
+        import json
+        import time
+        import resource
+        from crossing_broadphase import BroadPhase
+        boxes=self.boxes(512)
+        measurements={}
+        for mode in ("legacy-sweep","hierarchy"):
+            started=time.perf_counter()
+            search=BroadPhase(boxes,1e-8,500000,mode)
+            self.assertEqual(list(search.pairs()),[])
+            self.assertTrue(search.stats["complete"])
+            measurements[mode]={**search.stats,"elapsedSeconds":time.perf_counter()-started}
+        self.assertLess(measurements["hierarchy"]["workUnits"],measurements["legacy-sweep"]["workUnits"])
+        self.assertGreater(measurements["hierarchy"]["hierarchicallyPrunedPairs"],0)
+        print("GLOBAL_BROADPHASE_BENCHMARK "+json.dumps({**measurements,
+              "processPeakRssKiB":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}),flush=True)
+
+    def test_partial_build_and_dense_leaf_search_refuse_occupancy(self):
+        from crossing_broadphase import BroadPhase
+        boxes=self.boxes(128)
+        for limit in (1,128,1000):
+            search=BroadPhase(boxes,1e-8,limit,"hierarchy")
+            list(search.pairs())
+            self.assertLessEqual(search.stats["workUnits"],limit)
+            self.assertFalse(search.stats["complete"])
+        # Many coincident triangles force leaf-pair work after building.
+        dense=[tri(str(i),0,A) for i in range(80)]
+        budget=new_budget();budget["sweepStepsRemaining"]=600
+        row=diagnose(dense,budget,2)
+        self.assertEqual(row["status"],"partial-sweep-budget")
+        self.assertFalse(row["broadPhase"]["complete"])
+        self.assertEqual(row["solidOccupancy"]["status"],"unmeasured-sweep-incomplete")
+        self.assertEqual(row["componentOccupancy"]["status"],"unmeasured-sweep-incomplete")
+        self.assertGreaterEqual(budget["sweepStepsRemaining"],0)
+
+    def test_large_pose_retains_crossing_coplanar_and_anatomy_evidence(self):
+        items=[tri(str(i),0,A if i%2 else B) for i in range(10)]
+        baseline=diagnose(items,new_budget(),2)
+        # Disjoint extra faces trigger hierarchy without changing crossings.
+        padding=[tri("extra"+str(i),0,tuple((x+10+i*4,y,z) for x,y,z in A)) for i in range(65)]
+        row=diagnose(items+padding,new_budget(),2)
+        self.assertEqual(row["broadPhase"]["mode"],"hierarchy")
+        self.assertTrue(row["broadPhase"]["complete"])
+        for key in ("crossingPairs","coplanarPairs","narrowPhasePairs","sameObjectPairs","differentObjectPairs"):
+            self.assertEqual(row[key],baseline[key])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,15 +16,15 @@ from rig import limit, skin_weights
 # VP-01A: provisional late cub-of-year silhouette; the thorax is deeper than the tucked loin.
 # Reference rationale and outstanding review: bear-anatomy.md. These are authored coordinates, not zoological measurements.
 TRUNK = core.curve([
-    (-.392, .540, .500, .012), (-.384, .567, .466, .040), (-.366, .598, .430, .075), (-.335, .628, .398, .104),
-    (-.295, .650, .352, .128), (-.245, .662, .318, .146), (-.185, .664, .309, .148), (-.120, .658, .296, .155),
-    (-.050, .652, .287, .160), (.020, .650, .277, .160), (.080, .658, .284, .155), (.125, .670, .305, .143),
-    (.170, .672, .331, .131), (.215, .662, .367, .115), (.255, .650, .420, .096), (.300, .635, .475, .068), (.360, .615, .555, .030)])
+    (-.392, .528, .490, .012), (-.384, .548, .460, .036), (-.366, .574, .428, .066), (-.335, .603, .396, .091),
+    (-.295, .632, .352, .115), (-.245, .655, .318, .136), (-.185, .667, .309, .145), (-.120, .667, .296, .153),
+    (-.050, .664, .287, .158), (.020, .662, .277, .160), (.080, .665, .284, .155), (.125, .670, .305, .143),
+    (.170, .670, .331, .131), (.215, .662, .367, .115), (.255, .650, .420, .096), (.300, .635, .475, .068), (.360, .615, .555, .030)])
 SKULL = core.curve([
     (.250, .670, .620, .020), (.300, .705, .598, .048), (.345, .737, .586, .071), (.385, .754, .580, .082),
     (.420, .756, .581, .084), (.455, .747, .584, .078), (.485, .730, .587, .0645), (.510, .716, .590, .0545),
-    (.535, .705, .594, .0490), (.565, .697, .598, .0405), (.590, .691, .603, .0360), (.606, .685, .609, .0305),
-    (.617, .676, .619, .0225), (.624, .660, .634, .010)])
+    (.535, .705, .594, .0490), (.565, .697, .598, .0405), (.588, .690, .603, .0360), (.600, .678, .605, .0325),
+    (.610, .666, .609, .0275), (.618, .653, .618, .0205), (.624, .643, .630, .010)])
 
 
 def paw(q, pivot, angle, front):
@@ -34,15 +34,24 @@ def paw(q, pivot, angle, front):
     p = np.stack([c * x - s * z, q[..., 1], s * x + c * z], -1)
     if front:
         d = capsule(p, (0, .092, -.004), (0, .054, .040), .044, .036, (.84, 1, 1))
-        d = smin(d, ellipsoid(p, (0, .038, .045), (.068, .036, .050)), .025)
+        d = smin(d, ellipsoid(p, (0, .038, .036), (.064, .035, .046)), .025)
         d = smin(d, ellipsoid(p, (0, .034, .006), (.046, .033, .036)), .02)
     else:
         d = capsule(p, (0, .046, -.016), (0, .047, .090), .035, .036, (.88, 1, 1))
-        d = smin(d, ellipsoid(p, (0, .036, .086), (.056, .034, .050)), .025)
+        d = smin(d, ellipsoid(p, (0, .036, .076), (.061, .034, .050)), .025)
+        # The heel is a broad cushion of its own, wider than the leg above it.
+        d = smin(d, ellipsoid(p, (0, .034, .004), (.043, .033, .042)), .022)
     toes = 1.0
     for knuckle, end, tip in bear_face.toes(front):
-        toes = smin(toes, capsule(p, (knuckle, .046, tip - .042), (end, .0260, tip), .0170, .0185), .0025)
-    return smin(d, toes, .011)
+        toes = smin(toes, capsule(p, (knuckle, .050, tip - .046), (end, .0265, tip), .0150, .0180), .0015)
+    return smin(d, toes, .007)
+
+
+def socket(q, d):
+    """A shallow bowl around each eye that opens along the gaze, so that neither brow nor muzzle stands in front of it."""
+    eye = q - (EYE - SHIFT).astype(np.float32)
+    turned = np.stack([eye @ bear_face.OUT, eye @ bear_face.UP, eye @ bear_face.GAZE], -1)
+    return smax(d, -ellipsoid(turned, (-.0050, .0005, .0225), (.0190, .0088, .0170)), .004)
 
 
 def facial_recesses(q, d):
@@ -90,25 +99,31 @@ def field(p):
     add(ellipsoid(q, (.0170, .6415, .592), (.0200, .0160, .0270)), .014)
     ear = smax(ellipsoid(q, (.080, .738, .352), (.0190, .0230, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
     add(ear, .030)
+    d = socket(q, d)
     # Shoulder blade lies against the rib cage; keep the dorsal outline free of a brown-bear hump.
     add(capsule(q, (.075, .580, .130), SHOULDER - s, .038, .054, (1.12, 1, .88)), .055)
     add(ellipsoid(q, (.060, .430, .205), (.062, .090, .055)), .06)
     # Broad proximal upper arm and triceps narrow towards the elbow; the lower arm tapers towards the carpus.
     add(capsule(q, SHOULDER - s, ELBOW - s, .065, .049, (1.08, 1, .91)), .06)
     add(ellipsoid(q, (.112, .390, .087), (.045, .087, .055)), .045)
-    add(capsule(q, ELBOW - s, WRIST - s, .049, .038, (1.08, 1, .94)), .025)
+    add(capsule(q, ELBOW - s, WRIST - s, .054, .036, (1.06, 1, .94)), .030)
     add(capsule(q, (.128, .335, .080), (.126, .285, .066), .026, .024), .03)
     # Croup, thigh, ham, knee, calf, hock and heel.
     add(ellipsoid(q, (.092, .425, -.225), (.073, .155, .120)), .07)
     add(ellipsoid(q, (.094, .375, -.285), (.055, .140, .072)), .08)
     add(capsule(q, (.104, .400, -.190), KNEE - s, .077, .042, (1.05, 1, .94)), .07)
     add(ellipsoid(q, (.106, .347, -.158), (.052, .088, .092)), .06)
+    # Fat between the hams, under the tail, so that a bent bear does not split into two halves.
+    add(ellipsoid(q, (0, .415, -.292), (.050, .090, .055)), .07)
+    # The thighs meet low between the legs, so that little daylight shows from behind.
+    add(ellipsoid(q, (.050, .320, -.245), (.052, .108, .090)), .065)
     # Defined knee, calf and hock rather than a continuous cylindrical hind leg.
-    add(capsule(q, KNEE - s, ANKLE - s, .048, .033, (1.10, 1, .94)), .045)
-    add(ellipsoid(q, (.120, .245, -.225), (.039, .077, .048)), .038)
-    add(capsule(q, (.100, .400, -.302), (.118, .160, -.292), .060, .034), .06)
+    add(capsule(q, KNEE - s, ANKLE - s, .053, .030, (1.06, 1, .94)), .045)
+    add(ellipsoid(q, (.124, .238, -.228), (.046, .080, .052)), .040)
+    add(capsule(q, (.100, .400, -.302), (.120, .185, -.290), .066, .033), .06)
     add(capsule(q, (.120, .200, -.262), (.117, .070, -.328), .024, .027), .03)
-    add(capsule(q, (0, .530, -.350), (0, .455, -.381), .021, .013, (.8, 1, 1)), .05)
+    # A short flat tail that lies on the rump and stands clear of it only at its end.
+    add(capsule(q, (0, .535, -.352), (0, .455, -.386), .022, .012, (.72, 1, 1)), .036)
     low = q[..., 1] < .20
     if low.any():
         near = q[low]
@@ -119,13 +134,17 @@ def field(p):
     # The socket: wherever the brow goes, the skin stays behind the front of the eye.
     d = smax(d, EYE_R - .0025 - np.linalg.norm(q - (EYE - s).astype(np.float32), axis=-1), .003)
     d = facial_recesses(q, d)
+    # The skin under the nose may not close the nostrils from inside.
+    d = smax(d, .0015 - bear_face.nostril(q), .001)
     # Fat, muscle and bone under a loose skin: no two places are quite alike.
     p = np.asarray(p, np.float32)
     # Keep authored cranial recesses symmetric: fade asymmetric body relief
     # out before the upper skull and ear bowl, without changing torso relief.
     body = (smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
             * smoothstep(.72, .66, q[..., 1]))
-    d = d - (.0060 * fbm(p * 5, 2, 5) + .0030 * fbm(p * 14, 2, 6)) * body
+    # The rump carries the thickest fat, which evens it out.
+    even = 1 - .75 * smoothstep(-.10, -.24, q[..., 2]) * smoothstep(.34, .44, q[..., 1])
+    d = d - (.0060 * fbm(p * 5, 2, 5) + .0030 * fbm(p * 14, 2, 6)) * body * even
     return smax(d, .0065 - q[..., 1], .006)
 
 
@@ -182,12 +201,15 @@ def weigh(verts, tri, kind, bones):
     return names, limit(w)
 
 
-def build(texture=2048, lock_count=2300, step=.0055, skin_triangles=28600):
+def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     bio.reset()
     verts, quads = core.surface_nets(field, (-.27, -.02, -.72), (.27, .82, .62), step)
     verts, quads = core.largest_component(verts, quads)
     verts, tri = bio.decimate(verts, bio.triangles(quads, verts), skin_triangles)
     verts, tri = bear_face.cut_mouth(verts.astype(np.float64), tri)
+    # The cut can leave points that no triangle uses any more; they would have no joint to follow.
+    used, tri = np.unique(tri, return_inverse=True)
+    verts, tri = verts[used], tri.reshape(-1, 3)
     n = core.gradient(field, verts.astype(np.float32), .002).astype(np.float64)
     parts = [(verts, tri, n / np.linalg.norm(n, axis=1, keepdims=True))]
     parts += [(v.astype(np.float64), t, bear_face.smooth_normals(v, t)) for v, t in (bear_face.nose(), bear_face.pads())]
@@ -229,7 +251,7 @@ def build(texture=2048, lock_count=2300, step=.0055, skin_triangles=28600):
     face = rng.choice(len(tri), lock_count * 8, p=area / area.sum())
     share = rng.dirichlet((1, 1, 1), len(face))
     p, n, t, w = ((x[tri[face]] * share[..., None]).sum(1) for x in (verts, normals, tip, weights))
-    cv, ct, cuv, cn, cw = bear_coat.locks(p, n / np.linalg.norm(n, axis=1, keepdims=True), t, w, lock_count)
+    cv, ct, cuv, cn, cw = bear_coat.locks(p, n / np.linalg.norm(n, axis=1, keepdims=True), t, w, lock_count, 2)
     fur = bio.mesh_object("Bear fur cards", cv, ct, cuv, cn)
     fur.data.materials.append(bio.material("bear-fur", bear_coat.lock_texture(), roughness=.85, cutout=True))
 

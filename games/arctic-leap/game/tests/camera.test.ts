@@ -90,3 +90,33 @@ test('rapid yaw reversal stays close to the true aim and crosses the angular sea
   const orbitYaw = (c: FollowCamera) => Math.atan2(c.view.position.x - 0.9, -c.view.position.z);
   expect(orbitYaw(a)).toBeCloseTo(orbitYaw(b), 8);
 });
+
+/** How far beside the line of aim the camera is, seen from the bear. */
+const beside = (c: FollowCamera) => Math.atan2(c.view.position.x - 0.9, -c.view.position.z);
+const run = (c: FollowCamera, seconds: number, context: Parameters<FollowCamera['update']>[4]) => { for (let t = 0; t < seconds; t += 1 / 60) c.update(at, 0, aim, 1 / 60, context); };
+
+test('off the ice the camera shows the side of the bear, and comes closer', () => {
+  for (const mode of ['air', 'swim', 'climb'] as const) {
+    const c = new FollowCamera();
+    c.update(at, 0, aim, 0);
+    run(c, 1.5, { mode: 'ice' });
+    expect(beside(c)).toBeCloseTo(0, 3);
+    let last = 0;
+    for (let t = 0; t < 1; t += 1 / 60) { c.update(at, 0, aim, 1 / 60, { mode }); expect(beside(c) - last).toBeLessThan(0.05); last = beside(c); }
+    expect(last).toBeGreaterThan(0.2);
+  }
+});
+
+test('by the time a jump is aimed the camera is behind the aim again', () => {
+  const c = new FollowCamera();
+  c.update(at, 0, aim, 0);
+  run(c, 1.2, { mode: 'climb' });
+  run(c, 0.35, { mode: 'ice', prediction: safe });
+  expect(Math.abs(beside(c))).toBeLessThan(0.02);
+});
+
+test('reduced motion keeps the camera behind the bear', () => {
+  const c = new FollowCamera();
+  run(c, 1, { mode: 'climb', reducedMotion: true });
+  expect(beside(c)).toBeCloseTo(0, 6);
+});

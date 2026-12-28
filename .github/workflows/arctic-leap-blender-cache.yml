@@ -1,0 +1,55 @@
+name: Arctic Leap Blender archive cache
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/arctic-leap-blender-cache.yml'
+      - '.github/workflows/arctic-leap-producer.yml'
+      - '.github/workflows/arctic-leap-visual.yml'
+      - '.github/workflows/arctic-leap-source-verification.yml'
+      - '.github/workflows/arctic-leap-scene-preview.yml'
+      - 'games/arctic-leap/factory/blender_archive.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-leap-blender-default-cache
+  cancel-in-progress: false
+jobs:
+  warm:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check consumer pin and cache identity
+        working-directory: games/arctic-leap/factory
+        run: python3 -m unittest -v test_blender_archive
+      - name: Restore shared checksum-addressed archive
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Verify or acquire official archive before publishing cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          started=$SECONDS
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          printf 'Verified archive acquisition: %ss\n' "$((SECONDS-started))"
+          printf 'Archive bytes: %s\n' "$(stat -c %s "$RUNNER_TEMP/$archive")"
+      - name: Publish verified archive on default branch
+        if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}

@@ -118,6 +118,49 @@ describe('effects', () => {
     expect(effects.air.alive(11.9)).toBe(0);
   });
 
+  test('a climbing bear pushes snow away and leaves prints, on the floe that it climbs', () => {
+    const course = defaultCourse(), { bear } = createGame(course), on = 2, floe = course.floes[on]!;
+    const outline = FLOE_SHAPES[floe.model].outline, edge = outline.reduce((a, b) => (b.z < a.z ? b : a)), to = { x: edge.x, z: edge.z + 0.5 }, from = { x: edge.x, z: edge.z - 0.45 };
+    const climb = (count: number) => {
+      const effects = new Effects(course, 'high');
+      effects.handle({ type: 'climb', position: bear.position, yaw: 0, floe: on }, 0);
+      const seen: number[] = [];
+      for (let i = 0; i <= count; i++) {
+        const time = i / 60, pose = floePose(floe, time), place = toWorld(pose, to.x, to.z), at = { x: place.x, y: floeTop(floe), z: place.z };
+        effects.update(time, poses(time), at, 0, at, { ...bear, mode: 'climb', floe: on, climb: { time, from, to } });
+        seen.push(effects.prints.alive(time));
+      }
+      return { effects, seen };
+    };
+    const { effects, seen } = climb(100);
+    expect(seen[10]).toBe(0);
+    // A print shows once its paw has left it, the last three as the bear walks on. Of the eight places three are too close to this edge for a print.
+    expect(seen.at(-1)).toBe(2);
+    const prints = effects.prints.alive(2.1);
+    expect(prints).toBe(5);
+    for (let i = 0; i < prints; i++) {
+      const [x, , z] = effects.prints.read(i, 0);
+      expect(edgeInfo(outline, x!, z!).inset).toBeGreaterThan(0);
+      expect(Math.abs(x! - edge.x)).toBeLessThan(0.3);
+      expect(effects.prints.read(i, 1)[0]).toBe(on);
+    }
+    expect(contents(climb(100).effects.air)).toEqual(contents(effects.air));
+  });
+
+  test('water pours off a climbing bear, beside the ice onto the water and over the ice onto the ice', () => {
+    const course = defaultCourse(), effects = new Effects(course, 'high'), { bear } = createGame(course), floe = course.floes[0]!, pose = floePose(floe, 0);
+    const top = floeTop(floe), edge = FLOE_SHAPES[floe.model].outline.reduce((a, b) => (b.z < a.z ? b : a)), at = { x: pose.x + edge.x, y: top, z: pose.z + edge.z };
+    effects.handle({ type: 'climb', position: at, yaw: 0, floe: 0 }, 0);
+    const climbing = (time: number) => effects.update(time, poses(0), at, 0, at, { ...bear, mode: 'climb', floe: 0, climb: { ...bear.climb, time } });
+    for (let t = 0; t < 0.45; t += 0.05) climbing(t);
+    const during = effects.air.alive(0.4), grounds = new Set(Array.from({ length: during }, (_, i) => Math.round(effects.air.read(i, 3)[0]! * 1000)));
+    expect(during).toBeGreaterThan(60);
+    expect([...grounds].sort((a, b) => a - b)).toEqual([0, Math.round(top * 1000)]);
+    const before = contents(effects.air);
+    for (let i = 0; i < 5; i++) climbing(0.4);
+    expect(contents(effects.air)).toEqual(before);
+  });
+
   test('breath only on the ice, and never while the player aims', () => {
     const course = defaultCourse(), { bear } = createGame(course), breaths = (change: object) => {
       const effects = new Effects(course, 'high');
@@ -147,5 +190,59 @@ test.each(LEVELS)('%s: water effects share game time and the ocean origin withou
   }
   expect(air!.vertexShader).toContain('ground == 0.0');
   expect(materials.filter(m => m.vertexShader.includes('waterSurface('))).toHaveLength(2);
+  effects.dispose();
+});
+
+test('reserved foam ring cannot overwrite splash slots, and reset clears both partitions', () => {
+  const pool = new Pool(5, ['from', 'go'], 2);
+  expect([pool.add(0, 3), pool.add(0, 3), pool.add(0, 3), pool.add(0, 3)]).toEqual([0, 1, 2, 0]);
+  expect([pool.addReserved(1, 3), pool.addReserved(1, 3), pool.addReserved(2, 3)]).toEqual([3, 4, 3]);
+  expect(pool.read(0, 0)[3]).toBe(0);
+  expect(pool.add(2, 3)).toBe(1);
+  expect(pool.read(4, 0)[3]).toBe(1);
+  pool.clear();
+  expect(pool.alive(2)).toBe(0);
+  expect(pool.add(2, 3)).toBe(0);
+  expect(pool.addReserved(2, 3)).toBe(3);
+});
+
+test.each(LEVELS)('%s persistent wake stays in world space, expires and is restart deterministic', level => {
+  const effects = new Effects(defaultCourse(), level);
+  const event: Moment = { type: 'stroke', position: { x: 1000, y: 0, z: 1000 }, yaw: 0, wake: { x: 1, z: 0, strength: 1 } };
+  const slot = EFFECTS[level].foam;
+  effects.handle(event, 1);
+  const first = contents(effects.foam);
+  const [x, y, z, birth] = effects.foam.read(slot, 0);
+  expect(x).toBeLessThan(1000);
+  expect(y).toBeCloseTo(0.02);
+  expect(Math.abs(z - 1000)).toBeGreaterThan(0.19);
+  expect(birth).toBe(1);
+  expect(effects.foam.read(slot, 1)[1]).toBe(2);
+  expect(effects.foam.read(slot, 1)[3]).toBe(3);
+  const { bear } = createGame(defaultCourse());
+  const elsewhere = { x: 1005, y: 0, z: 1004 };
+  for (const time of [2, 2, 3]) effects.update(time, poses(time), elsewhere, 1, elsewhere, { ...bear, mode: 'swim' });
+  expect(contents(effects.foam)).toEqual(first);
+  expect(effects.foam.alive(3)).toBeGreaterThan(0);
+  expect(effects.foam.alive(4)).toBe(0);
+  effects.reset();
+  expect(effects.foam.alive(2)).toBe(0);
+  effects.handle(event, 1);
+  expect(contents(effects.foam)).toEqual(first);
+  effects.dispose();
+});
+
+test('stationary contact and legacy stroke events produce no persistent wake', () => {
+  const effects = new Effects(defaultCourse(), 'high'), position = { x: 1000, y: 0, z: 1000 };
+  effects.handle({ type: 'stroke', position, yaw: 0 }, 1);
+  effects.handle({ type: 'stroke', position, yaw: 0, wake: { x: 0, z: 1, strength: 0 } }, 2);
+  expect(effects.foam.read(EFFECTS.high.foam, 1)[3]).toBe(0);
+  effects.dispose();
+});
+
+test('wake origin inside authoritative ice is rejected', () => {
+  const effects = new Effects(makeCourse([makeFloe(0, 0, 0)]), 'high');
+  effects.handle({ type: 'stroke', position: origin, yaw: 0, wake: { x: 0, z: 1, strength: 1 } }, 1);
+  expect(effects.foam.read(EFFECTS.high.foam, 1)[3]).toBe(0);
   effects.dispose();
 });

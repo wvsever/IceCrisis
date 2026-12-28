@@ -1,6 +1,6 @@
-import { BEAR } from '../simulation/constants';
-import { clamp } from '../simulation/math';
-import type { BearMode } from '../simulation/simulation';
+import { BEAR, DT } from '../simulation/constants';
+import { clamp, lerp } from '../simulation/math';
+import type { BearMode, GameState } from '../simulation/simulation';
 
 /** Cosmetic coat history. Inputs are simulation mode, game time, height and speed; never wall time. */
 export interface Weathering {
@@ -23,7 +23,7 @@ export const dryCoat = (time = 0): Weathering => ({ time, mode: 'ice', wet: 0, l
 
 /** Advance using authoritative bear mode and game time. Snowfall exposure is a cosmetic
  * ambient-Arctic approximation, not a temperature, precipitation or contact simulation. */
-export function weather(before: Weathering, time: number, mode: BearMode, height: number, speed: number): Weathering {
+export function weather(before: Weathering, time: number, mode: BearMode, height: number, speed: number, contacts?: { splash: boolean; land: boolean }): Weathering {
   if (![time, height, speed].every(Number.isFinite)) return before;
   const seconds = time - before.time;
   if (seconds < 0) return { ...dryCoat(time), mode };
@@ -32,7 +32,7 @@ export function weather(before: Weathering, time: number, mode: BearMode, height
   const movement = clamp(speed / BEAR.runSpeed, 0, 1);
   if (mode === 'swim') {
     wet = Math.min(1, wet + seconds / SOAKING);
-    line = Math.max(line, before.mode === 'air' ? PLUNGE : clamp(-height + SPLASH, 0, PLUNGE));
+    line = Math.max(line, (contacts?.splash ?? (before.mode === 'air')) ? PLUNGE : clamp(-height + SPLASH, 0, PLUNGE));
     // Wash off loose snow progressively rather than popping it off on the first frame.
     snow = Math.max(0, snow - seconds / WASHING);
     coatSnow = Math.max(0, coatSnow - seconds / WASHING);
@@ -42,7 +42,7 @@ export function weather(before: Weathering, time: number, mode: BearMode, height
     snow -= seconds * (1 / SHEDDING + 0.015 * movement);
     if (mode === 'ice') {
       // Only a transition from airborne to supported ice adds landing powder.
-      if (before.mode === 'air') snow += 0.45;
+      if (contacts?.land ?? (before.mode === 'air')) snow += 0.45;
       snow += seconds * 0.06 * movement;
       // Upper coat retains ambient powder at rest; movement shakes it loose.
       coatSnow += seconds * (COAT_SETTLING * (1 - movement) * (1 - wet) - COAT_SHEDDING * movement);
@@ -53,4 +53,42 @@ export function weather(before: Weathering, time: number, mode: BearMode, height
     coatSnow = clamp(coatSnow, 0, 1 - wet);
   }
   return { time, mode, wet, line, snow, coatSnow };
+}
+
+/** Fixed-tick cosmetic history. Consume each completed simulation tick before its events
+ * are overwritten. Rendering only interpolates between the two committed samples. */
+export class CoatHistory {
+  private tick = 0;
+  private current = dryCoat();
+  private previous = this.current;
+
+  reset(): void {
+    this.tick = 0;
+    this.previous = this.current = dryCoat();
+  }
+
+  /** False for duplicate, stale or missing ticks: never fabricate intervening contacts. */
+  advance(state: GameState): boolean {
+    if (state.tick !== this.tick + 1) return false;
+    const { bear } = state;
+    const next = weather(this.current, state.tick * DT, bear.mode, bear.position.y,
+      Math.hypot(bear.velocity.x, bear.velocity.z), {
+        splash: state.events.some(event => event.type === 'splash'),
+        land: state.events.some(event => event.type === 'land'),
+      });
+    if (next === this.current) return false;
+    this.previous = this.current;
+    this.current = next;
+    this.tick = state.tick;
+    return true;
+  }
+
+  /** Read-only presentation sample; repeated or out-of-order draws cannot change history. */
+  sample(alpha = 1): Weathering {
+    const u = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
+    const a = this.previous, b = this.current;
+    return { time: lerp(a.time, b.time, u), mode: u < 1 ? a.mode : b.mode,
+      wet: lerp(a.wet, b.wet, u), line: lerp(a.line, b.line, u),
+      snow: lerp(a.snow, b.snow, u), coatSnow: lerp(a.coatSnow, b.coatSnow, u) };
+  }
 }
