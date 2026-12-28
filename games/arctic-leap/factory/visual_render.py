@@ -16,6 +16,7 @@ from dense_surface_motion import DenseSurfaceMotion, budget as dense_surface_bud
 from animated_surface_metrics import (SurfaceMotion, evaluated_surface, budget as surface_budget_factory,
                                       verify_surface_fixtures)
 from crossing_metrics import diagnose, new_budget, MAX_TRIANGLES_POSE
+from evaluated_crossing_stress import verify_stress
 from anatomical_regions import RegionExtraction
 from containment_boundary import concave_fixture_geometry
 import time
@@ -98,7 +99,7 @@ def world_geometry(meshes, topology=None):
     return [lo.tolist(), hi.tolist()], np.concatenate(points, axis=0)
 
 
-def evaluated_crossings(meshes, budget, extent, anatomy=None):
+def evaluated_crossings(meshes, budget, extent, anatomy=None, *, broadphase_mode=None):
     started = time.perf_counter()
     bpy.context.view_layer.update()
     deps = bpy.context.evaluated_depsgraph_get()
@@ -137,7 +138,8 @@ def evaluated_crossings(meshes, budget, extent, anatomy=None):
             evaluated.to_mesh_clear()
     result = diagnose(triangles, budget, extent,
                       regions.labels if anatomy is not None and not regions.reason else None,
-                      anatomy['declaredOverlapPairs'] if anatomy is not None else ())
+                      anatomy['declaredOverlapPairs'] if anatomy is not None else (),
+                      broadphase_mode=broadphase_mode)
     result['anatomicalRegionExtraction']=regions.report()
     result["elapsedSecondsIncludingExtraction"] = time.perf_counter()-started
     return result
@@ -385,6 +387,8 @@ def main():
     imported_meshes = [{"name":o.name,"vertices":len(o.data.vertices)} for o in meshes]
     print("Visual geometry import "+json.dumps({"meshObjects":imported_meshes,"excludedBoneDisplayHelpers":excluded}),flush=True)
     crossing_fixture_result = crossing_fixture(scene) if args.fixture else None
+    if args.fixture:
+        crossing_fixture_result['evaluatedStress']=verify_stress(scene,evaluated_crossings,require)
     crossing_budget = new_budget()
     sources = animation_sources()
     vertex_count = sum(len(mesh.data.vertices) for mesh in meshes)
