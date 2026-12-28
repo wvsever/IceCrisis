@@ -5,6 +5,7 @@ interface DaylightStatus { status: string; requested: string; actual?: string; r
 interface DaylightMeasurement {
   requested: string; actual: string; mode: string; triangles: number; draws: number;
   bakeSubmissionMs: number; cpuSubmissionMs: number[]; gpuTime: string; hardware: string;
+  hazeReference: { depth: number; factor: number }[];
   shadowTracking: { texel: number; subTexelShift: number; boundaryShift: number };
 }
 declare global {
@@ -35,7 +36,7 @@ for (const backend of ['webgl', 'webgpu']) {
       expect(status.actual).toBe(backend);
       const measurements: DaylightMeasurement[] = [], captures: Uint8Array[] = [];
       try {
-        for (const mode of ['combined', 'direct-only', 'environment-only', 'no-shadows']) {
+        for (const mode of ['combined', 'direct-only', 'environment-only', 'no-shadows', 'no-haze']) {
           const measurement = await page.evaluate(mode => window.drawDaylight!(mode), mode);
           expect(measurement.actual).toBe(backend);
           expect(measurement.triangles).toBeGreaterThan(0);
@@ -43,6 +44,9 @@ for (const backend of ['webgl', 'webgpu']) {
           expect(measurement.cpuSubmissionMs.every(n => Number.isFinite(n) && n >= 0)).toBe(true);
           expect(measurement.shadowTracking.subTexelShift).toBeLessThan(1e-10);
           expect(measurement.shadowTracking.boundaryShift).toBeCloseTo(measurement.shadowTracking.texel, 10);
+          expect(measurement.hazeReference).toHaveLength(3);
+          expect(measurement.hazeReference[0]!.factor).toBeLessThan(0.05);
+          expect(measurement.hazeReference[2]!.factor).toBeGreaterThan(0.8);
           measurements.push(measurement);
           captures.push(await page.locator('canvas').screenshot({ path: info.outputPath('daylight-' + mode + '.png') }));
         }
