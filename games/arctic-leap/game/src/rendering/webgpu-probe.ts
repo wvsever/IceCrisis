@@ -1,3 +1,5 @@
+import type { RenderTarget as ThreeRenderTarget, Texture } from 'three';
+
 /** Experimental isolated backend qualification, never selection of the playable scene. */
 export type ProbeResult =
   | { status: 'not-requested' | 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'frame-failed' | 'device-lost' }
@@ -54,7 +56,7 @@ async function runWebGPU(signal: AbortSignal): Promise<ProbeResult> {
   let device: GPUDevice | undefined;
   let geometry: InstanceType<typeof PlaneGeometry> | undefined;
   let material: InstanceType<typeof MeshBasicNodeMaterial> | undefined;
-  let target: InstanceType<typeof RenderTarget> | undefined;
+  let target: ThreeRenderTarget<Texture> | undefined;
   let initialized = false, lost = false, validationScope = false;
   const backendDevice = () => (renderer.backend as unknown as { device?: GPUDevice }).device;
   try {
@@ -81,7 +83,7 @@ async function runWebGPU(signal: AbortSignal): Promise<ProbeResult> {
     camera.position.z = 2;
     geometry = new PlaneGeometry(2, 2);
     material = new MeshBasicNodeMaterial({ color: 0xff0000 });
-    target = new RenderTarget(4, 4);
+    target = new RenderTarget<Texture>(4, 4);
     scene.add(new Mesh(geometry, material));
     renderer.setClearColor(0x000000, 1);
     renderer.setRenderTarget(target);
