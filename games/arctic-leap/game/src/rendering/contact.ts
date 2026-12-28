@@ -35,7 +35,7 @@ vec2 contactRim() {
     vec2 d = vContactAt - uContact[i].xy;
     vec2 q = vec2(d.x * uContactTurn.y - d.y * uContactTurn.x, d.x * uContactTurn.x + d.y * uContactTurn.y) / uContact[i].zw;
     float r = length(q), off = (r - 0.72) / 0.17;
-    slope -= normalize(d + 1e-5) * off * exp(-off * off) * uContactDepth[i] * 1.5;
+    slope -= normalize(d + 1e-5) * off * exp(-off * off) * uContactDepth[i] * 0.8;
   }
   return slope;
 }
