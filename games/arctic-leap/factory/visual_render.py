@@ -22,6 +22,7 @@ import time
 import resource
 
 FPS = 24
+from surface_strain import MAX_TRIANGLES as MAX_STRAIN_TRIANGLES
 from deformation_metrics import (Deformation, new_deformation_budget,
                                  verify_deformation_fixtures, MAX_EDGES, MAX_VERTICES)
 
@@ -55,8 +56,8 @@ def world_geometry(meshes, topology=None):
     count = 0
     points = []
     if topology is not None:
-        topology.update(status="captured", objects=[])
-    total_edges = 0
+        topology.update(status="captured", objects=[], triangles={})
+    total_edges = total_triangles = 0
     for obj in sorted(meshes, key=lambda x: x.name):
         evaluated = obj.evaluated_get(deps)
         mesh = evaluated.to_mesh()
@@ -67,11 +68,20 @@ def world_geometry(meshes, topology=None):
             if topology is not None and topology["status"] == "captured":
                 total_edges += len(mesh.edges)
                 if total_edges > MAX_EDGES or count > MAX_VERTICES:
-                    topology.update(status="evaluated-topology-budget", objects=[])
+                    topology.update(status="evaluated-topology-budget", objects=[], triangles=None)
                 else:
                     indices = np.empty(len(mesh.edges)*2,dtype=np.int32)
                     mesh.edges.foreach_get("vertices",indices)
                     topology["objects"].append((obj.name,n,indices.reshape(-1,2)))
+                    if topology["triangles"] is not None:
+                        mesh.calc_loop_triangles()
+                        total_triangles += len(mesh.loop_triangles)
+                        if total_triangles > MAX_STRAIN_TRIANGLES:
+                            topology["triangles"] = None
+                        else:
+                            tris = np.empty(len(mesh.loop_triangles)*3, dtype=np.int32)
+                            mesh.loop_triangles.foreach_get("vertices", tris)
+                            topology["triangles"][obj.name] = tris.reshape(-1,3)
             if not n:
                 continue
             coordinates = np.empty(n * 3, dtype=np.float32)
@@ -678,6 +688,11 @@ def main():
                     measured["maxRestEdgeStretchRatio"] > 1.01 and
                     measured["maxVertexAccelerationMetresPerSecondSquared"] > 0,
                     "Actual imported skin fixture did not exercise strain/kinematics")
+            surface_strain = measured["surfaceStrain"]
+            require(surface_strain["status"] == "measured-scope-only" and
+                    any(row.get("maxTriangleAreaRatio", 0) > 1.01 or
+                        row.get("minTriangleAreaRatio", 1) < .99 for row in surface_strain["objects"]),
+                    "Actual imported skin fixture did not exercise surface area strain")
         count = 13 if args.fixture else 8
         frames = []
         surface_motion = SurfaceMotion(count)
