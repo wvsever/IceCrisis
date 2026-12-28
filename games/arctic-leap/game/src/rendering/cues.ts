@@ -170,13 +170,13 @@ export class Cues {
     else this.shade.hide();
   }
 
-  /** Anticipate emergence; expand a separate, surface-anchored ring on re-entry. */
-  showFish(i: number, fish: Fish, time: number, cue: number, bear: Vec3) {
+  /** `strength` is less than 1 while no fish can be caught. Anticipate emergence; expand a separate, surface-anchored ring on re-entry. */
+  showFish(i: number, fish: Fish, time: number, cue: number, bear: Vec3, strength = 1) {
     const ripple = fishRipple(fish, time, cue);
     if (!ripple) return this.fish[i]!.hide();
     const { at, radius, opacity, anticipation } = ripple;
     // The line sits at 0.7 of the mark's size.
-    this.fish[i]!.show(at, radius / 0.7, opacity);
+    this.fish[i]!.show(at, radius / 0.7, opacity * strength);
     this.fish[i]!.through = anticipation && Math.hypot(at.x - bear.x, at.z - bear.z) < NEAR;
   }
 
