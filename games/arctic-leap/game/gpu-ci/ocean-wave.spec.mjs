@@ -40,6 +40,20 @@ test('GPU-04 actual-backend ocean node draws change with presentation time and q
     expect(images[1].equals(images[2])).toBe(false);
     expect(images[1].equals(images[3])).toBe(true);
     expect(measurements[0].triangles).toBe(measurements[1].triangles);
+    const section = { x: 0, z: 0, radiusX: 2.2, radiusZ: 3.2, yaw: 0.4, depth: 0.4, strength: 1 };
+    const opticalImages = [];
+    for (const ice of [null, section, { ...section, depth: 3 }, { ...section, x: 3, yaw: 1.2 }, null]) {
+      const result = await page.evaluate(s => window.drawOcean(s), { quality: 'low', time: 1, distance: 5, optics: true, section: ice });
+      measurements.push(result);
+      expect(result.actual).toBe(requested);
+      expect(result.draws).toBeGreaterThan(0);
+      expect(result.distinctColors).toBeGreaterThan(16);
+      opticalImages.push(await page.locator('#ocean-capture').screenshot({ path: info.outputPath('optics-' + opticalImages.length + '.png') }));
+    }
+    expect(opticalImages[0].equals(opticalImages[1])).toBe(false);
+    expect(opticalImages[1].equals(opticalImages[2])).toBe(false);
+    expect(opticalImages[1].equals(opticalImages[3])).toBe(false);
+    expect(opticalImages[0].equals(opticalImages[4])).toBe(true);
     await page.evaluate(() => { window.disposeOcean(); window.disposeOcean(); });
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
