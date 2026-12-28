@@ -7,12 +7,14 @@ import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material
 
 const requested = new URLSearchParams(location.search).get('backend');
 let renderer, geometry, owner, device, disposed = false;
+let deviceLoss = null;
 const errors = [];
 window.disposeOcean = () => {
   if (disposed) return;
   disposed = true;
   owner?.material.dispose(); geometry?.dispose();
   renderer?.dispose(); renderer?.domElement.remove();
+  document.querySelector('#ocean-capture')?.remove();
 };
 async function init() {
   if (!isSecureContext) throw Error('Secure context required');
@@ -24,8 +26,10 @@ async function init() {
     device = renderer.backend.device;
     if (!device) throw Error('Missing GPU device');
     device.addEventListener('uncapturederror', e => errors.push(e.error.message));
+    device.lost.then(info => { deviceLoss = info.reason + ': ' + info.message; });
   }
   renderer.setPixelRatio(1); renderer.setSize(480, 320);
+  renderer.info.autoReset = false;
   document.body.append(renderer.domElement);
   const scene = new Scene();
   scene.background = new Color(0x9bb7cc);
@@ -33,7 +37,15 @@ async function init() {
   geometry.rotateX(-Math.PI / 2);
   const camera = new PerspectiveCamera(50, 1.5, 0.1, 220);
   let ocean;
-  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  // Read the presented image in the same task as rendering. A later RAF can
+  // reset renderer counters or clear a non-preserved drawing buffer.
+  const capture = document.createElement('canvas');
+  capture.id = 'ocean-capture';
+  capture.width = 480; capture.height = 320;
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing fixture capture context');
+  document.body.append(capture);
+  capture.style.cssText = 'position:absolute;left:0;top:0';
   window.drawOcean = async ({ quality, time, distance }) => {
     if (ocean) scene.remove(ocean);
     owner?.material.dispose();
@@ -44,20 +56,28 @@ async function init() {
     camera.position.set(distance * 0.3, distance * 0.45, distance);
     camera.lookAt(0, 0, 0);
     if (device) device.pushErrorScope('validation');
+    let failure, stats;
     try {
-      await frame();
+      await renderer.compileAsync(scene, camera);
+      renderer.info.reset();
       renderer.render(scene, camera);
+      stats = { draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
+      ctx.drawImage(renderer.domElement, 0, 0);
       if (device) await device.queue.onSubmittedWorkDone();
-      await frame();
+    } catch (error) {
+      failure = String(error);
     } finally {
       if (device) {
-        const validation = await device.popErrorScope();
-        if (validation) throw Error(validation.message);
+        try {
+          const validation = await device.popErrorScope();
+          if (validation) failure = [failure, validation.message].filter(Boolean).join('; ');
+        } catch (error) {
+          failure = [failure, String(error)].filter(Boolean).join('; ');
+        }
       }
     }
-    if (errors.length) throw Error(errors.join('; '));
-    return { requested, actual, quality, time, distance,
-      draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles,
+    if (failure || deviceLoss || errors.length) throw Error([failure, deviceLoss, ...errors].filter(Boolean).join('; '));
+    return { requested, actual, quality, time, distance, ...stats,
       gpuTime: 'not measured', reflectionPasses: 0 };
   };
   window.oceanStatus = { status: 'ready', actual };

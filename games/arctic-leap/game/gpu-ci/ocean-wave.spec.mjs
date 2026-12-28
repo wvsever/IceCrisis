@@ -31,9 +31,9 @@ test('GPU-04 actual-backend ocean node draws change with presentation time and q
       const result = await page.evaluate(s => window.drawOcean(s), { quality, time, distance });
       measurements.push(result);
       expect(result.actual).toBe(requested);
-      expect(result.draws).toBeGreaterThan(0);
+      expect(result.draws, JSON.stringify(result)).toBeGreaterThan(0);
       expect(result.triangles).toBeGreaterThan(0);
-      images.push(await page.locator('canvas').screenshot({ path: info.outputPath('ocean-' + images.length + '.png') }));
+      images.push(await page.locator('#ocean-capture').screenshot({ path: info.outputPath('ocean-' + images.length + '.png') }));
     }
     expect(images[0].equals(images[1])).toBe(false);
     expect(images[1].equals(images[2])).toBe(false);
