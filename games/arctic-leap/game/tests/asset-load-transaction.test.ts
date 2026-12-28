@@ -1,0 +1,64 @@
+import { Bone, BoxGeometry, Group, Mesh, MeshStandardMaterial, Skeleton, SkinnedMesh, Texture } from 'three';
+import { expect, test } from 'vitest';
+import { disposeUnpublishedAssets, loadAssetBatch } from '../src/assets/load-transaction';
+
+function fixture() {
+  const geometry = new BoxGeometry(), lod = new BoxGeometry(), fur = new BoxGeometry(), texture = new Texture();
+  const material = new MeshStandardMaterial({ map: texture, normalMap: texture });
+  geometry.userData.levels = [{ geometry, error: 0 }, { geometry: lod, error: 0.1 }];
+  geometry.userData.fur = [fur, lod];
+  const skeleton = new Skeleton([new Bone()]);
+  const roots = [new Group(), new Group()];
+  for (const root of roots) {
+    const skin = new SkinnedMesh(geometry, material);
+    skin.bind(skeleton);
+    root.add(skin, new Mesh(geometry, [material, material]));
+  }
+  const counts = { geometry: 0, lod: 0, fur: 0, texture: 0, material: 0, skeleton: 0 };
+  for (const [key, resource] of Object.entries({ geometry, lod, fur, texture, material })) {
+    resource.addEventListener('dispose', () => counts[key as keyof typeof counts]++);
+  }
+  const dispose = skeleton.dispose.bind(skeleton);
+  skeleton.dispose = () => { counts.skeleton++; dispose(); };
+  return { roots, counts, geometry, material };
+}
+const once = { geometry: 1, lod: 1, fur: 1, texture: 1, material: 1, skeleton: 1 };
+const zero = { geometry: 0, lod: 0, fur: 0, texture: 0, material: 0, skeleton: 0 };
+
+test('failed batch waits for late roots, then releases all shared and detached resources exactly once', async () => {
+  const { roots, counts } = fixture();
+  let resolve!: () => void;
+  const late = new Promise<void>(r => { resolve = r; });
+  let prepared = false;
+  const error = new Error('derivative failed');
+  const promise = loadAssetBatch([
+    async retain => { retain(roots[0]!); throw error; },
+    async retain => { await late; retain(roots[1]!); },
+  ], async () => { prepared = true; });
+  const check = expect(promise).rejects.toBe(error);
+  await Promise.resolve();
+  expect(counts).toEqual(zero);
+  resolve();
+  await check;
+  expect(counts).toEqual(once);
+  expect(prepared).toBe(false);
+});
+
+test('post-load preparation failure rolls back loaded roots; success transfers ownership', async () => {
+  const error = new Error('draft preparation failed'), failed = fixture(), good = fixture();
+  await expect(loadAssetBatch([async retain => retain(failed.roots[0]!)], async () => { throw error; })).rejects.toBe(error);
+  expect(failed.counts).toEqual(once);
+  let prepared = false;
+  await loadAssetBatch(good.roots.map(root => async retain => retain(root)), async () => { prepared = true; });
+  expect(prepared).toBe(true);
+  expect(good.counts).toEqual(zero);
+  disposeUnpublishedAssets(good.roots);
+  expect(good.counts).toEqual(once);
+});
+
+test('rollback continues disposing other resources if one disposal listener throws', () => {
+  const { roots, counts, geometry } = fixture();
+  geometry.addEventListener('dispose', () => { throw Error('listener failure'); });
+  expect(() => disposeUnpublishedAssets(roots)).toThrow('Failed to dispose unpublished asset resources');
+  expect(counts).toEqual(once);
+});

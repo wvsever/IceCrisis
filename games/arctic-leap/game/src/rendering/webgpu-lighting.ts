@@ -13,13 +13,47 @@ const noise = (p: Node<'vec2'>) => {
     mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y);
 };
 
+/** Bounded quality-dependent cloud work, shared by dome and environment. */
+export function cloudOctaves(detail: number) {
+  const high = Number.isFinite(detail) ? Math.min(6, Math.max(0, Math.floor(detail))) : 0;
+  return { cirrus: high, middle: high === 0 ? 0 : Math.min(4, Math.max(1, high - 2)) };
+}
+
+/** A stylized single-scattering cloud approximation: thicker optical depth
+ * increases opacity while the sun-facing edge is lit more strongly.
+ * No volumetric ray march, temporal jitter, textures or additional pass.
+ */
+function middleCloud(direction: Node<'vec3'>, elevation: Node<'float'>, sunAlignment: Node<'float'>,
+  light: LightProfile, octaves: number, strength: Node<'float'>) {
+  const projected = direction.xz.div(elevation.add(0.24));
+  let p: Node<'vec2'> = vec2(projected.x.mul(1.7).add(projected.y.mul(0.42)),
+    projected.y.mul(2.5).sub(projected.x.mul(0.28))).add(vec2(13.7, 7.1));
+  let density: Node<'float'> = float(0);
+  let weight = 0;
+  for (let i = 0; i < octaves; i++) {
+    const w = 0.5 ** (i + 1);
+    density = density.add(noise(p).mul(w));
+    weight += w;
+    p = vec2(p.x.mul(1.73).sub(p.y.mul(1.05)), p.x.mul(1.05).add(p.y.mul(1.73))).add(7.3);
+  }
+  const cover = smoothstep(0.32, 0.68, density.div(Math.max(weight, 0.001)));
+  const envelope = smoothstep(0.025, 0.12, elevation).mul(smoothstep(0.42, 0.8, elevation).oneMinus());
+  const opticalDepth = cover.mul(envelope).mul(strength.clamp(0, 1));
+  const opacity = opticalDepth.mul(-1.7).exp().oneMinus();
+  const rim = sunAlignment.pow(6).mul(cover.oneMinus()).mul(0.24);
+  const shaded = rgb(light.sky.cloud).mul(mix(float(0.65), float(0.95), cover.oneMinus()));
+  const color = mix(shaded, rgb(light.sky.cloudAtSun), sunAlignment.pow(4)).add(rgb(light.sky.glow).mul(rim));
+  return { color, opacity };
+}
+
 /** Linear-radiance sky shared by the node dome and environment bake.
  * Pass a normalized world-space direction for ocean reflections.
  * The lower hemisphere is deliberately dark; the solar disc is optional
  * to avoid double-counting direct sunlight in the environment bake.
  */
-export function daylightRadianceNode(direction = positionLocal.normalize(), light: LightProfile = DAYLIGHT, cloudDetail = 3, solarDisc = true) {
+export function daylightRadianceNode(direction = positionLocal.normalize(), light: LightProfile = DAYLIGHT, cloudDetail = 3, solarDisc = true, layeredStrength: Node<'float'> = float(1)) {
   const d = direction;
+  const octaves = cloudOctaves(cloudDetail);
   const h = d.y.max(0);
   const s = d.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z)).max(0);
   const clear = mix(mix(rgb(light.sky.horizon), rgb(light.sky.middle), h.mul(-8).exp().oneMinus()),
@@ -37,12 +71,14 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   let sample: Node<'vec2'> = vec2(projected.x.mul(0.55).add(projected.y.mul(0.25)),
     projected.y.mul(1.5).sub(projected.x.mul(0.5)));
   let sum: Node<'float'> = float(0);
-  for (let i = 0; i < Math.min(6, Math.max(0, Math.floor(cloudDetail))); i++) {
+  for (let i = 0; i < octaves.cirrus; i++) {
     sum = sum.add(noise(sample).mul(0.5 ** (i + 1)));
     sample = sample.mul(2.01).add(7.3);
   }
   const cirrus = smoothstep(0.56, 0.98, sum).mul(smoothstep(0.03, 0.22, h)).mul(0.55);
-  const upper = mix(broad, lit, cirrus);
+  const high = mix(broad, lit, cirrus);
+  const layer = middleCloud(d, h, s, light, octaves.middle, layeredStrength);
+  const upper = octaves.middle > 0 ? mix(high, layer.color, layer.opacity) : high;
   const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(0.99955, 0.9998, s)).mul(light.sky.discStrength) : vec3(0, 0, 0);
   return mix(upper.add(disc), vec3(0.006, 0.042, 0.066), smoothstep(-0.04, 0, d.y).oneMinus());
 }
@@ -74,9 +110,9 @@ export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node
 }
 
 /** The sky draws before opaque geometry; it never writes depth or casts shadows. */
-export function createNodeSky(cloudDetail: number, light: LightProfile = DAYLIGHT, display = true) {
+export function createNodeSky(cloudDetail: number, light: LightProfile = DAYLIGHT, display = true, layeredStrength: Node<'float'> = float(1)) {
   const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, depthTest: false, toneMapped: display, fog: false });
-  material.colorNode = daylightRadianceNode(positionLocal.normalize(), light, cloudDetail, display);
+  material.colorNode = daylightRadianceNode(positionLocal.normalize(), light, cloudDetail, display, layeredStrength);
   const sky = new Mesh(new SphereGeometry(10, 48, 32), material);
   sky.frustumCulled = false;
   sky.renderOrder = -1000;

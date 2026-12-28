@@ -1,0 +1,95 @@
+import { chromium, expect, test } from '@playwright/test';
+import { build, preview } from 'vite';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+
+const backend = process.env.GPU_CI_BACKEND;
+test('GPU-05 actual-backend material fixture and authored floe comparison', async ({}, info) => {
+  // Build once before launching Chromium. A live Vite module graph can
+  // invalidate the document and its WebGPU instance; static preview has
+  // neither HMR nor runtime dependency optimization.
+  const outDir = await mkdtemp(join(tmpdir(), 'arctic-ice-material-'));
+  let server;
+  const errors = [], external = [], measurements = [];
+  let status, browser, page, navigations = 0;
+  // The preceding native capability test deliberately destroys devices. Use a
+  // fresh browser process, retaining the exact matrix launch arguments.
+  const { channel, launchOptions, viewport } = info.project.use;
+  try {
+    await build({
+      configFile: false,
+      base: '/',
+      build: {
+        outDir, target: 'es2022',
+        rollupOptions: { input: resolve('gpu-ci/fixtures/ice-material.html') },
+      },
+    });
+    server = await preview({
+      configFile: false, base: '/',
+      build: { outDir },
+      preview: { host: '127.0.0.1', port: 0, strictPort: true },
+    });
+    browser = await chromium.launch({ ...launchOptions, channel });
+    page = await browser.newPage({ viewport });
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('No fixture TCP address');
+    const origin = 'http://127.0.0.1:' + address.port;
+    page.on('response', response => { if (response.status() >= 400) errors.push('HTTP ' + response.status() + ' ' + response.url()); });
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) external.push(request.url());
+    });
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++; });
+    await page.goto(origin + '/gpu-ci/fixtures/ice-material.html?backend=' + backend);
+    await page.waitForFunction(() => window.iceStatus !== undefined);
+    status = await page.evaluate(() => window.iceStatus);
+    expect(status.status, status.reason).toBe('ready');
+    expect(status.actual).toBe(backend);
+    const images = new Map();
+    for (const [kind, detail, distance] of [
+      ['proxy', 'authored', 4], ['proxy', 'low', 4], ['proxy', 'medium', 4], ['proxy', 'high', 4],
+      ['model', 'authored', 6], ['model', 'high', 6], ['model', 'low', 12],
+    ]) {
+      const settings = { kind, detail, distance, seeded: 123 };
+      const result = await page.evaluate(s => window.drawIce(s), settings);
+      measurements.push(result);
+      expect(result.actual).toBe(backend);
+      expect(result.draws).toBeGreaterThan(0);
+      expect(result.triangles).toBeGreaterThan(0);
+      expect(result.submissions.every(n => Number.isFinite(n) && n >= 0)).toBe(true);
+      const name = kind + '-' + detail + '-' + distance;
+      const image = await page.locator('canvas').screenshot({ path: info.outputPath(name + '.png') });
+      images.set(name, image);
+    }
+    // Negative control: merely attaching a material without changing the frame is not a pass.
+    expect(images.get('proxy-authored-4').equals(images.get('proxy-high-4'))).toBe(false);
+    expect(images.get('model-authored-6').equals(images.get('model-high-6'))).toBe(false);
+    expect(measurements[0].triangles).toBe(measurements[3].triangles);
+    expect(measurements[4].triangles).toBe(measurements[5].triangles);
+    expect(navigations, 'Fixture document must not reload during GPU qualification').toBe(1);
+    expect(external).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.evaluate(() => { window.disposeIce(); window.disposeIce(); });
+    await expect(page.locator('canvas')).toHaveCount(0);
+  } finally {
+    const report = info.outputPath('ice-material.json');
+    await mkdir(dirname(report), { recursive: true });
+    await writeFile(report, JSON.stringify({
+      head: process.env.HEAD_SHA ?? null, browser: browser?.version() ?? null, requested: backend, status,
+      environment: 'software CI, isolated material fixture, not playable scene or physical performance',
+      measurements, errors, external, navigations, fixtureDelivery: 'prebuilt-static-preview',
+    }, null, 2));
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        if (server) await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
+    }
+  }
+});

@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+import { createServer } from 'vite';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+test('GPU-01 composes canonical models, node ocean, snow and daylight on actual backend', async ({ page, browser }, info) => {
+  const requested = process.env.GPU_CI_BACKEND;
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  const errors = [], external = [], modelRequests = [];
+  let result;
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('No fixture TCP address');
+    const origin = 'http://127.0.0.1:' + address.port;
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('request', request => {
+      const u = new URL(request.url());
+      if (!['data:', 'blob:'].includes(u.protocol) && u.origin !== origin) external.push(request.url());
+      if (u.origin === origin && u.pathname.startsWith('/models/')) modelRequests.push(u.pathname);
+    });
+    await page.goto(origin + '/gpu-ci/fixtures/node-composition.html?backend=' + requested);
+    await page.waitForFunction(() => window.compositionResult !== undefined, undefined, { timeout: 90000 });
+    result = await page.evaluate(() => window.compositionResult);
+    expect(result.status, JSON.stringify(result)).toBe('rendered');
+    expect(result.actual).toBe(requested);
+    expect(result.snowMaterials).toBeGreaterThan(0);
+    expect(result.bearClips.length).toBeGreaterThan(0);
+    expect(result.fishClips.length).toBeGreaterThan(0);
+    expect(result.second.tick).toBe(60);
+    for (const frame of [result.first, result.second]) {
+      expect(frame.draws).toBeGreaterThan(0);
+      expect(frame.triangles).toBeGreaterThan(0);
+      expect(frame.distinctColors).toBeGreaterThan(16);
+      expect(frame.stateUnchanged).toBe(true);
+      expect(frame.floePositions).toEqual(frame.expectedFloes);
+    }
+    for (const id of result.models) expect(modelRequests).toContain('/models/' + id + '.glb');
+    await page.locator('#composition-capture').screenshot({ path: info.outputPath('node-composition.png') });
+    await page.evaluate(() => { window.disposeComposition(); window.disposeComposition(); });
+    await expect(page.locator('canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    expect(external).toEqual([]);
+    expect(result.errors).toEqual([]);
+  } finally {
+    const path = info.outputPath('node-composition.json');
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify({ head: process.env.HEAD_SHA ?? null, browser: browser.version(),
+      requested, result, modelRequests, errors, external,
+      environment: 'software CI, canonical-model composition fixture, not playable or hardware qualification' }, null, 2));
+    await server.close();
+  }
+});

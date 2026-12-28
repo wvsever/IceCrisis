@@ -1,15 +1,18 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>GPU-02 normal-map and graph witness</title></head>
 <body><script type="module">
-import { Color, DataTexture, DirectionalLight, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { Fn } from 'three/tsl';
-import { createSurface } from '../../src/rendering/shaders/surface.ts';
+import { Color, DataTexture, DirectionalLight, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, Vector2, MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { Fn, float, texture, uniform, vec3 } from 'three/tsl';
+import { packedOrm } from '../../src/rendering/shaders/orm.ts';
+import { checkMaterialBindings } from '../../src/rendering/shaders/binding-budget.ts';
+import { latticeHash2D, valueNoise2D, fractalNoise2D } from '../../src/rendering/shaders/noise.ts';
+import { createSurface, surfaceBindings } from '../../src/rendering/shaders/surface.ts';
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
 import { inspectGraphBuild } from '../../src/rendering/shaders/graph-diagnostics.ts';
 
 window.normalWitness = async requested => {
   const renderer = new WebGPURenderer({ forceWebGL: requested === 'webgl2', antialias: false });
-  let target, geometry, material, map, badMap, invalid;
+  let target, geometry, material, map, badMap, invalid, procedural, ormMap, ormSurface, ormDiagnostic;
   try {
     await renderer.init();
     const actual = observedBackend(renderer.backend);
@@ -58,6 +61,54 @@ window.normalWitness = async requested => {
     material.dispose();
     material = undefined;
     const textureRetained = disposed === 0;
+    // Numeric diagnostics through a linear RGBA8 target, not a screenshot.
+    // Reuse a single graph with uniform coordinate changes between draws.
+    procedural = new MeshBasicNodeMaterial({ toneMapped: false });
+    const coordinate = uniform(new Vector2());
+    procedural.colorNode = vec3(latticeHash2D(coordinate), valueNoise2D(coordinate), fractalNoise2D(coordinate, 3));
+    mesh.material = procedural;
+    await renderer.compileAsync(scene, camera);
+    const noiseSamples = [];
+    for (const point of [[0, 0], [0.25, 0.75], [-1.25, 2.5], [251, 0], [251.25, 0.75], [1, 0], [0, 1], [0.25, 0.75]]) {
+      coordinate.value.set(...point);
+      noiseSamples.push({ point, pixel: await sample() });
+    }
+    // Exercise both the standard PBR graph and its independently readable ORM channels.
+    ormMap = new DataTexture(new Uint8Array([64, 128, 192, 255]), 1, 1);
+    ormMap.needsUpdate = true;
+    let ormDisposals = 0;
+    ormMap.addEventListener('dispose', () => ormDisposals++);
+    const ormInput = { ...input, ormMap, normalStrength: 0, roughness: 0.8, metalness: 0.5, occlusionStrength: 0.5 };
+    const gl = device ? undefined : renderer.domElement.getContext('webgl2');
+    const stageLimits = device
+      ? { sampledTextures: device.limits.maxSampledTexturesPerShaderStage, samplers: device.limits.maxSamplersPerShaderStage }
+      : { sampledTextures: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS), samplers: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) };
+    // These are synthetic reservations, not an inventory of actual Three bindings.
+    const reserved = { sampledTextures: 4, samplers: 4 };
+    const budget = checkMaterialBindings(renderer.backend, stageLimits, reserved, surfaceBindings(ormInput));
+    const overBudget = checkMaterialBindings(renderer.backend, stageLimits, reserved,
+      { sampledTextures: stageLimits.sampledTextures + 1, samplers: 0 });
+    if (budget.status !== 'within-budget') throw Error(JSON.stringify(budget));
+    ormSurface = createSurface(ormInput);
+    mesh.material = ormSurface.material;
+    await renderer.compileAsync(scene, camera);
+    const ormPbrPixel = await sample();
+    let ormReplacementRejected = false;
+    try { ormSurface.update({ ...ormInput, ormMap: undefined, occlusionStrength: undefined }); }
+    catch { ormReplacementRejected = true; }
+    const ormAfterRejected = await sample();
+    ormDiagnostic = new MeshBasicNodeMaterial({ toneMapped: false });
+    const strength = uniform(0.5);
+    const channels = packedOrm(texture(ormMap).rgb, float(0.8), float(0.5), strength);
+    ormDiagnostic.colorNode = vec3(channels.ao, channels.roughness, channels.metalness);
+    mesh.material = ormDiagnostic;
+    await renderer.compileAsync(scene, camera);
+    const ormPixel = await sample();
+    strength.value = 0;
+    const ormNoAo = await sample();
+    ormSurface.dispose();
+    ormSurface = undefined;
+    const ormTextureRetained = ormDisposals === 0;
     if (gpuErrors.length) throw Error(gpuErrors.join('; '));
     // Deliberately fail during TSL graph construction, not native shader
     // compilation. Preserve the exact failure marker in the diagnostic.
@@ -84,12 +135,16 @@ window.normalWitness = async requested => {
       // callback exception, never an invented success/failure marker.
       if (graphFailure) throw graphFailure;
     });
-    return { actual, compile, negative, flat, perturbed, afterRejected, invalidStrength, invalidColorSpace,
+    return { actual, compile, negative, noiseSamples, orm: { budget, overBudget, ormPbrPixel, ormAfterRejected, ormPixel, ormNoAo, ormReplacementRejected, ormTextureRetained }, flat, perturbed, afterRejected, invalidStrength, invalidColorSpace,
       replacementRejected, textureRetained };
   } finally {
     renderer.setRenderTarget(null);
     target?.dispose();
     invalid?.dispose();
+    procedural?.dispose();
+    ormSurface?.dispose();
+    ormDiagnostic?.dispose();
+    ormMap?.dispose();
     material?.dispose();
     geometry?.dispose();
     map?.dispose();
