@@ -1,6 +1,6 @@
 import { AgXToneMapping, BackSide, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
 import { MeshBasicNodeMaterial, PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
-import { float, positionLocal, vec2, vec3 } from 'three/tsl';
+import { float, mix, positionLocal, vec2, vec3 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 
@@ -9,8 +9,8 @@ const hash = (p: ReturnType<typeof vec2>) => p.dot(vec2(127.1, 311.7)).sin().mul
 const noise = (p: ReturnType<typeof vec2>) => {
   const i = p.floor(), f = p.fract();
   const u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2)));
-  return hash(i).mix(hash(i.add(vec2(1, 0))), u.x)
-    .mix(hash(i.add(vec2(0, 1))).mix(hash(i.add(vec2(1, 1))), u.x), u.y);
+  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x),
+    mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y);
 };
 
 /** Linear-radiance sky shared by the node dome and environment bake.
@@ -22,15 +22,15 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   const d = direction;
   const h = d.y.max(0);
   const s = d.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z)).max(0);
-  const clear = rgb(light.sky.horizon).mix(rgb(light.sky.middle), h.mul(-8).exp().oneMinus())
-    .mix(rgb(light.sky.zenith), h.mul(-1.5).exp().oneMinus())
+  const clear = mix(mix(rgb(light.sky.horizon), rgb(light.sky.middle), h.mul(-8).exp().oneMinus()),
+    rgb(light.sky.zenith), h.mul(-1.5).exp().oneMinus())
     .add(rgb(light.sky.glow).mul(s.pow(6).mul(h.mul(-4).exp()).mul(0.22).add(s.pow(60).mul(0.35))));
-  const lit = rgb(light.sky.cloud).mix(rgb(light.sky.cloudAtSun), s.pow(4));
+  const lit = mix(rgb(light.sky.cloud), rgb(light.sky.cloudAtSun), s.pow(4));
   const p = d.xz.mul(5).add(vec2(0, h.mul(26)));
   const shape = noise(p).mul(0.68).add(noise(p.mul(2.13).add(7.3)).mul(0.32));
   const bank = shape.smoothstep(0.42, 0.76).mul(h.smoothstep(0.012, 0.035))
     .mul(h.smoothstep(0.05, 0.19).oneMinus());
-  const broad = clear.mix(lit.mul(0.94), bank.mul(0.60));
+  const broad = mix(clear, lit.mul(0.94), bank.mul(0.60));
   // A bounded static graph (no time-driven flicker or extra render pass).
   // Avoid division by zero for below-horizon directions.
   const projected = d.xz.div(h.add(0.16));
@@ -42,9 +42,9 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
     sample = sample.mul(2.01).add(7.3);
   }
   const cirrus = sum.smoothstep(0.56, 0.98).mul(h.smoothstep(0.03, 0.22)).mul(0.55);
-  const upper = broad.mix(lit, cirrus);
+  const upper = mix(broad, lit, cirrus);
   const disc = solarDisc ? rgb(light.sky.disc).mul(s.smoothstep(0.99955, 0.9998)).mul(light.sky.discStrength) : vec3(0, 0, 0);
-  return upper.add(disc).mix(vec3(0.006, 0.042, 0.066), d.y.smoothstep(-0.04, 0).oneMinus());
+  return mix(upper.add(disc), vec3(0.006, 0.042, 0.066), d.y.smoothstep(-0.04, 0).oneMinus());
 }
 
 /** Same extinction law as the legacy film shader, for node-material consumers.
