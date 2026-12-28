@@ -12,6 +12,7 @@ import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simu
 import { BearAnimation, climbLead, FishAnimation, flightPitch, smoothFlightPitch } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
+import { Afloat } from './bear-afloat';
 import { BearBody } from './bear-body';
 import { BearLook } from './bear-look';
 import { PawLevel } from './bear-paws';
@@ -81,6 +82,7 @@ export class SceneView {
   /** The visible snow under the bear against the flat top that the game uses, in metres. */
   private raised = 0;
   private readonly paws: PawLevel;
+  private readonly water = new Afloat();
   private readonly levels = new Map<string, SnowLevel>();
   private readonly held = { fish: -1, since: 0, until: 0, from: new Vector3(), turn: new Quaternion() };
   private readonly body: BearBody;
@@ -182,7 +184,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
@@ -280,14 +282,16 @@ export class SceneView {
       this.look.release();
       this.paws.release();
       this.bearClips.update(bear, own, seconds, time, stride);
+      this.water.update(this.course, bear, at, yaw, time, seconds);
+      const wet = this.water, forward = lead - wet.back;
       const influence = this.bearClips.flightPitchInfluence, middle = BEAR_CAPSULE.center[1];
-      this.lean = smoothFlightPitch(this.lean, flightPitch(bear.velocity, influence), seconds, influence === 0);
+      this.lean = smoothFlightPitch(this.lean, flightPitch(bear.velocity, influence) + wet.pitch, seconds, influence === 0);
       this.bear.rotation.set(this.lean, yaw, 0, 'YXZ');
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
-      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - lead * Math.sin(yaw);
-      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
+      this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - forward * Math.sin(yaw);
+      this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - forward * Math.cos(yaw);
       this.afloat = clamp(this.afloat + (bear.mode === 'swim' ? seconds : -seconds) / FLOAT, 0, 1);
-      this.bear.position.y += this.afloat * swellAt(at.x, at.z, time);
+      this.bear.position.y += this.afloat * swellAt(at.x, at.z, time) + wet.height;
       // The snow gives a little under its paws.
       this.sunk = clamp(this.sunk + (bear.mode === 'ice' ? seconds : -seconds) / 0.12, 0, 1);
       this.bear.position.y += this.raised - SINK * this.sunk;

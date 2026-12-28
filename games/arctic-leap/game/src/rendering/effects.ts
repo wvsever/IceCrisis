@@ -151,19 +151,20 @@ export class Effects {
 
   /** A crown of drops thrown up and out, a little spray in the middle, and torn foam that stays behind. */
   private splash(at: Vec3, time: number, drops: number, foam: number, force: number, radius: number) {
-    const spray = Math.ceil(drops * 0.24), lean = this.between(0, 2 * Math.PI);
+    // A body throws up a wall of white water, a fish mostly loose drops.
+    const body = radius > 0.3, spray = Math.ceil(drops * (body ? 0.42 : 0.24)), lean = this.between(0, 2 * Math.PI);
     for (let i = 0; i < drops; i++) {
       const angle = this.between(0, 2 * Math.PI), out = 0.55 + 0.45 * this.random(), birth = time + this.between(0, 0.07);
       const x = at.x + Math.sin(angle) * radius * out, z = at.z + Math.cos(angle) * radius * out;
       // Uneven: one side throws higher than the other.
       const side = 0.72 + 0.28 * Math.cos(angle - lean);
       if (i < spray) {
-        const wide = this.between(0.2, 0.42) * force;
+        const wide = this.between(0.2, 0.42) * force * (body ? 1.7 : 1);
         this.sprite(SPRAY, birth, this.between(0.25, 0.48), x, 0.02, z, Math.sin(angle) * 1.5 * force, this.between(2.2, 4.6) * force * side, Math.cos(angle) * 1.5 * force,
-          wide * 0.4, wide * 1.4, 0.46, 0, 3);
+          wide * 0.4, wide * 1.4, body ? 0.62 : 0.46, 0, 3);
       } else {
         const speed = this.between(0.5, 1.05) * force, up = this.between(3, 5.6) * speed * side, away = this.between(0.7, 2.6) * speed;
-        const size = this.random() < 0.25 ? this.between(0.035, 0.062) : this.between(0.012, 0.032);
+        const size = this.random() < 0.25 ? this.between(0.026, 0.044) : this.between(0.012, 0.032);
         this.sprite(DROP, birth, 1.1, x, 0.01, z, Math.sin(angle) * away, up, Math.cos(angle) * away, size * Math.min(1, force * 1.6), size * 0.8, 1, 0, 0.35);
       }
     }
