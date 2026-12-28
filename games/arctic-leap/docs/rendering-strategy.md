@@ -41,6 +41,10 @@ Physical-device requirements:
 - Review actual WebGPU gameplay footage, frame-time distributions, available GPU timings, loading, resource consumption and device-loss/restart behavior. Compare against the supported fallback under equivalent conditions where relevant. Establish numerical performance targets only after representative measurements and review.
 - Do not require paid GPU runners, cloud GPUs or local developer CI. Physical-laptop playtesting is a distinct acceptance activity, not a substitute for mandatory GitHub Actions CI. Keep development WebGPU-first; use CI-compatible abstractions and capability-gated effects without forking authoritative gameplay.
 
+## Shared shader architecture
+
+See [GPU-02 shared shader architecture](shader-architecture.md) for the legacy inventory, reusable TSL contracts and backend-specific shader qualification.
+
 ## Visual engineering priorities
 
 | Scope | Intended improvement |
