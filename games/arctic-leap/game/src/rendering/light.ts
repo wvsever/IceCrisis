@@ -1,4 +1,5 @@
 import { Color, Vector3 } from 'three';
+import type { LightName } from './light-names';
 
 /** Linear radiance, not display colours. */
 export type Radiance = readonly [number, number, number];
@@ -16,9 +17,32 @@ export interface LightProfile {
     readonly cloud: Radiance; readonly cloudAtSun: Radiance;
     /** The sun itself, and how much brighter than its colour it is. */
     readonly disc: Radiance; readonly discStrength: number;
+    /** Cosines of its rim and of the edge where it is at full strength. */
+    readonly discEdge?: readonly [number, number];
   };
   /** Distance haze for solid objects; matches the sky just above the horizon. */
   readonly haze: Color;
+  /** Only at night. */
+  readonly night?: {
+    /** Share of the daylight sky that reaches surfaces with their own fixed colours: water, foam, shaded ice. */
+    readonly fill: Radiance;
+    /** Brightness of the northern lights in the sky. */
+    readonly aurora: number;
+    /** Green light that they throw on ice, snow and fur. */
+    readonly glow: { readonly color: Color; readonly intensity: number };
+    /** The same light from the sky behind the player. Without it the bear and the fish are black against black water. */
+    readonly behind: number;
+    /** Share of `fill` that the depth of the water gives back. */
+    readonly depth: number;
+    /** Strength of the moon's path on the water, which would hide the bear if it were as strong as the sun's. */
+    readonly path: number;
+    /** How much silver the fish show by themselves, so that they stand out from the dark water. */
+    readonly shimmer: number;
+    /** Brightness of the stars. */
+    readonly stars: number;
+    /** Share of the daylight that snow throws up at the bear. */
+    readonly bounce: number;
+  };
   /** How bright the picture is. */
   readonly exposure: number;
 }
@@ -36,3 +60,21 @@ export const DAYLIGHT: LightProfile = {
   haze: new Color(0.48, 0.67, 0.83),
   exposure: 2.2,
 };
+
+/** Polar night under northern lights. The moon stands ahead to the side, so it draws a rim of light around the bear and a path on the water. */
+export const AURORA: LightProfile = {
+  name: 'aurora',
+  sun: { direction: towards(0.30, -0.95), color: new Color(0.064, 0.086, 0.128), intensity: 5.2 },
+  sky: {
+    horizon: [0.026, 0.050, 0.074], middle: [0.008, 0.021, 0.044], zenith: [0.003, 0.009, 0.024], glow: [0.050, 0.070, 0.095],
+    cloud: [0.022, 0.036, 0.052], cloudAtSun: [0.090, 0.115, 0.145], disc: [1.0, 0.98, 0.92], discStrength: 1, discEdge: [0.99968, 0.99974],
+  },
+  haze: new Color(0.025, 0.048, 0.070),
+  night: { fill: [0.085, 0.115, 0.135], aurora: 0.46, glow: { color: new Color(0.42, 1, 0.74), intensity: 0.075 }, behind: 0.26, depth: 0.4, path: 0.22, shimmer: 0.028, stars: 0.9, bounce: 0.22 },
+  exposure: 5.5,
+};
+
+export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, aurora: AURORA };
+
+/** For a colour in a shader that was chosen by daylight: dims it at night, and by day adds nothing at all. */
+export const dimmed = ({ night }: LightProfile) => night ? ` * vec3(${night.fill.map((n) => n.toFixed(4)).join(', ')})` : '';

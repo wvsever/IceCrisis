@@ -3,8 +3,9 @@ import type { Course, FloePose } from '../simulation/course';
 import { createRandom, type Vec3 } from '../simulation/math';
 import { ICE_EDGE } from '../simulation/shapes';
 import type { Quality } from './quality';
-import { DAYLIGHT, type LightProfile } from './light';
-import { skyGlsl } from './sky';
+import { AURORA_GLSL } from './aurora';
+import { DAYLIGHT, dimmed, type LightProfile } from './light';
+import { nightDefines, skyGlsl } from './sky';
 
 import { SWELL_FADE, WAVES_GLSL } from './water-surface';
 import type { SwimWake } from './swim-wake';
@@ -31,7 +32,7 @@ void main() {
 
 const fragmentShader = (light: LightProfile) => /* glsl */ `
 ${WAVES_GLSL}
-${skyGlsl(light)}
+${skyGlsl(light)}${light.night ? AURORA_GLSL : ''}
 uniform sampler2D uRipples;
 uniform sampler2D uMirror;
 uniform mat4 uMirrorMatrix;
@@ -107,7 +108,7 @@ void main() {
   vec3 bounce = reflect(-view, normal);
   // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
   bounce.y = sqrt(bounce.y * bounce.y + 0.025);
-  vec3 reflected = skyColor(normalize(bounce));
+  vec3 reflected = skyColor(normalize(bounce))${light.night ? ' + auroraSoft(normalize(reflect(-view, normalize(vec3(-slope.x * 0.3, 1.0, -slope.y * 0.3)))))' : ''};
   #ifdef MIRROR
     vec4 q = uMirrorMatrix * vec4(p.x, 0.0, p.y, 1.0);
     // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
@@ -127,9 +128,9 @@ void main() {
   float nearIce = exp(-max(edge, 0.0) * 1.5);
   // Light scattered back out of the water, stronger in the crests and beside the ice.
   vec3 body = vec3(0.006, 0.040, 0.076) + vec3(0.008, 0.050, 0.070) * clamp(0.45 + vHeight * 5.0, 0.0, 1.0) + vec3(0.020, 0.150, 0.165) * nearIce;
-  // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
+${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` : ''}  // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
   body *= clamp(1.0 + mix(2.0, 1.0, nearIce) * (dot(normal, SUN) - SUN.y), 0.45, 2.2);
-  vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * 0.9;
+  vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${(0.9 * (light.night?.path ?? 1))};
   // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
   float cover = mix(0.88, 0.40, smoothstep(0.75, 0.10, edge));
   cover = mix(cover, 1.0, max(fresnel, 1.0 - exp(-distance * 0.03)));
@@ -161,7 +162,7 @@ void main() {
     // Paddling clouds the water with bubbles, so the body sinks out of sight at once instead of showing as a rim.
     float churned = uSwimmer.w * (1.0 - smoothstep(0.08, 0.35, skin));
     cover = mix(cover, 0.96, churned);
-    color = mix(color, vec3(0.030, 0.150, 0.190), 0.35 * churned);
+    color = mix(color, vec3(0.030, 0.150, 0.190)${dimmed(light)}, 0.35 * churned);
   }
   // Thin foam lets the water through; it is white and closed only where it piles up.
   float foam = 0.0, froth = 0.0;
@@ -171,7 +172,7 @@ void main() {
   foam = smoothstep(0.0, 0.16, thick) * smoothstep(0.03, 0.3, band);
   froth = smoothstep(0.02, 0.34, thick + (bubbles - 0.5) * 0.30);
   }
-  color = mix(color, mix(vec3(0.42, 0.66, 0.78), vec3(1.02, 1.18, 1.28), froth), foam * (0.45 + 0.45 * froth));
+  color = mix(color, mix(vec3(0.42, 0.66, 0.78), vec3(1.02, 1.18, 1.28), froth)${dimmed(light)}, foam * (0.45 + 0.45 * froth));
   cover = max(cover, foam * (0.6 + 0.4 * froth));
 
   if (distance > 25.0) {
@@ -309,9 +310,9 @@ export class Ocean {
     }) : null;
     const material = new ShaderMaterial({
       vertexShader, fragmentShader: fragmentShader(light), transparent: true, depthWrite: false,
-      defines: { FLOES: course.floes.length, ...(this.mirror ? { MIRROR: '', FINE: '' } : {}) },
+      defines: { FLOES: course.floes.length, ...(this.mirror ? { MIRROR: '', FINE: '' } : {}), ...nightDefines(light, 1) },
       uniforms: {
-        uTime: { value: 0 },
+        uTime: { value: 0 }, ...(light.night ? { uAurora: { value: 0 } } : {}),
         uRipples: { value: this.ripples },
         uMirror: { value: this.mirror?.texture ?? null },
         uMirrorMatrix: { value: this.mirrorMatrix },

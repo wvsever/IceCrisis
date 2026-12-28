@@ -1,5 +1,6 @@
 import { BackSide, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3, type Texture, type WebGLRenderer } from 'three';
-import { DAYLIGHT, type LightProfile, type Radiance } from './light';
+import { AURORA_GLSL } from './aurora';
+import { DAYLIGHT, dimmed, type LightProfile, type Radiance } from './light';
 
 const vec = (v: Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(5)).join(', ')})`;
 const glslColor = (c: Radiance) => `vec3(${c.map(n => n.toFixed(5)).join(', ')})`;
@@ -68,9 +69,39 @@ void main() {
   gl_Position.z = gl_Position.w;
 }`;
 
+const NIGHT_GLSL = /* glsl */ `
+${AURORA_GLSL}
+uniform float uScreen; // height of the picture in pixels
+/** One star at most in each cell of a cube around the viewer, never smaller than a pixel, so it does not twinkle as the camera turns. */
+float stars(vec3 d) {
+  vec3 a = abs(d), q = a.x > a.y && a.x > a.z ? vec3(d.yz / a.x, sign(d.x)) : a.y > a.z ? vec3(d.xz / a.y, 2.0 * sign(d.y)) : vec3(d.xy / a.z, 3.0 * sign(d.z));
+  float sum = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float size = i == 0 ? 26.0 : 61.0;
+    vec2 p = q.xy * size, cell = floor(p) + q.z * 131.0 + float(i) * 57.0;
+    float own = skyHash(cell), radius = max(0.026, 1.05 * size / uScreen);
+    vec2 at = 0.2 + 0.6 * vec2(skyHash(cell + 3.1), skyHash(cell + 9.7));
+    // Few are bright, many are faint.
+    float power = pow(own, 11.0) * (i == 0 ? 1.0 : 0.45);
+    sum += power * smoothstep(radius, radius * 0.25, length(fract(p) - at));
+  }
+  return sum;
+}
+/** Dark plains on a bright disc. */
+float moonFace(vec3 d) {
+  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), SUN)), up = cross(SUN, side);
+  vec2 p = vec2(dot(d, side), dot(d, up)) / 0.0253;
+  return 1.0 - 0.45 * smoothstep(0.42, 0.68, 0.7 * skyNoise(p * 1.7 + 4.0) + 0.3 * skyNoise(p * 4.6 + 1.0));
+}`;
+const NIGHT_SKY = (stars: number) => /* glsl */ `
+    // Thin air near the horizon swallows the stars, and the moon outshines those around it.
+    color += vec3(0.86, 0.93, 1.0) * stars(d) * ${stars.toFixed(2)} * smoothstep(0.03, 0.25, d.y) * smoothstep(0.9995, 0.98, dot(d, SUN));
+    color += aurora(d, 0.5 + 0.9 * (skyHash(gl_FragCoord.xy) - 0.5));`;
+
 const fragmentShader = (light: LightProfile) => /* glsl */ `
 varying vec3 vDirection;
 ${skyGlsl(light)}
+${light.night ? NIGHT_GLSL : ''}
 float cloud(vec2 p) {
   float sum = 0.0, size = 0.5;
   for (int i = 0; i < CLOUD_DETAIL; i++) { sum += size * skyNoise(p); p = mat2(1.62, 1.18, -1.18, 1.62) * p + 7.3; size *= 0.5; }
@@ -79,7 +110,7 @@ float cloud(vec2 p) {
 void main() {
   vec3 d = normalize(vDirection);
   vec3 color = skyColor(d);
-  if (d.y > 0.0) {
+  if (d.y > 0.0) {${light.night ? NIGHT_SKY(light.night.stars) : ''}
     // Thin high cirrus, drawn out by the wind; the shared radiance supplies the low cloud bank.
     vec2 p = d.xz / (d.y + 0.16);
     float warp = cloud(p * 0.7 + 3.0);
@@ -87,10 +118,10 @@ void main() {
     float glow = pow(max(dot(d, SUN), 0.0), 4.0);
     vec3 lit = mix(${glslColor(light.sky.cloud)}, ${glslColor(light.sky.cloudAtSun)}, glow);
     color = mix(color, lit, streaks * 0.55 * smoothstep(0.03, 0.22, d.y));
-    color += ${glslColor(light.sky.disc)} * smoothstep(0.99955, 0.9998, dot(d, SUN)) * ${light.sky.discStrength.toFixed(1)};
+    color += ${glslColor(light.sky.disc)} * smoothstep(${(light.sky.discEdge ?? [0.99955])[0]}, ${(light.sky.discEdge ?? [0, 0.9998])[1]}, dot(d, SUN)) * ${light.sky.discStrength.toFixed(1)}${light.night ? ' * moonFace(d)' : ''};
   } else {
     // Seen through the water, and as light from below.
-    color = mix(color, vec3(0.006, 0.042, 0.066), (1.0 - smoothstep(-0.04, 0.0, d.y)));
+    color = mix(color, vec3(0.006, 0.042, 0.066)${dimmed(light)}, (1.0 - smoothstep(-0.04, 0.0, d.y)));
   }
   // Screen-space dither is for display only, never baked into the environment map.
   #ifdef SKY_DISPLAY_DITHER
@@ -101,8 +132,11 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function createSky(cloudDetail: number, light: LightProfile = DAYLIGHT, displayDither = true): Mesh {
-  const material = new ShaderMaterial({ vertexShader, fragmentShader: fragmentShader(light), side: BackSide, depthWrite: false, defines: { CLOUD_DETAIL: cloudDetail, ...(displayDither ? { SKY_DISPLAY_DITHER: '' } : {}) } });
+/** What the shaders with northern lights in them need to be told. */
+export const nightDefines = ({ night }: LightProfile, steps: number) => night ? { AURORA_STEPS: steps, AURORA_LIGHT: night.aurora.toFixed(3) } : {};
+
+export function createSky(cloudDetail: number, light: LightProfile = DAYLIGHT, displayDither = true, steps = 18): Mesh<SphereGeometry, ShaderMaterial> {
+  const material = new ShaderMaterial({ vertexShader, fragmentShader: fragmentShader(light), side: BackSide, depthWrite: false, defines: { CLOUD_DETAIL: cloudDetail, ...(displayDither ? { SKY_DISPLAY_DITHER: '' } : {}), ...nightDefines(light, steps) }, uniforms: light.night ? { uAurora: { value: 0 }, uScreen: { value: 720 } } : {} });
   const sky = new Mesh(new SphereGeometry(10, 48, 32), material);
   sky.frustumCulled = false;
   // Drawn after the other solid objects, so that hidden sky costs nothing.

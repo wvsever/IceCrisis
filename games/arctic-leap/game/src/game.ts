@@ -6,6 +6,8 @@ import { Input } from './input/input';
 import { MomentTracker, type Moment } from './feedback/moments';
 import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
+import { LIGHTS } from './rendering/light';
+import type { LightName } from './rendering/light-names';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import type { Report } from './rendering/stats';
@@ -14,7 +16,7 @@ import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { seed?: number; dragOnly?: boolean; quality?: QualityName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
 export interface DebugView { course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -24,7 +26,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const [assets, sound] = await Promise.all([loadAssets(host), Sound.open(options.audio, host, !!options.onDebug)]);
   const removeMute = options.audio?.mute.addButton(container);
-  const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug), hud = new Hud(container), camera = new FollowCamera();
+  const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, LIGHTS[options.light ?? 'daylight']), hud = new Hud(container), camera = new FollowCamera();
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = createGame(course), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
