@@ -1,4 +1,6 @@
 import type { RenderTarget as ThreeRenderTarget, Texture } from 'three';
+import { WebGPUGraphics } from './webgpu-graphics';
+import { observedBackend } from './shaders/capabilities';
 
 /** Experimental isolated backend qualification, never selection of the playable scene. */
 export type ProbeResult =
@@ -13,8 +15,7 @@ export interface ProbeCapabilities {
 
 /** Three may initialize its WebGL backend successfully after a WebGPU failure. */
 export function classifyBackend(backend: unknown): ProbeResult {
-  return typeof backend === 'object' && backend !== null &&
-    'isWebGPUBackend' in backend && backend.isWebGPUBackend === true
+  return observedBackend(backend) === 'webgpu'
     ? { status: 'webgpu-initialized' } : { status: 'fallback' };
 }
 
@@ -47,27 +48,24 @@ export async function boundedProbe(
   }
 }
 
-/** Actual Three renderer/device; do not make a second adapter or device request. */
+/** Use the shared strict session and its owned device, never another adapter. */
 async function runWebGPU(signal: AbortSignal): Promise<ProbeResult> {
-  const { WebGPURenderer, MeshBasicNodeMaterial, Mesh, PlaneGeometry, Scene,
-    OrthographicCamera, RenderTarget } = await import('three/webgpu');
-  if (signal.aborted) return { status: 'timed-out' };
-  const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
-  let device: GPUDevice | undefined;
+  const opened = await WebGPUGraphics.open(signal);
+  if (opened.status !== 'ready') return opened;
+  const { session } = opened, { nodes: renderer, device } = session;
+  const { MeshBasicNodeMaterial, Mesh, PlaneGeometry, Scene,
+    OrthographicCamera, RenderTarget } = await import('three/webgpu').catch(error => {
+      session.dispose();
+      throw error;
+    });
   let geometry: InstanceType<typeof PlaneGeometry> | undefined;
   let material: InstanceType<typeof MeshBasicNodeMaterial> | undefined;
   let target: ThreeRenderTarget<Texture> | undefined;
-  let initialized = false, lost = false, validationScope = false;
-  const backendDevice = () => (renderer.backend as unknown as { device?: GPUDevice }).device;
+  let validationScope = false;
+  const lost = () => session.diagnostics.phase === 'lost';
   try {
-    await renderer.init();
-    initialized = true;
-    const observed = classifyBackend(renderer.backend);
-    if (observed.status !== 'webgpu-initialized') return observed;
-    device = backendDevice();
-    if (!device) return { status: 'frame-failed' };
-    void device.lost.then(() => { lost = true; });
     if (signal.aborted) return { status: 'timed-out' };
+    if (lost()) return { status: 'device-lost' };
     const capabilities = {
       features: Array.from(device.features).sort(),
       limits: {
@@ -78,35 +76,33 @@ async function runWebGPU(signal: AbortSignal): Promise<ProbeResult> {
     };
     device.pushErrorScope('validation');
     validationScope = true;
-    // Render into an owned target, not the visible game canvas or a screenshot.
     const scene = new Scene(), camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
     camera.position.z = 2;
     geometry = new PlaneGeometry(2, 2);
     material = new MeshBasicNodeMaterial({ color: 0xff0000 });
-    target = new RenderTarget<Texture>(4, 4);
+    // 64 RGBA8 pixels form a full 256-byte WebGPU-aligned readback row.
+    target = new RenderTarget<Texture>(64, 4);
     scene.add(new Mesh(geometry, material));
     renderer.setClearColor(0x000000, 1);
     renderer.setRenderTarget(target);
     await renderer.compileAsync(scene, camera);
     if (signal.aborted) return { status: 'timed-out' };
-    renderer.render(scene, camera);
-    const pixels = await renderer.readRenderTargetPixelsAsync(target, 2, 2, 1, 1);
+    if (lost()) return { status: 'device-lost' };
+    session.render(scene, camera);
+    const row = await renderer.readRenderTargetPixelsAsync(target, 0, 2, 64, 1);
+    const pixel = Array.from(row).slice(128, 132);
     const error = await device.popErrorScope();
     validationScope = false;
-    if (lost) return { status: 'device-lost' };
+    if (lost()) return { status: 'device-lost' };
     if (signal.aborted) return { status: 'timed-out' };
-    if (error || classifyBackend(renderer.backend).status !== 'webgpu-initialized' || !isRedWitness(pixels)) {
+    if (error || classifyBackend(renderer.backend).status !== 'webgpu-initialized' || row.length !== 256 || !isRedWitness(pixel)) {
       return { status: 'frame-failed' };
     }
-    return { status: 'webgpu-frame-verified', pixel: Array.from(pixels), capabilities };
+    return { status: 'webgpu-frame-verified', pixel, capabilities };
   } catch {
-    return { status: lost ? 'device-lost' : initialized ? 'frame-failed' : 'initialization-failed' };
+    return { status: lost() ? 'device-lost' : 'frame-failed' };
   } finally {
-    // Cleanup remains local to this isolated probe, even after the caller times out.
-    if (validationScope && device) void device.popErrorScope().catch(() => {});
-    const ownedDevice = device ?? backendDevice();
-    const fallbackContext = initialized && classifyBackend(renderer.backend).status === 'fallback'
-      ? renderer.domElement.getContext('webgl2') : null;
+    if (validationScope) void device.popErrorScope().catch(() => {});
     try {
       try { renderer.setRenderTarget(null); }
       finally {
@@ -116,15 +112,7 @@ async function runWebGPU(signal: AbortSignal): Promise<ProbeResult> {
           finally { material?.dispose(); }
         }
       }
-    } finally {
-      try { renderer.dispose(); }
-      finally {
-        try {
-          ownedDevice?.destroy();
-          fallbackContext?.getExtension('WEBGL_lose_context')?.loseContext();
-        } finally { renderer.domElement.remove(); }
-      }
-    }
+    } finally { session.dispose(); }
   }
 }
 
