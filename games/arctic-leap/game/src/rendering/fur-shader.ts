@@ -4,7 +4,7 @@ import { STRAND_TILE } from './fur-strands';
 /** What the coat shader draws: a layer of hair, the skin under it, or a loose lock. */
 export type FurPart = 'shell' | 'skin' | 'lock';
 
-export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number> }
+export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uBounce: IUniform<number> }
 
 export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uStrands: { value: strands },
@@ -14,7 +14,9 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uWetLine: { value: 0 },
   /** Snow on the paws, 0 to 1. */
   uSnow: { value: 0 },
-  uRootTint: { value: new Color(0.88, 0.78, 0.64) },
+  /** Light that comes up from the snow, 0 to 1. */
+  uBounce: { value: 1 },
+  uRootTint: { value: new Color(0.88, 0.80, 0.69) },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -112,6 +114,7 @@ precision highp sampler3D;
 uniform sampler3D uStrands;
 uniform float uLayers;
 uniform float uSnow;
+uniform float uBounce;
 uniform vec3 uRootTint;
 varying vec3 vFurRoot;
 varying vec3 vFurNormal;
@@ -246,7 +249,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   float furPale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
   diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.94, 0.82), 0.6 * furSkinShare);
   // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.90, 0.79, 0.63), furTip);
+  vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.91, 0.84, 0.735), furTip);
   furTint *= (1.0 + 0.16 * furShift) * mix(vec3(1.0), vec3(1.0, 0.98, 0.94), furTone * 0.6);
   diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.58, 0.545, 0.485), vec3(0.93, 0.90, 0.84), strings.x), furWet), furSkinShare);
   // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
@@ -307,6 +310,9 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
 const FRAGMENT_OCCLUSION = /* glsl */ `
   // Pale hair passes light on from hair to hair, so its shade stays bright and takes the colour of the sky.
   reflectedLight.indirectDiffuse *= mix(vec3(1.0), mix(mix(0.5, 0.8, furFar), 1.0, 0.5 * furDepth + 0.5 * furTip) * vec3(1.20, 1.22, 1.25), furShare);
+  // Sunlit snow lights the bear from below. The sky light does not know about the ground.
+  float furDown = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y;
+  reflectedLight.indirectDiffuse += uBounce * furDown * furDown * vec3(0.70, 0.73, 0.77) * mix(0.35, 1.0, furLight) * BRDF_Lambert(material.diffuseContribution);
   reflectedLight.indirectSpecular *= mix(1.0, 0.45 * furDepth, furShare);
 `;
 

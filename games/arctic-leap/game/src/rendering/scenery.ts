@@ -6,6 +6,7 @@ import type { Course } from '../simulation/course';
 import { clamp, createRandom, lerp, type Vec3 } from '../simulation/math';
 import { FLOE_SHAPES } from '../simulation/shapes';
 import { decorate, icePose, type FarBerg, type IcePiece } from '../world/decoration';
+import { airAt } from './film';
 import { createPanorama } from './panorama';
 import type { Quality, QualityName } from './quality';
 import { SKY_GLSL, SUN_COLOR } from './sky';
@@ -162,7 +163,7 @@ void main() {
   // Washed smooth and wet by the sea.
   float wet = smoothstep(1.6 + fine, 0.2, vWorld.y);
   color = mix(color, vec3(0.10, 0.33, 0.42), wet * 0.6);
-  float haze = 1.0 - exp(-pow(distance / 430.0, 1.35));
+  float haze = ${airAt('distance')};
   haze = mix(haze, 1.0, 0.45 * exp(-max(vWorld.y, 0.0) * 0.5) * smoothstep(120.0, 400.0, distance));
   color = mix(color, skyColor(normalize(vec3(view.x, 0.012 * distance, view.z))), haze);
   gl_FragColor = vec4(color, 1.0);
