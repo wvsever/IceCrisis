@@ -45,7 +45,7 @@ The marker stays visible during the jump, and the line above the jump bar says w
 
 A full charge jumps too far for most floes: let go when the landing marker is well inside the next one, or press Q and charge again.
 
-A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 seconds. Jump as it breaks the surface and click when it is near the bear's head. A fish gives 10 points, times up to 4 for a streak; falling in the water ends the streak. Each metre forward gives one point, once. In the water energy lasts 15 seconds. The run ends on the tenth floe or when energy runs out.
+A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 seconds. Every gap has two fish that take turns on the same path, so one leaps about every two seconds; the gap gives one catch, and the other fish then leaves. Jump as it breaks the surface and click when it is near the bear's head. A fish gives 10 points, times up to 4 for a streak; falling in the water ends the streak. Each metre forward gives one point, once. In the water energy lasts 15 seconds. The run ends on the tenth floe or when energy runs out.
 
 If the browser refuses to capture the mouse, drag to aim. Add `?seed=3` to the address for another course.
 
@@ -74,7 +74,7 @@ Drafts are unreviewed. Git ignores the folder, and only the development server u
 
 - **Fixed steps.** 60 per second. The same course and controls give exactly the same run. After a stall the game slows down instead of catching up.
 - **Floe motion is a function of time.** The jump preview therefore flies the real jump, with the floes where they will be. Tolerance: a landing is within 1 mm of the preview at the moment of release (500 random jumps in `tests/jump.test.ts`). "Uncertain" means less than 0.25 m inside the edge.
-- **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps over the middle of the gap, where a good jump passes, clear of the ice.
+- **Courses are checked, not assumed.** The generator accepts a floe only if, sampled over four minutes of drift, no floes come within 1.2 m, every hop is possible in both directions, and the fish leaps over the middle of the gap, where a good jump passes, clear of the ice. The second fish of a gap follows the first half a cycle later and draws no random numbers, so a seed keeps its course.
 - **Assets** come only through `src/assets/loader.ts`, which gives a factory model where the host has one and a temporary shape otherwise. `src/rendering/animation.ts` plays the factory clips; the game state sets their timing, so paws, crouch, climb and leap keep step with the rules. **The page around the game** is reached only through `src/host/host.ts`.
 - **No external requests.** The built page carries a content policy that blocks them, and the browser tests check for them.
 - **Distant models are simpler.** `src/rendering/lod.ts` picks the simplest version whose error stays below about two pixels, separately for the view and the reflection. The floe under the bear is always drawn in full.
