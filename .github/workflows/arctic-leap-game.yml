@@ -31,6 +31,7 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+          sparse-checkout: games/arctic-leap/game
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -118,6 +119,40 @@ jobs:
           if-no-files-found: warn
           compression-level: 1
           overwrite: true
+      - name: Summarize browser test durations
+        if: always()
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const dir = 'ci-evidence/timing';
+          const rows = [], timings = [];
+          function walk(suites, prefix = []) {
+            for (const suite of suites || []) {
+              const labels = [...prefix, suite.title].filter(Boolean);
+              for (const spec of suite.specs || []) {
+                for (const test of spec.tests || []) {
+                  const duration = (test.results || []).reduce((n, r) => n + Math.max(0, r.duration || 0), 0);
+                  rows.push({ title: [...labels, spec.title].join(' / '), duration });
+                }
+              }
+              walk(suite.suites, labels);
+            }
+          }
+          for (const name of ['regular-1', 'regular-2', 'playthrough-1', 'playthrough-2']) {
+            const file = dir + '/' + name + '.json';
+            if (!fs.existsSync(file)) { timings.push([name, 'unavailable']); continue; }
+            const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+            timings.push([name, Number.isFinite(report.stats?.duration) ? (report.stats.duration / 1000).toFixed(1) + ' s' : 'unavailable']);
+            walk(report.suites);
+          }
+          const clean = s => String(s).replace(/[\r\n|<>]/g, ' ');
+          const summary = ['## Browser QA timing (test-run durations, not queue or GPU time)', '',
+            '| Suite | Elapsed |', '| --- | ---: |', ...timings.map(([n,d]) => '| ' + n + ' | ' + d + ' |'),
+            '', '### Slowest test cases (including retries)', '', '| Test | Seconds |', '| --- | ---: |',
+            ...rows.sort((a,b) => b.duration - a.duration).slice(0, 15).map(r => '| ' + clean(r.title) + ' | ' + (r.duration / 1000).toFixed(1) + ' |'), ''];
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join('\n') + '\n');
+          JS
       - name: Require successful browser shards and build evidence
         shell: bash
         run: |
