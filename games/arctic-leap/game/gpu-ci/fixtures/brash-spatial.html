@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>GPU-08 spatial brash witness</title><link rel="icon" href="data:,"></head>
 <body style="margin:0"><script type="module">
 import { DirectionalLight, HemisphereLight, Matrix4, PerspectiveCamera, Scene } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { SpatialBrash } from '../../src/rendering/brash-spatial.ts';
 import { brashNodeResources } from '../../src/rendering/brash-node.ts';
 const requested = new URLSearchParams(location.search).get('backend');
@@ -36,7 +36,14 @@ async function initialize() {
   renderer.setSize(320, 240);
   renderer.setClearColor(0x263e58);
   renderer.info.autoReset = false;
-  document.body.append(renderer.domElement);
+  // Use explicit readback rather than the transient software swapchain.
+  const target = new RenderTarget(320, 240);
+  renderer.setRenderTarget(target);
+  const capture = document.createElement('canvas');
+  capture.width = 320; capture.height = 240;
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+  document.body.append(capture);
   const scene = new Scene(), camera = new PerspectiveCamera(55, 320 / 240, 0.1, 200);
   camera.position.set(0, 1.4, 3);
   camera.lookAt(0, 0, -6);
@@ -74,17 +81,28 @@ async function initialize() {
     submitted = { batches: 0, instances: 0, triangles: 0 };
     let triangles, draws;
     try {
-      await checked(() => {
+      let distinctColors;
+      await checked(async () => {
         renderer.render(scene, camera);
         triangles = renderer.info.render.triangles;
         draws = renderer.info.render.drawCalls;
+        const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 320, 240);
+        if (bytes.length !== 320 * 240 * 4) throw Error('Invalid RGBA readback length');
+        const colors = new Set();
+        for (let i = 0; i < bytes.length; i += 4) colors.add((bytes[i] << 16) | (bytes[i+1] << 8) | bytes[i+2]);
+        distinctColors = colors.size;
+        if (distinctColors < 2) throw Error('Uniform render-target image');
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), 320, 240), 0, 0);
       });
       return { requested, actual, time, candidate, submitted: { ...submitted }, triangles, draws,
-        totalInstances: pieces.length, bytes: spatial.bufferBytes(), gpuTiming: 'not measured' };
+        distinctColors, totalInstances: pieces.length, bytes: spatial.bufferBytes(), gpuTiming: 'not measured' };
     } finally { submitted = undefined; }
   };
   window.disposeBrash = () => {
     spatial.dispose();
+    renderer.setRenderTarget(null);
+    target.dispose();
+    capture.remove();
     renderer.dispose();
     renderer.domElement.remove();
     return spatial.bufferBytes();
