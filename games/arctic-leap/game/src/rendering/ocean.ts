@@ -144,8 +144,9 @@ void main() {
     // actual travel, even while the head and body are turning.
     vec2 off = p - uSwimmer.xy, ahead = vec2(sin(uSwimmer.z), cos(uSwimmer.z));
     float along = dot(off, ahead), aside = abs(off.x * ahead.y - off.y * ahead.x);
-    float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.17;
-    float contact = mix(0.20, 0.62, uWake.z) * exp(-abs(skin - 0.02) * 9.0);
+    float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.14;
+    // A resting bear still treads water, so its foam stays; only the wake needs speed.
+    float contact = mix(0.68, 0.74, uWake.z) * exp(-abs(skin - 0.02) * 9.0);
     float trail = 0.0;
     if (uWake.z > 0.0) {
       // A widening, broken V, bounded to a few metres at full swim speed.
@@ -159,6 +160,10 @@ void main() {
       }
     }
     band = max(band, uSwimmer.w * max(contact, trail) * smoothstep(-0.15, 0.12, edge));
+    // Paddling clouds the water with bubbles, so the body sinks out of sight at once instead of showing as a rim.
+    float churned = uSwimmer.w * (1.0 - smoothstep(0.08, 0.35, skin));
+    cover = mix(cover, 0.96, churned);
+    color = mix(color, vec3(0.030, 0.150, 0.190), 0.35 * churned);
   }
   // Thin foam lets the water through; it is white and closed only where it piles up.
   float foam = 0.0, froth = 0.0;
