@@ -58,7 +58,7 @@ const VERTEX = /* glsl */ `
 const COLOR = /* glsl */ `
   vec3 packFace = normalize(cross(dFdx(vPackAt), dFdy(vPackAt)));
   float packUp = smoothstep(0.45, 0.85, abs(packFace.y)), packPixel = length(fwidth(vPackAt.xz));
-  float packBroad = packNoise(vPackAt.xz * 0.32 + vPack.y * 9.0), packFine = mix(0.5, packNoise(vPackAt.xz * vec2(1.3, 2.4)), smoothstep(1.2, 0.3, packPixel) );
+  float packBroad = packNoise(vPackAt.xz * 0.32 + vPack.y * 9.0), packFine = mix(0.5, packNoise(vPackAt.xz * vec2(1.3, 2.4)), 1.0 - smoothstep(0.3, 1.2, packPixel));
   // The wind has swept parts of the old floes down to blue ice.
   float packBare = smoothstep(0.50, 0.68, 0.7 * packBroad + 0.3 * packFine + 0.22 * (vPack.y - 0.5));
   // Long drifts across the wind, each with a lit and a shaded side.
