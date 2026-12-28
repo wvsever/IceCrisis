@@ -172,7 +172,7 @@ export class Stats {
     return structuredClone({
       renderer: this.name, quality: this.quality, hair: this.hair, width: domElement.width, height: domElement.height, pixelRatio,
       frame: this.frames.spread(), cpu: this.cpu.spread(), passes: this.passes, peak: this.peak,
-      gpu: { ...(this.gpuTimer?.diagnostics() ?? { status: 'unsupported', pending: 0, skipped: 0, discarded: 0, disjoint: 0 }), elapsed: this.gpuSamples.spread() },
+      gpu: { ...(this.gpuTimer?.diagnostics() ?? { status: 'unsupported' as const, pending: 0, skipped: 0, discarded: 0, disjoint: 0 }), elapsed: this.gpuSamples.spread() },
     });
   }
 
