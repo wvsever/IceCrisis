@@ -82,6 +82,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
           flat: number[]; perturbed: number[]; afterRejected: number[]; invalidStrength: boolean;
           invalidColorSpace: boolean; replacementRejected: boolean; textureRetained: boolean;
           noiseSamples: { point: number[]; pixel: number[] }[];
+          orm: { budget: { status: string }; overBudget: { status: string }; ormPbrPixel: number[]; ormAfterRejected: number[]; ormPixel: number[]; ormNoAo: number[]; ormReplacementRejected: boolean; ormTextureRetained: boolean };
         }> };
         return fixture.normalWitness(requested);
       }, backend);
@@ -106,6 +107,18 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(pixels[4]).toEqual(pixels[1]);
       expect(pixels[7]).toEqual(pixels[1]);
       expect(new Set(pixels.map(p => p.join(','))).size).toBeGreaterThan(3);
+      const orm = normals.orm;
+      expect(orm.budget.status).toBe('within-budget');
+      expect(orm.overBudget.status).toBe('rejected');
+      expect(orm.ormPbrPixel[3]).toBe(255);
+      expect(orm.ormAfterRejected).toEqual(orm.ormPbrPixel);
+      expect(orm.ormReplacementRejected).toBe(true);
+      expect(orm.ormTextureRetained).toBe(true);
+      // Linear target: R = mix(1,64/255,0.5), G = 128/255*0.8, B = 192/255*0.5.
+      const expectedOrm = [159.5, 102.4, 96, 255];
+      for (let c = 0; c < 4; c++) expect(Math.abs(orm.ormPixel[c]! - expectedOrm[c]!)).toBeLessThanOrEqual(3);
+      expect(orm.ormNoAo[0]).toBe(255);
+      expect(orm.ormNoAo.slice(1)).toEqual(orm.ormPixel.slice(1));
       expect(normals.negative.status).toBe('failed');
       expect(normals.negative.reason).toContain('GPU02_INTENTIONAL_GRAPH_FAILURE');
       expect(errors).toEqual([]);
