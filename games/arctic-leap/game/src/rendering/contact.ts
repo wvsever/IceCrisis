@@ -12,7 +12,7 @@ const PARTS = [
 ] as const;
 
 /** A paw stands this deep in the snow, in metres; and a height that no snow reaches. */
-const DEEP = 0.010, NOWHERE = 100;
+const DEEP = 0.018, NOWHERE = 100;
 
 /** How dark the snow is under a part that is lifted by this height. */
 export const shadeAt = (lift: number, depth: number, reach: number) => depth * clamp(1 - Math.max(lift, 0) / reach, 0, 1) ** 2;
@@ -85,7 +85,7 @@ export class Contact {
   }
 
   /** `top` is the height of the ice under the bear, or null when there is none. */
-  update(bear: Object3D, top: number | null) {
+  update(bear: Object3D, top: number | null, higher?: ((x: number, z: number) => number) | null) {
     const { uContact, uContactDepth, uContactTurn, uContactSole } = this.uniforms;
     if (top === null || !this.parts.length) { uContactDepth.value.fill(0); uContactSole.value.fill(NOWHERE); return; }
     bear.updateMatrixWorld(true);
@@ -95,7 +95,7 @@ export class Contact {
       uContact.value[i]!.x = this.at.x;
       uContact.value[i]!.y = this.at.z;
       if (i < 4) uContactSole.value[i] = this.at.y - rest;
-      uContactDepth.value[i] = shadeAt(this.at.y - rest - top, PARTS[i]!.depth, PARTS[i]!.reach);
+      uContactDepth.value[i] = shadeAt(this.at.y - rest - top - (higher?.(this.at.x, this.at.z) ?? 0), PARTS[i]!.depth, PARTS[i]!.reach);
     });
   }
 }
