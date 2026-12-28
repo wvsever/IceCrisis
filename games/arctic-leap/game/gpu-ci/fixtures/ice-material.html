@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-05 material fixture</title></head>
+<body style="margin:0;background:#263645"><script type="module">
+import { AmbientLight, BoxGeometry, Color, DataTexture, DirectionalLight, Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
+import { WebGPURenderer } from 'three/webgpu';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { Contact } from '../../src/rendering/contact.ts';
+import { SnowNodeMaterials } from '../../src/rendering/snow-node.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+const resources = new Set();
+let renderer, owner, scene, model, disposed = false, device, gpuErrors = [];
+const release = () => {
+  if (disposed) return;
+  disposed = true;
+  owner?.dispose();
+  for (const resource of resources) resource.dispose();
+  renderer?.dispose();
+  renderer?.domElement.remove();
+};
+window.disposeIce = release;
+
+async function initialize() {
+  if (!isSecureContext) throw Error('Not a secure context');
+  if (requested === 'webgpu' && !navigator.gpu) throw Error('WebGPU unavailable');
+  renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
+  if (actual !== requested) throw Error('Requested ' + requested + ', initialized ' + actual);
+  if (actual === 'webgpu') {
+    device = renderer.backend.device;
+    if (!device) throw Error('WebGPU renderer device not established');
+    device.addEventListener('uncapturederror', event => gpuErrors.push(event.error.message));
+  }
+  renderer.setSize(480, 320);
+  renderer.setPixelRatio(1);
+  renderer.info.autoReset = false;
+  document.body.append(renderer.domElement);
+  scene = new Scene();
+  scene.background = new Color(0x263645);
+  const camera = new PerspectiveCamera(50, 480 / 320, 0.1, 50);
+  scene.add(new AmbientLight(0xc9dbea, 2));
+  const sun = new DirectionalLight(0xffefd9, 3);
+  sun.position.set(-3, 5, 2);
+  scene.add(sun);
+  // A controlled geometry fixture complements the actual owner-approved floe.
+  const bytes = new Uint8Array([220,230,240,255,90,145,190,255,220,230,240,255,90,145,190,255]);
+  const map = new DataTexture(bytes, 2, 2);
+  map.needsUpdate = true;
+  const geometry = new BoxGeometry(3, 0.7, 3);
+  const plain = new MeshStandardMaterial({ map, roughness: 0.65 });
+  resources.add(map); resources.add(geometry); resources.add(plain);
+  const proxy = new Group();
+  const box = new Mesh(geometry, plain);
+  box.position.y = -0.02;
+  proxy.add(box);
+  const assetUrl = '/models/ice-floe-a.glb';
+  const response = await fetch(assetUrl);
+  if (!response.ok) throw Error('Owner-approved floe unavailable');
+  const bytesGLB = await response.arrayBuffer();
+  const assetHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytesGLB)), b => b.toString(16).padStart(2, '0')).join('');
+  model = (await new GLTFLoader().parseAsync(bytesGLB, '/models/')).scene;
+  let eligible = 0;
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    resources.add(o.geometry);
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      resources.add(m);
+      for (const value of Object.values(m)) if (value?.isTexture) resources.add(value);
+      if (m.type === 'MeshStandardMaterial' && m.map && !m.transparent && !m.alphaTest) eligible++;
+    }
+  });
+  if (!eligible) throw Error('Fixture model has no eligible textured material');
+  const contact = new Contact(new Object3D());
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  window.drawIce = async ({ kind, detail, distance, seeded }) => {
+    owner?.dispose(); owner = undefined;
+    scene.remove(proxy, model);
+    const object = kind === 'model' ? model : proxy;
+    scene.add(object);
+    camera.position.set(distance * 0.48, distance * 0.40, distance * 0.78);
+    camera.lookAt(0, 0, 0);
+    if (detail !== 'authored') owner = new SnowNodeMaterials([object], seeded, contact, detail);
+    let nodeCount = 0;
+    object.traverse(o => { if (o.isMesh && o.material?.isNodeMaterial) nodeCount++; });
+    if (detail !== 'authored' && !nodeCount) throw Error('Node material not attached');
+    if (detail === 'authored' && nodeCount) throw Error('Original material not restored');
+    let submissions = [];
+    if (device) device.pushErrorScope('validation');
+    try {
+      for (let i = 0; i < 3; i++) {
+        await frame();
+        renderer.info.reset();
+        const start = performance.now();
+        renderer.render(scene, camera);
+        submissions.push(performance.now() - start);
+      }
+      if (device) await device.queue.onSubmittedWorkDone();
+      await frame();
+    } finally {
+      if (device) {
+        const validation = await device.popErrorScope();
+        if (validation) throw Error(validation.message);
+        if (gpuErrors.length) throw Error(gpuErrors.join('; '));
+      }
+    }
+    const stats = renderer.info.render;
+    return { requested, actual, kind, detail, distance, seeded, nodeCount, draws: stats.drawCalls,
+      triangles: stats.triangles, submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
+  };
+  window.iceStatus = { status: 'ready', requested, actual, assetHash, eligible };
+}
+initialize().catch(error => {
+  release();
+  window.iceStatus = { status: 'failed', requested, reason: String(error) };
+});
+</script></body></html>
