@@ -49,9 +49,9 @@ def fixture(mapped=True):
              "maxMouthSurfaceDistanceMetres":.15}
     return report,profile
 
-def review(r,p):
+def review(r,p,**kwargs):
     raw=canonical(r)
-    return evaluate(raw,HEAD,sha(raw),canonical(p))
+    return evaluate(raw,HEAD,sha(raw),canonical(p),**kwargs)
 
 class CatchTests(unittest.TestCase):
     def test_select_first_eligible(self):
@@ -183,6 +183,91 @@ class CatchTests(unittest.TestCase):
         self.assertFalse(sweep([-1.,.2,0.],[1.,.2,0.],.1)["anchorThresholdReached"])
         self.assertEqual(sweep([1.,0.,0.],[2.,0.,0.],.1)["closestParameter"],0.)
         self.assertEqual(sweep([1.,0.,0.],[1.,0.,0.],1.)["closestParameter"],0.)
+
+    def lifecycle_fixture(self,mapped=True):
+        r,p=fixture(mapped)
+        r["version"]=12
+        r["renderProfile"]=r["render"]["renderProfile"]=render_profile("synthetic",True)
+        frames=r["render"]["frames"]
+        by_name={f["name"]:f for f in frames}
+        dense=[]
+        if mapped:
+            for s in dense_plan(frames):
+                f=by_name[s["baselineSample"] or "03-catch-01"]
+                dense.append(dict(s,**copy.deepcopy(baseline_probe(f))))
+        r["render"]["catchMotion"]={"method":METHOD,
+            "status":"EVALUATED_POSE_SAMPLES" if mapped else "UNSUPPORTED_NO_MAPPING",
+            "samples":dense,"elapsedSeconds":.2}
+        return r,p
+
+    def test_conditional_lifecycle_capture_retention_release_and_replay(self):
+        r,p=self.lifecycle_fixture()
+        base=review(r,p)
+        self.assertEqual(base["version"],2)
+        self.assertNotIn("captureLifecycle",base)
+        result=review(r,p,release_sample="04-land-01")
+        life=result["captureLifecycle"]
+        self.assertEqual(result["version"],3)
+        self.assertEqual(life["status"],"CONDITIONAL_CAPTURE_AND_RELEASE_REVIEWED")
+        self.assertFalse(life["captureApplied"])
+        self.assertEqual(life["captureCount"],1)
+        self.assertEqual(life["releaseCount"],1)
+        self.assertEqual(life["repeatedEligibleSamplesSuppressed"],14)
+        self.assertEqual(len(life["samples"]),26)
+        cap,release=life["events"]
+        self.assertEqual((cap["kind"],cap["sample"]),("CAPTURE","catch-probe-01"))
+        self.assertEqual((release["kind"],release["sample"]),("RELEASE","04-land-01"))
+        self.assertEqual(release["captureEventId"],cap["eventId"])
+        self.assertNotEqual(cap["eventId"],release["eventId"])
+        self.assertEqual(life["releasePositionResidualMetres"],0.)
+        self.assertAlmostEqual(life["releaseWithoutCorrectionJumpMetres"],.4)
+        self.assertEqual(life["maxRetainedAnchorResidualMetres"],0.)
+        end=next(s for s in life["samples"] if s["sample"]=="catch-probe-16")
+        self.assertFalse(end["eligibleCatchSample"])
+        self.assertEqual(end["stateAfter"],"RETAINED")
+        self.assertIsNotNone(end["prescribedControlComparison"])
+        self.assertEqual(end["prescribedControlComparison"]["anchorDifferenceMetres"],0.)
+        boundary=next(s for s in life["samples"] if s["sample"]=="04-land-00")
+        self.assertTrue(boundary["equalTimeBoundary"])
+        self.assertEqual(boundary["stateAfter"],"RETAINED")
+        self.assertEqual(life["samples"][-1]["stateAfter"],"RELEASED")
+        self.assertEqual(life["samples"][-1]["translationMetres"],[-.4,0.,0.])
+        self.assertEqual(review(r,p,release_sample="04-land-01"),result)
+        alternative=review(r,p,release_sample="05-swim-01")["captureLifecycle"]
+        self.assertNotEqual(alternative["scenarioSHA256"],life["scenarioSHA256"])
+        self.assertNotEqual(alternative["events"][0]["eventId"],cap["eventId"])
+
+    def test_lifecycle_rejects_unsupported_and_no_eligible_cases(self):
+        r,p=self.lifecycle_fixture()
+        p["maxAnchorDistanceMetres"]=.01
+        life=review(r,p,release_sample="04-land-02")["captureLifecycle"]
+        self.assertEqual(life["status"],"NO_ELIGIBLE_SAMPLE_OBSERVED")
+        self.assertEqual(life["events"],[])
+        self.assertTrue(all(s["stateAfter"]=="FREE" for s in life["samples"]))
+        self.assertIsNone(life["releasePositionResidualMetres"])
+        for bad in ("03-catch-01","04-land-00","06-climb-03",True):
+            with self.assertRaises(ValueError):
+                review(r,p,release_sample=bad)
+        r,p=self.lifecycle_fixture(False)
+        life=review(r,p,release_sample="04-land-01")["captureLifecycle"]
+        self.assertEqual(life["status"],"UNSUPPORTED_NO_MAPPING")
+        self.assertEqual(life["samples"],[])
+        r,p=fixture()
+        self.assertEqual(review(r,p,release_sample="04-land-01")["captureLifecycle"]["status"],
+                         "UNSUPPORTED_LEGACY_REPORT")
+
+    def test_lifecycle_release_offset_follows_authored_free_displacement(self):
+        r,p=self.lifecycle_fixture()
+        f=next(f for f in r["render"]["frames"] if f["name"]=="05-swim-01")
+        l=f["landmarkDiagnostics"]
+        l["positionsMetres"][FISH]["captureAnchor"]=[.9,0.,0.]
+        l["captureAnchorRelation"]=relative(l["positionsMetres"][BEAR]["mouth"],[.9,0.,0.])
+        life=review(r,p,release_sample="04-land-01")["captureLifecycle"]
+        later=next(s for s in life["samples"] if s["sample"]=="05-swim-01")
+        self.assertEqual(later["stateAfter"],"RELEASED")
+        self.assertAlmostEqual(later["reviewAnchorMetres"][0],.5)
+        self.assertIsNone(later["retainedAnchorResidualMetres"])
+        self.assertIsNone(later["prescribedControlComparison"])
 
 if __name__=="__main__":
     unittest.main()

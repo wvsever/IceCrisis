@@ -11,6 +11,7 @@ from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HI
                       at, side_of, skeleton)
 from core import capsule, ellipsoid, fbm, loft, smax, smin, smoothstep
 from rig import limit, skin_weights
+from bear_weights import isolate_distal_weights
 
 # Skin outlines from the side and above: author z, top, bottom, half width. The coat adds 1.5 to 4 cm outside them.
 # VP-01A: provisional late cub-of-year silhouette; the thorax is deeper than the tucked loin.
@@ -37,7 +38,8 @@ def paw(q, pivot, angle, front):
         d = smin(d, ellipsoid(p, (0, .038, .036), (.064, .035, .046)), .025)
         d = smin(d, ellipsoid(p, (0, .034, .006), (.046, .033, .036)), .02)
     else:
-        d = capsule(p, (0, .046, -.016), (0, .047, .090), .035, .036, (.88, 1, 1))
+        # Plantigrade hind foot: raised hock and continuous metatarsal volume.
+        d = capsule(p, (0, .055, -.015), (0, .043, .090), .032, .034, (.94, 1, 1))
         d = smin(d, ellipsoid(p, (0, .036, .076), (.061, .034, .050)), .025)
         # The heel is a broad cushion of its own, wider than the leg above it.
         d = smin(d, ellipsoid(p, (0, .034, .004), (.043, .033, .042)), .022)
@@ -54,6 +56,31 @@ def socket(q, d):
     return smax(d, -ellipsoid(turned, (-.0050, .0005, .0225), (.0190, .0088, .0170)), .004)
 
 
+def facial_recesses(q, d):
+    """Refine the orbit and ear bowl after union with the skull.
+
+    q is already folded to the left half, in author-space metres.
+    These are authored contours, not calibrated zoological measurements.
+    """
+    eye = q - (EYE - SHIFT).astype(np.float32)
+    # A shallow outward-facing opening rather than a spherical hole entirely
+    # inside the skull. Use the same optical frame as the separate eyelids.
+    orbital = np.stack([eye @ bear_face.OUT, eye @ bear_face.UP,
+                        eye @ bear_face.GAZE], axis=-1)
+    aperture = ellipsoid(orbital, (0, 0, .012), (.0098, .0070, .0180))
+    d = smax(d, -aperture, .0015)
+    # Carve the bowl after blending the ear root into the skull, otherwise
+    # the smooth union partially fills the recess. Keep the posterior wall.
+    bowl = ellipsoid(q, (.086, .745, .365), (.0105, .0130, .0095))
+    d = smax(d, -bowl, .002)
+    # A shallow midline groove below the nose separates the upper muzzle
+    # pads without cutting the mouth seam or changing the jaw attachment.
+    x, y, z = np.moveaxis(q, -1, 0)
+    groove = np.exp(-((x / .0045)**2 + ((y - .643) / .010)**2
+                      + ((z - .613) / .014)**2))
+    return d + .0020 * groove * smoothstep(.003, .009, y - bear_face.mouth(z))
+
+
 def field(p):
     q = np.array(p, np.float32)
     q -= SHIFT.astype(np.float32)
@@ -67,10 +94,11 @@ def field(p):
     def add(shape, k):
         nonlocal d
         d = smin(d, shape, k)
-    # Face: chewing muscle, brow, lips.
+    # Face: continuous cheek, restrained supraorbital ridge and paired
+    # upper muzzle pads. Retain the skull, eye and lip landmarks.
     add(ellipsoid(q, (.050, .640, .425), (.038, .046, .052)), .03)
-    add(capsule(q, (.037, .7085, .492), (.054, .705, .468), .007, .010), .034)
-    add(ellipsoid(q, (.0145, .6415, .592), (.0185, .0155, .0270)), .016)
+    add(capsule(q, (.037, .7085, .492), (.054, .705, .468), .007, .010), .026)
+    add(ellipsoid(q, (.0170, .6415, .592), (.0200, .0160, .0270)), .014)
     ear = smax(ellipsoid(q, (.080, .738, .352), (.0190, .0230, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
     add(ear, .030)
     d = socket(q, d)
@@ -107,15 +135,36 @@ def field(p):
     d = d + .0030 * smoothstep(.0015, -.0050, q[..., 1] - bear_face.mouth(q[..., 2])) * smoothstep(.495, .535, q[..., 2])
     # The socket: wherever the brow goes, the skin stays behind the front of the eye.
     d = smax(d, EYE_R - .0025 - np.linalg.norm(q - (EYE - s).astype(np.float32), axis=-1), .003)
+    d = facial_recesses(q, d)
     # The skin under the nose may not close the nostrils from inside.
     d = smax(d, .0015 - bear_face.nostril(q), .001)
     # Fat, muscle and bone under a loose skin: no two places are quite alike.
     p = np.asarray(p, np.float32)
-    body = smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
+    # Keep authored cranial recesses symmetric: fade asymmetric body relief
+    # out before the upper skull and ear bowl, without changing torso relief.
+    body = (smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
+            * smoothstep(.72, .66, q[..., 1]))
     # The rump carries the thickest fat, which evens it out.
     even = 1 - .75 * smoothstep(-.10, -.24, q[..., 2]) * smoothstep(.34, .44, q[..., 1])
     d = d - (.0060 * fbm(p * 5, 2, 5) + .0030 * fbm(p * 14, 2, 6)) * body * even
     return smax(d, .0065 - q[..., 1], .006)
+
+
+def verify_heel_pad_embedding():
+    """Reject an exposed heel-pad attachment rim in the authored skin field.
+
+    This samples the actual pad generator on both hind paws before meshing.
+    It does not certify the decimated surface or posed contact.
+    """
+    rim_segments = 14
+    v, _ = bear_face.pad(.004, .012,
+                         lambda a: (.0165 * np.cos(a), .0150 * np.sin(a)),
+                         .0056, .0012, segments=rim_segments)
+    for side in (-1, 1):
+        points = bear_face.paw_place(v[-rim_segments:], False, side)
+        distances = field(points)
+        if not np.isfinite(distances).all() or np.max(distances) >= -.0005:
+            raise ValueError("Hind heel pad attachment rim is not embedded in skin")
 
 
 def enlarge(v):
@@ -166,12 +215,16 @@ def weigh(verts, tri, kind, bones):
     share = bear_face.jaw_share(q[:, 2])
     pull("jaw", ~upper * (share + (1 - share) * .35 * smoothstep(.002, .028, below) * smoothstep(.455, .500, q[:, 2])))
     pull("head", (kind == NOSE) * 1.)
+    # Keep distal limb influences local before the pads inherit skin weights.
+    # The upper body and facial attachments remain untouched.
+    w = isolate_distal_weights(verts, names, w, bones)
     pads, fur = np.nonzero(kind == PAD)[0], np.nonzero(kind == FUR)[0]
     w[pads] = w[fur[nearest(verts[pads], verts[fur])]]
     return names, limit(w)
 
 
 def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
+    verify_heel_pad_embedding()
     bio.reset()
     verts, quads = core.surface_nets(field, (-.27, -.02, -.72), (.27, .82, .62), step)
     verts, quads = core.largest_component(verts, quads)
