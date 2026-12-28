@@ -62,17 +62,28 @@ class ClipBlender {
     if (action) action.time = loop ? ((time % length) + length) % length : clamp(time, 0, length - 1e-4);
   }
 
-  /** Moves towards the wanted mix and applies the pose. */
+  /** Moves along a single convex blend of the current and desired poses, including on interruption. */
   show(wanted: Readonly<Record<string, number>>, seconds: number) {
-    let sum = 0;
+    let total = 0, current = 0;
     for (const [name, weight] of this.weights) {
-      const goal = wanted[name] ?? 0, step = seconds / BLEND, next = weight + clamp(goal - weight, -step, step);
-      this.weights.set(name, next);
-      sum += next;
+      total += wanted[name] ?? 0;
+      current += weight;
     }
-    // The first picture has nothing to blend from.
-    if (sum < 1e-3) for (const [name] of this.weights) { this.weights.set(name, wanted[name] ?? 0); sum += wanted[name] ?? 0; }
-    for (const [name, action] of this.actions) action.setEffectiveWeight(this.weights.get(name)! / (sum || 1));
+    // A missing target must not fade the visible pose to the bind pose.
+    if (total > 0) {
+      let distance = 0;
+      for (const [name, weight] of this.weights)
+        distance = Math.max(distance, Math.abs((wanted[name] ?? 0) / total - weight));
+      // One shared interpolation fraction preserves the relative outgoing weights.
+      // Moving at a bounded rate along this segment is invariant to subdivisions
+      // while the target is unchanged. The first picture has no outgoing pose.
+      const fraction = current === 0 || distance === 0 ? 1 : clamp(seconds / (BLEND * distance), 0, 1);
+      for (const [name, weight] of this.weights) {
+        const goal = (wanted[name] ?? 0) / total;
+        this.weights.set(name, fraction === 1 ? goal : weight + (goal - weight) * fraction);
+      }
+    }
+    for (const [name, action] of this.actions) action.setEffectiveWeight(this.weights.get(name)!);
     this.mixer.update(0);
   }
 }
