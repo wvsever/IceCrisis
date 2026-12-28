@@ -9,11 +9,13 @@ export const HAZE = new Color(0.48, 0.67, 0.83);
 
 const vec = (v: Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(5)).join(', ')})`;
 
+export const SUN_GLSL = `const vec3 SUN = ${vec(SUN_DIRECTION)};`;
+
 /** Shared low-frequency daylight radiance for the dome, environment map and water.
  * High-frequency cirrus detail is dome-only; the ocean uses the bounded broad layer.
  */
 export const SKY_GLSL = /* glsl */ `
-const vec3 SUN = ${vec(SUN_DIRECTION)};
+${SUN_GLSL}
 // Two fixed-cost noise samples for the broad cloud bank, independent of quality.
 float skyHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);

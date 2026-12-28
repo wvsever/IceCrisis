@@ -162,11 +162,12 @@ jobs:
         shell: bash
         env:
           REVIEW_STAGE: ${{ matrix.stage }}
+          RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || 'full-review' }}
         run: |
           set -euo pipefail
           case "$REVIEW_STAGE" in source|scene) ;; *) exit 1 ;; esac
           python3 games/arctic-leap/factory/produce_review.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" \
-            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" "--$REVIEW_STAGE"
+            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" "--$REVIEW_STAGE" --render-profile "$RENDER_PROFILE"
       - name: Remove temporary Blender installation
         if: always()
         shell: bash
@@ -193,6 +194,7 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BUILD_RESULT: ${{ needs.build.result }}
       REVIEW_RESULT: ${{ needs.review.result }}
+      RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || 'full-review' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -224,7 +226,7 @@ jobs:
           set -euo pipefail
           test "$BUILD_RESULT" = success
           test "$REVIEW_RESULT" = success
-          python3 games/arctic-leap/factory/producer_ci_review.py --head "$HEAD_SHA" --root "$RUNNER_TEMP/arctic-producer"
+          python3 games/arctic-leap/factory/producer_ci_review.py --head "$HEAD_SHA" --root "$RUNNER_TEMP/arctic-producer" --render-profile "$RENDER_PROFILE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -9,6 +9,7 @@ import resource
 from anatomical_regions import RegionPairs, new_region_budget
 from containment_boundary import budget as boundary_budget, separation
 from shell_topology import inspect_shell
+from winding_cache import WindingCache
 from component_occupancy import (component_occupancy, MAX_VERTEX_TESTS_MODEL, MAX_FACE_TESTS_MODEL)
 
 MAX_TRIANGLES_POSE = 100000
@@ -121,10 +122,15 @@ def coplanar_overlap(a, b, eps):
     return area if area>eps**2 else 0.0
 
 
-def solid_angle(point, triangle, eps):
-    """Signed solid angle, or None for a numerically boundary-near point."""
-    a,b,c = (sub(p,point) for p in triangle)
-    la,lb,lc = (math.hypot(*v) for v in (a,b,c))
+def prepare_winding_vertex(point,vertex):
+    v=sub(vertex,point)
+    length=math.hypot(*v)
+    normalized=tuple(x/length for x in v) if length else None
+    return v,length,normalized
+
+
+def prepared_solid_angle(values,eps):
+    (a,la,an),(b,lb,bn),(c,lc,cn)=values
     if min(la,lb,lc)<=eps:
         return None
     normal=unit(cross(sub(b,a),sub(c,a)))
@@ -134,11 +140,16 @@ def solid_angle(point, triangle, eps):
     # even outside that face. This avoids unstable boundary classifications.
     if abs(dot(a,normal))<=eps:
         return None
-    a,b,c=(tuple(x/l for x in v) for v,l in ((a,la),(b,lb),(c,lc)))
+    a,b,c=an,bn,cn
     return 2*math.atan2(dot(a,cross(b,c)),1+dot(a,b)+dot(b,c)+dot(c,a))
 
 
-def sampled_occupancy(boxes, budget, eps, excluded_objects=frozenset(), contact_faces=frozenset()):
+def solid_angle(point,triangle,eps):
+    """Same scalar predicate, without shared vertex preparation."""
+    return prepared_solid_angle([prepare_winding_vertex(point,v) for v in triangle],eps)
+
+
+def sampled_occupancy(boxes, budget, eps, excluded_objects=frozenset(), contact_faces=frozenset(),winding_cache=None):
     """At most three deterministic vertex probes per ordered object pair.
 
     A target must be an index-closed consistently oriented triangle shell.
@@ -148,6 +159,7 @@ def sampled_occupancy(boxes, budget, eps, excluded_objects=frozenset(), contact_
     result={"status":"measured-scope-only","faceTests":0,"insideProbes":0,
             "outsideProbes":0,"ambiguousProbes":0,"witnesses":[],
             "eligibleTargets":0,"ineligibleTargets":0,"aabbExcludedProbes":0}
+    winding_cache=winding_cache if winding_cache is not None else WindingCache(eps,solid_angle,prepared_solid_angle,prepare_winding_vertex)
     groups={}
     for box in boxes:
         groups.setdefault(box[2],[]).append(box)
@@ -165,7 +177,7 @@ def sampled_occupancy(boxes, budget, eps, excluded_objects=frozenset(), contact_
         hi=tuple(max(f[1][k] for f in faces) for k in range(3))
         indices=sorted(vertices)
         probes=[(i,vertices[i]) for i in sorted({indices[0],indices[len(indices)//2],indices[-1]})]
-        objects[name]=(faces,eligible,lo,hi,probes)
+        objects[name]=(winding_cache.target(faces) if eligible else None,eligible,lo,hi,probes)
         result["eligibleTargets" if eligible else "ineligibleTargets"]+=1
     if not result["eligibleTargets"]:
         result["status"]="unmeasured-no-index-closed-oriented-target"
@@ -175,27 +187,21 @@ def sampled_occupancy(boxes, budget, eps, excluded_objects=frozenset(), contact_
         budget["solidFaceTestsRemaining"]=budget.get("solidFaceTestsRemaining",MAX_SOLID_FACE_TESTS_MODEL)-result["faceTests"]
         return result
     for source,(_,_,_,_,probes) in objects.items():
-        for target,(faces,eligible,lo,hi,_) in objects.items():
+        for target,(target_ref,eligible,lo,hi,_) in objects.items():
             if source==target or not eligible:
                 continue
             for index,point in probes:
                 if any(point[k]<=lo[k]+eps or point[k]>=hi[k]-eps for k in range(3)):
                     result["aabbExcludedProbes"]+=1
                     continue
-                if result["faceTests"]+len(faces)>limit:
+                status,winding,used=winding_cache.evaluate(target_ref,point,limit-result["faceTests"])
+                result["faceTests"]+=used
+                if status=="budget":
                     result["status"]="partial-solid-face-budget"
                     return finish()
-                angles=[]
-                for face in faces:
-                    result["faceTests"]+=1
-                    angle=solid_angle(point,face[5],eps)
-                    if angle is None:
-                        break
-                    angles.append(angle)
-                if len(angles)!=len(faces):
+                if status!="measured":
                     result["ambiguousProbes"]+=1
                     continue
-                winding=abs(math.fsum(angles))/(4*math.pi)
                 if abs(winding-1)<=1e-5:
                     result["insideProbes"]+=1
                     if len(result["witnesses"])<MAX_WITNESSES:
@@ -336,6 +342,8 @@ def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=())
         active = survivors
     budget["sweepStepsRemaining"] -= result["sweepSteps"]
     shell_review["status"]="measured-sweep-scope-only"
-    result["solidOccupancy"]=sampled_occupancy(boxes,budget,eps,excluded_objects,contact_faces)
-    result["componentOccupancy"]=component_occupancy(boxes,budget,eps,solid_angle,excluded_objects,contact_faces)
+    winding_cache=WindingCache(eps,solid_angle,prepared_solid_angle,prepare_winding_vertex)
+    result["solidOccupancy"]=sampled_occupancy(boxes,budget,eps,excluded_objects,contact_faces,winding_cache)
+    result["componentOccupancy"]=component_occupancy(boxes,budget,eps,solid_angle,excluded_objects,contact_faces,winding_cache)
+    result["windingEvaluation"]=winding_cache.report()
     return finish()

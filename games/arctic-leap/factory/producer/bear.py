@@ -13,11 +13,13 @@ from core import capsule, ellipsoid, fbm, loft, smax, smin, smoothstep
 from rig import limit, skin_weights
 
 # Skin outlines from the side and above: author z, top, bottom, half width. The coat adds 1.5 to 4 cm outside them.
+# VP-01A: provisional late cub-of-year silhouette; the thorax is deeper than the tucked loin.
+# Reference rationale and outstanding review: bear-anatomy.md. These are authored coordinates, not zoological measurements.
 TRUNK = core.curve([
     (-.392, .540, .500, .012), (-.384, .567, .466, .040), (-.366, .598, .430, .075), (-.335, .628, .398, .104),
-    (-.295, .650, .352, .128), (-.245, .662, .318, .146), (-.185, .664, .292, .156), (-.120, .658, .278, .163),
-    (-.050, .652, .273, .165), (.020, .650, .279, .160), (.080, .658, .299, .149), (.125, .670, .332, .135),
-    (.170, .672, .358, .126), (.215, .662, .388, .115), (.255, .650, .420, .096), (.300, .635, .475, .068), (.360, .615, .555, .030)])
+    (-.295, .650, .352, .128), (-.245, .662, .318, .146), (-.185, .664, .309, .148), (-.120, .658, .296, .155),
+    (-.050, .652, .287, .160), (.020, .650, .277, .160), (.080, .658, .284, .155), (.125, .670, .305, .143),
+    (.170, .672, .331, .131), (.215, .662, .367, .115), (.255, .650, .420, .096), (.300, .635, .475, .068), (.360, .615, .555, .030)])
 SKULL = core.curve([
     (.250, .670, .620, .020), (.300, .705, .598, .048), (.345, .737, .586, .071), (.385, .754, .580, .082),
     (.420, .756, .581, .084), (.455, .747, .584, .078), (.485, .730, .587, .0645), (.510, .716, .590, .0545),
@@ -62,20 +64,22 @@ def field(p):
     add(ellipsoid(q, (.0145, .6415, .592), (.0185, .0155, .0270)), .016)
     ear = smax(ellipsoid(q, (.080, .738, .352), (.0190, .0230, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
     add(ear, .030)
-    # Shoulder blade, point of the shoulder, breast and upper arm.
-    add(capsule(q, (.062, .600, .095), SHOULDER - s, .046, .050), .08)
+    # Shoulder blade lies against the rib cage; keep the dorsal outline free of a brown-bear hump.
+    add(capsule(q, (.075, .580, .130), SHOULDER - s, .038, .054, (1.12, 1, .88)), .055)
     add(ellipsoid(q, (.060, .430, .205), (.062, .090, .055)), .06)
-    add(capsule(q, SHOULDER - s, ELBOW - s, .062, .057), .07)
-    add(ellipsoid(q, (.112, .385, .085), (.042, .095, .058)), .05)
-    add(capsule(q, ELBOW - s, WRIST - s, .055, .044), .025)
+    # Broad proximal upper arm and triceps narrow towards the elbow; the lower arm tapers towards the carpus.
+    add(capsule(q, SHOULDER - s, ELBOW - s, .065, .049, (1.08, 1, .91)), .06)
+    add(ellipsoid(q, (.112, .390, .087), (.045, .087, .055)), .045)
+    add(capsule(q, ELBOW - s, WRIST - s, .049, .038, (1.08, 1, .94)), .025)
     add(capsule(q, (.128, .335, .080), (.126, .285, .066), .026, .024), .03)
     # Croup, thigh, ham, knee, calf, hock and heel.
     add(ellipsoid(q, (.092, .425, -.225), (.073, .155, .120)), .07)
     add(ellipsoid(q, (.094, .375, -.285), (.055, .140, .072)), .08)
-    add(capsule(q, (.104, .400, -.190), KNEE - s, .074, .045), .09)
-    add(ellipsoid(q, (.106, .325, -.140), (.050, .085, .110)), .08)
-    add(capsule(q, KNEE - s, ANKLE - s, .053, .037), .065)
-    add(ellipsoid(q, (.120, .245, -.225), (.042, .085, .050)), .045)
+    add(capsule(q, (.104, .400, -.190), KNEE - s, .077, .042, (1.05, 1, .94)), .07)
+    add(ellipsoid(q, (.106, .347, -.158), (.052, .088, .092)), .06)
+    # Defined knee, calf and hock rather than a continuous cylindrical hind leg.
+    add(capsule(q, KNEE - s, ANKLE - s, .048, .033, (1.10, 1, .94)), .045)
+    add(ellipsoid(q, (.120, .245, -.225), (.039, .077, .048)), .038)
     add(capsule(q, (.100, .400, -.302), (.118, .160, -.292), .060, .034), .06)
     add(capsule(q, (.120, .200, -.262), (.117, .070, -.328), .024, .027), .03)
     add(capsule(q, (0, .530, -.350), (0, .455, -.381), .021, .013, (.8, 1, 1)), .05)
@@ -229,7 +233,7 @@ def build(texture=2048, lock_count=2300, step=.0055, skin_triangles=28600):
                            np.concatenate([d[1] + s for d, s in zip(detail, start)]), np.concatenate([d[2] for d in detail]),
                            np.concatenate([d[3] for d in detail]), np.concatenate(material))
     wet, wet_orm = bear_face.atlas()
-    face.data.materials.append(bio.material("bear-eye", bear_face.eye_texture(), roughness=.06))
+    face.data.materials.append(bio.material("bear-eye", bear_face.eye_texture(), roughness=.12))
     face.data.materials.append(bio.material("bear-claw", bear_face.claw_texture(), roughness=.42))
     face.data.materials.append(bio.material("bear-mouth", wet, wet_orm))
 

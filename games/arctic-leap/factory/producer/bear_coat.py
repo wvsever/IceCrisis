@@ -73,7 +73,7 @@ def lay(p, n):
 def bare(q, dark=False):
     """Skin without hair around the eyes, along the lips and beside the nose; or how dark it is."""
     m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
-    eye = smoothstep(.0128, .0112, np.linalg.norm(m - (EYE - SHIFT), axis=1))
+    eye = smoothstep(.0150, .0136, np.linalg.norm(m - (EYE - SHIFT), axis=1))
     lip = smoothstep(.0026, .0010, np.abs(q[:, 1] - mouth(q[:, 2]) + .0010)) * smoothstep(LIP_CORNER + .004, LIP_CORNER + .024, q[:, 2])
     nose = smoothstep(1.10, .98, np.linalg.norm((m - [0, .667, .612]) / [.0225, .0165, .0165], axis=1))
     philtrum = (.42 if dark else 0) * smoothstep(.0019, .0004, m[:, 0]) * (np.abs(q[:, 1] - .641) < .016) * smoothstep(.595, .605, q[:, 2])
@@ -99,14 +99,16 @@ def fur_length(q, n):
     trunk = mix(trunk, .062, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
     limb = .034 + .012 * smoothstep(.15, .30, y) + .034 * behind * smoothstep(.10, .17, y)
     length = mix(mix(trunk, limb, r["limb"]), .076, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
-    length = mix(length, .021 - .004 * smoothstep(-.3, -.8, n[:, 1]), r["paw"])
-    length = length * (1 - .48 * toe_front(q))
+    length = mix(length, .021 - .011 * smoothstep(-.3, -.8, n[:, 1]), r["paw"])
+    length = length * (1 - .62 * toe_front(q))
     face = mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
     face = mix(face, .0145, smoothstep(.45, .50, z))
     face = mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
     # Shorter towards the eyes, so none hangs into them.
-    eye = np.linalg.norm(np.stack([a, y, z], 1) - (EYE - SHIFT), axis=1)
-    length = mix(length, face * (1 - .30 * smoothstep(.026, .012, eye)), r["head"])
+    # Most of all in front of them: the hair is combed back, so there it would lie across the ball.
+    d = np.stack([a, y, z], 1) - (EYE - SHIFT)
+    eye = np.linalg.norm(d, axis=1)
+    length = mix(length, face * (1 - (.30 + .38 * smoothstep(-.004, .008, d[:, 2])) * smoothstep(.034, .017, eye)), r["head"])
     return mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71))
 
 
@@ -174,8 +176,8 @@ def coat(p, n, kind):
     pebble = np.sqrt(np.abs(grain)) * .8 + .2 * fine
     blotch = fbm(p * 90, 2, 53)
     m = kind == NOSE
-    color = mix(color, np.array([.140, .126, .128]) * ((1 + .30 * pebble + .25 * blotch) * (1 - .85 * smoothstep(.0008, -.0002, nostril(q))))[:, None], m)
-    rough, relief = np.where(m, .50 - .14 * pebble, rough), np.where(m, .00016 * pebble, relief)
+    color = mix(color, np.array([.200, .182, .182]) * ((1 + .30 * pebble + .25 * blotch) * (1 - .94 * smoothstep(.0010, -.0002, nostril(q))))[:, None], m)
+    rough, relief = np.where(m, .60 - .16 * pebble, rough), np.where(m, .00016 * pebble, relief)
     m = kind == PAD
     color = mix(color, np.array([.290, .252, .228]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
     rough, relief = np.where(m, .88 - .10 * pebble, rough), np.where(m, .00055 * pebble, relief)

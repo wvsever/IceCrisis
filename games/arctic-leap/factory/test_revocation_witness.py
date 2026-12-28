@@ -290,5 +290,104 @@ class WitnessTests(unittest.TestCase):
         self.observed = pending["startedAtMs"]+60001
         self.assertNotEqual(store.issue(anchor)["challenge"],pending["challenge"])
 
+    def test_recover_committed_transition_after_lost_response(self):
+        import sqlite3
+        import revocation_checkpoint_store as durable
+        path,args,anchor,store = self.provision_store()
+        first = self.record()
+        pending,receipt = self.store_receipt(store,anchor,[first])
+        observed = self.observed
+        ledger = v.canonical([first])
+        expected = store.consume(anchor,receipt,ledger)["retainedAnchor"]
+        # Simulate lost response and a restart after the challenge expires.
+        self.observed += 120000
+        restarted = durable.CheckpointStore(path,clock=lambda:self.observed,**args)
+        before = path.read_bytes()
+        recovered = restarted.recover(anchor,retained_challenge=pending,receipt_raw=receipt,
+                                      ledger_raw=ledger,observed_ms=observed)
+        self.assertEqual(recovered["retainedAnchor"],expected)
+        self.assertTrue(recovered["recoveredTransition"])
+        self.assertFalse(recovered["latestCheckpointVerified"])
+        self.assertFalse(recovered["promotionAuthorized"])
+        self.assertEqual(path.read_bytes(),before)
+        with sqlite3.connect(path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM transitions").fetchone()[0],1)
+        with self.assertRaisesRegex(ValueError,"anchor mismatch"):
+            restarted.issue(anchor)
+        fresh,receipt2 = self.store_receipt(restarted,expected,[first])
+        second = restarted.consume(expected,receipt2,ledger)["retainedAnchor"]
+        self.assertEqual(second["checkpoint"],expected["checkpoint"])
+        self.assertEqual(second["generation"],2)
+        with self.assertRaisesRegex(ValueError,"exactly one"):
+            restarted.recover(anchor,retained_challenge=pending,receipt_raw=receipt,
+                              ledger_raw=ledger,observed_ms=observed)
+        self.assertEqual(restarted.recover(expected,retained_challenge=fresh,
+                         receipt_raw=receipt2,ledger_raw=ledger,observed_ms=self.observed)
+                         ["retainedAnchor"],second)
+        with sqlite3.connect(path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM transitions").fetchone()[0],2)
+
+    def test_recovery_requires_independent_evidence_and_rejects_tampering(self):
+        import sqlite3
+        path,args,anchor,store = self.provision_store()
+        first = self.record()
+        pending,receipt = self.store_receipt(store,anchor,[first])
+        ledger = v.canonical([first])
+        store.consume(anchor,receipt,ledger)
+        kw = dict(retained_challenge=pending,receipt_raw=receipt,ledger_raw=ledger,
+                  observed_ms=self.observed)
+        for override,reason in (
+            ({"retained_challenge":dict(pending,challenge="0"*64)},"challenge mismatch"),
+            ({"receipt_raw":receipt+b" "},"evidence mismatch"),
+            ({"ledger_raw":b"[]"},"evidence mismatch"),
+            ({"observed_ms":self.observed+1},"time mismatch"),
+            ({"observed_ms":pending["startedAtMs"]},"timestamp outside")):
+            with self.subTest(override=override):
+                with self.assertRaisesRegex(ValueError,reason):
+                    store.recover(anchor,**dict(kw,**override))
+        with sqlite3.connect(path) as db:
+            raw = db.execute("SELECT metadata FROM transitions").fetchone()[0]
+            modified = json.loads(raw)
+            modified["priorAnchor"]["storeId"] = "0"*64
+            db.execute("UPDATE transitions SET metadata=?", (v.canonical(modified),))
+        with self.assertRaisesRegex(ValueError,"transition anchor mismatch"):
+            store.recover(anchor,**kw)
+        with sqlite3.connect(path) as db:
+            db.execute("DELETE FROM transitions")
+        with self.assertRaisesRegex(ValueError,"Missing or invalid"):
+            store.recover(anchor,**kw)
+
+    def test_transition_retention_atomic_with_state_and_recovery_reread(self):
+        from unittest.mock import patch
+        import sqlite3
+        import revocation_checkpoint_store as durable
+        path,args,anchor,store = self.provision_store()
+        first = self.record()
+        pending,receipt = self.store_receipt(store,anchor,[first])
+        ledger = v.canonical([first])
+        kw = dict(retained_challenge=pending,receipt_raw=receipt,ledger_raw=ledger,
+                  observed_ms=self.observed)
+        original = store._write
+        def interrupted(db,state):
+            original(db,state)
+            raise RuntimeError("interrupted after transition insert")
+        with patch.object(store,"_write",side_effect=interrupted):
+            with self.assertRaisesRegex(RuntimeError,"interrupted"):
+                store.consume(anchor,receipt,ledger)
+        with sqlite3.connect(path) as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='transitions'").fetchone())
+        with self.assertRaisesRegex(ValueError,"exactly one"):
+            store.recover(anchor,**kw)
+        store.consume(anchor,receipt,ledger)
+        original_verify = durable.verify_witnessed_chain
+        def mutate(*a,**k):
+            report = original_verify(*a,**k)
+            with sqlite3.connect(path) as db:
+                db.execute("UPDATE transitions SET receipt=?", (b"tampered",))
+            return report
+        with patch.object(durable,"verify_witnessed_chain",side_effect=mutate):
+            with self.assertRaisesRegex(ValueError,"changed during recovery"):
+                store.recover(anchor,**kw)
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,9 +18,20 @@ def rz(a):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
 
+def unit_direction(v, label):
+    """Reject undefined directions rather than exporting non-finite joint transforms."""
+    v = np.asarray(v, dtype=float)
+    if v.shape != (3,) or not np.isfinite(v).all():
+        raise ValueError(f"{label}: expected a finite 3D direction")
+    length = np.linalg.norm(v)
+    if not np.isfinite(length) or length <= 1e-12:
+        raise ValueError(f"{label}: degenerate direction")
+    return v / length
+
+
 def align(a, b):
     """Smallest rotation taking direction a to direction b."""
-    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+    a, b = unit_direction(a, "Alignment source"), unit_direction(b, "Alignment destination")
     v, c = np.cross(a, b), float(a @ b)
     if c < -.99999:
         raise ValueError("Opposite limb directions are ambiguous")
@@ -30,13 +41,28 @@ def align(a, b):
 
 def two_bone(root, target, la, lb, pole):
     """Middle joint and reachable end for a two-segment limb bending toward pole."""
+    if not all(np.isfinite(length) and length > 1e-12 for length in (la, lb)):
+        raise ValueError("Invalid limb segment length")
+    root, target = np.asarray(root, dtype=float), np.asarray(target, dtype=float)
+    if root.shape != (3,) or target.shape != (3,):
+        raise ValueError("Invalid limb joint position")
     d = target - root
+    axis = unit_direction(d, "Limb target")
     dist = np.linalg.norm(d)
-    axis = d / dist
-    dist = np.clip(dist, abs(la - lb) * 1.02 + 1e-4, (la + lb) * .998)
+    lower, upper = abs(la - lb), la + lb
+    near, far = lower * 1.02 + 1e-4, upper * .998
+    # The historic margins are preserved for ordinary limb proportions.
+    # For very unequal/short segments they can cross; use the actual
+    # reachable interval instead, with a small relative anti-lock margin.
+    if near >= far:
+        margin = (upper - lower) * .002
+        near, far = lower + margin, upper - margin
+    if not 0 < near < far or not np.isfinite(far):
+        raise ValueError("Degenerate limb reach interval")
+    dist = np.clip(dist, near, far)
     along = (la * la - lb * lb + dist * dist) / (2 * dist)
-    side = pole - (pole @ axis) * axis
-    side /= np.linalg.norm(side)
+    pole = unit_direction(pole, "Limb pole")
+    side = unit_direction(pole - (pole @ axis) * axis, "Limb bend plane")
     return root + axis * along + side * np.sqrt(max(la * la - along * along, 0)), root + axis * dist
 
 

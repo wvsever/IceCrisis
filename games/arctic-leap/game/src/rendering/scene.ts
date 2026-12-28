@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
+  BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
   LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Scene, Texture,
   Vector3, WebGLRenderer, type PerspectiveCamera,
 } from 'three';
@@ -9,7 +9,7 @@ import { fishPose, floePose, type Course } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
-import { BearAnimation, climbLead, FishAnimation } from './animation';
+import { BearAnimation, climbLead, FishAnimation, flightPitch, smoothFlightPitch } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
 import { Shake } from './bear-shake';
@@ -20,11 +20,16 @@ import { Detail, SUBMERGED } from './lod';
 import { Ocean, swellAt } from './ocean';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
+import { Contact } from './contact';
+import { useFilm } from './film';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
+
+/** Share of the snow's reflected light that reaches the bear from below. */
+const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
@@ -35,12 +40,15 @@ export class SceneView {
   /** Null for a bear without hair data. */
   private readonly fur: Fur | null;
   private readonly springs: Springs;
+  private readonly contact: Contact;
+  /** Light that snow throws up at the bear: 1 on ice, little over water. */
+  private bounce = 1;
   private readonly shake: Shake;
   private weathering = dryCoat();
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
-  private readonly sun = new DirectionalLight(SUN_COLOR, 4.2);
+  private readonly sun = new DirectionalLight(SUN_COLOR, 5.2);
   private readonly light: ReturnType<typeof skyLight>;
   private readonly ocean: Ocean;
   private readonly detail: Detail;
@@ -67,8 +75,7 @@ export class SceneView {
     this.renderer.domElement.setAttribute('aria-label', 'Game view');
     container.append(this.renderer.domElement);
 
-    this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    useFilm(this.renderer);
     // The shadows are drawn once per frame and shared with the reflection.
     this.renderer.shadowMap.autoUpdate = false;
 
@@ -103,6 +110,7 @@ export class SceneView {
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
+    this.contact = new Contact(this.bear, this.floes);
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
@@ -168,11 +176,14 @@ export class SceneView {
     });
     this.poseBear(bear, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
     this.poseFish(state, time, at, yaw, seconds, now);
+    this.contact.update(this.bear, bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model].top : null);
+    this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
+    this.fur?.lit(this.bounce);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
-    this.ocean.update(time, at, bear.mode === 'swim', poses);
+    this.ocean.update(time, at, yaw, this.afloat, poses);
     this.scenery.update(time, at);
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.
@@ -204,18 +215,18 @@ export class SceneView {
     this.capsule.rotation.y = yaw;
     const own = bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT;
     if (this.bearClips) {
-      // Follow the curve of the jump, turning about the middle of the body instead of the paws, and level out for the landing.
-      const { reaching } = this.bearClips, lean = bear.mode === 'air' && !reaching ? -Math.atan2(bear.velocity.y, 5) * 0.5 : 0, middle = BEAR_CAPSULE.center[1];
-      this.lean += (lean - this.lean) * Math.min(1, seconds * (reaching ? 25 : 10));
+      // Sample the current clip before using its reach state; do not stack a steep pitch on the authored launch.
+      this.springs.release();
+      this.shake.release();
+      this.bearClips.update(bear, own, seconds, time, stride);
+      const influence = this.bearClips.flightPitchInfluence, middle = BEAR_CAPSULE.center[1];
+      this.lean = smoothFlightPitch(this.lean, flightPitch(bear.velocity, influence), seconds, influence === 0);
       this.bear.rotation.set(this.lean, yaw, 0, 'YXZ');
       this.bear.position.y += middle * (1 - Math.cos(this.lean));
       this.bear.position.x -= middle * Math.sin(this.lean) * Math.sin(yaw) - lead * Math.sin(yaw);
       this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
       this.afloat = clamp(this.afloat + (bear.mode === 'swim' ? seconds : -seconds) / FLOAT, 0, 1);
       this.bear.position.y += this.afloat * swellAt(at.x, at.z, time);
-      this.springs.release();
-      this.shake.release();
-      this.bearClips.update(bear, own, seconds, time, stride);
       this.shake.apply(bear, own, seconds);
       this.springs.apply(seconds);
       this.weathering = weather(this.weathering, time, bear.mode, at.y, own);
@@ -226,7 +237,7 @@ export class SceneView {
     const s = Math.sin(this.stride), swing = bear.mode === 'swim' ? 0.7 : Math.min(0.55, own * 0.4), charge = Math.max(0, bear.charge);
     let pitch = 0, drop = -0.1 * charge, legs = [s * swing, -s * swing, -s * swing, s * swing], head = 0.15 * charge;
     if (bear.mode === 'air') {
-      pitch = -Math.atan2(bear.velocity.y, 5) * 0.6;
+      pitch = flightPitch(bear.velocity, 1);
       legs = [-0.9, -0.9, 0.9, 0.9];
       head = bear.catchTime > 0 ? -0.6 * (bear.catchTime / CATCH.window) : 0;
     } else if (bear.mode === 'swim') {

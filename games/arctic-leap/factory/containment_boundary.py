@@ -6,6 +6,7 @@ import math
 import time
 import resource
 from boundary_bvh import build, traverse, Exhausted, EXHAUSTIVE_PAIR_THRESHOLD
+from winding_cache import WindingCache
 
 MAX_PAIR_TESTS_POSE=200000
 MAX_PAIR_TESTS_MODEL=1200000
@@ -79,11 +80,11 @@ def separation(a,b,eps):
 
 
 class BoundaryReview:
-    def __init__(self,remaining,eps,solid_angle):
+    def __init__(self,remaining,eps,solid_angle,winding_cache=None):
         self.started=time.perf_counter()
         self.remaining=remaining
         self.eps=eps
-        self.solid_angle=solid_angle
+        self.winding_cache=winding_cache if winding_cache is not None else WindingCache(eps,solid_angle)
         self.limit=min(MAX_PAIR_TESTS_POSE,remaining.get("boundaryPairTestsRemaining",MAX_PAIR_TESTS_MODEL))
         self.probe_limit=min(MAX_PROBE_FACE_TESTS_POSE,remaining.get("boundaryProbeFaceTestsRemaining",MAX_PROBE_FACE_TESTS_MODEL))
         self.trees={}
@@ -102,20 +103,16 @@ class BoundaryReview:
         probes=[("edge-midpoint", [i,(i+1)%3],
                  tuple((a+b)/2 for a,b in zip(pts[i],pts[(i+1)%3]))) for i in range(3)]
         probes.append(("face-centroid", [0,1,2],tuple(math.fsum(p[k] for p in pts)/3 for k in range(3))))
+        target_ref=self.winding_cache.target(target["faces"])
         for kind,indices,point in probes:
-            if self.result["probeFaceTests"]+len(target["faces"])>self.probe_limit:
+            status,winding,used=self.winding_cache.evaluate(target_ref,point,self.probe_limit-self.result["probeFaceTests"])
+            self.result["probeFaceTests"]+=used
+            if status=="budget":
                 self.result["probeBudgetExhaustedPairs"]+=1
                 return None
-            angles=[]
-            for other in target["faces"]:
-                self.result["probeFaceTests"]+=1
-                angle=self.solid_angle(point,other[5],self.eps)
-                if angle is None:
-                    break
-                angles.append(angle)
-            if len(angles)==len(target["faces"]) and abs(math.fsum(angles))/(4*math.pi)<=1e-5:
+            if status=="measured" and winding<=1e-5:
                 return {"kind":kind,"sourceVertexIndices":[face[4][i] for i in indices],
-                        "pointMetres":list(point),"absoluteWinding":abs(math.fsum(angles))/(4*math.pi)}
+                        "pointMetres":list(point),"absoluteWinding":winding}
         return None
 
     def charge(self,key,count):

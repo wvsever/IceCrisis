@@ -8,34 +8,8 @@ import { ICE_EDGE } from '../simulation/shapes';
 import type { Quality } from './quality';
 import { SKY_GLSL, SUN_COLOR } from './sky';
 
-/**
- * Length, height and direction of the swell. Decoration only: gameplay water is flat at height zero.
- * The heights add up to less than the 0.18 m between the water and the lip of the ice.
- */
-const SWELL = [[23, 0.042, 0.4], [14.5, 0.032, 0.95], [9.1, 0.024, -0.15], [5.9, 0.016, 1.35], [3.7, 0.010, 0.2], [2.3, 0.006, -0.7]] as const;
-
-const swell = SWELL.map(([length, height, heading]) => {
-  const k = (2 * Math.PI) / length, f = (n: number) => n.toFixed(5);
-  return `wave(p, vec2(${f(Math.sin(heading) * k)}, ${f(Math.cos(heading) * k)}), ${f(Math.sqrt(9.81 * k))}, ${f(height)}, h, slope);`;
-}).join('\n  ');
-
-/** Height of the swell, the same as the shader's, for what floats on it. */
-export const swellAt = (x: number, z: number, time: number) => SWELL.reduce((sum, [length, height, heading]) => {
-  const k = (2 * Math.PI) / length;
-  return sum + height * Math.sin(k * (Math.sin(heading) * x + Math.cos(heading) * z) - Math.sqrt(9.81 * k) * time);
-}, 0);
-
-const WAVES_GLSL = /* glsl */ `
-uniform float uTime;
-void wave(vec2 p, vec2 k, float speed, float a, inout float h, inout vec2 slope) {
-  float phase = dot(k, p) - speed * uTime;
-  h += a * sin(phase);
-  slope += a * k * cos(phase);
-}
-void swell(vec2 p, out float h, out vec2 slope) {
-  h = 0.0; slope = vec2(0.0);
-  ${swell}
-}`;
+import { SWELL_FADE, WAVES_GLSL } from './water-surface';
+export { swellAt } from './water-surface';
 
 const vertexShader = /* glsl */ `
 ${WAVES_GLSL}
@@ -47,7 +21,7 @@ void main() {
   vec2 slope;
   swell(world.xz, vHeight, slope);
   // Far away the surface is flat, so the horizon stays a clean line.
-  world.y += vHeight * exp(-length(position.xz) * 0.018);
+  world.y += vHeight * exp(-length(position.xz) * ${SWELL_FADE});
   vWorld = world;
   vSlope = slope;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
@@ -62,7 +36,7 @@ uniform mat4 uMirrorMatrix;
 uniform vec4 uFloes[FLOES];
 uniform float uModels[FLOES];
 uniform float uEdge[64];
-uniform vec4 uSwimmer;
+uniform vec4 uSwimmer; // place, heading, 1 while swimming
 uniform vec3 uSunColor;
 varying vec3 vWorld;
 varying float vHeight;
@@ -73,20 +47,21 @@ vec3 ripples(vec2 p) { vec4 t = texture2D(uRipples, p); return vec3((t.xy - 0.5)
 
 /** Distance from the ice edge, large when no floe is near. */
 float shore(vec2 p) {
-  // Floes stay well apart, so the closest centre decides.
-  float closest = 30.25;
-  int floe = -1;
+  // A more distant centre can have a closer edge. Use each nearby model's
+  // measured radial waterline; skip candidates outside the existing 5.5 m range.
+  float closest = 9.0;
   for (int i = 0; i < FLOES; i++) {
-    vec2 d = p - uFloes[i].xy;
+    vec4 f = uFloes[i];
+    vec2 d = p - f.xy;
     float r2 = dot(d, d);
-    if (r2 < closest) { closest = r2; floe = i; }
+    if (r2 >= 30.25) continue;
+    vec2 local = vec2(d.x * f.z - d.y * f.w, d.x * f.w + d.y * f.z);
+    // atan(0, 0) is undefined on some GPUs.
+    float turn = r2 > 1e-8 ? atan(local.y, local.x) / 6.2831853 * 32.0 + 32.0 : 32.0;
+    int a = int(turn) % 32, b = (a + 1) % 32, first = int(uModels[i]) * 32;
+    closest = min(closest, sqrt(r2) - mix(uEdge[first + a], uEdge[first + b], fract(turn)));
   }
-  if (floe < 0) return 9.0;
-  vec4 f = uFloes[floe];
-  vec2 d = p - f.xy, local = vec2(d.x * f.z - d.y * f.w, d.x * f.w + d.y * f.z);
-  float turn = atan(local.y, local.x) / 6.2831853 * 32.0 + 32.0;
-  int a = int(turn) % 32, b = (a + 1) % 32, first = int(uModels[floe]) * 32;
-  return sqrt(closest) - mix(uEdge[first + a], uEdge[first + b], fract(turn));
+  return closest;
 }
 
 void main() {
@@ -148,8 +123,15 @@ void main() {
 
   // Foam washes against the ice and around a swimming bear.
   float wash = edge - 0.05 - 0.05 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) - vHeight * 0.5;
-  float body2 = uSwimmer.w > 0.0 ? abs(length(p - uSwimmer.xy) - 0.55) * 1.6 : 9.0;
-  float band = max(exp(-max(wash, 0.0) * 6.5), 0.75 * exp(-body2 * 4.0) * uSwimmer.w);
+  float band = exp(-max(wash, 0.0) * 6.5);
+  if (uSwimmer.w > 0.0 && distance < 60.0) {
+    // Broken water along the back and shoulders, and two lines of it that spread out behind.
+    vec2 off = p - uSwimmer.xy, ahead = vec2(sin(uSwimmer.z), cos(uSwimmer.z));
+    float along = dot(off, ahead), aside = abs(off.x * ahead.y - off.y * ahead.x), behind = -along - 0.25;
+    float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.17;
+    float trail = behind > 0.0 ? exp(-abs(aside - 0.19 - behind * 0.34) * 11.0 - behind * 1.3) : 0.0;
+    band = max(band, uSwimmer.w * max(0.62 * exp(-abs(skin - 0.02) * 9.0), 0.66 * trail));
+  }
   float foam = 0.0;
   if (band > 0.03) {
   float pattern = 0.5 * ripples(p * 0.63 + slope * 0.2 + uTime * 0.012).z + 0.5 * ripples(p * 1.7 - uTime * 0.02).z;
@@ -255,11 +237,11 @@ export class Ocean {
     this.mirror?.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
   }
 
-  update(time: number, at: Vec3, swimming: boolean, poses: readonly FloePose[]) {
+  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[]) {
     this.mesh.material.uniforms.uTime!.value = time;
     this.mesh.position.set(at.x, 0, at.z);
     poses.forEach((p, i) => this.floes[i]!.set(p.x, p.z, p.cos, p.sin));
-    this.swimmer.set(at.x, at.z, 0, swimming ? 1 : 0);
+    this.swimmer.set(at.x, at.z, yaw, afloat);
   }
 
   /** Draws the objects that the water reflects: everything above the surface, seen from below it, on a transparent ground. */

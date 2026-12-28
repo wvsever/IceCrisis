@@ -88,11 +88,11 @@ def atlas(size=512):
     blotch = fbm(np.stack([x * 14, y * 14, x * 0 + 3], -1), 2, 8)
     color, rough = np.zeros((size, size, 3), np.float32), np.zeros((size, size), np.float32)
     looks = dict(
-        lining=(.52, [(0, (.10, .075, .08)), (.35, (.36, .20, .20)), (.7, (.25, .11, .11)), (1, (.045, .02, .02))]),
-        gum=(.34, [(0, (.40, .24, .24)), (.5, (.33, .20, .205)), (1, (.40, .24, .24))]),
+        lining=(.52, [(0, (.12, .085, .080)), (.30, (.52, .30, .26)), (.65, (.42, .20, .165)), (1, (.07, .028, .022))]),
+        gum=(.34, [(0, (.56, .35, .31)), (.5, (.44, .27, .245)), (1, (.56, .35, .31))]),
         tooth=(.30, [(0, (.70, .60, .44)), (.35, (.86, .80, .68)), (1, (.93, .90, .82))]),
-        tongue=(.46, [(0, (.46, .27, .29)), (.5, (.56, .34, .36)), (1, (.46, .27, .29))]),
-        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.55, (.11, .095, .090)), (.80, (.34, .30, .27)), (1, (.60, .56, .50))]),
+        tongue=(.46, [(0, (.60, .35, .32)), (.5, (.70, .43, .39)), (1, (.60, .35, .32))]),
+        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.55, (.075, .064, .062)), (.85, (.12, .10, .094)), (1, (.26, .23, .20))]),
         lip=(.42, [(0, (.075, .062, .064)), (.5, (.050, .042, .044)), (1, (.075, .062, .064))]))
     for name, (r, stops) in looks.items():
         m = cell == PATCHES.index(name)
@@ -108,11 +108,21 @@ def eye_texture(size=256):
     y, x = (np.mgrid[0:size, 0:size].astype(np.float32) + .5) / size * 2 - 1
     r, a = np.hypot(x, y) * 90, np.arctan2(y, x)  # degrees from the middle of the pupil
     rays = fbm(np.stack([np.cos(a) * 9, np.sin(a) * 9, r * .04], -1), 3, 4)
-    iris = np.array([.115, .062, .030]) * (1 + .7 * rays + .5 * smoothstep(34, 18, r))[..., None]
-    color = mix(iris, (.010, .007, .006), smoothstep(17, 14, r))
-    color = mix(color, (.020, .013, .010), smoothstep(33, 39, r))
-    white = np.array([.33, .25, .215]) * (1 + .25 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
-    return core.to8(np.clip(mix(color, white, smoothstep(43, 50, r)), 0, 1))
+    # Dark brown iris and round pupil, rather than a high-contrast human eye.
+    # Species reference (not juvenile measurements or copied photographic pixels):
+    # https://seaworld.org/animals/all-about/polar-bears/characteristics/
+    # https://pmc.ncbi.nlm.nih.gov/articles/PMC8997068/
+    crypts = fbm(np.stack([np.cos(a) * 17, np.sin(a) * 17, r * .12], -1), 2, 41)
+    collarette = np.exp(-((r - 23) / 3.8) ** 2)
+    iris = np.array([.100, .055, .029]) * (1 + .48 * rays + .20 * crypts + .25 * collarette)[..., None]
+    color = mix(iris, (.008, .006, .005), smoothstep(18, 15, r))
+    color = mix(color, (.019, .012, .009), smoothstep(33, 39, r))
+    sclera = np.array([.21, .155, .125]) * (1 + .20 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
+    color = mix(color, sclera, smoothstep(43, 53, r))
+    # Retain a restrained static catchlight for the draft's existing review
+    # lighting. This is a painted fallback, NOT a dynamic corneal reflection.
+    sky = smoothstep(1, .25, np.hypot(x / .085, (y + .15) / .050))
+    return core.to8(np.clip(mix(color, (.62, .68, .74), .60 * sky), 0, 1))
 
 
 def claw_texture(size=64):
@@ -126,7 +136,7 @@ def claw_texture(size=64):
 
 # ---------------------------------------------------------------- eyes
 
-YAW, PITCH = .64, .06  # the left eye looks this far outwards and up
+YAW, PITCH = .52, .05  # the left eye looks this far outwards and up
 GAZE = np.array([np.sin(YAW) * np.cos(PITCH), np.sin(PITCH), np.cos(YAW) * np.cos(PITCH)])
 OUT = np.array([np.cos(YAW), 0, -np.sin(YAW)])
 UP = np.cross(GAZE, OUT)
@@ -142,7 +152,7 @@ def opening(a):
     """Almond outline between the lids as angles around the gaze; the inner corner is drawn out and lower."""
     c, s = np.cos(a), np.sin(a)
     az = np.where(c > 0, 39, 45) * np.sign(c) * np.abs(c) ** .92
-    el = np.where(s > 0, 25 * np.abs(s) ** .95, -19 * np.abs(s) ** 1.1)
+    el = np.where(s > 0, 29 * np.abs(s) ** .95, -22 * np.abs(s) ** 1.1)
     return az, el + 5 * c - 4 * np.clip(-c, 0, 1) ** 2
 
 
@@ -151,14 +161,18 @@ def seam(az):
     return -5 + 5 * az / 42 - 4 * np.clip(-az / 45, 0, 1.3) ** 2 + 4 * np.clip(az / 39, 0, 1.6) ** 2
 
 
-def eye(rings=11, segments=18):
+def cornea_radius(angle):
+    """Radial envelope in metres, with angle in radians from the optical axis."""
+    return EYE_R * (1 + .045 * smoothstep(.70, 0, angle))
+
+
+def eye(rings=17, segments=24):
     r = np.radians(np.linspace(0, 112, rings))[:, None]
     a = np.linspace(0, 2 * np.pi, segments + 1)[None]
     d = np.cos(r)[..., None] * GAZE + (np.sin(r) * np.cos(a))[..., None] * OUT + (np.sin(r) * np.sin(a))[..., None] * UP
     # The cornea stands out a little from the ball.
-    bulge = 1 + .045 * smoothstep(.70, 0, r)
     uv = .5 + (r / np.pi)[..., None] * np.stack([np.cos(a), np.sin(a)], -1)
-    return sheet(EYE + d * EYE_R * bulge[..., None], np.clip(uv, .01, .99), EYE)
+    return sheet(EYE + d * cornea_radius(r)[..., None], np.clip(uv, .01, .99), EYE)
 
 
 def eye_rim(segments=32):
@@ -177,7 +191,11 @@ def lid(upper, columns=13, rows=6):
     az = np.linspace(-62, 66, columns)
     s = np.linspace(0, 1, rows)[:, None] ** 1.3
     el = seam(az) + ((46 if upper else -58) - seam(az)) * s
-    points = on_eye(np.broadcast_to(az, el.shape), el) * (EYE_R + np.where(s < .02, .0002, .0007))[..., None]
+    # The lid rotates about the eye centre. Allow for the corneal bulge
+    # throughout the blink, not just the spherical part of the eyeball.
+    # Extra margin accounts for the chord error of the triangulated lid.
+    radius = cornea_radius(0) + np.where(s < .02, .0005, .0007)
+    points = on_eye(np.broadcast_to(az, el.shape), el) * radius[..., None]
     turn = rx(-(LID_CLOSED if upper else LIDLOW_CLOSED))
     uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, columns), .10 + .75 * s), -1)
     return sheet(EYE + points @ turn.T, patch("lid")(uv), EYE)
@@ -189,9 +207,9 @@ def nostril(q):
     """Comma-shaped opening: a round hole beside the septum that runs out to the side as a slit."""
     a = np.abs(q[..., :1])
     q = np.concatenate([a, q[..., 1:]], -1)
-    return np.minimum(capsule(q, (.0098, .6650, .6260), (.0105, .6645, .6090), .0052, .0040),
-                      np.minimum(capsule(q, (.0115, .6625, .6240), (.0185, .6605, .6190), .0026, .0017),
-                                 capsule(q, (.0185, .6605, .6190), (.0238, .6640, .6110), .0017, .0008)))
+    return np.minimum(capsule(q, (.0100, .6645, .6280), (.0110, .6640, .6070), .0064, .0050),
+                      np.minimum(capsule(q, (.0120, .6625, .6240), (.0185, .6605, .6190), .0036, .0024),
+                                 capsule(q, (.0185, .6605, .6190), (.0238, .6640, .6110), .0024, .0010)))
 
 
 def nose_field(p):
@@ -259,7 +277,7 @@ def tongue():
     wide = .0195 * (.85 + .15 * s) * np.sqrt(np.clip(1 - (np.maximum(s - .55, 0) / .4505) ** 2.6, 0, 1))
     thick = .0062 * np.sqrt(np.clip(1 - (np.maximum(s - .65, 0) / .3505) ** 2, 0, 1))
     x = wide * np.sign(c) * np.abs(c) ** .8
-    y = .6205 + .0035 * smoothstep(.1, .6, s) - .003 * smoothstep(.8, 1, s) + thick * h
+    y = .6205 + .0035 * smoothstep(.1, .6, s) - .008 * smoothstep(.55, 1, s) + .004 * np.sin(np.pi * s) + thick * h
     y = y - .0018 * np.exp(-(x / .0035) ** 2) * (h > 0) * (thick > .003)
     points = np.stack(np.broadcast_arrays(x, y, .492 + .098 * s), -1) + SHIFT
     uv = np.stack(np.broadcast_arrays(s, np.linspace(0, 1, 13)), -1)
@@ -415,7 +433,7 @@ def claws():
     for front, joint in ((True, "fingers."), (False, "toes.")):
         for _, x, tip in toes(front):
             step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) / 5
-            path = np.array([x, .0385, tip + .007]) + np.cumsum(step, 0) - step[0]
+            path = np.array([x, .0400, tip + .009]) + np.cumsum(step, 0) - step[0]
             v, t, uv, n = tube(path, np.array([.0046, .0044, .0038, .0029, .0018, .0003]), lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):

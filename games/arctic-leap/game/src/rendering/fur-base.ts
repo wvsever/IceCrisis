@@ -3,6 +3,8 @@ import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.mo
 
 /** Triangles of one layer of hair, finest first, and the least hair, in metres off the skin, that is worth a layer. */
 const TRIANGLES = [4000, 3000], STANDING = 0.0015;
+/** A coat that stands this high hides a coarse skin. Shorter hair, on face and paws, needs a finer one. */
+const LONG = 0.016;
 
 /** The part of a skin that carries hair, simplified to each number of triangles. The results share the vertices of the skin. */
 export function furBases(skin: BufferGeometry, wanted: readonly number[] = TRIANGLES): BufferGeometry[] {
@@ -11,8 +13,9 @@ export function furBases(skin: BufferGeometry, wanted: readonly number[] = TRIAN
   for (let i = 0; i < count; i++) {
     const n = [normal!.getX(i), normal!.getY(i), normal!.getZ(i)] as const, hair = [uv1!.getX(i), uv1!.getY(i), uv2!.getX(i)] as const;
     positions.set([position!.getX(i), position!.getY(i), position!.getZ(i)], i * 3);
-    attributes.set([...n, ...hair.map((x) => x * 10)], i * 6);
-    furry[i] = hair[0] * n[0] + hair[1] * n[1] + hair[2] * n[2] > STANDING ? 1 : 0;
+    const standing = hair[0] * n[0] + hair[1] * n[1] + hair[2] * n[2], care = 1 + 2 * Math.min(1, Math.max(0, 1 - standing / LONG));
+    attributes.set([...n.map((x) => x * care), ...hair.map((x) => x * 10)], i * 6);
+    furry[i] = standing > STANDING ? 1 : 0;
   }
   const kept: number[] = [];
   for (let i = 0; i < index.count; i += 3) {

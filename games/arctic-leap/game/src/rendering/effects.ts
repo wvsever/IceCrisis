@@ -37,7 +37,7 @@ export class Effects {
   /** Keep this out of the mirrored scene. Nothing in it casts a shadow. */
   readonly group = new Group();
   private readonly level: EffectLevel;
-  private readonly uniforms: EffectUniforms = { uTime: { value: 0 }, uPixels: { value: 720 }, uSprites: { value: spriteTexture() } };
+  private readonly uniforms: EffectUniforms = { uTime: { value: 0 }, uWaterOrigin: { value: new Vector2() }, uPixels: { value: 720 }, uSprites: { value: spriteTexture() } };
   readonly air: Pool;
   readonly foam: Pool;
   readonly prints: Pool;
@@ -122,6 +122,7 @@ export class Effects {
     const seconds = Math.min(0.25, Math.max(0, time - this.last));
     this.last = time;
     this.uniforms.uTime.value = time;
+    this.uniforms.uWaterOrigin.value.set(at.x, at.z);
     for (let i = 0; i < poses.length; i++) { const p = poses[i]!; this.floes[i]!.set(p.x, p.z, p.cos, p.sin); }
     if (seconds > 0) {
       const speed = Math.hypot(bear.velocity.x, bear.velocity.z), busy = bear.mode === 'ice' ? Math.min(1, speed / 1.8) : 1;
