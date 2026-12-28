@@ -6,7 +6,8 @@ import type { Course, FloePose } from '../simulation/course';
 import { createRandom, type Vec3 } from '../simulation/math';
 import { ICE_EDGE } from '../simulation/shapes';
 import type { Quality } from './quality';
-import { SKY_GLSL, SUN_COLOR } from './sky';
+import { DAYLIGHT, type LightProfile } from './light';
+import { skyGlsl } from './sky';
 
 import { SWELL_FADE, WAVES_GLSL } from './water-surface';
 import type { SwimWake } from './swim-wake';
@@ -31,9 +32,9 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
-const fragmentShader = /* glsl */ `
+const fragmentShader = (light: LightProfile) => /* glsl */ `
 ${WAVES_GLSL}
-${SKY_GLSL}
+${skyGlsl(light)}
 uniform sampler2D uRipples;
 uniform sampler2D uMirror;
 uniform mat4 uMirrorMatrix;
@@ -244,7 +245,7 @@ export class Ocean {
   private readonly above = [new Plane(new Vector3(0, 1, 0), -0.01)];
   private readonly target = new Vector3();
 
-  constructor(course: Course, private readonly quality: Quality) {
+  constructor(course: Course, private readonly quality: Quality, light: LightProfile = DAYLIGHT) {
     this.floes = course.floes.map(() => new Vector4());
     this.mirror = quality.mirror ? new WebGLRenderTarget(1, 1, {
       type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0,
@@ -252,7 +253,7 @@ export class Ocean {
       generateMipmaps: true, minFilter: LinearMipmapLinearFilter,
     }) : null;
     const material = new ShaderMaterial({
-      vertexShader, fragmentShader, transparent: true, depthWrite: false,
+      vertexShader, fragmentShader: fragmentShader(light), transparent: true, depthWrite: false,
       defines: { FLOES: course.floes.length, ...(this.mirror ? { MIRROR: '', FINE: '' } : {}) },
       uniforms: {
         uTime: { value: 0 },
@@ -264,7 +265,7 @@ export class Ocean {
         uEdge: { value: [...ICE_EDGE['ice-floe-a'], ...ICE_EDGE['ice-floe-b']] },
         uSwimmer: { value: this.swimmer },
         uWake: { value: this.wake },
-        uSunColor: { value: SUN_COLOR },
+        uSunColor: { value: light.sun.color },
       },
     });
     this.mesh = new Mesh(surface(...quality.ocean, 1100), material);

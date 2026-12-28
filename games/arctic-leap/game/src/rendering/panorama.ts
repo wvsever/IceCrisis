@@ -1,7 +1,8 @@
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, RepeatWrapping, SRGBColorSpace } from 'three';
 import { clamp, lerp, wrapAngle } from '../simulation/math';
 import type { Arc, Horizon } from '../world/decoration';
-import { horizonRadiance, SUN_COLOR, SUN_DIRECTION } from './sky';
+import { DAYLIGHT, type LightProfile } from './light';
+import { horizonRadiance } from './sky';
 
 /** The land is computed at its true size, 2 to 11 km away, and painted on a cylinder this far from the bear. */
 const RADIUS = 1000, REACH = 0.15, NEAR = 1.9, FAR = 11;
@@ -31,13 +32,14 @@ const within = (arcs: readonly Arc[], heading: number, ragged: number, edge: num
  * Mountains, a glacier front and headlands around the whole horizon, drawn once at the start.
  * Rays walk outwards over a height field, so nearer ridges hide farther ones and the air between them adds haze.
  */
-export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
+export function paintHorizon(horizon: Horizon, columns: number, light: LightProfile = DAYLIGHT): DataTexture {
+  const { direction: sunAt, color: sunColor } = light.sun;
   const rows = 96, tall = columns / 32, data = new Uint8Array(columns * tall * 4);
   const noise = createNoise(horizon.seed), encode = new Uint8Array(4097);
   for (let i = 0; i <= 4096; i++) encode[i] = Math.round(255 * new Color(i / 4096, 0, 0).convertLinearToSRGB().r);
   const distance = Float32Array.from({ length: rows }, (_, k) => NEAR * (FAR / NEAR) ** (k / (rows - 1)));
   const heights = new Float32Array(columns * rows), kinds = new Uint8Array(columns * rows), front = new Float32Array(columns);
-  const sun = Math.atan2(SUN_DIRECTION.x, SUN_DIRECTION.z);
+  const sun = Math.atan2(sunAt.x, sunAt.z);
   const ridges = (x: number, z: number, octaves: number) => {
     let sum = 0, size = 0.52, weight = 1;
     for (let o = 0; o < octaves; o++) {
@@ -85,12 +87,12 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
   }
 
   /** Steepness, sunlight, height, share of ice and distance at a step along the ray, and at the step before it. */
-  const sunlight = [SUN_COLOR.r, SUN_COLOR.g, SUN_COLOR.b], surface = new Float64Array(5), before = new Float64Array(5), color = [0, 0, 0], face = [0, 0, 0], across = Math.max(1, Math.round(columns / 2048));
+  const sunlight = [sunColor.r, sunColor.g, sunColor.b], surface = new Float64Array(5), before = new Float64Array(5), color = [0, 0, 0], face = [0, 0, 0], across = Math.max(1, Math.round(columns / 2048));
   const fold = (side: number, far: number) => { const s = Math.abs(side); return s > Math.PI * far ? 2 * Math.PI * far - s : s; };
   /** Gullies lean both ways and join downhill, as they do on a real face. */
   const gullies = (side: number, high: number) => 0.5 * noise(side * 11 + high * 9 + 31, high * 3.2 + 17) + 0.5 * noise(side * 11 - high * 9 + 71, high * 3.2 + 37);
   for (let c = 0; c < columns; c++) {
-    const heading = ((c + 0.5) / columns) * 2 * Math.PI, sin = Math.sin(heading), cos = Math.cos(heading), haze = horizonRadiance(heading);
+    const heading = ((c + 0.5) / columns) * 2 * Math.PI, sin = Math.sin(heading), cos = Math.cos(heading), haze = horizonRadiance(heading, light);
     const left = ((c - across + columns) % columns) * rows, right = ((c + across) % columns) * rows, arc = (2 * across * 2 * Math.PI) / columns;
     // Mirrored about the quiet direction, so that the pattern closes around the circle without a seam.
     const turned = wrapAngle(heading - horizon.calm), sunward = Math.sin(sun - heading);
@@ -118,7 +120,7 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
       const outward = clamp((back - near) / ((distance[Math.min(rows - 1, k + 1)]! - distance[Math.max(0, k - 1)]!) || 1), -2.5, 2.5);
       const sideways = clamp((heights[right + k]! - heights[left + k]!) / (arc * far), -2.5, 2.5);
       const isIce = kinds[i] === 1, gx = outward * sin + sideways * cos, gz = outward * cos - sideways * sin, steep = Math.hypot(gx, gz);
-      const lit = Math.max(0, (-gx * SUN_DIRECTION.x + SUN_DIRECTION.y - gz * SUN_DIRECTION.z) / Math.hypot(1, steep));
+      const lit = Math.max(0, (-gx * sunAt.x + sunAt.y - gz * sunAt.z) / Math.hypot(1, steep));
       surface[0] = steep; surface[1] = lit; surface[2] = height; surface[3] = isIce ? 1 : 0; surface[4] = far;
       if (!k) before.set(surface);
 
@@ -172,7 +174,7 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
 }
 
 /** The painted land on a cylinder that travels with the bear. */
-export function createPanorama(horizon: Horizon, columns: number): Mesh<BufferGeometry, MeshBasicMaterial> {
+export function createPanorama(horizon: Horizon, columns: number, light: LightProfile = DAYLIGHT): Mesh<BufferGeometry, MeshBasicMaterial> {
   const sides = 72, positions: number[] = [], uvs: number[] = [], index: number[] = [];
   for (let i = 0; i <= sides; i++) {
     const a = (i / sides) * 2 * Math.PI;
@@ -180,7 +182,7 @@ export function createPanorama(horizon: Horizon, columns: number): Mesh<BufferGe
     if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
   }
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)).setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2)).setIndex(index);
-  const material = new MeshBasicMaterial({ map: paintHorizon(horizon, columns), transparent: true, depthWrite: false, fog: false, side: DoubleSide });
+  const material = new MeshBasicMaterial({ map: paintHorizon(horizon, columns, light), transparent: true, depthWrite: false, fog: false, side: DoubleSide });
   material.color.setScalar(RANGE);
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;

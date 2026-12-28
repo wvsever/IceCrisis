@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest';
-import { clearSkyRadiance, horizonRadiance, HORIZON_RISE, SKY_GLSL, SUN_DIRECTION } from '../src/rendering/sky';
+import { clearSkyRadiance, horizonRadiance, HORIZON_RISE, skyGlsl } from '../src/rendering/sky';
+import { DAYLIGHT } from '../src/rendering/light';
+
+const SKY_GLSL = skyGlsl(DAYLIGHT), SUN_DIRECTION = DAYLIGHT.sun.direction;
 
 test('directional horizon radiance matches the clear sky at the reference ray', () => {
   const length = Math.hypot(1, HORIZON_RISE);

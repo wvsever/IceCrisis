@@ -1,7 +1,5 @@
 import { CustomToneMapping, ShaderChunk, type WebGLRenderer } from 'three';
-
-/** How bright the picture is. */
-const EXPOSURE = 2.2;
+import { DAYLIGHT, type LightProfile } from './light';
 
 /**
  * Turns light into picture colours the way a camera does: bright snow loses its colour gradually and the water does not turn neon.
@@ -23,7 +21,7 @@ function put(chunk: 'tonemapping_pars_fragment' | 'fog_fragment' | 'shadowmap_pa
 }
 
 /** Changes shader text of Three itself, so it has to run before the first picture. */
-export function useFilm(renderer: WebGLRenderer) {
+export function useFilm(renderer: WebGLRenderer, light: LightProfile = DAYLIGHT) {
   put('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', FILM);
   put('fog_fragment', 'smoothstep( fogNear, fogFar, vFogDepth )', airAt('vFogDepth'));
   // Smoothed edges take a pixel's values from its middle, even where that lies outside a narrow triangle, and then look the shadow up in the wrong place: dark dots.
@@ -31,5 +29,5 @@ export function useFilm(renderer: WebGLRenderer) {
   put('shadowmap_pars_vertex', place, `centroid ${place}`);
   put('shadowmap_pars_fragment', place, `centroid ${place}`);
   renderer.toneMapping = CustomToneMapping;
-  renderer.toneMappingExposure = EXPOSURE;
+  renderer.toneMappingExposure = light.exposure;
 }

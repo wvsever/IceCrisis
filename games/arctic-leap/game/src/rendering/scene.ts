@@ -30,7 +30,8 @@ import { Contact } from './contact';
 import { useFilm } from './film';
 import { Snow } from './snow';
 import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
-import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
+import { createSky, skyLight } from './sky';
+import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
@@ -62,7 +63,7 @@ export class SceneView {
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
-  private readonly sun = new DirectionalLight(SUN_COLOR, 5.2);
+  private readonly sun: DirectionalLight;
   private readonly light: ReturnType<typeof skyLight>;
   private readonly ocean: Ocean;
   private readonly detail: Detail;
@@ -94,20 +95,21 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.domElement.tabIndex = -1;
     this.renderer.domElement.setAttribute('aria-label', 'Game view');
     container.append(this.renderer.domElement);
 
-    useFilm(this.renderer);
+    useFilm(this.renderer, profile);
     // The shadows are drawn once per frame and shared with the reflection.
     this.renderer.shadowMap.autoUpdate = false;
 
-    this.light = skyLight(this.renderer, quality.cloudDetail);
+    this.light = skyLight(this.renderer, quality.cloudDetail, profile);
     this.scene.environment = this.light.texture;
-    this.scene.fog = new Fog(HAZE, 40, 420);
+    this.scene.fog = new Fog(profile.haze, 40, 420);
+    this.sun = new DirectionalLight(profile.sun.color, profile.sun.intensity);
     this.scene.add(this.sun, this.sun.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
@@ -116,8 +118,8 @@ export class SceneView {
     this.sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
     this.sun.shadow.bias = -0.0001;
 
-    this.ocean = new Ocean(course, quality);
-    this.sky = createSky(quality.cloudDetail);
+    this.ocean = new Ocean(course, quality, profile);
+    this.sky = createSky(quality.cloudDetail, profile);
     this.scene.add(this.ocean.mesh, this.sky);
 
     this.floes = course.floes.map((f) => assets.create(f.model));
@@ -129,7 +131,7 @@ export class SceneView {
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
-    this.scenery = new Scenery(course, quality, assets);
+    this.scenery = new Scenery(course, quality, assets, profile);
     this.scene.add(this.scenery.group);
     this.floes.at(-1)!.add(this.scenery.flag);
     this.detail = new Detail(this.renderer, [
@@ -139,7 +141,7 @@ export class SceneView {
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
     this.contact = new Contact(this.bear);
-    this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high');
+    this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear);
     this.look = new BearLook(this.bear);
@@ -152,7 +154,7 @@ export class SceneView {
 
     this.cues = new Cues(course);
     this.scene.add(this.cues.group);
-    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z));
+    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile);
     this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });
@@ -237,7 +239,7 @@ export class SceneView {
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.
     this.sun.target.position.set(Math.round(at.x / 2) * 2, 0, Math.round(at.z / 2) * 2 + 4);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIRECTION, 35);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.profile.sun.direction, 35);
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);

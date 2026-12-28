@@ -6,6 +6,7 @@ import { createRandom, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import { RECOVERY } from '../simulation/constants';
 import type { Bear } from '../simulation/simulation';
+import { DAYLIGHT, type LightProfile } from './light';
 import { airMaterial, BREATH, DROP, foamMaterial, POWDER, printMaterial, SNOW, SPRAY, snowfallMaterial, type EffectUniforms } from './effects/materials';
 import { Pool } from './effects/pool';
 import { spriteTexture } from './effects/texture';
@@ -75,18 +76,18 @@ export class Effects {
   private effort = 0;
   private last = 0;
 
-  constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null) {
+  constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null, light: LightProfile = DAYLIGHT) {
     const level = (this.level = EFFECTS[quality]);
     this.floes = course.floes.map(() => new Vector4(0, 0, 1, 0));
     this.air = new Pool(level.air, ['from', 'go', 'look', 'more']);
     this.foam = new Pool(level.foam + level.wake, ['from', 'go', 'look'], level.wake);
     this.prints = new Pool(level.prints, ['from', 'go', 'look']);
     this.meshes = [
-      { pool: this.prints, mesh: this.add(this.prints, printMaterial(this.uniforms, this.floes), 1) },
-      { pool: this.foam, mesh: this.add(this.foam, foamMaterial(this.uniforms), 0.5) },
-      { pool: this.air, mesh: this.add(this.air, airMaterial(this.uniforms), 3) },
+      { pool: this.prints, mesh: this.add(this.prints, printMaterial(this.uniforms, this.floes, light), 1) },
+      { pool: this.foam, mesh: this.add(this.foam, foamMaterial(this.uniforms, light), 0.5) },
+      { pool: this.air, mesh: this.add(this.air, airMaterial(this.uniforms, light), 3) },
     ];
-    if (level.flakes) this.add(this.flakes(level.flakes), snowfallMaterial(this.uniforms), 2);
+    if (level.flakes) this.add(this.flakes(level.flakes), snowfallMaterial(this.uniforms, light), 2);
     this.reset();
   }
 
