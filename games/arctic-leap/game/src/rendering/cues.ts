@@ -126,7 +126,7 @@ export class Cues {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.4));
     this.landing = new Mark(plane, 0xffffff, 0.07, 0.45);
-    this.shade = new Mark(plane, 0x04121c, 0, 0);
+    this.shade = new Mark(plane, 0x0f3560, 0, 0);
     this.dots = new InstancedMesh(new SphereGeometry(0.045, 8, 6), this.paint, DOTS);
     this.rims = new InstancedMesh(new SphereGeometry(0.066, 8, 6), new MeshBasicMaterial({ color: 0x0a2230, side: BackSide, toneMapped: false, fog: false }), DOTS);
     this.rims.instanceMatrix = this.dots.instanceMatrix;

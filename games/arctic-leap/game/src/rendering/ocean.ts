@@ -37,6 +37,9 @@ void swell(vec2 p, out float h, out vec2 slope) {
   ${swell}
 }`;
 
+/** Direction at this angle from the wind, which blows along the swell. */
+const along = (angle: number) => `vec2(${Math.sin(1.1 + angle).toFixed(4)}, ${Math.cos(1.1 + angle).toFixed(4)})`;
+
 const vertexShader = /* glsl */ `
 ${WAVES_GLSL}
 varying vec3 vWorld;
@@ -70,6 +73,11 @@ varying vec2 vSlope;
 
 /** Slope in xy, a cloudy pattern for foam in z. */
 vec3 ripples(vec2 p) { vec4 t = texture2D(uRipples, p); return vec3((t.xy - 0.5) * 2.0, t.z); }
+/** The same, running with the wind: turned by an angle from it, at a scale and a speed in metres per second. */
+vec3 windRipples(vec2 p, vec2 turn, float scale, float speed) {
+  vec3 r = ripples(vec2(dot(p, turn) - speed * uTime, turn.x * p.y - turn.y * p.x) * scale);
+  return vec3(r.x * turn.x - r.y * turn.y, r.x * turn.y + r.y * turn.x, r.z);
+}
 
 /** Distance from the ice edge, large when no floe is near. */
 float shore(vec2 p) {
@@ -101,13 +109,13 @@ void main() {
   #else
   vec2 slope = vSlope;
   #endif
-  vec3 r1 = ripples(p * 0.137 + uTime * vec2(0.010, 0.016));
-  vec3 r2 = ripples(mat2(0.82, 0.57, -0.57, 0.82) * p * 0.53 - uTime * vec2(0.030, 0.018));
+  vec3 r1 = windRipples(p, ${along(0)}, 0.137, 0.75);
+  vec3 r2 = windRipples(p, ${along(0.3)}, 0.43, 0.45);
   #ifdef FINE
-  vec3 r3 = ripples(mat2(0.6, -0.8, 0.8, 0.6) * p * 0.031 + uTime * vec2(0.003, 0.002));
-  float gust = 0.55 + 0.9 * r3.z;
-  vec3 r4 = ripples(mat2(0.28, 0.96, -0.96, 0.28) * p * 1.55 + uTime * vec2(0.055, 0.040));
-  slope += (r1.xy * 0.19 + r2.xy * 0.17 * exp(-distance * 0.015) + r4.xy * 0.12 * exp(-distance * 0.06) + r3.xy * 0.09) * gust;
+  vec3 r3 = windRipples(p, ${along(-0.35)}, 0.031, 1.3);
+  float gust = 0.40 + 1.15 * r3.z;
+  vec3 r4 = windRipples(p, ${along(-0.4)}, 1.25, 0.28);
+  slope += (r1.xy * 0.20 + r2.xy * 0.21 * exp(-distance * 0.015) + r4.xy * 0.17 * exp(-distance * 0.05) + r3.xy * 0.09) * gust;
   #else
   slope += (r1.xy * 0.21 + r2.xy * 0.19 * exp(-distance * 0.015)) * 1.05;
   #endif
@@ -119,7 +127,8 @@ void main() {
   float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
 
   vec3 bounce = reflect(-view, normal);
-  bounce.y = abs(bounce.y) + 0.02;
+  // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
+  bounce.y = sqrt(bounce.y * bounce.y + 0.025);
   vec3 reflected = skyColor(normalize(bounce));
   #ifdef MIRROR
     vec4 q = uMirrorMatrix * vec4(p.x, 0.0, p.y, 1.0);
@@ -159,10 +168,10 @@ void main() {
   }
   float foam = 0.0;
   if (band > 0.03) {
-  float pattern = 0.5 * ripples(p * 0.63 + slope * 0.2 + uTime * 0.012).z + 0.5 * ripples(p * 1.7 - uTime * 0.02).z;
-  foam = smoothstep(0.86 - band * 0.62, 1.12 - band * 0.62, pattern + band * 0.18) * smoothstep(0.03, 0.3, band);
+  float pattern = 0.36 * ripples(p * 0.63 + slope * 0.2 + uTime * 0.012).z + 0.34 * ripples(p * 1.7 - uTime * 0.02).z + 0.30 * ripples(p * 4.3 + slope * 0.3 + uTime * 0.03).z;
+  foam = smoothstep(0.80 - band * 0.60, 0.98 - band * 0.60, pattern + band * 0.18) * smoothstep(0.03, 0.3, band);
   }
-  color = mix(color, vec3(0.80, 0.87, 0.90), foam * 0.8);
+  color = mix(color, vec3(1.02, 1.20, 1.32), foam * 0.85);
   cover = max(cover, foam);
 
   if (distance > 25.0) {
@@ -179,8 +188,8 @@ void main() {
 function rippleTexture(size = 256): DataTexture {
   const random = createRandom(41), slopes = new Float32Array(size * size * 2), pattern = new Float32Array(size * size);
   const table = Float32Array.from({ length: size }, (_, i) => Math.sin((2 * Math.PI * i) / size));
-  const add = (reach: number, falloff: number, write: (i: number, a: number, b: number, height: number, s: number, c: number) => void) => {
-    const angle = random() * 2 * Math.PI, k = 1 + reach * random() ** 1.6, a = Math.round(Math.cos(angle) * k), b = Math.round(Math.sin(angle) * k), phase = Math.floor(random() * size);
+  const add = (reach: number, falloff: number, spread: number, write: (i: number, a: number, b: number, height: number, s: number, c: number) => void) => {
+    const angle = (random() + random() - 1) * spread, k = 1 + reach * random() ** 1.6, a = Math.round(Math.cos(angle) * k), b = Math.round(Math.sin(angle) * k), phase = Math.floor(random() * size);
     if (!a && !b) return;
     const height = Math.hypot(a, b) ** -falloff;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -188,8 +197,9 @@ function rippleTexture(size = 256): DataTexture {
       write(y * size + x, a, b, height, table[i]!, table[(i + size / 4) % size]!);
     }
   };
-  for (let n = 0; n < 44; n++) add(30, 1.75, (i, a, b, h, _s, c) => { slopes[i * 2]! += a * h * c; slopes[i * 2 + 1]! += b * h * c; });
-  for (let n = 0; n < 36; n++) add(22, 0.9, (i, _a, _b, h, s) => { pattern[i]! += h * s; });
+  // Waves run with the wind, within about 45 degrees. Their crests are more pointed than their troughs.
+  for (let n = 0; n < 72; n++) add(40, 1.35, 1.0, (i, a, b, h, s, c) => { const peaked = c * (1 + 0.75 * s); slopes[i * 2]! += a * h * peaked; slopes[i * 2 + 1]! += b * h * peaked; });
+  for (let n = 0; n < 36; n++) add(22, 0.9, Math.PI, (i, _a, _b, h, s) => { pattern[i]! += h * s; });
   const deviation = (values: Float32Array) => Math.sqrt(values.reduce((sum, v) => sum + v * v, 0) / values.length);
   const steep = deviation(slopes) * 3, deep = deviation(pattern) * 4.4, data = new Uint8Array(size * size * 4);
   const pack = (v: number) => Math.min(255, Math.max(0, Math.round((v * 0.5 + 0.5) * 255)));

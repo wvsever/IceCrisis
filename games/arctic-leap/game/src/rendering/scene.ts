@@ -22,11 +22,15 @@ import type { Quality } from './quality';
 import { Scenery } from './scenery';
 import { Contact } from './contact';
 import { useFilm } from './film';
+import { Snow } from './snow';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
+
+/** How deep the paws press into the snow, in metres. Visual only. */
+const SINK = 0.01;
 
 /** Share of the snow's reflected light that reaches the bear from below. */
 const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
@@ -41,6 +45,7 @@ export class SceneView {
   private readonly fur: Fur | null;
   private readonly springs: Springs;
   private readonly contact: Contact;
+  private readonly snow: Snow;
   /** Light that snow throws up at the bear: 1 on ice, little over water. */
   private bounce = 1;
   private readonly shake: Shake;
@@ -66,6 +71,7 @@ export class SceneView {
   private lean = 0;
   /** How far the bear rides the swell: 1 while it swims, 0 on ice and in the air. */
   private afloat = 0;
+  private sunk = 0;
   private held = { fish: -1, until: 0 };
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false) {
@@ -110,7 +116,8 @@ export class SceneView {
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
-    this.contact = new Contact(this.bear, this.floes);
+    this.contact = new Contact(this.bear);
+    this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high');
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
@@ -224,6 +231,9 @@ export class SceneView {
       this.bear.position.z -= middle * Math.sin(this.lean) * Math.cos(yaw) - lead * Math.cos(yaw);
       this.afloat = clamp(this.afloat + (bear.mode === 'swim' ? seconds : -seconds) / FLOAT, 0, 1);
       this.bear.position.y += this.afloat * swellAt(at.x, at.z, time);
+      // The snow gives a little under its paws.
+      this.sunk = clamp(this.sunk + (bear.mode === 'ice' ? seconds : -seconds) / 0.12, 0, 1);
+      this.bear.position.y -= SINK * this.sunk;
       this.springs.release();
       this.shake.release();
       this.bearClips.update(bear, own, seconds, time, stride);
@@ -292,6 +302,7 @@ export class SceneView {
     });
     this.cues.dispose();
     this.effects.dispose();
+    this.snow.dispose();
     this.ocean.dispose();
     this.scenery.dispose();
     this.light.dispose();
