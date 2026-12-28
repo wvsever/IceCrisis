@@ -44,8 +44,13 @@ jobs:
       - name: Simulation tests (once per exact head)
         if: matrix.shard == 1
         run: time npm test
-      - name: Type check and static build
+      - name: Type check and static build (primary shard)
+        if: matrix.shard == 1
         run: time npm run build
+      - name: Static build (secondary shard)
+        if: matrix.shard == 2
+        # The primary shard gates the same exact-head TypeScript project.
+        run: time npx --no-install vite build
       - name: Restore pinned Chromium binaries
         uses: actions/cache@v4
         with:
