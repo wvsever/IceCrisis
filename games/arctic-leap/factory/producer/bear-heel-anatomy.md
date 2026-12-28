@@ -1,0 +1,11 @@
+# VP-01A — Plantigrade heel and hock
+
+Base: `fb79b814442b72b32619bb3e7c4fecafe4a669bf`. Follows merged #259 and #271. See [anatomical contour study](bear-anatomy.md) and [paw digit study](bear-paw-anatomy.md) for reference context and age assumption (approximately 9–12 months). The low plantar heel and tapered hock are artistic reconstruction parameters, not measured juvenile morphometry.
+
+The prior hind paw used a nearly horizontal narrow tapered capsule below the ankle. A numerical reimplementation of the isolated paw field and sole clipping (excluding other full-body field terms) found its existing heel-pad outer-ring samples positive, approximately +1.70 to +5.82 mm. Positive field values are outside the skin. This is diagnostic evidence about the local field, not a measured mesh gap or an assertion of visible detachment.
+
+Raise the proximal capsule slightly, taper the hock transition and blend a broader, lower plantar heel ellipsoid into the unchanged forefoot volume. The same isolated calculation gives negative rim samples approximately −2.37 to −2.17 mm. These distances are approximate field values, not exact Euclidean surface distances. No change to toe landmarks, heel-pad geometry, paw floor clipping, skeletal anchors, skinning algorithm, mesh budget, collision metadata or canonical clip contract.
+
+The producer now explicitly checks the 14 outer rim vertices of the generated hind heel pad on each side against the full authored field, rejecting nonfinite results or samples with less than 0.5 mm negative field margin. This is a fixed sampled authoring guard, not a continuous containment test or a guarantee after meshing, decimation, deformation, or fur generation. It deliberately does not assert that the exposed contact surface of the pad is embedded. The 0.5 mm margin is an engineering guard, not a zoological threshold.
+
+Existing producer CI must build the complete asset and validate the generated master/runtime package. Inspect neutral underside, lateral and rear views, and planted and flexed hind paws during walk, launch, swim and climb. Measure actual post-decimation pad/body correspondence, resource use and browser frame cost; do not infer weight distribution or authoritative contact from this cosmetic geometry. No production publication or independent acceptance is performed by this patch.
