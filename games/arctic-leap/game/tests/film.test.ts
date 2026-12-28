@@ -10,4 +10,6 @@ test('the film and the air reach the shaders of Three, once', () => {
   expect(ShaderChunk.tonemapping_pars_fragment.split('vec3 CustomToneMapping(')).toHaveLength(2);
   expect(ShaderChunk.tonemapping_pars_fragment).toContain(FILM);
   expect(ShaderChunk.fog_fragment).toContain(airAt('vFogDepth'));
+  // Both halves of the shader have to agree, and patching twice must not say it twice.
+  for (const chunk of [ShaderChunk.shadowmap_pars_vertex, ShaderChunk.shadowmap_pars_fragment]) expect(chunk.match(/(centroid )*varying vec4 vDirectionalShadowCoord/g)).toEqual(['centroid varying vec4 vDirectionalShadowCoord']);
 });

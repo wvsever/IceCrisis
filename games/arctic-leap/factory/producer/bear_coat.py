@@ -2,7 +2,7 @@
 import numpy as np
 
 import core
-from bear_face import LIP_CORNER, mouth, nostril
+from bear_face import LIP_CORNER, mouth, nostril, toes
 from bear_rig import ANKLE, EYE, FORE_OUT, HIND_OUT, SHIFT, WRIST
 from core import fbm, mix, noise, smoothstep
 from rig import rx, ry, rz
@@ -73,11 +73,48 @@ def lay(p, n):
 def bare(q, dark=False):
     """Skin without hair around the eyes, along the lips and beside the nose; or how dark it is."""
     m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
-    eye = smoothstep(.0150, .0136, np.linalg.norm(m - (EYE - SHIFT), axis=1))
+    eye = smoothstep(.0142, .0132, np.linalg.norm(m - (EYE - SHIFT), axis=1))
     lip = smoothstep(.0026, .0010, np.abs(q[:, 1] - mouth(q[:, 2]) + .0010)) * smoothstep(LIP_CORNER + .004, LIP_CORNER + .024, q[:, 2])
-    nose = smoothstep(1.10, .98, np.linalg.norm((m - [0, .667, .612]) / [.0225, .0165, .0165], axis=1))
+    nose = smoothstep(1.10, .98, np.linalg.norm((m - [0, .6645, .612]) / [.0225, .0190, .0165], axis=1))
     philtrum = (.42 if dark else 0) * smoothstep(.0019, .0004, m[:, 0]) * (np.abs(q[:, 1] - .641) < .016) * smoothstep(.595, .605, q[:, 2])
-    return np.max([eye, lip, nose, philtrum], 0)
+    # The rim of the lids is dark enough by itself; the skin behind it would only widen it.
+    return np.max([eye * (.25 if dark else 1), lip, nose, philtrum], 0)
+
+
+# Irregular, deliberately different patterns on the two muzzle sides.
+# Anderson et al. (2007), Journal of Zoology, doi:10.1111/j.1469-7998.2007.00340.x:
+# individual polar bears can be distinguished by whisker spot patterns.
+# Positions and radii below are authored metres, not measured juvenile anatomy.
+# (height, forward position, spot radius); the fur parts around a small dark root.
+FOLLICLES = (
+    ((.650, .570, .0018), (.653, .581, .0016), (.650, .593, .0014),
+     (.640, .566, .0015), (.641, .578, .0020), (.641, .589, .0016),
+     (.633, .576, .0014), (.633, .587, .0017)),
+    ((.650, .568, .0016), (.653, .580, .0019), (.649, .591, .0015),
+     (.641, .564, .0017), (.639, .575, .0014), (.642, .586, .0018),
+     (.633, .573, .0015), (.635, .585, .0016), (.638, .596, .0013)),
+)
+
+
+def follicle_mask(q, n):
+    """Small, soft, lateral muzzle spots; exclude the nose, lips and midline."""
+    x, y, z = q.T
+    side = np.sign(x)
+    out = np.zeros(len(q))
+    for sign, spots in zip((1, -1), FOLLICLES):
+        for cy, cz, radius in spots:
+            distance = np.hypot((y - cy) / radius, (z - cz) / (radius * 1.18))
+            out = np.maximum(out, smoothstep(1.25, .38, distance) * (side == sign))
+    lateral = smoothstep(.010, .025, np.abs(x)) * smoothstep(.15, .55, n[:, 0] * side)
+    above_lip = smoothstep(.002, .006, y - mouth(z))
+    return out * lateral * above_lip
+
+
+def ear_recess(q, n):
+    """Dark, short fur within the forward-facing ear bowl, leaving a pale rim."""
+    x, y, z = q.T
+    distance = np.hypot((np.abs(x) - .086) / .010, (y - .745) / .013)
+    return smoothstep(1.12, .40, distance) * smoothstep(.353, .360, z) * smoothstep(.05, .70, n[:, 2])
 
 
 def toe_front(q):
@@ -90,17 +127,37 @@ def toe_front(q):
     return out * smoothstep(.085, .065, q[:, 1]) * smoothstep(.006, .014, q[:, 1])
 
 
+def toe_gap(q):
+    """1 in the furrows between the toes, seen from above and in front."""
+    m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
+    out = np.zeros(len(q))
+    for pivot, angle, front in ((WRIST, FORE_OUT, True), (ANKLE, HIND_OUT, False)):
+        d = m - (pivot - SHIFT)
+        s, c = np.sin(angle), np.cos(angle)
+        x, z = c * d[:, 0] - s * d[:, 2], s * d[:, 0] + c * d[:, 2]
+        made = toes(front)
+        for (k0, e0, t0), (k1, e1, t1) in zip(made, made[1:]):
+            tip = (t0 + t1) / 2
+            u = np.clip((z - tip + .046) / .046, 0, 1.4)
+            middle = (k0 + k1) / 2 * (1 - u) + (e0 + e1) / 2 * u
+            line = smoothstep(.0052, .0010, np.abs(x - middle)) * smoothstep(tip - .046, tip - .022, z) * (z < tip + .03)
+            out = np.maximum(out, line * (q[:, 1] < .10))
+    return out
+
+
 def fur_length(q, n):
     r = regions(q)
     a, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
     under = smoothstep(.1, -.7, n[:, 1])
     behind = smoothstep(-.1, -.8, n[:, 2])
     trunk = .047 + .013 * smoothstep(.62, .50, y)
-    trunk = mix(trunk, .062, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
-    limb = .034 + .012 * smoothstep(.15, .30, y) + .034 * behind * smoothstep(.10, .17, y)
+    trunk = mix(trunk, .056, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
+    # Long hair hangs down the backs and insides of the legs like trousers.
+    inside = smoothstep(.0, -.6, n[:, 0] * np.sign(q[:, 0]))
+    limb = .040 + .010 * smoothstep(.10, .28, y) + (.033 * behind + .012 * inside) * smoothstep(.06, .20, y)
     length = mix(mix(trunk, limb, r["limb"]), .076, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
-    length = mix(length, .021 - .011 * smoothstep(-.3, -.8, n[:, 1]), r["paw"])
-    length = length * (1 - .62 * toe_front(q))
+    length = mix(length, .016 - .007 * smoothstep(-.3, -.8, n[:, 1]), smoothstep(.150, .080, y))
+    length = np.maximum(length * (1 - .74 * toe_front(q)), .0038)
     face = mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
     face = mix(face, .0145, smoothstep(.45, .50, z))
     face = mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
@@ -108,8 +165,8 @@ def fur_length(q, n):
     # Most of all in front of them: the hair is combed back, so there it would lie across the ball.
     d = np.stack([a, y, z], 1) - (EYE - SHIFT)
     eye = np.linalg.norm(d, axis=1)
-    length = mix(length, face * (1 - (.30 + .38 * smoothstep(-.004, .008, d[:, 2])) * smoothstep(.034, .017, eye)), r["head"])
-    return mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71))
+    length = mix(length, face * (1 - (.34 + .44 * smoothstep(-.004, .008, d[:, 2])) * smoothstep(.036, .016, eye)), r["head"])
+    return np.maximum(mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71)), .0045)
 
 
 def stand(q, n):
@@ -125,7 +182,10 @@ def hair(p, n):
     q = p - SHIFT
     s = stand(q, n)[:, None]
     f = lay(p, n) * np.sqrt(1 - s ** 2) + n * s
-    return f * (fur_length(q, n) * (1 - bare(q)))[:, None]
+    # Retain short hair over the roots, and substantially shorter hair in
+    # the ear bowl. Neither mask changes the global grooming/UV contract.
+    detail = (1 - .25 * follicle_mask(q, n)) * (1 - .58 * ear_recess(q, n))
+    return f * (fur_length(q, n) * (1 - bare(q)) * detail)[:, None]
 
 
 def clumping(p):
@@ -155,6 +215,17 @@ def tint(p):
     return mix(color, (.915, .890, .832), r["head"] * (1 - .3 * r["muzzle"]))
 
 
+def tresses(p, f):
+    """Long locks along the hair, about a centimetre wide: 1 on the back of a lock, 0 in the parting between two."""
+    total = weight = 0
+    for i in range(-8, 9):
+        share = 1 - abs(i) / 10
+        x = p + f * i * .0065
+        total = total + share * (noise(x @ TILT * 104, 61) + .75 * noise(x @ TILT.T * 197, 62))
+        weight += share
+    return smoothstep(-.42, .34, total / weight)
+
+
 def coat(p, n, kind):
     """Base colour (sRGB), roughness, occlusion and relief (metres) at points of the skin."""
     q = p - SHIFT
@@ -171,6 +242,14 @@ def coat(p, n, kind):
     color = mix(color, (.085, .072, .070), skin * .92)
     rough = .80 + .06 * strand - .22 * skin
     relief = (.00050 * strand + .0011 * clump) * (1 - skin) * (1 - .5 * regions(q)["muzzle"])
+    # The hair between two toes lies in their shade and is never clean.
+    color = mix(color, (.46, .41, .35), .52 * toe_gap(q) * (kind == FUR))
+    follicles = follicle_mask(q, n)
+    recess = ear_recess(q, n)
+    color = mix(color, (.22, .18, .16), .72 * follicles)
+    color = mix(color, (.32, .27, .23), .58 * recess)
+    rough = rough - .08 * follicles
+    relief = relief * (1 - .65 * follicles) * (1 - .42 * recess)
     # Pebbled skin: rounded grains with narrow furrows between them.
     grain, fine = noise(p * 620, 51), noise(p * 1500, 52)
     pebble = np.sqrt(np.abs(grain)) * .8 + .2 * fine
@@ -182,13 +261,17 @@ def coat(p, n, kind):
     color = mix(color, np.array([.290, .252, .228]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
     rough, relief = np.where(m, .88 - .10 * pebble, rough), np.where(m, .00055 * pebble, relief)
     under = np.where(kind == FUR, smoothstep(-.2, -1, n[:, 1]) * smoothstep(.15, .35, q[:, 1]), 0)
-    return np.clip(color, 0, 1), np.clip(rough, .2, 1), 1 - .22 * under, relief
+    # Between two locks less light gets in. The game reads the same channel to tell them apart from afar.
+    tress = np.where(kind == FUR, 1 - (1 - tresses(p, f)) * (1 - skin) * (1 - .5 * regions(q)["head"]), 1)
+    # No light and no reflection of the sky comes out of a nostril.
+    deep = np.where(kind == NOSE, smoothstep(.0008, -.0004, nostril(q)), 0)
+    return np.clip(color, 0, 1), np.clip(mix(rough, 1, deep), .2, 1), (1 - .15 * under) * (.5 + .5 * tress) * (1 - .97 * deep), relief
 
 
 # ---------------------------------------------------------------- locks
 
 def lock_texture(size=512, columns=4):
-    """Wisps of a few thin hairs with soft edges, root at the bottom of the image."""
+    """Pointed tufts of hair with soft edges, closed at the root and open towards the tip; root at the bottom of the image."""
     rng = np.random.default_rng(77)
     base = np.array([.880, .845, .770])
     color = np.zeros((size, size, 3), np.float32) + base
@@ -199,13 +282,13 @@ def lock_texture(size=512, columns=4):
     for c in range(columns):
         block = (slice(None), slice(c * cell, (c + 1) * cell))
         bow = rng.uniform(-.10, .10)
-        for k in range(11):
-            root = .14 + .72 * (k + rng.uniform(.1, .9)) / 11
-            goal = .5 + (root - .5) * rng.uniform(.15, .75) + bow + rng.normal(0, .05)
-            length = rng.uniform(.55, .98)
+        for k in range(19):
+            root = .14 + .72 * (k + rng.uniform(.1, .9)) / 19
+            goal = .5 + (root - .5) * rng.uniform(.15, .70) + bow + rng.normal(0, .035)
+            length = rng.uniform(.38, .98)
             t = np.clip(y / length, 0, 1)
             center = (root + (goal - root) * t ** 1.5 + rng.uniform(-.04, .04) * np.sin(np.pi * t)) * cell
-            half = rng.uniform(1.5, 2.6) * (1 - .75 * t) * cell / 128
+            half = rng.uniform(1.9, 3.6) * (1 - .85 * t) * cell / 128
             cover = np.clip((half[:, None] - np.abs(x - center[:, None])) / 1.6 + .5, 0, 1) * np.clip((length - y) * 12, 0, 1)[:, None]
             shade = rng.uniform(.90, 1.06) * (.95 + .06 * t)
             color[block] = color[block] * (1 - cover[..., None]) + base * shade[:, None, None] * cover[..., None]
@@ -216,14 +299,18 @@ def lock_texture(size=512, columns=4):
 def locks(p, n, t, w, count, segments=3):
     """Loose curved wisps for the outline, at candidate roots (point, normal, hair vector, joint weights) of the skin.
 
-    Only where the coat hangs or stands off: belly, rump, throat and breast, elbows and the backs of the legs.
+    Most where the coat hangs or stands off: belly, rump, throat and breast, elbows and the backs of the legs. Fewer all over
+    the rest of the body, so that no outline is bare.
     """
     rng = np.random.default_rng(1207)
     q, length = p - SHIFT, np.linalg.norm(t, axis=1)
     under = smoothstep(-.1, -.7, n[:, 1]) * smoothstep(.24, .30, q[:, 1])
-    behind = smoothstep(-.35, -.85, n[:, 2]) * smoothstep(.13, .20, q[:, 1])
+    behind = smoothstep(-.35, -.85, n[:, 2]) * smoothstep(.085, .14, q[:, 1])
     inner = smoothstep(-.2, -.7, n[:, 0] * np.sign(q[:, 0])) * smoothstep(.36, .30, q[:, 1])
-    keep = smoothstep(.030, .05, length) * np.maximum(under * smoothstep(.27, .20, q[:, 2]), behind) * (1 - inner)
+    everywhere = .55 * smoothstep(.085, .14, q[:, 1]) * smoothstep(.36, .28, q[:, 2])
+    keep = smoothstep(.024, .042, length) * np.maximum(np.maximum(under * smoothstep(.27, .20, q[:, 2]), behind), everywhere) * (1 - inner)
+    # None on the tail, whose underside lies in the shade.
+    keep = keep * smoothstep(.030, .055, np.linalg.norm((q - [0, .47, -.385]) / [1, 1.6, 1], axis=1))
     pick = rng.choice(len(p), count, replace=False, p=keep / keep.sum())
     p, n, t, w, length = p[pick], n[pick], t[pick], w[pick], length[pick, None]
     f = t - (t * n).sum(1, keepdims=True) * n
@@ -233,12 +320,12 @@ def locks(p, n, t, w, count, segments=3):
     f, side = f * np.cos(turn) + side * np.sin(turn), side * np.cos(turn) - f * np.sin(turn)
     # Turned about its own axis, so that some locks face sideways and show at the outline.
     side = side * np.cos(roll) + n * np.sin(roll)
-    rise = np.minimum((t * n).sum(1, keepdims=True) / length * rng.uniform(.90, 1.20, (count, 1)), .75)
-    length = length * rng.uniform(.85, 1.10, (count, 1))
+    rise = np.minimum((t * n).sum(1, keepdims=True) / length * rng.uniform(.90, 1.45, (count, 1)), .75)
+    length = length * rng.uniform(.90, 1.15, (count, 1))
     width = length * .30 * rng.uniform(.7, 1.2, (count, 1))
     rows = []
     for s in np.linspace(0, 1, segments + 1):
-        middle = p + length * (f * s * np.sqrt(1 - rise ** 2) + n * (rise * (1.5 * s - .5 * s ** 2) - .06)) - [0, 1, 0] * length * .04 * s ** 2
+        middle = p + length * (f * s * np.sqrt(1 - rise ** 2) + n * (rise * (1.75 * s - .85 * s ** 2) - .06)) - [0, 1, 0] * length * .10 * s ** 2
         for m in (-.5, .5):
             rows.append(middle + side * width * m * (1 - .35 * s))
     v = np.stack(rows, 1).reshape(-1, 3)

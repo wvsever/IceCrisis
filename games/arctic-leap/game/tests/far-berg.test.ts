@@ -3,7 +3,7 @@ import { farBergGeometry } from '../src/rendering/scenery';
 import { decorate } from '../src/world/decoration';
 import { generateCourse } from '../src/world/generate';
 
-const RINGS = 7, SPOKES = 30, VERTICES = RINGS * (SPOKES + 1) + 1;
+const RINGS = 7, SPOKES = 60, VERTICES = RINGS * (SPOKES + 1) + 1;
 const TRIANGLES = (RINGS - 1) * SPOKES * 2 + SPOKES;
 
 test.each([1, 3, 7])('distant iceberg geometry is deterministic, bounded and seam-continuous for seed %i', seed => {
@@ -12,6 +12,7 @@ test.each([1, 3, 7])('distant iceberg geometry is deterministic, bounded and sea
   const geometry = farBergGeometry(bergs), again = farBergGeometry(bergs);
   const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal');
   expect(position.count).toBe(VERTICES * bergs.length);
+  expect(geometry.getAttribute('aLocal').itemSize).toBe(4);
   expect(geometry.index!.count).toBe(TRIANGLES * 3 * bergs.length);
   expect(Array.from(position.array)).toEqual(Array.from(again.getAttribute('position').array));
   expect(Array.from(normal.array)).toEqual(Array.from(again.getAttribute('normal').array));

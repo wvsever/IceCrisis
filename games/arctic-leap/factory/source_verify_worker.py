@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import struct
 import time
 import bpy
 import numpy as np
@@ -134,7 +135,7 @@ def skeletal_contract(bound_rigs):
                             "influencingBones": sorted(influencing)}
     return result
 
-def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
+def evaluated_motion(scene, expected, mesh_bindings, animation_witness, bone_witness):
     """Bounded isolated clip sampling, in mesh-local units (not object motion).
 
     Called on a freshly reopened master after export. Changes to animation
@@ -210,27 +211,43 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
     remaining_extra_samples = 12000000
     extra_per_clip = remaining_extra_samples // max(1, len(expected))
     results = {}
-    # Start with a conservative linear-blend, single-mesh profile. No
-    # assumption of equivalence for dual quaternion, mask, shape key or
-    # downstream modifier deformation.
-    sample_obj = None
-    if len(mesh_bindings) == 1:
-        obj, rig = mesh_bindings[0]
-        if len(obj.modifiers) == 1 and obj.data.shape_keys is None:
+    # Shared rig, bounded mesh-qualified sampling. Every participating
+    # mesh must satisfy the same conservative linear deformation contract.
+    sample_objects = []
+    candidate_objects = sorted(mesh_bindings, key=lambda pair: pair[0].name)
+    if 1 <= len(candidate_objects) <= 8 and len({rig for _,rig in candidate_objects}) == 1:
+        for obj,rig in candidate_objects:
+            if len(obj.modifiers) != 1 or obj.data.shape_keys is not None:
+                break
             mod = obj.modifiers[0]
-            if (mod.type == "ARMATURE" and not mod.use_deform_preserve_volume
-                    and not mod.use_bone_envelopes and not mod.vertex_group
-                    and not mod.use_multi_modifier):
-                sample_obj = obj
-    if sample_obj is None:
-        animation_witness.update(status="unsupported", reason="Requires one mesh with only linear armature deformation")
+            if (mod.type != "ARMATURE" or mod.use_deform_preserve_volume
+                    or mod.use_bone_envelopes or mod.vertex_group or mod.use_multi_modifier):
+                break
+            sample_objects.append(obj)
+        if len(sample_objects) != len(candidate_objects):
+            sample_objects = []
+    if not sample_objects:
+        animation_witness.update(status="unsupported", reason="Requires one to eight meshes with only linear armature deformation on one shared rig")
     else:
-        n = len(sample_obj.data.vertices)
-        indices = sorted({i*(n-1)//max(1,min(n,32)-1) for i in range(min(n,32))})
-        animation_witness.update(status="sampled", mesh=sample_obj.name, indices=indices, clips={})
-        sample_rig = mesh_bindings[0][1]
+        # Allocate at least one probe per mesh, then round-robin the remaining
+        # budget, bounded by the actual vertex count in each mesh.
+        allocations = {obj.name: 0 for obj in sample_objects}
+        for _ in range(32):
+            eligible = [obj for obj in sample_objects if allocations[obj.name] < len(obj.data.vertices)]
+            if not eligible:
+                break
+            obj = min(eligible, key=lambda obj: (allocations[obj.name], obj.name))
+            allocations[obj.name] += 1
+        mesh_indices = {}
+        for obj in sample_objects:
+            n, count = len(obj.data.vertices), allocations[obj.name]
+            mesh_indices[obj.name] = sorted({i*(n-1)//max(1,count-1) for i in range(count)})
+        animation_witness.update(status="sampled", mesh=sample_objects[0].name,
+                                 meshIndices=mesh_indices, clips={})
+        sample_rig = candidate_objects[0][1]
         roots = sorted(b.name for b in sample_rig.data.bones if b.parent is None)
         animation_witness["rootBone"] = roots[0] if len(roots) == 1 else None
+        animation_witness["boneNames"] = sorted(b.name for b in sample_rig.data.bones)
     for name in sorted(expected):
         participating = set()
         intervals = []
@@ -274,7 +291,7 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
         paired_vertex_samples = 0
         paired_frames = set(frames)
         sample_frames = set()
-        if sample_obj is not None:
+        if sample_objects:
             if len(intervals) == 1 and start.is_integer() and end.is_integer() and end-start >= 2:
                 first_frame, last_frame = int(start), int(end)
                 native_count = last_frame-first_frame+1
@@ -284,7 +301,7 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
                 # Prefer the desired evenly spaced frames; reuse already
                 # evaluated integer frames when the extra sample cap binds.
                 extras = sorted(desired-native_paired)
-                vertex_cost = len(sample_obj.data.vertices)
+                vertex_cost = sum(len(obj.data.vertices) for obj in objects)
                 allowance = min(len(extras), extra_per_clip//vertex_cost,
                                 remaining_extra_samples//vertex_cost)
                 if allowance == len(extras):
@@ -313,26 +330,31 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
             whole = math.floor(frame)
             scene.frame_set(whole, subframe=frame - whole)
             current = [coordinates(obj) for obj in objects]
-            if sample_obj is not None and frame in sample_frames:
-                evaluated = sample_obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-                matrix = np.array(evaluated.matrix_world, dtype=np.float64)
-                points = current[objects.index(sample_obj)][indices].astype(np.float64)
-                world_points = points @ matrix[:3,:3].T + matrix[:3,3]
-                yup = world_points[:, [0,2,1]]
-                yup[:,2] *= -1
-                require(bool(np.isfinite(yup).all()), "Nonfinite source animation witness")
+            if sample_objects and frame in sample_frames:
+                positions = []
+                for obj in sample_objects:
+                    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                    matrix = np.array(evaluated.matrix_world, dtype=np.float64)
+                    points = current[objects.index(obj)][mesh_indices[obj.name]].astype(np.float64)
+                    world_points = points @ matrix[:3,:3].T + matrix[:3,3]
+                    yup = world_points[:, [0,2,1]]
+                    yup[:,2] *= -1
+                    require(bool(np.isfinite(yup).all()), "Nonfinite source animation witness")
+                    positions.extend(yup.tolist())
                 row = {"frame": int(frame),
                        "seconds": (frame-start)*scene.render.fps_base/scene.render.fps,
-                       "positions": yup.tolist()}
-                root_name = animation_witness["rootBone"]
-                if root_name is not None:
-                    evaluated_rig = sample_rig.evaluated_get(bpy.context.evaluated_depsgraph_get())
-                    root = np.array(evaluated_rig.matrix_world @ evaluated_rig.pose.bones[root_name].matrix,
-                                    dtype=np.float64)
-                    root = root[[0,2,1,3], :]
-                    root[2,:] *= -1
-                    require(bool(np.isfinite(root).all()), "Nonfinite source root motion")
-                    row["rootWorld"] = root.ravel().tolist()
+                       "positions": positions}
+                evaluated_rig = sample_rig.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                row["boneOffset"] = bone_witness.tell()
+                for bone_name in animation_witness["boneNames"]:
+                    world = np.array(evaluated_rig.matrix_world @ evaluated_rig.pose.bones[bone_name].matrix,
+                                     dtype=np.float64)
+                    world = world[[0,2,1,3], :]
+                    world[2,:] *= -1
+                    require(bool(np.isfinite(world).all()), "Nonfinite evaluated bone transform")
+                    bone_witness.write(struct.pack("<12f", *world[:3,:].ravel()))
+                    if bone_name == animation_witness["rootBone"]:
+                        row["rootWorld"] = world.ravel().tolist()
                 animation_witness["clips"][name]["samples"].append(row)
             # Additional native frames compare actual evaluated positions
             # only; preserve the original paired-motion sampling schedule.
@@ -566,6 +588,8 @@ def inspect():
     # state; retain plain evidence from the original inspection before reopening.
     bone_count = sum(len(r.data.bones) for r in rigs)
     influence_rows = {rig.name: sorted(bones) for rig, bones in bound_rigs.items()}
+    bone_witness = Path("/output/bone-transforms.bin").open("wb")
+    bone_witness.write(b"ARCBONE1")
     if args.rig == "yes":
         binding_names = [(obj.name, next(m.object.name for m in obj.modifiers
                           if m.type == "ARMATURE" and m.object in rigs)) for obj in meshes]
@@ -574,7 +598,8 @@ def inspect():
         scene = bpy.context.scene
         motion = evaluated_motion(scene, expected,
                                   [(scene.objects[obj], scene.objects[rig])
-                                   for obj, rig in binding_names], animation_witness)
+                                   for obj, rig in binding_names], animation_witness, bone_witness)
+    bone_witness.close()
     require(hashlib.sha256(master.read_bytes()).hexdigest() == source_hash, "Source changed")
     result = {"sourceSHA256": source_hash, "reexportSHA256": hashlib.sha256(output.read_bytes()).hexdigest(),
               "asset": args.asset, "blenderVersion": bpy.app.version_string,

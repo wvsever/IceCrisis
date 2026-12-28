@@ -26,7 +26,10 @@ export function spriteTexture(size = 128): DataTexture {
     // Foam is a net of threads around bubbles rather than a cloud.
     const threads = 1 - Math.min(1, Math.abs(layers[1]![i]! * 0.55 + layers[2]![i]! * 0.45 - 0.5) * 5);
     const puff = smooth(1, 0.1, r + (cloudy - 0.5) * 1.1) * smooth(1, 0.8, r);
-    const print = Math.max(...PAW.map(([px, py, w, h]) => smooth(1.15, 0.6, Math.hypot((u - px) / w, (v - py) / h))));
+    // The furred foot presses one soft, ragged hollow; pads and toes sink a little deeper into it.
+    const ragged = (cloudy - 0.5) * 0.22, hollow = smooth(1, 0.35, Math.hypot(u / 0.78, (v - 0.06) / 0.84) + ragged);
+    const pads = Math.max(...PAW.map(([px, py, w, h]) => smooth(1.25, 0.35, Math.hypot((u - px) / w, (v - py) / h) + ragged)));
+    const print = hollow * (0.5 + 0.5 * pads);
     data.set([smooth(1, 0.35, r), puff, cloudy * 0.45 + threads * 0.55, print].map((n) => Math.round(Math.min(1, Math.max(0, n)) * 255)), i * 4);
   }
   const texture = new DataTexture(data, size, size);

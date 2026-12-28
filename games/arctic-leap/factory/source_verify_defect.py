@@ -38,6 +38,34 @@ elif mode == "weight":
 elif mode == "clip":
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     rig.animation_data.nla_tracks[0].name = "synthetic-wrong-clip-name"
+elif mode == "unweighted-bone":
+    rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+    bpy.context.view_layer.objects.active = rig
+    rig.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bone = rig.data.edit_bones.new("synthetic_auxiliary")
+    bone.head = (.12,0,.1)
+    bone.tail = (.12,0,.2)
+    bone.parent = rig.data.edit_bones["root"]
+    bone.use_connect = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.update()
+elif mode == "multi-mesh":
+    mesh = next(o for o in bpy.context.scene.objects if o.type == "MESH")
+    second = mesh.copy()
+    second.data = mesh.data.copy()
+    second.name = "Synthetic secondary skinned mesh"
+    bpy.context.scene.collection.objects.link(second)
+    # Distinct geometry and a different normalized influence assignment.
+    # Both objects have vertex indices 0..7, so index-only matching is invalid.
+    for vertex in second.data.vertices:
+        vertex.co *= .35
+    indices = [v.index for v in second.data.vertices]
+    for group in second.vertex_groups:
+        group.remove(indices)
+    second.vertex_groups["tip"].add(indices,1,"REPLACE")
+    second.data.update()
+    bpy.context.view_layer.update()
 elif mode == "root-motion":
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     root = rig.pose.bones["root"]
@@ -173,7 +201,7 @@ elif mode in {"static-clip", "object-only-clip", "muted-clip"}:
 else:
     raise RuntimeError("Unknown synthetic fixture variant")
 bpy.ops.wm.save_as_mainfile(filepath=target, compress=False)
-if mode in {"packed", "ancestor-clip", "root-motion", "stable-modifier", "rest-revision", "hierarchy-revision",
+if mode in {"packed", "ancestor-clip", "unweighted-bone", "multi-mesh", "root-motion", "stable-modifier", "rest-revision", "hierarchy-revision",
             "material-revision", "binding-revision", "position-revision"}:
     bpy.ops.export_scene.gltf(filepath=str(Path(target).with_suffix(".glb")), export_format="GLB",
         export_animations=True, export_animation_mode="NLA_TRACKS",
