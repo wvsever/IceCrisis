@@ -80,7 +80,7 @@ export class SnowNodeMaterials {
     }
     // Ambient contact shading only in this increment; no displacement or direct
     // light injection. The six existing joints fade using authoritative contact.
-    let shade = float(1);
+    let shade = float(1).mul(1);
     for (const [i, center] of this.contacts.positions.entries()) {
       const delta = positionWorld.xz.sub(center.xy);
       const turn = this.contacts.turn;
