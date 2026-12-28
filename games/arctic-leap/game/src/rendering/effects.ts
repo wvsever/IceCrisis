@@ -1,4 +1,4 @@
-import { Group, Mesh, Vector2, Vector4, type ShaderMaterial } from 'three';
+import { Group, Mesh, Vector2, Vector4 } from 'three';
 import type { Moment, Paw } from '../feedback/moments';
 import type { SwimWake } from '../feedback/swim-wake';
 import { directionToWorld, floePose, floeTop, toLocal, toWorld, type Course, type FloePose } from '../simulation/course';
@@ -7,7 +7,8 @@ import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import { RECOVERY } from '../simulation/constants';
 import type { Bear } from '../simulation/simulation';
 import { DAYLIGHT, type LightProfile } from './light';
-import { airMaterial, BREATH, DROP, foamMaterial, POWDER, printMaterial, SNOW, SPRAY, snowfallMaterial, type EffectUniforms } from './effects/materials';
+import { BREATH, DROP, POWDER, SNOW, SPRAY, type EffectUniforms } from './effects/materials';
+import { legacyEffectMaterials, type EffectMaterialFactory, type EffectMaterialPass } from './effects/material-factory';
 import { Pool } from './effects/pool';
 import { snowfallPool } from './effects/snowfall';
 import { spriteTexture } from './effects/texture';
@@ -77,27 +78,30 @@ export class Effects {
   private effort = 0;
   private last = 0;
 
-  constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null, light: LightProfile = DAYLIGHT) {
+  constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null, light: LightProfile = DAYLIGHT, materials: EffectMaterialFactory = legacyEffectMaterials) {
     const level = (this.level = EFFECTS[quality]);
     this.floes = course.floes.map(() => new Vector4(0, 0, 1, 0));
     this.air = new Pool(level.air, ['from', 'go', 'look', 'more']);
     this.foam = new Pool(level.foam + level.wake, ['from', 'go', 'look'], level.wake);
     this.prints = new Pool(level.prints, ['from', 'go', 'look']);
     this.meshes = [
-      { pool: this.prints, mesh: this.add(this.prints, printMaterial(this.uniforms, this.floes, light), 1) },
-      { pool: this.foam, mesh: this.add(this.foam, foamMaterial(this.uniforms, light), 0.5) },
-      { pool: this.air, mesh: this.add(this.air, airMaterial(this.uniforms, light), 3) },
+      { pool: this.prints, mesh: this.add(this.prints, materials('prints', this.uniforms, this.floes, light), 1) },
+      { pool: this.foam, mesh: this.add(this.foam, materials('foam', this.uniforms, this.floes, light), 0.5) },
+      { pool: this.air, mesh: this.add(this.air, materials('air', this.uniforms, this.floes, light), 3) },
     ];
-    if (level.flakes) this.add(snowfallPool(level.flakes), snowfallMaterial(this.uniforms, light), 2);
+    if (level.flakes) this.add(snowfallPool(level.flakes), materials('snowfall', this.uniforms, this.floes, light), 2);
     this.reset();
   }
 
-  private add(pool: Pool, material: ShaderMaterial, order: number): Mesh {
-    const mesh = new Mesh(pool.geometry, material);
+  private add(pool: Pool, pass: EffectMaterialPass, order: number): Mesh {
+    const mesh = new Mesh(pool.geometry, pass.material);
     mesh.frustumCulled = false;
     // Water is drawn at 0 and would cover anything transparent beyond the bear.
     mesh.renderOrder = order;
-    mesh.onBeforeRender = (renderer) => { this.uniforms.uPixels.value = renderer.getDrawingBufferSize(this.size).y; };
+    mesh.onBeforeRender = (renderer) => {
+      this.uniforms.uPixels.value = renderer.getDrawingBufferSize(this.size).y;
+      pass.sync?.();
+    };
     this.group.add(mesh);
     return mesh;
   }
@@ -107,7 +111,13 @@ export class Effects {
 
   /** Clears the last run. */
   reset() {
-    for (const { pool } of this.meshes) pool.clear();
+    for (const { pool, mesh } of this.meshes) { pool.clear(); mesh.visible = false; }
+    this.uniforms.uTime.value = 0;
+    this.uniforms.uWaterOrigin.value.set(0, 0);
+    for (let i = 0; i < this.floes.length; i++) {
+      const p = floePose(this.course.floes[i]!, 0);
+      this.floes[i]!.set(p.x, p.z, p.cos, p.sin);
+    }
     this.random = createRandom((this.course.seed ^ 0x5ea) >>> 0);
     this.wakeRandom = createRandom((this.course.seed ^ 0x57a9e) >>> 0);
     this.wetUntil = this.lastDrip = this.effort = this.last = 0;

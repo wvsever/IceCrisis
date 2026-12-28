@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { DebugView } from '../src/game';
-import { DT } from '../src/simulation/constants';
+import { DT, SCORE } from '../src/simulation/constants';
+import type { Course } from '../src/simulation/course';
+import { buildCatchWitness } from './catch-witness';
 import { createGame, idleControls, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
 import { writeRuntimeEvidence } from './runtime-evidence.mjs';
 import { buildCourseWitness } from '../src/world/course-witness';
@@ -158,6 +160,55 @@ function divergence(a: unknown, b: unknown, path = 'state'): string | null {
   return null;
 }
 
+async function driveTape(page: Page, course: Course, tape: readonly Controls[]) {
+  const oracle = createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
+  // The witness supplies world-space swimming directions. Translate them into W plus
+  // drag-to-aim DOM input, preserving the fixed tick schedule. Fractional mouse deltas
+  // are test-only synthetic inputs; they do not represent physical mouse precision.
+  // Read actual aim from the game and use it to independently compute the oracle input.
+  for (let offset = 0; offset < tape.length; offset += 8) {
+    const frames = await page.evaluate(({ chunk, delta }) => {
+      const h = window as unknown as Harness, canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
+      const key = (code: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
+      const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
+      return chunk.map(control => {
+        const moving = Math.hypot(control.moveX, control.moveZ) > 0;
+        const yaw = moving ? Math.atan2(control.moveX, control.moveZ) : control.aimYaw;
+        const previous = h.arcticLeap.aim();
+        const dx = -wrap(yaw - previous.yaw) / 0.0024, dy = -(control.aimPitch - previous.pitch) / 0.0024;
+        if (dx !== 0 || dy !== 0) {
+          canvas.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
+          const drag = new MouseEvent('mousemove', { buttons: 2 });
+          Object.defineProperties(drag, { movementX: { value: dx }, movementY: { value: dy } });
+          window.dispatchEvent(drag);
+          window.dispatchEvent(new MouseEvent('mouseup', { button: 2, buttons: 0 }));
+        }
+        key('KeyW', moving);
+        key('Space', control.charge);
+        key('KeyE', control.climb);
+        if (control.catch) {
+          canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, buttons: 1 }));
+          window.dispatchEvent(new MouseEvent('mouseup', { button: 0, buttons: 0 }));
+        }
+        const aim = h.arcticLeap.aim();
+        const input: Controls = { ...control, aimYaw: aim.yaw, aimPitch: aim.pitch,
+          moveX: moving ? Math.sin(aim.yaw) : 0, moveZ: moving ? Math.cos(aim.yaw) : 0 };
+        h.gpu10Frame(delta);
+        return { input, state: structuredClone(h.arcticLeap.state()) };
+      });
+    }, { chunk: tape.slice(offset, offset + 8), delta: tickMs });
+    for (const frame of frames) {
+      actualControls.push(frame.input);
+      stepGame(course, oracle, frame.input);
+      expect(frame.state.tick).toBe(actualControls.length);
+      expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
+      trace.push(frame.state);
+    }
+  }
+
+  return { actualControls, trace };
+}
+
 test('the playable game replays a deliberate miss, swim and climb from its original spawn', async ({ page, browser }, info) => {
   test.setTimeout(360_000);
   const recoverySeed = 2;
@@ -198,46 +249,7 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
   expect(tape.every(c => !c.catch && !c.cancel && !c.walk
     && (Math.hypot(c.moveX, c.moveZ) === 0 || Math.abs(Math.hypot(c.moveX, c.moveZ) - 1) < 1e-8))).toBe(true);
 
-  const oracle = createGame(identity.course), actualControls: Controls[] = [], trace: GameState[] = [];
-  // The witness supplies world-space swimming directions. Translate them into W plus
-  // drag-to-aim DOM input, preserving the fixed tick schedule. Fractional mouse deltas
-  // are test-only synthetic inputs; they do not represent physical mouse precision.
-  // Read actual aim from the game and use it to independently compute the oracle input.
-  for (let offset = 0; offset < tape.length; offset += 8) {
-    const frames = await page.evaluate(({ chunk, delta }) => {
-      const h = window as unknown as Harness, canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
-      const key = (code: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
-      const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
-      return chunk.map(control => {
-        const moving = Math.hypot(control.moveX, control.moveZ) > 0;
-        const yaw = moving ? Math.atan2(control.moveX, control.moveZ) : control.aimYaw;
-        const previous = h.arcticLeap.aim();
-        const dx = -wrap(yaw - previous.yaw) / 0.0024, dy = -(control.aimPitch - previous.pitch) / 0.0024;
-        if (dx !== 0 || dy !== 0) {
-          canvas.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
-          const drag = new MouseEvent('mousemove', { buttons: 2 });
-          Object.defineProperties(drag, { movementX: { value: dx }, movementY: { value: dy } });
-          window.dispatchEvent(drag);
-          window.dispatchEvent(new MouseEvent('mouseup', { button: 2, buttons: 0 }));
-        }
-        key('KeyW', moving);
-        key('Space', control.charge);
-        key('KeyE', control.climb);
-        const aim = h.arcticLeap.aim();
-        const input: Controls = { ...control, aimYaw: aim.yaw, aimPitch: aim.pitch,
-          moveX: moving ? Math.sin(aim.yaw) : 0, moveZ: moving ? Math.cos(aim.yaw) : 0 };
-        h.gpu10Frame(delta);
-        return { input, state: structuredClone(h.arcticLeap.state()) };
-      });
-    }, { chunk: tape.slice(offset, offset + 8), delta: tickMs });
-    for (const frame of frames) {
-      actualControls.push(frame.input);
-      stepGame(identity.course, oracle, frame.input);
-      expect(frame.state.tick).toBe(actualControls.length);
-      expect(divergence(frame.state, oracle), 'recovery tick ' + frame.state.tick).toBeNull();
-      trace.push(frame.state);
-    }
-  }
+  const { actualControls, trace } = await driveTape(page, identity.course, tape);
 
   const modes = trace.map(s => s.bear.mode).filter((mode, i, all) => i === 0 || mode !== all[i - 1]);
   expect(modes).toEqual(['ice', 'air', 'swim', 'climb', 'ice']);
@@ -270,4 +282,77 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
     limitations: ['One WebGL 2 quality preset; not cross-backend equivalence', 'No successful catch in this recovery tape', 'Synthetic frame timing; not a performance measurement or artistic acceptance'],
   });
   await info.attach('runtime-recovery-replay.json', { path, contentType: 'application/json' });
+});
+
+test('the playable game catches one fish, scores once and ignores repeated snaps', async ({ page, browser }, info) => {
+  test.setTimeout(360_000);
+  await page.goto('/?debug&quality=low&seed=' + seed);
+  await page.check('#drag');
+  await installFrameDriver(page);
+  await page.click('#start');
+  await expect(page.locator('#game canvas')).toHaveCount(1, { timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => 'arcticLeap' in window), { timeout: 60_000 }).toBe(true);
+  const identity = await page.evaluate(() => {
+    const view = (window as unknown as Harness).arcticLeap;
+    return { course: view.course, graphics: view.graphics(), aim: view.aim() };
+  });
+  expect(identity.course.seed).toBe(seed);
+  expect(identity.graphics.backend).toBe('webgl2');
+  expect(identity.graphics.phase).toBe('ready');
+  await page.evaluate(() => (window as unknown as Harness).gpu10Frame(0));
+  const initial = await read(page);
+  expect(initial.tick).toBe(0);
+  expect(divergence(initial, createGame(identity.course))).toBeNull();
+
+  const tape = buildCatchWitness(identity.course);
+  expect(tape.length).toBeLessThan(1400);
+  expect(tape.filter(c => c.catch).length).toBeGreaterThan(1);
+  // Negative control: identical locomotion and flight, but no catch button. This
+  // independently checks that the generated trajectory cannot score a fish by itself.
+  const noSnap = createGame(identity.course);
+  for (const control of tape) stepGame(identity.course, noSnap, { ...control, catch: false });
+  expect(noSnap.bear.floe).toBe(1);
+  expect(noSnap.score.fish).toBe(0);
+  expect(noSnap.caught.some(Boolean)).toBe(false);
+
+  const { actualControls, trace } = await driveTape(page, identity.course, tape);
+  const events = trace.flatMap(s => s.events.map(event => ({ tick: s.tick, event })));
+  expect(events.map(e => e.event.type)).toEqual(['launch', 'catch', 'land']);
+  const caught = events.find(e => e.event.type === 'catch')!;
+  if (caught.event.type !== 'catch') throw new Error('Missing actual catch event');
+  expect(caught.event.points).toBe(SCORE.commonFish);
+  const fishId = caught.event.fish;
+  const gap = identity.course.fish.find(f => f.id === fishId)?.gap;
+  expect(gap).toBe(0);
+  const last = trace.at(-1)!;
+  expect(last.bear.mode).toBe('ice');
+  expect(last.bear.floe).toBe(1);
+  expect(last.score.fish).toBe(1);
+  expect(last.score.streak).toBe(1);
+  expect(last.score.points).toBe(noSnap.score.points + SCORE.commonFish);
+  expect(last.score.metres).toBe(noSnap.score.metres);
+  expect(last.caught).toEqual(identity.course.fish.map(f => f.gap === gap));
+  expect(trace.slice(caught.tick - 1).every(s => s.score.fish === 1)).toBe(true);
+  await expect(page.locator('.hud .score strong')).toHaveText(String(last.score.points));
+  await expect(page.locator('.hud .score span').last()).toContainText('1 /');
+  const drawn = await page.evaluate(() => (window as unknown as Harness).arcticLeap.drawn());
+  expect(drawn.passes.main.calls).toBeGreaterThan(0);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  await page.getByRole('button', { name: 'Restart' }).click();
+  const restarted = await read(page);
+  expect(restarted).toEqual(initial);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Exit' }).click();
+  await expect(page.locator('#game > *')).toHaveCount(0);
+
+  const path = info.outputPath('runtime-catch-replay.json');
+  await writeRuntimeEvidence(path, {
+    schema: 2, seed, browser: browser.version(), actualBackend: identity.graphics.backend,
+    viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, noSnap, restarted,
+    methodology: 'Bounded offline search for a safe first-gap catch, replayed through actual DOM controls at fixed RAF ticks. Every state checked against the simulation oracle; repeated snaps must not rescore a caught gap. Negative control is simulation-only.',
+    limitations: ['One WebGL 2 quality preset; not cross-backend equivalence', 'Synthetic frame timing; not a performance benchmark or artistic acceptance'],
+  });
+  await info.attach('runtime-catch-replay.json', { path, contentType: 'application/json' });
 });

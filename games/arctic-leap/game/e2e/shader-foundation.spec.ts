@@ -1,6 +1,28 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 
+// Independent CPU oracle for the documented periodic lattice polynomial.
+// Deliberately use scalar JS arithmetic, not TSL nodes or GPU-generated values.
+const wrapNoise = (x: number) => ((x % 251) + 251) % 251;
+function lattice(x: number, y: number) {
+  const a = wrapNoise(Math.floor(x)), b = wrapNoise(Math.floor(y));
+  const n = wrapNoise(a * 73 + b * 157 + a * b * 17);
+  return wrapNoise(n * n * 13 + n * 97 + 19) / 251;
+}
+function valueNoise(x: number, y: number) {
+  const a = Math.floor(x), b = Math.floor(y);
+  const sx = x - a, sy = y - b;
+  const u = sx * sx * (3 - 2 * sx), v = sy * sy * (3 - 2 * sy);
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  return lerp(lerp(lattice(a, b), lattice(a + 1, b), u),
+    lerp(lattice(a, b + 1), lattice(a + 1, b + 1), u), v);
+}
+function noiseOracle(x: number, y: number) {
+  return [lattice(x, y), valueNoise(x, y),
+    (valueNoise(x, y) + 0.5 * valueNoise(x * 2 + 17, y * 2 + 31)
+      + 0.25 * valueNoise(x * 4 + 51, y * 4 + 93)) / 1.75];
+}
+
 for (const backend of ['webgl2', 'webgpu'] as const) {
   test('GPU-02 shared TSL graph on actual ' + backend, async ({ page }, info) => {
     const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
@@ -59,6 +81,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
           actual: string; compile: { status: string }; negative: { status: string; reason?: string };
           flat: number[]; perturbed: number[]; afterRejected: number[]; invalidStrength: boolean;
           invalidColorSpace: boolean; replacementRejected: boolean; textureRetained: boolean;
+          noiseSamples: { point: number[]; pixel: number[] }[];
         }> };
         return fixture.normalWitness(requested);
       }, backend);
@@ -71,6 +94,18 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(normals.invalidColorSpace).toBe(true);
       expect(normals.replacementRejected).toBe(true);
       expect(normals.textureRetained).toBe(true);
+      expect(normals.noiseSamples).toHaveLength(8);
+      for (const { point, pixel } of normals.noiseSamples) {
+        const expected = noiseOracle(point[0]!, point[1]!);
+        expect(pixel).toHaveLength(4);
+        for (let c = 0; c < 3; c++) expect(Math.abs(pixel[c]! - expected[c]! * 255)).toBeLessThanOrEqual(3);
+        expect(pixel[3]).toBe(255);
+      }
+      const pixels = normals.noiseSamples.map(s => s.pixel);
+      expect(pixels[3]).toEqual(pixels[0]);
+      expect(pixels[4]).toEqual(pixels[1]);
+      expect(pixels[7]).toEqual(pixels[1]);
+      expect(new Set(pixels.map(p => p.join(','))).size).toBeGreaterThan(3);
       expect(normals.negative.status).toBe('failed');
       expect(normals.negative.reason).toContain('GPU02_INTENTIONAL_GRAPH_FAILURE');
       expect(errors).toEqual([]);

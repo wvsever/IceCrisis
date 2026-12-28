@@ -6,6 +6,9 @@ on:
       - 'games/arctic-leap/game/package-lock.json'
       - 'games/arctic-leap/game/package.json'
       - 'games/arctic-leap/game/.npmrc'
+      - 'games/arctic-leap/factory/package.json'
+      - 'requirements.txt'
+      - '.github/workflows/runtime-review.yml'
       - '.github/workflows/arctic-leap-ci-cache.yml'
   workflow_dispatch:
 permissions:
@@ -27,6 +30,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
+            .github/workflows
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -41,3 +48,37 @@ jobs:
           key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Populate browser download cache
         run: npx playwright install chromium
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/factory/package.json
+      - name: Populate validator download cache
+        working-directory: games/arctic-leap/factory
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+  artwork:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/workflows
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            .github/workflows/runtime-review.yml
+      - name: Populate Python download cache
+        run: python -m pip install -r requirements.txt playwright==1.51.0
+      - name: Restore pinned artwork browser binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: artwork-browser-${{ runner.os }}-${{ runner.arch }}-playwright-1.51.0
+      - name: Populate artwork browser download cache
+        run: python -m playwright install chromium webkit
