@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
+import { float } from 'three/tsl';
 import { DAYLIGHT } from '../src/rendering/light';
 import { QUALITY } from '../src/rendering/quality';
-import { cloudOctaves, createDaylightFog, createDaylightSun, createNodeSky, daylightHazeFactor } from '../src/rendering/webgpu-lighting';
+import { cloudOctaves, cloudTransmission, cloudTransmissionNode, createDaylightFog, createDaylightSun, createNodeSky, daylightHazeFactor } from '../src/rendering/webgpu-lighting';
 
 test('node sky is cosmetic and uses a depth-independent node material', () => {
   const sky = createNodeSky(QUALITY.medium.cloudDetail);
@@ -66,4 +67,14 @@ test('cloud detail is bounded across quality presets and invalid values', () => 
     sky.geometry.dispose();
     sky.material.dispose();
   }
+});
+
+test('cloud transmission is bounded, multiplicative and does not brighten the solar disc', () => {
+  expect(cloudTransmission([])).toBe(1);
+  expect(cloudTransmission([0, 0, 0])).toBe(1);
+  expect(cloudTransmission([0.6, 0.5, 0.25])).toBeCloseTo(0.15, 12);
+  expect(cloudTransmission([0.2, 1, 0.3])).toBe(0);
+  expect(cloudTransmission([-1, 0, 0])).toBe(1);
+  expect(cloudTransmission([2, 0, 0])).toBe(0);
+  expect(cloudTransmissionNode(float(0.6), float(0.5), float(0.25))).toBeTruthy();
 });
