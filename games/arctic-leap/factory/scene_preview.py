@@ -14,6 +14,7 @@ from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
 from scene_render_profile import profile, validate_profile, validate_png_header
+from scene_render_shards import load_shard, merge as merge_render_shards
 from scene_visibility import validate_visibility
 from scene_water import validate_water, water_events
 from scene_landmarks import BEAR, FISH
@@ -59,10 +60,13 @@ def build_fixture(blender, folder):
         selection[asset] = revision
     return preview.GitSource(api.main(), repo), selection
 
-def render(blender, source, selection, out, head, synthetic, landmark_mapping=None, *, render_profile=None):
+def render(blender, source, selection, out, head, synthetic, landmark_mapping=None, *, render_profile=None, render_shard=None, shard_folders=None):
     started = time.monotonic()
     render_profile = render_profile if render_profile is not None else ("synthetic" if synthetic else "full-review")
     expected_profile = profile(render_profile, synthetic)
+    require(not (render_shard is not None and shard_folders is not None), "Conflicting scene shard modes")
+    require((render_shard is None and shard_folders is None) or (not synthetic and landmark_mapping is None),
+            "Scene shards require unmapped producer evidence")
     check_selection(selection)
     metrics = {}
     def capture(files, descriptor, spec):
@@ -130,7 +134,16 @@ def render(blender, source, selection, out, head, synthetic, landmark_mapping=No
                "--input",str(stage/"scene.json"),"--out",str(out/"frames")]
         worker_timeout=render_timeout_seconds(synthetic,landmark_mapping is not None)
         print(f"Scene worker hard timeout: {worker_timeout}s (synthetic={synthetic}, mapped={landmark_mapping is not None})",flush=True)
-        subprocess.run(cmd,check=True,timeout=worker_timeout,env=env)
+        input_digest = preview.sha((stage/"scene.json").read_bytes())
+        if shard_folders is not None:
+            merge_render_shards(shard_folders, out/"frames", input_digest, expected_profile)
+        else:
+            if render_shard is not None:
+                cmd.extend(["--render-shard", str(render_shard)])
+            subprocess.run(cmd,check=True,timeout=worker_timeout,env=env)
+        if render_shard is not None:
+            load_shard(out/"frames", render_shard, input_digest, expected_profile)
+            return {"sceneInputSHA256": input_digest, "renderProfile": expected_profile}
         rendered = preview.parse((out/"frames"/"render.json").read_bytes())
         require(rendered["synthetic"] is synthetic and rendered["artisticAcceptance"] is False
                 and rendered["runtimeAcceptance"] is False,"Scene evidence identity mismatch")
