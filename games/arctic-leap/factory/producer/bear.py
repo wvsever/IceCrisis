@@ -121,7 +121,10 @@ def field(p):
     d = facial_recesses(q, d)
     # Fat, muscle and bone under a loose skin: no two places are quite alike.
     p = np.asarray(p, np.float32)
-    body = smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
+    # Keep authored cranial recesses symmetric: fade asymmetric body relief
+    # out before the upper skull and ear bowl, without changing torso relief.
+    body = (smoothstep(.12, .25, q[..., 1]) * smoothstep(.40, .30, q[..., 2])
+            * smoothstep(.72, .66, q[..., 1]))
     d = d - (.0060 * fbm(p * 5, 2, 5) + .0030 * fbm(p * 14, 2, 6)) * body
     return smax(d, .0065 - q[..., 1], .006)
 
