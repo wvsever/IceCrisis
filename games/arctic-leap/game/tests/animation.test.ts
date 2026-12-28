@@ -226,3 +226,20 @@ test('a backward sample does not count the same simulated interval twice', () =>
   frame(0.05, {}, 0, 0.05);
   expect(markers.launch.position.x).toBeCloseTo(before, 6);
 });
+
+test('the mouth stays open during the attempt, and shuts on a fish or when the attempt is over', () => {
+  const missed = setup(), open = (4 / 24) / LENGTHS.catch;
+  missed.play(0.5, { mode: 'air' });
+  for (let left = CATCH.window; left > 0.02; left -= DT) missed.play(DT, { catchTime: left });
+  expect(missed.markers.catch.position.x).toBeCloseTo(open, 5);
+  missed.play(0.1, { catchTime: 0 });
+  expect(missed.markers.catch.position.x).toBeGreaterThan(open + 0.1);
+
+  const caught = setup();
+  caught.play(0.5, { mode: 'air' });
+  for (let i = 0; i < 12; i++) caught.play(DT, { catchTime: CATCH.window - i * DT });
+  expect(caught.markers.catch.position.x).toBeCloseTo(open, 5);
+  caught.animation.bite();
+  for (let i = 12; i < 18; i++) caught.play(DT, { catchTime: CATCH.window - i * DT });
+  expect(caught.markers.catch.position.x).toBeGreaterThan(open + 0.1);
+});
