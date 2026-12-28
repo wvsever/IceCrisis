@@ -297,6 +297,23 @@ class BearMotion(unittest.TestCase):
                 np.testing.assert_allclose(end.rot[bone], start.rot[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
                 np.testing.assert_allclose(end.pos[bone], start.pos[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
 
+    def test_gait_swing_matches_stance_velocity_at_both_contacts(self):
+        # The canonical walk and lope have different duty factors. Check the
+        # continuous target curve, not just the exported 24 Hz sample positions.
+        h = 1e-6
+        for duty, speed, frames in ((.72, .39, 26), (.43, 1.85, 13)):
+            stride = speed * frames / bear_motion.FPS * duty
+            def forward(t):
+                return bear_motion.step(t, duty, stride, .06)[0]
+            expected = -stride / duty
+            for contact in (0., duty, 1.):
+                with self.subTest(duty=duty, contact=contact):
+                    at = forward(contact)
+                    self.assertAlmostEqual((at - forward(contact - h)) / h, expected, delta=1e-4)
+                    self.assertAlmostEqual((forward(contact + h) - at) / h, expected, delta=1e-4)
+            self.assertAlmostEqual(forward(0) - forward(duty), stride)
+            self.assertAlmostEqual(forward(0), forward(1))
+
     def test_planted_paws_move_back_at_the_documented_speed(self):
         for clip, speed, least in (("walk", .39, 15), ("run", 1.85, 4)):
             for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):
