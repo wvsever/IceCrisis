@@ -235,7 +235,7 @@ export class SceneView {
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
     this.ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
-    this.scenery.update(time, at);
+    this.scenery.update(time, at, camera);
     this.scenery.pack.look(camera);
     this.ocean.look(camera);
     this.sky.position.copy(camera.position);
