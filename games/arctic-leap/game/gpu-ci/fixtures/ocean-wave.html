@@ -51,10 +51,11 @@ async function init() {
   renderer.domElement.style.display = 'none';
   target = new RenderTarget(width, height);
   renderer.setRenderTarget(target);
-  window.drawOcean = async ({ quality, time, distance }) => {
+  window.drawOcean = async ({ quality, time, distance, section = null, optics = false }) => {
     if (ocean) scene.remove(ocean);
     owner?.material.dispose();
-    owner = createOceanWaveMaterial(quality);
+    owner = createOceanWaveMaterial(quality, undefined, { submergedIce: optics });
+    owner.setSubmergedIce(section);
     owner.setTime(time);
     ocean = new Mesh(geometry, owner.material);
     scene.add(ocean);
@@ -89,7 +90,7 @@ async function init() {
       }
     }
     if (failure || deviceLoss || errors.length) throw Error([failure, deviceLoss, ...errors].filter(Boolean).join('; '));
-    return { requested, actual, quality, time, distance, ...stats,
+    return { requested, actual, quality, time, distance, optics, section, ...stats,
       gpuTime: 'not measured', reflectionPasses: 0 };
   };
   // A positive control on the same renderer/device distinguishes an

@@ -1,6 +1,9 @@
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { cameraPosition, float, modelPosition, modelWorldMatrix, positionGeometry, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { SWELL_COMPONENTS, SWELL_FADE } from './water-surface';
+import { SWELL_FADE } from './water-surface';
+import { oceanSwellNode, oceanSurfaceHeightNode } from './ocean-surface-node';
+import { createSubmergedIceOptics, type SubmergedIceSection } from './ocean-optics';
+import { fresnelSchlick } from './shaders/optics';
 import { RIPPLE_BANDS, RIPPLE_COUNTS } from './ocean-ripples';
 import { DAYLIGHT, type LightProfile } from './light';
 import { daylightRadianceNode } from './webgpu-lighting';
@@ -13,38 +16,19 @@ import type { QualityName } from './quality';
  * No collision changes, render targets, textures or compute allocations.
  * Not yet integrated into the playable scene or a qualified renderer.
  */
-export function createOceanWaveMaterial(quality: QualityName = 'medium', light: LightProfile = DAYLIGHT) {
+export function createOceanWaveMaterial(quality: QualityName = 'medium', light: LightProfile = DAYLIGHT,
+  options: { submergedIce?: boolean } = {}) {
   const time = uniform(0);
-  const spectrum = (p: typeof positionWorld.xz) => {
-    const waves = SWELL_COMPONENTS.map(({ kx, kz, omega, amplitude }) => {
-      const phase = p.dot(vec2(kx, kz)).sub(time.mul(omega)).toVar();
-      const gradient = phase.cos().mul(amplitude).toVar();
-      return {
-        height: phase.sin().mul(amplitude),
-        sx: gradient.mul(kx),
-        sz: gradient.mul(kz),
-      };
-    });
-    // The shared spectrum is nonempty. Reduce expression nodes directly,
-    // rather than assigning expressions to narrowly typed constant nodes.
-    return {
-      height: waves.map(w => w.height).reduce((a, b) => a.add(b)),
-      slope: vec2(
-        waves.map(w => w.sx).reduce((a, b) => a.add(b)),
-        waves.map(w => w.sz).reduce((a, b) => a.add(b)),
-      ),
-    };
-  };
+  const optics = options.submergedIce ? createSubmergedIceOptics() : null;
 
   const material = new MeshBasicNodeMaterial();
   const base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
-  const vertex = spectrum(base.xz);
-  const vertexFade = positionGeometry.xz.length().mul(-SWELL_FADE).exp();
-  material.positionNode = positionGeometry.add(vec3(0, vertex.height.mul(vertexFade), 0));
+  const height = oceanSurfaceHeightNode(base.xz, time, modelPosition.xz);
+  material.positionNode = positionGeometry.add(vec3(0, height, 0));
 
   // Derivative of the actual faded height field, including the radial fade.
   // The tiny denominator floor defines a stable slope at the mesh centre.
-  const fragment = spectrum(positionWorld.xz);
+  const fragment = oceanSwellNode(positionWorld.xz, time);
   const offset = positionWorld.xz.sub(modelPosition.xz);
   const radius = offset.length();
   const fade = radius.mul(-SWELL_FADE).exp();
@@ -66,7 +50,7 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
   const view = toEye.normalize().toVar();
   const facing = normal.dot(view).clamp(0, 1);
   // Schlick Fresnel for air/water (~0.02 normal-incidence reflectance).
-  const fresnel = float(0.02).add(float(1).sub(facing).pow(5).mul(0.98));
+  const fresnel = fresnelSchlick(facing, float(0.02));
   const reflected = view.negate().reflect(normal);
   // Shared linear-radiance sky, without its solar disc: direct sun glitter
   // is evaluated separately. Local geometry reflection/refraction are absent.
@@ -84,7 +68,15 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
   const highlight = a2.div(spread.mul(spread).mul(Math.PI)).min(30)
     .mul(float(0.02).add(view.dot(halfway).clamp(0, 1).oneMinus().pow(5).mul(0.98)))
     .mul(normal.dot(sun).max(0)).mul(light.sun.intensity / 5.2);
-  material.colorNode = fresnel.mix(body, sky).add(sunColor.mul(highlight));
+  const transmitted = optics ? optics.shade(positionWorld, view, normal, body) : body;
+  material.colorNode = fresnel.mix(transmitted, sky).add(sunColor.mul(highlight));
 
-  return { material, setTime(seconds: number) { time.value = seconds; } };
+  return {
+    material,
+    setTime(seconds: number) { time.value = seconds; },
+    setSubmergedIce(section: SubmergedIceSection | null) {
+      if (!optics && section) throw new Error('Submerged ice optics not enabled');
+      optics?.setSection(section);
+    },
+  };
 }
