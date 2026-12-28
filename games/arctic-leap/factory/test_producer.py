@@ -216,6 +216,31 @@ class BearSurface(unittest.TestCase):
             self.assertEqual(len(uv), 3 * len(t))
             self.assertLess(bear.field(v.astype(np.float32)).max(), 0)  # inside the closed mouth
 
+    def test_orbital_opening_retains_posterior_skull_and_bilateral_symmetry(self):
+        eye = bear_rig.EYE
+        points = np.stack([eye + .014 * bear_face.GAZE,
+                           eye + .018 * bear_face.GAZE,
+                           eye - .024 * bear_face.GAZE])
+        distance = bear.field(points)
+        self.assertTrue((distance[:2] > .002).all(), distance)
+        self.assertLess(distance[2], 0.)
+        np.testing.assert_allclose(distance, bear.field(points * [-1, 1, 1]), atol=1e-7)
+
+    def test_ear_bowl_is_open_but_retains_rim_and_posterior_wall(self):
+        points = np.stack([bear_rig.at(.086, .745, .366),
+                           bear_rig.at(.086, .745, .350),
+                           bear_rig.at(.080, .757, .352)])
+        distance = bear.field(points)
+        self.assertGreater(distance[0], .002)
+        self.assertTrue((distance[1:] < 0.).all(), distance)
+        np.testing.assert_allclose(distance, bear.field(points * [-1, 1, 1]), atol=1e-7)
+
+    def test_facial_recesses_preserve_remote_skin_and_mouth_seam(self):
+        points = np.array([[.15, .55, -.10], [.11, .13, .20],
+                           [.03, bear_face.mouth(.59), .59]])
+        original = np.full(len(points), -.006)
+        np.testing.assert_allclose(bear.facial_recesses(points, original), original, atol=1e-7)
+
     def test_muzzle_follicles_are_lateral_bounded_and_asymmetric(self):
         points = np.array([[.035, .650, .570], [-.035, .650, .570],
                            [0., .650, .570], [.035, .650, .570],
