@@ -427,3 +427,45 @@ test('primitive consolidation refuses transparent materials, differing attribute
     assert.equal(consolidatePrimitives(encode(json,bin)).removedPrimitives,0);
   }
 });
+
+const {disjointFixture}=require('./synthetic_disjoint_fixture.cjs');
+const {consolidateDisjointPrimitives,verifyDisjointEquivalence}=require('./optimize_glb.cjs');
+test('disjoint consolidation preserves every record and rebases all corners, with independent verification',async()=>{
+  const input=disjointFixture(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const result=await optimize(input,spec,m,'core-glb-disjoint-primitive-consolidation-v1'),r=result.report;
+  assert.equal(r.before.drawCalls,16);assert.equal(r.after.drawCalls,1);
+  assert.equal(r.drawCallsSaved,15);assert.equal(r.before.triangles,64);assert.equal(r.after.triangles,64);
+  assert.equal(r.before.vertices,64);assert.equal(r.after.vertices,64);
+  assert.deepEqual(r.before.geometryReferencedViewBytes,r.after.geometryReferencedViewBytes);
+  assert.deepEqual(r.before.clips,r.after.clips);
+  assert.equal(r.before.animationReferencedViewBytes,r.after.animationReferencedViewBytes);
+  assert.deepEqual(verifyDisjointEquivalence(input,result.bytes),{removedPrimitives:15,removedRepeatedVertexReferences:0});
+  assert.deepEqual(consolidateDisjointPrimitives(input).bytes,result.bytes);
+  assert.deepEqual(consolidateDisjointPrimitives(result.bytes).bytes,result.bytes);
+  const {json,bin}=parseGlb(result.bytes),p=json.meshes[0].primitives[0];
+  const idx=json.bufferViews[json.accessors[p.indices].bufferView],bad=Buffer.from(bin);
+  bad.writeUInt16LE(0,idx.byteOffset+24);
+  assert.throws(()=>verifyDisjointEquivalence(input,encode(json,bad)),/triangle corner changed/);
+  const changed=Buffer.from(bin);changed[json.bufferViews[json.accessors[p.attributes.POSITION].bufferView].byteOffset]^=1;
+  assert.throws(()=>verifyDisjointEquivalence(input,encode(json,changed)),/vertex record changed/);
+  const anim=Buffer.from(bin);anim[json.bufferViews[json.accessors[json.animations[0].samplers[0].input].bufferView].byteOffset]^=1;
+  assert.throws(()=>verifyDisjointEquivalence(input,encode(json,anim)),/Unrelated view changed/);
+  console.log('SYNTHETIC_DISJOINT_OPTIMIZATION_EVIDENCE '+JSON.stringify(r));
+  if(process.env.ARCTIC_DISJOINT_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_DISJOINT_OPTIMIZATION_REPORT,
+    JSON.stringify({...r,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+});
+test('disjoint consolidation rejects incompatible, shared and overlapping layouts',()=>{
+  assert.equal(consolidateDisjointPrimitives(disjointFixture({transparent:true})).removedPrimitives,0);
+  for(const mutate of [
+    j=>{j.meshes[0].primitives[1].attributes.NORMAL=0;},
+    j=>{j.materials.push(structuredClone(j.materials[0]));j.meshes[0].primitives[1].material=1;},
+    j=>{j.meshes[0].primitives[1].extras={authored:true};},
+    j=>{j.bufferViews.push({buffer:0,byteOffset:4,byteLength:4});},
+    j=>{j.accessors[j.meshes[0].primitives[1].indices].componentType=5125;},
+    j=>{j.animations[0].samplers[0].output=0;}
+  ]){
+    const {json,bin}=parseGlb(disjointFixture());mutate(json);
+    assert.equal(consolidateDisjointPrimitives(encode(json,bin)).removedPrimitives,0);
+  }
+});

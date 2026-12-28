@@ -108,14 +108,21 @@ def eye_texture(size=256):
     y, x = (np.mgrid[0:size, 0:size].astype(np.float32) + .5) / size * 2 - 1
     r, a = np.hypot(x, y) * 90, np.arctan2(y, x)  # degrees from the middle of the pupil
     rays = fbm(np.stack([np.cos(a) * 9, np.sin(a) * 9, r * .04], -1), 3, 4)
-    iris = np.array([.115, .062, .030]) * (1 + .7 * rays + .5 * smoothstep(34, 18, r))[..., None]
-    color = mix(iris, (.010, .007, .006), smoothstep(17, 14, r))
-    color = mix(color, (.020, .013, .010), smoothstep(33, 39, r))
-    white = np.array([.33, .25, .215]) * (1 + .25 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
-    color = mix(color, white, smoothstep(43, 50, r))
-    # The bright sky that a wet eye always mirrors, just above the pupil: the real reflection is lost under the lid.
-    sky = smoothstep(1, .55, np.hypot(x / .115, (y + .15) / .062))
-    return core.to8(np.clip(mix(color, (.80, .87, .93), .85 * sky), 0, 1))
+    # Dark brown iris and round pupil, rather than a high-contrast human eye.
+    # Species reference (not juvenile measurements or copied photographic pixels):
+    # https://seaworld.org/animals/all-about/polar-bears/characteristics/
+    # https://pmc.ncbi.nlm.nih.gov/articles/PMC8997068/
+    crypts = fbm(np.stack([np.cos(a) * 17, np.sin(a) * 17, r * .12], -1), 2, 41)
+    collarette = np.exp(-((r - 23) / 3.8) ** 2)
+    iris = np.array([.100, .055, .029]) * (1 + .48 * rays + .20 * crypts + .25 * collarette)[..., None]
+    color = mix(iris, (.008, .006, .005), smoothstep(18, 15, r))
+    color = mix(color, (.019, .012, .009), smoothstep(33, 39, r))
+    sclera = np.array([.21, .155, .125]) * (1 + .20 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
+    color = mix(color, sclera, smoothstep(43, 53, r))
+    # Retain a restrained static catchlight for the draft's existing review
+    # lighting. This is a painted fallback, NOT a dynamic corneal reflection.
+    sky = smoothstep(1, .25, np.hypot(x / .085, (y + .15) / .050))
+    return core.to8(np.clip(mix(color, (.62, .68, .74), .60 * sky), 0, 1))
 
 
 def claw_texture(size=64):
@@ -154,14 +161,18 @@ def seam(az):
     return -5 + 5 * az / 42 - 4 * np.clip(-az / 45, 0, 1.3) ** 2 + 4 * np.clip(az / 39, 0, 1.6) ** 2
 
 
-def eye(rings=11, segments=18):
+def cornea_radius(angle):
+    """Radial envelope in metres, with angle in radians from the optical axis."""
+    return EYE_R * (1 + .045 * smoothstep(.70, 0, angle))
+
+
+def eye(rings=17, segments=24):
     r = np.radians(np.linspace(0, 112, rings))[:, None]
     a = np.linspace(0, 2 * np.pi, segments + 1)[None]
     d = np.cos(r)[..., None] * GAZE + (np.sin(r) * np.cos(a))[..., None] * OUT + (np.sin(r) * np.sin(a))[..., None] * UP
     # The cornea stands out a little from the ball.
-    bulge = 1 + .045 * smoothstep(.70, 0, r)
     uv = .5 + (r / np.pi)[..., None] * np.stack([np.cos(a), np.sin(a)], -1)
-    return sheet(EYE + d * EYE_R * bulge[..., None], np.clip(uv, .01, .99), EYE)
+    return sheet(EYE + d * cornea_radius(r)[..., None], np.clip(uv, .01, .99), EYE)
 
 
 def eye_rim(segments=32):
@@ -180,7 +191,11 @@ def lid(upper, columns=13, rows=6):
     az = np.linspace(-62, 66, columns)
     s = np.linspace(0, 1, rows)[:, None] ** 1.3
     el = seam(az) + ((46 if upper else -58) - seam(az)) * s
-    points = on_eye(np.broadcast_to(az, el.shape), el) * (EYE_R + np.where(s < .02, .0002, .0007))[..., None]
+    # The lid rotates about the eye centre. Allow for the corneal bulge
+    # throughout the blink, not just the spherical part of the eyeball.
+    # Extra margin accounts for the chord error of the triangulated lid.
+    radius = cornea_radius(0) + np.where(s < .02, .0005, .0007)
+    points = on_eye(np.broadcast_to(az, el.shape), el) * radius[..., None]
     turn = rx(-(LID_CLOSED if upper else LIDLOW_CLOSED))
     uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, columns), .10 + .75 * s), -1)
     return sheet(EYE + points @ turn.T, patch("lid")(uv), EYE)
