@@ -1,10 +1,10 @@
-import { Color, MeshDepthMaterial, type Data3DTexture, type IUniform, type MeshStandardMaterial } from 'three';
+import { Color, MeshDepthMaterial, Vector3, type Data3DTexture, type IUniform, type MeshStandardMaterial } from 'three';
 import { STRAND_TILE } from './fur-strands';
 
 /** What the coat shader draws: a layer of hair, the skin under it, or a loose lock. */
 export type FurPart = 'shell' | 'skin' | 'lock';
 
-export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uCoatSnow: IUniform<number>; uBounce: IUniform<number> }
+export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uCoatSnow: IUniform<number>; uBounce: IUniform<number>; uSea: IUniform<Vector3> }
 
 export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uStrands: { value: strands },
@@ -17,6 +17,8 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uCoatSnow: { value: 0 },
   /** Light that comes up from the snow, 0 to 1. */
   uBounce: { value: 1 },
+  /** Height of the water around the bear: at x = z = 0, and its slope along x and z. */
+  uSea: { value: new Vector3() },
   uRootTint: { value: new Color(0.88, 0.80, 0.69) },
 });
 
@@ -28,6 +30,7 @@ attribute vec2 uv1;
 attribute vec2 uv2;
 #endif
 uniform float uLayers;
+uniform vec3 uSea;
 uniform float uWet;
 uniform float uWetLine;
 varying vec3 vFurRoot;
@@ -40,7 +43,7 @@ attribute vec2 furLock;
 varying vec2 vFurLock;
 #endif
 varying vec4 vFur; // height of this layer, standing height in metres, clumping, wetness
-varying float vFurSunk; // metres under still water
+varying float vFurSunk; // metres under the water
 `;
 
 /** The longest guard hairs reach this much further than the coat, whose height the model gives. */
@@ -108,7 +111,8 @@ const VERTEX_VIEW = /* glsl */ `
 #endif
   vFurEye = transpose(furSkin) * (transpose(mat3(modelViewMatrix)) * toEye);
   vFurHair = mat3(modelViewMatrix) * (furSkin * along);
-  vFurSunk = -(modelMatrix * vec4(transformed, 1.0)).y;
+  vec3 furPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vFurSunk = uSea.x + uSea.y * furPlace.x + uSea.z * furPlace.z - furPlace.y;
 `;
 
 /** Strings of wet hair repeat the tufts at this scale, drawn out over four looks this far apart, in metres. */
@@ -362,7 +366,8 @@ const FRAGMENT_OCCLUSION = /* glsl */ `
 
 /** Light is lost on its way through the water, so the body fades into it with depth instead of glowing through. */
 const FRAGMENT_SUNK = /* glsl */ `
-  if (vFurSunk > 0.0) gl_FragColor.rgb = mix(vec3(0.002, 0.028, 0.050), gl_FragColor.rgb * vec3(0.28, 0.50, 0.56), exp(-13.0 * vFurSunk));
+  // Small ripples wet the coat up and down, so there is no sharp line.
+  if (vFurSunk > -0.015) gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(0.002, 0.028, 0.050), gl_FragColor.rgb * vec3(0.28, 0.50, 0.56), exp(-13.0 * max(vFurSunk, 0.0))), smoothstep(-0.015, 0.03, vFurSunk));
 `;
 
 /** Replaces a piece of Three's shader and fails loudly when a new version of Three no longer has it. */
