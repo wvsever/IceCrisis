@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { BearAnimation, climbLead } from '../src/rendering/animation';
 import { Afloat } from '../src/rendering/bear-afloat';
 import { PawLevel } from '../src/rendering/bear-paws';
-import { pawAbove, SnowLevel, snowUnder } from '../src/rendering/snow-level';
+import { pawAbove, SnowLevel, snowUnder, weightOnIce } from '../src/rendering/snow-level';
 import { BEAR, DT, RECOVERY } from '../src/simulation/constants';
 import { floePose, toLocal, toWorld, type Course } from '../src/simulation/course';
 import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';
@@ -26,8 +26,8 @@ interface Frame { floe: number; mode: Bear['mode']; time: number; height: number
 
 const load = async (id: string) => { const file = await new GLTFLoader().parseAsync(readShape(`${id}.glb`).buffer, ''); file.scene.animations = file.animations; return file.scene as Object3D; };
 
-/** Swims straight at a side of the floe, climbs with the key held and then stands for a second. */
-function replay(course: Course, model: Object3D, level: SnowLevel, floe: number, from: number): Frame[] {
+/** Swims straight at a side of the floe, climbs with the key held and then stands for a second. Draws one picture in every `every` ticks; `restart` puts it back on the middle of the floe, that many seconds into the climb. */
+function replay(course: Course, model: Object3D, level: SnowLevel, floe: number, from: number, { every = 1, restart = Infinity } = {}): Frame[] {
   const state = createGame(course), { bear } = state, shape = FLOE_SHAPES[course.floes[floe]!.model], frames: Frame[] = [];
   const start = floePose(course.floes[floe]!, 0), out = toWorld(start, Math.sin(from) * 5, Math.cos(from) * 5), yaw = Math.atan2(start.x - out.x, start.z - out.z);
   Object.assign(bear, { mode: 'swim', position: { x: out.x, y: BEAR.swimHeight, z: out.z }, velocity: { x: 0, y: 0, z: 0 }, yaw });
@@ -35,22 +35,30 @@ function replay(course: Course, model: Object3D, level: SnowLevel, floe: number,
   model.traverse((o) => { if ((o as Mesh).isMesh && (o as SkinnedMesh).isSkinnedMesh) skins.push(o as SkinnedMesh); });
   for (const name of ['pelvis', 'chest', 'head', ...Object.values(PAWS)]) joints.push(model.getObjectByName(name)!);
   const last = new Map<Object3D, { x: number; y: number; z: number }>(), p = new Vector3();
-  let raised = 0, stood = 0;
+  const seconds = DT * every;
+  let raised = 0, stood = 0, before = structuredClone(bear);
   for (let tick = 0; tick < 1200 && stood < 60; tick++) {
-    const before = structuredClone(bear), position = bear.position, away = { x: start.x - position.x, z: start.z - position.z }, far = Math.hypot(away.x, away.z);
+    const position = bear.position, away = { x: start.x - position.x, z: start.z - position.z }, far = Math.hypot(away.x, away.z);
     const swimming = bear.mode === 'swim';
     // `moveZ` is ahead of where the player looks.
     stepGame(course, state, { ...idleControls(), aimYaw: Math.atan2(away.x, away.z), moveZ: swimming && far > 0.5 ? 1 : 0, climb: swimming && tick > 30 });
+    if (state.tick % every) continue;
     const time = state.tick * DT, pose = floePose(course.floes[floe]!, time), at = bear.position, moved = Math.hypot(at.x - before.position.x, at.z - before.position.z);
+    if (bear.mode === 'climb' && bear.climb.time > restart) {
+      restart = Infinity;
+      Object.assign(bear, { mode: 'ice', floe, local: { x: 0, z: 0 }, position: { x: pose.x, y: shape.top, z: pose.z }, velocity: { x: 0, y: 0, z: 0 } });
+      before = structuredClone(bear); raised = 0; paws.reset(); afloat.reset(); last.clear();
+      continue;
+    }
     const place = toLocal(pose, at.x, at.z);
-    raised += ((bear.mode === 'ice' ? snowUnder(level, place.x, place.z, bear.yaw - pose.yaw, shape.top) : 0) - raised) * (1 - Math.exp(-DT / 0.07));
+    raised += (weightOnIce(bear) * snowUnder(level, place.x, place.z, bear.yaw - pose.yaw, shape.top) - raised) * (1 - Math.exp(-seconds / 0.07));
     paws.release();
-    animation.update(bear, bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT, DT, time);
-    afloat.update(course, bear, at, bear.yaw, time, DT);
+    animation.update(bear, bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / seconds, seconds, time);
+    afloat.update(course, bear, at, bear.yaw, time, seconds);
     const ahead = climbLead(bear) - afloat.back;
     model.position.set(at.x + Math.sin(bear.yaw) * ahead, at.y + afloat.height + raised, at.z + Math.cos(bear.yaw) * ahead);
     model.rotation.set(0, bear.yaw, 0);
-    paws.apply(bear.mode === 'swim' ? null : (x, z) => { const q = toLocal(pose, x, z); return pawAbove(level, q.x, q.z, shape.top) - raised; }, DT);
+    paws.apply(bear.mode === 'swim' ? null : (x, z) => { const q = toLocal(pose, x, z); return pawAbove(level, q.x, q.z, shape.top) - raised; }, seconds);
     model.updateMatrixWorld(true);
 
     const local = (v: Vector3) => ({ ...toLocal(pose, v.x, v.z), y: v.y });
@@ -79,7 +87,8 @@ function replay(course: Course, model: Object3D, level: SnowLevel, floe: number,
       }
     }
     frames.push({ floe: bear.floe, mode: bear.mode, time: bear.climb.time, height: local(joints[1]!.getWorldPosition(p)).y, paws: row, deepest, step });
-    if (bear.mode === 'ice') stood++;
+    before = structuredClone(bear);
+    if (bear.mode === 'ice') stood += every;
   }
   return frames;
 }
@@ -126,13 +135,9 @@ describe('from the water onto the ice', () => {
     });
   });
 
-  test('the weight goes from paw to paw: never more than a moment without one that carries', () => {
+  test('the weight goes from paw to paw: never without one that carries', () => {
     each((climb) => {
-      let without = 0;
-      for (const f of climb.slice(Math.min(first(climb, 'FL'), first(climb, 'FR')))) {
-        without = Object.values(f.paws).some(carries) ? 0 : without + 1;
-        expect(without).toBeLessThanOrEqual(3);
-      }
+      for (const f of climb.slice(Math.min(first(climb, 'FL'), first(climb, 'FR')))) expect(Object.values(f.paws).some(carries)).toBe(true);
     });
   });
 
@@ -148,6 +153,28 @@ describe('from the water onto the ice', () => {
       }
     });
   });
+
+  test('it looks the same at a low frame rate', async () => {
+    const bear = await load('polar-bear-cub'), level = new SnowLevel(await load(course.floes[2]!.model)), all = runs[1]!.frames.filter((f) => f.mode === 'climb');
+    for (const every of [2, 3]) {
+      const few = replay(course, bear, level, 2, 3.5, { every }).filter((f) => f.mode === 'climb');
+      expect(few.length).toBeGreaterThan(all.length / every - 2);
+      for (const f of few) {
+        const same = all.find((g) => Math.abs(g.time - f.time) < DT / 2)!;
+        expect(Math.abs(f.height - same.height)).toBeLessThan(0.02);
+        for (const paw of Object.keys(PAWS) as Paw[]) if (carries(same.paws[paw])) expect(Math.abs(f.paws[paw].above! - same.paws[paw].above!)).toBeLessThan(0.01);
+      }
+    }
+  }, 30_000);
+
+  test('a restart halfway up leaves nothing of the climb behind', async () => {
+    const bear = await load('polar-bear-cub'), level = new SnowLevel(await load(course.floes[2]!.model));
+    for (const restart of [0.2, 0.8, 1.3]) {
+      const after = replay(course, bear, level, 2, 3.5, { restart }).filter((f) => f.mode === 'ice');
+      expect(after.length).toBe(60);
+      for (const f of after.slice(-20)) expect(Object.values(f.paws).filter(({ above }) => Math.abs(above ?? 1) < 0.003).length).toBeGreaterThanOrEqual(3);
+    }
+  }, 30_000);
 
   test('no part of the skin goes far into the ice that one sees', () => {
     each((_, frames) => expect(Math.max(...frames.map((f) => f.deepest))).toBeLessThan(0.05));

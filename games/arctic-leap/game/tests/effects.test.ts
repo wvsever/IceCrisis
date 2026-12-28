@@ -118,6 +118,35 @@ describe('effects', () => {
     expect(effects.air.alive(11.9)).toBe(0);
   });
 
+  test('a climbing bear pushes snow away and leaves prints, on the floe that it climbs', () => {
+    const course = defaultCourse(), { bear } = createGame(course), on = 2, floe = course.floes[on]!;
+    const outline = FLOE_SHAPES[floe.model].outline, edge = outline.reduce((a, b) => (b.z < a.z ? b : a)), to = { x: edge.x, z: edge.z + 0.5 }, from = { x: edge.x, z: edge.z - 0.45 };
+    const climb = (count: number) => {
+      const effects = new Effects(course, 'high');
+      effects.handle({ type: 'climb', position: bear.position, yaw: 0, floe: on }, 0);
+      const seen: number[] = [];
+      for (let i = 0; i <= count; i++) {
+        const time = i / 60, pose = floePose(floe, time), place = toWorld(pose, to.x, to.z), at = { x: place.x, y: floeTop(floe), z: place.z };
+        effects.update(time, poses(time), at, 0, at, { ...bear, mode: 'climb', floe: on, climb: { time, from, to } });
+        seen.push(effects.prints.alive(time));
+      }
+      return { effects, seen };
+    };
+    const { effects, seen } = climb(100);
+    expect(seen[10]).toBe(0);
+    // A print shows once its paw has left it, the last three as the bear walks on. Of the eight places three are too close to this edge for a print.
+    expect(seen.at(-1)).toBe(2);
+    const prints = effects.prints.alive(2.1);
+    expect(prints).toBe(5);
+    for (let i = 0; i < prints; i++) {
+      const [x, , z] = effects.prints.read(i, 0);
+      expect(edgeInfo(outline, x!, z!).inset).toBeGreaterThan(0);
+      expect(Math.abs(x! - edge.x)).toBeLessThan(0.3);
+      expect(effects.prints.read(i, 1)[0]).toBe(on);
+    }
+    expect(contents(climb(100).effects.air)).toEqual(contents(effects.air));
+  });
+
   test('water pours off a climbing bear, beside the ice onto the water and over the ice onto the ice', () => {
     const course = defaultCourse(), effects = new Effects(course, 'high'), { bear } = createGame(course), floe = course.floes[0]!, pose = floePose(floe, 0);
     const top = floeTop(floe), edge = FLOE_SHAPES[floe.model].outline.reduce((a, b) => (b.z < a.z ? b : a)), at = { x: pose.x + edge.x, y: top, z: pose.z + edge.z };

@@ -4,7 +4,7 @@ import { Contact, shadeAt } from '../src/rendering/contact';
 
 function bear() {
   const model = new Object3D();
-  for (const [name, x, y, z] of [['fingersL', 0.1, 0.03, 0.2], ['fingersR', -0.1, 0.03, 0.2], ['toesL', 0.1, 0.03, -0.3], ['toesR', -0.1, 0.03, -0.3], ['belly', 0, 0.4, 0]] as const) {
+  for (const [name, x, y, z] of [['fingersL', 0.1, 0.03, 0.2], ['fingersR', -0.1, 0.03, 0.2], ['toesL', 0.1, 0.03, -0.3], ['toesR', -0.1, 0.03, -0.3], ['belly', 0, 0.4, 0], ['chest', 0, 0.45, 0.2]] as const) {
     const joint = new Object3D();
     joint.name = name;
     joint.position.set(x, y, z);
@@ -36,6 +36,18 @@ describe('the shade under the paws', () => {
     contact.update(model, null);
     expect(uContactDepth.value.every((x) => x === 0)).toBe(true);
     expect(uContactSole.value.every((x) => x > 10)).toBe(true);
+  });
+
+  test('a climbing bear touches the snow only with what is over the ice, and also with its chest', () => {
+    const model = bear(), contact = new Contact(model), { uContactDepth, uContactSole } = contact.uniforms;
+    model.position.set(0, 0.25, 0);
+    // Standing, the chest is far too high to shade the snow by itself.
+    contact.update(model, 0.25);
+    expect(uContactDepth.value[5]).toBe(0);
+    model.getObjectByName('chest')!.position.y = 0.1;
+    contact.update(model, 0.25, null, (_, z) => (z > 0 ? 1 : 0));
+    expect(uContactDepth.value.map((x) => x > 0)).toEqual([true, true, false, false, false, true]);
+    expect(uContactSole.value.map((x) => x < 1)).toEqual([true, true, false, false]);
   });
 
   test('a bear without those joints has none', () => {
