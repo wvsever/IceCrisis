@@ -186,6 +186,33 @@ class BearSurface(unittest.TestCase):
             self.assertEqual(len(uv), 3 * len(t))
             self.assertLess(bear.field(v.astype(np.float32)).max(), 0)  # inside the closed mouth
 
+    def test_muzzle_follicles_are_lateral_bounded_and_asymmetric(self):
+        points = np.array([[.035, .650, .570], [-.035, .650, .570],
+                           [0., .650, .570], [.035, .650, .570],
+                           [.035, .630, .450], [.035, .620, .570]])
+        normals = np.array([[1., 0, 0], [-1., 0, 0], [1., 0, 0],
+                            [-1., 0, 0], [1., 0, 0], [1., 0, 0]])
+        mask = bear_coat.follicle_mask(points, normals)
+        self.assertAlmostEqual(mask[0], 1.)
+        self.assertLess(mask[1], .1)
+        np.testing.assert_array_equal(mask[2:], 0.)
+        np.testing.assert_array_equal(mask, bear_coat.follicle_mask(points, normals))
+        self.assertTrue(((mask >= 0) & (mask <= 1)).all())
+
+    def test_ear_bowl_keeps_pale_rim_and_shorter_inner_fur(self):
+        q = np.array([[.086, .745, .364], [-.086, .745, .364],
+                      [.099, .745, .364], [.086, .745, .346],
+                      [.086, .745, .364]])
+        n = np.array([[0., 0, 1], [0., 0, 1], [0., 0, 1], [0., 0, 1], [0., 0, -1]])
+        mask = bear_coat.ear_recess(q, n)
+        np.testing.assert_allclose(mask, [1., 1., 0., 0., 0.])
+        p = q + bear_rig.SHIFT
+        color, roughness, occlusion, relief = bear_coat.coat(p, n, np.full(len(q), bear_coat.FUR))
+        self.assertLess(color[0].mean(), color[2].mean())
+        self.assertTrue(np.isfinite([*color.ravel(), *roughness, *occlusion, *relief]).all())
+        hair = np.linalg.norm(bear_coat.hair(p, n), axis=1)
+        self.assertLess(hair[0], .65 * hair[2])
+
     def test_ten_pads_and_claws_belong_to_each_pair_of_paws(self):
         claws = bear_face.claws()
         self.assertEqual(len(claws), 20)
