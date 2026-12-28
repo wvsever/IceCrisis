@@ -28,7 +28,7 @@ for (const backend of ['webgl', 'webgpu']) {
       test.skip(backend === 'webgpu' && status.status === 'unavailable', status.reason);
       expect(status.status, status.reason).toBe('ready');
       expect(status.actual).toBe(backend);
-      const measurements: CoatMeasurement[] = [], captures: Buffer[] = [];
+      const measurements: CoatMeasurement[] = [], captures: Uint8Array[] = [];
       for (const profile of ['dry', 'wet', 'snow', 'deformed']) {
         const measurement = await page.evaluate(profile => window.drawCoat!(profile), profile);
         expect(measurement.actual).toBe(backend);
@@ -37,7 +37,7 @@ for (const backend of ['webgl', 'webgpu']) {
         measurements.push(measurement);
         captures.push(await page.locator('canvas').screenshot({ path: info.outputPath('node-coat-' + profile + '.png') }));
       }
-      for (const image of captures.slice(1)) expect(image.equals(captures[0]!)).toBe(false);
+      for (const image of captures.slice(1)) expect(image.length === captures[0]!.length && image.every((byte, i) => byte === captures[0]![i])).toBe(false);
       await info.attach('synthetic-node-coat-measurements', { body: JSON.stringify(measurements, null, 2), contentType: 'application/json' });
       await page.evaluate(() => window.disposeCoat!());
       expect(errors).toEqual([]);
