@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { writeFile } from 'node:fs/promises';
+import { writeRuntimeEvidence } from './runtime-evidence.mjs';
 import { Bot } from './bot';
 import { expectWithinBudget } from './budget';
 
@@ -53,12 +53,12 @@ test('crosses all ten floes, catches fish and falls in once', async ({ page, bro
   expect(score.fish).toBeGreaterThanOrEqual(1);
   console.log('busiest frame:', JSON.stringify(await expectWithinBudget(page)));
   const environment = await page.evaluate(() => ({ userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency, devicePixelRatio, viewport: { width: innerWidth, height: innerHeight } }));
-  await writeFile(info.outputPath('runtime-measurements.json'), JSON.stringify({
-    schema: 1, commit: process.env.HEAD_SHA ?? null, seed, quality: 'low', browser: browser.version(),
-    environment, host: { platform: process.platform, architecture: process.arch },
+  await writeRuntimeEvidence(info.outputPath('runtime-measurements.json'), {
+    schema: 1, seed, quality: 'low', browser: browser.version(),
+    environment,
     assetStatus: 'static build, runtime proxies; no accepted Factory dependency closure attested',
     methodology: 'Live browser, adaptive Bot input; trailing active-play windows up to 600 samples, no warm-up exclusion; screenshots and bot polling may affect timing. Render CPU is elapsed rendering-call time, not total CPU or GPU execution. Do not compare across environments or infer hardware performance from CI.',
     checkpoints,
-  }, null, 2));
+  });
   await page.waitForTimeout(1500);
 });
