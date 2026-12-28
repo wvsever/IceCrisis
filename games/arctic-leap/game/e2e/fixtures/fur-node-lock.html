@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-03 synthetic lock and shadow witness</title></head>
+<body style="margin:0;background:#222"><script type="module">
+import { Bone, BufferAttribute, DataTexture, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Scene, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
+import { WebGPURenderer } from 'three/webgpu';
+import { NodeCoatSkin } from '../../src/rendering/fur-node-skin.ts';
+import { NodeCoatLock } from '../../src/rendering/fur-node-lock.ts';
+import { dryCoat } from '../../src/rendering/fur-weather.ts';
+const requested = new URLSearchParams(location.search).get('backend');
+async function initialize() {
+  if (requested === 'webgpu' && !(await navigator.gpu?.requestAdapter())) {
+    window.lockResult = { status: 'unavailable', reason: 'No WebGPU adapter exposed' }; return;
+  }
+  const renderer = new WebGPURenderer({ antialias: true, forceWebGL: requested === 'webgl' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl' : 'unknown';
+  if (actual !== requested) throw Error('Unexpected backend: ' + actual);
+  renderer.info.autoReset = false;
+  renderer.setSize(320, 240); renderer.setPixelRatio(1);
+  renderer.setClearColor(0x44576b); renderer.shadowMap.enabled = true;
+  document.body.append(renderer.domElement);
+  const scene = new Scene(), camera = new PerspectiveCamera(38, 320/240, 0.1, 20);
+  camera.position.set(1.1, 0.85, 2.0); camera.lookAt(0,0.35,0);
+  const light = new DirectionalLight(0xffefd7, 3); light.position.set(-2,3,2); light.castShadow = true;
+  Object.assign(light.shadow.camera, {left:-1.5,right:1.5,top:1.5,bottom:-1.5,near:0.1,far:10});
+  light.shadow.camera.updateProjectionMatrix(); light.shadow.mapSize.set(512,512);
+  scene.add(light,new HemisphereLight(0xc3dfff,0xc7d7e5,1));
+  const ground = new Mesh(new PlaneGeometry(4,4),new MeshStandardMaterial({color:0xb8c6d6}));
+  ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+  const geometry = new SphereGeometry(0.3,40,24).translate(0,0.32,0);
+  const n = geometry.getAttribute('normal'), a = new Float32Array(n.count*2), b = new Float32Array(n.count*2);
+  function skinAttributes(g) {
+    const count = g.getAttribute('position').count, weights = new Float32Array(count*4);
+    for(let i=0;i<count;i++) weights[i*4]=1;
+    g.setAttribute('skinIndex',new BufferAttribute(new Uint16Array(count*4),4));
+    g.setAttribute('skinWeight',new BufferAttribute(weights,4));
+  }
+  for(let i=0;i<n.count;i++){
+    a.set([n.getX(i)*0.03,n.getY(i)*0.03],i*2);
+    b.set([n.getZ(i)*0.03,0.5],i*2);
+  }
+  geometry.setAttribute('uv1',new BufferAttribute(a,2)); geometry.setAttribute('uv2',new BufferAttribute(b,2)); skinAttributes(geometry);
+  const source = new MeshStandardMaterial({color:0xe9e3d8}), coat = new NodeCoatSkin(source,geometry);
+  const model = new Object3D(), bone = new Bone(), skin = new SkinnedMesh(geometry,coat.material);
+  skin.castShadow = true; model.add(bone,skin); scene.add(model);
+  const cardGeometry = new PlaneGeometry(0.22,0.16,4,8).translate(0,0.53,0.28);
+  skinAttributes(cardGeometry);
+  const pixels = new Uint8Array(32*32*4);
+  for(let y=0;y<32;y++) for(let x=0;x<32;x++){
+    const i=(y*32+x)*4, width=0.46*(1-y/35);
+    pixels.set([235,225,209,Math.abs((x+0.5)/32-0.5)<width && x%5!==0 ? 255:0],i);
+  }
+  const map = new DataTexture(pixels,32,32); map.needsUpdate = true;
+  const lockSource = new MeshStandardMaterial({name:'bear-fur',map,alphaTest:0.5});
+  const card = new SkinnedMesh(cardGeometry,lockSource); model.add(card); scene.updateMatrixWorld(true);
+  const skeleton = new Skeleton([bone]); skin.bind(skeleton); card.bind(skeleton);
+  const lock = new NodeCoatLock(card,geometry);
+  const nextFrame = () => new Promise(resolve=>requestAnimationFrame(resolve));
+  window.drawLock = async profile => {
+    const weather = profile==='wet' ? {...dryCoat(),wet:1,line:1}:dryCoat();
+    coat.weather(weather); lock.weather(weather);
+    card.visible = profile!=='no-lock'; skin.castShadow=profile!=='no-shadow';
+    bone.rotation.z=profile==='rotated'?0.25:0;
+    for(let i=0;i<3;i++){await nextFrame(); renderer.info.reset(); renderer.render(scene,camera);}
+    return {actual,profile,triangles:renderer.info.render.triangles,draws:renderer.info.render.drawCalls,qualification:'synthetic; physical GPU not measured'};
+  };
+  window.disposeLock = () => {lock.dispose();coat.dispose();source.dispose();lockSource.dispose();map.dispose();geometry.dispose();cardGeometry.dispose();skeleton.dispose();ground.geometry.dispose();ground.material.dispose();light.shadow.dispose();renderer.dispose();};
+  await window.drawLock('dry'); window.lockResult={status:'ready',actual};
+}
+initialize().catch(error=>{window.lockResult={status:'failed',reason:String(error)};});
+</script></body></html>

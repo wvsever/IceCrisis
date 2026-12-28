@@ -20,6 +20,7 @@ jobs:
     env:
       HARNESS_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       ARTWORK_SHA: ${{ inputs.artwork_sha || github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
     steps:
       - name: Validate revision
         shell: bash
@@ -28,6 +29,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HARNESS_SHA }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          filter: blob:none
           persist-credentials: false
       - uses: actions/checkout@v4
         if: env.ARTWORK_SHA != env.HARNESS_SHA
@@ -52,14 +55,23 @@ jobs:
           root=.
           if [[ "$ARTWORK_SHA" != "$HARNESS_SHA" ]]; then root=artwork-input; fi
           time python tools/runtime_review.py --root "$root" --expected-head "$ARTWORK_SHA" --out "$RUNNER_TEMP/runtime-review"
+      - name: Classify exact-head artwork browser impact
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/runtime_ci_scope.py --head "$HARNESS_SHA" --artwork "$ARTWORK_SHA" --base "$BASE_SHA" --event "$GITHUB_EVENT_NAME" --out "$RUNNER_TEMP/runtime-review/browser-routing.json" >> "$GITHUB_OUTPUT"
       - name: Restore pinned artwork browser binaries
+        if: steps.scope.outputs.run_browser != 'false'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: artwork-browser-${{ runner.os }}-${{ runner.arch }}-playwright-1.51.0
-      - run: python -m playwright install --with-deps chromium webkit
+      - name: Install artwork browsers and system dependencies
+        if: steps.scope.outputs.run_browser != 'false'
+        run: python -m playwright install --with-deps chromium webkit
       - name: Browser regression
-        if: success()
+        if: steps.scope.outputs.run_browser != 'false'
         run: python tools/runtime_browser_test.py --out "$RUNNER_TEMP/runtime-review"
       - name: Hash generated evidence
         if: always()

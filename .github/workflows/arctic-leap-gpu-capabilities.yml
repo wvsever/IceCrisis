@@ -42,6 +42,9 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify software graphics (not physical GPU performance)
         run: npx playwright test --config playwright.gpu-ci.config.mjs
+      - name: Require actual TSL backend fixture witnesses
+        if: matrix.backend == 'webgpu'
+        run: npx playwright test --config playwright.gpu-fixtures.config.mjs
       - name: Upload exact-head capability evidence
         if: always()
         uses: actions/upload-artifact@v4
