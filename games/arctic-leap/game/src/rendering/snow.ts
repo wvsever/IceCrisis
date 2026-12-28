@@ -8,6 +8,7 @@ ${SUN_GLSL}
 ${CONTACT_GLSL}
 uniform sampler2D uSnowRelief;
 uniform vec4 uSnowPlace; // shift of the pattern, sine and cosine of the wind on this floe
+uniform vec4 uSnowSeam; // direction, offset and width of this floe's own refrozen crack, and how much snow bridges the open ones
 varying vec3 vSnowAt;
 float snowHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 /** Slope along x and z in xy, height in z, of a pattern that is drawn out along the wind. */
@@ -17,7 +18,7 @@ vec3 snowRelief(vec2 p, vec2 scale) {
   vec2 s = (t.xy - 0.5) * 2.0 * scale;
   return vec3(s.x * uSnowPlace.w + s.y * uSnowPlace.z, -s.x * uSnowPlace.z + s.y * uSnowPlace.w, t.z);
 }
-float snowShare, snowGlaze;
+float snowShare, snowGlaze, snowBridge, snowFill;
 `;
 
 /** Where the shader of Three gets something added, and what. Everything after the first line follows the line itself. */
@@ -28,15 +29,29 @@ const FRAGMENT: readonly (readonly [string, string])[] = [
   vec3 snowUp = inverseTransformDirection(normalize(vNormal), viewMatrix);
   snowShare = smoothstep(0.42, 0.68, min(diffuseColor.r, diffuseColor.g)) * smoothstep(0.55, 0.85, snowUp.y);
   vec3 snowBroad = snowRelief(vSnowAt.xz, vec2(0.10, 0.17)), snowDrift = snowRelief(vSnowAt.xz + 3.7, vec2(0.62, 0.17));
+  // Snow has blown into the open cracks and closed some of them, on every floe in other places. Towards the rim they stay open.
+  float snowInside = smoothstep(0.02, 0.16, vSnowAt.y) * smoothstep(2.15, 1.75, length(vSnowAt.xz));
+  snowBridge = snowInside * smoothstep(-0.06, 0.06, uSnowSeam.w - snowRelief(vSnowAt.xz + 9.1, vec2(0.13, 0.16)).z);
+  // Only the crack itself is filled; the snow around it keeps its own grain.
+  snowFill = snowBridge * (1.0 - snowShare);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.94), snowFill);
+  snowShare = max(snowShare, snowBridge);
+  // An old crack that froze shut long ago: a pale blue line, level with the snow.
+  float seamAlong = dot(vSnowAt.xz, vec2(-sin(uSnowSeam.x), cos(uSnowSeam.x)));
+  float seamAway = abs(dot(vSnowAt.xz, vec2(cos(uSnowSeam.x), sin(uSnowSeam.x))) - uSnowSeam.y - 0.55 * (texture2D(uSnowRelief, vec2(seamAlong * 0.11, uSnowSeam.y)).z - 0.5) - 0.10 * (texture2D(uSnowRelief, vec2(seamAlong * 0.6, uSnowSeam.x)).z - 0.5));
+  float seamWide = uSnowSeam.z * (0.5 + snowDrift.z), seamSoft = max(fwidth(seamAway), 0.004);
+  float seam = snowShare * (1.0 - snowBridge) * smoothstep(seamWide + seamSoft, seamWide - seamSoft, seamAway) * min(1.0, seamWide / seamSoft);
   // The wind has swept some places down to old, glazed snow.
   snowGlaze = snowShare * smoothstep(0.55, 0.68, 1.12 - snowBroad.z * 0.7 - snowDrift.z * 0.3);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.965), snowShare * 0.45);
   diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.90, 0.935, 0.965), vec3(1.03), snowDrift.z), snowShare);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.76, 0.87), snowGlaze * 0.7);`],
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.76, 0.87), snowGlaze * 0.7);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.73, 0.85), seam * 0.75);`],
   ['#include <roughnessmap_fragment>', /* glsl */ `
   roughnessFactor = mix(roughnessFactor, 0.34, snowGlaze * 0.8);`],
   ['#include <normal_fragment_maps>', /* glsl */ `
   {
+    normal = normalize(mix(normal, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0), snowFill * 0.85));
     vec3 grain = snowRelief(vSnowAt.xz, vec2(2.9, 1.7));
     vec2 slope = (snowDrift.xy * 0.85 + snowBroad.xy * 1.2 + grain.xy * 0.055) * (1.0 - 0.75 * snowGlaze);
     // From the floe's own directions to the world's.
@@ -117,6 +132,7 @@ export class Snow {
     const random = createRandom(seed ^ 0x5e0);
     for (const floe of floes) {
       const wind = random() * 2 * Math.PI, place = { value: new Vector4(random(), random(), Math.sin(wind), Math.cos(wind)) };
+      const seam = { value: new Vector4(random() * Math.PI, 2.6 * random() - 1.3, 0.012 + 0.03 * random() ** 2, 0.2 + 0.6 * random()) };
       floe.traverse((o) => {
         const mesh = o as Mesh, material = mesh.material;
         // The temporary shapes are plain colours and stay so.
@@ -125,7 +141,7 @@ export class Snow {
         if (sparkle) own.defines = { ...own.defines, SPARKLE: '' };
         own.customProgramCacheKey = () => 'snow';
         own.onBeforeCompile = (shader) => {
-          Object.assign(shader.uniforms, contact.uniforms, { uSnowRelief: { value: this.relief }, uSnowPlace: place });
+          Object.assign(shader.uniforms, contact.uniforms, { uSnowRelief: { value: this.relief }, uSnowPlace: place, uSnowSeam: seam });
           shader.vertexShader = add(shader.vertexShader, VERTEX);
           shader.fragmentShader = add(shader.fragmentShader, FRAGMENT);
         };

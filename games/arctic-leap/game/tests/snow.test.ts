@@ -34,6 +34,15 @@ describe('snow on the floes', () => {
     expect(places[2]).not.toEqual(places[0]);
   });
 
+  test('open cracks are bridged by a different amount of snow on every floe, and each has its own old crack', () => {
+    const shared = new MeshStandardMaterial({ map: new DataTexture() }), floes = Array.from({ length: 10 }, () => floeOf(shared));
+    new Snow(floes, 1, contact, false);
+    const seams = floes.map((f) => (compiled(material(f)).uniforms.uSnowSeam!.value as { toArray(): number[] }).toArray());
+    for (const part of [0, 1, 2, 3]) expect(new Set(seams.map((s) => s[part])).size).toBe(10);
+    // Never all shut or all open.
+    for (const [, , , bridged] of seams) { expect(bridged).toBeGreaterThanOrEqual(0.2); expect(bridged).toBeLessThanOrEqual(0.8); }
+  });
+
   test('temporary shapes keep their plain material', () => {
     const plain = new MeshStandardMaterial(), floe = floeOf(plain);
     new Snow([floe], 1, contact, true);
