@@ -29,7 +29,7 @@ import { Scenery } from './scenery';
 import { Contact } from './contact';
 import { useFilm } from './film';
 import { Snow } from './snow';
-import { SnowLevel, snowAbove, snowUnder } from './snow-level';
+import { SnowLevel, pawAbove, snowUnder } from './snow-level';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
@@ -273,7 +273,7 @@ export class SceneView {
     // A climbing bear already leans on the snow with its front paws. Beside the floe the snow has no height, and nothing changes.
     if ((bear.mode !== 'ice' && bear.mode !== 'climb') || !floe) return null;
     const pose = floePose(floe, time), level = this.levels.get(floe.model)!, { top } = FLOE_SHAPES[floe.model];
-    return (x, z) => { const at = toLocal(pose, x, z); return snowAbove(level, at.x, at.z, top) - this.raised; };
+    return (x, z) => { const at = toLocal(pose, x, z); return pawAbove(level, at.x, at.z, top) - this.raised; };
   }
 
   private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
