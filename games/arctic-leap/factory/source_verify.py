@@ -17,11 +17,12 @@ from rigged_lifecycle import blender_run, candidate
 from source_verify_glb import (verify_inverse_binds, mutation_regressions,
                                verify_vertex_weights, vertex_weight_mutation_regressions)
 from source_verify_animation import (verify_animation, mutation_regression as animation_mutation_regression,
-                                     transient_mutation_regression, root_translation_mutation, mesh_local_mutation)
+                                     transient_mutation_regression, root_translation_mutation, mesh_local_mutation,
+                                     validate_bone_witness, unweighted_bone_mutation, BONE_WITNESS_LIMIT)
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 50 * 1024 * 1024
-PROFILE = "blender-4.5.14-nla-core-glb-v14"
+PROFILE = "blender-4.5.14-nla-core-glb-v15"
 
 def require(ok, message):
     if not ok:
@@ -75,7 +76,7 @@ def validate_skin_bindings(result, spec):
         require(row["bindingSHA256"] == digest(encoded), "Skin binding summary digest mismatch")
 
 
-def verify(blender, spec, descriptor, files, test_weight_mutations=False, test_root_mutation=False, test_mesh_mutation=False):
+def verify(blender, spec, descriptor, files, test_weight_mutations=False, test_root_mutation=False, test_mesh_mutation=False, test_bone_mutation=False):
     started = time.monotonic()
     source = files[descriptor["source"]["path"]]
     runtime = files[descriptor["runtime"]["path"]]
@@ -127,9 +128,11 @@ def verify(blender, spec, descriptor, files, test_weight_mutations=False, test_r
         exported = output_dir / "reexport.glb"
         evidence = output_dir / "source-evidence.json"
         witness = output_dir / "skin-vertices.jsonl"
-        require(set(p.name for p in output_dir.iterdir()) == {exported.name, evidence.name, witness.name},
+        bone_witness = output_dir / "bone-transforms.bin"
+        require(set(p.name for p in output_dir.iterdir()) == {exported.name, evidence.name, witness.name, bone_witness.name},
                 "Unexpected sandbox output")
-        for p, limit in ((exported, LIMIT), (evidence, 1024 * 1024), (witness, LIMIT)):
+        for p, limit in ((exported, LIMIT), (evidence, 1024 * 1024), (witness, LIMIT),
+                         (bone_witness, BONE_WITNESS_LIMIT)):
             st = p.lstat()
             require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit, "Invalid sandbox output")
         data = exported.read_bytes()
@@ -142,6 +145,8 @@ def verify(blender, spec, descriptor, files, test_weight_mutations=False, test_r
         require(master.read_bytes() == source, "Master modified")
         require(data == runtime, "Exact re-export mismatch; source/runtime correspondence not verified")
         inverse_binds = verify_inverse_binds(runtime, result)
+        result["sourceBoneWitnessBytes"] = bone_witness.read_bytes()
+        validate_bone_witness(result)
         animation_witness = result["sourceAnimationWitness"]
         sampled = {(name,i): None for name,indices in animation_witness.get("meshIndices", {}).items()
                    for i in indices}
@@ -155,8 +160,11 @@ def verify(blender, spec, descriptor, files, test_weight_mutations=False, test_r
             mutations.append(root_translation_mutation(runtime, result, sampled))
         if test_mesh_mutation:
             mutations.append(mesh_local_mutation(runtime, result, sampled))
-        # Keep the bounded report, not raw sampled point coordinates.
+        if test_bone_mutation:
+            mutations.append(unweighted_bone_mutation(runtime, result, sampled))
+        # Keep the bounded report, not raw sampled point or joint coordinates.
         del result["sourceAnimationWitness"]
+        del result["sourceBoneWitnessBytes"]
         return dict(result, exportedAnimatedSkinningEvidence=animation, exportedInverseBindEvidence=inverse_binds,
                     exportedVertexWeightEvidence=vertex_weights, vertexWeightMutationRegressions=mutations, profile=PROFILE, revision=descriptor["revision"],
                     runtimeSHA256=digest(runtime), exactReexport=True, sourceVerified=True,
@@ -228,6 +236,10 @@ def fixture(blender):
             require(animated["rootMotionStatus"]=="matched"
                     and all(v["rootMotion"]["sourceSampledPathLengthMetres"]<1e-6
                             for v in animated["clips"].values()), "Static root fixture not verified")
+            require(animated["boneTransformStatus"]=="matched"
+                    and all(v["boneTransforms"]["boneCount"]==2
+                            and v["boneTransforms"]["comparisons"]==50
+                            for v in animated["clips"].values()), "Direct bone comparison incomplete")
             weight_evidence = verified["exportedVertexWeightEvidence"]
             require(weight_evidence["sourceVertices"] == 8 and weight_evidence["runtimeVertices"] > 8,
                     "Positive fixture did not exercise split runtime vertices")
@@ -308,6 +320,22 @@ def fixture(blender):
         multi_result["fixtureVariant"] = "two-mesh-shared-rig"
         refused.extend(multi_result["vertexWeightMutationRegressions"])
         rows.append(multi_result)
+        auxiliary = root / "unweighted-bone.blend"
+        subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
+                        "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
+                        "--", str(folder / "master.blend"), str(auxiliary), "unweighted-bone"], check=True, timeout=60)
+        auxiliary_m, auxiliary_files = revised(m, files, source=auxiliary.read_bytes(),
+                                               runtime=auxiliary.with_suffix(".glb").read_bytes())
+        preview.validate_snapshot(auxiliary_files, auxiliary_m, spec)
+        auxiliary_result = verify(blender, spec, auxiliary_m, auxiliary_files, test_bone_mutation=True)
+        auxiliary_report = auxiliary_result["exportedAnimatedSkinningEvidence"]
+        require(auxiliary_report["status"]=="matched" and auxiliary_report["boneTransformStatus"]=="matched"
+                and all(v["boneTransforms"]["boneCount"]==3
+                        and "synthetic_auxiliary" in v["boneTransforms"]["bones"]
+                        for v in auxiliary_report["clips"].values()), "Unweighted joint fixture incomplete")
+        auxiliary_result["fixtureVariant"] = "unweighted-leaf-joint"
+        refused.extend(auxiliary_result["vertexWeightMutationRegressions"])
+        rows.append(auxiliary_result)
         moving_root = root / "root-motion.blend"
         subprocess.run([str(blender), "--background", "--factory-startup", "--disable-autoexec",
                         "--python-exit-code", "1", "--python", str(HERE / "source_verify_defect.py"),
