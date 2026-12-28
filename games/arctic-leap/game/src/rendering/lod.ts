@@ -9,6 +9,8 @@ export interface Subject {
   radius: number;
   /** Largest error on screen, in pixels, when this is drawn directly. */
   tolerance: number;
+  /** Whether it is at times under water, where the waves blur it. */
+  dives?: boolean;
 }
 
 type View = 'main' | 'mirror';
@@ -16,8 +18,8 @@ interface Part { mesh: Mesh; levels: readonly Level[]; owner: number; at: Record
 
 /** Errors are judged as on a window this high, so that the amount of detail does not depend on the window or the graphics level. */
 const REFERENCE_HEIGHT = 1080;
-/** Waves blur what the water reflects. */
-const MIRROR_TOLERANCE = 4;
+/** Waves blur what the water reflects or covers. */
+const BLURRED_TOLERANCE = 4;
 /** A level is dropped only when the simpler one is clearly good enough, so that it does not flicker between two. */
 const MARGIN = 0.75;
 /** Metres that a shadow may be off. */
@@ -25,7 +27,7 @@ const SHADOW_ERROR = 0.05;
 /** Height below which a fish is entirely under water, where it neither casts a shadow nor shows in the reflection. */
 export const SUBMERGED = -0.3;
 /** Metres beyond which the water hides everything below it. */
-const MURKY = 40;
+const MURKY = 30;
 /** Whether a fish at this height and distance from the camera cannot be seen, and need not be drawn. */
 export const hiddenByWater = (y: number, distance: number) => y < SUBMERGED && distance > MURKY;
 
@@ -69,8 +71,9 @@ export class Detail {
     // A model drawn larger shows its errors larger.
     const near = this.subjects.map(({ model, radius }) => (scale * model.scale.x) / Math.max(0.5, model.position.distanceTo(position) - radius * model.scale.x));
     for (const part of this.parts) {
-      const { tolerance } = this.subjects[part.owner]!, full = view === 'main' && part.owner === standing;
-      part.at[view] = full ? 0 : chooseLevel(part.levels.map((l) => l.error), near[part.owner]!, view === 'main' ? tolerance : MIRROR_TOLERANCE, part.at[view]);
+      const { tolerance, dives, model } = this.subjects[part.owner]!, full = view === 'main' && part.owner === standing;
+      const blurred = view === 'mirror' || (dives && model.position.y < SUBMERGED);
+      part.at[view] = full ? 0 : chooseLevel(part.levels.map((l) => l.error), near[part.owner]!, blurred ? BLURRED_TOLERANCE : tolerance, part.at[view]);
       part.mesh.geometry = part.levels[part.at[view]]!.geometry;
     }
   }

@@ -107,7 +107,7 @@ export class SceneView {
     this.detail = new Detail(this.renderer, [
       ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 2 })),
       ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 2 })),
-      ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5 })),
+      ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5, dives: true })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
     this.contact = new Contact(this.bear, this.floes);

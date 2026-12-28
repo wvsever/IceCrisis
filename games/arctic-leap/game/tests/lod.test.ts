@@ -75,6 +75,14 @@ describe('models with levels', () => {
     return { detail, mesh, plain, seen, shadowMap, original: bumpy.geometry };
   };
 
+  test('a fish under water is drawn more simply than the same fish in the air', () => {
+    const mesh = new Mesh(bumpy.geometry), detail = new Detail({ shadowMap: { render() {} } } as unknown as WebGLRenderer, [{ model: mesh, radius: 0, tolerance: 1.5, dives: true }]);
+    const drawn = (y: number, distance: number) => { mesh.position.y = y; detail.use('main', camera(distance), -1); return triangles(mesh.geometry); };
+    const distances = [10, 20, 40, 80, 160, 320], air = distances.map((d) => drawn(0, d)), water = distances.map((d) => drawn(SUBMERGED - 0.1, d));
+    water.forEach((n, i) => expect(n).toBeLessThanOrEqual(air[i]!));
+    expect(water.some((n, i) => n < air[i]!)).toBe(true);
+  });
+
   test('distance simplifies the view; the ice under the bear stays complete; temporary shapes never change', () => {
     const { detail, mesh, plain, original } = setUp(), shape = plain.geometry;
     detail.use('main', camera(400), -1);
