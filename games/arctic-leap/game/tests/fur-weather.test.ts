@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { DRYING, dryCoat, SHEDDING, weather, type Weathering } from '../src/rendering/fur-weather';
 import { BEAR, DT } from '../src/simulation/constants';
-import type { BearMode } from '../src/simulation/simulation';
+import { createGame, idleControls, stepGame, type BearMode, type Controls } from '../src/simulation/simulation';
+import { makeCourse, makeFloe, standAt } from './helpers';
 
 function live(state: Weathering, seconds: number, mode: BearMode, height = 0.18, speed = 0, step = DT) {
   for (let end = state.time + seconds; state.time < end - 1e-9;) state = weather(state, Math.min(end, state.time + step), mode, height, speed);
@@ -90,4 +91,80 @@ test('constant-state snow settling and shedding agree across sampling rates', ()
   const a = sequence(DT), b = sequence(1 / 144);
   expect(a.coatSnow).toBeCloseTo(b.coatSnow, 8);
   expect(a.snow).toBeCloseTo(b.snow, 8);
+});
+
+test('fixed-tick coat replay survives different draw batching through a real splash and climb', () => {
+  function replay(drawEvery: number) {
+    const course = makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7.5), makeFloe(2, 0, 60)]);
+    const state = createGame(course), coat = new CoatHistory(), trace: Weathering[] = [];
+    standAt(course, state, 0, { x: 0, z: 2 });
+    const tick = (controls: Partial<Controls>) => {
+      stepGame(course, state, { ...idleControls(), ...controls });
+      expect(coat.advance(state)).toBe(true);
+      const committed = coat.sample();
+      if (state.tick % drawEvery === 0) {
+        for (const alpha of [0, 0.3, 0.9, 1, 0.2]) coat.sample(alpha);
+      }
+      expect(coat.sample()).toEqual(committed);
+      trace.push(committed);
+    };
+    for (let i = 0; i < 120; i++) tick({});
+    for (let i = 0; i < 2; i++) tick({ charge: true });
+    for (let i = 0; i < 200 && state.bear.mode !== 'swim'; i++) tick({});
+    expect(state.bear.mode).toBe('swim');
+    expect(state.events.some(event => event.type === 'splash')).toBe(true);
+    expect(coat.sample().line).toBe(1);
+    expect(coat.sample().wet).toBeGreaterThan(0);
+    for (let i = 0; i < 60; i++) tick({});
+    expect(coat.sample().wet).toBe(1);
+    for (let i = 0; i < 1200 && state.bear.mode !== 'ice' && !state.outcome; i++) tick({ moveZ: -1, climb: true });
+    expect(state.bear.mode).toBe('ice');
+    expect(trace.some(s => s.mode === 'climb')).toBe(true);
+    const wet = coat.sample().wet;
+    for (let i = 0; i < 120; i++) tick({});
+    expect(coat.sample().wet).toBeLessThan(wet);
+    const result = { trace, state };
+    coat.reset();
+    expect(coat.sample()).toEqual(dryCoat());
+    return result;
+  }
+  expect(replay(5)).toEqual(replay(1));
+});
+
+test('landing powder is applied exactly once from simulation events, not inferred from pose', () => {
+  const course = makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7.5), makeFloe(2, 0, 60)]);
+  const state = createGame(course), coat = new CoatHistory();
+  standAt(course, state, 0, { x: 0, z: 2 });
+  for (let i = 0; i < 40; i++) {
+    stepGame(course, state, { ...idleControls(), charge: true });
+    expect(coat.advance(state)).toBe(true);
+  }
+  for (let i = 0; i < 200; i++) {
+    stepGame(course, state, idleControls());
+    expect(coat.advance(state)).toBe(true);
+    if (state.events.some(event => event.type === 'land')) break;
+  }
+  expect(state.events.some(event => event.type === 'land')).toBe(true);
+  expect(coat.sample().snow).toBeGreaterThan(0.4);
+  const landed = coat.sample();
+  expect(coat.advance(state)).toBe(false);
+  expect(coat.sample()).toEqual(landed);
+  stepGame(course, state, idleControls());
+  expect(coat.advance(state)).toBe(true);
+  expect(coat.sample().snow).toBeLessThan(landed.snow);
+});
+
+test('missing ticks do not fabricate contact history, and absent events do not deposit landing powder', () => {
+  const state = createGame(makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7.5)]));
+  const coat = new CoatHistory();
+  state.tick = 2;
+  expect(coat.advance(state)).toBe(false);
+  expect(coat.sample()).toEqual(dryCoat());
+  state.tick = 1;
+  state.bear.mode = 'air';
+  expect(coat.advance(state)).toBe(true);
+  state.tick = 2;
+  state.bear.mode = 'ice';
+  expect(coat.advance(state)).toBe(true);
+  expect(coat.sample().snow).toBe(0);
 });

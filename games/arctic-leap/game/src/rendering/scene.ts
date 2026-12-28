@@ -15,7 +15,7 @@ import { Effects } from './effects';
 import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
 import { Fur, layersAsked } from './fur';
-import { dryCoat, weather } from './fur-weather';
+import { CoatHistory } from './fur-weather';
 import { Detail, SUBMERGED } from './lod';
 import { Ocean, swellAt } from './ocean';
 import type { Quality } from './quality';
@@ -44,7 +44,7 @@ export class SceneView {
   /** Light that snow throws up at the bear: 1 on ice, little over water. */
   private bounce = 1;
   private readonly shake: Shake;
-  private weathering = dryCoat();
+  private readonly weathering = new CoatHistory();
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
@@ -154,7 +154,10 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.shake.reset(); this.weathering = dryCoat(); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.shake.reset(); this.weathering.reset(); }
+
+  /** Consume the authoritative tick even when no picture is drawn. */
+  advanceWeather(state: GameState) { this.weathering.advance(state); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
@@ -179,6 +182,7 @@ export class SceneView {
     this.contact.update(this.bear, bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model].top : null);
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
     this.fur?.lit(this.bounce);
+    this.fur?.weather(this.weathering.sample(alpha));
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
@@ -229,8 +233,6 @@ export class SceneView {
       this.bear.position.y += this.afloat * swellAt(at.x, at.z, time);
       this.shake.apply(bear, own, seconds);
       this.springs.apply(seconds);
-      this.weathering = weather(this.weathering, time, bear.mode, at.y, own);
-      this.fur?.weather(this.weathering);
       return;
     }
     this.stride += seconds * (bear.mode === 'swim' ? 5 : own * 6);
