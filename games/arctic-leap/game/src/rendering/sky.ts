@@ -11,6 +11,31 @@ const vec = (v: Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(5)).join(',
 
 export const SUN_GLSL = `const vec3 SUN = ${vec(SUN_DIRECTION)};`;
 
+// Linear radiance, not display RGB. Shared by the CPU panorama and GLSL sky.
+const HORIZON = [0.50, 0.70, 0.86] as const;
+const MID_SKY = [0.17, 0.41, 0.76] as const;
+const ZENITH = [0.075, 0.20, 0.46] as const;
+const SOLAR_GLOW = [1.0, 0.88, 0.70] as const;
+const glslColor = (c: readonly number[]) => `vec3(${c.map(n => n.toFixed(5)).join(', ')})`;
+
+/** Reference ray used for the distant water and painted land, above the waterline. */
+export const HORIZON_RISE = 0.012;
+
+/** Clear-air component of skyColor in linear radiance, for normalized direction inputs. */
+export function clearSkyRadiance(x: number, y: number, z: number): [number, number, number] {
+  const h = Math.max(y, 0), s = Math.max(x * SUN_DIRECTION.x + y * SUN_DIRECTION.y + z * SUN_DIRECTION.z, 0);
+  const a = 1 - Math.exp(-h * 8), b = 1 - Math.exp(-h * 1.5);
+  const glow = 0.22 * s ** 6 * Math.exp(-h * 4) + 0.35 * s ** 60;
+  const channel = (i: 0 | 1 | 2) => (HORIZON[i] * (1 - a) + MID_SKY[i] * a) * (1 - b) + ZENITH[i] * b + SOLAR_GLOW[i] * glow;
+  return [channel(0), channel(1), channel(2)];
+}
+
+/** Directional horizon reference; the cloud layer begins above this elevation. */
+export function horizonRadiance(heading: number): [number, number, number] {
+  const length = Math.hypot(1, HORIZON_RISE);
+  return clearSkyRadiance(Math.sin(heading) / length, HORIZON_RISE / length, Math.cos(heading) / length);
+}
+
 /** Shared low-frequency daylight radiance for the dome, environment map and water.
  * High-frequency cirrus detail is dome-only; the ocean uses the bounded broad layer.
  */
@@ -30,15 +55,15 @@ float skyNoise(vec2 p) {
 }
 vec3 skyColor(vec3 d) {
   float h = max(d.y, 0.0), s = max(dot(d, SUN), 0.0);
-  vec3 c = mix(vec3(0.50, 0.70, 0.86), vec3(0.17, 0.41, 0.76), 1.0 - exp(-h * 8.0));
-  c = mix(c, vec3(0.075, 0.20, 0.46), 1.0 - exp(-h * 1.5));
+  vec3 c = mix(${glslColor(HORIZON)}, ${glslColor(MID_SKY)}, 1.0 - exp(-h * 8.0));
+  c = mix(c, ${glslColor(ZENITH)}, 1.0 - exp(-h * 1.5));
   float low = exp(-h * 4.0);
-  c += vec3(1.0, 0.88, 0.70) * (0.22 * pow(s, 6.0) * low + 0.35 * pow(s, 60.0));
+  c += ${glslColor(SOLAR_GLOW)} * (0.22 * pow(s, 6.0) * low + 0.35 * pow(s, 60.0));
   // Continuous around the entire horizon; avoid atan seams and undefined reversed smoothstep.
-  if (h > 0.0 && h < 0.19) {
+  if (h > ${HORIZON_RISE.toFixed(3)} && h < 0.19) {
     vec2 p = d.xz * 5.0 + vec2(0.0, h * 26.0);
     float shape = 0.68 * skyNoise(p) + 0.32 * skyNoise(p * 2.13 + 7.3);
-    float bank = smoothstep(0.42, 0.76, shape) * smoothstep(0.0, 0.025, h) *
+    float bank = smoothstep(0.42, 0.76, shape) * smoothstep(${HORIZON_RISE.toFixed(3)}, 0.035, h) *
       (1.0 - smoothstep(0.05, 0.19, h));
     vec3 lit = mix(vec3(0.80, 0.86, 0.91), vec3(1.10, 1.03, 0.94), pow(s, 4.0));
     c = mix(c, lit * 0.94, bank * 0.60);
