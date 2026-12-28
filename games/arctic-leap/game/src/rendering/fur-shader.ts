@@ -168,6 +168,8 @@ vec3 furStrings(vec3 root, vec3 dx, vec3 dy, vec3 flow) {
 
 /** Large locks repeat the tufts at this scale. */
 const LOCK = '0.33';
+/** Sleek and parted places in the wet coat follow the tufts at this scale. */
+const PATCH = '0.13';
 
 const FRAGMENT_COVERAGE = /* glsl */ `
   furWet = vFur.w;
@@ -268,14 +270,19 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   furBroadSeen = furFar * smoothstep(0.004, 0.016, vFur.y / (1.0 - 0.35 * furWet));
   furMass = mix(furMass, smoothstep(0.50, 1.0, texture2D(aoMap, vAoMapUv).r), furBroadSeen);
 #endif
+  // Water lays most of the coat flat: the shade between the broad locks fades, and only here and there does the hair part into strings.
+  furMass = mix(furMass, 0.80, 0.6 * furWet);
   vec3 strings = vec3(1.0, 0.0, 0.5);
   if (furWet > 0.01) {
     strings = mix(strings, furStrings(furRoot, furDx, furDy, vFurFlow), furWet * smoothstep(0.004, 0.014, length(vFurFlow) + vFur.y));
-    furRelief += strings.y;
+    float sleek = textureGrad(uStrands, furRoot * ${PATCH} + 0.37, furDx * ${PATCH}, furDy * ${PATCH}).b;
+    sleek = furWet * mix(0.25, 0.85, smoothstep(0.25, 0.75, sleek));
+    strings = mix(strings, vec3(0.85, 0.0, strings.z), sleek);
+    furRelief = furRelief * (1.0 - 0.6 * furWet) + strings.y;
     furTone = mix(furTone, strings.z, 0.6 * furWet);
   }
   // From afar the wet strings are these locks, drawn together.
-  strings.x = mix(strings.x, smoothstep(0.05, 0.95, furMass), 0.75 * furBroadSeen);
+  strings.x = mix(strings.x, smoothstep(0.05, 0.95, furMass), 0.6 * furBroadSeen);
   furShift = furTone - 0.5;
   // Only the backs of the wet strings shine, not the partings between them.
   furMassSeen = furMass * mix(1.0, strings.x * strings.x, furWet);
@@ -292,7 +299,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
   vec3 furTint = mix(mix(uRootTint, vec3(1.0), 0.6 * furFar), vec3(0.91, 0.84, 0.735), furTip);
   furTint *= (1.0 + 0.16 * furShift) * mix(vec3(1.0), vec3(1.0, 0.98, 0.94), furTone * 0.6);
-  diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.69, 0.71, 0.73), vec3(0.93, 0.95, 0.98), strings.x), furWet), furSkinShare);
+  diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.74, 0.75, 0.76), vec3(0.93, 0.95, 0.98), strings.x), furWet), furSkinShare);
   // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.75, 0.70), furWet * (1.0 - furSkinShare));
   // Just above the water the coat is soaked, and darker still.
