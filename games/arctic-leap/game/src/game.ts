@@ -10,20 +10,23 @@ import { LIGHTS } from './rendering/light';
 import type { LightName } from './rendering/light-names';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
+import type { GraphicsDiagnostics } from './rendering/graphics';
+import { probeWebGPU, type ProbeResult } from './rendering/webgpu-probe';
 import type { Report } from './rendering/stats';
 import { DT } from './simulation/constants';
 import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
-export interface DebugView { course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
+export interface GameOptions { graphicsProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
 
 export async function startGame(container: HTMLElement, host: HostAdapter, options: GameOptions = {}): Promise<RunningGame> {
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
+  const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU() : { status: 'not-requested' };
   const [assets, sound] = await Promise.all([loadAssets(host), Sound.open(options.audio, host, !!options.onDebug)]);
   const removeMute = options.audio?.mute.addButton(container);
   const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, LIGHTS[options.light ?? 'daylight']), hud = new Hud(container), camera = new FollowCamera();
@@ -34,6 +37,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
 
   const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
   let size = '', drawn = false;
+  scene.graphics.onChange = (status) => {
+    if (status === 'lost') pause();
+    if (status === 'ready') { size = ''; drawn = false; last = performance.now(); }
+  };
   /** Resizing clears the canvas, so it happens just before drawing. True when something changed. */
   const resize = () => {
     const width = container.clientWidth, height = container.clientHeight, now = `${width} ${height} ${devicePixelRatio}`;
@@ -53,6 +60,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
 
   function play() {
+    if (scene.graphics.diagnostics.phase !== 'ready') return;
     phase = 'playing';
     sound.resume();
     hud.hidePanel();
@@ -61,6 +69,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
 
   function restart() {
+    if (scene.graphics.diagnostics.phase !== 'ready') return;
     state = createGame(course);
     previous = structuredClone(state.bear);
     moments = new MomentTracker(course, state);
@@ -114,6 +123,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     frame = requestAnimationFrame(draw);
     const seconds = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
+    if (scene.graphics.diagnostics.phase !== 'ready') return;
     scene.stats?.frame(now, phase === 'playing');
     const resized = resize();
     if (phase === 'playing') {
@@ -143,7 +153,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now, moments.stride);
   }
 
-  options.onDebug?.({ course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report() });
+  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.

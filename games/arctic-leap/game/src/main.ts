@@ -55,6 +55,7 @@ start.addEventListener('click', async () => {
     await startGame(container, host, {
       ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
+      graphicsProbe: parameters.has('gpuProbe'),
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(isLight(light.value) ? { light: light.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),

@@ -1,0 +1,48 @@
+import { Vector3, type DirectionalLight } from 'three';
+
+/**
+ * Stable directional shadow-map tracking in the light's view plane, not world X/Z.
+ * A whole-texel translation preserves the projected sampling grid for static
+ * surfaces while the bear and moving ice continue to cast current-frame shadows.
+ * This only positions a cosmetic light; callers retain simulation and render-pass ownership.
+ */
+export class StableSunShadow {
+  private readonly axis = new Vector3();
+  private readonly right = new Vector3();
+  private readonly up = new Vector3();
+  private readonly target = new Vector3();
+
+  constructor(private readonly sun: DirectionalLight) {}
+
+  follow(anchor: Readonly<{ x: number; y: number; z: number }>, direction: Vector3, distance = 35): void {
+    const { camera, mapSize } = this.sun.shadow;
+    const width = (camera.right - camera.left) / camera.zoom;
+    const height = (camera.top - camera.bottom) / camera.zoom;
+    const dx = width / mapSize.x, dy = height / mapSize.y;
+    if (![anchor.x, anchor.y, anchor.z, direction.x, direction.y, direction.z, distance, dx, dy].every(Number.isFinite)
+      || direction.lengthSq() === 0 || distance <= 0 || dx <= 0 || dy <= 0) {
+      throw new Error('Invalid directional shadow tracking parameters');
+    }
+
+    // Camera local +Z faces the sun. Match its view-plane basis even near the poles.
+    this.axis.copy(direction).normalize();
+    this.right.crossVectors(camera.up, this.axis);
+    if (this.right.lengthSq() < 1e-12) {
+      camera.up.set(0, 0, 1);
+      if (Math.abs(this.axis.z) > 0.99) camera.up.set(1, 0, 0);
+      this.right.crossVectors(camera.up, this.axis);
+    }
+    this.right.normalize();
+    this.up.crossVectors(this.axis, this.right).normalize();
+
+    this.target.set(anchor.x, anchor.y, anchor.z);
+    const x = this.target.dot(this.right), y = this.target.dot(this.up);
+    this.target.addScaledVector(this.right, Math.round(x / dx) * dx - x);
+    this.target.addScaledVector(this.up, Math.round(y / dy) * dy - y);
+    // Keep the depth component continuous; only projected X/Y need texel alignment.
+    this.sun.target.position.copy(this.target);
+    this.sun.position.copy(this.target).addScaledVector(this.axis, distance);
+    this.sun.target.updateMatrixWorld(true);
+    this.sun.updateMatrixWorld(true);
+  }
+}
