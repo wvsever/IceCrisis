@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { BearAnimation, climbLead } from '../src/rendering/animation';
 import { Afloat } from '../src/rendering/bear-afloat';
 import { PawLevel } from '../src/rendering/bear-paws';
-import { snowAbove, SnowLevel, snowUnder } from '../src/rendering/snow-level';
+import { pawAbove, SnowLevel, snowUnder } from '../src/rendering/snow-level';
 import { BEAR, DT, RECOVERY } from '../src/simulation/constants';
 import { floePose, toLocal, toWorld, type Course } from '../src/simulation/course';
 import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';
@@ -50,7 +50,7 @@ function replay(course: Course, model: Object3D, level: SnowLevel, floe: number,
     const ahead = climbLead(bear) - afloat.back;
     model.position.set(at.x + Math.sin(bear.yaw) * ahead, at.y + afloat.height + raised, at.z + Math.cos(bear.yaw) * ahead);
     model.rotation.set(0, bear.yaw, 0);
-    paws.apply(bear.mode === 'swim' ? null : (x, z) => { const q = toLocal(pose, x, z); return snowAbove(level, q.x, q.z, shape.top) - raised; }, DT);
+    paws.apply(bear.mode === 'swim' ? null : (x, z) => { const q = toLocal(pose, x, z); return pawAbove(level, q.x, q.z, shape.top) - raised; }, DT);
     model.updateMatrixWorld(true);
 
     const local = (v: Vector3) => ({ ...toLocal(pose, v.x, v.z), y: v.y });
@@ -62,7 +62,7 @@ function replay(course: Course, model: Object3D, level: SnowLevel, floe: number,
       if (was && joints.indexOf(joint) < 3) step = Math.max(step, Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z));
       for (const paw of Object.keys(PAWS) as Paw[]) {
         if (joint.name !== PAWS[paw]) continue;
-        const inside = edgeInfo(shape.outline, now.x, now.z).inset > 0, snow = inside ? level.at(now.x, now.z) : null;
+        const inside = edgeInfo(shape.outline, now.x, now.z).inset > 0, snow = inside && level.at(now.x, now.z) !== null ? shape.top + pawAbove(level, now.x, now.z, shape.top) : null;
         row[paw] = { above: snow === null ? null : now.y - SOLE - snow, moved: was ? Math.hypot(now.x - was.x, now.z - was.z) : Infinity };
       }
       last.set(joint, now);
@@ -139,17 +139,17 @@ describe('from the water onto the ice', () => {
   test('both hind paws come onto the ice before the climb ends, and then all four stand still on the snow', () => {
     each((climb, frames) => {
       for (const paw of ['HL', 'HR'] as const) { expect(first(climb, paw)).toBeGreaterThan(0); expect(climb[first(climb, paw)]!.time).toBeLessThan(RECOVERY.climbTime - 0.1); }
-      // One of them may bridge a crack.
-      for (const f of frames.slice(-20)) {
+      // A bear that stands shifts its weight now and then and lifts one paw a little.
+      for (const f of frames.slice(-50)) {
         const off = Object.values(f.paws).map(({ above }) => Math.abs(above ?? 1)).sort((a, b) => a - b);
-        expect(off[2]).toBeLessThan(0.006);
+        expect(off[2]).toBeLessThan(0.003);
         expect(off[3]).toBeLessThan(0.025);
-        for (const { moved } of Object.values(f.paws)) expect(moved).toBeLessThan(0.001);
+        expect(Object.values(f.paws).filter(({ moved }) => moved < 0.001).length).toBeGreaterThanOrEqual(3);
       }
     });
   });
 
   test('no part of the skin goes far into the ice that one sees', () => {
-    each((_, frames) => expect(Math.max(...frames.map((f) => f.deepest))).toBeLessThan(0.055));
+    each((_, frames) => expect(Math.max(...frames.map((f) => f.deepest))).toBeLessThan(0.05));
   });
 });
