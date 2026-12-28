@@ -1,6 +1,6 @@
-import { Box3, BufferAttribute, BufferGeometry, Color, InstancedMesh, MeshStandardMaterial, Sphere, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3 } from 'three';
 import { createRandom, lerp } from '../simulation/math';
-import type { IcePiece } from '../world/decoration';
+import { icePose, type IcePiece } from '../world/decoration';
 
 /** Four reusable silhouettes, independent of course and decoration generation. */
 export const ICE_VARIANTS = 4;
@@ -73,11 +73,28 @@ export function brashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[
   return bounds.getBoundingSphere(new Sphere());
 }
 
-export function brokenIce(variant: number, pieces: IcePiece[]): { mesh: InstancedMesh; pieces: IcePiece[] } {
+export function brokenIce(variant: number, pieces: IcePiece[]): { mesh: InstancedMesh; pieces: IcePiece[]; update(time: number): void } {
   const geometry = brashGeometry(variant), tint = new Color();
   const mesh = new InstancedMesh(geometry, new MeshStandardMaterial({ vertexColors: true, flatShading: variant % 2 === 0, roughness: variant === 2 ? 0.55 : 0.38 }), pieces.length);
   pieces.forEach((p, i) => mesh.setColorAt(i, tint.setRGB(lerp(0.62, 0.92, p.tone), lerp(0.82, 0.95, p.tone), lerp(0.95, 0.98, p.tone))));
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   mesh.boundingSphere = brashBounds(geometry, pieces);
   mesh.receiveShadow = true;
-  return { mesh, pieces };
+  // Keep mutable scratch storage per batch, never per instance or frame.
+  const matrix = new Matrix4(), turn = new Quaternion(), lean = new Quaternion();
+  const axis = new Vector3(), place = new Vector3(), size = new Vector3(), up = new Vector3(0, 1, 0);
+  let lastTime: number | undefined;
+  return { mesh, pieces, update(time) {
+    // Paused/repeated render passes need neither CPU transforms nor a GPU upload.
+    // Rewinds still rebuild the exact pose from authoritative game time.
+    if (time === lastTime) return;
+    pieces.forEach((piece, i) => {
+      const p = icePose(piece, time);
+      turn.setFromAxisAngle(up, p.yaw);
+      lean.setFromAxisAngle(axis.set(Math.cos(p.tiltTowards), 0, Math.sin(p.tiltTowards)), p.tilt);
+      mesh.setMatrixAt(i, matrix.compose(place.set(p.x, p.y, p.z), lean.multiply(turn), size.set(piece.size, piece.height, piece.size * 0.8)));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    lastTime = time;
+  } };
 }

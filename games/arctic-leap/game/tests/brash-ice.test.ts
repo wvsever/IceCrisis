@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { brashGeometry, brokenIce, iceVariant, ICE_VARIANTS } from '../src/rendering/brash-ice';
 import { SCENERY } from '../src/rendering/scenery';
@@ -62,4 +62,35 @@ test.each([1, 3, 7])('quality thinning preserves families and conservative culli
   }
   expect(JSON.stringify(course)).toBe(original);
   expect(decorate(course)).toEqual(plan);
+});
+
+test('animated brash batches upload only when game time changes and replay exact matrices', () => {
+  const pieces = decorate(generateCourse(3)).ice.filter(p => iceVariant(p) === 0);
+  expect(pieces.length).toBeGreaterThan(0);
+  const batch = brokenIce(0, pieces), { mesh } = batch;
+  expect(mesh.instanceMatrix.usage).toBe(DynamicDrawUsage);
+  const version = mesh.instanceMatrix.version;
+  batch.update(0);
+  expect(mesh.instanceMatrix.version).toBe(version + 1);
+  const start = Array.from(mesh.instanceMatrix.array);
+  batch.update(0);
+  expect(mesh.instanceMatrix.version).toBe(version + 1);
+  batch.update(12);
+  expect(mesh.instanceMatrix.version).toBe(version + 2);
+  expect(Array.from(mesh.instanceMatrix.array)).not.toEqual(start);
+  batch.update(0);
+  expect(mesh.instanceMatrix.version).toBe(version + 3);
+  expect(Array.from(mesh.instanceMatrix.array)).toEqual(start);
+  const p = icePose(pieces[0]!, 0), actual = new Matrix4();
+  mesh.getMatrixAt(0, actual);
+  const expected = new Matrix4().compose(
+    new Vector3(p.x, p.y, p.z),
+    new Quaternion().setFromAxisAngle(new Vector3(Math.cos(p.tiltTowards), 0, Math.sin(p.tiltTowards)), p.tilt)
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), p.yaw)),
+    new Vector3(pieces[0]!.size, pieces[0]!.height, pieces[0]!.size * 0.8),
+  );
+  expect(actual.elements).toEqual(expected.elements.map(Math.fround));
+  mesh.geometry.dispose();
+  (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose());
+  mesh.dispose();
 });
