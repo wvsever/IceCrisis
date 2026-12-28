@@ -131,9 +131,11 @@ void main() {
   // Walls are broken faces, tops are rounded snow.
   vec3 n = normalize(mix(smoothed, flat_, 0.55 * wall));
   // Detail smaller than a pixel would shimmer.
-  float pixel = length(fwidth(vWorld)), fine = smoothstep(0.7, 0.15, pixel), middle = smoothstep(2.2, 0.6, pixel);
+  float pixel = length(fwidth(vWorld)), fine = 1.0 - smoothstep(0.15, 0.7, pixel), middle = 1.0 - smoothstep(0.6, 2.2, pixel);
   // Cracks wander a little on their way down.
-  vec2 q = vec2(vLocal.x + 1.5 * noise(vec2(vLocal.x * 0.12, vLocal.y * 0.10 + id)) + 0.25 * noise(vec2(vLocal.x * 0.5 + id, vLocal.y * 0.8)), vLocal.y);
+  // Continuous world projection removes the perimeter-coordinate seam while retaining the slab shading.
+  float along = dot(vWorld.xz, vec2(0.83, 0.56));
+  vec2 q = vec2(along + 1.5 * noise(vec2(along * 0.12, vLocal.y * 0.10 + id)) + 0.25 * noise(vec2(along * 0.5 + id, vLocal.y * 0.8)), vLocal.y);
   vec2 big = slab(q.x / 6.5, id), small = slab(q.x / 1.9, id + 3.0);
   float crack = max((1.0 - smoothstep(0.0, 0.05, big.y)) * middle, 0.6 * (1.0 - smoothstep(0.0, 0.10, small.y)) * fine) * wall;
   vec3 side = normalize(vec3(n.z, 0.0, -n.x) + 1e-4);
@@ -145,7 +147,11 @@ void main() {
   float layers = noise(vec2(q.x * 0.03 + id, q.y * 1.1)) - 0.5, cap = smoothstep(0.80, 0.90, vLocal.w + 0.10 * (noise(vec2(q.x * 0.35, id)) - 0.5) + 0.05 * small.x);
   float sun = max(dot(n, SUN), 0.0), bare = wall * (1.0 - 0.85 * cap);
   vec3 snow = vec3(0.86, 0.90, 0.94), ice = mix(vec3(0.42, 0.65, 0.78), vec3(0.76, 0.86, 0.91), clamp(0.25 + 0.6 * rough + 0.5 * layers + 0.22 * big.x, 0.0, 1.0));
-  vec3 body = mix(snow, ice, bare);
+  // Faint compressed ice strata and scoured shoulders supplement the existing cap and slabs.
+  float strata = 0.5 + 0.5 * sin(q.y * 1.65 + rough * 4.0 + layers * 0.65);
+  ice *= 1.0 - 0.13 * smoothstep(0.65, 0.95, strata) * fine;
+  float exposed = clamp(bare + 0.20 * (1.0 - wall) * smoothstep(0.55, 0.8, drift), 0.0, 1.0);
+  vec3 body = mix(snow, ice, exposed);
   vec3 color = body * (uSunColor * sun + vec3(0.24, 0.38, 0.58) * (0.65 + 0.35 * n.y) * mix(0.8, 1.0, rough));
   color = mix(color, vec3(0.13, 0.30, 0.43), 0.6 * crack);
   // Washed smooth and wet by the sea.
@@ -160,7 +166,7 @@ void main() {
 }`;
 
 /** Icebergs too far away to need a model: four families of outline, each one different, in a single mesh. */
-function farBergs(bergs: readonly FarBerg[]): Mesh {
+export function farBergGeometry(bergs: readonly FarBerg[]): BufferGeometry {
   const positions: number[] = [], local: number[] = [], index: number[] = [], spokes = 60;
   // The sea eats a notch into the foot of the wall.
   const rings = [[1.03, -0.1], [0.965, 0.05], [1, 0.13], [0.985, 0.55], [0.965, 0.93], [0.9, 1], [0.55, 1]] as const;
@@ -172,11 +178,13 @@ function farBergs(bergs: readonly FarBerg[]): Mesh {
     const outline = (a: number) => 1 + waves.reduce((sum, [n, h, p]) => sum + h * Math.sin(n * a + p), 0);
     const peaks = Array.from({ length: b.kind === 'peaks' ? 4 : 2 }, (_, i) => ({ x: random() * 1.3 - 0.65, z: random() * 0.9 - 0.45, high: i ? 0.45 + 0.4 * random() : 1, wide: 0.22 + 0.22 * random() }));
     const lean = random() * 0.3, bumps = [random() * 7, random() * 7, random() * 7];
+    const fracture = random() * 2 * Math.PI, shelf = 0.04 + random() * 0.06;
+    const profile = b.kind === 'table' ? 0.22 : b.kind === 'peaks' ? 1 : b.kind === 'wedge' ? 0.7 : 0.5;
     /** Share of the full height, over a disc of radius 1. */
     const top = (x: number, z: number) => {
       const rough = 0.05 * Math.sin(5.1 * x + bumps[0]!) * Math.sin(4.3 * z + bumps[1]!) + 0.03 * Math.sin(11 * x + 7 * z + bumps[2]!);
       const peak = peaks.reduce((most, p) => Math.max(most, p.high * Math.exp(-(((x - p.x) / p.wide) ** 2 + ((z - p.z) / (p.wide * 1.4)) ** 2))), 0);
-      if (b.kind === 'table') return 0.86 + lean * 0.35 * x + rough * 0.7;
+      if (b.kind === 'table') return 0.86 + lean * 0.35 * x + rough * 0.7 - 0.14 * Math.exp(-(((x + z * 0.45 - 0.25) / 0.16) ** 2));
       if (b.kind === 'peaks') return 0.26 + 0.74 * peak + rough * 1.6;
       if (b.kind === 'wedge') return 0.24 + 0.72 * smoothRise((x + 0.8) / 1.5) + rough * 1.2;
       return 0.35 + 0.6 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) * 0.95)) + 0.12 * peak + rough;
@@ -188,7 +196,12 @@ function farBergs(bergs: readonly FarBerg[]): Mesh {
     };
     rings.forEach(([reach, rise], r) => {
       for (let s = 0; s <= spokes; s++) {
-        const a = ((s % spokes) / spokes) * 2 * Math.PI, dent = r > 0 && r < 6 ? 0.012 * Math.sin(r * 1.7) + (b.kind === 'table' ? 0.09 : 0.07) * chips[s % spokes]! : 0, k = outline(a) * (reach + dent), x = Math.cos(a) * k, z = Math.sin(a) * k;
+        const a = ((s % spokes) / spokes) * 2 * Math.PI;
+        // Retain the newer slab chips and waterline notch; add broad calving scars above it.
+        const scar = Math.max(0, Math.cos(3 * a + fracture)) ** 6;
+        const dent = r > 0 && r < 6 ? 0.012 * Math.sin(r * 1.7) + (b.kind === 'table' ? 0.09 : 0.07) * chips[s % spokes]! - scar * shelf * (r === 2 ? 1 : 0.45) : 0;
+        const taper = r > 1 ? 1 - profile * 0.09 * rise : 1;
+        const k = outline(a) * (reach * taper + dent), x = Math.cos(a) * k, z = Math.sin(a) * k;
         add(x, z, rise < 0 ? -2 : top(x, z) * rise * b.height, (s / spokes) * Math.PI * 0.5 * (b.width + b.depth));
         if (!r || !s) continue;
         const i = first + r * (spokes + 1) + s;
@@ -202,7 +215,21 @@ function farBergs(bergs: readonly FarBerg[]): Mesh {
   const geometry = geometryOf(positions, index);
   geometry.setAttribute('aLocal', new BufferAttribute(new Float32Array(local), 4));
   geometry.computeVertexNormals();
-  return new Mesh(geometry, new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment, uniforms: shared }));
+  // The perimeter duplicates its first vertex for the local coordinates. Weld
+  // the normals across that seam without changing triangle or vertex counts.
+  const normal = geometry.getAttribute('normal'), average = new Vector3();
+  const verticesPerBerg = rings.length * (spokes + 1) + 1;
+  for (let b = 0; b < bergs.length; b++) for (let r = 0; r < rings.length; r++) {
+    const first = b * verticesPerBerg + r * (spokes + 1), last = first + spokes;
+    average.set(normal.getX(first) + normal.getX(last), normal.getY(first) + normal.getY(last), normal.getZ(first) + normal.getZ(last)).normalize();
+    normal.setXYZ(first, average.x, average.y, average.z);
+    normal.setXYZ(last, average.x, average.y, average.z);
+  }
+  return geometry;
+}
+
+function farBergs(bergs: readonly FarBerg[]): Mesh {
+  return new Mesh(farBergGeometry(bergs), new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment, uniforms: shared }));
 }
 const smoothRise = (u: number) => { const t = clamp(u, 0, 1); return t * t * (3 - 2 * t); };
 
