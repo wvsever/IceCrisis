@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { BearAnimation, climbLead } from '../src/rendering/animation';
 import { Afloat } from '../src/rendering/bear-afloat';
 import { PawLevel } from '../src/rendering/bear-paws';
-import { pawAbove, SnowLevel, snowUnder } from '../src/rendering/snow-level';
+import { pawAbove, SnowLevel, snowUnder, weightOnIce } from '../src/rendering/snow-level';
 import { BEAR, DT, RECOVERY } from '../src/simulation/constants';
 import { floePose, toLocal, toWorld, type Course } from '../src/simulation/course';
 import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';
@@ -43,7 +43,7 @@ function replay(course: Course, model: Object3D, level: SnowLevel, floe: number,
     stepGame(course, state, { ...idleControls(), aimYaw: Math.atan2(away.x, away.z), moveZ: swimming && far > 0.5 ? 1 : 0, climb: swimming && tick > 30 });
     const time = state.tick * DT, pose = floePose(course.floes[floe]!, time), at = bear.position, moved = Math.hypot(at.x - before.position.x, at.z - before.position.z);
     const place = toLocal(pose, at.x, at.z);
-    raised += ((bear.mode === 'ice' ? snowUnder(level, place.x, place.z, bear.yaw - pose.yaw, shape.top) : 0) - raised) * (1 - Math.exp(-DT / 0.07));
+    raised += (weightOnIce(bear) * snowUnder(level, place.x, place.z, bear.yaw - pose.yaw, shape.top) - raised) * (1 - Math.exp(-DT / 0.07));
     paws.release();
     animation.update(bear, bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT, DT, time);
     afloat.update(course, bear, at, bear.yaw, time, DT);

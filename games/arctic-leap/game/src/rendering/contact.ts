@@ -9,6 +9,8 @@ const PARTS = [
   { joint: 'toes.R', size: [0.16, 0.22], depth: 0.6, reach: 0.16 },
   // The body takes away part of the sky.
   { joint: 'belly', size: [0.42, 0.72], depth: 0.3, reach: 0.5 },
+  // Only a chest that is laid on the snow, as in climbing out; `lies` is how high its joint then is.
+  { joint: 'chest', size: [0.24, 0.34], depth: 0.5, reach: 0.14, lies: 0.1 },
 ] as const;
 
 /** A paw stands this deep in the snow, in metres; and a height that no snow reaches. */
@@ -75,17 +77,18 @@ export class Contact {
 
   constructor(bear: Object3D) {
     bear.updateMatrixWorld(true);
-    for (const { joint: name } of PARTS) {
+    for (const part of PARTS) {
+      const { joint: name } = part;
       // The loader takes the dots out of the names of joints.
       const joint = bear.getObjectByName(name) ?? bear.getObjectByName(name.replace('.', ''));
       // A bear without these joints, such as the temporary one, has no shade.
-      if (joint) this.parts.push({ joint, rest: bear.worldToLocal(joint.getWorldPosition(new Vector3())).y });
+      if (joint) this.parts.push({ joint, rest: 'lies' in part ? part.lies : bear.worldToLocal(joint.getWorldPosition(new Vector3())).y });
     }
     if (this.parts.length !== PARTS.length) this.parts.length = 0;
   }
 
-  /** `top` is the height of the ice under the bear, or null when there is none. */
-  update(bear: Object3D, top: number | null, higher?: ((x: number, z: number) => number) | null) {
+  /** `top` is the height of the ice under the bear, or null when there is none. `over` tells how far a part is over the ice, from 0 to 1, for a bear that is only partly on it. */
+  update(bear: Object3D, top: number | null, higher?: ((x: number, z: number) => number) | null, over?: ((x: number, z: number) => number) | null) {
     const { uContact, uContactDepth, uContactTurn, uContactSole } = this.uniforms;
     if (top === null || !this.parts.length) { uContactDepth.value.fill(0); uContactSole.value.fill(NOWHERE); return; }
     bear.updateMatrixWorld(true);
@@ -94,8 +97,9 @@ export class Contact {
       joint.getWorldPosition(this.at);
       uContact.value[i]!.x = this.at.x;
       uContact.value[i]!.y = this.at.z;
-      if (i < 4) uContactSole.value[i] = this.at.y - rest;
-      uContactDepth.value[i] = shadeAt(this.at.y - rest - top - (higher?.(this.at.x, this.at.z) ?? 0), PARTS[i]!.depth, PARTS[i]!.reach);
+      const share = over ? over(this.at.x, this.at.z) : 1;
+      if (i < 4) uContactSole.value[i] = share > 0 ? this.at.y - rest : NOWHERE;
+      uContactDepth.value[i] = share * shadeAt(this.at.y - rest - top - (higher?.(this.at.x, this.at.z) ?? 0), PARTS[i]!.depth, PARTS[i]!.reach);
     });
   }
 }

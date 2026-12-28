@@ -1,4 +1,5 @@
 import type { BufferGeometry, Mesh, Object3D } from 'three';
+import type { Bear } from '../simulation/simulation';
 
 /** Distance between two known heights, in metres, and how many there are along each side. */
 const STEP = 0.08, SIDE = 84, HALF = (STEP * (SIDE - 1)) / 2;
@@ -66,6 +67,16 @@ export function pawAbove(level: SnowLevel, x: number, z: number, top: number): n
   const under = snowAbove(level, x, z, top), rim = Math.max(snowAbove(level, x - PAW, z, top), snowAbove(level, x + PAW, z, top), snowAbove(level, x, z - PAW, top), snowAbove(level, x, z + PAW, top));
   // Without a step between a slope and a crack.
   return Math.max(under, rim - GAP);
+}
+
+/** While it climbs out, the ice takes over the weight of the bear between these seconds. */
+const WEIGHT = [0.85, 1.4] as const;
+
+/** How much of its weight the bear has on the ice: 0 in the water and in the air, 1 when it stands. Its body comes down to the snow with it, so that nothing is left to drop when the climb ends. */
+export function weightOnIce({ mode, climb }: Pick<Bear, 'mode' | 'climb'>): number {
+  if (mode !== 'climb') return mode === 'ice' ? 1 : 0;
+  const t = Math.min(1, Math.max(0, (climb.time - WEIGHT[0]) / (WEIGHT[1] - WEIGHT[0])));
+  return t * t * (3 - 2 * t);
 }
 
 /** How much higher than the flat top the snow lies under a bear at this place on the floe, on average under its paws. */
