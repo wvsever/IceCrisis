@@ -34,7 +34,7 @@ const within = (arcs: readonly Arc[], heading: number, ragged: number, edge: num
  */
 export function paintHorizon(horizon: Horizon, columns: number, light: LightProfile = DAYLIGHT): DataTexture {
   const { direction: sunAt, color: sunColor } = light.sun;
-  const rows = 96, tall = columns / 32, data = new Uint8Array(columns * tall * 4);
+  const rows = 128, tall = columns / 32, data = new Uint8Array(columns * tall * 4);
   const noise = createNoise(horizon.seed), encode = new Uint8Array(4097);
   for (let i = 0; i <= 4096; i++) encode[i] = Math.round(255 * new Color(i / 4096, 0, 0).convertLinearToSRGB().r);
   const distance = Float32Array.from({ length: rows }, (_, k) => NEAR * (FAR / NEAR) ** (k / (rows - 1)));
@@ -59,7 +59,7 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
     const wide = noise(sin * 1.7 + 40, cos * 1.7 + 40), rag = (noise(sin * 9 + 80, cos * 9 + 80) - 0.5) * 0.12 + (noise(sin * 60 + 90, cos * 60 + 90) - 0.5) * 0.03;
     const calm = Math.exp(-((wrapAngle(heading - horizon.calm) / 0.34) ** 2));
     // Lower towards the sun and behind the finish.
-    const range = (0.30 + 0.62 * smooth(0.2, 0.8, wide)) * (1 - 0.4 * Math.max(0, Math.cos(heading - sun)) ** 2) * (1 - 0.35 * calm);
+    const range = (0.42 + 0.74 * smooth(0.2, 0.8, wide)) * (1 - 0.4 * Math.max(0, Math.cos(heading - sun)) ** 2) * (1 - 0.35 * calm);
     const ice = within(horizon.glaciers, heading, rag, 0.03), land = within(horizon.headlands, heading, rag, 0.1);
     const wall = front[c] = 2.15 + 0.7 * noise(sin * 6 + 11, cos * 6 + 11) + 0.10 * noise(sin * 45, cos * 45) + 0.035 * noise(sin * 210, cos * 210);
     for (let k = 0; k < rows; k++) {
@@ -71,7 +71,7 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
       }
       if (land > 0 && r > 2.9 && r < 5.4) {
         const body = smooth(2.9, 3.7, r) * (1 - smooth(4.4, 5.4, r));
-        height = Math.max(height, body * land * (0.42 * ridges(x * 0.9 + 3, z * 0.9 + 8, 5) - 0.03));
+        height = Math.max(height, body * land * (0.50 * ridges(x * 0.9 + 3, z * 0.9 + 8, 6) - 0.03));
       }
       if (ice > 0.02 && r > wall && r < 7) {
         // A cliff where the glacier meets the sea, and a snowfield that climbs gently behind it.
@@ -99,7 +99,7 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
     let filled = 0;
     const mix = (into: number[], r: number, g: number, b: number, far: number, slope: number) => {
       // Mist lies on the water, so the land rises out of it without a hard line.
-      const air = 1 - (1 - (1 - Math.exp(-((far / 8.2) ** 0.9)))) * (1 - 0.6 * Math.exp(-Math.max(slope, 0) / 0.0045));
+      const air = 1 - (1 - (1 - Math.exp(-((far / 15) ** 1.15)))) * (1 - 0.6 * Math.exp(-Math.max(slope, 0) / 0.0045));
       into[0] = lerp(r, haze[0], air); into[1] = lerp(g, haze[1], air); into[2] = lerp(b, haze[2], air);
     };
     // One spot between two steps. A steep slope covers many pixels in one step, so each gets its own rock and snow, from its place on the mountainside in kilometres.
@@ -107,17 +107,17 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
       const at = (n: number) => lerp(before[n]!, surface[n]!, u), far = at(4), side = fold(turned * far, far), lee = fold(turned * far + 0.03 * sunward, far), high = slope * far, frozen = at(3);
       const gully = gullies(side, high), ledge = noise(side * 17 - high * 9 + 3, high * 24 + 8), grain = noise(side * 58 + 60, high * 74 + 5);
       const rough = 0.62 * gully + 0.2 * ledge + 0.18 * grain - 0.44;
-      const snow = lerp(1 - 0.92 * smooth(0.30, 0.62, at(0) + rough * 1.15 - at(2) * 0.12), 1, frozen), shade = 0.38 + 0.2 * smooth(0, 0.5, at(2));
+      const snow = lerp(1 - 0.92 * smooth(0.62, 0.98, Math.min(at(0), 1.25) + rough * 2.1 - at(2) * 0.25), 1, frozen), shade = 0.34 + 0.14 * smooth(0, 0.5, at(2));
       // The same pattern a little towards the sun tells which way each hump faces.
       const facing = gullies(lee, high) - gully + 0.5 * (noise(lee * 17 - high * 9 + 3, high * 24 + 8) - ledge);
-      const lit = Math.max(0, at(1) * (1 - lerp(1.5, 0.35, frozen) * facing));
-      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) => (rock * (0.7 + 0.6 * grain) + (white - rock) * snow) * (sunlight[n]! * 0.95 * lit + sky * shade);
-      mix(color, tone(0, 0.070, 0.80, 0.36), tone(1, 0.080, 0.86, 0.60), tone(2, 0.105, 0.94, 0.95), far, slope);
+      const lit = Math.max(0, at(1) * (1 - lerp(2.0, 0.5, frozen) * facing));
+      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) => (rock * (0.35 + 0.7 * grain + 0.6 * ledge) + (white - rock) * snow) * (sunlight[n]! * 0.95 * lit + sky * shade);
+      mix(color, tone(0, 0.085, 0.80, 0.36), tone(1, 0.076, 0.86, 0.60), tone(2, 0.075, 0.94, 0.95), far, slope);
     };
     for (let k = 0; k < rows; k++) {
       const i = c * rows + k, height = heights[i]!, far = distance[k]!, slope = height / far;
-      const back = heights[i + (k + 1 < rows ? 1 : 0)]!, near = heights[i - (k ? 1 : 0)]!;
-      const outward = clamp((back - near) / ((distance[Math.min(rows - 1, k + 1)]! - distance[Math.max(0, k - 1)]!) || 1), -2.5, 2.5);
+      const back = heights[i + Math.min(2, rows - 1 - k)]!, near = heights[i - (k ? 1 : 0)]!, nearer = heights[i - Math.min(2, k)]!;
+      const outward = clamp((back - nearer) / (distance[Math.min(rows - 1, k + 2)]! - distance[Math.max(0, k - 2)]!), -2.5, 2.5);
       const sideways = clamp((heights[right + k]! - heights[left + k]!) / (arc * far), -2.5, 2.5);
       const isIce = kinds[i] === 1, gx = outward * sin + sideways * cos, gz = outward * cos - sideways * sin, steep = Math.hypot(gx, gz);
       const lit = Math.max(0, (-gx * sunAt.x + sunAt.y - gz * sunAt.z) / Math.hypot(1, steep));

@@ -1,4 +1,4 @@
-import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
+import { DynamicDrawUsage, Color, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { brashGeometry, brokenIce, iceVariant, ICE_VARIANTS } from '../src/rendering/brash-ice';
 import { SCENERY } from '../src/rendering/scenery';
@@ -90,6 +90,37 @@ test('animated brash batches upload only when game time changes and replay exact
     new Vector3(pieces[0]!.size, pieces[0]!.height, pieces[0]!.size * 0.8),
   );
   expect(actual.elements).toEqual(expected.elements.map(Math.fround));
+  mesh.geometry.dispose();
+  (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose());
+  mesh.dispose();
+});
+
+test('brash compaction retains the matching matrices and colours when the paused camera turns', () => {
+  const piece = decorate(generateCourse(3)).ice.find(p => iceVariant(p) === 0)!;
+  const pieces = [{ ...piece, x: 0, z: -15, tone: 0.1 }, { ...piece, x: 0, z: 15, tone: 0.9 }];
+  const batch = brokenIce(0, pieces), { mesh } = batch;
+  const camera = new PerspectiveCamera(58, 16 / 9, 0.1, 100);
+  const matrix = new Matrix4(), color = new Color();
+  batch.update(0);
+  const matrices = pieces.map((_, i) => { mesh.getMatrixAt(i, matrix); return matrix.toArray(); });
+  const colors = pieces.map((_, i) => { mesh.getColorAt(i, color); return color.toArray(); });
+  const verify = (index: number) => {
+    expect(mesh.count).toBe(1);
+    mesh.getMatrixAt(0, matrix); mesh.getColorAt(0, color);
+    expect(matrix.toArray()).toEqual(matrices[index]);
+    expect(color.toArray()).toEqual(colors[index]);
+  };
+  batch.update(0, camera);
+  verify(0);
+  const version = mesh.instanceMatrix.version;
+  batch.update(0, camera);
+  expect(mesh.instanceMatrix.version).toBe(version);
+  camera.rotation.y = Math.PI;
+  batch.update(0, camera);
+  verify(1);
+  batch.update(0);
+  expect(mesh.count).toBe(2);
+  expect(mesh.visible).toBe(true);
   mesh.geometry.dispose();
   (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose());
   mesh.dispose();

@@ -239,7 +239,9 @@ export class SceneView {
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
     this.ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
-    this.scenery.update(time, at);
+    this.scenery.update(time, at, camera);
+    this.scenery.pack.look(camera);
+    this.ocean.look(camera);
     this.sky.position.copy(camera.position);
     // Align in the light's view plane, not coarse world X/Z steps.
     this.sunTracking.follow({ x: at.x, y: 0, z: at.z + 4 }, this.profile.sun.direction);

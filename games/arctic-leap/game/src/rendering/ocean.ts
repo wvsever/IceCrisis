@@ -1,7 +1,4 @@
-import {
-  BufferAttribute, BufferGeometry, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane,
-  RepeatWrapping, ShaderMaterial, Vector3, Vector4, WebGLRenderTarget, type Object3D, type Scene, type WebGLRenderer,
-} from 'three';
+import { BufferAttribute, BufferGeometry, DataTexture, Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RepeatWrapping, ShaderMaterial, Sphere, Vector3, Vector4, WebGLRenderTarget, type Object3D, type Scene, type WebGLRenderer } from 'three';
 import type { Course, FloePose } from '../simulation/course';
 import { createRandom, type Vec3 } from '../simulation/math';
 import { ICE_EDGE } from '../simulation/shapes';
@@ -232,9 +229,67 @@ function surface(rings: number, spokes: number, radius: number): BufferGeometry 
   return new BufferGeometry().setAttribute('position', new BufferAttribute(positions, 3)).setIndex(index);
 }
 
+/** Spokes and rings of the water that are shown or left out together. */
+const PATCH = 8;
+/** Metres that waves can carry the water out of its place. */
+const SWAY = 3;
+
+/** Leaves out the water that the camera cannot see. The rest keeps its points and its order, so the picture is the same. */
+class Patches {
+  private readonly all: ArrayLike<number>;
+  private readonly spheres: Sphere[] = [];
+  private readonly shown: boolean[] = [];
+  private readonly frustum = new Frustum();
+  private readonly seen = new Matrix4();
+  private readonly sphere = new Sphere();
+  private readonly across: number;
+
+  constructor(private readonly geometry: BufferGeometry, private readonly rings: number, private readonly spokes: number) {
+    this.across = Math.ceil(spokes / PATCH);
+    this.all = geometry.index!.array.slice();
+    const points: Vector3[][] = [], { position } = geometry.attributes;
+    let from = 0;
+    for (let r = 0; r < rings; r++) for (let s = 0; s < spokes; s++) {
+      const mine = (points[this.patch(r, s)] ??= []);
+      for (let end = from + (r ? 6 : 3); from < end; from++) mine.push(new Vector3().fromBufferAttribute(position!, this.all[from]!));
+    }
+    for (const mine of points) {
+      const sphere = new Sphere().setFromPoints(mine);
+      sphere.radius += SWAY;
+      this.spheres.push(sphere);
+      this.shown.push(true);
+    }
+  }
+
+  private patch(ring: number, spoke: number) { return Math.floor(ring / PATCH) * this.across + Math.floor(spoke / PATCH); }
+
+  look(camera: PerspectiveCamera, at: Vector3) {
+    camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(this.seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let changed = false;
+    this.spheres.forEach((sphere, i) => {
+      this.sphere.copy(sphere).center.add(at);
+      const shown = this.frustum.intersectsSphere(this.sphere);
+      changed ||= shown !== this.shown[i];
+      this.shown[i] = shown;
+    });
+    if (!changed) return;
+    const index = this.geometry.index!, into = index.array as Uint16Array;
+    let from = 0, count = 0;
+    for (let r = 0; r < this.rings; r++) for (let s = 0; s < this.spokes; s++) {
+      const size = r ? 6 : 3;
+      if (this.shown[this.patch(r, s)]) for (let i = 0; i < size; i++) into[count++] = this.all[from + i]!;
+      from += size;
+    }
+    index.needsUpdate = true;
+    this.geometry.setDrawRange(0, count);
+  }
+}
+
 /** Animated water surface with sky or scene reflections, and foam where it meets the ice. */
 export class Ocean {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
+  private readonly patches: Patches;
   private readonly ripples = rippleTexture();
   private readonly floes: Vector4[];
   private readonly swimmer = new Vector4();
@@ -270,6 +325,7 @@ export class Ocean {
     });
     this.mesh = new Mesh(surface(...quality.ocean, 1100), material);
     this.mesh.frustumCulled = false;
+    this.patches = new Patches(this.mesh.geometry, ...quality.ocean);
   }
 
   resize(width: number, height: number, density: number) {
@@ -284,6 +340,9 @@ export class Ocean {
     this.swimmer.set(at.x, at.z, yaw, afloat);
     this.wake.set(wake.x, wake.z, wake.strength);
   }
+
+  /** Call when the water and the camera have their places for this picture. */
+  look(camera: PerspectiveCamera) { this.patches.look(camera, this.mesh.position); }
 
   /** Draws the objects that the water reflects: everything above the surface, seen from below it, on a transparent ground. */
   reflect(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {
