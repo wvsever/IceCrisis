@@ -42,35 +42,39 @@ jobs:
           npm ci --no-audit --no-fund
       - name: Simulation tests (once per exact head)
         if: matrix.shard == 1
-        run: npm test
+        run: time npm test
       - name: Type check and static build
-        run: npm run build
+        run: time npm run build
       - name: Restore pinned Chromium binaries
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install Chromium and system dependencies
-        run: npx playwright install --with-deps chromium
+        run: time npx playwright install --with-deps chromium
       - name: Play the regular browser suite
         id: regular
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/regular-${{ matrix.shard }}.json
         run: |
-          npm run test:browser -- --grep-invert 'crosses all ten floes, catches fish and falls in once, with (the models of the game|temporary shapes) --shard=${{ matrix.shard }}/2 --output=test-results/regular
+          mkdir -p ci-evidence/timing
+          time npm run test:browser -- --grep-invert 'crosses all ten floes, catches fish and falls in once, with (the models of the game|temporary shapes)$' --shard=${{ matrix.shard }}/2 --output=test-results/regular --reporter=list,json
       - name: Play one complete crossing per shard
-        # The two long crossings are deliberately distributed independently of
-        # Playwright's test-count balancing. A missing match is a test failure.
+        # Both long crossings remain mandatory; generic sharding balances counts, not durations.
         if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') }}
         env:
           SHARD: ${{ matrix.shard }}
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/playthrough-${{ matrix.shard }}.json
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p ci-evidence/timing
           case "$SHARD" in
             1) look='the models of the game' ;;
             2) look='temporary shapes' ;;
             *) exit 1 ;;
           esac
-          npm run test:browser -- e2e/playthrough.spec.ts --grep "crosses all ten floes, catches fish and falls in once, with $look$" --output=test-results/playthrough-$SHARD
+          time npm run test:browser -- e2e/playthrough.spec.ts --grep "crosses all ten floes, catches fish and falls in once, with $look$" --output=test-results/playthrough-$SHARD --reporter=list,json
       - name: Collect shard evidence
         if: always()
         shell: bash
@@ -86,6 +90,7 @@ jobs:
           name: arctic-leap-game-shard-${{ env.HEAD_SHA }}-${{ matrix.shard }}
           path: games/arctic-leap/game/ci-evidence
           if-no-files-found: warn
+          compression-level: 1
           overwrite: true
   game:
     # Preserve the original check name and exact-head evidence artifact.
@@ -111,6 +116,7 @@ jobs:
           name: arctic-leap-game-${{ env.HEAD_SHA }}
           path: ci-evidence
           if-no-files-found: warn
+          compression-level: 1
           overwrite: true
       - name: Require successful browser shards and build evidence
         shell: bash
@@ -118,72 +124,5 @@ jobs:
           set -euo pipefail
           test "$BROWSER_RESULT" = success
           test -f ci-evidence/dist/index.html
-          test -n "$(find ci-evidence/test-results -type f -name '*.webm' -print -quit)"
-          test -n "$(find ci-evidence/test-results -type f -path '*/playthrough-1/*' -name '*.webm' -print -quit)"
-          test -n "$(find ci-evidence/test-results -type f -path '*/playthrough-2/*' -name '*.webm' -print -quit)"
- --shard=${{ matrix.shard }}/2 --output=test-results/regular
-      - name: Play one complete crossing per shard
-        # The two long crossings are deliberately distributed independently of
-        # Playwright's test-count balancing. A missing match is a test failure.
-        if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') }}
-        env:
-          SHARD: ${{ matrix.shard }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          case "$SHARD" in
-            1) look='the models of the game' ;;
-            2) look='temporary shapes' ;;
-            *) exit 1 ;;
-          esac
-          npm run test:browser -- e2e/playthrough.spec.ts --grep "crosses all ten floes, catches fish and falls in once, with $look" --output=test-results/playthrough
-      - name: Collect shard evidence
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p ci-evidence
-          if [[ "${{ matrix.shard }}" == 1 && -d dist ]]; then cp -a dist ci-evidence/; fi
-          if [[ -d test-results ]]; then cp -a test-results ci-evidence/; fi
-      - name: Upload shard evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: arctic-leap-game-shard-${{ env.HEAD_SHA }}-${{ matrix.shard }}
-          path: games/arctic-leap/game/ci-evidence
-          if-no-files-found: warn
-          overwrite: true
-  game:
-    # Preserve the original check name and exact-head evidence artifact.
-    # An incomplete, failed or cancelled matrix must never pass this gate.
-    name: game
-    needs: browser
-    if: ${{ always() && !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      BROWSER_RESULT: ${{ needs.browser.result }}
-    steps:
-      - name: Retrieve both shard evidence bundles
-        uses: actions/download-artifact@v4
-        with:
-          pattern: arctic-leap-game-shard-${{ env.HEAD_SHA }}-*
-          path: ci-evidence
-          merge-multiple: true
-      - name: Keep the build and the playtest video
-        uses: actions/upload-artifact@v4
-        with:
-          name: arctic-leap-game-${{ env.HEAD_SHA }}
-          path: ci-evidence
-          if-no-files-found: warn
-          overwrite: true
-      - name: Require successful browser shards and build evidence
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$BROWSER_RESULT" = success
-          test -f ci-evidence/dist/index.html
-          test -n "$(find ci-evidence/test-results -type f -name '*.webm' -print -quit)"
-          test -n "$(find ci-evidence/test-results -type f -path '*models-of-the-game*' -name '*.webm' -print -quit)"
-          test -n "$(find ci-evidence/test-results -type f -path '*temporary-shapes*' -name '*.webm' -print -quit)"
+          test -n "$(find ci-evidence/test-results/playthrough-1 -type f -name '*.webm' -print -quit)"
+          test -n "$(find ci-evidence/test-results/playthrough-2 -type f -name '*.webm' -print -quit)"

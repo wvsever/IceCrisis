@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/factory/package.json
       - name: Install pinned validator
         working-directory: games/arctic-leap/factory
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false

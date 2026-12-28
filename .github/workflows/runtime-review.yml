@@ -30,6 +30,7 @@ jobs:
           ref: ${{ env.HARNESS_SHA }}
           persist-credentials: false
       - uses: actions/checkout@v4
+        if: env.ARTWORK_SHA != env.HARNESS_SHA
         with:
           ref: ${{ env.ARTWORK_SHA }}
           path: artwork-input
@@ -44,7 +45,13 @@ jobs:
       - run: python -m pip install -r requirements.txt playwright==1.51.0
       - run: python -m unittest discover -s tools -p 'test_*.py'
       - name: Build simulation and exact-byte inventory
-        run: python tools/runtime_review.py --root artwork-input --expected-head "$ARTWORK_SHA" --out "$RUNNER_TEMP/runtime-review"
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HARNESS_SHA"
+          root=.
+          if [[ "$ARTWORK_SHA" != "$HARNESS_SHA" ]]; then root=artwork-input; fi
+          time python tools/runtime_review.py --root "$root" --expected-head "$ARTWORK_SHA" --out "$RUNNER_TEMP/runtime-review"
       - name: Restore pinned artwork browser binaries
         uses: actions/cache@v4
         with:
@@ -73,3 +80,4 @@ jobs:
           path: ${{ runner.temp }}/runtime-review
           if-no-files-found: error
           retention-days: 30
+          compression-level: 1
