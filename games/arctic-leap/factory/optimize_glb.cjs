@@ -83,7 +83,8 @@ const QUAT_PROFILE='core-glb-exact-quaternion-plateaus-v1';
 const COMBINED_PROFILE='core-glb-combined-lossless-v1';
 const PRIMITIVE_PROFILE='core-glb-contiguous-shared-primitive-consolidation-v1';
 const DISJOINT_PROFILE='core-glb-disjoint-primitive-consolidation-v1';
-const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE,QUAT_PROFILE,COMBINED_PROFILE,PRIMITIVE_PROFILE,DISJOINT_PROFILE];
+const TIMELINE_PROFILE='core-glb-identical-animation-timelines-v1';
+const PROFILES=[GAP_PROFILE,INDEX_PROFILE,IMAGE_PROFILE,VERTEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE,QUAT_PROFILE,COMBINED_PROFILE,PRIMITIVE_PROFILE,DISJOINT_PROFILE,TIMELINE_PROFILE];
 // Immutable algorithm order for v1. Image view indices may be renumbered,
 // so perform that operation last. Vertex remapping precedes index narrowing.
 const COMBINED_STAGES=Object.freeze([GAP_PROFILE,VERTEX_PROFILE,INDEX_PROFILE,STEP_PROFILE,LINEAR_PROFILE,QUAT_PROFILE,IMAGE_PROFILE]);
@@ -574,6 +575,93 @@ function deduplicateImages(bytes){
   verifyImageEquivalence(bytes,candidate,imagePairs);
   return {bytes:candidate,imagePairs};
 }
+// Share only exclusive packed float32 timestamp views, never output values.
+// Retain each accessor identity, metadata, sampler, channel and clip.
+function timelineCandidates({json:j,ranges,bin}){
+  if(j.accessors.length>100000)return new Set();
+  const inputs=new Set(),other=new Set(),viewUses=new Map();
+  const use=i=>{if(i!==undefined)viewUses.set(i,(viewUses.get(i)||0)+1);};
+  for(const a of j.accessors){
+    use(a.bufferView);
+    if(a.sparse){use(a.sparse.indices.bufferView);use(a.sparse.values.bufferView);}
+  }
+  for(const i of j.images||[])use(i.bufferView);
+  for(const mesh of j.meshes||[])for(const p of mesh.primitives){
+    other.add(p.indices);
+    for(const i of Object.values(p.attributes))other.add(i);
+    for(const target of p.targets||[])for(const i of Object.values(target))other.add(i);
+  }
+  for(const s of j.skins||[])other.add(s.inverseBindMatrices);
+  for(const a of j.animations||[])for(const s of a.samplers){inputs.add(s.input);other.add(s.output);}
+  const sorted=[...ranges].sort((a,b)=>a.start-b.start||a.end-b.end||a.i-b.i),exclusive=new Set();
+  let end=-1;
+  for(let n=0;n<sorted.length;n++){
+    const r=sorted[n];
+    if(end<=r.start&&(n+1===sorted.length||sorted[n+1].start>=r.end))exclusive.add(r.i);
+    end=Math.max(end,r.end);
+  }
+  const eligible=new Set();let keys=0;
+  for(const id of [...inputs].sort((a,b)=>a-b)){
+    const a=j.accessors[id],v=j.bufferViews[a?.bufferView],r=ranges[a?.bufferView];
+    if(other.has(id)||!a||!v||!r||a.type!=='SCALAR'||a.componentType!==5126||
+      a.normalized||a.sparse||(a.byteOffset??0)!==0||r.start%4!==0||
+      !Number.isSafeInteger(a.count)||a.count<1||a.count>100000||
+      r.end-r.start!==a.count*4||viewUses.get(a.bufferView)!==1||!exclusive.has(a.bufferView)||
+      !Object.keys(v).every(k=>['buffer','byteOffset','byteLength'].includes(k)))continue;
+    if(eligible.size>=512||keys+a.count>500000)continue;
+    let valid=true,previous=-Infinity;
+    for(let i=0;i<a.count;i++){
+      const t=bin.readFloatLE(r.start+i*4);
+      if(!Number.isFinite(t)||t<0||t<=previous){valid=false;break;}previous=t;
+    }
+    if(!valid)continue;
+    keys+=a.count;eligible.add(a.bufferView);
+  }
+  return eligible;
+}
+function verifyTimelineEquivalence(before,after,pairs){
+  const a=decode(before),b=decode(after),allowed=timelineCandidates(a),duplicates=new Map();
+  requireThat(Array.isArray(pairs)&&pairs.length<=511,'Invalid timeline proof');
+  let saved=0;
+  for(const pair of pairs){
+    requireThat(Array.isArray(pair)&&pair.length===2,'Invalid timeline pair');
+    const [i,target]=pair;
+    requireThat(Number.isSafeInteger(i)&&Number.isSafeInteger(target)&&target<i&&
+      allowed.has(i)&&allowed.has(target)&&!duplicates.has(i)&&!duplicates.has(target),'Ineligible timeline view conversion');
+    requireThat(viewBytes(a,i).equals(viewBytes(a,target)),'Timeline timestamps differ');
+    duplicates.set(i,target);saved+=viewBytes(a,i).length;
+  }
+  for(const target of duplicates.values())requireThat(!duplicates.has(target),'Chained timeline conversion');
+  const expected=structuredClone(a.json),map=remapImageViews(expected,duplicates);
+  assert.deepStrictEqual(normalized(expected),normalized(b.json),'Unexpected timeline metadata change');
+  // Independently verify all original views, including every timestamp and
+  // output sample, against their new positions. No output accessor changes.
+  for(const r of a.ranges){
+    const target=map.get(r.i),s=b.ranges[target];
+    requireThat(r.start%4===s.start%4&&viewBytes(a,r.i).equals(viewBytes(b,target)),'Timeline or unrelated view bytes changed');
+  }
+  return {removedTimelineViews:pairs.length,animationBytesSaved:saved};
+}
+function deduplicateTimelines(bytes){
+  const source=decode(bytes),baseline=repack(bytes),seen=new Map(),duplicates=new Map();
+  const fallback={bytes:baseline,timelinePairs:[],animationBytesSaved:0};
+  for(const i of [...timelineCandidates(source)].sort((a,b)=>a-b)){
+    const data=viewBytes(source,i),key=data.length+':'+sha(data);
+    if(seen.has(key)){
+      const target=seen.get(key);
+      requireThat(data.equals(viewBytes(source,target)),'Timeline digest collision');
+      duplicates.set(i,target);
+    }else seen.set(key,i);
+  }
+  if(!duplicates.size)return fallback;
+  const json=structuredClone(source.json);
+  remapImageViews(json,duplicates);
+  const candidate=repack(encode(json,source.bin));
+  if(candidate.length>=baseline.length)return fallback;
+  const timelinePairs=[...duplicates],proof=verifyTimelineEquivalence(bytes,candidate,timelinePairs);
+  return {bytes:candidate,timelinePairs,animationBytesSaved:proof.animationBytesSaved};
+}
+
 function embeddedImageBytes(bytes){
   const source=decode(bytes),views=new Set((source.json.images||[]).map(i=>i.bufferView));
   const ranges=[...views].map(i=>source.ranges[i]).sort((a,b)=>a.start-b.start||a.end-b.end);
@@ -1039,10 +1127,11 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
     profile===LINEAR_PROFILE?reduceLinearKeys(bytes):
     profile===QUAT_PROFILE?reduceQuaternionKeys(bytes):
     profile===PRIMITIVE_PROFILE?consolidatePrimitives(bytes):
-    profile===DISJOINT_PROFILE?consolidateDisjointPrimitives(bytes):{bytes:repack(bytes)};
+    profile===DISJOINT_PROFILE?consolidateDisjointPrimitives(bytes):
+    profile===TIMELINE_PROFILE?deduplicateTimelines(bytes):{bytes:repack(bytes)};
   result.converted??=[];result.imagePairs??=[];result.removedVertices??=0;result.vertexBytesSaved??=0;
   result.stepSamplers??=[];result.linearSamplers??=[];result.quaternionSamplers??=[];result.removedKeys??=0;result.animationBytesSaved??=0;
-  result.removedPrimitives??=0;result.removedRepeatedVertexReferences??=0;
+  result.removedPrimitives??=0;result.removedRepeatedVertexReferences??=0;result.timelinePairs??=[];
   const out=result.bytes;
   const after=await inspectModel(out,spec,descriptor);
   const a=counts(bytes,before),b=counts(out,after);
@@ -1076,9 +1165,11 @@ async function optimize(bytes,spec,descriptor,profile=GAP_PROFILE){
     reducedStepSamplers:result.stepSamplers,removedStepKeys:profile===STEP_PROFILE?result.removedKeys:0,
     reducedLinearSamplers:result.linearSamplers,removedLinearKeys:profile===LINEAR_PROFILE?result.removedKeys:0,
     reducedQuaternionSamplers:result.quaternionSamplers,removedQuaternionKeys:profile===QUAT_PROFILE?result.removedKeys:0,animationPayloadBytesSaved:result.animationBytesSaved,
+    duplicateAnimationTimelineViews:result.timelinePairs,removedTimelineViews:result.timelinePairs.length,
+    timelinePayloadBytesSaved:profile===TIMELINE_PROFILE?result.animationBytesSaved:0,
     duplicateImageViews:result.imagePairs,embeddedImageBytesBefore:imageBefore,embeddedImageBytesAfter:imageAfter,
     embeddedImageBytesSaved:imageSaved,
-    equivalence:profile===DISJOINT_PROFILE&&result.removedPrimitives?'all vertex records and ordered triangle corner attributes exact; local indices rebased; unrelated data unchanged':result.removedPrimitives?'identical ordered index stream, shared attributes, material and all buffer-view bytes':result.quaternionSamplers.length?'exact constant quaternion intervals and unchanged rotating segments, timestamps and endpoints':result.linearSamplers.length?'exact real-valued piecewise-linear translation/scale function; original breakpoints and endpoints preserved':result.removedKeys?'exact STEP held values over every interval and exact endpoints; other core data unchanged':result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
+    equivalence:result.timelinePairs.length?'exact timestamps and output samples; all accessor identities, clip/sampler/channel metadata and other view data preserved':profile===DISJOINT_PROFILE&&result.removedPrimitives?'all vertex records and ordered triangle corner attributes exact; local indices rebased; unrelated data unchanged':result.removedPrimitives?'identical ordered index stream, shared attributes, material and all buffer-view bytes':result.quaternionSamplers.length?'exact constant quaternion intervals and unchanged rotating segments, timestamps and endpoints':result.linearSamplers.length?'exact real-valued piecewise-linear translation/scale function; original breakpoints and endpoints preserved':result.removedKeys?'exact STEP held values over every interval and exact endpoints; other core data unchanged':result.removedVertices?'every original attribute tuple preserved; indexed triangle corner tuples in exact order; other core data unchanged':result.imagePairs.length?'exact embedded image bytes, texture/material identities and all other core view data preserved':result.converted.length?'decoded triangle indices exact; all other buffer-view bytes and non-layout core JSON identical':'all buffer-view bytes and non-layout core JSON identical',
     geometryAndAnimation:result.removedPrimitives?'exact ordered triangle data; primitive identity and draw boundaries changed; engine rendering not measured':result.quaternionSamplers.length?'mathematical constant orientation preserved; rotating intervals unchanged; engine rounding and rendered deviation not measured':result.linearSamplers.length?'exact mathematical LINEAR function; runtime floating-point rounding and rendered deviation not measured':result.removedKeys?'exact core STEP function preserved; key identities changed; no rendered deviation measurement':result.removedVertices?'exact corner attributes preserved; vertex identity/connectivity changed by welding; no rendered deviation measurement':'exact decoded core data preserved; no rendered deviation measurement',
     visualRegression:'not-rendered',engineCompatibility:'not-verified',previewPackageBytes:'not-measured',releaseReady:false,
     geometryMemoryInterpretation:'unique referenced source byte ranges; actual GPU allocation not measured',
@@ -1093,7 +1184,7 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
 async function main(){
   const [dir,out,flag,profile]=process.argv.slice(2);
   requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
-    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1|core-glb-exact-quaternion-plateaus-v1|core-glb-combined-lossless-v1|core-glb-contiguous-shared-primitive-consolidation-v1|core-glb-disjoint-primitive-consolidation-v1]');
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1|core-glb-exact-quaternion-plateaus-v1|core-glb-combined-lossless-v1|core-glb-contiguous-shared-primitive-consolidation-v1|core-glb-disjoint-primitive-consolidation-v1|core-glb-identical-animation-timelines-v1]');
   const destination=outputDirectory(dir,out);
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
@@ -1109,5 +1200,5 @@ async function main(){
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,reduceQuaternionKeys,verifyQuaternionEquivalence,verifyCombinedEquivalence,consolidatePrimitives,verifyPrimitiveEquivalence,consolidateDisjointPrimitives,verifyDisjointEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
+module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,reduceQuaternionKeys,verifyQuaternionEquivalence,verifyCombinedEquivalence,consolidatePrimitives,verifyPrimitiveEquivalence,consolidateDisjointPrimitives,verifyDisjointEquivalence,deduplicateTimelines,verifyTimelineEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

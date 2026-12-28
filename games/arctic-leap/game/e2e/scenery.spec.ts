@@ -2,8 +2,11 @@ import { expect, test } from '@playwright/test';
 import { Bot } from './bot';
 import { expectWithinBudget } from './budget';
 
-test('VP-06 daylight scenery from two gameplay bearings', async ({ page }, info) => {
-  await page.goto('/?debug&quality=low');
+for (const quality of ['low', 'high']) test(`VP-06 daylight scenery from two gameplay bearings on ${quality}`, async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto(`/?debug&quality=${quality}`);
   await page.check('#drag');
   await page.click('#start');
   const bot = new Bot(page);
@@ -25,4 +28,5 @@ test('VP-06 daylight scenery from two gameplay bearings', async ({ page }, info)
   await bot.until(s => s.tick >= tick + 60, 10);
   await capture('vp06-turned');
   await expectWithinBudget(page);
+  expect(errors).toEqual([]);
 });

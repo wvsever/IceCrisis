@@ -469,3 +469,53 @@ test('disjoint consolidation rejects incompatible, shared and overlapping layout
     assert.equal(consolidateDisjointPrimitives(encode(json,bin)).removedPrimitives,0);
   }
 });
+
+const {timelineFixture}=require('./synthetic_timeline_fixture.cjs');
+const {deduplicateTimelines,verifyTimelineEquivalence}=require('./optimize_glb.cjs');
+test('identical timestamp views share storage without altering any sampler or output',async()=>{
+  const input=timelineFixture(),spec=require('./manifest.json').assets.find(a=>a.id==='ice-floe-a');
+  const m={id:spec.id,revision:'a'.repeat(64),origin:'center',source:{sha256:'b'.repeat(64)},runtime:{sha256:sha(input)}};
+  const result=await optimize(input,spec,m,'core-glb-identical-animation-timelines-v1'),r=result.report;
+  assert.equal(r.removedTimelineViews,11);assert.equal(r.timelinePayloadBytesSaved,7084);
+  assert.equal(r.animationPayloadBytesSaved,7084);assert.equal(r.removedLinearKeys,0);assert.equal(r.removedStepKeys,0);
+  assert.deepEqual(r.before.clips,r.after.clips);
+  assert.deepEqual(r.before.geometryReferencedViewBytes,r.after.geometryReferencedViewBytes);
+  assert.deepEqual(verifyTimelineEquivalence(input,result.bytes,r.duplicateAnimationTimelineViews),{removedTimelineViews:11,animationBytesSaved:7084});
+  assert.deepEqual(deduplicateTimelines(input).bytes,result.bytes);
+  assert.deepEqual(deduplicateTimelines(result.bytes).bytes,result.bytes);
+  const src=parseGlb(input),{json,bin}=parseGlb(result.bytes);
+  assert.deepEqual(json.animations,src.json.animations);
+  assert.equal(json.accessors.length,src.json.accessors.length);
+  assert.equal(new Set(json.animations.map(a=>json.accessors[a.samplers[0].input].bufferView)).size,1);
+  const timeline=json.bufferViews[json.accessors[json.animations[0].samplers[0].input].bufferView],changed=Buffer.from(bin);
+  changed[timeline.byteOffset+4]^=1;
+  assert.throws(()=>verifyTimelineEquivalence(input,encode(json,changed),r.duplicateAnimationTimelineViews),/view bytes changed/);
+  const output=json.bufferViews[json.accessors[json.animations[1].samplers[0].output].bufferView],bad=Buffer.from(bin);
+  bad[output.byteOffset]^=1;
+  assert.throws(()=>verifyTimelineEquivalence(input,encode(json,bad),r.duplicateAnimationTimelineViews),/view bytes changed/);
+  json.animations[0].samplers[0].interpolation='STEP';
+  assert.throws(()=>verifyTimelineEquivalence(input,encode(json,bin),r.duplicateAnimationTimelineViews),/metadata change/);
+  console.log('SYNTHETIC_TIMELINE_OPTIMIZATION_EVIDENCE '+JSON.stringify(r));
+  if(process.env.ARCTIC_TIMELINE_OPTIMIZATION_REPORT)fs.writeFileSync(process.env.ARCTIC_TIMELINE_OPTIMIZATION_REPORT,
+    JSON.stringify({...r,evidenceType:'synthetic-nonproduction',head:process.env.HEAD_SHA},null,2)+'\n',{flag:'wx'});
+});
+test('timeline sharing excludes distinct timestamps, aliases, overlapping and annotated views',()=>{
+  const different=timelineFixture({different:true}),result=deduplicateTimelines(different);
+  assert.equal(result.timelinePairs.length,10);
+  const {json,bin}=parseGlb(result.bytes);
+  assert.equal(new Set(json.animations.map(a=>json.accessors[a.samplers[0].input].bufferView)).size,2);
+  assert.throws(()=>verifyTimelineEquivalence(different,result.bytes,[[26,4]]),/timestamps differ/);
+  for(const mutate of [
+    j=>{j.bufferViews[4].name='authored timeline';},
+    j=>{j.accessors.push(structuredClone(j.accessors[4]));},
+    j=>{j.bufferViews.push({buffer:0,byteOffset:j.bufferViews[4].byteOffset+4,byteLength:4});},
+    j=>{j.animations[1].samplers[0].output=4;},
+    j=>{j.images=[{bufferView:4,mimeType:'image/png'}];}
+  ]){
+    const {json,bin}=parseGlb(timelineFixture({count:2}));mutate(json);
+    assert.equal(deduplicateTimelines(encode(json,bin)).timelinePairs.length,0);
+  }
+  const {json:j,bin:data}=parseGlb(timelineFixture({count:2})),bad=Buffer.from(data);
+  bad.writeFloatLE(0,j.bufferViews[4].byteOffset+4);
+  assert.equal(deduplicateTimelines(encode(j,bad)).timelinePairs.length,0);
+});
