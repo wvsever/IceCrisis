@@ -41,7 +41,7 @@ jobs:
           npm run build
           npx playwright install --with-deps chromium
       - name: Test fail-closed witness inventory
-        run: node --test gpu-ci/coverage-contract.test.mjs
+        run: node --test gpu-ci/coverage-contract.check.mjs
       - name: Verify software graphics (not physical GPU performance)
         run: npx playwright test --config playwright.gpu-ci.config.mjs
       - name: Require actual TSL backend fixture witnesses
