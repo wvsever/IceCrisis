@@ -19,7 +19,7 @@ import { skyGlsl } from './sky';
 export const SCENERY: Record<QualityName, { ice: number; pack: number; farBergs: number; columns: number }> = {
   low: { ice: 0.35, pack: 0.35, farBergs: 7, columns: 4096 },
   medium: { ice: 0.65, pack: 0.6, farBergs: 10, columns: 4096 },
-  high: { ice: 1, pack: 1, farBergs: 13, columns: 8192 },
+  high: { ice: 1, pack: 0.8, farBergs: 13, columns: 8192 },
 };
 
 const NOISE_GLSL = /* glsl */ `
