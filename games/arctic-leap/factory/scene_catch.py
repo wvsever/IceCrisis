@@ -12,6 +12,7 @@ from scene_capture import validate_capture
 from scene_sequence import plan, validate_schedule
 from scene_render_profile import profile as render_profile, validate_profile
 from scene_catch_motion import validate_dense, motion_review
+from scene_capture_lifecycle import check_release, lifecycle
 
 MAX_REPORT_BYTES=16*1024*1024
 MAX_PROFILE_BYTES=65536
@@ -24,7 +25,9 @@ def read_bounded(path,limit):
     require(0<len(data)<=limit,"Invalid catch input size")
     return data
 
-def evaluate(report_bytes, expected_head, expected_digest, profile_bytes):
+def evaluate(report_bytes, expected_head, expected_digest, profile_bytes, *, release_sample=None):
+    if release_sample is not None:
+        check_release(release_sample)
     require(len(report_bytes)<=MAX_REPORT_BYTES and len(profile_bytes)<=MAX_PROFILE_BYTES,
             "Catch input byte budget exceeded")
     require(isinstance(expected_head,str) and SHA.fullmatch(expected_head) and
@@ -99,7 +102,7 @@ def evaluate(report_bytes, expected_head, expected_digest, profile_bytes):
     if report["version"]==12:
         validate_dense(render["catchMotion"],frames,mapping is not None)
         motion=motion_review(render["catchMotion"],profile)
-    return {"version":2,"method":METHOD,"denseMotion":motion,"sceneHead":expected_head,
+    result={"version":2,"method":METHOD,"denseMotion":motion,"sceneHead":expected_head,
             "sceneReportSHA256":expected_digest,"profileSHA256":sha(profile_bytes),
             "profile":profile,"synthetic":report["synthetic"],
             "status":"UNSUPPORTED_NO_MAPPING" if mapping is None else
@@ -113,6 +116,14 @@ def evaluate(report_bytes, expected_head, expected_digest, profile_bytes):
                 "No mouth orientation, bite volume, collision response, or capture ownership",
                 "Prescribed attachment alternatives are controls, not evidence of eligibility",
                 "Report digest must be obtained independently; no producer or reviewer authentication"]}
+    if release_sample is not None:
+        result["version"]=3
+        result["captureLifecycle"]=lifecycle(report,motion,release_sample,expected_digest,sha(profile_bytes))
+        result["limitations"].extend([
+            "Conditional lifecycle is a single-fish translation-only analytical review, not an applied capture",
+            "Release is an explicit review sample; constant post-release offset preserves position at that pose only",
+            "No orientation, velocity, collision, scoring, authenticated event delivery or multi-fish ownership"])
+    return result
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -120,9 +131,10 @@ def main():
     parser.add_argument("--report-sha256",required=True)
     parser.add_argument("--head",required=True)
     parser.add_argument("--profile",type=Path,required=True)
+    parser.add_argument("--release-sample",help="Optional explicit post-catch baseline release sample for conditional lifecycle review")
     args=parser.parse_args()
     result=evaluate(read_bounded(args.report,MAX_REPORT_BYTES),args.head,args.report_sha256,
-                    read_bounded(args.profile,MAX_PROFILE_BYTES))
+                    read_bounded(args.profile,MAX_PROFILE_BYTES),release_sample=args.release_sample)
     sys.stdout.buffer.write(canonical(result))
 
 if __name__=="__main__":
