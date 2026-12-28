@@ -1,6 +1,7 @@
 import type { AnimationClip, Object3D } from 'three';
 import type { HostAdapter } from '../host/host';
 import { MODEL_IDS, type ModelId } from './ids';
+import { unpackLevels } from './levels';
 import { createPlaceholder } from './placeholders';
 
 export interface AssetLibrary {
@@ -18,13 +19,18 @@ export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
   const [{ GLTFLoader }, { clone }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
   const loader = new GLTFLoader(), originals = new Map<ModelId, { scene: Object3D; animations: AnimationClip[] }>();
   await Promise.all(ids.map(async (id) => {
-    const { scene, animations } = await loader.loadAsync(`${host.assetBaseUrl}${id}.glb`);
+    const levels = host.levels ? fetch(`${host.assetBaseUrl}${id}.levels`).then((answer) => {
+      if (!answer.ok) throw new Error(`${id}.levels: ${answer.status}`);
+      return answer.arrayBuffer();
+    }) : null;
+    const [{ scene, animations }, simpler] = await Promise.all([loader.loadAsync(`${host.assetBaseUrl}${id}.glb`), levels]);
+    if (simpler) unpackLevels(scene, simpler);
     scene.traverse((o) => { o.receiveShadow = true; o.castShadow = id !== 'iceberg'; });
     originals.set(id, { scene, animations });
   }));
   // The drafts come without simpler versions for use at a distance. The simplifier is WebAssembly, which the content policy of a build refuses,
-  // so accepted models have to bring their own.
-  if (import.meta.env.DEV) {
+  // so the models of the game bring their own.
+  if (import.meta.env.DEV && !host.levels) {
     const [{ addLevels }, { addFurBase }] = await Promise.all([import('./simplify'), import('../rendering/fur-base')]);
     for (const { scene } of originals.values()) { await addLevels(scene); await addFurBase(scene); }
   }

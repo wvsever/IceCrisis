@@ -5,6 +5,8 @@ import type { BearMode, JumpPrediction } from '../simulation/simulation';
 
 const SHOULDER = 0.9;
 const MAX_YAW_LAG = 0.10;
+/** From right behind, a stretched bear looks like one that stands up. While there is nothing to aim, the camera swings this far to its side, in radians. */
+const SWING: Readonly<Record<BearMode, number>> = { ice: 0, air: 0.46, swim: 0.24, climb: 0.62 };
 const blend = (seconds: number, rate: number) => 1 - Math.exp(-seconds * rate);
 
 export interface CameraContext {
@@ -12,6 +14,9 @@ export interface CameraContext {
   prediction?: JumpPrediction | null;
   reducedMotion?: boolean;
 }
+
+/** Off the ice the camera sinks to this share of its angle above the bear. */
+const LOW = 0.8;
 
 /** Presentation only: neither the camera nor its cached prediction controls simulation. */
 export class FollowCamera {
@@ -23,6 +28,7 @@ export class FollowCamera {
   private yaw = 0;
   private distance = 5.4;
   private elevation = 0.45;
+  private swing = 0;
   private landing: Vec3 | null = null;
 
   /** The exact release prediction is retained only for the current flight. */
@@ -33,6 +39,7 @@ export class FollowCamera {
   reset() {
     this.placed = false;
     this.landing = null;
+    this.swing = 0;
     this.anticipation.set(0, 0, 0);
   }
 
@@ -50,10 +57,13 @@ export class FollowCamera {
     const delta = wrapAngle(yaw - this.yaw);
     this.yaw = first || reduced || aiming ? yaw : wrapAngle(yaw - clamp(delta * (1 - blend(dt, 18)), -MAX_YAW_LAG, MAX_YAW_LAG));
     const u = clamp((launchAngle - JUMP.minAngle) / (JUMP.maxAngle - JUMP.minAngle), 0, 1);
-    const distance = reduced ? 5.4 : context.mode === 'air' ? 5.9 : aiming ? 5.4 : context.mode === 'swim' || context.mode === 'climb' ? 4.9 : 4.6;
-    const fov = reduced ? 58 : context.mode === 'air' ? 61 : aiming ? 58 : 55;
+    const distance = reduced ? 5.4 : context.mode === 'air' ? 4.9 : aiming ? 5.4 : context.mode === 'swim' ? 4.2 : context.mode === 'climb' ? 3.8 : 4.6;
+    const fov = reduced ? 58 : context.mode === 'air' || aiming ? 58 : 55;
     this.distance = lerp(this.distance, distance, framing);
-    this.elevation = lerp(this.elevation, reduced ? 0.48 : lerp(0.62, 0.3, u), framing);
+    this.elevation = lerp(this.elevation, reduced ? 0.48 : lerp(0.62, 0.3, u) * (context.mode === 'ice' ? 1 : LOW), framing);
+    // Slower to the side than back: the view has to be behind the aim again before the next jump.
+    const swing = reduced ? 0 : SWING[context.mode];
+    this.swing = first || reduced ? swing : lerp(this.swing, swing, blend(dt, aiming ? 14 : context.mode === 'ice' ? 5 : 3.5));
     const nextFov = lerp(this.view.fov, fov, framing);
     if (Math.abs(nextFov - this.view.fov) > 0.001) {
       this.view.fov = nextFov;
@@ -74,7 +84,8 @@ export class FollowCamera {
 
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), back = this.distance * Math.cos(this.elevation);
     const x = this.focus.x + fz * SHOULDER, z = this.focus.z - fx * SHOULDER;
-    this.view.position.set(x - fx * back, this.focus.y + 0.6 + this.distance * Math.sin(this.elevation), z - fz * back);
+    const orbit = this.yaw - this.swing;
+    this.view.position.set(x - Math.sin(orbit) * back, this.focus.y + 0.6 + this.distance * Math.sin(this.elevation), z - Math.cos(orbit) * back);
     this.view.lookAt(x + fx * 1.8 + this.anticipation.x, this.focus.y + 0.6, z + fz * 1.8 + this.anticipation.z);
     this.placed = true;
   }
