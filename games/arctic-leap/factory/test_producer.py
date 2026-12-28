@@ -512,27 +512,39 @@ class BearMotion(unittest.TestCase):
                 before = np.array(bear_motion.swim_forepaw(t - h))
                 after = np.array(bear_motion.swim_forepaw(t + h))
                 np.testing.assert_allclose((at - before) / h, (after - at) / h, atol=1e-4)
-        np.testing.assert_allclose(bear_motion.swim_forepaw(0), (.285, .074, .85, .03, 0), atol=1e-12)
-        np.testing.assert_allclose(bear_motion.swim_forepaw(.5), (-.095, .074, 1.55, .03, 0), atol=1e-12)
+        np.testing.assert_allclose(bear_motion.swim_forepaw(0), (.325, .280, .278, .035, 0), atol=1e-12)
+        np.testing.assert_allclose(bear_motion.swim_forepaw(.5), (-.105, -.120, 2.278, .035, 0), atol=1e-12)
 
     def test_swimming_pull_is_deeper_and_wider_than_recovery(self):
         samples = np.array([bear_motion.swim_forepaw(t / 1000) for t in range(1001)])
-        self.assertAlmostEqual(samples[:, 1].min(), -.018, delta=1e-5)
-        self.assertAlmostEqual(samples[:, 1].max(), .184, delta=1e-5)
+        self.assertGreater(np.ptp(samples[:, 1]), .25)
+        self.assertGreater(np.ptp(samples[:, 0]), .40)
         # From the forward reach to the trailing reversal, the paddle moves back;
         # recovery moves forward with the paw raised and closer to the body.
         self.assertTrue((np.diff(samples[:501, 0]) <= 1e-12).all())
         self.assertTrue((np.diff(samples[500:, 0]) >= -1e-12).all())
-        self.assertTrue((samples[1:500, 1] < .074).all())
-        self.assertTrue((samples[501:1000, 1] > .074).all())
-        self.assertTrue((samples[1:500, 3] > .03).all())
-        self.assertTrue((samples[501:1000, 3] < .03).all())
+        # At the same reach the pulling paw is the deeper and the wider one.
+        reach = np.linspace(-.10, .32, 60)
+        pull, recovery = samples[500::-1], samples[500:]
+        for channel, sign in ((1, 1), (3, -1)):
+            gap = np.interp(reach, recovery[:, 0], recovery[:, channel]) - np.interp(reach, pull[:, 0], pull[:, channel])
+            self.assertGreater((sign * gap).min(), 0)
 
     def test_swimming_bear_lies_low_with_its_nose_clear(self):
         nose, water = bear_rig.at(0, .667, .613), -bear_motion.SWIM_HEIGHT
         for pose in self.clips["swim"]:
             self.assertGreater(pose.point("head", nose)[1], water + .04)
             self.assertLess(pose.point("head", bear_rig.at(0, 0.737, 0.473))[1], water + .25)
+
+    def test_swimming_bear_sinks_its_rump_and_keeps_its_head_steady(self):
+        water, swim = -bear_motion.SWIM_HEIGHT, self.clips["swim"]
+        back, eyes = bear_rig.at(0, .60, -.45), bear_rig.at(0, .737, .473)
+        self.assertLess(max(p.point("pelvis", back)[1] for p in swim), water + .03)
+        trunk = np.array([p.rot["chest"][1, 0] for p in swim])
+        level = np.array([p.rot["head"][1, 0] for p in swim])
+        self.assertGreater(np.ptp(trunk), .15)
+        self.assertLess(np.ptp(level), .5 * np.ptp(trunk))
+        self.assertLess(np.ptp([p.point("head", eyes)[1] for p in swim]), .06)
 
     def test_every_canonical_frame_preserves_rigid_limb_segments(self):
         # Actual author-space poses, not the simplified gameplay proxy.
