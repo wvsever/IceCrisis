@@ -1,10 +1,9 @@
 import {
-  Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
+  BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
   LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Scene, Texture,
   Vector3, WebGLRenderer, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
-import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, type Course } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
@@ -57,8 +56,6 @@ export class SceneView {
   readonly stats: Stats | null;
   private readonly sky: Mesh;
   private readonly scenery: Scenery;
-  private readonly cameraObstacles: CameraObstacles;
-  private readonly cameraObstruction = new CameraObstruction();
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -106,7 +103,6 @@ export class SceneView {
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.scenery = new Scenery(course, quality, assets);
     this.scene.add(this.scenery.group);
-    this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));
     this.floes.at(-1)!.add(this.scenery.flag);
     this.detail = new Detail(this.renderer, [
       ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 2 })),
@@ -158,7 +154,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cameraObstruction.reset(); this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.shake.reset(); this.weathering = dryCoat(); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.shake.reset(); this.weathering = dryCoat(); }
 
   /** Shows the caught fish in the bear's mouth for a moment. */
   hold(fish: number, now: number) { this.held = { fish, until: now + 900 }; }
@@ -189,8 +185,6 @@ export class SceneView {
 
     this.ocean.update(time, at, yaw, this.afloat, poses);
     this.scenery.update(time, at);
-    this.cameraObstacles.update(poses);
-    camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.
     this.sun.target.position.set(Math.round(at.x / 2) * 2, 0, Math.round(at.z / 2) * 2 + 4);
