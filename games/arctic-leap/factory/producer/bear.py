@@ -11,6 +11,7 @@ from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HI
                       at, side_of, skeleton)
 from core import capsule, ellipsoid, fbm, loft, smax, smin, smoothstep
 from rig import limit, skin_weights
+from bear_weights import isolate_distal_weights
 
 # Skin outlines from the side and above: author z, top, bottom, half width. The coat adds 1.5 to 4 cm outside them.
 # VP-01A: provisional late cub-of-year silhouette; the thorax is deeper than the tucked loin.
@@ -147,6 +148,9 @@ def weigh(verts, tri, kind, bones):
     share = bear_face.jaw_share(q[:, 2])
     pull("jaw", ~upper * (share + (1 - share) * .35 * smoothstep(.002, .028, below) * smoothstep(.455, .500, q[:, 2])))
     pull("head", (kind == NOSE) * 1.)
+    # Keep distal limb influences local before the pads inherit skin weights.
+    # The upper body and facial attachments remain untouched.
+    w = isolate_distal_weights(verts, names, w, bones)
     pads, fur = np.nonzero(kind == PAD)[0], np.nonzero(kind == FUR)[0]
     w[pads] = w[fur[nearest(verts[pads], verts[fur])]]
     return names, limit(w)

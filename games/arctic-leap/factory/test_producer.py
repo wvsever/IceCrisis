@@ -128,6 +128,64 @@ class Rig(unittest.TestCase):
         np.testing.assert_allclose(w.sum(1), 1)
 
 
+class BearDistalWeights(unittest.TestCase):
+    def test_isolation_removes_unrelated_limb_pull_and_preserves_trunk(self):
+        from bear_weights import isolate_distal_weights
+        bones = bear_rig.skeleton()
+        names = list(bones)
+        points = np.array([bones[n][0] for n in
+                           ("paw.L", "paw.R", "foot.L", "foot.R", "body", "head")])
+        w = np.zeros((len(points), len(names)))
+        for i, name in enumerate(("paw.L", "paw.R", "foot.L", "foot.R", "body", "head")):
+            w[i, names.index(name)] = .65
+            w[i, names.index("tail")] = .35
+        corrected = isolate_distal_weights(points, names, w, bones)
+        np.testing.assert_array_equal(corrected[:4, names.index("tail")], 0.)
+        np.testing.assert_array_equal(corrected[4:], w[4:])
+        np.testing.assert_allclose(corrected.sum(axis=1), 1.)
+        np.testing.assert_array_equal(corrected, isolate_distal_weights(points, names, w, bones))
+        # Isolated foreign-joint translation: the old weights drag each paw,
+        # whereas the corrected weights leave each paw in place.
+        translation = np.array([.1, -.02, .04])
+        before = w[:4, names.index("tail"), None] * translation
+        after = corrected[:4, names.index("tail"), None] * translation
+        self.assertGreater(np.linalg.norm(before), 0.)
+        np.testing.assert_array_equal(after, 0.)
+
+    def test_missing_local_influence_falls_back_to_nearest_chain(self):
+        from bear_weights import isolate_distal_weights
+        bones = bear_rig.skeleton()
+        names = list(bones)
+        points = np.array([bones["paw.L"][0], bones["foot.R"][0]])
+        weights = np.zeros((2, len(names)))
+        weights[:, names.index("head")] = 1.
+        fixed = rig.limit(isolate_distal_weights(points, names, weights, bones))
+        for i, group in enumerate((("upperarm.L", "forearm.L", "paw.L", "fingers.L"),
+                                   ("thigh.R", "shin.R", "foot.R", "toes.R"))):
+            self.assertEqual(fixed[i, [names.index(n) for n in group]].sum(), 1.)
+        self.assertTrue(np.isfinite(fixed).all())
+
+    def test_distal_correction_fades_into_upper_body_and_is_mirrored(self):
+        from bear_weights import isolate_distal_weights
+        bones = bear_rig.skeleton()
+        names = list(bones)
+        heights = np.linspace(.10, .28, 19)
+        p = np.column_stack([np.full(len(heights), .118), heights,
+                             np.full(len(heights), bones["paw.L"][0][2])])
+        points = np.concatenate([p, p * [-1, 1, 1]])
+        weights = np.zeros((len(points), len(names)))
+        weights[:, names.index("body")] = .5
+        weights[:len(p), names.index("forearm.L")] = .5
+        weights[len(p):, names.index("forearm.R")] = .5
+        fixed = isolate_distal_weights(points, names, weights, bones)
+        share = fixed[:, names.index("body")].reshape(2, -1)
+        np.testing.assert_allclose(share[0], share[1], atol=1e-12)
+        self.assertEqual(share[0, 0], 0.)
+        self.assertEqual(share[0, -1], .5)
+        self.assertTrue((np.diff(share[0]) >= -1e-12).all())
+        self.assertLess(np.abs(np.diff(share[0])).max(), .15)
+
+
 class BearSurface(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
