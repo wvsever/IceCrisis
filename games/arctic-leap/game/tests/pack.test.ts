@@ -71,7 +71,7 @@ test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i is closed,
     if (shape < PACK_SHAPES - PACK_RIDGED) for (let i = 0; i < position!.count; i++) expect(position!.getY(i)).toBeLessThanOrEqual(PACK_CROWN + 1e-6);
     return g.index!.count / 3;
   });
-  expect(triangles[1]).toBeLessThan(triangles[0]! * (shape < PACK_SHAPES - PACK_RIDGED ? 0.6 : 0.75));
+  expect(triangles[1]).toBeLessThan(triangles[0]! * (shape < PACK_SHAPES - PACK_RIDGED ? 0.3 : 0.5));
 });
 
 test('only floes in view are drawn, and distant ones simply', () => {
