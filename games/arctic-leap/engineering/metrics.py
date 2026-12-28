@@ -15,7 +15,7 @@ COUNTERS=("requestCompleted","requestReplay","requestFailed","discoveryFailed","
 BLOCK_REASONS=("ineligible","openPR","dependencies","prScope","activeScope")
 STATUSES=("claimed","no-eligible-work","session-busy","renewed","released",
           "registration-intent","registration-observed","ci-observed","merge-observed",
-          "engineering-accepted")
+          "engineering-accepted","accepted-lease-released")
 def elapsed_ns(start):
     return max(0,time.perf_counter_ns()-start)
 
