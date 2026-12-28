@@ -52,3 +52,31 @@ test('bear proxy preserves articulated groups, smooth materials and texture-free
   expect(bounds.max.x).toBeCloseTo(0.213, 2);
   console.log('bear proxy geometry:', JSON.stringify({ triangles, vertices, colourBytes, textureBytes: 0, meshes: meshes('polar-bear-cub') }));
 });
+
+test('continuous trunk has a closed manifold surface and outward normals', () => {
+  const bear = createPlaceholder('polar-bear-cub');
+  const trunk = (bear.getObjectByName('body')!.children[0] as Mesh).geometry;
+  // The merged tail follows the 210 trunk vertices; the first 416 faces belong to the torso.
+  const positions = trunk.attributes.position!, normals = trunk.attributes.normal!, index = trunk.index!;
+  const vertexCount = 210, indexCount = 416 * 3;
+  const edges = new Map<string, number>();
+  for (let i = 0; i < indexCount; i += 3) {
+    const triangle = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    expect(triangle.every(v => v < vertexCount)).toBe(true);
+    for (let j = 0; j < 3; j++) {
+      const a = triangle[j]!, b = triangle[(j + 1) % 3]!;
+      const key = [Math.min(a, b), Math.max(a, b)].join(':');
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+    }
+  }
+  expect([...edges.values()].every(count => count === 2)).toBe(true);
+  expect(vertexCount - edges.size + indexCount / 3).toBe(2);
+  expect(normals.getZ(0)).toBeLessThan(-0.9);
+  expect(normals.getZ(vertexCount - 1)).toBeGreaterThan(0.9);
+  for (let i = 1; i < vertexCount - 1; i += 16) {
+    expect(positions.getX(i)).toBeGreaterThan(0);
+    expect(normals.getX(i)).toBeGreaterThan(0);
+  }
+  // 3 x 12 x (8 - 1) x 2 = 504 triangles for the replaced ellipsoids.
+  expect(indexCount / 3).toBeLessThan(504);
+});

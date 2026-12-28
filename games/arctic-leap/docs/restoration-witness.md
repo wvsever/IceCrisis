@@ -70,3 +70,31 @@ weakening clock rollback protection, rejection metrics or witness fencing.
 The in-memory witness regressions assert no advance for unchanged observations
 and rolled-back domain writes, required advances for surviving clock/counter
 updates and refusal on external divergence. No real adapter or latency claim.
+
+## Offline checkpoint relation diagnostics (#289)
+
+`restoration_candidate.diagnose_restoration_checkpoint` is a separate
+operator-only diagnostic for an explicitly quiescent standalone backup with
+an independently retained expected SHA-256, trusted manifest/policy and
+independent witness configuration. It hashes and copies the same bounded
+bytes into a private mode-0600 snapshot, opens only that snapshot read-only
+and immutable, verifies the local binding metadata and exact configured
+epoch, then rechecks both byte sources and the external checkpoint. The
+private snapshot is removed on success or refusal.
+
+The returned relation distinguishes checkpoint-match, remote-ahead,
+local-ahead and same-sequence-different-token without disclosing checkpoint
+tokens or the epoch. An unavailable or malformed witness, observed drift,
+wrong binding, corrupt checkpoint or altered backup refuses the diagnostic.
+The two remote observations are not an atomic distributed snapshot and do
+not determine why divergence occurred; remote-ahead alone cannot distinguish
+a stale backup from a lost CAS response. A matching checkpoint is **not**
+a full local integrity audit, independent byte authentication by the witness,
+receipt authorization or permission to resume service. The original full
+restoration verifier and guarded authority reads/writes remain unchanged.
+
+No state repair, witness advance, retry, reset, epoch retirement, restore,
+live adapter, production readiness or activation is authorized. The witness
+transport must still supply its own independently bounded deadlines. The
+synthetic tests cover actual before/after-CAS failures, local-ahead and token
+conflict, invalid/unstable observations and transient source substitution.
