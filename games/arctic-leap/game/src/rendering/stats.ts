@@ -83,7 +83,7 @@ export class Stats {
   constructor(container: HTMLElement, private readonly renderer: WebGLRenderer, private readonly quality: string, private readonly hair?: string) {
     const gl = renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
     this.name = String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    this.gpuTimer = createGpuTimer(gl, (ms) => this.gpuSamples.add(ms));
+    this.gpuTimer = createGpuTimer(gl as WebGL2RenderingContext, (ms) => this.gpuSamples.add(ms));
     renderer.info.autoReset = false;
     const { shadowMap } = renderer;
     this.renderShadows = shadowMap.render;

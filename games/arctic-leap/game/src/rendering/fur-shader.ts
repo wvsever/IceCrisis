@@ -136,6 +136,8 @@ float furLight;    // share of the light that reaches this depth
 float furThin;     // how much light passes through from behind
 float furWet;
 float furShift;
+float furSoaked;    // 1 in wet hair at the water
+float furMassSeen;  // 1 on a broad lock, 0 between two
 float furRelief;   // slope of the locks along the hair
 
 /** Mean and unevenness of the height that the hair rooted at a point reaches, after gathering into tufts. */
@@ -155,6 +157,9 @@ vec3 furStrings(vec3 root, vec3 dx, vec3 dy, vec3 flow) {
   return vec3(smoothstep(0.10, 0.62, sum.b), (c.b + d.b - a.b - b.b) * 0.5, sum.a);
 }
 `;
+
+/** From the distance of the game camera only broad locks are left to see. They repeat the tufts at this scale, drawn out over looks this far apart, in metres. */
+const MASS = '0.36', MASS_STEP = '0.013';
 
 /** Large locks repeat the tufts at this scale. */
 const LOCK = '0.33';
@@ -251,14 +256,38 @@ const FRAGMENT_COVERAGE = /* glsl */ `
     furTip = furDepth;
   #endif
 #endif
+  float furMass = 0.72, furBroadSeen = 0.0;
+#ifndef FUR_LOCK
+  float furBroad = furFar * smoothstep(0.004, 0.016, vFur.y / (1.0 - 0.35 * furWet));
+  furBroadSeen = furBroad;
+  if (furBroad > 0.01) {
+    // Turned away from the axes of the picture, or its rows would show.
+    const mat3 turn = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.00, 0.48, 0.64, 0.60) * ${MASS};
+    vec3 way = turn * (vFurFlow / max(length(vFurFlow), 0.004) * ${MASS_STEP} / float(${STRAND_TILE}));
+    vec3 massRoot = turn * furRoot, massDx = turn * furDx, massDy = turn * furDy;
+    float ahead = 0.0, astern = 0.0, middle = 0.0;
+    for (int i = -2; i <= 2; i++) {
+      vec4 look = textureGrad(uStrands, massRoot + way * (float(i) + 0.13 * float(i * i)), massDx, massDy);
+      middle += look.b;
+      if (i > 0) ahead += look.b; else if (i < 0) astern += look.b;
+      furTone += (look.a - 0.5) * 0.14 * furBroad;
+    }
+    furMass = mix(0.72, smoothstep(0.06, 0.34, middle / 5.0), furBroad);
+    furRelief += (astern - ahead) * mix(0.3, 0.5, furWet) * furBroad;
+  }
+#endif
   vec3 strings = vec3(1.0, 0.0, 0.5);
   if (furWet > 0.01) {
     strings = mix(strings, furStrings(furRoot, furDx, furDy, vFurFlow), furWet * smoothstep(0.004, 0.014, length(vFurFlow) + vFur.y));
     furRelief += strings.y;
     furTone = mix(furTone, strings.z, 0.6 * furWet);
   }
+  strings.x *= mix(1.0, smoothstep(0.1, 0.8, furMass), furBroadSeen);
   furShift = furTone - 0.5;
+  furMassSeen = furMass;
   furLight = mix(1.0, mix(mix(0.42, 0.72, furFar), 1.0, mix(furTip, smoothstep(0.0, 0.6, furDepth), mix(0.65, 0.4, furFar))), furSkinShare);
+  // Between two locks the eye looks deeper into the coat.
+  furLight *= mix(0.72, 1.10, furMass);
   // Painted colour may be strong; hair scatters light until only a hint of it is left.
   float furPale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
   diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.94, 0.82), 0.6 * furSkinShare);
@@ -268,7 +297,9 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.58, 0.545, 0.485), vec3(0.93, 0.90, 0.84), strings.x), furWet), furSkinShare);
   // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.56, 0.47), furWet * (1.0 - furSkinShare));
-  diffuseColor.rgb *= 1.0 - 0.16 * furWet;
+  // Just above the water the coat is soaked, and darker still.
+  furSoaked = furWet * smoothstep(-0.10, -0.005, vFurSunk);
+  diffuseColor.rgb *= (1.0 - 0.32 * furWet) * (1.0 - 0.42 * furSoaked);
 #ifndef FUR_LOCK
   // Loose snow holds on to the hair of the paws.
   float furSnow = uSnow * furSkinShare * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, furTip) * smoothstep(0.40, 0.75, furTone);
@@ -316,7 +347,7 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
   vec3 h = normalize(l + v);
   float shift = furShift * 0.25;
   float first = furLobe(normalize(t - n * (0.10 + shift)), h, mix(38.0, 90.0, furWet)), second = furLobe(normalize(t + n * (0.16 + shift)), h, 11.0);
-  vec3 shine = vec3(mix(0.050, 0.09, furWet)) * first + material.diffuseContribution * 0.045 * second;
+  vec3 shine = vec3(mix(0.050, 0.19 * mix(furMassSeen, 1.4, furSoaked), furWet)) * first + material.diffuseContribution * 0.045 * second;
   reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * lit * shine;
   // Against the sun the tips light up.
   float against = pow(saturate(dot(-v, l)), 5.0), rim = pow(1.0 - saturate(dot(n, v)), 2.0);
@@ -337,7 +368,7 @@ const FRAGMENT_OCCLUSION = /* glsl */ `
 
 /** Light is lost on its way through the water, so the body fades into it with depth instead of glowing through. */
 const FRAGMENT_SUNK = /* glsl */ `
-  if (vFurSunk > 0.0) gl_FragColor.rgb = mix(vec3(0.002, 0.028, 0.050), gl_FragColor.rgb * vec3(0.42, 0.70, 0.74), exp(-5.5 * vFurSunk));
+  if (vFurSunk > 0.0) gl_FragColor.rgb = mix(vec3(0.002, 0.028, 0.050), gl_FragColor.rgb * vec3(0.28, 0.50, 0.56), exp(-13.0 * vFurSunk));
 `;
 
 /** Replaces a piece of Three's shader and fails loudly when a new version of Three no longer has it. */

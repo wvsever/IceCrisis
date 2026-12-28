@@ -7,10 +7,13 @@ import { expectWithinBudget } from './budget';
 // The window is small because machines without a graphics card draw slowly, and the game then runs slower than real time.
 test.use({ video: { mode: 'on', size: { width: 640, height: 360 } }, viewport: { width: 640, height: 360 } });
 
-test('crosses all ten floes, catches fish and falls in once', async ({ page, browser }, info) => {
-  test.setTimeout(240_000);
+for (const { look, option, assetStatus } of [
+  { look: 'the models of the game', option: '', assetStatus: 'static build with the five models approved by the owner (public/models); no accepted Factory dependency closure attested' },
+  { look: 'temporary shapes', option: '&shapes', assetStatus: 'static build, runtime proxies; no accepted Factory dependency closure attested' },
+]) test(`crosses all ten floes, catches fish and falls in once, with ${look}`, async ({ page, browser }, info) => {
+  test.setTimeout(480_000);
   const seed = 20261227;
-  await page.goto(`/?debug&quality=low&seed=${seed}`);
+  await page.goto(`/?debug&quality=low&seed=${seed}${option}`);
   await page.check('#drag');
   await page.click('#start');
   const bot = new Bot(page);
@@ -56,7 +59,7 @@ test('crosses all ten floes, catches fish and falls in once', async ({ page, bro
   await writeRuntimeEvidence(info.outputPath('runtime-measurements.json'), {
     schema: 1, seed, quality: 'low', browser: browser.version(),
     environment,
-    assetStatus: 'static build, runtime proxies; no accepted Factory dependency closure attested',
+    assetStatus,
     methodology: 'Live browser, adaptive Bot input; trailing active-play windows up to 600 samples, no warm-up exclusion; screenshots and bot polling may affect timing. Render CPU is elapsed rendering-call time, not total CPU or GPU execution. Do not compare across environments or infer hardware performance from CI.',
     checkpoints,
   });

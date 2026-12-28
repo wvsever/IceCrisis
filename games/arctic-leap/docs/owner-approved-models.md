@@ -1,0 +1,21 @@
+# Models approved by the owner
+
+On 28 December 2026 the owner of the repository decided that five models may ship with the game, as an exception to the production stop (#60, #70). They are in [`game/public/models/`](../game/public/models), and every build includes them.
+
+| File | SHA-256 | Factory revision |
+|---|---|---|
+| `polar-bear-cub.glb` | `19935c6e26a4c7804b4f235517f0cefbe907a241eb796ef1ad5de680cc1940dc` | `527d95787785cec1c5bdc64387d347cd204562f7f6293fb5d95042192a190c7b` |
+| `arctic-fish.glb` | `41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729` | `208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933` |
+| `ice-floe-a.glb` | `6e73074c028490c200841179f54dfd64c49f31850cbf52c806691febb9e78c88` | `ab9e8c91a68592b982c0448d77ecf77c4f2514e98658190a44c2c5159ee8fcae` |
+| `ice-floe-b.glb` | `1795639896604d3492af6f40d23e66dfa29231bf6e250e5176317d7e294d13d6` | `76e1fd83689ab20bb7f1aa5ab2b4463ea7c04caa381ac2d558383f8870d30073` |
+| `iceberg.glb` | `1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0` | `d0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5` |
+
+## What the exception covers
+- Exactly these files, and the `.levels` files that `npm run models` calculates from them. A changed model needs the owner's approval again, and its new hash in this table.
+- Use in the game only. Everything else in the inventory stays under the production stop, including the sounds. The rules for `candidates/` and `assets/`, and their validation, are unchanged.
+
+## What it is not
+The models passed the structural validator, but no independent reviewer has accepted them, and they have no acceptance receipt. The exception does not complete or replace #60 or #70.
+
+## Origin
+Original procedural work by the [producer](producer.md) in this repository, without outside images, models or textures. Building the five again from commit `1106c665` with Blender 4.5.14 gave exactly these bytes.

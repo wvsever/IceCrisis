@@ -1,6 +1,6 @@
 # Arctic Leap: the game
 
-A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. Builds draw the bear, fish and ice as temporary shapes and make their sounds in code, because no factory model has been accepted yet. Local play can use [factory drafts](#factory-drafts).
+A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. The bear, fish and ice are [five factory models approved by the owner](../docs/owner-approved-models.md); the sounds are made in code. Local play can also use [factory drafts](#factory-drafts).
 
 ## Run it
 You need a desktop computer or laptop, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
@@ -16,6 +16,7 @@ Open http://localhost:5173 and press Start. Stop the server with Ctrl+C.
 |---|---|
 | `npm run dev` | Starts the game locally |
 | `npm test` | Tests the simulation in Node, without a browser |
+| `npm run models` | Calculates the simpler versions of the models again, after a model has changed |
 | `npm run build` | Checks types and writes the static site to `dist/` |
 | `npm run preview` | Serves `dist/` at http://localhost:4173 |
 | `npm run test:drafts` | Crosses the course with the [factory drafts](#factory-drafts) on this computer |
@@ -62,10 +63,17 @@ Add `?debug` to the address for a panel with frame times (p50, p95 and p99: half
 
 The existing WebGL renderer requests a high-performance GPU; actual adapter selection is controlled by the browser and operating system. GPU acceleration takes place on the player's device, not Keystone. WebGPU, automatic quality adaptation and actual GPU timing are investigation items, not claims of implemented support. Software-rendered CI does not establish hardware performance. Collect comparable measurements on physical laptops before defining numerical performance targets. See [client GPU architecture](../docs/architecture.md#client-gpu-and-evidence-led-performance).
 
-## Factory drafts
-Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing stay temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
+## Models
+`public/models/` holds the five models and, for each, a `.levels` file with its simpler versions for use at a distance and under the fur. They are calculated beforehand by `npm run models`, because the content policy of a build refuses the WebAssembly that makes them. `npm test` fails if they do not fit their model. Together the models take 15.5 MiB.
 
-The drafts have no simpler versions for use at a distance, so the development server makes them while loading, with the simplifier that comes with Three.js. A build cannot do that: its content policy refuses WebAssembly. Accepted models have to bring their own.
+Add `?shapes` to the address to play with temporary shapes instead.
+
+## Factory drafts
+Drafts on this computer replace the models of the game, for trying out new versions.
+
+Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing are drawn as temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
+
+The drafts have no simpler versions for use at a distance, so the development server makes them while loading, with the simplifier that comes with Three.js. A build cannot do that.
 
 Drafts are unreviewed. Git ignores the folder, and only the development server uses it: `npm run build` never includes them.
 
@@ -81,7 +89,7 @@ Drafts are unreviewed. Git ignores the folder, and only the development server u
 - **One list of moments.** `src/feedback/moments.ts` turns the game state into what just happened (a paw comes down, a fish breaks the surface, the landing becomes safe). It is meant for everything that reacts to play, such as effects and sound, and it never changes the game.
 - **Effects are decoration.** `src/rendering/effects.ts` draws splashes, kicked-up snow, prints, breath and snowfall in at most four draw calls, from pools of fixed size and pictures made in code. They follow the game time, so they stop with the game.
 - **Scenery is decoration.** `src/world/decoration.ts` places it from its own random numbers, derived from the seed, so the course stays the same. Drifting ice keeps at least 4 m from every floe, jump and fish. It lies along the whole course.
-- **The coat is made in the game.** `src/rendering/fur.ts` draws the bear's hair as instanced layers over a simplified skin, from the direction and length stored in the model. `fur-shader.ts` colours it, and makes it wet after a swim and snowy on the paws; `bear-shake.ts` shakes the water out. All of it is visual only. `?debug&fur=N` sets the number of layers, for measuring on a real laptop. The temporary bear has no hair.
+- **The coat is made in the game.** `src/rendering/fur.ts` draws the bear's hair as instanced layers over a simplified skin, from the direction and length stored in the model. `fur-shader.ts` colours it, and makes it wet after a swim and snowy on the paws; `bear-shake.ts` shakes the water out. All of it is visual only. `?debug&fur=N` sets the number of layers, for measuring on a real laptop. The temporary bear has no hair. From the distance of the game camera single hairs are too fine to see, so there it draws broad locks along the hair instead. Wet hair is darkest and shiniest where it leaves the water.
 - **Sound starts with Start.** `src/audio` turns moments into sound. Builds make every sound in code, as stand-ins for the factory's. Without audio the game plays silently.
 - **One sky.** `src/rendering/sky.ts` defines the sky once: the dome, the light on every object and the reflections in the water all use it.
 - **One film, one air.** `src/rendering/film.ts` turns light into picture colours for everything that is drawn, and gives floes, icebergs and distant land the same haze. Markers and cues are left out, so they keep their exact colours. It changes shader text of Three, and stops with an error if a new version of Three has no place for it.

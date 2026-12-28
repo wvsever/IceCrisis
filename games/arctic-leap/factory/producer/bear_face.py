@@ -379,7 +379,7 @@ def cut_mouth(verts, tri):
 
 def toes(front):
     """Of each toe, in the frame of its paw: sideways offset at the knuckle and at the tip, and how far ahead the tip is."""
-    reach, spread, bow = (.100, 1.12, 4.6) if front else (.140, .88, 5.0)
+    reach, spread, bow = (.100, 1.12, 4.6) if front else (.140, 1.02, 4.4)
     # The medial digit is shorter; do not make five interchangeable fingers
     # or a symmetric semicircle. Keep the existing maximum reach and spread.
     offsets = (-.048, -.0255, 0, .0255, .050)
@@ -426,7 +426,7 @@ def pads():
                      .0058, .0012)
                  for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE)]
         # Main pad: wide, bulging forwards, with a dent behind.
-        wide, deep, z = (.0480, .0225, .040) if front else (.0400, .0215, .080)
+        wide, deep, z = (.0480, .0225, .040) if front else (.0450, .0225, .080)
         parts.append(pad(0, z, lambda a: (wide * np.cos(a), deep * np.sin(a) - .0085 * np.cos(a) ** 2 + .004 * np.cos(3 * a) * (np.sin(a) > 0)),
                          .0066, .0010, 6, 22))
         if not front:
