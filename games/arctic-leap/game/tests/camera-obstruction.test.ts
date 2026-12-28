@@ -28,7 +28,10 @@ test('near iceberg retracts the view without mutating desired camera or projecti
   const c = source(), before = snapshot(c), guard = new CameraObstruction();
   expect(guard.resolve(c, hero, [], 0)).toBe(c);
   const clipped = guard.resolve(c, hero, [blocker], 1 / 60);
-  expect(clipped.position.z).toBeGreaterThan(-2.7);
+  // Derive clearance independently from the actual projection's near-plane corner,
+  // not a rounded world-space coordinate specific to this viewport.
+  const nearCorner = new Vector3(1, 1, -1).applyMatrix4(c.projectionMatrixInverse);
+  expect(blocker.distanceToPoint(clipped.position)).toBeGreaterThan(nearCorner.length() + 0.06);
   expect(clipped.position.z).toBeLessThan(-1);
   expect(snapshot(c)).toEqual(before);
   expect(clipped.projectionMatrix.elements).toEqual(c.projectionMatrix.elements);
@@ -45,7 +48,7 @@ test('closer blocker wins irrespective of obstacle ordering', () => {
 test('recovery extends gradually, freezes on pause, snaps on restart and retracts immediately', () => {
   const guard = new CameraObstruction(), c = source();
   const near = guard.resolve(c, hero, [blocker], 1 / 60).position.z;
-  expect(guard.resolve(c, hero, [], 0).position.z).toBe(near);
+  for (let i = 0; i < 10; i++) expect(guard.resolve(c, hero, [], 0).position.z).toBe(near);
   const extended = guard.resolve(c, hero, [], 1 / 60).position.z;
   expect(extended).toBeLessThan(near);
   expect(extended).toBeGreaterThan(c.position.z);
@@ -86,4 +89,27 @@ test('wide viewport increases near-plane clearance and avoids water during recov
   narrow.position.y = -1;
   const swim = a.resolve(narrow, { x: 0, y: -0.5, z: 0 }, [], 0.1);
   expect(swim.position.y).toBeGreaterThan(0.3);
+});
+
+test('paused resize retracts if required but never resumes extension', () => {
+  const guard = new CameraObstruction(), c = source();
+  const original = guard.resolve(c, hero, [blocker], 1 / 60).position.z;
+  c.aspect = 4;
+  c.updateProjectionMatrix();
+  const closer = guard.resolve(c, hero, [blocker], 0).position.z;
+  expect(closer).toBeGreaterThan(original);
+  c.aspect = 16 / 9;
+  c.updateProjectionMatrix();
+  expect(guard.resolve(c, hero, [], 0).position.z).toBe(closer);
+});
+
+test('near-full retraction stays fixed on a zero-time frame', () => {
+  const c = source(), guard = new CameraObstruction();
+  // Place the front face just inside the full camera clearance envelope.
+  const nearCorner = new Vector3(1, 1, -1).applyMatrix4(c.projectionMatrixInverse);
+  const front = c.position.z - nearCorner.length() - 0.06 + 0.001;
+  const distant = box([-1, 0, front - 1], [1, 4, front]);
+  const before = guard.resolve(c, hero, [distant], 0).position.z;
+  expect(before).toBeGreaterThan(c.position.z);
+  expect(guard.resolve(c, hero, [], 0).position.z).toBe(before);
 });

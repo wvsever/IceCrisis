@@ -90,8 +90,13 @@ export class CameraObstruction {
     for (const b of boxes) allowed = Math.min(allowed, clearFraction(this.anchor, this.desired, b, padding));
     if (allowed < 1) allowed = Math.max(0, allowed - 0.002);
     const dt = clamp(seconds, 0, 0.1);
-    this.fraction = Math.min(allowed, 1 - (1 - this.fraction) * Math.exp(-RECOVERY_RATE * dt));
-    if (this.fraction > 0.999 && allowed === 1) this.fraction = 1;
+    // A paused frame must not advance recovery, even by floating-point cancellation.
+    // Still retract for new obstacles or projection changes (e.g. a paused resize).
+    if (allowed < this.fraction) this.fraction = allowed;
+    else if (dt > 0) {
+      this.fraction = Math.min(allowed, 1 - (1 - this.fraction) * Math.exp(-RECOVERY_RATE * dt));
+      if (this.fraction > 0.999 && allowed === 1) this.fraction = 1;
+    }
     if (this.fraction === 1 && this.desired.equals(source.position)) return source;
 
     this.view.copy(source, false);
