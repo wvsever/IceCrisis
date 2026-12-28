@@ -15,7 +15,8 @@ describe('GPU-05 material foundation', () => {
   test('shared relief is deterministic RGBA data, with mipmaps', () => {
     const a = reliefTexture(32), b = reliefTexture(32);
     expect(a.image.data).toEqual(b.image.data);
-    expect(a.image.data.length).toBe(32 * 32 * 4);
+    expect(a.image.data).not.toBeNull();
+    expect(a.image.data?.length).toBe(32 * 32 * 4);
     expect(a.generateMipmaps).toBe(true);
     a.dispose(); b.dispose();
   });
