@@ -22,7 +22,7 @@ describe('the shade under the paws', () => {
   });
 
   test('follows each paw, and there is none away from the ice', () => {
-    const model = bear(), contact = new Contact(model), { uContact, uContactDepth } = contact.uniforms;
+    const model = bear(), contact = new Contact(model), { uContact, uContactDepth, uContactSole } = contact.uniforms;
     model.position.set(5, 0.25, 7);
     model.getObjectByName('fingersL')!.position.y += 0.2;
     contact.update(model, 0.25);
@@ -30,8 +30,12 @@ describe('the shade under the paws', () => {
     expect(uContact.value[1]!.y).toBeCloseTo(7.2);
     expect(uContactDepth.value[0]).toBe(0);
     expect(uContactDepth.value[1]).toBeCloseTo(0.6);
+    // The snow gives way under each sole, and nowhere else.
+    expect(uContactSole.value[0]).toBeCloseTo(0.45);
+    expect(uContactSole.value[1]).toBeCloseTo(0.25);
     contact.update(model, null);
     expect(uContactDepth.value.every((x) => x === 0)).toBe(true);
+    expect(uContactSole.value.every((x) => x > 10)).toBe(true);
   });
 
   test('a bear without those joints has none', () => {
