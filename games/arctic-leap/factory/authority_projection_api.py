@@ -1,8 +1,8 @@
 """Explicit operator-only projection transport; never a producer service API.
 
 Exact ref reads and create-only ref writes have bounded child communication.
-Generic immutable object transfers retain the shared transport for now and
-must remain outside authority writer transactions. No deployment or credentials.
+Immutable object transfers use a separate bounded worker outside authority
+writer transactions. No deployment or credentials.
 """
 from pathlib import Path
 import re
@@ -10,6 +10,7 @@ import re
 from authority import need
 from authority_remote import REF,SHA,run_observation,run_worker
 from authority_projection_ref import CANDIDATE_REF
+from authority_object_api import object_call
 from publish_candidate import API
 
 REF_DEADLINE_SECONDS=5
@@ -52,4 +53,4 @@ class ProjectionAPI(API):
         need((method=="GET" and body is None and OBJECT_GET.fullmatch(path))
              or (method=="POST" and path in OBJECT_POST and type(body) is dict),
              "INVALID_PROJECTION_TRANSPORT")
-        return super().call(method,path,body)
+        return object_call(self.repo,self.credential,method,path,body,allow_write=True)

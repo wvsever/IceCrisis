@@ -264,5 +264,97 @@ class CombinedAcceptanceTests(unittest.TestCase):
             assess([])
 
 
+    def test_durable_postmerge_exact_transition_and_drift(self):
+        import sqlite3
+        import zipfile
+        import revocation_checkpoint_store as durable
+        entries = self.archives()
+        reviews = []
+        for path, _ in entries.values():
+            with zipfile.ZipFile(path) as archive:
+                reviews.extend(json.loads(archive.read("record.json"))["reviewObservations"])
+        signed = self.sign_revocation(entries["artistic"])
+        ledger = v.canonical([signed])
+        prior = revocation.checkpoint(0,revocation.genesis(self.revocation_raw))
+        head = revocation.checkpoint(1,v.sha(v.canonical(signed)))
+        key = self.root/"durable-witness.pem"
+        subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(key)],
+                       check=True,capture_output=True,timeout=5)
+        public = subprocess.check_output(["openssl","pkey","-in",str(key),
+                       "-pubout","-outform","DER"],timeout=5)
+        policy = v.canonical({"version":1,"repository":v.REPO,"epoch":"e"*64,
+            "revocationPolicySHA256":v.sha(self.revocation_raw),
+            "acceptancePolicySHA256":v.sha(self.policy_raw),"actorId":7,
+            "publicKey":base64.b64encode(public[12:]).decode()})
+        args = dict(witness_raw=policy,expected_witness_digest=v.sha(policy),
+                    revocation_raw=self.revocation_raw,acceptance_raw=self.policy_raw)
+        path = self.root/"durable.db"
+        prior_anchor = durable.initialize(path,initial_checkpoint=prior,**args)
+        now = [1000]
+        store = durable.CheckpointStore(path,clock=lambda:now[0],**args)
+        challenge = store.issue(prior_anchor)
+        payload = {"version":1,"kind":"arctic-leap-revocation-head-witness",
+            "repository":v.REPO,"epoch":"e"*64,"witnessPolicySHA256":v.sha(policy),
+            "revocationPolicySHA256":v.sha(self.revocation_raw),
+            "acceptancePolicySHA256":v.sha(self.policy_raw),"actorId":7,
+            "challenge":challenge["challenge"],"challengeStartedAtMs":1000,"issuedAtMs":1500,
+            "priorCheckpoint":prior,"checkpoint":head}
+        data = self.root/"durable-payload"
+        data.write_bytes(v.canonical(payload))
+        sig = subprocess.check_output(["openssl","pkeyutl","-sign","-inkey",str(key),
+                       "-rawin","-in",str(data)],timeout=5)
+        receipt = v.canonical({"payload":payload,"signature":base64.b64encode(sig).decode()})
+        now[0] = 2000
+        anchor = store.consume(prior_anchor,receipt,ledger)["retainedAnchor"]
+        now[0] = 200000
+        history = {"dependencyClosure":{},"findings":[],
+                   "intermediateCommitsInspected":0,"intermediateObjectReads":0,
+                   "successorClosureVerified":None}
+        class API:
+            def get(self, path):
+                if path == "pulls/1/reviews?per_page=100":
+                    return reviews
+                raise AssertionError(path)
+        def assess(**overrides):
+            kw = dict(expected_anchor=anchor,prior_anchor=prior_anchor,
+                      retained_challenge=challenge,receipt_raw=receipt,observed_ms=2000)
+            kw.update(overrides)
+            return combined.assess_durable_postmerge(API(),store,entries,ledger,self.policy_raw,**kw)
+        before = path.read_bytes()
+        with patch.object(combined,"merged_pr",return_value="1"*40), \
+             patch.object(combined,"current_main",return_value="2"*40), \
+             patch.object(combined,"_observe_history",return_value=history) as observe:
+            report = assess()
+            self.assertEqual(observe.call_count,1)
+            self.assertEqual(report["status"],"revoked-at-trusted-checkpoint")
+            self.assertEqual(report["revokedGates"],["artistic"])
+            self.assertTrue(report["durableCheckpointObservationVerified"])
+            self.assertFalse(report["durableCheckpointObservationAtomic"])
+            self.assertEqual(report["checkpointWitness"]["retainedAnchor"],anchor)
+            self.assertTrue(report["checkpointWitness"]["historicalTransitionVerified"])
+            self.assertFalse(report["latestCheckpointVerified"])
+            self.assertFalse(report["currentAcceptanceVerified"])
+            self.assertFalse(report["promotionAuthorized"])
+            self.assertEqual(path.read_bytes(),before)
+            with self.assertRaisesRegex(ValueError,"anchor mismatch"):
+                assess(expected_anchor=prior_anchor)
+            with self.assertRaisesRegex(ValueError,"challenge mismatch"):
+                assess(retained_challenge=dict(challenge,challenge="0"*64))
+            def corrupt_history(*a,**k):
+                with sqlite3.connect(path) as db:
+                    db.execute("UPDATE transitions SET receipt=?", (b"tampered",))
+                return history
+            observe.side_effect = corrupt_history
+            with self.assertRaisesRegex(ValueError,"changed during assessment"):
+                assess()
+            with sqlite3.connect(path) as db:
+                db.execute("UPDATE transitions SET receipt=?", (receipt,))
+            def concurrent_issue(*a,**k):
+                store.issue(anchor)
+                return history
+            observe.side_effect = concurrent_issue
+            with self.assertRaisesRegex(ValueError,"changed during assessment"):
+                assess()
+
 if __name__ == "__main__":
     unittest.main()

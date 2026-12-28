@@ -196,6 +196,141 @@ class ServiceTests(unittest.TestCase):
                     api.call(method,path,data)
             self.assertEqual(worker.call_count,1)
 
+    def test_bounded_object_worker_validates_routes_and_exact_responses(self):
+        import hashlib
+        from unittest.mock import MagicMock
+        from urllib.error import HTTPError
+        from authority_object_remote import exchange
+        raw=b"object fixture"
+        sha=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+        payload={"token":"a"*30,"repo":"wvsever/IceCrisis","method":"GET",
+                 "path":"git/blobs/"+sha,"body":None}
+        value={"sha":sha,"size":len(raw),"encoding":"base64",
+               "content":base64.b64encode(raw).decode()}
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.status=200
+        with patch("authority_object_remote.opener") as factory:
+            factory.return_value.open.return_value=response
+            response.read.return_value=json.dumps(value).encode()
+            self.assertEqual(exchange(payload),{"status":"ok","value":value})
+            req=factory.return_value.open.call_args.args[0]
+            self.assertEqual(req.full_url,"https://api.github.com/repos/wvsever/IceCrisis/"+payload["path"])
+            self.assertEqual(req.get_method(),"GET")
+            for bad in (dict(value,sha="f"*40),dict(value,size=1),
+                        dict(value,content=base64.b64encode(b"wrong").decode())):
+                response.read.return_value=json.dumps(bad).encode()
+                self.assertEqual(exchange(payload),{"status":"unavailable"})
+            with patch("authority_object_remote.MAX_BLOB_WIRE",32):
+                response.read.return_value=b"x"*33
+                self.assertEqual(exchange(payload),{"status":"unavailable"})
+                response.read.assert_called_with(33)
+            factory.return_value.open.side_effect=HTTPError("https://api.github.com",404,"private",{},None)
+            self.assertEqual(exchange(payload),{"status":"not-found"})
+            factory.return_value.open.side_effect=None
+            calls=factory.call_count
+            for bad in (dict(payload,path="git/refs/heads/main"),
+                        dict(payload,path="git/blobs/"+sha+"?x=1"),
+                        dict(payload,method="POST",path="git/blobs",
+                             body={"encoding":"base64","content":value["content"]}),
+                        dict(payload,repo="../IceCrisis")):
+                self.assertEqual(exchange(bad),{"status":"unavailable"})
+            self.assertEqual(factory.call_count,calls)
+            response.status=201
+            response.read.return_value=json.dumps({"sha":sha}).encode()
+            create=dict(payload,method="POST",path="git/blobs",
+                        body={"encoding":"base64","content":value["content"]})
+            self.assertEqual(exchange(create,allow_write=True),
+                             {"status":"ok","value":{"sha":sha}})
+            self.assertEqual(factory.return_value.open.call_args.args[0].get_method(),"POST")
+            calls=factory.call_count
+            self.assertEqual(exchange(dict(create,body={"encoding":"base64","content":"!!!"}),
+                                      allow_write=True),{"status":"unavailable"})
+            self.assertEqual(exchange(dict(create,path="git/refs"),allow_write=True),
+                             {"status":"unavailable"})
+            self.assertEqual(factory.call_count,calls)
+
+    def test_bounded_object_worker_preserves_candidate_tree_and_commit_shapes(self):
+        from unittest.mock import MagicMock
+        from authority_object_remote import exchange
+        from publish_candidate import describe
+        specs={s["id"]:s for s in json.loads(MANIFEST)["assets"]}
+        candidate,_,directory=describe(fixture(),specs)
+        base_tree="b"*40
+        path=directory+"/candidate.json"
+        entry={"path":path,"mode":"100644","type":"blob","sha":"c"*40}
+        tree_body={"base_tree":base_tree,"tree":[entry]}
+        payload={"token":"a"*30,"repo":"wvsever/IceCrisis","method":"POST",
+                 "path":"git/trees","body":tree_body}
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.status=201
+        with patch("authority_object_remote.opener") as factory:
+            factory.return_value.open.return_value=response
+            response.read.return_value=json.dumps({"sha":"d"*40}).encode()
+            self.assertEqual(exchange(payload,allow_write=True),
+                             {"status":"ok","value":{"sha":"d"*40}})
+            self.assertEqual(json.loads(factory.return_value.open.call_args.args[0].data),tree_body)
+            calls=factory.call_count
+            for entries in ([dict(entry,path="README.md")],[entry,entry],
+                            [entry,dict(entry,path=directory.replace(candidate["id"],"other")+"/candidate.json")]):
+                self.assertEqual(exchange(dict(payload,body=dict(tree_body,tree=entries)),
+                                          allow_write=True),{"status":"unavailable"})
+            self.assertEqual(factory.call_count,calls)
+            commit_body={"message":"Submit Arctic Leap candidate "+candidate["id"]+" "+candidate["revision"],
+                         "tree":"d"*40,"parents":[MAIN]}
+            self.assertEqual(exchange(dict(payload,path="git/commits",body=commit_body),allow_write=True),
+                             {"status":"ok","value":{"sha":"d"*40}})
+            calls=factory.call_count
+            self.assertEqual(exchange(dict(payload,path="git/commits",
+                                          body=dict(commit_body,parents=[MAIN,MAIN])),allow_write=True),
+                             {"status":"unavailable"})
+            self.assertEqual(factory.call_count,calls)
+            response.status=200
+            get=dict(payload,method="GET",path="git/trees/"+"d"*40,body=None)
+            value={"sha":"d"*40,"tree":[dict(entry,path="candidate.json",size=123)],"truncated":False}
+            response.read.return_value=json.dumps(value).encode()
+            self.assertEqual(exchange(get),{"status":"ok","value":value})
+            for invalid in (dict(value,truncated=True),dict(value,sha="e"*40),
+                            dict(value,tree=value["tree"]*2)):
+                response.read.return_value=json.dumps(invalid).encode()
+                self.assertEqual(exchange(get),{"status":"unavailable"})
+            commit={"sha":"d"*40,"tree":{"sha":base_tree},"parents":[{"sha":MAIN}]}
+            response.read.return_value=json.dumps(commit).encode()
+            self.assertEqual(exchange(dict(get,path="git/commits/"+"d"*40)),
+                             {"status":"ok","value":commit})
+
+    def test_bounded_object_adapter_deadline_and_no_mutation_retry(self):
+        from authority_object_remote import run_object
+        from authority_projection_api import ProjectionAPI
+        worker=Path(self.tmp.name)/"sleeping-object.py"
+        worker.write_text("import sys,time\nsys.stdin.buffer.read()\ntime.sleep(30)\n")
+        payload={"token":"a"*30,"repo":"wvsever/IceCrisis","method":"GET",
+                 "path":"git/commits/"+MAIN,"body":None}
+        started=time.monotonic()
+        with patch("authority_object_remote.WORKER",worker):
+            self.assertEqual(run_object(payload,0.2),{"status":"unavailable"})
+        elapsed=time.monotonic()-started
+        self.assertGreaterEqual(elapsed,0.18)
+        self.assertLess(elapsed,5)
+        print("Isolated bounded immutable object refusal: %.3f ms" % (elapsed*1000))
+        read=ReadOnlyAPI("wvsever/IceCrisis","a"*30)
+        write=ProjectionAPI("wvsever/IceCrisis","a"*30)
+        with patch("authority_object_api.run_object",return_value={"status":"unavailable"}) as remote:
+            with self.assertRaisesRegex(Refused,"REMOTE_OBJECT_UNAVAILABLE"):
+                read.get(payload["path"])
+            self.assertFalse(remote.call_args.kwargs["allow_write"])
+            with self.assertRaisesRegex(Refused,"UNAUTHORIZED"):
+                read.call("POST","git/blobs",{"encoding":"base64","content":"YQ=="})
+            self.assertEqual(remote.call_count,1)
+            with self.assertRaisesRegex(Refused,"REMOTE_OBJECT_CREATE_UNCERTAIN"):
+                write.call("POST","git/blobs",{"encoding":"base64","content":"YQ=="})
+            self.assertEqual(remote.call_count,2)
+            self.assertTrue(remote.call_args.kwargs["allow_write"])
+        with patch("authority_object_api.run_object",return_value={"status":"not-found"}):
+            with self.assertRaisesRegex(ValueError,"HTTP 404"):
+                read.get("git/blobs/"+MAIN)
+
     def test_outbound_worker_deadline_refuses_final_main_check_without_receipt(self):
         import authority as authority_module
         # A real child consumes stdin then stalls. No network or real credential.

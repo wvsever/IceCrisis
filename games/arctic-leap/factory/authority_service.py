@@ -19,6 +19,7 @@ import subprocess
 import threading
 import time
 from authority_remote import run_observation, REF, SHA, opener
+from authority_object_api import object_call
 
 from authority import Authority, Refused, need
 from publish_candidate import API, HERE, ROOT, MAX_FILE, MAX_TOTAL
@@ -69,7 +70,7 @@ class ReadOnlyAPI(API):
                  and isinstance(result["sha"],str) and SHA.fullmatch(result["sha"]),
                  "REMOTE_REF_UNAVAILABLE")
             return {"ref":ref,"object":{"type":"commit","sha":result["sha"]}}
-        return super().call(method,path,body)
+        return object_call(self.repo,self.credential,method,path,body)
 
 def capability(body):
     value=body.get("capability")
@@ -139,7 +140,7 @@ def http_status(code):
         return 401
     if code=="REQUEST_NOT_FOUND":
         return 404
-    if code in {"AUTHENTICATION_UNAVAILABLE","REMOTE_REF_UNAVAILABLE","WRITER_BUSY","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","STATE_CORRUPT","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
+    if code in {"AUTHENTICATION_UNAVAILABLE","REMOTE_REF_UNAVAILABLE","REMOTE_OBJECT_UNAVAILABLE","WRITER_BUSY","STATE_UNAVAILABLE","STATE_BINDING_MISMATCH","STATE_CORRUPT","CLOCK_UNAVAILABLE","OPERATION_FAILED_RECONCILE"}:
         return 503
     if code in {"CLAIM_CONTENTION","STALE_FENCE","LEASE_INACTIVE","REQUEST_CONFLICT","REVISION_ALREADY_PUBLISHED","STALE_BASE","STALE_INVENTORY"}:
         return 409
