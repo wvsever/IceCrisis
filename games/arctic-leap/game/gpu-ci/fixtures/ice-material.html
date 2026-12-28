@@ -2,14 +2,14 @@
 <html lang="en"><head><meta charset="utf-8"><title>GPU-05 material fixture</title><link rel="icon" href="data:,"></head>
 <body style="margin:0;background:#263645"><script type="module">
 import { AmbientLight, BoxGeometry, Color, DataTexture, DirectionalLight, Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Contact } from '../../src/rendering/contact.ts';
 import { SnowNodeMaterials } from '../../src/rendering/snow-node.ts';
 
 const requested = new URLSearchParams(location.search).get('backend');
 const resources = new Set();
-let renderer, owner, scene, model, disposed = false, adapter, device, loss, gpuErrors = [];
+let renderer, owner, scene, model, target, capture, disposed = false, adapter, device, loss, gpuErrors = [];
 // Keep the native instance and adapter reachable across the asynchronous GLB
 // load, pipeline creation, frame callbacks and screenshot round trips.
 const gpuLifetime = { instance: null, adapter: null, device: null };
@@ -19,6 +19,9 @@ const release = () => {
   disposed = true;
   owner?.dispose();
   for (const resource of resources) resource.dispose();
+  renderer?.setRenderTarget(null);
+  target?.dispose();
+  capture?.remove();
   renderer?.dispose();
   renderer?.domElement.remove();
   device?.destroy();
@@ -55,7 +58,15 @@ async function initialize() {
   renderer.setSize(480, 320);
   renderer.setPixelRatio(1);
   renderer.info.autoReset = false;
-  document.body.append(renderer.domElement);
+  // Match the qualified ocean witness: read an owned RGBA target instead of
+  // submitting to a transient SwiftShader presentation surface.
+  target = new RenderTarget(480, 320);
+  renderer.setRenderTarget(target);
+  capture = document.createElement('canvas');
+  capture.width = 480; capture.height = 320;
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+  document.body.append(capture);
   scene = new Scene();
   scene.background = new Color(0x263645);
   const camera = new PerspectiveCamera(50, 480 / 320, 0.1, 50);
@@ -92,7 +103,6 @@ async function initialize() {
   });
   if (!eligible) throw Error('Fixture model has no eligible textured material');
   const contact = new Contact(new Object3D());
-  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   window.drawIce = async ({ kind, detail, distance, seeded }) => {
     owner?.dispose(); owner = undefined;
     scene.remove(proxy, model);
@@ -108,24 +118,28 @@ async function initialize() {
     const submissions = [];
     const label = kind + '/' + detail + '/' + distance;
     window.iceProgress = { label, phase: 'first-render' };
-    let renderError;
+    let renderError, stats, distinctColors;
     if (device) device.pushErrorScope('validation');
     try {
-      // Exercise the same synchronous pipeline creation used by gameplay.
-      // Do not separately precompile asynchronous pipelines on the software
-      // adapter: the first actual draw must compile and validate the material.
-      // The validation scope and queue completion below remain mandatory.
+      await renderer.compileAsync(scene, camera);
       for (let i = 0; i < 3; i++) {
         window.iceProgress.phase = 'frame-' + i;
-        await frame();
         renderer.info.reset();
         const start = performance.now();
         renderer.render(scene, camera);
         submissions.push(performance.now() - start);
       }
+      stats = { draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
+      window.iceProgress.phase = 'readback';
+      const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 480, 320);
+      if (bytes.length !== 480 * 320 * 4) throw Error('Invalid RGBA readback length');
+      const colors = new Set();
+      for (let i = 0; i < bytes.length; i += 4) colors.add((bytes[i] << 16) | (bytes[i+1] << 8) | bytes[i+2]);
+      distinctColors = colors.size;
+      if (distinctColors < 2) throw Error('Uniform render-target image');
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), 480, 320), 0, 0);
       window.iceProgress.phase = 'queue-completion';
       if (device) await device.queue.onSubmittedWorkDone();
-      await frame();
     } catch (error) {
       renderError = String(error);
     } finally {
@@ -142,9 +156,8 @@ async function initialize() {
       throw Error(label + ': ' + JSON.stringify({ phase: window.iceProgress.phase, renderError, loss, gpuErrors }));
     }
     window.iceProgress.phase = 'rendered';
-    const stats = renderer.info.render;
-    return { requested, actual, kind, detail, distance, seeded, nodeCount, draws: stats.drawCalls,
-      triangles: stats.triangles, submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
+    return { requested, actual, kind, detail, distance, seeded, nodeCount, ...stats,
+      distinctColors, submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
   };
   window.iceStatus = { status: 'ready', requested, actual, assetHash, eligible };
 }
