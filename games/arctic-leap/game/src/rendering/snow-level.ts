@@ -58,6 +58,16 @@ const MOST = 0.06;
 /** How much higher than the flat top the snow lies at a place on the floe. */
 export const snowAbove = (level: SnowLevel, x: number, z: number, top: number) => Math.min(MOST, Math.max(-MOST, (level.at(x, z) ?? top) - top));
 
+/** A paw is this wide from its middle, in metres, and spans what drops away under it by more than this. */
+const PAW = 0.07, GAP = 0.02;
+
+/** How much higher than the flat top a paw rests at a place: on the snow under it, or over a crack on the higher side. */
+export function pawAbove(level: SnowLevel, x: number, z: number, top: number): number {
+  const under = snowAbove(level, x, z, top), rim = Math.max(snowAbove(level, x - PAW, z, top), snowAbove(level, x + PAW, z, top), snowAbove(level, x, z - PAW, top), snowAbove(level, x, z + PAW, top));
+  // Without a step between a slope and a crack.
+  return Math.max(under, rim - GAP);
+}
+
 /** How much higher than the flat top the snow lies under a bear at this place on the floe, on average under its paws. */
 export function snowUnder(level: SnowLevel, x: number, z: number, heading: number, top: number): number {
   const s = Math.sin(heading), c = Math.cos(heading);

@@ -118,6 +118,20 @@ describe('effects', () => {
     expect(effects.air.alive(11.9)).toBe(0);
   });
 
+  test('water pours off a climbing bear, beside the ice onto the water and over the ice onto the ice', () => {
+    const course = defaultCourse(), effects = new Effects(course, 'high'), { bear } = createGame(course), floe = course.floes[0]!, pose = floePose(floe, 0);
+    const top = floeTop(floe), edge = FLOE_SHAPES[floe.model].outline.reduce((a, b) => (b.z < a.z ? b : a)), at = { x: pose.x + edge.x, y: top, z: pose.z + edge.z };
+    effects.handle({ type: 'climb', position: at, yaw: 0, floe: 0 }, 0);
+    const climbing = (time: number) => effects.update(time, poses(0), at, 0, at, { ...bear, mode: 'climb', floe: 0, climb: { ...bear.climb, time } });
+    for (let t = 0; t < 0.45; t += 0.05) climbing(t);
+    const during = effects.air.alive(0.4), grounds = new Set(Array.from({ length: during }, (_, i) => Math.round(effects.air.read(i, 3)[0]! * 1000)));
+    expect(during).toBeGreaterThan(60);
+    expect([...grounds].sort((a, b) => a - b)).toEqual([0, Math.round(top * 1000)]);
+    const before = contents(effects.air);
+    for (let i = 0; i < 5; i++) climbing(0.4);
+    expect(contents(effects.air)).toEqual(before);
+  });
+
   test('breath only on the ice, and never while the player aims', () => {
     const course = defaultCourse(), { bear } = createGame(course), breaths = (change: object) => {
       const effects = new Effects(course, 'high');

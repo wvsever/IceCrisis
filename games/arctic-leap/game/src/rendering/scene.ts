@@ -29,7 +29,7 @@ import { Scenery } from './scenery';
 import { Contact } from './contact';
 import { useFilm } from './film';
 import { Snow } from './snow';
-import { SnowLevel, snowAbove, snowUnder } from './snow-level';
+import { SnowLevel, pawAbove, snowUnder } from './snow-level';
 import { createSky, HAZE, skyLight, SUN_COLOR, SUN_DIRECTION } from './sky';
 import { Stats } from './stats';
 
@@ -39,6 +39,8 @@ const FLOAT = 0.3;
 /** How deep the paws press into the snow, in metres. Visual only. */
 const SINK = 0.022;
 
+/** A bear in the water cannot catch, so the rings that announce fish fade by this share, in this many seconds. */
+const RESTING = 0.75, REST = 0.3;
 /** Share of the snow's reflected light that reaches the bear from below. */
 const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
 
@@ -78,6 +80,8 @@ export class SceneView {
   private lean = 0;
   /** How far the bear rides the swell: 1 while it swims, 0 on ice and in the air. */
   private afloat = 0;
+  /** 1 while the bear is in the water, where the rings of the fish are of no use. */
+  private afloatCues = 0;
   private sunk = 0;
   /** The visible snow under the bear against the flat top that the game uses, in metres. */
   private raised = 0;
@@ -184,7 +188,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
@@ -214,6 +218,7 @@ export class SceneView {
       this.collision.children[i]!.rotation.y = pose.yaw;
     });
     this.followSnow(bear, at, yaw, poses, seconds);
+    this.afloatCues = clamp(this.afloatCues + (bear.mode === 'swim' || bear.mode === 'climb' ? seconds : -seconds) / REST, 0, 1);
     this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     this.contact.update(this.bear, bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model].top + this.raised : null, this.higher(bear, time));
@@ -268,7 +273,7 @@ export class SceneView {
     // A climbing bear already leans on the snow with its front paws. Beside the floe the snow has no height, and nothing changes.
     if ((bear.mode !== 'ice' && bear.mode !== 'climb') || !floe) return null;
     const pose = floePose(floe, time), level = this.levels.get(floe.model)!, { top } = FLOE_SHAPES[floe.model];
-    return (x, z) => { const at = toLocal(pose, x, z); return snowAbove(level, at.x, at.z, top) - this.raised; };
+    return (x, z) => { const at = toLocal(pose, x, z); return pawAbove(level, at.x, at.z, top) - this.raised; };
   }
 
   private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
@@ -362,7 +367,7 @@ export class SceneView {
       const tail = model.getObjectByName('tail');
       if (tail) tail.rotation.z = Math.sin(time * 14 + i) * 0.5;
 
-      this.cues.showFish(i, fish, time, pose.phase === 'cue' ? pose.cue : 0, bearAt);
+      this.cues.showFish(i, fish, time, pose.phase === 'cue' ? pose.cue : 0, bearAt, 1 - RESTING * this.afloatCues);
     });
   }
 

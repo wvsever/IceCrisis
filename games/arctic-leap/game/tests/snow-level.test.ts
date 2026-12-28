@@ -1,7 +1,7 @@
 import { BoxGeometry, Group, Mesh, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createPlaceholder } from '../src/assets/placeholders';
-import { SnowLevel, snowUnder } from '../src/rendering/snow-level';
+import { pawAbove, SnowLevel, snowUnder } from '../src/rendering/snow-level';
 import { FLOE_SHAPES } from '../src/simulation/shapes';
 
 /** A sloping top, 2 m wide, that rises 0.05 m for every metre along x and is 0.3 m high in the middle. */
@@ -17,6 +17,20 @@ describe('height of the visible snow', () => {
     for (const [x, z] of [[0, 0], [0.5, -0.3], [-0.71, 0.62]] as const) expect(level.at(x, z)).toBeCloseTo(0.3 + 0.05 * x, 5);
     expect(level.at(1.5, 0)).toBeNull();
     expect(level.at(40, 0)).toBeNull();
+  });
+
+  it('carries a paw over a crack, and leaves it on a slope', () => {
+    const cracked = new Group();
+    for (const side of [-1, 1]) { const half = new Mesh(new BoxGeometry(1, 0.3, 2)); half.position.set(0.04 + side * 0.54, 0.15, 0); cracked.add(half); }
+    const bottom = new Mesh(new BoxGeometry(2, 0.1, 2));
+    bottom.position.y = 0.15;
+    cracked.add(bottom);
+    const level = new SnowLevel(cracked);
+    expect(level.at(0.04, 0)! - 0.3).toBeLessThan(-0.09);
+    expect(pawAbove(level, 0.04, 0, 0.3)).toBeGreaterThan(-0.04);
+    expect(pawAbove(level, 0.6, 0, 0.3)).toBeCloseTo(0, 5);
+    const sloping = new SnowLevel(slope());
+    for (const x of [-0.5, 0, 0.6]) expect(pawAbove(sloping, x, 0.1, 0.3)).toBeCloseTo(0.05 * x, 5);
   });
 
   it('takes the highest surface and is not misled by where the floe drifts', () => {
