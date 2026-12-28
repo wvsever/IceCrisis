@@ -1,12 +1,12 @@
 import { AgXToneMapping, BackSide, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
-import { MeshBasicNodeMaterial, PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
-import { float, mix, positionLocal, vec2, vec3 } from 'three/tsl';
+import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
+import { float, mix, positionLocal, smoothstep, vec2, vec3 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
-const hash = (p: ReturnType<typeof vec2>) => p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract();
-const noise = (p: ReturnType<typeof vec2>) => {
+const hash = (p: Node<'vec2'>) => p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract();
+const noise = (p: Node<'vec2'>) => {
   const i = p.floor(), f = p.fract();
   const u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2)));
   return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x),
@@ -28,29 +28,29 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   const lit = mix(rgb(light.sky.cloud), rgb(light.sky.cloudAtSun), s.pow(4));
   const p = d.xz.mul(5).add(vec2(0, h.mul(26)));
   const shape = noise(p).mul(0.68).add(noise(p.mul(2.13).add(7.3)).mul(0.32));
-  const bank = shape.smoothstep(0.42, 0.76).mul(h.smoothstep(0.012, 0.035))
-    .mul(h.smoothstep(0.05, 0.19).oneMinus());
+  const bank = smoothstep(0.42, 0.76, shape).mul(smoothstep(0.012, 0.035, h))
+    .mul(smoothstep(0.05, 0.19, h).oneMinus());
   const broad = mix(clear, lit.mul(0.94), bank.mul(0.60));
   // A bounded static graph (no time-driven flicker or extra render pass).
   // Avoid division by zero for below-horizon directions.
   const projected = d.xz.div(h.add(0.16));
-  let sample = vec2(projected.x.mul(0.55).add(projected.y.mul(0.25)),
+  let sample: Node<'vec2'> = vec2(projected.x.mul(0.55).add(projected.y.mul(0.25)),
     projected.y.mul(1.5).sub(projected.x.mul(0.5)));
-  let sum = float(0);
+  let sum: Node<'float'> = float(0);
   for (let i = 0; i < Math.min(6, Math.max(0, Math.floor(cloudDetail))); i++) {
     sum = sum.add(noise(sample).mul(0.5 ** (i + 1)));
     sample = sample.mul(2.01).add(7.3);
   }
-  const cirrus = sum.smoothstep(0.56, 0.98).mul(h.smoothstep(0.03, 0.22)).mul(0.55);
+  const cirrus = smoothstep(0.56, 0.98, sum).mul(smoothstep(0.03, 0.22, h)).mul(0.55);
   const upper = mix(broad, lit, cirrus);
-  const disc = solarDisc ? rgb(light.sky.disc).mul(s.smoothstep(0.99955, 0.9998)).mul(light.sky.discStrength) : vec3(0, 0, 0);
-  return mix(upper.add(disc), vec3(0.006, 0.042, 0.066), d.y.smoothstep(-0.04, 0).oneMinus());
+  const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(0.99955, 0.9998, s)).mul(light.sky.discStrength) : vec3(0, 0, 0);
+  return mix(upper.add(disc), vec3(0.006, 0.042, 0.066), smoothstep(-0.04, 0, d.y).oneMinus());
 }
 
 /** Same extinction law as the legacy film shader, for node-material consumers.
  * Distance is positive view-space metres, not normalized device depth.
  */
-export function daylightHazeNode(distance: ReturnType<typeof float>) {
+export function daylightHazeNode(distance: Node<'float'>) {
   return distance.max(0).div(430).pow(1.35).negate().exp().oneMinus();
 }
 
