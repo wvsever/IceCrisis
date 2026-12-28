@@ -48,9 +48,46 @@ test('stays within bounds, holds while the game is paused and starts afresh with
   const modes: BearMode[] = ['ice', 'air', 'swim', 'climb', 'ice', 'air', 'ice'];
   for (let i = 0; i < 3000; i++) {
     s = weather(s, s.time + (i % 7) * 0.02, modes[Math.floor(i / 40) % modes.length]!, 0, 2);
-    for (const v of [s.wet, s.line, s.snow]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
+    for (const v of [s.wet, s.line, s.snow, s.coatSnow]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
   }
   const wet = swim(dryCoat());
   expect(weather(wet, wet.time, 'swim', BEAR.swimHeight, 0)).toMatchObject({ wet: 1 });
   expect(weather(wet, 0, 'ice', 0.18, 0)).toMatchObject({ wet: 0, snow: 0, time: 0 });
+});
+
+test('upper powder settles at rest, sheds in motion and washes away in water', () => {
+  const dusted = live(dryCoat(), 12, 'ice');
+  expect(dusted.coatSnow).toBeGreaterThan(0.15);
+  expect(dusted.snow).toBe(0);
+  const running = live(dusted, 1, 'ice', 0.18, BEAR.runSpeed);
+  expect(running.coatSnow).toBeLessThan(dusted.coatSnow);
+  expect(running.snow).toBeGreaterThan(0);
+  const entering = live(dusted, 0.025, 'swim', BEAR.swimHeight);
+  expect(entering.wet).toBeGreaterThan(0);
+  expect(entering.wet).toBeLessThan(1);
+  expect(entering.coatSnow).toBeGreaterThan(0);
+  expect(entering.coatSnow).toBeLessThan(dusted.coatSnow);
+  expect(swim(entering)).toMatchObject({ coatSnow: 0, snow: 0, wet: 1 });
+});
+
+test('paused or invalid samples cannot alter the coat; reset clears both snow regions', () => {
+  const s = live(dryCoat(), 12, 'ice');
+  expect(weather(s, s.time, 'swim', -0.5, 1)).toEqual(s);
+  expect(weather(s, s.time + DT, 'swim', NaN, 1)).toEqual(s);
+  expect(weather(s, 0, 'ice', 0.18, 0)).toEqual(dryCoat());
+});
+
+test('a climb sheds upper powder and a shallow contact cannot increase the drying waterline', () => {
+  const dusted = live(dryCoat(), 12, 'ice');
+  expect(live(dusted, 1, 'climb').coatSnow).toBeLessThan(dusted.coatSnow);
+  const shallow = live(dryCoat(), 0.1, 'swim', 0.05);
+  expect(shallow.line).toBeCloseTo(0.05);
+  expect(live(shallow, 0.1, 'ice').line).toBeLessThanOrEqual(shallow.line);
+});
+
+test('constant-state snow settling and shedding agree across sampling rates', () => {
+  const sequence = (step: number) => live(live(dryCoat(), 12, 'ice', 0.18, 0, step), 1, 'ice', 0.18, BEAR.runSpeed, step);
+  const a = sequence(DT), b = sequence(1 / 144);
+  expect(a.coatSnow).toBeCloseTo(b.coatSnow, 8);
+  expect(a.snow).toBeCloseTo(b.snow, 8);
 });

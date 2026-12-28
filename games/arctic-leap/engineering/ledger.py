@@ -276,6 +276,21 @@ class Ledger:
                 require(isinstance(rows,list) and len(rows)<=500,"INVALID_SNAPSHOT")
                 active=db.execute("SELECT * FROM assignments WHERE active=1 AND expiry>?",
                                   (now,)).fetchall()
+                # A historically registered open PR blocks its issue regardless of
+                # current title, branch naming or changed-path scope. Real discovery
+                # supplies a complete inventory; old trusted fixtures may omit it.
+                pr_numbers=snapshot.get("openPRNumbers",[])
+                require(isinstance(pr_numbers,list) and len(pr_numbers)<=100,
+                        "INVALID_OPEN_PR_NUMBERS")
+                for pr_number in pr_numbers:
+                    issue_id(pr_number)
+                require(len(set(pr_numbers))==len(pr_numbers),"INVALID_OPEN_PR_NUMBERS")
+                registered_issues=set()
+                if pr_numbers:
+                    placeholders=",".join("?" for _ in pr_numbers)
+                    registered_issues={r[0] for r in db.execute(
+                        "SELECT DISTINCT issue FROM registrations WHERE pr IN ("+
+                        placeholders+")",pr_numbers)}
                 pr_index=ScopeIndex(changed_paths)
                 active_issues={a["issue"] for a in active}
                 active_index=ScopeIndex(p for a in active for p in json.loads(a["scope"]))
@@ -287,7 +302,7 @@ class Ledger:
                     if n==70 or row.get("eligible") is not True:
                         blocked["ineligible"]+=1
                         continue
-                    if row.get("openPR") is not False:
+                    if row.get("openPR") is not False or n in registered_issues:
                         blocked["openPR"]+=1
                         continue
                     if row.get("dependenciesSatisfied") is not True:
@@ -373,10 +388,9 @@ class Ledger:
                         changed = validate_registration(snapshot,now,session,issue,fence,pr,head,base,
                                                         json.loads(row["scope"]))
                         # A PR cannot be silently rebound to another issue or lease generation.
-                        bound = db.execute("SELECT issue,fence FROM registrations WHERE pr=? LIMIT 1",
-                                           (pr,)).fetchone()
-                        require(bound is None or (bound["issue"]==issue and bound["fence"]==fence),
-                                "PR_ALREADY_BOUND")
+                        bound = db.execute("SELECT 1 FROM registrations WHERE pr=? AND "
+                                           "(issue<>? OR fence<>?) LIMIT 1",(pr,issue,fence)).fetchone()
+                        require(bound is None,"PR_ALREADY_BOUND")
                     # Legacy callers retain intents, never verified service evidence.
                     db.execute("INSERT OR IGNORE INTO registrations VALUES(?,?,?,?,?)",
                                (issue,fence,pr,head,base))
