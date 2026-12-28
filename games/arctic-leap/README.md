@@ -7,6 +7,7 @@ A realistic, desktop-only, third-person 3D arcade game, built in this repository
 ## Documents
 - [Game design](docs/game-design.md)
 - [Technical architecture](docs/architecture.md)
+- [Rendering strategy — Three.js / WebGPU](docs/rendering-strategy.md)
 - [Art direction](docs/art-direction.md)
 - [Asset pipeline and acceptance](docs/asset-pipeline.md)
 - [Asset producer](docs/producer.md)

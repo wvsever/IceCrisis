@@ -4,7 +4,7 @@ Status: proposed M2/M3 development requirements following the owner-provided gam
 
 ## Target and screenshot assessment
 
-Create a realistic, cinematic desktop third-person Arctic adventure with accessible skill-based jumping and fish interception. Preserve the current standalone TypeScript/Three.js/WebGL 2 game and Keystone's role as a VPN-hosted static application. The screenshot shows convincing ocean direction, snowy ice, footprints and distant glacial scenery. It also shows an upright-looking airborne bear from the rear, a small hero silhouette, largely linear similar floes, a bright green landing marker and minimal score/progress HUD. A still frame cannot establish rig quality, animation continuity, contact correctness, dynamic motion, performance or current source revision. Reproduce in the game before diagnosing.
+Create a realistic, cinematic desktop third-person Arctic adventure with accessible skill-based jumping and fish interception. Preserve the standalone TypeScript/Three.js game and Keystone's role as a VPN-hosted static application. Pursue cinematic, detailed graphics with WebGPU-first Three.js development as specified in the [rendering strategy](rendering-strategy.md#visual-engineering-priorities). The screenshot shows convincing ocean direction, snowy ice, footprints and distant glacial scenery. It also shows an upright-looking airborne bear from the rear, a small hero silhouette, largely linear similar floes, a bright green landing marker and minimal score/progress HUD. A still frame cannot establish rig quality, animation continuity, contact correctness, dynamic motion, performance or current source revision. Reproduce in the game before diagnosing.
 
 ## Workstreams and ownership
 
