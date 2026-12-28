@@ -35,9 +35,11 @@ uniform vec2 uWaterOrigin;
 attribute vec4 from, go, look, more;
 varying vec2 vUv;
 varying float vAlpha, vKind, vLit, vHigh, vDistance;
+varying vec2 vTorn; // place in the pattern that tears spray, and how far it is torn
 void main() {
   float age = uTime - from.w, u = age / max(go.w, 1e-4), k = more.y;
   vKind = look.z;
+  vTorn = vec2(more.z, u);
   vUv = uv;
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
   if (age < 0.0 || u >= 1.0) return;
@@ -65,6 +67,13 @@ void main() {
     if (speed > 0.05) along = path / speed;
     corner.x += position.x * speed * 0.016;
   }
+  // Spray is a sheet of water flung along its path.
+  else if (vKind > 2.5 && vKind < 3.5) {
+    vec2 path = (viewMatrix * vec4(velocity, 0.0)).xy;
+    float speed = length(path);
+    if (speed > 0.05) along = path / speed;
+    corner.x += position.x * speed * 0.05;
+  }
   vec2 off = along * corner.x + vec2(-along.y, along.x) * corner.y;
   view.xy += off;
   vHigh = at.y + dot(viewMatrix[1].xy, off) - ground;
@@ -74,6 +83,7 @@ ${LIGHT}
 uniform sampler2D uSprites;
 varying vec2 vUv;
 varying float vAlpha, vKind, vLit, vHigh, vDistance;
+varying vec2 vTorn; // place in the pattern that tears spray, and how far it is torn
 void main() {
   vec4 t = texture2D(uSprites, vUv);
   float shape = vKind < 1.5 ? t.r : t.g;
@@ -83,7 +93,12 @@ void main() {
   // Snow in the air is seen against snow, so its shaded side has to show.
   else if (vKind < 1.5) color = mix(vec3(0.42, 0.60, 0.86), WHITE, smoothstep(0.35, 0.85, vLit));
   else if (vKind < 2.5) color = mix(vec3(0.62, 0.80, 1.02), WHITE, 0.7 * smoothstep(0.35, 0.95, vLit));
-  else if (vKind < 3.5) color = WHITE * (0.78 + 0.2 * vLit);
+  else if (vKind < 3.5) color = WHITE * vec3(0.90, 1.0, 1.06) * (0.92 + 0.18 * vLit);
+  if (vKind > 2.5 && vKind < 3.5) {
+    // It tears into threads and drops on its way, instead of thinning out like smoke.
+    float web = texture2D(uSprites, vUv * vec2(0.55, 1.3) + vTorn.x).b, torn = mix(0.30, 0.62, vTorn.y);
+    shape *= smoothstep(torn - 0.10, torn + 0.10, web + 0.22 * shape);
+  }
   float alpha = shape * vAlpha;
   // Large soft puffs fade out where they meet the ground, instead of being cut by it.
   if (vKind > 1.5) alpha *= smoothstep(0.0, 0.14, vHigh);
