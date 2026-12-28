@@ -299,7 +299,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.56, 0.47), furWet * (1.0 - furSkinShare));
   // Just above the water the coat is soaked, and darker still.
   furSoaked = furWet * smoothstep(-0.10, -0.005, vFurSunk);
-  diffuseColor.rgb *= (1.0 - 0.24 * furWet) * (1.0 - 0.42 * furSoaked);
+  diffuseColor.rgb *= (1.0 - 0.32 * furWet) * (1.0 - 0.42 * furSoaked);
 #ifndef FUR_LOCK
   // Loose snow holds on to the hair of the paws.
   float furSnow = uSnow * furSkinShare * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, furTip) * smoothstep(0.40, 0.75, furTone);
@@ -347,7 +347,7 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
   vec3 h = normalize(l + v);
   float shift = furShift * 0.25;
   float first = furLobe(normalize(t - n * (0.10 + shift)), h, mix(38.0, 90.0, furWet)), second = furLobe(normalize(t + n * (0.16 + shift)), h, 11.0);
-  vec3 shine = vec3(mix(0.050, 0.30 * mix(furMassSeen, 1.3, furSoaked), furWet)) * first + material.diffuseContribution * 0.045 * second;
+  vec3 shine = vec3(mix(0.050, 0.19 * mix(furMassSeen, 1.4, furSoaked), furWet)) * first + material.diffuseContribution * 0.045 * second;
   reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * lit * shine;
   // Against the sun the tips light up.
   float against = pow(saturate(dot(-v, l)), 5.0), rim = pow(1.0 - saturate(dot(n, v)), 2.0);
@@ -368,7 +368,7 @@ const FRAGMENT_OCCLUSION = /* glsl */ `
 
 /** Light is lost on its way through the water, so the body fades into it with depth instead of glowing through. */
 const FRAGMENT_SUNK = /* glsl */ `
-  if (vFurSunk > 0.0) gl_FragColor.rgb = mix(vec3(0.002, 0.028, 0.050), gl_FragColor.rgb * vec3(0.42, 0.70, 0.74), exp(-13.0 * vFurSunk));
+  if (vFurSunk > 0.0) gl_FragColor.rgb = mix(vec3(0.002, 0.028, 0.050), gl_FragColor.rgb * vec3(0.28, 0.50, 0.56), exp(-13.0 * vFurSunk));
 `;
 
 /** Replaces a piece of Three's shader and fails loudly when a new version of Three no longer has it. */

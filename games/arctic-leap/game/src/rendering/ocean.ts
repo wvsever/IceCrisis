@@ -141,9 +141,13 @@ void main() {
     // Broken water along the back and shoulders, and two lines of it that spread out behind.
     vec2 off = p - uSwimmer.xy, ahead = vec2(sin(uSwimmer.z), cos(uSwimmer.z));
     float along = dot(off, ahead), aside = abs(off.x * ahead.y - off.y * ahead.x), behind = -along - 0.25;
-    float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.17;
+    float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.14;
     float trail = behind > 0.0 ? exp(-abs(aside - 0.19 - behind * 0.34) * 11.0 - behind * 1.3) : 0.0;
-    band = max(band, uSwimmer.w * max(0.62 * exp(-abs(skin - 0.02) * 9.0), 0.66 * trail));
+    band = max(band, uSwimmer.w * max(0.74 * exp(-abs(skin - 0.02) * 9.0), 0.66 * trail));
+    // Paddling clouds the water with bubbles, so the body sinks out of sight at once instead of showing as a rim.
+    float churned = uSwimmer.w * (1.0 - smoothstep(0.08, 0.35, skin));
+    cover = mix(cover, 0.96, churned);
+    color = mix(color, vec3(0.030, 0.150, 0.190), 0.35 * churned);
   }
   // Thin foam lets the water through; it is white and closed only where it piles up.
   float foam = 0.0, froth = 0.0;
