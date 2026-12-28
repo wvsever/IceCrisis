@@ -154,30 +154,6 @@ def climb_path(frame, last=40):
             (SWIM_HEIGHT - ICE_TOP) * (1 - float(smoothstep(0, .7, u))))
 
 
-def climbing_paw(rest, water, holds, last=40):
-    """A paw that leaves the water and then holds points of the ice. water is its path in the bear's space, holds are
-    (leaves, lands, stays until, distance inside the edge, height, lift and detour on the way, outward, heel lift) in that of
-    the floe."""
-    def at(frame):
-        along, height = climb_path(frame)
-        shift = np.array([rest + along, height, 0, 0, 0])
-        here = np.array(water(frame)) + shift
-        for leaves, lands, until, inside, above, lift, around, out, heel in holds:
-            if frame <= leaves:
-                break
-            point = np.array([inside, above, heel, out, 0])
-            t = min((frame - leaves) / (lands - leaves), 1)
-            # On its way up a paw clears the edge first; to the wall it swings forward under the body at once.
-            late = .381 if above == 0 else 0
-            here = here + (point - here) * [float(smoothstep(late, 1, t)), float(smoothstep(0, .836, t)), *[float(smoothstep(0, 1, t))] * 3]
-            arc = np.sin(np.pi * t) ** 1.3
-            here = here + np.array([0, lift, .25, around, 0]) * arc
-            if frame <= until:
-                break
-        return paw(*(here - shift))
-    return [at(f) for f in range(last + 1)]
-
-
 def clips(bones):
     tau = 2 * np.pi
     air, stand = pose(AIR), pose(STAND)
@@ -329,31 +305,47 @@ def clips(bones):
                     FL=paddle(0), FR=paddle(.5), HL=trail(.55), HR=trail(.05))
 
     def climb():
+        """A bear hauls itself out low: it throws its forearms over the edge, drags its chest up onto the ice between them while
+        the hind legs kick, brings one hind paw after the other over the edge, and only then stands up."""
         start = pose(**swim(0))
-        # Fore paws hook the ice and step on. One hind paw pushes against its wall while the other trails in the water; then both find the edge.
-        holds = {"FL": [(0, 7, 23, .13, 0, (.08, -.05, .035, .1)), (22.5, 29, 40, None, 0, (.045, .06, 0, 0))],
-                 "FR": [(.5, 9, 27, .11, 0, (-.05, .16, .035, .4)), (26.5, 32.5, 40, None, 0, (.045, .06, 0, 0))],
-                 "HL": [(0, 14, 17, -.76, -.50, (-.06, 0, -.02, 1.3)), (17, 28, 34, .03, 0, (.03, .08, .02, 0)), (34, 38, 40, None, 0, (.05, 0, 0, 0))],
-                 "HR": [(0, 16.5, 22, -.04, -.28, (-.18, 0, .01, -.6)), (22, 32, 40, None, 0, (.045, .06, 0, 0))]}
-        feet = {}
-        for name, plan in holds.items():
-            rest = bones[("fingers." if name[0] == "F" else "toes.") + name[1]][0][2]
-            plan = [(*when, rest + INSET if inside is None else inside, above, *way) for *when, inside, above, way in plan]
-            feet[name] = climbing_paw(rest, lambda _, p=start[name]: p, plan)
-        s = act(40, start, stand,
-                y=[(2, -.178), (6, .015), (13, -.100), (20, -.240), (24, -.215), (28, -.175), (32, -.135), (36, -.050)],
-                z=[(1, -.002), (6, .058), (14, .301), (20, .141), (28, .160), (35, .008)],
-                pitch=[(1, -.200), (6, -.400), (13, -.430), (20, -.350), (26, -.05), (31, .06), (36, .01)],
-                pelvis=[(8, .16), (16, .08), (24, -.08), (31, -.17), (36, -.02)], chest=[(8, -.14), (15, 0), (22, .10), (31, .06)],
-                roll=[(7, .06), (12, -.05), (19, .05), (25, -.06), (31, .05), (36, -.015)], hips=[(8, .04), (15, -.13), (23, .16), (30, -.13), (36, .02)],
-                hiproll=[(8, .03), (15, -.08), (23, .13), (30, -.10), (36, 0)], ribs=[(6, -.12), (12, .11), (20, -.12), (28, -.12), (33, .09), (38, 0)],
-                neck=[(4, -.10), (10, .52), (17, .64), (25, .52), (33, .42), (37, .22)], head=[(5, .14), (11, .08), (18, -.06), (26, -.28), (34, -.28)],
-                turn=[(8, .06), (16, -.08), (25, .08), (33, -.07)], elbow=[(8, .40), (15, .55), (23, .60), (30, .40), (36, .05)],
-                knee=[(12, .10), (19, .20), (30, .20), (37, .1)], shrugL=[(10, .01), (18, .035), (26, .02), (34, .012)],
-                shrugR=[(12, .01), (20, .035), (28, .02), (35, .012)], earL=[(20, -.35), (34, -.15)], earR=[(20, -.35), (34, -.15)],
-                blink=[(3, .3), (8, 0), (17, .35), (28, 0), (31, .9), (32, .9), (35, 0)], tail=[(12, -.3), (24, .15), (34, .2)])
+        last = 40
+        path = [climb_path(f) for f in range(last + 1)]
+        middle = bones["body"][0]
+
+        # Middle of the trunk against the ice edge: ahead of it and above the ice.
+        at = track([(0, (path[0][0] + middle[2] + start["z"], path[0][1] + middle[1] + start["y"])),
+                    (2, (-.655, -.300)), (6, (-0.444, -0.068)), (10, (-0.324, 0.076)), (15, (-0.166, 0.139)), (20, (-0.053, 0.236)), (25, (0.083, 0.336)),
+                    (30, (0.271, 0.323)), (35, (.275, .385)), (last, (path[-1][0] + middle[2], path[-1][1] + middle[1] + stand["y"]))])
+
+        def way(name, *keys):
+            """A paw over the ice: (frame, ahead of the edge, above the ice, heel lift, outward, turn out). It rests between equal keys."""
+            tip = bones[("fingers." if name[0] == "F" else "toes.") + name[1]][0]
+            a, b = start[name], stand[name]
+            curve = track([(0, (tip[2] + a[0] + path[0][0], a[1] + path[0][1], *a[2:])), *[(k[0], paw(*k[1:])) for k in keys],
+                           (last, (tip[2] + b[0] + path[-1][0], b[1] + path[-1][1], *b[2:]))])
+            return [paw(v[0] - tip[2] - path[f][0], v[1] - path[f][1], *v[2:]) for f, v in ((f, curve(f)) for f in range(last + 1))]
+        feet = {
+            "FL": way("FL", (2.5, -0.090, -0.186, 0.300, 0.115), (5, 0.095, 0.045, 0.283, 0.150), (7, .225, 0, 0, .07), (21, .225, 0, 0, .07), (22.7, .38, .035, .30, .04),
+                      (24.5, .500, 0, 0, .02), (32, .500, 0, 0, .02), (34, .57, .04, .30, .01), (36, .626, 0, 0, 0)),
+            "FR": way("FR", (3, -0.251, -0.354, 1.186, 0.048), (5, -0.094, -0.160, 0.618, 0.070), (7, 0.024, 0.024, 0.046, 0.053), (9, .215, 0, 0, .06), (24.5, .215, 0, 0, .06), (26.5, .39, .035, .30, .04),
+                      (29, .560, 0, 0, .01), (36, .560, 0, 0, .01), (38, .60, .03, .25, .005)),
+            "HL": way("HL", (5, -1.066, -0.435, 2.072, -0.037), (9, -.70, -.52, 1.6, .00), (13, -.72, -.38, 2.2, -.01), (18, -0.482, -0.157, 2.024, 0.012), (22, -.20, -.05, 1.2, .05),
+                      (24.5, -.05, .02, .70, .07), (27, .055, 0, 0, .06), (33, .055, 0, 0, .06), (35, .14, .035, .30, .02), (37, .213, 0, 0, 0)),
+            "HR": way("HR", (5, -.92, -.55, 1.8, .00), (9, -.92, -.40, 2.2, -.01), (13, -.58, -.48, 1.5, .01), (18, -.62, -.28, 2.1, .00), (24, -0.412, -0.111, 1.643, -0.012),
+                      (27.5, -0.126, 0.044, 0.344, 0.060), (30, .035, 0, 0, .055), (36, .035, 0, 0, .055), (38, 0.117, 0.052, 0.053, 0.015))}
+        s = act(last, start, stand,
+                pitch=[(2, -.11), (6, -.32), (10, -.32), (15, -.27), (20, -.20), (25, -.10), (30, .03), (35, .01)],
+                pelvis=[(6, .10), (12, .22), (18, .20), (24, -.14), (30, -.24), (35, -.10)], chest=[(5, -.06), (10, .04), (15, .16), (21, .18), (28, .10), (35, .06)],
+                roll=[(5, .04), (8, -.04), (14, .05), (20, -.03), (25, .06), (29, -.05), (34, .02)], hips=[(9, .06), (13, -.07), (18, .05), (24, .10), (28, -.10), (34, .02)],
+                hiproll=[(9, .05), (13, -.05), (24, .08), (28, -.08), (34, 0)], ribs=[(4, .10), (8, -.08), (14, .06), (22, .09), (27, -.09), (34, .02)],
+                neck=[(3, -.06), (7, .34), (12, .50), (18, .46), (25, .34), (32, .36)], head=[(3, .06), (8, -.14), (13, -.20), (20, -.20), (28, -.24), (34, -.24)],
+                turn=[(5, .06), (12, -.06), (22, .07), (30, -.05)], elbow=[(2, .08), (7, 1.05), (13, .95), (20, .50), (28, .20), (36, .03)], knee=[(8, .1), (18, .12), (24, .45), (31, .40), (37, .05)],
+                shrugL=[(6, .010), (12, .034), (20, .026), (27, .014), (35, .008)], shrugR=[(7, .010), (13, .034), (22, .026), (30, .014), (36, .008)],
+                earL=[(4, -.45), (20, -.35), (34, -.10)], earR=[(4, -.45), (20, -.35), (34, -.10)],
+                blink=[(3, .4), (8, 0), (16, .35), (24, 0), (31, .9), (32, .9), (35, 0)], tail=[(9, -.15), (13, -.45), (24, .10), (34, .2)])
         for i, p in enumerate(s):
-            p.update({k: v[i] for k, v in feet.items()}, floor=-climb_path(i)[1])
+            ahead, above = at(i)
+            p.update({k: v[i] for k, v in feet.items()}, floor=-path[i][1], z=ahead - path[i][0] - middle[2], y=above - path[i][1] - middle[1])
         return finish([start, *s[1:-1], stand])
 
     return {"idle": idle(), "walk": cycle(27, walk), "run": cycle(14, lope), "crouch": finish(crouch), "launch": finish(launch),
