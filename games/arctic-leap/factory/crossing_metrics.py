@@ -10,6 +10,7 @@ from anatomical_regions import RegionPairs, new_region_budget
 from containment_boundary import budget as boundary_budget, separation
 from shell_topology import inspect_shell
 from winding_cache import WindingCache
+from crossing_broadphase import BroadPhase
 from component_occupancy import (component_occupancy, MAX_VERTEX_TESTS_MODEL, MAX_FACE_TESTS_MODEL)
 
 MAX_TRIANGLES_POSE = 100000
@@ -226,9 +227,9 @@ def new_budget():
 def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=()):
     """Input tuples: (object, triangle index, vertex indices, points).
 
-    Caller bounds extraction before allocating. A sweep step includes every
-    active-list inspection, even if its AABB is rejected. No pair list is
-    materialized. Partial counts are lower bounds, never a clean result.
+    Caller bounds extraction before allocating. Sweep work units include
+    legacy active inspections or hierarchy build visits, node and leaf tests.
+    No pair list is materialized. Partial counts are lower bounds.
     """
     started = time.perf_counter()
     eps = max(1e-10, extent * 1e-8)
@@ -286,61 +287,52 @@ def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=())
     if not boxes:
         result["status"] = "unmeasured-no-nondegenerate-triangles"
         return finish()
-    axis = max(range(3), key=lambda k: max(b[1][k] for b in boxes)-min(b[0][k] for b in boxes))
-    boxes.sort(key=lambda b: (b[0][axis], b[2], b[3]))
-    other = [k for k in range(3) if k != axis]
-    active = []
-    for box in boxes:
-        survivors = []
-        for prior in active:
-            if result["sweepSteps"] >= limit:
-                result["status"] = "partial-sweep-budget"
-                budget["sweepStepsRemaining"] -= result["sweepSteps"]
-                return finish()
-            result["sweepSteps"] += 1
-            if prior[1][axis] < box[0][axis]-eps:
-                continue
-            survivors.append(prior)
-            if any(prior[1][k] < box[0][k]-eps or box[1][k] < prior[0][k]-eps for k in other):
-                continue
-            same=prior[2]==box[2]
-            if same and set(prior[4]).intersection(box[4]):
-                result["adjacentPairsExcluded"] += 1
-                if proper_crossing(prior[5],box[5],eps) or coplanar_overlap(prior[5],box[5],eps):
-                    mark_contact(prior,box,"adjacentOverlapPairs")
-                continue
-            if same and separation(prior[5],box[5],eps) is None:
-                mark_contact(prior,box,"nonadjacentPossibleContactPairs")
-            result["narrowPhasePairs"] += 1
-            length = proper_crossing(prior[5], box[5], eps)
-            if length:
-                result["crossingPairs"] += 1
+    broad=BroadPhase(boxes,eps,limit)
+    # Keep the canonical legacy axis order for winding targets and witness
+    # orientation; traversal order itself may differ for large poses.
+    boxes=broad.boxes
+    for prior,box in broad.pairs():
+        same=prior[2]==box[2]
+        if same and set(prior[4]).intersection(box[4]):
+            result["adjacentPairsExcluded"] += 1
+            if proper_crossing(prior[5],box[5],eps) or coplanar_overlap(prior[5],box[5],eps):
+                mark_contact(prior,box,"adjacentOverlapPairs")
+            continue
+        if same and separation(prior[5],box[5],eps) is None:
+            mark_contact(prior,box,"nonadjacentPossibleContactPairs")
+        result["narrowPhasePairs"] += 1
+        length = proper_crossing(prior[5], box[5], eps)
+        if length:
+            result["crossingPairs"] += 1
+            if regions is not None:
+                regions.observe(prior,box,"transverse",length)
+            key = "sameObjectPairs" if prior[2] == box[2] else "differentObjectPairs"
+            result[key] += 1
+            if len(result["witnesses"]) < MAX_WITNESSES:
+                result["witnesses"].append({
+                    "a": {"object": prior[2], "triangle": prior[3], "vertices": list(prior[4])},
+                    "b": {"object": box[2], "triangle": box[3], "vertices": list(box[4])},
+                    "intersectionLengthMetres": length})
+        else:
+            area=coplanar_overlap(prior[5],box[5],eps)
+            if area:
+                result["coplanarPairs"]+=1
                 if regions is not None:
-                    regions.observe(prior,box,"transverse",length)
-                key = "sameObjectPairs" if prior[2] == box[2] else "differentObjectPairs"
-                result[key] += 1
-                if len(result["witnesses"]) < MAX_WITNESSES:
-                    result["witnesses"].append({
-                        "a": {"object": prior[2], "triangle": prior[3], "vertices": list(prior[4])},
-                        "b": {"object": box[2], "triangle": box[3], "vertices": list(box[4])},
-                        "intersectionLengthMetres": length})
-            else:
-                area=coplanar_overlap(prior[5],box[5],eps)
-                if area:
-                    result["coplanarPairs"]+=1
-                    if regions is not None:
-                        regions.observe(prior,box,"coplanar",area)
-                    key="coplanarSameObjectPairs" if prior[2]==box[2] else "coplanarDifferentObjectPairs"
-                    result[key]+=1
-                    result["maxCoplanarOverlapSquareMetres"]=max(result["maxCoplanarOverlapSquareMetres"],area)
-                    if len(result["coplanarWitnesses"])<MAX_WITNESSES:
-                        result["coplanarWitnesses"].append({
-                            "a":{"object":prior[2],"triangle":prior[3],"vertices":list(prior[4])},
-                            "b":{"object":box[2],"triangle":box[3],"vertices":list(box[4])},
-                            "overlapSquareMetres":area})
-        survivors.append(box)
-        active = survivors
-    budget["sweepStepsRemaining"] -= result["sweepSteps"]
+                    regions.observe(prior,box,"coplanar",area)
+                key="coplanarSameObjectPairs" if prior[2]==box[2] else "coplanarDifferentObjectPairs"
+                result[key]+=1
+                result["maxCoplanarOverlapSquareMetres"]=max(result["maxCoplanarOverlapSquareMetres"],area)
+                if len(result["coplanarWitnesses"])<MAX_WITNESSES:
+                    result["coplanarWitnesses"].append({
+                        "a":{"object":prior[2],"triangle":prior[3],"vertices":list(prior[4])},
+                        "b":{"object":box[2],"triangle":box[3],"vertices":list(box[4])},
+                        "overlapSquareMetres":area})
+    result["broadPhase"]=broad.stats
+    result["sweepSteps"]=broad.stats["workUnits"]
+    budget["sweepStepsRemaining"]-=result["sweepSteps"]
+    if not broad.stats["complete"]:
+        result["status"]="partial-sweep-budget"
+        return finish()
     shell_review["status"]="measured-sweep-scope-only"
     winding_cache=WindingCache(eps,solid_angle,prepared_solid_angle,prepare_winding_vertex)
     result["solidOccupancy"]=sampled_occupancy(boxes,budget,eps,excluded_objects,contact_faces,winding_cache)
