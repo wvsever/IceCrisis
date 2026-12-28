@@ -3,7 +3,7 @@ import numpy as np
 
 from bear_rig import LID_CLOSED, LIDLOW_CLOSED
 from core import smoothstep
-from rig import Pose, align, rx, ry, rz, spring, two_bone, track
+from rig import Pose, align, rx, ry, rz, spring, two_bone, track, unit_direction
 
 
 FPS = 24
@@ -81,7 +81,7 @@ def solve(bones, s, soft=None):
                 heel = high
             target = ankle(heel)
             # Elbows point back and knees forward; a leg along that line folds them down or up instead of flipping over.
-            along = (parent.T @ (target - root))[2] / np.linalg.norm(target - root)
+            along = (parent.T @ unit_direction(target - root, upper + " target"))[2]
             pole = parent @ (np.array([m * (.22 + s["elbow"]), -.95 * along, -1]) if front else np.array([m * (.12 + s["knee"]), .35 * max(along, 0), 1]))
             mid, end_ = two_bone(root, target, la, lb, pole)
             p.set(upper, rot=align(parent @ (b - a), mid - root) @ parent)

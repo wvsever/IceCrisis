@@ -1,0 +1,31 @@
+import { CustomToneMapping, ShaderChunk, type WebGLRenderer } from 'three';
+
+/** How bright the picture is. */
+const EXPOSURE = 2.2;
+
+/**
+ * Turns light into picture colours the way a camera does: bright snow loses its colour gradually and the water does not turn neon.
+ * AgX by itself is flat and never reaches white, so contrast and brightness are put back.
+ */
+export const FILM = /* glsl */ `vec3 CustomToneMapping( vec3 color ) {
+  vec3 c = 1.2 * pow(AgXToneMapping(color), vec3(1.9));
+  return min(c, 1.0);
+}`;
+
+/** Haze between the camera and something this far away: the same air for floes, icebergs and distant land. */
+export const airAt = (distance: string) => `1.0 - exp(-pow(${distance} / 430.0, 1.35))`;
+
+function put(chunk: 'tonemapping_pars_fragment' | 'fog_fragment', find: string, by: string) {
+  const source = ShaderChunk[chunk];
+  if (source.includes(by)) return;
+  if (!source.includes(find)) throw new Error(`Film: ${chunk} of Three has no ${find}`);
+  ShaderChunk[chunk] = source.replace(find, by);
+}
+
+/** Changes shader text of Three itself, so it has to run before the first picture. */
+export function useFilm(renderer: WebGLRenderer) {
+  put('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', FILM);
+  put('fog_fragment', 'smoothstep( fogNear, fogFar, vFogDepth )', airAt('vFogDepth'));
+  renderer.toneMapping = CustomToneMapping;
+  renderer.toneMappingExposure = EXPOSURE;
+}
