@@ -3,9 +3,8 @@ import { Bot } from './bot';
 import { expectWithinBudget } from './budget';
 
 for (const quality of ['low', 'high']) test(`VP-06 daylight scenery from two gameplay bearings on ${quality}`, async ({ page }, info) => {
-  // High-quality captures on CI's software renderer can consume the default 90 s
-  // before the final budget check. Bound the harness separately from GPU/draw budgets.
-  if (quality === 'high') test.setTimeout(180_000);
+  // High takes one to two minutes where no graphics card draws it.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
