@@ -1,6 +1,6 @@
 import { Bone, Object3D, Quaternion, Vector3 } from 'three';
 import type { Paw } from '../feedback/moments';
-import type { Floe } from '../simulation/course';
+import { floePose, toLocal, type Floe } from '../simulation/course';
 import type { BearMode } from '../simulation/simulation';
 import { PawContacts, type ContactLimits, type LegPose } from './paw-contact';
 
@@ -86,6 +86,7 @@ export class SkeletalPawContacts {
   private readonly contacts = new PawContacts();
   private readonly limbs = new Map<Paw, Limb>();
   private readonly saved = new Map<Paw, Rotations>();
+  private previous = new Map<Paw, { x: number; z: number }>();
 
   constructor(private readonly model: Object3D) {
     model.updateWorldMatrix(true, true);
@@ -100,7 +101,7 @@ export class SkeletalPawContacts {
     this.saved.clear();
     this.model.updateWorldMatrix(true, true);
   }
-  reset() { this.release(); this.contacts.reset(); }
+  reset() { this.release(); this.contacts.reset(); this.previous.clear(); }
 
   apply(mode: BearMode, floe: Floe | undefined, time: number,
     stance: Readonly<Record<Paw, boolean>>, limits: Readonly<Partial<Record<Paw, ContactLimits>>>): Partial<Record<Paw, AppliedContact>> {
@@ -113,6 +114,8 @@ export class SkeletalPawContacts {
     }
     const corrections = this.contacts.update(mode, floe, time, stance, poses, limits);
     const report: Partial<Record<Paw, AppliedContact>> = {};
+    const next = new Map<Paw, { x: number; z: number }>();
+    const platform = floe && Number.isFinite(time) ? floePose(floe, time) : undefined;
     for (const paw of PAWS) {
       const c = corrections[paw], limb = this.limbs.get(paw), pose = poses[paw];
       if (!c || !limb || !pose) continue;
@@ -133,14 +136,17 @@ export class SkeletalPawContacts {
         limb.upper.updateWorldMatrix(false, true);
         actual = sole(limb);
       } else this.saved.set(paw, q);
+      const local = !rejected && platform ? toLocal(platform, actual.x, actual.z) : undefined;
+      const prior = c.sliding !== null ? this.previous.get(paw) : undefined;
+      if (local) next.set(paw, local);
       report[paw] = {
         errorBefore: pose.sole.distanceTo(target), errorAfter: actual.distanceTo(target),
         penetrationBefore: Math.max(0, top - pose.sole.y), penetrationAfter: Math.max(0, top - actual.y),
-        sliding: null, rejected,
+        sliding: local && prior ? Math.hypot(local.x - prior.x, local.z - prior.z) : null, rejected,
       };
     }
-    // Sliding is intentionally unavailable until actual per-sample platform-relative
-    // residuals (including rejected/unsupported frames) are tracked.
+    // Never bridge swing, reset, failed or unsupported samples.
+    this.previous = next;
     return report;
   }
 }
