@@ -5,6 +5,7 @@ interface DaylightStatus { status: string; requested: string; actual?: string; r
 interface DaylightMeasurement {
   requested: string; actual: string; mode: string; triangles: number; draws: number;
   bakeSubmissionMs: number; cpuSubmissionMs: number[]; gpuTime: string; hardware: string;
+  shadowTracking: { texel: number; subTexelShift: number; boundaryShift: number };
 }
 declare global {
   interface Window {
@@ -40,6 +41,8 @@ for (const backend of ['webgl', 'webgpu']) {
           expect(measurement.triangles).toBeGreaterThan(0);
           expect(measurement.draws).toBeGreaterThan(0);
           expect(measurement.cpuSubmissionMs.every(n => Number.isFinite(n) && n >= 0)).toBe(true);
+          expect(measurement.shadowTracking.subTexelShift).toBeLessThan(1e-10);
+          expect(measurement.shadowTracking.boundaryShift).toBeCloseTo(measurement.shadowTracking.texel, 10);
           measurements.push(measurement);
           captures.push(await page.locator('canvas').screenshot({ path: info.outputPath('daylight-' + mode + '.png') }));
         }

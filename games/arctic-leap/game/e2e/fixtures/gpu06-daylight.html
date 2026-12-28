@@ -1,11 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>GPU-06 daylight qualification</title></head>
 <body style="margin:0;background:#222"><script type="module">
-import { Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry } from 'three';
+import { Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { DAYLIGHT } from '../../src/rendering/light.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
 import { createDaylightSun, createNodeSky, createNodeSkyLight, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
+
+import { StableSunShadow } from '../../src/rendering/stable-sun-shadow.ts';
 
 const requested = new URLSearchParams(location.search).get('backend');
 const resources = [];
@@ -54,7 +56,17 @@ async function initialize() {
   const bakeSubmissionMs = performance.now() - start;
   resources.push(() => { scene.environment = null; environment.dispose(); });
   const sun = createDaylightSun(QUALITY.low);
-  sun.position.copy(DAYLIGHT.sun.direction).multiplyScalar(35);
+  const tracking = new StableSunShadow(sun);
+  const anchor = new Vector3();
+  const right = new Vector3().crossVectors(sun.shadow.camera.up, DAYLIGHT.sun.direction).normalize();
+  const texel = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+  tracking.follow(anchor, DAYLIGHT.sun.direction);
+  const original = sun.target.position.clone();
+  tracking.follow(right.clone().multiplyScalar(texel * 0.49), DAYLIGHT.sun.direction);
+  const subTexelShift = sun.target.position.distanceTo(original);
+  tracking.follow(right.clone().multiplyScalar(texel * 0.51), DAYLIGHT.sun.direction);
+  const boundaryShift = sun.target.position.distanceTo(original);
+  tracking.follow(anchor, DAYLIGHT.sun.direction);
   scene.add(sun, sun.target);
   resources.push(() => sun.shadow.dispose());
   const plane = new Mesh(new PlaneGeometry(9, 9), new MeshStandardMaterial({ color: 0xe7eef4, roughness: 0.9 }));
@@ -89,7 +101,7 @@ async function initialize() {
     await nextFrame();
     const stats = renderer.info.render;
     return { requested, actual, mode, triangles: stats.triangles, draws: stats.drawCalls,
-      bakeSubmissionMs, cpuSubmissionMs, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
+      bakeSubmissionMs, cpuSubmissionMs, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
   };
   await window.drawDaylight('combined');
   window.daylightStatus = { status: 'ready', requested, actual };
