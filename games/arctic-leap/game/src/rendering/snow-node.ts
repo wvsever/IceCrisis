@@ -55,21 +55,35 @@ export class SnowNodeMaterials {
     const broad = sample(0.10, 0.17), drift = sample(0.62, 0.17);
     const base = materialColor.rgb;
     const up = smoothstep(0.55, 0.85, normalWorldGeometry.y);
-    const snow = smoothstep(0.42, 0.68, min(base.r, base.g)).mul(up);
+    const originalSnow = smoothstep(0.42, 0.68, min(base.r, base.g)).mul(up);
+    // Snow-filled cracks are restricted to upward-facing interior surfaces.
+    // No height change, and the rim remains readable.
+    const interior = smoothstep(0.02, 0.16, positionLocal.y)
+      .mul(float(1).sub(smoothstep(1.75, 2.15, p.length()))).mul(up);
+    const bridge = interior.mul(smoothstep(-0.06, 0.06, seam.w.sub(broad)));
+    const snow = max(originalSnow, bridge);
+    const fill = bridge.mul(float(1).sub(originalSnow));
     const glaze = snow.mul(smoothstep(0.55, 0.68, float(1.12).sub(broad.mul(0.7)).sub(drift.mul(0.3))));
     // Soft, narrow refrozen seam. Its width is cosmetic, never a new crevasse.
     const direction = vec2(seam.x.cos(), seam.x.sin());
     const across = abs(dot(p, direction).sub(seam.y).sub(broad.sub(0.5).mul(0.7)));
-    const crack = snow.mul(float(1).sub(smoothstep(seam.z, seam.z.add(0.025), across)));
+    const crack = snow.mul(float(1).sub(bridge)).mul(float(1).sub(smoothstep(seam.z, seam.z.add(0.025), across)));
     // A bounded absorption-inspired tint on bare, steep ice. Not actual
     // transmission or measured ice thickness; the water renderer owns refraction.
     const wall = float(1).sub(smoothstep(0.2, 0.75, abs(normalWorldGeometry.y))).mul(float(1).sub(snow));
     const depth = positionWorld.y.negate().max(0).min(1.5);
     const path = depth.mul(0.55).add(0.18);
     const absorption = vec3(path.mul(-0.95).exp(), path.mul(-0.28).exp(), path.mul(-0.12).exp());
-    const ice = mix(base, base.mul(absorption), wall.mul(0.65));
+    const absorbed = mix(base, base.mul(absorption), wall.mul(0.65));
+    // Irregular horizontal strata suggest refrozen layers and trapped frost.
+    // They follow the floe, not the camera or world XZ position.
+    const bandPhase = positionLocal.y.mul(19).add(broad.mul(2.5)).add(place.x.mul(6.28));
+    const bands = smoothstep(0.68, 0.98, bandPhase.sin());
+    const fissure = float(1).sub(smoothstep(0.025, 0.08, across));
+    const layered = mix(absorbed, vec3(0.52, 0.68, 0.74), wall.mul(bands).mul(0.18));
+    const ice = mix(layered, vec3(0.27, 0.46, 0.57), wall.mul(fissure).mul(0.16));
     const powder = mix(vec3(0.86, 0.90, 0.94), vec3(0.98, 0.99, 1.0), drift);
-    const snowy = mix(ice, powder, snow.mul(0.45));
+    const snowy = mix(mix(ice, powder, snow.mul(0.45)), powder, fill.mul(0.75));
     const glazed = mix(snowy, vec3(0.56, 0.76, 0.86), glaze.mul(0.55));
     m.colorNode = mix(glazed, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
     m.roughnessNode = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
