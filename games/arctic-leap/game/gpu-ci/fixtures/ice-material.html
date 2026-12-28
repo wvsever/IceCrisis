@@ -10,6 +10,10 @@ import { SnowNodeMaterials } from '../../src/rendering/snow-node.ts';
 const requested = new URLSearchParams(location.search).get('backend');
 const resources = new Set();
 let renderer, owner, scene, model, disposed = false, adapter, device, loss, gpuErrors = [];
+// Keep the native instance and adapter reachable across the asynchronous GLB
+// load, pipeline creation, frame callbacks and screenshot round trips.
+const gpuLifetime = { instance: null, adapter: null, device: null };
+window.iceGpuLifetime = gpuLifetime;
 const release = () => {
   if (disposed) return;
   disposed = true;
@@ -18,6 +22,7 @@ const release = () => {
   renderer?.dispose();
   renderer?.domElement.remove();
   device?.destroy();
+  gpuLifetime.device = gpuLifetime.adapter = gpuLifetime.instance = null;
 };
 window.disposeIce = release;
 
@@ -27,9 +32,16 @@ async function initialize() {
   // Match the native capability witness: retain the fallback adapter and its
   // device for the entire fixture, rather than relying on a transient adapter.
   if (requested === 'webgpu') {
-    adapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
+    gpuLifetime.instance = navigator.gpu;
+    adapter = await gpuLifetime.instance.requestAdapter({ forceFallbackAdapter: true });
     if (!adapter) throw Error('Software WebGPU adapter unavailable');
+    gpuLifetime.adapter = adapter;
+    const info = adapter.info;
+    if (info?.isFallbackAdapter !== true && !/swiftshader|llvmpipe|software|cpu/i.test([info?.vendor, info?.architecture, info?.description].join(' '))) {
+      throw Error('Software WebGPU adapter not established');
+    }
     device = await adapter.requestDevice();
+    gpuLifetime.device = device;
     device.lost.then(info => { loss = { reason: info.reason, message: info.message }; });
     device.addEventListener('uncapturederror', event => gpuErrors.push(event.error.message));
   }
@@ -95,19 +107,23 @@ async function initialize() {
     if (detail === 'authored' && nodeCount) throw Error('Original material not restored');
     const submissions = [];
     const label = kind + '/' + detail + '/' + distance;
-    window.iceProgress = { label, phase: 'compile' };
+    window.iceProgress = { label, phase: 'first-render' };
     let renderError;
     if (device) device.pushErrorScope('validation');
     try {
-      await renderer.compileAsync(scene, camera);
-      window.iceProgress.phase = 'render';
+      // Exercise the same synchronous pipeline creation used by gameplay.
+      // Do not separately precompile asynchronous pipelines on the software
+      // adapter: the first actual draw must compile and validate the material.
+      // The validation scope and queue completion below remain mandatory.
       for (let i = 0; i < 3; i++) {
+        window.iceProgress.phase = 'frame-' + i;
         await frame();
         renderer.info.reset();
         const start = performance.now();
         renderer.render(scene, camera);
         submissions.push(performance.now() - start);
       }
+      window.iceProgress.phase = 'queue-completion';
       if (device) await device.queue.onSubmittedWorkDone();
       await frame();
     } catch (error) {
@@ -123,7 +139,7 @@ async function initialize() {
       }
     }
     if (renderError || loss || gpuErrors.length) {
-      throw Error(label + ': ' + JSON.stringify({ renderError, loss, gpuErrors }));
+      throw Error(label + ': ' + JSON.stringify({ phase: window.iceProgress.phase, renderError, loss, gpuErrors }));
     }
     window.iceProgress.phase = 'rendered';
     const stats = renderer.info.render;
