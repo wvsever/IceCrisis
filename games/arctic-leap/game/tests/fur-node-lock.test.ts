@@ -72,7 +72,7 @@ test('maps canonical shared-vertex LODs after external detail selection and rest
   lod.setIndex([0, 1, 2]);
   geometry.userData.levels = [{ geometry, error: 0 }, { geometry: lod, error: 0.01 }];
   const map = new Texture(), source = new MeshStandardMaterial({ name: 'bear-fur', map });
-  const mesh = new Mesh(geometry, source), lock = new NodeCoatLock(mesh, skin);
+  const mesh = new Mesh<BufferGeometry, MeshStandardMaterial>(geometry, source), lock = new NodeCoatLock(mesh, skin);
   const full = mesh.geometry;
   expect(lock.levelCount).toBe(2);
   mesh.geometry = lod;
