@@ -146,5 +146,11 @@ Outbound identity observations in the isolated service now use a disposable read
 For isolated trusted projection work, explicitly use the separate
 `authority_projection_api.ProjectionAPI` adapter (#225). It bounds exact-ref
 observations and create-only candidate ref operations; ambiguous creation must
-reconcile through the existing durable intent. Generic object transfer and
-witness deadlines remain outstanding; no production credential or deployment.
+reconcile through the existing durable intent. Generic object transfer was still outstanding at #225 (see #235 below);
+witness deadlines remain outstanding. No production credential or deployment.
+
+The isolated authority adapters also bound immutable Git object transfers
+(#235). The read-only child cannot dispatch mutation; the trusted operator
+child permits only validated immutable object creation. Exact ref and intent
+checks remain unchanged. The per-call limits are not end-to-end deadlines or
+production performance evidence; witness deadlines remain outstanding.

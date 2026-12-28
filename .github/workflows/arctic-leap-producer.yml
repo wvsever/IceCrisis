@@ -118,9 +118,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
-        stage: [source, scene]
+        stage: ${{ fromJSON(github.event_name == 'pull_request' && '["source","scene-0","scene-1"]' || '["source","scene"]') }}
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BLENDER_VERSION: '4.5.14'
@@ -165,9 +165,13 @@ jobs:
           RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || 'full-review' }}
         run: |
           set -euo pipefail
-          case "$REVIEW_STAGE" in source|scene) ;; *) exit 1 ;; esac
+          case "$REVIEW_STAGE" in
+            source|scene) review_args=("--$REVIEW_STAGE") ;;
+            scene-0|scene-1) review_args=(--scene --render-shard "${REVIEW_STAGE#scene-}") ;;
+            *) exit 1 ;;
+          esac
           python3 games/arctic-leap/factory/produce_review.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" \
-            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" "--$REVIEW_STAGE" --render-profile "$RENDER_PROFILE"
+            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review" "${review_args[@]}" --render-profile "$RENDER_PROFILE"
       - name: Remove temporary Blender installation
         if: always()
         shell: bash
@@ -205,7 +209,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           cd games/arctic-leap/factory
-          python3 -m unittest -v test_producer_ci_review
+          python3 -m unittest -v test_producer_ci_review test_scene_render_shards
       - uses: actions/download-artifact@v4
         with:
           name: arctic-leap-producer-input-${{ env.HEAD_SHA }}
@@ -216,10 +220,37 @@ jobs:
           name: arctic-leap-producer-source-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/arctic-producer/review-source
       - uses: actions/download-artifact@v4
-        if: always()
+        if: ${{ always() && github.event_name != 'pull_request' }}
         with:
           name: arctic-leap-producer-scene-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/arctic-producer/review-scene
+      - uses: actions/download-artifact@v4
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          name: arctic-leap-producer-scene-0-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer/review-scene-0
+      - uses: actions/download-artifact@v4
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          name: arctic-leap-producer-scene-1-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/arctic-producer/review-scene-1
+      - uses: actions/setup-node@v4
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          node-version: '22.14.0'
+      - name: Reconstruct and validate complete scene evidence
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$BUILD_RESULT" = success
+          test "$REVIEW_RESULT" = success
+          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          python3 games/arctic-leap/factory/produce_review.py --head "$HEAD_SHA" \
+            --produced "$RUNNER_TEMP/arctic-producer/produced" --out "$RUNNER_TEMP/arctic-producer/review-scene" \
+            --scene --merge-scene "$RUNNER_TEMP/arctic-producer" --render-profile "$RENDER_PROFILE"
+          # The verified reconstructed scene is retained in the normal output layout.
+          rm -rf "$RUNNER_TEMP/arctic-producer/review-scene-0" "$RUNNER_TEMP/arctic-producer/review-scene-1"
       - name: Require complete exact-input review evidence
         shell: bash
         run: |

@@ -593,9 +593,10 @@ class ProjectionRecoveryTests(unittest.TestCase):
             body={k:payload[k] for k in ("ref","sha")}
             self.api.call("POST","git/refs",body)
             return {"status":"created",**body}
-        def objects(adapter,method,path,body=None):
+        def objects(repo,credential,method,path,body=None,*,allow_write=False):
+            self.assertTrue(allow_write)
             return self.api.get(path) if method=="GET" else self.api.call(method,path,body)
-        with patch("publish_candidate.API.call",autospec=True,side_effect=objects), \
+        with patch("authority_projection_api.object_call",side_effect=objects), \
              patch("authority_projection_api.run_observation",side_effect=observe), \
              patch("authority_projection_api.run_worker",side_effect=create) as creation, \
              patch("authority_remote.WORKER",worker), \
@@ -632,9 +633,10 @@ class ProjectionRecoveryTests(unittest.TestCase):
         def create(payload,timeout,worker):
             self.api.call("POST","git/refs",{k:payload[k] for k in ("ref","sha")})
             return {"status":"unavailable"}
-        def objects(adapter,method,path,body=None):
+        def objects(repo,credential,method,path,body=None,*,allow_write=False):
+            self.assertTrue(allow_write)
             return self.api.get(path) if method=="GET" else self.api.call(method,path,body)
-        with patch("publish_candidate.API.call",autospec=True,side_effect=objects), \
+        with patch("authority_projection_api.object_call",side_effect=objects), \
              patch("authority_projection_api.run_observation",side_effect=observe), \
              patch("authority_projection_api.run_worker",side_effect=create) as creation:
             report=recover_pending(self.store,api,limit=1)

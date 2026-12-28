@@ -108,14 +108,21 @@ def eye_texture(size=256):
     y, x = (np.mgrid[0:size, 0:size].astype(np.float32) + .5) / size * 2 - 1
     r, a = np.hypot(x, y) * 90, np.arctan2(y, x)  # degrees from the middle of the pupil
     rays = fbm(np.stack([np.cos(a) * 9, np.sin(a) * 9, r * .04], -1), 3, 4)
-    iris = np.array([.115, .062, .030]) * (1 + .7 * rays + .5 * smoothstep(34, 18, r))[..., None]
-    color = mix(iris, (.010, .007, .006), smoothstep(17, 14, r))
-    color = mix(color, (.020, .013, .010), smoothstep(33, 39, r))
-    white = np.array([.33, .25, .215]) * (1 + .25 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
-    color = mix(color, white, smoothstep(43, 50, r))
-    # The bright sky that a wet eye always mirrors, just above the pupil: the real reflection is lost under the lid.
-    sky = smoothstep(1, .55, np.hypot(x / .115, (y + .15) / .062))
-    return core.to8(np.clip(mix(color, (.80, .87, .93), .85 * sky), 0, 1))
+    # Dark brown iris and round pupil, rather than a high-contrast human eye.
+    # Species reference (not juvenile measurements or copied photographic pixels):
+    # https://seaworld.org/animals/all-about/polar-bears/characteristics/
+    # https://pmc.ncbi.nlm.nih.gov/articles/PMC8997068/
+    crypts = fbm(np.stack([np.cos(a) * 17, np.sin(a) * 17, r * .12], -1), 2, 41)
+    collarette = np.exp(-((r - 23) / 3.8) ** 2)
+    iris = np.array([.100, .055, .029]) * (1 + .48 * rays + .20 * crypts + .25 * collarette)[..., None]
+    color = mix(iris, (.008, .006, .005), smoothstep(18, 15, r))
+    color = mix(color, (.019, .012, .009), smoothstep(33, 39, r))
+    sclera = np.array([.21, .155, .125]) * (1 + .20 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
+    color = mix(color, sclera, smoothstep(43, 53, r))
+    # Retain a restrained static catchlight for the draft's existing review
+    # lighting. This is a painted fallback, NOT a dynamic corneal reflection.
+    sky = smoothstep(1, .25, np.hypot(x / .085, (y + .15) / .050))
+    return core.to8(np.clip(mix(color, (.62, .68, .74), .60 * sky), 0, 1))
 
 
 def claw_texture(size=64):
@@ -154,14 +161,18 @@ def seam(az):
     return -5 + 5 * az / 42 - 4 * np.clip(-az / 45, 0, 1.3) ** 2 + 4 * np.clip(az / 39, 0, 1.6) ** 2
 
 
-def eye(rings=11, segments=18):
+def cornea_radius(angle):
+    """Radial envelope in metres, with angle in radians from the optical axis."""
+    return EYE_R * (1 + .045 * smoothstep(.70, 0, angle))
+
+
+def eye(rings=17, segments=24):
     r = np.radians(np.linspace(0, 112, rings))[:, None]
     a = np.linspace(0, 2 * np.pi, segments + 1)[None]
     d = np.cos(r)[..., None] * GAZE + (np.sin(r) * np.cos(a))[..., None] * OUT + (np.sin(r) * np.sin(a))[..., None] * UP
     # The cornea stands out a little from the ball.
-    bulge = 1 + .045 * smoothstep(.70, 0, r)
     uv = .5 + (r / np.pi)[..., None] * np.stack([np.cos(a), np.sin(a)], -1)
-    return sheet(EYE + d * EYE_R * bulge[..., None], np.clip(uv, .01, .99), EYE)
+    return sheet(EYE + d * cornea_radius(r)[..., None], np.clip(uv, .01, .99), EYE)
 
 
 def eye_rim(segments=32):
@@ -180,7 +191,11 @@ def lid(upper, columns=13, rows=6):
     az = np.linspace(-62, 66, columns)
     s = np.linspace(0, 1, rows)[:, None] ** 1.3
     el = seam(az) + ((46 if upper else -58) - seam(az)) * s
-    points = on_eye(np.broadcast_to(az, el.shape), el) * (EYE_R + np.where(s < .02, .0002, .0007))[..., None]
+    # The lid rotates about the eye centre. Allow for the corneal bulge
+    # throughout the blink, not just the spherical part of the eyeball.
+    # Extra margin accounts for the chord error of the triangulated lid.
+    radius = cornea_radius(0) + np.where(s < .02, .0005, .0007)
+    points = on_eye(np.broadcast_to(az, el.shape), el) * radius[..., None]
     turn = rx(-(LID_CLOSED if upper else LIDLOW_CLOSED))
     uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, columns), .10 + .75 * s), -1)
     return sheet(EYE + points @ turn.T, patch("lid")(uv), EYE)
@@ -365,7 +380,17 @@ def cut_mouth(verts, tri):
 def toes(front):
     """Of each toe, in the frame of its paw: sideways offset at the knuckle and at the tip, and how far ahead the tip is."""
     reach, spread, bow = (.100, 1.12, 4.6) if front else (.140, .88, 5.0)
-    return [(o * spread * .80, o * spread * 1.03, reach - bow * (o * spread) ** 2) for o in (-.050, -.0255, 0, .0255, .050)]
+    # The medial digit is shorter; do not make five interchangeable fingers
+    # or a symmetric semicircle. Keep the existing maximum reach and spread.
+    offsets = (-.048, -.0255, 0, .0255, .050)
+    setback = (.008, .002, 0, .001, .002)
+    return [(o * spread * .80, o * spread * 1.03, reach - bow * (o * spread) ** 2 - d)
+            for o, d in zip(offsets, setback)]
+
+
+# Provisional digit-specific pad/claw proportions, ordered medial to lateral.
+# The shared landmarks above also drive the skin field in bear.py.
+DIGIT_SCALE = (.86, .96, 1.0, 1.0, .94)
 
 
 def paw_place(p, front, m):
@@ -396,8 +421,10 @@ def pads():
     """All pads of all paws: vertices and triangles in model space."""
     vs, ts, count = [], [], 0
     for front in (True, False):
-        parts = [pad(x * 1.01, tip + .001, lambda a: (.0098 * np.cos(a), .0122 * np.sin(a) * (1 - .12 * np.sin(a))), .0058, .0012)
-                 for _, x, tip in toes(front)]
+        parts = [pad(x * 1.01, tip + .001,
+                     lambda a: (.0098 * scale * np.cos(a), .0122 * scale * np.sin(a) * (1 - .12 * np.sin(a))),
+                     .0058, .0012)
+                 for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE)]
         # Main pad: wide, bulging forwards, with a dent behind.
         wide, deep, z = (.0480, .0225, .040) if front else (.0400, .0215, .080)
         parts.append(pad(0, z, lambda a: (wide * np.cos(a), deep * np.sin(a) - .0085 * np.cos(a) ** 2 + .004 * np.cos(3 * a) * (np.sin(a) > 0)),
@@ -416,10 +443,10 @@ def claws():
     made = []
     bend = 1.15 * np.linspace(0, 1, 6)
     for front, joint in ((True, "fingers."), (False, "toes.")):
-        for _, x, tip in toes(front):
-            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) / 5
+        for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE):
+            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) * scale / 5
             path = np.array([x, .0400, tip + .009]) + np.cumsum(step, 0) - step[0]
-            v, t, uv, n = tube(path, np.array([.0046, .0044, .0038, .0029, .0018, .0003]), lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
+            v, t, uv, n = tube(path, np.array([.0046, .0044, .0038, .0029, .0018, .0003]) * scale, lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):
                 made.append((mirror((v, t, uv, smooth_normals(v, t)), m), joint + side))

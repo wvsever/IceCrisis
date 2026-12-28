@@ -1,5 +1,5 @@
 import {
-  CustomBlending, InstancedBufferGeometry, Material, MeshStandardMaterial, OneFactor, SkinnedMesh, Vector3, ZeroFactor,
+  CustomBlending, DoubleSide, InstancedBufferGeometry, Material, MeshStandardMaterial, OneFactor, SkinnedMesh, Vector3, ZeroFactor,
   type BufferGeometry, type Camera, type Object3D,
 } from 'three';
 import type { Level } from './lod';
@@ -86,6 +86,8 @@ export class Fur {
       if (mesh === this.shell || !(mesh.material instanceof MeshStandardMaterial)) return;
       if (mesh === skin) {
         skin.material = this.hair(source, 'skin', false);
+        // Both sides cast, or light leaks through the folds between legs and body.
+        skin.material.shadowSide = DoubleSide;
         skin.customDepthMaterial = furShadow();
         this.made.push(skin.customDepthMaterial);
       }
@@ -119,11 +121,15 @@ export class Fur {
   }
 
   /** Shows what water and snow have done to the coat. */
-  weather({ wet, line, snow }: Weathering) {
+  weather({ wet, line, snow, coatSnow }: Weathering) {
     this.uniforms.uWet.value = wet;
     this.uniforms.uWetLine.value = line;
     this.uniforms.uSnow.value = snow;
+    this.uniforms.uCoatSnow.value = coatSnow;
   }
+
+  /** Light that comes up from the snow, 0 to 1. */
+  lit(bounce: number) { this.uniforms.uBounce.value = bounce; }
 
   /** Call before drawing a picture. */
   use(picture: Picture, camera?: Camera) {

@@ -56,3 +56,16 @@ test('the shake starts and ends without a jerk', () => {
     expect(rollAt(1.5, 1, delay)).toBeCloseTo(0);
   }
 });
+
+test('a brief interruption cannot freeze or restart the same post-swim shake', () => {
+  const play = setup();
+  play(0.2, { mode: 'climb' });
+  expect(play(0.9, { mode: 'ice' }).most).toBeGreaterThan(0.2);
+  play(DT, { charge: 0.2 });
+  expect(play(0.2, { charge: -1 }).now).toBeCloseTo(0);
+  expect(play(2).most).toBe(0);
+  // A new swim and climb still authorizes a new shake.
+  play(0.2, { mode: 'swim' });
+  play(0.2, { mode: 'climb' });
+  expect(play(1, { mode: 'ice' }).most).toBeGreaterThan(0.2);
+});

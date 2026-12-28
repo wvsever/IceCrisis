@@ -134,7 +134,7 @@ test('awkward input: held keys, mixed mouse buttons and a refused capture', asyn
   await expect(notice).toBeHidden();
 });
 
-for (const quality of ['medium', 'high']) test(`${quality} graphics draw the scene without shader errors, and the choice is kept`, async ({ page }) => {
+for (const quality of ['medium', 'high']) test(`${quality} graphics draw the scene without shader errors, and the choice is kept`, async ({ page }, testInfo) => {
   await page.goto('/?debug');
   await page.selectOption('#quality', quality);
   await page.check('#drag');
@@ -145,6 +145,8 @@ for (const quality of ['medium', 'high']) test(`${quality} graphics draw the sce
   for (const pass of ['shadow', 'mirror', 'main']) expect(passes[pass].calls, pass).toBeGreaterThan(0);
   await expectWithinBudget(page);
   await expect(page.locator('#stats')).toContainText('p95');
+  await page.screenshot({ path: testInfo.outputPath('bear-gameplay-' + quality + '.png') });
+  console.log('gameplay draw passes:', JSON.stringify(passes));
   await page.reload();
   await expect(page.locator('#quality')).toHaveValue(quality);
 });
