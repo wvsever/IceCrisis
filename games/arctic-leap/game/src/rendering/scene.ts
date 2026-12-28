@@ -244,7 +244,8 @@ export class SceneView {
   /** How much higher the snow lies at a place than under the bear as a whole. */
   private higher(bear: Bear, time: number): ((x: number, z: number) => number) | null {
     const floe = this.course.floes[bear.floe];
-    if (bear.mode !== 'ice' || !floe) return null;
+    // A climbing bear already leans on the snow with its front paws. Beside the floe the snow has no height, and nothing changes.
+    if ((bear.mode !== 'ice' && bear.mode !== 'climb') || !floe) return null;
     const pose = floePose(floe, time), level = this.levels.get(floe.model)!, { top } = FLOE_SHAPES[floe.model];
     return (x, z) => { const at = toLocal(pose, x, z); return snowAbove(level, at.x, at.z, top) - this.raised; };
   }
