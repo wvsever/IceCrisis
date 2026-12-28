@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { DebugView } from '../src/game';
+import { writeRuntimeEvidence } from './runtime-evidence.mjs';
 
 type Harness = Window & {
   arcticLeap: DebugView;
@@ -102,14 +103,13 @@ test('playable WebGL 2 context loss freezes simulation, restores drawing and rel
   await expect(page.locator('#game canvas')).toHaveCount(1);
   expect(external).toEqual([]);
   expect(errors).toEqual([]);
-  await info.attach('runtime-lifecycle.json', {
-    contentType: 'application/json',
-    body: JSON.stringify({
-      schema: 1, commit: process.env.HEAD_SHA ?? null, seed, quality: 'low',
+  const evidencePath = info.outputPath('runtime-lifecycle.json');
+  await writeRuntimeEvidence(evidencePath, {
+      schema: 1, seed, quality: 'low',
       browser: browser.version(), actualBackend: 'webgl2',
       lossFixture: 'WEBGL_lose_context on actual gameplay canvas',
       qualification: 'Software CI functional evidence; not physical GPU or WebGPU qualification',
       before, frozen, recovered, sessions, external, errors,
-    }, null, 2),
   });
+  await info.attach('runtime-lifecycle.json', { path: evidencePath, contentType: 'application/json' });
 });
