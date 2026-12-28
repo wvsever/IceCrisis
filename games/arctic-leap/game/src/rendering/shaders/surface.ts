@@ -1,6 +1,6 @@
 import { Color, type Texture } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { Fn, float, mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
+import { float, mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
 
 /** Linear working-space colours; metres, Y-up, seconds; never gameplay state. */
 export interface SurfaceInputs {
@@ -28,11 +28,14 @@ export function validateSurfaceInputs(input: SurfaceInputs): void {
 }
 
 /** Ascending edges only, including for GLSL generation. */
-export const heightBlend = Fn(([height, lower, upper]) => smoothstep(lower, upper, height));
+type ScalarNode = ReturnType<typeof float>;
+
+export const heightBlend = (height: ScalarNode, lower: ScalarNode, upper: ScalarNode) =>
+  smoothstep(lower, upper, height);
 
 /** Distance haze matching the legacy film curve. Exposure/output conversion belongs to the renderer. */
-export const airAmount = Fn(([distance]) =>
-  float(1).sub(distance.max(0).div(430).pow(1.35).negate().exp()));
+export const airAmount = (distance: ScalarNode) =>
+  float(1).sub(distance.max(0).div(430).pow(1.35).negate().exp());
 
 /**
  * A small shared PBR building block, not a domain material.
