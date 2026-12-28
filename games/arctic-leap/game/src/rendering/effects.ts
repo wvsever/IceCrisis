@@ -56,7 +56,7 @@ export class Effects {
   private effort = 0;
   private last = 0;
 
-  constructor(private readonly course: Course, quality: QualityName) {
+  constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null) {
     const level = (this.level = EFFECTS[quality]);
     this.floes = course.floes.map(() => new Vector4(0, 0, 1, 0));
     this.air = new Pool(level.air, ['from', 'go', 'look', 'more']);
@@ -234,7 +234,7 @@ export class Effects {
     const slot = this.prints.add(time + delay, PRINT_SECONDS), left = paw[1] === 'L';
     // Paws turn in a little, and no two prints lie quite alike.
     const turn = yaw - pose.yaw + (left ? -0.12 : 0.12) + this.between(-0.08, 0.08);
-    this.prints.set(slot, 0, local.x, floeTop(floe) + 0.004, local.z);
+    this.prints.set(slot, 0, local.x, (this.snowAt?.(on, local.x, local.z) ?? floeTop(floe)) + 0.006, local.z);
     this.prints.set(slot, 1, on, paw[0] === 'H' ? 0.185 : 0.16, turn);
     this.prints.set(slot, 2, this.between(0.6, 0.8), 0.145, left ? 1 : -1, 0);
     return true;

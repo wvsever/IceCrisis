@@ -11,6 +11,9 @@ const PARTS = [
   { joint: 'belly', size: [0.42, 0.72], depth: 0.3, reach: 0.5 },
 ] as const;
 
+/** A paw stands this deep in the snow, in metres; and a height that no snow reaches. */
+const DEEP = 0.010, NOWHERE = 100;
+
 /** How dark the snow is under a part that is lifted by this height. */
 export const shadeAt = (lift: number, depth: number, reach: number) => depth * clamp(1 - Math.max(lift, 0) / reach, 0, 1) ** 2;
 
@@ -41,12 +44,31 @@ vec2 contactRim() {
 }
 `;
 
+/** Snow above a paw gives way: `contactYield(place, height)` is the height that is left. */
+export const CONTACT_VERTEX_GLSL = /* glsl */ `
+uniform vec4 uContact[${PARTS.length}];
+uniform vec2 uContactTurn;
+uniform float uContactSole[4];
+float contactYield(vec2 place, float height) {
+  float left = height;
+  for (int i = 0; i < 4; i++) {
+    vec2 d = place - uContact[i].xy;
+    d = vec2(d.x * uContactTurn.y - d.y * uContactTurn.x, d.x * uContactTurn.x + d.y * uContactTurn.y) / uContact[i].zw;
+    // Only what lies on top, not the underside of the ice.
+    float near = smoothstep(1.7, 0.85, length(d)) * step(uContactSole[i] - 0.12, height);
+    left = min(left, mix(height, min(height, uContactSole[i] + ${DEEP.toFixed(3)}), near));
+  }
+  return left;
+}
+`;
+
 /** Where the bear touches the snow: the soft dark edge that the shadow of the sun is too coarse to show, and the snow pushed up around the paws. Used by the snow's own shading, so it follows every bump and costs no draw call. */
 export class Contact {
   readonly uniforms = {
     uContact: { value: PARTS.map(({ size }) => new Vector4(0, 0, ...size)) },
     uContactDepth: { value: PARTS.map(() => 0) },
     uContactTurn: { value: new Vector2(0, 1) },
+    uContactSole: { value: [NOWHERE, NOWHERE, NOWHERE, NOWHERE] },
   };
   private readonly parts: { joint: Object3D; rest: number }[] = [];
   private readonly at = new Vector3();
@@ -64,14 +86,15 @@ export class Contact {
 
   /** `top` is the height of the ice under the bear, or null when there is none. */
   update(bear: Object3D, top: number | null) {
-    const { uContact, uContactDepth, uContactTurn } = this.uniforms;
-    if (top === null || !this.parts.length) { uContactDepth.value.fill(0); return; }
+    const { uContact, uContactDepth, uContactTurn, uContactSole } = this.uniforms;
+    if (top === null || !this.parts.length) { uContactDepth.value.fill(0); uContactSole.value.fill(NOWHERE); return; }
     bear.updateMatrixWorld(true);
     uContactTurn.value.set(Math.sin(bear.rotation.y), Math.cos(bear.rotation.y));
     this.parts.forEach(({ joint, rest }, i) => {
       joint.getWorldPosition(this.at);
       uContact.value[i]!.x = this.at.x;
       uContact.value[i]!.y = this.at.z;
+      if (i < 4) uContactSole.value[i] = this.at.y - rest;
       uContactDepth.value[i] = shadeAt(this.at.y - rest - top, PARTS[i]!.depth, PARTS[i]!.reach);
     });
   }

@@ -1,6 +1,6 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, Vector4, type Material, type Mesh, type Object3D } from 'three';
 import { createRandom } from '../simulation/math';
-import { CONTACT_GLSL, type Contact } from './contact';
+import { CONTACT_GLSL, CONTACT_VERTEX_GLSL, type Contact } from './contact';
 import { SUN_GLSL } from './sky';
 
 const PARS = /* glsl */ `
@@ -84,7 +84,9 @@ const FRAGMENT: readonly (readonly [string, string])[] = [
 ];
 
 const VERTEX: readonly (readonly [string, string])[] = [
-  ['#include <common>', '\nvarying vec2 vContactAt, vSnowTurn;\nvarying vec3 vSnowAt;'],
+  ['#include <common>', `\nvarying vec2 vContactAt, vSnowTurn;\nvarying vec3 vSnowAt;\n${CONTACT_VERTEX_GLSL}`],
+  // Floes only drift and turn, so heights are the same in their own space and in the world.
+  ['#include <begin_vertex>', '\ntransformed.y = contactYield((modelMatrix * vec4(transformed, 1.0)).xz, transformed.y);'],
   ['#include <project_vertex>', `
 vSnowAt = transformed;
 vSnowTurn = normalize(vec2(modelMatrix[2].x, modelMatrix[2].z));
