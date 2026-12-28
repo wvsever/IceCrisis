@@ -13,7 +13,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       await page.goto(`http://127.0.0.1:${address.port}/e2e/fixtures/shader-foundation.html`);
       await page.waitForFunction(() => 'shaderWitness' in window);
       const result = await page.evaluate(async requested => {
-        const fixture = window as unknown as { shaderWitness(backend: string): Promise<{ requested: string; actual?: string; status: string; reason?: string; first?: number[]; second?: number[]; afterRejected?: number[]; rejected?: boolean; nativeRejected?: boolean; compute?: boolean }> };
+        const fixture = window as unknown as { shaderWitness(backend: string): Promise<{ requested: string; actual?: string; status: string; reason?: string; first?: number[]; second?: number[]; afterRejected?: number[]; rejected?: boolean; nativeRejected?: boolean; texturePixel?: number[]; textureAfterRejected?: number[]; textureChangeRejected?: boolean; textureRetained?: boolean; opticsPixel?: number[]; extinctionPixel?: number[]; compute?: boolean }> };
         return fixture.shaderWitness(requested);
       }, backend);
       await info.attach('shader-backend-witness', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
@@ -25,6 +25,18 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(result.afterRejected).toEqual(result.second);
       expect(result.rejected).toBe(true);
       expect(result.nativeRejected).toBe(true);
+      expect(result.texturePixel![0]).toBeGreaterThan(result.texturePixel![1] + 30);
+      expect(result.textureAfterRejected).toEqual(result.texturePixel);
+      expect(result.textureChangeRejected).toBe(true);
+      expect(result.textureRetained).toBe(true);
+      // Monotonic channel relationships survive linear-to-display conversion;
+      // use wide margins instead of assuming exact backend quantization.
+      const optics = result.opticsPixel!;
+      expect(optics[1]).toBeGreaterThan(optics[2] + 40);
+      expect(optics[2]).toBeGreaterThan(optics[0] + 20);
+      const extinction = result.extinctionPixel!;
+      expect(extinction[1]).toBeGreaterThan(extinction[2] + 40);
+      expect(extinction[0]).toBeGreaterThan(extinction[2] + 40);
       expect(result.compute).toBe(backend === 'webgpu');
       expect(errors).toEqual([]);
     } finally { await server.close(); }
