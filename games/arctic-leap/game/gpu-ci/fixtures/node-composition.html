@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>GPU-01 composed node environment</title></head>
+<body><script type="module">
+import { MeshStandardMaterial, PlaneGeometry, Scene } from 'three';
+import { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { loadAssets } from '../../src/assets/loader.ts';
+import { MODEL_IDS } from '../../src/assets/ids.ts';
+import { FollowCamera } from '../../src/camera/camera.ts';
+import { NodeEnvironment } from '../../src/rendering/node-environment.ts';
+import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
+import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { QUALITY } from '../../src/rendering/quality.ts';
+import { BearAnimation, FishAnimation } from '../../src/rendering/animation.ts';
+import { NodeCoatSkin, hasNodeGroom } from '../../src/rendering/fur-node-skin.ts';
+import { createGame, idleControls, stepGame, timeOf } from '../../src/simulation/simulation.ts';
+import { floePose, floeTop, fishPose } from '../../src/simulation/course.ts';
+import { generateCourse } from '../../src/world/generate.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+const resources = [];
+let renderer, session, disposed = false, device;
+const errors = [];
+window.disposeComposition = () => {
+  if (disposed) return;
+  disposed = true;
+  try {
+    for (const release of resources.reverse()) {
+      try { release(); } catch (error) { errors.push(String(error)); }
+    }
+  } finally {
+    if (session) session.dispose();
+    else if (renderer) {
+      const gl = renderer.domElement.getContext('webgl2');
+      try { renderer.dispose(); } finally {
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+        renderer.domElement.remove();
+      }
+    }
+  }
+};
+async function run() {
+  if (requested === 'webgpu') {
+    const opened = await WebGPUGraphics.open(new AbortController().signal);
+    if (opened.status !== 'ready') throw Error('Strict WebGPU open: ' + opened.status);
+    session = opened.session;
+    renderer = session.nodes;
+    device = session.device;
+    device.addEventListener('uncapturederror', e => errors.push(e.error.message));
+  } else {
+    renderer = new WebGPURenderer({ forceWebGL: true, antialias: false });
+    await renderer.init();
+  }
+  const actual = observedBackend(renderer.backend);
+  if (actual !== requested) throw Error('Backend mismatch: ' + actual);
+  const scene = new Scene(), quality = QUALITY.low;
+  const course = generateCourse(123), state = createGame(course);
+  // Same local owner-approved models and derivative loader as the standalone game.
+  const assets = await loadAssets({ assetBaseUrl: new URL('/models/', location.href).href,
+    models: MODEL_IDS, levels: true, onExit() {} });
+  const floes = course.floes.map(f => assets.create(f.model));
+  const fish = course.fish.map(() => assets.create('arctic-fish'));
+  const bear = assets.create('polar-bear-cub');
+  const models = [bear, ...floes, ...fish];
+  scene.add(...models);
+  const geometries = new Set(), materials = new Set(), textures = new Set(), skeletons = new Set();
+  for (const model of models) model.traverse(o => {
+    if (o.geometry) geometries.add(o.geometry);
+    if (o.skeleton) skeletons.add(o.skeleton);
+    for (const material of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+      materials.add(material);
+      for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+    }
+  });
+  resources.push(() => {
+    models.forEach(model => model.removeFromParent());
+    for (const skeleton of skeletons) skeleton.dispose();
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+    for (const texture of textures) texture.dispose();
+  });
+  if (!bear.animations.length || !fish.every(f => f.animations.length)) throw Error('Missing canonical skeletal clips');
+  const bearAnimation = new BearAnimation(bear), fishAnimations = fish.map(f => new FishAnimation(f));
+  let coatMaterials = 0;
+  bear.traverse(o => {
+    if (!o.isSkinnedMesh || !(o.material instanceof MeshStandardMaterial) || !hasNodeGroom(o.geometry)) return;
+    const original = o.material, coat = new NodeCoatSkin(original, o.geometry);
+    o.material = coat.material;
+    coatMaterials++;
+    resources.push(() => { o.material = original; coat.dispose(); });
+  });
+  const water = new PlaneGeometry(100, 100, 96, 96).rotateX(-Math.PI / 2);
+  resources.push(() => water.dispose());
+  const environment = new NodeEnvironment(scene, renderer, water, floes, bear, course.seed, quality);
+  resources.push(() => environment.dispose());
+  let snowMaterials = 0;
+  for (const f of floes) f.traverse(o => { if (o.material?.isNodeMaterial) snowMaterials++; });
+  if (!snowMaterials) throw Error('No textured canonical floe materials migrated');
+  const width = 128, height = 96;
+  renderer.setPixelRatio(1);
+  renderer.setSize(width, height);
+  renderer.info.autoReset = false;
+  const camera = new FollowCamera();
+  camera.resize(width, height);
+  const target = new RenderTarget(width, height);
+  resources.push(() => { renderer.setRenderTarget(null); target.dispose(); });
+  renderer.setRenderTarget(target);
+  const capture = document.createElement('canvas');
+  capture.width = width; capture.height = height;
+  capture.id = 'composition-capture'; document.body.append(capture);
+  resources.push(() => capture.remove());
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+
+  function project() {
+    const t = timeOf(state);
+    floes.forEach((f, i) => {
+      const pose = floePose(course.floes[i], t);
+      f.position.set(pose.x, 0, pose.z); f.rotation.y = pose.yaw;
+    });
+    fish.forEach((f, i) => {
+      const pose = fishPose(course.fish[i], t);
+      f.position.set(pose.x, pose.y, pose.z);
+      f.rotation.set(pose.pitch, pose.yaw, 0);
+      f.visible = !state.caught[i];
+      fishAnimations[i].update(pose.phase === 'leap', pose.elapsed, 0, t);
+    });
+    const b = state.bear;
+    bear.position.set(b.position.x, b.position.y, b.position.z);
+    bear.rotation.y = b.yaw;
+    bearAnimation.update(b, Math.hypot(b.velocity.x, b.velocity.z), 0, t);
+    camera.update(b.position, b.yaw, 0.6, 0, { mode: b.mode });
+    environment.update(t, b.position, camera.view, b.floe >= 0 ? floeTop(course.floes[b.floe]) : null);
+  }
+  async function frame() {
+    const before = JSON.stringify(state);
+    if (device) device.pushErrorScope('validation');
+    let bytes, stats;
+    try {
+      project();
+      await renderer.compileAsync(scene, camera.view);
+      renderer.info.reset();
+      if (session) session.render(scene, camera.view);
+      else renderer.render(scene, camera.view);
+      stats = { draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
+      bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      if (device) await device.queue.onSubmittedWorkDone();
+    } finally {
+      if (device) {
+        const validation = await device.popErrorScope();
+        if (validation) errors.push(validation.message);
+      }
+    }
+    if (errors.length || (session && session.diagnostics.phase !== 'ready')) throw Error(errors.join('; ') || 'Device lost');
+    if (before !== JSON.stringify(state)) throw Error('Presentation mutated authoritative state');
+    if (bytes.length !== width * height * 4) throw Error('Invalid readback size: ' + bytes.length);
+    const colors = new Set();
+    for (let i = 0; i < bytes.length; i += 4) colors.add((bytes[i] << 16) | (bytes[i+1] << 8) | bytes[i+2]);
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
+    return { tick: state.tick, ...stats, distinctColors: colors.size,
+      stateUnchanged: true, bearPosition: bear.position.toArray(),
+      floePositions: floes.map(f => [f.position.x, f.position.z, f.rotation.y]),
+      expectedFloes: course.floes.map(f => { const p = floePose(f, timeOf(state)); return [p.x, p.z, p.yaw]; }) };
+  }
+  const first = await frame();
+  for (let i = 0; i < 60; i++) stepGame(course, state, idleControls());
+  const second = await frame();
+  window.compositionResult = { status: 'rendered', actual, seed: course.seed, models: MODEL_IDS,
+    bearClips: bear.animations.map(c => c.name), fishClips: fish[0].animations.map(c => c.name),
+    snowMaterials, coatMaterials, first, second, errors };
+}
+run().catch(error => { window.compositionResult = { status: 'failed', reason: String(error), errors }; });
+</script></body></html>

@@ -1,6 +1,8 @@
 import { Color, NoColorSpace, type Texture } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { float, mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
+import { packedOrm } from './orm';
+import type { MaterialBindingBudget } from './binding-budget';
 
 /** Linear working-space colours; metres, Y-up, seconds; never gameplay state. */
 export interface SurfaceInputs {
@@ -15,9 +17,20 @@ export interface SurfaceInputs {
   normalMap?: Texture;
   /** Nonnegative tangent XY strength. Zero disables normal perturbation. */
   normalStrength?: number;
+  /** Borrowed packed linear occlusion/roughness/metalness map, one UV transform. */
+  ormMap?: Texture;
+  occlusionStrength?: number;
 }
 
 export function validateSurfaceInputs(input: SurfaceInputs): void {
+  if (input.ormMap && input.ormMap.colorSpace !== NoColorSpace) {
+    throw Error('ORM map must be linear data (NoColorSpace)');
+  }
+  if (input.occlusionStrength !== undefined &&
+      (!input.ormMap || !Number.isFinite(input.occlusionStrength) ||
+        input.occlusionStrength < 0 || input.occlusionStrength > 1)) {
+    throw Error('Occlusion strength requires a map and a value in [0, 1]');
+  }
   if (input.normalMap && input.normalMap.colorSpace !== NoColorSpace) {
     throw Error('Normal map must be linear data (NoColorSpace)');
   }
@@ -36,6 +49,12 @@ export function validateSurfaceInputs(input: SurfaceInputs): void {
   for (const value of [input.roughness, input.metalness]) {
     if (!Number.isFinite(value) || value < 0 || value > 1) throw Error('PBR inputs must be in [0, 1]');
   }
+}
+
+/** Conservative explicit fragment texture slots, before renderer reservations. */
+export function surfaceBindings(input: SurfaceInputs): MaterialBindingBudget {
+  const count = Number(!!input.map) + Number(!!input.normalMap) + Number(!!input.ormMap);
+  return { sampledTextures: count, samplers: count };
 }
 
 /** Ascending edges only, including for GLSL generation. */
@@ -59,24 +78,33 @@ export function createSurface(input: SurfaceInputs) {
   const base = uniform(input.base.clone()), upper = uniform(input.upper.clone());
   const lowerHeight = uniform(input.lowerHeight), upperHeight = uniform(input.upperHeight);
   const roughness = uniform(input.roughness), metalness = uniform(input.metalness);
-  const map = input.map, normalMap = input.normalMap;
+  const map = input.map, normalMap = input.normalMap, ormMap = input.ormMap;
+  const aoStrength = uniform(input.occlusionStrength ?? 1);
   const material = new MeshStandardNodeMaterial();
   const color = mix(base, upper, heightBlend(positionWorld.y, lowerHeight, upperHeight));
   material.colorNode = map ? color.mul(texture(map).rgb) : color;
   material.normalMap = normalMap ?? null;
   material.normalScale.setScalar(input.normalStrength ?? 1);
-  material.roughnessNode = roughness;
-  material.metalnessNode = metalness;
+  if (ormMap) {
+    const orm = packedOrm(texture(ormMap).rgb, roughness, metalness, aoStrength);
+    material.aoNode = orm.ao;
+    material.roughnessNode = orm.roughness;
+    material.metalnessNode = orm.metalness;
+  } else {
+    material.roughnessNode = roughness;
+    material.metalnessNode = metalness;
+  }
   return {
     material,
     update(next: SurfaceInputs) {
       validateSurfaceInputs(next);
-      if (next.map !== map || next.normalMap !== normalMap) throw Error('Surface texture changes require a new material');
+      if (next.map !== map || next.normalMap !== normalMap || next.ormMap !== ormMap) throw Error('Surface texture changes require a new material');
       material.normalScale.setScalar(next.normalStrength ?? 1);
       base.value.copy(next.base);
       upper.value.copy(next.upper);
       lowerHeight.value = next.lowerHeight;
       upperHeight.value = next.upperHeight;
+      aoStrength.value = next.occlusionStrength ?? 1;
       roughness.value = next.roughness;
       metalness.value = next.metalness;
     },
