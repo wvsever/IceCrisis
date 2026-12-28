@@ -1,4 +1,4 @@
-import { BufferAttribute, Mesh, MeshStandardMaterial, PlaneGeometry, SphereGeometry, Texture } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, SphereGeometry, Texture } from 'three';
 import { expect, test } from 'vitest';
 import { NodeCoatSkin } from '../src/rendering/fur-node-skin';
 import { NodeCoatLock } from '../src/rendering/fur-node-lock';
@@ -18,7 +18,7 @@ function groom() {
 
 test('lock owner isolates derived geometry and restores source without disposing borrowed resources', () => {
   const skin = groom(), geometry = new PlaneGeometry(0.02, 0.04, 1, 2).translate(0, 0.32, 0);
-  const lod = geometry.clone(); geometry.userData.levels = [{ geometry: lod }];
+  const lod = geometry.clone(); geometry.userData.levels = [{ geometry, error: 0 }, { geometry: lod, error: 0.01 }];
   const map = new Texture(), source = new MeshStandardMaterial({ name: 'bear-fur', map, transparent: true });
   const mesh = new Mesh(geometry, source); mesh.castShadow = true;
   const lock = new NodeCoatLock(mesh, skin);
@@ -63,4 +63,47 @@ test('the base coat has a separate shadow envelope, not visible displacement', (
   coat.weather({ ...dryCoat(), wet: 1, line: 1 });
   expect(coat.material.castShadowPositionNode).toBe(graph);
   coat.dispose(); source.dispose(); skin.dispose();
+});
+
+test('maps canonical shared-vertex LODs after external detail selection and restores on teardown', () => {
+  const skin = groom(), geometry = new PlaneGeometry(0.02, 0.04, 1, 2).translate(0, 0.32, 0);
+  const lod = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) lod.setAttribute(name, attribute);
+  lod.setIndex([0, 1, 2]);
+  geometry.userData.levels = [{ geometry, error: 0 }, { geometry: lod, error: 0.01 }];
+  const map = new Texture(), source = new MeshStandardMaterial({ name: 'bear-fur', map });
+  const mesh = new Mesh(geometry, source), lock = new NodeCoatLock(mesh, skin);
+  const full = mesh.geometry;
+  expect(lock.levelCount).toBe(2);
+  mesh.geometry = lod;
+  lock.syncGeometry();
+  const reduced = mesh.geometry;
+  expect(reduced).not.toBe(lod);
+  expect(reduced.index?.count).toBe(3);
+  expect(reduced.index).not.toBe(lod.index);
+  expect(reduced.getAttribute('furLock')).toBe(full.getAttribute('furLock'));
+  expect(reduced.getAttribute('position')).toBe(full.getAttribute('position'));
+  expect(full.getAttribute('position')).not.toBe(geometry.getAttribute('position'));
+  expect(lod.getAttribute('furLock')).toBeUndefined();
+  lock.syncGeometry();
+  expect(mesh.geometry).toBe(reduced);
+  mesh.geometry = geometry;
+  lock.syncGeometry();
+  expect(mesh.geometry).toBe(full);
+  mesh.geometry = lod;
+  lock.syncGeometry();
+  expect(mesh.geometry).toBe(reduced);
+  const unknown = new PlaneGeometry();
+  mesh.geometry = unknown;
+  expect(() => lock.syncGeometry()).toThrow('Unknown authored lock geometry');
+  mesh.geometry = reduced;
+  let privateDisposals = 0, borrowedDisposals = 0;
+  for (const g of [full, reduced]) g.addEventListener('dispose', () => privateDisposals++);
+  for (const g of [geometry, lod]) g.addEventListener('dispose', () => borrowedDisposals++);
+  lock.dispose(); lock.dispose();
+  expect(privateDisposals).toBe(2);
+  expect(borrowedDisposals).toBe(0);
+  expect(mesh.geometry).toBe(geometry);
+  expect(mesh.material).toBe(source);
+  unknown.dispose(); geometry.dispose(); lod.dispose(); source.dispose(); map.dispose(); skin.dispose();
 });
