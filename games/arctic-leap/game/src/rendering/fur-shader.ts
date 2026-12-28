@@ -4,7 +4,7 @@ import { STRAND_TILE } from './fur-strands';
 /** What the coat shader draws: a layer of hair, the skin under it, or a loose lock. */
 export type FurPart = 'shell' | 'skin' | 'lock';
 
-export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uBounce: IUniform<number> }
+export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uCoatSnow: IUniform<number>; uBounce: IUniform<number> }
 
 export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uStrands: { value: strands },
@@ -14,6 +14,7 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uWetLine: { value: 0 },
   /** Snow on the paws, 0 to 1. */
   uSnow: { value: 0 },
+  uCoatSnow: { value: 0 },
   /** Light that comes up from the snow, 0 to 1. */
   uBounce: { value: 1 },
   uRootTint: { value: new Color(0.88, 0.80, 0.69) },
@@ -114,6 +115,7 @@ precision highp sampler3D;
 uniform sampler3D uStrands;
 uniform float uLayers;
 uniform float uSnow;
+uniform float uCoatSnow;
 uniform float uBounce;
 uniform vec3 uRootTint;
 varying vec3 vFurRoot;
@@ -258,7 +260,12 @@ const FRAGMENT_COVERAGE = /* glsl */ `
 #ifndef FUR_LOCK
   // Loose snow holds on to the hair of the paws.
   float furSnow = uSnow * furSkinShare * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, furTip) * smoothstep(0.40, 0.75, furTone);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), furSnow * 0.9);
+  // Powder settles on upward-facing exposed roots (back, head and shoulders), not the belly.
+  // Existing strand variation supplies patchiness without a new texture or render pass.
+  float exposed = smoothstep(0.15, 0.75, normalize(vFurNormal).y) * smoothstep(0.17, 0.36, vFurRoot.y);
+  float powder = uCoatSnow * exposed * furSkinShare * smoothstep(0.35, 0.85, furTip)
+    * smoothstep(0.40, 0.72, furTone) * (1.0 - furWet);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), clamp(furSnow * 0.9 + powder * 0.75, 0.0, 0.9));
 #endif
 #ifndef ALPHA_TO_COVERAGE
   if (diffuseColor.a < 0.5) discard;
