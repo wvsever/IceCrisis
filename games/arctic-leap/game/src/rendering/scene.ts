@@ -219,12 +219,14 @@ export class SceneView {
     this.contact.update(this.bear, bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model].top + this.raised : null, this.higher(bear, time));
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
     this.fur?.lit(this.bounce);
+    const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
+    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
     this.fur?.weather(this.weathering.sample(alpha));
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
-    this.ocean.update(time, at, yaw, this.afloat, poses, swimWake(previous, bear));
+    this.ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
     this.scenery.update(time, at);
     this.sky.position.copy(camera.position);
     // The shadow area follows in steps, because a sliding shadow map flickers along edges.
