@@ -69,7 +69,12 @@ export class Detail {
   use(view: View, camera: PerspectiveCamera, standing: number) {
     const scale = REFERENCE_HEIGHT / (2 * Math.tan((camera.fov * Math.PI) / 360)), { position } = camera;
     // A model drawn larger shows its errors larger.
-    const near = this.subjects.map(({ model, radius }) => (scale * model.scale.x) / Math.max(0.5, model.position.distanceTo(position) - radius * model.scale.x));
+    const near = this.subjects.map(({ model, radius }) => {
+      // Mirrored and non-uniformly stretched icebergs are normal scenery.
+      // The largest absolute axis bounds the projected geometric error.
+      const extent = Math.max(Math.abs(model.scale.x), Math.abs(model.scale.y), Math.abs(model.scale.z));
+      return (scale * extent) / Math.max(0.5, model.position.distanceTo(position) - radius * extent);
+    });
     for (const part of this.parts) {
       const { tolerance, dives, model } = this.subjects[part.owner]!, full = view === 'main' && part.owner === standing;
       const blurred = view === 'mirror' || (dives && model.position.y < SUBMERGED);

@@ -1,0 +1,31 @@
+# GPU-02 — Shared shader architecture
+
+Status: first implementation, based on main bcffafea96481e01bfdcc316bcba308ea4f35a95; Three.js and @types/three 0.188.0. See [rendering strategy](rendering-strategy.md) for the governing policy. This is a shared synthetic witness and API foundation, not a migrated production renderer, hardware qualification, or visual acceptance.
+
+## Legacy dependency inventory
+
+| Source under game/src/rendering | Coupling and migration owner |
+| --- | --- |
+| fur-shader.ts | onBeforeCompile, custom program keys, shell/skin/lock coverage, derivatives, sampler3D, skinning, instance ID and custom shadow depth. GPU bear owner must preserve deformation, coverage and depth/shadow parity; do not mechanically translate chunks. |
+| snow.ts, contact.ts | onBeforeCompile, world contact arrays, vertex yield, albedo/roughness/normal/AO. Ice/material owner retains exact authoritative contact and cosmetic displacement. |
+| film.ts | Global ShaderChunk mutations for custom AgX curve, fog and centroid shadow varyings. GPU-06 lighting/renderer integration must replace globally mutable source with explicit output/fog nodes or passes; do not install these patches in the node pipeline. |
+| sky.ts | ShaderMaterial, shared sky radiance GLSL, dome-only cloud/dither and WebGL PMREM. GPU-06 coordinates environment lifetime with GPU-01. |
+| ocean.ts, water-surface.ts | ShaderMaterial, render targets, wave slope and shared water displacement. Ocean owner retains CPU/GLSL/TSL agreement and pass feedback safety. |
+| scenery.ts | ShaderMaterial for distant bergs and slush; procedural noise, sky and fog dependencies. |
+| effects/materials.ts | Instanced particle/foam/print shaders; shared sprite atlas, time and water origin. Domain owner migrates attributes and optional compute; keep simulation events authoritative. |
+| cues.ts | ShaderMaterial and depth-sensitive landing indications. Preserve readability and authoritative alignment on both backends. |
+
+Inventory based on direct source inspection of these files and neighbouring rendering modules, not an exhaustive AST scan. Legacy code remains unchanged until individual consumers are qualified.
+
+## Shared contracts and migration rules
+
+- Use the explicit three/webgpu and three/tsl entry points for node graphs; do not import a second copy of Three.js or use onBeforeCompile with node materials. Keep legacy ShaderMaterial and chunk patches isolated in the current renderer until their replacements are proven.
+- The concrete shared entry points are game/src/rendering/shaders/surface.ts and capabilities.ts. createSurface supplies a standard PBR graph with linear RGB, optional borrowed base-colour texture, world-space height blend, roughness and metalness. It is a reusable primitive rather than a replacement for snow, fur or ocean. heightBlend and airAmount are reusable TSL functions (the latter matches the legacy film haze curve). GPU-03 through GPU-08 can consume them without editing shared renderer lifecycle.
+- Units: metres, seconds, Y up, XZ horizontal. State the space of every input, especially pre-skinning object position, post-deformation world position, view-space normals and UV channels. Do not mix local positions with world-space contact data. Cosmetic displacement cannot change gameplay collision. Normal/roughness/metalness and masks are linear data; colour textures must carry correct sRGB metadata at load. Keep linear HDR lighting before renderer-controlled tone mapping/output conversion. GPU-06 owns lighting/exposure and environment profiles; use existing LightProfile as authoritative CPU input, not a second sun/sky configuration.
+- Uniforms are allocated once per graph, updated by value, validated before mutation; do not rebuild graphs per frame. Surface factory clones colours and owns its material; the asset/renderer owner retains borrowed textures and disposes them after their final consumer. Texture identity is fixed per graph; rebuild and dispose when changing it. GPU-01 owns adapter/device, renderer, passes, resource epochs and recovery. No global shader chunk changes in new modules.
+- Backend features are checked from the actual initialized backend and enabled device features. Unknown fails closed. Compute is available as a backend capability on WebGPU, not proof a particular dispatch or storage format works; domain owners must additionally check limits, resource formats, buffer sizes and successful pipeline/dispatch. Pass explicit counts, bounds, usage and ownership; never feed GPU cosmetic results into authoritative gameplay. Unsupported optional effects may be omitted or degraded. Specialized WGSL requires a demonstrated TSL limitation, explicit binding/layout, validation and resource lifetime; do not translate it into GLSL solely for fallback parity.
+- Keep a single graph for shared semantics. For new porting work, compare matched camera, seed, quality, asset and light; record exact initialized backend and diagnostics. Do not replace legacy shaders until equivalent gameplay readability and relevant visual witnesses are available. No changes to scene.ts, production assets, or renderer lifecycle in GPU-02.
+
+## Qualification
+
+The browser fixture renders the same standard node graph with WebGPURenderer using forced WebGL 2 and separately requested WebGPU. It checks actual backend markers, a WebGL 2 context where applicable, positive rendered pixel changes after uniform updates, rejection of invalid input without mutation, and a deliberately invalid native shader compilation with diagnostics on the corresponding backend. An unavailable WebGPU adapter is recorded as unsupported and skipped; fallback after a requested available adapter is a failure, never WebGPU evidence. The fixture is synthetic and served only through a temporary Vite development server; it is not included in the release build. Unit tests cover fail-closed capability decisions. Existing game QA runs both tests through GitHub Actions; no local CI or paid GPU runners. A native negative shader witness is not a negative TSL graph compilation test. Actual domain-material migration, texture/normal/shadow/compute fixtures, physical device evidence and integration with GPU-01 remain outstanding.
