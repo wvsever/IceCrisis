@@ -1,0 +1,98 @@
+import { AgXToneMapping, BackSide, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
+import { MeshBasicNodeMaterial, PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
+import { float, positionLocal, vec2, vec3 } from 'three/tsl';
+import { DAYLIGHT, type LightProfile, type Radiance } from './light';
+import type { Quality } from './quality';
+
+const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
+const hash = (p: ReturnType<typeof vec2>) => p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract();
+const noise = (p: ReturnType<typeof vec2>) => {
+  const i = p.floor(), f = p.fract();
+  const u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2)));
+  return hash(i).mix(hash(i.add(vec2(1, 0))), u.x)
+    .mix(hash(i.add(vec2(0, 1))).mix(hash(i.add(vec2(1, 1))), u.x), u.y);
+};
+
+/** Linear-radiance sky shared by the node dome and environment bake.
+ * Pass a normalized world-space direction for ocean reflections.
+ * The lower hemisphere is deliberately dark; the solar disc is optional
+ * to avoid double-counting direct sunlight in the environment bake.
+ */
+export function daylightRadianceNode(direction = positionLocal.normalize(), light: LightProfile = DAYLIGHT, cloudDetail = 3, solarDisc = true) {
+  const d = direction;
+  const h = d.y.max(0);
+  const s = d.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z)).max(0);
+  const clear = rgb(light.sky.horizon).mix(rgb(light.sky.middle), h.mul(-8).exp().oneMinus())
+    .mix(rgb(light.sky.zenith), h.mul(-1.5).exp().oneMinus())
+    .add(rgb(light.sky.glow).mul(s.pow(6).mul(h.mul(-4).exp()).mul(0.22).add(s.pow(60).mul(0.35))));
+  const lit = rgb(light.sky.cloud).mix(rgb(light.sky.cloudAtSun), s.pow(4));
+  const p = d.xz.mul(5).add(vec2(0, h.mul(26)));
+  const shape = noise(p).mul(0.68).add(noise(p.mul(2.13).add(7.3)).mul(0.32));
+  const bank = shape.smoothstep(0.42, 0.76).mul(h.smoothstep(0.012, 0.035))
+    .mul(h.smoothstep(0.05, 0.19).oneMinus());
+  const broad = clear.mix(lit.mul(0.94), bank.mul(0.60));
+  // A bounded static graph (no time-driven flicker or extra render pass).
+  // Avoid division by zero for below-horizon directions.
+  const projected = d.xz.div(h.add(0.16));
+  let sample = vec2(projected.x.mul(0.55).add(projected.y.mul(0.25)),
+    projected.y.mul(1.5).sub(projected.x.mul(0.5)));
+  let sum = float(0);
+  for (let i = 0; i < Math.min(6, Math.max(0, Math.floor(cloudDetail))); i++) {
+    sum = sum.add(noise(sample).mul(0.5 ** (i + 1)));
+    sample = sample.mul(2.01).add(7.3);
+  }
+  const cirrus = sum.smoothstep(0.56, 0.98).mul(h.smoothstep(0.03, 0.22)).mul(0.55);
+  const upper = broad.mix(lit, cirrus);
+  const disc = solarDisc ? rgb(light.sky.disc).mul(s.smoothstep(0.99955, 0.9998)).mul(light.sky.discStrength) : vec3(0, 0, 0);
+  return upper.add(disc).mix(vec3(0.006, 0.042, 0.066), d.y.smoothstep(-0.04, 0).oneMinus());
+}
+
+/** Same extinction law as the legacy film shader, for node-material consumers.
+ * Distance is positive view-space metres, not normalized device depth.
+ */
+export function daylightHazeNode(distance: ReturnType<typeof float>) {
+  return distance.max(0).div(430).pow(1.35).negate().exp().oneMinus();
+}
+
+/** The sky draws before opaque geometry; it never writes depth or casts shadows. */
+export function createNodeSky(cloudDetail: number, light: LightProfile = DAYLIGHT, display = true) {
+  const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, depthTest: false, toneMapped: display, fog: false });
+  material.colorNode = daylightRadianceNode(positionLocal.normalize(), light, cloudDetail, display);
+  const sky = new Mesh(new SphereGeometry(10, 48, 32), material);
+  sky.frustumCulled = false;
+  sky.renderOrder = -1000;
+  return sky;
+}
+
+/** Backend-neutral directional source. The scene owner moves the target as the bear moves. */
+export function createDaylightSun(quality: Quality, light: LightProfile = DAYLIGHT) {
+  const sun = new DirectionalLight(light.sun.color, light.sun.intensity);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+  Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
+  sun.shadow.bias = -0.0001;
+  return sun;
+}
+
+/** Call only after renderer.init(). Owns the PMREM target, not the renderer. */
+export function createNodeSkyLight(renderer: WebGPURenderer, cloudDetail: number, light: LightProfile = DAYLIGHT) {
+  const scene = new Scene(), sky = createNodeSky(cloudDetail, light, false);
+  const generator = new PMREMGenerator(renderer);
+  scene.add(sky);
+  try {
+    const target = generator.fromScene(scene, 0, 0.1, 50);
+    return { texture: target.texture, dispose: () => target.dispose() };
+  } finally {
+    generator.dispose();
+    sky.geometry.dispose();
+    sky.material.dispose();
+  }
+}
+
+/** Built-in node-compatible film response, not parity with the legacy custom GLSL curve. */
+export function useNodeFilm(renderer: WebGPURenderer, light: LightProfile = DAYLIGHT) {
+  renderer.toneMapping = AgXToneMapping;
+  renderer.toneMappingExposure = light.exposure;
+}
