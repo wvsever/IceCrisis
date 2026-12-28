@@ -29,16 +29,19 @@ const weights = new Map([
 const prefix = 'crosses all ten floes, catches fish and falls in once, with ';
 const crossings = [prefix+'the models of the game',prefix+'temporary shapes'];
 const cmp = (a,b) => a < b ? -1 : a > b ? 1 : 0;
-const key = t => JSON.stringify([t.project,t.file,t.titles]);
+const key = t => JSON.stringify([t.project,t.file,t.listFile,t.titles]);
 const title = t => t.titles.at(-1);
 const replay = t => t.file === 'e2e/playthrough.spec.ts' && crossings.includes(title(t));
 export function selector(t) {
   if (!t || typeof t.file !== 'string' || !/^e2e\/.+\.spec\.[cm]?[jt]sx?$/.test(t.file)
+      || typeof t.listFile !== 'string' || !t.listFile || t.listFile.startsWith('/')
+      || t.listFile.split('/').some(part => !part || part === '.' || part === '..')
+      || !(t.file === t.listFile || t.file.endsWith('/' + t.listFile))
       || typeof t.project !== 'string' || !Array.isArray(t.titles) || !t.titles.length
-      || [t.file,t.project,...t.titles].some(x => typeof x !== 'string' || /[\r\n›>]/.test(x))
+      || [t.file,t.listFile,t.project,...t.titles].some(x => typeof x !== 'string' || /[\r\n›>]/.test(x))
       || /[\[\]]/.test(t.project) || t.titles.some(x => !x.trim()))
     throw new Error('Unrepresentable test identity: '+JSON.stringify(t));
-  return (t.project ? '['+t.project+'] › ' : '') + [t.file,...t.titles].join(' › ');
+  return (t.project ? '['+t.project+'] › ' : '') + [t.listFile,...t.titles].join(' › ');
 }
 function canonical(tests) {
   if (!Array.isArray(tests) || !tests.length) throw new Error('Empty browser inventory');

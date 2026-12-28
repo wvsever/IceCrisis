@@ -54,6 +54,21 @@ jobs:
         if: matrix.shard == 2
         # The primary shard gates the same exact-head TypeScript project.
         run: time npx --no-install vite build
+      - name: Discover and balance the complete browser inventory
+        env:
+          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/discovery-${{ matrix.shard }}.json
+        run: |
+          set -euo pipefail
+          mkdir -p ci-evidence/sharding
+          npx playwright test --list --forbid-only --reporter=./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt"
+      - name: Verify the generated test list with Playwright before running browsers
+        env:
+          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/preflight-${{ matrix.shard }}.json
+        run: |
+          set -euo pipefail
+          npx playwright test --list --forbid-only --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --reporter=./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-${{ matrix.shard }}.json" "$ARCTIC_TEST_INVENTORY" ${{ matrix.shard }}
       - name: Restore pinned Chromium binaries
         uses: actions/cache@v4
         with:
@@ -61,14 +76,6 @@ jobs:
           key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install Chromium and system dependencies
         run: time npx playwright install --with-deps chromium
-      - name: Discover and balance the complete browser inventory
-        env:
-          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/discovery-${{ matrix.shard }}.json
-        run: |
-          set -euo pipefail
-          mkdir -p ci-evidence/sharding
-          npx playwright test --list --reporter=./ci/browser-inventory.mjs
-          node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt"
       - name: Play the regular browser suite
         id: regular
         env:
@@ -76,7 +83,7 @@ jobs:
           ARCTIC_TEST_INVENTORY: ci-evidence/sharding/selected-${{ matrix.shard }}.json
         run: |
           mkdir -p ci-evidence/timing
-          time npm run test:browser -- --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --output=test-results/regular --reporter=list,json,./ci/browser-inventory.mjs
+          time npm run test:browser -- --forbid-only --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --output=test-results/regular --reporter=list,json,./ci/browser-inventory.mjs
           node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-${{ matrix.shard }}.json" "$ARCTIC_TEST_INVENTORY" ${{ matrix.shard }}
       - name: Play one complete crossing per shard
         # Both long crossings remain mandatory; generic sharding balances counts, not durations.
