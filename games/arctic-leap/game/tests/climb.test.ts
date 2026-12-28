@@ -135,13 +135,9 @@ describe('from the water onto the ice', () => {
     });
   });
 
-  test('the weight goes from paw to paw: never more than a moment without one that carries', () => {
+  test('the weight goes from paw to paw: never without one that carries', () => {
     each((climb) => {
-      let without = 0;
-      for (const f of climb.slice(Math.min(first(climb, 'FL'), first(climb, 'FR')))) {
-        without = Object.values(f.paws).some(carries) ? 0 : without + 1;
-        expect(without).toBeLessThanOrEqual(3);
-      }
+      for (const f of climb.slice(Math.min(first(climb, 'FL'), first(climb, 'FR')))) expect(Object.values(f.paws).some(carries)).toBe(true);
     });
   });
 
