@@ -116,7 +116,9 @@ void main() {
   vec3 r3 = windRipples(p, ${along(-0.35)}, 0.031, 1.3);
   float gust = 0.40 + 1.15 * r3.z;
   vec3 r4 = windRipples(p + r2.xy * 0.035, ${along(-0.85)}, 1.05, 0.28);
-  slope += (r1.xy * 0.20 + r2.xy * 0.21 * exp(-distance * 0.015) + r4.xy * 0.19 * exp(-distance * 0.05) + r3.xy * 0.09) * gust;
+  // Ripples of a few centimetres, for the water right below the camera only.
+  vec3 r5 = windRipples(p + r2.xy * 0.03, ${along(0.35)}, 2.9, 0.20);
+  slope += (r1.xy * 0.20 + r2.xy * 0.21 * exp(-distance * 0.015) + r4.xy * 0.17 * exp(-distance * 0.05) + r5.xy * 0.20 * exp(-distance * 0.11) + r3.xy * 0.09) * gust;
   #else
   slope += (r1.xy * 0.21 + r2.xy * 0.19 * exp(-distance * 0.015)) * 1.05;
   #endif
@@ -153,7 +155,8 @@ void main() {
   // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
   body *= clamp(1.0 + mix(2.0, 1.0, nearIce) * (dot(normal, SUN) - SUN.y), 0.45, 2.2);
   vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * 0.9;
-  float cover = mix(0.80, 0.40, nearIce);
+  // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
+  float cover = mix(0.88, 0.40, smoothstep(0.75, 0.10, edge));
   cover = mix(cover, 1.0, max(fresnel, 1.0 - exp(-distance * 0.03)));
 
   // Foam washes against the ice and around a swimming bear.
