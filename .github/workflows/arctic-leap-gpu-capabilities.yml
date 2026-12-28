@@ -1,0 +1,51 @@
+name: Arctic Leap software graphics capability QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/game/**'
+      - '.github/workflows/arctic-leap-gpu-capabilities.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-gpu-capability-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  software:
+    name: Software ${{ matrix.backend }} capability
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [webgpu, webgl2]
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      GPU_CI_BACKEND: ${{ matrix.backend }}
+    defaults:
+      run:
+        working-directory: games/arctic-leap/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact-head dependencies and build
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Verify software graphics (not physical GPU performance)
+        run: npx playwright test --config playwright.gpu-ci.config.mjs
+      - name: Upload exact-head capability evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-software-${{ matrix.backend }}-${{ env.HEAD_SHA }}
+          path: games/arctic-leap/game/gpu-ci-results
+          if-no-files-found: warn

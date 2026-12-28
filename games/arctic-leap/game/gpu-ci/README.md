@@ -1,0 +1,13 @@
+# GPU-09 — software backend verification
+
+Detailed rendering policy remains in [rendering strategy](../../docs/rendering-strategy.md). This isolated first increment adds an opt-in diagnostic workflow on standard Ubuntu CPU runners and leaves the existing required game, structural, security and Factory gates untouched. It is not a replacement for them or GPU-10 integrated qualification.
+
+The pinned Playwright Chromium browser explicitly opts into SwiftShader in CI only. Each matrix job records the observed API, adapter/renderer, browser version, exact checked-out commit and functional readback. The WebGPU probe uses a fallback adapter, checks its software identity, compiles WGSL, runs actual compute and render pipelines, validates known readback values, destroys resources/device and requests a fresh device. The WebGL 2 probe checks the actual context and software renderer and reads back a known pixel. Missing APIs, ambiguous software identity, or probe failures fail the diagnostic job; they are not successful skips. No physical GPU timings are collected.
+
+The built game startup test observes successful context acquisition on the actual game canvas before and after exit/restart; it checks secure-context status, the CSP meta element and external requests. A game WebGL 2 fallback in the WebGPU job is explicitly labeled a coverage gap, not game WebGPU verification. Even an observed WebGPU canvas is startup-only evidence. The test does not claim that a context proves a rendered frame or all game materials work. Keep browser flags out of player configuration and production deployment.
+
+Artifacts: capability.json and game-startup.json under the exact-head/backend artifact; retained failure traces where available. Diagnostic status is separate from application qualification. If the software probe fails, inspect the exact-head artifact/logs rather than adding permissive skips or switching to WebGL as a substitute.
+
+Remaining increments, coordinated with GPU-01/02 and VP-10: explicit renderer backend diagnostics and forced selection; TSL generated shader and game pipeline validation; deterministic authoritative replay across backends; backend-specific visual fixtures with reviewed baselines; injected initialization failure/device loss recovery and disposal assertions beyond canvas removal; stronger CSP/asset verification and capability-dependent coverage. No laptop performance or release acceptance is established by these checks.
+
+References: [Chromium SwiftShader documentation](https://github.com/chromium/chromium/blob/main/docs/gpu/swiftshader.md), [Chromium GPU initialization](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/gpu/ipc/service/gpu_init.cc).
