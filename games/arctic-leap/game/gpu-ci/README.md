@@ -1,6 +1,6 @@
 # GPU-09 — software backend verification
 
-Detailed rendering policy remains in [rendering strategy](../../docs/rendering-strategy.md). This isolated first increment adds an opt-in diagnostic workflow on standard Ubuntu CPU runners and leaves the existing required game, structural, security and Factory gates untouched. It is not a replacement for them or GPU-10 integrated qualification.
+Detailed rendering policy remains in [rendering strategy](../../docs/rendering-strategy.md). This isolated first increment adds a dedicated diagnostic workflow on standard Ubuntu CPU runners and leaves the existing required game, structural, security and Factory gates untouched. It is not a replacement for them or GPU-10 integrated qualification.
 
 The pinned Playwright Chromium browser explicitly opts into SwiftShader in CI only. Each matrix job records the observed API, adapter/renderer, browser version, exact checked-out commit and functional readback. The WebGPU probe uses a fallback adapter, checks its software identity, compiles WGSL, runs actual compute and render pipelines, validates known readback values, destroys resources/device and requests a fresh device. The WebGL 2 probe checks the actual context and software renderer and reads back a known pixel. Missing APIs, ambiguous software identity, or probe failures fail the diagnostic job; they are not successful skips. No physical GPU timings are collected.
 
@@ -11,3 +11,9 @@ Artifacts: capability.json and game-startup.json under the exact-head/backend ar
 Remaining increments, coordinated with GPU-01/02 and VP-10: explicit renderer backend diagnostics and forced selection; TSL generated shader and game pipeline validation; deterministic authoritative replay across backends; backend-specific visual fixtures with reviewed baselines; injected initialization failure/device loss recovery and disposal assertions beyond canvas removal; stronger CSP/asset verification and capability-dependent coverage. No laptop performance or release acceptance is established by these checks.
 
 References: [Chromium SwiftShader documentation](https://github.com/chromium/chromium/blob/main/docs/gpu/swiftshader.md), [Chromium GPU initialization](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/gpu/ipc/service/gpu_init.cc).
+
+## Negative-path and coverage evidence
+
+The mandatory probes now also reject deliberately invalid WGSL/GLSL, verify a valid subsequent dispatch or draw, and reject an impossible WebGPU device limit. The built CSP is exercised using intercepted synthetic external requests: connect and script loads must produce enforced policy violations without reaching the route, while local fetch succeeds. A separate intercepted insecure HTTP origin must not expose WebGPU. These probes are not application-level device-loss recovery tests or production HTTPS deployment certification.
+
+The Playwright coverage reporter writes exact-head `coverage.json` and an Actions job summary, including skipped, interrupted, failed and never-executed probes and any explicit game qualification gaps. A skipped mandatory probe cannot make this suite green; a successful browser capability probe still cannot establish actual game WebGPU qualification. No retries hide flaky outcomes. Keep domain-specific TSL tests with GPU-02 and integrated replay evidence with GPU-10; use this isolated suite for backend capability and security contracts.
