@@ -6,7 +6,9 @@ import type { Course } from '../simulation/course';
 import { clamp, createRandom, lerp, type Vec3 } from '../simulation/math';
 import { FLOE_SHAPES } from '../simulation/shapes';
 import { decorate, icePose, type FarBerg, type IcePiece } from '../world/decoration';
+import { airAt } from './film';
 import { createPanorama } from './panorama';
+import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
 import type { Quality, QualityName } from './quality';
 import { SKY_GLSL, SUN_COLOR } from './sky';
 
@@ -53,7 +55,8 @@ export class Scenery {
     });
     this.slush = slush(this.icebergs);
     const pieces = plan.ice.slice(0, Math.round(plan.ice.length * level.ice));
-    this.ice = [0, 1].map((shape) => brokenIce(shape, pieces.filter((p) => p.shape === shape)));
+    this.ice = Array.from({ length: ICE_VARIANTS }, (_, variant) => pieces.filter((p) => iceVariant(p) === variant))
+      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch)] : []);
     this.flag = new Group();
     this.cloth = pennant();
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);
@@ -97,31 +100,6 @@ function geometryOf(positions: number[], index: number[], colors?: number[]): Bu
   return geometry;
 }
 
-/** A broken lump one metre wide and one metre above the water: a sharp crest to one side, never a flat top. */
-function brokenIce(shape: number, pieces: IcePiece[]): { mesh: InstancedMesh; pieces: IcePiece[] } {
-  const random = createRandom(shape ? 77 : 2024), spokes = shape ? 8 : 7, positions: number[] = [], colors: number[] = [], index: number[] = [];
-  // Radius, height and colour from the hidden keel to the crest.
-  const rings = [[0.34, -1.9, 0x2f8199], [0.46, 0.2, 0x86bccb], [shape ? 0.27 : 0.22, 0.66, 0xb4cdd6]] as const, tint = new Color();
-  rings.forEach(([radius, height, color], r) => {
-    for (let s = 0; s < spokes; s++) {
-      const a = ((s + (r % 2) * 0.4 + 0.5 * (random() - 0.5)) / spokes) * 2 * Math.PI, reach = radius * (0.72 + 0.36 * random()), shift = r === 2 ? 0.09 : 0;
-      positions.push(Math.cos(a) * reach + shift, height * (r ? 0.55 + 0.75 * random() : 1), Math.sin(a) * reach);
-      tint.set(color).multiplyScalar(0.8 + 0.35 * random()).toArray(colors, colors.length);
-      const i = r * spokes + s, next = r * spokes + ((s + 1) % spokes);
-      if (r) index.push(i - spokes, i, next - spokes, next - spokes, i, next);
-    }
-  });
-  positions.push(shape ? 0.16 : 0.1, 1, shape ? -0.06 : 0.07);
-  tint.set(0xc3d6dc).toArray(colors, colors.length);
-  for (let s = 0; s < spokes; s++) index.push(2 * spokes + s, 3 * spokes, 2 * spokes + ((s + 1) % spokes));
-  const mesh = new InstancedMesh(geometryOf(positions, index, colors), new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.32 }), pieces.length);
-  pieces.forEach((p, i) => mesh.setColorAt(i, tint.setRGB(lerp(0.62, 0.92, p.tone), lerp(0.82, 0.95, p.tone), lerp(0.95, 0.98, p.tone))));
-  // The pieces move; their bounds would have to follow.
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  return { mesh, pieces };
-}
-
 const bergVertex = /* glsl */ `
 attribute vec3 aLocal;
 varying vec3 vWorld;
@@ -162,7 +140,7 @@ void main() {
   // Washed smooth and wet by the sea.
   float wet = smoothstep(1.6 + fine, 0.2, vWorld.y);
   color = mix(color, vec3(0.10, 0.33, 0.42), wet * 0.6);
-  float haze = 1.0 - exp(-pow(distance / 430.0, 1.35));
+  float haze = ${airAt('distance')};
   haze = mix(haze, 1.0, 0.45 * exp(-max(vWorld.y, 0.0) * 0.5) * smoothstep(120.0, 400.0, distance));
   color = mix(color, skyColor(normalize(vec3(view.x, 0.012 * distance, view.z))), haze);
   gl_FragColor = vec4(color, 1.0);

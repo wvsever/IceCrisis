@@ -219,14 +219,8 @@ class CheckpointStore:
              "Missing or invalid retained checkpoint transition")
         return current, row
 
-    def recover(self, prior_anchor, *, retained_challenge, receipt_raw, ledger_raw, observed_ms):
-        """Read-only one-step recovery using independently retained original inputs.
-
-        The trusted caller must have retained the challenge and signed response
-        before consumption. Never source the independent inputs from this store.
-        """
-        with _transaction(self.path, read_only=True) as db:
-            current, row = self._recovery_snapshot(db, prior_anchor)
+    def _verify_transition(self, current, row, prior_anchor, *, retained_challenge,
+                           receipt_raw, ledger_raw, observed_ms):
         raw, retained_receipt = row
         metadata = strict_json(raw)
         need(isinstance(metadata,dict) and set(metadata) == {
@@ -262,6 +256,15 @@ class CheckpointStore:
             prior_checkpoint=prior_anchor["checkpoint"],challenge=retained_challenge["challenge"],
             started_ms=started,observed_ms=observed_ms)
         need(report["checkpoint"] == current["checkpoint"], "Recovered checkpoint mismatch")
+        return report, metadata
+
+    def recover(self, prior_anchor, *, retained_challenge, receipt_raw, ledger_raw, observed_ms):
+        """Read-only one-step recovery using independently retained original inputs."""
+        with _transaction(self.path, read_only=True) as db:
+            current, row = self._recovery_snapshot(db, prior_anchor)
+        report, metadata = self._verify_transition(
+            current, row, prior_anchor, retained_challenge=retained_challenge,
+            receipt_raw=receipt_raw, ledger_raw=ledger_raw, observed_ms=observed_ms)
         with _transaction(self.path, read_only=True) as db:
             state, reread = self._recovery_snapshot(db, prior_anchor)
             need(canonical(state) == canonical(current) and reread == row,
@@ -269,3 +272,31 @@ class CheckpointStore:
         return dict(report, retainedAnchor=_anchor(current), checkpointStateCommitted=True,
                     committedAtMs=metadata["committedAtMs"], recoveredTransition=True,
                     externalAnchorRetentionRequired=True)
+
+
+    @contextmanager
+    def observe_committed(self, expected_anchor, prior_anchor, *, retained_challenge,
+                          receipt_raw, ledger_raw, observed_ms):
+        """Reauthenticate an independently anchored committed transition.
+
+        Hold no SQLite transaction during the caller's work. On successful exit
+        refuse any detected change to the exact state or retained evidence.
+        The observation remains historical, not a fresh witness challenge.
+        """
+        with _transaction(self.path, read_only=True) as db:
+            current = self._read(db, expected_anchor)
+            state, row = self._recovery_snapshot(db, prior_anchor)
+            need(canonical(state) == canonical(current), "Checkpoint observation mismatch")
+        report, metadata = self._verify_transition(
+            current, row, prior_anchor, retained_challenge=retained_challenge,
+            receipt_raw=receipt_raw, ledger_raw=ledger_raw, observed_ms=observed_ms)
+        yield dict(report, retainedAnchor=_anchor(current),
+                   committedAtMs=metadata["committedAtMs"],
+                   checkpointStateCommitted=True, historicalTransitionVerified=True)
+        with _transaction(self.path, read_only=True) as db:
+            state = self._read(db, expected_anchor)
+            need(canonical(state) == canonical(current),
+                 "Checkpoint observation changed during assessment")
+            verified_state, reread = self._recovery_snapshot(db, prior_anchor)
+            need(canonical(verified_state) == canonical(current) and reread == row,
+                 "Checkpoint observation changed during assessment")

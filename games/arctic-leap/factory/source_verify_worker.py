@@ -228,6 +228,9 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
         n = len(sample_obj.data.vertices)
         indices = sorted({i*(n-1)//max(1,min(n,32)-1) for i in range(min(n,32))})
         animation_witness.update(status="sampled", mesh=sample_obj.name, indices=indices, clips={})
+        sample_rig = mesh_bindings[0][1]
+        roots = sorted(b.name for b in sample_rig.data.bones if b.parent is None)
+        animation_witness["rootBone"] = roots[0] if len(roots) == 1 else None
     for name in sorted(expected):
         participating = set()
         intervals = []
@@ -318,10 +321,19 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
                 yup = world_points[:, [0,2,1]]
                 yup[:,2] *= -1
                 require(bool(np.isfinite(yup).all()), "Nonfinite source animation witness")
-                animation_witness["clips"][name]["samples"].append({
-                    "frame": int(frame),
-                    "seconds": (frame-start)*scene.render.fps_base/scene.render.fps,
-                    "positions": yup.tolist()})
+                row = {"frame": int(frame),
+                       "seconds": (frame-start)*scene.render.fps_base/scene.render.fps,
+                       "positions": yup.tolist()}
+                root_name = animation_witness["rootBone"]
+                if root_name is not None:
+                    evaluated_rig = sample_rig.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                    root = np.array(evaluated_rig.matrix_world @ evaluated_rig.pose.bones[root_name].matrix,
+                                    dtype=np.float64)
+                    root = root[[0,2,1,3], :]
+                    root[2,:] *= -1
+                    require(bool(np.isfinite(root).all()), "Nonfinite source root motion")
+                    row["rootWorld"] = root.ravel().tolist()
+                animation_witness["clips"][name]["samples"].append(row)
             # Additional native frames compare actual evaluated positions
             # only; preserve the original paired-motion sampling schedule.
             if frame not in paired_frames:

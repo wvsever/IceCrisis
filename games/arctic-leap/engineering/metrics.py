@@ -7,9 +7,11 @@ from threading import Lock
 
 BUCKET_MS=(1,5,10,25,50,100,250,500,1000,2500,5000,10000,30000,60000)
 BUCKET_NS=tuple(x*1000000 for x in BUCKET_MS)
-HISTOGRAMS=("request","discovery","api","dbBegin","dbTransaction")
+HISTOGRAMS=("request","discovery","api","dbBegin","dbTransaction","discoveryLeader","discoveryJoin")
 COUNTERS=("requestCompleted","requestReplay","requestFailed","discoveryFailed","apiCalls",
-          "apiFailed","authRejected","admissionRejected","dbCommitted","dbRolledBack","dbContention")
+          "apiFailed","authRejected","admissionRejected","dbCommitted","dbRolledBack","dbContention",
+          "discoveryLeaders","discoveryJoined","discoveryFlightFailed","discoveryJoinTimeout",
+          "discoveryStale")
 BLOCK_REASONS=("ineligible","openPR","dependencies","prScope","activeScope")
 STATUSES=("claimed","no-eligible-work","session-busy","renewed","released",
           "registration-intent","registration-observed","ci-observed","merge-observed",

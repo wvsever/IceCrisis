@@ -7,6 +7,8 @@ from scene_catch import evaluate
 from scene_landmarks import BEAR, FISH, PAWS, fixture_mapping, relative
 from scene_capture import SAMPLES, translation
 from scene_sequence import plan
+from scene_render_profile import profile as render_profile
+from scene_catch_motion import METHOD, dense_plan, baseline_probe, validate_dense, sweep
 
 HEAD="a"*40
 
@@ -113,11 +115,74 @@ class CatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             review(bad,p)
         bad=copy.deepcopy(r)
-        bad["version"]=11
+        bad["version"]=99
         with self.assertRaises(ValueError):
             review(bad,p)
         with self.assertRaises(ValueError):
             evaluate(raw,HEAD,sha(raw),b'{"version":1,"version":1}')
+
+    def test_v11_v12_dense_motion(self):
+        r,p=fixture()
+        r["version"]=11
+        r["renderProfile"]=r["render"]["renderProfile"]=render_profile("synthetic",True)
+        self.assertEqual(review(r,p)["denseMotion"]["status"],"UNSUPPORTED_LEGACY_REPORT")
+        bad=copy.deepcopy(r)
+        bad["render"]["renderProfile"]["width"]=999
+        with self.assertRaises(ValueError):
+            review(bad,p)
+        r["version"]=12
+        frames=r["render"]["frames"]
+        by_name={f["name"]:f for f in frames}
+        dense=[]
+        for s in dense_plan(frames):
+            f=by_name[s["baselineSample"] or "03-catch-00"]
+            probe=copy.deepcopy(baseline_probe(f))
+            if s["name"]=="catch-probe-03":
+                mouth=probe["mouthMetres"]
+                probe["anchorMetres"]=[.1,0.,0.]
+                probe["anchorRelation"]=relative(mouth,probe["anchorMetres"])
+                probe["mouthToFishSurface"]={"sourceVertexMetres":mouth,
+                    "targetSurfaceMetres":[.05,0.,0.],"distanceMetres":.05}
+            dense.append(dict(s,**probe))
+        r["render"]["catchMotion"]={"method":METHOD,"status":"EVALUATED_POSE_SAMPLES",
+                                   "samples":dense,"elapsedSeconds":.2}
+        result=review(r,p)
+        self.assertEqual(result["firstEligibleSample"],"03-catch-01")
+        motion=result["denseMotion"]
+        self.assertEqual(motion["firstEligibleSample"],"catch-probe-03")
+        self.assertEqual(len(motion["samples"]),17)
+        self.assertEqual(len(motion["anchorSegments"]),16)
+        self.assertTrue(all(x["surfaceContact"]=="NOT_EVALUATED_BETWEEN_SAMPLES" for x in motion["anchorSegments"]))
+        for key,value in (("reviewTimeSeconds",3.01),("anchorMetres",[9.,0.,0.])):
+            bad=copy.deepcopy(r)
+            bad["render"]["catchMotion"]["samples"][3][key]=value
+            with self.assertRaises(ValueError):
+                review(bad,p)
+        bad=copy.deepcopy(r)
+        bad["render"]["catchMotion"]["samples"].pop()
+        with self.assertRaises(ValueError):
+            review(bad,p)
+        bad=copy.deepcopy(r)
+        s=bad["render"]["catchMotion"]["samples"][0]
+        s["anchorMetres"]=[.1,0.,0.]
+        s["anchorRelation"]=relative(s["mouthMetres"],s["anchorMetres"])
+        with self.assertRaises(ValueError):
+            review(bad,p)
+        unmapped,up=fixture(False)
+        unmapped["version"]=12
+        unmapped["renderProfile"]=unmapped["render"]["renderProfile"]=render_profile("synthetic",True)
+        unmapped["render"]["catchMotion"]={"method":METHOD,"status":"UNSUPPORTED_NO_MAPPING",
+                                          "samples":[],"elapsedSeconds":0.}
+        self.assertEqual(review(unmapped,up)["denseMotion"]["status"],"UNSUPPORTED_NO_MAPPING")
+
+    def test_linear_anchor_sweep(self):
+        crossing=sweep([-1.,0.,0.],[1.,0.,0.],.1)
+        self.assertEqual(crossing["closestParameter"],.5)
+        self.assertEqual(crossing["minimumAnchorDistanceMetres"],0.)
+        self.assertTrue(crossing["anchorThresholdReached"])
+        self.assertFalse(sweep([-1.,.2,0.],[1.,.2,0.],.1)["anchorThresholdReached"])
+        self.assertEqual(sweep([1.,0.,0.],[2.,0.,0.],.1)["closestParameter"],0.)
+        self.assertEqual(sweep([1.,0.,0.],[1.,0.,0.],1.)["closestParameter"],0.)
 
 if __name__=="__main__":
     unittest.main()
