@@ -167,8 +167,8 @@ export class Sound {
       if (this.disposed || this.running) return;
       const context = this.access!.context;
       // Resume may race an already-issued suspend; reconcile after it settles.
-      void context.suspend().then(() => {
-        if (this.running && !this.disposed) return context.resume();
+      void context.suspend().then(async () => {
+        if (this.running && !this.disposed) await context.resume();
       }).catch(() => {});
     }, ended ? 3500 : 900);
   }
