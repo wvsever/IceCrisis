@@ -5,7 +5,7 @@ import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pa
 /** How deep the sides go, as a share of the height of the snow. Farther down the water hides them. */
 const KEEL = -1.2;
 /** Metres from the camera beyond which the simple shapes are enough. */
-export const PACK_FAR = 65;
+export const PACK_FAR = 45;
 
 /** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version has the same outline and ridge. */
 export function packGeometry(shape: number, simple = false): BufferGeometry {
@@ -33,10 +33,10 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
 
 /** Where two floes have pushed against each other, slabs stand up in an untidy line. */
 function ridge(positions: number[], index: number[], random: () => number) {
-  const between = (lo: number, hi: number) => lo + (hi - lo) * random(), slabs = 7, heading = random() * Math.PI, corner = new Vector3(), turn = new Quaternion(), lean = new Quaternion();
+  const between = (lo: number, hi: number) => lo + (hi - lo) * random(), slabs = 6, heading = random() * Math.PI, corner = new Vector3(), turn = new Quaternion(), lean = new Quaternion();
   for (let n = 0; n < slabs; n++) {
     const along = lerp(-0.62, 0.62, (n + between(0.2, 0.8)) / slabs), aside = between(-0.09, 0.09), x = Math.cos(heading) * along - Math.sin(heading) * aside, z = Math.sin(heading) * along + Math.cos(heading) * aside;
-    const wide = between(0.06, 0.13), deep = between(0.05, 0.10), tall = between(2.2, 6.0) * (1 - 0.5 * Math.abs(along)), first = positions.length / 3;
+    const wide = between(0.10, 0.24), deep = between(0.08, 0.20), tall = between(1.0, 3.2) * (1 - 0.5 * Math.abs(along)), first = positions.length / 3;
     turn.setFromAxisAngle(corner.set(0, 1, 0), random() * Math.PI);
     lean.setFromAxisAngle(corner.set(1, 0, 0), between(-0.09, 0.09));
     // The top is smaller than the foot and slopes, so no slab looks like a box.
@@ -58,13 +58,15 @@ const VERTEX = /* glsl */ `
 const COLOR = /* glsl */ `
   vec3 packFace = normalize(cross(dFdx(vPackAt), dFdy(vPackAt)));
   float packUp = smoothstep(0.45, 0.85, abs(packFace.y)), packPixel = length(fwidth(vPackAt.xz));
-  float packBroad = packNoise(vPackAt.xz * 0.32 + vPack.z * 9.0), packFine = mix(0.5, packNoise(vPackAt.xz * vec2(1.3, 2.4)), smoothstep(1.2, 0.3, packPixel) );
+  float packBroad = packNoise(vPackAt.xz * 0.32 + vPack.y * 9.0), packFine = mix(0.5, packNoise(vPackAt.xz * vec2(1.3, 2.4)), smoothstep(1.2, 0.3, packPixel) );
   // The wind has swept parts of the old floes down to blue ice.
   float packBare = smoothstep(0.50, 0.68, 0.7 * packBroad + 0.3 * packFine + 0.22 * (vPack.y - 0.5));
   // Long drifts across the wind, each with a lit and a shaded side.
-  float packDrift = packNoise(vPackAt.xz * mat2(0.9, 0.44, -0.44, 0.9) * vec2(0.28, 1.1) + vPack.z * 5.0);
+  float packDrift = packNoise(vPackAt.xz * mat2(0.9, 0.44, -0.44, 0.9) * vec2(0.28, 1.1) + vPack.y * 5.0);
   vec3 packTop = mix(vec3(0.68, 0.78, 0.88), vec3(0.90, 0.93, 0.96), smoothstep(0.25, 0.65, 0.75 * packDrift + 0.25 * packFine));
   packTop = mix(packTop, vec3(0.36, 0.62, 0.74), 0.7 * packBare);
+  // Near the course the snow is gone: wet, dull ice that is no place to land.
+  packTop = mix(packTop, mix(vec3(0.20, 0.38, 0.48), vec3(0.42, 0.58, 0.66), packFine), 0.85 * vPack.z);
   vec3 packSide = mix(vec3(0.30, 0.62, 0.74), vec3(0.76, 0.90, 0.95), clamp(vPack.x * 0.7 + 0.5 * (packFine - 0.5), 0.0, 1.0));
   // Slabs of a ridge are clear ice with snow on their shoulders.
   diffuseColor.rgb = mix(packSide, packTop, packUp);
@@ -108,7 +110,7 @@ export class PackIce {
       mine.forEach((f, i) => {
         lean.setFromAxisAngle(axis.set(Math.cos(f.tiltTowards), 0, Math.sin(f.tiltTowards)), f.tilt).multiply(turn.setFromAxisAngle(axis.set(0, 1, 0), f.yaw));
         matrix.compose(place.set(f.x, 0, f.z), lean, size.set(f.radius, f.height, f.radius * f.stretch)).toArray(matrices, i * 16);
-        looks.set([f.tone, f.phase / (2 * Math.PI)], i * 2);
+        looks.set([f.tone, f.bare], i * 2);
       });
       const draw = (simple: boolean) => {
         const geometry = packGeometry(shape, simple).setAttribute('aPack', new InstancedBufferAttribute(new Float32Array(looks.length), 2));

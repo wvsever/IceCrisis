@@ -6,7 +6,7 @@ import { SCENERY } from '../src/rendering/scenery';
 import { floeTop } from '../src/simulation/course';
 import { decorate, routeDistance } from '../src/world/decoration';
 import { DEFAULT_SEED, generateCourse } from '../src/world/generate';
-import { PACK_CLEARANCE, PACK_CROWN, PACK_REACH, PACK_RIDGED, PACK_SHAPES, placePack } from '../src/world/pack';
+import { PACK_CLEARANCE, PACK_CROWN, PACK_PLAIN, PACK_REACH, PACK_RIDGED, PACK_SHAPES, PACK_SMALL, placePack } from '../src/world/pack';
 
 const courses = [1, 2, 7, DEFAULT_SEED].map((seed) => generateCourse(seed));
 const field = (course: (typeof courses)[number]) => placePack(course, decorate(course).nearBergs);
@@ -28,6 +28,15 @@ describe.each(courses.map((course) => [course.seed, course] as const))('pack ice
       for (const b of nearBergs) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.radius + b.radius);
       for (const b of pack.slice(i + 1)) if (Math.hypot(a.x - b.x, a.z - b.z) < (a.radius + b.radius) * 0.9) throw new Error('two floes lie in each other');
     });
+  });
+
+  test('is small and bare near the course, so that it never looks like the next floe', () => {
+    const near = pack.filter((f) => routeDistance(course, f.x, f.z) <= PACK_PLAIN);
+    expect(near.length).toBeGreaterThan(20);
+    for (const f of near) {
+      expect(f.radius).toBeLessThanOrEqual(PACK_SMALL);
+      expect(f.bare).toBe(1);
+    }
   });
 
   test('is lower than the floes to land on', () => {
