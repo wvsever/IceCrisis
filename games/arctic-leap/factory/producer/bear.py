@@ -37,7 +37,10 @@ def paw(q, pivot, angle, front):
         d = smin(d, ellipsoid(p, (0, .038, .045), (.068, .036, .050)), .025)
         d = smin(d, ellipsoid(p, (0, .034, .006), (.046, .033, .036)), .02)
     else:
-        d = capsule(p, (0, .046, -.016), (0, .047, .090), .035, .036, (.88, 1, 1))
+        # Plantigrade hind foot: a raised hock transition, broad low plantar
+        # heel cushion and continuous metatarsal volume beneath the ankle.
+        d = capsule(p, (0, .055, -.015), (0, .043, .090), .032, .034, (.94, 1, 1))
+        d = smin(d, ellipsoid(p, (.003, .033, .011), (.039, .034, .046)), .016)
         d = smin(d, ellipsoid(p, (0, .036, .086), (.056, .034, .050)), .025)
     toes = 1.0
     for knuckle, end, tip in bear_face.toes(front):
@@ -99,6 +102,23 @@ def field(p):
     return smax(d, .0065 - q[..., 1], .006)
 
 
+def verify_heel_pad_embedding():
+    """Reject an exposed heel-pad attachment rim in the authored skin field.
+
+    This samples the actual pad generator on both hind paws before meshing.
+    It does not certify the decimated surface or posed contact.
+    """
+    rim_segments = 14
+    v, _ = bear_face.pad(.004, .012,
+                         lambda a: (.0165 * np.cos(a), .0150 * np.sin(a)),
+                         .0056, .0012, segments=rim_segments)
+    for side in (-1, 1):
+        points = bear_face.paw_place(v[-rim_segments:], False, side)
+        distances = field(points)
+        if not np.isfinite(distances).all() or np.max(distances) >= -.0005:
+            raise ValueError("Hind heel pad attachment rim is not embedded in skin")
+
+
 def enlarge(v):
     """Pull the head, nose and pads apart for the texture layout, so fine skin gets more texels."""
     out = np.array(v)
@@ -153,6 +173,7 @@ def weigh(verts, tri, kind, bones):
 
 
 def build(texture=2048, lock_count=2300, step=.0055, skin_triangles=28600):
+    verify_heel_pad_embedding()
     bio.reset()
     verts, quads = core.surface_nets(field, (-.27, -.02, -.72), (.27, .82, .62), step)
     verts, quads = core.largest_component(verts, quads)
