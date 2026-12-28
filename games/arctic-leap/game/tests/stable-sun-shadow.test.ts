@@ -1,0 +1,52 @@
+import { DirectionalLight, Vector3 } from 'three';
+import { expect, test } from 'vitest';
+import { DAYLIGHT } from '../src/rendering/light';
+import { QUALITY } from '../src/rendering/quality';
+import { StableSunShadow } from '../src/rendering/stable-sun-shadow';
+import { createDaylightSun } from '../src/rendering/webgpu-lighting';
+
+test('sub-texel lateral tracking is stable and a boundary crossing shifts exactly one texel', () => {
+  for (const quality of Object.values(QUALITY)) {
+    const sun = createDaylightSun(quality);
+    const tracking = new StableSunShadow(sun);
+    const direction = DAYLIGHT.sun.direction;
+    const right = new Vector3().crossVectors(sun.shadow.camera.up, direction).normalize();
+    const texel = 32 / quality.shadowSize;
+    const origin = new Vector3();
+    tracking.follow(origin, direction);
+    const initial = sun.target.position.clone();
+    tracking.follow(right.clone().multiplyScalar(texel * 0.49), direction);
+    expect(sun.target.position.distanceTo(initial)).toBeLessThan(1e-10);
+    tracking.follow(right.clone().multiplyScalar(texel * 0.51), direction);
+    expect(sun.target.position.clone().sub(initial).dot(right)).toBeCloseTo(texel, 12);
+    expect(sun.position.clone().sub(sun.target.position).normalize().distanceTo(direction)).toBeLessThan(1e-10);
+    sun.shadow.dispose();
+  }
+});
+
+test('both light-space axes are quantized and the depth follows the anchor', () => {
+  const sun = createDaylightSun(QUALITY.medium);
+  sun.shadow.mapSize.set(1024, 2048);
+  sun.shadow.camera.zoom = 2;
+  const direction = DAYLIGHT.sun.direction, tracking = new StableSunShadow(sun);
+  const right = new Vector3().crossVectors(sun.shadow.camera.up, direction).normalize();
+  const up = new Vector3().crossVectors(direction, right);
+  const dx = 16 / 1024, dy = 16 / 2048;
+  const anchor = right.clone().multiplyScalar(-3.7 * dx).addScaledVector(up, 2.6 * dy).addScaledVector(direction, 2);
+  tracking.follow(anchor, direction);
+  expect(sun.target.position.dot(right)).toBeCloseTo(-4 * dx, 12);
+  expect(sun.target.position.dot(up)).toBeCloseTo(3 * dy, 12);
+  expect(sun.target.position.dot(direction)).toBeCloseTo(2, 12);
+  expect(anchor.dot(direction)).toBeCloseTo(2, 12);
+  sun.shadow.dispose();
+});
+
+test('vertical sun remains finite and invalid inputs do not mutate positions', () => {
+  const sun = new DirectionalLight(), tracking = new StableSunShadow(sun);
+  tracking.follow({ x: 1, y: 0, z: 2 }, new Vector3(0, 1, 0));
+  const before = sun.position.clone();
+  expect(before.toArray().every(Number.isFinite)).toBe(true);
+  expect(() => tracking.follow({ x: NaN, y: 0, z: 0 }, new Vector3(0, 1, 0))).toThrow();
+  expect(sun.position.equals(before)).toBe(true);
+  sun.shadow.dispose();
+});
