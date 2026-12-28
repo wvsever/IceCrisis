@@ -44,6 +44,7 @@ jobs:
           ARCTIC_COMBINED_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-combined-optimization.json
           ARCTIC_PRIMITIVE_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-primitive-optimization.json
           ARCTIC_DISJOINT_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-disjoint-optimization.json
+          ARCTIC_TIMELINE_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-timeline-optimization.json
         run: node --max-old-space-size=768 --test optimize_glb.test.cjs
       - uses: actions/upload-artifact@v4
         with:
@@ -59,4 +60,5 @@ jobs:
             ${{ runner.temp }}/arctic-combined-optimization.json
             ${{ runner.temp }}/arctic-primitive-optimization.json
             ${{ runner.temp }}/arctic-disjoint-optimization.json
+            ${{ runner.temp }}/arctic-timeline-optimization.json
           if-no-files-found: error
