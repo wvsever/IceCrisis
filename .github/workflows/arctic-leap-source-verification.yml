@@ -81,16 +81,37 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
-          if ! command -v bwrap; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends bubblewrap
-          fi
+          # Independent setup tasks share this existing CPU runner; neither may fail.
+          started=$SECONDS
+          (
+            set -euo pipefail
+            if ! command -v bwrap >/dev/null; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends bubblewrap
+            fi
+            command -v bwrap
+            echo "Sandbox setup seconds: $((SECONDS-started))"
+          ) &
+          sandbox_pid=$!
           archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
           install_root="$(mktemp -d /tmp/arctic-blender.XXXXXXXX)"
           chmod 755 "$install_root"
-          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
           echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+          (
+            set -euo pipefail
+            python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+            tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+            echo "Verified Blender acquisition and extraction seconds: $((SECONDS-started))"
+          ) &
+          blender_pid=$!
+          sandbox_status=0
+          blender_status=0
+          wait "$sandbox_pid" || sandbox_status=$?
+          wait "$blender_pid" || blender_status=$?
+          test "$sandbox_status" = 0
+          test "$blender_status" = 0
+          test -x "$install_root/blender-$BLENDER_VERSION-linux-x64/blender"
+          echo "Concurrent tool setup seconds: $((SECONDS-started))"
       - name: Rigged editable-master lifecycle (synthetic only)
         shell: bash
         run: |
