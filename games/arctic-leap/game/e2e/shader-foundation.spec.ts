@@ -13,7 +13,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       await page.goto(`http://127.0.0.1:${address.port}/e2e/fixtures/shader-foundation.html`);
       await page.waitForFunction(() => 'shaderWitness' in window);
       const result = await page.evaluate(async requested => {
-        const fixture = window as unknown as { shaderWitness(backend: string): Promise<{ requested: string; actual?: string; status: string; reason?: string; first?: number[]; second?: number[]; afterRejected?: number[]; rejected?: boolean; nativeRejected?: boolean; texturePixel?: number[]; textureAfterRejected?: number[]; textureChangeRejected?: boolean; textureRetained?: boolean; opticsPixel?: number[]; extinctionPixel?: number[]; compute?: boolean }> };
+        const fixture = window as unknown as { shaderWitness(backend: string): Promise<{ requested: string; actual?: string; status: string; reason?: string; first?: number[]; second?: number[]; afterRejected?: number[]; rejected?: boolean; nativeRejected?: boolean; texturePixel?: number[]; textureAfterRejected?: number[]; textureChangeRejected?: boolean; textureRetained?: boolean; opticsPixel?: number[]; extinctionPixel?: number[]; compute?: boolean; nativeDiagnostics?: { messages?: { type: string; message: string; line: number }[]; validation?: string | null; log?: string }; dispatch?: { status: string; plan: { status: string; count?: number; workgroups?: number; storageBytes?: number; paddedInvocations?: number }; oversized?: string; values?: number[] } }> };
         return fixture.shaderWitness(requested);
       }, backend);
       await info.attach('shader-backend-witness', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
@@ -38,6 +38,17 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(extinction[1]).toBeGreaterThan(extinction[2] + 40);
       expect(extinction[0]).toBeGreaterThan(extinction[2] + 40);
       expect(result.compute).toBe(backend === 'webgpu');
+      if (backend === 'webgpu') {
+        expect(result.nativeDiagnostics?.messages?.some(m => m.type === 'error' && m.message.length > 0)).toBe(true);
+        expect(result.dispatch?.status).toBe('executed');
+        expect(result.dispatch?.plan).toMatchObject({ status: 'ready', count: 65, workgroups: 5, storageBytes: 260, paddedInvocations: 80 });
+        expect(result.dispatch?.oversized).toBe('rejected');
+        expect(result.dispatch?.values).toEqual(Array.from({ length: 65 }, (_, i) => i * 3 + 7));
+      } else {
+        expect(result.nativeDiagnostics?.log).toBeTruthy();
+        expect(result.dispatch?.status).toBe('unsupported');
+        expect(result.dispatch?.plan.status).toBe('unsupported');
+      }
       expect(errors).toEqual([]);
     } finally { await server.close(); }
   });
