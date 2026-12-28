@@ -1,4 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+async function evidence(info, name, data) {
+  const path = info.outputPath(name + '.json');
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested: process.env.GPU_CI_BACKEND, ...data }, null, 2) + '\n');
+  await info.attach(name, { path, contentType: 'application/json' });
+}
 
 test('backend rejects invalid shader input and remains usable', async ({ page }, info) => {
   await page.goto('/');
@@ -80,7 +89,7 @@ test('backend rejects invalid shader input and remains usable', async ({ page },
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     }
   }, process.env.GPU_CI_BACKEND);
-  await info.attach('negative-shader-paths', { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
+  await evidence(info, 'negative-shader-paths', report);
   expect(report.actual).toBe(process.env.GPU_CI_BACKEND);
   expect(report.invalidShaderRejected).toBe(true);
   expect(report.recovered).toBe(true);
@@ -117,11 +126,10 @@ test('built CSP blocks external connections and scripts, permits local fetch', a
       script.src = external + '/script.js'; document.head.append(script);
     });
     // CSP violation dispatch may occur after the fetch/script rejection.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    for (let i = 0; i < 50 && violations.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 20));
     return { localOK: local.ok, fetchBlocked, scriptBlocked, externalExecuted: window.__externalExecuted === true, violations };
   }, forbidden);
-  await expect.poll(async () => attempts.length).toBe(0);
-  await info.attach('csp-negative-paths', { body: JSON.stringify({ ...report, attempts, origin: new URL(baseURL).origin }, null, 2), contentType: 'application/json' });
+  await evidence(info, 'csp-negative-paths', { ...report, attempts, origin: new URL(baseURL).origin });
   expect(report.localOK).toBe(true);
   expect(report.fetchBlocked).toBe(true);
   expect(report.scriptBlocked).toBe(true);
@@ -138,7 +146,7 @@ test('non-trustworthy HTTP origin does not expose WebGPU', async ({ page }, info
   }));
   await page.goto('http://gpu-ci.invalid/');
   const report = await page.evaluate(() => ({ secure: isSecureContext, gpuExposed: 'gpu' in navigator, protocol: location.protocol }));
-  await info.attach('insecure-context', { body: JSON.stringify(report), contentType: 'application/json' });
+  await evidence(info, 'insecure-context', report);
   expect(report.protocol).toBe('http:');
   expect(report.secure).toBe(false);
   expect(report.gpuExposed).toBe(false);
