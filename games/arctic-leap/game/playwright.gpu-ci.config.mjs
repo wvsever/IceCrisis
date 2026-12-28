@@ -13,7 +13,7 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   workers: 1,
   retries: 0,
-  reporter: 'list',
+  reporter: [['list'], ['./gpu-ci/coverage-reporter.mjs']],
   use: {
     browserName: 'chromium',
     channel: 'chromium',
