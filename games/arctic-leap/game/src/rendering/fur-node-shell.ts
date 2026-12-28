@@ -1,11 +1,12 @@
 import { InstancedBufferGeometry, LinearFilter, MeshStandardMaterial, SkinnedMesh, Vector3, type Camera } from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import {
-  attribute, dot, float, fwidth, instanceIndex, materialColor, mix, normalGeometry, normalLocal,
-  positionGeometry, positionLocal, smoothstep, texture3D, uniform, varying, vec3,
+  attribute, dot, float, fwidth, instanceIndex, materialAO, materialColor, mix, normalGeometry, normalLocal,
+  positionGeometry, positionLocal, smoothstep, tangentLocal, texture3D, uniform, varying, vec2, vec3,
 } from 'three/tsl';
 import { baseOf, layersAt, triangles, type Picture } from './fur';
 import { hasNodeGroom } from './fur-node-skin';
+import { groomTangents } from './fur-node-groom';
 import { STRAND_TILE, strandTexture } from './fur-strands';
 import type { Weathering } from './fur-weather';
 import type { Quality } from './quality';
@@ -14,11 +15,11 @@ const unit = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0,
 
 /** GPU-03 layered shell increment. One skinned instanced draw, authored rest-space
  * groom and deterministic strand volume. No scene selection or gameplay authority.
- * Directional strand sampling is in rest space; silhouette displacement is along
- * the deformed normal for now, not a fully skinned bent-hair tangent.
+ * Directional strand sampling stays in rest space. A private groom tangent
+ * attribute is deformed by Three with the canonical skeleton.
  */
 export class NodeCoatShell {
-  readonly mesh: SkinnedMesh<InstancedBufferGeometry, MeshStandardNodeMaterial>;
+  readonly mesh: SkinnedMesh<InstancedBufferGeometry, MeshPhysicalNodeMaterial>;
   readonly layers: Record<Picture, number>;
   private readonly strands = strandTexture();
   private readonly count = uniform(1);
@@ -47,12 +48,13 @@ export class NodeCoatShell {
       if (value) geometry.setAttribute(name, value);
     }
     geometry.setIndex(base.index);
+    geometry.setAttribute('tangent', groomTangents(base));
 
     // Explicit base-level sampling avoids relying on backend-dependent 3D mip
     // generation. Fade subpixel strand contrast below using the root footprint.
     this.strands.generateMipmaps = false;
     this.strands.minFilter = LinearFilter;
-    const material = new MeshStandardNodeMaterial();
+    const material = new MeshPhysicalNodeMaterial();
     MeshStandardMaterial.prototype.copy.call(material, source);
     material.normalMap = null;
     material.displacementMap = null;
@@ -61,14 +63,16 @@ export class NodeCoatShell {
 
     const hair = vec3(attribute('uv1', 'vec2'), attribute('uv2', 'vec2').x);
     const standAtRoot = dot(hair, normalGeometry).max(0);
-    const flowAtRoot = hair.sub(normalGeometry.mul(standAtRoot));
+    const flowAtRoot = hair.sub(normalGeometry.mul(dot(hair, normalGeometry)));
     const depth = float(instanceIndex).add(1).div(this.count.max(1));
     const wetAtRoot = this.wet.mul(smoothstep(this.line.sub(0.04), this.line.add(0.05), positionGeometry.y).oneMinus());
-    // NodeMaterial applies skeletal deformation before positionNode. Use its
-    // deformed normal rather than adding an unskinned rest-space vector.
-    material.positionNode = positionLocal.add(normalLocal.normalize().mul(
-      standAtRoot.mul(1.3).mul(depth).mul(float(1).sub(wetAtRoot.mul(0.35))),
-    ));
+    // Three skins both normalLocal and tangentLocal before positionNode.
+    // Preserve the weighted tangent magnitude instead of normalizing a
+    // possibly collapsed blend at an articulated joint.
+    const loft = float(1).sub(wetAtRoot.mul(0.35));
+    const rise = normalLocal.normalize().mul(standAtRoot.mul(1.3).mul(depth).mul(loft));
+    const bend = tangentLocal.mul(flowAtRoot.length()).mul(1.1).mul(depth.pow(1.4));
+    material.positionNode = positionLocal.add(rise).add(bend);
 
     const root = varying(positionGeometry);
     const stand = varying(standAtRoot);
@@ -103,6 +107,19 @@ export class NodeCoatShell {
     const powder = paws.add(upper).mul(layer).mul(broad.b).mul(wet.oneMinus()).clamp(0, 0.8);
     material.colorNode = mix(soaked, vec3(0.93, 0.96, 1), powder);
     material.roughnessNode = mix(mix(0.94, 0.72, layer), 0.58, wet);
+    // Standard physical sheen approximates broad fiber scattering; it is
+    // evaluated under scene lights, not added as emissive rim light.
+    // Root occlusion remains an approximation, not volumetric self-shadow.
+    const guardShare = smoothstep(0.42, 0.88, layer);
+    const sheenWeight = mix(0.20, 0.38, guardShare).mul(mix(1, 0.36, wet)).mul(share);
+    material.sheenNode = vec3(0.92, 0.88, 0.81).mul(sheenWeight);
+    material.sheenRoughnessNode = mix(0.85, 0.48, guardShare);
+    // The shell-only tangent basis follows the authored groom; the second
+    // component is zero because the preferred direction is that tangent.
+    const oriented = smoothstep(0.0004, 0.004, flow.length());
+    const strength = mix(0.20, 0.55, wet).mul(guardShare).mul(oriented).mul(share);
+    material.anisotropyNode = vec2(strength, 0);
+    material.aoNode = materialAO.mul(mix(0.65, 1, layer));
 
     this.mesh = new SkinnedMesh(geometry, material);
     this.mesh.name = 'Bear node hair';

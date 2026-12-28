@@ -1,0 +1,43 @@
+name: Arctic Leap CI dependency cache
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'games/arctic-leap/game/package-lock.json'
+      - 'games/arctic-leap/game/package.json'
+      - 'games/arctic-leap/game/.npmrc'
+      - '.github/workflows/arctic-leap-ci-cache.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-ci-cache-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  warm:
+    # PR caches are scoped to their merge ref; seed main for future PRs.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: games/arctic-leap/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/game/package-lock.json
+      - name: Populate package download cache
+        run: npm ci --no-audit --no-fund
+      - name: Restore pinned Chromium binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
+      - name: Populate browser download cache
+        run: npx playwright install chromium

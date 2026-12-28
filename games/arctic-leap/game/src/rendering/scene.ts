@@ -33,6 +33,7 @@ import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
 import { createSky, skyLight } from './sky';
 import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
+import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
@@ -67,6 +68,7 @@ export class SceneView {
   private readonly fish: Object3D[];
   private readonly cues: Cues;
   private readonly sun: DirectionalLight;
+  private readonly sunTracking: StableSunShadow;
   private readonly light: ReturnType<typeof skyLight>;
   private readonly ocean: Ocean;
   private readonly detail: Detail;
@@ -118,6 +120,8 @@ export class SceneView {
     // Just enough for one step of the shadow map, or the shadow of a paw starts beside it.
     this.sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
     this.sun.shadow.bias = -0.0001;
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sunTracking = new StableSunShadow(this.sun);
 
     this.ocean = new Ocean(course, quality, profile);
     this.sky = createSky(quality.cloudDetail, profile);
@@ -239,9 +243,9 @@ export class SceneView {
     this.scenery.pack.look(camera);
     this.ocean.look(camera);
     this.sky.position.copy(camera.position);
-    // The shadow area follows in steps, because a sliding shadow map flickers along edges.
-    this.sun.target.position.set(Math.round(at.x / 2) * 2, 0, Math.round(at.z / 2) * 2 + 4);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(this.profile.sun.direction, 35);
+    // Align in the light's view plane, not coarse world X/Z steps.
+    this.sunTracking.follow({ x: at.x, y: 0, z: at.z + 4 }, this.profile.sun.direction);
+    if (this.stats) this.stats.shadowTracking(this.sunTracking.diagnostics());
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
     renderPasses(() => {

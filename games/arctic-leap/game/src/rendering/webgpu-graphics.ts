@@ -65,6 +65,13 @@ export class WebGPUGraphics implements SceneRenderer {
     if (this.phase === 'ready') this.nodes.render(scene, camera);
   }
 
+  /** Replace only a lost session. The caller must first dispose its own scene resources. */
+  async replaceLost(signal: AbortSignal): Promise<WebGPUOpen> {
+    if (this.phase !== 'lost') throw new Error('WebGPU replacement requires a lost session');
+    this.dispose();
+    return WebGPUGraphics.open(signal);
+  }
+
   /** Loss is terminal for this instance. A replacement must initialize and rebuild its resources. */
   dispose() {
     if (this.phase === 'disposed') return;

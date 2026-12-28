@@ -20,6 +20,12 @@ test('daylight atmosphere evidence at the starting floe', async ({ page }, info)
   });
   expect(evidence.report.passes.mirror.calls).toBeGreaterThan(0);
   expect(evidence.report.passes.shadow.calls).toBeGreaterThan(0);
+  const tracking = evidence.report.shadowTracking;
+  expect(tracking).toBeDefined();
+  expect(tracking.texel[0]).toBeCloseTo(32 / 2048, 12);
+  expect(tracking.texel[1]).toBeCloseTo(32 / 2048, 12);
+  expect(tracking.residual.every((n: number) => Math.abs(n) < 1e-8)).toBe(true);
+  expect(tracking.focusError).toBeLessThanOrEqual(Math.hypot(...tracking.texel) / 2 + 1e-8);
   await expectWithinBudget(page);
   await page.locator('#game canvas').screenshot({ path: info.outputPath('daylight.png') });
   const measurements = JSON.stringify({ seed: 42, ...evidence });
