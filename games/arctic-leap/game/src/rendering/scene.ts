@@ -105,8 +105,8 @@ export class SceneView {
     this.scene.add(this.scenery.group);
     this.floes.at(-1)!.add(this.scenery.flag);
     this.detail = new Detail(this.renderer, [
-      ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 2 })),
-      ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 2 })),
+      ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 3 })),
+      ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 3 })),
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5, dives: true })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
