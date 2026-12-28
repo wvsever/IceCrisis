@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>GPU-02 synthetic TSL witness</title></head>
 <body style="margin:0"><script type="module">
-import { AmbientLight, Color, Mesh, OrthographicCamera, PlaneGeometry, Scene } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { AmbientLight, Color, DataTexture, Mesh, OrthographicCamera, PlaneGeometry, Scene } from 'three';
+import { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { float, vec3 } from 'three/tsl';
+import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from '../../src/rendering/shaders/optics.ts';
 import { createSurface } from '../../src/rendering/shaders/surface.ts';
 import { observedBackend, shaderCapabilities } from '../../src/rendering/shaders/capabilities.ts';
 
@@ -13,7 +15,7 @@ window.shaderWitness = async (requested) => {
     if (!adapter) return { requested, status: 'unsupported', reason: 'No WebGPU adapter' };
   }
   const renderer = new WebGPURenderer({ forceWebGL: requested === 'webgl2', antialias: false });
-  let surface, geometry;
+  let surface, geometry, textured, map, optical;
   try {
     await renderer.init();
     const actual = observedBackend(renderer.backend);
@@ -29,7 +31,8 @@ window.shaderWitness = async (requested) => {
     const input = { base: new Color(0.7, 0.03, 0.02), upper: new Color(0.7, 0.03, 0.02), lowerHeight: -1, upperHeight: 1, roughness: 0.8, metalness: 0 };
     surface = createSurface(input);
     geometry = new PlaneGeometry(1.5, 1.5);
-    scene.add(new Mesh(geometry, surface.material), new AmbientLight(0xffffff, 3));
+    const mesh = new Mesh(geometry, surface.material);
+    scene.add(mesh, new AmbientLight(0xffffff, 3));
     await renderer.compileAsync(scene, camera);
     const scratch = document.createElement('canvas');
     scratch.width = scratch.height = 96;
@@ -46,6 +49,39 @@ window.shaderWitness = async (requested) => {
     let rejected = false;
     try { surface.update({ ...input, lowerHeight: 1, upperHeight: 0 }); } catch { rejected = true; }
     const afterRejected = sample();
+    // Linear data texture, deliberately constant so UV interpolation cannot
+    // obscure the sampled RGB channels. The material borrows its texture.
+    map = new DataTexture(new Uint8Array([255, 16, 8, 255]), 1, 1);
+    map.needsUpdate = true;
+    let textureDisposals = 0;
+    map.addEventListener('dispose', () => { textureDisposals++; });
+    const white = new Color(0.7, 0.7, 0.7);
+    const texturedInput = { ...input, base: white, upper: white, map };
+    textured = createSurface(texturedInput);
+    mesh.material = textured.material;
+    await renderer.compileAsync(scene, camera);
+    const texturePixel = sample();
+    let textureChangeRejected = false;
+    try { textured.update({ ...texturedInput, map: undefined }); } catch { textureChangeRejected = true; }
+    const textureAfterRejected = sample();
+    optical = new MeshBasicNodeMaterial({ toneMapped: false });
+    // Independent channels encode normal-incidence reflectance, grazing
+    // reflectance, and Beer-Lambert transmission at one metre.
+    optical.colorNode = vec3(fresnelSchlick(float(1), float(0.02)),
+      fresnelSchlick(float(0), float(0.02)), absorptionTransmission(vec3(0.2, 0.4, 2), float(1)).b);
+    mesh.material = optical;
+    await renderer.compileAsync(scene, camera);
+    const opticsPixel = sample();
+    // A second graph exercises componentwise attenuation and negative-depth
+    // protection; changing graph topology explicitly invalidates the material.
+    optical.colorNode = vec3(absorptionTransmission(vec3(0.2, 0.4, 2), float(1)).r,
+      extinctionTransmission(float(2), float(-1)), extinctionTransmission(float(2), float(1)));
+    optical.needsUpdate = true;
+    await renderer.compileAsync(scene, camera);
+    const extinctionPixel = sample();
+    textured.dispose();
+    textured = undefined;
+    const textureRetained = textureDisposals === 0;
     // Deliberately invalid native source, separate from the positive TSL graph.
     let nativeRejected = false;
     if (device) {
@@ -63,8 +99,11 @@ window.shaderWitness = async (requested) => {
       nativeRejected = !gl.getShaderParameter(bad, gl.COMPILE_STATUS) && Boolean(gl.getShaderInfoLog(bad));
       gl.deleteShader(bad);
     }
-    return { requested, actual, status: 'rendered', first, second, afterRejected, rejected, nativeRejected, compute: caps.compute };
+    return { requested, actual, status: 'rendered', first, second, afterRejected, rejected, nativeRejected, texturePixel, textureAfterRejected, textureChangeRejected, textureRetained, opticsPixel, extinctionPixel, compute: caps.compute };
   } finally {
+    optical?.dispose();
+    textured?.dispose();
+    map?.dispose();
     surface?.dispose();
     geometry?.dispose();
     renderer.dispose();
