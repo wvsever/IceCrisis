@@ -80,7 +80,9 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
       if (ice > 0.02 && r > wall && r < 7) {
         // A cliff where the glacier meets the sea, and a snowfield that climbs gently behind it.
         const cliff = 0.016 + 0.044 * noise(sin * 7 + 5, cos * 7 + 5) * noise(sin * 31 + 5, cos * 31 + 5) + 0.012 * noise(sin * 31, cos * 31) + 0.007 * noise(sin * 260, cos * 260);
-        const field = (cliff + 0.045 * (r - wall) + 0.05 * (noise(x * 1.1, z * 1.1) - 0.5) * smooth(0, 0.8, r - wall)) * ice - 0.012 * (1 - ice);
+        // Its uneven crest is only at the front; the snow behind has its own long swells.
+        const behind = smooth(0.02, 0.35, r - wall), crest = lerp(cliff, 0.030 + 0.02 * noise(x * 2.3 + 9, z * 2.3 + 9), behind);
+        const field = (crest + 0.028 * (r - wall) + 0.05 * (noise(x * 1.1, z * 1.1) - 0.5) * smooth(0, 0.8, r - wall)) * ice - 0.012 * (1 - ice);
         if (field > height) { height = field; kind = 1; }
       }
       heights[c * rows + k] = height;
@@ -88,15 +90,33 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
     }
   }
 
-  const color = [0, 0, 0], beforeColor = [0, 0, 0], face = [0, 0, 0], across = Math.max(1, Math.round(columns / 2048));
+  /** Steepness, sunlight, height, share of ice and distance at a step along the ray, and at the step before it. */
+  const sunlight = [SUN_COLOR.r, SUN_COLOR.g, SUN_COLOR.b], surface = new Float64Array(5), before = new Float64Array(5), color = [0, 0, 0], face = [0, 0, 0], across = Math.max(1, Math.round(columns / 2048));
+  const fold = (side: number, far: number) => { const s = Math.abs(side); return s > Math.PI * far ? 2 * Math.PI * far - s : s; };
+  /** Gullies lean both ways and join downhill, as they do on a real face. */
+  const gullies = (side: number, high: number) => 0.5 * noise(side * 11 + high * 9 + 31, high * 3.2 + 17) + 0.5 * noise(side * 11 - high * 9 + 71, high * 3.2 + 37);
   for (let c = 0; c < columns; c++) {
     const heading = ((c + 0.5) / columns) * 2 * Math.PI, sin = Math.sin(heading), cos = Math.cos(heading), haze = hazeColor(heading);
     const left = ((c - across + columns) % columns) * rows, right = ((c + across) % columns) * rows, arc = (2 * across * 2 * Math.PI) / columns;
+    // Mirrored about the quiet direction, so that the pattern closes around the circle without a seam.
+    const turned = wrapAngle(heading - horizon.calm), sunward = Math.sin(sun - heading);
     let filled = 0;
     const mix = (into: number[], r: number, g: number, b: number, far: number, slope: number) => {
       // Mist lies on the water, so the land rises out of it without a hard line.
       const air = 1 - (1 - (1 - Math.exp(-((far / 8.2) ** 0.9)))) * (1 - 0.6 * Math.exp(-Math.max(slope, 0) / 0.0045));
       into[0] = lerp(r, haze[0], air); into[1] = lerp(g, haze[1], air); into[2] = lerp(b, haze[2], air);
+    };
+    // One spot between two steps. A steep slope covers many pixels in one step, so each gets its own rock and snow, from its place on the mountainside in kilometres.
+    const paint = (u: number, slope: number) => {
+      const at = (n: number) => lerp(before[n]!, surface[n]!, u), far = at(4), side = fold(turned * far, far), lee = fold(turned * far + 0.03 * sunward, far), high = slope * far, frozen = at(3);
+      const gully = gullies(side, high), ledge = noise(side * 17 - high * 9 + 3, high * 24 + 8), grain = noise(side * 58 + 60, high * 74 + 5);
+      const rough = 0.62 * gully + 0.2 * ledge + 0.18 * grain - 0.44;
+      const snow = lerp(1 - 0.92 * smooth(0.30, 0.62, at(0) + rough * 1.15 - at(2) * 0.12), 1, frozen), shade = 0.38 + 0.2 * smooth(0, 0.5, at(2));
+      // The same pattern a little towards the sun tells which way each hump faces.
+      const facing = gullies(lee, high) - gully + 0.5 * (noise(lee * 17 - high * 9 + 3, high * 24 + 8) - ledge);
+      const lit = Math.max(0, at(1) * (1 - lerp(1.5, 0.35, frozen) * facing));
+      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) => (rock * (0.7 + 0.6 * grain) + (white - rock) * snow) * (sunlight[n]! * 0.95 * lit + sky * shade);
+      mix(color, tone(0, 0.070, 0.80, 0.36), tone(1, 0.080, 0.86, 0.60), tone(2, 0.105, 0.94, 0.95), far, slope);
     };
     for (let k = 0; k < rows; k++) {
       const i = c * rows + k, height = heights[i]!, far = distance[k]!, slope = height / far;
@@ -105,11 +125,8 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
       const sideways = clamp((heights[right + k]! - heights[left + k]!) / (arc * far), -2.5, 2.5);
       const isIce = kinds[i] === 1, gx = outward * sin + sideways * cos, gz = outward * cos - sideways * sin, steep = Math.hypot(gx, gz);
       const lit = Math.max(0, (-gx * SUN_DIRECTION.x + SUN_DIRECTION.y - gz * SUN_DIRECTION.z) / Math.hypot(1, steep));
-      const grain = 0.6 * noise(sin * far * 14 + 50, cos * far * 14 + 50) + 0.4 * noise(sin * far * 37, cos * far * 37) - 0.5;
-      const snow = isIce ? 1 : 1 - 0.92 * smooth(0.30, 0.62, steep + grain * 0.45 - height * 0.12);
-      const shade = 0.38 + 0.2 * smooth(0, 0.5, height);
-      const at = (n: 0 | 1 | 2, rock: number, white: number, sky: number) => (rock + (white - rock) * snow) * ([SUN_COLOR.r, SUN_COLOR.g, SUN_COLOR.b][n]! * 0.95 * lit + sky * shade);
-      mix(color, at(0, 0.070, 0.80, 0.36), at(1, 0.080, 0.86, 0.60), at(2, 0.105, 0.94, 0.95), far, slope);
+      surface[0] = steep; surface[1] = lit; surface[2] = height; surface[3] = isIce ? 1 : 0; surface[4] = far;
+      if (!k) before.set(surface);
 
       const top = Math.min(tall - 1, (slope / REACH) * tall), first = isIce && (!k || kinds[i - 1] !== 1) && far - front[c]! < 0.12;
       if (top > filled) {
@@ -123,7 +140,10 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
             const deep = (0.55 + 0.45 * smooth(0, 0.9, u)) * (0.72 + 0.34 * block) * (1 - 0.4 * smooth(0.55, 0.95, crack) * noise(sin * 70, cos * 70 + u * 3)), light = deep * (0.55 + 0.5 * facing);
             mix(face, 0.42 * light + 0.06, 0.72 * light + 0.06, 0.95 * light + 0.05, far, (y / tall) * REACH);
             shown = face;
-          } else shown = color.map((v, n) => lerp(beforeColor[n]!, v, u));
+          } else {
+            paint(u, (y / tall) * REACH);
+            shown = color;
+          }
           const cover = y === Math.floor(top) ? top - y : 1;
           // Kept opaque below the ridge even where the next, farther ridge starts in the same texel.
           if (data[texel + 3]! > 0 && y === Math.floor(filled)) {
@@ -137,7 +157,7 @@ export function paintHorizon(horizon: Horizon, columns: number): DataTexture {
         }
         filled = top;
       }
-      for (let n = 0; n < 3; n++) beforeColor[n] = color[n]!;
+      before.set(surface);
     }
     // Empty sky keeps the haze colour, so the ridge line gets no dark rim when the picture is made smaller.
     for (let y = Math.floor(filled) + 1; y < tall; y++) {

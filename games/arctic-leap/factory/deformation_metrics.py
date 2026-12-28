@@ -2,6 +2,7 @@
 import resource
 import time
 import numpy as np
+from surface_strain import SurfaceStrain, MAX_TRIANGLE_SAMPLES, verify_surface_strain_fixtures
 
 MAX_EDGES = 250000
 MAX_VERTICES = 250000
@@ -11,7 +12,8 @@ MAX_VERTEX_SAMPLES = 30000000
 
 def new_deformation_budget():
     return {"edgeSamplesRemaining": MAX_EDGE_SAMPLES,
-            "vertexSamplesRemaining": MAX_VERTEX_SAMPLES}
+            "vertexSamplesRemaining": MAX_VERTEX_SAMPLES,
+            "triangleSamplesRemaining": MAX_TRIANGLE_SAMPLES}
 
 
 def topology_matches(reference, current):
@@ -45,6 +47,7 @@ class Deformation:
         self.values = {}
         self.prev = self.prev_velocity = self.first_velocity = None
         self.edge_groups = []
+        self.surface = SurfaceStrain(rest, topology, count, extent, budget)
         if topology.get("status") != "captured":
             self.reason = topology.get("status", "topology-unavailable")
             return
@@ -55,7 +58,7 @@ class Deformation:
             return
         self.edge_enabled = self.reference_edges > 0 and self.reference_edges*count <= budget["edgeSamplesRemaining"]
         self.motion_enabled = vertices*count <= budget["vertexSamplesRemaining"]
-        if not (self.edge_enabled or self.motion_enabled):
+        if not (self.edge_enabled or self.motion_enabled or self.surface.enabled):
             self.reason = "model-sample-budget"
             return
         if self.edge_enabled:
@@ -106,6 +109,7 @@ class Deformation:
             self.values.clear()
             self.witnesses.clear()
             return
+        self.surface.observe(vertices, topology, t)
         if self.edge_enabled:
             collapsed_now = 0
             for name,offset,n,edges,rest_lengths in self.edge_groups:
@@ -147,6 +151,7 @@ class Deformation:
                   "edgeStatus": ("measured" if self.valid_edges else "unmeasured-no-nonzero-rest-edges")
                       if measured and self.edge_enabled else "unmeasured",
                   "kinematicsStatus": "measured" if measured and self.motion_enabled else "unmeasured",
+                  "surfaceStrain": self.surface.finish(),
                   "referenceEdges": self.reference_edges, "nonzeroRestEdges": self.valid_edges,
                   "restLengthToleranceMetres": self.eps,
                   "elapsedSeconds": time.perf_counter()-self.started,
@@ -190,4 +195,5 @@ def verify_deformation_fixtures():
     assert "maxRestEdgeStretchRatio" not in changed
     limited=run([rest]*4,budget={"edgeSamplesRemaining":0,"vertexSamplesRemaining":0})
     assert limited["reason"]=="model-sample-budget"
-    return {"syntheticNotArtwork":True,"rigid":rigid,"deformed":damaged,"changedTopology":changed,"limited":limited}
+    return {"syntheticNotArtwork":True,"rigid":rigid,"deformed":damaged,"changedTopology":changed,"limited":limited,
+            "surfaceStrain": verify_surface_strain_fixtures()}

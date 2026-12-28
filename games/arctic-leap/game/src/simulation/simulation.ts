@@ -348,7 +348,8 @@ function updateCatch(course: Course, state: GameState, controls: Controls, befor
     const a = fishPose(fish, t), b = fishPose(fish, t + DT);
     if (a.phase !== 'leap' || b.phase !== 'leap' || b.y < 0) continue;
     if (sweptDistance(from, to, a, b) > CATCH.reach) continue;
-    state.caught[fish.id] = true;
+    // The other fish of this gap is frightened off.
+    for (const other of course.fish) if (other.gap === fish.gap) state.caught[other.id] = true;
     const points = recordCatch(state.score);
     state.events.push({ type: 'catch', position: { x: b.x, y: b.y, z: b.z }, fish: fish.id, points });
   }

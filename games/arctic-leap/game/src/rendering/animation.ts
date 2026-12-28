@@ -1,6 +1,6 @@
 import { strideOver } from '../feedback/moments';
 import { AnimationMixer, Object3D, Vector3, type AnimationAction } from 'three';
-import { BEAR, RECOVERY } from '../simulation/constants';
+import { BEAR, CATCH, RECOVERY } from '../simulation/constants';
 import { clamp } from '../simulation/math';
 import type { Bear } from '../simulation/simulation';
 
@@ -62,17 +62,28 @@ class ClipBlender {
     if (action) action.time = loop ? ((time % length) + length) % length : clamp(time, 0, length - 1e-4);
   }
 
-  /** Moves towards the wanted mix and applies the pose. */
+  /** Moves along a single convex blend of the current and desired poses, including on interruption. */
   show(wanted: Readonly<Record<string, number>>, seconds: number) {
-    let sum = 0;
+    let total = 0, current = 0;
     for (const [name, weight] of this.weights) {
-      const goal = wanted[name] ?? 0, step = seconds / BLEND, next = weight + clamp(goal - weight, -step, step);
-      this.weights.set(name, next);
-      sum += next;
+      total += wanted[name] ?? 0;
+      current += weight;
     }
-    // The first picture has nothing to blend from.
-    if (sum < 1e-3) for (const [name] of this.weights) { this.weights.set(name, wanted[name] ?? 0); sum += wanted[name] ?? 0; }
-    for (const [name, action] of this.actions) action.setEffectiveWeight(this.weights.get(name)! / (sum || 1));
+    // A missing target must not fade the visible pose to the bind pose.
+    if (total > 0) {
+      let distance = 0;
+      for (const [name, weight] of this.weights)
+        distance = Math.max(distance, Math.abs((wanted[name] ?? 0) / total - weight));
+      // One shared interpolation fraction preserves the relative outgoing weights.
+      // Moving at a bounded rate along this segment is invariant to subdivisions
+      // while the target is unchanged. The first picture has no outgoing pose.
+      const fraction = current === 0 || distance === 0 ? 1 : clamp(seconds / (BLEND * distance), 0, 1);
+      for (const [name, weight] of this.weights) {
+        const goal = (wanted[name] ?? 0) / total;
+        this.weights.set(name, fraction === 1 ? goal : weight + (goal - weight) * fraction);
+      }
+    }
+    for (const [name, action] of this.actions) action.setEffectiveWeight(this.weights.get(name)!);
     this.mixer.update(0);
   }
 }
@@ -88,6 +99,8 @@ export class BearAnimation {
   private snap = Infinity;
   private stride = 0;
   private catchTime = 0;
+  /** High-water mark of the interpolated fixed-step simulation clock. */
+  private sampledTime: number | undefined;
   /** Length of the flight if it ends on ice. */
   private arrival = Infinity;
 
@@ -113,17 +126,25 @@ export class BearAnimation {
   /** `stride` counts the strides taken; without it the bear counts its own. */
   update(bear: Bear, speed: number, seconds: number, time: number, stride?: number) {
     const { clips } = this;
+    // Rendering may stall, or the simulation may advance less than wall time.
+    // The first observation cannot establish an earlier phase origin.
+    const elapsed = this.sampledTime === undefined ? Math.min(Math.max(0, seconds), Math.max(0, time))
+      : Math.max(0, time - this.sampledTime);
+    this.sampledTime = Math.max(this.sampledTime ?? time, time);
     if (bear.mode !== this.mode) {
       if (bear.mode === 'air') this.flight = 0;
       this.landed = this.mode === 'air' && bear.mode === 'ice' ? REACH : Infinity;
       if (this.mode === 'air') this.arrival = Infinity;
       this.mode = bear.mode;
     }
-    if (bear.catchTime > this.catchTime) this.snap = 0;
+    // A catch observed after several ticks may already be partway through its window.
+    // Keep the remaining cosmetic follow-through on the same simulation clock.
+    if (bear.mode !== 'air') this.snap = Infinity;
+    else if (bear.catchTime > this.catchTime) this.snap = clamp(CATCH.window - bear.catchTime, 0, CATCH.window);
+    else this.snap += elapsed;
     this.catchTime = bear.catchTime;
-    this.flight += seconds;
-    this.landed += seconds;
-    this.snap += seconds;
+    this.flight += elapsed;
+    this.landed += elapsed;
 
     const wanted: Record<string, number> = {};
     if (bear.mode === 'swim') {
@@ -152,13 +173,13 @@ export class BearAnimation {
     } else {
       // Walk and run share one phase, and each step covers the ground it should, so the paws do not slide.
       const moving = clamp(speed / BEAR.walkSpeed, 0, 1), fast = clamp((speed - BEAR.walkSpeed) / (BEAR.runSpeed - BEAR.walkSpeed), 0, 1);
-      this.stride = stride ?? this.stride + strideOver(speed, seconds);
+      this.stride = stride ?? this.stride + strideOver(speed, elapsed);
       clips.at('walk', (this.stride % 1) * clips.length('walk'), true);
       clips.at('run', (this.stride % 1) * clips.length('run'), true);
       clips.at('idle', time, true);
       Object.assign(wanted, { idle: 1 - moving, walk: moving * (1 - fast), run: moving * fast });
     }
-    clips.show(wanted, seconds);
+    clips.show(wanted, elapsed);
   }
 
   /** Where a caught fish is held, or null if this bear has no jaw. */

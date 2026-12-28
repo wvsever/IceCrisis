@@ -81,8 +81,8 @@ void main() {
   vec3 color = WHITE * 0.95;
   if (vKind < 0.5) color *= vec3(0.92, 0.98, 1.0) * (0.85 + 0.25 * vUv.y);
   // Snow in the air is seen against snow, so its shaded side has to show.
-  else if (vKind < 1.5) color = mix(vec3(0.24, 0.37, 0.58), WHITE, smoothstep(0.35, 0.85, vLit));
-  else if (vKind < 2.5) color = mix(vec3(0.34, 0.47, 0.66), WHITE, 0.55 * smoothstep(0.35, 0.95, vLit));
+  else if (vKind < 1.5) color = mix(vec3(0.42, 0.60, 0.86), WHITE, smoothstep(0.35, 0.85, vLit));
+  else if (vKind < 2.5) color = mix(vec3(0.62, 0.80, 1.02), WHITE, 0.7 * smoothstep(0.35, 0.95, vLit));
   else if (vKind < 3.5) color = WHITE * (0.78 + 0.2 * vLit);
   float alpha = shape * vAlpha;
   // Large soft puffs fade out where they meet the ground, instead of being cut by it.
@@ -127,7 +127,7 @@ void main() {
   float r = length(vUv), gone = 0.40 + 0.34 * r * r + 0.42 * vAge * vAge;
   float alpha = smoothstep(gone, gone + 0.16, net) * smoothstep(1.0, 0.6, r) * smoothstep(1.0, 0.7, vAge) * smoothstep(0.0, 0.06, vAge) * vAlpha;
   if (alpha < 0.004) discard;
-  gl_FragColor = vec4(haze(vec3(0.72, 0.82, 0.87), vDistance), alpha);
+  gl_FragColor = vec4(haze(vec3(1.00, 1.18, 1.30), vDistance), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`);
@@ -165,11 +165,11 @@ uniform sampler2D uSprites;
 varying vec2 vUv, vSun;
 varying float vAlpha, vDistance;
 void main() {
-  float deep = texture2D(uSprites, vUv).a, slope = texture2D(uSprites, vUv + vSun * 0.05).a - texture2D(uSprites, vUv - vSun * 0.05).a;
-  // The wall facing away from the sun is in shade; the opposite wall catches it.
-  float shade = clamp(deep * 0.85 + slope * 0.6, 0.0, 1.0);
-  if (shade * vAlpha < 0.004) discard;
-  gl_FragColor = vec4(haze(vec3(0.20, 0.33, 0.52), vDistance), shade * vAlpha);
+  float deep = texture2D(uSprites, vUv).a, slope = texture2D(uSprites, vUv - vSun * 0.08).a - texture2D(uSprites, vUv + vSun * 0.08).a;
+  // The wall nearest the sun lies in shade; the opposite wall catches it. The bottom gets less of the sky.
+  float shade = clamp(deep * 0.62 - slope * 0.8, 0.0, 1.0), lit = clamp(slope * 1.1 - deep * 0.25, 0.0, 1.0), alpha = min(1.0, shade + lit) * vAlpha;
+  if (alpha < 0.004) discard;
+  gl_FragColor = vec4(haze(mix(vec3(0.26, 0.43, 0.70), WHITE * 1.12, lit / max(shade + lit, 1e-3)), vDistance), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`, { FLOES: floes.length });
