@@ -4,7 +4,7 @@ import { CameraObstacles, CameraObstruction, clearFraction } from '../src/camera
 import { floePose } from '../src/simulation/course';
 import { makeCourse, makeFloe } from './helpers';
 
-const box = (min: number[], max: number[]) => new Box3(new Vector3(...min), new Vector3(...max));
+const box = (min: [number, number, number], max: [number, number, number]) => new Box3(new Vector3(...min), new Vector3(...max));
 const hero = { x: 0, y: 0, z: 0 };
 const source = () => {
   const c = new PerspectiveCamera(58, 16 / 9, 0.15, 1300);
