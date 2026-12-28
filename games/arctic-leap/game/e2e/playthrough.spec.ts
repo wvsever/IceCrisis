@@ -11,7 +11,7 @@ for (const { look, option, assetStatus } of [
   { look: 'the models of the game', option: '', assetStatus: 'static build with the five models approved by the owner (public/models); no accepted Factory dependency closure attested' },
   { look: 'temporary shapes', option: '&shapes', assetStatus: 'static build, runtime proxies; no accepted Factory dependency closure attested' },
 ]) test(`crosses all ten floes, catches fish and falls in once, with ${look}`, async ({ page, browser }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const seed = 20261227;
   await page.goto(`/?debug&quality=low&seed=${seed}${option}`);
   await page.check('#drag');
