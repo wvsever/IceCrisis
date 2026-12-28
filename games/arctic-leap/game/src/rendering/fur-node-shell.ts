@@ -80,8 +80,8 @@ export class NodeCoatShell {
     const long = smoothstep(0.006, 0.020, stand);
     // Follow the groom in the sampling coordinate, not the camera or world.
     const coordinate = root.sub(flow.mul(layer.pow(1.4))).div(STRAND_TILE);
-    const strand = texture3D(this.strands, coordinate).level(0);
-    const broad = texture3D(this.strands, coordinate.mul(0.33)).level(0);
+    const strand = texture3D(this.strands, coordinate).level(float(0));
+    const broad = texture3D(this.strands, coordinate.mul(0.33)).level(float(0));
     const far = smoothstep(0.0008, 0.0064, fwidth(root).length());
     const reach = mix(strand.r, 0.52, far);
     const parting = long.mul(mix(clumping.mul(0.4), 0.65, wet));
