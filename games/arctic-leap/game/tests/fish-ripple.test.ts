@@ -1,3 +1,4 @@
+import type { Group, Mesh, ShaderMaterial } from 'three';
 import { expect, test } from 'vitest';
 import { Cues } from '../src/rendering/cues';
 import { emergence, fishRipple, reentry, REENTRY_RIPPLE_TIME } from '../src/rendering/fish-ripple';
@@ -65,5 +66,17 @@ test('the existing mark is reused, re-entry does not show through the bear, and 
   cues.showFish(0, fish, reentry + 0.1, 0, bear);
   cues.reset();
   expect(mark.visible).toBe(false);
+  cues.dispose();
+});
+
+test('a cue of less use is fainter in the same place', () => {
+  const cues = new Cues({ ...defaultCourse(), fish: [fish] }), mark = cues.group.children[0]! as Group, time = fish.period - 0.1, bear = { x: 0, y: 0, z: 0 };
+  const seen = [1, 0.25].map((strength) => {
+    cues.showFish(0, fish, time, fishPose(fish, time).cue, bear, strength);
+    return { at: mark.position.clone(), size: mark.scale.x, opacity: ((mark.children[0] as Mesh).material as ShaderMaterial).uniforms.uOpacity!.value as number };
+  });
+  expect(seen[1]!.opacity).toBeCloseTo(seen[0]!.opacity / 4, 10);
+  expect(seen[1]!.at).toEqual(seen[0]!.at);
+  expect(seen[1]!.size).toBe(seen[0]!.size);
   cues.dispose();
 });

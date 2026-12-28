@@ -28,6 +28,12 @@ export const EFFECTS: Record<QualityName, EffectLevel> = {
 };
 
 const WET_SECONDS = 5, PRINT_SECONDS = 12;
+/** A bear that pulls itself out: this many times more water runs off it at first than drips later, for this many seconds. */
+const POUR = 17, POURING = 1.3;
+/** A climbing bear is drawn this far ahead of its place, in metres. */
+const HAULED = 0.16;
+/** The water heaves as it throws itself onto the edge, and where its hind legs kick: seconds from the start of the climb, metres behind its place and to the side, share of a full splash, force and width. */
+const HEAVES = [[0.10, 0.10, 0, 0.8, 0.8, 0.46], [0.32, 0.40, 0.14, 0.4, 0.75, 0.16], [0.54, 0.34, -0.14, 0.4, 0.75, 0.16]] as const;
 /** How long a paw stays down, so that its print appears as the paw leaves. */
 const STANCE = { running: 0.17, walking: 0.66 };
 /** Where the paws come down in a landing: to the left, and ahead. */
@@ -50,6 +56,8 @@ export class Effects {
   private random = createRandom(1);
   private wakeRandom = createRandom(1);
   private wetUntil = 0;
+  /** How many of the heaves of this climb are done. */
+  private heaved: number = HEAVES.length;
   private lastDrip = 0;
   private nextBreath = 1;
   /** Rises to 1 while running and settles again. */
@@ -98,6 +106,7 @@ export class Effects {
     this.wakeRandom = createRandom((this.course.seed ^ 0x57a9e) >>> 0);
     this.wetUntil = this.lastDrip = this.effort = this.last = 0;
     this.nextBreath = 1;
+    this.heaved = HEAVES.length;
   }
 
   /** `time` is the game time at which it happened. */
@@ -116,7 +125,7 @@ export class Effects {
       case 'launch': this.kick(moment.position, moment.yaw, time, moment.floe, Math.ceil(level.kick * 0.6), -1.3); break;
       case 'land': this.kick(moment.position, moment.yaw, time, moment.floe, level.kick, 0.7); this.landed(moment.position, moment.yaw, moment.floe, time); break;
       case 'step': this.step(moment, time); break;
-      case 'climb': this.wetUntil = Infinity; this.lastDrip = time; this.foamPatch(moment.position, time, Math.ceil(level.splashFoam / 3), 0.35, 0.3); break;
+      case 'climb': this.wetUntil = Infinity; this.lastDrip = time; this.heaved = 0; break;
       case 'climbed': this.wetUntil = time + WET_SECONDS; break;
       default: break;
     }
@@ -132,6 +141,7 @@ export class Effects {
     if (seconds > 0) {
       const speed = Math.hypot(bear.velocity.x, bear.velocity.z), busy = bear.mode === 'ice' ? Math.min(1, speed / 1.8) : 1;
       this.effort += (busy - this.effort) * Math.min(1, seconds * (busy > this.effort ? 0.5 : 0.18));
+      this.heave(time, at, yaw, bear);
       this.drip(time, at, yaw, bear);
       this.breathe(time, yaw, mouth, bear);
     }
@@ -169,6 +179,16 @@ export class Effects {
       }
     }
     this.foamPatch(at, time, foam, radius * 1.5, Math.min(0.62, 0.62 * force));
+  }
+
+  /** The water around a bear that pulls itself out. Placed by where the bear is then, for it turns to the ice as it climbs. */
+  private heave(time: number, at: Vec3, yaw: number, bear: Bear) {
+    if (bear.mode !== 'climb') return;
+    const { level } = this, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    for (let next = HEAVES[this.heaved]; next && bear.climb.time >= next[0]; next = HEAVES[++this.heaved]) {
+      const [, back, side, share, force, radius] = next;
+      this.splash({ x: at.x - sin * back + cos * side, y: 0, z: at.z - cos * back - sin * side }, time, Math.ceil(level.splash * share), Math.ceil(level.splashFoam * share), force, radius);
+    }
   }
 
   private foamPatch(at: Vec3, time: number, pieces: number, spread: number, size: number) {
@@ -257,16 +277,22 @@ export class Effects {
     }
   }
 
-  /** Water running out of the coat, less and less. */
+  /** Water running out of the coat, less and less: it pours while the bear pulls itself out, then drips. */
   private drip(time: number, at: Vec3, yaw: number, bear: Bear) {
     if (time >= this.wetUntil || (bear.mode !== 'climb' && bear.mode !== 'ice')) { this.lastDrip = time; return; }
-    const left = this.wetUntil === Infinity ? 1 : (this.wetUntil - time) / WET_SECONDS, gap = 1 / (this.level.drips * (0.15 + 0.85 * left * left)), sin = Math.sin(yaw), cos = Math.cos(yaw);
-    const ground = bear.mode === 'climb' ? 0 : floeTop(this.course.floes[bear.floe]!);
+    const climbing = bear.mode === 'climb', left = climbing ? 1 : (this.wetUntil - time) / WET_SECONDS, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const pour = climbing ? Math.max(0, 1 - bear.climb.time / POURING) : 0, gap = 1 / (this.level.drips * (0.15 + 0.85 * left * left + POUR * pour));
+    const floe = this.course.floes[bear.floe], pose = floe && floePose(floe, time);
     while (time - this.lastDrip >= gap) {
       this.lastDrip += gap;
-      const length = this.between(-0.35, 0.35), width = this.between(-0.14, 0.14), size = this.between(0.010, 0.018);
-      this.sprite(DROP, this.lastDrip, 0.7, at.x + sin * length + cos * width, at.y + this.between(0.22, 0.42), at.z + cos * length - sin * width,
-        this.between(-0.15, 0.15), 0, this.between(-0.15, 0.15), size, size, 0.8, ground, 0.4);
+      // From the flanks, the belly and the legs; the back sheds towards them.
+      const length = this.between(-0.38, 0.38) + HAULED * pour, side = this.random() < 0.5 ? -1 : 1, width = side * this.between(climbing ? 0.1 : 0.02, 0.17), size = this.between(0.010, 0.018) * (1 + 1.1 * pour);
+      const x = at.x + sin * length + cos * width, z = at.z + cos * length - sin * width, y = at.y + this.between(0.22, climbing ? 0.55 : 0.42);
+      const local = pose && toLocal(pose, x, z), ground = floe && local && edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset > 0 ? floeTop(floe) : 0;
+      if (y <= ground) continue;
+      const away = side * pour * this.between(0.1, 0.5);
+      if (pour > 0.2 && this.random() < 0.16) this.sprite(SPRAY, this.lastDrip, 0.36, x, y, z, cos * away, -0.7, -sin * away, 0.07, 0.18, 0.7, ground, 1);
+      else this.sprite(DROP, this.lastDrip, 0.7, x, y, z, this.between(-0.15, 0.15) + cos * away, 0, this.between(-0.15, 0.15) - sin * away, size, size, 0.85, ground, 0.4);
     }
   }
 
