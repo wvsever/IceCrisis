@@ -5,9 +5,14 @@ import { dirname } from 'node:path';
 
 const backend = process.env.GPU_CI_BACKEND;
 test('GPU-05 actual-backend material fixture and authored floe comparison', async ({}, info) => {
-  const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  // CI artifacts are written beneath the Vite root while this test renders.
+  // Never reload the document (and destroy its GPU device) on those writes.
+  const server = await createServer({
+    server: { host: '127.0.0.1', port: 0, strictPort: true, watch: null, hmr: false },
+    optimizeDeps: { noDiscovery: true, include: ['three', 'three/webgpu', 'three/tsl', 'three/examples/jsm/loaders/GLTFLoader.js'] },
+  });
   const errors = [], external = [], measurements = [];
-  let status, browser, page;
+  let status, browser, page, navigations = 0;
   // The preceding native capability test deliberately destroys devices. Use a
   // fresh browser process, retaining the exact matrix launch arguments.
   const { channel, launchOptions, viewport } = info.project.use;
@@ -25,6 +30,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       const url = new URL(request.url());
       if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) external.push(request.url());
     });
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++; });
     await page.goto(origin + '/gpu-ci/fixtures/ice-material.html?backend=' + backend);
     await page.waitForFunction(() => window.iceStatus !== undefined);
     status = await page.evaluate(() => window.iceStatus);
@@ -51,6 +57,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     expect(images.get('model-authored-6').equals(images.get('model-high-6'))).toBe(false);
     expect(measurements[0].triangles).toBe(measurements[3].triangles);
     expect(measurements[4].triangles).toBe(measurements[5].triangles);
+    expect(navigations, 'Fixture document must not reload during GPU qualification').toBe(1);
     expect(external).toEqual([]);
     expect(errors).toEqual([]);
     await page.evaluate(() => { window.disposeIce(); window.disposeIce(); });
@@ -61,7 +68,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     await writeFile(report, JSON.stringify({
       head: process.env.HEAD_SHA ?? null, browser: browser?.version() ?? null, requested: backend, status,
       environment: 'software CI, isolated material fixture, not playable scene or physical performance',
-      measurements, errors, external,
+      measurements, errors, external, navigations,
     }, null, 2));
     await browser?.close();
     await server.close();
