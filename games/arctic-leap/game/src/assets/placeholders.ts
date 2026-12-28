@@ -1,4 +1,4 @@
-import { BufferAttribute, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, Shape, SphereGeometry, type BufferGeometry } from 'three';
+import { BufferAttribute, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, Shape, SphereGeometry, BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Point } from '../simulation/math';
 import { FISH_LENGTH, FLOE_SHAPES, ICE_EDGE, type FloeModel } from '../simulation/shapes';
@@ -43,6 +43,62 @@ function floe(model: FloeModel): Group {
   return group;
 }
 
+/** A single closed torso surface, from rump to throat, in metres in the proxy's rest pose.
+ * Each section gives z, bottom, top and half-width. A continuous longitudinal contour avoids
+ * intersecting ellipsoids at the shoulder and neck. No skinning or collision changes.
+ */
+const TORSO = [
+  [-0.465, 0.47, 0.47, 0],
+  [-0.44, 0.395, 0.545, 0.070],
+  [-0.39, 0.325, 0.605, 0.127],
+  [-0.32, 0.294, 0.643, 0.160],
+  [-0.24, 0.28, 0.663, 0.178],
+  [-0.15, 0.274, 0.667, 0.183],
+  [-0.06, 0.276, 0.662, 0.180],
+  [0.03, 0.289, 0.665, 0.170],
+  [0.11, 0.303, 0.677, 0.160],
+  [0.19, 0.329, 0.684, 0.145],
+  [0.25, 0.375, 0.685, 0.125],
+  [0.31, 0.421, 0.699, 0.108],
+  [0.37, 0.466, 0.704, 0.091],
+  [0.42, 0.510, 0.676, 0.065],
+  [0.45, 0.595, 0.595, 0],
+] as const;
+
+function torsoGeometry(): BufferGeometry {
+  const segments = 16, positions: number[] = [], uv: number[] = [], indices: number[] = [];
+  const point = (x: number, y: number, z: number, u: number, v: number) => {
+    positions.push(x, y, z);
+    uv.push(u, v);
+  };
+  point(0, TORSO[0][1], TORSO[0][0], 0.5, 0);
+  for (let ring = 1; ring < TORSO.length - 1; ring++) {
+    const [z, bottom, top, width] = TORSO[ring]!;
+    for (let i = 0; i < segments; i++) {
+      const angle = 2 * Math.PI * i / segments;
+      point(width * Math.cos(angle), (bottom + top) / 2 + (top - bottom) / 2 * Math.sin(angle), z, i / segments, ring / (TORSO.length - 1));
+    }
+  }
+  const last = TORSO[TORSO.length - 1]!, pole = positions.length / 3;
+  point(0, last[1], last[0], 0.5, 1);
+  for (let i = 0; i < segments; i++) {
+    const next = (i + 1) % segments;
+    indices.push(0, 1 + next, 1 + i);
+    for (let ring = 0; ring < TORSO.length - 3; ring++) {
+      const a = 1 + ring * segments + i, b = 1 + ring * segments + next;
+      indices.push(a, b, a + segments, b, b + segments, a + segments);
+    }
+    const a = pole - segments + i, b = pole - segments + next;
+    indices.push(a, b, pole);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** Unreviewed runtime proxy only: the accepted factory model remains the hero asset.
  * Rounded forms, pale dorsal coat and dark extremities read at the gameplay camera distance.
  * Keep the same independently posed groups and seven meshes; all colours are vertex colours or constants.
@@ -59,6 +115,9 @@ function bear(): Group {
   // Rest-height colour is continuous across the separate moving groups.
   function form(x: number, y: number, z: number, rx: number, ry: number, rz: number, offset = 0, pitch = 0, pigment?: number, small = false) {
     const geometry = new SphereGeometry(1, small ? 6 : 12, small ? 4 : 8).scale(rx, ry, rz).rotateX(pitch);
+    return coloured(geometry, x, y, z, offset, pigment);
+  }
+  function coloured(geometry: BufferGeometry, x: number, y: number, z: number, offset = 0, pigment?: number) {
     const positions = geometry.attributes.position!, colours = new Float32Array(positions.count * 3);
     for (let i = 0; i < positions.count; i++) {
       const height = Math.max(0, Math.min(1, (positions.getY(i) + y + offset) / 0.7));
@@ -71,9 +130,7 @@ function bear(): Group {
   }
   // Full rump, deep chest, a rising shoulder and a thick, forward-sloping neck.
   body.add(joined(
-    form(0, 0.47, -0.10, 0.183, 0.196, 0.365),
-    form(0, 0.49, 0.17, 0.157, 0.184, 0.215, 0, -0.18),
-    form(0, 0.565, 0.29, 0.122, 0.139, 0.158, 0, -0.42),
+    coloured(torsoGeometry(), 0, 0, 0),
     form(0, 0.48, -0.445, 0.055, 0.067, 0.045, 0, 0, undefined, true),
   ));
 

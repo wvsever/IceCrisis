@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>VP-01 proxy comparison</title></head>
+<body style="margin:0;background:#43566a"><script type="module">
+import { ACESFilmicToneMapping, DirectionalLight, HemisphereLight, Mesh, OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { createPlaceholder } from '../../src/assets/placeholders.ts';
+import { baselineBear } from './bear-proxy-baseline.ts';
+
+const width = 640, height = 360;
+const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(width, height);
+renderer.toneMapping = ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.setClearColor(0x43566a);
+document.body.append(renderer.domElement);
+const scene = new Scene(), sun = new DirectionalLight(0xffefd7, 3.2);
+sun.position.set(3, 5, 2);
+scene.add(sun, new HemisphereLight(0xdce9fa, 0xb9c7d1, 1.2));
+const models = { before: baselineBear(), after: createPlaceholder('polar-bear-cub') };
+scene.add(...Object.values(models));
+const ortho = new OrthographicCamera(-1.05, 1.05, 1.05 * height / width, -1.05 * height / width, 0.1, 30);
+const perspective = new PerspectiveCamera(58, width / height, 0.15, 30);
+const views = { front: [0, 0.43, 3], side: [3, 0.43, 0], rear: [0, 0.43, -3] };
+window.proxyCompare = (version, view) => {
+  if (!Object.hasOwn(models, version) || !(view === 'gameplay-distance' || Object.hasOwn(views, view))) throw Error('Unknown view or model');
+  for (const [name, model] of Object.entries(models)) model.visible = name === version;
+  const camera = view === 'gameplay-distance' ? perspective : ortho;
+  if (view === 'gameplay-distance') {
+    // Representative 5.4 m, 58-degree shoulder view; actual gameplay remains in the game QA tests.
+    camera.position.set(0.9, 0.6 + 5.4 * Math.sin(0.46), -5.4 * Math.cos(0.46));
+    camera.lookAt(0.9, 0.6, 1.8);
+  } else {
+    camera.position.set(...views[view]);
+    camera.lookAt(0, 0.39, 0.08);
+  }
+  camera.updateMatrixWorld();
+  renderer.render(scene, camera);
+  let vertices = 0, triangles = 0, geometryBytes = 0;
+  models[version].traverse(object => {
+    if (!(object instanceof Mesh)) return;
+    const g = object.geometry;
+    vertices += g.attributes.position.count;
+    triangles += g.index.count / 3;
+    geometryBytes += g.index.array.byteLength;
+    for (const attr of Object.values(g.attributes)) geometryBytes += attr.array.byteLength;
+  });
+  const gl = renderer.getContext(), pixels = new Uint8Array(width * height * 4);
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  let subjectPixels = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i] !== pixels[0] || pixels[i+1] !== pixels[1] || pixels[i+2] !== pixels[2]) subjectPixels++;
+  }
+  return { version, view, width, height, vertices, triangles, geometryBytes, drawCalls: renderer.info.render.calls,
+    renderedTriangles: renderer.info.render.triangles, textures: renderer.info.memory.textures,
+    subjectPixels, renderer: gl.getParameter(gl.RENDERER) };
+};
+window.proxyDispose = () => {
+  const materials = new Set();
+  for (const model of Object.values(models)) model.traverse(o => {
+    if (o instanceof Mesh) { o.geometry.dispose(); materials.add(o.material); }
+  });
+  for (const material of materials) material.dispose();
+  renderer.dispose();
+};
+window.proxyCompare('after', 'side');
+</script></body></html>
