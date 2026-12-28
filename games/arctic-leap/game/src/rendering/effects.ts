@@ -159,9 +159,9 @@ export class Effects {
       // Uneven: one side throws higher than the other.
       const side = 0.72 + 0.28 * Math.cos(angle - lean);
       if (i < spray) {
-        const wide = this.between(0.2, 0.42) * force * (body ? 1.7 : 1);
-        this.sprite(SPRAY, birth, this.between(0.25, 0.48), x, 0.02, z, Math.sin(angle) * 1.5 * force, this.between(2.2, 4.6) * force * side, Math.cos(angle) * 1.5 * force,
-          wide * 0.4, wide * 1.4, body ? 0.62 : 0.46, 0, 3);
+        const wide = this.between(0.2, 0.42) * force * (body ? 1.15 : 1), away = (body ? this.between(1.6, 3) : 1.5) * force;
+        this.sprite(SPRAY, birth, this.between(0.25, 0.48), x, 0.02, z, Math.sin(angle) * away, (body ? this.between(1.3, 3.1) : this.between(2.2, 4.6)) * force * side, Math.cos(angle) * away,
+          wide * 0.4, wide * 1.4, body ? 0.85 : 0.6, 0, body ? 1.6 : 2.4);
       } else {
         const speed = this.between(0.5, 1.05) * force, up = this.between(3, 5.6) * speed * side, away = this.between(0.7, 2.6) * speed;
         const size = this.random() < 0.25 ? this.between(0.026, 0.044) : this.between(0.012, 0.032);

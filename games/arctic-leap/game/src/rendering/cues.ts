@@ -18,6 +18,8 @@ const CLEAR = 1;
 const LINGER = 0.15;
 /** How strongly the landing stays marked once the bear has jumped: nothing is left to choose. */
 const FLYING = 0.7;
+/** Metres over which the mark of a fall into the water fades at the end, or it would lie across the bear and its splash. */
+const ABOVE = 0.9;
 /** Ripples further away than this are not shown through the bear. */
 const NEAR = 14;
 
@@ -160,7 +162,7 @@ export class Cues {
     const jump = preview ?? this.released;
     if (jump) {
       const { path, end, verdict } = jump, start = path[0]!, reach = Math.hypot(end.x - start.x, end.z - start.z);
-      const opacity = (preview ? clamp((reach - CLEAR) / 0.5, 0, 1) : FLYING * clamp(this.left / LINGER, 0, 1));
+      const opacity = (preview ? clamp((reach - CLEAR) / 0.5, 0, 1) : FLYING * clamp(this.left / LINGER, 0, 1) * (end.y < 0.1 ? flying ? clamp((bear.y - end.y) / ABOVE, 0, 1) : 0 : 1));
       this.landing.show({ x: end.x, y: Math.max(0.02, end.y + 0.02), z: end.z }, 0.58, opacity, VERDICT_SHAPE[verdict], VERDICT_COLOR[verdict]);
     } else this.landing.hide();
 
