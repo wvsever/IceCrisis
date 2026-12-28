@@ -130,7 +130,7 @@ void main() {
   vec3 body = vec3(0.006, 0.040, 0.076) + vec3(0.008, 0.050, 0.070) * clamp(0.45 + vHeight * 5.0, 0.0, 1.0) + vec3(0.020, 0.150, 0.165) * nearIce;
 ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` : ''}  // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
   body *= clamp(1.0 + mix(2.0, 1.0, nearIce) * (dot(normal, SUN) - SUN.y), 0.45, 2.2);
-  vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${(0.9 * (light.night?.path ?? 1))};
+  vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${light.night ? `(0.9 * mix(${light.night.path.near.toFixed(3)}, ${light.night.path.far.toFixed(3)}, smoothstep(9.0, 26.0, distance)))` : 0.9};
   // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
   float cover = mix(0.88, 0.40, smoothstep(0.75, 0.10, edge));
   cover = mix(cover, 1.0, max(fresnel, 1.0 - exp(-distance * 0.03)));

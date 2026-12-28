@@ -34,8 +34,8 @@ export interface LightProfile {
     readonly behind: number;
     /** Share of `fill` that the depth of the water gives back. */
     readonly depth: number;
-    /** Strength of the moon's path on the water, which would hide the bear if it were as strong as the sun's. */
-    readonly path: number;
+    /** Strength of the moon's path on the water. Around the bear it would hide the bear if it were as strong as further away. */
+    readonly path: { readonly near: number; readonly far: number };
     /** How strongly wet fish throw back the light, so that they stand out from the dark water. */
     readonly shimmer: number;
     /** How much brighter the preview of a jump is than by day, now that it lies on grey snow. */
@@ -72,7 +72,7 @@ export const AURORA: LightProfile = {
     cloud: [0.022, 0.036, 0.052], cloudAtSun: [0.090, 0.115, 0.145], disc: [1.0, 0.98, 0.92], discStrength: 1, discEdge: [0.99968, 0.99974],
   },
   haze: new Color(0.025, 0.048, 0.070),
-  night: { fill: [0.085, 0.115, 0.135], aurora: 0.46, glow: { color: new Color(0.55, 1, 0.82), intensity: 0.06 }, behind: 0.35, depth: 0.4, path: 0.03, shimmer: 0.24, marks: 1.25, stars: 0.9, bounce: 0.22 },
+  night: { fill: [0.085, 0.115, 0.135], aurora: 0.46, glow: { color: new Color(0.55, 1, 0.82), intensity: 0.06 }, behind: 0.35, depth: 0.4, path: { near: 0.03, far: 0.3 }, shimmer: 0.24, marks: 1.25, stars: 0.9, bounce: 0.22 },
   exposure: 5.5,
 };
 

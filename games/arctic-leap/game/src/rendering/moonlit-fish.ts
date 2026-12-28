@@ -24,7 +24,7 @@ float snowBehind() {
   light: /* glsl */ `
   float fishSnow = snowBehind();
   // Wet scales throw the light of the sky back, most along the edge. Before snow that would only make the fish vanish.
-  totalEmissiveRadiance += vec3(0.78, 0.95, 1.0) * ${strength.toFixed(3)} * (0.10 + 0.25 * diffuseColor.rgb + 0.75 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0)) * (1.0 - fishSnow);`,
+  totalEmissiveRadiance += vec3(0.78, 0.95, 1.0) * ${strength.toFixed(3)} * (0.02 + 0.75 * diffuseColor.rgb + 0.75 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0)) * (1.0 - fishSnow);`,
   shade: /* glsl */ `
   outgoingLight *= mix(1.0, ${SILHOUETTE.toFixed(2)}, fishSnow);`,
 });
