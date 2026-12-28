@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, 
   LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, Texture,
-  Vector3, WebGLRenderer, type PerspectiveCamera,
+  Vector3, type WebGLRenderer, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
@@ -33,6 +33,7 @@ import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
 import { createSky, skyLight } from './sky';
 import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
+import { LegacyGraphics, renderPasses } from './graphics';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
@@ -47,7 +48,9 @@ const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
+  readonly graphics: LegacyGraphics;
   private readonly renderer: WebGLRenderer;
+  private disposed = false;
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};
@@ -96,11 +99,9 @@ export class SceneView {
   private readonly heights: number[];
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT) {
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.graphics = new LegacyGraphics(container);
+    this.renderer = this.graphics.legacy;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.domElement.tabIndex = -1;
-    this.renderer.domElement.setAttribute('aria-label', 'Game view');
-    container.append(this.renderer.domElement);
 
     useFilm(this.renderer, profile);
     // The shadows are drawn once per frame and shared with the reflection.
@@ -172,14 +173,13 @@ export class SceneView {
     this.scene.add(this.collision);
   }
 
-  get canvas() { return this.renderer.domElement; }
+  get canvas() { return this.graphics.canvas; }
 
   toggleCollision() { this.collision.visible = !this.collision.visible; }
 
   resize(width: number, height: number, density: number) {
     const used = Math.min(density, this.quality.density);
-    this.renderer.setPixelRatio(used);
-    this.renderer.setSize(width, height, false);
+    this.graphics.resize(width, height, used);
     this.ocean.resize(width, height, used);
   }
 
@@ -242,16 +242,19 @@ export class SceneView {
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.profile.sun.direction, 35);
     this.renderer.shadowMap.needsUpdate = true;
     this.stats?.begin();
-    this.detail.use('mirror', camera, bear.floe);
-    this.fur?.use('mirror', camera);
-    for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
-    this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
-      ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
-    this.stats?.drew('mirror');
-    this.detail.use('main', camera, bear.floe);
-    this.fur?.use('main', camera);
-    this.renderer.render(this.scene, camera);
-    this.stats?.drew('main');
+    renderPasses(() => {
+      this.detail.use('mirror', camera, bear.floe);
+      this.fur?.use('mirror', camera);
+      for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
+      this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
+        ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
+      this.stats?.drew('mirror');
+    }, () => {
+      this.detail.use('main', camera, bear.floe);
+      this.fur?.use('main', camera);
+      this.graphics.render(this.scene, camera);
+      this.stats?.drew('main');
+    });
     this.stats?.end();
   }
 
@@ -386,6 +389,8 @@ export class SceneView {
 
   /** Releases every GPU resource and the canvas. */
   dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
     this.stats?.dispose();
     this.detail.dispose();
     this.fur?.dispose();
@@ -404,8 +409,6 @@ export class SceneView {
     this.scenery.dispose();
     this.light.dispose();
     this.sun.shadow.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.canvas.remove();
+    this.graphics.dispose();
   }
 }
