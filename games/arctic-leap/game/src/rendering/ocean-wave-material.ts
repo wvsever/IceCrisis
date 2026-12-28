@@ -12,15 +12,20 @@ import { SWELL_COMPONENTS, SWELL_FADE } from './water-surface';
 export function createOceanWaveMaterial() {
   const time = uniform(0);
   const spectrum = (p: typeof positionWorld.xz) => {
-    let height = float(0), sx = float(0), sz = float(0);
-    for (const { kx, kz, omega, amplitude } of SWELL_COMPONENTS) {
+    const waves = SWELL_COMPONENTS.map(({ kx, kz, omega, amplitude }) => {
       const phase = p.dot(vec2(kx, kz)).sub(time.mul(omega));
-      height = height.add(phase.sin().mul(amplitude));
       const gradient = phase.cos().mul(amplitude);
-      sx = sx.add(gradient.mul(kx));
-      sz = sz.add(gradient.mul(kz));
-    }
-    return { height, slope: vec2(sx, sz) };
+      return {
+        height: phase.sin().mul(amplitude),
+        slope: vec2(gradient.mul(kx), gradient.mul(kz)),
+      };
+    });
+    // The shared spectrum is nonempty. Reduce expression nodes directly,
+    // rather than assigning expressions to narrowly typed constant nodes.
+    return {
+      height: waves.map(w => w.height).reduce((a, b) => a.add(b)),
+      slope: waves.map(w => w.slope).reduce((a, b) => a.add(b)),
+    };
   };
 
   const material = new MeshBasicNodeMaterial();
