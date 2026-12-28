@@ -1,0 +1,54 @@
+import { expect, test } from '@playwright/test';
+import { createServer } from 'vite';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+const requested = process.env.GPU_CI_BACKEND;
+test('GPU-04 actual-backend ocean node draws change with presentation time and quality', async ({ page, browser }, info) => {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  const errors = [], external = [], measurements = [];
+  let status;
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('No fixture TCP address');
+    const origin = 'http://127.0.0.1:' + address.port;
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('request', request => {
+      const u = new URL(request.url());
+      if (!['data:', 'blob:'].includes(u.protocol) && u.origin !== origin) external.push(request.url());
+    });
+    await page.goto(origin + '/gpu-ci/fixtures/ocean-wave.html?backend=' + requested);
+    await page.waitForFunction(() => window.oceanStatus !== undefined);
+    status = await page.evaluate(() => window.oceanStatus);
+    expect(status.status, status.reason).toBe('ready');
+    expect(status.actual).toBe(requested);
+    const images = [];
+    for (const [quality, time, distance] of [
+      ['low', 1, 5], ['high', 1, 5], ['high', 1.7, 5], ['high', 1, 5], ['medium', 1, 30],
+    ]) {
+      const result = await page.evaluate(s => window.drawOcean(s), { quality, time, distance });
+      measurements.push(result);
+      expect(result.actual).toBe(requested);
+      expect(result.draws).toBeGreaterThan(0);
+      expect(result.triangles).toBeGreaterThan(0);
+      images.push(await page.locator('canvas').screenshot({ path: info.outputPath('ocean-' + images.length + '.png') }));
+    }
+    expect(images[0].equals(images[1])).toBe(false);
+    expect(images[1].equals(images[2])).toBe(false);
+    expect(images[1].equals(images[3])).toBe(true);
+    expect(measurements[0].triangles).toBe(measurements[1].triangles);
+    await page.evaluate(() => { window.disposeOcean(); window.disposeOcean(); });
+    await expect(page.locator('canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    expect(external).toEqual([]);
+  } finally {
+    const report = info.outputPath('ocean-wave.json');
+    await mkdir(dirname(report), { recursive: true });
+    await writeFile(report, JSON.stringify({ head: process.env.HEAD_SHA ?? null, browser: browser.version(),
+      requested, status, measurements, errors, external,
+      environment: 'software CI, isolated node ocean, not integrated gameplay or hardware performance' }, null, 2));
+    await server.close();
+  }
+});
