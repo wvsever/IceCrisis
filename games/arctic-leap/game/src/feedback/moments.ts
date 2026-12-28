@@ -2,6 +2,7 @@ import { BEAR, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, type Course } from '../simulation/course';
 import type { Point, Vec3 } from '../simulation/math';
 import type { Bear, GameState, JumpPrediction } from '../simulation/simulation';
+import { swimWake, type SwimWake } from './swim-wake';
 
 export type Paw = 'FL' | 'FR' | 'HL' | 'HR';
 
@@ -11,7 +12,7 @@ export type Paw = 'FL' | 'FR' | 'HL' | 'HR';
  */
 export type Moment =
   | { type: 'step'; position: Vec3; yaw: number; paw: Paw; floe: number; running: boolean }
-  | { type: 'stroke'; position: Vec3; yaw: number }
+  | { type: 'stroke'; position: Vec3; yaw: number; wake?: SwimWake }
   | { type: 'charge-start' | 'charge-full' | 'charge-cancel' }
   | { type: 'landing-safe' }
   | { type: 'launch'; position: Vec3; yaw: number; floe: number; speed: number }
@@ -102,7 +103,7 @@ export class MomentTracker {
     this.walk(bear, before, found);
     if (bear.mode === 'swim' && Math.hypot(bear.velocity.x, bear.velocity.z) > 0.2) {
       this.swum += DT;
-      if (this.swum >= STROKE) { this.swum -= STROKE; found.push({ type: 'stroke', position: { ...bear.position, y: 0 }, yaw: bear.yaw }); }
+      if (this.swum >= STROKE) { this.swum -= STROKE; found.push({ type: 'stroke', position: { ...bear.position, y: 0 }, yaw: bear.yaw, wake: swimWake(before, bear) }); }
     } else this.swum = 0;
 
     this.course.fish.forEach((fish, i) => {

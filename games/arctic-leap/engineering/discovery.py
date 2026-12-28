@@ -76,6 +76,20 @@ def pr_binding(row):
             "INVALID_PR_BINDING")
     return (head["sha"], base["sha"], base["ref"], row["updated_at"])
 
+def discovery_pr_binding(row):
+    head=row["head"]
+    return (pr_binding(row),head.get("ref"),(head.get("repo") or {}).get("full_name"))
+
+def engineering_issue_from_branch(row):
+    head=row["head"]
+    if (head.get("repo") or {}).get("full_name")!=REPO:
+        return None
+    branch=head.get("ref")
+    match=re.fullmatch(r"arctic-leap/engineering/([1-9][0-9]{0,9})/[1-9][0-9]{0,18}/[a-f0-9]{64}",branch or "")
+    if match is None:
+        return None
+    return issue_id(int(match.group(1)))
+
 def issue_binding(row):
     require(row.get("state") == "open" and isinstance(row.get("updated_at"), str),
             "INVALID_ISSUE_BINDING")
@@ -118,27 +132,30 @@ def discover(api, policy, clock=time.time, dependency_verifier=None):
     prs = pages(api, "pulls?state=open&sort=created&direction=asc", 100, number)
     issues = {n: row for n, row in all_issues.items() if "pull_request" not in row}
     issue_keys = {n: issue_binding(row) for n, row in issues.items()}
-    pr_keys = {n: pr_binding(row) for n, row in prs.items()}
+    pr_keys = {n: discovery_pr_binding(row) for n, row in prs.items()}
     changed = set()
     mentioned = set()
     for n, row in prs.items():
         detail = api.get(f"pulls/{n}")
-        require(number(detail) == n and pr_binding(detail) == pr_keys[n], "PR_DRIFT")
+        require(number(detail) == n and discovery_pr_binding(detail) == pr_keys[n], "PR_DRIFT")
         count = detail.get("changed_files")
         require(type(count) is int and 0 <= count < 3000, "PR_FILE_LIMIT")
         files = pages(api, f"pulls/{n}/files", min(count, 2999), file_name)
         require(len(files) == count, "INCOMPLETE_PR_FILES")
         for name, file in files.items():
             changed.add(name)
-            if file.get("status") == "renamed":
+            if file.get("status") in ("renamed","copied"):
                 previous = file.get("previous_filename")
                 require(isinstance(previous, str) and previous, "MISSING_RENAME_SOURCE")
                 changed.add(previous)
             if len(changed) > 5000:
                 raise ValueError("PR_PATH_LIMIT")
         after = api.get(f"pulls/{n}")
-        require(number(after) == n and pr_binding(after) == pr_keys[n] and
+        require(number(after) == n and discovery_pr_binding(after) == pr_keys[n] and
                 after.get("changed_files") == count, "PR_DRIFT")
+        bound_issue=engineering_issue_from_branch(detail)
+        if bound_issue is not None:
+            mentioned.add(bound_issue)
         # A mention is only conservative blocking evidence, never verified closure.
         for value in (detail.get("body"), detail.get("title")):
             if isinstance(value, str):
@@ -150,7 +167,7 @@ def discover(api, policy, clock=time.time, dependency_verifier=None):
     verified={} if dependency_verifier is None else dependency_verifier(api,needed,set(issues))
     require(isinstance(verified,dict) and set(verified)<=set(needed),"INVALID_DEPENDENCY_EVIDENCE")
     final_prs = pages(api, "pulls?state=open&sort=created&direction=asc", 100, number)
-    require({n: pr_binding(row) for n, row in final_prs.items()} == pr_keys, "PR_INVENTORY_DRIFT")
+    require({n: discovery_pr_binding(row) for n, row in final_prs.items()} == pr_keys, "PR_INVENTORY_DRIFT")
     final_all = pages(api, "issues?state=open&sort=created&direction=asc", 500, number)
     require({n: issue_binding(row) for n, row in final_all.items()
              if "pull_request" not in row} == issue_keys, "ISSUE_INVENTORY_DRIFT")
@@ -165,7 +182,7 @@ def discover(api, policy, clock=time.time, dependency_verifier=None):
                          eligible=True, openPR=n in mentioned,
                          dependenciesSatisfied=all(dep in verified for dep in rule["dependencies"])))
     snapshot = dict(complete=True, observedAt=started, openPRPathsComplete=True,
-                    openPRPaths=sorted(changed), issues=rows)
+                    openPRPaths=sorted(changed), openPRNumbers=sorted(prs), issues=rows)
     if verified:
         snapshot["dependencyEvidence"]={str(n):verified[n] for n in sorted(verified)}
     open_pr_paths(snapshot)
@@ -173,5 +190,5 @@ def discover(api, policy, clock=time.time, dependency_verifier=None):
     return {"snapshot": snapshot,
             "unclassifiedIssues": sorted(set(issues) - set(rules)),
             "dependencyBlockedIssues": sorted(r["issue"] for r in rows if not r["dependenciesSatisfied"]),
-            "openPRHeads": {str(n): list(pr_keys[n][:3]) for n in sorted(prs)},
+            "openPRHeads": {str(n): list(pr_keys[n][0][:3]) for n in sorted(prs)},
             "durationSeconds": observed-started}

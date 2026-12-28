@@ -19,6 +19,51 @@ TIME_TOLERANCE = 1e-5
 POSITION_TOLERANCE = 2e-4
 ROOT_ANGLE_TOLERANCE = 1e-3
 ROOT_BASIS_TOLERANCE = 1e-4
+BONE_LINEAR_TOLERANCE = 2e-4
+MAX_BONES = 256
+BONE_WITNESS_LIMIT = 8 + MAX_SAMPLES*MAX_BONES*48
+
+
+def validate_bone_witness(result):
+    witness = result["sourceAnimationWitness"]
+    data = result["sourceBoneWitnessBytes"]
+    require(data[:8]==b"ARCBONE1" and len(data)<=BONE_WITNESS_LIMIT,
+            "Invalid bone transform witness header or size")
+    offset = 8
+    if witness["status"]=="sampled":
+        rig = result["skinBindingByMesh"][witness["mesh"]]["binding"]["rig"]
+        names = [row["bone"] for row in result["skeletalContractByRig"][rig]["hierarchy"]]
+        require(witness["boneNames"]==names and 0<len(names)<=MAX_BONES,
+                "Invalid bone transform witness identity")
+        for _,clip in sorted(witness["clips"].items()):
+            for row in clip.get("samples",[]):
+                require(type(row["boneOffset"]) is int and row["boneOffset"]==offset,
+                        "Noncontiguous bone transform witness")
+                offset += len(names)*48
+                require(offset<=len(data), "Truncated bone transform witness")
+    require(offset==len(data), "Unexpected trailing bone transform witness")
+
+
+def bone_stats(stats,source,runtime):
+    require(len(source)==12 and len(runtime)==16 and
+            all(math.isfinite(v) for v in tuple(source)+tuple(runtime)),
+            "Nonfinite bone transformation")
+    translation = norm(vector_delta([source[i] for i in (3,7,11)],
+                                    [runtime[i] for i in (3,7,11)]))
+    linear = max(abs(source[i]-runtime[i]) for i in (0,1,2,4,5,6,8,9,10))
+    stats[0] = max(stats[0],translation)
+    stats[1] = max(stats[1],linear)
+    stats[2] += 1
+
+
+def bone_report(errors):
+    bones = {name:{"status":"matched" if row[0]<=POSITION_TOLERANCE and row[1]<=BONE_LINEAR_TOLERANCE else "mismatch",
+                   "samples":row[2],"maxTranslationResidualMetres":row[0],"maxLinearMatrixResidual":row[1]}
+             for name,row in sorted(errors.items())}
+    return {"status":"matched" if all(b["status"]=="matched" for b in bones.values()) else "mismatch",
+            "boneCount":len(bones),"comparisons":sum(row[2] for row in errors.values()),
+            "translationToleranceMetres":POSITION_TOLERANCE,"linearMatrixTolerance":BONE_LINEAR_TOLERANCE,
+            "bones":bones}
 
 
 def quaternion(value):
@@ -236,10 +281,25 @@ def verify_animation(data,result,vertices):
     parents,relevant = ancestors(document,skin["joints"])
     root = witness.get("rootBone")
     hierarchy = result["skeletalContractByRig"][skin["name"]]["hierarchy"]
+    bone_names = witness["boneNames"]
+    require(bone_names==[row["bone"] for row in hierarchy] and set(bone_names)==set(joints)
+            and 0<len(bone_names)<=MAX_BONES, "Incomplete exported animated bone coverage")
+    bone_bytes = result["sourceBoneWitnessBytes"]
     roots = [row["bone"] for row in hierarchy if row["parent"] is None]
     require(root == (roots[0] if len(roots)==1 else None), "Invalid root motion witness binding")
     root_index = joints[root][0] if root is not None else None
-    indices = witness["indices"]
+    mesh_indices = witness["meshIndices"]
+    require(1<=len(mesh_indices)<=8 and witness["mesh"]==min(mesh_indices)
+            and set(mesh_indices)==set(result["skinBindingByMesh"]), "Incomplete animated mesh coverage")
+    indices = []
+    for name,local in sorted(mesh_indices.items()):
+        binding = result["skinBindingByMesh"][name]["binding"]
+        mesh_nodes = [n for n in document["nodes"] if n.get("name")==name and "skin" in n and "mesh" in n]
+        require(len(mesh_nodes)==1 and mesh_nodes[0]["skin"]==node["skin"]
+                and binding["rig"]==skin["name"], "Animated meshes do not share the verified skin")
+        require(local and all(type(i) is int and 0<=i<binding["vertexCount"] for i in local)
+                and local==sorted(set(local)), "Invalid mesh-qualified animation indices")
+        indices.extend((name,i) for i in local)
     require(0 < len(indices) <= MAX_VERTICES and set(vertices)==set(indices) and
             all(vertices[i] is not None for i in indices), "Incomplete animated vertex correspondence")
     animations = {clip["name"]:clip for clip in document.get("animations",[])}
@@ -280,6 +340,8 @@ def verify_animation(data,result,vertices):
             continue
         maximum,squares,count = 0.,0.,0
         root_source,root_runtime = [],[]
+        mesh_errors = {name:[0.,0.,0] for name in mesh_indices}
+        bone_errors = {name:[0.,0.,0] for name in bone_names}
         for row in clip["samples"]:
             total_samples += 1
             require(total_samples <= MAX_SAMPLES, "Animation sample budget exceeded")
@@ -288,6 +350,12 @@ def verify_animation(data,result,vertices):
                     abs(time_seconds-(row["frame"]-first)*period)<=TIME_TOLERANCE and
                     len(row["positions"])==len(indices), "Invalid source animation sample")
             worlds = joint_worlds(document,parents,relevant,tracks,start+time_seconds)
+            offset = row["boneOffset"]
+            require(type(offset) is int and offset>=8 and offset+48*len(bone_names)<=len(bone_bytes),
+                    "Bone sample outside witness")
+            for j,bone_name in enumerate(bone_names):
+                source_transform = struct.unpack_from("<12f",bone_bytes,offset+j*48)
+                bone_stats(bone_errors[bone_name],source_transform,worlds[joints[bone_name][0]])
             if root_index is not None:
                 root_source.append(row["rootWorld"])
                 root_runtime.append(worlds[root_index])
@@ -304,11 +372,21 @@ def verify_animation(data,result,vertices):
                 maximum = max(maximum,error)
                 squares += error*error
                 count += 1
+                stats = mesh_errors[i[0]]
+                stats[0] = max(stats[0],error)
+                stats[1] += error*error
+                stats[2] += 1
         require(count>0, "Empty animation comparison")
         root_report = (root_trajectory(root_source,root_runtime) if root_index is not None
                        else {"status":"unsupported","reason":"Requires exactly one authored skeletal root"})
         reports[name] = {"status":"matched" if maximum<=POSITION_TOLERANCE else "mismatch",
                          "rootMotion":root_report,
+                         "boneTransforms":bone_report(bone_errors),
+                         "meshes":{name:{"status":"matched" if stats[0]<=POSITION_TOLERANCE else "mismatch",
+                                         "vertices":len(mesh_indices[name]),"positionComparisons":stats[2],
+                                         "maxPositionResidualMetres":stats[0],
+                                         "rmsPositionResidualMetres":math.sqrt(stats[1]/stats[2])}
+                                   for name,stats in sorted(mesh_errors.items())},
                          "samples":len(clip["samples"]),"vertices":len(indices),
                          "maxPositionResidualMetres":maximum,"rmsPositionResidualMetres":math.sqrt(squares/count),
                          **coverage}
@@ -317,7 +395,13 @@ def verify_animation(data,result,vertices):
     root_statuses = [row.get("rootMotion",{}).get("status","unsupported") for row in reports.values()]
     root_status = ("mismatch" if "mismatch" in root_statuses else
                    "matched" if root_statuses and all(v=="matched" for v in root_statuses) else "unsupported")
-    return {"status":status,"mesh":witness["mesh"],"clips":reports,"positionToleranceMetres":POSITION_TOLERANCE,
+    bone_statuses = [row.get("boneTransforms",{}).get("status","unsupported") for row in reports.values()]
+    bone_status = ("mismatch" if "mismatch" in bone_statuses else
+                   "matched" if bone_statuses and all(v=="matched" for v in bone_statuses) else "unsupported")
+    return {"status":status,"mesh":witness["mesh"],"meshCount":len(mesh_indices),
+            "boneTransformStatus":bone_status,"boneWitnessSHA256":hashlib.sha256(bone_bytes).hexdigest(),
+            "sampledVerticesByMesh":{name:len(local) for name,local in sorted(mesh_indices.items())},
+            "clips":reports,"positionToleranceMetres":POSITION_TOLERANCE,
             "rootMotionStatus":root_status,"rootBone":root,
             "runtimeSHA256":hashlib.sha256(data).hexdigest(),"keyCount":total_keys,
             "totalExtraVertexSamples":total_extra,"totalTimeSamples":total_samples,
@@ -442,3 +526,85 @@ def root_translation_mutation(data,result,vertices):
     require(report["translationStatus"]=="mismatch" and report["maxTranslationResidualMetres"]>.04,
             "Root translation corruption not detected")
     return "exported-root-translation-corruption"
+
+
+def mesh_local_mutation(data,result,vertices):
+    """Corrupt one secondary mesh probe, preserving every primary mesh probe."""
+    witness = result["sourceAnimationWitness"]
+    require(len(witness["meshIndices"])==2, "Expected two-mesh fixture")
+    primary,secondary = sorted(witness["meshIndices"])
+    changed = dict(vertices)
+    key = (secondary,witness["meshIndices"][secondary][0])
+    point,weights = changed[key]
+    changed[key] = ((point[0]+.05,point[1],point[2]),weights)
+    report = verify_animation(data,result,changed)
+    require(report["status"]=="mismatch" and all(
+        clip["meshes"][primary]["status"]=="matched"
+        and clip["meshes"][secondary]["status"]=="mismatch"
+        for clip in report["clips"].values()), "Secondary mesh mismatch hidden by primary mesh")
+    return "secondary-mesh-local-sampled-position-corruption"
+
+
+def unweighted_bone_mutation(data,result,vertices):
+    """Modify actual GLB animation of an unweighted leaf without moving mesh probes."""
+    document,binary,_ = parse(data)
+    witness = result["sourceAnimationWitness"]
+    name = "synthetic_auxiliary"
+    require(all(name not in weights for _,weights in vertices.values()),
+            "Auxiliary bone unexpectedly influences a sampled vertex")
+    skin = lookup(document["skins"],next(n for n in document["nodes"] if n.get("name")==witness["mesh"])["skin"])
+    index = next(i for i in skin["joints"] if document["nodes"][i].get("name")==name)
+    require(not document["nodes"][index].get("children"), "Auxiliary bone is not a leaf")
+    clip = next(c for c in document["animations"] if c["name"]==sorted(witness["clips"])[0])
+    _,relevant = ancestors(document,skin["joints"])
+    tracks,_ = channels(document,binary,clip,relevant)
+    start = min(t[0][0] for t in tracks.values())
+    end = max(t[0][-1] for t in tracks.values())
+    target = next((c for c in clip["channels"] if c["target"].get("node")==index
+                   and c["target"].get("path")=="translation"),None)
+    base = document["nodes"][index].get("translation",[0,0,0])
+    require("matrix" not in document["nodes"][index], "Auxiliary matrix node unsupported")
+    values = [sample(tracks[(index,"translation")],"translation",t) if target is not None else base
+              for t in (start,end)]
+    payload = bytearray(binary)
+    def accessor(rows,kind):
+        payload.extend(b"\0"*((-len(payload))%4))
+        offset = len(payload)
+        flat = [v for row in rows for v in row]
+        payload.extend(struct.pack("<"+str(len(flat))+"f",*flat))
+        view = len(document["bufferViews"])
+        document["bufferViews"].append({"buffer":0,"byteOffset":offset,"byteLength":4*len(flat)})
+        entry = {"bufferView":view,"componentType":5126,"count":len(rows),"type":kind}
+        if kind=="SCALAR":
+            entry.update(min=[flat[0]],max=[flat[-1]])
+        document["accessors"].append(entry)
+        return len(document["accessors"])-1,offset
+    ir,_ = accessor([(start,),(end,)],"SCALAR")
+    vr,offset = accessor(values,"VEC3")
+    sampler = len(clip["samplers"])
+    clip["samplers"].append({"input":ir,"output":vr,"interpolation":"LINEAR"})
+    if target is None:
+        clip["channels"].append({"sampler":sampler,"target":{"node":index,"path":"translation"}})
+    else:
+        target["sampler"] = sampler
+    document["buffers"][0]["byteLength"] = len(payload)
+    def encode():
+        raw = json.dumps(document,separators=(",",":"),allow_nan=False).encode()
+        raw += b" "*((-len(raw))%4)
+        padded = bytes(payload)+b"\0"*((-len(payload))%4)
+        return (struct.pack("<4sII",b"glTF",2,28+len(raw)+len(padded))
+                +struct.pack("<I4s",len(raw),b"JSON")+raw
+                +struct.pack("<I4s",len(padded),b"BIN\0")+padded)
+    require(verify_animation(encode(),result,vertices)["boneTransformStatus"]=="matched",
+            "Unweighted leaf mutation control does not match")
+    for j,value in enumerate(values):
+        struct.pack_into("<f",payload,offset+j*12,value[0]+.05)
+    report = verify_animation(encode(),result,vertices)
+    row = report["clips"][clip["name"]]["boneTransforms"]
+    require(report["status"]=="matched" and report["rootMotionStatus"]=="matched"
+            and report["boneTransformStatus"]=="mismatch"
+            and row["bones"][name]["status"]=="mismatch"
+            and row["bones"][name]["maxTranslationResidualMetres"]>.04
+            and all(b["status"]=="matched" for key,b in row["bones"].items() if key!=name),
+            "Unweighted leaf animation corruption not isolated")
+    return "exported-unweighted-leaf-translation-corruption"

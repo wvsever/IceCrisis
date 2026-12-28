@@ -1,15 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { DT, FISH, JUMP } from '../src/simulation/constants';
-import { fishPose, floeTop } from '../src/simulation/course';
+import { catchable, fishPose, floeTop } from '../src/simulation/course';
 import { courseProblem, DEFAULT_SEED, findHop, FLOE_COUNT, generateCourse } from '../src/world/generate';
 import { createGame, idleControls, predictJump, stepGame } from '../src/simulation/simulation';
 import { defaultCourse, makeCourse, makeFloe, standAt } from './helpers';
 
 describe('course', () => {
-  test('has ten floes, nine fish, and is the same for the same seed', () => {
+  test('has ten floes, two fish in each of the nine gaps, and is the same for the same seed', () => {
     const course = defaultCourse();
     expect(course.floes).toHaveLength(FLOE_COUNT);
-    expect(course.fish).toHaveLength(FLOE_COUNT - 1);
+    expect(course.fish.map((f) => f.gap)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(course.fish.map((f) => f.id)).toEqual(course.fish.map((_, i) => i));
+    expect(catchable(course)).toBe(FLOE_COUNT - 1);
     expect(generateCourse(DEFAULT_SEED)).toEqual(course);
     expect(generateCourse(1).floes).not.toEqual(course.floes);
   });
@@ -26,9 +28,9 @@ describe('course', () => {
   test('every fish can be caught, for at least 0.5 s of each cycle, on a good jump to the next floe', () => {
     const course = defaultCourse(), step = 0.1;
     for (const fish of course.fish) {
-      const from = course.floes[fish.id]!, to = course.floes[fish.id + 1]!;
+      const from = course.floes[fish.gap]!, to = course.floes[fish.gap + 1]!;
       for (const base of [5, 47]) {
-        let catchable = 0;
+        let time = 0;
         for (let start = base; start < base + fish.period; start += step) {
           const tick = Math.round(start / DT), hop = findHop(course, from, to, tick * DT)!;
           for (let press = 6; press < 48; press += 6) {
@@ -37,13 +39,33 @@ describe('course', () => {
             standAt(course, state, from.id, hop.from);
             state.bear.charge = hop.charge;
             for (let i = 0; i < 90 && (i === 0 || state.bear.mode === 'air'); i++) stepGame(course, state, { ...idleControls(), aimYaw: hop.yaw, catch: i === press });
-            if (state.score.fish === 1 && state.bear.floe === to.id) { catchable += step; break; }
+            if (state.score.fish === 1 && state.bear.floe === to.id) { time += step; break; }
           }
         }
-        expect(catchable, `fish ${fish.id}`).toBeGreaterThanOrEqual(0.5);
+        expect(time, `fish ${fish.id}`).toBeGreaterThanOrEqual(0.5);
       }
     }
   });
+
+  test('the two fish of a gap never leap together, keep apart, and halve the wait', () => {
+    const { fish } = defaultCourse();
+    for (const first of fish.slice(0, 9)) {
+      const second = fish.find((f) => f.gap === first.gap && f !== first)!;
+      let wait = 0, longest = 0;
+      for (let t = 0; t < 3 * first.period; t += DT) {
+        const a = fishPose(first, t), b = fishPose(second, t);
+        expect(a.phase === 'leap' && b.phase === 'leap').toBe(false);
+        expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeGreaterThan(0.3);
+        wait = a.phase === 'leap' || b.phase === 'leap' ? 0 : wait + DT;
+        longest = Math.max(longest, wait);
+      }
+      expect(longest).toBeLessThan(first.period / 2 - FISH.leapTime + 2 * DT);
+    }
+  });
+
+  test('the second fish keeps clear of the ice on other courses too', () => {
+    for (const seed of [1, 2, 3]) expect(courseProblem(generateCourse(seed)), `seed ${seed}`).toBeNull();
+  }, 30_000);
 
   test('a full charge overshoots on most hops, where a chosen charge lands well inside', () => {
     const course = defaultCourse();
