@@ -1,12 +1,12 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, ShaderMaterial, Vector3,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial, Vector3,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
 import type { Course } from '../simulation/course';
 import { clamp, createRandom, lerp, type Vec3 } from '../simulation/math';
 import { FLOE_SHAPES } from '../simulation/shapes';
 import { placePack } from '../world/pack';
-import { decorate, icePose, type FarBerg, type IcePiece } from '../world/decoration';
+import { decorate, type FarBerg } from '../world/decoration';
 import { airAt } from './film';
 import { createPanorama } from './panorama';
 import { PackIce } from './pack-ice';
@@ -40,7 +40,7 @@ export class Scenery {
   /** The larger icebergs, one object each. */
   readonly icebergs: Object3D[];
   private readonly land: Mesh;
-  private readonly ice: { mesh: InstancedMesh; pieces: IcePiece[] }[];
+  private readonly ice: ReturnType<typeof brokenIce>[];
   /** Floes out of the player's reach, all around the course. */
   readonly pack: PackIce;
   private readonly slush: Mesh<BufferGeometry, ShaderMaterial>;
@@ -70,28 +70,12 @@ export class Scenery {
     this.group.add(this.land, farBergs(byLooks(plan.farBergs).slice(0, level.farBergs), light), ...this.icebergs, ...this.unreflected);
   }
 
-  private readonly matrix = new Matrix4();
-  private readonly turn = new Quaternion();
-  private readonly lean = new Quaternion();
-  private readonly axis = new Vector3();
-  private readonly place = new Vector3();
-  private readonly size = new Vector3();
-  private readonly up = new Vector3(0, 1, 0);
-
   /** `time` is game time, so the scenery stands still while the game is paused. */
   update(time: number, bear: Vec3) {
     this.land.position.x = bear.x;
     this.land.position.z = bear.z;
     this.slush.material.uniforms.uTime!.value = time;
-    for (const { mesh, pieces } of this.ice) {
-      pieces.forEach((piece, i) => {
-        const p = icePose(piece, time);
-        this.turn.setFromAxisAngle(this.up, p.yaw);
-        this.lean.setFromAxisAngle(this.axis.set(Math.cos(p.tiltTowards), 0, Math.sin(p.tiltTowards)), p.tilt);
-        mesh.setMatrixAt(i, this.matrix.compose(this.place.set(p.x, p.y, p.z), this.lean.multiply(this.turn), this.size.set(piece.size, piece.height, piece.size * 0.8)));
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+    for (const batch of this.ice) batch.update(time);
     wave(this.cloth, time);
   }
 

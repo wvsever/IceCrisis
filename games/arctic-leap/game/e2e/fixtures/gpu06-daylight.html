@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-06 daylight qualification</title></head>
+<body style="margin:0;background:#222"><script type="module">
+import { Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
+import { WebGPURenderer } from 'three/webgpu';
+import { DAYLIGHT } from '../../src/rendering/light.ts';
+import { QUALITY } from '../../src/rendering/quality.ts';
+import { createDaylightSun, createNodeSky, createNodeSkyLight, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
+
+import { StableSunShadow } from '../../src/rendering/stable-sun-shadow.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+const resources = [];
+let renderer;
+let disposed = false;
+function dispose() {
+  if (disposed) return;
+  disposed = true;
+  try {
+    for (const release of resources.reverse()) release();
+  } finally {
+    renderer?.dispose();
+    renderer?.domElement.remove();
+  }
+}
+window.disposeDaylight = dispose;
+
+async function initialize() {
+  if (requested === 'webgpu' && (!isSecureContext || !navigator.gpu)) {
+    window.daylightStatus = { status: 'unavailable', reason: 'Secure-context WebGPU API unavailable', requested };
+    return;
+  }
+  if (requested === 'webgpu' && !(await navigator.gpu.requestAdapter())) {
+    window.daylightStatus = { status: 'unavailable', reason: 'No WebGPU adapter exposed', requested };
+    return;
+  }
+  renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl' : 'unknown';
+  if (actual !== requested) throw Error('Requested ' + requested + ', initialized ' + actual);
+  renderer.setPixelRatio(1);
+  renderer.setSize(320, 240);
+  renderer.info.autoReset = false;
+  renderer.shadowMap.enabled = true;
+  useNodeFilm(renderer);
+  document.body.append(renderer.domElement);
+  const scene = new Scene(), camera = new PerspectiveCamera(50, 320 / 240, 0.1, 50);
+  camera.position.set(0, 1.65, 4.1);
+  camera.lookAt(0, 0.85, 0);
+  const sky = createNodeSky(QUALITY.medium.cloudDetail);
+  sky.position.copy(camera.position);
+  scene.add(sky);
+  resources.push(() => { sky.geometry.dispose(); sky.material.dispose(); });
+  const start = performance.now();
+  const environment = createNodeSkyLight(renderer, QUALITY.medium.cloudDetail);
+  const bakeSubmissionMs = performance.now() - start;
+  resources.push(() => { scene.environment = null; environment.dispose(); });
+  const sun = createDaylightSun(QUALITY.low);
+  const tracking = new StableSunShadow(sun);
+  const anchor = new Vector3();
+  const right = new Vector3().crossVectors(sun.shadow.camera.up, DAYLIGHT.sun.direction).normalize();
+  const texel = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+  tracking.follow(anchor, DAYLIGHT.sun.direction);
+  const original = sun.target.position.clone();
+  tracking.follow(right.clone().multiplyScalar(texel * 0.49), DAYLIGHT.sun.direction);
+  const subTexelShift = sun.target.position.distanceTo(original);
+  tracking.follow(right.clone().multiplyScalar(texel * 0.51), DAYLIGHT.sun.direction);
+  const boundaryShift = sun.target.position.distanceTo(original);
+  tracking.follow(anchor, DAYLIGHT.sun.direction);
+  scene.add(sun, sun.target);
+  resources.push(() => sun.shadow.dispose());
+  const plane = new Mesh(new PlaneGeometry(9, 9), new MeshStandardMaterial({ color: 0xe7eef4, roughness: 0.9 }));
+  plane.rotation.x = -Math.PI / 2;
+  plane.receiveShadow = true;
+  scene.add(plane);
+  resources.push(() => { plane.geometry.dispose(); plane.material.dispose(); });
+  const sphere = new SphereGeometry(0.55, 32, 24);
+  resources.push(() => sphere.dispose());
+  // Neutral rough surface and polished blue surface expose changes in diffuse and specular IBL.
+  for (const [x, color, roughness] of [[-0.8, 0xece7df, 0.82], [0.8, 0x7299b6, 0.18]]) {
+    const material = new MeshStandardMaterial({ color, roughness, metalness: 0 });
+    const sample = new Mesh(sphere, material);
+    sample.position.set(x, 0.55, 0);
+    sample.castShadow = sample.receiveShadow = true;
+    scene.add(sample);
+    resources.push(() => material.dispose());
+  }
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  window.drawDaylight = async mode => {
+    scene.environment = mode === 'direct-only' ? null : environment.texture;
+    sun.intensity = mode === 'environment-only' ? 0 : DAYLIGHT.sun.intensity;
+    renderer.shadowMap.enabled = mode !== 'no-shadows';
+    const cpuSubmissionMs = [];
+    for (let i = 0; i < 3; i++) {
+      await nextFrame();
+      renderer.info.reset();
+      const before = performance.now();
+      renderer.render(scene, camera);
+      cpuSubmissionMs.push(performance.now() - before);
+    }
+    await nextFrame();
+    const stats = renderer.info.render;
+    return { requested, actual, mode, triangles: stats.triangles, draws: stats.drawCalls,
+      bakeSubmissionMs, cpuSubmissionMs, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
+  };
+  await window.drawDaylight('combined');
+  window.daylightStatus = { status: 'ready', requested, actual };
+}
+initialize().catch(error => {
+  try { dispose(); } finally {
+    window.daylightStatus = { status: 'failed', requested, reason: String(error) };
+  }
+});
+</script></body></html>

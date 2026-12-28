@@ -9,6 +9,7 @@ import type { Bear } from '../simulation/simulation';
 import { DAYLIGHT, type LightProfile } from './light';
 import { airMaterial, BREATH, DROP, foamMaterial, POWDER, printMaterial, SNOW, SPRAY, snowfallMaterial, type EffectUniforms } from './effects/materials';
 import { Pool } from './effects/pool';
+import { snowfallPool } from './effects/snowfall';
 import { spriteTexture } from './effects/texture';
 import type { QualityName } from './quality';
 
@@ -87,7 +88,7 @@ export class Effects {
       { pool: this.foam, mesh: this.add(this.foam, foamMaterial(this.uniforms, light), 0.5) },
       { pool: this.air, mesh: this.add(this.air, airMaterial(this.uniforms, light), 3) },
     ];
-    if (level.flakes) this.add(this.flakes(level.flakes), snowfallMaterial(this.uniforms, light), 2);
+    if (level.flakes) this.add(snowfallPool(level.flakes), snowfallMaterial(this.uniforms, light), 2);
     this.reset();
   }
 
@@ -99,13 +100,6 @@ export class Effects {
     mesh.onBeforeRender = (renderer) => { this.uniforms.uPixels.value = renderer.getDrawingBufferSize(this.size).y; };
     this.group.add(mesh);
     return mesh;
-  }
-
-  private flakes(count: number): Pool {
-    const random = createRandom(29), pool = new Pool(count, ['from', 'go']);
-    for (let i = 0; i < count; i++) pool.set(pool.add(0, 1), 0, random(), random(), random(), 0.012 + 0.016 * random());
-    pool.geometry.deleteAttribute('go');
-    return pool;
   }
 
   /** Geometry and materials are released with the scene; the shared texture is not part of either. */

@@ -1,0 +1,67 @@
+import { DoubleSide } from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import {
+  attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, float, fract,
+  max, mix, positionGeometry, smoothstep, texture, uniform, uv, varying, vec3, vec4,
+} from 'three/tsl';
+import { DAYLIGHT, type LightProfile } from '../light';
+import type { EffectUniforms } from './materials';
+
+/**
+ * GPU-07: isolated TSL port of the ambient snowfall pass.
+ * The caller owns the shared sprite texture and pool. Use only with a qualified
+ * node-capable renderer; the existing WebGLRenderer still uses snowfallMaterial.
+ * All movement is analytic from gameplay time, not the renderer's wall clock.
+ */
+export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfile = DAYLIGHT) {
+  const time = uniform(uniforms.uTime.value);
+  const pixels = uniform(uniforms.uPixels.value);
+  const material = new MeshBasicNodeMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.004,
+  });
+  const seed = attribute('from', 'vec4');
+  const own = fract(seed.x.mul(7.31).add(seed.z.mul(3.17)));
+  const box = vec3(17, 7, 17);
+  const drift = vec3(0.45, 0, 0.18).mul(own.mul(0.6).add(0.8))
+    .sub(vec3(0, own.mul(0.5).add(0.55), 0));
+  const sway = vec3(
+    time.mul(own.add(0.7)).add(own.mul(40)).sin(),
+    0,
+    time.mul(float(0.9).sub(own.mul(0.4))).add(own.mul(17)).cos(),
+  ).mul(0.22);
+  const center = cameraPosition.add(vec3(
+    // Multiplication by a direction basis vector selects the matching matrix column.
+    cameraViewMatrix.mul(vec4(1, 0, 0, 0)).z.mul(-6), -0.5,
+    cameraViewMatrix.mul(vec4(0, 0, 1, 0)).z.mul(-6),
+  ));
+  // fract, unlike a signed remainder, wraps negative world positions correctly.
+  const off = fract(seed.xyz.mul(box).add(drift.mul(time)).add(sway).sub(center).div(box))
+    .sub(0.5).mul(box);
+  const at = center.add(off);
+  const away = at.sub(cameraPosition).length();
+  const edge = vec3(1).sub(smoothstep(vec3(0.40), vec3(0.5), off.abs().div(box)));
+  const view = cameraViewMatrix.mul(vec4(at, 1));
+  const distance = view.z.negate();
+  const least = max(distance, 0).mul(5.2).div(max(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y.mul(pixels), 0.0001));
+  const wide = max(seed.w, least);
+  const alpha = edge.x.mul(edge.y).mul(edge.z).mul(0.95)
+    .mul(smoothstep(2, 3.6, away)).mul(smoothstep(0, 0.3, at.y))
+    .mul(max(seed.w.div(wide), 0.75));
+  const corner = positionGeometry.xy.mul(wide);
+  material.vertexNode = cameraProjectionMatrix.mul(vec4(
+    view.x.add(corner.x), view.y.add(corner.y), view.z, view.w,
+  ));
+  const white = vec3(light.sun.color.r, light.sun.color.g, light.sun.color.b).mul(0.50).add(vec3(0.20, 0.28, 0.38));
+  const haze = vec3(light.haze.r, light.haze.g, light.haze.b);
+  material.colorNode = mix(white, haze, smoothstep(40, 420, varying(distance)));
+  material.opacityNode = texture(uniforms.uSprites.value, uv()).r.mul(varying(alpha));
+
+  return {
+    material,
+    /** Explicitly synchronized once per render by the owning effect pass. */
+    sync() {
+      time.value = uniforms.uTime.value;
+      pixels.value = Math.max(1, uniforms.uPixels.value);
+    },
+  };
+}

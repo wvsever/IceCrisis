@@ -13,6 +13,25 @@ for (const { look, option, assetStatus } of [
 ]) test(`crosses all ten floes, catches fish and falls in once, with ${look}`, async ({ page, browser }, info) => {
   test.setTimeout(900_000);
   const seed = 20261227;
+  // Observe successful context creation on the actual game canvas, without creating a test context.
+  // This is a test-only observation, not an adapter/device or pipeline qualification.
+  await page.addInitScript(() => {
+    const contexts = new WeakMap<HTMLCanvasElement, string>();
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, ...args: [string, ...unknown[]]) {
+      const context = Reflect.apply(original, this, args);
+      if (context && ['webgpu', 'webgl2', 'webgl', 'experimental-webgl'].includes(args[0])) {
+        contexts.set(this, args[0]);
+      }
+      return context;
+    } as typeof original;
+    Object.defineProperty(window, '__gpu10CanvasContext', {
+      value: () => {
+        const canvas = document.querySelector<HTMLCanvasElement>('#game canvas');
+        return canvas ? contexts.get(canvas) ?? 'unknown' : 'no-canvas';
+      },
+    });
+  });
   await page.goto(`/?debug&quality=low&seed=${seed}${option}`);
   await page.check('#drag');
   await page.click('#start');
@@ -22,7 +41,7 @@ for (const { look, option, assetStatus } of [
     const sample = await page.evaluate(() => {
       const view = (window as any).arcticLeap;
       const state = view.state();
-      return { tick: state.tick, mode: state.bear.mode, score: state.score, aim: view.aim(), report: view.drawn() };
+      return { tick: state.tick, mode: state.bear.mode, score: state.score, aim: view.aim(), report: view.drawn(), canvasContext: (window as any).__gpu10CanvasContext() };
     });
     checkpoints.push({ name, ...sample });
   };
@@ -57,9 +76,12 @@ for (const { look, option, assetStatus } of [
   console.log('busiest frame:', JSON.stringify(await expectWithinBudget(page)));
   const environment = await page.evaluate(() => ({ userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency, devicePixelRatio, viewport: { width: innerWidth, height: innerHeight } }));
   await writeRuntimeEvidence(info.outputPath('runtime-measurements.json'), {
-    schema: 1, seed, quality: 'low', browser: browser.version(),
+    schema: 2, seed, quality: 'low', browser: browser.version(),
     environment,
+    browserContext: 'Successful context creation on the game canvas, sampled at checkpoints; not proof of GPU device, compute or hardware acceleration.',
     assetStatus,
+    replay: { type: 'adaptive-live-input', exactTickInputEquivalence: false },
+    qualification: { physicalHardware: 'not-attested', webgpuDeviceAndPipelines: 'not-attested', artisticAcceptance: 'not-attested' },
     methodology: 'Live browser, adaptive Bot input; trailing active-play windows up to 600 samples, no warm-up exclusion; screenshots and bot polling may affect timing. Render CPU is elapsed rendering-call time, not total CPU or GPU execution. Do not compare across environments or infer hardware performance from CI.',
     checkpoints,
   });

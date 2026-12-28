@@ -50,6 +50,7 @@ start.addEventListener('click', async () => {
     await startGame(container, host, {
       ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
+      graphicsProbe: parameters.has('gpuProbe'),
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
       // Read by the browser test and by playtest scripts; the game itself never uses it.

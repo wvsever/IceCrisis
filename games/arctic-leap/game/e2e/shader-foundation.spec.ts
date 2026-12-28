@@ -1,0 +1,44 @@
+import { expect, test } from '@playwright/test';
+import { createServer } from 'vite';
+
+for (const backend of ['webgl2', 'webgpu'] as const) {
+  test('GPU-02 shared TSL graph on actual ' + backend, async ({ page }, info) => {
+    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+    try {
+      await server.listen();
+      const address = server.httpServer?.address();
+      if (!address || typeof address === 'string') throw Error('No fixture TCP address');
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(`http://127.0.0.1:${address.port}/e2e/fixtures/shader-foundation.html`);
+      await page.waitForFunction(() => 'shaderWitness' in window);
+      const result = await page.evaluate(async requested => {
+        const fixture = window as unknown as { shaderWitness(backend: string): Promise<{ requested: string; actual?: string; status: string; reason?: string; first?: number[]; second?: number[]; afterRejected?: number[]; rejected?: boolean; nativeRejected?: boolean; texturePixel?: number[]; textureAfterRejected?: number[]; textureChangeRejected?: boolean; textureRetained?: boolean; opticsPixel?: number[]; extinctionPixel?: number[]; compute?: boolean }> };
+        return fixture.shaderWitness(requested);
+      }, backend);
+      await info.attach('shader-backend-witness', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
+      if (backend === 'webgpu' && result.status === 'unsupported') test.skip(true, result.reason);
+      expect(result.actual).toBe(backend);
+      expect(result.status).toBe('rendered');
+      expect(result.first![0]).toBeGreaterThan(result.first![1] + 20);
+      expect(result.second![1]).toBeGreaterThan(result.second![0] + 20);
+      expect(result.afterRejected).toEqual(result.second);
+      expect(result.rejected).toBe(true);
+      expect(result.nativeRejected).toBe(true);
+      expect(result.texturePixel![0]).toBeGreaterThan(result.texturePixel![1] + 30);
+      expect(result.textureAfterRejected).toEqual(result.texturePixel);
+      expect(result.textureChangeRejected).toBe(true);
+      expect(result.textureRetained).toBe(true);
+      // Monotonic channel relationships survive linear-to-display conversion;
+      // use wide margins instead of assuming exact backend quantization.
+      const optics = result.opticsPixel!;
+      expect(optics[1]).toBeGreaterThan(optics[2] + 40);
+      expect(optics[2]).toBeGreaterThan(optics[0] + 20);
+      const extinction = result.extinctionPixel!;
+      expect(extinction[1]).toBeGreaterThan(extinction[2] + 40);
+      expect(extinction[0]).toBeGreaterThan(extinction[2] + 40);
+      expect(result.compute).toBe(backend === 'webgpu');
+      expect(errors).toEqual([]);
+    } finally { await server.close(); }
+  });
+}
