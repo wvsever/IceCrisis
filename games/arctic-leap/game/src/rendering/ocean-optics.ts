@@ -1,6 +1,6 @@
 import { Vector4 } from 'three';
 import type { Node } from 'three/webgpu';
-import { float, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { float, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { absorptionTransmission } from './shaders/optics';
 
 /** Explicit approximation: one horizontal elliptical submerged ice section.
@@ -64,7 +64,7 @@ export function createSubmergedIceOptics() {
       // Linear-radiance ice, attenuated by absorption plus water in-scattering.
       const ice = vec3(0.44, 0.69, 0.78).mul(transmission)
         .add(body.mul(vec3(1, 1, 1).sub(transmission)));
-      return body.mix(ice, mask);
+      return mix(body, ice, mask);
     },
   };
 }
