@@ -6,7 +6,9 @@ import { observedBackend } from './shaders/capabilities';
 export type ProbeResult =
   | { status: 'not-requested' | 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'frame-failed' | 'device-lost' }
   | { status: 'webgpu-initialized' }
-  | { status: 'webgpu-frame-verified'; pixel: number[]; capabilities: ProbeCapabilities };
+  | { status: 'webgpu-frame-verified'; pixel: number[]; capabilities: ProbeCapabilities }
+  | { status: 'webgpu-recovery-verified'; initial: number[]; replacement: number[]; loss: 'destroyed'; capabilities: ProbeCapabilities }
+  | { status: 'recovery-failed'; stage: 'loss' | 'replacement' | 'replacement-frame' };
 
 export interface ProbeCapabilities {
   features: string[];
@@ -48,16 +50,11 @@ export async function boundedProbe(
   }
 }
 
-/** Use the shared strict session and its owned device, never another adapter. */
-async function runWebGPU(signal: AbortSignal): Promise<ProbeResult> {
-  const opened = await WebGPUGraphics.open(signal);
-  if (opened.status !== 'ready') return opened;
-  const { session } = opened, { nodes: renderer, device } = session;
+/** Build and release an independent witness scene on an owned session. */
+async function witness(session: WebGPUGraphics, signal: AbortSignal): Promise<ProbeResult> {
+  const { nodes: renderer, device } = session;
   const { MeshBasicNodeMaterial, Mesh, PlaneGeometry, Scene,
-    OrthographicCamera, RenderTarget } = await import('three/webgpu').catch(error => {
-      session.dispose();
-      throw error;
-    });
+    OrthographicCamera, RenderTarget } = await import('three/webgpu');
   let geometry: InstanceType<typeof PlaneGeometry> | undefined;
   let material: InstanceType<typeof MeshBasicNodeMaterial> | undefined;
   let target: ThreeRenderTarget<Texture> | undefined;
@@ -103,22 +100,59 @@ async function runWebGPU(signal: AbortSignal): Promise<ProbeResult> {
     return { status: lost() ? 'device-lost' : 'frame-failed' };
   } finally {
     if (validationScope) void device.popErrorScope().catch(() => {});
-    try {
-      try { renderer.setRenderTarget(null); }
+    try { renderer.setRenderTarget(null); }
+    finally {
+      try { target?.dispose(); }
       finally {
-        try { target?.dispose(); }
-        finally {
-          try { geometry?.dispose(); }
-          finally { material?.dispose(); }
-        }
+        try { geometry?.dispose(); }
+        finally { material?.dispose(); }
       }
-    } finally { session.dispose(); }
+    }
   }
 }
 
+function isDisposed(session: WebGPUGraphics): boolean {
+  return session.diagnostics.phase === 'disposed';
+}
+
+/** Deliberate loss is confined to this opt-in detached diagnostic, never the active game. */
+async function runWebGPU(signal: AbortSignal, recovery: boolean): Promise<ProbeResult> {
+  const opened = await WebGPUGraphics.open(signal);
+  if (opened.status !== 'ready') return opened;
+  const { session } = opened;
+  try {
+    const initial = await witness(session, signal);
+    if (!recovery || initial.status !== 'webgpu-frame-verified') return initial;
+    if (signal.aborted) return { status: 'timed-out' };
+    const previousDevice = session.device, previousCanvas = session.canvas;
+    const loss = previousDevice.lost;
+    previousDevice.destroy();
+    const reason = (await loss).reason;
+    if (signal.aborted) return { status: 'timed-out' };
+    if (reason !== 'destroyed' || session.diagnostics.phase !== 'lost') {
+      return { status: 'recovery-failed', stage: 'loss' };
+    }
+    const next = await session.replaceLost(signal);
+    if (next.status !== 'ready') {
+      return signal.aborted ? { status: 'timed-out' } : { status: 'recovery-failed', stage: 'replacement' };
+    }
+    try {
+      if (next.session.device === previousDevice || next.session.canvas === previousCanvas ||
+          previousCanvas.isConnected || !isDisposed(session)) {
+        return { status: 'recovery-failed', stage: 'replacement' };
+      }
+      const replacement = await witness(next.session, signal);
+      if (signal.aborted) return { status: 'timed-out' };
+      if (replacement.status !== 'webgpu-frame-verified') return { status: 'recovery-failed', stage: 'replacement-frame' };
+      return { status: 'webgpu-recovery-verified', initial: initial.pixel, replacement: replacement.pixel,
+        loss: 'destroyed', capabilities: replacement.capabilities };
+    } finally { next.session.dispose(); }
+  } finally { session.dispose(); }
+}
+
 /** Only an opt-in diagnostic. A verified synthetic frame is not gameplay qualification. */
-export async function probeWebGPU(): Promise<ProbeResult> {
+export async function probeWebGPU(recovery = false): Promise<ProbeResult> {
   if (!globalThis.isSecureContext) return { status: 'insecure-context' };
   if (!('gpu' in navigator) || !navigator.gpu) return { status: 'api-unavailable' };
-  return boundedProbe(runWebGPU, 8000);
+  return boundedProbe(signal => runWebGPU(signal, recovery), recovery ? 20000 : 8000);
 }
