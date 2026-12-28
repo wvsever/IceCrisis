@@ -1,6 +1,6 @@
 import { strideOver } from '../feedback/moments';
 import { AnimationMixer, Object3D, Vector3, type AnimationAction } from 'three';
-import { BEAR, CATCH, RECOVERY } from '../simulation/constants';
+import { BEAR, CATCH, FISH, RECOVERY } from '../simulation/constants';
 import { clamp } from '../simulation/math';
 import type { Bear } from '../simulation/simulation';
 
@@ -190,14 +190,21 @@ export class BearAnimation {
   }
 }
 
-/** Swims in a loop and follows the game's leap exactly. */
+/** Samples both authored fish clips from the simulation phase, including after a skipped render. */
 export class FishAnimation {
   private readonly clips: ClipBlender;
   constructor(model: Object3D) { this.clips = new ClipBlender(model); }
 
-  update(leaping: boolean, elapsed: number, seconds: number, time: number) {
+  update(leaping: boolean, elapsed: number, _seconds: number, time: number) {
+    // The ballistic phase is the clock; wall time and previous blend history are irrelevant.
+    const transition = leaping ? elapsed / BLEND : 1 - (elapsed - FISH.leapTime) / BLEND;
+    const u = clamp(transition, 0, 1);
+    const leapWeight = u * u * (3 - 2 * u);
     this.clips.at('swim', time * 1.6, true);
-    this.clips.at('leap', leaping ? elapsed : 0);
-    this.clips.show(leaping ? { leap: 1 } : { swim: 1 }, seconds);
+    // Retain the final descending pose during re-entry rather than jumping back to takeoff.
+    const phase = leaping ? clamp(elapsed / FISH.leapTime, 0, 1) : 1;
+    this.clips.at('leap', phase * this.clips.length('leap'));
+    // Supply the complete desired convex mix on every sample, not a frame-dependent transition.
+    this.clips.show({ leap: leapWeight, swim: 1 - leapWeight }, BLEND);
   }
 }
