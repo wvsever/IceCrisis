@@ -1,0 +1,11 @@
+# VP-04 — uninterrupted controller witnesses
+
+Follow-up to #248. The offline `src/world/course-witness.ts` solver attempts a full run starting with ordinary `createGame`. It walks to the center of each floe, probes discrete charge durations by advancing a cloned state with real input, evaluates launch candidates with the authoritative preview, then executes the selected charge/release and flight using `stepGame`. The real run's clock, position, local position and charge are never assigned by the solver. No renderer, production gameplay loop, generator, asset or collision changes.
+
+The optional recovery scenario deliberately chooses a predicted water landing near the starting floe, swims back toward its moving center, invokes the actual climb input only when the authoritative climb target is the starting floe, checks safe inset, then completes the course. No energy refill or forced climb.
+
+Evidence is an ordered, complete per-tick control tape with seed, solver version, landed sequence, outcome, minimum energy/inset and splash/climb counts. Replay starts fresh and uses only that tape and the exact same course. It rejects completion claims if the recorded run does not arrive; tests independently replay and truncate the tape. For exact reproducibility retain the full course geometry and trajectories, simulation revision and tape: seed alone is insufficient across revisions.
+
+Fixtures: legacy default and curved seeds 1, 2, 3, with a deliberate miss/recovery on seed 2; deterministic two-floe fixture and impossible 60 m gap. These are bounded planner witnesses, not universal proofs. Search samples three elevations, discrete charge durations and limited headings, with a 240 s execution limit. A search failure is inconclusive, not proof of unreachability. Does not verify fish catches, arbitrary missed jumps, player input accessibility, browser rendering, or all seeds. No runtime gate or default course switch yet, pending actual exact-head CI and integrated review.
+
+Coordination: #270 modifies generation and simulation fish contracts; this increment deliberately does not edit its paths. VP-05 and VP-06 continue to consume authoritative motion and independent scenery. No hazard, scoring, finish, fish or asset changes. Rollback removes the three isolated witness files.
