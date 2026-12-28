@@ -2,7 +2,7 @@ import { BufferGeometry, DoubleSide, MeshStandardMaterial, type Mesh } from 'thr
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import {
   attribute, float, materialAO, materialColor, materialOpacity, mix, normalLocal,
-  positionGeometry, positionLocal, smoothstep, uniform, varying, vec3, vec4,
+  positionGeometry, positionLocal, smoothstep, texture, uniform, varying, vec3, vec4,
 } from 'three/tsl';
 import { measureLocks } from './fur-locks';
 import { hasNodeGroom } from './fur-node-skin';
@@ -64,7 +64,8 @@ export class NodeCoatLock {
     const wetTint = mix(vec3(1), vec3(0.72, 0.75, 0.78), wet);
     // Keep the base-map alpha explicitly. materialOpacity retains any
     // authored alphaMap, so alpha cutouts work with either source convention.
-    m.colorNode = vec4(authored.rgb.mul(tint).mul(wetTint), authored.a);
+    const mapAlpha = source.map ? texture(source.map).a : float(1);
+    m.colorNode = vec4(authored.rgb.mul(tint).mul(wetTint), mapAlpha);
     m.opacityNode = materialOpacity.mul(rootFade);
     m.roughnessNode = mix(mix(0.94, 0.72, depth), 0.58, wet);
     m.sheenNode = vec3(0.92, 0.88, 0.81).mul(along.mul(0.30).mul(mix(1, 0.36, wet)));
