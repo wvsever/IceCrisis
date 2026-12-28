@@ -165,11 +165,11 @@ uniform sampler2D uSprites;
 varying vec2 vUv, vSun;
 varying float vAlpha, vDistance;
 void main() {
-  float deep = texture2D(uSprites, vUv).a, slope = texture2D(uSprites, vUv + vSun * 0.05).a - texture2D(uSprites, vUv - vSun * 0.05).a;
-  // The wall facing away from the sun is in shade; the opposite wall catches it.
-  float shade = clamp(deep * 0.85 + slope * 0.6, 0.0, 1.0);
-  if (shade * vAlpha < 0.004) discard;
-  gl_FragColor = vec4(haze(vec3(0.30, 0.48, 0.74), vDistance), shade * vAlpha);
+  float deep = texture2D(uSprites, vUv).a, slope = texture2D(uSprites, vUv - vSun * 0.08).a - texture2D(uSprites, vUv + vSun * 0.08).a;
+  // The wall nearest the sun lies in shade; the opposite wall catches it. The bottom gets less of the sky.
+  float shade = clamp(deep * 0.62 - slope * 0.8, 0.0, 1.0), lit = clamp(slope * 1.1 - deep * 0.25, 0.0, 1.0), alpha = min(1.0, shade + lit) * vAlpha;
+  if (alpha < 0.004) discard;
+  gl_FragColor = vec4(haze(mix(vec3(0.26, 0.43, 0.70), WHITE * 1.12, lit / max(shade + lit, 1e-3)), vDistance), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`, { FLOES: floes.length });
