@@ -1,9 +1,10 @@
 import { Group, Mesh, Vector2, Vector4, type ShaderMaterial } from 'three';
 import type { Moment, Paw } from '../feedback/moments';
 import type { SwimWake } from '../feedback/swim-wake';
-import { floePose, floeTop, toLocal, type Course, type FloePose } from '../simulation/course';
+import { directionToWorld, floePose, floeTop, toLocal, toWorld, type Course, type FloePose } from '../simulation/course';
 import { createRandom, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
+import { RECOVERY } from '../simulation/constants';
 import type { Bear } from '../simulation/simulation';
 import { airMaterial, BREATH, DROP, foamMaterial, POWDER, printMaterial, SNOW, SPRAY, snowfallMaterial, type EffectUniforms } from './effects/materials';
 import { Pool } from './effects/pool';
@@ -34,6 +35,13 @@ const POUR = 17, POURING = 1.3;
 const HAULED = 0.16;
 /** The water heaves as it throws itself onto the edge, and where its hind legs kick: seconds from the start of the climb, metres behind its place and to the side, share of a full splash, force and width. */
 const HEAVES = [[0.10, 0.10, 0, 0.8, 0.8, 0.46], [0.32, 0.40, 0.14, 0.4, 0.75, 0.16], [0.54, 0.34, -0.14, 0.4, 0.75, 0.16]] as const;
+/** Where the paws come down in the `climb` clip: seconds from its start to touching and leaving the snow, metres inside the edge and to the left, share of the snow of a landing. */
+const GRIPS = [
+  [0.29, 1.08, 'FL', 0.23, 0.18, 0.4], [0.38, 0.96, 'FR', 0.22, -0.18, 0.4], [1.04, 1.38, 'HL', 0.02, 0.24, 0.3], [1.08, 1.29, 'FR', 0.42, -0.14, 0.2], [1.21, 1.50, 'FL', 0.52, 0.12, 0.2],
+  [1.25, 1.54, 'HR', 0.05, -0.19, 0.25], [1.42, 1.9, 'FR', 0.62, -0.10, 0.12], [1.50, 2, 'HL', 0.21, 0.14, 0.12], [1.58, 2, 'FL', 0.63, 0.10, 0.12],
+] as const;
+/** Its chest and belly slide over the edge and push loose snow off it, from and until these seconds, in so many goes. */
+const SLIDE = { from: 0.5, until: 0.98, goes: 6, share: 0.14 };
 /** How long a paw stays down, so that its print appears as the paw leaves. */
 const STANCE = { running: 0.17, walking: 0.66 };
 /** Where the paws come down in a landing: to the left, and ahead. */
@@ -58,6 +66,9 @@ export class Effects {
   private wetUntil = 0;
   /** How many of the heaves of this climb are done. */
   private heaved: number = HEAVES.length;
+  /** How many paws have come down in this climb, and how often the belly has pushed snow off the edge. */
+  private gripped: number = GRIPS.length;
+  private slid = SLIDE.goes;
   private lastDrip = 0;
   private nextBreath = 1;
   /** Rises to 1 while running and settles again. */
@@ -107,6 +118,8 @@ export class Effects {
     this.wetUntil = this.lastDrip = this.effort = this.last = 0;
     this.nextBreath = 1;
     this.heaved = HEAVES.length;
+    this.gripped = GRIPS.length;
+    this.slid = SLIDE.goes;
   }
 
   /** `time` is the game time at which it happened. */
@@ -125,7 +138,7 @@ export class Effects {
       case 'launch': this.kick(moment.position, moment.yaw, time, moment.floe, Math.ceil(level.kick * 0.6), -1.3); break;
       case 'land': this.kick(moment.position, moment.yaw, time, moment.floe, level.kick, 0.7); this.landed(moment.position, moment.yaw, moment.floe, time); break;
       case 'step': this.step(moment, time); break;
-      case 'climb': this.wetUntil = Infinity; this.lastDrip = time; this.heaved = 0; break;
+      case 'climb': this.wetUntil = Infinity; this.lastDrip = time; this.heaved = this.gripped = this.slid = 0; break;
       case 'climbed': this.wetUntil = time + WET_SECONDS; break;
       default: break;
     }
@@ -142,6 +155,7 @@ export class Effects {
       const speed = Math.hypot(bear.velocity.x, bear.velocity.z), busy = bear.mode === 'ice' ? Math.min(1, speed / 1.8) : 1;
       this.effort += (busy - this.effort) * Math.min(1, seconds * (busy > this.effort ? 0.5 : 0.18));
       this.heave(time, at, yaw, bear);
+      this.haul(time, bear);
       this.drip(time, at, yaw, bear);
       this.breathe(time, yaw, mouth, bear);
     }
@@ -188,6 +202,36 @@ export class Effects {
     for (let next = HEAVES[this.heaved]; next && bear.climb.time >= next[0]; next = HEAVES[++this.heaved]) {
       const [, back, side, share, force, radius] = next;
       this.splash({ x: at.x - sin * back + cos * side, y: 0, z: at.z - cos * back - sin * side }, time, Math.ceil(level.splash * share), Math.ceil(level.splashFoam * share), force, radius);
+    }
+  }
+
+  /** Snow that the paws and the belly of a climbing bear push away, and the prints it leaves. Placed on the floe, so that both drift with it. */
+  private haul(time: number, bear: Bear) {
+    const floe = this.course.floes[bear.floe];
+    if (bear.mode !== 'climb' || !floe) return;
+    const { from, to, time: since } = bear.climb, { level } = this, pose = floePose(floe, time), top = floeTop(floe);
+    const path = Math.hypot(to.x - from.x, to.z - from.z) || 1, x = (to.x - from.x) / path, z = (to.z - from.z) / path;
+    // The climb ends this far inside the edge.
+    const spot = (inside: number, left: number) => { const on = inside - RECOVERY.climbInset; return toWorld(pose, to.x + x * on + z * left, to.z + z * on - x * left); };
+    const ahead = directionToWorld(pose, x, z);
+    for (let next = GRIPS[this.gripped]; next && since >= next[0]; next = GRIPS[++this.gripped]) {
+      const [down, up, paw, inside, left, share] = next, at = spot(inside, left);
+      this.crumbs(at, ahead, time, Math.ceil(level.kick * share), top, top, 0.10, 0.5);
+      this.print(at.x, at.z, Math.atan2(ahead.x, ahead.z), paw, bear.floe, time, up - down);
+    }
+    for (; this.slid < SLIDE.goes && since >= SLIDE.from + (SLIDE.until - SLIDE.from) * this.slid / (SLIDE.goes - 1); this.slid++)
+      this.crumbs(spot(-0.03, this.between(-0.2, 0.2)), ahead, time, Math.ceil(level.kick * SLIDE.share), top, 0, 0.12, -0.5);
+  }
+
+  /** Lumps of loose snow, and a little powder between them. `along` is their speed in the direction the bear faces. */
+  private crumbs(at: { x: number; z: number }, ahead: { x: number; z: number }, time: number, count: number, top: number, ground: number, spread: number, along: number) {
+    for (let i = 0; i < count; i++) {
+      const angle = this.between(0, 2 * Math.PI), sin = Math.sin(angle), cos = Math.cos(angle), out = this.between(0.3, 1.1), birth = time + this.between(0, 0.06);
+      const x = at.x + sin * spread, z = at.z + cos * spread, vx = sin * out + ahead.x * along, vz = cos * out + ahead.z * along;
+      if (i % 4) {
+        const size = this.between(0.016, 0.05);
+        this.sprite(SNOW, birth, this.between(0.4, 0.6), x, top + 0.02, z, vx, this.between(0.5, 1.6), vz, size, size * 0.8, 1, ground, 1.4);
+      } else this.sprite(POWDER, birth, this.between(0.35, 0.6), x, top + 0.04, z, vx, this.between(0.2, 0.7), vz, 0.08, this.between(0.18, 0.3), 0.5, ground, 6);
     }
   }
 
