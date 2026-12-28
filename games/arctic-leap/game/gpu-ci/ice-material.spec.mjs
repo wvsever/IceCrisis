@@ -1,0 +1,59 @@
+import { expect, test } from '@playwright/test';
+import { createServer } from 'vite';
+import { writeFile } from 'node:fs/promises';
+
+const backend = process.env.GPU_CI_BACKEND;
+test('GPU-05 actual-backend material fixture and authored floe comparison', async ({ page, browser }, info) => {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  const errors = [], external = [], measurements = [];
+  let status;
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('No fixture TCP address');
+    const origin = 'http://127.0.0.1:' + address.port;
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) external.push(request.url());
+    });
+    await page.goto(origin + '/gpu-ci/fixtures/ice-material.html?backend=' + backend);
+    await page.waitForFunction(() => window.iceStatus !== undefined);
+    status = await page.evaluate(() => window.iceStatus);
+    expect(status.status, status.reason).toBe('ready');
+    expect(status.actual).toBe(backend);
+    const images = new Map();
+    for (const [kind, detail, distance] of [
+      ['proxy', 'authored', 4], ['proxy', 'low', 4], ['proxy', 'medium', 4], ['proxy', 'high', 4],
+      ['model', 'authored', 6], ['model', 'high', 6], ['model', 'low', 12],
+    ]) {
+      const settings = { kind, detail, distance, seeded: 123 };
+      const result = await page.evaluate(s => window.drawIce(s), settings);
+      measurements.push(result);
+      expect(result.actual).toBe(backend);
+      expect(result.draws).toBeGreaterThan(0);
+      expect(result.triangles).toBeGreaterThan(0);
+      expect(result.submissions.every(n => Number.isFinite(n) && n >= 0)).toBe(true);
+      const name = kind + '-' + detail + '-' + distance;
+      const image = await page.locator('canvas').screenshot({ path: info.outputPath(name + '.png') });
+      images.set(name, image);
+    }
+    // Negative control: merely attaching a material without changing the frame is not a pass.
+    expect(images.get('proxy-authored-4').equals(images.get('proxy-high-4'))).toBe(false);
+    expect(images.get('model-authored-6').equals(images.get('model-high-6'))).toBe(false);
+    expect(measurements[0].triangles).toBe(measurements[3].triangles);
+    expect(measurements[4].triangles).toBe(measurements[5].triangles);
+    expect(external).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.evaluate(() => { window.disposeIce(); window.disposeIce(); });
+    await expect(page.locator('canvas')).toHaveCount(0);
+  } finally {
+    await writeFile(info.outputPath('ice-material.json'), JSON.stringify({
+      head: process.env.HEAD_SHA ?? null, browser: browser.version(), requested: backend, status,
+      environment: 'software CI, isolated material fixture, not playable scene or physical performance',
+      measurements, errors, external,
+    }, null, 2));
+    await server.close();
+  }
+});
