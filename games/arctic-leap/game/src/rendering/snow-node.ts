@@ -1,0 +1,109 @@
+import { MeshStandardMaterial, type Mesh, type Object3D } from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  abs, bumpMap, dot, float, materialAO, materialColor, materialNormal, materialRoughness, max, min, mix,
+  normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture, uniform, vec2, vec3,
+} from 'three/tsl';
+import type { Contact } from './contact';
+import { reliefTexture, snowPatterns, type SnowPattern } from './snow-pattern';
+
+/**
+ * GPU-05 opt-in material owner for the shared WebGPU renderer. No scene/backend
+ * selection here. Inputs are existing GLB materials, cosmetic seed and Contact.
+ * Surface relief is shading only; no vertex displacement or additional passes.
+ */
+export class SnowNodeMaterials {
+  private readonly relief = reliefTexture();
+  private readonly owned: { mesh: Mesh; original: MeshStandardMaterial; material: MeshStandardNodeMaterial }[] = [];
+  private readonly contacts;
+
+  constructor(
+    floes: readonly Object3D[], seed: number, private readonly contact: Contact, detail: 'low' | 'medium' | 'high',
+  ) {
+    // Reuse the world-space contact positions and heading, rather than invent a
+    // separate paw tracker. Scalar depths are synchronized after Contact.update.
+    this.contacts = {
+      positions: contact.uniforms.uContact.value.map((v) => uniform(v)),
+      depths: contact.uniforms.uContactDepth.value.map((v) => uniform(v)),
+      turn: uniform(contact.uniforms.uContactTurn.value),
+    };
+    const patterns = snowPatterns(seed, floes.length);
+    for (const [i, floe] of floes.entries()) {
+      floe.traverse((object) => {
+        const mesh = object as Mesh, original = mesh.material;
+        // Match the existing textured-floe scope. Preserve placeholders, arrays,
+        // transparency and physical/custom materials rather than silently converting.
+        if (!mesh.isMesh || !(original instanceof MeshStandardMaterial) ||
+            original.type !== 'MeshStandardMaterial' || !original.map ||
+            original.transparent || original.alphaTest > 0) return;
+        const material = this.make(original, patterns[i]!, detail);
+        mesh.material = material;
+        this.owned.push({ mesh, original, material });
+      });
+    }
+  }
+
+  private make(source: MeshStandardMaterial, pattern: SnowPattern, detail: 'low' | 'medium' | 'high') {
+    const m = new MeshStandardNodeMaterial();
+    // Standard material state (maps, transforms, colors, side, fog, depth etc.)
+    // is copied without cloning shared GLB textures. Node graphs are set below.
+    MeshStandardMaterial.prototype.copy.call(m, source);
+    const place = uniform(pattern.place), seam = uniform(pattern.seam);
+    const p = positionLocal.xz;
+    const wind = vec2(p.x.mul(place.w).sub(p.y.mul(place.z)), p.x.mul(place.z).add(p.y.mul(place.w)));
+    const sample = (x: number, y: number) => texture(this.relief, wind.mul(vec2(x, y)).add(place.xy)).b;
+    const broad = sample(0.10, 0.17), drift = sample(0.62, 0.17);
+    const base = materialColor.rgb;
+    const up = smoothstep(0.55, 0.85, normalWorldGeometry.y);
+    const snow = smoothstep(0.42, 0.68, min(base.r, base.g)).mul(up);
+    const glaze = snow.mul(smoothstep(0.55, 0.68, float(1.12).sub(broad.mul(0.7)).sub(drift.mul(0.3))));
+    // Soft, narrow refrozen seam. Its width is cosmetic, never a new crevasse.
+    const direction = vec2(seam.x.cos(), seam.x.sin());
+    const across = abs(dot(p, direction).sub(seam.y).sub(broad.sub(0.5).mul(0.7)));
+    const crack = snow.mul(float(1).sub(smoothstep(seam.z, seam.z.add(0.025), across)));
+    // A bounded absorption-inspired tint on bare, steep ice. Not actual
+    // transmission or measured ice thickness; the water renderer owns refraction.
+    const wall = float(1).sub(smoothstep(0.2, 0.75, abs(normalWorldGeometry.y))).mul(float(1).sub(snow));
+    const depth = positionWorld.y.negate().max(0).min(1.5);
+    const path = depth.mul(0.55).add(0.18);
+    const absorption = vec3(path.mul(-0.95).exp(), path.mul(-0.28).exp(), path.mul(-0.12).exp());
+    const ice = mix(base, base.mul(absorption), wall.mul(0.65));
+    const powder = mix(vec3(0.86, 0.90, 0.94), vec3(0.98, 0.99, 1.0), drift);
+    const snowy = mix(ice, powder, snow.mul(0.45));
+    const glazed = mix(snowy, vec3(0.56, 0.76, 0.86), glaze.mul(0.55));
+    m.colorNode = mix(glazed, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
+    m.roughnessNode = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
+    // The low path retains the authored normal map and avoids derivative relief.
+    if (detail !== 'low') {
+      const relief = detail === 'high' ? drift.mul(0.75).add(sample(2.9, 1.7).mul(0.25)) : drift;
+      m.normalNode = bumpMap(relief.mul(snow), float(0.035), materialNormal);
+    }
+    // Ambient contact shading only in this increment; no displacement or direct
+    // light injection. The six existing joints fade using authoritative contact.
+    let shade = float(1).mul(1);
+    for (const [i, center] of this.contacts.positions.entries()) {
+      const delta = positionWorld.xz.sub(center.xy);
+      const turn = this.contacts.turn;
+      const ellipse = vec2(delta.x.mul(turn.y).sub(delta.y.mul(turn.x)), delta.x.mul(turn.x).add(delta.y.mul(turn.y))).div(center.zw);
+      const weight = float(1).sub(smoothstep(0.2, 1, ellipse.length()));
+      shade = shade.mul(float(1).sub(this.contacts.depths[i]!.mul(weight)));
+    }
+    m.aoNode = materialAO.mul(mix(1, shade, up));
+    return m;
+  }
+
+  /** Call after Contact.update, before rendering any view of the same frame. */
+  updateContact() {
+    this.contacts.depths.forEach((node, i) => { node.value = this.contact.uniforms.uContactDepth.value[i]!; });
+  }
+
+  /** Restore borrowed materials if still attached; never dispose borrowed maps. */
+  dispose() {
+    for (const { mesh, original, material } of this.owned) {
+      if (mesh.material === material) mesh.material = original;
+      material.dispose();
+    }
+    this.owned.length = 0;
+    this.relief.dispose();
+  }
+}
