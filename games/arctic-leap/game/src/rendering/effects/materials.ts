@@ -1,9 +1,12 @@
 import { DoubleSide, ShaderMaterial, Vector4, type IUniform, type Texture } from 'three';
 import { HAZE, SUN_COLOR, SUN_DIRECTION } from '../sky';
+import { WATER_SURFACE_GLSL } from '../water-surface';
+import type { Vector2 } from 'three';
 
 /** Shared by all effects, so one assignment moves them all. */
 export interface EffectUniforms extends Record<string, IUniform> {
   uTime: IUniform<number>;
+  uWaterOrigin: IUniform<Vector2>;
   /** Drawn pixels in the height of the view, which keeps distant specks from flickering. */
   uPixels: IUniform<number>;
   uSprites: IUniform<Texture>;
@@ -26,7 +29,9 @@ export const DROP = 0, SNOW = 1, POWDER = 2, SPRAY = 3, BREATH = 4;
 /** Drops, snow and vapour in the air. from: place, birth. go: velocity, life. look: size at the start and end, kind, opacity. more: ground height, drag, turn. */
 export const airMaterial = (uniforms: EffectUniforms) => make(uniforms, /* glsl */ `
 ${WIND}
-uniform float uTime, uPixels;
+${WATER_SURFACE_GLSL}
+uniform float uPixels;
+uniform vec2 uWaterOrigin;
 attribute vec4 from, go, look, more;
 varying vec2 vUv;
 varying float vAlpha, vKind, vLit, vHigh, vDistance;
@@ -42,7 +47,10 @@ void main() {
   vec3 at = from.xyz + (go.xyz - end) * slow + end * age, velocity = (go.xyz - end) * exp(-k * age) + end;
   float grown = 1.0 - (1.0 - u) * (1.0 - u), size = mix(look.x, look.y, grown);
   vAlpha = look.w * (vKind < 0.5 ? 1.0 - smoothstep(0.7, 1.0, u) : (1.0 - u * u) * smoothstep(0.0, vKind > 3.5 ? 0.2 : 0.04, u));
-  vAlpha *= smoothstep(-0.03, 0.02, at.y - more.x);
+  // Clip water particles against the cosmetic surface, never the ice/snow particles.
+  float ground = more.x;
+  if ((vKind < 0.5 || (vKind > 2.5 && vKind < 3.5)) && ground == 0.0) ground = waterSurface(at.xz, uWaterOrigin);
+  vAlpha *= smoothstep(-0.03, 0.02, at.y - ground);
   vec4 view = viewMatrix * vec4(at, 1.0);
   vDistance = -view.z;
   // Never thinner than a pixel and a half: fainter instead.
@@ -59,7 +67,7 @@ void main() {
   }
   vec2 off = along * corner.x + vec2(-along.y, along.x) * corner.y;
   view.xy += off;
-  vHigh = at.y + dot(viewMatrix[1].xy, off) - more.x;
+  vHigh = at.y + dot(viewMatrix[1].xy, off) - ground;
   gl_Position = projectionMatrix * view;
 }`, /* glsl */ `
 ${LIGHT}
@@ -87,7 +95,8 @@ void main() {
 
 /** Pieces of foam lying on the water. from: place, birth. go: drift, life. look: size, turn, place in the pattern, opacity. */
 export const foamMaterial = (uniforms: EffectUniforms) => make(uniforms, /* glsl */ `
-uniform float uTime;
+${WATER_SURFACE_GLSL}
+uniform vec2 uWaterOrigin;
 attribute vec4 from, go, look;
 varying vec2 vUv, vPattern;
 varying float vAge, vAlpha, vDistance;
@@ -101,6 +110,8 @@ void main() {
   float slow = (1.0 - exp(-2.2 * age)) / 2.2, c = cos(look.y), s = sin(look.y), size = look.x * (0.55 + 0.45 * sqrt(vAge));
   vec2 corner = position.xy * size;
   vec3 at = from.xyz + go.xyz * slow + vec3(c * corner.x - s * corner.y, 0.0, s * corner.x + c * corner.y);
+  // Displace each corner so the patch follows the same swell as the ocean.
+  at.y += waterSurface(at.xz, uWaterOrigin);
   vPattern = look.z * vec2(1.0, 1.7) + position.xy * look.x * 0.75;
   vec4 view = viewMatrix * vec4(at, 1.0);
   vDistance = -view.z;
