@@ -3,9 +3,10 @@
 <body style="margin:0;background:#222"><script type="module">
 import { Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { DAYLIGHT } from '../../src/rendering/light.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
-import { createDaylightSun, createNodeSky, createNodeSkyLight, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
+import { createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
 
 import { StableSunShadow } from '../../src/rendering/stable-sun-shadow.ts';
 
@@ -44,7 +45,7 @@ async function initialize() {
   renderer.shadowMap.enabled = true;
   useNodeFilm(renderer);
   document.body.append(renderer.domElement);
-  const scene = new Scene(), camera = new PerspectiveCamera(50, 320 / 240, 0.1, 50);
+  const scene = new Scene(), camera = new PerspectiveCamera(50, 320 / 240, 0.1, 1200);
   camera.position.set(0, 1.65, 4.1);
   camera.lookAt(0, 0.85, 0);
   const sky = createNodeSky(QUALITY.medium.cloudDetail);
@@ -85,8 +86,24 @@ async function initialize() {
     scene.add(sample);
     resources.push(() => material.dispose());
   }
+  // Three equal-angular-size distant forms demonstrate extinction independently
+  // of perspective shrinkage. They are synthetic, not production scenery.
+  const hazeStrength = uniform(1);
+  scene.fogNode = createDaylightFog(DAYLIGHT, hazeStrength);
+  const distantMaterial = new MeshStandardMaterial({ color: 0x263e56, roughness: 0.95 });
+  resources.push(() => distantMaterial.dispose());
+  const distances = [40, 200, 650];
+  for (const [i, depth] of distances.entries()) {
+    const landmark = new Mesh(sphere, distantMaterial);
+    const scale = depth * 0.12;
+    landmark.position.set((i - 1) * depth * 0.32, depth * 0.075, -depth);
+    landmark.scale.set(scale * 1.6, scale, scale);
+    scene.add(landmark);
+  }
+  const hazeReference = distances.map(depth => ({ depth, factor: daylightHazeFactor(depth) }));
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
   window.drawDaylight = async mode => {
+    hazeStrength.value = mode === 'no-haze' ? 0 : 1;
     scene.environment = mode === 'direct-only' ? null : environment.texture;
     sun.intensity = mode === 'environment-only' ? 0 : DAYLIGHT.sun.intensity;
     renderer.shadowMap.enabled = mode !== 'no-shadows';
@@ -101,7 +118,7 @@ async function initialize() {
     await nextFrame();
     const stats = renderer.info.render;
     return { requested, actual, mode, triangles: stats.triangles, draws: stats.drawCalls,
-      bakeSubmissionMs, cpuSubmissionMs, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
+      bakeSubmissionMs, cpuSubmissionMs, hazeReference, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
   };
   await window.drawDaylight('combined');
   window.daylightStatus = { status: 'ready', requested, actual };

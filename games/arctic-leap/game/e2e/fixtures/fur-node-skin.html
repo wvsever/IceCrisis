@@ -3,6 +3,7 @@
 <body style="margin:0;background:#222"><script type="module">
 import { Bone, BufferAttribute, DirectionalLight, HemisphereLight, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Skeleton, SkinnedMesh, SphereGeometry, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { NodeCoatSkin } from '../../src/rendering/fur-node-skin.ts';
+import { NodeCoatShell } from '../../src/rendering/fur-node-shell.ts';
 import { dryCoat } from '../../src/rendering/fur-weather.ts';
 
 const requested = new URLSearchParams(location.search).get('backend');
@@ -61,11 +62,14 @@ async function initialize() {
   const model = new Object3D(), bone = new Bone(), skin = new SkinnedMesh(geometry, coat.material);
   model.add(bone, skin); scene.add(model); scene.updateMatrixWorld(true);
   const skeleton = new Skeleton([bone]); skin.bind(skeleton);
+  const shells = new NodeCoatShell(skin, source, { layers: 12, mirror: 4, triangles: 3000 });
   await renderer.compileAsync(scene, camera);
   window.drawCoat = async profile => {
     const dry = dryCoat();
-    coat.weather(profile === 'wet' ? { ...dry, wet: 1, line: 1 } :
-      profile === 'snow' ? { ...dry, snow: 1, coatSnow: 1 } : dry);
+    const weather = profile === 'wet' ? { ...dry, wet: 1, line: 1 } :
+      profile === 'snow' ? { ...dry, snow: 1, coatSnow: 1 } : dry;
+    coat.weather(weather); shells.weather(weather);
+    shells.setLayers(profile === 'skin-only' ? 0 : profile === 'reduced' ? 4 : 12);
     bone.position.x = profile === 'deformed' ? 0.16 : 0;
     if (device) device.pushErrorScope('validation');
     renderer.info.reset();
@@ -81,9 +85,9 @@ async function initialize() {
     ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), 320, 240), 0, 0);
     return { requested, actual, profile, triangles: stats.triangles,
       draws: stats.drawCalls, hardware: 'unqualified browser fixture',
-      gpuTime: 'not measured', geometryVertices: position.count };
+      gpuTime: 'not measured', geometryVertices: position.count, shellLayers: shells.mesh.geometry.instanceCount };
   };
-  window.disposeCoat = () => { renderer.setRenderTarget(null); target.dispose(); coat.dispose(); source.dispose(); geometry.dispose(); skeleton.dispose(); renderer.dispose(); };
+  window.disposeCoat = () => { renderer.setRenderTarget(null); target.dispose(); shells.dispose(); coat.dispose(); source.dispose(); geometry.dispose(); skeleton.dispose(); renderer.dispose(); };
   await window.drawCoat('dry');
   window.coatResult = { status: 'ready', actual };
 }

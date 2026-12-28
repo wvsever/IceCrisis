@@ -1,0 +1,92 @@
+import type { Camera, Scene } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
+import type { GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
+import { observedBackend } from './shaders/capabilities';
+
+export type WebGPUOpenFailure = 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'device-lost';
+export type WebGPUOpen = { status: 'ready'; session: WebGPUGraphics } | { status: WebGPUOpenFailure };
+
+/** A single renderer owns its device and canvas. Never use a fallback renderer as WebGPU. */
+export class WebGPUGraphics implements SceneRenderer {
+  private phase: GraphicsPhase = 'ready';
+  onChange?: (phase: GraphicsPhase) => void;
+
+  private constructor(readonly nodes: WebGPURenderer, readonly device: GPUDevice) {
+    this.canvas.tabIndex = -1;
+    this.canvas.setAttribute('aria-label', 'Game view');
+    void device.lost.then(() => {
+      if (this.phase !== 'ready') return;
+      this.phase = 'lost';
+      this.onChange?.('lost');
+    });
+  }
+
+  get canvas() { return this.nodes.domElement; }
+  get diagnostics(): GraphicsDiagnostics { return { backend: 'webgpu', phase: this.phase }; }
+
+  /** Detached until the caller explicitly attaches it. A cancelled attempt never transfers ownership. */
+  static async open(signal: AbortSignal): Promise<WebGPUOpen> {
+    if (signal.aborted) return { status: 'timed-out' };
+    if (!globalThis.isSecureContext) return { status: 'insecure-context' };
+    if (!('gpu' in navigator) || !navigator.gpu) return { status: 'api-unavailable' };
+    let renderer: WebGPURenderer | undefined;
+    let initialized = false, transferred = false;
+    try {
+      const { WebGPURenderer } = await import('three/webgpu');
+      if (signal.aborted) return { status: 'timed-out' };
+      renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
+      await renderer.init();
+      initialized = true;
+      if (signal.aborted) return { status: 'timed-out' };
+      if (observedBackend(renderer.backend) !== 'webgpu') return { status: 'fallback' };
+      const device = deviceOf(renderer);
+      if (!device) return { status: 'initialization-failed' };
+      const session = new WebGPUGraphics(renderer, device);
+      // Observe an already-resolved device loss before handing ownership over.
+      await Promise.resolve();
+      if (session.diagnostics.phase !== 'ready') return { status: 'device-lost' };
+      if (signal.aborted) return { status: 'timed-out' };
+      transferred = true;
+      return { status: 'ready', session };
+    } catch {
+      return { status: signal.aborted ? 'timed-out' : 'initialization-failed' };
+    } finally {
+      if (renderer && !transferred) release(renderer, initialized);
+    }
+  }
+
+  resize(width: number, height: number, density: number) {
+    if (this.phase !== 'ready') return;
+    this.nodes.setPixelRatio(density);
+    this.nodes.setSize(width, height, false);
+  }
+
+  render(scene: Scene, camera: Camera) {
+    if (this.phase === 'ready') this.nodes.render(scene, camera);
+  }
+
+  /** Loss is terminal for this instance. A replacement must initialize and rebuild its resources. */
+  dispose() {
+    if (this.phase === 'disposed') return;
+    this.phase = 'disposed';
+    this.onChange = undefined;
+    release(this.nodes, true);
+  }
+}
+
+function deviceOf(renderer: WebGPURenderer): GPUDevice | undefined {
+  return (renderer.backend as unknown as { device?: GPUDevice }).device;
+}
+
+function release(renderer: WebGPURenderer, initialized: boolean) {
+  const device = deviceOf(renderer);
+  const gl = initialized && observedBackend(renderer.backend) === 'webgl2'
+    ? renderer.domElement.getContext('webgl2') : null;
+  try { renderer.dispose(); }
+  finally {
+    try {
+      device?.destroy();
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    } finally { renderer.domElement.remove(); }
+  }
+}
