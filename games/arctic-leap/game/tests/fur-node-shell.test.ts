@@ -18,6 +18,10 @@ describe('node shell contract', () => {
     const coat = new NodeCoatShell(skin, source, { layers: 16, mirror: 4, triangles: 3000 });
     expect(coat.mesh.skeleton).toBe(skeleton);
     expect(coat.mesh.geometry.getAttribute('position')).toBe(geometry.getAttribute('position'));
+    expect(coat.mesh.geometry.getAttribute('tangent').itemSize).toBe(4);
+    expect(geometry.getAttribute('tangent')).toBeUndefined();
+    expect(coat.mesh.material.sheenNode).not.toBeNull();
+    expect(coat.mesh.material.anisotropyNode).not.toBeNull();
     expect(coat.mesh.geometry.instanceCount).toBe(16);
     expect(coat.mesh.castShadow).toBe(false);
     coat.use('mirror');
