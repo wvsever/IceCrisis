@@ -108,8 +108,10 @@ void main() {
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
   if (age < 0.0 || vAge >= 1.0) return;
   float slow = (1.0 - exp(-2.2 * age)) / 2.2, c = cos(look.y), s = sin(look.y), size = look.x * (0.55 + 0.45 * sqrt(vAge));
-  vec2 corner = position.xy * size;
-  vec3 at = from.xyz + go.xyz * slow + vec3(c * corner.x - s * corner.y, 0.0, s * corner.x + c * corner.y);
+  // go.y is an optional longitudinal aspect; ordinary splash foam stores zero.
+  vec2 corner = position.xy * size * vec2(1.0, max(1.0, go.y));
+  vec3 drift = vec3(go.x, 0.0, go.z);
+  vec3 at = from.xyz + drift * slow + vec3(c * corner.x - s * corner.y, 0.0, s * corner.x + c * corner.y);
   // Displace each corner so the patch follows the same swell as the ocean.
   at.y += waterSurface(at.xz, uWaterOrigin);
   vPattern = look.z * vec2(1.0, 1.7) + position.xy * look.x * 0.75;

@@ -8,10 +8,12 @@ export class Pool {
   readonly geometry = new InstancedBufferGeometry();
   private readonly rows: InstancedBufferAttribute[];
   private next = 0;
+  private reservedNext = 0;
   private until = -Infinity;
 
   /** `names` are attributes of four numbers. The fourth number of the first is the time of birth, that of the second the length of life. */
-  constructor(readonly capacity: number, names: readonly string[]) {
+  constructor(readonly capacity: number, names: readonly string[], private readonly reserved = 0) {
+    if (!Number.isInteger(capacity) || !Number.isInteger(reserved) || reserved < 0 || reserved >= capacity) throw new RangeError('invalid pool partition');
     const quad = new PlaneGeometry(1, 1);
     this.geometry.setIndex(quad.index).setAttribute('position', quad.getAttribute('position')).setAttribute('uv', quad.getAttribute('uv'));
     this.rows = names.map((name) => {
@@ -27,7 +29,19 @@ export class Pool {
   /** Claims a quad and returns its number, to be filled in with `set`. */
   add(birth: number, life: number): number {
     const slot = this.next;
-    this.next = (slot + 1) % this.capacity;
+    this.next = (slot + 1) % (this.capacity - this.reserved);
+    return this.claim(slot, birth, life);
+  }
+
+  /** Dedicated ring within the same instanced mesh; cannot evict ordinary effects. */
+  addReserved(birth: number, life: number): number {
+    if (!this.reserved) throw new RangeError('pool has no reserved slots');
+    const slot = this.capacity - this.reserved + this.reservedNext;
+    this.reservedNext = (this.reservedNext + 1) % this.reserved;
+    return this.claim(slot, birth, life);
+  }
+
+  private claim(slot: number, birth: number, life: number): number {
     this.rows[0]!.setW(slot, birth);
     this.rows[1]!.setW(slot, life);
     this.until = Math.max(this.until, birth + life);
@@ -56,7 +70,7 @@ export class Pool {
   }
 
   clear() {
-    this.next = 0;
+    this.next = this.reservedNext = 0;
     this.until = -Infinity;
     // A life of zero is never drawn.
     for (const row of this.rows) { row.array.fill(0); row.needsUpdate = true; }
