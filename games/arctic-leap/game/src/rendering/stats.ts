@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three';
+import { createGpuTimer, type GpuDiagnostics, type GpuTimer } from './gpu-timer';
 
 export interface Spread { p50: number; p95: number; p99: number; samples: number }
 export interface Drawn { calls: number; triangles: number }
@@ -30,6 +31,8 @@ export interface Report {
   renderer: string; quality: string; width: number; height: number; pixelRatio: number;
   /** Milliseconds between active frames, and CPU elapsed time around rendering calls (not whole-frame CPU or GPU time). */
   frame: Spread; cpu: Spread;
+  /** Delayed, completed GPU elapsed queries; not paired with the current CPU frame. */
+  gpu?: GpuDiagnostics & { elapsed: Spread };
   /** The latest frame. */
   passes: Record<Pass | 'total', Drawn>;
   /** The most that one frame has drawn since the start. */
@@ -47,6 +50,10 @@ export function describe(r: Report): string {
     `Frame    ${ms(r.frame)}`,
     `         ${r.frame.p50 ? (1000 / r.frame.p50).toFixed(0) : 0} per second, last ${r.frame.samples} frames`,
     `Render CPU ${ms(r.cpu)} (${r.cpu.samples} samples)`,
+    ...(r.gpu ? [r.gpu.status === 'available' && r.gpu.elapsed.samples > 0
+      ? `GPU elapsed ${ms(r.gpu.elapsed)} (${r.gpu.elapsed.samples} samples)`
+      : `GPU elapsed: ${r.gpu.status === 'available' ? 'awaiting valid samples' : r.gpu.status}`,
+      `GPU queries: ${r.gpu.pending} pending, ${r.gpu.skipped} skipped, ${r.gpu.discarded} discarded, ${r.gpu.disjoint} disjoint`] : []),
     ...(['shadow', 'mirror', 'main', 'total'] as const).map((p) => line(p[0]!.toUpperCase() + p.slice(1), r.passes[p])),
     line('Main max', r.peak.main), line('All max', r.peak.total),
   ].join('\n');
@@ -59,6 +66,8 @@ const FRAMES = 600;
 export class Stats {
   private readonly frames = new Recent(FRAMES);
   private readonly cpu = new Recent(FRAMES);
+  private readonly gpuSamples = new Recent(FRAMES);
+  private readonly gpuTimer: GpuTimer<WebGLQuery> | null;
   private readonly passes = { shadow: { calls: 0, triangles: 0 }, mirror: { calls: 0, triangles: 0 }, main: { calls: 0, triangles: 0 }, total: { calls: 0, triangles: 0 } };
   private readonly peak = { main: { calls: 0, triangles: 0 }, total: { calls: 0, triangles: 0 } };
   private readonly panel = document.createElement('div');
@@ -74,6 +83,7 @@ export class Stats {
   constructor(container: HTMLElement, private readonly renderer: WebGLRenderer, private readonly quality: string, private readonly hair?: string) {
     const gl = renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
     this.name = String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    this.gpuTimer = createGpuTimer(gl, (ms) => this.gpuSamples.add(ms));
     renderer.info.autoReset = false;
     const { shadowMap } = renderer;
     this.renderShadows = shadowMap.render;
@@ -121,6 +131,8 @@ export class Stats {
   /** Call once per animation frame. Only the time between two frames of play counts. */
   frame(now: number, playing: boolean) {
     this.playing = playing;
+    // Drain outstanding queries even while paused, without issuing new ones.
+    if (playing || this.gpuTimer?.diagnostics().pending) this.gpuTimer?.poll();
     if (playing && this.last >= 0) this.frames.add(now - this.last);
     this.last = playing ? now : -1;
   }
@@ -131,6 +143,7 @@ export class Stats {
     Object.assign(this.seen, { calls: 0, triangles: 0 });
     Object.assign(this.passes.shadow, { calls: 0, triangles: 0 });
     Object.assign(this.passes.mirror, { calls: 0, triangles: 0 });
+    if (this.playing) this.gpuTimer?.begin();
   }
 
   /** Everything drawn since the previous call, apart from shadows, belongs to this picture. */
@@ -142,6 +155,7 @@ export class Stats {
 
   end() {
     const now = performance.now(), { passes, peak } = this, { calls, triangles } = this.renderer.info.render;
+    this.gpuTimer?.end();
     if (this.playing) this.cpu.add(now - this.began);
     Object.assign(passes.total, { calls, triangles });
     for (const key of ['main', 'total'] as const) {
@@ -158,10 +172,12 @@ export class Stats {
     return structuredClone({
       renderer: this.name, quality: this.quality, hair: this.hair, width: domElement.width, height: domElement.height, pixelRatio,
       frame: this.frames.spread(), cpu: this.cpu.spread(), passes: this.passes, peak: this.peak,
+      gpu: { ...(this.gpuTimer?.diagnostics() ?? { status: 'unsupported', pending: 0, skipped: 0, discarded: 0, disjoint: 0 }), elapsed: this.gpuSamples.spread() },
     });
   }
 
   dispose() {
+    this.gpuTimer?.dispose();
     this.renderer.shadowMap.render = this.renderShadows;
     this.panel.remove();
   }
