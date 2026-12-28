@@ -16,7 +16,7 @@ import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
 import { Fur, layersAsked } from './fur';
 import { dryCoat, weather } from './fur-weather';
-import { Detail, SUBMERGED } from './lod';
+import { Detail, SUBMERGED, hiddenByWater } from './lod';
 import { Ocean, swellAt } from './ocean';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
@@ -193,6 +193,7 @@ export class SceneView {
     this.stats?.begin();
     this.detail.use('mirror', camera, bear.floe);
     this.fur?.use('mirror', camera);
+    for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
     this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
       ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
     this.stats?.drew('mirror');

@@ -24,6 +24,10 @@ const MARGIN = 0.75;
 const SHADOW_ERROR = 0.05;
 /** Height below which a fish is entirely under water, where it neither casts a shadow nor shows in the reflection. */
 export const SUBMERGED = -0.3;
+/** Metres beyond which the water hides everything below it. */
+const MURKY = 40;
+/** Whether a fish at this height and distance from the camera cannot be seen, and need not be drawn. */
+export const hiddenByWater = (y: number, distance: number) => y < SUBMERGED && distance > MURKY;
 
 /** The simplest level that stays within `tolerance` pixels, given the level in use now. */
 export function chooseLevel(errors: readonly number[], pixelsPerMetre: number, tolerance: number, current: number): number {

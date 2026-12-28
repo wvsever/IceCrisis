@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, PerspectiveCamera, PlaneGeometry, SphereGeometry, type WebGLRenderer } from 'three';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { addLevels } from '../src/assets/simplify';
-import { chooseLevel, Detail, SUBMERGED, type Level } from '../src/rendering/lod';
+import { chooseLevel, Detail, hiddenByWater, SUBMERGED, type Level } from '../src/rendering/lod';
 
 const triangles = (g: BufferGeometry) => g.index!.count / 3;
 
@@ -26,6 +26,14 @@ describe('choosing a level', () => {
     }
     expect(switches).toBeLessThanOrEqual(1);
   });
+});
+
+test('only fish that are both deep and far away are left out', () => {
+  expect(hiddenByWater(-1, 60)).toBe(true);
+  // One in reach of the bear, one that leaps far away, and one that breaks the surface there.
+  expect(hiddenByWater(-1, 12)).toBe(false);
+  expect(hiddenByWater(1.2, 60)).toBe(false);
+  expect(hiddenByWater(SUBMERGED, 60)).toBe(false);
 });
 
 describe('models with levels', () => {
