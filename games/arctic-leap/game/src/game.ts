@@ -121,6 +121,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         previous = structuredClone(state.bear);
         const controls = input.take(), aimed = releasePreview(course, state, controls);
         stepGame(course, state, controls);
+        scene.advanceWeather(state);
         if (state.bear.mode === 'ice') furthest = Math.max(furthest, state.bear.floe);
         const found = moments.step(state);
         for (const moment of found) show(moment, now, aimed);
