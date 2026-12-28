@@ -6,7 +6,7 @@ import { WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { DAYLIGHT } from '../../src/rendering/light.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
-import { createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
+import { cloudOctaves, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
 
 import { StableSunShadow } from '../../src/rendering/stable-sun-shadow.ts';
 
@@ -48,7 +48,8 @@ async function initialize() {
   const scene = new Scene(), camera = new PerspectiveCamera(50, 320 / 240, 0.1, 1200);
   camera.position.set(0, 1.65, 4.1);
   camera.lookAt(0, 0.85, 0);
-  const sky = createNodeSky(QUALITY.medium.cloudDetail);
+  const cloudStrength = uniform(1);
+  const sky = createNodeSky(QUALITY.medium.cloudDetail, DAYLIGHT, true, cloudStrength);
   sky.position.copy(camera.position);
   scene.add(sky);
   resources.push(() => { sky.geometry.dispose(); sky.material.dispose(); });
@@ -103,6 +104,7 @@ async function initialize() {
   const hazeReference = distances.map(depth => ({ depth, factor: daylightHazeFactor(depth) }));
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
   window.drawDaylight = async mode => {
+    cloudStrength.value = mode === 'no-layered-clouds' ? 0 : 1;
     hazeStrength.value = mode === 'no-haze' ? 0 : 1;
     scene.environment = mode === 'direct-only' ? null : environment.texture;
     sun.intensity = mode === 'environment-only' ? 0 : DAYLIGHT.sun.intensity;
@@ -118,7 +120,7 @@ async function initialize() {
     await nextFrame();
     const stats = renderer.info.render;
     return { requested, actual, mode, triangles: stats.triangles, draws: stats.drawCalls,
-      bakeSubmissionMs, cpuSubmissionMs, hazeReference, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
+      bakeSubmissionMs, cpuSubmissionMs, cloudOctaves: cloudOctaves(QUALITY.medium.cloudDetail), hazeReference, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
   };
   await window.drawDaylight('combined');
   window.daylightStatus = { status: 'ready', requested, actual };
