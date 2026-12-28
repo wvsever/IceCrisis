@@ -206,6 +206,21 @@ test('reserved foam ring cannot overwrite splash slots, and reset clears both pa
   expect(pool.addReserved(2, 3)).toBe(3);
 });
 
+test.each(LEVELS)('%s foam of a stroke lies where that forepaw reaches the water', level => {
+  for (const [paw, side] of [['FL', 1], ['FR', -1]] as const) {
+    const effects = new Effects(defaultCourse(), level);
+    effects.handle({ type: 'stroke', position: { x: 1000, y: 0, z: 1000 }, yaw: 0, paw }, 1);
+    const [x, , z, birth] = effects.foam.read(0, 0);
+    expect(birth).toBeGreaterThan(1);
+    expect(x).toBeCloseTo(1000 + side * 0.16, 2);
+    // It drifts clear of the bear, which swims on through that place.
+    const [out, aspect] = effects.foam.read(0, 1);
+    expect(out! * side).toBeGreaterThan(0.6);
+    expect(aspect).toBe(0);
+    expect(Math.abs(z - 1000.5)).toBeLessThan(0.08);
+  }
+});
+
 test.each(LEVELS)('%s persistent wake stays in world space, expires and is restart deterministic', level => {
   const effects = new Effects(defaultCourse(), level);
   const event: Moment = { type: 'stroke', position: { x: 1000, y: 0, z: 1000 }, yaw: 0, wake: { x: 1, z: 0, strength: 1 } };
