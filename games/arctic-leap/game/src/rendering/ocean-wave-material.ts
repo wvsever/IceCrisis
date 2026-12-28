@@ -17,14 +17,18 @@ export function createOceanWaveMaterial() {
       const gradient = phase.cos().mul(amplitude);
       return {
         height: phase.sin().mul(amplitude),
-        slope: vec2(gradient.mul(kx), gradient.mul(kz)),
+        sx: gradient.mul(kx),
+        sz: gradient.mul(kz),
       };
     });
     // The shared spectrum is nonempty. Reduce expression nodes directly,
     // rather than assigning expressions to narrowly typed constant nodes.
     return {
       height: waves.map(w => w.height).reduce((a, b) => a.add(b)),
-      slope: waves.map(w => w.slope).reduce((a, b) => a.add(b)),
+      slope: vec2(
+        waves.map(w => w.sx).reduce((a, b) => a.add(b)),
+        waves.map(w => w.sz).reduce((a, b) => a.add(b)),
+      ),
     };
   };
 
