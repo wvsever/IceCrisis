@@ -119,6 +119,12 @@ export function courseProblem(course: Course): string | null {
   return null;
 }
 
+/**
+ * A second chance in the same gap: the same path half a cycle later, so the two never leap together or meet under water.
+ * Made from the first fish without drawing random numbers, so a seed keeps its course.
+ */
+const followUp = (first: Fish, _: number, all: readonly Fish[]): Fish => ({ ...first, id: first.id + all.length, offset: (first.offset + first.period / 2) % first.period });
+
 /** Builds a course floe by floe, keeping only additions that pass the full check. */
 class CoursePlacementError extends Error {}
 
@@ -178,7 +184,7 @@ function buildCourse(seed: number, count: number, profile: CourseProfile, stream
       }
       if (missing) continue;
       const crossing: Fish = {
-        id: id - 1,
+        id: id - 1, gap: id - 1,
         center,
         heading: turn + (random() < 0.5 ? 1 : -1) * (Math.PI / 2),
         span: between(1.1, 1.5), period, offset: between(0, period),
@@ -186,7 +192,7 @@ function buildCourse(seed: number, count: number, profile: CourseProfile, stream
       // Only the new pair can introduce a problem that the previous check did not cover, apart from overlaps with older floes.
       const older = floes.slice(0, -1).some((f) => gapBetween(f, floe, 0).distance < GAP.min + 1.5);
       if (older) continue;
-      const pair: Course = { seed, floes: pairFloes, fish: [{ ...crossing, id: 0 }] };
+      const pair: Course = { seed, floes: pairFloes, fish: [{ ...crossing, id: 0, gap: 0 }] };
       if (courseProblem(pair)) continue;
       floes = [...floes, floe];
       fish = [...fish, crossing];
@@ -195,5 +201,5 @@ function buildCourse(seed: number, count: number, profile: CourseProfile, stream
     }
     if (!accepted) throw new CoursePlacementError(`Seed ${seed}: no reachable place for floe ${id}`);
   }
-  return { seed, floes, fish };
+  return { seed, floes, fish: [...fish, ...fish.map(followUp)] };
 }

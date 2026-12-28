@@ -17,7 +17,10 @@ describe('VP-04 curved courses', () => {
     const course = generateCourse(seed);
     expect(course.seed).toBe(seed);
     expect(course.floes).toHaveLength(10);
-    expect(course.fish).toHaveLength(9);
+    // Two fish in every gap.
+    const gaps = Array.from({ length: 9 }, (_, i) => i);
+    expect(course.fish.map((f) => f.gap)).toEqual([...gaps, ...gaps]);
+    expect(course.fish.map((f) => f.id)).toEqual(course.fish.map((_, i) => i));
     expect(courseProblem(course)).toBeNull();
     const bearings = course.floes.slice(1).map((f, i) => {
       const a = course.floes[i]!.anchor;

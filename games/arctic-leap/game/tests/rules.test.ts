@@ -6,7 +6,7 @@ import { createRandom } from '../src/simulation/math';
 import { climbTarget, idleControls, stepGame, sweptDistance, type Controls, type GameState } from '../src/simulation/simulation';
 import { defaultCourse, makeCourse, makeFloe, newGame, run } from './helpers';
 
-const fish = (extra: Partial<Fish> = {}): Fish => ({ id: 0, center: { x: 0, z: 3 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 0, ...extra });
+const fish = (extra: Partial<Fish> = {}): Fish => ({ id: 0, gap: 0, center: { x: 0, z: 3 }, heading: Math.PI / 2, span: 1.2, period: 4, offset: 0, ...extra });
 const splashed = (state: GameState) => {
   Object.assign(state.bear, { mode: 'swim', floe: -1, position: { x: 0, y: -0.35, z: 3.5 } });
   return state;
@@ -33,6 +33,23 @@ describe('catching', () => {
     expect(catches).toBe(1);
     expect(state.score.points).toBe(10);
     expect(state.score.fish).toBe(1);
+  });
+
+  test('a gap gives one catch: its other fish cannot be caught any more, the next gap still can', () => {
+    const three = makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7), makeFloe(2, 0, 60)], [fish(), fish({ id: 1, offset: 2 }), fish({ id: 2, gap: 1 })]);
+    const state = newGame(three);
+    beside(state);
+    // Both fish that leap now are in reach, of different gaps.
+    run(three, state, { catch: true }, 1);
+    expect(state.score.fish).toBe(2);
+    expect(state.caught).toEqual([true, true, true]);
+
+    const again = newGame(three);
+    again.caught = [true, true, false];
+    beside(again);
+    again.tick += 2 * TICK_RATE;
+    run(three, again, { catch: true }, 1);
+    expect(again.score.fish).toBe(0);
   });
 
   test('needs a press, proximity, a leaping fish and an airborne bear', () => {
