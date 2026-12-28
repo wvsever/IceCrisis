@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test';
+import { build, preview } from 'vite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const requested = process.env.GPU_CI_BACKEND;
+test('GPU-06 daylight and numeric cloud transmission on actual requested backend', async ({ page, browser }, info) => {
+  const outDir = await mkdtemp(join(tmpdir(), 'arctic-daylight-'));
+  let server;
+  try {
+    expect(['webgpu', 'webgl2']).toContain(requested);
+    expect(process.env.HEAD_SHA).toMatch(/^[a-f0-9]{40}$/);
+    await build({ configFile: false, publicDir: false, base: '/', build: {
+      outDir, target: 'es2022', rollupOptions: { input: resolve('e2e/fixtures/gpu06-daylight.html') },
+    } });
+    server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },
+      preview: { host: '127.0.0.1', port: 0, strictPort: true } });
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('Fixture server has no TCP address');
+    const origin = 'http://127.0.0.1:' + address.port;
+    const errors = [], external = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('request', r => { const url = new URL(r.url()); if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) external.push(r.url()); });
+    const fixtureBackend = requested === 'webgpu' ? 'webgpu' : 'webgl';
+    await page.goto(origin + '/e2e/fixtures/gpu06-daylight.html?backend=' + fixtureBackend);
+    await page.waitForFunction(() => window.daylightStatus !== undefined);
+    const status = await page.evaluate(() => window.daylightStatus);
+    // Unlike the ordinary browser suite, no unavailable/skipped or fallback result is acceptable.
+    expect(status.status, status.reason).toBe('ready');
+    expect(status.actual).toBe(fixtureBackend);
+    const frames = [], captures = [];
+    try {
+      for (const mode of ['combined', 'direct-only', 'environment-only', 'no-shadows', 'no-haze', 'no-layered-clouds', 'sunward']) {
+        const frame = await page.evaluate(mode => window.drawDaylight(mode), mode);
+        expect(frame.actual).toBe(fixtureBackend);
+        expect(frame.draws).toBeGreaterThan(0);
+        expect(frame.triangles).toBeGreaterThan(0);
+        frames.push({ ...frame, actual: requested });
+        captures.push(await page.locator('canvas').screenshot({ path: info.outputPath('daylight-' + mode + '.png') }));
+      }
+      for (const capture of captures.slice(1)) expect(capture.equals(captures[0])).toBe(false);
+      const samples = await page.evaluate(() => window.sampleCloudTransmission());
+      expect(samples.map(s => s.opacities)).toEqual([[0, 0, 0], [0.6, 0.5, 0.25], [0.2, 1, 0.3]]);
+      for (const sample of samples) {
+        expect(sample.pixel).toHaveLength(4);
+        expect(Math.abs(sample.pixel[0] - Math.round(sample.reference * 255))).toBeLessThanOrEqual(2);
+        expect(sample.pixel[1]).toBeLessThanOrEqual(2);
+        expect(sample.pixel[2]).toBeLessThanOrEqual(2);
+        expect(sample.pixel[3]).toBeGreaterThanOrEqual(253);
+      }
+      expect(await page.evaluate(() => window.daylightGpuErrors)).toEqual([]);
+      const evidence = { head: process.env.HEAD_SHA, requested, actual: requested, status: 'verified',
+        browser: browser.version(), frames, samples, environment: 'software CI synthetic lighting, not physical hardware or playable qualification' };
+      await info.attach('gpu06-lighting-witness', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });
+      console.log('GPU-06 strict lighting witness:', JSON.stringify(evidence));
+    } finally {
+      await page.evaluate(() => { window.disposeDaylight(); window.disposeDaylight(); });
+    }
+    await expect(page.locator('canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    expect(external).toEqual([]);
+  } finally {
+    try {
+      if (server) await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+    } finally { await rm(outDir, { recursive: true, force: true }); }
+  }
+});
