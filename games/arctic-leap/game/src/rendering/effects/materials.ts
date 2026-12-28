@@ -1,5 +1,5 @@
 import { DoubleSide, ShaderMaterial, Vector4, type IUniform, type Texture } from 'three';
-import { HAZE, SUN_COLOR, SUN_DIRECTION } from '../sky';
+import { DAYLIGHT, type LightProfile } from '../light';
 import { WATER_SURFACE_GLSL } from '../water-surface';
 import type { Vector2 } from 'three';
 
@@ -14,10 +14,10 @@ export interface EffectUniforms extends Record<string, IUniform> {
 
 const v = (n: { toArray(): number[] }) => `vec3(${n.toArray().slice(0, 3).map((x) => x.toFixed(4)).join(', ')})`;
 
-const LIGHT = /* glsl */ `
+const lightGlsl = ({ sun, haze }: LightProfile) => /* glsl */ `
 /** What a white, evenly scattering speck returns under this sun and sky. */
-const vec3 WHITE = ${v(SUN_COLOR)} * 0.50 + vec3(0.20, 0.28, 0.38);
-vec3 haze(vec3 color, float distance) { return mix(color, ${v(HAZE)}, smoothstep(40.0, 420.0, distance)); }`;
+const vec3 WHITE = ${v(sun.color)} * 0.50 + vec3(0.20, 0.28, 0.38);
+vec3 haze(vec3 color, float distance) { return mix(color, ${v(haze)}, smoothstep(40.0, 420.0, distance)); }`;
 
 const WIND = 'const vec3 WIND = vec3(0.45, 0.0, 0.18);';
 
@@ -27,7 +27,7 @@ const make = (uniforms: Record<string, IUniform>, vertexShader: string, fragment
 export const DROP = 0, SNOW = 1, POWDER = 2, SPRAY = 3, BREATH = 4;
 
 /** Drops, snow and vapour in the air. from: place, birth. go: velocity, life. look: size at the start and end, kind, opacity. more: ground height, drag, turn. */
-export const airMaterial = (uniforms: EffectUniforms) => make(uniforms, /* glsl */ `
+export const airMaterial = (uniforms: EffectUniforms, light: LightProfile = DAYLIGHT) => make(uniforms, /* glsl */ `
 ${WIND}
 ${WATER_SURFACE_GLSL}
 uniform float uPixels;
@@ -79,7 +79,7 @@ void main() {
   vHigh = at.y + dot(viewMatrix[1].xy, off) - ground;
   gl_Position = projectionMatrix * view;
 }`, /* glsl */ `
-${LIGHT}
+${lightGlsl(light)}
 uniform sampler2D uSprites;
 varying vec2 vUv;
 varying float vAlpha, vKind, vLit, vHigh, vDistance;
@@ -109,7 +109,7 @@ void main() {
 }`);
 
 /** Pieces of foam lying on the water. from: place, birth. go: drift, life. look: size, turn, place in the pattern, opacity. */
-export const foamMaterial = (uniforms: EffectUniforms) => make(uniforms, /* glsl */ `
+export const foamMaterial = (uniforms: EffectUniforms, light: LightProfile = DAYLIGHT) => make(uniforms, /* glsl */ `
 ${WATER_SURFACE_GLSL}
 uniform vec2 uWaterOrigin;
 attribute vec4 from, go, look;
@@ -134,7 +134,7 @@ void main() {
   vDistance = -view.z;
   gl_Position = projectionMatrix * view;
 }`, /* glsl */ `
-${LIGHT}
+${lightGlsl(light)}
 uniform sampler2D uSprites;
 varying vec2 vUv, vPattern;
 varying float vAge, vAlpha, vDistance;
@@ -150,7 +150,7 @@ void main() {
 }`);
 
 /** Paw prints that ride on their floe. from: place on the floe, birth. go: floe, length, turn, life. look: opacity, width, mirrored. */
-export const printMaterial = (uniforms: EffectUniforms, floes: Vector4[]) => make({ ...uniforms, uFloes: { value: floes } }, /* glsl */ `
+export const printMaterial = (uniforms: EffectUniforms, floes: Vector4[], light: LightProfile = DAYLIGHT) => make({ ...uniforms, uFloes: { value: floes } }, /* glsl */ `
 uniform float uTime;
 uniform vec4 uFloes[FLOES];
 attribute vec4 from, go, look;
@@ -168,7 +168,7 @@ void main() {
   vec4 floe = uFloes[int(go.x + 0.5)];
   vec2 turned = ride(floe, vec2(corner.x * c + corner.y * s, -corner.x * s + corner.y * c)), at = floe.xy + ride(floe, from.xz) + turned;
   // Direction of the sun across the print, for a dark near side and a bright far side.
-  vec2 sun = ${`vec2(${SUN_DIRECTION.x.toFixed(4)}, ${SUN_DIRECTION.z.toFixed(4)})`}, across = ride(floe, vec2(c, -s)), forward = ride(floe, vec2(s, c));
+  vec2 sun = ${`vec2(${light.sun.direction.x.toFixed(4)}, ${light.sun.direction.z.toFixed(4)})`}, across = ride(floe, vec2(c, -s)), forward = ride(floe, vec2(s, c));
   vSun = vec2(dot(sun, across) * look.z, dot(sun, forward));
   vec4 view = viewMatrix * vec4(at.x, from.y, at.y, 1.0);
   vDistance = -view.z;
@@ -177,7 +177,7 @@ void main() {
   vec4 closer = projectionMatrix * (view * vec4(vec3(1.0 - 0.07 / max(vDistance, 0.5)), 1.0));
   gl_Position.z = closer.z / closer.w * gl_Position.w;
 }`, /* glsl */ `
-${LIGHT}
+${lightGlsl(light)}
 uniform sampler2D uSprites;
 varying vec2 vUv, vSun;
 varying float vAlpha, vDistance;
@@ -192,7 +192,7 @@ void main() {
 }`, { FLOES: floes.length });
 
 /** Snow falling through a box ahead of the camera. `from` is a place in the box and a size. */
-export const snowfallMaterial = (uniforms: EffectUniforms) => make(uniforms, /* glsl */ `
+export const snowfallMaterial = (uniforms: EffectUniforms, light: LightProfile = DAYLIGHT) => make(uniforms, /* glsl */ `
 ${WIND}
 const vec3 BOX = vec3(17.0, 7.0, 17.0);
 uniform float uTime, uPixels;
@@ -221,7 +221,7 @@ void main() {
   view.xy += position.xy * wide;
   gl_Position = projectionMatrix * view;
 }`, /* glsl */ `
-${LIGHT}
+${lightGlsl(light)}
 uniform sampler2D uSprites;
 varying vec2 vUv;
 varying float vAlpha, vDistance;

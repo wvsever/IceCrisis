@@ -10,7 +10,8 @@ import { airAt } from './film';
 import { createPanorama } from './panorama';
 import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
 import type { Quality, QualityName } from './quality';
-import { SKY_GLSL, SUN_COLOR } from './sky';
+import { DAYLIGHT, type LightProfile } from './light';
+import { skyGlsl } from './sky';
 
 /** Quality changes how much is drawn, never where: each level shows the first part of the same lists. */
 export const SCENERY: Record<QualityName, { ice: number; farBergs: number; columns: number }> = {
@@ -27,8 +28,6 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }`;
 
-const shared = { uSunColor: { value: SUN_COLOR } };
-
 /** Everything that is only there to be looked at: land, icebergs, broken ice and the finish flag. It never touches the rules. */
 export class Scenery {
   readonly group = new Group();
@@ -43,9 +42,9 @@ export class Scenery {
   private readonly slush: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly cloth: { mesh: Mesh<BufferGeometry>; rest: Float32Array };
 
-  constructor(course: Course, quality: Quality, assets: AssetLibrary) {
+  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT) {
     const plan = decorate(course), level = SCENERY[quality.name];
-    this.land = createPanorama(plan.horizon, level.columns);
+    this.land = createPanorama(plan.horizon, level.columns, light);
     this.icebergs = plan.nearBergs.map((b) => {
       const berg = assets.create('iceberg');
       berg.position.set(b.x, -0.3, b.z);
@@ -53,7 +52,7 @@ export class Scenery {
       berg.scale.set(...b.scale);
       return berg;
     });
-    this.slush = slush(this.icebergs);
+    this.slush = slush(this.icebergs, light);
     const pieces = plan.ice.slice(0, Math.round(plan.ice.length * level.ice));
     this.ice = Array.from({ length: ICE_VARIANTS }, (_, variant) => pieces.filter((p) => iceVariant(p) === variant))
       .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch)] : []);
@@ -62,7 +61,7 @@ export class Scenery {
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);
     this.flag.add(this.cloth.mesh);
     this.unreflected = [this.slush, ...this.ice.map((i) => i.mesh)];
-    this.group.add(this.land, farBergs(plan.farBergs.slice(0, level.farBergs)), ...this.icebergs, ...this.unreflected);
+    this.group.add(this.land, farBergs(plan.farBergs.slice(0, level.farBergs), light), ...this.icebergs, ...this.unreflected);
   }
 
   private readonly matrix = new Matrix4();
@@ -112,8 +111,8 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
 }`;
 /** `vLocal` holds metres along the outline, metres above the water, a number that differs per iceberg and the share of its height. */
-const bergFragment = /* glsl */ `
-${SKY_GLSL}
+const bergFragment = (light: LightProfile) => /* glsl */ `
+${skyGlsl(light)}
 ${NOISE_GLSL}
 uniform vec3 uSunColor;
 varying vec3 vWorld;
@@ -228,13 +227,13 @@ export function farBergGeometry(bergs: readonly FarBerg[]): BufferGeometry {
   return geometry;
 }
 
-function farBergs(bergs: readonly FarBerg[]): Mesh {
-  return new Mesh(farBergGeometry(bergs), new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment, uniforms: shared }));
+function farBergs(bergs: readonly FarBerg[], light: LightProfile): Mesh {
+  return new Mesh(farBergGeometry(bergs), new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment(light), uniforms: { uSunColor: { value: light.sun.color } } }));
 }
 const smoothRise = (u: number) => { const t = clamp(u, 0, 1); return t * t * (3 - 2 * t); };
 
-const slushFragment = /* glsl */ `
-${SKY_GLSL}
+const slushFragment = (light: LightProfile) => /* glsl */ `
+${skyGlsl(light)}
 ${NOISE_GLSL}
 uniform float uTime;
 varying vec3 vWorld;
@@ -259,7 +258,7 @@ void main() {
 const WATER = 0.05;
 
 /** Foam and slush around the larger icebergs. The outline is measured on the model, so it fits any of them. */
-function slush(icebergs: readonly Object3D[]): Mesh<BufferGeometry, ShaderMaterial> {
+function slush(icebergs: readonly Object3D[], light: LightProfile): Mesh<BufferGeometry, ShaderMaterial> {
   const positions: number[] = [], out: number[] = [], index: number[] = [], spokes = 72, point = new Vector3();
   for (const berg of icebergs) {
     berg.updateMatrixWorld(true);
@@ -300,7 +299,7 @@ attribute float aOut;
 varying vec3 vWorld;
 varying float vOut;
 void main() { vWorld = position; vOut = aOut; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: slushFragment, transparent: true, depthWrite: false, side: DoubleSide, uniforms: { uTime: { value: 0 } },
+    fragmentShader: slushFragment(light), transparent: true, depthWrite: false, side: DoubleSide, uniforms: { uTime: { value: 0 } },
   }));
   // On top of the water.
   mesh.renderOrder = 1;

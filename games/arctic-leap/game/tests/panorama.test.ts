@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { paintHorizon } from '../src/rendering/panorama';
-import { SUN_DIRECTION } from '../src/rendering/sky';
+import { DAYLIGHT } from '../src/rendering/light';
 import { decorate } from '../src/world/decoration';
 import { generateCourse } from '../src/world/generate';
 
@@ -16,7 +16,7 @@ test.each([1, 2, 3])('the painted land of course %i has no upright seam', (seed)
   };
   const sorted = Array.from({ length: width }, (_, c) => step(c)).sort((a, b) => a - b), usual = sorted[Math.floor(width * 0.98)]!;
   // Where the drawing folds, closes or turns its light: the quiet direction, the sun, the first column, and what lies opposite.
-  const sun = Math.atan2(SUN_DIRECTION.x, SUN_DIRECTION.z);
+  const sun = Math.atan2(DAYLIGHT.sun.direction.x, DAYLIGHT.sun.direction.z);
   for (const heading of [0, horizon.calm, horizon.calm + Math.PI, sun, sun + Math.PI]) {
     const at = Math.round(((heading / (2 * Math.PI) + 2) % 1) * width) + width;
     for (const c of [at - 2, at - 1, at]) expect(step(c)).toBeLessThanOrEqual(usual);

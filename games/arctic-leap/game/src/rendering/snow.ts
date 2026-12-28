@@ -1,10 +1,11 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, Vector4, type Material, type Mesh, type Object3D } from 'three';
 import { createRandom } from '../simulation/math';
 import { CONTACT_GLSL, CONTACT_VERTEX_GLSL, type Contact } from './contact';
-import { SUN_GLSL } from './sky';
+import { DAYLIGHT, type LightProfile } from './light';
+import { sunGlsl } from './sky';
 
-const PARS = /* glsl */ `
-${SUN_GLSL}
+const pars = (light: LightProfile) => /* glsl */ `
+${sunGlsl(light)}
 ${CONTACT_GLSL}
 uniform sampler2D uSnowRelief;
 uniform vec4 uSnowPlace; // shift of the pattern, sine and cosine of the wind on this floe
@@ -22,8 +23,8 @@ float snowShare, snowGlaze, snowBridge, snowFill;
 `;
 
 /** Where the shader of Three gets something added, and what. Everything after the first line follows the line itself. */
-const FRAGMENT: readonly (readonly [string, string])[] = [
-  ['#include <common>', PARS],
+const fragment = (light: LightProfile): readonly (readonly [string, string])[] => [
+  ['#include <common>', pars(light)],
   ['#include <map_fragment>', /* glsl */ `
   // Snow lies where the ice is bright and level; cracks and bare walls stay as they are.
   vec3 snowUp = inverseTransformDirection(normalize(vNormal), viewMatrix);
@@ -131,7 +132,8 @@ export class Snow {
   private readonly relief = reliefTexture();
   private readonly made: Material[] = [];
 
-  constructor(floes: readonly Object3D[], seed: number, contact: Contact, sparkle: boolean) {
+  constructor(floes: readonly Object3D[], seed: number, contact: Contact, sparkle: boolean, light: LightProfile = DAYLIGHT) {
+    const pieces = fragment(light);
     const random = createRandom(seed ^ 0x5e0);
     for (const floe of floes) {
       const wind = random() * 2 * Math.PI, place = { value: new Vector4(random(), random(), Math.sin(wind), Math.cos(wind)) };
@@ -142,11 +144,11 @@ export class Snow {
         if (!(material instanceof MeshStandardMaterial) || !material.map) return;
         const own = material.clone();
         if (sparkle) own.defines = { ...own.defines, SPARKLE: '' };
-        own.customProgramCacheKey = () => 'snow';
+        own.customProgramCacheKey = () => `snow ${light.name}`;
         own.onBeforeCompile = (shader) => {
           Object.assign(shader.uniforms, contact.uniforms, { uSnowRelief: { value: this.relief }, uSnowPlace: place, uSnowSeam: seam });
           shader.vertexShader = add(shader.vertexShader, VERTEX);
-          shader.fragmentShader = add(shader.fragmentShader, FRAGMENT);
+          shader.fragmentShader = add(shader.fragmentShader, pieces);
         };
         mesh.material = own;
         this.made.push(own);
