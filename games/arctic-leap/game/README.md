@@ -42,7 +42,7 @@ Cross ten drifting floes and catch fish in mid-air on the way.
 | Amber dashed ring | Close to the edge |
 | Red cross | Lands in the water |
 
-The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. A clean white ring on the water is always a fish about to leap; it shows faintly through the bear.
+The marker stays visible during the jump, and the line above the jump bar says which way a bad landing misses. Fine white rings on the water are always a fish about to leap; they show faintly through the bear. Lines have the same width at any size, and the landing fades a little once the bear has jumped.
 
 A full charge jumps too far for most floes: let go when the landing marker is well inside the next one, or press Q and charge again.
 
