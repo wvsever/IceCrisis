@@ -133,7 +133,9 @@ def fur_length(q, n):
     behind = smoothstep(-.1, -.8, n[:, 2])
     trunk = .047 + .013 * smoothstep(.62, .50, y)
     trunk = mix(trunk, .062, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
-    limb = .034 + .012 * smoothstep(.15, .30, y) + .034 * behind * smoothstep(.10, .17, y)
+    # Long hair hangs down the backs and insides of the legs like trousers.
+    inside = smoothstep(.0, -.6, n[:, 0] * np.sign(q[:, 0]))
+    limb = .040 + .010 * smoothstep(.10, .28, y) + (.033 * behind + .012 * inside) * smoothstep(.06, .20, y)
     length = mix(mix(trunk, limb, r["limb"]), .076, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
     length = mix(length, .021 - .011 * smoothstep(-.3, -.8, n[:, 1]), r["paw"])
     length = length * (1 - .62 * toe_front(q))
@@ -233,7 +235,7 @@ def coat(p, n, kind):
 # ---------------------------------------------------------------- locks
 
 def lock_texture(size=512, columns=4):
-    """Wisps of a few thin hairs with soft edges, root at the bottom of the image."""
+    """Pointed tufts of hair with soft edges, closed at the root and open towards the tip; root at the bottom of the image."""
     rng = np.random.default_rng(77)
     base = np.array([.880, .845, .770])
     color = np.zeros((size, size, 3), np.float32) + base
@@ -244,13 +246,13 @@ def lock_texture(size=512, columns=4):
     for c in range(columns):
         block = (slice(None), slice(c * cell, (c + 1) * cell))
         bow = rng.uniform(-.10, .10)
-        for k in range(11):
-            root = .14 + .72 * (k + rng.uniform(.1, .9)) / 11
-            goal = .5 + (root - .5) * rng.uniform(.15, .75) + bow + rng.normal(0, .05)
-            length = rng.uniform(.55, .98)
+        for k in range(19):
+            root = .14 + .72 * (k + rng.uniform(.1, .9)) / 19
+            goal = .5 + (root - .5) * rng.uniform(.15, .70) + bow + rng.normal(0, .035)
+            length = rng.uniform(.38, .98)
             t = np.clip(y / length, 0, 1)
             center = (root + (goal - root) * t ** 1.5 + rng.uniform(-.04, .04) * np.sin(np.pi * t)) * cell
-            half = rng.uniform(1.5, 2.6) * (1 - .75 * t) * cell / 128
+            half = rng.uniform(1.9, 3.6) * (1 - .85 * t) * cell / 128
             cover = np.clip((half[:, None] - np.abs(x - center[:, None])) / 1.6 + .5, 0, 1) * np.clip((length - y) * 12, 0, 1)[:, None]
             shade = rng.uniform(.90, 1.06) * (.95 + .06 * t)
             color[block] = color[block] * (1 - cover[..., None]) + base * shade[:, None, None] * cover[..., None]
@@ -261,14 +263,18 @@ def lock_texture(size=512, columns=4):
 def locks(p, n, t, w, count, segments=3):
     """Loose curved wisps for the outline, at candidate roots (point, normal, hair vector, joint weights) of the skin.
 
-    Only where the coat hangs or stands off: belly, rump, throat and breast, elbows and the backs of the legs.
+    Most where the coat hangs or stands off: belly, rump, throat and breast, elbows and the backs of the legs. Fewer all over
+    the rest of the body, so that no outline is bare.
     """
     rng = np.random.default_rng(1207)
     q, length = p - SHIFT, np.linalg.norm(t, axis=1)
     under = smoothstep(-.1, -.7, n[:, 1]) * smoothstep(.24, .30, q[:, 1])
-    behind = smoothstep(-.35, -.85, n[:, 2]) * smoothstep(.13, .20, q[:, 1])
+    behind = smoothstep(-.35, -.85, n[:, 2]) * smoothstep(.085, .14, q[:, 1])
     inner = smoothstep(-.2, -.7, n[:, 0] * np.sign(q[:, 0])) * smoothstep(.36, .30, q[:, 1])
-    keep = smoothstep(.030, .05, length) * np.maximum(under * smoothstep(.27, .20, q[:, 2]), behind) * (1 - inner)
+    everywhere = .55 * smoothstep(.085, .14, q[:, 1]) * smoothstep(.36, .28, q[:, 2])
+    keep = smoothstep(.024, .042, length) * np.maximum(np.maximum(under * smoothstep(.27, .20, q[:, 2]), behind), everywhere) * (1 - inner)
+    # None on the tail, whose underside lies in the shade.
+    keep = keep * smoothstep(.030, .055, np.linalg.norm((q - [0, .47, -.385]) / [1, 1.6, 1], axis=1))
     pick = rng.choice(len(p), count, replace=False, p=keep / keep.sum())
     p, n, t, w, length = p[pick], n[pick], t[pick], w[pick], length[pick, None]
     f = t - (t * n).sum(1, keepdims=True) * n
@@ -278,12 +284,12 @@ def locks(p, n, t, w, count, segments=3):
     f, side = f * np.cos(turn) + side * np.sin(turn), side * np.cos(turn) - f * np.sin(turn)
     # Turned about its own axis, so that some locks face sideways and show at the outline.
     side = side * np.cos(roll) + n * np.sin(roll)
-    rise = np.minimum((t * n).sum(1, keepdims=True) / length * rng.uniform(.90, 1.20, (count, 1)), .75)
-    length = length * rng.uniform(.85, 1.10, (count, 1))
+    rise = np.minimum((t * n).sum(1, keepdims=True) / length * rng.uniform(.90, 1.45, (count, 1)), .75)
+    length = length * rng.uniform(.90, 1.15, (count, 1))
     width = length * .30 * rng.uniform(.7, 1.2, (count, 1))
     rows = []
     for s in np.linspace(0, 1, segments + 1):
-        middle = p + length * (f * s * np.sqrt(1 - rise ** 2) + n * (rise * (1.5 * s - .5 * s ** 2) - .06)) - [0, 1, 0] * length * .04 * s ** 2
+        middle = p + length * (f * s * np.sqrt(1 - rise ** 2) + n * (rise * (1.75 * s - .85 * s ** 2) - .06)) - [0, 1, 0] * length * .10 * s ** 2
         for m in (-.5, .5):
             rows.append(middle + side * width * m * (1 - .35 * s))
     v = np.stack(rows, 1).reshape(-1, 3)

@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import struct
 import time
 import bpy
 import numpy as np
@@ -134,7 +135,7 @@ def skeletal_contract(bound_rigs):
                             "influencingBones": sorted(influencing)}
     return result
 
-def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
+def evaluated_motion(scene, expected, mesh_bindings, animation_witness, bone_witness):
     """Bounded isolated clip sampling, in mesh-local units (not object motion).
 
     Called on a freshly reopened master after export. Changes to animation
@@ -246,6 +247,7 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
         sample_rig = candidate_objects[0][1]
         roots = sorted(b.name for b in sample_rig.data.bones if b.parent is None)
         animation_witness["rootBone"] = roots[0] if len(roots) == 1 else None
+        animation_witness["boneNames"] = sorted(b.name for b in sample_rig.data.bones)
     for name in sorted(expected):
         participating = set()
         intervals = []
@@ -342,15 +344,17 @@ def evaluated_motion(scene, expected, mesh_bindings, animation_witness):
                 row = {"frame": int(frame),
                        "seconds": (frame-start)*scene.render.fps_base/scene.render.fps,
                        "positions": positions}
-                root_name = animation_witness["rootBone"]
-                if root_name is not None:
-                    evaluated_rig = sample_rig.evaluated_get(bpy.context.evaluated_depsgraph_get())
-                    root = np.array(evaluated_rig.matrix_world @ evaluated_rig.pose.bones[root_name].matrix,
-                                    dtype=np.float64)
-                    root = root[[0,2,1,3], :]
-                    root[2,:] *= -1
-                    require(bool(np.isfinite(root).all()), "Nonfinite source root motion")
-                    row["rootWorld"] = root.ravel().tolist()
+                evaluated_rig = sample_rig.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                row["boneOffset"] = bone_witness.tell()
+                for bone_name in animation_witness["boneNames"]:
+                    world = np.array(evaluated_rig.matrix_world @ evaluated_rig.pose.bones[bone_name].matrix,
+                                     dtype=np.float64)
+                    world = world[[0,2,1,3], :]
+                    world[2,:] *= -1
+                    require(bool(np.isfinite(world).all()), "Nonfinite evaluated bone transform")
+                    bone_witness.write(struct.pack("<12f", *world[:3,:].ravel()))
+                    if bone_name == animation_witness["rootBone"]:
+                        row["rootWorld"] = world.ravel().tolist()
                 animation_witness["clips"][name]["samples"].append(row)
             # Additional native frames compare actual evaluated positions
             # only; preserve the original paired-motion sampling schedule.
@@ -584,6 +588,8 @@ def inspect():
     # state; retain plain evidence from the original inspection before reopening.
     bone_count = sum(len(r.data.bones) for r in rigs)
     influence_rows = {rig.name: sorted(bones) for rig, bones in bound_rigs.items()}
+    bone_witness = Path("/output/bone-transforms.bin").open("wb")
+    bone_witness.write(b"ARCBONE1")
     if args.rig == "yes":
         binding_names = [(obj.name, next(m.object.name for m in obj.modifiers
                           if m.type == "ARMATURE" and m.object in rigs)) for obj in meshes]
@@ -592,7 +598,8 @@ def inspect():
         scene = bpy.context.scene
         motion = evaluated_motion(scene, expected,
                                   [(scene.objects[obj], scene.objects[rig])
-                                   for obj, rig in binding_names], animation_witness)
+                                   for obj, rig in binding_names], animation_witness, bone_witness)
+    bone_witness.close()
     require(hashlib.sha256(master.read_bytes()).hexdigest() == source_hash, "Source changed")
     result = {"sourceSHA256": source_hash, "reexportSHA256": hashlib.sha256(output.read_bytes()).hexdigest(),
               "asset": args.asset, "blenderVersion": bpy.app.version_string,

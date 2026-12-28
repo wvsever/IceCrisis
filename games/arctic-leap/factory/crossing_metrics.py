@@ -224,7 +224,7 @@ def new_budget():
             **new_region_budget(), **boundary_budget()}
 
 
-def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=()):
+def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=(), *, broadphase_mode=None):
     """Input tuples: (object, triangle index, vertex indices, points).
 
     Caller bounds extraction before allocating. Sweep work units include
@@ -287,7 +287,7 @@ def diagnose(triangles, budget, extent, region_labels=None, declared_overlap=())
     if not boxes:
         result["status"] = "unmeasured-no-nondegenerate-triangles"
         return finish()
-    broad=BroadPhase(boxes,eps,limit)
+    broad=BroadPhase(boxes,eps,limit,broadphase_mode)
     # Keep the canonical legacy axis order for winding targets and witness
     # orientation; traversal order itself may differ for large poses.
     boxes=broad.boxes
