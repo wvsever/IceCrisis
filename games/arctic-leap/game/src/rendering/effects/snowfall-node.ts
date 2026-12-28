@@ -30,7 +30,9 @@ export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfi
     time.mul(float(0.9).sub(own.mul(0.4))).add(own.mul(17)).cos(),
   ).mul(0.22);
   const center = cameraPosition.add(vec3(
-    cameraViewMatrix.element(0).z.mul(-6), -0.5, cameraViewMatrix.element(2).z.mul(-6),
+    // Multiplication by a direction basis vector selects the matching matrix column.
+    cameraViewMatrix.mul(vec4(1, 0, 0, 0)).z.mul(-6), -0.5,
+    cameraViewMatrix.mul(vec4(0, 0, 1, 0)).z.mul(-6),
   ));
   // fract, unlike a signed remainder, wraps negative world positions correctly.
   const off = fract(seed.xyz.mul(box).add(drift.mul(time)).add(sway).sub(center).div(box))
@@ -40,7 +42,7 @@ export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfi
   const edge = vec3(1).sub(smoothstep(vec3(0.40), vec3(0.5), off.abs().div(box)));
   const view = cameraViewMatrix.mul(vec4(at, 1));
   const distance = view.z.negate();
-  const least = max(distance, 0).mul(5.2).div(max(cameraProjectionMatrix.element(1).y.mul(pixels), 0.0001));
+  const least = max(distance, 0).mul(5.2).div(max(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y.mul(pixels), 0.0001));
   const wide = max(seed.w, least);
   const alpha = edge.x.mul(edge.y).mul(edge.z).mul(0.95)
     .mul(smoothstep(2, 3.6, away)).mul(smoothstep(0, 0.3, at.y))
