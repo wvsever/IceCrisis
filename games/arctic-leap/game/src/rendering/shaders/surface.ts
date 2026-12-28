@@ -28,7 +28,8 @@ export function validateSurfaceInputs(input: SurfaceInputs): void {
 }
 
 /** Ascending edges only, including for GLSL generation. */
-type ScalarNode = ReturnType<typeof float>;
+// Accept any scalar graph node (including swizzles and uniforms), not only conversion nodes.
+type ScalarNode = typeof positionWorld.y;
 
 export const heightBlend = (height: ScalarNode, lower: ScalarNode, upper: ScalarNode) =>
   smoothstep(lower, upper, height);
