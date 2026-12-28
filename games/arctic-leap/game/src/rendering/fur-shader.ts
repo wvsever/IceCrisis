@@ -60,6 +60,10 @@ const VERTEX_ROOT = /* glsl */ `
   vFur = vec4(0.0, stand, uv2.y, 0.0);
 #endif
   vFur.w = uWet * (1.0 - smoothstep(uWetLine - 0.04, uWetLine + 0.05, position.y));
+#ifdef FUR_LOCK
+  // Loose tufts stick to the wet body.
+  transformed -= normal * 0.022 * vFur.w * smoothstep(0.0, 0.6, furLock.x);
+#endif
   // Wet hair loses its loft.
   float loft = 1.0 - 0.35 * vFur.w;
   vec3 flow = (hair - normal * stand) * 1.1;
@@ -86,7 +90,7 @@ const VERTEX_ROOT = /* glsl */ `
 const SHADE = '0.6';
 const VERTEX_SHADOW = /* glsl */ `
 #ifdef FUR_LOCK
-  float buried = 0.01;
+  float buried = 0.03;
 #else
   float buried = vFur.y * max(${SHADE} / ${GUARD} - vFur.x, 0.0);
 #endif
@@ -181,9 +185,10 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   {
     // Softened by hand: the picture's own edge is one texel wide.
     float along = vFurLock.x, a = diffuseColor.a;
-    diffuseColor.a = clamp((a - 0.42) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.2, along);
+    // Small in the picture, a tuft averages with the gaps around it; judged as strictly as up close it would vanish.
+    diffuseColor.a = clamp((a - mix(0.42, 0.20, furFar)) / max(min(fwidth(a), 0.4), 0.02) + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.2, along);
     // From afar the thin ends would flicker as single dots.
-    diffuseColor.a *= 1.0 - 0.9 * furFar * smoothstep(0.55, 1.0, along);
+    diffuseColor.a *= 1.0 - 0.6 * furFar * smoothstep(0.75, 1.0, along);
     vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
     float ux = dFdx(vMapUv.x), uy = dFdy(vMapUv.x), vx = dFdx(along), vy = dFdy(along);
     furTangent = normalize((py * ux - px * uy) * sign(ux * vy - uy * vx + 1e-12) + 1e-9);
@@ -285,6 +290,10 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   strings.x *= mix(1.0, smoothstep(0.1, 0.8, furMass), furBroadSeen);
   furShift = furTone - 0.5;
   furMassSeen = furMass;
+#ifdef FUR_LOCK
+  // A thin wet tuft has little surface to shine with.
+  furMassSeen = 0.15;
+#endif
   furLight = mix(1.0, mix(mix(0.42, 0.72, furFar), 1.0, mix(furTip, smoothstep(0.0, 0.6, furDepth), mix(0.65, 0.4, furFar))), furSkinShare);
   // Between two locks the eye looks deeper into the coat.
   furLight *= mix(0.72, 1.10, furMass);
