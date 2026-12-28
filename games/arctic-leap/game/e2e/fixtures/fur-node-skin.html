@@ -14,6 +14,9 @@ async function initialize() {
   }
   const renderer = new WebGPURenderer({ antialias: true, forceWebGL: requested === 'webgl' });
   await renderer.init();
+  // This fixture owns its frame boundaries. Three's internal animation loop
+  // otherwise resets renderer.info before our next requestAnimationFrame resumes.
+  renderer.info.autoReset = false;
   const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl' : 'unknown';
   if (actual !== requested) throw Error('Requested ' + requested + ', initialized ' + actual);
   renderer.setSize(320, 240);
@@ -53,12 +56,13 @@ async function initialize() {
       profile === 'snow' ? { ...dry, snow: 1, coatSnow: 1 } : dry);
     bone.position.x = profile === 'deformed' ? 0.16 : 0;
     for (let i = 0; i < 3; i++) {
-      renderer.render(scene, camera);
       await nextFrame();
+      renderer.info.reset();
+      renderer.render(scene, camera);
     }
     const stats = renderer.info.render;
     return { requested, actual, profile, triangles: stats.triangles,
-      draws: stats.drawCalls ?? stats.calls, hardware: 'unqualified browser fixture',
+      draws: stats.drawCalls, hardware: 'unqualified browser fixture',
       gpuTime: 'not measured', geometryVertices: position.count };
   };
   window.disposeCoat = () => { coat.dispose(); source.dispose(); geometry.dispose(); skeleton.dispose(); renderer.dispose(); };
