@@ -265,11 +265,17 @@ export class SceneView {
     this.stats?.end();
   }
 
-  /** All fish share their materials. */
+  /** The moon draws a bright edge around the fish: dark on snow, light on dark water. They all share their materials. */
   private shimmer(strength: number) {
     this.fish[0]?.traverse((o) => {
       const { material } = o as Partial<Mesh>;
-      if (material instanceof MeshStandardMaterial) { material.emissive.set(0xc8e6f0); material.emissiveIntensity = strength; }
+      if (!(material instanceof MeshStandardMaterial)) return;
+      material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance += vec3(0.78, 0.95, 1.0) * ${strength.toFixed(3)} * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);`);
+      };
+      material.customProgramCacheKey = () => 'moonlit fish';
+      material.needsUpdate = true;
     });
   }
 

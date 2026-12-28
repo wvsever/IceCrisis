@@ -36,7 +36,7 @@ export interface LightProfile {
     readonly depth: number;
     /** Strength of the moon's path on the water, which would hide the bear if it were as strong as the sun's. */
     readonly path: number;
-    /** How much silver the fish show by themselves, so that they stand out from the dark water. */
+    /** Strength of the moonlit edge of the fish, so that they stand out from the dark water. */
     readonly shimmer: number;
     /** Brightness of the stars. */
     readonly stars: number;
@@ -70,7 +70,7 @@ export const AURORA: LightProfile = {
     cloud: [0.022, 0.036, 0.052], cloudAtSun: [0.090, 0.115, 0.145], disc: [1.0, 0.98, 0.92], discStrength: 1, discEdge: [0.99968, 0.99974],
   },
   haze: new Color(0.025, 0.048, 0.070),
-  night: { fill: [0.085, 0.115, 0.135], aurora: 0.46, glow: { color: new Color(0.42, 1, 0.74), intensity: 0.075 }, behind: 0.26, depth: 0.4, path: 0.22, shimmer: 0.028, stars: 0.9, bounce: 0.22 },
+  night: { fill: [0.085, 0.115, 0.135], aurora: 0.46, glow: { color: new Color(0.42, 1, 0.74), intensity: 0.075 }, behind: 0.26, depth: 0.4, path: 0.22, shimmer: 0.3, stars: 0.9, bounce: 0.22 },
   exposure: 5.5,
 };
 
