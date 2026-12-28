@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-03 synthetic node base coat</title></head>
+<body style="margin:0;background:#222"><script type="module">
+import { Bone, BufferAttribute, DirectionalLight, HemisphereLight, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
+import { WebGPURenderer } from 'three/webgpu';
+import { NodeCoatSkin } from '../../src/rendering/fur-node-skin.ts';
+import { dryCoat } from '../../src/rendering/fur-weather.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+async function initialize() {
+  if (requested === 'webgpu' && !(await navigator.gpu?.requestAdapter())) {
+    window.coatResult = { status: 'unavailable', reason: 'No WebGPU adapter exposed to this browser' };
+    return;
+  }
+  const renderer = new WebGPURenderer({ antialias: true, forceWebGL: requested === 'webgl' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl' : 'unknown';
+  if (actual !== requested) throw Error('Requested ' + requested + ', initialized ' + actual);
+  renderer.setSize(320, 240);
+  renderer.setPixelRatio(1);
+  renderer.setClearColor(0x44576b);
+  document.body.append(renderer.domElement);
+  const scene = new Scene(), camera = new PerspectiveCamera(38, 320 / 240, 0.1, 30);
+  camera.position.set(0, 0.55, 2);
+  camera.lookAt(0, 0.4, 0);
+  const direct = new DirectionalLight(0xffefd7, 2);
+  direct.position.set(2, 3, 4);
+  scene.add(direct, new HemisphereLight(0xc3dfff, 0xc7d7e5, 1));
+  const geometry = new SphereGeometry(0.35, 40, 24), { position, normal } = geometry.attributes;
+  geometry.translate(0, 0.4, 0);
+  const uv1 = new Float32Array(position.count * 2), uv2 = new Float32Array(position.count * 2);
+  const weights = new Float32Array(position.count * 4);
+  for (let i = 0; i < position.count; i++) {
+    const x = normal.getX(i), y = normal.getY(i), z = normal.getZ(i);
+    const length = y > 0.1 ? 0.028 : y > -0.5 ? 0.006 : 0;
+    uv1.set([length * (x + 0.35 * z), length * y], i * 2);
+    uv2.set([length * (z - 0.35 * x), 0.5], i * 2);
+    weights[i * 4] = 1;
+  }
+  geometry.setAttribute('uv1', new BufferAttribute(uv1, 2));
+  geometry.setAttribute('uv2', new BufferAttribute(uv2, 2));
+  geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(position.count * 4), 4));
+  geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
+  const source = new MeshStandardMaterial({ color: 0xe9e3d8, roughness: 0.85 });
+  const coat = new NodeCoatSkin(source, geometry);
+  const model = new Object3D(), bone = new Bone(), skin = new SkinnedMesh(geometry, coat.material);
+  model.add(bone, skin); scene.add(model); scene.updateMatrixWorld(true);
+  const skeleton = new Skeleton([bone]); skin.bind(skeleton);
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  window.drawCoat = async profile => {
+    const dry = dryCoat();
+    coat.weather(profile === 'wet' ? { ...dry, wet: 1, line: 1 } :
+      profile === 'snow' ? { ...dry, snow: 1, coatSnow: 1 } : dry);
+    bone.position.x = profile === 'deformed' ? 0.16 : 0;
+    for (let i = 0; i < 3; i++) {
+      renderer.render(scene, camera);
+      await nextFrame();
+    }
+    const stats = renderer.info.render;
+    return { requested, actual, profile, triangles: stats.triangles,
+      draws: stats.drawCalls ?? stats.calls, hardware: 'unqualified browser fixture',
+      gpuTime: 'not measured', geometryVertices: position.count };
+  };
+  window.disposeCoat = () => { coat.dispose(); source.dispose(); geometry.dispose(); skeleton.dispose(); renderer.dispose(); };
+  await window.drawCoat('dry');
+  window.coatResult = { status: 'ready', actual };
+}
+initialize().catch(error => { window.coatResult = { status: 'failed', reason: String(error) }; });
+</script></body></html>
