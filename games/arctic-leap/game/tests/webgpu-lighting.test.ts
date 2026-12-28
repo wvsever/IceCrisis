@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { DAYLIGHT } from '../src/rendering/light';
 import { QUALITY } from '../src/rendering/quality';
-import { createDaylightFog, createDaylightSun, createNodeSky, daylightHazeFactor } from '../src/rendering/webgpu-lighting';
+import { cloudOctaves, createDaylightFog, createDaylightSun, createNodeSky, daylightHazeFactor } from '../src/rendering/webgpu-lighting';
 
 test('node sky is cosmetic and uses a depth-independent node material', () => {
   const sky = createNodeSky(QUALITY.medium.cloudDetail);
@@ -52,4 +52,18 @@ test('aerial extinction preserves near-field contrast and progressively obscures
   values.slice(1).forEach((value, i) => expect(value).toBeGreaterThan(values[i]!));
   expect(daylightHazeFactor(-20)).toBe(0);
   expect(createDaylightFog()).toBeTruthy();
+});
+
+test('cloud detail is bounded across quality presets and invalid values', () => {
+  expect(cloudOctaves(QUALITY.low.cloudDetail)).toEqual({ cirrus: 3, middle: 1 });
+  expect(cloudOctaves(QUALITY.medium.cloudDetail)).toEqual({ cirrus: 5, middle: 3 });
+  expect(cloudOctaves(QUALITY.high.cloudDetail)).toEqual({ cirrus: 6, middle: 4 });
+  expect(cloudOctaves(1000)).toEqual({ cirrus: 6, middle: 4 });
+  for (const value of [-1, 0, NaN, Infinity]) expect(cloudOctaves(value)).toEqual({ cirrus: 0, middle: 0 });
+  for (const quality of Object.values(QUALITY)) {
+    const sky = createNodeSky(quality.cloudDetail);
+    expect(sky.material.colorNode).toBeTruthy();
+    sky.geometry.dispose();
+    sky.material.dispose();
+  }
 });
