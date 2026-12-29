@@ -1,0 +1,757 @@
+{
+  "schema": 1,
+  "head": "71537900c5b39f39ad2ce2a8531ba131f8187dc3",
+  "run": 52462745990,
+  "job": 162295336732,
+  "environment": "GitHub Actions software CPU runner; strict actual-backend fixture",
+  "baselines": [
+    {
+      "schema": 1,
+      "scenario": "ocean-low",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 2972,
+          "max": {
+            "characters": 2972,
+            "lines": 107,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 13862,
+          "max": {
+            "characters": 13862,
+            "lines": 220,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "ocean-high",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 2972,
+          "max": {
+            "characters": 2972,
+            "lines": 107,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 26107,
+          "max": {
+            "characters": 26107,
+            "lines": 334,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "sky-0",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 1361,
+          "max": {
+            "characters": 1361,
+            "lines": 87,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 9332,
+          "max": {
+            "characters": 9332,
+            "lines": 166,
+            "bindingDeclarations": 1,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "sky-3",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 1382,
+          "max": {
+            "characters": 1382,
+            "lines": 88,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 22970,
+          "max": {
+            "characters": 22970,
+            "lines": 311,
+            "bindingDeclarations": 1,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "brash-0",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 1823,
+          "max": {
+            "characters": 1823,
+            "lines": 103,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 8083,
+          "max": {
+            "characters": 8083,
+            "lines": 216,
+            "bindingDeclarations": 3,
+            "samplerDeclarations": 1,
+            "textureDeclarations": 1,
+            "textureCallSites": 1,
+            "derivativeCallSites": 4,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "fur-skin",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 16435,
+          "max": {
+            "characters": 16435,
+            "lines": 673,
+            "bindingDeclarations": 3,
+            "samplerDeclarations": 1,
+            "textureDeclarations": 1,
+            "textureCallSites": 72,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 10481,
+          "max": {
+            "characters": 10481,
+            "lines": 277,
+            "bindingDeclarations": 4,
+            "samplerDeclarations": 2,
+            "textureDeclarations": 2,
+            "textureCallSites": 3,
+            "derivativeCallSites": 3,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "fur-shells",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 2,
+          "totalCharacters": 34098,
+          "max": {
+            "characters": 17663,
+            "lines": 699,
+            "bindingDeclarations": 3,
+            "samplerDeclarations": 1,
+            "textureDeclarations": 1,
+            "textureCallSites": 72,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 2,
+          "totalCharacters": 25130,
+          "max": {
+            "characters": 14649,
+            "lines": 369,
+            "bindingDeclarations": 4,
+            "samplerDeclarations": 2,
+            "textureDeclarations": 2,
+            "textureCallSites": 3,
+            "derivativeCallSites": 4,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "snow-low",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 2707,
+          "max": {
+            "characters": 2707,
+            "lines": 134,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 14305,
+          "max": {
+            "characters": 14305,
+            "lines": 321,
+            "bindingDeclarations": 5,
+            "samplerDeclarations": 3,
+            "textureDeclarations": 3,
+            "textureCallSites": 4,
+            "derivativeCallSites": 2,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "snow-high",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 2754,
+          "max": {
+            "characters": 2754,
+            "lines": 136,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 15732,
+          "max": {
+            "characters": 15732,
+            "lines": 351,
+            "bindingDeclarations": 5,
+            "samplerDeclarations": 3,
+            "textureDeclarations": 3,
+            "textureCallSites": 5,
+            "derivativeCallSites": 4,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "foam-pool",
+      "backend": "webgl2",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 2396,
+          "max": {
+            "characters": 2396,
+            "lines": 102,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 3205,
+          "max": {
+            "characters": 3205,
+            "lines": 145,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 1,
+            "textureDeclarations": 1,
+            "textureCallSites": 2,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "ocean-low",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 3089,
+          "max": {
+            "characters": 3089,
+            "lines": 79,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 14294,
+          "max": {
+            "characters": 14294,
+            "lines": 201,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "ocean-high",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 3089,
+          "max": {
+            "characters": 3089,
+            "lines": 79,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 26541,
+          "max": {
+            "characters": 26541,
+            "lines": 315,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "sky-0",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 1188,
+          "max": {
+            "characters": 1188,
+            "lines": 59,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 9249,
+          "max": {
+            "characters": 9249,
+            "lines": 145,
+            "bindingDeclarations": 1,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "sky-3",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 1209,
+          "max": {
+            "characters": 1209,
+            "lines": 60,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 22806,
+          "max": {
+            "characters": 22806,
+            "lines": 290,
+            "bindingDeclarations": 1,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "brash-0",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 1778,
+          "max": {
+            "characters": 1778,
+            "lines": 74,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 8750,
+          "max": {
+            "characters": 8750,
+            "lines": 183,
+            "bindingDeclarations": 4,
+            "samplerDeclarations": 1,
+            "textureDeclarations": 1,
+            "textureCallSites": 1,
+            "derivativeCallSites": 4,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "fur-skin",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 10192,
+          "max": {
+            "characters": 10192,
+            "lines": 192,
+            "bindingDeclarations": 3,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 1,
+            "textureCallSites": 32,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 10722,
+          "max": {
+            "characters": 10722,
+            "lines": 206,
+            "bindingDeclarations": 6,
+            "samplerDeclarations": 2,
+            "textureDeclarations": 2,
+            "textureCallSites": 3,
+            "derivativeCallSites": 3,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "fur-shells",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 2,
+          "totalCharacters": 21872,
+          "max": {
+            "characters": 11680,
+            "lines": 219,
+            "bindingDeclarations": 3,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 1,
+            "textureCallSites": 32,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 2,
+          "totalCharacters": 26070,
+          "max": {
+            "characters": 15348,
+            "lines": 301,
+            "bindingDeclarations": 6,
+            "samplerDeclarations": 2,
+            "textureDeclarations": 2,
+            "textureCallSites": 3,
+            "derivativeCallSites": 4,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "snow-low",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex+fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 1827,
+          "max": {
+            "characters": 1827,
+            "lines": 75,
+            "bindingDeclarations": 5,
+            "samplerDeclarations": 1,
+            "textureDeclarations": 3,
+            "textureCallSites": 3,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 2815,
+          "max": {
+            "characters": 2815,
+            "lines": 102,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 15449,
+          "max": {
+            "characters": 15449,
+            "lines": 244,
+            "bindingDeclarations": 7,
+            "samplerDeclarations": 2,
+            "textureDeclarations": 3,
+            "textureCallSites": 4,
+            "derivativeCallSites": 2,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "snow-high",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex+fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 1827,
+          "max": {
+            "characters": 1827,
+            "lines": 75,
+            "bindingDeclarations": 5,
+            "samplerDeclarations": 1,
+            "textureDeclarations": 3,
+            "textureCallSites": 3,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 2867,
+          "max": {
+            "characters": 2867,
+            "lines": 103,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 16719,
+          "max": {
+            "characters": 16719,
+            "lines": 256,
+            "bindingDeclarations": 7,
+            "samplerDeclarations": 2,
+            "textureDeclarations": 3,
+            "textureCallSites": 5,
+            "derivativeCallSites": 4,
+            "loopSites": 0
+          }
+        }
+      }
+    },
+    {
+      "schema": 1,
+      "scenario": "foam-pool",
+      "backend": "webgpu",
+      "context": "three-r188:domain-v1",
+      "stages": {
+        "vertex": {
+          "uniqueModules": 1,
+          "totalCharacters": 2223,
+          "max": {
+            "characters": 2223,
+            "lines": 72,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 0,
+            "textureCallSites": 0,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        },
+        "fragment": {
+          "uniqueModules": 1,
+          "totalCharacters": 3363,
+          "max": {
+            "characters": 3363,
+            "lines": 99,
+            "bindingDeclarations": 2,
+            "samplerDeclarations": 0,
+            "textureDeclarations": 1,
+            "textureCallSites": 2,
+            "derivativeCallSites": 0,
+            "loopSites": 0
+          }
+        }
+      }
+    }
+  ]
+}

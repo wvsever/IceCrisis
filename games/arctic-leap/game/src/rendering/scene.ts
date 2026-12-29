@@ -4,6 +4,7 @@ import {
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
+import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
@@ -190,6 +191,8 @@ export class SceneView {
       this.nodeWater = surface(...quality.ocean, 1100);
       this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile, course.floes.map(f => f.model));
+      this.nodeEnvironment.addReflectionSources(this.floes, this.scenery.flag);
+      this.nodeEnvironment.addReflectionSources(this.scenery.icebergs);
       // Detail has already captured the borrowed authored LODs. The coat
       // owner maps loose-lock derivatives after each main-view LOD selection.
       this.nodeCoat = NodeBearCoat.install(this.bear, quality.fur);
@@ -208,7 +211,7 @@ export class SceneView {
       shellLayers: this.nodeCoat.shell.mesh.geometry.instanceCount,
       shellBudget: this.nodeCoat.shell.layers.main,
       locks: this.nodeCoat.locks.length,
-    } : null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
+    } : null, () => this.nodeEnvironment?.reflectionDiagnostics ?? null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
@@ -238,6 +241,7 @@ export class SceneView {
     const used = Math.min(density, this.quality.density);
     this.graphics.resize(width, height, used);
     this.nodePresentation?.resize();
+    this.nodeEnvironment?.resizeReflection(this.canvas.width, this.canvas.height);
     this.ocean?.resize(width, height, used);
   }
 
@@ -283,14 +287,17 @@ export class SceneView {
     camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
     this.followSnow(bear, at, yaw, poses, seconds);
     this.afloatCues = clamp(this.afloatCues + (bear.mode === 'swim' || bear.mode === 'climb' ? seconds : -seconds) / REST, 0, 1);
-    this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
+    const iceSpeed = groundSpeed(previous, bear);
+    const own = bear.mode === 'ice' ? iceSpeed : Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z) / DT;
+    const phase = stride === undefined ? undefined : sampleGroundStride(stride, iceSpeed, alpha);
+    this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), own, seconds, time, phase);
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
     this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
     this.fur?.lit(this.bounce * (this.profile.night?.bounce ?? 1));
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
-    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
+    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
     const weather = this.weathering.sample(alpha);
     this.fur?.weather(weather);
     this.nodeCoat?.weather(weather);
@@ -304,7 +311,8 @@ export class SceneView {
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
       this.detail.use('main', camera, bear.floe);
       this.nodeCoat?.use('main', camera);
-      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined);
+      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined,
+        () => this.nodeEnvironment!.reflect(camera));
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
@@ -379,12 +387,11 @@ export class SceneView {
     return (x, z) => { const at = toLocal(pose, x, z); return clamp(edgeInfo(outline, at.x, at.z).inset / 0.08, 0, 1); };
   }
 
-  private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
+  private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, own: number, seconds: number, time: number, stride?: number) {
     this.bear.position.set(at.x, at.y, at.z);
     this.bear.rotation.y = yaw;
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
     this.capsule.rotation.y = yaw;
-    const own = bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT;
     if (this.bearClips) {
       // Sample the current clip before using its reach state; do not stack a steep pitch on the authored launch.
       this.springs.release();
@@ -405,7 +412,8 @@ export class SceneView {
       // The snow gives a little under its paws.
       this.sunk = bear.mode === 'climb' ? weightOnIce(bear) : clamp(this.sunk + (bear.mode === 'ice' ? seconds : -seconds) / 0.12, 0, 1);
       this.bear.position.y += this.raised - SINK * this.sunk;
-      this.shake.apply(bear, own, seconds);
+      // Recovery gestures remain gated by movement intent, not blocked travel.
+      this.shake.apply(bear, bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : own, seconds);
       this.look.apply(this.prey(bear, caught, at, yaw, time), seconds);
       this.springs.apply(seconds);
       // While it climbs its paws carry it before its body has come down.

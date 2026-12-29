@@ -21,7 +21,7 @@ const unit = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0,
 export class NodeCoatShell {
   readonly mesh: SkinnedMesh<InstancedBufferGeometry, MeshPhysicalNodeMaterial>;
   readonly layers: Record<Picture, number>;
-  private readonly strands = strandTexture();
+  private readonly strands: ReturnType<typeof strandTexture>;
   private readonly count = uniform(1);
   private readonly wet = uniform(0);
   private readonly line = uniform(0);
@@ -29,27 +29,33 @@ export class NodeCoatShell {
   private readonly coatSnow = uniform(0);
   private readonly directionalDetail = uniform(1);
   private readonly at = new Vector3();
+  private readonly cameraAt = new Vector3();
   private disposed = false;
 
-  constructor(skin: SkinnedMesh, source: MeshStandardMaterial, quality: Quality['fur']) {
+  constructor(private readonly skin: SkinnedMesh, source: MeshStandardMaterial, quality: Quality['fur']) {
+    if (![quality.layers, quality.mirror, quality.triangles].every(Number.isFinite) ||
+        quality.layers < 0 || quality.mirror < 0 || quality.triangles <= 0) {
+      throw Error('Invalid node shell quality budget');
+    }
     const base = baseOf(skin.geometry, quality.triangles);
     const faces = triangles(base);
     if (!skin.parent || !skin.skeleton || !hasNodeGroom(base) || !Number.isFinite(faces) || faces <= 0 ||
         !base.getAttribute('skinIndex') || !base.getAttribute('skinWeight') ||
         source.transparent || source.alphaTest > 0) {
-      this.strands.dispose();
       throw Error('Node shells require parented opaque skinned geometry with authored groom');
     }
     const affordable = Math.min(1, quality.triangles * 1.05 / faces);
     this.layers = { main: Math.max(0, Math.min(32, Math.floor(quality.layers * affordable))),
       mirror: Math.max(0, Math.min(32, Math.floor(quality.mirror * affordable))) };
+    const tangent = groomTangents(base);
+    this.strands = strandTexture();
     const geometry = new InstancedBufferGeometry();
     for (const name of ['position', 'normal', 'uv', 'uv1', 'uv2', 'skinIndex', 'skinWeight']) {
       const value = base.getAttribute(name);
       if (value) geometry.setAttribute(name, value);
     }
     geometry.setIndex(base.index);
-    geometry.setAttribute('tangent', groomTangents(base));
+    geometry.setAttribute('tangent', tangent);
 
     // Explicit base-level sampling avoids relying on backend-dependent 3D mip
     // generation. Fade subpixel strand contrast below using the root footprint.
@@ -146,9 +152,7 @@ export class NodeCoatShell {
     this.mesh = new SkinnedMesh(geometry, material);
     this.mesh.name = 'Bear node hair';
     this.mesh.bindMode = skin.bindMode;
-    this.mesh.position.copy(skin.position);
-    this.mesh.quaternion.copy(skin.quaternion);
-    this.mesh.scale.copy(skin.scale);
+    this.mesh.matrixAutoUpdate = skin.matrixAutoUpdate;
     this.mesh.bind(skin.skeleton, skin.bindMatrix);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -165,8 +169,22 @@ export class NodeCoatShell {
   }
 
   use(picture: Picture, camera?: Camera): void {
-    const distance = camera ? this.mesh.getWorldPosition(this.at).distanceTo(camera.position) : 0;
-    this.setLayers(layersAt(this.layers[picture], distance));
+    if (this.disposed) return;
+    // The skin and its shell are siblings sharing the same skeleton.
+    // Copy the current local transform, not just the installation pose:
+    // authored mesh-node animation and manual matrices must remain aligned.
+    const skin = this.skin;
+    if (skin.parent !== this.mesh.parent && skin.parent) skin.parent.add(this.mesh);
+    this.mesh.matrixAutoUpdate = skin.matrixAutoUpdate;
+    this.mesh.position.copy(skin.position);
+    this.mesh.quaternion.copy(skin.quaternion);
+    this.mesh.scale.copy(skin.scale);
+    if (!skin.matrixAutoUpdate) {
+      this.mesh.matrix.copy(skin.matrix);
+      this.mesh.matrixWorldNeedsUpdate = true;
+    }
+    const distance = camera ? skin.getWorldPosition(this.at).distanceTo(camera.getWorldPosition(this.cameraAt)) : 0;
+    this.setLayers(skin.visible && skin.parent ? layersAt(this.layers[picture], distance) : 0);
   }
 
   /** Matched material comparison control; no geometry or graph rebuild. */
@@ -176,6 +194,7 @@ export class NodeCoatShell {
 
   /** Explicit zero-shell control for comparisons. Never exceed the main/mirror budget. */
   setLayers(requested: number): void {
+    if (this.disposed) return;
     const count = Number.isFinite(requested) ? Math.max(0, Math.min(Math.max(this.layers.main, this.layers.mirror), Math.floor(requested))) : 0;
     this.mesh.visible = count > 0;
     this.mesh.geometry.instanceCount = count;

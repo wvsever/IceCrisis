@@ -1,4 +1,4 @@
-import { DoubleSide } from 'three';
+import { DoubleSide, Vector2 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, float, fract,
@@ -7,6 +7,7 @@ import {
 import { DAYLIGHT, type LightProfile } from '../light';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
+import { snowfallGust } from './snowfall-wind';
 
 /**
  * GPU-07: isolated TSL port of the ambient snowfall pass.
@@ -17,6 +18,7 @@ import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfile = DAYLIGHT) {
   const time = uniform(uniforms.uTime.value);
   const pixels = uniform(uniforms.uPixels.value);
+  const gust = uniform(new Vector2());
   const material = new MeshBasicNodeMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.004,
   });
@@ -36,7 +38,8 @@ export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfi
     cameraViewMatrix.mul(vec4(0, 0, 1, 0)).z.mul(-6),
   ));
   // fract, unlike a signed remainder, wraps negative world positions correctly.
-  const off = fract(seed.xyz.mul(box).add(drift.mul(time)).add(sway).sub(center).div(box))
+  const gustOffset = vec3(gust.x, 0, gust.y).mul(own.mul(0.30).add(0.85));
+  const off = fract(seed.xyz.mul(box).add(drift.mul(time)).add(sway).add(gustOffset).sub(center).div(box))
     .sub(0.5).mul(box);
   const at = center.add(off);
   const away = at.sub(cameraPosition).length();
@@ -63,6 +66,7 @@ export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfi
     sync() {
       time.value = uniforms.uTime.value;
       pixels.value = Math.max(1, uniforms.uPixels.value);
+      snowfallGust(uniforms.uTime.value, gust.value);
     },
   };
 }

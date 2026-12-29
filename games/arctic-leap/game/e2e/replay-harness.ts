@@ -38,7 +38,7 @@ export interface ReplayConfiguration {
   quality: QualityName;
   expectedBackend: GraphicsBackend;
   light?: LightName;
-  /** Supply only a supported gameplay selector when GPU-01 integrates it. */
+  /** Explicit experimental gameplay selector; never substitute a capability probe. */
   backendParameters?: Record<string, string>;
 }
 
@@ -73,6 +73,15 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
   await expect(page.locator('#game canvas')).toHaveCount(1, { timeout: 60_000 });
   await expect.poll(() => page.evaluate(() => 'arcticLeap' in window), { timeout: 60_000 }).toBe(true);
   await page.evaluate(() => (window as unknown as Harness).gpu10Frame(0));
+  if (config.expectedBackend === 'webgpu') {
+    // GPU-01 holds one asynchronous native submission in flight. A synthetic
+    // RAF clock must not issue its next tick until the previous frame completes.
+    await page.waitForFunction(() => {
+      const graphics = (window as unknown as Harness).arcticLeap.graphics();
+      if (graphics.phase !== 'ready' || graphics.gpuFailure) throw new Error('WebGPU startup frame failed: ' + JSON.stringify(graphics));
+      return (graphics.gpuFramesCompleted ?? 0) > 0 && graphics.gpuStage === 'ready';
+    }, undefined, { polling: 50, timeout: 60_000 });
+  }
   const identity = await page.evaluate(() => {
     const h = window as unknown as Harness, view = h.arcticLeap;
     return { course: view.course, graphics: view.graphics(), aim: view.aim(), canvasContext: h.gpu10Context(),
@@ -113,11 +122,13 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
   for (let offset = 0; offset < canonical.length;) {
     // End batches exactly at the next checkpoint so the captured frame cannot be later than its label.
     const end = Math.min(offset + 8, canonical.length, ticks[0] ?? canonical.length);
-    const frames = await page.evaluate(({ chunk, delta }) => {
+    const frames = await page.evaluate(async ({ chunk, delta }) => {
       const h = window as unknown as Harness, canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
       const key = (code: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
       const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
-      return chunk.map(control => {
+      const frames: { input: Controls; state: GameState }[] = [];
+      const native = h.arcticLeap.graphics().backend === 'webgpu';
+      for (const control of chunk) {
         const moving = Math.hypot(control.moveX, control.moveZ) > 0;
         const yaw = moving ? Math.atan2(control.moveX, control.moveZ) : control.aimYaw;
         const previous = h.arcticLeap.aim();
@@ -141,9 +152,23 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
         const aim = h.arcticLeap.aim();
         const input: Controls = { ...control, aimYaw: aim.yaw, aimPitch: aim.pitch,
           moveX: moving ? Math.sin(aim.yaw) : 0, moveZ: moving ? Math.cos(aim.yaw) : 0 };
+        const previousFrame = h.arcticLeap.graphics().gpuFramesCompleted ?? 0;
         h.gpu10Frame(delta);
-        return { input, state: structuredClone(h.arcticLeap.state()) };
-      });
+        if (native) {
+          const deadline = performance.now() + 30_000;
+          for (;;) {
+            const graphics = h.arcticLeap.graphics();
+            if (graphics.phase !== 'ready' || graphics.gpuFailure)
+              throw new Error('WebGPU replay frame failed: ' + JSON.stringify(graphics));
+            if ((graphics.gpuFramesCompleted ?? 0) === previousFrame + 1 && graphics.gpuStage === 'ready') break;
+            if (performance.now() > deadline) throw new Error('WebGPU replay submission timed out at tick ' + h.arcticLeap.state().tick);
+            // Real browser timers, not simulated RAF time.
+            await new Promise<void>(resolve => setTimeout(resolve, 10));
+          }
+        }
+        frames.push({ input, state: structuredClone(h.arcticLeap.state()) });
+      }
+      return frames;
     }, { chunk: canonical.slice(offset, end), delta: tickMs });
     for (const frame of frames) {
       const planned = canonical[actualControls.length]!;

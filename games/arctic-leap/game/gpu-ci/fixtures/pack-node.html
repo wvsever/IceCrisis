@@ -4,7 +4,7 @@
 import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene } from 'three';
 import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { PackIce } from '../../src/rendering/pack-ice.ts';
-import { SceneryCullCamera, usePackNodeMaterial } from '../../src/rendering/pack-node.ts';
+import { createPackNodeMaterial, SceneryCullCamera, usePackNodeMaterial } from '../../src/rendering/pack-node.ts';
 const requested = new URLSearchParams(location.search).get('backend');
 async function initialize() {
   const renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
@@ -32,8 +32,10 @@ async function initialize() {
   const pieces = [piece(-5,-20,1,0),piece(5,-20,0,0),piece(0,-80,0,4),piece(0,20,1,1)];
   const pack = new PackIce(pieces); usePackNodeMaterial(pack);
   scene.add(pack.group); const adapter = new SceneryCullCamera();
-  window.drawPack = async yaw => {
-    camera.position.set(0, 4, 0); camera.rotation.set(-0.09, yaw, 0); camera.updateMatrixWorld(true);
+  window.drawPack = async (yaw, close = false) => {
+    if (close) { camera.position.set(-5, 1.9, -15.5); camera.lookAt(-5, 0.1, -20); }
+    else { camera.position.set(0, 4, 0); camera.rotation.set(-0.09, yaw, 0); }
+    camera.updateMatrixWorld(true);
     pack.look(adapter.view(camera));
     const selected = pack.group.children.reduce((sum,m,i) => {
       if (m.visible) { sum[i%2 ? 'far' : 'near'] += m.count; sum.triangles += m.count * m.geometry.index.count/3; }
@@ -62,6 +64,14 @@ async function initialize() {
     if (colors.size < 2) throw Error('Uniform render target');
     ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes),width,height),0,0);
     return { requested,actual,yaw,selected,submitted,draws,triangles,distinctColors:colors.size,digest };
+  };
+  // Compare only the new material detail at identical geometry and camera.
+  window.comparePackDetail = async strength => {
+    const previous = new Set(pack.group.children.map(m => m.material));
+    const material = createPackNodeMaterial(strength);
+    for (const mesh of pack.group.children) mesh.material = material;
+    for (const old of previous) old.dispose();
+    return window.drawPack(0, true);
   };
   window.disposePack = () => {
     const materials = new Set(pack.group.children.map(m=>m.material));

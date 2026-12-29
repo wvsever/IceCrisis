@@ -5,8 +5,22 @@ import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
 import { nodeNightRadiance, type NodeNightOptions } from './node-night-sky';
+import { SCATTERING } from './atmospheric-scattering';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
+
+/** TSL counterpart of the CPU/GLSL scattering reference. */
+export function atmosphericResponseNode(elevation: Node<'float'>, cosine: Node<'float'>) {
+  const c = SCATTERING, mu = cosine.clamp(-1, 1);
+  const phase = (g: number) => {
+    const peak = (1 - g) ** 2;
+    return float(peak).div(mu.oneMinus().mul(2 * g).add(peak)).pow(1.5);
+  };
+  const molecular = mu.mul(mu).add(1).mul(0.5 * c.rayleighStrength).add(c.rayleighBase);
+  const aerosol = phase(c.broadG).mul(c.broadStrength).mul(elevation.max(0).mul(-c.horizonFalloff).exp())
+    .add(phase(c.forwardG).mul(c.forwardStrength));
+  return { molecular, aerosol };
+}
 
 /** Profile-authored angular edges in cosine space, matching the legacy sky.
  * Keep the default for existing daylight and profiles without an override. */
@@ -73,10 +87,12 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   const d = direction;
   const octaves = cloudOctaves(cloudDetail);
   const h = d.y.max(0);
-  const s = d.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z)).max(0);
+  const mu = d.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z));
+  const s = mu.max(0);
+  const response = atmosphericResponseNode(h, mu);
   const clear = mix(mix(rgb(light.sky.horizon), rgb(light.sky.middle), h.mul(-8).exp().oneMinus()),
-    rgb(light.sky.zenith), h.mul(-1.5).exp().oneMinus())
-    .add(rgb(light.sky.glow).mul(s.pow(6).mul(h.mul(-4).exp()).mul(0.22).add(s.pow(60).mul(0.35))));
+    rgb(light.sky.zenith), h.mul(-1.5).exp().oneMinus()).mul(response.molecular)
+    .add(rgb(light.sky.glow).mul(response.aerosol));
   const lit = mix(rgb(light.sky.cloud), rgb(light.sky.cloudAtSun), s.pow(4));
   const p = d.xz.mul(5).add(vec2(0, h.mul(26)));
   const shape = valueNoise2D(p).mul(0.68).add(valueNoise2D(p.mul(2.13).add(7.3)).mul(0.32));
