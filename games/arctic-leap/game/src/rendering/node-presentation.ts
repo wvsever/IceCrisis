@@ -1,5 +1,5 @@
 import { ColorManagement, HalfFloatType, NoToneMapping, type Camera, type Scene } from 'three';
-import { MeshBasicNodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
+import { GPUTimer, MeshBasicNodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import { renderOutput, texture, vec4 } from 'three/tsl';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
@@ -9,7 +9,8 @@ import type { Stats } from './stats';
  * A playable frame has two explicitly ordered passes. Keep linear HDR scene
  * radiance in an owned offscreen target (as in the composition witness), then
  * present it on the native canvas with the renderer's output transform.
- * No CPU readback, backend fallback, resolution reduction or hidden frame.
+ * No CPU readback, backend fallback or hidden frame. The canvas always has its
+ * full size; `share` tells how much of its width and height the scene gets.
  * The first frame waits for the graphics card after every pass. Later ones are
  * submitted before `render` returns, and its promise resolves when they are done.
  */
@@ -27,17 +28,21 @@ export class NodePresentation {
   private disposed = false;
   private compiled = false;
   private presented = 0;
+  private readonly timer: GPUTimer;
+  /** Receives the milliseconds that the graphics card spent on a finished picture, if it can tell. */
+  onTime?: (milliseconds: number) => void;
   get completedFrames() { return this.presented; }
   stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
-  constructor(private readonly graphics: WebGPUGraphics) {
-  }
+  constructor(private readonly graphics: WebGPUGraphics) { this.timer = new GPUTimer(graphics.nodes); }
 
-  resize() {
-    if (this.disposed) return;
+  /** Returns the size of the picture of the scene. */
+  resize(share = 1) {
     const { width, height } = this.graphics.canvas;
-    const w = Math.max(1, width), h = Math.max(1, height);
+    const w = Math.max(1, Math.round(width * share)), h = Math.max(1, Math.round(height * share));
+    if (this.disposed) return { width: w, height: h };
     if (w !== this.target.width || h !== this.target.height) this.target.setSize(w, h);
+    return { width: w, height: h };
   }
 
   private live(): boolean {
@@ -47,7 +52,7 @@ export class NodePresentation {
   async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats, mirror?: EarlierPass) {
     if (!this.live()) return;
     const { nodes: renderer, device } = this.graphics;
-    const first = !this.compiled;
+    const first = !this.compiled, { matrixWorldAutoUpdate } = scene;
     renderer.setRenderTarget(this.target);
     try {
       if (first) {
@@ -61,6 +66,10 @@ export class NodePresentation {
       }
       this.stage = 'scene';
       stats?.begin();
+      this.timer.begin();
+      // Nothing moves between the mirror image and the view, so the places of all objects are worked out once.
+      if (matrixWorldAutoUpdate) scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate = false;
       mirror?.draw();
       renderer.render(scene, camera);
       if (first) await device.queue.onSubmittedWorkDone();
@@ -68,11 +77,15 @@ export class NodePresentation {
       stats?.drew('main');
       stats?.end();
     } finally {
+      scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
       if (!this.disposed) renderer.setRenderTarget(null);
     }
     if (!this.live()) return;
     this.stage = 'present';
     this.show(renderer);
+    const time = this.timer.end();
+    // The first picture also waits for its pipelines.
+    if (!first) void time.then((measured) => { if (measured && this.live()) this.onTime?.(measured.delta); });
     await device.queue.onSubmittedWorkDone();
     if (this.live()) { this.stage = 'presented'; this.presented++; }
   }

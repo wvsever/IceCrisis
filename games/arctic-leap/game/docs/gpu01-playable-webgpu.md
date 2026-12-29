@@ -9,3 +9,5 @@ The software-browser test exercises the actual built game on WebGPU, reads the a
 The merged legacy polar-night selection, pack-ice LOD and water culling remain available on WebGL 2. Explicit experimental WebGPU currently requires daylight; selecting polar night is rejected rather than silently changing the lighting or backend. Pack ice has its own node material on the node path (`pack-node`).
 
 The playable WebGPU witness now requires a nonzero authored loose-lock count and nonzero active shell count within the selected quality budget, reported by the actual scene's node statistics. This confirms integration and resource selection, not artistic acceptance, GPU timing or physical laptop performance. The numbers come from `Fur`, which both renderers share.
+
+The canvas keeps its full size, but the scene and its mirror image are drawn at the share of it that `Sharpness` chooses from the measured graphics time: above 15 ms per picture it drops within a second, to 60% of the width and height at least, and it recovers in steps. It needs the `timestamp-query` feature; without it everything is drawn at full size. The debug report shows the current `share`.

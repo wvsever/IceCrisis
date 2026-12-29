@@ -34,6 +34,7 @@ import { Snow } from './snow';
 import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
 import { AURORA_STEPS, auroraGlow } from './aurora';
 import { fishWaterLight } from './moonlit-fish';
+import { Sharpness } from './sharpness';
 import { createSky, skyLight } from './sky';
 import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
@@ -114,6 +115,9 @@ export class SceneView {
   private sunk = 0;
   /** The visible snow under the bear against the flat top that the game uses, in metres. */
   private raised = 0;
+  private readonly sharpness = new Sharpness();
+  /** The size of the pictures has to change before the next one. */
+  private resizing = false;
   private readonly paws: PawLevel;
   private readonly water = new Afloat();
   private readonly levels = new Map<string, SnowLevel>();
@@ -153,7 +157,10 @@ export class SceneView {
       this.scene.add(this.ocean.mesh, this.sky);
     } else {
       container.append(this.graphics.canvas);
-      if (nodes) this.nodePresentation = new NodePresentation(nodes);
+      if (nodes) {
+        this.nodePresentation = new NodePresentation(nodes);
+        this.nodePresentation.onTime = (time) => { this.resizing = this.sharpness.measured(time, performance.now()) || this.resizing; };
+      }
     }
 
     this.floes = course.floes.map((f) => assets.create(f.model));
@@ -194,7 +201,7 @@ export class SceneView {
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, nodes ? nodeHair : undefined);
-    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
+    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
@@ -223,9 +230,16 @@ export class SceneView {
   resize(width: number, height: number, density: number) {
     const used = Math.min(density, this.quality.density);
     this.graphics.resize(width, height, used);
-    this.nodePresentation?.resize();
-    this.nodeOcean?.resize(this.canvas.width, this.canvas.height);
+    this.sharpen();
     this.ocean?.resize(width, height, used);
+  }
+
+  /** Gives the pictures of the scene and its mirror image the size that the graphics card can keep up with. */
+  private sharpen() {
+    this.resizing = false;
+    if (!this.nodePresentation) return;
+    const { width, height } = this.nodePresentation.resize(this.sharpness.share);
+    this.nodeOcean?.resize(width, height);
   }
 
   /** The bear has jumped: keep showing where it will land. */
@@ -303,6 +317,7 @@ export class SceneView {
 
     this.scenery.update(time, at, camera);
     if (this.nodeEnvironment) {
+      if (this.resizing) this.sharpen();
       this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
       const ocean = this.nodeOcean!, { nodes } = this.graphics as WebGPUGraphics;

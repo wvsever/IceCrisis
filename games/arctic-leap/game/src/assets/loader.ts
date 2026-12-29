@@ -5,6 +5,7 @@ import { unpackLevels } from './levels';
 import { loadAssetBatch } from './load-transaction';
 import { createPlaceholder } from './placeholders';
 import { tuneFishSurface } from '../rendering/fish-surface';
+import { shareSkeletons } from './skeletons';
 
 export interface AssetLibrary {
   /**
@@ -53,6 +54,7 @@ export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
       if (!original) return createPlaceholder(id);
       // Instances share geometry and textures but have their own skeleton.
       const model = clone(original.scene);
+      shareSkeletons(model);
       model.animations = original.animations;
       return model;
     },
