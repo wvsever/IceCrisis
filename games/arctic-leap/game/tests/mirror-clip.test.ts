@@ -66,3 +66,14 @@ test('cuts at the same plane where depth starts at zero, as in WebGPU', () => {
   expect(above).toBeGreaterThan(20);
   expect(below).toBeGreaterThan(20);
 });
+
+
+test('rejects a nonfinite clipping plane without changing the camera projection or its inverse', () => {
+  const camera = mirror();
+  camera.coordinateSystem = WebGPUCoordinateSystem;
+  camera.updateProjectionMatrix();
+  const projection = camera.projectionMatrix.clone(), inverse = camera.projectionMatrixInverse.clone();
+  expect(clipAt(camera, new Plane(new Vector3(0, 1, 0), NaN))).toBe(false);
+  expect(camera.projectionMatrix.equals(projection)).toBe(true);
+  expect(camera.projectionMatrixInverse.equals(inverse)).toBe(true);
+});

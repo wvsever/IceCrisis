@@ -38,10 +38,13 @@ export class NodeOcean {
   private readonly mirror: RenderTarget | null;
   private readonly eye = new PerspectiveCamera();
   private readonly mirrorMatrix = uniform(new Matrix4());
+  // Only a successfully submitted, correctly clipped image may contribute to the water.
+  private readonly mirrorValid = uniform(0);
   private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
   private readonly target = new Vector3();
   private readonly previousClear = new Color();
   private passes = 0;
+  private skipped = 0;
 
   constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT) {
     this.floes = course.floes.map(() => new Vector4());
@@ -121,14 +124,17 @@ export class NodeOcean {
       const bounce = reflect(view.negate(), normal).toVar();
       // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
       const reflected = skyColor(normalize(vec3(bounce.x, bounce.y.mul(bounce.y).add(0.025).sqrt(), bounce.z)).toVar()).toVar();
-      if (this.mirror) {
+      const mirror = this.mirror;
+      if (mirror) If(this.mirrorValid.greaterThan(0.5), () => {
         const q = this.mirrorMatrix.mul(vec4(p.x, 0, p.y, 1)).toVar();
         // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
-        const uv = q.xy.div(q.w).add(slope.mul(vec2(0.12, 0.40)).div(distance.mul(0.05).add(1)));
+        const uv = q.xy.div(max(q.w, float(0.0001))).add(slope.mul(vec2(0.12, 0.40)).div(distance.mul(0.05).add(1)));
         // Objects only, already weighted by their coverage; the sky between them varies with every wave.
-        const objects = texture(this.mirror.texture, vec2(uv.x, uv.y.oneMinus()).clamp(0.002, 0.998)).bias(float(0.4)).toVar();
-        reflected.assign(reflected.mul(objects.a.oneMinus()).add(objects.rgb));
-      }
+        const objects = texture(mirror.texture, vec2(uv.x, uv.y.oneMinus()).clamp(0.002, 0.998)).bias(float(0.4)).toVar();
+        // Points behind the reflected eye have no valid projected texture coordinate.
+        const coverage = q.w.greaterThan(0.0001).select(float(1), float(0));
+        reflected.assign(mix(reflected, reflected.mul(objects.a.oneMinus()).add(objects.rgb), coverage));
+      });
 
       // Sun glitter, broader where the waves blur together.
       const halfway = normalize(view.add(SUN)).toVar(), nh = normal.dot(halfway).max(0).toVar(), a2 = mix(0.0018, 0.02, fade(0.03).oneMinus()).toVar();
@@ -193,7 +199,10 @@ export class NodeOcean {
     const scale = this.quality.mirror;
     const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
     // Avoid touching target state when successive resolution updates round to the same size.
-    if (this.mirror.width !== w || this.mirror.height !== h) this.mirror.setSize(w, h);
+    if (this.mirror.width !== w || this.mirror.height !== h) {
+      this.mirrorValid.value = 0;
+      this.mirror.setSize(w, h);
+    }
   }
 
   update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[], wake: SwimWake) {
@@ -214,15 +223,17 @@ export class NodeOcean {
     if (camera.coordinateSystem !== renderer.coordinateSystem) { camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
     camera.getWorldDirection(target);
-    eye.position.set(camera.position.x, -camera.position.y, camera.position.z);
-    target.set(camera.position.x + target.x, -(camera.position.y + target.y), camera.position.z + target.z);
+    camera.getWorldPosition(eye.position);
+    eye.position.y *= -1;
+    target.set(eye.position.x + target.x, eye.position.y - target.y, eye.position.z + target.z);
     eye.up.set(0, -1, 0);
     eye.lookAt(target);
     eye.updateMatrixWorld();
     eye.coordinateSystem = camera.coordinateSystem;
     eye.projectionMatrix.copy(camera.projectionMatrix);
+    // Keep the unmodified projection for texture coordinates. Clipping only changes depth.
     this.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
-    clipAt(eye, this.above);
+    if (!clipAt(eye, this.above)) return undefined;
     const shown = [this.mesh, ...hidden].filter((o) => o.visible), before = renderer.getRenderTarget();
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(this.previousClear);
@@ -242,11 +253,20 @@ export class NodeOcean {
   }
 
   reflect(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {
-    this.reflected(renderer, camera, hidden, (eye) => { renderer.render(scene, eye); this.passes++; });
+    if (!this.mirror) return;
+    this.mirrorValid.value = 0;
+    const submitted = this.reflected(renderer, camera, hidden, (eye) => {
+      renderer.render(scene, eye);
+      return true;
+    });
+    if (submitted) {
+      this.passes++;
+      this.mirrorValid.value = 1;
+    } else this.skipped++;
   }
 
   /** Size of the mirror image and how often it was drawn; null where only the sky is reflected. */
-  get reflection() { return this.mirror && { source: 'scene' as const, dimensions: [this.mirror.width, this.mirror.height] as const, passes: this.passes }; }
+  get reflection() { return this.mirror && { source: 'scene' as const, dimensions: [this.mirror.width, this.mirror.height] as const, passes: this.passes, valid: this.mirrorValid.value === 1, skipped: this.skipped }; }
 
   /** Makes the pipelines of the mirror image. What has to be drawn is settled before this returns. */
   async prepare(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {
