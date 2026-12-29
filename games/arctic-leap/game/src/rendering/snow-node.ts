@@ -12,6 +12,7 @@ import { reliefTexture, snowPatterns, type SnowPattern } from './snow-pattern';
 export interface SnowNodeFeatures {
   readonly iceOptics?: boolean;
   readonly crystalDetail?: boolean;
+  readonly contactCompression?: boolean;
 }
 
 /**
@@ -33,6 +34,7 @@ export class SnowNodeMaterials {
       positions: contact.uniforms.uContact.value.map((v) => uniform(v)),
       depths: contact.uniforms.uContactDepth.value.map((v) => uniform(v)),
       turn: uniform(contact.uniforms.uContactTurn.value),
+      soles: contact.uniforms.uContactSole.value.map((v) => uniform(v)),
     };
     const patterns = snowPatterns(seed, floes.length);
     for (const [i, floe] of floes.entries()) {
@@ -106,7 +108,7 @@ export class SnowNodeMaterials {
     const powder = mix(vec3(0.86, 0.90, 0.94), vec3(0.98, 0.99, 1.0), drift);
     const snowy = mix(mix(ice, powder, snow.mul(0.45)), powder, fill.mul(0.75));
     const glazed = mix(snowy, vec3(0.56, 0.76, 0.86), glaze.mul(0.55));
-    m.colorNode = mix(glazed, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
+    const snowColor = mix(glazed, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
     const baseRoughness = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
     // Roughness variation creates real light-dependent highlights, not emissive
@@ -120,21 +122,43 @@ export class SnowNodeMaterials {
     const crystals = fine
       ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(crystalFade).mul(crystalEnabled)
       : float(0);
-    m.roughnessNode = mix(baseRoughness, 0.27, crystals.mul(0.58));
-    // The low path retains the authored normal map and avoids derivative relief.
-    if (detail !== 'low') {
-      const relief = fine ? drift.mul(0.75).add(fine.mul(0.25)) : drift;
-      m.normalNode = bumpMap(relief.mul(snow), float(0.035), materialNormal);
-    }
-    // Ambient contact shading only in this increment; no displacement or direct
-    // light injection. The six existing joints fade using authoritative contact.
+    // Four paw contacts create temporary compacted snow and a shallow raised
+    // rim. Belly/chest retain ambient occlusion but cannot compress snow.
+    // The sole gate is in world metres: it prevents a paw on one level from
+    // imprinting an unrelated surface below or above it.
+    const compressionEnabled = uniform(features.contactCompression !== false ? 1 : 0);
+    let compact = float(0).mul(1), rim = float(0).mul(1);
     let shade = float(1).mul(1);
     for (const [i, center] of this.contacts.positions.entries()) {
       const delta = positionWorld.xz.sub(center.xy);
       const turn = this.contacts.turn;
       const ellipse = vec2(delta.x.mul(turn.y).sub(delta.y.mul(turn.x)), delta.x.mul(turn.x).add(delta.y.mul(turn.y))).div(center.zw);
-      const weight = float(1).sub(smoothstep(0.2, 1, ellipse.length()));
-      shade = shade.mul(float(1).sub(this.contacts.depths[i]!.mul(weight)));
+      const radius = ellipse.length();
+      const weight = float(1).sub(smoothstep(0.2, 1, radius));
+      const depth = this.contacts.depths[i]!.clamp(0, 1);
+      shade = shade.mul(float(1).sub(depth.mul(weight)));
+      if (i < 4) {
+        const heightGate = smoothstep(0.06, 0.14, abs(positionWorld.y.sub(this.contacts.soles[i]!))).oneMinus();
+        const pressure = depth.mul(heightGate).mul(compressionEnabled);
+        const ring = smoothstep(0.55, 0.82, radius).mul(smoothstep(0.82, 1.22, radius).oneMinus());
+        compact = max(compact, pressure.mul(weight));
+        rim = max(rim, pressure.mul(ring));
+      }
+    }
+    const packed = compact.mul(snow);
+    const raisedRim = rim.mul(snow);
+    // Compression changes diffuse albedo and roughness, not gameplay height.
+    // No persistent footprints here: VQ-09 owns their event-driven lifetime.
+    m.colorNode = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65));
+    m.roughnessNode = mix(mix(baseRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8));
+    // Low retains authored normal maps; medium/high reuse their existing bump
+    // evaluation. The relief signal models a recessed centre and raised rim
+    // without modifying positions, silhouette, support or collision.
+    if (detail !== 'low') {
+      const relief = fine ? drift.mul(0.75).add(fine.mul(0.25)) : drift;
+      const compressedRelief = relief.mul(snow).mul(packed.mul(0.65).oneMinus())
+        .sub(packed.mul(0.45)).add(raisedRim.mul(0.25));
+      m.normalNode = bumpMap(compressedRelief, float(0.035), materialNormal);
     }
     m.aoNode = materialAO.mul(mix(1, shade, up));
     return m;
@@ -143,6 +167,7 @@ export class SnowNodeMaterials {
   /** Call after Contact.update, before rendering any view of the same frame. */
   updateContact() {
     this.contacts.depths.forEach((node, i) => { node.value = this.contact.uniforms.uContactDepth.value[i]!; });
+    this.contacts.soles.forEach((node, i) => { node.value = this.contact.uniforms.uContactSole.value[i]!; });
   }
 
   /** Restore borrowed materials if still attached; never dispose borrowed maps. */
