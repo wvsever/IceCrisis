@@ -130,5 +130,5 @@ def corneal_shell(rings=12, segments=32):
     for j in range(segments):
         a = n-segments+j
         b = n-segments+(j+1)%segments
-        tris.extend([(a,b,a+n),(b,b+n,a+n)])
+        tris.extend([(b,a,a+n),(b,a+n,b+n)])
     return np.concatenate([outer,inner]),np.asarray(tris)
