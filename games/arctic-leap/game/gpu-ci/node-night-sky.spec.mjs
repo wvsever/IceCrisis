@@ -37,6 +37,17 @@ test('VQ-07 node night sky responds to explicit time and celestial visibility', 
       expect(changed(frames[0], frames[1])).toBeGreaterThan(0);
       expect(changed(frames[0], frames[2])).toBeGreaterThan(0);
       expect(changed(frames[0], frames[3])).toBe(0);
+      const fill = await page.evaluate(() => window.sampleNightFill());
+      expect(fill.actual).toBe(requested);
+      expect(fill.castsShadow).toBe(false);
+      expect(fill.samples).toHaveLength(3);
+      expect(fill.samples[0].intensity).toBe(0);
+      expect(fill.samples[1].intensity).toBeGreaterThan(0);
+      expect(fill.samples[1].total).toBeGreaterThan(fill.samples[0].total);
+      expect(fill.samples[2]).toEqual(fill.samples[0]);
+      await page.locator('canvas').screenshot({ path: info.outputPath('night-global-fill.png') });
+      await info.attach('wg04-night-fill-evidence', { body: JSON.stringify({ head: process.env.HEAD_SHA, requested,
+        ...fill, environment: 'synthetic software CI fixture; not playable qualification' }), contentType: 'application/json' });
       await info.attach('vq07-night-evidence', { body: JSON.stringify({ head: process.env.HEAD_SHA, requested,
         frames: frames.map(({ pixels, ...report }) => report), changedChannels: [changed(frames[0], frames[1]), changed(frames[0], frames[2])],
         environment: 'synthetic software CI fixture; not hardware qualification' }), contentType: 'application/json' });
