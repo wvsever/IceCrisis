@@ -49,7 +49,7 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     expect(status.status, status.reason).toBe('ready');
     expect(status.actual).toBe(backend);
     const images = new Map(), receipts = new Map();
-    for (const [kind, detail, distance, variant = 'full', features = {}, pressure = 'none', seeded = 123] of [
+    for (const [kind, detail, distance, variant = 'full', features = {}, pressure = 'none', seeded = 123, waterline = null] of [
       ['proxy', 'authored', 4], ['proxy', 'low', 4], ['proxy', 'medium', 4], ['proxy', 'high', 4],
       ['model', 'authored', 6], ['model', 'high', 6], ['model', 'low', 12],
       ['proxy', 'high', 4, 'no-optics', { iceOptics: false }],
@@ -68,8 +68,15 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
         ['history', 'low', 7, history, {}, 'none', status.historySeeds[history]],
         ['history', 'low', 7, history + '-neutral', { floeHistory: false }, 'none', status.historySeeds[history]],
       ]),
+      ['waterline', 'low', 4, 'wet-start', {}, 'none', 123, { time: 0 }],
+      ['waterline', 'low', 4, 'wet-later', {}, 'none', 123, { time: 1.7, reuse: true }],
+      ['waterline', 'low', 4, 'wet-reset', {}, 'none', 123, { time: 0, reuse: true }],
+      ['waterline', 'low', 4, 'dry-start', { waterlineWetness: false }, 'none', 123, { time: 0 }],
+      ['waterline', 'low', 4, 'dry-later', { waterlineWetness: false }, 'none', 123, { time: 1.7, reuse: true }],
+      ['waterline', 'low', 4, 'raised-wet', {}, 'none', 123, { time: 0, elevation: 0.8 }],
+      ['waterline', 'low', 4, 'raised-dry', { waterlineWetness: false }, 'none', 123, { time: 0, elevation: 0.8 }],
     ]) {
-      const settings = { kind, detail, distance, seeded, features, pressure };
+      const settings = { kind, detail, distance, seeded, features, pressure, waterline };
       const result = await page.evaluate(s => window.drawIce(s), settings);
       measurements.push(result);
       expect(result.actual).toBe(backend);
@@ -120,6 +127,18 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       expect(active.triangles).toBe(neutral.triangles);
     }
     expect(new Set(['drifted', 'swept', 'soiled', 'washed'].map(history => receipts.get('history-low-7-' + history).pixelHash)).size).toBe(4);
+    // Same material instance follows the shared wave clock and can rewind
+    // deterministically. Disabled and above-water controls must be invariant.
+    const water = variant => receipts.get('waterline-low-4-' + variant);
+    expect(water('wet-start').pixelHash, 'waterline wetness must change pixels').not.toBe(water('dry-start').pixelHash);
+    expect(water('wet-later').pixelHash, 'live wave clock must move the wet band').not.toBe(water('wet-start').pixelHash);
+    expect(water('wet-reset').pixelHash).toBe(water('wet-start').pixelHash);
+    expect(water('dry-later').pixelHash).toBe(water('dry-start').pixelHash);
+    expect(water('raised-wet').pixelHash, 'dry ice above the wave band must be unaffected').toBe(water('raised-dry').pixelHash);
+    for (const variant of ['wet-later', 'wet-reset', 'dry-start', 'dry-later', 'raised-wet', 'raised-dry']) {
+      expect(water(variant).draws).toBe(water('wet-start').draws);
+      expect(water(variant).triangles).toBe(water('wet-start').triangles);
+    }
     expect(measurements[0].triangles).toBe(measurements[3].triangles);
     expect(measurements[4].triangles).toBe(measurements[5].triangles);
     expect(navigations, 'Fixture document must not reload during GPU qualification').toBe(1);
