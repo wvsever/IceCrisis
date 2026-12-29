@@ -5,6 +5,23 @@ import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
 export function newDomainValue(w, head, backend) {
   const base = { head, requested: backend, actual: backend, status: 'verified', errors: [], external: [] };
   const frame = { requested: backend, actual: backend, draws: 1, triangles: 2, distinctColors: 17 };
+  if (w.core) {
+    const browser = {schema:1,browser:'synthetic-browser',environment:'CPU-runner software graphics; no hardware performance claim'};
+    if (w.name === 'capability') return { ...base,...browser,secureContext:true,error:null,
+      ...(backend==='webgpu'?{adapter:{isFallbackAdapter:true},checks:{pixel:[255,0,0,255],compilation:[],
+        compute:42,validation:null,uncaptured:[],deviceLoss:'destroyed',reinitialize:true}}:
+        {renderer:'SwiftShader',checks:{pixel:[255,0,0,255]}}) };
+    if (w.name === 'game-startup') return {...base,...browser,secureContext:true,actual:'webgl2',sessions:['webgl2','webgl2'],
+      status:backend==='webgpu'?'fallback-observed-not-qualified':'backend-observed-startup-only'};
+    if (w.name === 'negative-shader-paths') return {...base,invalidShaderRejected:true,recovered:true,
+      ...(backend==='webgpu'?{rejected:true,messages:[{type:'error',message:'invalid shader'}],validation:'invalid shader',subsequentError:null}:
+        {log:'invalid shader',error:0,pixel:[0,255,0,255]})};
+    if (w.name === 'csp-negative-paths') return {...base,localOK:true,fetchBlocked:true,scriptBlocked:true,
+      externalExecuted:false,attempts:[],violations:['connect-src','script-src-elem'].map(directive=>({directive,
+        disposition:'enforce',blocked:'https://gpu-ci.invalid'}))};
+    if (w.name === 'insecure-context') return {...base,protocol:'http:',secure:false,gpuExposed:false};
+    throw Error('Unknown synthetic core receipt');
+  }
   if (w.replayParity) {
     const hash = 'a'.repeat(64), seed = 20261227;
     const plannedTape = Array.from({length:80}, (_,i) => ({walk:i<6, charge:i>=6&&i<18, catch:i===19}));
