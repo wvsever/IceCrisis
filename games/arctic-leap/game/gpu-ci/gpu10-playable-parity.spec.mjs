@@ -3,6 +3,8 @@ import { idleControls } from '../src/simulation/simulation';
 import { startReplay, driveTape, restartAndExit } from '../e2e/replay-harness';
 import { compareReplays, REPLAY_CONTRACT_VERSION } from '../e2e/replay-contract';
 import { writeRuntimeEvidence, sha256 } from '../e2e/runtime-evidence.mjs';
+import { MODEL_IDS } from '../src/assets/ids';
+import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
 
 // Both real gameplay renderers in the existing SwiftShader lane, same browser
 // executable/flags and exact static build. Separate processes isolate devices;
@@ -18,6 +20,8 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
     ...Array.from({ length: 60 }, () => ({ ...idle })),
   ];
   const { channel, launchOptions, viewport, baseURL } = info.project.use;
+  const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+  expect([...expectedPaths].sort()).toEqual([...expectedReplayModelPaths].sort());
   const run = async backend => {
     const browser = await chromium.launch({ ...launchOptions, channel });
     try {
@@ -25,6 +29,17 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
       try {
         const page = await context.newPage();
         const errors = [], external = [];
+        const assetReads = [];
+        // Observe actual startup response bodies; do not make replacement requests.
+        // Routing disables the HTTP cache for this functional witness only.
+        await page.route('**/models/**', route => route.continue());
+        page.on('response', response => {
+          const url = new URL(response.url());
+          if (!/\.(glb|levels)$/i.test(url.pathname)) return;
+          const path = url.pathname.slice(1) + url.search, status = response.status();
+          assetReads.push(response.body().then(body => ({ path, status, bytes: body.byteLength, sha256: sha256(body) }))
+            .catch(error => ({ path, status, bytes: -1, sha256: '', error: String(error) })));
+        });
         page.on('pageerror', error => errors.push(error.message));
         page.on('request', request => {
           const url = new URL(request.url());
@@ -34,6 +49,9 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
           light: 'daylight', ...(backend === 'webgpu' ? { backendParameters: { backend: 'webgpu' } } : {}) });
         expect(identity.graphics.backend).toBe(backend);
         expect(identity.canvasContext).toBe(backend);
+        const assetReadsAtStartup = assetReads.length;
+        const assets = await Promise.all(assetReads);
+        expect(assets.map(a => a.path).sort()).toEqual([...expectedPaths].sort());
         const shots = [];
         const { actualControls, trace } = await driveTape(page, identity.course, tape, {
           ticks: [0, 18, 19, tape.length],
@@ -77,7 +95,8 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
         expect(await page.evaluate(() => window.arcticLeap.graphics().phase)).toBe('disposed');
         expect(errors).toEqual([]);
         expect(external).toEqual([]);
-        return { browser: browser.version(), identity, initial, controls: actualControls, trace, shots, final, restarted, errors, external };
+        expect(assetReads.length).toBe(assetReadsAtStartup);
+        return { browser: browser.version(), identity, initial, controls: actualControls, trace, shots, final, restarted, errors, external, assets };
       } finally { await context.close(); }
     } finally { await browser.close(); }
   };
@@ -94,6 +113,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
   await writeRuntimeEvidence(path, { schema: 1, replayContractVersion: REPLAY_CONTRACT_VERSION,
     seed, quality, environment: 'software CPU runner', plannedTape: tape, webgl, webgpu,
     methodology: 'Actual playable WebGL 2 and experimental WebGPU, isolated browser processes under identical software lane flags; wait for native frame completion before each fixed tick. Exact state and input equality and independently checked simulation oracle.',
-    limitations: ['Short tape with catch attempt, not guaranteed fish capture or complete swim/climb', 'Matched visual checkpoints for review, not pixel or artistic acceptance', 'Synthetic frame timing; not physical GPU performance'] });
+    limitations: ['Short tape with catch attempt, not guaranteed fish capture or complete swim/climb', 'Matched visual checkpoints for review, not pixel or artistic acceptance', 'Synthetic frame timing; not physical GPU performance', 'Model response bytes only; not per-mesh GPU use or Factory acceptance'] },
+    { expectedPaths, sessions: [webgl.assets, webgpu.assets] });
   await info.attach('gpu10-playable-parity', { path, contentType: 'application/json' });
 });

@@ -153,6 +153,18 @@ test('playable replay is mandatory on the WebGPU lane and rejects malformed or d
     x => { x.webgpu.external.push('https://example.invalid'); },
     x => { x.webgl.errors.push('browser error'); },
     x => { x.webgpu.restarted.bear.x = 9; },
+    x => { delete x.runtimeAssets; },
+    x => { x.runtimeAssets.sessions.pop(); },
+    x => { x.runtimeAssets.sessions.reverse(); },
+    x => { x.runtimeAssets.sessions[0].digest = 'b'.repeat(64); },
+    x => { x.runtimeAssets.sessions[1].files.pop(); },
+    x => { x.webgl.assets.pop(); },
+    x => { x.webgpu.assets[1] = x.webgpu.assets[0]; },
+    x => { x.webgpu.assets[0].path = 'drafts/bear.glb'; },
+    x => { x.webgl.assets[0].status = 304; },
+    x => { x.webgpu.assets[0].error = 'response unavailable'; },
+    x => { x.webgpu.assets[0].bytes++; },
+    x => { x.webgl.assets[0].sha256 = 'b'.repeat(64); },
   ]) {
     const bad = structuredClone(good); mutate(bad);
     assert.equal(accepted(input(bad)), false, mutate.toString());

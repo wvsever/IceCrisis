@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
+// The required inventory is independent of observed responses. The browser test
+// also checks it against MODEL_IDS so an intentional ID change requires review.
+export const expectedReplayModelPaths = Object.freeze(['polar-bear-cub','arctic-fish','ice-floe-a','ice-floe-b','iceberg']
+  .flatMap(id => ['models/'+id+'.glb','models/'+id+'.levels']).sort());
+
 const hash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const empty = value => Array.isArray(value) && value.length === 0;
@@ -24,13 +29,37 @@ function validBuild(build, head) {
   return paths.has('index.html') && createHash('sha256').update(JSON.stringify(sorted)).digest('hex') === build.digest;
 }
 
-// This is the existing GPU-10 short daylight replay, not a complete crossing,
-// asset-response attestation, physical hardware benchmark or artistic review.
+function validAssets(value) {
+  const inventory = new Map(value.build.files.map(f => [f.path,f]));
+  const sessions = value.runtimeAssets?.sessions;
+  if (value.runtimeAssets?.status !== 'response-bytes-matched' || !Array.isArray(sessions) || sessions.length !== 2) return false;
+  for (const [i, run] of [value.webgl, value.webgpu].entries()) {
+    if (!Array.isArray(run?.assets) || run.assets.length !== expectedReplayModelPaths.length) return false;
+    const observed = new Map();
+    for (const a of run.assets) {
+      if (!a || !expectedReplayModelPaths.includes(a.path) || observed.has(a.path) || a.status !== 200 ||
+          a.error || !positive(a.bytes) || !hash(a.sha256)) return false;
+      const built = inventory.get(a.path);
+      if (!built || built.bytes !== a.bytes || built.sha256 !== a.sha256) return false;
+      observed.set(a.path, {path:a.path,bytes:a.bytes,sha256:a.sha256});
+    }
+    const files = expectedReplayModelPaths.map(path=>observed.get(path));
+    const s = sessions[i];
+    if (files.some(f=>!f) || s?.session !== i+1 || s.count !== files.length ||
+        !isDeepStrictEqual(s.files, files) ||
+        s.digest !== createHash('sha256').update(JSON.stringify(files)).digest('hex')) return false;
+  }
+  return true;
+}
+
+// Existing short daylight replay and model response bytes, not a complete
+// crossing, per-mesh GPU-use attestation, hardware benchmark or artistic review.
 export function validPlayableParity(value, head) {
   if (!/^[0-9a-f]{40}$/.test(head ?? '') || value?.schema !== 1 ||
       value.replayContractVersion !== 1 || value.commit !== head ||
       value.seed !== 20261227 || value.quality !== 'low' || value.environment !== 'software CPU runner' ||
       !validBuild(value.build, head) || !Array.isArray(value.plannedTape) || value.plannedTape.length !== 80) return false;
+  if (!validAssets(value)) return false;
   const length = value.plannedTape.length;
   for (const [run, backend] of [[value.webgl,'webgl2'],[value.webgpu,'webgpu']]) {
     const identity = run?.identity;
