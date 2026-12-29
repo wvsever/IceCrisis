@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
 import { createRandom, lerp } from '../simulation/math';
 import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pack';
 
@@ -175,7 +175,31 @@ function after(source: string, find: string, more: string) {
   return source.replace(find, () => find + more);
 }
 
-interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[] }
+interface Selection { current: number[]; next: number[] }
+interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[]; nearSelection: Selection; farSelection: Selection }
+const selection = (): Selection => ({ current: [], next: [] });
+
+/** Static instance data changes only when the ordered visible prefix changes.
+ * Rewrite the whole live prefix on a change: this supersedes queued ranges
+ * even if a renderer skipped an intervening frame. Empty batches never draw. */
+function compact(mesh: InstancedMesh, chosen: Selection, matrices: Float32Array, looks: Float32Array) {
+  const { current, next } = chosen;
+  mesh.count = next.length;
+  mesh.visible = mesh.count > 0;
+  if (next.length === current.length && next.every((i, j) => i === current[j])) return;
+  [chosen.current, chosen.next] = [next, current];
+  if (!mesh.count) return;
+  const matrix = mesh.instanceMatrix, appearance = mesh.geometry.getAttribute('aPack') as InstancedBufferAttribute;
+  next.forEach((i, to) => {
+    matrix.array.set(matrices.subarray(i * 16, i * 16 + 16), to * 16);
+    appearance.array.set(looks.subarray(i * 2, i * 2 + 2), to * 2);
+  });
+  for (const attr of [matrix, appearance]) {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, mesh.count * attr.itemSize);
+    attr.needsUpdate = true;
+  }
+}
 
 /** Draws the field of ice around the course. The floes lie still; only those in view are sent to the graphics card. */
 export class PackIce {
@@ -203,12 +227,14 @@ export class PackIce {
       const draw = (simple: boolean) => {
         const geometry = packGeometry(shape, simple).setAttribute('aPack', new InstancedBufferAttribute(new Float32Array(looks.length), 2));
         const mesh = new InstancedMesh(geometry, material, mine.length);
+        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        (geometry.getAttribute('aPack') as InstancedBufferAttribute).setUsage(DynamicDrawUsage);
         // Chosen one by one below.
         mesh.frustumCulled = false;
         this.group.add(mesh);
         return mesh;
       };
-      return [{ near: draw(false), far: draw(true), matrices, looks, spheres: mine.map((f) => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1)) }];
+      return [{ near: draw(false), far: draw(true), matrices, looks, spheres: mine.map((f) => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1)), nearSelection: selection(), farSelection: selection() }];
     });
   }
 
@@ -216,18 +242,15 @@ export class PackIce {
   look(camera: PerspectiveCamera) {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const { near, far, matrices, looks, spheres } of this.batches) {
-      near.count = far.count = 0;
+    for (const { near, far, matrices, looks, spheres, nearSelection, farSelection } of this.batches) {
+      nearSelection.next.length = farSelection.next.length = 0;
       spheres.forEach((sphere, i) => {
         if (!this.frustum.intersectsSphere(sphere)) return;
-        const mesh = sphere.distanceToPoint(camera.position) < PACK_FAR ? near : far, to = mesh.count++;
-        mesh.instanceMatrix.array.set(matrices.subarray(i * 16, i * 16 + 16), to * 16);
-        mesh.geometry.getAttribute('aPack').array.set(looks.subarray(i * 2, i * 2 + 2), to * 2);
+        const chosen = sphere.distanceToPoint(camera.position) < PACK_FAR ? nearSelection : farSelection;
+        chosen.next.push(i);
       });
-      for (const mesh of [near, far]) {
-        mesh.visible = mesh.count > 0;
-        mesh.instanceMatrix.needsUpdate = (mesh.geometry.getAttribute('aPack') as InstancedBufferAttribute).needsUpdate = true;
-      }
+      compact(near, nearSelection, matrices, looks);
+      compact(far, farSelection, matrices, looks);
     }
   }
 
