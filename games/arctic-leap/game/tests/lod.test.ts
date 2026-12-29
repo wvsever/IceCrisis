@@ -191,6 +191,19 @@ describe('native reflection geometry viewpoint', () => {
     s.detail.dispose();
   });
 
+  test('a subject at the water plane keeps the same mirror level as before', () => {
+    const native = fixture(), legacy = fixture({ shadowMap: { render() {} } } as unknown as WebGLRenderer);
+    for (const z of [2, 8, 20, 40, 100, 8, 2]) {
+      for (const s of [native, legacy]) {
+        s.mesh.position.set(0, 0, z);
+        s.detail.use('mirror', s.camera, -1);
+      }
+      expect(triangles(native.mesh.geometry)).toBe(triangles(legacy.mesh.geometry));
+    }
+    native.detail.dispose();
+    legacy.detail.dispose();
+  });
+
   test('legacy mirror selection retains its established main-eye distance', () => {
     const s = fixture({ shadowMap: { render() {} } } as unknown as WebGLRenderer);
     s.detail.use('mirror', s.camera, -1);
