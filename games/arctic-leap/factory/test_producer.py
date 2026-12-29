@@ -224,6 +224,51 @@ class BearSurface(unittest.TestCase):
         belly = length[(self.n[:, 1] < -.9) & (y > .2) & (np.abs(z + .05) < .08)].mean()
         self.assertTrue(muzzle < .015 < .035 < back < .055 < .065 < belly, (muzzle, back, belly))
 
+    def test_pb08_regional_groom_fields_on_current_rest_surface(self):
+        fields = bear_coat.grooming_fields(self.v, self.n)
+        self.assertEqual(bear_coat.GROOM_FIELD_VERSION, 1)
+        np.testing.assert_array_equal(fields["tip_m"], self.hair)
+        for key, values in fields.items():
+            self.assertTrue(np.isfinite(values).all(), key)
+            if key != "tip_m":
+                self.assertEqual(values.shape, (len(self.v),), key)
+                self.assertTrue((values >= 0).all(), key)
+                self.assertTrue((values <= 1).all(), key)
+        self.assertTrue((fields["underfur_length_m"] <= fields["guard_length_m"]).all())
+        self.assertTrue((fields["underfur_density"] >= fields["guard_density"]).all())
+        x, y, z = self.q.T
+        back = (y > .63) & (np.abs(z) < .1)
+        muzzle = (z > .55) & (y > .655)
+        paw = y < .055
+        for key in ("guard_length_m", "guard_density"):
+            self.assertGreater(fields[key][back].mean(), fields[key][muzzle].mean(), key)
+            self.assertGreater(fields[key][back].mean(), fields[key][paw].mean(), key)
+        self.assertGreater(fields["wet_clumping"][back].mean(), fields["dry_clumping"][back].mean())
+        self.assertTrue((fields["snow_retention"][self.n[:, 1] <= 0] == 0).all())
+        np.testing.assert_allclose(np.linalg.norm(bear_coat.lay(self.v, self.n), axis=1), 1, atol=1e-6)
+        np.testing.assert_allclose(np.sum(bear_coat.lay(self.v, self.n) * self.n, axis=1), 0, atol=1e-6)
+
+    def test_pb08_small_batches_are_shape_safe_and_deterministic(self):
+        p = self.v[:3]
+        n = self.n[:3]
+        first = bear_coat.grooming_fields(p, n)
+        second = bear_coat.grooming_fields(p, n)
+        self.assertEqual(first["tip_m"].shape, (3, 3))
+        for key in first:
+            np.testing.assert_array_equal(first[key], second[key])
+            if key != "tip_m":
+                self.assertEqual(first[key].shape, (3,))
+        for key in first:
+            np.testing.assert_allclose(first[key], np.concatenate([
+                bear_coat.grooming_fields(p[i:i+1], n[i:i+1])[key] for i in range(3)
+            ], axis=0), atol=1e-7)
+
+    def test_pb08_density_respects_exposed_facial_skin(self):
+        points = np.stack([bear_rig.EYE, bear_rig.at(0, .668, .625)])
+        fields = bear_coat.grooming_fields(points, np.tile([0., 0., 1.], (2, 1)))
+        for key in ("guard_length_m", "underfur_length_m", "guard_density", "underfur_density", "snow_retention"):
+            np.testing.assert_array_equal(fields[key], np.zeros(2))
+
     def test_bare_skin_carries_no_hair(self):
         points = np.stack([bear_rig.EYE, bear_rig.at(0, .668, .625)])
         self.assertEqual(np.abs(bear_coat.hair(points, np.tile([0, 0, 1.], (2, 1)))).max(), 0)
