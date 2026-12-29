@@ -166,6 +166,7 @@ float furSoaked;    // 1 in wet hair at the water
 float furMassSeen;  // 1 on a broad lock, 0 between two
 float furRelief;   // slope of the locks along the hair
 float furGuard;    // outer guard-hair share, not a second geometry layer
+float furFar;      // pixel-footprint filtering shared by coverage and direct lighting
 
 /** Mean and unevenness of the height that the hair rooted at a point reaches, after gathering into tufts. */
 vec4 furReach(vec3 root, vec3 dx, vec3 dy, float clump) {
@@ -217,7 +218,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   furDx *= min(1.0, furPixel / max(furWide, 1e-9));
   furDy *= min(1.0, furPixel / max(furHigh, 1e-9));
   // From afar the gaps between hairs are too fine to look dark.
-  float furFar = smoothstep(0.0008, 0.0064, furPixel * float(${STRAND_TILE}));
+  furFar = smoothstep(0.0008, 0.0064, furPixel * float(${STRAND_TILE}));
 #ifdef FUR_LOCK
   {
     // Softened by hand: the picture's own edge is one texel wide.
@@ -472,7 +473,7 @@ const after = (source: string, chunk: string, added: string) => replace(source, 
 /** Turns a standard material into one for hair. Everything else (shadows, fog, tone mapping, skin) stays as Three does it. */
 export function furnish(material: MeshStandardMaterial, part: FurPart, uniforms: FurUniforms, steps = 4): void {
   material.defines = { ...material.defines, [`FUR_${part.toUpperCase()}`]: '', FUR_STEPS: steps };
-  material.customProgramCacheKey = () => `fur-vq16-${part}-${steps}`;
+  material.customProgramCacheKey = () => `fur-pb09-${part}-${steps}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     let { vertexShader: v, fragmentShader: f } = shader;
