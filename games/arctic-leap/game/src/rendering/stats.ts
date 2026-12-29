@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three';
+import type { WebGPUFrameTimingReport } from './webgpu-frame-timing';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 import { createGpuTimer, type GpuDiagnostics, type GpuTimer } from './gpu-timer';
 
@@ -34,6 +35,8 @@ export interface Report {
   frame: Spread; cpu: Spread;
   /** Delayed, completed GPU elapsed queries; not paired with the current CPU frame. */
   gpu?: GpuDiagnostics & { elapsed: Spread };
+  /** WebGPU measurements are separate from WebGL elapsed-query diagnostics. */
+  webgpuTiming?: WebGPUFrameTimingReport;
   /** Latest directional shadow focus, available after the first scene render. */
   shadowTracking?: ShadowTrackingDiagnostics;
   /** The latest frame. */
