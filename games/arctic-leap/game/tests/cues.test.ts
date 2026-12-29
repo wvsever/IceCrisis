@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Mesh, ShaderMaterial } from 'three';
+import { type Color, Group, InstancedMesh, Mesh, ShaderMaterial } from 'three';
 import { expect, test } from 'vitest';
 import { Cues } from '../src/rendering/cues';
 import { floePose } from '../src/simulation/course';
@@ -56,4 +56,14 @@ test('the mark of a fall into the water is clear in flight, and gone before the 
   expect(opacity()).toBeLessThan(clear / 2);
   cues.update(null, j.end, false, poses, 0.016);
   expect(marked(cues, j.end).length && opacity()).toBe(0);
+});
+
+test('at night the marks of a jump are brighter, and by day they keep their colour', () => {
+  const j = jump(0.65), color = (cues: Cues) => {
+    cues.update(j, state.bear.position, false, poses, 0.016);
+    return ((marked(cues, j.end)[0]!.children[0] as Mesh).material as ShaderMaterial).uniforms.uColor!.value as Color;
+  };
+  const day = color(new Cues(course)), night = color(new Cues(course, 1.25));
+  expect(day.getHex()).toBe(0x3ddc84);
+  expect(night.g).toBeCloseTo(day.g * 1.25, 6);
 });
