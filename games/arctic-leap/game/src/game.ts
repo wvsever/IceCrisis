@@ -13,6 +13,7 @@ import { SceneView } from './rendering/scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
 import { admitBackend, AUTOMATIC_WEBGPU_QUALIFIED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
 import { GpuFrames } from './rendering/gpu-frames';
+import { FrameClock } from './rendering/frame-clock';
 import { LIGHTS } from './rendering/light';
 import type { LightName } from './rendering/light-names';
 import type { GraphicsDiagnostics } from './rendering/graphics';
@@ -82,7 +83,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // Read the live lifecycle across asynchronous boundaries. A stop may occur
   // while a GPU pipeline or submission is pending, even after draw entered.
   const isStopped = (): boolean => phase === 'stopped';
-  let furthest = 0, waiting = 0, last = 0, frame = 0;
+  let furthest = 0, waiting = 0, frame = 0;
+  const clock = new FrameClock();
 
   // WebGPU compiles and checks its first frame itself.
   if (!nodes) await scene.prepare(camera.view);
@@ -95,7 +97,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   scene.reset();
   camera.reset();
   options.onReady?.();
-  last = performance.now();
+  clock.reset(performance.now());
 
   const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
   let size = '', drawn = false;
@@ -113,7 +115,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
   scene.graphics.onChange = (status) => {
     if (status === 'lost') pause();
-    if (status === 'ready') { size = ''; drawn = false; last = performance.now(); }
+    if (status === 'ready') { size = ''; drawn = false; clock.reset(performance.now()); }
   };
   /** Resizing clears the canvas, so it happens just before drawing. True when something changed. */
   const resize = () => {
@@ -139,6 +141,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     sound.resume();
     hud.hidePanel();
     waiting = 0;
+    clock.reset(performance.now());
     input.activate();
   }
 
@@ -197,12 +200,12 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   function draw(now: number) {
     if (phase === 'stopped') return;
     frame = requestAnimationFrame(draw);
-    if (gpuFrames?.busy) return;
-    const seconds = Math.min(0.25, Math.max(0, (now - last) / 1000));
-    last = now;
+    // Startup compilation may still mutate scene state asynchronously. Do not
+    // advance gameplay during that exclusive first frame, or accrue its delay.
+    const starting = !!gpuFrames && gpuFrames.completed === 0;
+    const seconds = clock.tick(now, starting);
     if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
-    scene.stats?.frame(now, phase === 'playing');
-    const resized = resize();
+    if (starting && gpuFrames.busy) return;
     if (phase === 'playing') {
       waiting = Math.min(waiting + seconds, MAX_STEPS * DT);
       while (waiting >= DT && !state.outcome) {
@@ -218,16 +221,22 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       }
       if (state.outcome) finish();
     }
-    // Nothing moves while a panel is open: one picture is enough.
+    // Backpressure gates presentation only. The simulation and its tick-driven
+    // input, sound and weather above already advanced on this browser callback.
     if (phase === 'playing') drawn = false;
-    else if (drawn && !resized) return;
-    else drawn = true;
+    if (gpuFrames?.busy) return;
+    scene.stats?.frame(now, phase === 'playing');
+    const resized = resize();
+    // Nothing moves while a panel is open: one picture is enough.
+    if (phase !== 'playing' && drawn && !resized) return;
+    if (phase !== 'playing') drawn = true;
+    const presentationSeconds = clock.present(now);
     const alpha = state.outcome ? 1 : waiting / DT, jump = preview();
     if (phase === 'playing') sound.handle(moments.aim(jump), { x: 0, z: 0, yaw: 0 });
-    camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? seconds : 0,
+    camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? presentationSeconds : 0,
       { mode: state.bear.mode, prediction: jump, reducedMotion: options.reducedMotion ?? motionPreference.matches });
     hud.update(course, state, jump, furthest, input.notice, now);
-    const frameSeconds = phase === 'playing' ? seconds : 0;
+    const frameSeconds = phase === 'playing' ? presentationSeconds : 0;
     if (gpuFrames) {
       gpuFrames.draw(() => scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride));
     } else {
