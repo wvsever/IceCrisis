@@ -5,11 +5,19 @@ const LEGS = [['upperarm', 'forearm', 'paw', 'fingers'], ['thigh', 'shin', 'foot
 const FOLLOW = 0.05;
 /** Straighter than this share of its length a leg is not made. */
 const STRAIGHT = 0.995;
+/** Ignore sub-millimetre bend directions: the authored plane is unstable near extension. */
+const BEND_EPS = 1e-4;
 
-interface Leg { upper: Object3D; lower: Object3D; foot: Object3D; toes: Object3D; pose: [Quaternion, Quaternion, Quaternion]; offset: number }
+interface Leg { upper: Object3D; lower: Object3D; foot: Object3D; toes: Object3D; pose: [Quaternion, Quaternion, Quaternion]; pole: Vector3; offset: number }
 
 const root = new Vector3(), knee = new Vector3(), end = new Vector3(), toe = new Vector3(), axis = new Vector3(), bend = new Vector3(), from = new Vector3(), to = new Vector3();
-const world = new Quaternion(), parent = new Quaternion(), turn = new Quaternion(), flat = new Quaternion();
+const originalAxis = new Vector3(), goal = new Vector3();
+const world = new Quaternion(), parent = new Quaternion(), turn = new Quaternion(), flat = new Quaternion(), modelTurn = new Quaternion();
+
+/** Project a bend direction into the plane perpendicular to the leg's reach. */
+function perpendicular(direction: Vector3, along: Vector3) {
+  return direction.addScaledVector(along, -direction.dot(along));
+}
 
 /** Turns a joint so that `child`, now at `is`, comes to lie towards `wanted`. */
 function point(joint: Object3D, at: Vector3, is: Vector3, wanted: Vector3) {
@@ -27,9 +35,20 @@ export class PawLevel {
 
   constructor(private readonly model: Object3D) {
     const find = (name: string) => model.getObjectByName(name) ?? model.getObjectByName(name.replace('.', ''));
+    model.updateMatrixWorld(true);
+    model.getWorldQuaternion(modelTurn).invert();
     for (const names of LEGS) for (const side of ['L', 'R']) {
       const [upper, lower, foot, toes] = names.map((name) => find(`${name}.${side}`));
-      if (upper && lower && foot && toes) this.legs.push({ upper, lower, foot, toes, offset: 0, pose: [upper.quaternion.clone(), lower.quaternion.clone(), foot.quaternion.clone()] });
+      if (!upper || !lower || !foot || !toes || !upper.parent || lower.parent !== upper || foot.parent !== lower) continue;
+      // Record the rig's resting bend in model space, not in world space.
+      // A perfectly straight rest leg has no plane: hind knees bend forward,
+      // fore elbows back, along the bear's canonical local +Z forward axis.
+      upper.getWorldPosition(root); lower.getWorldPosition(knee); foot.getWorldPosition(end);
+      originalAxis.subVectors(end, root).normalize();
+      const pole = perpendicular(new Vector3().subVectors(knee, root), originalAxis);
+      if (pole.lengthSq() < BEND_EPS * BEND_EPS) pole.set(0, 0, names[0] === 'thigh' ? 1 : -1);
+      else pole.normalize().applyQuaternion(modelTurn);
+      this.legs.push({ upper, lower, foot, toes, pole, offset: 0, pose: [upper.quaternion.clone(), lower.quaternion.clone(), foot.quaternion.clone()] });
     }
   }
 
@@ -50,17 +69,35 @@ export class PawLevel {
       if (Math.abs(leg.offset) < 5e-4) continue;
       upper.getWorldPosition(root); lower.getWorldPosition(knee); foot.getWorldPosition(end);
       const a = root.distanceTo(knee), b = knee.distanceTo(end), before = root.distanceTo(end);
-      // The knee keeps to its side of the line from hip to foot.
-      bend.subVectors(knee, root);
+      if (Math.min(a, b) < 1e-6) continue; // no usable two-bone chain
+      // Preserve the authored bend side. Project against the original axis
+      // first; the changed target must not manufacture a reversed knee plane.
+      originalAxis.subVectors(end, root).normalize();
+      perpendicular(bend.subVectors(knee, root), originalAxis);
+      const authoredBend = bend.lengthSq() >= BEND_EPS * BEND_EPS;
       end.y += leg.offset;
       axis.subVectors(end, root);
-      const reach = Math.min(Math.max(axis.length(), Math.abs(a - b) + 1e-3), Math.max(before, STRAIGHT * (a + b)));
-      axis.normalize();
+      const distance = axis.length();
+      if (distance < 1e-8) {
+        if (before < 1e-8) continue;
+        axis.copy(originalAxis);
+      } else axis.divideScalar(distance);
+      const maximum = Math.min(a + b, Math.max(before, STRAIGHT * (a + b)));
+      const minimum = Math.min(maximum, Math.abs(a - b) + Math.min(1e-3, Math.min(a, b) * 0.1));
+      const reach = Math.min(Math.max(distance, minimum), maximum);
       end.copy(root).addScaledVector(axis, reach);
-      bend.addScaledVector(axis, -bend.dot(axis));
+      perpendicular(bend, axis);
+      if (!authoredBend || bend.lengthSq() < BEND_EPS * BEND_EPS) {
+        this.model.getWorldQuaternion(modelTurn);
+        perpendicular(bend.copy(leg.pole).applyQuaternion(modelTurn), axis);
+        // If the rest pole itself lies on the new reach axis, choose another
+        // model-relative direction instead of normalizing a zero vector.
+        if (bend.lengthSq() < 1e-8) perpendicular(bend.set(1, 0, 0).applyQuaternion(modelTurn), axis);
+        if (bend.lengthSq() < 1e-8) perpendicular(bend.set(0, 1, 0).applyQuaternion(modelTurn), axis);
+      }
       if (bend.lengthSq() < 1e-8) continue;
       const along = (a * a - b * b + reach * reach) / (2 * reach), out = Math.sqrt(Math.max(0, a * a - along * along));
-      const goal = root.clone().addScaledVector(axis, along).addScaledVector(bend.normalize(), out);
+      goal.copy(root).addScaledVector(axis, along).addScaledVector(bend.normalize(), out);
       foot.getWorldQuaternion(flat);
       point(upper, root, knee, goal);
       point(lower, lower.getWorldPosition(knee), foot.getWorldPosition(toe), end);
