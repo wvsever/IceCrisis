@@ -19,7 +19,7 @@ const PLANFORMS = [
 /** Metres from the camera beyond which the simple shapes are enough. */
 export const PACK_FAR = 45;
 
-/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version retains every outline corner and representative ridge slabs. */
+/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The distant version retains the major outline corners and representative ridge slabs within the established triangle budget. */
 export function packGeometry(shape: number, simple = false): BufferGeometry {
   const random = createRandom(611 + shape * 97), between = (lo: number, hi: number) => lo + (hi - lo) * random();
   const corners = 6 + Math.floor(random() * 3), turns = Array.from({ length: corners }, (_, i) => ((i + between(-0.3, 0.3)) / corners) * 2 * Math.PI);
@@ -38,10 +38,12 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
     notch: lerp(0.80, 0.94, erosion()),
     shoulder: lerp(0.88, 0.99, erosion()),
   }));
-  // Simplify wall/crown rings rather than the silhouette. Even small chipped
-  // corners survive the LOD switch, so the waterline never gains a new landmass
-  // merely because the camera moved. Both levels share the exact lip and keel.
-  const edgePoints = outline, rim = fullRim, inner = fullInner, profile = wall;
+  // Preserve the full chipped outline nearby. At the established distant LOD,
+  // retain the exact major lip/keel corners and the same planform deformation,
+  // without doubling the triangle cost of every distant instance.
+  const selected = outline.map((_, i) => i).filter(i => !simple || i % 2 === 0);
+  const edgePoints = selected.map(i => outline[i]!), rim = selected.map(i => fullRim[i]!), inner = selected.map(i => fullInner[i]!);
+  const profile = selected.map(i => wall[i]!);
   const spokes = edgePoints.length;
   const bottom = (s: number) => [profile[s]!.keel, -profile[s]!.draft] as const;
   const edge = (s: number) => [1, rim[s]!] as const;
@@ -52,7 +54,7 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
     (s) => [profile[s]!.shoulder, rim[s]! * 0.55],
     edge,
     (s) => [inner[s]!, 1.12],
-    (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((s * 7) % 3) / 2)],
+    (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((selected[s]! * 7) % 3) / 2)],
   ];
   rings.forEach((ring, r) => edgePoints.forEach(([x, z], s) => {
     const [reach, y] = ring(s), next = (s + 1) % spokes, i = r * spokes + s, j = r * spokes + next;

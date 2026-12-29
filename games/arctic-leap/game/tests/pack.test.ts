@@ -92,7 +92,7 @@ test('only floes in view are drawn, and distant ones simply', () => {
   ice.dispose();
 });
 
-test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i has a recessed waterline and matching every LOD outline corner', (shape) => {
+test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i has a recessed waterline and matching major LOD outline corners', (shape) => {
   const high = packGeometry(shape), low = packGeometry(shape, true);
   const a = high.getAttribute('position'), b = low.getAttribute('position');
   const wet = Array.from({ length: a.count }, (_, i) => i).filter(i => a.getY(i) === 0);
@@ -102,11 +102,17 @@ test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i has a rece
     const waterline = 2 * spokes + i, lip = 4 * spokes + i;
     expect(wet[i]).toBe(waterline);
     expect(Math.hypot(a.getX(waterline), a.getZ(waterline))).toBeLessThan(Math.hypot(a.getX(lip), a.getZ(lip)));
-    // The distant mesh keeps every keel and upper outline corner, including chips.
-    for (const [hi, lo] of [[i, i], [lip, spokes + i]] as const) {
-      expect([a.getX(hi), a.getY(hi), a.getZ(hi)]).toEqual([b.getX(lo), b.getY(lo), b.getZ(lo)]);
+    if (i % 2 === 0) {
+      // Retained major corners have exactly the same deformed lip and keel.
+      for (const [hi, lo] of [[i, i / 2], [lip, spokes / 2 + i / 2]] as const) {
+        expect([a.getX(hi), a.getY(hi), a.getZ(hi)]).toEqual([b.getX(lo), b.getY(lo), b.getZ(lo)]);
+      }
     }
   }
+  // The original closed two-ring distant body uses four triangles per major
+  // corner; the three representative ridge slabs contribute ten each.
+  const ridgeTriangles = shape >= PACK_SHAPES - PACK_RIDGED ? 30 : 0;
+  expect(low.index!.count / 3).toBe(4 * (spokes / 2) + ridgeTriangles);
   expect(Math.min(...Array.from({ length: spokes }, (_, i) => a.getY(i)))).toBeLessThan(-2);
   const again = packGeometry(shape);
   expect(again.getAttribute('position').array).toEqual(a.array);

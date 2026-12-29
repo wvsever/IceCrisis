@@ -18,6 +18,9 @@ export interface CameraContext {
 /** Off the ice the camera sinks to this share of its angle above the bear. */
 const LOW = 0.8;
 
+/** Keep the same vertical FOV while protecting horizontal room on narrow displays. */
+const narrowFraming = (aspect: number) => clamp(1 / Math.sqrt(Math.max(0.1, aspect)), 1, 1.65);
+
 /** Presentation only: neither the camera nor its cached prediction controls simulation. */
 export class FollowCamera {
   readonly view = new PerspectiveCamera(58, 1, 0.15, 1300);
@@ -78,15 +81,19 @@ export class FollowCamera {
       // Do not turn the camera to a target behind the player or obscure the immediate aim.
       if (dx * Math.sin(yaw) + dz * Math.cos(yaw) > 0) {
         this.desired.set(dx * 0.18, 0, dz * 0.18).clampLength(0, 0.85);
+        // During descent, keep the actual landing level in view rather than staring at the sky.
+        if (context.mode === 'air') this.desired.y = clamp((predicted.y - target.y) * 0.2, -0.65, 0.15);
       }
     }
     this.anticipation.lerp(this.desired, framing);
 
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), back = this.distance * Math.cos(this.elevation);
-    const x = this.focus.x + fz * SHOULDER, z = this.focus.z - fx * SHOULDER;
+    const distanceForViewport = this.distance * narrowFraming(this.view.aspect);
+    const shoulder = SHOULDER * clamp(this.view.aspect, 0.4, 1);
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), back = distanceForViewport * Math.cos(this.elevation);
+    const x = this.focus.x + fz * shoulder, z = this.focus.z - fx * shoulder;
     const orbit = this.yaw - this.swing;
-    this.view.position.set(x - Math.sin(orbit) * back, this.focus.y + 0.6 + this.distance * Math.sin(this.elevation), z - Math.cos(orbit) * back);
-    this.view.lookAt(x + fx * 1.8 + this.anticipation.x, this.focus.y + 0.6, z + fz * 1.8 + this.anticipation.z);
+    this.view.position.set(x - Math.sin(orbit) * back, this.focus.y + 0.6 + distanceForViewport * Math.sin(this.elevation), z - Math.cos(orbit) * back);
+    this.view.lookAt(x + fx * 1.8 + this.anticipation.x, this.focus.y + 0.6 + this.anticipation.y, z + fz * 1.8 + this.anticipation.z);
     this.placed = true;
   }
 
