@@ -15,6 +15,8 @@ Evidence labels used below:
 
 ## 2. Scale and proportion contract
 
+The [exact registered bear anatomical baseline](pb-01-registered-baseline.md) documents the measured stored GLB envelope and rig proxies, and identifies the unresolved biological-reference-to-game scale mapping. It is not a measurement of neutral L/H or acceptance of the adult model. Do not silently resize the gameplay model to satisfy these artistic bands.
+
 Published context: adult female length about 1.9–2.1 m (S03); S04 reports 1.8–2.1 m and female shoulder height up to 1.4 m. S01 reports female mass 150–350 kg with strong seasonal variation; S02 describes usual female mass about 150–290 kg, and adult shoulder height across sexes typically 1–1.5 m. These are different source populations and conventions, not joint distributions. S05 reports that modeled mature Svalbard males were about 1.16 times female length and 2.10 times female mass; S06 confirms sex-specific growth and strong dimorphism in head width and mass. Do not infer Frost's mass, shoulder height or exact skull measurements.
 
 ### Measurement convention (our original model only)
