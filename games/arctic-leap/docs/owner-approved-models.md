@@ -16,7 +16,7 @@ On 28 December 2026 the owner of the repository decided that five models may shi
 
 ## Development revisions
 
-Agents may develop and merge review-only source and model components under the [development asset lane](../AGENTS.md#development-asset-lane-owner-directed). This is not permission to change any registered runtime file or derived levels. Only explicit owner approval of exact replacement bytes permits an update to this register and the shipped model.
+Agents may develop and merge review-only source and model components under the [development asset lane](../AGENTS.md#development-asset-lane-owner-directed). This is not permission to change any registered runtime file or derived levels. Only explicit owner approval of exact replacement bytes permits an update to this register and the legacy shipped model. The registered bear is the reference DEV baseline for the [DEV/TST/PRD lifecycle](polar-bear-lifecycle.md), not a qualified PRD asset. Isolated DEV/TST builds may use separate revisions once the stage selector and release guards are implemented; the exception does not transfer to those revisions.
 
 ## What it is not
 The models passed the structural validator, but no independent reviewer has accepted them, and they have no acceptance receipt. The exception does not complete or replace #60 or #70.
