@@ -3,6 +3,7 @@ import numpy as np
 
 import bear_coat
 import bear_face
+import bear_distal
 import blender_io as bio
 import core
 from bear_coat import FUR, NOSE, PAD, hair
@@ -47,7 +48,7 @@ def paw(q, pivot, angle, front):
     for knuckle, end, tip in bear_face.toes(front):
         toes = smin(toes, capsule(p, (knuckle, .050, tip - .046), (end, .0265, tip), .0165, .0190), .0060)
     # Short, thick toes that a pad of fat and skin joins almost to their ends.
-    return smin(d, toes, .014)
+    return smin(d, toes, .014) + bear_distal.dorsal_relief(p, bear_face.toes(front), bear_face.DIGIT_SCALE)
 
 
 def socket(q, d):
@@ -132,6 +133,8 @@ def field(p):
         near = q[low]
         for pivot, angle, front in ((WRIST, FORE_OUT, True), (ANKLE, HIND_OUT, False)):
             d[low] = smin(d[low], paw(near, pivot, angle, front), .022)
+    # PB-05: carve restrained distal joint contours, leaving sole and proximal anatomy intact.
+    d = d + bear_distal.wrist_relief(q, WRIST - s, ANKLE - s)
     # The lower jaw is narrower and shorter than the lips above it.
     d = d + .0030 * smoothstep(.0015, -.0050, q[..., 1] - bear_face.mouth(q[..., 2])) * smoothstep(.495, .535, q[..., 2])
     # The socket: wherever the brow goes, the skin stays behind the front of the eye.
