@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu';
-import { float, mix, smoothstep, vec2, vec3 } from 'three/tsl';
+import { mix, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { LightProfile } from './light';
 import { latticeHash2D, valueNoise2D } from './shaders/noise';
 
