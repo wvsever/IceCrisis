@@ -6,6 +6,8 @@ No fur, textures, eye/nose detail meshes or animation are included.
 """
 import argparse
 import json
+import hashlib
+import subprocess
 from pathlib import Path
 import sys
 
@@ -36,6 +38,9 @@ def object_for(v, q):
         face.use_smooth = True
     clay = bpy.data.materials.new("Neutral clay")
     clay.diffuse_color = (.66, .66, .66, 1)
+    clay.use_nodes = True
+    clay.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = (.66, .66, .66, 1)
+    clay.node_tree.nodes.get("Principled BSDF").inputs["Roughness"].default_value = .85
     data.materials.append(clay)
     return obj
 
@@ -59,30 +64,51 @@ def render(v, q, variant, out):
     bpy.ops.object.delete(use_global=False)
     obj = object_for(v, q)
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_WORKBENCH"
+    # Match the repository's existing CPU-only evidence renderers. No
+    # OpenGL/Workbench context or paid graphics runner is required.
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 12
+    scene.cycles.seed = 17
+    scene.cycles.use_denoising = True
     scene.render.resolution_x = 1600
     scene.render.resolution_y = 1600
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
-    shade = scene.display.shading
-    shade.light = "STUDIO"
-    shade.color_type = "MATERIAL"
-    shade.background_type = "WORLD"
-    shade.show_shadows = True
-    shade.show_cavity = True
-    shade.cavity_type = "BOTH"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.film_transparent = False
+    scene.view_settings.view_transform = "AgX"
+    scene.world = bpy.data.worlds.new("PB03 neutral environment")
+    scene.world.use_nodes = True
+    bg = scene.world.node_tree.nodes.get("Background")
+    bg.inputs[0].default_value = (.32, .32, .32, 1)
+    bg.inputs[1].default_value = .55
+    # Fixed world-space neutral lighting, identical for both variants.
+    target = bear.reach(np.array([[0., .675, .375]]))[0]
+    for name, pos, energy, size in (
+        ("Key", (.65, 1.35, 1.05), 100, .75),
+        ("Fill", (-.65, 1.00, .85), 55, .8),
+        ("Rim", (.10, 1.2, -.15), 65, .6),
+    ):
+        data = bpy.data.lights.new(name, "AREA")
+        data.energy, data.shape, data.size = energy, "DISK", size
+        light = bpy.data.objects.new(name, data)
+        bpy.context.collection.objects.link(light)
+        light.location = pos
+        light.rotation_euler = (Vector(target) - light.location).to_track_quat("-Z", "Y").to_euler()
     wire = obj.copy()
     wire.data = obj.data.copy()
     bpy.context.collection.objects.link(wire)
     dark = bpy.data.materials.new("Topology lines")
     dark.diffuse_color = (.04, .04, .04, 1)
+    dark.use_nodes = True
+    dark.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = (.04, .04, .04, 1)
     wire.data.materials.clear()
     wire.data.materials.append(dark)
     mod = wire.modifiers.new("Quad edge overlay", "WIREFRAME")
     mod.thickness = .00055
     mod.offset = 1.
     mod.use_replace = True
-    target = bear.reach(np.array([[0., .675, .375]]))[0]
     for view, direction in (("front", (0, 0, 1)), ("side", (1, 0, 0)),
                             ("three-quarter", (1, .10, 1))):
         camera = camera_for(scene, direction, target)
@@ -103,10 +129,18 @@ def main():
         parser.error("step must be between .003 and .006 metres")
     out = args.out.resolve()
     repo = Path(__file__).resolve().parents[4]
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+    if head != args.revision:
+        parser.error("revision must match the actual checkout")
+    if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo, text=True).strip():
+        parser.error("tracked checkout must be clean")
     if out == repo or repo in out.parents:
         parser.error("review evidence must be generated outside the repository")
     out.mkdir(parents=True, exist_ok=True)
-    stats = {"source_revision_supplied": args.revision, "step_m": args.step,
+    if any(out.iterdir()):
+        parser.error("output directory must be empty")
+    stats = {"schema": "pb03-envelope-review-v1", "head": head, "step_m": args.step,
+             "blender": bpy.app.version_string, "engine": "CYCLES", "device": "CPU",
              "evidence_type": "procedural skin envelope; not runtime or editable-master evidence",
              "variants": {}}
     for name, field in (("baseline", bear.field),
@@ -116,6 +150,8 @@ def main():
             raise ValueError(f"{name}: invalid mesh")
         stats["variants"][name] = {"vertices": len(v), "quads": len(q)}
         render(v, q, name, out)
+    stats["images"] = {p.name: {"bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                       for p in sorted(out.glob("*.png"))}
     (out / "report.json").write_text(json.dumps(stats, indent=2) + "\n")
 
 
