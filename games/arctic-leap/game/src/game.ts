@@ -58,9 +58,15 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // on software adapters). Do not build an unbounded queue of full game frames.
   let gpuFramePending = false, gpuFramesCompleted = 0;
   let gpuFailure: string | null = null;
-  if (nodes) void nodes.device.lost.then(info => {
-    if (phase !== 'stopped') gpuFailure = `${info.reason}: ${info.message}`;
-  });
+  const failGPU = (message: string) => {
+    if (phase === 'stopped') return;
+    gpuFailure ??= message;
+    pause();
+  };
+  if (nodes) {
+    nodes.device.addEventListener('uncapturederror', event => failGPU(`WebGPU: ${event.error.message}`));
+    void nodes.device.lost.then(info => failGPU(`Device lost (${info.reason}): ${info.message}`));
+  }
   scene.graphics.onChange = (status) => {
     if (status === 'lost') pause();
     if (status === 'ready') { size = ''; drawn = false; last = performance.now(); }
@@ -175,19 +181,26 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? seconds : 0,
       { mode: state.bear.mode, prediction: jump, reducedMotion: options.reducedMotion ?? motionPreference.matches });
     hud.update(course, state, jump, furthest, input.notice, now);
-    scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now, moments.stride);
+    const frameSeconds = phase === 'playing' ? seconds : 0;
     if (nodes) {
       gpuFramePending = true;
-      // Fence the actual native submission, including the first frame's setup.
-      // The next render retains the existing capped fixed-step stall semantics.
-      void nodes.device.queue.onSubmittedWorkDone().then(() => {
-        if (phase !== 'stopped' && nodes.diagnostics.phase === 'ready') gpuFramesCompleted++;
-      }, error => {
-        if (phase !== 'stopped') {
-          gpuFailure = String(error);
-          pause();
+      // Hold one in-flight frame across compilation, validation and the native
+      // submission. Never count a compiled-only or rejected frame.
+      const native = nodes;
+      void (async () => {
+        native.device.pushErrorScope('validation');
+        try {
+          await scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride);
+          if (phase === 'stopped' || native.diagnostics.phase !== 'ready') return;
+          await native.device.queue.onSubmittedWorkDone();
+        } finally {
+          const validation = await native.device.popErrorScope();
+          if (validation) throw Error(`WebGPU validation: ${validation.message}`);
         }
-      }).finally(() => { gpuFramePending = false; });
+        if (phase !== 'stopped' && native.diagnostics.phase === 'ready' && !gpuFailure) gpuFramesCompleted++;
+      })().catch(error => failGPU(String(error))).finally(() => { gpuFramePending = false; });
+    } else {
+      scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride);
     }
   }
 

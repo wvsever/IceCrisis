@@ -63,6 +63,7 @@ export class SceneView {
   private readonly nodeWater?: BufferGeometry;
   private readonly nodeCoats: { mesh: SkinnedMesh; original: MeshStandardMaterial; coat: NodeCoatSkin }[] = [];
   private disposed = false;
+  private nodePipelinesReady = false;
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};
@@ -260,7 +261,7 @@ export class SceneView {
    * `previous` is the bear one tick before `state`, `alpha` the position between the two.
    * Floes and fish are functions of time and need no interpolation.
    */
-  render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number): void {
+  render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number): void | Promise<void> {
     const time = Math.max(0, state.tick - 1 + alpha) * DT, { bear } = state;
     const at = this.bearPosition(state, previous, alpha), yaw = previous.yaw + wrapAngle(bear.yaw - previous.yaw) * alpha;
 
@@ -297,9 +298,24 @@ export class SceneView {
       this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
       this.detail.use('main', camera, bear.floe);
-      this.stats?.begin();
-      this.graphics.render(this.scene, camera);
-      this.stats?.drew('main');
+      const graphics = this.graphics as WebGPUGraphics;
+      const submit = () => {
+        if (this.disposed || graphics.diagnostics.phase !== 'ready') return;
+        this.stats?.begin();
+        graphics.render(this.scene, camera);
+        this.stats?.drew('main');
+        this.stats?.end();
+      };
+      // Prepare the full playable pipeline asynchronously before its first
+      // canvas submission, as in the actual-backend composition witness.
+      if (!this.nodePipelinesReady) return (async () => {
+        await graphics.nodes.compileAsync(this.scene, camera);
+        if (this.disposed || graphics.diagnostics.phase !== 'ready') return;
+        this.nodePipelinesReady = true;
+        submit();
+      })();
+      submit();
+      return;
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
