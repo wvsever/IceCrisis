@@ -1,6 +1,6 @@
 import {
   Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, HemisphereLight, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Scene, SkinnedMesh, Texture,
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, Texture,
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
@@ -21,7 +21,7 @@ import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
 import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
-import { Fur, layersAsked } from './fur';
+import { Fur, layersAsked, type Picture } from './fur';
 import { CoatHistory } from './fur-weather';
 import { Detail, SUBMERGED, hideFish } from './lod';
 import { Ocean, surface, swellAt } from './ocean';
@@ -45,7 +45,7 @@ import { NodeEnvironment } from './node-environment';
 import { NodeOcean } from './ocean-node';
 import { NodeStats } from './node-stats';
 import { NodePresentation } from './node-presentation';
-import { NodeCoatSkin, hasNodeGroom } from './fur-node-skin';
+import { nodeHair } from './fur-node';
 import { createNodeEffectMaterials } from './effects/node-factory';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
@@ -65,7 +65,6 @@ export class SceneView {
   private readonly nodeEnvironment?: NodeEnvironment;
   private readonly nodeWater?: BufferGeometry;
   private readonly nodeOcean?: NodeOcean;
-  private readonly nodeCoats: { mesh: SkinnedMesh; original: MeshStandardMaterial; coat: NodeCoatSkin }[] = [];
   private disposed = false;
   private readonly nodePresentation?: NodePresentation;
   get nodeFrameStage() { return this.nodePresentation?.stage; }
@@ -184,13 +183,6 @@ export class SceneView {
       this.nodeOcean = new NodeOcean(course, quality, this.nodeWater, profile);
       this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile, this.nodeOcean);
-      this.bear.traverse(o => {
-        if (!(o instanceof SkinnedMesh) || !(o.material instanceof MeshStandardMaterial) ||
-            o.material.transparent || o.material.alphaTest > 0 || !hasNodeGroom(o.geometry)) return;
-        const original = o.material, coat = new NodeCoatSkin(original, o.geometry);
-        o.material = coat.material;
-        this.nodeCoats.push({ mesh: o, original, coat });
-      });
     } else {
       this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
     }
@@ -201,7 +193,7 @@ export class SceneView {
     this.dodges = course.fish.map(() => new FishDodge());
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
-    this.fur = nodes ? null : Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
+    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, nodes ? nodeHair : undefined);
     this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, !!nodes);
@@ -305,7 +297,6 @@ export class SceneView {
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
     const weather = this.weathering.sample(alpha);
     this.fur?.weather(weather);
-    for (const { coat } of this.nodeCoats) coat.weather(weather);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear, this.shake.sprayPhase);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
@@ -320,13 +311,22 @@ export class SceneView {
       ocean.look(camera);
       hideFish(this.fish, camera);
       const hidden = [this.nodeEnvironment.sky, ...this.unreflected(), ...this.fish.filter((f) => f.position.y < SUBMERGED)];
-      this.detail.use('main', camera, bear.floe);
+      const picture = (which: Picture) => {
+        this.detail.use(which, camera, bear.floe);
+        this.fur?.use(which, camera);
+      };
+      picture('main');
       return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined, {
-        prepare: () => ocean.prepare(nodes, this.scene, camera, hidden),
+        prepare: () => {
+          picture('mirror');
+          const ready = ocean.prepare(nodes, this.scene, camera, hidden);
+          picture('main');
+          return ready;
+        },
         draw: () => {
-          this.detail.use('mirror', camera, bear.floe);
+          picture('mirror');
           ocean.reflect(nodes, this.scene, camera, hidden);
-          this.detail.use('main', camera, bear.floe);
+          picture('main');
         },
       });
     } else {
@@ -515,7 +515,6 @@ export class SceneView {
     this.fur?.dispose();
     this.nodeEnvironment?.dispose();
     this.nodeWater?.dispose();
-    for (const { mesh, original, coat } of this.nodeCoats) { mesh.material = original; coat.dispose(); }
     this.scene.traverse((o) => {
       const { geometry, material } = o as Partial<Mesh>;
       geometry?.dispose();

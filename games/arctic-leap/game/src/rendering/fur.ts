@@ -1,6 +1,6 @@
 import {
   CustomBlending, DoubleSide, InstancedBufferGeometry, Material, MeshStandardMaterial, OneFactor, SkinnedMesh, Vector3, ZeroFactor,
-  type BufferGeometry, type Camera, type Object3D,
+  type BufferGeometry, type Camera, type Data3DTexture, type Object3D,
 } from 'three';
 import type { Level } from './lod';
 import type { Quality } from './quality';
@@ -40,29 +40,55 @@ export function waterPlane(height: (x: number, z: number) => number, x: number, 
   return [height(x, z) - sx * x - sz * z, sx, sz];
 }
 
+/** Makes the materials of a coat, for one kind of renderer. */
+export interface Hair {
+  readonly uniforms: FurUniforms;
+  readonly strands: Data3DTexture;
+  /** `soft` for a picture with smoothed edges. `mesh` is what the material will be used on. */
+  material(source: MeshStandardMaterial, part: FurPart, soft: boolean, steps: number, mesh: SkinnedMesh): Material;
+}
+
+/** The coat for WebGL. */
+function shaderHair(): Hair {
+  const strands = strandTexture(), uniforms = furUniforms(strands);
+  return { strands, uniforms, material(source, part, soft, steps) {
+    const material = source.clone();
+    material.alphaTest = 0;
+    material.roughness = 1;
+    if (part === 'shell') material.normalMap = null;
+    if (soft) {
+      material.alphaToCoverage = true;
+      // The alpha of a pixel only says how much of it is hair; the picture itself stays opaque.
+      Object.assign(material, { blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
+    }
+    furnish(material, part, uniforms, steps);
+    return material;
+  } };
+}
+
 /** The coat of the bear: layers of hair over the skin, and one kind of shading for hair, skin and loose locks. */
 export class Fur {
   /** Layers of hair in each picture; 0 draws none. */
   readonly layers: Record<Picture, number>;
-  readonly shell: SkinnedMesh<InstancedBufferGeometry, MeshStandardMaterial>;
-  private readonly strands = strandTexture();
-  private readonly uniforms: FurUniforms = furUniforms(this.strands);
+  readonly shell: SkinnedMesh<InstancedBufferGeometry, Material>;
+  private readonly uniforms: FurUniforms;
   /** One material per picture: only the view has the smoothed edges that soft hair needs. */
   private readonly looks: { mesh: SkinnedMesh; main: Material; mirror: Material }[] = [];
   private readonly made: Material[] = [];
   private readonly at = new Vector3();
 
   /** Null for a model without hair data, which is then drawn as it is. */
-  static grow(model: Object3D, quality: Quality['fur'], asked: number | null = null): Fur | null {
+  static grow(model: Object3D, quality: Quality['fur'], asked: number | null = null, hair: () => Hair = shaderHair): Fur | null {
     let skin: SkinnedMesh | undefined;
     model.traverse((o) => {
       const mesh = o as SkinnedMesh;
       if (mesh.isSkinnedMesh && mesh.geometry.attributes.uv1 && mesh.geometry.attributes.uv2 && mesh.material instanceof MeshStandardMaterial) skin ??= mesh;
     });
-    return skin ? new Fur(model, skin, quality, asked) : null;
+    return skin ? new Fur(model, skin, quality, asked, hair()) : null;
   }
 
-  private constructor(model: Object3D, skin: SkinnedMesh, quality: Quality['fur'], asked: number | null) {
+  private constructor(model: Object3D, skin: SkinnedMesh, quality: Quality['fur'], asked: number | null, private readonly hairs: Hair) {
+    this.uniforms = hairs.uniforms;
     const base = baseOf(skin.geometry, quality.triangles), geometry = new InstancedBufferGeometry();
     // A model without a surface simple enough gets fewer layers instead of more triangles.
     const affordable = Math.min(1, quality.triangles * 1.05 / triangles(base));
@@ -73,12 +99,7 @@ export class Fur {
     }
     geometry.setIndex(base.index);
     const source = skin.material as MeshStandardMaterial;
-    const shell = (steps: number, soft: boolean) => {
-      const look = this.hair(source, 'shell', soft, steps);
-      look.normalMap = null;
-      return look;
-    };
-    const main = shell(4, true), mirror = shell(1, false);
+    const main = this.hair(source, 'shell', true, skin), mirror = this.hair(source, 'shell', false, skin, 1);
     this.shell = new SkinnedMesh(geometry, main);
     this.shell.name = 'Bear hair';
     this.shell.bind(skin.skeleton, skin.bindMatrix);
@@ -93,7 +114,7 @@ export class Fur {
       const mesh = o as SkinnedMesh;
       if (mesh === this.shell || !(mesh.material instanceof MeshStandardMaterial)) return;
       if (mesh === skin) {
-        skin.material = this.hair(source, 'skin', false);
+        skin.material = this.hair(source, 'skin', false, mesh);
         // Both sides cast, or light leaks through the folds between legs and body.
         skin.material.shadowSide = DoubleSide;
         skin.customDepthMaterial = furShadow();
@@ -101,7 +122,7 @@ export class Fur {
       }
       else if (mesh.material.name === 'bear-fur') {
         measureLocks(mesh.geometry, skin.geometry);
-        const soft = this.hair(mesh.material, 'lock', true), hard = this.hair(mesh.material, 'lock', false);
+        const soft = this.hair(mesh.material, 'lock', true, mesh), hard = this.hair(mesh.material, 'lock', false, mesh);
         mesh.material = soft;
         mesh.renderOrder = 0.4;
         // The shadow of the coat is broad enough without them.
@@ -114,16 +135,8 @@ export class Fur {
     this.use('main');
   }
 
-  private hair(source: MeshStandardMaterial, part: FurPart, soft: boolean, steps?: number): MeshStandardMaterial {
-    const material = source.clone();
-    material.alphaTest = 0;
-    material.roughness = 1;
-    if (soft) {
-      material.alphaToCoverage = true;
-      // The alpha of a pixel only says how much of it is hair; the picture itself stays opaque.
-      Object.assign(material, { blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
-    }
-    furnish(material, part, this.uniforms, steps);
+  private hair(source: MeshStandardMaterial, part: FurPart, soft: boolean, mesh: SkinnedMesh, steps = 4): Material {
+    const material = this.hairs.material(source, part, soft, steps, mesh);
     this.made.push(material);
     return material;
   }
@@ -157,7 +170,7 @@ export class Fur {
 
   /** The meshes themselves are released with the scene. */
   dispose() {
-    this.strands.dispose();
+    this.hairs.strands.dispose();
     for (const material of this.made) material.dispose();
   }
 }
