@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
-import { readFile } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
+import { reviewHead, reviewAssetSha256 } from './pb10-node.mjs';
 import { sha256 } from './runtime-evidence.mjs';
 import { BEAR_REVIEW_LIGHTS } from '../src/rendering/bear-presentation-light';
 
@@ -19,8 +18,7 @@ declare global {
 
 test('PB-10 authored bear controlled lighting captures', async ({ page }, info) => {
   test.setTimeout(180_000);
-  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  if (process.env.HEAD_SHA) expect(commit).toBe(process.env.HEAD_SHA);
+  const commit = reviewHead();
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
   try {
     await server.listen();
@@ -36,13 +34,13 @@ test('PB-10 authored bear controlled lighting captures', async ({ page }, info) 
       const response = await pending, name = assetNames[index]!;
       expect(response.ok()).toBe(true);
       const bytes = await response.body();
-      expect(sha256(bytes)).toBe(sha256(await readFile(new URL('../public/models/' + name, import.meta.url))));
+      expect(sha256(bytes)).toBe(await reviewAssetSha256(name));
       return { name, bytes: bytes.length, sha256: sha256(bytes) };
     }));
     await page.waitForFunction(() => typeof window.pb10Draw === 'function', { }, { timeout: 60_000 });
     const cases = [...BEAR_REVIEW_LIGHTS.map(profile => ({ profile, variant: 'dry' })),
       { profile: 'neutral', variant: 'hidden' }, { profile: 'daylight', variant: 'no-bounce' }, { profile: 'daylight', variant: 'wet' }];
-    const results = [];
+    const results: (Witness & { file: string; sha256: string })[] = [];
     let baseline: Witness | undefined;
     for (const item of cases) {
       const witness = await page.evaluate(({ profile, variant }) => window.pb10Draw!(profile, variant), item);
