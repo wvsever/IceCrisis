@@ -22,6 +22,18 @@ CENTER = (0.0, -0.045, 0.4)
 SCALE = 1.6
 RESOLUTION = 768
 SAMPLES = 8
+DETAIL_PROFILE = "pb12-region-bind-neutral-v1"
+DETAIL_RESOLUTION = 640
+HEAD_CENTER = (0.0, -0.445, 0.69)
+HEAD_SCALE = .55
+# Blender world axes, not unverified anatomical left/right labels.
+PAW_CENTERS = {
+    "front-positive-x": (.10, -.13, .07),
+    "front-negative-x": (-.10, -.13, .07),
+    "rear-positive-x": (.142, .28, .07),
+    "rear-negative-x": (-.142, .28, .07),
+}
+PAW_SCALE = .30
 VIEWS = {
     "front": (0, -1, 0), "rear": (0, 1, 0),
     "left": (-1, 0, 0), "right": (1, 0, 0),
@@ -37,6 +49,23 @@ MATERIAL_GROUPS = {
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def paw_region(point):
+    """Classify actual claw landmarks, not a guessed ground-contact interval."""
+    x, y, z = point
+    require(all(math.isfinite(v) for v in point), "Nonfinite claw landmark")
+    require(abs(x) > .02 and abs(y) > .05 and -.02 < z < .12,
+            "Claw landmark incompatible with fixed paw profile")
+    return ("front" if y < 0 else "rear") + ("-positive-x" if x > 0 else "-negative-x")
+
+
+def paw_landmarks(points):
+    groups = {name: [] for name in PAW_CENTERS}
+    for point in points:
+        groups[paw_region(point)].append(point)
+    require(all(groups.values()), "Missing one or more paw landmark regions")
+    return groups
 
 
 def digest(data):
@@ -152,12 +181,26 @@ def render(path, identity, out):
     details = groups["details"].evaluated_get(deps)
     mesh = details.to_mesh()
     try:
-        eye_slots = {i for i, s in enumerate(groups["details"].material_slots)
-                     if s.material and s.material.name == "bear-eye"}
-        eye_vertices = {v for p in mesh.polygons if p.material_index in eye_slots for v in p.vertices}
-        require(eye_vertices, "Cannot verify facial orientation")
-        eye_y = sum((details.matrix_world @ mesh.vertices[i].co).y for i in eye_vertices) / len(eye_vertices)
+        def material_points(name):
+            slots = {i for i, slot in enumerate(groups["details"].material_slots)
+                     if slot.material and slot.material.name == name}
+            vertices = {v for p in mesh.polygons if p.material_index in slots for v in p.vertices}
+            require(vertices, "Missing material landmarks: " + name)
+            points = [tuple(details.matrix_world @ mesh.vertices[i].co) for i in sorted(vertices)]
+            require(all(math.isfinite(v) for point in points for v in point),
+                    "Nonfinite material landmark")
+            return points
+
+        eyes = material_points("bear-eye")
+        mouth = material_points("bear-mouth")
+        claws = paw_landmarks(material_points("bear-claw"))
+        eye_y = sum(p[1] for p in eyes) / len(eyes)
         require(eye_y < CENTER[1] - .15, "Face orientation incompatible with fixed profile")
+        head_landmarks = eyes + mouth
+        for name in ("head", "ear.L", "ear.R"):
+            bone = rigs[0].data.bones.get(name)
+            require(bone is not None, "Missing head-region bone: " + name)
+            head_landmarks.append(tuple(rigs[0].matrix_world @ bone.head_local))
     finally:
         details.to_mesh_clear()
     scene.render.engine = "CYCLES"
@@ -231,6 +274,55 @@ def render(path, identity, out):
                             "mode": mode, "view": name,
                             "cameraWorldMatrix": [list(row) for row in cam.matrix_world]})
     require(len(results) == 18, "Incomplete static render inventory")
+
+    # Retain exactly the v1 full-body profile; detailed views use their own
+    # fixed framing and independent evidence labels. No automatic recentering.
+    scene.render.resolution_x = scene.render.resolution_y = DETAIL_RESOLUTION
+
+    def capture_detail(case, region, mode, view, target_center, scale, direction, landmarks):
+        groups["fur"].hide_render = mode == "fur-off"
+        bpy.context.view_layer.material_override = None
+        target_center = Vector(target_center)
+        cam_data.ortho_scale = scale
+        cam.location = target_center + Vector(direction).normalized() * 4
+        cam.rotation_euler = (target_center - cam.location).to_track_quat("-Z", "Y").to_euler()
+        bpy.context.view_layer.update()
+        for point in landmarks:
+            uv = world_to_camera_view(scene, cam, Vector(point))
+            require(.025 < uv.x < .975 and .025 < uv.y < .975 and uv.z > 0,
+                    "Region landmark outside fixed detail profile: " + region + "/" + view)
+        target = out / (region + "-" + mode + "-" + view + ".png")
+        scene.render.filepath = str(target)
+        require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Detail render failed")
+        data = target.read_bytes()
+        require(len(data) > 100 and data[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
+                and struct.unpack_from(">II", data, 16) == (DETAIL_RESOLUTION, DETAIL_RESOLUTION),
+                "Missing or invalid detail render")
+        results.append({"path": target.name, "sha256": digest(data), "bytes": len(data),
+                        "case": case, "region": region, "mode": mode, "view": view,
+                        "profile": DETAIL_PROFILE, "resolution": DETAIL_RESOLUTION,
+                        "centerMetres": list(target_center), "orthoScaleMetres": scale,
+                        "landmarkCount": len(landmarks),
+                        "cameraWorldMatrix": [list(row) for row in cam.matrix_world]})
+
+    for mode in ("fur-on", "fur-off"):
+        for view, direction in (("front", (0, -1, 0)),
+                                ("side", (1, 0, 0)),
+                                ("three-quarter", (1, -1, 0))):
+            capture_detail("S03", "head", mode, view, HEAD_CENTER, HEAD_SCALE,
+                           direction, head_landmarks)
+    for region, target_center in PAW_CENTERS.items():
+        side = 1 if target_center[0] > 0 else -1
+        # Slight off-axis tilt gives a stable up-vector for vertical cameras.
+        # The intact model may occlude pads or toes; do not hide other limbs
+        # or claim that a camera-frustum witness proves surface visibility.
+        for view, direction in (("outer-side", (side, 0, 0)),
+                                ("dorsal", (0, -.001, 1)),
+                                ("underside", (0, -.001, -1))):
+            capture_detail("S04", region, "fur-on", view, target_center, PAW_SCALE,
+                           direction, claws[region])
+    require(len(results) == 36 and len({item["path"] for item in results}) == 36,
+            "Incomplete or duplicate diagnostic render inventory")
     require(digest(path.read_bytes()) == identity["runtimeSHA256"], "Input changed during render")
     manifest = dict(identity, blender=bpy.app.version_string, renderer="Cycles CPU",
                     pose="imported bind/rest; no animation; no floor; not gameplay",
@@ -238,8 +330,12 @@ def render(path, identity, out):
                     samples=SAMPLES, seed=0, exposure=0, toneMapping="AgX",
                     lights=lights, worldColor=[.22,.22,.22], worldStrength=.7,
                     boundsBlenderMetres=bounds, eyeMeanYMetres=eye_y, images=results,
+                    detailProfile=DETAIL_PROFILE, detailResolution=DETAIL_RESOLUTION,
+                    detailLimitations="Bind-pose region framing verified using landmarks; no occlusion, toe count, pad visibility, weight-bearing or artistic judgement established.",
                     coverage={"S01":"CAPTURED_NOT_REVIEWED",
-                              "S02":"PARTIAL_NOT_REVIEWED: wireframe and skeleton outstanding"},
+                              "S02":"PARTIAL_NOT_REVIEWED: wireframe and skeleton outstanding",
+                              "S03":"CAPTURED_NOT_REVIEWED",
+                              "S04":"PARTIAL_NOT_REVIEWED: actual weight-bearing and visibility review outstanding"},
                     artisticVerdict="UNASSESSED")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n")
 
