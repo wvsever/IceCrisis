@@ -146,6 +146,16 @@ const COLOR = /* glsl */ `
   // Near the course the snow is gone: wet, dull ice that is no place to land.
   packTop = mix(packTop, mix(vec3(0.20, 0.38, 0.48), vec3(0.42, 0.58, 0.66), packFine), 0.85 * vPack.z);
   vec3 packSide = mix(vec3(0.30, 0.62, 0.74), vec3(0.76, 0.90, 0.95), clamp(vPack.x * 0.7 + 0.5 * (packFine - 0.5), 0.0, 1.0));
+  // Compressed growth layers on exposed walls and refrozen fractures across
+  // scoured tops. Fade before subpixel detail becomes visible noise.
+  float detail = 1.0 - smoothstep(18.0, 75.0, length(cameraPosition - vPackAt));
+  float layer = (1.0 - smoothstep(0.06, 0.30, abs(sin(vPack.x * 11.0 + packBroad * 1.6)))) * detail;
+  vec2 p = vPackAt.xz;
+  float seamA = abs(sin(dot(p, vec2(0.80, 0.43)) + vPack.y * 6.0 + packBroad * 1.7));
+  float seamB = abs(sin(dot(p, vec2(-0.31, 0.91)) + vPack.y * 3.0 - packBroad * 1.3));
+  float seam = (1.0 - smoothstep(0.04, 0.18, min(seamA, seamB))) * detail;
+  packSide = mix(packSide, vec3(0.23, 0.47, 0.59), layer * 0.32);
+  packTop = mix(packTop, vec3(0.20, 0.46, 0.58), seam * 0.42 * max(packBare, vPack.z));
   // Slabs of a ridge are clear ice with snow on their shoulders.
   diffuseColor.rgb = mix(packSide, packTop, packUp);
   float packWet = 1.0 - smoothstep(0.03, 0.10 + 0.06 * packFine, vPackAt.y);
@@ -176,7 +186,7 @@ export class PackIce {
 
   constructor(floes: readonly PackFloe[]) {
     const material = new MeshStandardMaterial({ roughness: 0.62, flatShading: true });
-    material.customProgramCacheKey = () => 'pack';
+    material.customProgramCacheKey = () => 'pack-fracture-strata-v1';
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = after(after(shader.vertexShader, '#include <common>', '\nattribute vec2 aPack;\nvarying vec3 vPackAt, vPack;'), '#include <begin_vertex>', VERTEX);
       shader.fragmentShader = after(after(shader.fragmentShader, '#include <common>', PARS), '#include <map_fragment>', COLOR);
