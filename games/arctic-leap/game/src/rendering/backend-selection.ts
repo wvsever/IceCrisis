@@ -4,7 +4,8 @@ import type { WebGPUOpenFailure } from './webgpu-graphics';
 export type BackendRequest = 'auto' | GraphicsBackend;
 export type SelectionReason = 'qualification-gate-closed' | 'explicit-webgl2' | 'profile-unsupported' |
   'native-webgpu' | 'device-requirements' | WebGPUOpenFailure |
-  'scene-construction-failed' | 'scene-validation-failed' | 'scene-initialization-timed-out' | 'scene-device-lost';
+  'scene-construction-failed' | 'scene-validation-failed' | 'scene-initialization-timed-out' | 'scene-device-lost' |
+  'first-frame-failed' | 'first-frame-timed-out' | 'first-frame-device-lost';
 export interface StartupSelection {
   requested: BackendRequest;
   selected: GraphicsBackend;

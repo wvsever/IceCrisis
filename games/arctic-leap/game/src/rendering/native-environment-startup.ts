@@ -49,6 +49,6 @@ export function environmentFallback(startup: StartupSelection, error: unknown,
   rollback();
   if (startup.requested !== 'auto' || !(error instanceof BackendStartupError)) throw error;
   const reason: SelectionReason = error.reason;
-  if (reason !== 'scene-validation-failed' && reason !== 'scene-initialization-timed-out' && reason !== 'scene-device-lost') throw error;
+  if (reason !== 'scene-validation-failed' && reason !== 'scene-initialization-timed-out' && reason !== 'scene-device-lost' && reason !== 'first-frame-failed') throw error;
   return { requested: 'auto', selected: 'webgl2', reason };
 }
