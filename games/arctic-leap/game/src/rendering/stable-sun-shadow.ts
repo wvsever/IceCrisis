@@ -14,6 +14,15 @@ export interface ShadowTrackingDiagnostics {
   focusError: number;
 }
 
+/** Artistic PCF footprint in the light view plane, not a physical penumbra
+ * or a change to shadow-map resolution. Keep the existing filter topology. */
+export const SUN_FILTER_METRES = 0.046875;
+
+export function sunFilterRadius(dx: number, dy: number): number {
+  if (![dx, dy].every(v => Number.isFinite(v) && v > 0)) throw new Error('Invalid shadow texel size');
+  return Math.min(6, Math.max(1, SUN_FILTER_METRES / Math.max(dx, dy)));
+}
+
 export class StableSunShadow {
   private readonly preferredUp: Vector3;
   private readonly axis = new Vector3();
@@ -59,6 +68,8 @@ export class StableSunShadow {
     this.target.addScaledVector(this.up, Math.round(y / dy) * dy - y);
     this.dx = dx;
     this.dy = dy;
+    // Both scene backends use this tracker. Calibrate only the existing PCF radius.
+    this.sun.shadow.radius = sunFilterRadius(dx, dy);
     this.focusError = Math.hypot(this.target.x - anchor.x, this.target.y - anchor.y, this.target.z - anchor.z);
     // Keep the depth component continuous; only projected X/Y need texel alignment.
     this.sun.target.position.copy(this.target);
