@@ -21,7 +21,7 @@ function validInjectedFailure(v) {
     a.seed===123 && positive(a.tick) && positive(a.passes?.main?.calls) && positive(a.passes?.main?.triangles) &&
     a.canvasCount===1 && a.titleHidden===true && a.problemHidden===true &&
     v.disposed?.phase==='disposed' && v.disposed.detached===true &&
-    faultObserved(f?.fault) && typeof f.problem==='string' && f.problem.includes('Experimental WebGPU startup failed') &&
+    faultObserved(f?.fault) && typeof f.problem==='string' && /Experimental WebGPU startup failed: initialization-failed|WebGPU initialization failed\./.test(f.problem) &&
     f.canvasCount===0 && f.titleHidden===false && f.gameHidden===true && f.hasDebugView===false && f.startEnabled===true;
 }
 

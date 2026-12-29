@@ -33,7 +33,7 @@ export function newDomainValue(w, head, backend) {
           automatic:{fault,actual:'webgl2',graphics:{backend:'webgl2',phase:'ready',startup:{requested:'auto',
             selected:'webgl2',reason:'initialization-failed'}},seed:123,tick:2,passes:{main:{calls:1,triangles:1}},
             canvasCount:1,titleHidden:true,problemHidden:true},disposed:{phase:'disposed',detached:true},
-          forced:{fault:structuredClone(fault),problem:'Experimental WebGPU startup failed',canvasCount:0,
+          forced:{fault:structuredClone(fault),problem:'Experimental WebGPU startup failed: initialization-failed',canvasCount:0,
             titleHidden:false,gameHidden:true,hasDebugView:false,startEnabled:true}}}: {})};
     }
     if (w.name === 'negative-shader-paths') return {...base,invalidShaderRejected:true,recovered:true,

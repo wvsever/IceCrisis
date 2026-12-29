@@ -66,7 +66,7 @@ export async function verifyStartupRejection(page) {
   expect(forced.fault.installed).toBe(true);
   expect(forced.fault.calls.length).toBeGreaterThan(0);
   expect(forced.fault.calls.every(c=>c.adapter && c.method==='requestDevice')).toBe(true);
-  expect(forced.problem).toContain('Experimental WebGPU startup failed');
+  expect(forced.problem).toMatch(/Experimental WebGPU startup failed: initialization-failed|WebGPU initialization failed\./);
   expect(forced.titleHidden).toBe(false);
   expect(forced.gameHidden).toBe(true);
   expect(forced.hasDebugView).toBe(false);
