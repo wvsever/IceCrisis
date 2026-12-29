@@ -18,7 +18,7 @@ function element(parent: Element, tag: string, className = '', text = ''): HTMLE
 const VERDICT = { safe: 'Predicted safe landing', uncertain: 'Uncertain landing', water: 'Lands in the water' } as const;
 const MISS = { short: 'too short', far: 'too far', left: 'too far left', right: 'too far right' } as const;
 
-interface Meter { row: HTMLElement; track: HTMLElement; bar: HTMLElement; value: HTMLElement }
+interface Meter { row: HTMLElement; label: HTMLElement; track: HTMLElement; bar: HTMLElement; value: HTMLElement }
 
 export class Hud {
   private readonly root: HTMLElement;
@@ -54,7 +54,7 @@ export class Hud {
 
   private meter(parent: Element, label: string, name: string) {
     const row = element(parent, 'div', `meter ${name}`);
-    element(row, 'span', '', label);
+    const caption = element(row, 'span', '', label);
     const track = element(row, 'div', 'meter-track');
     track.setAttribute('role', 'progressbar');
     track.setAttribute('aria-label', label);
@@ -63,7 +63,7 @@ export class Hud {
     const bar = element(track, 'i');
     const value = element(row, 'b', 'meter-value');
     value.setAttribute('aria-hidden', 'true');
-    const meter = { row, track, bar, value };
+    const meter = { row, label: caption, track, bar, value };
     this.setMeter(meter, 0);
     return meter;
   }
@@ -92,9 +92,12 @@ export class Hud {
     const energy = state.energy / RECOVERY.energy;
     this.setMeter(this.energy, energy, energy < LOW_ENERGY ? `Low energy: ${Math.round(energy * 100)}%` : `${Math.round(energy * 100)}%`);
     this.energy.row.classList.toggle('low', energy < LOW_ENERGY);
+    set(this.energy.label, energy < LOW_ENERGY ? 'Low energy' : 'Energy');
     this.charge.row.classList.toggle('full', bear.charge >= 1);
     const miss = preview && missOf(course, state.tick, bear.floe, preview);
-    const text = notice ? notice : preview ? VERDICT[preview.verdict] + (miss ? `: ${MISS[miss]}` : '')
+    // A transient notice must not conceal the current landing verdict while aiming.
+    const prediction = preview ? VERDICT[preview.verdict] + (miss ? `: ${MISS[miss]}` : '') : '';
+    const text = prediction ? (notice ? `${prediction} · ${notice}` : prediction) : notice ? notice
       : bear.mode === 'swim' ? (climbTarget(course, state) >= 0 ? 'Press E to climb out' : 'Swim to the ice')
       : bear.mode === 'ice' && furthest === 0 ? 'Go to the edge, hold Space, let go when the landing is safe' : '';
     // With nothing to say the panel would only cover the ice in front of the bear.

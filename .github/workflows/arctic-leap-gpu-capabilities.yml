@@ -54,3 +54,38 @@ jobs:
           name: arctic-leap-software-${{ matrix.backend }}-${{ env.HEAD_SHA }}
           path: games/arctic-leap/game/gpu-ci-results
           if-no-files-found: warn
+  reconcile:
+    name: Reconcile software backend evidence
+    needs: software
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      MATRIX_RESULT: ${{ needs.software.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: games/arctic-leap/game/gpu-ci
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Download same-run backend artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: arctic-leap-software-*-${{ env.HEAD_SHA }}
+          path: gpu-evidence
+      - name: Reconcile exact-head receipts and canonical pose parity
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          node --test games/arctic-leap/game/gpu-ci/reconcile-backends.check.mjs
+          node games/arctic-leap/game/gpu-ci/reconcile-backends-cli.mjs
+      - name: Upload reconciliation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-backend-reconciliation-${{ env.HEAD_SHA }}
+          path: gpu-reconciliation/
+          if-no-files-found: warn

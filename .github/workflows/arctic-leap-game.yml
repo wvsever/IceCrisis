@@ -6,22 +6,30 @@ on:
       - 'games/arctic-leap/game/**'
       - '.github/workflows/arctic-leap-game.yml'
   workflow_dispatch:
+    inputs:
+      browser_runners:
+        description: Browser execution profile (2 compact, 4 parallel, 5 fast)
+        type: choice
+        options: ['2', '4', '5']
+        default: '5'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: arctic-game-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   browser:
-    name: Browser shard ${{ matrix.shard }}/2
+    name: Browser lane ${{ matrix.shard }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 5
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON((inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '2' && '[1,2]' || (inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '4' && '[1,2,3,4]' || '[1,2,3,4,5]') }}
     timeout-minutes: 30
     env:
+      PROFILE: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5' }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
       run:
@@ -51,7 +59,7 @@ jobs:
         if: matrix.shard == 1
         run: time npm run build
       - name: Static build (secondary shard)
-        if: matrix.shard == 2
+        if: matrix.shard != 1
         # The primary shard gates the same exact-head TypeScript project.
         run: time npx --no-install vite build
       - name: Discover and balance the complete browser inventory
@@ -61,8 +69,9 @@ jobs:
           set -euo pipefail
           mkdir -p ci-evidence/sharding
           npx playwright test --list --forbid-only --reporter=./ci/browser-inventory.mjs
-          node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt"
+          node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt" "$PROFILE"
       - name: Verify the generated test list with Playwright before running browsers
+        if: ${{ matrix.shard <= 2 || (env.PROFILE == '5' && matrix.shard == 3) }}
         env:
           ARCTIC_TEST_INVENTORY: ci-evidence/sharding/preflight-${{ matrix.shard }}.json
         run: |
@@ -77,30 +86,38 @@ jobs:
       - name: Install Chromium and system dependencies
         run: time npx playwright install --with-deps chromium
       - name: Play the regular browser suite
+        if: ${{ matrix.shard <= 2 || (env.PROFILE == '5' && matrix.shard == 3) }}
         id: regular
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/regular-${{ matrix.shard }}.json
           ARCTIC_TEST_INVENTORY: ci-evidence/sharding/selected-${{ matrix.shard }}.json
         run: |
           mkdir -p ci-evidence/timing
-          time npm run test:browser -- --forbid-only --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --output=test-results/regular --reporter=list,json,./ci/browser-inventory.mjs
+          time npm run test:browser -- --forbid-only --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --output=test-results/regular-${{ matrix.shard }} --reporter=list,json,./ci/browser-inventory.mjs
           node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-${{ matrix.shard }}.json" "$ARCTIC_TEST_INVENTORY" ${{ matrix.shard }}
-      - name: Play one complete crossing per shard
-        # Both long crossings remain mandatory; generic sharding balances counts, not durations.
-        if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') }}
+      - name: Play one complete mandatory crossing
+        if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') && (env.PROFILE == '2' || (env.PROFILE == '4' && matrix.shard >= 3) || (env.PROFILE == '5' && matrix.shard >= 4)) }}
         env:
-          SHARD: ${{ matrix.shard }}
-          PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/playthrough-${{ matrix.shard }}.json
+          LANE: ${{ matrix.shard }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p ci-evidence/timing
-          case "$SHARD" in
+          case "$PROFILE" in
+            2) crossing="$LANE" ;;
+            4) crossing=$((LANE-2)) ;;
+            5) crossing=$((LANE-3)) ;;
+            *) exit 1 ;;
+          esac
+          case "$crossing" in
             1) look='the models of the game' ;;
             2) look='temporary shapes' ;;
             *) exit 1 ;;
           esac
-          time npm run test:browser -- e2e/playthrough.spec.ts --grep "crosses all ten floes, catches fish and falls in once, with $look$" --output=test-results/playthrough-$SHARD --reporter=list,json
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="ci-evidence/timing/playthrough-$crossing.json"
+          export ARCTIC_TEST_INVENTORY="ci-evidence/sharding/crossing-$crossing.json"
+          time npm run test:browser -- e2e/playthrough.spec.ts --forbid-only --grep "crosses all ten floes, catches fish and falls in once, with $look$" --output=test-results/playthrough-$crossing --reporter=list,json,./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-$LANE.json" "$ARCTIC_TEST_INVENTORY" "$crossing" crossing
       - name: Collect shard evidence
         if: always()
         shell: bash
@@ -127,15 +144,62 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      PROFILE: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5' }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BROWSER_RESULT: ${{ needs.browser.result }}
     steps:
-      - name: Retrieve both shard evidence bundles
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: games/arctic-leap/game/ci
+      - name: Retrieve all lane evidence bundles
         uses: actions/download-artifact@v4
         with:
           pattern: arctic-leap-game-shard-${{ env.HEAD_SHA }}-*
           path: ci-evidence
           merge-multiple: true
+      - name: Record browser runner execution and queue observations
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GH_TOKEN, HEAD_SHA, PROFILE } = process.env;
+          const root = GITHUB_API_URL + '/repos/' + GITHUB_REPOSITORY + '/actions/runs/' + GITHUB_RUN_ID;
+          async function get(url) {
+            const response = await fetch(url, {headers: {Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json'}});
+            if (!response.ok) throw new Error('Actions telemetry HTTP ' + response.status);
+            return response.json();
+          }
+          function elapsed(a,b) {
+            const ms = Date.parse(b) - Date.parse(a);
+            return Number.isFinite(ms) && ms >= 0 ? Math.round(ms/1000) : null;
+          }
+          const [run, listing] = await Promise.all([get(root), get(root + '/jobs?filter=latest&per_page=100')]);
+          const lanes = listing.jobs.filter(j => /^Browser lane [1-5]$/.test(j.name)).map(j => ({
+            name: j.name, attempt: j.run_attempt ?? null, conclusion: j.conclusion,
+            createdAt: j.created_at ?? null, startedAt: j.started_at ?? null, completedAt: j.completed_at ?? null,
+            queueSeconds: elapsed(j.created_at,j.started_at),
+            startOffsetSeconds: elapsed(run.created_at,j.started_at),
+            executionSeconds: elapsed(j.started_at,j.completed_at)
+          })).sort((a,b)=>a.name.localeCompare(b.name));
+          const complete = lanes.length === Number(PROFILE) && lanes.every(j=>j.executionSeconds!==null);
+          const starts = lanes.map(j=>Date.parse(j.startedAt)), ends = lanes.map(j=>Date.parse(j.completedAt));
+          const report = {version:1, head:HEAD_SHA, runId:GITHUB_RUN_ID, attempt:GITHUB_RUN_ATTEMPT, profile:Number(PROFILE),
+            lanes, complete, summedRunnerSeconds:complete?lanes.reduce((sum,j)=>sum+j.executionSeconds,0):null,
+            browserWallSeconds:complete?Math.round((Math.max(...ends)-Math.min(...starts))/1000):null,
+            runToLastBrowserCompletionSeconds:complete?elapsed(run.created_at,new Date(Math.max(...ends)).toISOString()):null,
+            note:'Latest job observations; reruns may mix attempts. Start offset from workflow creation is not pure queue latency. Runner seconds are elapsed job times, not billing or GPU time.'};
+          fs.mkdirSync('ci-evidence/timing',{recursive:true});
+          fs.writeFileSync('ci-evidence/timing/runner-execution.json',JSON.stringify(report,null,2)+'\n');
+          const val=n=>n===null?'unavailable':n+' s';
+          const lines=['## Browser runner observations (profile '+PROFILE+')','','| Lane | Queue (if available) | Start offset | Execution |','| --- | ---: | ---: | ---: |',...lanes.map(j=>'| '+j.name+' | '+val(j.queueSeconds)+' | '+val(j.startOffsetSeconds)+' | '+val(j.executionSeconds)+' |'),'','Browser wall time: '+val(report.browserWallSeconds),'','Summed runner time: '+val(report.summedRunnerSeconds),'',report.note,''];
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+          JS
       - name: Keep the build and the playtest video
         uses: actions/upload-artifact@v4
         with:
@@ -164,7 +228,7 @@ jobs:
               walk(suite.suites, labels);
             }
           }
-          for (const name of ['regular-1', 'regular-2', 'playthrough-1', 'playthrough-2']) {
+          for (const name of [...Array.from({length: process.env.PROFILE === '5' ? 3 : 2}, (_, i) => 'regular-' + (i+1)), 'playthrough-1', 'playthrough-2']) {
             const file = dir + '/' + name + '.json';
             if (!fs.existsSync(file)) { timings.push([name, 'unavailable']); continue; }
             const report = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -183,7 +247,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$BROWSER_RESULT" = success
-          cmp ci-evidence/sharding/plan-1.json ci-evidence/sharding/plan-2.json
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          node games/arctic-leap/game/ci/browser-shards.mjs verify-run ci-evidence/sharding "$PROFILE"
+          count=2
+          if [[ "$PROFILE" == 5 ]]; then count=3; fi
+          for ((i=1;i<=count;i++)); do test -s "ci-evidence/timing/regular-$i.json"; done
+          test -s ci-evidence/timing/playthrough-1.json
+          test -s ci-evidence/timing/playthrough-2.json
           test -f ci-evidence/dist/index.html
           test -n "$(find ci-evidence/test-results/playthrough-1 -type f -name '*.webm' -print -quit)"
           test -n "$(find ci-evidence/test-results/playthrough-2 -type f -name '*.webm' -print -quit)"
