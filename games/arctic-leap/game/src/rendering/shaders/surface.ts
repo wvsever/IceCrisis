@@ -1,6 +1,6 @@
 import { Color, NoColorSpace, type Texture } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { float, mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
+import { mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
 import { packedOrm } from './orm';
 import type { MaterialBindingBudget } from './binding-budget';
 import { defineMaterialVariants } from './material-variant';
@@ -78,9 +78,8 @@ type ScalarNode = typeof positionWorld.y;
 export const heightBlend = (height: ScalarNode, lower: ScalarNode, upper: ScalarNode) =>
   smoothstep(lower, upper, height);
 
-/** Distance haze matching the legacy film curve. Exposure/output conversion belongs to the renderer. */
-export const airAmount = (distance: ScalarNode) =>
-  float(1).sub(distance.max(0).div(430).pow(1.35).negate().exp());
+/** Compatibility entry point; the shared atmosphere contract owns the graph. */
+export { daylightHazeNode as airAmount } from './atmosphere';
 
 /**
  * A small shared PBR building block, not a domain material.
