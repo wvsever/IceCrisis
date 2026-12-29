@@ -129,3 +129,25 @@ test('cancellation interrupts the native device and retains cleanup until acquis
   expect(f.owner.dispose).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(f.graphics.dispose).toHaveBeenCalledTimes(1);
 });
+
+test('presentation history is restored only after construction and before first picture', async () => {
+  const f = fixture();
+  const restore = vi.fn((scene: RecoveryView) => {
+    expect(scene).toBe(f.scene);
+    expect(f.owner.construct).toHaveBeenCalledTimes(1);
+    expect(f.scene.render).not.toHaveBeenCalled();
+  });
+  const candidate = await prepareRecoveryScene({ ...f.request, restore }, new AbortController().signal, f.deps);
+  expect(restore).toHaveBeenCalledExactlyOnceWith(f.scene);
+  expect(f.scene.render).toHaveBeenCalledTimes(1);
+  candidate.dispose();
+});
+
+test('history restore failure rolls back the complete detached scene', async () => {
+  const f = fixture();
+  await expect(prepareRecoveryScene({ ...f.request, restore: () => { throw Error('history mismatch'); } },
+    new AbortController().signal, f.deps)).rejects.toThrow('history mismatch');
+  expect(f.scene.render).not.toHaveBeenCalled();
+  expect(f.owner.dispose).toHaveBeenCalledExactlyOnceWith(f.scene);
+  expect(f.graphics.dispose).toHaveBeenCalledTimes(1);
+});
