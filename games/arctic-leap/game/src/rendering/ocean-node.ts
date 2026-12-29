@@ -131,7 +131,9 @@ export class NodeOcean {
         const uv = q.xy.div(max(q.w, float(0.0001))).add(slope.mul(vec2(0.12, 0.40)).div(distance.mul(0.05).add(1)));
         // Objects only, already weighted by their coverage; the sky between them varies with every wave.
         const objects = texture(mirror.texture, vec2(uv.x, uv.y.oneMinus()).clamp(0.002, 0.998)).bias(float(0.4)).toVar();
-        reflected.assign(reflected.mul(objects.a.oneMinus()).add(objects.rgb));
+        // Points behind the reflected eye have no valid projected texture coordinate.
+        const coverage = q.w.greaterThan(0.0001).select(float(1), float(0));
+        reflected.assign(mix(reflected, reflected.mul(objects.a.oneMinus()).add(objects.rgb), coverage));
       });
 
       // Sun glitter, broader where the waves blur together.
