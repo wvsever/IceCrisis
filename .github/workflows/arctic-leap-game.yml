@@ -230,6 +230,15 @@ jobs:
           const lines=['## Browser runner observations (profile '+PROFILE+')','','| Lane | Queue (if available) | Start offset | Execution |','| --- | ---: | ---: | ---: |',...lanes.map(j=>'| '+j.name+' | '+val(j.queueSeconds)+' | '+val(j.startOffsetSeconds)+' | '+val(j.executionSeconds)+' |'),'','Browser wall time: '+val(report.browserWallSeconds),'','Summed runner time: '+val(report.summedRunnerSeconds),'',report.note,''];
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
           JS
+      - name: Compare estimated browser execution profiles
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          calibration=""
+          if [[ -n "$CALIBRATION_RUN" ]]; then calibration=ci-evidence/sharding/calibration-1.json; fi
+          mkdir -p ci-evidence/timing
+          node games/arctic-leap/game/ci/browser-shards.mjs compare ci-evidence/sharding/discovery-1.json ci-evidence/timing/profile-comparison.json "$calibration"
       - name: Keep the build and the playtest video
         uses: actions/upload-artifact@v4
         with:

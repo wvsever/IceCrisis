@@ -115,6 +115,49 @@ export function balance(seconds,fixed) {
   return {assignment:improved,loads:[fixed[0]+chosen,fixed[1]+total-chosen]};
 }
 
+// Preserve a deterministic feasible upper bound and refine it with bounded
+// branch-and-bound. The bound is on search nodes, not wall-clock time, so all
+// runners produce the same plan. A capped search never worsens the seed.
+export function balanceThree(seconds,fixed) {
+  if(seconds.length<3||seconds.some(n=>!Number.isSafeInteger(n)||n<=0)||
+     fixed.length!==3||fixed.some(n=>!Number.isSafeInteger(n)||n<0)||
+     !Number.isSafeInteger(seconds.reduce((a,b)=>a+b,0)+fixed.reduce((a,b)=>a+b,0)))
+    throw new Error('Invalid three-lane weights');
+  const loads=[...fixed], assignment=[];
+  for(const [j,n] of seconds.entries()) {
+    const i=j<3?j:loads.indexOf(Math.min(...loads));
+    assignment.push(i); loads[i]+=n;
+  }
+  let best={assignment:[...assignment],loads:[...loads]}, cost=Math.max(...loads);
+  if(seconds.length>64) return best;
+  const total=loads.reduce((a,b)=>a+b,0), lower=Math.ceil(total/3);
+  const current=[...fixed], counts=[0,0,0], path=[];
+  let nodes=0;
+  function search(index) {
+    if(++nodes>50000||cost===lower||Math.max(...current)>=cost) return;
+    if(counts.filter(n=>!n).length>seconds.length-index) return;
+    if(index===seconds.length) {
+      cost=Math.max(...current);
+      best={assignment:[...path],loads:[...current]};
+      return;
+    }
+    const seen=new Set(), n=seconds[index];
+    const lanes=[0,1,2].sort((a,b)=>current[a]-current[b]||a-b);
+    for(const lane of lanes) {
+      const signature=current[lane]+':'+(counts[lane]>0);
+      if(seen.has(signature)) continue;
+      seen.add(signature);
+      if(current[lane]+n>=cost) continue;
+      current[lane]+=n; counts[lane]++; path.push(lane);
+      search(index+1);
+      path.pop(); counts[lane]--; current[lane]-=n;
+      if(nodes>50000||cost===lower) break;
+    }
+  }
+  search(0);
+  return best;
+}
+
 export function profileLayout(profile) {
   if(![2,3,4,5].includes(profile)) throw new Error('Browser runner profile must be 2, 3, 4 or 5');
   const regular=profile===5?3:2;
@@ -143,19 +186,25 @@ export function plan(tests,profile=2,calibration=null) {
   if(ranked.length<layout.regular) throw new Error('Not enough independent regular groups');
   let assignment,loads;
   if(layout.regular===2) ({assignment,loads}=balance(ranked.map(g=>g.seconds),fixedLoads));
-  else {
-    // Three-way longest-processing-time allocation. Seed each lane once.
-    loads=[...fixedLoads]; assignment=[];
-    for(const [j,g] of ranked.entries()) {
-      const i=j<layout.regular?j:loads.indexOf(Math.min(...loads));
-      assignment.push(i); loads[i]+=g.seconds;
-    }
-  }
+  else ({assignment,loads}=balanceThree(ranked.map(g=>g.seconds),fixedLoads));
   const shards=Array.from({length:layout.regular},()=>[]);
   for(let i=0;i<ranked.length;i++) shards[assignment[i]].push(...ranked[i].items);
   if(shards.some(s=>!s.length)) throw new Error('Empty regular shard');
   return {version:2,profile,crossingLanes:layout.crossingLanes,sourceRun:calibration?.runId??'52398034460',calibrationDigest:calibrationDigest(calibration),unknownTestSeconds:60,estimatedSeconds:profile===2?loads:profile===3?[...loads,crossingSeconds[0]]:[...loads,...crossingSeconds],
     fixedCrossings:fixed.map(x=>x[0]),regular:shards.map(canonical)};
+}
+// Comparative estimates are scheduling advice only. They are not a hosted
+// benchmark and do not account for queue wait, browser startup or retries.
+export function compareProfiles(tests,calibration=null) {
+  const profiles=[];
+  for(const profile of [2,3,4,5]) {
+    const p=plan(tests,profile,calibration);
+    profiles.push({profile,estimatedLaneSeconds:p.estimatedSeconds,
+      estimatedCriticalPathSeconds:Math.max(...p.estimatedSeconds),
+      estimatedWorkSeconds:p.estimatedSeconds.reduce((a,b)=>a+b,0)});
+  }
+  return {version:1,calibrationDigest:calibrationDigest(calibration),profiles,
+    note:'Test and simulation estimates only; no queue, provisioning, build, artifact or final-gate latency included.'};
 }
 export function verify(p,selected,shard,kind='regular') {
   const layout=profileLayout(p.profile);
@@ -195,6 +244,13 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
     fs.writeFileSync(output,JSON.stringify(p,null,2)+'\n');
     if(shard<=layout.regular) fs.writeFileSync(list,p.regular[shard-1].map(selector).join('\n')+'\n');
     console.log('Estimated lane seconds (not measured):',p.estimatedSeconds);
+  } else if(mode==='compare') {
+    const report=compareProfiles(read(input),shardText?read(shardText):null);
+    fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
+    if(process.env.GITHUB_STEP_SUMMARY) {
+      const lines=['## Estimated browser profile comparison','','| Runners | Critical path (s) | Test work (s) |','| ---: | ---: | ---: |',...report.profiles.map(p=>'| '+p.profile+' | '+p.estimatedCriticalPathSeconds+' | '+p.estimatedWorkSeconds+' |'),'',report.note,''];
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+    }
   } else if(mode==='verify') verify(read(input),read(output),shard,list??'regular');
   else if(mode==='verify-run') verifyRun(Number(output),name=>read(input+'/'+name),shardText?read(shardText):null);
   else throw new Error('Unknown command');

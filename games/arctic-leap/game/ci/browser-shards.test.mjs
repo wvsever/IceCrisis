@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plan,verify,selector,balance,profileLayout,verifyRun} from './browser-shards.mjs';
+import {plan,verify,selector,balance,balanceThree,profileLayout,verifyRun,compareProfiles} from './browser-shards.mjs';
 const t=(file,title,project='')=>({file:'e2e/'+file+'.spec.ts',listFile:file+'.spec.ts',project,titles:Array.isArray(title)?title:[title]});
 const prefix='crosses all ten floes, catches fish and falls in once, with ';
 const fixtures=[
@@ -149,4 +149,40 @@ test('three-runner profile isolates the canonical crossing and accounts for the 
   assert.equal(p.estimatedSeconds.reduce((a,b)=>a+b,0),plan(fixtures,2).estimatedSeconds.reduce((a,b)=>a+b,0));
   assert.ok(p.estimatedSeconds[1]>=147);
   assert.deepEqual(p.fixedCrossings,plan(fixtures,5).fixedCrossings);
+});
+
+test('bounded three-way balancing improves the seeded greedy critical path',()=>{
+  const seconds=[155,124,122,97,90,81,60,60,60], fixed=[31,0,0];
+  const result=balanceThree(seconds,fixed);
+  assert.deepEqual(result,balanceThree(seconds,fixed));
+  assert.equal(Math.max(...result.loads),301);
+  assert.equal(result.assignment.length,seconds.length);
+  assert.equal(new Set(result.assignment).size,3);
+  assert.deepEqual(result.loads,fixed.map((n,i)=>n+seconds.reduce((a,b,j)=>a+(result.assignment[j]===i?b:0),0)));
+});
+test('three-way search matches exhaustive small allocations and bounds large inputs',()=>{
+  for(const seconds of [[1,2,3],[8,7,6,5,4,3,2],[9,9,7,3,2,1]]) {
+    for(const fixed of [[0,0,0],[31,0,0],[2,5,8]]) {
+      let best=Infinity;
+      for(let mask=0;mask<3**seconds.length;mask++) {
+        const loads=[...fixed], used=new Set();
+        let m=mask;
+        for(const n of seconds) {const lane=m%3;m=Math.floor(m/3);loads[lane]+=n;used.add(lane);}
+        if(used.size===3) best=Math.min(best,Math.max(...loads));
+      }
+      assert.equal(Math.max(...balanceThree(seconds,fixed).loads),best);
+    }
+  }
+  const weights=new Array(100).fill(60);
+  const result=balanceThree(weights,[31,0,0]);
+  assert.equal(result.assignment.length,100);
+  assert.equal(result.loads.reduce((a,b)=>a+b,0),6031);
+  assert.equal(new Set(result.assignment).size,3);
+  assert.throws(()=>balanceThree([1,2],[0,0,0]));
+});
+test('profile comparison preserves equal estimated work across all four choices',()=>{
+  const result=compareProfiles(fixtures);
+  assert.deepEqual(result.profiles.map(p=>p.profile),[2,3,4,5]);
+  assert.equal(new Set(result.profiles.map(p=>p.estimatedWorkSeconds)).size,1);
+  for(const p of result.profiles) assert.equal(p.estimatedCriticalPathSeconds,Math.max(...p.estimatedLaneSeconds));
 });
