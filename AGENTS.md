@@ -1,5 +1,9 @@
 # AGENTS.md — Ice Crisis artwork repository
 
+## Arctic Leap development exception
+
+For Arctic Leap 3D assets, the [development asset lane](games/arctic-leap/AGENTS.md#development-asset-lane-owner-directed) authorizes isolated review-only development PRs without production authority. Root 2D asset rules are unchanged. Lossless binary transfer remains mandatory.
+
 ## Scope and artwork integrity
 
 - Start from the latest main commit; record the exact revision and reconcile relevant open issues and PRs before editing.
