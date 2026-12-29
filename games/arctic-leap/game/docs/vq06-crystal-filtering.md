@@ -1,0 +1,7 @@
+# VQ-06 — resolved snow crystal highlights (increment 3)
+
+Base `b1a39ea01d9a63e5d1538619075f8b058c788a9d`, includes #440. GPU-05 #464 actively changes snow-node.ts; this increment changes only legacy snow.ts and its unit test. #477 owns film response, #480 scenery, #478 pack ice. No exclusive claim asserted.
+
+The legacy shader formerly allowed high-frequency grain normals and sparkles at footprints larger than a crystal cell, and added highlights equally to fresh snow, wet slush and glazed ice. Filter the grain contribution and crystal lattice from four to two pixels per characteristic cell. Preserve the existing mipmapped relief and broad wind ridges. Crystal tilt is rotated with the floe, direct specular is bounded, and wet/bare/glazed masks suppress powder sparkle. Guard the half-vector normalization. All derivative evaluations for the crystal fade precede the conditional. No added texture fetch, pass or geometry. Constants are artistic approximations rather than a calibrated snow BRDF.
+
+Verification: unit checks inspect actual injected shader source, not executable GPU evidence. Existing game browser tests must pass on exact head; matched actual gameplay and close-up captures under daylight, golden hour and aurora should compare rotating floes, grazing angles, camera movement, resolution/DPR and all snow histories. Compare software and physical hardware frame distributions separately; GPU cost and artistic effect remain unmeasured. WebGPU/TSL parity is a separate coordinated follow-up after #464. No acceptance or gameplay change claimed.

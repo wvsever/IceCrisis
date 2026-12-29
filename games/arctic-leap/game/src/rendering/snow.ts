@@ -21,6 +21,9 @@ vec3 snowRelief(vec2 p, vec2 scale) {
   return vec3(s.x * uSnowPlace.w + s.y * uSnowPlace.z, -s.x * uSnowPlace.z + s.y * uSnowPlace.w, t.z);
 }
 float snowShare, snowGlaze, snowBridge, snowFill, snowBare, snowWet;
+// Conservative maximum local-space pixel footprint, evaluated before any divergent branch.
+float snowFootprint(vec2 p) { return max(length(dFdx(p)), length(dFdy(p))); }
+float snowResolved(float cellsPerPixel) { return 1.0 - smoothstep(0.25, 0.5, cellsPerPixel); }
 `;
 
 /** Where the shader of Three gets something added, and what. Everything after the first line follows the line itself. */
@@ -85,7 +88,10 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   {
     normal = normalize(mix(normal, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0), snowFill * 0.85));
     vec3 grain = snowRelief(vSnowAt.xz, vec2(2.9, 1.7));
-    vec2 slope = (snowDrift.xy * 0.85 + snowBroad.xy * 1.2 + grain.xy * 0.055) * (1.0 - 0.75 * max(snowGlaze, max(snowBare, snowWet)));
+    // The finest shared relief band has 64 cells per tile; use the
+    // maximum anisotropic scale (2.9) to fade before undersampling it.
+    float grainFade = snowResolved(snowFootprint(vSnowAt.xz) * 185.6);
+    vec2 slope = (snowDrift.xy * 0.85 + snowBroad.xy * 1.2 + grain.xy * 0.055 * grainFade) * (1.0 - 0.75 * max(snowGlaze, max(snowBare, snowWet)));
     // From the floe's own directions to the world's.
     slope = vec2(slope.x * vSnowTurn.y + slope.y * vSnowTurn.x, -slope.x * vSnowTurn.x + slope.y * vSnowTurn.y) + contactRim();
     normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y) * snowShare);
@@ -101,14 +107,25 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   reflectedLight.directDiffuse += through * (0.45 + 0.55 * max(dot(iceView, SUN), 0.0)) * vec3(0.05, 0.30, 0.40)${dimmed(light)};
   #ifdef SPARKLE
   {
-    // Single crystals that happen to mirror the sun. They fade where a pixel covers more than one.
+    // Sparse powder crystals; no glints on glazed, washed or exposed ice.
     vec2 cell = vSnowAt.xz * 140.0;
-    float size = max(length(dFdx(cell)), length(dFdy(cell))), near = (1.0 - smoothstep(0.5, 1.6, size));
-    if (near > 0.0 && snowShare > 0.1) {
+    float size = snowFootprint(cell), near = snowResolved(size);
+    float powder = snowShare * (1.0 - max(snowGlaze, max(snowBare, snowWet)));
+    vec3 halfVector = SUN - iceView;
+    float halfLength = length(halfVector);
+    if (near > 0.0 && powder > 0.1 && halfLength > 0.001) {
       vec2 id = floor(cell);
-      vec3 crystal = normalize(iceNormal + 1.3 * (vec3(snowHash(id), snowHash(id + 17.3), snowHash(id + 41.9)) - 0.5));
-      float glint = smoothstep(0.9975, 0.9997, dot(crystal, normalize(SUN - iceView))) * (1.0 - smoothstep(0.15, 0.5, length(cell - id - 0.5)));
-      reflectedLight.directSpecular += glint * near * snowShare * 2.2 * min(reflectedLight.directDiffuse, vec3(1.0));
+      // Random orientation is attached to the floe, not to the world axes.
+      vec3 jitter = vec3(snowHash(id), snowHash(id + 17.3), snowHash(id + 41.9)) - 0.5;
+      vec2 localTilt = jitter.xz;
+      jitter.xz = vec2(localTilt.x * vSnowTurn.y + localTilt.y * vSnowTurn.x, -localTilt.x * vSnowTurn.x + localTilt.y * vSnowTurn.y);
+      vec3 crystal = normalize(iceNormal + 1.3 * jitter);
+      // Widen the smooth radial transition with pixel footprint; the
+      // complete lobe fades before the crystal lattice is undersampled.
+      float radius = length(cell - id - 0.5);
+      float coverage = 1.0 - smoothstep(0.15, 0.35 + min(size * 0.3, 0.15), radius);
+      float glint = smoothstep(0.9975, 0.9997, dot(crystal, halfVector / halfLength)) * coverage;
+      reflectedLight.directSpecular += glint * near * powder * 0.8 * clamp(reflectedLight.directDiffuse, vec3(0.0), vec3(1.0));
     }
   }
   #endif`],
