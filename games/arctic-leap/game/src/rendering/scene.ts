@@ -66,6 +66,7 @@ export class SceneView {
   private disposed = false;
   private readonly nodePresentation?: NodePresentation;
   get nodeFrameStage() { return this.nodePresentation?.stage; }
+  get nodePresentedFrames() { return this.nodePresentation?.completedFrames; }
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};

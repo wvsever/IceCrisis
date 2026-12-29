@@ -17,6 +17,8 @@ export class NodePresentation {
   private readonly quad = new QuadMesh(this.material);
   private disposed = false;
   private compiled = false;
+  private presented = 0;
+  get completedFrames() { return this.presented; }
   stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
   constructor(private readonly graphics: WebGPUGraphics) {
@@ -60,7 +62,7 @@ export class NodePresentation {
     this.stage = 'present';
     this.quad.render(renderer);
     await device.queue.onSubmittedWorkDone();
-    if (this.live()) this.stage = 'presented';
+    if (this.live()) { this.stage = 'presented'; this.presented++; }
   }
 
   dispose() {

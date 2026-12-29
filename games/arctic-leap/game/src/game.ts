@@ -20,7 +20,7 @@ import { createGame, previewJump, stepGame, type Bear, type GameState, type Jump
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
 export interface GameOptions { graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
-export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'submission' | 'ready'; nodeFrameStage?: string }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
+export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'submission' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
@@ -233,7 +233,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     }
   }
 
-  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, ...(nodes ? { gpuFramesCompleted, gpuFailure, gpuStage, nodeFrameStage: scene.nodeFrameStage } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report() });
+  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, ...(nodes ? { gpuFramesCompleted, gpuFailure, gpuStage, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.

@@ -74,7 +74,8 @@ async function qualify(page, info) {
   expect(before.phase).toBe('ready');
   expect(before.gpuFailure).toBeNull();
   expect(before.gpuFramesCompleted).toBeGreaterThan(0);
-  expect(before.nodeFrameStage).toBe('presented');
+  // A new frame may already be in progress when this sample arrives.
+  expect(before.nodePresentedFrames).toBeGreaterThanOrEqual(before.gpuFramesCompleted);
   expect(await page.evaluate(() => window.__gpu01DeviceDestroys)).toEqual([]);
   await page.keyboard.down('Space');
   await page.waitForFunction(() => window.arcticLeap.state().bear.charge > 0.15, undefined, { timeout: 30000 });
@@ -92,6 +93,7 @@ async function qualify(page, info) {
   expect(finalGraphics.phase).toBe('ready');
   expect(finalGraphics.gpuFailure).toBeNull();
   expect(finalGraphics.gpuFramesCompleted).toBeGreaterThanOrEqual(before.gpuFramesCompleted);
+  expect(finalGraphics.nodePresentedFrames).toBeGreaterThanOrEqual(finalGraphics.gpuFramesCompleted);
   const report = await page.evaluate(() => window.arcticLeap.drawn());
   expect(report.passes.main.calls).toBeGreaterThan(0);
   expect(report.passes.main.triangles).toBeGreaterThan(0);
