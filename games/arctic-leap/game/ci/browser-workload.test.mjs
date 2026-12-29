@@ -36,5 +36,5 @@ test('final gate rejects changed profile or inconsistent decision',()=>{
     assert.deepEqual(validateDecision(decision,decision.profile),decision);
   assert.throws(()=>validateDecision(chooseProfile('auto',4),5));
   assert.throws(()=>validateDecision({...chooseProfile('auto',4),otherActiveGameRuns:0},3));
-  assert.throws(()=>validateDecision({...chooseProfile('auto',null),reason:'explicit'},3));
+  assert.throws(()=>validateDecision({...chooseProfile('auto',4),reason:'explicit'},3));
 });
