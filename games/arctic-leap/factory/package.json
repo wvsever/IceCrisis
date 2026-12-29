@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "test": "node --test test.cjs nonmodel.test.cjs surface_diagnostics.test.cjs pb11_baseline.test.cjs"
+    "test": "node --test test.cjs nonmodel.test.cjs surface_diagnostics.test.cjs pb11_baseline.test.cjs polar_bear_stages.test.cjs"
   },
   "dependencies": {
     "gltf-validator": "2.0.0-dev.3.10"
