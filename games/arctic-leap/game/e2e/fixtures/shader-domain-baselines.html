@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-02 domain shader baselines</title></head>
+<body><script type="module">
+import { AmbientLight, Color, DirectionalLight, Mesh, PerspectiveCamera, PlaneGeometry, RenderTarget, REVISION, Scene, WebGPURenderer } from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { summarizeShaders } from '../../src/rendering/shaders/shader-baseline.ts';
+import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material.ts';
+import { createNodeSky } from '../../src/rendering/webgpu-lighting.ts';
+import { brashNodeResources } from '../../src/rendering/brash-node.ts';
+import { DAYLIGHT } from '../../src/rendering/light.ts';
+import { captureGeneratedShaders } from './generated-shader-capture.js';
+
+// Fresh renderer per scenario: no cross-material pipeline-cache omissions.
+// Geometry and cameras are synthetic, while shader factories are production.
+async function scenario(requested, name, make) {
+  const renderer = new WebGPURenderer({ forceWebGL: requested === 'webgl2', antialias: false });
+  let target, capture, resource;
+  try {
+    await renderer.init();
+    const actual = observedBackend(renderer.backend);
+    if (actual !== requested) throw Error('Domain shader backend mismatch: ' + actual);
+    const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+    const gpuErrors = [];
+    if (device) device.addEventListener('uncapturederror', e => gpuErrors.push(e.error.message));
+    renderer.setPixelRatio(1);
+    renderer.setSize(64, 64);
+    renderer.setClearColor(new Color(0.01, 0.01, 0.01));
+    target = new RenderTarget(64, 64);
+    renderer.setRenderTarget(target);
+    const scene = new Scene(), camera = new PerspectiveCamera(50, 1, 0.1, 100);
+    camera.position.set(0, 2.4, 4);
+    camera.lookAt(0, 0, 0);
+    const sun = new DirectionalLight(0xffffff, 3);
+    sun.position.set(2, 4, 2);
+    scene.add(sun, new AmbientLight(0xffffff, 0.8));
+    resource = make(camera);
+    scene.add(resource.mesh);
+    capture = captureGeneratedShaders(device, device ? undefined : renderer.domElement.getContext('webgl2'));
+    capture.mark('cold');
+    await renderer.compileAsync(scene, camera);
+    async function draw() {
+      renderer.render(scene, camera);
+      const row = await renderer.readRenderTargetPixelsAsync(target, 0, 32, 64, 1);
+      if (row.length !== 256 || gpuErrors.length) throw Error('Domain readback failed: ' + gpuErrors.join('; '));
+      return Array.from(row).slice(128, 132);
+    }
+    const first = await draw();
+    capture.mark('steady');
+    resource.update?.();
+    const second = await draw();
+    const generated = await capture.finish();
+    const cold = generated.shaders.filter(s => s.label === 'cold');
+    const steady = generated.shaders.filter(s => s.label === 'steady');
+    if (gpuErrors.length || generated.shaders.some(s => s.error || s.messages.some(m => m.type === 'error'))) {
+      throw Error('Native shader diagnostics failed for ' + name);
+    }
+    if (!cold.some(s => s.stage.includes('vertex')) || !cold.some(s => s.stage.includes('fragment'))) {
+      throw Error('Missing cold native stages for ' + name);
+    }
+    if (steady.length) throw Error('Steady-state shader compilation for ' + name);
+    return { name, actual, first, second, steadyModules: steady.length,
+      baseline: summarizeShaders(name, actual, 'three-r' + REVISION + ':domain-v1', cold), generated };
+  } finally {
+    capture?.close();
+    renderer.setRenderTarget(null);
+    target?.dispose();
+    if (resource) { resource.mesh.geometry.dispose(); resource.mesh.material.dispose(); }
+    renderer.dispose();
+  }
+}
+
+window.domainShaderWitness = async requested => {
+  const cases = [];
+  for (const quality of ['low', 'high']) {
+    cases.push(await scenario(requested, 'ocean-' + quality, () => {
+      const ocean = createOceanWaveMaterial(quality);
+      const geometry = new PlaneGeometry(12, 12, 12, 12);
+      geometry.rotateX(-Math.PI / 2);
+      ocean.setTime(1);
+      return { mesh: new Mesh(geometry, ocean.material), update: () => ocean.setTime(2) };
+    }));
+  }
+  for (const detail of [0, 3]) {
+    cases.push(await scenario(requested, 'sky-' + detail, camera => {
+      const strength = uniform(1);
+      const mesh = createNodeSky(detail, DAYLIGHT, true, strength);
+      mesh.position.copy(camera.position);
+      return { mesh, update: () => { strength.value = 0.5; } };
+    }));
+  }
+  cases.push(await scenario(requested, 'brash-0', () => {
+    const { geometry, material } = brashNodeResources(0);
+    const mesh = new Mesh(geometry, material);
+    mesh.scale.setScalar(2);
+    return { mesh, update: () => { mesh.position.y += 0.1; } };
+  }));
+  return cases;
+};
+</script></body></html>
