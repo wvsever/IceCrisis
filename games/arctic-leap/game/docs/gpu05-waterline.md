@@ -1,0 +1,9 @@
+# GPU-05 — dynamic wet ice at the ocean waterline
+
+The playable NodeEnvironment supplies the same fixed presentation time and world-space XZ origin to SnowNodeMaterials.updateWaterline() as to the node ocean. The material uses the existing oceanSurfaceHeightNode from GPU-04, including the shared six-component swell and radial attenuation. No independent clock, water level, ocean simulation, texture or render pass is added.
+
+The wetness mask is restricted to steep exposed ice. In wave-relative height it rises smoothly from -0.20 m to -0.05 m, then falls from +0.01 m to +0.12 m; the relief texture already sampled by the snow material breaks up its intensity. Wet ice has lower roughness and moderately darker blue-grey diffuse colour. This is a bounded surface approximation, not physical water-film transmission, a persistent drying simulation or foam. Deep submerged extinction, refraction and ice-edge foam remain owned by GPU-04. Snowy top surfaces and gameplay support heights remain unchanged.
+
+The actual-backend material fixture adds an unsaturated blue-ice coupon with a deterministic waterline stimulus. The existing material instance receives new time uniforms and then rewinds. Active wetness must change pixels over time and reproduce its original pixels on rewind; disabled wetness must be invariant; raising the coupon above the wave band must make enabled and disabled renders identical. Draw and triangle counts must remain equal. All prior optics, contact and floe-history tests remain. This is strict software WebGPU / WebGL2 material evidence; physical frame-time and complete playable visual qualification remain outstanding.
+
+The only integration edit is immediately after the existing snow contact update, independent of GPU-04's ice-edge selection and GPU-01's reflection ownership. The default legacy WebGL2 scene is unchanged.
