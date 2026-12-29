@@ -1,4 +1,4 @@
-import { Object3D, type Camera, type Mesh, type Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { Object3D, Texture, type Camera, type Material, type Mesh, type Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 
 /** The things below `scene` that are drawn, apart from `hidden` and everything in them. What is only out of sight for now counts too: it will be needed later. */
 export function drawnIn(scene: Object3D, hidden: readonly Object3D[] = []): Object3D[] {
@@ -18,6 +18,14 @@ export function startShaders(renderer: WebGLRenderer, scene: Scene, camera: Came
   list.traverse = (visit) => drawn.forEach(visit);
   renderer.setRenderTarget(target);
   try { renderer.compile(list, camera, scene); } finally { renderer.setRenderTarget(before); }
+}
+
+/** The pictures that the materials of these things use, each once. */
+export function texturesOf(drawn: readonly Object3D[]): Set<Texture> {
+  const found = new Set<Texture>();
+  for (const o of drawn) for (const m of [(o as Mesh).material].flat() as Material[])
+    for (const value of Object.values(m)) if (value instanceof Texture && !value.isRenderTargetTexture && value.image) found.add(value);
+  return found;
 }
 
 /** Longest wait in milliseconds. After that the first picture waits for the rest itself, as it would without any of this. */

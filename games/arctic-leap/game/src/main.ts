@@ -42,6 +42,9 @@ const host: HostAdapter = {
   },
 };
 
+// Reads the code of the game while the player is still on the title page. Models and sounds wait for Start. If this fails, Start tries again and reports it.
+void import('./game').catch(() => {});
+
 start.addEventListener('click', async () => {
   // First of all, while the browser still counts this as the player's click.
   const context = openAudio();

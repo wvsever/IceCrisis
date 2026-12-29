@@ -194,9 +194,16 @@ function rippleTexture(size = 256): DataTexture {
     const angle = (random() + random() - 1) * spread, k = 1 + reach * random() ** 1.6, a = Math.round(Math.cos(angle) * k), b = Math.round(Math.sin(angle) * k), phase = Math.floor(random() * size);
     if (!a && !b) return;
     const height = Math.hypot(a, b) ** -falloff;
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const i = (((a * x + b * y + phase) % size) + size) % size;
-      write(y * size + x, a, b, height, table[i]!, table[(i + size / 4) % size]!);
+    // The place in the table is (a x + b y + phase) modulo the size; going from one point to the next adds the same step.
+    const step = ((a % size) + size) % size, quarter = size / 4;
+    for (let y = 0; y < size; y++) {
+      let i = (((b * y + phase) % size) + size) % size;
+      for (let x = 0; x < size; x++) {
+        const next = i + quarter;
+        write(y * size + x, a, b, height, table[i]!, table[next < size ? next : next - size]!);
+        i += step;
+        if (i >= size) i -= size;
+      }
     }
   };
   // Waves run with the wind, within about 45 degrees. Their crests are more pointed than their troughs.

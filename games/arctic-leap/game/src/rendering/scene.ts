@@ -39,7 +39,7 @@ import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
-import { shadersReady, startShaders } from './prepare';
+import { drawnIn, shadersReady, startShaders, texturesOf } from './prepare';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
@@ -218,6 +218,8 @@ export class SceneView {
     }
     this.fur?.use('main');
     startShaders(this.renderer, this.scene, camera, null);
+    // The graphics card can take these while the shaders are being made.
+    for (const texture of texturesOf(drawnIn(this.scene))) this.renderer.initTexture(texture);
     await shadersReady(this.renderer);
   }
 

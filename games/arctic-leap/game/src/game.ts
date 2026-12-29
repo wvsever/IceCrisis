@@ -27,7 +27,8 @@ const MAX_STEPS = 5;
 export async function startGame(container: HTMLElement, host: HostAdapter, options: GameOptions = {}): Promise<RunningGame> {
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
-  const [assets, sound] = await Promise.all([loadAssets(host), Sound.open(options.audio, host, !!options.onDebug)]);
+  // The sounds are made beside all the rest, and are needed last. Opening them never fails.
+  const opening = Sound.open(options.audio, host, !!options.onDebug), assets = await loadAssets(host);
   const removeMute = options.audio?.mute.addButton(container);
   const scene = new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, LIGHTS[options.light ?? 'daylight']), hud = new Hud(container), camera = new FollowCamera();
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -36,6 +37,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let furthest = 0, waiting = 0, last = 0, frame = 0;
 
   await scene.prepare(camera.view);
+  const sound = await opening;
   // The first pictures also send all textures to the graphics card and make the shaders of the shadows. Nobody sees these two.
   for (let i = 0; i < 2; i++) {
     camera.update(state.bear.position, 0, JUMP.defaultAngle, 0, { mode: state.bear.mode, prediction: null, reducedMotion: true });
