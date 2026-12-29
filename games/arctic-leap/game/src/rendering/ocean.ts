@@ -187,7 +187,7 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
 }`;
 
 /** Repeating ripple slopes (red, green) and a cloudy pattern (blue), from seeded random waves. */
-function rippleTexture(size = 256): DataTexture {
+export function rippleTexture(size = 256): DataTexture {
   const random = createRandom(41), slopes = new Float32Array(size * size * 2), pattern = new Float32Array(size * size);
   const table = Float32Array.from({ length: size }, (_, i) => Math.sin((2 * Math.PI * i) / size));
   const add = (reach: number, falloff: number, spread: number, write: (i: number, a: number, b: number, height: number, s: number, c: number) => void) => {
@@ -244,7 +244,7 @@ const PATCH = 8;
 const SWAY = 3;
 
 /** Leaves out the water that the camera cannot see. The rest keeps its points and its order, so the picture is the same. */
-class Patches {
+export class Patches {
   private readonly all: ArrayLike<number>;
   private readonly spheres: Sphere[] = [];
   private readonly shown: boolean[] = [];

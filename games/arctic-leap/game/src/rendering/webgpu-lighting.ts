@@ -1,6 +1,6 @@
-import { AgXToneMapping, BackSide, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
+import { BackSide, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
 import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
-import { float, fog, mix, positionLocal, positionView, smoothstep, vec2, vec3 } from 'three/tsl';
+import { agxToneMapping, float, fog, mix, positionLocal, positionView, smoothstep, vec2, vec3 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
@@ -168,8 +168,12 @@ export function createNodeSkyLight(renderer: WebGPURenderer, cloudDetail: number
   }
 }
 
-/** Built-in node-compatible film response, not parity with the legacy custom GLSL curve. */
+/** The film curve of `film` as a node: AgX by itself is flat and never reaches white, so contrast and brightness are put back. */
+export const filmNode = (color: Node<'vec3'>, exposure: Node<'float'>) => vec3(agxToneMapping(color, exposure) as Node<'vec3'>).pow(vec3(1.9)).mul(1.2).min(1);
+
+/** The same picture colours as the WebGL game. */
 export function useNodeFilm(renderer: WebGPURenderer, light: LightProfile = DAYLIGHT) {
-  renderer.toneMapping = AgXToneMapping;
+  if (!renderer.library.getToneMappingFunction(CustomToneMapping)) renderer.library.addToneMapping(filmNode as never, CustomToneMapping);
+  renderer.toneMapping = CustomToneMapping;
   renderer.toneMappingExposure = light.exposure;
 }

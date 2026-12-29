@@ -1,6 +1,6 @@
 import {
   Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, HemisphereLight, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Scene, ShaderMaterial, SkinnedMesh, Texture,
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Scene, SkinnedMesh, Texture,
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
@@ -42,6 +42,7 @@ import { LegacyGraphics, renderPasses } from './graphics';
 import { drawnIn, shadersReady, startShaders, texturesOf } from './prepare';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import { NodeEnvironment } from './node-environment';
+import { NodeOcean } from './ocean-node';
 import { NodeStats } from './node-stats';
 import { NodePresentation } from './node-presentation';
 import { NodeCoatSkin, hasNodeGroom } from './fur-node-skin';
@@ -63,6 +64,7 @@ export class SceneView {
   readonly graphics: LegacyGraphics | WebGPUGraphics;
   private readonly nodeEnvironment?: NodeEnvironment;
   private readonly nodeWater?: BufferGeometry;
+  private readonly nodeOcean?: NodeOcean;
   private readonly nodeCoats: { mesh: SkinnedMesh; original: MeshStandardMaterial; coat: NodeCoatSkin }[] = [];
   private disposed = false;
   private readonly nodePresentation?: NodePresentation;
@@ -165,7 +167,7 @@ export class SceneView {
     if (renderer && profile.night && this.fish[0] && this.ocean) moonlitFish(this.fish[0], this.ocean.floes, profile.night.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
-    this.scenery = new Scenery(course, quality, assets, profile);
+    this.scenery = new Scenery(course, quality, assets, profile, !!nodes);
     this.scene.add(this.scenery.group);
     // Static iceberg bounds are computed once; floe proxies follow the exact interpolated render pose.
     this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));
@@ -178,19 +180,10 @@ export class SceneView {
     ]);
     this.contact = new Contact(this.bear);
     if (nodes) {
-      // Only established node-compatible scenery is drawn. Legacy panorama,
-      // distant-berg and slush GLSL stay owned/disposed by Scenery but are omitted.
-      this.scenery.group.traverse(o => {
-        if (o instanceof Mesh && (Array.isArray(o.material) ? o.material : [o.material]).some(m => m instanceof ShaderMaterial)) {
-          o.visible = false; o.castShadow = false;
-        }
-      });
-      // Pack ice relies on a legacy shader injection to distinguish non-playable floes.
-      // Omit that group until the equivalent node material is qualified.
-      this.scenery.pack.group.visible = false;
       this.nodeWater = surface(...quality.ocean, 1100);
+      this.nodeOcean = new NodeOcean(course, quality, this.nodeWater, profile);
       this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
-        this.bear, course.seed, quality, profile);
+        this.bear, course.seed, quality, profile, this.nodeOcean);
       this.bear.traverse(o => {
         if (!(o instanceof SkinnedMesh) || !(o.material instanceof MeshStandardMaterial) ||
             o.material.transparent || o.material.alphaTest > 0 || !hasNodeGroom(o.geometry)) return;
@@ -239,6 +232,7 @@ export class SceneView {
     const used = Math.min(density, this.quality.density);
     this.graphics.resize(width, height, used);
     this.nodePresentation?.resize();
+    this.nodeOcean?.resize(this.canvas.width, this.canvas.height);
     this.ocean?.resize(width, height, used);
   }
 
@@ -320,8 +314,21 @@ export class SceneView {
     if (this.nodeEnvironment) {
       this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
+      const ocean = this.nodeOcean!, { nodes } = this.graphics as WebGPUGraphics;
+      ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
+      this.scenery.pack.look(camera);
+      ocean.look(camera);
+      hideFish(this.fish, camera);
+      const hidden = [this.nodeEnvironment.sky, ...this.unreflected(), ...this.fish.filter((f) => f.position.y < SUBMERGED)];
       this.detail.use('main', camera, bear.floe);
-      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined);
+      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined, {
+        prepare: () => ocean.prepare(nodes, this.scene, camera, hidden),
+        draw: () => {
+          this.detail.use('mirror', camera, bear.floe);
+          ocean.reflect(nodes, this.scene, camera, hidden);
+          this.detail.use('main', camera, bear.floe);
+        },
+      });
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;

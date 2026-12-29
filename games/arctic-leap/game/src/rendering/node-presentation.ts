@@ -13,8 +13,15 @@ import type { Stats } from './stats';
  * The first frame waits for the graphics card after every pass. Later ones are
  * submitted before `render` returns, and its promise resolves when they are done.
  */
+export interface EarlierPass {
+  /** Makes its pipelines. */
+  prepare(): Promise<void>;
+  /** Draws on a target of its own and leaves the renderer as it was. */
+  draw(): void;
+}
+
 export class NodePresentation {
-  private readonly target = new RenderTarget(1, 1, { type: HalfFloatType });
+  private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
   private readonly material = new MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: true });
   private readonly quad = new QuadMesh(this.material);
   private disposed = false;
@@ -38,7 +45,7 @@ export class NodePresentation {
     return !this.disposed && this.graphics.diagnostics.phase === 'ready';
   }
 
-  async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats) {
+  async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats, mirror?: EarlierPass) {
     if (!this.live()) return;
     const { nodes: renderer, device } = this.graphics;
     const first = !this.compiled;
@@ -46,6 +53,8 @@ export class NodePresentation {
     try {
       if (first) {
         this.stage = 'compile';
+        await mirror?.prepare();
+        if (!this.live()) return;
         await renderer.compileAsync(scene, camera);
         await device.queue.onSubmittedWorkDone();
         if (!this.live()) return;
@@ -53,6 +62,7 @@ export class NodePresentation {
       }
       this.stage = 'scene';
       stats?.begin();
+      mirror?.draw();
       renderer.render(scene, camera);
       if (first) await device.queue.onSubmittedWorkDone();
       if (!this.live()) return;

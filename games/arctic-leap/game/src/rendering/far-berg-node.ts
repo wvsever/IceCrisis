@@ -52,9 +52,9 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
   }
   const sun = n.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z)).max(0);
   const direct = vec3(light.sun.color.r, light.sun.color.g, light.sun.color.b).mul(sun).mul(light.sun.intensity / 5.2);
-  // Ambient radiance follows the same profile, including a dark polar sky.
-  const ambient = vec3(light.sky.horizon[0], light.sky.horizon[1], light.sky.horizon[2])
-    .mul(n.y.mul(0.35).add(0.65)).mul(0.65);
+  // The same cool light from the sky as in the WebGL game, dimmed at night. The colour of the horizon would turn a berg brown at golden hour.
+  const fill = light.night?.fill ?? [1, 1, 1];
+  const ambient = vec3(0.24 * fill[0], 0.38 * fill[1], 0.58 * fill[2]).mul(n.y.mul(0.35).add(0.65));
   const lit = body.mul(direct.add(ambient));
   const fractured = mix(lit, lit.mul(vec3(0.45, 0.65, 0.76)), crack.mul(middle).mul(0.6));
   const wet = smoothstep(0.3, rough.mul(0.9).add(0.9), positionWorld.y).oneMinus();

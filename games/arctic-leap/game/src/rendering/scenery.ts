@@ -71,7 +71,7 @@ export class Scenery {
     this.ice = Array.from({ length: ICE_VARIANTS }, (_, variant) => pieces.filter((p) => iceVariant(p) === variant))
       .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch)] : []);
     const pack = placePack(course, plan.nearBergs);
-    this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)));
+    this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)), nodes);
     this.flag = new Group();
     this.cloth = pennant(light);
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);

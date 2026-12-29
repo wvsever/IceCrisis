@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
+import { createPackNodeMaterial } from './pack-ice-node';
 import { createRandom, lerp } from '../simulation/math';
 import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pack';
 
@@ -149,10 +150,11 @@ export class PackIce {
   private readonly frustum = new Frustum();
   private readonly seen = new Matrix4();
 
-  constructor(floes: readonly PackFloe[]) {
-    const material = new MeshStandardMaterial({ roughness: 0.62, flatShading: true });
-    material.customProgramCacheKey = () => 'pack';
-    material.onBeforeCompile = (shader) => {
+  /** `nodes` for WebGPU. */
+  constructor(floes: readonly PackFloe[], nodes = false) {
+    const material = nodes ? createPackNodeMaterial() : new MeshStandardMaterial({ roughness: 0.62, flatShading: true });
+    if (!nodes) material.customProgramCacheKey = () => 'pack';
+    if (!nodes) material.onBeforeCompile = (shader) => {
       shader.vertexShader = after(after(shader.vertexShader, '#include <common>', '\nattribute vec2 aPack;\nvarying vec3 vPackAt, vPack;'), '#include <begin_vertex>', VERTEX);
       shader.fragmentShader = after(after(shader.fragmentShader, '#include <common>', PARS), '#include <map_fragment>', COLOR);
     };

@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Plane, Vector3 } from 'three';
+import { PerspectiveCamera, Plane, Vector3, WebGPUCoordinateSystem } from 'three';
 import { expect, test } from 'vitest';
 import { clipAt } from '../src/rendering/mirror-clip';
 
@@ -48,4 +48,21 @@ test('changes nothing for a camera on the visible side of the plane', () => {
   const camera = mirror(-2), before = camera.projectionMatrix.clone();
   expect(clipAt(camera, water)).toBe(false);
   expect(camera.projectionMatrix.equals(before)).toBe(true);
+});
+
+test('cuts at the same plane where depth starts at zero, as in WebGPU', () => {
+  const plain = mirror(), cut = mirror();
+  for (const camera of [plain, cut]) { camera.coordinateSystem = WebGPUCoordinateSystem; camera.updateProjectionMatrix(); }
+  expect(clipAt(cut, water)).toBe(true);
+  let above = 0, below = 0;
+  for (let i = 0; i < 4000; i++) {
+    const point = new Vector3(4 + ((i * 7.31) % 80) - 40, ((i * 0.173) % 8) - 2, 7 + ((i * 3.77) % 90));
+    const a = point.clone().project(plain), b = point.clone().project(cut);
+    if (Math.abs(a.x) > 1 || Math.abs(a.y) > 1 || a.z < 0 || a.z > 1 || Math.abs(point.y - 0.01) < 1e-3) continue;
+    expect(b.x).toBeCloseTo(a.x, 9);
+    expect(b.y).toBeCloseTo(a.y, 9);
+    if (point.y > 0.01) { above++; expect(b.z).toBeGreaterThan(0); expect(b.z).toBeLessThanOrEqual(1); } else { below++; expect(b.z).toBeLessThan(0); }
+  }
+  expect(above).toBeGreaterThan(20);
+  expect(below).toBeGreaterThan(20);
 });
