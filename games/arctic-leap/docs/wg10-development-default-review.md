@@ -48,3 +48,44 @@ The full 23-row matrix lives in #517; these are deltas, not new gates. No row pr
 ## Boundaries
 
 No browser run or hardware test performed by this reviewer; no artifact ZIP bodies or visual frames inspected. No production code, approved model, release setting, CI workflow or authority changed. No distinct authenticated independent reviewer identity or engineering lease claimed. Keep #517 open. The owner's development default is intentional; release acceptance remains a separate decision.
+
+
+## Increment 2 — first-frame, replacement preparation and evidence hardening
+
+Reviewed main [c01133ca6a4c688e0c1d96a155ffef17509ba664](https://github.com/wvsever/IceCrisis/commit/c01133ca6a4c688e0c1d96a155ffef17509ba664), tree `b3bf22af269d6951baa2da85e592796a5532d3e5`, on 29 December 2026. #591 merged. #566, #567, #568 and #555 are all merged. Each of their six exact-PR-head workflows concluded success; reviewed historical native software job logs as well as both backend-lane and reconciliation job conclusions:
+
+| Change | Exact tested head | Native software job / scope |
+| --- | --- | --- |
+| #566 first-frame startup | `fe132517496cd2d9beb0a18d71356da9e233843a` | [162792687394](https://github.com/wvsever/IceCrisis/actions/runs/52608606259/job/162792687394): actual playable and mirrored-scene witnesses, 21 capability/playable + 6 TSL tests passed |
+| #567 replacement preparation | `ff32a7f0c8ccf4d1d23677d184f50aad920aa146` | [162793573099](https://github.com/wvsever/IceCrisis/actions/runs/52608861008/job/162793573099): same native coverage passed; replacement helper not yet called in live game |
+| #568 receipt hardening | `28a938fb014b083c375c2ff3ab39811008f2c6ca` | [162794071344](https://github.com/wvsever/IceCrisis/actions/runs/52609005444/job/162794071344): core functional/security receipt negative contract passed; native 21 + 6 passed |
+| #555 night fill | `82e1d68e7e4fa6fc22436b82807951cbf84aa86a` | [162799389775](https://github.com/wvsever/IceCrisis/actions/runs/52610562471/job/162799389775): native night sky and fill fixture passed; no actual native night gameplay |
+
+All four native jobs log a passing short paired playable tape. Reconciliation jobs also succeeded (162799492375, 162805849522, 162805893495, 162812030009 respectively). These are separate historical test heads, not a single combined acceptance result. Current main differs from each tested revision; comparisons against #566 and #568 include changed game startup, presentation, assets, native scene and witness contracts. Main push run [52630998076](https://github.com/wvsever/IceCrisis/actions/runs/52630998076) was queued and is operational readiness, not graphics acceptance. No current integrated graphics result inferred.
+
+### Matrix advancement and residual risks
+
+- A01/A04: `game.ts` now calls `qualifyFirstFrame` on the real scene with initial state/camera, nonzero dimensions and a presentation counter before HUD/input/onReady. `first-frame-startup.ts` requires render completion, a clean validation scope, no uncaptured error, ready device and actual presentation; races loss and a 30-second asynchronous deadline. Settled failures can take the bounded automatic rollback path with fresh assets; unresolved loss/timeout and incomplete constructor cleanup fail closed. Historical positive playable witnesses strengthen normal-path evidence, not proof of every negative browser branch. WG-01D #592 remains open; startup limits beyond baseline and resize/partial-ownership qualification remain open.
+- A14/A15/A16: detached preparation #567 is merged but live `game.ts` still pauses on loss, blocks Resume/Restart and has no recovery handover. Do not equate an offscreen probe or a mock owner test with real live reconstruction. #595 proposes actual handover; #593 separately tests terminal loss and explicit fresh session. Those expected behaviors must be reconciled, not both applied to the same recovery-capable scenario.
+- A05/A09: #555 verifies the isolated night fill fixture; current admission still passes `!profile.night`. No native night gameplay; auto falls back without changing requested profile.
+- A11–A13: current native parity remains a short tape with catch attempt, no guaranteed successful capture or complete swim/climb; do not promote complete catch/recovery acceptance.
+- A23/A21: receipt-body hardening covers actual software graphics and security observations, including negative contract cases, but no real Keystone deployment/physical environment evidence.
+- A06–A08/A10/A17–A22: ongoing visual/runtime changes and hardware review remain unqualified. No acceptance row marked A.
+
+### Review contract for the pending live-loss integration (A14)
+
+This is the independent evidence checklist for WG-02 #595 and WG-09 #593, not another implementation or CI workstream. Preserve the existing GPU-10 and GPU-09 receipt owners. Distinguish the following versioned expectations before making a witness mandatory: terminal loss (old implementation), automatic native recovery with explicit user Resume (new implementation), and terminal failure after unsuccessful replacement (negative new implementation). The old assertion that Resume always remains blocked after loss is correct only before replacement or after terminal failure. A passing historical terminal-loss witness cannot certify a live-recovery build; an automatic recovery witness cannot silently drop the negative terminal path.
+
+| Scenario | Required observations |
+| --- | --- |
+| R1: loss while playing on ice | Actual bound gameplay GPUDevice lost, old generation retired; state/tick/score/course digest frozen; no input advances while recovering; distinct device and canvas, validated replacement frame before handover; explicit Resume and continued same session |
+| R2: mid-jump, after catch, and in water | Preserve mode, position/velocity, jump/aim and score/event history, including exactly-once catch and recovery progression. Resume from same state; no unexplained resets. Record cosmetic discontinuities separately, not silently approve them. |
+| R3: replacement unavailable, invalid or timed out | Failure reason and bounded attempts recorded; no unqualified native frame or silent backend change, no gameplay advancement, actionable exit/fresh-start path; late completions cannot publish |
+| R4: exit during preparation and repeated loss | Cancel current generation; old and candidate resource cleanup attempted, no late canvas/input/audio installation, no stale callbacks; subsequent deliberate fresh session independent. Repeat after successful recovery. |
+| R5: WebGL 2 control | Actual WebGL2 context; preserve its supported loss/restore semantics and do not run native-device recovery on it. |
+
+For every executed case bind exact head/build manifest/asset bytes, actual canvas and native device identity witness (local opaque generation identifiers, not hardware fingerprint telemetry), loss injection method, event order, before/frozen/after authoritative snapshots, score/event comparison, requested and actual backend, frame validation and cleanup results. Capture screenshots/video at matched milestones for later artistic review, without treating image presence as review. Separate injected loss from actual driver faults. First prioritize R1, R3 and the WebGL2 negative control with existing bounded software lanes; add R2/R4 as targeted follow-ups with reviewed runtime cost. Physical hardware and private Keystone trials remain separate. No numeric performance targets are introduced.
+
+Open related work at inspection: #592 startup limits, #593 terminal loss witness, #595 live recovery, #599 native lunar detail, #574 lazy startup. Their implementation/CI results are not merged or reviewed as current evidence. Prioritize reconciling #593 with #595 so the intended state machine and receipt semantics agree at the final integrated head; no duplicate issue created because owners already exist. Full successful catch and recovery pair remains GPU-10 #345.
+
+Review boundary: source and workflow-log review, no raw artifact bodies or visual frames inspected, no physical hardware or Keystone access, no distinct authenticated independent reviewer. No release approval, policy change, runtime code or asset modifications.
