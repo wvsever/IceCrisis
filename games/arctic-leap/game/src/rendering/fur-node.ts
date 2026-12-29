@@ -116,7 +116,7 @@ class FurLight extends PhysicalLightingModel {
     reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), scattered(mix(mix(0.64, 0.84, seen.far), 1, seen.depth.add(seen.tip).mul(0.5)).mul(seen.light.mul(0.5).add(0.5))), share));
     // Sunlit snow fills the half of the view below the horizon: an upright flank sees half as much of it as the belly. The sky light does not know about the ground.
     const down = normalWorld.y.mul(-0.5).add(0.5);
-    reflectedLight.indirectDiffuse.addAssign(this.bounce.mul(down).mul(scattered(mix(0.35, 1, seen.light))).mul(lambert()));
+    reflectedLight.indirectDiffuse.addAssign(this.bounce.mul(down).mul(scattered(mix(0.35, 1, seen.light))).mul(lambert()).mul(share));
     reflectedLight.indirectSpecular.mulAssign(mix(1, mix(mix(mix(0.12, 0.38, guard), 0.85, seen.soaked), 0.08, seen.powder), share));
     // A film of water on the hair mirrors the sky where one looks along it.
     const graze = normalView.dot(positionViewDirection).clamp(0, 1).oneMinus();
@@ -179,7 +179,9 @@ export function nodeHair(): Hair {
     const m = new FurNodeMaterial(), shell = part === 'shell', lock = part === 'lock', skin = part === 'skin';
     MeshStandardMaterial.prototype.copy.call(m, source);
     m.alphaTest = 0;
-    m.roughness = 1;
+    // Only fiber-only materials replace the authored roughness scalar.
+    // The skin's materialRoughness must still include its original scalar/map.
+    if (!skin) m.roughness = 1;
     m.bare = skin;
     m.bounce = (ground as unknown as Vec3).mul(bounce);
     if (soft) {
@@ -227,7 +229,12 @@ export function nodeHair(): Hair {
       seen.wet.assign(wet);
       seen.powder.assign(0);
       seen.relief.assign(0);
-      seen.share.assign(lock ? 1 : smoothstep(0.0004, 0.003, stand));
+      // Skin/fur partition is based on the dry authored groom. Wet loft
+      // changes coverage but must not turn a short-haired region into skin.
+      // Match the existing dark-anatomy exclusion in the shell pass.
+      const skinShare = smoothstep(0.0004, 0.003, stand.div(wet.mul(0.35).oneMinus()))
+        .mul(smoothstep(0.12, 0.40, color.r));
+      seen.share.assign(lock ? 1 : skin ? skinShare : smoothstep(0.0004, 0.003, stand));
       const tone = float(0.5).toVar(), at = root.div(STRAND_TILE).toVar();
       // At the outline a pixel covers a long but narrow strip of the coat. Judged by its width, single hairs stay visible there.
       const pixel = min(length(dFdx(at)), length(dFdy(at))).mul(2).toVar(), detail = pixel.mul(STRAND_TEXELS / 2).max(1e-6).log2().toVar();
@@ -354,7 +361,7 @@ export function nodeHair(): Hair {
       // Card normals are not anatomical normals: use a conservative height
       // proxy and the existing coverage/tip coordinate for loose locks.
       const exposed = lock ? float(0.55) : smoothstep(0.15, 0.75, normalize(restNormal).y);
-      const pale = lock ? smoothstep(0.42, 0.90, alpha) : smoothstep(0.12, 0.40, materialColor.r);
+      const pale = lock ? smoothstep(0.42, 0.90, alpha) : skin ? float(1) : smoothstep(0.12, 0.40, materialColor.r);
       const tip = lock ? lockAt.x.clamp(0, 1) : seen.tip;
       const patchTone = mix(tone, 0.5, far);
       const paws = snow.mul(smoothstep(0.02, 0.17, root.y).oneMinus()).mul(smoothstep(0.55, 0.95, tip)).mul(smoothstep(0.40, 0.75, patchTone));
@@ -368,7 +375,7 @@ export function nodeHair(): Hair {
     // Locks lie over one another like shingles: their ends turn down towards the tip, their backs towards the root.
     if (!lock) m.normalNode = Fn(() => {
       const n = vec3(materialNormal as unknown as Vec3).toVar();
-      return normalize(n.add(seen.tangent.sub(n.mul(seen.tangent.dot(n))).mul(seen.relief).mul(mix(0.9, 0.7, seen.wet))));
+      return normalize(n.add(seen.tangent.sub(n.mul(seen.tangent.dot(n))).mul(seen.relief).mul(seen.share).mul(mix(0.9, 0.7, seen.wet))));
     })();
     // Light is lost on its way through the water. The film that laps over the hair has the colour of the sea around it, as bright as the light on the bear; deeper down it gets dark.
     m.outputNode = Fn(() => {
