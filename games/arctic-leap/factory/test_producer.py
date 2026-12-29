@@ -27,11 +27,47 @@ except ImportError:  # the shapes, motion and encoder below are plain numpy
 import bear
 import bear_coat
 import bear_face
+import bear_distal
 import bear_motion
 import bear_rig
 import blender_io
 import fish
 import ice
+
+
+class AdultDistalAnatomy(unittest.TestCase):
+    def test_paw_relief_preserves_sole_and_is_bounded(self):
+        for front in (True, False):
+            digits = bear_face.toes(front)
+            self.assertEqual(len(digits), 5)
+            x, y, z = np.meshgrid(np.linspace(-.09, .09, 41),
+                                  np.linspace(0, .11, 23),
+                                  np.linspace(-.04, .18, 45), indexing="ij")
+            points = np.stack([x, y, z], -1)
+            offset = bear_distal.dorsal_relief(points, digits, bear_face.DIGIT_SCALE)
+            self.assertTrue(np.isfinite(offset).all())
+            self.assertTrue((offset[y <= .028] == 0).all())
+            self.assertTrue((offset[y >= .091] == 0).all())
+            self.assertGreater(offset.max(), .0005)
+            self.assertLess(offset.min(), -.0005)
+            self.assertGreaterEqual(offset.min(), -.0045 - 1e-12)
+            self.assertLessEqual(offset.max(), .0035 + 1e-12)
+
+    def test_wrist_hock_contour_is_local_and_preserves_contact(self):
+        wrist = bear_rig.WRIST - bear_rig.SHIFT
+        ankle = bear_rig.ANKLE - bear_rig.SHIFT
+        points = np.array([[wrist[0], .132, wrist[2]],
+                           [ankle[0], .153, ankle[2]],
+                           [wrist[0], .020, wrist[2]],
+                           [ankle[0], .250, ankle[2]]])
+        offset = bear_distal.wrist_relief(points, wrist, ankle)
+        self.assertTrue(np.isfinite(offset).all())
+        self.assertGreater(offset[0], .001)
+        self.assertGreater(offset[1], .001)
+        np.testing.assert_array_equal(offset[2:], 0.)
+
+    def test_existing_heel_attachment_guard_remains_valid(self):
+        bear.verify_heel_pad_embedding()
 
 
 class Geometry(unittest.TestCase):
