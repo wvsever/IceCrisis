@@ -46,7 +46,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
           if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== new URL(baseURL).origin) external.push(request.url());
         });
         const { identity, initial } = await startReplay(page, { seed, quality, expectedBackend: backend,
-          light: 'daylight', ...(backend === 'webgpu' ? { backendParameters: { backend: 'webgpu' } } : {}) });
+          light: 'daylight', backendParameters: { backend } });
         expect(identity.graphics.backend).toBe(backend);
         expect(identity.canvasContext).toBe(backend);
         const assetReadsAtStartup = assetReads.length;

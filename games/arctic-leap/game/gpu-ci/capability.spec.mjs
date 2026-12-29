@@ -164,7 +164,10 @@ test('built game reports observed canvas backend and retains local-only startup'
       result.sessions.push(actual);
       result.actual = actual;
       expect(['webgpu', 'webgl2']).toContain(actual);
-      if (requested === 'webgl2') expect(actual).toBe('webgl2');
+      expect(actual, 'Automatic development selection must exercise the lane actual backend').toBe(requested);
+      const startup = await canvas.evaluate(el => ({ requested: el.dataset.backendRequested, reason: el.dataset.backendReason }));
+      expect(startup.requested).toBe('auto');
+      if (requested === 'webgpu') expect(startup.reason).toBe('native-webgpu');
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: 'Exit' }).click();
       await expect(page.locator('#game > *')).toHaveCount(0);
