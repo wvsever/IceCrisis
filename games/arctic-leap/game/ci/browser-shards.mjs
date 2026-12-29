@@ -1,31 +1,44 @@
-// Initial weights: hosted GitHub Actions run 52381324476; estimates, not cached results.
+// Calibrated from successful hosted run 52398034460; estimates, not cached results.
+// A skipped backend case still incurs discovery/worker overhead; its 5s weight is a
+// scheduling estimate, never a substitute for actually executing the test.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 const weights = new Map([
-  ['volume survives mute, pause, restart, exit and reload',16],
+  ['volume survives mute, pause, restart, exit and reload',14],
   ['proxy front, side, rear and gameplay-distance comparison',2],
-  ['daylight atmosphere evidence at the starting floe',52],
-  ['fur material renders under five fixed illumination and camera conditions',23],
-  ['synthetic node base coat: webgl',4],
-  ['jump, miss, swim, climb out and jump again',122],
-  ['pause, focus loss, restart and exit',45],
-  ['the mouse is captured, aims, and is released by pausing',20],
-  ['awkward input: held keys, mixed mouse buttons and a refused capture',35],
-  ['medium graphics draw the scene without shader errors, and the choice is kept',26],
-  ['high graphics draw the scene without shader errors, and the choice is kept',35],
-  ['a jump and a splash with every effect stay within the drawing budget',237],
-  ['sound starts only after Start, and M mutes without dropping held keys',29],
-  ['the game plays without sound where the browser has none',13],
-  ['without ?debug nothing is measured or exposed',11],
-  ['the built page carries the content policy and uses relative paths',10],
+  ['daylight atmosphere evidence at the starting floe',37],
+  ['fur material renders under five fixed illumination and camera conditions',19],
+  ['synthetic node base coat: webgl',2],
+  ['synthetic node base coat: webgpu',5],
+  ['canonical polar bear node coat: webgl',7],
+  ['canonical polar bear node coat: webgpu',5],
+  ['synthetic node fur lock and shadow: webgl',3],
+  ['synthetic node fur lock and shadow: webgpu',5],
+  ['jump, miss, swim, climb out and jump again',81],
+  ['pause, focus loss, restart and exit',30],
+  ['the mouse is captured, aims, and is released by pausing',16],
+  ['awkward input: held keys, mixed mouse buttons and a refused capture',30],
+  ['medium graphics draw the scene without shader errors, and the choice is kept',18],
+  ['high graphics draw the scene without shader errors, and the choice is kept',24],
+  ['a jump and a splash with every effect stay within the drawing budget',155],
+  ['sound starts only after Start, and M mutes without dropping held keys',26],
+  ['the game plays without sound where the browser has none',12],
+  ['without ?debug nothing is measured or exposed',10],
+  ['the built page carries the content policy and uses relative paths',15],
   ['the content policy lets textures inside a model through, and nothing from outside',1],
-  ['GPU-06 isolated daylight illumination: webgl',4],
-  ['HUD exposes authoritative score, progress and charge without relying on colour',64],
-  ['playable WebGL 2 context loss freezes simulation, restores drawing and releases sessions',49],
-  ['VP-06 daylight scenery from two gameplay bearings on low',50],
-  ['VP-06 daylight scenery from two gameplay bearings on high',104],
+  ['GPU-06 isolated daylight illumination: webgl',5],
+  ['GPU-06 isolated daylight illumination: webgpu',5],
+  ['HUD exposes authoritative score, progress and charge without relying on colour',49],
+  ['playable WebGL 2 context loss freezes simulation, restores drawing and releases sessions',46],
+  ['VP-06 daylight scenery from two gameplay bearings on low',46],
+  ['VP-06 daylight scenery from two gameplay bearings on high',97],
   ['GPU-02 shared TSL graph on actual webgl2',3],
+  ['GPU-02 shared TSL graph on actual webgpu',5],
+  ['the playable game consumes identical tick inputs across low and medium quality',122],
+  ['the playable game replays a deliberate miss, swim and climb from its original spawn',124],
+  ['the playable game catches one fish, scores once and ignores repeated snaps',90],
 ]);
+const independentFiles = new Set(['e2e/game.spec.ts', 'e2e/runtime-replay.spec.ts']);
 const prefix = 'crosses all ten floes, catches fish and falls in once, with ';
 const crossings = [prefix+'the models of the game',prefix+'temporary shapes'];
 const cmp = (a,b) => a < b ? -1 : a > b ? 1 : 0;
@@ -53,41 +66,132 @@ function canonical(tests) {
   }
   return [...tests].sort((a,b)=>cmp(key(a),key(b)));
 }
-export function plan(tests) {
+// Two shards with indivisible groups and asymmetric fixed work. Greedy is a
+// deterministic upper bound; bounded subset-sum improves it without changing
+// coverage or creating another runner. On oversized inventories use greedy.
+export function balance(seconds,fixed) {
+  if(seconds.length<2 || seconds.some(n=>!Number.isSafeInteger(n)||n<=0)
+      || fixed.length!==2 || fixed.some(n=>!Number.isSafeInteger(n)||n<0))
+    throw new Error('Invalid shard weights');
+  const loads=[...fixed], assignment=[];
+  for(const n of seconds) {
+    const i=loads[0]<=loads[1]?0:1;
+    assignment.push(i); loads[i]+=n;
+  }
+  // With very asymmetric fixed work, greedy can put every regular group on one
+  // shard. Move the smallest group, with a stable tie break, to the empty one.
+  if(!assignment.includes(0)||!assignment.includes(1)) {
+    const from=assignment[0], to=1-from;
+    let j=0;
+    for(let i=1;i<seconds.length;i++) if(seconds[i]<seconds[j]) j=i;
+    assignment[j]=to; loads[from]-=seconds[j]; loads[to]+=seconds[j];
+  }
+  const total=seconds.reduce((a,b)=>a+b,0);
+  if(!Number.isSafeInteger(total)||total>120000||seconds.length*(total+1)>2000000)
+    return {assignment,loads};
+  // Each sum records the first group that reached it. Descending iteration
+  // prevents reusing a group; predecessor sums retain their first witness.
+  const prev=new Int32Array(total+1).fill(-1);
+  prev[0]=-2;
+  for(let i=0;i<seconds.length;i++) {
+    const n=seconds[i];
+    for(let sum=total;sum>=n;sum--)
+      if(prev[sum]===-1&&prev[sum-n]!==-1) prev[sum]=i;
+  }
+  let best=Math.max(...loads), chosen=-1;
+  for(let sum=1;sum<total;sum++) {
+    if(prev[sum]===-1) continue;
+    const cost=Math.max(fixed[0]+sum,fixed[1]+total-sum);
+    if(cost<best) { best=cost; chosen=sum; }
+  }
+  if(chosen===-1) return {assignment,loads};
+  const improved=new Array(seconds.length).fill(1);
+  let sum=chosen;
+  while(sum>0) {
+    const i=prev[sum];
+    improved[i]=0; sum-=seconds[i];
+  }
+  return {assignment:improved,loads:[fixed[0]+chosen,fixed[1]+total-chosen]};
+}
+
+export function profileLayout(profile) {
+  if(![2,4,5].includes(profile)) throw new Error('Browser runner profile must be 2, 4 or 5');
+  const regular=profile===5?3:2;
+  return {regular,crossingLanes:profile===2?[1,2]:[profile-1,profile]};
+}
+
+export function plan(tests,profile=2) {
+  const layout=profileLayout(profile);
   const all=canonical(tests);
   const fixed=crossings.map(name=>all.filter(t=>replay(t)&&title(t)===name));
   if(fixed.some(x=>x.length!==1)) throw new Error('Exactly one mandatory crossing of each kind required');
-  const loads=[445+35,199], shards=[[],[]], groups=new Map();
+  const fixedLoads=profile===2?[447+31,147]:[31,...new Array(layout.regular-1).fill(0)], groups=new Map();
   for(const t of all.filter(t=>!replay(t))) {
-    // Split existing independent top-level game tests, keep other files and nested suites together.
-    const group=t.file==='e2e/game.spec.ts'&&t.titles.length===1 ? key(t) : JSON.stringify([t.project,t.file]);
+    // Only reviewed independent top-level tests are split. If a reviewed file
+    // introduces nested suites, keep the entire file together conservatively.
+    const canSplit=independentFiles.has(t.file)&&all.filter(x=>x.file===t.file&&x.project===t.project).every(x=>x.titles.length===1);
+    const group=canSplit ? key(t) : JSON.stringify([t.project,t.file]);
     if(!groups.has(group)) groups.set(group,[]);
     groups.get(group).push(t);
   }
   const ranked=[...groups].map(([group,items])=>({group,items,seconds:items.reduce((n,t)=>n+(weights.get(title(t))??60),0)}))
     .sort((a,b)=>b.seconds-a.seconds||cmp(a.group,b.group));
-  for(const group of ranked) {
-    const i=loads[0]<=loads[1]?0:1;
-    shards[i].push(...group.items); loads[i]+=group.seconds;
+  if(ranked.length<layout.regular) throw new Error('Not enough independent regular groups');
+  let assignment,loads;
+  if(layout.regular===2) ({assignment,loads}=balance(ranked.map(g=>g.seconds),fixedLoads));
+  else {
+    // Three-way longest-processing-time allocation. Seed each lane once.
+    loads=[...fixedLoads]; assignment=[];
+    for(const [j,g] of ranked.entries()) {
+      const i=j<layout.regular?j:loads.indexOf(Math.min(...loads));
+      assignment.push(i); loads[i]+=g.seconds;
+    }
   }
+  const shards=Array.from({length:layout.regular},()=>[]);
+  for(let i=0;i<ranked.length;i++) shards[assignment[i]].push(...ranked[i].items);
   if(shards.some(s=>!s.length)) throw new Error('Empty regular shard');
-  return {version:1,sourceRun:'52381324476',unknownTestSeconds:60,estimatedSeconds:loads,
+  return {version:2,profile,crossingLanes:layout.crossingLanes,sourceRun:'52398034460',unknownTestSeconds:60,estimatedSeconds:profile===2?loads:[...loads,447,147],
     fixedCrossings:fixed.map(x=>x[0]),regular:shards.map(canonical)};
 }
-export function verify(p,selected,shard) {
-  if(![1,2].includes(shard)) throw new Error('Invalid shard');
-  if(JSON.stringify(canonical(p.regular[shard-1]).map(key))!==JSON.stringify(canonical(selected).map(key)))
+export function verify(p,selected,shard,kind='regular') {
+  const layout=profileLayout(p.profile);
+  if(!['regular','crossing'].includes(kind)) throw new Error('Invalid selection kind');
+  if(kind==='regular'&&(!Number.isInteger(shard)||shard<1||shard>layout.regular)) throw new Error('Invalid regular shard');
+  if(kind==='crossing'&&![1,2].includes(shard)) throw new Error('Invalid crossing');
+  const expected=kind==='crossing'?[p.fixedCrossings[shard-1]]:p.regular[shard-1];
+  if(JSON.stringify(canonical(expected).map(key))!==JSON.stringify(canonical(selected).map(key)))
     throw new Error('Selected Playwright tests differ from planned shard');
 }
+// Verify all lanes independently at the final gate, including re-computation
+// from each lane's complete discovery rather than trusting its reported plan.
+export function verifyRun(profile,read) {
+  const layout=profileLayout(profile);
+  const expected=plan(read('discovery-1.json'),profile);
+  for(let lane=1;lane<=profile;lane++) {
+    const actual=read('plan-'+lane+'.json');
+    if(JSON.stringify(actual)!==JSON.stringify(expected)||
+       JSON.stringify(plan(read('discovery-'+lane+'.json'),profile))!==JSON.stringify(expected))
+      throw new Error('Inconsistent complete inventory or plan on lane '+lane);
+    if(lane<=layout.regular) {
+      verify(expected,read('preflight-'+lane+'.json'),lane);
+      verify(expected,read('selected-'+lane+'.json'),lane);
+    }
+    const crossing=layout.crossingLanes.indexOf(lane)+1;
+    if(crossing) verify(expected,read('crossing-'+crossing+'.json'),crossing,'crossing');
+  }
+  return expected;
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const [mode,input,output,shardText,list]=process.argv.slice(2), shard=Number(shardText);
-  if(![1,2].includes(shard)) throw new Error('Invalid shard');
+  const [mode,input,output,shardText,list,profileText]=process.argv.slice(2), shard=Number(shardText);
   const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
   if(mode==='plan') {
-    const p=plan(read(input));
+    const profile=Number(profileText??2), layout=profileLayout(profile);
+    if(!Number.isInteger(shard)||shard<1||shard>profile) throw new Error('Invalid lane');
+    const p=plan(read(input),profile);
     fs.writeFileSync(output,JSON.stringify(p,null,2)+'\n');
-    fs.writeFileSync(list,p.regular[shard-1].map(selector).join('\n')+'\n');
-    console.log('Estimated shard seconds (not measured):',p.estimatedSeconds);
-  } else if(mode==='verify') verify(read(input),read(output),shard);
+    if(shard<=layout.regular) fs.writeFileSync(list,p.regular[shard-1].map(selector).join('\n')+'\n');
+    console.log('Estimated lane seconds (not measured):',p.estimatedSeconds);
+  } else if(mode==='verify') verify(read(input),read(output),shard,list??'regular');
+  else if(mode==='verify-run') verifyRun(Number(output),name=>read(input+'/'+name));
   else throw new Error('Unknown command');
 }
