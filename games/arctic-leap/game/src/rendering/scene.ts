@@ -189,7 +189,7 @@ export class SceneView {
       this.scenery.pack.group.visible = false;
       this.nodeWater = surface(...quality.ocean, 1100);
       this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
-        this.bear, course.seed, quality, profile);
+        this.bear, course.seed, quality, profile, course.floes.map(f => f.model));
       this.bear.traverse(o => {
         if (!(o instanceof SkinnedMesh) || !(o.material instanceof MeshStandardMaterial) ||
             o.material.transparent || o.material.alphaTest > 0 || !hasNodeGroom(o.geometry)) return;

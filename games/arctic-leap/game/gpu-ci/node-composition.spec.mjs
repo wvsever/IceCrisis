@@ -34,6 +34,12 @@ test('GPU-01 composes canonical models, node ocean, snow and daylight on actual 
       expect(frame.distinctColors).toBeGreaterThan(16);
       expect(frame.stateUnchanged).toBe(true);
       expect(frame.floePositions).toEqual(frame.expectedFloes);
+      expect(frame.ocean.edges).toHaveLength(1);
+      expect(frame.ocean.section).toBeNull();
+      const index = frame.ocean.indices[0], edge = frame.ocean.edges[0];
+      expect([edge.x, edge.z, edge.yaw]).toEqual(frame.expectedFloes[index]);
+      expect(edge.model).toBe(frame.floeModels[index]);
+      expect(edge.strength).toBeGreaterThan(0);
     }
     for (const id of result.models) expect(modelRequests).toContain('/models/' + id + '.glb');
     await page.locator('#composition-capture').screenshot({ path: info.outputPath('node-composition.png') });

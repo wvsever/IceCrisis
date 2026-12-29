@@ -4,6 +4,8 @@ import type { Vec3 } from '../simulation/math';
 import { Contact } from './contact';
 import { DAYLIGHT, type LightProfile } from './light';
 import { createOceanWaveMaterial } from './ocean-wave-material';
+import { selectOceanFloes, type OceanFloeSelection, type VisualOceanFloe } from './ocean-floe-selection';
+import type { FloeModel } from '../simulation/shapes';
 import type { Quality } from './quality';
 import { SnowNodeMaterials } from './snow-node';
 import { StableSunShadow } from './stable-sun-shadow';
@@ -15,6 +17,10 @@ import { createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight
 export class NodeEnvironment {
   private readonly releases: (() => void)[] = [];
   private readonly water;
+  private readonly oceanFloes: readonly VisualOceanFloe[];
+  private readonly quality: Quality;
+  private oceanSelection: OceanFloeSelection = { edges: [], indices: [], section: null };
+  get oceanDiagnostics() { return this.oceanSelection; }
   private readonly sky;
   private readonly sun;
   private readonly tracking;
@@ -26,12 +32,19 @@ export class NodeEnvironment {
     scene: Scene, renderer: WebGPURenderer, waterGeometry: BufferGeometry,
     floes: readonly Object3D[], private readonly bear: Object3D, seed: number,
     quality: Quality, private readonly profile: LightProfile = DAYLIGHT,
+    floeModels?: readonly FloeModel[],
   ) {
+    if (floeModels && floeModels.length !== floes.length) throw Error('Ocean floe identity count mismatch');
+    this.quality = quality;
+    this.oceanFloes = floeModels ? floes.map((root, index) => ({ root, model: floeModels[index]! })) : [];
     try {
       useNodeFilm(renderer, profile);
       renderer.shadowMap.enabled = true;
-      const ocean = createOceanWaveMaterial(quality.name, profile);
-      this.water = { mesh: new Mesh(waterGeometry, ocean.material), setTime: ocean.setTime };
+      const ocean = createOceanWaveMaterial(quality.name, profile, {
+        iceEdges: this.oceanFloes.length > 0,
+        submergedIce: this.oceanFloes.length > 0 && quality.name !== 'low',
+      });
+      this.water = { mesh: new Mesh(waterGeometry, ocean.material), setTime: ocean.setTime, setIceEdges: ocean.setIceEdges, setSubmergedIce: ocean.setSubmergedIce };
       this.water.mesh.frustumCulled = false;
       this.releases.push(() => { this.water.mesh.removeFromParent(); ocean.material.dispose(); });
       this.sky = createNodeSky(quality.cloudDetail, profile);
@@ -69,6 +82,9 @@ export class NodeEnvironment {
     if (this.disposed) throw new Error('Node environment has been disposed');
     this.water.mesh.position.set(anchor.x, 0, anchor.z);
     this.water.setTime(time);
+    this.oceanSelection = selectOceanFloes(this.oceanFloes, anchor, this.quality.name);
+    this.water.setIceEdges(this.oceanSelection.edges);
+    this.water.setSubmergedIce(this.oceanSelection.section);
     this.sky.position.copy(camera.position);
     this.tracking.follow(anchor, this.profile.sun.direction);
     this.contact.update(this.bear, supportTop, higher, over);
