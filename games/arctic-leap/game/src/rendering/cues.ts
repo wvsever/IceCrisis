@@ -2,19 +2,17 @@ import {
   BackSide, Color, GreaterDepth, Group, InstancedMesh, LessEqualDepth, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry,
 } from 'three';
 import { toLocal, type Course, type Fish, type FloePose } from '../simulation/course';
-import { clamp, lerp, type Vec3 } from '../simulation/math';
+import { clamp, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import type { JumpPrediction } from '../simulation/simulation';
 import { fishRipple } from './fish-ripple';
 import { createNodeMark } from './cue-node';
+import { BEAR_CLEARANCE, landingMarkSize, TRAJECTORY_DOTS, visitTrajectoryDots } from './cue-layout';
 
 const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
 /** A shape for every verdict, so that nobody has to tell them apart by colour. */
 const SHAPE = { ring: 0, safe: 1, uncertain: 2, water: 3, shade: 4 } as const;
 const VERDICT_SHAPE = { safe: SHAPE.safe, uncertain: SHAPE.uncertain, water: SHAPE.water } as const;
-const DOTS = 36;
-/** Metres in front of the bear where the preview starts: any closer and it is painted over the bear's back. */
-const CLEAR = 1;
 /** Seconds the marker stays after touchdown. */
 const LINGER = 0.15;
 /** How strongly the landing stays marked once the bear has jumped: nothing is left to choose. */
@@ -152,8 +150,8 @@ export class Cues {
     this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3, nodes));
     this.landing = new Mark(plane, 0xffffff, 0.016, 0.2, nodes);
     this.shade = new Mark(plane, 0x0f3560, 0, 0, nodes);
-    this.dots = new InstancedMesh(new SphereGeometry(0.034, 10, 8), this.paint, DOTS);
-    this.rims = new InstancedMesh(new SphereGeometry(0.046, 10, 8), new MeshBasicMaterial({ color: 0x0a2230, side: BackSide, toneMapped: false, fog: false }), DOTS);
+    this.dots = new InstancedMesh(new SphereGeometry(0.027, 10, 8), this.paint, TRAJECTORY_DOTS);
+    this.rims = new InstancedMesh(new SphereGeometry(0.036, 10, 8), new MeshBasicMaterial({ color: 0x0a2230, side: BackSide, toneMapped: false, fog: false }), TRAJECTORY_DOTS);
     this.rims.instanceMatrix = this.dots.instanceMatrix;
     this.dots.frustumCulled = this.rims.frustumCulled = false;
     this.group.add(...this.fish.map((m) => m.group), this.shade.group, this.landing.group, this.rims, this.dots);
@@ -178,8 +176,8 @@ export class Cues {
     const jump = preview ?? this.released;
     if (jump) {
       const { path, end, verdict } = jump, start = path[0]!, reach = Math.hypot(end.x - start.x, end.z - start.z);
-      const opacity = (preview ? clamp((reach - CLEAR) / 0.5, 0, 1) : FLYING * clamp(this.left / LINGER, 0, 1) * (end.y < 0.1 ? flying ? clamp((bear.y - end.y) / ABOVE, 0, 1) : 0 : 1));
-      this.landing.show({ x: end.x, y: Math.max(0.02, end.y + 0.02), z: end.z }, 0.58, opacity, VERDICT_SHAPE[verdict], VERDICT_COLOR[verdict], this.strength);
+      const opacity = (preview ? clamp((reach - BEAR_CLEARANCE) / 0.5, 0, 1) : FLYING * clamp(this.left / LINGER, 0, 1) * (end.y < 0.1 ? flying ? clamp((bear.y - end.y) / ABOVE, 0, 1) : 0 : 1));
+      this.landing.show({ x: end.x, y: Math.max(0.02, end.y + 0.02), z: end.z }, landingMarkSize(jump), opacity, VERDICT_SHAPE[verdict], VERDICT_COLOR[verdict], this.strength);
     } else this.landing.hide();
 
     if (flying) this.showShade(bear, poses);
@@ -214,15 +212,9 @@ export class Cues {
   private showPath(preview: JumpPrediction | null) {
     let count = 0;
     if (preview) {
-      const { path } = preview, start = path[0]!, first = path.findIndex((p) => Math.hypot(p.x - start.x, p.z - start.z) >= CLEAR);
-      // Fewer dots on a short jump, or they run together.
-      let length = 0;
-      for (let i = Math.max(1, first + 1); i < path.length; i++) length += Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.y - path[i - 1]!.y, path[i]!.z - path[i - 1]!.z);
-      const dots = Math.min(DOTS, Math.floor(length / 0.27));
-      if (first >= 0) for (let i = 0; i < dots; i++) {
-        const u = first + ((i + 1) / (dots + 1)) * (path.length - 1 - first), a = path[Math.floor(u)]!, b = path[Math.ceil(u)]!, f = u % 1;
-        this.dots.setMatrixAt(count++, this.matrix.makeTranslation(lerp(a.x, b.x, f), lerp(a.y, b.y, f), lerp(a.z, b.z, f)));
-      }
+      visitTrajectoryDots(preview.path, (x, y, z) => {
+        this.dots.setMatrixAt(count++, this.matrix.makeTranslation(x, y, z));
+      });
       this.dots.instanceMatrix.needsUpdate = true;
       this.paint.color.set(VERDICT_COLOR[preview.verdict]).multiplyScalar(this.strength);
     }
