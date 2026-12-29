@@ -1,4 +1,4 @@
-import { BEAR, DT, RECOVERY } from '../simulation/constants';
+import { BEAR, DT, JUMP, RECOVERY } from '../simulation/constants';
 import { fishPose, type Course } from '../simulation/course';
 import type { Point, Vec3 } from '../simulation/math';
 import type { Bear, GameState, JumpPrediction } from '../simulation/simulation';
@@ -50,6 +50,19 @@ const strokes = (tick: number) => Math.floor((tick * DT) / STROKE + REACH);
 export function strideOver(speed: number, seconds: number): number {
   const fast = Math.min(1, Math.max(0, (speed - BEAR.walkSpeed) / (BEAR.runSpeed - BEAR.walkSpeed)));
   return (speed * seconds) / (WALK_STRIDE + (RUN_STRIDE - WALK_STRIDE) * fast);
+}
+
+/** Phase traveled relative to the supporting ice, not its world-space drift.
+ * Retain the requested-speed gait calibration (shared with BearAnimation),
+ * but measure distance after authoritative edge correction. A discontinuity
+ * larger than a legal movement + scramble tick is not a walking step.
+ */
+export function groundStride(before: Bear, bear: Bear): number {
+  const speed = Math.hypot(bear.velocity.x, bear.velocity.z);
+  if (before.mode !== 'ice' || bear.mode !== 'ice' || before.floe !== bear.floe || bear.charge >= 0 || speed < 0.05) return 0;
+  const distance = Math.hypot(bear.local.x - before.local.x, bear.local.z - before.local.z);
+  if (!Number.isFinite(distance) || distance > (BEAR.runSpeed + JUMP.scrambleSpeed) * DT + 1e-8) return 0;
+  return strideOver(speed, distance / speed);
 }
 
 /** Watches the game state and says what just happened. Reads the simulation, never changes it, and needs no browser. */
@@ -137,9 +150,10 @@ export class MomentTracker {
 
   private walk(bear: Bear, before: Bear, found: Moment[]) {
     const speed = Math.hypot(bear.velocity.x, bear.velocity.z);
-    if (bear.mode !== 'ice' || before.mode !== 'ice' || bear.charge >= 0 || speed < 0.05) return;
+    const advance = groundStride(before, bear);
+    if (advance <= 0) return;
     const from = this.stride, running = speed > (BEAR.walkSpeed + BEAR.runSpeed) / 2, gait = running ? GAIT.run : GAIT.walk;
-    this.stride += strideOver(speed, DT);
+    this.stride += advance;
     const sin = Math.sin(bear.yaw), cos = Math.cos(bear.yaw);
     for (const paw of ['FL', 'FR', 'HL', 'HR'] as const) {
       if (Math.floor(this.stride - gait.down[paw]) === Math.floor(from - gait.down[paw])) continue;
