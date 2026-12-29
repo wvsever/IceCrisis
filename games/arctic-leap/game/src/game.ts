@@ -10,6 +10,7 @@ import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
+import type { NodeScene } from './rendering/node-scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
 import { admitBackend, AUTOMATIC_WEBGPU_QUALIFIED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
 import { GpuFrames } from './rendering/gpu-frames';
@@ -36,29 +37,36 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // The sounds are made beside all the rest, and are needed last. Opening them never fails.
   const opening = Sound.open(options.audio, host, !!options.onDebug);
   let nodes: WebGPUGraphics | undefined;
+  let parts: Promise<NodeScene> | undefined;
   let scene: SceneView;
   let startup: StartupSelection;
   let constructed: SceneView | undefined;
   try {
     const assets = await loadAssets(host);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_QUALIFIED,
-      !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => WebGPUGraphics.openForGame());
+      !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => {
+        // Read beside the renderer. If it fails, waiting for it below reports it.
+        parts = import('./rendering/node-scene');
+        parts.catch(() => {});
+        return WebGPUGraphics.openForGame();
+      });
     startup = admission.selection;
     nodes = admission.session;
-    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes);
-    if (nodes) {
+    const native = nodes && parts ? { graphics: nodes, parts: await parts } : undefined;
+    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, native);
+    if (native) {
       // The environment constructor submits its PMREM bake. Complete and
       // validate that work before compiling the full scene or advancing time.
-      const native = nodes;
-      native.device.pushErrorScope('validation');
+      const { graphics } = native;
+      graphics.device.pushErrorScope('validation');
       try {
         constructed = buildScene();
-        await native.device.queue.onSubmittedWorkDone();
+        await graphics.device.queue.onSubmittedWorkDone();
       } finally {
-        const validation = await native.device.popErrorScope();
+        const validation = await graphics.device.popErrorScope();
         if (validation) throw Error(`WebGPU environment initialization: ${validation.message}`);
       }
-      if (native.diagnostics.phase !== 'ready') throw Error('WebGPU device lost during environment initialization');
+      if (graphics.diagnostics.phase !== 'ready') throw Error('WebGPU device lost during environment initialization');
       scene = constructed;
     } else {
       scene = constructed = buildScene();

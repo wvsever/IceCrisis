@@ -9,12 +9,8 @@ import { placePack } from '../world/pack';
 import { decorate, type FarBerg } from '../world/decoration';
 import { airAt } from './film';
 import { createPanorama } from './panorama';
-import { createPanoramaNodeMaterial } from './panorama-node';
-import { createFarBergNodeMaterial } from './far-berg-node';
-import { createSlushNodeMaterial } from './slush-node';
+import type { NodeScene } from './node-scene';
 import { PackIce } from './pack-ice';
-import { usePackNodeMaterial, SceneryCullCamera } from './pack-node';
-import { brashNodeResources } from './brash-node';
 import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
 import type { Quality, QualityName } from './quality';
 import { DAYLIGHT, dimmed, type LightProfile } from './light';
@@ -50,17 +46,17 @@ export class Scenery {
   readonly pack: PackIce;
   private readonly slush: ReturnType<typeof slush>;
   private readonly cloth: { mesh: Mesh<BufferGeometry>; rest: Float32Array };
-  private readonly nodeCull?: SceneryCullCamera;
+  private readonly nodeCull?: InstanceType<NodeScene['SceneryCullCamera']>;
 
   /** Explicit opt-in; callers must use WebGPURenderer, including its WebGL backend. */
-  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT, nodes = false) {
+  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT, nodes?: NodeScene) {
     const plan = decorate(course), level = SCENERY[quality.name];
-    if (nodes) this.nodeCull = new SceneryCullCamera();
+    if (nodes) this.nodeCull = new nodes.SceneryCullCamera();
     const land = createPanorama(plan.horizon, level.columns, light);
     this.land = land;
     if (nodes) {
       const original = land.material;
-      this.land.material = createPanoramaNodeMaterial(original);
+      this.land.material = nodes.createPanoramaNodeMaterial(original);
       original.dispose(); // Texture stays attached to the new material.
     }
     this.icebergs = plan.nearBergs.map((b) => {
@@ -73,10 +69,10 @@ export class Scenery {
     this.slush = slush(this.icebergs, light, nodes);
     const pieces = plan.ice.slice(0, Math.round(plan.ice.length * level.ice));
     this.ice = Array.from({ length: ICE_VARIANTS }, (_, variant) => pieces.filter((p) => iceVariant(p) === variant))
-      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch, nodes ? brashNodeResources(variant) : undefined)] : []);
+      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch, nodes ? nodes.brashNodeResources(variant) : undefined)] : []);
     const pack = placePack(course, plan.nearBergs);
     this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)));
-    if (nodes) usePackNodeMaterial(this.pack);
+    if (nodes) nodes.usePackNodeMaterial(this.pack);
     this.flag = new Group();
     this.cloth = pennant(light);
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);
@@ -182,8 +178,8 @@ void main() {
 export const byLooks = (bergs: readonly FarBerg[]) => [...bergs].sort((a, b) => (b.width * b.height) / (b.x ** 2 + b.z ** 2) - (a.width * a.height) / (a.x ** 2 + a.z ** 2));
 
 /** Icebergs too far away to need a model. Each has its own mesh, so those out of view are not drawn. */
-function farBergs(bergs: readonly FarBerg[], light: LightProfile, quality: QualityName, nodes: boolean): Group {
-  const group = new Group(), material = nodes ? createFarBergNodeMaterial(quality, light) : new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment(light), uniforms: { uSunColor: { value: light.sun.color } } });
+function farBergs(bergs: readonly FarBerg[], light: LightProfile, quality: QualityName, nodes?: NodeScene): Group {
+  const group = new Group(), material = nodes ? nodes.createFarBergNodeMaterial(quality, light) : new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment(light), uniforms: { uSunColor: { value: light.sun.color } } });
   for (const b of bergs) group.add(new Mesh(farBergGeometry([b]), material));
   return group;
 }
@@ -283,7 +279,7 @@ void main() {
 const WATER = 0.05;
 
 /** Foam and slush around the larger icebergs. The outline is measured on the model, so it fits any of them. */
-function slush(icebergs: readonly Object3D[], light: LightProfile, nodes: boolean) {
+function slush(icebergs: readonly Object3D[], light: LightProfile, nodes?: NodeScene) {
   const positions: number[] = [], out: number[] = [], index: number[] = [], spokes = 72, point = new Vector3();
   for (const berg of icebergs) {
     berg.updateMatrixWorld(true);
@@ -319,7 +315,7 @@ function slush(icebergs: readonly Object3D[], light: LightProfile, nodes: boolea
   const geometry = geometryOf(positions, index);
   geometry.setAttribute('aOut', new BufferAttribute(new Float32Array(out), 1));
   if (nodes) {
-    const { material, setTime } = createSlushNodeMaterial(light);
+    const { material, setTime } = nodes.createSlushNodeMaterial(light);
     const mesh = new Mesh(geometry, material);
     mesh.renderOrder = 1;
     return { mesh, setTime };

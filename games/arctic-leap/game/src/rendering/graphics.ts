@@ -27,8 +27,10 @@ export class LegacyGraphics implements SceneRenderer {
   private phase: GraphicsPhase = 'ready';
   onChange?: (phase: GraphicsPhase) => void;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, debug = false) {
     this.legacy = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // Asking for the logs of every shader makes the page wait for the graphics card, and tells a player nothing.
+    this.legacy.debug.checkShaderErrors = debug || import.meta.env.DEV;
     this.canvas.tabIndex = -1;
     this.canvas.setAttribute('aria-label', 'Game view');
     this.canvas.addEventListener('webglcontextlost', this.lost);

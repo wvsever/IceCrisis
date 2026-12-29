@@ -1,7 +1,7 @@
 import { Group, Mesh, MeshStandardMaterial, ShaderLib, SphereGeometry, Vector4 } from 'three';
 import { expect, test } from 'vitest';
 import { fishIncidentTransmission, fishWaterLight, FISH_LIGHT_DEPTH_LIMIT } from '../src/rendering/moonlit-fish';
-import { WATER_EXTINCTION } from '../src/rendering/ocean-optics';
+import { WATER_EXTINCTION } from '../src/rendering/water-extinction';
 
 type Shader = Parameters<MeshStandardMaterial['onBeforeCompile']>[0];
 const compile = (material: MeshStandardMaterial) => {
