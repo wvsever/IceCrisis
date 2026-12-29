@@ -11,6 +11,7 @@ import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
+import { admitBackend, AUTOMATIC_WEBGPU_QUALIFIED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
 import { GpuFrames } from './rendering/gpu-frames';
 import { LIGHTS } from './rendering/light';
 import type { LightName } from './rendering/light-names';
@@ -22,30 +23,28 @@ import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { /** Everything is loaded and the first picture is about to be drawn: the container has to be visible from here on. */ onReady?(): void; graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
-export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null }
+export interface GameOptions { /** Everything is loaded and the first picture is about to be drawn: the container has to be visible from here on. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
 
 export async function startGame(container: HTMLElement, host: HostAdapter, options: GameOptions = {}): Promise<RunningGame> {
   const profile = LIGHTS[options.light ?? 'daylight'];
-  // Aurora still uses the established GLSL pipeline. Do not silently substitute daylight.
-  if (options.graphicsBackend === 'webgpu' && profile.night) throw Error('Experimental WebGPU startup failed: polar night is not yet supported');
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
   // The sounds are made beside all the rest, and are needed last. Opening them never fails.
   const opening = Sound.open(options.audio, host, !!options.onDebug);
   let nodes: WebGPUGraphics | undefined;
   let scene: SceneView;
+  let startup: StartupSelection;
   let constructed: SceneView | undefined;
   try {
     const assets = await loadAssets(host);
-    if (options.graphicsBackend === 'webgpu') {
-      const opened = await WebGPUGraphics.openForGame();
-      if (opened.status !== 'ready') throw Error('Explicit WebGPU startup failed: ' + opened.status);
-      nodes = opened.session;
-    }
+    const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_QUALIFIED,
+      !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => WebGPUGraphics.openForGame());
+    startup = admission.selection;
+    nodes = admission.session;
     const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes);
     if (nodes) {
       // The environment constructor submits its PMREM bake. Complete and
@@ -64,6 +63,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     } else {
       scene = constructed = buildScene();
     }
+    if (scene.graphics.diagnostics.backend !== startup.selected) throw Error('Renderer selection mismatch');
+    scene.canvas.dataset.backend = scene.graphics.diagnostics.backend;
+    scene.canvas.dataset.backendRequested = startup.requested;
+    scene.canvas.dataset.backendReason = startup.reason;
   } catch (error) {
     try {
       if (constructed) constructed.dispose();
@@ -232,7 +235,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     }
   }
 
-  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport() });
+  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.
