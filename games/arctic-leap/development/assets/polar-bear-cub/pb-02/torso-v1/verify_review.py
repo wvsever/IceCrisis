@@ -45,13 +45,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--head", required=True)
-    parser.add_argument("--variant", choices=("baseline","pb02"))
+    parser.add_argument("--variant", choices=("baseline","pb02","pb02-v2"))
+    parser.add_argument("--candidate", choices=("pb02","pb02-v2"), default="pb02")
     args = parser.parse_args()
     if args.variant:
         verify(args.root, args.head, args.variant)
     else:
         baseline = verify(args.root / "baseline", args.head, "baseline")
-        candidate = verify(args.root / "pb02", args.head, "pb02")
+        candidate = verify(args.root / args.candidate, args.head, args.candidate)
         require(baseline["hashes"]["model.glb"] != candidate["hashes"]["model.glb"],
                 "Candidate GLB identical to baseline")
         print("Matched evidence verified; topology, pose, anatomy and independent acceptance remain open.")
