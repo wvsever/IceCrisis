@@ -1,4 +1,4 @@
-import { Bone, BufferAttribute, MeshStandardMaterial, Object3D, PerspectiveCamera, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
+import { Bone, BufferAttribute, Matrix4, MeshStandardMaterial, Object3D, PerspectiveCamera, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
 import { describe, expect, test } from 'vitest';
 import { NodeCoatShell } from '../src/rendering/fur-node-shell';
 import { dryCoat } from '../src/rendering/fur-weather';
@@ -15,6 +15,8 @@ describe('node shell contract', () => {
     const source = new MeshStandardMaterial(), parent = new Object3D(), bone = new Bone();
     const skin = new SkinnedMesh(geometry, source), skeleton = new Skeleton([bone]);
     parent.add(bone, skin); parent.updateMatrixWorld(true); skin.bind(skeleton);
+    expect(() => new NodeCoatShell(skin, source, { layers: NaN, mirror: 4, triangles: 3000 })).toThrow('Invalid node shell quality budget');
+    expect(parent.children).toEqual([bone, skin]);
     const coat = new NodeCoatShell(skin, source, { layers: 16, mirror: 4, triangles: 3000 });
     expect(coat.mesh.skeleton).toBe(skeleton);
     expect(coat.mesh.geometry.getAttribute('position')).toBe(geometry.getAttribute('position'));
@@ -35,6 +37,34 @@ describe('node shell contract', () => {
     expect(coat.mesh.visible).toBe(false);
     expect(coat.mesh.geometry.instanceCount).toBe(0);
     coat.use('main');
+    // Mesh-local pose may change independently of the common ancestor.
+    skin.position.set(1, 2, 3);
+    skin.rotation.set(0.1, 0.2, 0.3);
+    skin.scale.set(1.1, 0.9, 1.2);
+    coat.use('main');
+    expect(coat.mesh.position.toArray()).toEqual(skin.position.toArray());
+    expect(coat.mesh.quaternion.toArray()).toEqual(skin.quaternion.toArray());
+    expect(coat.mesh.scale.toArray()).toEqual(skin.scale.toArray());
+    // Manual local matrices must also be copied without decomposition.
+    skin.matrixAutoUpdate = false;
+    skin.matrix.copy(new Matrix4().makeTranslation(0, 0, 0));
+    skin.matrixWorldNeedsUpdate = true;
+    coat.use('main');
+    expect(coat.mesh.matrixAutoUpdate).toBe(false);
+    expect(coat.mesh.matrix.elements).toEqual(skin.matrix.elements);
+    // A parented camera's local position is not its world position.
+    const cameraParent = new Object3D();
+    cameraParent.position.z = 14;
+    cameraParent.add(camera);
+    camera.position.set(0, 0, 0);
+    coat.use('main', camera);
+    expect(coat.mesh.geometry.instanceCount).toBe(8);
+    skin.visible = false;
+    coat.use('main');
+    expect(coat.mesh.visible).toBe(false);
+    skin.visible = true;
+    coat.use('main');
+    expect(coat.mesh.geometry.instanceCount).toBe(16);
     const graph = coat.mesh.material.positionNode;
     coat.weather({ ...dryCoat(), wet: 1, line: 1 });
     expect(coat.mesh.material.positionNode).toBe(graph);
