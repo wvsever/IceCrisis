@@ -84,8 +84,11 @@ test('pause, focus loss, restart and exit', async ({ page }) => {
 
 test('the mouse is captured, aims, and is released by pausing', async ({ page }) => {
   await page.goto('/?debug&quality=low');
-  await page.mouse.move(400, 200);
-  await page.click('#start');
+  // Position the pointer on Start before activating it, so Playwright does not
+  // deliver a separate pointer move while the game is acquiring pointer lock.
+  const startButton = page.locator('#start');
+  await startButton.hover();
+  await startButton.click();
   await page.waitForFunction(() => 'arcticLeap' in window && document.pointerLockElement !== null);
   const aim = () => page.evaluate(() => (window as any).arcticLeap.aim());
   // Capturing must not swing the view by itself.
