@@ -294,7 +294,7 @@ jobs:
           const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GH_TOKEN, HEAD_SHA, PROFILE } = process.env;
           const root = GITHUB_API_URL + '/repos/' + GITHUB_REPOSITORY + '/actions/runs/' + GITHUB_RUN_ID;
           async function get(url) {
-            const response = await fetch(url, {headers: {Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json'}});
+            const response = await fetch(url, {headers: {Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json'}, signal: AbortSignal.timeout(8000)});
             if (!response.ok) throw new Error('Actions telemetry HTTP ' + response.status);
             return response.json();
           }
@@ -310,17 +310,25 @@ jobs:
             startOffsetSeconds: elapsed(run.created_at,j.started_at),
             executionSeconds: elapsed(j.started_at,j.completed_at)
           })).sort((a,b)=>a.name.localeCompare(b.name));
+          const selector = listing.jobs.find(j => j.name === 'Select browser timing snapshot');
+          const gate = listing.jobs.find(j => j.name === 'game');
           const complete = lanes.length === Number(PROFILE) && lanes.every(j=>j.executionSeconds!==null);
           const starts = lanes.map(j=>Date.parse(j.startedAt)), ends = lanes.map(j=>Date.parse(j.completedAt));
           const report = {version:1, head:HEAD_SHA, runId:GITHUB_RUN_ID, attempt:GITHUB_RUN_ATTEMPT, profile:Number(PROFILE),
-            lanes, complete, summedRunnerSeconds:complete?lanes.reduce((sum,j)=>sum+j.executionSeconds,0):null,
+            lanes, complete,
+            selectorQueueSeconds:elapsed(selector?.created_at,selector?.started_at),
+            selectorExecutionSeconds:elapsed(selector?.started_at,selector?.completed_at),
+            gateQueueSeconds:elapsed(gate?.created_at,gate?.started_at),
+            runToGateStartSeconds:elapsed(run.created_at,gate?.started_at),
+            maxBrowserQueueSeconds:lanes.length===Number(PROFILE)&&lanes.every(j=>j.queueSeconds!==null)?Math.max(...lanes.map(j=>j.queueSeconds)):null,
+            summedRunnerSeconds:complete?lanes.reduce((sum,j)=>sum+j.executionSeconds,0):null,
             browserWallSeconds:complete?Math.round((Math.max(...ends)-Math.min(...starts))/1000):null,
             runToLastBrowserCompletionSeconds:complete?elapsed(run.created_at,new Date(Math.max(...ends)).toISOString()):null,
             note:'Latest job observations; reruns may mix attempts. Start offset from workflow creation is not pure queue latency. Runner seconds are elapsed job times, not billing or GPU time.'};
           fs.mkdirSync('ci-evidence/timing',{recursive:true});
           fs.writeFileSync('ci-evidence/timing/runner-execution.json',JSON.stringify(report,null,2)+'\n');
           const val=n=>n===null?'unavailable':n+' s';
-          const lines=['## Browser runner observations (profile '+PROFILE+')','','| Lane | Queue (if available) | Start offset | Execution |','| --- | ---: | ---: | ---: |',...lanes.map(j=>'| '+j.name+' | '+val(j.queueSeconds)+' | '+val(j.startOffsetSeconds)+' | '+val(j.executionSeconds)+' |'),'','Browser wall time: '+val(report.browserWallSeconds),'','Summed runner time: '+val(report.summedRunnerSeconds),'',report.note,''];
+          const lines=['## Browser runner observations (profile '+PROFILE+')','','| Lane | Queue (if available) | Start offset | Execution |','| --- | ---: | ---: | ---: |',...lanes.map(j=>'| '+j.name+' | '+val(j.queueSeconds)+' | '+val(j.startOffsetSeconds)+' | '+val(j.executionSeconds)+' |'),'','Browser wall time: '+val(report.browserWallSeconds),'','Summed runner time: '+val(report.summedRunnerSeconds),'','Selector queue / execution: '+val(report.selectorQueueSeconds)+' / '+val(report.selectorExecutionSeconds),'','Maximum browser queue: '+val(report.maxBrowserQueueSeconds),'','Final gate queue: '+val(report.gateQueueSeconds),'','Workflow creation to final gate start: '+val(report.runToGateStartSeconds),'',report.note,''];
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
           JS
       - name: Compare estimated browser execution profiles
