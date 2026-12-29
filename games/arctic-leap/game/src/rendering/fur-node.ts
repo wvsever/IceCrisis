@@ -106,18 +106,21 @@ class FurLight extends PhysicalLightingModel {
       return smoothstep(-1, 0, th).mul(pow(th.mul(th).oneMinus().max(1e-6), power.mul(0.5)));
     };
     const first = lobe(normalize(t.sub(n.mul(shift.add(0.10)))), mix(mix(16, 36, guard), 70, wet)), second = lobe(normalize(t.add(n.mul(shift.add(0.16)))), float(10));
-    const shine = vec3(mix(mix(0.024, 0.045, guard), mix(seen.mass, 1.4, seen.soaked).mul(0.105), wet)).mul(first).add(diffuseColor.rgb.mul(0.025).mul(second));
+    const shine = vec3(mix(mix(0.024, 0.045, guard), seen.mass.mul(mix(3, 6, seen.soaked)).mul(0.075), wet)).mul(first).add(diffuseColor.rgb.mul(0.025).mul(second));
     directSpecular.addAssign(color.mul(share).mul(nl.mul(1.4).add(0.25).clamp(0, 1)).mul(seen.light).mul(step(1e-6, reach)).mul(shine));
   }
 
   override indirect(builder: NodeBuilder) {
     super.indirect(builder);
-    const { reflectedLight } = (builder as unknown as { context: { reflectedLight: Record<'indirectDiffuse' | 'indirectSpecular', Vec3> } }).context, { share, guard } = seen;
+    const { reflectedLight, irradiance } = (builder as unknown as { context: { reflectedLight: Record<'indirectDiffuse' | 'indirectSpecular', Vec3>; irradiance: Vec3 } }).context, { share, guard } = seen;
     reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), scattered(mix(mix(0.64, 0.84, seen.far), 1, seen.depth.add(seen.tip).mul(0.5)).mul(seen.light.mul(0.5).add(0.5))), share));
     // Sunlit snow fills the half of the view below the horizon: an upright flank sees half as much of it as the belly. The sky light does not know about the ground.
     const down = normalWorld.y.mul(-0.5).add(0.5);
     reflectedLight.indirectDiffuse.addAssign(this.bounce.mul(down).mul(scattered(mix(0.35, 1, seen.light))).mul(lambert()));
-    reflectedLight.indirectSpecular.mulAssign(mix(1, mix(0.12, 0.38, guard), share));
+    reflectedLight.indirectSpecular.mulAssign(mix(1, mix(mix(0.12, 0.38, guard), 0.85, seen.soaked), share));
+    // A film of water on the hair mirrors the sky where one looks along it.
+    const graze = normalView.dot(positionViewDirection).clamp(0, 1).oneMinus();
+    reflectedLight.indirectSpecular.addAssign(irradiance.div(Math.PI).mul(share).mul(seen.wet).mul(seen.mass).mul(mix(0.5, 1, seen.soaked)).mul(graze.mul(graze).mul(graze).mul(0.32).add(0.012)));
   }
 }
 
@@ -155,9 +158,9 @@ const HAIR = 0.5, HAIR_STEP = 0.0019;
 /** The coat for WebGPU, with the same recipe as `fur-shader`. Keep the two alike. */
 export function nodeHair(): Hair {
   const strands = atlasTexture();
-  const layers = uniform(1), wetness = uniform(0), line = uniform(0), snow = uniform(0), coatSnow = uniform(0), bounce = uniform(1), ground = uniform(SNOW_LIGHT.clone()), sea = uniform(new Vector3());
+  const layers = uniform(1), wetness = uniform(0), line = uniform(0), snow = uniform(0), coatSnow = uniform(0), bounce = uniform(1), ground = uniform(SNOW_LIGHT.clone()), sea = uniform(new Vector3()), lap = uniform(0);
   const uniforms = {
-    uStrands: { value: strands }, uLayers: layers, uWet: wetness, uWetLine: line, uSnow: snow, uCoatSnow: coatSnow, uBounce: bounce, uGround: ground, uSea: sea,
+    uStrands: { value: strands }, uLayers: layers, uWet: wetness, uWetLine: line, uSnow: snow, uCoatSnow: coatSnow, uBounce: bounce, uGround: ground, uSea: sea, uLap: lap,
   } as unknown as FurUniforms;
 
   /** One version of the cube of hair. */
@@ -214,8 +217,10 @@ export function nodeHair(): Hair {
     const lockAt = varying(furLock), hairSeen = varying(mat3(modelViewMatrix as never).mul(turned(along)) as unknown as Vec3);
     const eyeAway = transpose(mat3(modelWorldMatrix as never)).mul(cameraPosition.sub(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz)) as unknown as Vec3;
     const eye = varying(turn ? transpose(turn).mul(eyeAway) as unknown as Vec3 : eyeAway);
-    // Metres under the water.
-    const sunk = sea.x.add(sea.y.mul(positionWorld.x)).add(sea.z.mul(positionWorld.z)).sub(positionWorld.y);
+    // Metres under the water. Small waves lap up and down the coat, so the water does not cut the body off along a straight line.
+    const sunk = varying(sea.x.add(sea.y.mul(positionWorld.x)).add(sea.z.mul(positionWorld.z)).sub(positionWorld.y)
+      .add(positionWorld.x.mul(17).add(positionWorld.z.mul(11)).sub(lap.mul(3.1)).sin().mul(0.013))
+      .add(positionWorld.z.mul(29).sub(positionWorld.x.mul(13)).sub(lap.mul(4.3)).sin().mul(0.008)));
 
     m.colorNode = Fn(() => {
       const color = vec3(materialColor.rgb).toVar(), alpha = float(1).toVar();
@@ -291,11 +296,12 @@ export function nodeHair(): Hair {
       }
       if (!soft && !skin) Discard(alpha.lessThan(0.5));
 
-      const mass = float(0.72).toVar(), broad = float(0).toVar();
+      const mass = float(0.72).toVar(), broad = float(0).toVar(), locks = float(0.72).toVar();
       if (!lock && source.aoMap) {
         // From the distance of the game camera only broad locks are left to see. The model brings them, in the shade between the hairs.
         broad.assign(far.mul(smoothstep(0.004, 0.016, dry)));
-        mass.assign(mix(mass, smoothstep(0.50, 1, texture(source.aoMap).r), broad));
+        locks.assign(smoothstep(0.50, 1, texture(source.aoMap).r));
+        mass.assign(mix(mass, locks, broad));
       }
       // Water lays most of the coat flat: the shade between the broad locks fades, and only here and there does the hair part into strings.
       mass.assign(mix(mass, 0.80, wet.mul(0.6)));
@@ -337,9 +343,12 @@ export function nodeHair(): Hair {
       color.mulAssign(mix(vec3(1), tint.mul(mix(vec3(1), mix(vec3(0.70, 0.69, 0.67), vec3(1.10, 1.09, 1.07), strings.x), wet)), share));
       // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
       color.mulAssign(mix(vec3(1), vec3(0.78, 0.75, 0.70), wet.mul(share.oneMinus())));
-      // Just above the water the coat is soaked, and a little darker still. A swimming polar bear stays nearly white.
-      seen.soaked.assign(wet.mul(smoothstep(-0.10, -0.005, sunk)));
-      color.mulAssign(wet.mul(0.04).oneMinus().mul(seen.soaked.mul(0.10).oneMinus()));
+      // Just above the water the coat is soaked, and a little darker still. The band stays narrow, and a swimming polar bear stays nearly white. Water climbs a little further along one lock than along the next; more than a little looks like stripes.
+      const string = mix(strings.x, locks.mul(0.3).add(0.35), broad).toVar(), climb = mix(0.080, 0.045, string);
+      seen.soaked.assign(wet.mul(smoothstep(climb.negate(), -0.01, sunk)));
+      // Out of the water it drains downwards: legs and belly stay soaked the longest.
+      seen.soaked.assign(max(seen.soaked, wet.mul(wet).mul(wet).mul(0.35).mul(smoothstep(0.22, 0.52, root.y.add(string.mul(0.14))).oneMinus())));
+      color.mulAssign(wet.mul(0.04).oneMinus().mul(mix(vec3(1), vec3(0.78, 0.78, 0.76), seen.soaked)));
       if (!lock) {
         // Loose snow holds on to the hair of the paws, and powder settles on the back, head and shoulders.
         const paws = snow.mul(share).mul(smoothstep(0.02, 0.17, root.y).oneMinus()).mul(smoothstep(0.55, 0.95, seen.tip)).mul(smoothstep(0.40, 0.75, tone));
@@ -349,16 +358,18 @@ export function nodeHair(): Hair {
       return vec4(color, alpha);
     })();
     // The authored roughness stays where no hair grows, as on the muzzle and the pads.
-    m.roughnessNode = mix(materialRoughness, mix(mix(0.94, 0.72, seen.guard).add(seen.shift.mul(0.08)), 0.58, seen.wet).clamp(0.55, 1), seen.share);
+    m.roughnessNode = mix(materialRoughness, mix(mix(0.94, 0.72, seen.guard).add(seen.shift.mul(0.08)), mix(0.58, 0.40, seen.soaked), seen.wet).clamp(0.38, 1), seen.share);
     // Locks lie over one another like shingles: their ends turn down towards the tip, their backs towards the root.
     if (!lock) m.normalNode = Fn(() => {
       const n = vec3(materialNormal as unknown as Vec3).toVar();
       return normalize(n.add(seen.tangent.sub(n.mul(seen.tangent.dot(n))).mul(seen.relief).mul(mix(0.9, 0.7, seen.wet))));
     })();
-    // Light is lost on its way through the water, so the body fades into it with depth. Small ripples wet the coat up and down, so there is no sharp line.
+    // Light is lost on its way through the water. The film that laps over the hair has the colour of the sea around it, as bright as the light on the bear; deeper down it gets dark.
     m.outputNode = Fn(() => {
-      const c = output.rgb, below = mix(vec3(0.002, 0.028, 0.050), c.mul(vec3(0.28, 0.50, 0.56)), exp(sunk.max(0).mul(-13)));
-      return vec4(mix(c, below, smoothstep(-0.015, 0.03, sunk)), output.a);
+      const c = output.rgb.toVar(), deep = sunk.max(0).toVar(), lit = c.dot(vec3(2, 5, 1)).clamp(0.02, 1);
+      const sea = mix(vec3(0.002, 0.028, 0.050), vec3(0.040, 0.150, 0.205), exp(deep.mul(-40))).mul(lit);
+      const below = mix(sea, c.mul(vec3(0.28, 0.50, 0.56)), exp(deep.mul(-13)).mul(0.7));
+      return vec4(mix(c, below, smoothstep(-0.012, 0.010, sunk)), output.a);
     })();
     return m;
   };

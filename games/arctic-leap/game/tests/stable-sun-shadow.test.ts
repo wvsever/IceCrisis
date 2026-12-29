@@ -2,7 +2,7 @@ import { DirectionalLight, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { DAYLIGHT } from '../src/rendering/light';
 import { QUALITY } from '../src/rendering/quality';
-import { StableSunShadow } from '../src/rendering/stable-sun-shadow';
+import { StableSunShadow, SUN_FILTER_METRES, sunFilterRadius } from '../src/rendering/stable-sun-shadow';
 import { createDaylightSun } from '../src/rendering/webgpu-lighting';
 
 test('sub-texel lateral tracking is stable and a boundary crossing shifts exactly one texel', () => {
@@ -92,4 +92,21 @@ test('invalid map dimensions and zoom cannot corrupt the last valid shadow trans
   expect(sun.target.position.equals(target)).toBe(true);
   expect(sun.shadow.camera.up.equals(up)).toBe(true);
   sun.shadow.dispose();
+});
+
+test('shadow filter radius preserves its metric footprint across quality presets', () => {
+  for (const [quality, expected] of [[QUALITY.low, 1.5], [QUALITY.medium, 3], [QUALITY.high, 6]] as const) {
+    const sun = createDaylightSun(quality);
+    const tracker = new StableSunShadow(sun);
+    tracker.follow({ x: 0, y: 0, z: 0 }, DAYLIGHT.sun.direction);
+    expect(sun.shadow.radius).toBeCloseTo(expected, 12);
+    expect(sun.shadow.radius * tracker.diagnostics().texel[0]).toBeCloseTo(SUN_FILTER_METRES, 12);
+    expect(sun.shadow.mapSize.x).toBe(quality.shadowSize);
+    sun.shadow.dispose();
+  }
+  expect(sunFilterRadius(0.01, 0.03125)).toBeCloseTo(1.5, 12);
+  expect(sunFilterRadius(0.001, 0.001)).toBe(6);
+  expect(sunFilterRadius(1, 1)).toBe(1);
+  expect(() => sunFilterRadius(0, 1)).toThrow();
+  expect(() => sunFilterRadius(NaN, 1)).toThrow();
 });

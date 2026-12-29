@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu';
-import { float, mix, vec2 } from 'three/tsl';
+import { float, mix, vec2, vec4 } from 'three/tsl';
 
 /** Lattice period, in cells. Rebase large world coordinates before sampling.
  * This is deterministic cosmetic value noise, not random gameplay state.
@@ -22,10 +22,17 @@ export function latticeHash2D(p: Node<'vec2'>) {
  * Coordinates are dimensionless cells; choose explicit spatial scale and offset.
  */
 export function valueNoise2D(p: Node<'vec2'>) {
-  const i = p.floor(), f = p.fract();
-  const t = f.mul(f).mul(vec2(3, 3).sub(f.mul(2)));
-  return mix(mix(latticeHash2D(i), latticeHash2D(i.add(vec2(1, 0))), t.x),
-    mix(latticeHash2D(i.add(vec2(0, 1))), latticeHash2D(i.add(vec2(1, 1))), t.x), t.y);
+  const i = p.floor().toVar(), f = p.fract().toVar();
+  const t = f.mul(f).mul(vec2(3, 3).sub(f.mul(2))).toVar();
+  // Four independent corners in XYZW lanes: (0,0), (1,0), (0,1), (1,1).
+  // Preserve scalar polynomial evaluation order and period; sharing the
+  // vector intermediates reduces repeated generated expressions.
+  const wrap4 = (n: Node<'vec4'>) => n.sub(n.div(NOISE_PERIOD).floor().mul(NOISE_PERIOD));
+  const x = wrap4(vec4(i.x, i.x.add(1), i.x, i.x.add(1))).toVar();
+  const y = wrap4(vec4(i.y, i.y, i.y.add(1), i.y.add(1))).toVar();
+  const n = wrap4(x.mul(73).add(y.mul(157)).add(x.mul(y).mul(17))).toVar();
+  const corners = wrap4(n.mul(n).mul(13).add(n.mul(97)).add(19)).div(NOISE_PERIOD).toVar();
+  return mix(mix(corners.x, corners.y, t.x), mix(corners.z, corners.w, t.x), t.y);
 }
 
 /** Fixed graph topology; each octave adds four lattice samples.

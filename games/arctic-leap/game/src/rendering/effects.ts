@@ -13,6 +13,7 @@ import { legacyEffectMaterials, type EffectMaterialFactory, type EffectMaterialP
 import { Pool } from './effects/pool';
 import { snowfallPool } from './effects/snowfall';
 import { spriteTexture } from './effects/texture';
+import { outwardStrokeVelocity, strokeWaterContact } from './effects/stroke-contact';
 import type { QualityName } from './quality';
 
 export interface EffectLevel {
@@ -263,15 +264,28 @@ export class Effects {
 
   /** Where a forepaw reaches the water, half a metre ahead of the bear, it leaves drops and foam. */
   private stroke(at: Vec3, yaw: number, paw: 'FL' | 'FR' | undefined, time: number) {
-    const side = paw === 'FR' ? -0.16 : 0.16, x = at.x + Math.sin(yaw) * 0.5 + Math.cos(yaw) * side, z = at.z + Math.cos(yaw) * 0.5 - Math.sin(yaw) * side;
-    for (let i = 0; i < Math.ceil(this.level.fish / 4); i++)
-      this.sprite(DROP, time + this.between(0, 0.1), 0.5, x, 0.02, z, this.between(-0.5, 0.5), this.between(0.6, 1.4), this.between(-0.5, 0.5), 0.014, 0.01, 0.7, 0, 0.5);
+    const side = paw === 'FR' ? -0.16 : 0.16, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const contact = strokeWaterContact(this.course, time, at.x + sin * 0.5 + cos * side, at.z + cos * 0.5 - sin * side);
+    if (!contact) return;
+    const { x, z } = contact;
+    for (let i = 0; i < Math.ceil(this.level.fish / 4); i++) {
+      const birth = time + this.between(0, 0.1), vx = this.between(-0.5, 0.5), vy = this.between(0.6, 1.4), vz = this.between(-0.5, 0.5);
+      const velocity = outwardStrokeVelocity(contact, vx, vz);
+      this.sprite(DROP, birth, 0.5, x, 0.02, z, velocity.x, vy, velocity.z, 0.014, 0.01, 0.7, 0, 0.5);
+    }
     for (let i = 0; i < (this.level.fishFoam > 2 ? 2 : 1); i++) {
       // The pull throws it outwards, or the bear, whose back lies hardly above the water, would swim through it.
-      const slot = this.foam.add(time + 0.04, this.between(1.1, 1.7)), out = Math.sign(side) * this.between(0.7, 0.9), ahead = this.between(-0.1, 0.1);
-      this.foam.set(slot, 0, x + Math.sin(yaw) * this.between(-0.05, 0.05), 0.02, z + Math.cos(yaw) * this.between(-0.05, 0.05));
-      this.foam.set(slot, 1, Math.cos(yaw) * out + Math.sin(yaw) * ahead, 0, -Math.sin(yaw) * out + Math.cos(yaw) * ahead);
-      this.foam.set(slot, 2, 0.2 * this.between(0.6, 1.2), this.between(0, 2 * Math.PI), this.random(), 0.75);
+      const life = this.between(1.1, 1.7), out = Math.sign(side) * this.between(0.7, 0.9), ahead = this.between(-0.1, 0.1);
+      const px = x + sin * this.between(-0.05, 0.05), pz = z + cos * this.between(-0.05, 0.05);
+      const size = 0.2 * this.between(0.6, 1.2), turn = this.between(0, 2 * Math.PI), pattern = this.random();
+      const water = strokeWaterContact(this.course, time, px, pz);
+      if (!water) continue;
+      const normal = water.nx === 0 && water.nz === 0 ? contact : water;
+      const velocity = outwardStrokeVelocity(normal, cos * out + sin * ahead, -sin * out + cos * ahead);
+      const slot = this.foam.add(time + 0.04, life);
+      this.foam.set(slot, 0, water.x, 0.02, water.z);
+      this.foam.set(slot, 1, velocity.x, 0, velocity.z);
+      this.foam.set(slot, 2, size, turn, pattern, 0.75);
     }
   }
 

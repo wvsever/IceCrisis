@@ -40,6 +40,7 @@ export class NodeOcean {
   private readonly mirrorMatrix = uniform(new Matrix4());
   private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
   private readonly target = new Vector3();
+  private passes = 0;
 
   constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT) {
     this.floes = course.floes.map(() => new Vector4());
@@ -99,12 +100,17 @@ export class NodeOcean {
       // Smaller waves ride on the larger ones and cross them, so crests break up instead of running on as streaks.
       const r2 = wind(p.add(r1.xy.mul(0.09)), along(0.75), 0.39, 0.45);
       if (fine) {
-        const r3 = wind(p, along(-0.35), 0.031, 1.3), gust = r3.z.mul(1.15).add(0.40);
+        const r3 = wind(p, along(-0.35), 0.031, 1.3), gust = r3.z.mul(1.15).add(0.40).toVar();
         const r4 = wind(p.add(r2.xy.mul(0.035)), along(-0.85), 1.05, 0.28);
         // Ripples of a few centimetres, for the water right below the camera only.
         const r5 = wind(p.add(r2.xy.mul(0.03)), along(0.35), 2.9, 0.20);
-        slope.addAssign(r1.xy.mul(0.20).add(r2.xy.mul(fade(0.015)).mul(0.21)).add(r4.xy.mul(fade(0.05)).mul(0.17)).add(r5.xy.mul(fade(0.11)).mul(0.20)).add(r3.xy.mul(0.09)).mul(gust));
-      } else slope.addAssign(r1.xy.mul(0.21).add(r2.xy.mul(fade(0.015)).mul(0.19)).mul(1.05));
+        slope.addAssign(r1.xy.mul(0.18).add(r2.xy.mul(fade(0.015)).mul(0.21)).add(r3.xy.mul(0.12)).mul(gust));
+        // Calm patches keep their finest ripples; without them the water near the camera looks smeared.
+        slope.addAssign(r4.xy.mul(fade(0.05)).mul(0.27).add(r5.xy.mul(fade(0.08)).mul(0.28)).mul(gust.mul(0.45).add(0.55)));
+      } else {
+        const r4 = wind(p.add(r2.xy.mul(0.035)), along(-0.85), 1.35, 0.28);
+        slope.addAssign(r1.xy.mul(0.17).add(r2.xy.mul(fade(0.015)).mul(0.20)).add(r4.xy.mul(fade(0.06)).mul(0.30)));
+      }
       const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
       // Fresnel averaged over the waves that are too small to draw.
@@ -134,11 +140,14 @@ export class NodeOcean {
       // Light scattered back out of the water, stronger in the crests and beside the ice.
       const deep = vec3(0.006, 0.040, 0.076).add(vec3(0.008, 0.050, 0.070).mul(height.mul(5).add(0.45).clamp(0, 1))).add(vec3(0.020, 0.150, 0.165).mul(nearIce));
       // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
-      const body = deep.mul(mix(2, 1, nearIce).mul(normal.dot(SUN).sub(SUN.y)).add(1).clamp(0.45, 2.2));
+      // Steeper ripples catch more light; the last factor keeps the sea as dark as it was, so ice and bear stand out as before.
+      const body = deep.mul(mix(2, 1.5, nearIce).mul(normal.dot(SUN).sub(SUN.y)).add(1).clamp(0.55, 2.2)).mul(0.80);
       const color = mix(body, reflected, fresnel).add(vec3(sun.color.r, sun.color.g, sun.color.b).mul(glitter).mul(0.9)).toVar();
       // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
-      const cover = mix(0.40, 0.88, smoothstep(0.10, 0.75, edge)).toVar();
-      cover.assign(mix(cover, 1, max(fresnel, fade(0.03).oneMinus())));
+      const cover = mix(0.42, 0.985, smoothstep(0, 0.62, edge.add(r1.z.sub(0.5).mul(0.18)))).toVar(), closed = max(fresnel, fade(0.03).oneMinus()).toVar();
+      cover.assign(mix(cover, 1, closed));
+      // Small waves and slush blur the line where the water meets the ice.
+      color.assign(mix(color, vec3(0.20, 0.42, 0.50), exp(edge.max(0).mul(-16)).mul(0.42).mul(smoothstep(0.25, 0.65, r2.z))));
 
       // Foam washes against the ice and around a swimming bear.
       const wash = edge.sub(0.05).sub(sin(time.mul(1.3).add(p.x.mul(1.7)).add(p.y.mul(1.1))).mul(0.05)).sub(height.mul(0.5));
@@ -155,9 +164,9 @@ export class NodeOcean {
         const taper = smoothstep(0, 0.12, back).mul(smoothstep(reach.mul(0.55), reach, back).oneMinus());
         const trail = wake.z.mul(0.66).mul(taper).mul(exp(cross.sub(back.mul(0.34).add(0.19)).abs().mul(-11).sub(back.max(0).mul(0.65))));
         band.assign(max(band, swimmer.w.mul(max(contact, trail)).mul(smoothstep(-0.15, 0.12, edge))));
-        // Paddling clouds the water with bubbles, so the body sinks out of sight at once instead of showing as a rim.
+        // Paddling clouds the water with bubbles: the legs still show just under the surface, and the body sinks out of sight below them.
         const churned = swimmer.w.mul(smoothstep(0.08, 0.35, skin).oneMinus()).toVar();
-        cover.assign(mix(cover, 0.96, churned));
+        cover.assign(mix(cover, mix(0.58, 1, closed), churned));
         color.assign(mix(color, vec3(0.030, 0.150, 0.190), churned.mul(0.35)));
       });
       // Thin foam lets the water through; it is white and closed only where it piles up.
@@ -221,8 +230,11 @@ export class NodeOcean {
   }
 
   reflect(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {
-    this.reflected(renderer, camera, hidden, (eye) => renderer.render(scene, eye));
+    this.reflected(renderer, camera, hidden, (eye) => { renderer.render(scene, eye); this.passes++; });
   }
+
+  /** Size of the mirror image and how often it was drawn; null where only the sky is reflected. */
+  get reflection() { return this.mirror && { source: 'scene' as const, dimensions: [this.mirror.width, this.mirror.height] as const, passes: this.passes }; }
 
   /** Makes the pipelines of the mirror image. What has to be drawn is settled before this returns. */
   async prepare(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {

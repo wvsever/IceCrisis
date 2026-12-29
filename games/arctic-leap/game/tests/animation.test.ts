@@ -1,5 +1,6 @@
 import { AnimationClip, Object3D, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
 import { expect, test } from 'vitest';
+import { groundSpeed, sampleGroundStride, strideOver } from '../src/feedback/moments';
 import { BearAnimation, climbLead, flightPitch, MAX_FLIGHT_PITCH, REACH, smoothFlightPitch } from '../src/rendering/animation';
 import { BEAR, CATCH, DT, RECOVERY } from '../src/simulation/constants';
 import { createGame, stepGame, type Bear } from '../src/simulation/simulation';
@@ -291,4 +292,30 @@ test('outgoing gait samples the final authoritative stride before a charge', () 
   const resumed = frame(0.03, { charge: -1 }, speed, 0.05, 0.4);
   expect(markers.walk.position.x / resumed.walk).toBeCloseTo(0.4, 6);
   expect(markers.run.position.x / resumed.run).toBeCloseTo(0.4, 6);
+});
+
+test('blocked movement blends back to idle instead of holding a running pose', () => {
+  const { frame, markers } = setup();
+  const before = createGame(defaultCourse()).bear;
+  const blocked = { ...before, velocity: { x: BEAR.runSpeed, y: 0, z: 0 } };
+  const end = 0.45;
+  expect(frame(0.12, {}, BEAR.runSpeed, 0.12, end).run).toBeCloseTo(1);
+  const speed = groundSpeed(before, blocked);
+  expect(speed).toBe(0);
+  const blend = frame(0.06, blocked, speed, 0.06, sampleGroundStride(end, speed, 0.5));
+  expect(blend.run).toBeCloseTo(0.5);
+  expect(blend.idle).toBeCloseTo(0.5);
+  expect(markers.run.position.x / blend.run).toBeCloseTo(end);
+  expect(frame(0.06, blocked, speed, 0.06, end).idle).toBeCloseTo(1);
+});
+
+test('gait clips advance within a fixed simulation tick across a loop boundary', () => {
+  const { frame, markers } = setup();
+  const speed = BEAR.runSpeed, advance = strideOver(speed, DT), end = 1 + advance / 2;
+  for (const [i, alpha] of [0, 0.25, 0.75, 1].entries()) {
+    const phase = sampleGroundStride(end, speed, alpha);
+    const elapsed = i === 0 ? DT : DT / 4;
+    expect(frame(elapsed, {}, speed, elapsed, phase).run).toBeCloseTo(1);
+    expect(markers.run.position.x).toBeCloseTo(phase % 1, 6);
+  }
 });

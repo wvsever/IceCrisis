@@ -32,9 +32,20 @@ test('native pack ice retains near and far instance selection on actual backend'
     expect(frames[0].selected.near).toBe(2); expect(frames[0].selected.far).toBe(1);
     expect(frames[1].selected.near).toBe(1); expect(frames[1].selected.far).toBe(0);
     expect(frames[0].digest).not.toBe(frames[1].digest); expect(frames[2]).toEqual(frames[0]);
+    const detailFrames=[];
+    for (const strength of [0,1,1]) {
+      const frame=await page.evaluate(s=>window.comparePackDetail(s),strength);
+      expect(frame.actual).toBe(requested);
+      expect(frame.submitted).toBe(frame.selected.triangles);
+      detailFrames.push(frame);
+      await page.locator('canvas').screenshot({path:info.outputPath('pack-detail-'+detailFrames.length+'.png')});
+    }
+    expect(detailFrames[0].selected).toEqual(detailFrames[1].selected);
+    expect(detailFrames[0].digest).not.toBe(detailFrames[1].digest);
+    expect(detailFrames[2]).toEqual(detailFrames[1]);
     await page.evaluate(()=>window.disposePack()); await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]); expect(external).toEqual([]);
-    await info.attach('pack-node-evidence',{body:JSON.stringify({head:process.env.HEAD_SHA,requested,browser:browser.version(),frames,errors,external},null,2),contentType:'application/json'});
+    await info.attach('pack-node-evidence',{body:JSON.stringify({head:process.env.HEAD_SHA,requested,browser:browser.version(),frames,detailFrames,errors,external},null,2),contentType:'application/json'});
   } finally {
     try{if(server)await new Promise((resolve,reject)=>server.httpServer.close(e=>e?reject(e):resolve()));}
     finally{await rm(outDir,{recursive:true,force:true});}

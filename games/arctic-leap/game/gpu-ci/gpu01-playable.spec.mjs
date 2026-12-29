@@ -161,6 +161,7 @@ async function qualify(page, info, compositor) {
   expect(report.nodeCoat.locks).toBeGreaterThan(0);
   expect(report.nodeCoat.shellLayers).toBeGreaterThan(0);
   expect(report.nodeCoat.shellLayers).toBeLessThanOrEqual(report.nodeCoat.shellBudget);
+  expect(report.nodeReflection).toBeNull(); // Low quality allocates no mirror target.
   await canvas.screenshot({ path: info.outputPath('playable-webgpu.png') });
   await page.getByRole('button', { name: 'Exit' }).click();
   await expect(canvas).toHaveCount(0);
@@ -169,3 +170,54 @@ async function qualify(page, info, compositor) {
     requested, status: 'playable-vertical-slice', actual, compositor, before, finalGraphics, aimedTick: aimed.state.tick,
     airborneTick: airborne.tick, frozen, report, errors }), contentType: 'application/json' });
 }
+
+// Use diagnostic geometry to bound software-runner cost; the canonical low
+// test above remains mandatory and verifies the authored coat.
+test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', async ({}, info) => {
+  const requested = process.env.GPU_CI_BACKEND;
+  const { channel, launchOptions, viewport, baseURL } = info.project.use;
+  const browser = await chromium.launch({ ...launchOptions, channel });
+  try {
+    const page = await browser.newPage({ viewport, baseURL });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('/?debug&backend=webgpu&quality=medium&light=daylight&seed=123&shapes');
+    await page.check('#drag');
+    await page.click('#start');
+    if (requested === 'webgl2') {
+      await expect(page.locator('#problem')).toContainText('Experimental WebGPU startup failed', { timeout: 60000 });
+      await expect(page.locator('#game canvas')).toHaveCount(0);
+      await info.attach('gpu01-reflection', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested,
+        status: 'explicit-webgpu-rejected' }), contentType: 'application/json' });
+      return;
+    }
+    await page.waitForFunction(() => {
+      const problem = document.querySelector('#problem');
+      if (problem && !problem.hidden) throw Error(problem.textContent);
+      const view = window.arcticLeap;
+      if (!view) return false;
+      const graphics = view.graphics();
+      if (graphics.phase === 'lost' || graphics.gpuFailure) throw Error(JSON.stringify(graphics));
+      return graphics.gpuFramesCompleted >= 2 && view.drawn().nodeReflection?.passes >= 2;
+    }, undefined, { timeout: 90000 });
+    const report = await page.evaluate(() => ({ graphics: window.arcticLeap.graphics(), drawn: window.arcticLeap.drawn() }));
+    expect(report.graphics.backend).toBe('webgpu');
+    expect(report.graphics.phase).toBe('ready');
+    expect(report.graphics.gpuFailure).toBeNull();
+    const mirror = report.drawn.nodeReflection;
+    // The mirror shows the scene itself, at half the size of the picture that Sharpness allows.
+    expect(mirror.source).toBe('scene');
+    const { width, height, share } = report.drawn;
+    expect(share).toBeGreaterThanOrEqual(0.6);
+    expect(share).toBeLessThanOrEqual(1);
+    expect(mirror.dimensions).toEqual([width, height].map(side => Math.max(1, Math.round(Math.max(1, Math.round(side * share)) * 0.5))));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    await page.locator('#game canvas').screenshot({ path: info.outputPath('playable-medium-reflection.png') });
+    await page.getByRole('button', { name: 'Exit' }).click();
+    await expect(page.locator('#game canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await info.attach('gpu01-reflection', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested,
+      status: 'playable-scene-reflection', ...report, errors }), contentType: 'application/json' });
+  } finally { await browser.close(); }
+});

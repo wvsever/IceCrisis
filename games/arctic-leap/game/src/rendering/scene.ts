@@ -4,7 +4,9 @@ import {
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
+import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
+import { CameraEvidence, measureCamera } from '../camera/evidence';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
@@ -101,6 +103,9 @@ export class SceneView {
   private readonly scenery: Scenery;
   private readonly cameraObstacles: CameraObstacles;
   private readonly cameraObstruction = new CameraObstruction();
+  private readonly cameraEvidence?: CameraEvidence;
+  private cameraLanding: Vec3 | null = null;
+  cameraReport() { return this.cameraEvidence?.snapshot() ?? null; }
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -130,6 +135,7 @@ export class SceneView {
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, nodes?: WebGPUGraphics) {
     this.graphics = nodes ?? new LegacyGraphics(container);
+    if (debug) this.cameraEvidence = new CameraEvidence();
     const renderer = this.graphics instanceof LegacyGraphics ? this.graphics.legacy : null;
     if (renderer) {
       renderer.shadowMap.enabled = true;
@@ -190,7 +196,7 @@ export class SceneView {
       this.nodeWater = surface(...quality.ocean, 1100);
       this.nodeOcean = new NodeOcean(course, quality, this.nodeWater, profile);
       this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
-        this.bear, course.seed, quality, profile, this.nodeOcean);
+        this.bear, course.seed, quality, profile, undefined, this.nodeOcean);
     } else {
       this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
     }
@@ -203,7 +209,7 @@ export class SceneView {
     this.paws = new PawLevel(this.bear);
     this.ground = snowLight(profile);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, nodes ? nodeHair : undefined);
-    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
+    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean?.reflection ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
@@ -246,6 +252,7 @@ export class SceneView {
 
   /** The bear has jumped: keep showing where it will land. */
   release(jump: JumpPrediction) {
+    if (this.cameraEvidence) this.cameraLanding = jump.verdict === 'water' ? null : { ...jump.end };
     this.cues.release(jump);
     this.bearClips?.release(jump.floe < 0 ? Infinity : jump.flightTime);
   }
@@ -268,7 +275,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cameraObstruction.reset(); this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
@@ -300,23 +307,33 @@ export class SceneView {
     // Resolve once, before any camera-dependent LOD, reflections or main rendering.
     // Never feed the corrected pose back into the desired follow camera or simulation.
     this.cameraObstacles.update(poses);
+    const desiredCamera = camera;
     camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
     this.followSnow(bear, at, yaw, poses, seconds);
     this.afloatCues = clamp(this.afloatCues + (bear.mode === 'swim' || bear.mode === 'climb' ? seconds : -seconds) / REST, 0, 1);
-    this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
+    const iceSpeed = groundSpeed(previous, bear);
+    const own = bear.mode === 'ice' ? iceSpeed : Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z) / DT;
+    const phase = stride === undefined ? undefined : sampleGroundStride(stride, iceSpeed, alpha);
+    this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), own, seconds, time, phase);
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
     this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
     this.fur?.lit(this.bounce * (this.profile.night?.bounce ?? 1), this.ground);
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
-    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
+    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
     const weather = this.weathering.sample(alpha);
     this.fur?.weather(weather);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear, this.shake.sprayPhase);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
+    // Sample the same resolved camera passed to either backend. The bear centre is a
+    // presentation-space proxy, not a proof of pixel visibility or of HUD readability.
+    if (bear.mode !== 'air') this.cameraLanding = null;
+    const evidence = this.cameraEvidence ? measureCamera(state.tick, bear.mode, desiredCamera, camera,
+      { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z },
+      bear.mode === 'air' ? this.cameraLanding : preview && preview.verdict !== 'water' ? preview.end : null) : null;
     this.scenery.update(time, at, camera);
     if (this.nodeEnvironment) {
       if (this.resizing) this.sharpen();
@@ -344,7 +361,7 @@ export class SceneView {
           ocean.reflect(nodes, this.scene, camera, hidden);
           picture('main');
         },
-      });
+      }).then((shown) => { if (evidence && shown && !this.disposed) this.cameraEvidence?.record(evidence); });
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
@@ -373,6 +390,7 @@ export class SceneView {
       });
     }
     this.stats?.end();
+    if (evidence) this.cameraEvidence?.record(evidence);
   }
 
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
@@ -419,12 +437,11 @@ export class SceneView {
     return (x, z) => { const at = toLocal(pose, x, z); return clamp(edgeInfo(outline, at.x, at.z).inset / 0.08, 0, 1); };
   }
 
-  private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
+  private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, own: number, seconds: number, time: number, stride?: number) {
     this.bear.position.set(at.x, at.y, at.z);
     this.bear.rotation.y = yaw;
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
     this.capsule.rotation.y = yaw;
-    const own = bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT;
     if (this.bearClips) {
       // Sample the current clip before using its reach state; do not stack a steep pitch on the authored launch.
       this.springs.release();
@@ -445,7 +462,8 @@ export class SceneView {
       // The snow gives a little under its paws.
       this.sunk = bear.mode === 'climb' ? weightOnIce(bear) : clamp(this.sunk + (bear.mode === 'ice' ? seconds : -seconds) / 0.12, 0, 1);
       this.bear.position.y += this.raised - SINK * this.sunk;
-      this.shake.apply(bear, own, seconds);
+      // Recovery gestures remain gated by movement intent, not blocked travel.
+      this.shake.apply(bear, bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : own, seconds);
       this.look.apply(this.prey(bear, caught, at, yaw, time), seconds);
       this.springs.apply(seconds);
       // While it climbs its paws carry it before its body has come down.

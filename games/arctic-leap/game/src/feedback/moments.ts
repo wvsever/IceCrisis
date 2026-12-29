@@ -52,17 +52,29 @@ export function strideOver(speed: number, seconds: number): number {
   return (speed * seconds) / (WALK_STRIDE + (RUN_STRIDE - WALK_STRIDE) * fast);
 }
 
-/** Phase traveled relative to the supporting ice, not its world-space drift.
- * Retain the requested-speed gait calibration (shared with BearAnimation),
- * but measure distance after authoritative edge correction. A discontinuity
- * larger than a legal movement + scramble tick is not a walking step.
+/** Actual speed relative to the supporting ice after edge correction, in m/s.
+ * A discontinuity larger than a legal movement + scramble tick is not a step.
+ * Movement intent still gates locomotion, but never sets its visual speed.
  */
-export function groundStride(before: Bear, bear: Bear): number {
-  const speed = Math.hypot(bear.velocity.x, bear.velocity.z);
-  if (before.mode !== 'ice' || bear.mode !== 'ice' || before.floe !== bear.floe || bear.charge >= 0 || speed < 0.05) return 0;
+export function groundSpeed(before: Bear, bear: Bear): number {
+  const requested = Math.hypot(bear.velocity.x, bear.velocity.z);
+  if (before.mode !== 'ice' || bear.mode !== 'ice' || before.floe !== bear.floe || bear.charge >= 0 || requested < 0.05) return 0;
   const distance = Math.hypot(bear.local.x - before.local.x, bear.local.z - before.local.z);
-  if (!Number.isFinite(distance) || distance > (BEAR.runSpeed + JUMP.scrambleSpeed) * DT + 1e-8) return 0;
-  return strideOver(speed, distance / speed);
+  if (!Number.isFinite(distance) || distance < 1e-8 || distance > (BEAR.runSpeed + JUMP.scrambleSpeed) * DT + 1e-8) return 0;
+  return distance / DT;
+}
+
+/** Phase traveled relative to the supporting ice, with actual-speed gait calibration. */
+export function groundStride(before: Bear, bear: Bear): number {
+  return strideOver(groundSpeed(before, bear), DT);
+}
+
+/** The root transform is interpolated between ticks; sample its gait over the
+ * same interval instead of holding the end-of-tick phase for every picture.
+ * The input is the unwrapped cumulative phase, so crossing a loop is smooth.
+ */
+export function sampleGroundStride(stride: number, speed: number, alpha: number): number {
+  return Math.max(0, stride - strideOver(speed, DT) * (1 - Math.min(1, Math.max(0, alpha))));
 }
 
 /** Watches the game state and says what just happened. Reads the simulation, never changes it, and needs no browser. */
@@ -149,8 +161,8 @@ export class MomentTracker {
   }
 
   private walk(bear: Bear, before: Bear, found: Moment[]) {
-    const speed = Math.hypot(bear.velocity.x, bear.velocity.z);
-    const advance = groundStride(before, bear);
+    const speed = groundSpeed(before, bear);
+    const advance = strideOver(speed, DT);
     if (advance <= 0) return;
     const from = this.stride, running = speed > (BEAR.walkSpeed + BEAR.runSpeed) / 2, gait = running ? GAIT.run : GAIT.walk;
     this.stride += advance;
