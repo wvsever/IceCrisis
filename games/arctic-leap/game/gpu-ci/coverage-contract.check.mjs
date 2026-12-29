@@ -178,7 +178,8 @@ test('core receipts require actual functional and security observations, not gre
       x => { x.checks.pixel=[0,0,0,255]; }, x => { delete x.browser; },
     ],
     'game-startup': [x=>{x.secureContext=false;},x=>{x.external=['https://example.invalid'];},
-      x=>{x.errors=['page error'];},x=>{delete x.errors;}],
+      x=>{x.errors=['page error'];},x=>{delete x.errors;},x=>{x.startupSelections.pop();},
+      x=>{x.startupSelections[0].requested='webgl2';},x=>{x.status='fallback-observed-not-qualified';}],
     'negative-shader-paths': [x=>{x.invalidShaderRejected=false;},x=>{x.recovered=false;},x=>{delete x.recovered;}],
     'csp-negative-paths': [x=>{x.fetchBlocked=false;},x=>{x.scriptBlocked=false;},x=>{x.localOK=false;},
       x=>{x.externalExecuted=true;},x=>{x.attempts=['https://gpu-ci.invalid/connect'];},
@@ -201,7 +202,16 @@ test('core receipts require actual functional and security observations, not gre
       x=>{x.checks.uncaptured=['GPU error'];},x=>{x.checks.deviceLoss='unknown';},x=>{x.checks.reinitialize=false;}
     ]:[x=>{x.renderer='hardware';}]):w.name==='negative-shader-paths'?(api==='webgpu'?[
       x=>{x.rejected=false;},x=>{x.messages=[];},x=>{x.validation=null;},x=>{x.subsequentError='error';}
-    ]:[x=>{x.log='';},x=>{x.error=1282;},x=>{x.pixel=[255,0,0,255];}]):[];
+    ]:[x=>{x.log='';},x=>{x.error=1282;},x=>{x.pixel=[255,0,0,255];}]):
+      w.name==='game-startup' && api==='webgpu'?[
+      x=>{delete x.injectedFailure;},x=>{x.actual='webgl2';},x=>{x.startupSelections[0].reason='initialization-failed';},
+      x=>{x.injectedFailure.automatic.fault.calls=[];},x=>{x.injectedFailure.automatic.actual='webgpu';},
+      x=>{x.injectedFailure.automatic.graphics.startup.reason='explicit-webgl2';},
+      x=>{x.injectedFailure.automatic.passes.main.calls=0;},x=>{x.injectedFailure.disposed.detached=false;},
+      x=>{x.injectedFailure.forced.fault.installed=false;},x=>{x.injectedFailure.forced.canvasCount=1;},
+      x=>{x.injectedFailure.forced.hasDebugView=true;},x=>{x.injectedFailure.forced.problem='unrelated';},
+      x=>{x.injectedFailure.forced.startEnabled=false;}
+    ]:[];
     for(const mutate of [...cases[w.name],...extra]){
       const bad=structuredClone(good);mutate(bad);
       assert.equal(accepted(bad),false,api+'/'+w.name+' '+mutate.toString());

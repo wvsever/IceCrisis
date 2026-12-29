@@ -24,8 +24,18 @@ export function newDomainValue(w, head, backend) {
       ...(backend==='webgpu'?{adapter:{isFallbackAdapter:true},checks:{pixel:[255,0,0,255],compilation:[],
         compute:42,validation:null,uncaptured:[],deviceLoss:'destroyed',reinitialize:true}}:
         {renderer:'SwiftShader',checks:{pixel:[255,0,0,255]}}) };
-    if (w.name === 'game-startup') return {...base,...browser,secureContext:true,actual:'webgl2',sessions:['webgl2','webgl2'],
-      status:backend==='webgpu'?'fallback-observed-not-qualified':'backend-observed-startup-only'};
+    if (w.name === 'game-startup') {
+      const fault={installed:true,calls:[{adapter:true,method:'requestDevice'}]};
+      return {...base,...browser,secureContext:true,actual:backend,sessions:[backend,backend],
+        status:'backend-observed-startup-only',startupSelections:[1,2].map(()=>({requested:'auto',
+          reason:backend==='webgpu'?'native-webgpu':'api-unavailable'})),
+        ...(backend==='webgpu'?{injectedFailure:{kind:'request-device-rejection',fixture:'diagnostic-shapes',
+          automatic:{fault,actual:'webgl2',graphics:{backend:'webgl2',phase:'ready',startup:{requested:'auto',
+            selected:'webgl2',reason:'initialization-failed'}},seed:123,tick:2,passes:{main:{calls:1,triangles:1}},
+            canvasCount:1,titleHidden:true,problemHidden:true},disposed:{phase:'disposed',detached:true},
+          forced:{fault:structuredClone(fault),problem:'Experimental WebGPU startup failed',canvasCount:0,
+            titleHidden:false,gameHidden:true,hasDebugView:false,startEnabled:true}}}: {})};
+    }
     if (w.name === 'negative-shader-paths') return {...base,invalidShaderRejected:true,recovered:true,
       ...(backend==='webgpu'?{rejected:true,messages:[{type:'error',message:'invalid shader'}],validation:'invalid shader',subsequentError:null}:
         {log:'invalid shader',error:0,pixel:[0,255,0,255]})};
