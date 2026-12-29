@@ -50,9 +50,11 @@ start.addEventListener('click', async () => {
   problem.hidden = true;
   try {
     const { startGame } = await import('./game');
-    title.hidden = true;
-    container.hidden = false;
     await startGame(container, host, {
+      onReady() {
+        title.hidden = true;
+        container.hidden = false;
+      },
       ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
       graphicsProbe: parameters.has('gpuProbe'),

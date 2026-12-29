@@ -13,12 +13,12 @@ import { SceneView } from './rendering/scene';
 import type { GraphicsDiagnostics } from './rendering/graphics';
 import { probeWebGPU, type ProbeResult } from './rendering/webgpu-probe';
 import type { Report } from './rendering/stats';
-import { DT } from './simulation/constants';
+import { DT, JUMP } from './simulation/constants';
 import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { /** Everything is loaded and the first picture is about to be drawn: the container has to be visible from here on. */ onReady?(): void; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
 export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -33,7 +33,18 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = createGame(course), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
-  let furthest = 0, waiting = 0, last = performance.now(), frame = 0;
+  let furthest = 0, waiting = 0, last = 0, frame = 0;
+
+  await scene.prepare(camera.view);
+  // The first pictures also send all textures to the graphics card and make the shaders of the shadows. Nobody sees these two.
+  for (let i = 0; i < 2; i++) {
+    camera.update(state.bear.position, 0, JUMP.defaultAngle, 0, { mode: state.bear.mode, prediction: null, reducedMotion: true });
+    scene.render(state, previous, 1, null, camera.view, 0, performance.now());
+  }
+  scene.reset();
+  camera.reset();
+  options.onReady?.();
+  last = performance.now();
 
   const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
   let size = '', drawn = false;

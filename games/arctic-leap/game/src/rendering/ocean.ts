@@ -297,7 +297,7 @@ export class Ocean {
   readonly floes: Vector4[];
   private readonly swimmer = new Vector4();
   private readonly wake = new Vector3(0, 1, 0);
-  private readonly mirror: WebGLRenderTarget | null;
+  readonly mirror: WebGLRenderTarget | null;
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly mirrorMatrix = new Matrix4();
   private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);

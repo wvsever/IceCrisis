@@ -39,6 +39,7 @@ import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
+import { shadersReady, startShaders } from './prepare';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
@@ -207,6 +208,19 @@ export class SceneView {
     this.bearClips?.release(jump.floe < 0 ? Infinity : jump.flightTime);
   }
 
+  private unreflected() { return [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision]; }
+
+  /** Makes the shaders of both pictures. Call while the player still waits: made on demand, they stop the first picture for seconds. */
+  async prepare(camera: PerspectiveCamera) {
+    if (this.ocean.mirror) {
+      this.fur?.use('mirror');
+      startShaders(this.renderer, this.scene, camera, this.ocean.mirror, [this.ocean.mesh, ...this.unreflected()]);
+    }
+    this.fur?.use('main');
+    startShaders(this.renderer, this.scene, camera, null);
+    await shadersReady(this.renderer);
+  }
+
   /** Forgets the previous run. */
   reset() { this.cameraObstruction.reset(); this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
@@ -271,7 +285,7 @@ export class SceneView {
       this.detail.use('mirror', camera, bear.floe);
       this.fur?.use('mirror', camera);
       hideFish(this.fish, camera);
-      this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
+      this.ocean.reflect(this.renderer, this.scene, camera, [...this.unreflected(),
         ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
       this.stats?.drew('mirror');
     }, () => {
