@@ -541,10 +541,9 @@ export class SceneView {
   private readonly point = new Vector3();
 
   /** Releases every GPU resource and the canvas. */
-  dispose() {
+  dispose(cleanup = new SceneResourceCleanup()) {
     if (this.disposed) return;
     this.disposed = true;
-    const cleanup = new SceneResourceCleanup();
     cleanup.run(() => this.stats?.dispose());
     cleanup.run(() => this.nodePresentation?.dispose());
     cleanup.run(() => this.detail.dispose(cleanup.release));

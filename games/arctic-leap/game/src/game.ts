@@ -1,4 +1,4 @@
-import { loadAssets } from './assets/loader';
+import { loadAssets, type OwnedAssetLibrary } from './assets/loader';
 import { Sound, type AudioAccess, type SoundLog } from './audio/sound';
 import { FollowCamera } from './camera/camera';
 import type { CameraEvidenceSnapshot } from './camera/evidence';
@@ -15,6 +15,9 @@ import { admitBackend, AUTOMATIC_WEBGPU_ENABLED, type BackendRequest, type Start
 import { environmentFallback, initializeNativeEnvironment } from './rendering/native-environment-startup';
 import { qualifyFirstFrame } from './rendering/first-frame-startup';
 import { GpuFrames } from './rendering/gpu-frames';
+import { RecoveryLifecycle, type DeviceLoss } from './rendering/recovery-lifecycle';
+import { prepareRecoveryScene, type PreparedRecoveryScene } from './rendering/recovery-scene';
+import { disposeSceneOwner, ownRecoverySceneSource } from './rendering/recovery-scene-owner';
 import { FrameClock } from './rendering/frame-clock';
 import { LIGHTS } from './rendering/light';
 import type { LightName } from './rendering/light-names';
@@ -27,7 +30,7 @@ import { createGame, previewJump, stepGame, type Bear, type GameState, type Jump
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
 export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
-export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null }
+export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number; recovery?: ReturnType<RecoveryLifecycle<PreparedRecoveryScene<SceneView>>['diagnostics']>; lastDeviceLoss?: DeviceLoss | null; recoveryCleanupFailure?: string | null }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
@@ -42,8 +45,9 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let scene: SceneView;
   let startup: StartupSelection;
   let constructed: SceneView | undefined;
+  let assetOwner: OwnedAssetLibrary | undefined;
   try {
-    let assets = await loadAssets(host);
+    let assets = assetOwner = await loadAssets(host);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
       !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => WebGPUGraphics.openForGame());
     startup = admission.selection;
@@ -78,11 +82,11 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         constructed = undefined;
         nodes = undefined;
         startup = environmentFallback(startup, error, () => {
-          try { failed.dispose(); } finally { native.dispose(); }
+          try { disposeSceneOwner(failed, assets); } finally { native.dispose(); }
         });
         // The rejected scene disposed shared model materials/geometries.
         // Never reuse its library for the compatibility attempt.
-        assets = await loadAssets(host);
+        assets = assetOwner = await loadAssets(host);
         constructed = buildScene();
       }
       if (!constructed) throw Error('Scene initialization did not transfer ownership');
@@ -96,8 +100,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     scene.canvas.dataset.backendReason = startup.reason;
   } catch (error) {
     try {
-      if (constructed) constructed.dispose();
-      else nodes?.dispose();
+      try { disposeSceneOwner(constructed, assetOwner); }
+      finally { nodes?.dispose(); }
     } finally { (await opening).dispose(); }
     throw error;
   }
@@ -125,7 +129,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   options.onReady?.();
   clock.reset(performance.now());
 
-  const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
+  const makeInput = (canvas: HTMLCanvasElement) => new Input(canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
+  let input = makeInput(scene.canvas);
+  const initialScene = scene, initialAssets = assetOwner;
+  let disposeActive = () => disposeSceneOwner(initialScene, initialAssets);
   let size = '', drawn = false;
   let gpuFailure: string | null = null;
   const failGPU = (message: string) => {
@@ -133,13 +140,113 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     gpuFailure ??= message;
     pause();
   };
-  const native = nodes, gpuFrames = native && new GpuFrames(native.device, () => !isStopped() && native.diagnostics.phase === 'ready' && !gpuFailure, failGPU);
-  const onGPUError = (event: GPUUncapturedErrorEvent) => failGPU(`WebGPU: ${event.error.message}`);
-  if (nodes) {
-    nodes.device.addEventListener('uncapturederror', onGPUError);
-    void nodes.device.lost.then(info => failGPU(`Device lost (${info.reason}): ${info.message}`));
+  const recovery = new RecoveryLifecycle<PreparedRecoveryScene<SceneView>>();
+  let lastDeviceLoss: DeviceLoss | null = null, recoveryCleanupFailure: string | null = null;
+  let gpuFrames: GpuFrames | undefined;
+  let unbindNative: (() => void) | undefined;
+
+  function nativeBinding(native: WebGPUGraphics) {
+    const live = () => !isStopped() && nodes === native && native.diagnostics.phase === 'ready' && !gpuFailure;
+    const frames = new GpuFrames(native.device, live, message => { if (live()) failGPU(message); });
+    const onError = (event: GPUUncapturedErrorEvent) => { if (live()) failGPU(`WebGPU: ${event.error.message}`); };
+    const generation = recovery.diagnostics().generation;
+    native.device.addEventListener('uncapturederror', onError);
+    native.onChange = status => {
+      if (status === 'lost' && nodes === native && !isStopped()) void recoverNative(native, generation);
+    };
+    return { frames, retire: () => {
+      frames.retire();
+      native.onChange = undefined;
+      native.device.removeEventListener('uncapturederror', onError);
+    } };
   }
-  scene.graphics.onChange = (status) => {
+
+  function bindNative(native: WebGPUGraphics) {
+    const binding = nativeBinding(native);
+    gpuFrames = binding.frames;
+    unbindNative = binding.retire;
+  }
+
+  function pausedPanel(message = '') {
+    hud.showPanel('Paused', message, [{ label: 'Resume', run: play }, { label: 'Restart', run: restart }, { label: 'Exit', run: exit }]);
+  }
+
+  async function recoverNative(lost: WebGPUGraphics, generation: number) {
+    const lifecycle = recovery.diagnostics();
+    if (isStopped() || nodes !== lost || lifecycle.generation !== generation ||
+        (lifecycle.phase !== 'idle' && lifecycle.phase !== 'recovered')) return;
+    lastDeviceLoss = lost.loss;
+    gpuFailure = `Device lost (${lastDeviceLoss?.reason ?? 'unknown'}): ${lastDeviceLoss?.message ?? ''}`;
+    unbindNative?.();
+    unbindNative = undefined;
+    pause();
+    const oldScene = scene, oldInput = input, disposeOld = disposeActive;
+    const yaw = input.aimYaw, pitch = input.aimPitch;
+    hud.showPanel('Graphics recovery', 'Rebuilding the graphics session. Your game is paused.', [{ label: 'Exit', run: exit }]);
+    // Do not share source objects: the old SceneView still disposes its source
+    // geometry/materials. A fresh library gives every attempt its own owner.
+    const quality = QUALITY[options.quality ?? 'medium'];
+    const request = {
+      oldDevice: lost.device, oldCanvas: lost.canvas, shadowSize: quality.shadowSize,
+      frame: {
+        state, previous, alpha: state.outcome ? 1 : waiting / DT, jump: preview(),
+        camera: camera.view, now: performance.now(), stride: moments.stride,
+        width: Math.max(1, container.clientWidth || window.innerWidth),
+        height: Math.max(1, container.clientHeight || window.innerHeight), density: devicePixelRatio,
+      },
+      acquire: async (signal: AbortSignal) => {
+        const assets = await loadAssets(host, signal);
+        return ownRecoverySceneSource(assets, (staging, library, graphics) =>
+          new SceneView(staging, library, course, quality, !!options.onDebug, profile, graphics));
+      },
+    };
+    const result = await recovery.recover(generation, signal => prepareRecoveryScene(request, signal), candidate => {
+      if (isStopped() || nodes !== lost || scene !== oldScene || oldScene.canvas.parentElement !== container ||
+          candidate.graphics.diagnostics.phase !== 'ready') throw Error('recovery handover lost ownership');
+      const next = candidate.scene.canvas;
+      next.dataset.backend = 'webgpu';
+      next.dataset.backendRequested = startup.requested;
+      next.dataset.backendReason = startup.reason;
+      const nextInput = makeInput(next);
+      nextInput.aimYaw = yaw;
+      nextInput.aimPitch = pitch;
+      // Preserve the usual pause semantics: held input is cleared, not replayed.
+      nextInput.deactivate();
+      let binding: ReturnType<typeof nativeBinding> | undefined;
+      try {
+        binding = nativeBinding(candidate.graphics);
+        container.replaceChild(next, oldScene.canvas);
+      } catch (error) {
+        try { binding?.retire(); } finally { nextInput.dispose(); }
+        throw error;
+      }
+      // Ownership transfer is synchronous. Nothing below may invalidate the
+      // published candidate by throwing into RecoveryLifecycle's rollback.
+      scene = candidate.scene;
+      nodes = candidate.graphics;
+      input = nextInput;
+      gpuFrames = binding.frames;
+      unbindNative = binding.retire;
+      disposeActive = candidate.dispose;
+      gpuFailure = null;
+      size = '';
+      drawn = false;
+      clock.reset(performance.now());
+      try { oldInput.dispose(); } catch (error) { recoveryCleanupFailure = String(error); }
+      try { disposeOld(); } catch (error) { recoveryCleanupFailure = String(error); }
+    }, { maxAttempts: 1, milliseconds: 60000 });
+    if (isStopped() || result === 'ignored' || result === 'cancelled') return;
+    if (result === 'recovered') {
+      if (state.outcome) finish();
+      else pausedPanel('Graphics restored. Resume when ready.');
+    } else {
+      gpuFailure = recovery.diagnostics().failure ?? 'Graphics recovery failed';
+      hud.showPanel('Graphics recovery failed', 'The graphics device could not be restored. Exit and start a new session.', [{ label: 'Exit', run: exit }]);
+    }
+  }
+
+  if (nodes) bindNative(nodes);
+  else scene.graphics.onChange = status => {
     if (status === 'lost') pause();
     if (status === 'ready') { size = ''; drawn = false; clock.reset(performance.now()); }
   };
@@ -158,7 +265,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     phase = 'paused';
     sound.pause();
     input.deactivate();
-    hud.showPanel('Paused', '', [{ label: 'Resume', run: play }, { label: 'Restart', run: restart }, { label: 'Exit', run: exit }]);
+    pausedPanel();
   }
 
   function play() {
@@ -196,14 +303,16 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   function stop() {
     if (phase === 'stopped') return;
     phase = 'stopped';
-    nodes?.device.removeEventListener('uncapturederror', onGPUError);
+    recovery.cancel();
+    unbindNative?.();
+    unbindNative = undefined;
     scene.graphics.onChange = undefined;
     cancelAnimationFrame(frame);
     input.dispose();
     sound.dispose();
     removeMute?.();
     hud.dispose();
-    scene.dispose();
+    disposeActive();
   }
 
   function exit() {
@@ -270,11 +379,13 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     }
   }
 
-  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport() });
+  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames, recovery: recovery.diagnostics(), lastDeviceLoss, recoveryCleanupFailure } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.
   if (!document.hasFocus() || document.hidden) pause();
   frame = requestAnimationFrame(draw);
+  // Loss may have occurred after first-frame qualification but before binding.
+  if (nodes?.diagnostics.phase === 'lost') void recoverNative(nodes, recovery.diagnostics().generation);
   return { stop };
 }
