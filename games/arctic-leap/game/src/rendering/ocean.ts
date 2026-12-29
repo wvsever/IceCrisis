@@ -133,7 +133,8 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
   vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${light.night ? `(0.9 * mix(${light.night.path.near.toFixed(3)}, ${light.night.path.far.toFixed(3)}, smoothstep(9.0, 26.0, distance)))` : 0.9};
   // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
   float cover = mix(0.88, 0.40, smoothstep(0.75, 0.10, edge));
-  cover = mix(cover, 1.0, max(fresnel, 1.0 - exp(-distance * 0.03)));
+  float closed = max(fresnel, 1.0 - exp(-distance * 0.03));
+  cover = mix(cover, 1.0, closed);
 
   // Foam washes against the ice and around a swimming bear.
   float wash = edge - 0.05 - 0.05 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) - vHeight * 0.5;
@@ -159,9 +160,9 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
       }
     }
     band = max(band, uSwimmer.w * max(contact, trail) * smoothstep(-0.15, 0.12, edge));
-    // Paddling clouds the water with bubbles, so the body sinks out of sight at once instead of showing as a rim.
+    // Paddling clouds the water with bubbles: the legs still show just under the surface, and the body sinks out of sight below them.
     float churned = uSwimmer.w * (1.0 - smoothstep(0.08, 0.35, skin));
-    cover = mix(cover, 0.96, churned);
+    cover = mix(cover, mix(0.58, 1.0, closed), churned);
     color = mix(color, vec3(0.030, 0.150, 0.190)${dimmed(light)}, 0.35 * churned);
   }
   // Thin foam lets the water through; it is white and closed only where it piles up.
