@@ -1,8 +1,8 @@
-import { Color, PerspectiveCamera, Object3D, Scene, WebGPUCoordinateSystem } from 'three';
+import { Color, PerspectiveCamera, Object3D, Scene, Vector3, WebGLCoordinateSystem, WebGPUCoordinateSystem } from 'three';
 import type { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { surface } from '../src/rendering/ocean';
-import { NodeOcean } from '../src/rendering/ocean-node';
+import { NodeOcean, waterMayBeVisible } from '../src/rendering/ocean-node';
 import { QUALITY } from '../src/rendering/quality';
 import { generateCourse } from '../src/world/generate';
 
@@ -96,5 +96,47 @@ test('reflects the world-space camera position when it has a translated parent',
   s.ocean.reflect(s.renderer, s.scene, s.camera, []);
   expect(s.pictures).toHaveLength(1);
   expect(s.ocean.reflection?.valid).toBe(true);
+  s.ocean.dispose();
+});
+
+
+test('only culls a reflection when the entire displaced-water slab misses the camera frustum', () => {
+  const corner = new Vector3();
+  for (const system of [WebGLCoordinateSystem, WebGPUCoordinateSystem]) {
+    const camera = new PerspectiveCamera(58, 16 / 9, 0.1, 1200);
+    camera.coordinateSystem = system;
+    camera.updateProjectionMatrix();
+    camera.position.set(0, 3, 0);
+    camera.lookAt(0, 30, 2);
+    expect(waterMayBeVisible(camera, corner)).toBe(false);
+    camera.lookAt(0, 3, 20);
+    expect(waterMayBeVisible(camera, corner)).toBe(true);
+    camera.lookAt(0, 0, 20);
+    expect(waterMayBeVisible(camera, corner)).toBe(true);
+    // The camera is above the still-water plane but within the possible wave slab.
+    camera.position.set(0, 0.08, 0);
+    camera.lookAt(0, 30, 2);
+    expect(waterMayBeVisible(camera, corner)).toBe(true);
+    camera.position.set(0, -3, 0);
+    camera.lookAt(0, -30, 2);
+    expect(waterMayBeVisible(camera, corner)).toBe(false);
+    camera.projectionMatrixInverse.elements[0] = NaN;
+    expect(waterMayBeVisible(camera, corner)).toBe(true);
+  }
+});
+
+test('offscreen water skips the whole mirror pass and the next visible frame draws a fresh mirror', () => {
+  const s = setup('medium');
+  s.ocean.reflect(s.renderer, s.scene, s.camera, []);
+  expect(s.ocean.reflection).toMatchObject({ valid: true, passes: 1, skipped: 0, offscreen: 0 });
+  s.camera.lookAt(0, 30, 2);
+  s.ocean.reflect(s.renderer, s.scene, s.camera, [s.hidden]);
+  expect(s.pictures).toHaveLength(1);
+  expect(s.ocean.reflection).toMatchObject({ valid: false, passes: 1, skipped: 1, offscreen: 1 });
+  expect([s.ocean.mesh.visible, s.hidden.visible, s.target(), s.clear()]).toEqual([true, true, 'main', [0x123456, 0.65]]);
+  s.camera.lookAt(0, 0, 20);
+  s.ocean.reflect(s.renderer, s.scene, s.camera, []);
+  expect(s.pictures).toHaveLength(2);
+  expect(s.ocean.reflection).toMatchObject({ valid: true, passes: 2, skipped: 1, offscreen: 1 });
   s.ocean.dispose();
 });
