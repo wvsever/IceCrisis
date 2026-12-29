@@ -3,6 +3,33 @@ import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Pl
 /** WGSL reserves `from`; both names reference the same instanced buffer. */
 export const EFFECT_ORIGIN_ATTRIBUTE = 'effectOrigin';
 
+// Avoid a transfer per particle in a burst while retaining disjoint ordinary
+// and reserved wake-ring updates. Bound pending metadata even if no frame is
+// rendered for a long time. Ranges count scalar components, not bytes.
+const MAX_DIRTY_RANGES = 8;
+function dirtySlot(row: InstancedBufferAttribute, slot: number): void {
+  let start = slot * row.itemSize, end = start + row.itemSize;
+  const ranges = row.updateRanges;
+  let i = 0;
+  while (i < ranges.length && ranges[i]!.start + ranges[i]!.count < start) i++;
+  // Ranges are kept sorted and non-overlapping, including across ring wraps.
+  const first = i;
+  while (i < ranges.length && ranges[i]!.start <= end) {
+    const range = ranges[i++]!;
+    start = Math.min(start, range.start);
+    end = Math.max(end, range.start + range.count);
+  }
+  ranges.splice(first, i - first, { start, count: end - start });
+  if (ranges.length > MAX_DIRTY_RANGES) {
+    const last = ranges[ranges.length - 1]!, firstRange = ranges[0]!;
+    const begin = firstRange.start, count = last.start + last.count - begin;
+    row.clearUpdateRanges();
+    row.addUpdateRange(begin, count);
+  }
+  // Even if a renderer retains an earlier range, a new mutation needs a version.
+  row.needsUpdate = true;
+}
+
 /**
  * A fixed number of quads. Every quad is described once, when it appears; the graphics card works out the rest from the time.
  * When the pool is full, the oldest quad makes way.
@@ -49,14 +76,18 @@ export class Pool {
     this.rows[0]!.setW(slot, birth);
     this.rows[1]!.setW(slot, life);
     this.until = Math.max(this.until, birth + life);
-    for (const row of this.rows) row.needsUpdate = true;
+    dirtySlot(this.rows[0]!, slot);
+    dirtySlot(this.rows[1]!, slot);
     return slot;
   }
 
   /** Fills the first three numbers of a row, and the fourth where it is free. */
   set(slot: number, row: number, x: number, y: number, z: number, w?: number) {
-    this.rows[row]!.setXYZ(slot, x, y, z);
-    if (w !== undefined) this.rows[row]!.setW(slot, w);
+    if (!Number.isInteger(slot) || slot < 0 || slot >= this.capacity) throw new RangeError('invalid pool slot');
+    const attribute = this.rows[row]!;
+    attribute.setXYZ(slot, x, y, z);
+    if (w !== undefined) attribute.setW(slot, w);
+    dirtySlot(attribute, slot);
   }
 
   /** Nothing to draw when this is false. */
@@ -77,6 +108,13 @@ export class Pool {
     this.next = this.reservedNext = 0;
     this.until = -Infinity;
     // A life of zero is never drawn.
-    for (const row of this.rows) { row.array.fill(0); row.needsUpdate = true; }
+    for (const row of this.rows) {
+      row.array.fill(0);
+      // Reset must supersede every queued partial update, even if the previous
+      // frame was culled. The entire buffer now contains zero life/state.
+      row.clearUpdateRanges();
+      row.addUpdateRange(0, row.array.length);
+      row.needsUpdate = true;
+    }
   }
 }
