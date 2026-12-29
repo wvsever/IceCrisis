@@ -1,4 +1,4 @@
-import { Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { Matrix4, PerspectiveCamera, Quaternion, Vector3, Vector4 } from 'three';
 import { RenderTarget, type WebGPURenderer, type Node } from 'three/webgpu';
 import type { Scene } from 'three';
 import { float, mix, smoothstep, texture, uniform, vec4 } from 'three/tsl';
@@ -35,6 +35,21 @@ export function mirrorOceanCamera(source: PerspectiveCamera, mirror: Perspective
   mirror.lookAt(position.clone().add(direction));
   mirror.updateMatrixWorld(true);
   return new Matrix4().multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+}
+
+/** Small bounded, world-space ripple displacement (metres). This is a
+ * planar reflection approximation, not a ray-traced reflected intersection.
+ * Projecting the displaced point naturally scales distortion with perspective
+ * and rotates with the camera, unlike a constant offset in texture UVs.
+ */
+export const OCEAN_REFLECTION_RIPPLE_REACH = 0.18;
+
+/** CPU witness of the node projection, with the same bounded displacement. */
+export function projectOceanReflection(matrix: Matrix4, world: Vector3, normal: Vector3) {
+  const clip = new Vector4(world.x + normal.x * OCEAN_REFLECTION_RIPPLE_REACH, 0,
+    world.z + normal.z * OCEAN_REFLECTION_RIPPLE_REACH, 1).applyMatrix4(matrix);
+  const w = Math.max(0.001, clip.w);
+  return { u: clip.x / w * 0.5 + 0.5, v: clip.y / w * 0.5 + 0.5, w: clip.w };
 }
 
 /**
@@ -89,9 +104,12 @@ export function createOceanReflection(quality: QualityName, width: number, heigh
      * edges and behind the mirror camera; sky remains the safe fallback.
      */
     shade(world: Node<'vec3'>, normal: Node<'vec3'>, sky: Node<'vec3'>) {
-      const clip = projection.mul(vec4(world.x, 0, world.z, 1)).toVar();
-      const uv = clip.xy.div(clip.w.max(0.001)).mul(0.5).add(0.5)
-        .add(normal.xz.mul(0.012)).toVar();
+      // Perturb the world-space water point before perspective division.
+      // Distant reflections then receive less apparent ripple displacement;
+      // the perturbation also follows camera yaw and projection aspect.
+      const point = world.xz.add(normal.xz.mul(OCEAN_REFLECTION_RIPPLE_REACH)).toVar();
+      const clip = projection.mul(vec4(point.x, 0, point.y, 1)).toVar();
+      const uv = clip.xy.div(clip.w.max(0.001)).mul(0.5).add(0.5).toVar();
       const edge = uv.x.min(uv.y).min(float(1).sub(uv.x)).min(float(1).sub(uv.y));
       const weight = smoothstep(0, 0.08, edge).mul(smoothstep(0.001, 0.05, clip.w)).mul(ready);
       const sample = texture(target.texture, uv.clamp(0, 1)).rgb;
