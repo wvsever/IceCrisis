@@ -35,7 +35,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       await page.goto(`http://127.0.0.1:${address.port}/e2e/fixtures/shader-foundation.html`);
       await page.waitForFunction(() => 'shaderWitness' in window);
       const result = await page.evaluate(async requested => {
-        const fixture = window as unknown as { shaderWitness(backend: string): Promise<{ requested: string; actual?: string; status: string; reason?: string; first?: number[]; second?: number[]; afterRejected?: number[]; rejected?: boolean; nativeRejected?: boolean; texturePixel?: number[]; textureAfterRejected?: number[]; textureChangeRejected?: boolean; textureRetained?: boolean; opticsPixel?: number[]; extinctionPixel?: number[]; compute?: boolean; nativeDiagnostics?: { messages?: { type: string; message: string; line: number }[]; validation?: string | null; log?: string }; dispatch?: { status: string; plan: { status: string; count?: number; workgroups?: number; storageBytes?: number; paddedInvocations?: number }; oversized?: string; values?: number[] } }> };
+        const fixture = window as unknown as { shaderWitness(backend: string): Promise<{ requested: string; actual?: string; status: string; reason?: string; first?: number[]; second?: number[]; afterRejected?: number[]; rejected?: boolean; nativeRejected?: boolean; texturePixel?: number[]; textureAfterRejected?: number[]; textureChangeRejected?: boolean; textureRetained?: boolean; opticsPixel?: number[]; extinctionPixel?: number[]; compute?: boolean; nativeDiagnostics?: { messages?: { type: string; message: string; line: number }[]; validation?: string | null; log?: string; positive?: { status: string }; bad?: { status: string; phase?: string; vertex?: { compiled: boolean }; fragment?: { compiled: boolean } }; badLink?: { status: string; phase?: string; vertex?: { compiled: boolean }; fragment?: { compiled: boolean }; linkLog?: string }; programPreserved?: boolean }; dispatch?: { status: string; plan: { status: string; count?: number; workgroups?: number; storageBytes?: number; paddedInvocations?: number }; oversized?: string; values?: number[] } }> };
         return fixture.shaderWitness(requested);
       }, backend);
       await info.attach('shader-backend-witness', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
@@ -68,6 +68,11 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         expect(result.dispatch?.values).toEqual(Array.from({ length: 65 }, (_, i) => i * 3 + 7));
       } else {
         expect(result.nativeDiagnostics?.log).toBeTruthy();
+        expect(result.nativeDiagnostics?.positive).toMatchObject({ status: 'linked' });
+        expect(result.nativeDiagnostics?.bad).toMatchObject({ status: 'rejected', phase: 'compile', vertex: { compiled: false }, fragment: { compiled: true } });
+        expect(result.nativeDiagnostics?.badLink).toMatchObject({ status: 'rejected', phase: 'link', vertex: { compiled: true }, fragment: { compiled: true } });
+        expect(result.nativeDiagnostics?.badLink?.linkLog).toBeTruthy();
+        expect(result.nativeDiagnostics?.programPreserved).toBe(true);
         expect(result.dispatch?.status).toBe('unsupported');
         expect(result.dispatch?.plan.status).toBe('unsupported');
       }
