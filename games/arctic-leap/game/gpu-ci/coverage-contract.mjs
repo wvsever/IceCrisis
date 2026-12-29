@@ -30,6 +30,27 @@ export function requiredProbes(suite, backend) {
     requirement('ocean-wave.spec.mjs', 'GPU-04 actual-backend ocean node draws change with presentation time and quality', [{ name: 'ocean-wave.json', artifact: true, bound: true, ocean: true }]),
     requirement('ice-material.spec.mjs', 'GPU-05 actual-backend material fixture and authored floe comparison', [{ name: 'ice-material.json', artifact: true, bound: true, ice: true }]),
     requirement('node-composition.spec.mjs', 'GPU-01 composes canonical models, node ocean, snow and daylight on actual backend', [{ name: 'node-composition.json', artifact: true, bound: true, composition: true }]),
+    requirement('effects-runtime.spec.mjs', 'GPU-07 all pooled effect passes render on the actual requested backend', [
+      { name: 'effects-runtime-witness', bound: true, effects: true },
+    ]),
+    requirement('far-berg-node.spec.mjs', 'distant iceberg node material renders all quality variants on requested backend', [
+      { name: 'backend-status', actual: backend, status: 'ready' },
+      { name: 'far-berg-evidence', bound: true, farBerg: true },
+    ]),
+    requirement('daylight-lighting.spec.mjs', 'GPU-06 daylight and numeric cloud transmission on actual requested backend', [
+      { name: 'gpu06-lighting-witness', actual: backend, status: 'verified', bound: true, daylight: true },
+    ]),
+    requirement('node-night-sky.spec.mjs', 'VQ-07 node night sky responds to explicit time and celestial visibility', [
+      { name: 'vq07-night-evidence', bound: true, night: true },
+    ]),
+    requirement('scenery-node.spec.mjs', 'painted panorama and near-iceberg slush render on the actual requested backend', [
+      { name: 'backend-status', actual: backend, status: 'ready' },
+      { name: 'scenery-node-evidence', bound: true, scenery: true },
+    ]),
+    requirement('pack-node.spec.mjs', 'native pack ice retains near and far instance selection on actual backend', [
+      { name: 'backend-status', actual: backend, status: 'ready' },
+      { name: 'pack-node-evidence', bound: true, pack: true },
+    ]),
     requirement('brash-spatial.spec.mjs', 'spatial brash node material renders on actual requested backend', [
       { name: 'backend-status', actual: backend, status: 'ready' },
       { name: 'brash-evidence', bound: true, brash: true },
@@ -41,7 +62,7 @@ function matches(w, value, head, backend) {
   if (!value || typeof value !== 'object') return false;
   if (w.array) return Array.isArray(value) && value.length > 0 && value.every(v => v?.actual === w.actual);
   if (Array.isArray(value)) return false;
-  if (w.bound && (value.head !== head || (value.requested !== backend && !w.brash))) return false;
+  if (w.bound && (value.head !== head || (value.requested !== backend && !w.brash && !w.farBerg))) return false;
   if (w.actual && value.actual !== w.actual) return false;
   if (w.status && value.status !== w.status) return false;
   if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)
@@ -84,6 +105,60 @@ function matches(w, value, head, backend) {
     && Array.isArray(value.errors) && value.errors.length === 0
     && Array.isArray(value.external) && value.external.length === 0
     && Array.isArray(value.result.errors) && value.result.errors.length === 0;
+  if (w.effects) {
+    const frames = value.frames;
+    if (value.status?.actual !== backend || value.status.status !== 'ready' || value.status.seed !== 123 ||
+        !Array.isArray(value.status.passes) || !['prints', 'foam', 'air', 'snowfall'].every(p => value.status.passes.includes(p)) ||
+        !Array.isArray(frames) || !frames.length ||
+        !Array.isArray(value.errors) || value.errors.length || !Array.isArray(value.external) || value.external.length) return false;
+    if (!frames.every(f => f.actual === backend && Number.isFinite(f.time) && f.draws > 0 && f.changed > 0 &&
+        Number.isInteger(f.hash) && f.hash >= 0 && f.hash <= 0xffffffff &&
+        ['prints','foam','air'].every(p => Number.isInteger(f.alive?.[p]) && f.alive[p] >= 0))) return false;
+    return ['prints','foam','air','snowfall','all'].every(p => frames.some(f => f.pass === p));
+  }
+  if (w.farBerg) return Array.isArray(value.frames) && value.frames.length >= 5 &&
+    ['low','medium','high'].every(q => value.frames.some(f => f.quality === q)) &&
+    value.frames.every(f => f.requested === backend && f.actual === backend && f.expectedTriangles > 0 &&
+      f.submitted === f.expectedTriangles && f.draws > 0 && f.triangles >= f.submitted && f.distinctColors > 1);
+  if (w.daylight) {
+    const modes = ['combined','direct-only','environment-only','no-shadows','no-haze','no-layered-clouds','sunward'];
+    const frames = value.frames;
+    return Array.isArray(frames) && modes.every(mode => frames.some(f => f.mode === mode)) &&
+      frames.every(f => f.actual === backend && f.draws > 0 && f.triangles > 0 &&
+        f.readback?.distinctColors > 16 && (f.mode === 'combined' ? f.readback.changedPixels === 0 : f.readback.changedPixels > 0)) &&
+      Array.isArray(value.samples) && value.samples.length === 3 &&
+      value.samples.every(s => Number.isFinite(s.reference) && Array.isArray(s.pixel) && s.pixel.length === 4 &&
+        s.pixel.every(p => Number.isInteger(p) && p >= 0 && p <= 255) &&
+        Math.abs(s.pixel[0] - Math.round(s.reference * 255)) <= 2 && s.pixel[1] <= 2 && s.pixel[2] <= 2 && s.pixel[3] >= 253);
+  }
+  if (w.night) return Array.isArray(value.frames) && value.frames.length === 4 &&
+    [[0,1],[0,0],[45,1],[0,1]].every(([t,s],i) => {
+      const f = value.frames[i]; return f?.actual === backend && f.seconds === t && f.intensity === s && f.draws > 0;
+    }) && Array.isArray(value.changedChannels) && value.changedChannels.length === 2 &&
+    value.changedChannels.every(n => Number.isInteger(n) && n > 0);
+  if (w.scenery || w.pack) {
+    if (!Array.isArray(value.frames) || !Array.isArray(value.errors) || value.errors.length ||
+        !Array.isArray(value.external) || value.external.length ||
+        !value.frames.every(f => f.requested === backend && f.actual === backend && f.draws > 0 &&
+          f.triangles > 0 && f.distinctColors > 1 && Number.isInteger(f.digest))) return false;
+    if (w.scenery) {
+      if (value.frames.length !== 10) return false;
+      for (const [i,profile] of ['daylight','aurora'].entries()) {
+        const f = value.frames.slice(i*5,i*5+5);
+        if (![['baseline',0],['node',0],['slush',0],['slush',12],['slush',0]].every(([mode,time],j) =>
+          f[j].profile === profile && f[j].mode === mode && f[j].time === time) ||
+          f[0].digest !== f[1].digest || f[2].digest === f[1].digest || f[3].digest === f[2].digest ||
+          f[4].digest !== f[2].digest) return false;
+      }
+      return value.frames[0].digest !== value.frames[5].digest;
+    }
+    const [a,b,c] = value.frames;
+    return value.frames.length === 3 && a.yaw === 0 && b.yaw === Math.PI && c.yaw === 0 &&
+      a.selected?.near === 2 && a.selected?.far === 1 && b.selected?.near === 1 && b.selected?.far === 0 &&
+      c.selected?.near === a.selected.near && c.selected?.far === a.selected.far &&
+      value.frames.every(f => f.submitted > 0 && f.submitted === f.selected?.triangles && f.triangles >= f.submitted) &&
+      a.digest !== b.digest && a.digest === c.digest;
+  }
   if (w.brash) return value.frames?.length > 0 && value.frames.every(m => m.actual === backend);
   return true;
 }

@@ -64,6 +64,28 @@ describe('snow on the floes', () => {
     expect((compiled(material(floe)).uniforms.uSnowPast!.value as { toArray(): number[] }).toArray()).toEqual(snowPatterns(3, 1)[0]!.past.toArray());
   });
 
+  test('filters subpixel grain and restricts crystal highlights to resolved powder', () => {
+    const source = new MeshStandardMaterial({ map: new DataTexture() });
+    const floe = floeOf(source);
+    const snow = new Snow([floe], 1, contact, true);
+    try {
+      const fragment = compiled(material(floe)).fragmentShader;
+      expect(fragment).toContain('1.0 - smoothstep(0.25, 0.5, cellsPerPixel)');
+      expect(fragment).toContain('snowFootprint(vSnowAt.xz) * 185.6');
+      expect(fragment).toContain('grain.xy * 0.055 * grainFade');
+      expect(fragment).toContain('powder = snowShare * (1.0 - max(snowGlaze, max(snowBare, snowWet)))');
+      expect(fragment).toContain('halfLength > 0.001');
+      expect(fragment).toContain('glint * near * powder * 0.8');
+      expect(fragment).toContain('jitter.xz = vec2(localTilt.x * vSnowTurn.y');
+      expect(fragment.indexOf('float size = snowFootprint(cell)')).toBeLessThan(fragment.indexOf('if (near > 0.0 && powder'));
+    } finally {
+      snow.dispose();
+      (floe.children[0] as Mesh).geometry.dispose();
+      source.map?.dispose();
+      source.dispose();
+    }
+  });
+
   test('temporary shapes keep their plain material', () => {
     const plain = new MeshStandardMaterial(), floe = floeOf(plain);
     new Snow([floe], 1, contact, true);

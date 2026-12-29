@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { MomentTracker, type Moment, type Paw } from '../src/feedback/moments';
+import { groundSpeed, groundStride, MomentTracker, sampleGroundStride, strideOver, type Moment, type Paw } from '../src/feedback/moments';
 import { BEAR, DT, FISH, RECOVERY } from '../src/simulation/constants';
 import { fishPose, type Course, type Fish } from '../src/simulation/course';
 import { createGame, idleControls, previewJump, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
@@ -133,4 +133,81 @@ describe('moments', () => {
     }
     expect(state).toEqual(plain);
   });
+});
+
+describe('floe-relative gait distance', () => {
+  test('the moving floe does not advance the gait of a stationary bear', () => {
+    const course = makeCourse([makeFloe(0, 0, 0, {
+      driftX: { amplitude: 0.6, rate: 1.8, phase: 0 },
+      turn: { amplitude: 0.3, rate: 1.2, phase: 0 },
+    }), makeFloe(1, 0, 60)]);
+    const state = createGame(course);
+    standAt(course, state, 0, { x: 0, z: 0.8 });
+    const tracker = new MomentTracker(course, state), start = { ...state.bear.position };
+    const moments = watch(course, state, tracker, {}, 30);
+    expect(Math.hypot(state.bear.position.x - start.x, state.bear.position.z - start.z)).toBeGreaterThan(0.1);
+    expect(tracker.stride).toBe(0);
+    expect(moments.filter(m => m.type === 'step')).toHaveLength(0);
+    watch(course, state, tracker, { moveZ: 1, walk: true }, 30);
+    expect(tracker.stride).toBeCloseTo(strideOver(BEAR.walkSpeed, 30 * DT), 8);
+  });
+
+  test('pushing into the ice boundary neither cycles the gait nor produces stationary footfalls', () => {
+    const { course, state } = setUp();
+    standAt(course, state, 0, { x: 2.394, z: 0 });
+    const tracker = new MomentTracker(course, state);
+    const moments = watch(course, state, tracker, { moveX: 1 }, 120);
+    expect(state.bear.velocity.x).toBeCloseTo(BEAR.runSpeed);
+    expect(state.bear.local.x).toBeCloseTo(2.394, 8);
+    expect(tracker.stride).toBeCloseTo(0, 8);
+    expect(moments.filter(m => m.type === 'step')).toHaveLength(0);
+  });
+
+  test('diagonal movement along an ice edge advances phase only by the actual travel', () => {
+    const { course, state } = setUp();
+    standAt(course, state, 0, { x: 2.394, z: 0 });
+    const tracker = new MomentTracker(course, state), before = structuredClone(state.bear);
+    watch(course, state, tracker, { moveX: 0.5, moveZ: 0.5 }, 1);
+    const speed = Math.hypot(state.bear.velocity.x, state.bear.velocity.z);
+    const distance = Math.hypot(state.bear.local.x - before.local.x, state.bear.local.z - before.local.z);
+    expect(distance).toBeCloseTo(BEAR.runSpeed * 0.5 * DT, 8);
+    expect(groundSpeed(before, state.bear)).toBeCloseTo(distance / DT, 8);
+    expect(tracker.stride).toBeCloseTo(strideOver(distance / DT, DT), 8);
+    expect(tracker.stride).toBeLessThan(strideOver(speed, DT));
+  });
+
+  test('teleports, platform changes and nonwalking states cannot create strides', () => {
+    const { state } = setUp(), before = structuredClone(state.bear);
+    const bear = { ...before, velocity: { x: 0, y: 0, z: BEAR.runSpeed }, local: { x: 0, z: 1 } };
+    expect(groundStride(before, bear)).toBe(0);
+    bear.local.z = BEAR.runSpeed * DT;
+    expect(groundStride(before, bear)).toBeCloseTo(strideOver(BEAR.runSpeed, DT));
+    expect(groundStride(before, { ...bear, floe: 1 })).toBe(0);
+    expect(groundStride(before, { ...bear, mode: 'air' })).toBe(0);
+    expect(groundStride(before, { ...bear, charge: 0.5 })).toBe(0);
+    expect(groundStride(before, { ...bear, velocity: { x: 0, y: 0, z: 0 } })).toBe(0);
+  });
+});
+
+test('sub-tick gait phase is aligned with actual travel across a loop boundary', () => {
+  const speed = BEAR.runSpeed, advance = strideOver(speed, DT), end = 1 + advance / 2;
+  expect(sampleGroundStride(end, speed, 0)).toBeCloseTo(1 - advance / 2, 10);
+  expect(sampleGroundStride(end, speed, 0.5)).toBeCloseTo(1, 10);
+  expect(sampleGroundStride(end, speed, 1)).toBeCloseTo(end, 10);
+  expect(sampleGroundStride(end, speed, -1)).toBeCloseTo(end - advance, 10);
+  expect(sampleGroundStride(end, speed, 2)).toBeCloseTo(end, 10);
+  expect(sampleGroundStride(end, 0, 0.5)).toBe(end);
+  expect(sampleGroundStride(0, speed, 0)).toBe(0);
+});
+
+test('partial obstruction chooses the actual slower gait for phase and footfall classification', () => {
+  const { course, state } = setUp();
+  standAt(course, state, 0, { x: 2.394, z: -0.5 });
+  const tracker = new MomentTracker(course, state), before = structuredClone(state.bear);
+  const steps = watch(course, state, tracker, { moveX: 0.8, moveZ: 0.2 }, 60).filter(m => m.type === 'step');
+  expect(Math.hypot(state.bear.velocity.x, state.bear.velocity.z)).toBeGreaterThan((BEAR.walkSpeed + BEAR.runSpeed) / 2);
+  expect(groundSpeed(before, { ...state.bear, local: { ...before.local, z: before.local.z + 0.37 * DT } })).toBeCloseTo(0.37);
+  expect(tracker.stride).toBeCloseTo(strideOver(0.37, 1), 8);
+  expect(steps.length).toBeGreaterThan(0);
+  expect(steps.every(m => !m.running)).toBe(true);
 });

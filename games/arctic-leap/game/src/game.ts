@@ -1,6 +1,7 @@
 import { loadAssets } from './assets/loader';
 import { Sound, type AudioAccess, type SoundLog } from './audio/sound';
 import { FollowCamera } from './camera/camera';
+import type { CameraProfile } from './camera/profiles';
 import type { HostAdapter, RunningGame } from './host/host';
 import { Input } from './input/input';
 import { MomentTracker, type Moment } from './feedback/moments';
@@ -19,8 +20,8 @@ import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
-export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'submission' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
+export interface GameOptions { graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'submission' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number } }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
@@ -67,7 +68,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     throw error;
   }
   const removeMute = options.audio?.mute.addButton(container);
-  const hud = new Hud(container), camera = new FollowCamera();
+  const hud = new Hud(container), camera = new FollowCamera(options.camera);
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = createGame(course), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
@@ -233,7 +234,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     }
   }
 
-  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, ...(nodes ? { gpuFramesCompleted, gpuFailure, gpuStage, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report() });
+  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, ...(nodes ? { gpuFramesCompleted, gpuFailure, gpuStage, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }) });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.

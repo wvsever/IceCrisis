@@ -2,10 +2,9 @@ import { expect, test } from '@playwright/test';
 import { Bot } from './bot';
 
 test('HUD exposes authoritative score, progress and charge without relying on colour', async ({ page }, testInfo) => {
-  // This real-model scenario includes a charged jump, two captures and a restart.
-  // Software-rendered CI exhausted the default 90 s at the final reset assertion.
-  // Bound this scenario separately; preserve every assertion and the fixed-tick limits.
-  test.setTimeout(180_000);
+  // Real-input landing, screenshots and restart run on CPU-only SwiftShader in CI.
+  // Keep the normal per-assertion and simulation limits; allow the full scenario to finish.
+  test.setTimeout(240_000);
   await page.goto('/?debug&quality=low');
   await page.check('#drag');
   await page.click('#start');

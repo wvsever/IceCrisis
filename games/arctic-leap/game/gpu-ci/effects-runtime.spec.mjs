@@ -26,8 +26,8 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
     status = await page.evaluate(() => window.effectsStatus);
     expect(status.status, status.reason).toBe('ready');
     expect(status.actual).toBe(requested);
-    const draw = async (pass, time, name, phase = 0) => {
-      const result = await page.evaluate(({ pass, time, phase }) => window.drawEffects(pass, time, phase), { pass, time, phase });
+    const draw = async (pass, time, name, phase = 0, fullCapacity = false) => {
+      const result = await page.evaluate(({ pass, time, phase, fullCapacity }) => window.drawEffects(pass, time, phase, fullCapacity), { pass, time, phase, fullCapacity });
       frames.push(result);
       expect(result.actual).toBe(requested);
       expect(result.draws, JSON.stringify(result)).toBeGreaterThan(0);
@@ -40,6 +40,12 @@ test('GPU-07 all pooled effect passes render on the actual requested backend', a
     const paused = await draw('all', 1.55, 'all-paused');
     expect(paused.hash).toBe(first.hash);
     expect(paused.alive).toEqual(first.alive);
+    const full = await draw('all', 1.55, 'all-full-capacity-control', 0, true);
+    expect(full.hash).toBe(first.hash);
+    expect(full.alive).toEqual(first.alive);
+    expect(first.submittedInstances).toBeLessThan(full.submittedInstances);
+    expect(first.triangles).toBeLessThan(full.triangles);
+    expect(first.draws).toBe(full.draws);
     const later = await draw('all', 1.85, 'all-later');
     expect(later.hash).not.toBe(first.hash);
     await page.evaluate(() => window.replayEffects());

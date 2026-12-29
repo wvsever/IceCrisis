@@ -7,11 +7,15 @@ on:
       - '.github/workflows/arctic-leap-game.yml'
   workflow_dispatch:
     inputs:
+      calibration_run:
+        description: Successful game QA run ID, auto (default), or off
+        type: string
+        required: false
       browser_runners:
-        description: Browser execution profile (2 compact, 4 parallel, 5 fast)
+        description: Browser execution profile (auto or explicit 2/3/4/5)
         type: choice
-        options: ['2', '4', '5']
-        default: '5'
+        options: ['auto', '2', '3', '4', '5']
+        default: 'auto'
 permissions:
   contents: read
   actions: read
@@ -19,17 +23,106 @@ concurrency:
   group: arctic-game-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  calibration:
+    name: Select browser timing snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CALIBRATION_REQUEST: ${{ inputs.calibration_run || vars.ARCTIC_BROWSER_CALIBRATION_RUN_ID || 'auto' }}
+    outputs:
+      run_id: ${{ steps.finalize.outputs.run_id }}
+      snapshot: ${{ steps.finalize.outputs.snapshot }}
+      profile: ${{ steps.workload.outputs.profile }}
+      matrix: ${{ steps.workload.outputs.matrix }}
+      profile_report: ${{ steps.workload.outputs.report }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: games/arctic-leap/game/ci
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Freeze workload-aware browser execution profile
+        id: workload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROFILE_REQUEST: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || 'auto' }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          node --test games/arctic-leap/game/ci/browser-workload.test.mjs
+          node games/arctic-leap/game/ci/browser-workload.mjs
+      - name: Select one historical timing source
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          node games/arctic-leap/game/ci/browser-calibration.mjs select
+      - name: Download historical timing data once
+        id: download
+        if: steps.candidate.outputs.run_id != ''
+        continue-on-error: ${{ steps.candidate.outputs.reason == 'automatic' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: arctic-browser-calibration-v1
+          path: ${{ runner.temp }}/arctic-calibration
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate source once
+        id: validate
+        if: steps.candidate.outputs.run_id != '' && steps.download.outcome == 'success'
+        continue-on-error: ${{ steps.candidate.outputs.reason == 'automatic' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CALIBRATION_RUN: ${{ steps.candidate.outputs.run_id }}
+          SOURCE_REASON: ${{ steps.candidate.outputs.reason }}
+        run: |
+          set -euo pipefail
+          node games/arctic-leap/game/ci/browser-calibration.mjs validate-source "$RUNNER_TEMP/arctic-calibration/calibration.json"
+      - name: Freeze snapshot decision
+        id: finalize
+        env:
+          RUN_ID: ${{ steps.candidate.outputs.run_id }}
+          REASON: ${{ steps.candidate.outputs.reason }}
+          VALIDATION: ${{ steps.validate.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$RUN_ID" && "$VALIDATION" == success ]]; then
+            echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+            echo "snapshot=arctic-browser-input-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+            echo "Browser timing calibration: $REASON run $RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          else
+            if [[ "$REASON" == explicit ]]; then exit 1; fi
+            echo "run_id=" >> "$GITHUB_OUTPUT"
+            echo "snapshot=" >> "$GITHUB_OUTPUT"
+            echo "Browser timing calibration: committed estimates ($REASON; validation $VALIDATION)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish immutable planning snapshot for this run
+        if: steps.finalize.outputs.snapshot != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.finalize.outputs.snapshot }}
+          path: ${{ runner.temp }}/arctic-calibration/calibration.json
+          if-no-files-found: error
+          retention-days: 30
   browser:
     name: Browser lane ${{ matrix.shard }}
+    needs: calibration
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        shard: ${{ fromJSON((inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '2' && '[1,2]' || (inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '4' && '[1,2,3,4]' || '[1,2,3,4,5]') }}
+        shard: ${{ fromJSON(needs.calibration.outputs.matrix) }}
     timeout-minutes: 30
     env:
-      PROFILE: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5' }}
+      PROFILE: ${{ needs.calibration.outputs.profile }}
+      CALIBRATION_RUN: ${{ needs.calibration.outputs.run_id }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
       run:
@@ -51,7 +144,7 @@ jobs:
           npm ci --no-audit --no-fund
       - name: Test duration-aware shard planner
         if: matrix.shard == 1
-        run: node --test ci/browser-shards.test.mjs
+        run: node --test ci/browser-shards.test.mjs ci/browser-calibration.test.mjs
       - name: Simulation tests (once per exact head)
         if: matrix.shard == 1
         run: time npm test
@@ -62,6 +155,18 @@ jobs:
         if: matrix.shard != 1
         # The primary shard gates the same exact-head TypeScript project.
         run: time npx --no-install vite build
+      - name: Retrieve frozen duration observations
+        if: env.CALIBRATION_RUN != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.calibration.outputs.snapshot }}
+          path: ${{ runner.temp }}/arctic-calibration
+      - name: Retain exact timing snapshot in lane evidence
+        if: env.CALIBRATION_RUN != ''
+        run: |
+          set -euo pipefail
+          mkdir -p ci-evidence/sharding
+          cp "$RUNNER_TEMP/arctic-calibration/calibration.json" "ci-evidence/sharding/calibration-${{ matrix.shard }}.json"
       - name: Discover and balance the complete browser inventory
         env:
           ARCTIC_TEST_INVENTORY: ci-evidence/sharding/discovery-${{ matrix.shard }}.json
@@ -69,7 +174,7 @@ jobs:
           set -euo pipefail
           mkdir -p ci-evidence/sharding
           npx playwright test --list --forbid-only --reporter=./ci/browser-inventory.mjs
-          node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt" "$PROFILE"
+          node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt" "$PROFILE" "${CALIBRATION_RUN:+$RUNNER_TEMP/arctic-calibration/calibration.json}"
       - name: Verify the generated test list with Playwright before running browsers
         if: ${{ matrix.shard <= 2 || (env.PROFILE == '5' && matrix.shard == 3) }}
         env:
@@ -91,12 +196,13 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/regular-${{ matrix.shard }}.json
           ARCTIC_TEST_INVENTORY: ci-evidence/sharding/selected-${{ matrix.shard }}.json
+          ARCTIC_TEST_TIMINGS: ci-evidence/timing/observations-regular-${{ matrix.shard }}.json
         run: |
           mkdir -p ci-evidence/timing
           time npm run test:browser -- --forbid-only --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --output=test-results/regular-${{ matrix.shard }} --reporter=list,json,./ci/browser-inventory.mjs
           node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-${{ matrix.shard }}.json" "$ARCTIC_TEST_INVENTORY" ${{ matrix.shard }}
       - name: Play one complete mandatory crossing
-        if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') && (env.PROFILE == '2' || (env.PROFILE == '4' && matrix.shard >= 3) || (env.PROFILE == '5' && matrix.shard >= 4)) }}
+        if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') && (env.PROFILE == '2' || (env.PROFILE == '3' && matrix.shard >= 2) || (env.PROFILE == '4' && matrix.shard >= 3) || (env.PROFILE == '5' && matrix.shard >= 4)) }}
         env:
           LANE: ${{ matrix.shard }}
         shell: bash
@@ -105,6 +211,7 @@ jobs:
           mkdir -p ci-evidence/timing
           case "$PROFILE" in
             2) crossing="$LANE" ;;
+            3) case "$LANE" in 2) crossing=2 ;; 3) crossing=1 ;; *) exit 1 ;; esac ;;
             4) crossing=$((LANE-2)) ;;
             5) crossing=$((LANE-3)) ;;
             *) exit 1 ;;
@@ -116,6 +223,7 @@ jobs:
           esac
           export PLAYWRIGHT_JSON_OUTPUT_FILE="ci-evidence/timing/playthrough-$crossing.json"
           export ARCTIC_TEST_INVENTORY="ci-evidence/sharding/crossing-$crossing.json"
+          export ARCTIC_TEST_TIMINGS="ci-evidence/timing/observations-crossing-$crossing.json"
           time npm run test:browser -- e2e/playthrough.spec.ts --forbid-only --grep "crosses all ten floes, catches fish and falls in once, with $look$" --output=test-results/playthrough-$crossing --reporter=list,json,./ci/browser-inventory.mjs
           node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-$LANE.json" "$ARCTIC_TEST_INVENTORY" "$crossing" crossing
       - name: Collect shard evidence
@@ -130,7 +238,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arctic-leap-game-shard-${{ env.HEAD_SHA }}-${{ matrix.shard }}
+          name: arctic-leap-game-shard-${{ env.HEAD_SHA }}-p${{ env.PROFILE }}-${{ matrix.shard }}
           path: games/arctic-leap/game/ci-evidence
           if-no-files-found: warn
           compression-level: 1
@@ -139,26 +247,41 @@ jobs:
     # Preserve the original check name and exact-head evidence artifact.
     # An incomplete, failed or cancelled matrix must never pass this gate.
     name: game
-    needs: browser
+    needs: [calibration, browser]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PROFILE: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5' }}
+      PROFILE: ${{ needs.calibration.outputs.profile }}
+      CALIBRATION_RUN: ${{ needs.calibration.outputs.run_id }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BROWSER_RESULT: ${{ needs.browser.result }}
+      CALIBRATION_RESULT: ${{ needs.calibration.result }}
+      PROFILE_REPORT: ${{ needs.calibration.outputs.profile_report }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
           sparse-checkout: games/arctic-leap/game/ci
+      - name: Retrieve authoritative planning snapshot
+        if: env.CALIBRATION_RUN != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.calibration.outputs.snapshot }}
+          path: ${{ runner.temp }}/arctic-calibration
       - name: Retrieve all lane evidence bundles
         uses: actions/download-artifact@v4
         with:
-          pattern: arctic-leap-game-shard-${{ env.HEAD_SHA }}-*
+          pattern: arctic-leap-game-shard-${{ env.HEAD_SHA }}-p${{ env.PROFILE }}-*
           path: ci-evidence
           merge-multiple: true
+      - name: Retain frozen workload decision
+        run: |
+          set -euo pipefail
+          mkdir -p ci-evidence/timing
+          printf '%s\n' "$PROFILE_REPORT" > ci-evidence/timing/profile-decision.json
+          node --input-type=module -e 'import fs from "node:fs"; import {validateDecision} from "./games/arctic-leap/game/ci/browser-workload.mjs"; validateDecision(JSON.parse(fs.readFileSync("ci-evidence/timing/profile-decision.json","utf8")),Number(process.env.PROFILE));'
       - name: Record browser runner execution and queue observations
         if: always()
         continue-on-error: true
@@ -171,7 +294,7 @@ jobs:
           const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GH_TOKEN, HEAD_SHA, PROFILE } = process.env;
           const root = GITHUB_API_URL + '/repos/' + GITHUB_REPOSITORY + '/actions/runs/' + GITHUB_RUN_ID;
           async function get(url) {
-            const response = await fetch(url, {headers: {Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json'}});
+            const response = await fetch(url, {headers: {Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json'}, signal: AbortSignal.timeout(8000)});
             if (!response.ok) throw new Error('Actions telemetry HTTP ' + response.status);
             return response.json();
           }
@@ -187,19 +310,36 @@ jobs:
             startOffsetSeconds: elapsed(run.created_at,j.started_at),
             executionSeconds: elapsed(j.started_at,j.completed_at)
           })).sort((a,b)=>a.name.localeCompare(b.name));
+          const selector = listing.jobs.find(j => j.name === 'Select browser timing snapshot');
+          const gate = listing.jobs.find(j => j.name === 'game');
           const complete = lanes.length === Number(PROFILE) && lanes.every(j=>j.executionSeconds!==null);
           const starts = lanes.map(j=>Date.parse(j.startedAt)), ends = lanes.map(j=>Date.parse(j.completedAt));
           const report = {version:1, head:HEAD_SHA, runId:GITHUB_RUN_ID, attempt:GITHUB_RUN_ATTEMPT, profile:Number(PROFILE),
-            lanes, complete, summedRunnerSeconds:complete?lanes.reduce((sum,j)=>sum+j.executionSeconds,0):null,
+            lanes, complete,
+            selectorQueueSeconds:elapsed(selector?.created_at,selector?.started_at),
+            selectorExecutionSeconds:elapsed(selector?.started_at,selector?.completed_at),
+            gateQueueSeconds:elapsed(gate?.created_at,gate?.started_at),
+            runToGateStartSeconds:elapsed(run.created_at,gate?.started_at),
+            maxBrowserQueueSeconds:lanes.length===Number(PROFILE)&&lanes.every(j=>j.queueSeconds!==null)?Math.max(...lanes.map(j=>j.queueSeconds)):null,
+            summedRunnerSeconds:complete?lanes.reduce((sum,j)=>sum+j.executionSeconds,0):null,
             browserWallSeconds:complete?Math.round((Math.max(...ends)-Math.min(...starts))/1000):null,
             runToLastBrowserCompletionSeconds:complete?elapsed(run.created_at,new Date(Math.max(...ends)).toISOString()):null,
             note:'Latest job observations; reruns may mix attempts. Start offset from workflow creation is not pure queue latency. Runner seconds are elapsed job times, not billing or GPU time.'};
           fs.mkdirSync('ci-evidence/timing',{recursive:true});
           fs.writeFileSync('ci-evidence/timing/runner-execution.json',JSON.stringify(report,null,2)+'\n');
           const val=n=>n===null?'unavailable':n+' s';
-          const lines=['## Browser runner observations (profile '+PROFILE+')','','| Lane | Queue (if available) | Start offset | Execution |','| --- | ---: | ---: | ---: |',...lanes.map(j=>'| '+j.name+' | '+val(j.queueSeconds)+' | '+val(j.startOffsetSeconds)+' | '+val(j.executionSeconds)+' |'),'','Browser wall time: '+val(report.browserWallSeconds),'','Summed runner time: '+val(report.summedRunnerSeconds),'',report.note,''];
+          const lines=['## Browser runner observations (profile '+PROFILE+')','','| Lane | Queue (if available) | Start offset | Execution |','| --- | ---: | ---: | ---: |',...lanes.map(j=>'| '+j.name+' | '+val(j.queueSeconds)+' | '+val(j.startOffsetSeconds)+' | '+val(j.executionSeconds)+' |'),'','Browser wall time: '+val(report.browserWallSeconds),'','Summed runner time: '+val(report.summedRunnerSeconds),'','Selector queue / execution: '+val(report.selectorQueueSeconds)+' / '+val(report.selectorExecutionSeconds),'','Maximum browser queue: '+val(report.maxBrowserQueueSeconds),'','Final gate queue: '+val(report.gateQueueSeconds),'','Workflow creation to final gate start: '+val(report.runToGateStartSeconds),'',report.note,''];
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
           JS
+      - name: Compare estimated browser execution profiles
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          calibration=""
+          if [[ -n "$CALIBRATION_RUN" ]]; then calibration=ci-evidence/sharding/calibration-1.json; fi
+          mkdir -p ci-evidence/timing
+          node games/arctic-leap/game/ci/browser-shards.mjs compare ci-evidence/sharding/discovery-1.json ci-evidence/timing/profile-comparison.json "$calibration"
       - name: Keep the build and the playtest video
         uses: actions/upload-artifact@v4
         with:
@@ -247,8 +387,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$BROWSER_RESULT" = success
+          test "$CALIBRATION_RESULT" = success
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          node games/arctic-leap/game/ci/browser-shards.mjs verify-run ci-evidence/sharding "$PROFILE"
+          calibration=""
+          if [[ -n "$CALIBRATION_RUN" ]]; then
+            calibration="$RUNNER_TEMP/arctic-calibration/calibration.json"
+            for ((i=1;i<=PROFILE;i++)); do cmp "$calibration" "ci-evidence/sharding/calibration-$i.json"; done
+          fi
+          node games/arctic-leap/game/ci/browser-shards.mjs verify-run ci-evidence/sharding "$PROFILE" "$calibration"
           count=2
           if [[ "$PROFILE" == 5 ]]; then count=3; fi
           for ((i=1;i<=count;i++)); do test -s "ci-evidence/timing/regular-$i.json"; done
@@ -257,3 +403,18 @@ jobs:
           test -f ci-evidence/dist/index.html
           test -n "$(find ci-evidence/test-results/playthrough-1 -type f -name '*.webm' -print -quit)"
           test -n "$(find ci-evidence/test-results/playthrough-2 -type f -name '*.webm' -print -quit)"
+      - name: Generate successful-run duration calibration
+        id: calibration
+        continue-on-error: true
+        shell: bash
+        run: |
+          node games/arctic-leap/game/ci/browser-calibration.mjs collect ci-evidence "${{ runner.temp }}/calibration.json"
+      - name: Publish compact timing-only calibration
+        if: success() && steps.calibration.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-browser-calibration-v1
+          path: ${{ runner.temp }}/calibration.json
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true

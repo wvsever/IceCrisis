@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { float, vec2 } from 'three/tsl';
 import { oceanSurfaceHeightNode } from '../src/rendering/ocean-surface-node';
 import { createOceanWaveMaterial } from '../src/rendering/ocean-wave-material';
-import { iceTransmissionAt, refractedWaterRay, submergedIcePath, WATER_IOR } from '../src/rendering/ocean-optics';
+import { iceTransmissionAt, refractedWaterRay, submergedIcePath, submergedIceEdgeMask, WATER_IOR } from '../src/rendering/ocean-optics';
 import type { FoamSurfaceNode } from '../src/rendering/effects/foam-node';
 
 test('shared height node conforms to the foam vertex contract', () => {
@@ -66,4 +66,33 @@ test('emergent, upward and unreachable proxy intersections contribute no ice', (
   expect(submergedIcePath(-0.49, 0.5, -1).visibility).toBeLessThan(1);
   expect(submergedIcePath(0, 10, -0.25).visibility).toBeGreaterThan(0);
   expect(submergedIcePath(0, 10, -0.25).visibility).toBeLessThan(1);
+});
+
+test('submerged ice edge has a consistent metric feather along unequal axes', () => {
+  const mask = submergedIceEdgeMask;
+  expect(mask(0, 0, 2, 5, 0)).toBe(1);
+  expect(mask(2, 0, 2, 5, 0)).toBeCloseTo(0.5, 12);
+  expect(mask(0, 5, 2, 5, 0)).toBeCloseTo(0.5, 12);
+  expect(mask(2.04, 0, 2, 5, 0)).toBeCloseTo(mask(0, 5.04, 2, 5, 0), 12);
+  expect(mask(1.9, 0, 2, 5, 0)).toBe(1);
+  expect(mask(2.1, 0, 2, 5, 0)).toBe(0);
+});
+
+test('screen footprint widens the edge smoothly without unbounded coverage', () => {
+  const mask = submergedIceEdgeMask;
+  const sharp = mask(2.1, 0, 2, 5, 0);
+  const filtered = mask(2.1, 0, 2, 5, 0.2);
+  expect(filtered).toBeGreaterThan(sharp);
+  expect(filtered).toBeLessThan(0.5);
+  expect(mask(1.9, 0, 2, 5, 0.2)).toBeCloseTo(1 - filtered, 12);
+  expect(mask(2, 0, 2, 5, 0.2)).toBeCloseTo(0.5, 12);
+  expect(mask(2.6, 0, 2, 5, 100)).toBe(0);
+  expect(mask(1.4, 0, 2, 5, 100)).toBe(1);
+  let previous = 1;
+  for (let i = 0; i <= 100; i++) {
+    const coverage = mask(1.4 + i * 0.012, 0, 2, 5, 0.2);
+    expect(coverage).toBeLessThanOrEqual(previous);
+    expect(coverage).toBeGreaterThanOrEqual(0);
+    previous = coverage;
+  }
 });

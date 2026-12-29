@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { DebugView } from '../src/game';
 import { Bot } from './bot';
 import { expectWithinBudget } from './budget';
 
@@ -83,8 +84,11 @@ test('pause, focus loss, restart and exit', async ({ page }) => {
 
 test('the mouse is captured, aims, and is released by pausing', async ({ page }) => {
   await page.goto('/?debug&quality=low');
-  await page.mouse.move(400, 200);
-  await page.click('#start');
+  // Position the pointer on Start before activating it, so Playwright does not
+  // deliver a separate pointer move while the game is acquiring pointer lock.
+  const startButton = page.locator('#start');
+  await startButton.hover();
+  await startButton.click();
   await page.waitForFunction(() => 'arcticLeap' in window && document.pointerLockElement !== null);
   const aim = () => page.evaluate(() => (window as any).arcticLeap.aim());
   // Capturing must not swing the view by itself.
@@ -246,4 +250,30 @@ test('the content policy lets textures inside a model through, and nothing from 
   expect(read).toBe('texture');
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   expect(policy!.split('; ')).toContain("connect-src 'self' blob:");
+});
+
+test('camera comfort preference persists, supports URL override and reaches the live follow controller', async ({ page }) => {
+  await page.goto('/?debug&quality=low');
+  await page.selectOption('#camera', 'steady');
+  await page.reload();
+  await expect(page.locator('#camera')).toHaveValue('steady');
+  await page.goto('/?debug&quality=low&camera=wide');
+  await expect(page.locator('#camera')).toHaveValue('wide');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.check('#drag');
+  await page.click('#start');
+  const bot = new Bot(page);
+  await bot.begin();
+  const camera = () => page.evaluate(() => (window as unknown as { arcticLeap: DebugView }).arcticLeap.desiredCamera());
+  await expect.poll(async () => (await camera()).position.some(value => value !== 0)).toBe(true);
+  const desired = await camera();
+  expect(desired.profile).toBe('wide');
+  expect(desired.fov).toBe(58);
+  expect([...desired.position, ...desired.quaternion].every(Number.isFinite)).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Exit' }).click();
+  await page.goto('/?camera=invalid');
+  await expect(page.locator('#camera')).toHaveValue('auto');
+  await page.goto('/');
+  await expect(page.locator('#camera')).toHaveValue('steady');
 });

@@ -251,3 +251,17 @@ test('the direct scattering approximation is bounded across grazing, frontal and
         if (!thin || !against || !rim) expect(scatter).toBeCloseTo(diffuse * light);
       }
 });
+
+test('the water laps against every part of the coat in the same game time, and only moves on with it', () => {
+  const { model, body } = bear(), fur = Fur.grow(model, QUALITY.high.fur)!, shaders = [body, fur.shell].map(({ material }) => {
+    const shader = { uniforms: {} as Record<string, { value: number }>, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+    (material as MeshStandardMaterial).onBeforeCompile(shader as never, null as never);
+    expect(shader.vertexShader).toContain('uniform float uLap;');
+    return shader;
+  });
+  for (const time of [0, 3.5, 3.5, 9]) {
+    fur.float(() => 0.1, 2, 3, time);
+    for (const { uniforms } of shaders) expect(uniforms.uLap!.value).toBe(time);
+  }
+  fur.dispose();
+});

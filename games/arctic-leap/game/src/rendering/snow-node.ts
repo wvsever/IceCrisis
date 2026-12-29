@@ -1,9 +1,10 @@
-import { MeshStandardMaterial, type Mesh, type Object3D } from 'three';
+import { MeshStandardMaterial, Vector2, Vector4, type Mesh, type Object3D } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   abs, bumpMap, cameraPosition, dot, float, materialAO, materialColor, materialNormal, materialRoughness, max, min, mix,
   normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
+import { oceanSurfaceHeightNode } from './ocean-surface-node';
 import { absorptionTransmission, fresnelSchlick } from './shaders/optics';
 import type { Contact } from './contact';
 import { reliefTexture, snowPatterns, type SnowPattern } from './snow-pattern';
@@ -12,6 +13,9 @@ import { reliefTexture, snowPatterns, type SnowPattern } from './snow-pattern';
 export interface SnowNodeFeatures {
   readonly iceOptics?: boolean;
   readonly crystalDetail?: boolean;
+  readonly contactCompression?: boolean;
+  readonly floeHistory?: boolean;
+  readonly waterlineWetness?: boolean;
 }
 
 /**
@@ -23,16 +27,20 @@ export class SnowNodeMaterials {
   private readonly relief = reliefTexture();
   private readonly owned: { mesh: Mesh; original: MeshStandardMaterial; material: MeshStandardNodeMaterial }[] = [];
   private readonly contacts;
+  private readonly water = { time: uniform(0), origin: uniform(new Vector2()), active: uniform(0) };
+  private readonly wetnessEnabled: boolean;
 
   constructor(
     floes: readonly Object3D[], seed: number, private readonly contact: Contact, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures = {},
   ) {
+    this.wetnessEnabled = features.waterlineWetness !== false;
     // Reuse the world-space contact positions and heading, rather than invent a
     // separate paw tracker. Scalar depths are synchronized after Contact.update.
     this.contacts = {
       positions: contact.uniforms.uContact.value.map((v) => uniform(v)),
       depths: contact.uniforms.uContactDepth.value.map((v) => uniform(v)),
       turn: uniform(contact.uniforms.uContactTurn.value),
+      soles: contact.uniforms.uContactSole.value.map((v) => uniform(v)),
     };
     const patterns = snowPatterns(seed, floes.length);
     for (const [i, floe] of floes.entries()) {
@@ -56,6 +64,9 @@ export class SnowNodeMaterials {
     // is copied without cloning shared GLB textures. Node graphs are set below.
     MeshStandardMaterial.prototype.copy.call(m, source);
     const place = uniform(pattern.place), seam = uniform(pattern.seam);
+    // Same deterministic history as the legacy material. The zero control
+    // retains identical graph topology and consumes no extra random stream.
+    const past = uniform(features.floeHistory === false ? new Vector4() : pattern.past);
     const p = positionLocal.xz;
     const wind = vec2(p.x.mul(place.w).sub(p.y.mul(place.z)), p.x.mul(place.z).add(p.y.mul(place.w)));
     const sample = (x: number, y: number) => texture(this.relief, wind.mul(vec2(x, y)).add(place.xy)).b;
@@ -68,8 +79,23 @@ export class SnowNodeMaterials {
     const interior = smoothstep(0.02, 0.16, positionLocal.y)
       .mul(float(1).sub(smoothstep(1.75, 2.15, p.length()))).mul(up);
     const bridge = interior.mul(smoothstep(-0.06, 0.06, seam.w.sub(broad)));
-    const snow = max(originalSnow, bridge);
-    const fill = bridge.mul(float(1).sub(originalSnow));
+    const coverage = max(originalSnow, bridge);
+    // Wind scours elongated lanes, not isolated dark holes. One additional
+    // sample of the existing mipmapped relief supplies the anisotropic mask.
+    const lane = sample(0.40, 0.055);
+    const swept = mix(-0.60, 0.65, past.x)
+      .sub(lane.mul(0.72).add(broad.mul(0.28)))
+      .sub(drift.sub(0.5).mul(0.24))
+      .sub(smoothstep(1.9, 2.4, p.length()).mul(0.07));
+    const bare = coverage.mul(smoothstep(-0.02, 0.04, swept)).mul(0.88);
+    const snow = coverage.mul(bare.oneMinus());
+    const fill = bridge.mul(float(1).sub(originalSnow)).mul(bare.oneMinus());
+    // Washed slush occupies uneven outer tongues; leave a visible rim and
+    // retain coverage/geometry rather than suggesting a new open water gap.
+    const rimDistance = p.length().add(broad.sub(0.5).mul(0.9)).add(past.z.mul(0.25));
+    const wet = snow.mul(past.z).mul(smoothstep(2.05, 2.45, rimDistance));
+    const dirt = snow.mul(past.y).mul(smoothstep(0.30, 0.70, lane))
+      .mul(smoothstep(0.30, 0.75, drift));
     const glaze = snow.mul(smoothstep(0.55, 0.68, float(1.12).sub(broad.mul(0.7)).sub(drift.mul(0.3))));
     // Soft, narrow refrozen seam. Its width is cosmetic, never a new crevasse.
     const direction = vec2(seam.x.cos(), seam.x.sin());
@@ -78,6 +104,14 @@ export class SnowNodeMaterials {
     // A bounded absorption-inspired tint on bare, steep ice. Not actual
     // transmission or measured ice thickness; the water renderer owns refraction.
     const wall = float(1).sub(smoothstep(0.2, 0.75, abs(normalWorldGeometry.y))).mul(float(1).sub(snow));
+    // Same cosmetic wave height and origin as the ocean surface. Limit this
+    // response to a thin steep-face band, not the playable snowy top or deep
+    // submerged surfaces (the ocean owns submerged extinction/refraction).
+    const relative = positionWorld.y.sub(oceanSurfaceHeightNode(positionWorld.xz,
+      this.water.time, this.water.origin)).toVar();
+    const waterWet = wall.mul(smoothstep(-0.20, -0.05, relative))
+      .mul(smoothstep(0.01, 0.12, relative).oneMinus())
+      .mul(drift.mul(0.35).add(0.65)).mul(this.water.active);
     const depth = positionWorld.y.negate().max(0).min(1.5);
     const path = depth.mul(0.55).add(0.18);
     // Air/ice normal incidence reflectance ~0.018. A bounded slab proxy
@@ -106,8 +140,15 @@ export class SnowNodeMaterials {
     const powder = mix(vec3(0.86, 0.90, 0.94), vec3(0.98, 0.99, 1.0), drift);
     const snowy = mix(mix(ice, powder, snow.mul(0.45)), powder, fill.mul(0.75));
     const glazed = mix(snowy, vec3(0.56, 0.76, 0.86), glaze.mul(0.55));
-    m.colorNode = mix(glazed, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
-    const baseRoughness = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
+    const iceHue = mix(vec3(0.25, 0.53, 0.68), vec3(0.36, 0.57, 0.65), past.w);
+    const exposed = mix(glazed, iceHue.mul(drift.mul(0.3).add(0.85)), bare.mul(0.9));
+    const washed = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
+    const soiled = mix(washed, washed.mul(vec3(0.50, 0.40, 0.28)), dirt.mul(0.8));
+    const dryColor = mix(soiled, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
+    const snowColor = mix(dryColor, dryColor.mul(vec3(0.67, 0.81, 0.89)), waterWet.mul(0.8));
+    const dryRoughness = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
+    const historyRoughness = mix(dryRoughness, 0.27, max(bare.mul(0.75), wet.mul(0.85)));
+    const baseRoughness = mix(historyRoughness, 0.22, waterWet.mul(0.85));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
     // Roughness variation creates real light-dependent highlights, not emissive
     // sparkles. Fade entirely by 10 m; no time-dependent noise or extra pass.
@@ -120,21 +161,43 @@ export class SnowNodeMaterials {
     const crystals = fine
       ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(crystalFade).mul(crystalEnabled)
       : float(0);
-    m.roughnessNode = mix(baseRoughness, 0.27, crystals.mul(0.58));
-    // The low path retains the authored normal map and avoids derivative relief.
-    if (detail !== 'low') {
-      const relief = fine ? drift.mul(0.75).add(fine.mul(0.25)) : drift;
-      m.normalNode = bumpMap(relief.mul(snow), float(0.035), materialNormal);
-    }
-    // Ambient contact shading only in this increment; no displacement or direct
-    // light injection. The six existing joints fade using authoritative contact.
+    // Four paw contacts create temporary compacted snow and a shallow raised
+    // rim. Belly/chest retain ambient occlusion but cannot compress snow.
+    // The sole gate is in world metres: it prevents a paw on one level from
+    // imprinting an unrelated surface below or above it.
+    const compressionEnabled = uniform(features.contactCompression !== false ? 1 : 0);
+    let compact = float(0).mul(1), rim = float(0).mul(1);
     let shade = float(1).mul(1);
     for (const [i, center] of this.contacts.positions.entries()) {
       const delta = positionWorld.xz.sub(center.xy);
       const turn = this.contacts.turn;
       const ellipse = vec2(delta.x.mul(turn.y).sub(delta.y.mul(turn.x)), delta.x.mul(turn.x).add(delta.y.mul(turn.y))).div(center.zw);
-      const weight = float(1).sub(smoothstep(0.2, 1, ellipse.length()));
-      shade = shade.mul(float(1).sub(this.contacts.depths[i]!.mul(weight)));
+      const radius = ellipse.length();
+      const weight = float(1).sub(smoothstep(0.2, 1, radius));
+      const depth = this.contacts.depths[i]!.clamp(0, 1);
+      shade = shade.mul(float(1).sub(depth.mul(weight)));
+      if (i < 4) {
+        const heightGate = smoothstep(0.06, 0.14, abs(positionWorld.y.sub(this.contacts.soles[i]!))).oneMinus();
+        const pressure = depth.mul(heightGate).mul(compressionEnabled);
+        const ring = smoothstep(0.55, 0.82, radius).mul(smoothstep(0.82, 1.22, radius).oneMinus());
+        compact = max(compact, pressure.mul(weight));
+        rim = max(rim, pressure.mul(ring));
+      }
+    }
+    const packed = compact.mul(snow);
+    const raisedRim = rim.mul(snow);
+    // Compression changes diffuse albedo and roughness, not gameplay height.
+    // No persistent footprints here: VQ-09 owns their event-driven lifetime.
+    m.colorNode = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65));
+    m.roughnessNode = mix(mix(baseRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8));
+    // Low retains authored normal maps; medium/high reuse their existing bump
+    // evaluation. The relief signal models a recessed centre and raised rim
+    // without modifying positions, silhouette, support or collision.
+    if (detail !== 'low') {
+      const relief = fine ? drift.mul(0.75).add(fine.mul(0.25)) : drift;
+      const compressedRelief = relief.mul(snow).mul(max(bare, wet).mul(0.75).oneMinus()).mul(packed.mul(0.65).oneMinus())
+        .sub(packed.mul(0.45)).add(raisedRim.mul(0.25));
+      m.normalNode = bumpMap(compressedRelief, float(0.035), materialNormal);
     }
     m.aoNode = materialAO.mul(mix(1, shade, up));
     return m;
@@ -143,6 +206,16 @@ export class SnowNodeMaterials {
   /** Call after Contact.update, before rendering any view of the same frame. */
   updateContact() {
     this.contacts.depths.forEach((node, i) => { node.value = this.contact.uniforms.uContactDepth.value[i]!; });
+    this.contacts.soles.forEach((node, i) => { node.value = this.contact.uniforms.uContactSole.value[i]!; });
+  }
+
+  /** Same fixed presentation time and world origin as the node ocean.
+   * Before the first update the moving waterline contribution is zero. */
+  updateWaterline(time: number, originX: number, originZ: number) {
+    if (![time, originX, originZ].every(Number.isFinite)) throw new Error('Invalid waterline inputs');
+    this.water.time.value = time;
+    this.water.origin.value.set(originX, originZ);
+    this.water.active.value = this.wetnessEnabled ? 1 : 0;
   }
 
   /** Restore borrowed materials if still attached; never dispose borrowed maps. */
