@@ -1,6 +1,6 @@
 import {
   Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, HemisphereLight, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Scene, ShaderMaterial, SkinnedMesh, Texture,
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, ShaderMaterial, Texture,
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
@@ -33,7 +33,7 @@ import { useFilm } from './film';
 import { Snow } from './snow';
 import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
 import { AURORA_STEPS, auroraGlow } from './aurora';
-import { moonlitFish } from './moonlit-fish';
+import { fishWaterLight } from './moonlit-fish';
 import { createSky, skyLight } from './sky';
 import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
@@ -43,7 +43,7 @@ import type { WebGPUGraphics } from './webgpu-graphics';
 import { NodeEnvironment } from './node-environment';
 import { NodeStats } from './node-stats';
 import { NodePresentation } from './node-presentation';
-import { NodeCoatSkin, hasNodeGroom } from './fur-node-skin';
+import { NodeBearCoat } from './fur-node-coat';
 import { createNodeEffectMaterials } from './effects/node-factory';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
@@ -62,7 +62,7 @@ export class SceneView {
   readonly graphics: LegacyGraphics | WebGPUGraphics;
   private readonly nodeEnvironment?: NodeEnvironment;
   private readonly nodeWater?: BufferGeometry;
-  private readonly nodeCoats: { mesh: SkinnedMesh; original: MeshStandardMaterial; coat: NodeCoatSkin }[] = [];
+  private readonly nodeCoat?: NodeBearCoat | null;
   private disposed = false;
   private readonly nodePresentation?: NodePresentation;
   get nodeFrameStage() { return this.nodePresentation?.stage; }
@@ -161,7 +161,7 @@ export class SceneView {
     this.bear = assets.create('polar-bear-cub');
     this.bear.traverse((o) => { if (o.name) this.parts[o.name] = o; });
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
-    if (renderer && profile.night && this.fish[0] && this.ocean) moonlitFish(this.fish[0], this.ocean.floes, profile.night.shimmer);
+    if (renderer && this.ocean) fishWaterLight(this.fish, this.ocean.floes, profile.night?.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.scenery = new Scenery(course, quality, assets, profile);
@@ -190,13 +190,9 @@ export class SceneView {
       this.nodeWater = surface(...quality.ocean, 1100);
       this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile, course.floes.map(f => f.model));
-      this.bear.traverse(o => {
-        if (!(o instanceof SkinnedMesh) || !(o.material instanceof MeshStandardMaterial) ||
-            o.material.transparent || o.material.alphaTest > 0 || !hasNodeGroom(o.geometry)) return;
-        const original = o.material, coat = new NodeCoatSkin(original, o.geometry);
-        o.material = coat.material;
-        this.nodeCoats.push({ mesh: o, original, coat });
-      });
+      // Detail has already captured the borrowed authored LODs. The coat
+      // owner maps loose-lock derivatives after each main-view LOD selection.
+      this.nodeCoat = NodeBearCoat.install(this.bear, quality.fur);
     } else {
       this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
     }
@@ -208,7 +204,11 @@ export class SceneView {
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
     this.fur = nodes ? null : Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
-    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name) : new Stats(container, renderer!, quality.name, this.fur?.describe());
+    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.nodeCoat ? {
+      shellLayers: this.nodeCoat.shell.mesh.geometry.instanceCount,
+      shellBudget: this.nodeCoat.shell.layers.main,
+      locks: this.nodeCoat.locks.length,
+    } : null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
@@ -293,7 +293,7 @@ export class SceneView {
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
     const weather = this.weathering.sample(alpha);
     this.fur?.weather(weather);
-    for (const { coat } of this.nodeCoats) coat.weather(weather);
+    this.nodeCoat?.weather(weather);
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear, this.shake.sprayPhase);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
@@ -303,6 +303,7 @@ export class SceneView {
       this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
       this.detail.use('main', camera, bear.floe);
+      this.nodeCoat?.use('main', camera);
       return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined);
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
@@ -486,11 +487,12 @@ export class SceneView {
     this.disposed = true;
     this.stats?.dispose();
     this.nodePresentation?.dispose();
+    // Restore authored geometry/materials before releasing borrowed LODs.
+    this.nodeCoat?.dispose();
     this.detail.dispose();
     this.fur?.dispose();
     this.nodeEnvironment?.dispose();
     this.nodeWater?.dispose();
-    for (const { mesh, original, coat } of this.nodeCoats) { mesh.material = original; coat.dispose(); }
     this.scene.traverse((o) => {
       const { geometry, material } = o as Partial<Mesh>;
       geometry?.dispose();

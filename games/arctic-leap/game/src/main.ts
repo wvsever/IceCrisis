@@ -1,5 +1,6 @@
 import { Mute, openAudio } from './audio/mute';
 import { MODEL_IDS } from './assets/ids';
+import { isCameraProfile } from './camera/profiles';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isLight } from './rendering/light-names';
@@ -19,6 +20,7 @@ function choice(name: string, key: string, allowed: (value: unknown) => boolean)
   return select;
 }
 const quality = choice('quality', 'arctic-leap.graphics', isQuality), light = choice('light', 'arctic-leap.light', isLight);
+const camera = choice('camera', 'arctic-leap.camera', isCameraProfile);
 
 /** Drafts on this computer replace the models of the game. `?shapes` draws temporary shapes instead, for tests and comparison. */
 const drafts = DRAFT_MODELS.length > 0 || DRAFT_SOUNDS.length > 0, shapes = parameters.has('shapes');
@@ -60,6 +62,7 @@ start.addEventListener('click', async () => {
       graphicsRecoveryProbe: parameters.has('debug') && parameters.get('gpuProbe') === 'recovery',
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(isLight(light.value) ? { light: light.value } : {}),
+      ...(isCameraProfile(camera.value) ? { camera: camera.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
       // Read by the browser test and by playtest scripts; the game itself never uses it.
       ...(parameters.has('debug') ? { onDebug: (view: DebugView) => Object.assign(window, { arcticLeap: view }) } : {}),

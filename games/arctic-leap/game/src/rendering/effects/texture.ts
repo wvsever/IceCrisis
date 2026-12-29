@@ -12,8 +12,12 @@ function noise(size: number, cells: number, random: () => number): Float32Array 
   return out;
 }
 
-/** Pads and claws of a front paw: x, y, width and height, with the toes towards +y. */
-const PAW = [[0, -0.22, 0.52, 0.36], [-0.46, 0.26, 0.15, 0.19], [-0.2, 0.46, 0.15, 0.2], [0.1, 0.48, 0.15, 0.2], [0.38, 0.34, 0.15, 0.19]] as const;
+/** Five toes on an arcing forefoot, mirrored by the print pass for the other paw. */
+const TOES = [
+  [-0.56, 0.21, 0.13, 0.15], [-0.32, 0.43, 0.13, 0.16],
+  [-0.05, 0.51, 0.14, 0.17], [0.23, 0.46, 0.13, 0.16],
+  [0.49, 0.30, 0.13, 0.15],
+] as const;
 
 /** One texture for every sprite. Red: a drop. Green: a ragged puff. Blue: a cloudy pattern for foam. Alpha: the depth of a paw print. */
 export function spriteTexture(size = 128): DataTexture {
@@ -26,10 +30,16 @@ export function spriteTexture(size = 128): DataTexture {
     // Foam is a net of threads around bubbles rather than a cloud.
     const threads = 1 - Math.min(1, Math.abs(layers[1]![i]! * 0.55 + layers[2]![i]! * 0.45 - 0.5) * 5);
     const puff = smooth(1, 0.1, r + (cloudy - 0.5) * 1.1) * smooth(1, 0.8, r);
-    // The furred foot presses one soft, ragged hollow; pads and toes sink a little deeper into it.
-    const ragged = (cloudy - 0.5) * 0.22, hollow = smooth(1, 0.35, Math.hypot(u / 0.78, (v - 0.06) / 0.84) + ragged);
-    const pads = Math.max(...PAW.map(([px, py, w, h]) => smooth(1.25, 0.35, Math.hypot((u - px) / w, (v - py) / h) + ragged)));
-    const print = hollow * (0.5 + 0.5 * pads);
+    // Snow compressed by fur is shallower than the weight-bearing heel and digits.
+    const ragged = (cloudy - 0.5) * 0.18;
+    const hollow = smooth(1, 0.35, Math.hypot(u / 0.78, (v - 0.06) / 0.84) + ragged);
+    const heel = smooth(1, 0.35, Math.hypot(u / 0.48, (v + 0.23) / 0.32) + ragged);
+    let print = Math.max(0.30 * hollow, 0.88 * heel);
+    for (const [px, py, w, h] of TOES) {
+      const toe = smooth(1, 0.35, Math.hypot((u - px) / w, (v - py) / h) + ragged);
+      const claw = smooth(1, 0.2, Math.hypot((u - px * 1.07) / 0.045, (v - py - h - 0.06) / 0.065));
+      print = Math.max(print, 0.94 * toe, 0.52 * claw);
+    }
     data.set([smooth(1, 0.35, r), puff, cloudy * 0.45 + threads * 0.55, print].map((n) => Math.round(Math.min(1, Math.max(0, n)) * 255)), i * 4);
   }
   const texture = new DataTexture(data, size, size);

@@ -2,7 +2,10 @@ import { expect, test } from '@playwright/test';
 import { Bot } from './bot';
 
 test('HUD exposes authoritative score, progress and charge without relying on colour', async ({ page }, testInfo) => {
-  await page.goto('/?debug&quality=low');
+  // Includes a full input-driven hop and restart; software rendering can take
+  // several seconds per frame. Keep Bot's game-time limits and assertions.
+  test.setTimeout(180_000);
+  await page.goto('/?debug&quality=low&seed=42');
   await page.check('#drag');
   await page.click('#start');
   const bot = new Bot(page);
