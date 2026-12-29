@@ -39,14 +39,22 @@ type Retain = (root: Object3D) => void;
 /** Wait for every concurrent task to settle before rollback: a late GLB must
  * not arrive after its transaction has already discarded the other roots.
  * Retain roots immediately on load, before decoding derivatives or preparing
- * meshes. A successful transaction transfers ownership to the normal caller. */
-export async function loadAssetBatch(tasks: readonly ((retain: Retain) => Promise<void>)[], prepare: () => Promise<void>): Promise<void> {
+ * meshes. Cancellation is cooperative: wait for all started tasks (including
+ * uncancellable GLTF decoding) and preparation to settle before rollback.
+ * A successful transaction transfers ownership to the normal caller. */
+export async function loadAssetBatch(tasks: readonly ((retain: Retain) => Promise<void>)[], prepare: () => Promise<void>, signal?: AbortSignal): Promise<void> {
   const roots = new Set<Object3D>(), retain: Retain = root => { roots.add(root); };
   try {
-    const settled = await Promise.allSettled(tasks.map(async task => task(retain)));
+    signal?.throwIfAborted();
+    const settled = await Promise.allSettled(tasks.map(async task => {
+      signal?.throwIfAborted();
+      await task(retain);
+    }));
+    signal?.throwIfAborted();
     const failure = settled.find(result => result.status === 'rejected');
     if (failure?.status === 'rejected') throw failure.reason;
     await prepare();
+    signal?.throwIfAborted();
   } catch (error) {
     try { disposeUnpublishedAssets(roots); }
     catch (cleanup) { throw new AggregateError([error, cleanup], 'Asset load and rollback failed'); }
