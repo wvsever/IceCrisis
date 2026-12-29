@@ -1,6 +1,6 @@
-import { HalfFloatType, type Camera, type Scene } from 'three';
-import { MeshBasicNodeMaterial, QuadMesh, RenderTarget } from 'three/webgpu';
-import { texture } from 'three/tsl';
+import { ColorManagement, HalfFloatType, NoToneMapping, type Camera, type Scene } from 'three';
+import { MeshBasicNodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
+import { renderOutput, texture, vec4 } from 'three/tsl';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
 import type { Stats } from './stats';
@@ -22,7 +22,7 @@ export interface EarlierPass {
 
 export class NodePresentation {
   private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
-  private readonly material = new MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: true });
+  private readonly material = new MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false });
   private readonly quad = new QuadMesh(this.material);
   private disposed = false;
   private compiled = false;
@@ -31,7 +31,6 @@ export class NodePresentation {
   stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
   constructor(private readonly graphics: WebGPUGraphics) {
-    this.material.colorNode = texture(this.target.texture).rgb;
   }
 
   resize() {
@@ -73,9 +72,19 @@ export class NodePresentation {
     }
     if (!this.live()) return;
     this.stage = 'present';
-    this.quad.render(renderer);
+    this.show(renderer);
     await device.queue.onSubmittedWorkDone();
     if (this.live()) { this.stage = 'presented'; this.presented++; }
+  }
+
+  /** The film curve is part of the material. Left to the renderer, it would take a second picture of the same size and one more pass. */
+  private show(renderer: WebGPURenderer) {
+    const { toneMapping, outputColorSpace } = renderer;
+    // The scene chooses its film after this has been made.
+    this.material.colorNode ??= renderOutput(vec4(texture(this.target.texture).rgb, 1), toneMapping, outputColorSpace);
+    renderer.toneMapping = NoToneMapping;
+    renderer.outputColorSpace = ColorManagement.workingColorSpace;
+    try { this.quad.render(renderer); } finally { Object.assign(renderer, { toneMapping, outputColorSpace }); }
   }
 
   dispose() {

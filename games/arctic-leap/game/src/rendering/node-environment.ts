@@ -56,6 +56,8 @@ export class NodeEnvironment {
       scene.fogNode = fog;
       this.releases.push(() => { if (scene.fogNode === fog) scene.fogNode = oldFog; });
       this.sun = createDaylightSun(quality, profile);
+      // The shadows are drawn once per picture and shared with the mirror image.
+      this.sun.shadow.autoUpdate = false;
       this.tracking = new StableSunShadow(this.sun);
       this.releases.push(() => {
         this.sun.removeFromParent(); this.sun.target.removeFromParent(); this.sun.shadow.dispose();
@@ -79,6 +81,7 @@ export class NodeEnvironment {
     this.water.setTime?.(time);
     this.sky.position.copy(camera.position);
     this.tracking.follow(anchor, this.profile.sun.direction);
+    this.sun.shadow.needsUpdate = true;
     this.contact.update(this.bear, supportTop, higher, over);
     this.snow.updateContact();
   }

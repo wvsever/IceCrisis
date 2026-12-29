@@ -1,6 +1,6 @@
 import { BackSide, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
 import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
-import { agxToneMapping, float, fog, mix, positionLocal, positionView, smoothstep, vec2, vec3 } from 'three/tsl';
+import { agxToneMapping, cameraProjectionMatrix, float, Fn, fog, If, mix, modelViewMatrix, positionLocal, positionView, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
@@ -79,9 +79,15 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
     .add(rgb(light.sky.glow).mul(s.pow(6).mul(h.mul(-4).exp()).mul(0.22).add(s.pow(60).mul(0.35))));
   const lit = mix(rgb(light.sky.cloud), rgb(light.sky.cloudAtSun), s.pow(4));
   const p = d.xz.mul(5).add(vec2(0, h.mul(26)));
-  const shape = valueNoise2D(p).mul(0.68).add(valueNoise2D(p.mul(2.13).add(7.3)).mul(0.32));
-  const bank = smoothstep(0.42, 0.76, shape).mul(smoothstep(0.012, 0.035, h))
-    .mul(smoothstep(0.05, 0.19, h).oneMinus());
+  // Low clouds only exist in this band. Most rays that the water reflects pass above it, and its haze lies below.
+  const bank = Fn(() => {
+    const cover = float(0).toVar();
+    If(h.greaterThan(0.012).and(h.lessThan(0.19)), () => {
+      const shape = valueNoise2D(p).mul(0.68).add(valueNoise2D(p.mul(2.13).add(7.3)).mul(0.32));
+      cover.assign(smoothstep(0.42, 0.76, shape).mul(smoothstep(0.012, 0.035, h)).mul(smoothstep(0.05, 0.19, h).oneMinus()));
+    });
+    return cover;
+  })();
   const broad = mix(clear, lit.mul(0.94), bank.mul(0.60));
   // A bounded static graph (no time-driven flicker or extra render pass).
   // Avoid division by zero for below-horizon directions.
@@ -135,14 +141,26 @@ export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node
     daylightHazeNode(positionView.z.negate()).mul(strength.clamp(0, 1)));
 }
 
-/** The sky draws before opaque geometry; it never writes depth or casts shadows. */
+/** The sky never writes depth or casts shadows. The one in view lies at the far end of the depth range and is drawn after
+ * the other solid objects, so that hidden sky costs nothing. The one for the environment is alone in its scene. */
 export function createNodeSky(cloudDetail: number, light: LightProfile = DAYLIGHT, display = true, layeredStrength: Node<'float'> = float(1), time: Node<'float'> = float(0), nightStrength: Node<'float'> = float(1)) {
-  const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, depthTest: false, toneMapped: display, fog: false });
-  material.colorNode = daylightRadianceNode(positionLocal.normalize(), light, cloudDetail, display, layeredStrength,
-    light.night ? { time, strength: nightStrength, display } : undefined);
+  const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, depthTest: display, toneMapped: display, fog: false });
+  material.colorNode = Fn(() => {
+    const direction = positionLocal.normalize().toVar(), color = rgb(lowerSkyRadiance(light)).toVar();
+    // Everything below shows through the water in one colour.
+    If(direction.y.greaterThan(-0.04), () => {
+      color.assign(daylightRadianceNode(direction, light, cloudDetail, display, layeredStrength,
+        light.night ? { time, strength: nightStrength, display } : undefined));
+    });
+    return color;
+  })();
+  if (display) {
+    const place = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1)));
+    material.vertexNode = vec4(place.xy, place.w, place.w);
+  }
   const sky = new Mesh(new SphereGeometry(10, 48, 32), material);
   sky.frustumCulled = false;
-  sky.renderOrder = -1000;
+  sky.renderOrder = display ? 1 : -1000;
   return sky;
 }
 

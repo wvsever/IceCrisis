@@ -4,15 +4,16 @@ import { DAYLIGHT } from '../src/rendering/light';
 import { QUALITY } from '../src/rendering/quality';
 import { cloudOctaves, cloudTransmission, cloudTransmissionNode, createDaylightFog, createDaylightSun, createNodeSky, daylightHazeFactor } from '../src/rendering/webgpu-lighting';
 
-test('node sky is cosmetic and uses a depth-independent node material', () => {
+test('node sky is cosmetic and is drawn behind and after the solid objects', () => {
   const sky = createNodeSky(QUALITY.medium.cloudDetail);
   try {
     expect(sky.material.colorNode).toBeTruthy();
     expect(sky.material.depthWrite).toBe(false);
-    expect(sky.material.depthTest).toBe(false);
+    expect(sky.material.depthTest).toBe(true);
+    expect(sky.material.vertexNode).toBeTruthy();
     expect(sky.material.fog).toBe(false);
     expect(sky.castShadow).toBe(false);
-    expect(sky.renderOrder).toBeLessThan(0);
+    expect(sky.renderOrder).toBeGreaterThan(0.5); // the bear's hair
     expect(sky.material.toneMapped).toBe(true);
   } finally {
     sky.geometry.dispose();
