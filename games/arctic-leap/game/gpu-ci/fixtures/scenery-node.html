@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-08 scenery compositing witness</title><link rel="icon" href="data:,"></head>
+<body style="margin:0"><script type="module">
+import { BufferAttribute, BufferGeometry, Mesh, PerspectiveCamera, Scene } from 'three';
+import { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { createPanorama } from '../../src/rendering/panorama.ts';
+import { createPanoramaNodeMaterial } from '../../src/rendering/panorama-node.ts';
+import { createSlushNodeMaterial } from '../../src/rendering/slush-node.ts';
+import { DAYLIGHT, AURORA } from '../../src/rendering/light.ts';
+const requested = new URLSearchParams(location.search).get('backend');
+async function initialize() {
+  const renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
+  if (actual !== requested) { renderer.dispose(); throw Error('Backend mismatch: ' + actual); }
+  const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+  if (actual === 'webgpu' && !device) throw Error('Missing device');
+  const gpuErrors = []; let loss;
+  if (device) {
+    device.lost.then(info => { loss = info.reason; });
+    device.addEventListener('uncapturederror', event => gpuErrors.push(event.error.message));
+  }
+  const width = 320, height = 180, target = new RenderTarget(width, height);
+  renderer.setPixelRatio(1); renderer.setSize(width, height); renderer.info.autoReset = false;
+  renderer.setClearColor(0x243b52); renderer.setRenderTarget(target);
+  const capture = document.createElement('canvas'); capture.width = width; capture.height = height;
+  document.body.append(capture); const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+  const scene = new Scene(), camera = new PerspectiveCamera(38, width / height, 0.15, 1300);
+  camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix();
+  const horizon = { seed: 145, calm: 0, glaciers: [{ bearing: Math.PI, half: 1 }], headlands: [{ bearing: 2, half: 0.4 }] };
+  const owners = [DAYLIGHT, AURORA].map(light => {
+    const land = createPanorama(horizon, 1024, light), original = land.material;
+    const node = createPanoramaNodeMaterial(original);
+    const edge = createSlushNodeMaterial(light);
+    return { land, original, node, edge };
+  });
+  const geometry = new BufferGeometry()
+    .setAttribute('position', new BufferAttribute(new Float32Array([-3,0,-9, 3,0,-9, -3,0,-3, 3,0,-3]),3))
+    .setAttribute('aOut', new BufferAttribute(new Float32Array([1,1,0,0]),1))
+    .setIndex([0,2,1, 1,2,3]);
+  const slush = new Mesh(geometry, owners[0].edge.material); slush.renderOrder = 1;
+  window.drawScenery = async (profile, mode, time) => {
+    const owner = owners[profile === 'aurora' ? 1 : 0];
+    scene.clear(); owner.land.material = mode === 'baseline' ? owner.original : owner.node;
+    scene.add(owner.land);
+    if (mode === 'slush') { slush.material = owner.edge.material; owner.edge.setTime(time); scene.add(slush); }
+    camera.position.set(0, 2.3, 0); camera.lookAt(0, 0.1, -60); camera.updateMatrixWorld(true);
+    if (device) device.pushErrorScope('validation');
+    let bytes, draws, triangles;
+    try {
+      await renderer.compileAsync(scene, camera);
+      renderer.info.reset(); renderer.render(scene, camera);
+      draws = renderer.info.render.drawCalls; triangles = renderer.info.render.triangles;
+      bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      if (device) await device.queue.onSubmittedWorkDone();
+    } finally {
+      if (device) { const validation = await device.popErrorScope(); if (validation) gpuErrors.push(validation.message); }
+    }
+    if (loss || gpuErrors.length) throw Error(JSON.stringify({ loss, gpuErrors }));
+    if (bytes.length !== width * height * 4) throw Error('Invalid RGBA readback');
+    const colors = new Set(); let digest = 2166136261;
+    for (let i = 0; i < bytes.length; i++) {
+      digest = Math.imul(digest ^ bytes[i], 16777619) >>> 0;
+      if (i % 4 === 0) colors.add((bytes[i] << 16) | (bytes[i+1] << 8) | bytes[i+2]);
+    }
+    if (colors.size < 2) throw Error('Uniform render target');
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
+    return { requested, actual, profile, mode, time, draws, triangles, digest, distinctColors: colors.size };
+  };
+  window.disposeScenery = () => {
+    scene.clear(); geometry.dispose();
+    for (const { land, original, node, edge } of owners) {
+      land.geometry.dispose(); original.map.dispose(); original.dispose(); node.dispose(); edge.material.dispose();
+    }
+    renderer.setRenderTarget(null); target.dispose(); renderer.dispose(); renderer.domElement.remove(); capture.remove();
+  };
+  await window.drawScenery('daylight', 'node', 0);
+  window.sceneryResult = { status: 'ready', actual };
+}
+initialize().catch(error => { window.sceneryResult = { status: 'failed', reason: String(error) }; });
+</script></body></html>
