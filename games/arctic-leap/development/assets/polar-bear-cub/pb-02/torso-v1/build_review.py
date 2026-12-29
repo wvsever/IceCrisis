@@ -19,7 +19,8 @@ from body_profile import review_field
 
 
 def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def render(out):
@@ -28,11 +29,20 @@ def render(out):
     rig.data.pose_position = "REST"
     fur = bpy.data.objects["Bear fur cards"]
     bpy.context.view_layer.update()
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 24
+    scene.cycles.use_denoising = True
+    scene.cycles.seed = 7
+    scene.cycles.use_animated_seed = False
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 2
     scene.render.resolution_x = 1100
     scene.render.resolution_y = 900
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.color_depth = "8"
     scene.world = bpy.data.worlds.new("PB02 neutral world")
     scene.world.use_nodes = True
     scene.world.node_tree.nodes["Background"].inputs[0].default_value = (.45,.45,.45,1)
