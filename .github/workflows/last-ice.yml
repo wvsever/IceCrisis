@@ -1,0 +1,32 @@
+name: Last Ice
+on:
+  pull_request:
+    paths:
+      - 'games/last-ice/**'
+      - 'games/arctic-leap/game/public/models/**'
+      - '.github/workflows/last-ice.yml'
+permissions:
+  contents: read
+concurrency:
+  group: last-ice-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Rules, level and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: games/last-ice
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/last-ice/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
