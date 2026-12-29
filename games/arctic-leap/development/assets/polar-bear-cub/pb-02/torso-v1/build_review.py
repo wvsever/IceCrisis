@@ -84,7 +84,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",required=True,type=Path)
     parser.add_argument("--expected-head",required=True)
-    parser.add_argument("--variant",choices=("baseline","pb02"),required=True)
+    parser.add_argument("--variant",choices=("baseline","pb02","pb02-v2"),required=True)
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     head = subprocess.check_output(["git","-C",str(REPO),"rev-parse","HEAD"],text=True).strip()
     if head != args.expected_head:
@@ -99,6 +99,10 @@ def main():
     out.mkdir(parents=True,exist_ok=False)
     if args.variant == "pb02":
         bear.field = review_field(bear.field,bear_rig.SHIFT)
+    elif args.variant == "pb02-v2":
+        sys.path.insert(0, str(HERE.parent / "torso-v2"))
+        from adult_body_profile import review_field as adult_field
+        bear.field = adult_field(bear.field, bear_rig.SHIFT)
     facts = worker.build("polar-bear-cub",out)
     render(out)
     report = {"head":head,"variant":args.variant,"facts":facts,
