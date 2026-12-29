@@ -1,4 +1,4 @@
-import { Frustum, Matrix4, Sphere } from 'three';
+import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
 import type { BufferGeometry, Mesh, Object3D, PerspectiveCamera, WebGLRenderer } from 'three';
 
 /** One version of a surface, and how far it strays from the original in metres. */
@@ -61,6 +61,7 @@ export class Detail {
   private readonly parts: Part[] = [];
   private readonly owners: number[] = [];
   private readonly projected: Float64Array;
+  private readonly mirrorPosition = new Vector3();
   private readonly renderShadows?: WebGLRenderer['shadowMap']['render'];
 
   constructor(private readonly renderer: WebGLRenderer | null, private readonly subjects: readonly Subject[]) {
@@ -110,7 +111,16 @@ export class Detail {
 
   /** Call before drawing a picture. `standing` is the index of the subject that carries the bear, which is always drawn in full, or -1. */
   use(view: View, camera: PerspectiveCamera, standing: number) {
-    const scale = REFERENCE_HEIGHT / (2 * Math.tan((camera.fov * Math.PI) / 360)), { position } = camera;
+    const scale = REFERENCE_HEIGHT / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    // NodeOcean reflects the world-space eye across the still-water plane (y=0).
+    // Measure mirror error from that eye, not the main view. Keep the existing
+    // reference-pixel tolerance, hysteresis and legacy renderer behavior.
+    let position = camera.position;
+    if (view === 'mirror' && this.renderer === null) {
+      camera.getWorldPosition(this.mirrorPosition);
+      this.mirrorPosition.y *= -1;
+      position = this.mirrorPosition;
+    }
     // A model drawn larger shows its errors larger.
     for (const owner of this.owners) {
       const { model, radius } = this.subjects[owner]!;
