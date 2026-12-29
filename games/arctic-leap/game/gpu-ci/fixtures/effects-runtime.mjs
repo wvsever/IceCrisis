@@ -102,9 +102,12 @@ async function initialize() {
   seedEvents();
   update(1.55);
   await checked(() => renderer.compileAsync(scene, camera));
-  const frame = async (pass, time, phase = 0) => {
+  const frame = async (pass, time, phase = 0, fullCapacity = false) => {
     update(time, phase);
     const visibility = meshes.map(mesh => mesh.visible);
+    const counts = meshes.map(mesh => mesh.geometry.instanceCount);
+    const capacities = [effects.prints.capacity, effects.foam.capacity, effects.air.capacity, meshes[3].geometry.instanceCount];
+    if (fullCapacity) meshes.forEach((mesh, i) => { mesh.geometry.instanceCount = capacities[i]; });
     const alive = { prints: effects.prints.alive(time), foam: effects.foam.alive(time), air: effects.air.alive(time) };
     for (let i = 0; i < meshes.length; i++) meshes[i].visible = visibility[i] && (pass === 'all' || pass === names[i]);
     try {
@@ -115,8 +118,9 @@ async function initialize() {
         for (let j = 0; j < 4; j++) hash = Math.imul(hash ^ bytes[i+j], 16777619) >>> 0;
       }
       ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
-      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility };
-    } finally { meshes.forEach((mesh, i) => { mesh.visible = visibility[i]; }); }
+      const submittedInstances = meshes.reduce((sum, mesh) => sum + (mesh.visible ? mesh.geometry.instanceCount : 0), 0);
+      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility, fullCapacity, submittedInstances };
+    } finally { meshes.forEach((mesh, i) => { mesh.visible = visibility[i]; mesh.geometry.instanceCount = counts[i]; }); }
   };
   window.drawEffects = frame;
   window.replayEffects = () => { seedEvents(); };

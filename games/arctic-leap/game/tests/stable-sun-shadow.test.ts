@@ -2,7 +2,7 @@ import { DirectionalLight, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { DAYLIGHT } from '../src/rendering/light';
 import { QUALITY } from '../src/rendering/quality';
-import { StableSunShadow } from '../src/rendering/stable-sun-shadow';
+import { StableSunShadow, SUN_FILTER_METRES, sunFilterRadius } from '../src/rendering/stable-sun-shadow';
 import { createDaylightSun } from '../src/rendering/webgpu-lighting';
 
 test('sub-texel lateral tracking is stable and a boundary crossing shifts exactly one texel', () => {
@@ -62,4 +62,51 @@ test('debug tracking reports actual alignment and bounded focus displacement', (
     expect(result.focusError).toBeLessThanOrEqual(Math.hypot(...result.texel) / 2 + 1e-8);
   }
   sun.shadow.dispose();
+});
+
+test('near-pole fallback is history independent when returning to ordinary daylight', () => {
+  const first = createDaylightSun(QUALITY.medium), second = createDaylightSun(QUALITY.medium);
+  const a = new StableSunShadow(first), b = new StableSunShadow(second);
+  const focus = { x: 2.371, y: 0.1, z: -5.337 };
+  a.follow(focus, new Vector3(0, 1, 0));
+  expect(first.shadow.camera.up.toArray()).toEqual([0, 0, 1]);
+  a.follow(focus, DAYLIGHT.sun.direction);
+  b.follow(focus, DAYLIGHT.sun.direction);
+  expect(first.shadow.camera.up.equals(second.shadow.camera.up)).toBe(true);
+  expect(first.target.position.distanceTo(second.target.position)).toBeLessThan(1e-12);
+  expect(first.position.distanceTo(second.position)).toBeLessThan(1e-12);
+  expect(a.diagnostics()).toEqual(b.diagnostics());
+  first.shadow.dispose();
+  second.shadow.dispose();
+});
+
+test('invalid map dimensions and zoom cannot corrupt the last valid shadow transform', () => {
+  const sun = createDaylightSun(QUALITY.low), tracking = new StableSunShadow(sun);
+  const focus = { x: 1, y: 0, z: 2 };
+  tracking.follow(focus, DAYLIGHT.sun.direction);
+  const before = sun.position.clone(), target = sun.target.position.clone(), up = sun.shadow.camera.up.clone();
+  sun.shadow.mapSize.set(-1024, -1024);
+  sun.shadow.camera.zoom = -1;
+  expect(() => tracking.follow(focus, DAYLIGHT.sun.direction)).toThrow();
+  expect(sun.position.equals(before)).toBe(true);
+  expect(sun.target.position.equals(target)).toBe(true);
+  expect(sun.shadow.camera.up.equals(up)).toBe(true);
+  sun.shadow.dispose();
+});
+
+test('shadow filter radius preserves its metric footprint across quality presets', () => {
+  for (const [quality, expected] of [[QUALITY.low, 1.5], [QUALITY.medium, 3], [QUALITY.high, 6]] as const) {
+    const sun = createDaylightSun(quality);
+    const tracker = new StableSunShadow(sun);
+    tracker.follow({ x: 0, y: 0, z: 0 }, DAYLIGHT.sun.direction);
+    expect(sun.shadow.radius).toBeCloseTo(expected, 12);
+    expect(sun.shadow.radius * tracker.diagnostics().texel[0]).toBeCloseTo(SUN_FILTER_METRES, 12);
+    expect(sun.shadow.mapSize.x).toBe(quality.shadowSize);
+    sun.shadow.dispose();
+  }
+  expect(sunFilterRadius(0.01, 0.03125)).toBeCloseTo(1.5, 12);
+  expect(sunFilterRadius(0.001, 0.001)).toBe(6);
+  expect(sunFilterRadius(1, 1)).toBe(1);
+  expect(() => sunFilterRadius(0, 1)).toThrow();
+  expect(() => sunFilterRadius(NaN, 1)).toThrow();
 });

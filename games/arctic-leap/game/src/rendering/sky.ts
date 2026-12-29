@@ -1,5 +1,6 @@
 import { BackSide, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3, type Texture, type WebGLRenderer } from 'three';
 import { AURORA_GLSL } from './aurora';
+import { atmosphericResponse, ATMOSPHERIC_SCATTERING_GLSL } from './atmospheric-scattering';
 import { DAYLIGHT, dimmed, type LightProfile, type Radiance } from './light';
 
 const vec = (v: Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(5)).join(', ')})`;
@@ -13,10 +14,10 @@ export const HORIZON_RISE = 0.012;
 /** Clear-air component of skyColor in linear radiance, for normalized direction inputs. */
 export function clearSkyRadiance(x: number, y: number, z: number, light: LightProfile = DAYLIGHT): [number, number, number] {
   const { direction } = light.sun, { horizon, middle, zenith, glow: solar } = light.sky;
-  const h = Math.max(y, 0), s = Math.max(x * direction.x + y * direction.y + z * direction.z, 0);
+  const h = Math.max(y, 0), mu = x * direction.x + y * direction.y + z * direction.z;
   const a = 1 - Math.exp(-h * 8), b = 1 - Math.exp(-h * 1.5);
-  const glow = 0.22 * s ** 6 * Math.exp(-h * 4) + 0.35 * s ** 60;
-  const channel = (i: 0 | 1 | 2) => (horizon[i] * (1 - a) + middle[i] * a) * (1 - b) + zenith[i] * b + solar[i] * glow;
+  const { molecular, aerosol } = atmosphericResponse(h, mu);
+  const channel = (i: 0 | 1 | 2) => ((horizon[i] * (1 - a) + middle[i] * a) * (1 - b) + zenith[i] * b) * molecular + solar[i] * aerosol;
   return [channel(0), channel(1), channel(2)];
 }
 
@@ -31,6 +32,7 @@ export function horizonRadiance(heading: number, light: LightProfile = DAYLIGHT)
  */
 export const skyGlsl = (light: LightProfile) => /* glsl */ `
 ${sunGlsl(light)}
+${ATMOSPHERIC_SCATTERING_GLSL}
 // Two fixed-cost noise samples for the broad cloud bank, independent of quality.
 float skyHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -45,11 +47,11 @@ float skyNoise(vec2 p) {
 }
 vec3 skyColor(vec3 d, out float transmission) {
   transmission = 1.0;
-  float h = max(d.y, 0.0), s = max(dot(d, SUN), 0.0);
+  float h = max(d.y, 0.0), mu = dot(d, SUN), s = max(mu, 0.0);
   vec3 c = mix(${glslColor(light.sky.horizon)}, ${glslColor(light.sky.middle)}, 1.0 - exp(-h * 8.0));
   c = mix(c, ${glslColor(light.sky.zenith)}, 1.0 - exp(-h * 1.5));
-  float low = exp(-h * 4.0);
-  c += ${glslColor(light.sky.glow)} * (0.22 * pow(s, 6.0) * low + 0.35 * pow(s, 60.0));
+  vec2 response = atmosphericResponse(h, mu);
+  c = c * response.x + ${glslColor(light.sky.glow)} * response.y;
   // Continuous around the entire horizon; avoid atan seams and undefined reversed smoothstep.
   if (h > ${HORIZON_RISE.toFixed(3)} && h < 0.19) {
     vec2 p = d.xz * 5.0 + vec2(0.0, h * 26.0);
@@ -133,7 +135,9 @@ void main() {
     color = mix(color, lit, cirrusOpacity);
     transmission *= 1.0 - cirrusOpacity;
     ${light.night ? NIGHT_SKY(light.night.stars) : ''}
+    #ifdef SKY_DIRECT_DISC
     color += transmission * ${glslColor(light.sky.disc)} * smoothstep(${(light.sky.discEdge ?? [0.99955])[0]}, ${(light.sky.discEdge ?? [0, 0.9998])[1]}, dot(d, SUN)) * ${light.sky.discStrength.toFixed(1)}${light.night ? ' * moonFace(d)' : ''};
+    #endif
   } else {
     // Seen through the water, and as light from below.
     color = mix(color, vec3(0.006, 0.042, 0.066)${dimmed(light)}, (1.0 - smoothstep(-0.04, 0.0, d.y)));
@@ -151,7 +155,14 @@ void main() {
 export const nightDefines = ({ night }: LightProfile, steps: number) => night ? { AURORA_STEPS: steps, AURORA_LIGHT: night.aurora.toFixed(3) } : {};
 
 export function createSky(cloudDetail: number, light: LightProfile = DAYLIGHT, displayDither = true, steps = 18): Mesh<SphereGeometry, ShaderMaterial> {
-  const material = new ShaderMaterial({ vertexShader, fragmentShader: fragmentShader(light), side: BackSide, depthWrite: false, defines: { CLOUD_DETAIL: cloudDetail, ...(displayDither ? { SKY_DISPLAY_DITHER: '' } : {}), ...nightDefines(light, steps) }, uniforms: light.night ? { uAurora: { value: 0 }, uScreen: { value: 720 } } : {} });
+  return createSkyForPurpose(cloudDetail, light, 'display', displayDither, steps);
+}
+
+/** The visible sky and the indirect-only lighting bake share the same radiance
+ * model, but direct sunlight must not be baked into PMREM as well as a sun light. */
+export function createSkyForPurpose(cloudDetail: number, light: LightProfile, purpose: 'display' | 'environment', displayDither = true, steps = 18): Mesh<SphereGeometry, ShaderMaterial> {
+  const display = purpose === 'display';
+  const material = new ShaderMaterial({ vertexShader, fragmentShader: fragmentShader(light), side: BackSide, depthWrite: false, toneMapped: display, defines: { CLOUD_DETAIL: cloudDetail, ...(display ? { SKY_DIRECT_DISC: '' } : {}), ...(display && displayDither ? { SKY_DISPLAY_DITHER: '' } : {}), ...nightDefines(light, steps) }, uniforms: light.night ? { uAurora: { value: 0 }, uScreen: { value: 720 } } : {} });
   const sky = new Mesh(new SphereGeometry(10, 48, 32), material);
   sky.frustumCulled = false;
   // Drawn after the other solid objects, so that hidden sky costs nothing.
@@ -161,11 +172,19 @@ export function createSky(cloudDetail: number, light: LightProfile = DAYLIGHT, d
 
 /** Light arriving from the whole sky, for physically based materials. */
 export function skyLight(renderer: WebGLRenderer, cloudDetail: number, light: LightProfile = DAYLIGHT): { texture: Texture; dispose(): void } {
-  const scene = new Scene(), sky = createSky(cloudDetail, light, false), generator = new PMREMGenerator(renderer);
-  scene.add(sky);
-  const target = generator.fromScene(scene, 0, 0.1, 50);
-  sky.geometry.dispose();
-  (sky.material as ShaderMaterial).dispose();
-  generator.dispose();
-  return { texture: target.texture, dispose: () => target.dispose() };
+  const scene = new Scene(), sky = createSkyForPurpose(cloudDetail, light, 'environment');
+  try {
+    const generator = new PMREMGenerator(renderer);
+    try {
+      scene.add(sky);
+      const target = generator.fromScene(scene, 0, 0.1, 50);
+      return { texture: target.texture, dispose: () => target.dispose() };
+    } finally {
+      generator.dispose();
+    }
+  } finally {
+    scene.remove(sky);
+    sky.geometry.dispose();
+    sky.material.dispose();
+  }
 }

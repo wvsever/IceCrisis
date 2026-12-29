@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Vector3 } from 'three';
+import type { CameraProfile } from './profiles';
 import { JUMP } from '../simulation/constants';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import type { BearMode, JumpPrediction } from '../simulation/simulation';
@@ -34,6 +35,8 @@ export class FollowCamera {
   private swing = 0;
   private landing: Vec3 | null = null;
 
+  constructor(readonly profile: CameraProfile = 'auto') {}
+
   /** The exact release prediction is retained only for the current flight. */
   release(jump: JumpPrediction | null) {
     this.landing = jump && jump.verdict !== 'water' ? { ...jump.end } : null;
@@ -50,7 +53,7 @@ export class FollowCamera {
     const dt = clamp(seconds, 0, 0.1);
     // Pause/resizes must not advance any camera state; initial placement is still required.
     if (this.placed && dt === 0) return;
-    const first = !this.placed, reduced = !!context.reducedMotion;
+    const first = !this.placed, reduced = this.profile === 'steady' || !!context.reducedMotion;
     const aiming = context.mode === 'ice' && !!context.prediction;
     const follow = first ? 1 : blend(dt, 12), rise = first ? 1 : blend(dt, 8);
     const framing = first || reduced ? 1 : blend(dt, 5);
@@ -60,7 +63,9 @@ export class FollowCamera {
     const delta = wrapAngle(yaw - this.yaw);
     this.yaw = first || reduced || aiming ? yaw : wrapAngle(yaw - clamp(delta * (1 - blend(dt, 18)), -MAX_YAW_LAG, MAX_YAW_LAG));
     const u = clamp((launchAngle - JUMP.minAngle) / (JUMP.maxAngle - JUMP.minAngle), 0, 1);
-    const distance = reduced ? 5.4 : context.mode === 'air' ? 4.9 : aiming ? 5.4 : context.mode === 'swim' ? 4.2 : context.mode === 'climb' ? 3.8 : 4.6;
+    const baseDistance = reduced ? 5.4 : context.mode === 'air' ? 4.9 : aiming ? 5.4 : context.mode === 'swim' ? 4.2 : context.mode === 'climb' ? 3.8 : 4.6;
+    const distance = baseDistance * (this.profile === 'wide' ? 1.22 : 1);
+    // Wide preserves the original lens and gains room through distance, not distortion.
     const fov = reduced ? 58 : context.mode === 'air' || aiming ? 58 : 55;
     this.distance = lerp(this.distance, distance, framing);
     this.elevation = lerp(this.elevation, reduced ? 0.48 : lerp(0.62, 0.3, u) * (context.mode === 'ice' ? 1 : LOW), framing);

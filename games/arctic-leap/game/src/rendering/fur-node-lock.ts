@@ -27,6 +27,8 @@ export class NodeCoatLock {
   private readonly castShadow: boolean;
   private readonly wet = uniform(0);
   private readonly line = uniform(0);
+  private readonly snow = uniform(0);
+  private readonly coatSnow = uniform(0);
   private readonly disposedState = { done: false };
 
   constructor(private readonly mesh: Mesh, skin: BufferGeometry) {
@@ -71,6 +73,7 @@ export class NodeCoatLock {
     const depth = varying(lock.y).div(1.3).clamp(0.32, 1);
     const wetAtRoot = this.wet.mul(smoothstep(this.line.sub(0.04), this.line.add(0.05), positionGeometry.y).oneMinus());
     const wet = varying(wetAtRoot);
+    const rootHeight = varying(positionGeometry.y);
     // Wet locks lie flatter, using the deformed normal, with roots fixed.
     m.positionNode = positionLocal.sub(normalLocal.normalize().mul(
       wetAtRoot.mul(0.022).mul(smoothstep(0, 0.6, lock.x)),
@@ -82,9 +85,19 @@ export class NodeCoatLock {
     // Keep the base-map alpha explicitly. materialOpacity retains any
     // authored alphaMap, so alpha cutouts work with either source convention.
     const mapAlpha = source.map ? texture(source.map).a : float(1);
-    m.colorNode = vec4(authored.rgb.mul(tint).mul(wetTint), mapAlpha);
+    // Snow accumulates on the exposed tips and pale dense strands, not on
+    // transparent margins. Card normals describe the card, not the underlying
+    // anatomical surface, so use the same rest-height bands as the base coat.
+    const paws = this.snow.mul(smoothstep(0.02, 0.17, rootHeight).oneMinus());
+    const upper = this.coatSnow.mul(smoothstep(0.17, 0.36, rootHeight));
+    const powder = paws.mul(0.7).add(upper.mul(0.55))
+      .mul(smoothstep(0.35, 0.85, along))
+      .mul(smoothstep(0.42, 0.90, mapAlpha))
+      .mul(wet.oneMinus()).clamp(0, 0.8);
+    const color = mix(authored.rgb.mul(tint).mul(wetTint), vec3(0.93, 0.96, 1), powder);
+    m.colorNode = vec4(color, mapAlpha);
     m.opacityNode = materialOpacity.mul(rootFade);
-    m.roughnessNode = mix(mix(0.94, 0.72, depth), 0.58, wet);
+    m.roughnessNode = mix(mix(mix(0.94, 0.72, depth), 0.58, wet), 0.98, powder);
     m.sheenNode = vec3(0.92, 0.88, 0.81).mul(along.mul(0.30).mul(mix(1, 0.36, wet)));
     m.sheenRoughnessNode = mix(0.85, 0.48, depth);
     m.aoNode = materialAO.mul(float(0.65).add(depth.mul(0.35)));
@@ -147,6 +160,8 @@ export class NodeCoatLock {
   weather(sample: Weathering): void {
     this.wet.value = unit(sample.wet);
     this.line.value = unit(sample.line);
+    this.snow.value = unit(sample.snow);
+    this.coatSnow.value = unit(sample.coatSnow);
   }
 
   dispose(): void {

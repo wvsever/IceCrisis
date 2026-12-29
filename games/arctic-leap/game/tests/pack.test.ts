@@ -166,3 +166,29 @@ test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i retains no
     geometry.dispose();
   }
 });
+
+test.each([PACK_SHAPES - PACK_RIDGED, PACK_SHAPES - 1])('ridge family %i keeps the main tilted sails at both levels', (shape) => {
+  const near = packGeometry(shape), far = packGeometry(shape, true);
+  const a = near.getAttribute('position'), b = far.getAttribute('position');
+  // Six eight-vertex plates nearby, three identical representative plates afar.
+  const nearStart = a.count - 48, farStart = b.count - 24;
+  const point = (p: typeof a, i: number) => [p.getX(i), p.getY(i), p.getZ(i)];
+  let mainPeak = 0, rubblePeak = 0;
+  for (let n = 0; n < 6; n++) {
+    const start = nearStart + n * 8;
+    const center = (offset: number) => [0, 2].map(axis =>
+      [0, 1, 2, 3].reduce((sum, i) => sum + point(a, start + offset + i)[axis]!, 0) / 4);
+    const foot = center(0), crest = center(4);
+    expect(Math.hypot(crest[0]! - foot[0]!, crest[1]! - foot[1]!)).toBeGreaterThan(0.02);
+    const heights = [4, 5, 6, 7].map(i => a.getY(start + i));
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.01);
+    if (n % 2 === 0) {
+      mainPeak = Math.max(mainPeak, ...heights);
+      for (let i = 0; i < 8; i++) expect(point(a, start + i)).toEqual(point(b, farStart + n / 2 * 8 + i));
+    } else {
+      rubblePeak = Math.max(rubblePeak, ...heights);
+    }
+  }
+  expect(mainPeak).toBeGreaterThan(rubblePeak);
+  near.dispose(); far.dispose();
+});

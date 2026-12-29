@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>GPU-08 native pack ice witness</title><link rel="icon" href="data:,"></head>
+<body style="margin:0"><script type="module">
+import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene } from 'three';
+import { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { PackIce } from '../../src/rendering/pack-ice.ts';
+import { createPackNodeMaterial, SceneryCullCamera, usePackNodeMaterial } from '../../src/rendering/pack-node.ts';
+const requested = new URLSearchParams(location.search).get('backend');
+async function initialize() {
+  const renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
+  if (actual !== requested) { renderer.dispose(); throw Error('Backend mismatch: ' + actual); }
+  const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+  if (actual === 'webgpu' && !device) throw Error('Missing device');
+  const gpuErrors = []; let loss;
+  if (device) {
+    device.lost.then(info => { loss = info.reason; });
+    device.addEventListener('uncapturederror', event => gpuErrors.push(event.error.message));
+  }
+  const width = 320, height = 180, target = new RenderTarget(width, height);
+  renderer.setPixelRatio(1); renderer.setSize(width, height); renderer.info.autoReset = false;
+  renderer.setClearColor(0x243b52); renderer.setRenderTarget(target);
+  const capture = document.createElement('canvas'); capture.width = width; capture.height = height;
+  document.body.append(capture); const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+  const scene = new Scene(), camera = new PerspectiveCamera(58, width / height, 0.15, 600);
+  camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix();
+  const sun = new DirectionalLight(0xffefd7, 2); sun.position.set(4, 8, 3);
+  scene.add(sun, new HemisphereLight(0xc3dfff, 0x586776, 1.2));
+  const piece = (x,z,bare,shape) => ({x,z,bare,shape,radius: 3,height: 0.18,yaw: 0.2,stretch: 0.85,tilt: 0.01,tiltTowards: 1,tone: 0.5});
+  const pieces = [piece(-5,-20,1,0),piece(5,-20,0,0),piece(0,-80,0,4),piece(0,20,1,1)];
+  const pack = new PackIce(pieces); usePackNodeMaterial(pack);
+  scene.add(pack.group); const adapter = new SceneryCullCamera();
+  window.drawPack = async (yaw, close = false) => {
+    if (close) { camera.position.set(-5, 1.9, -15.5); camera.lookAt(-5, 0.1, -20); }
+    else { camera.position.set(0, 4, 0); camera.rotation.set(-0.09, yaw, 0); }
+    camera.updateMatrixWorld(true);
+    pack.look(adapter.view(camera));
+    const selected = pack.group.children.reduce((sum,m,i) => {
+      if (m.visible) { sum[i%2 ? 'far' : 'near'] += m.count; sum.triangles += m.count * m.geometry.index.count/3; }
+      return sum;
+    }, {near:0,far:0,triangles:0});
+    let submitted = 0;
+    for (const mesh of pack.group.children) mesh.onAfterRender = () => { submitted += mesh.count * mesh.geometry.index.count/3; };
+    if (device) device.pushErrorScope('validation');
+    let bytes, draws, triangles;
+    try {
+      await renderer.compileAsync(scene, camera);
+      submitted = 0; renderer.info.reset(); renderer.render(scene, camera);
+      draws = renderer.info.render.drawCalls; triangles = renderer.info.render.triangles;
+      bytes = await renderer.readRenderTargetPixelsAsync(target,0,0,width,height);
+      if (device) await device.queue.onSubmittedWorkDone();
+    } finally {
+      if (device) { const validation = await device.popErrorScope(); if (validation) gpuErrors.push(validation.message); }
+    }
+    if (loss || gpuErrors.length) throw Error(JSON.stringify({loss,gpuErrors}));
+    if (bytes.length !== width*height*4) throw Error('Invalid RGBA readback');
+    const colors = new Set(); let digest = 2166136261;
+    for (let i=0;i<bytes.length;i++) {
+      digest = Math.imul(digest ^ bytes[i],16777619) >>> 0;
+      if (i%4===0) colors.add((bytes[i]<<16)|(bytes[i+1]<<8)|bytes[i+2]);
+    }
+    if (colors.size < 2) throw Error('Uniform render target');
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes),width,height),0,0);
+    return { requested,actual,yaw,selected,submitted,draws,triangles,distinctColors:colors.size,digest };
+  };
+  // Compare only the new material detail at identical geometry and camera.
+  window.comparePackDetail = async strength => {
+    const previous = new Set(pack.group.children.map(m => m.material));
+    const material = createPackNodeMaterial(strength);
+    for (const mesh of pack.group.children) mesh.material = material;
+    for (const old of previous) old.dispose();
+    return window.drawPack(0, true);
+  };
+  window.disposePack = () => {
+    const materials = new Set(pack.group.children.map(m=>m.material));
+    for (const mesh of pack.group.children) mesh.geometry.dispose();
+    for (const material of materials) material.dispose();
+    pack.dispose(); scene.clear(); renderer.setRenderTarget(null); target.dispose(); renderer.dispose(); renderer.domElement.remove(); capture.remove();
+  };
+  await window.drawPack(0); window.packResult = {status:'ready',actual};
+}
+initialize().catch(error=>{ window.packResult={status:'failed',reason:String(error)}; });
+</script></body></html>

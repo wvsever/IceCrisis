@@ -155,6 +155,13 @@ async function qualify(page, info, compositor) {
   const report = await page.evaluate(() => window.arcticLeap.drawn());
   expect(report.passes.main.calls).toBeGreaterThan(0);
   expect(report.passes.main.triangles).toBeGreaterThan(0);
+  // The actual canonical gameplay bear must use the complete composed coat,
+  // not merely a fixture or the old base-skin-only material.
+  expect(report.nodeCoat, JSON.stringify(report)).not.toBeNull();
+  expect(report.nodeCoat.locks).toBeGreaterThan(0);
+  expect(report.nodeCoat.shellLayers).toBeGreaterThan(0);
+  expect(report.nodeCoat.shellLayers).toBeLessThanOrEqual(report.nodeCoat.shellBudget);
+  expect(report.nodeReflection).toBeNull(); // Low quality allocates no mirror target.
   await canvas.screenshot({ path: info.outputPath('playable-webgpu.png') });
   await page.getByRole('button', { name: 'Exit' }).click();
   await expect(canvas).toHaveCount(0);
@@ -163,3 +170,57 @@ async function qualify(page, info, compositor) {
     requested, status: 'playable-vertical-slice', actual, compositor, before, finalGraphics, aimedTick: aimed.state.tick,
     airborneTick: airborne.tick, frozen, report, errors }), contentType: 'application/json' });
 }
+
+// Use diagnostic geometry to bound software-runner cost; the canonical low
+// test above remains mandatory and verifies the authored coat.
+test('GPU-01 playable medium WebGPU submits a bounded planar reflection', async ({}, info) => {
+  const requested = process.env.GPU_CI_BACKEND;
+  const { channel, launchOptions, viewport, baseURL } = info.project.use;
+  const browser = await chromium.launch({ ...launchOptions, channel });
+  try {
+    const page = await browser.newPage({ viewport, baseURL });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('/?debug&backend=webgpu&quality=medium&light=daylight&seed=123&shapes');
+    await page.check('#drag');
+    await page.click('#start');
+    if (requested === 'webgl2') {
+      await expect(page.locator('#problem')).toContainText('Experimental WebGPU startup failed', { timeout: 60000 });
+      await expect(page.locator('#game canvas')).toHaveCount(0);
+      await info.attach('gpu01-reflection', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested,
+        status: 'explicit-webgpu-rejected' }), contentType: 'application/json' });
+      return;
+    }
+    await page.waitForFunction(() => {
+      const problem = document.querySelector('#problem');
+      if (problem && !problem.hidden) throw Error(problem.textContent);
+      const view = window.arcticLeap;
+      if (!view) return false;
+      const graphics = view.graphics();
+      if (graphics.phase === 'lost' || graphics.gpuFailure) throw Error(JSON.stringify(graphics));
+      return graphics.gpuFramesCompleted >= 2 && view.drawn().nodeReflection?.passes >= 2;
+    }, undefined, { timeout: 90000 });
+    const report = await page.evaluate(() => ({ graphics: window.arcticLeap.graphics(), drawn: window.arcticLeap.drawn() }));
+    expect(report.graphics.backend).toBe('webgpu');
+    expect(report.graphics.phase).toBe('ready');
+    expect(report.graphics.gpuFailure).toBeNull();
+    const mirror = report.drawn.nodeReflection;
+    expect(mirror.proxies).toBeGreaterThan(0);
+    expect(mirror.proxies).toBeLessThanOrEqual(32);
+    expect(mirror.visibleProxies).toBeGreaterThan(0);
+    expect(mirror.triangles).toBeGreaterThan(0);
+    expect(mirror.triangles).toBeLessThanOrEqual(32 * 12000 * 2);
+    expect(mirror.dimensions).toEqual([
+      Math.max(1, Math.floor(report.drawn.width * Math.min(0.5, 1024 / Math.max(report.drawn.width, report.drawn.height)))),
+      Math.max(1, Math.floor(report.drawn.height * Math.min(0.5, 1024 / Math.max(report.drawn.width, report.drawn.height)))),
+    ]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    await page.locator('#game canvas').screenshot({ path: info.outputPath('playable-medium-reflection.png') });
+    await page.getByRole('button', { name: 'Exit' }).click();
+    await expect(page.locator('#game canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await info.attach('gpu01-reflection', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested,
+      status: 'playable-proxy-reflection', ...report, errors }), contentType: 'application/json' });
+  } finally { await browser.close(); }
+});

@@ -1,4 +1,5 @@
 import { MeshStandardMaterial, type Mesh, type Object3D, type Vector4 } from 'three';
+import { WATER_EXTINCTION } from './ocean-optics';
 
 /** How far from its middle a floe is still surely snow, and where it has surely ended, in metres. */
 const SNOW: readonly [inside: number, outside: number] = [2.0, 2.6];
@@ -29,23 +30,60 @@ float snowBehind() {
   outgoingLight *= mix(1.0, ${SILHOUETTE.toFixed(2)}, fishSnow);`,
 });
 
-/** Lets fish shine against dark water and stay dark against snow. All fish share their materials, so one of them is enough. `floes` is kept up to date by the ocean. */
-export function moonlitFish(fish: Object3D, floes: readonly Vector4[], strength: number) {
-  const { pars, light, shade } = moonlitFishGlsl(floes.length, strength);
-  fish.traverse((o) => {
+/** Incident diffuse light through water, measured from the mean water plane.
+ * The legacy surface already blends reflected/scattered water over the fish:
+ * applying an additional outgoing view path here would double-count that
+ * compositing approximation. This is not a traced light or refraction model.
+ */
+export const FISH_LIGHT_DEPTH_LIMIT = 3;
+
+export function fishIncidentTransmission(worldY: number): number[] {
+  const depth = Math.min(FISH_LIGHT_DEPTH_LIMIT, Math.max(0, -worldY));
+  return WATER_EXTINCTION.map(coefficient => Math.exp(-coefficient * depth));
+}
+
+const waterLightGlsl = /* glsl */ `
+  // vViewPosition is the negated view-space position of this skinned fragment.
+  vec3 fishWorld = cameraPosition + inverseTransformDirection(-vViewPosition, viewMatrix) * length(vViewPosition);
+  float fishDepth = clamp(-fishWorld.y, 0.0, ${FISH_LIGHT_DEPTH_LIMIT.toFixed(1)});
+  outgoingLight *= exp(-vec3(${WATER_EXTINCTION.map(c => c.toFixed(2)).join(', ')}) * fishDepth);
+`;
+
+/** Apply per-fragment incident attenuation to the legacy fish materials.
+ * Use all roots, including unshared diagnostic shapes; shared GLB materials
+ * are patched once. The existing night contrast effect remains optional.
+ * The node ocean is currently opaque; it must gain underwater compositing
+ * before this legacy lighting approximation is ported to that path.
+ */
+export function fishWaterLight(fish: readonly Object3D[], floes: readonly Vector4[], strength = 0): void {
+  const night = strength > 0 && floes.length > 0 ? moonlitFishGlsl(floes.length, strength) : null;
+  const seen = new Set<MeshStandardMaterial>();
+  for (const root of fish) root.traverse(o => {
     const { material } = o as Partial<Mesh>;
-    if (!(material instanceof MeshStandardMaterial)) return;
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uFishFloes = { value: floes };
-      for (const [find, more] of [['#include <common>', pars], ['#include <emissivemap_fragment>', light]] as const) {
-        if (!shader.fragmentShader.includes(find)) throw new Error(`Moonlit fish: the shader has no ${find}`);
-        shader.fragmentShader = shader.fragmentShader.replace(find, () => find + more);
-      }
-      const end = '#include <opaque_fragment>';
-      if (!shader.fragmentShader.includes(end)) throw new Error(`Moonlit fish: the shader has no ${end}`);
-      shader.fragmentShader = shader.fragmentShader.replace(end, () => shade + '\n' + end);
-    };
-    material.customProgramCacheKey = () => `moonlit fish ${floes.length}`;
-    material.needsUpdate = true;
+    for (const candidate of Array.isArray(material) ? material : material ? [material] : []) {
+      if (!(candidate instanceof MeshStandardMaterial) || seen.has(candidate)) continue;
+      seen.add(candidate);
+      candidate.onBeforeCompile = shader => {
+        if (night) {
+          shader.uniforms.uFishFloes = { value: floes };
+          for (const [find, more] of [['#include <common>', night.pars], ['#include <emissivemap_fragment>', night.light]] as const) {
+            if (!shader.fragmentShader.includes(find)) throw new Error(`Moonlit fish: the shader has no ${find}`);
+            shader.fragmentShader = shader.fragmentShader.replace(find, () => find + more);
+          }
+        }
+        const end = '#include <opaque_fragment>';
+        if (!shader.fragmentShader.includes(end)) throw new Error(`Fish water light: the shader has no ${end}`);
+        shader.fragmentShader = shader.fragmentShader.replace(end, () => (night?.shade ?? '') + waterLightGlsl + '\n' + end);
+      };
+      // The night GLSL embeds its strength and floe count, so both belong
+      // in the program key; a daylight program needs no floe uniforms.
+      candidate.customProgramCacheKey = () => night ? `fish water light night ${floes.length} ${strength.toFixed(3)}` : 'fish water light day';
+      candidate.needsUpdate = true;
+    }
   });
+}
+
+/** Compatibility entry point for the night-specific material tests. */
+export function moonlitFish(fish: Object3D, floes: readonly Vector4[], strength: number) {
+  fishWaterLight([fish], floes, strength);
 }
