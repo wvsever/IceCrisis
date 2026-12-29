@@ -42,6 +42,7 @@ import { LegacyGraphics, renderPasses } from './graphics';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import { NodeEnvironment } from './node-environment';
 import { NodeStats } from './node-stats';
+import { NodePresentation } from './node-presentation';
 import { NodeCoatSkin, hasNodeGroom } from './fur-node-skin';
 import { createNodeEffectMaterials } from './effects/node-factory';
 
@@ -63,7 +64,8 @@ export class SceneView {
   private readonly nodeWater?: BufferGeometry;
   private readonly nodeCoats: { mesh: SkinnedMesh; original: MeshStandardMaterial; coat: NodeCoatSkin }[] = [];
   private disposed = false;
-  private nodePipelinesReady = false;
+  private readonly nodePresentation?: NodePresentation;
+  get nodeFrameStage() { return this.nodePresentation?.stage; }
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};
@@ -148,6 +150,7 @@ export class SceneView {
       this.scene.add(this.ocean.mesh, this.sky);
     } else {
       container.append(this.graphics.canvas);
+      if (nodes) this.nodePresentation = new NodePresentation(nodes);
     }
 
     this.floes = course.floes.map((f) => assets.create(f.model));
@@ -233,6 +236,7 @@ export class SceneView {
   resize(width: number, height: number, density: number) {
     const used = Math.min(density, this.quality.density);
     this.graphics.resize(width, height, used);
+    this.nodePresentation?.resize();
     this.ocean?.resize(width, height, used);
   }
 
@@ -298,28 +302,7 @@ export class SceneView {
       this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
       this.detail.use('main', camera, bear.floe);
-      const graphics = this.graphics as WebGPUGraphics;
-      const submit = () => {
-        if (this.disposed || graphics.diagnostics.phase !== 'ready') return;
-        this.stats?.begin();
-        graphics.render(this.scene, camera);
-        this.stats?.drew('main');
-        this.stats?.end();
-      };
-      // Prepare the full playable pipeline asynchronously before its first
-      // canvas submission, as in the actual-backend composition witness.
-      if (!this.nodePipelinesReady) return (async () => {
-        await graphics.nodes.compileAsync(this.scene, camera);
-        if (this.disposed || graphics.diagnostics.phase !== 'ready') return;
-        // Drain any initialization work queued by the compiler before the
-        // full canvas/shadow submission. Do not mix startup and frame work.
-        await graphics.device.queue.onSubmittedWorkDone();
-        if (this.disposed || graphics.diagnostics.phase !== 'ready') return;
-        this.nodePipelinesReady = true;
-        submit();
-      })();
-      submit();
-      return;
+      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined);
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
@@ -501,6 +484,7 @@ export class SceneView {
     if (this.disposed) return;
     this.disposed = true;
     this.stats?.dispose();
+    this.nodePresentation?.dispose();
     this.detail.dispose();
     this.fur?.dispose();
     this.nodeEnvironment?.dispose();
