@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>PB-10 bear lighting review</title></head>
 <body style="margin:0;background:#687480"><script type="module">
-import { Box3, Color, DirectionalLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
+import { Box3, Color, ColorManagement, DirectionalLight, HalfFloatType, Mesh, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
 import { loadAssets } from '../../src/assets/loader.ts';
 import { bearReviewLight, bearReviewBounce, BEAR_REVIEW_LIGHTS } from '../../src/rendering/bear-presentation-light.ts';
 import { useFilm } from '../../src/rendering/film.ts';
@@ -9,13 +9,52 @@ import { Fur } from '../../src/rendering/fur.ts';
 import { dryCoat } from '../../src/rendering/fur-weather.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
 import { skyLight } from '../../src/rendering/sky.ts';
+import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
 
 const width = 640, height = 360, quality = QUALITY.medium;
-const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const requested = new URLSearchParams(location.search).get('backend') ?? 'legacy';
+if (!['legacy', 'webgpu', 'webgl2'].includes(requested)) throw Error('Unknown PB-10 backend');
+const nodes = requested !== 'legacy';
+let renderer, device, nodeApi, useNodeFilm, createNodeSkyLight, nodeHair, renderOutput, texture, vec4;
+const gpuErrors = [];
+let loss = null;
+const releases = [];
+let disposed = false;
+window.pb10Dispose = () => {
+  if (disposed) return;
+  disposed = true;
+  const failures = [];
+  for (const release of releases.reverse()) {
+    try { release(); } catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw new AggregateError(failures, 'PB-10 disposal failed');
+};
+async function initialize() {
+if (nodes) {
+  nodeApi = await import('three/webgpu');
+  ({ renderOutput, texture, vec4 } = await import('three/tsl'));
+  ({ useNodeFilm, createNodeSkyLight } = await import('../../src/rendering/webgpu-lighting.ts'));
+  ({ nodeHair } = await import('../../src/rendering/fur-node.ts'));
+  if (requested === 'webgpu' && (!isSecureContext || !navigator.gpu)) throw Error('Native WebGPU unavailable');
+  renderer = new nodeApi.WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  releases.push(() => { renderer.dispose(); renderer.domElement.remove(); });
+  await renderer.init();
+  if (observedBackend(renderer.backend) !== requested) throw Error('PB-10 backend mismatch: ' + observedBackend(renderer.backend));
+  device = requested === 'webgpu' ? renderer.backend.device : null;
+  if (requested === 'webgpu' && !device) throw Error('Missing native device');
+  if (device) {
+    device.addEventListener('uncapturederror', e => gpuErrors.push(e.error.message));
+    device.lost.then(info => { loss = info.reason + ': ' + info.message; });
+  }
+  renderer.info.autoReset = false;
+} else {
+  renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  releases.push(() => { renderer.dispose(); renderer.domElement.remove(); });
+}
 renderer.setPixelRatio(1);
 renderer.setSize(width, height);
 renderer.shadowMap.enabled = true;
-document.body.append(renderer.domElement);
+if (!nodes) document.body.append(renderer.domElement);
 const scene = new Scene();
 scene.background = new Color(0x687480);
 // Fail closed: use the actual bundled model and its derivatives, not a proxy or candidate.
@@ -27,13 +66,33 @@ const bounds = new Box3().setFromObject(bear);
 const center = bounds.getCenter(new Vector3()), size = bounds.getSize(new Vector3());
 const scale = Math.max(size.x, size.y, size.z);
 if (!(scale > 0) || !bear.animations.length) throw Error('Missing authored bear');
-const fur = Fur.grow(bear, quality.fur);
+const geometry = new Set(), materials = new Set(), textures = new Set(), skeletons = new Set();
+bear.traverse(object => {
+  if (!object.isMesh) return;
+  geometry.add(object.geometry);
+  for (const level of object.geometry.userData.levels ?? []) geometry.add(level.geometry);
+  for (const level of object.geometry.userData.fur ?? []) geometry.add(level);
+  if (object.skeleton) skeletons.add(object.skeleton);
+  for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+    materials.add(material);
+    for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+  }
+});
+releases.push(() => {
+  for (const item of skeletons) item.dispose();
+  for (const item of geometry) item.dispose();
+  for (const item of materials) item.dispose();
+  for (const item of textures) item.dispose();
+});
+const fur = Fur.grow(bear, quality.fur, null, nodes ? nodeHair : undefined);
 if (!fur) throw Error('Missing authored coat data');
+releases.push(() => { fur.dispose(); fur.shell.geometry.dispose(); });
 const ground = new Mesh(new PlaneGeometry(scale * 16, scale * 16), new MeshStandardMaterial({ color: 0xdce5eb, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2;
 ground.position.set(center.x, bounds.min.y - 0.005, center.z);
 ground.receiveShadow = true;
 scene.add(ground);
+releases.push(() => { ground.geometry.dispose(); ground.material.dispose(); });
 const sun = new DirectionalLight(0xffffff, 1);
 sun.castShadow = true;
 sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
@@ -42,6 +101,7 @@ sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.normalBias = scale * 4 / quality.shadowSize;
 sun.shadow.bias = -0.0001;
 scene.add(sun, sun.target);
+releases.push(() => sun.shadow.dispose());
 sun.target.position.copy(center);
 const camera = new PerspectiveCamera(38, width/height, 0.05, scale*40);
 camera.position.copy(center).add(new Vector3(1.7, 0.48, 1.65).multiplyScalar(scale));
@@ -49,12 +109,55 @@ camera.lookAt(center);
 camera.updateMatrixWorld(true);
 let environment;
 let current;
-window.pb10Draw = (name, variant = 'dry') => {
+releases.push(() => { scene.environment = null; environment?.dispose(); });
+let hdr, target, material, quad, capture, ctx;
+if (nodes) {
+  // Match the playable two-pass HDR/film path. The final RGBA8 target is
+  // review-only: complete readback, not a screenshot of a pending GPU canvas.
+  hdr = new nodeApi.RenderTarget(width, height, { type: HalfFloatType, samples: 4 });
+  target = new nodeApi.RenderTarget(width, height);
+  material = new nodeApi.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+  quad = new nodeApi.QuadMesh(material);
+  capture = document.createElement('canvas');
+  capture.id = 'pb10-capture'; capture.width = width; capture.height = height;
+  ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing review capture context');
+  document.body.append(capture);
+  releases.push(() => { renderer.setRenderTarget(null); hdr.dispose(); target.dispose(); material.dispose(); capture.remove(); });
+}
+async function captureNodeFrame() {
+  renderer.setRenderTarget(hdr);
+  renderer.info.reset();
+  renderer.render(scene, camera);
+  const calls = renderer.info.render.drawCalls, triangles = renderer.info.render.triangles;
+  const { toneMapping, outputColorSpace } = renderer;
+  material.colorNode ??= renderOutput(vec4(texture(hdr.texture).rgb, 1), toneMapping, outputColorSpace);
+  renderer.toneMapping = NoToneMapping;
+  renderer.outputColorSpace = ColorManagement.workingColorSpace;
+  try {
+    renderer.setRenderTarget(target);
+    quad.render(renderer);
+  } finally { Object.assign(renderer, { toneMapping, outputColorSpace }); }
+  const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+  if (device) await device.queue.onSubmittedWorkDone();
+  renderer.setRenderTarget(null);
+  if (bytes.length !== width * height * 4) throw Error('Incomplete PB-10 RGBA8 readback');
+  const pixels = new Uint8ClampedArray(bytes);
+  const colors = new Set();
+  for (let i = 0; i < pixels.length; i += 4) colors.add(pixels[i] * 65536 + pixels[i+1] * 256 + pixels[i+2]);
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', pixels)), b => b.toString(16).padStart(2, '0')).join('');
+  ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
+  return { calls, triangles, readback: { sha256: digest, bytes: pixels.length, distinctColors: colors.size } };
+}
+window.pb10Draw = async (name, variant = 'dry') => {
+  if (disposed) throw Error('PB-10 review already disposed');
+  if (device) device.pushErrorScope('validation');
+  try {
   if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden'].includes(variant)) throw Error('Unknown PB-10 review case');
   const profile = bearReviewLight(name);
-  useFilm(renderer, profile);
+  if (nodes) useNodeFilm(renderer, profile); else useFilm(renderer, profile);
   if (current !== name) {
-    const next = skyLight(renderer, quality.cloudDetail, profile);
+    const next = nodes ? createNodeSkyLight(renderer, quality.cloudDetail, profile) : skyLight(renderer, quality.cloudDetail, profile);
     scene.environment = next.texture;
     environment?.dispose();
     environment = next;
@@ -68,22 +171,31 @@ window.pb10Draw = (name, variant = 'dry') => {
   fur.lit(bounce.strength, bounce.ground);
   fur.weather(variant === 'wet' ? { ...dryCoat(), wet: 1, line: 1 } : dryCoat());
   fur.use('main', camera);
-  renderer.render(scene, camera);
-  return { profile: name, variant, backend: renderer.getContext().getParameter(renderer.getContext().VERSION),
+  let statistics;
+  if (nodes) statistics = await captureNodeFrame();
+  else {
+    renderer.render(scene, camera);
+    statistics = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  }
+  return { profile: name, variant, backend: nodes ? observedBackend(renderer.backend) : renderer.getContext().getParameter(renderer.getContext().VERSION),
     exposure: renderer.toneMappingExposure, width, height, quality: quality.name, pose: 'authored rest pose',
     camera: camera.matrixWorld.toArray(), projection: camera.projectionMatrix.toArray(),
     sun: { direction: profile.sun.direction.toArray(), color: profile.sun.color.toArray(), intensity: profile.sun.intensity },
     bounce: { strength: bounce.strength, ground: bounce.ground.toArray() }, coat: fur.drawn(),
-    calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+    ...statistics };
+  } finally {
+    if (device) {
+      const validation = await device.popErrorScope();
+      if (validation) gpuErrors.push(validation.message);
+    }
+    if (gpuErrors.length || loss) throw Error('PB-10 GPU failure: ' + [...gpuErrors, loss].filter(Boolean).join('; '));
+  }
 };
-window.pb10Dispose = () => {
-  scene.environment = null;
-  environment?.dispose();
-  sun.shadow.dispose();
-  fur.dispose();
-  ground.geometry.dispose();
-  ground.material.dispose();
-  renderer.dispose();
-};
-window.pb10Draw('neutral');
+await window.pb10Draw('neutral');
+window.pb10Status = { status: 'ready', actual: nodes ? observedBackend(renderer.backend) : 'legacy' };
+}
+initialize().catch(error => {
+  window.pb10Status = { status: 'failed', reason: String(error) };
+  console.error(error);
+});
 </script></body></html>
