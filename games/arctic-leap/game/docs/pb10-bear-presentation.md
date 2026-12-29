@@ -1,0 +1,34 @@
+# PB-10 — Controlled adult bear lighting presentation
+
+Base inspected: `0921502765c35076bc4a98b46bc9ed50f2953340`. See [adult bear plan](../../docs/adult-polar-bear.md), [GPU-06](gpu06-daylight.md), [VP-08](vp08-daylight.md).
+
+## Diagnostic findings and ownership
+
+The current scene instantiates the owner-approved `polar-bear-cub` asset ID (not proof of adult anatomy), binds the shared daylight/golden-hour/aurora profile to its environment and film transform, and supplies the coat with separate mode-dependent reflected-snow radiance. The WebGPU environment uses its own PMREM path; the legacy and node fur implementations consume the same bounce interface. Consequently a grey face could result from insufficient sky/ground irradiance, occlusion, coat scattering, material inputs or the film shoulder; the source inspection alone cannot distinguish them. Do not whiten the albedo or raise the global exposure to conceal those defects.
+
+This increment establishes review-only character lighting profiles and an actual bundled-model witness. It changes no gameplay, approved asset, fur material, scene-wide lighting, camera behaviour, CI workflow or publication authority. GPU-06 / VP-08 retain the global light architecture; PB-04 / PB-09 own facial/coat material response. PB-12 can use this witness as an independent comparison, not acceptance.
+
+## Controlled comparison
+
+| Profile | Purpose |
+| --- | --- |
+| Neutral | Achromatic sky and key; compare anatomy, skin and fur without environmental tint. |
+| Daylight | Shared authored Arctic sun/sky; inspect shaded muzzle, rim, eyes and paws. |
+| Overcast | Bright neutral diffuse sky and weak directional light; expose flat shading. Approximation, not a cloud simulation. |
+| Golden hour | Existing warm low sun and cool sky; no baked yellow albedo. |
+| Polar night | Existing aurora profile at the same fixed daylight exposure; expected to be dark. Do not judge playability from this diagnostic. |
+
+All use fixed 640×360, medium coat/shadow settings, the same authored rest pose, camera and film exposure. A fixed neutral stage and snow-like plane isolate character lighting; the plane is not an actual playable floe, and the sky is used for indirect illumination rather than a visible panorama. The authored coat receives the same `snowLight` and bounce API as the game. A no-bounce negative control separates its contribution. Wet daylight uses an explicit cosmetic wetness state, not actual swimming. A hidden-bear negative control establishes subject contribution. No artificial spotlights or bloom. The neutral/overcast values are provisional authored linear radiances, not calibrated lux. Shadow quality, eye highlights, AO and highlight retention must be assessed visually; differing image hashes prove only that captures changed.
+
+Run from the game directory: `npm ci`, `npm run build`, `npm run test:browser -- e2e/pb10-presentation.spec.ts`. The Vite fixture is intentionally not shipped; the test binds its source checkout, exact fetched model/derivative bytes, camera, quality and exposure to original PNGs in the existing browser evidence. It does not attest production static build output. Capture failure is not an artistic pass. The initial lane exercises the legacy WebGL2 renderer, not WebGPU; do not infer native GPU support or performance. No numerical hardware budgets are proposed.
+
+## Linked photo comparison
+
+Use only the external links already catalogued in the [adult bear plan](../../docs/adult-polar-bear.md): [F01/F02, captioned 2013 Misha/Frost](https://theconversation.com/searching-for-misha-the-life-and-tragedies-of-the-worlds-most-famous-polar-bear-137344) for environmental colour and tonal separation, and [Queen Without Land gallery](https://www.articlight.com/queen-without-land) for supplementary light direction and white-fur detail (individual/capture dates uncertain for uncaptioned gallery stills). These are qualitative references only; no photo is embedded, fetched by CI, stored or used as a texture. No fresh photographic inspection is asserted by this increment.
+
+## Open acceptance / coordination
+
+- Review exact-head captures for clipped whites, dark eye sockets, nose specular, coat rim, paw contact, anatomical readability and no-bounce/wet differences. Record observations rather than converting whole-image hashes into an artistic score.
+- PB-09/GPU-06: extend the same review profiles to the native WebGPU node coat and environment, use completed GPU readback and reject silent fallback; compare equivalent light transport and actual backend. Validate all profiles on representative physical hardware.
+- PB-12: repeat front/side/rear and gameplay-distance, fur-disabled anatomy, snow/ice/water backgrounds, real dry/wet gameplay at exact replay ticks, and polar night at native gameplay exposure (separately labelled). Use the existing runtime replay/acceptance lane for production-build evidence; report camera, asset and build hashes, rendered frame evidence and available measured budgets.
+- Do not adjust global exposure, scene lights, AO or fur response until the controlled captures identify a defect and its owner agrees. No adult-model replacement or release approval is implied.
