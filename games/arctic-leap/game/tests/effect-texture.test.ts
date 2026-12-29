@@ -6,6 +6,7 @@ describe('VQ-09 shared snow compression texture', () => {
     const texture = spriteTexture(size);
     try {
       const data = texture.image.data;
+      if (!(data instanceof Uint8Array)) throw new Error('Expected populated RGBA byte texture');
       const alpha = (u: number, v: number) => {
         const x = Math.floor((u + 1) * size / 2), y = Math.floor((v + 1) * size / 2);
         return data[(y * size + x) * 4 + 3]!;
