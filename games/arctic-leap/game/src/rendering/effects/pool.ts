@@ -62,6 +62,21 @@ export class Pool {
   /** Nothing to draw when this is false. */
   busy(time: number) { return time < this.until; }
 
+  /** Smallest contiguous draw prefix containing every currently live slot.
+   * Keep physical slot indices and the reserved partition unchanged. Match
+   * shader float32 time arithmetic so a rounding boundary cannot hide a quad.
+   * Scan from the end and stop at the first live slot; no copying or sorting.
+   */
+  drawCount(time: number): number {
+    if (this.until === -Infinity) return 0;
+    const t = Math.fround(time), birth = this.rows[0]!, life = this.rows[1]!;
+    for (let i = this.capacity - 1; i >= 0; i--) {
+      const age = Math.fround(t - birth.getW(i));
+      if (age >= 0 && age < life.getW(i)) return i + 1;
+    }
+    return 0;
+  }
+
   alive(time: number): number {
     let count = 0;
     for (let i = 0; i < this.capacity; i++) { const age = time - this.rows[0]!.getW(i); if (age >= 0 && age < this.rows[1]!.getW(i)) count++; }
