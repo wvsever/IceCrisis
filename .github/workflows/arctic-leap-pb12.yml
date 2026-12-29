@@ -1,0 +1,55 @@
+name: Arctic Leap PB-12 static evidence
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/review/pb12_static.py'
+      - 'games/arctic-leap/review/test_pb12_static.py'
+      - '.github/workflows/arctic-leap-pb12.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pb12-static-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Validate review input and negative fixtures before expensive work
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s games/arctic-leap/review -p test_pb12_static.py -v
+          python3 games/arctic-leap/review/pb12_static.py --head "$HEAD_SHA" --preflight
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Install checksum-pinned CPU Blender
+        run: |
+          set -euo pipefail
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          cd "$RUNNER_TEMP"
+          printf '%s  %s\n' "$BLENDER_SHA256" "$archive" | sha256sum --check
+          tar -xJf "$archive"
+      - name: Capture the registered bear, not a fixture or proxy
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --background --factory-startup --disable-autoexec --python-exit-code 1 --threads 4 --python games/arctic-leap/review/pb12_static.py -- --head "$HEAD_SHA" --out "$RUNNER_TEMP/pb12-static"
+      - name: Upload complete exact-head evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: pb12-static-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb12-static
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,100 @@
+"""Pure Python identity and malformed-input tests; no Blender or reference images."""
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import pb12_static as pb
+
+
+def glb(doc):
+    payload = json.dumps(doc).encode()
+    payload += b" " * (-len(payload) % 4)
+    return struct.pack("<4sIII4s", b"glTF", 2, 20 + len(payload), len(payload), b"JSON") + payload
+
+
+class PreflightTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.path = self.root / pb.MODEL
+        self.path.parent.mkdir(parents=True)
+        self.head = "a" * 40
+        self.rev = "b" * 64
+        names = ["bear-coat", "bear-fur", "bear-eye", "bear-claw", "bear-mouth"]
+        self.doc = {"asset": {"version": "2.0"},
+                    "materials": [{"name": n} for n in names],
+                    "meshes": [{"primitives": [{"material": 0}]},
+                               {"primitives": [{"material": 1}]},
+                               {"primitives": [{"material": i} for i in [2,3,4]]}]}
+        self.data = glb(self.doc)
+        self.path.write_bytes(self.data)
+        self.expected = hashlib.sha256(self.data).hexdigest()
+        self.blob = hashlib.sha1(("blob %d\0" % len(self.data)).encode() + self.data).hexdigest()
+        self.register = "| `polar-bear-cub.glb` | `%s` | `%s` |" % (self.expected, self.rev)
+
+    def fake_git(self, *args):
+        if args == ("rev-parse", "HEAD"):
+            return self.head.encode()
+        if args == ("show", self.head + ":" + pb.REGISTER):
+            return self.register.encode()
+        if args == ("rev-parse", self.head + ":" + pb.MODEL):
+            return self.blob.encode()
+        raise AssertionError(args)
+
+    def preflight(self, head=None):
+        with patch.object(pb, "ROOT", self.root), patch.object(pb, "git", self.fake_git):
+            return pb.preflight(head or self.head)
+
+    def test_exact_input(self):
+        path, report = self.preflight()
+        self.assertEqual(path, self.path)
+        self.assertEqual(report["runtimeSHA256"], self.expected)
+        self.assertEqual(report["gitBlob"], self.blob)
+        self.assertFalse(report["artisticAcceptance"])
+        self.assertFalse(report["runtimeAcceptance"])
+
+    def test_wrong_head(self):
+        with self.assertRaisesRegex(ValueError, "Wrong checkout"):
+            self.preflight("c" * 40)
+
+    def test_wrong_blob(self):
+        self.blob = "c" * 40
+        with self.assertRaisesRegex(ValueError, "exact Git head"):
+            self.preflight()
+
+    def test_corrupted_bytes(self):
+        self.path.write_bytes(self.data + b"bad")
+        with self.assertRaisesRegex(ValueError, "owner-registered"):
+            self.preflight()
+
+    def test_duplicate_register(self):
+        self.register += "\n" + self.register
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            self.preflight()
+
+    def test_external_uri(self):
+        with self.assertRaisesRegex(ValueError, "URI"):
+            pb.glb_json(glb({"asset": {"version":"2.0"}, "images":[{"uri":"external.png"}]}))
+
+    def test_bad_header(self):
+        with self.assertRaisesRegex(ValueError, "header"):
+            pb.glb_json(self.data + b"bad")
+
+    def test_wrong_material_partition(self):
+        self.doc["materials"][1]["name"] = "unreviewed-fur"
+        self.data = glb(self.doc)
+        self.path.write_bytes(self.data)
+        self.expected = hashlib.sha256(self.data).hexdigest()
+        self.blob = hashlib.sha1(("blob %d\0" % len(self.data)).encode() + self.data).hexdigest()
+        self.register = "| `polar-bear-cub.glb` | `%s` | `%s` |" % (self.expected, self.rev)
+        with self.assertRaisesRegex(ValueError, "Unknown mesh partition"):
+            self.preflight()
+
+
+if __name__ == "__main__":
+    unittest.main()
