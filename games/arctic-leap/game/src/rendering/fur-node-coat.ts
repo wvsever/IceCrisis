@@ -12,6 +12,9 @@ import type { Picture } from './fur';
  * on each pass to map lock LODs. Dispose before releasing original assets.
  */
 export class NodeBearCoat {
+  // Ownership is tied to the actual skin, not the caller's root object.
+  // A second traversal from an ancestor must not install a second coat.
+  private static readonly activeBodies = new WeakSet<SkinnedMesh>();
   readonly skin: NodeCoatSkin;
   readonly shell: NodeCoatShell;
   readonly locks: readonly NodeCoatLock[];
@@ -21,13 +24,18 @@ export class NodeBearCoat {
     const skins: SkinnedMesh[] = [], locks: SkinnedMesh[] = [];
     model.traverse(object => {
       const mesh = object as SkinnedMesh;
-      if (!mesh.isSkinnedMesh || !(mesh.material instanceof MeshStandardMaterial)) return;
+      if (!mesh.isSkinnedMesh) return;
+      if (NodeBearCoat.activeBodies.has(mesh)) throw Error('Bear coat already installed');
+      if (!(mesh.material instanceof MeshStandardMaterial)) return;
       if (mesh.material.name === 'bear-fur') locks.push(mesh);
       else if (hasNodeGroom(mesh.geometry)) skins.push(mesh);
     });
     if (!skins.length) return null;
     if (skins.length !== 1) throw Error('Ambiguous authored bear coat skin');
-    return new NodeBearCoat(skins[0]!, locks, quality);
+    const body = skins[0]!;
+    const coat = new NodeBearCoat(body, locks, quality);
+    NodeBearCoat.activeBodies.add(body);
+    return coat;
   }
 
   private constructor(private readonly body: SkinnedMesh, lockMeshes: SkinnedMesh[], quality: Quality['fur']) {
@@ -52,6 +60,7 @@ export class NodeBearCoat {
   private readonly original: MeshStandardMaterial;
 
   weather(sample: Weathering): void {
+    if (this.disposed) return;
     this.skin.weather(sample);
     this.shell.weather(sample);
     for (const lock of this.locks) lock.weather(sample);
@@ -70,5 +79,6 @@ export class NodeBearCoat {
     this.shell.dispose();
     if (this.body.material === this.skin.material) this.body.material = this.original;
     this.skin.dispose();
+    NodeBearCoat.activeBodies.delete(this.body);
   }
 }

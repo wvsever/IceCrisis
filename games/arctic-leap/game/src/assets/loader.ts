@@ -4,6 +4,7 @@ import { MODEL_IDS, type ModelId } from './ids';
 import { unpackLevels } from './levels';
 import { loadAssetBatch } from './load-transaction';
 import { createPlaceholder } from './placeholders';
+import { tuneFishSurface } from '../rendering/fish-surface';
 
 export interface AssetLibrary {
   /**
@@ -35,6 +36,7 @@ export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
     if (simpler.status === 'rejected') throw simpler.reason;
     const { scene, animations } = loaded.value;
     if (simpler.value) unpackLevels(scene, simpler.value);
+    if (id === 'arctic-fish') tuneFishSurface(scene);
     scene.traverse((o) => { o.receiveShadow = true; o.castShadow = id !== 'iceberg'; });
     originals.set(id, { scene, animations });
   }), async () => {

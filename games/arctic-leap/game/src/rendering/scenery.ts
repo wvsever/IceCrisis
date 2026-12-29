@@ -9,7 +9,12 @@ import { placePack } from '../world/pack';
 import { decorate, type FarBerg } from '../world/decoration';
 import { airAt } from './film';
 import { createPanorama } from './panorama';
+import { createPanoramaNodeMaterial } from './panorama-node';
+import { createFarBergNodeMaterial } from './far-berg-node';
+import { createSlushNodeMaterial } from './slush-node';
 import { PackIce } from './pack-ice';
+import { usePackNodeMaterial, SceneryCullCamera } from './pack-node';
+import { brashNodeResources } from './brash-node';
 import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
 import type { Quality, QualityName } from './quality';
 import { DAYLIGHT, dimmed, type LightProfile } from './light';
@@ -43,12 +48,21 @@ export class Scenery {
   private readonly ice: ReturnType<typeof brokenIce>[];
   /** Floes out of the player's reach, all around the course. */
   readonly pack: PackIce;
-  private readonly slush: Mesh<BufferGeometry, ShaderMaterial>;
+  private readonly slush: ReturnType<typeof slush>;
   private readonly cloth: { mesh: Mesh<BufferGeometry>; rest: Float32Array };
+  private readonly nodeCull?: SceneryCullCamera;
 
-  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT) {
+  /** Explicit opt-in; callers must use WebGPURenderer, including its WebGL backend. */
+  constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT, nodes = false) {
     const plan = decorate(course), level = SCENERY[quality.name];
-    this.land = createPanorama(plan.horizon, level.columns, light);
+    if (nodes) this.nodeCull = new SceneryCullCamera();
+    const land = createPanorama(plan.horizon, level.columns, light);
+    this.land = land;
+    if (nodes) {
+      const original = land.material;
+      this.land.material = createPanoramaNodeMaterial(original);
+      original.dispose(); // Texture stays attached to the new material.
+    }
     this.icebergs = plan.nearBergs.map((b) => {
       const berg = assets.create('iceberg');
       berg.position.set(b.x, -0.3, b.z);
@@ -56,26 +70,31 @@ export class Scenery {
       berg.scale.set(...b.scale);
       return berg;
     });
-    this.slush = slush(this.icebergs, light);
+    this.slush = slush(this.icebergs, light, nodes);
     const pieces = plan.ice.slice(0, Math.round(plan.ice.length * level.ice));
     this.ice = Array.from({ length: ICE_VARIANTS }, (_, variant) => pieces.filter((p) => iceVariant(p) === variant))
-      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch)] : []);
+      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch, nodes ? brashNodeResources(variant) : undefined)] : []);
     const pack = placePack(course, plan.nearBergs);
     this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)));
+    if (nodes) usePackNodeMaterial(this.pack);
     this.flag = new Group();
     this.cloth = pennant(light);
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);
     this.flag.add(this.cloth.mesh);
-    this.unreflected = [this.slush, this.pack.group, ...this.ice.map((i) => i.mesh)];
-    this.group.add(this.land, farBergs(byLooks(plan.farBergs).slice(0, level.farBergs), light), ...this.icebergs, ...this.unreflected);
+    this.unreflected = [this.slush.mesh, this.pack.group, ...this.ice.map((i) => i.mesh)];
+    this.group.add(this.land, farBergs(byLooks(plan.farBergs).slice(0, level.farBergs), light, quality.name, nodes), ...this.icebergs, ...this.unreflected);
   }
 
   /** `time` is game time, so the scenery stands still while the game is paused. */
   update(time: number, bear: Vec3, camera?: PerspectiveCamera) {
     this.land.position.x = bear.x;
     this.land.position.z = bear.z;
-    this.slush.material.uniforms.uTime!.value = time;
-    for (const batch of this.ice) batch.update(time, camera);
+    this.slush.setTime(time);
+    // Existing CPU compactors consume a WebGL clip-space projection. Adapt
+    // only the diagnostic/culling camera, never the actual renderer camera.
+    const cull = camera && this.nodeCull ? this.nodeCull.view(camera) : camera;
+    for (const batch of this.ice) batch.update(time, cull);
+    if (this.nodeCull && cull) this.pack.look(cull);
     wave(this.cloth, time);
   }
 
@@ -163,8 +182,8 @@ void main() {
 export const byLooks = (bergs: readonly FarBerg[]) => [...bergs].sort((a, b) => (b.width * b.height) / (b.x ** 2 + b.z ** 2) - (a.width * a.height) / (a.x ** 2 + a.z ** 2));
 
 /** Icebergs too far away to need a model. Each has its own mesh, so those out of view are not drawn. */
-function farBergs(bergs: readonly FarBerg[], light: LightProfile): Group {
-  const group = new Group(), material = new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment(light), uniforms: { uSunColor: { value: light.sun.color } } });
+function farBergs(bergs: readonly FarBerg[], light: LightProfile, quality: QualityName, nodes: boolean): Group {
+  const group = new Group(), material = nodes ? createFarBergNodeMaterial(quality, light) : new ShaderMaterial({ vertexShader: bergVertex, fragmentShader: bergFragment(light), uniforms: { uSunColor: { value: light.sun.color } } });
   for (const b of bergs) group.add(new Mesh(farBergGeometry([b]), material));
   return group;
 }
@@ -250,7 +269,7 @@ void main() {
 const WATER = 0.05;
 
 /** Foam and slush around the larger icebergs. The outline is measured on the model, so it fits any of them. */
-function slush(icebergs: readonly Object3D[], light: LightProfile): Mesh<BufferGeometry, ShaderMaterial> {
+function slush(icebergs: readonly Object3D[], light: LightProfile, nodes: boolean) {
   const positions: number[] = [], out: number[] = [], index: number[] = [], spokes = 72, point = new Vector3();
   for (const berg of icebergs) {
     berg.updateMatrixWorld(true);
@@ -285,17 +304,24 @@ function slush(icebergs: readonly Object3D[], light: LightProfile): Mesh<BufferG
   }
   const geometry = geometryOf(positions, index);
   geometry.setAttribute('aOut', new BufferAttribute(new Float32Array(out), 1));
-  const mesh = new Mesh(geometry, new ShaderMaterial({
+  if (nodes) {
+    const { material, setTime } = createSlushNodeMaterial(light);
+    const mesh = new Mesh(geometry, material);
+    mesh.renderOrder = 1;
+    return { mesh, setTime };
+  }
+  const material = new ShaderMaterial({
     vertexShader: /* glsl */ `
 attribute float aOut;
 varying vec3 vWorld;
 varying float vOut;
 void main() { vWorld = position; vOut = aOut; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: slushFragment(light), transparent: true, depthWrite: false, side: DoubleSide, uniforms: { uTime: { value: 0 } },
-  }));
+  });
+  const mesh = new Mesh(geometry, material);
   // On top of the water.
   mesh.renderOrder = 1;
-  return mesh;
+  return { mesh, setTime(time: number) { material.uniforms.uTime!.value = time; } };
 }
 
 const CLOTH = { across: 14, down: 4, length: 0.95, height: 0.5, top: 2.32 };

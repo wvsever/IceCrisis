@@ -26,8 +26,20 @@ function composition(receipt) {
     first: frame(result.first, 0), second: frame(result.second, 60) };
 }
 
+function effectsProjection(receipt) {
+  const matches = receipt.tests.filter(t => t.name.includes('effects-runtime.spec.mjs') &&
+    t.name.endsWith(' > GPU-07 all pooled effect passes render on the actual requested backend'));
+  if (matches.length !== 1) throw Error('Expected exactly one effects test');
+  const witnesses = matches[0].attempts[0].witnesses.filter(w => w.name === 'effects-runtime-witness');
+  if (witnesses.length !== 1) throw Error('Expected exactly one effects witness');
+  const value = JSON.parse(witnesses[0].body);
+  // Compare deterministic pool occupancy, not GPU pixels, draw counts or timings.
+  return { seed: value.status.seed, passes: value.status.passes,
+    frames: value.frames.map(f => ({ pass: f.pass, time: f.time, alive: f.alive })) };
+}
+
 export function reconcileReceipts(head, receipts, matrixResult) {
-  const problems = [], inventory = [], projections = {};
+  const problems = [], inventory = [], projections = {}, effects = {};
   if (!/^[0-9a-f]{40}$/.test(head ?? '')) problems.push('Missing exact checkout head');
   if (matrixResult !== 'success') problems.push('Backend matrix did not succeed: ' + matrixResult);
   for (const lane of lanes) {
@@ -43,13 +55,18 @@ export function reconcileReceipts(head, receipts, matrixResult) {
       const missing = inspectRequired({ suite: lane.suite, backend: lane.backend, head, tests: r.tests, artifacts: r.artifacts ?? [] });
       if (missing.length) throw Error('Inventory mismatch: ' + JSON.stringify(missing));
       inventory.push({ key, tests: r.tests.length, gaps: r.gaps });
-      if (lane.suite === 'capability') projections[lane.backend] = composition(r);
+      if (lane.suite === 'capability') {
+        projections[lane.backend] = composition(r);
+        effects[lane.backend] = effectsProjection(r);
+      }
     } catch (error) { problems.push(key + ': ' + error.message); }
   }
   const both = Boolean(projections.webgpu && projections.webgl2);
   const parity = both && isDeepStrictEqual(projections.webgpu, projections.webgl2);
   if (!parity) problems.push(both ? 'Canonical simulation projection differs between backends' : 'Missing canonical simulation projection');
+  const effectsParity = Boolean(effects.webgpu && effects.webgl2) && isDeepStrictEqual(effects.webgpu, effects.webgl2);
+  if (!effectsParity) problems.push('Missing or divergent deterministic effects pool projection');
   return { schema: 1, head, matrixResult, status: problems.length ? 'failed' : 'verified',
-    inventory, canonicalProjectionParity: parity, projections, problems,
+    inventory, canonicalProjectionParity: parity, effectsPoolParity: effectsParity, projections, effects, problems,
     scope: 'Software backend fixture reconciliation only; not full playable WebGPU, pixel equivalence, hardware performance or release acceptance' };
 }

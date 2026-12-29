@@ -9,11 +9,22 @@ function value(w, backend) {
   const base = { head, requested: backend, actual: w.actual, status: w.status };
   if (w.array) return [{ actual: w.actual }];
   if (w.gameStartup) return { ...base, actual: 'webgl2', sessions: ['webgl2','webgl2'], status: backend === 'webgpu' ? 'fallback-observed-not-qualified' : 'backend-observed-startup-only' };
+  if (w.playable) {
+    if (backend === 'webgl2') return { ...base, status: 'explicit-webgpu-rejected', actual: null };
+    const graphics = { backend, phase: 'ready', gpuFailure: null, gpuFramesCompleted: 1, nodePresentedFrames: 1 };
+    return { ...base, status: 'playable-vertical-slice', actual: backend,
+      compositor: { actual: backend, validation: null, loss: null, red: 4096, total: 4096 },
+      before: graphics, finalGraphics: graphics, aimedTick: 10, airborneTick: 12, frozen: 15,
+      report: { passes: { main: { calls: 1, triangles: 1 } } }, errors: [] };
+  }
   if (w.gpu01) {
     const r = { backend: 'webgl2', phase: 'ready', probe: { status: backend === 'webgpu' ? (w.gpu01 === 'frame' ? 'webgpu-frame-verified' : 'webgpu-recovery-verified') : 'api-unavailable' } };
     return { ...base, results: [r,r], report: r };
   }
   if (w.ocean || w.ice) return { ...base, status: { actual: backend, status: 'ready' }, measurements: [{ actual: backend }], navigations: 1, fixtureDelivery: 'prebuilt-static-preview', errors: [], external: [] };
+  if (w.effects) return { ...base, status: { actual: backend, status: 'ready', seed: 123, passes: ['prints','foam','air','snowfall'] }, errors: [], external: [],
+    frames: ['prints','foam','air','snowfall','all'].map(pass => ({ actual: backend, pass, time: 1.55, draws: 1, changed: 1, hash: 123, alive: { prints: 1, foam: 1, air: 1 } })) };
+  if (w.farBerg) return { ...base, frames: ['low','medium','high','high','high'].map(quality => ({ requested: backend, actual: backend, quality, expectedTriangles: 2, submitted: 2, triangles: 2, draws: 1, distinctColors: 2 })) };
   if (w.brash) return { ...base, frames: [{ actual: backend }] };
   if (w.composition) return { ...base, result: { status: 'rendered', actual: backend, seed: 123, models: ['bear'], bearClips: ['walk'], fishClips: ['swim'], first: frame(0), second: frame(60), errors: [] }, errors: [], external: [] };
   return base;
@@ -37,6 +48,7 @@ test('all lanes reconcile with exact canonical pose parity', () => {
   const result = reconcileReceipts(head, fixture(), 'success');
   assert.equal(result.status, 'verified');
   assert.equal(result.canonicalProjectionParity, true);
+  assert.equal(result.effectsPoolParity, true);
 });
 test('failed matrix, absent lane, stale head, missing witness and changed pose fail closed', () => {
   assert.equal(reconcileReceipts(head, fixture(), 'failure').status, 'failed');
@@ -47,4 +59,17 @@ test('failed matrix, absent lane, stale head, missing witness and changed pose f
     x => { x['webgl2/capability'].mandatoryProbesComplete = false; },
     x => { const a = x['webgl2/capability'].artifacts.find(a => a.name === 'node-composition.json'); const v = JSON.parse(a.body); v.result.second.bearPosition[0] = 9; a.body = JSON.stringify(v); },
   ]) { const input = fixture(); mutate(input); assert.equal(reconcileReceipts(head, input, 'success').status, 'failed'); }
+});
+
+test('cross-backend effects compare pool occupancy but not pixel hashes', () => {
+  const input = fixture();
+  const test = input['webgl2/capability'].tests.find(t => t.name.includes('effects-runtime.spec.mjs'));
+  const receipt = test.attempts[0].witnesses.find(w => w.name === 'effects-runtime-witness');
+  const value = JSON.parse(receipt.body);
+  value.frames[0].hash = 321; receipt.body = JSON.stringify(value);
+  assert.equal(reconcileReceipts(head, input, 'success').status, 'verified');
+  value.frames[0].alive.air++; receipt.body = JSON.stringify(value);
+  const mismatch = reconcileReceipts(head, input, 'success');
+  assert.equal(mismatch.status, 'failed');
+  assert.equal(mismatch.effectsPoolParity, false);
 });

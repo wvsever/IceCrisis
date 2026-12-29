@@ -3,6 +3,7 @@ import { clamp, lerp, wrapAngle } from '../simulation/math';
 import type { Arc, Horizon } from '../world/decoration';
 import { DAYLIGHT, type LightProfile } from './light';
 import { horizonRadiance } from './sky';
+import { snowDetailFade, snowReflectance, terrainReflectance } from './panorama-snow';
 
 /** The land is computed at its true size, 2 to 11 km away, and painted on a cylinder this far from the bear. */
 const RADIUS = 1000, REACH = 0.15, NEAR = 1.9, FAR = 11;
@@ -22,6 +23,20 @@ function createNoise(seed: number) {
     const top = hash(i, j) * (1 - a) + hash(i + 1, j) * a, bottom = hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a;
     return top * (1 - b) + bottom * b;
   };
+}
+
+/**
+ * Geological surface detail is sampled in world kilometres rather than from a folded bearing.
+ * The two sides of the horizon therefore have independent rock structures, while a complete
+ * revolution closes naturally. The same field is sampled a little towards the light for relief.
+ */
+export function mountainFaceDetail(noise: (x: number, y: number) => number, x: number, z: number, high: number) {
+  const gully = 0.5 * noise(x * 11 + high * 9 + 31, z * 11 + high * 3.2 + 17)
+    + 0.5 * noise(x * 11 - high * 9 + 71, z * 11 + high * 3.2 + 37);
+  // Oblique bands follow compressed rock beds; narrow outcrops interrupt the snow cover.
+  const ledge = noise(x * 17 - high * 9 + 3, z * 17 + high * 24 + 8);
+  const grain = noise(x * 58 + 60, z * 58 + high * 74 + 5);
+  return { gully, ledge, grain };
 }
 
 /** How strongly an arc covers a heading: 1 inside, 0 outside, with a ragged soft edge. */
@@ -88,14 +103,11 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
 
   /** Steepness, sunlight, height, share of ice and distance at a step along the ray, and at the step before it. */
   const sunlight = [sunColor.r, sunColor.g, sunColor.b], surface = new Float64Array(5), before = new Float64Array(5), color = [0, 0, 0], face = [0, 0, 0], across = Math.max(1, Math.round(columns / 2048));
-  const fold = (side: number, far: number) => { const s = Math.abs(side); return s > Math.PI * far ? 2 * Math.PI * far - s : s; };
-  /** Gullies lean both ways and join downhill, as they do on a real face. */
-  const gullies = (side: number, high: number) => 0.5 * noise(side * 11 + high * 9 + 31, high * 3.2 + 17) + 0.5 * noise(side * 11 - high * 9 + 71, high * 3.2 + 37);
   for (let c = 0; c < columns; c++) {
     const heading = ((c + 0.5) / columns) * 2 * Math.PI, sin = Math.sin(heading), cos = Math.cos(heading), haze = horizonRadiance(heading, light);
     const left = ((c - across + columns) % columns) * rows, right = ((c + across) % columns) * rows, arc = (2 * across * 2 * Math.PI) / columns;
-    // Mirrored about the quiet direction, so that the pattern closes around the circle without a seam.
-    const turned = wrapAngle(heading - horizon.calm), sunward = Math.sin(sun - heading);
+    // A tangent displacement towards the light, continuous across the panorama seam.
+    const sunward = Math.sin(sun - heading);
     let filled = 0;
     const mix = (into: number[], r: number, g: number, b: number, far: number, slope: number) => {
       // Mist lies on the water, so the land rises out of it without a hard line.
@@ -104,14 +116,30 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
     };
     // One spot between two steps. A steep slope covers many pixels in one step, so each gets its own rock and snow, from its place on the mountainside in kilometres.
     const paint = (u: number, slope: number) => {
-      const at = (n: number) => lerp(before[n]!, surface[n]!, u), far = at(4), side = fold(turned * far, far), lee = fold(turned * far + 0.03 * sunward, far), high = slope * far, frozen = at(3);
-      const gully = gullies(side, high), ledge = noise(side * 17 - high * 9 + 3, high * 24 + 8), grain = noise(side * 58 + 60, high * 74 + 5);
+      const at = (n: number) => lerp(before[n]!, surface[n]!, u), far = at(4), high = slope * far, frozen = at(3);
+      const x = sin * far, z = cos * far, shift = 0.03 * sunward;
+      // A texel spans more world space on distant slopes. Band-limit the geological
+      // octaves before using them in nonlinear snow and lighting calculations, so
+      // unresolved grain cannot turn into isolated bright or dark columns. The
+      // same footprint applies to the sunward sample and all bearings, including wrap.
+      const footprint = far * Math.max(2 * Math.PI / columns, REACH / tall);
+      const filtered = (frequency: number, value: number) => lerp(0.5, value, snowDetailFade(footprint, frequency));
+      const detail = mountainFaceDetail(noise, x, z, high);
+      const displaced = mountainFaceDetail(noise, x + cos * shift, z - sin * shift, high);
+      const gully = filtered(11, detail.gully), ledge = filtered(24, detail.ledge), grain = filtered(74, detail.grain);
+      const lee = { gully: filtered(11, displaced.gully), ledge: filtered(24, displaced.ledge) };
       const rough = 0.62 * gully + 0.2 * ledge + 0.18 * grain - 0.44;
       const snow = lerp(1 - 0.92 * smooth(0.62, 0.98, Math.min(at(0), 1.25) + rough * 2.1 - at(2) * 0.25), 1, frozen), shade = 0.34 + 0.14 * smooth(0, 0.5, at(2));
       // The same pattern a little towards the sun tells which way each hump faces.
-      const facing = gullies(lee, high) - gully + 0.5 * (noise(lee * 17 - high * 9 + 3, high * 24 + 8) - ledge);
+      const facing = lee.gully - gully + 0.5 * (lee.ledge - ledge);
       const lit = Math.max(0, at(1) * (1 - lerp(2.0, 0.5, frozen) * facing));
-      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) => (rock * (0.35 + 0.7 * grain + 0.6 * ledge) + (white - rock) * snow) * (sunlight[n]! * 0.95 * lit + sky * shade * fill[n]);
+      // Bright deposited snow and more compact wind-scoured snow share
+      // the same illumination. Never add rock reflectance under full snow.
+      const compact = smooth(0.35, 0.85, at(0) + 0.40 * (ledge - 0.5));
+      const reflectance = snowReflectance(compact, frozen, gully);
+      const rockVariation = 0.35 + 0.7 * grain + 0.6 * ledge;
+      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) =>
+        terrainReflectance(rock, white, snow, rockVariation, reflectance) * (sunlight[n]! * 0.95 * lit + sky * shade * fill[n]);
       mix(color, tone(0, 0.085, 0.80, 0.36), tone(1, 0.076, 0.86, 0.60), tone(2, 0.075, 0.94, 0.95), far, slope);
     };
     for (let k = 0; k < rows; k++) {
@@ -143,12 +171,13 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
             const compacted = 1 - 0.13 * smooth(0.72, 0.98, layer);
             const wet = 1 - smooth(0.03, 0.19, u);
             const snow = smooth(cap - 0.045, cap + 0.08, u);
+            const capReflectance = snowReflectance(0.35, 1, block);
             const deep = (0.60 + 0.40 * smooth(0, 0.9, u)) * (0.72 + 0.34 * block) * (1 - 0.38 * fissure) * compacted * (1 - 0.18 * wet);
             const lightness = deep * (0.55 + 0.5 * facing);
             mix(face,
-              lerp(0.42 * lightness + 0.06, 0.78 * (0.65 + 0.35 * facing), snow) * fill[0]!,
-              lerp(0.72 * lightness + 0.06, 0.84 * (0.65 + 0.35 * facing), snow) * fill[1]!,
-              lerp(0.95 * lightness + 0.05, 0.91 * (0.65 + 0.35 * facing), snow) * fill[2]!,
+              lerp(0.42 * lightness + 0.06, 0.78 * capReflectance * (0.65 + 0.35 * facing), snow) * fill[0]!,
+              lerp(0.72 * lightness + 0.06, 0.84 * capReflectance * (0.65 + 0.35 * facing), snow) * fill[1]!,
+              lerp(0.95 * lightness + 0.05, 0.91 * capReflectance * (0.65 + 0.35 * facing), snow) * fill[2]!,
               far, (y / tall) * REACH);
             shown = face;
           } else {

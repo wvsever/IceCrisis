@@ -4,10 +4,22 @@ import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pa
 
 /** Decorative draft in units of freeboard, not a buoyancy simulation. */
 const DRAFT = [2.4, 3.2, 4.1, 2.8, 3.6, 4.4] as const;
+// Local planform families: broad slab, narrow lead fragment, asymmetric
+// wedge, calved bite, elongated pressure ridge and compact pressure rubble.
+// All factors contract the original geometry; none can expand its clearance.
+const PLANFORMS = [
+  { x: 0.98, z: 0.94, bite: 0.06, heading: 0 },
+  { x: 1, z: 0.44, bite: 0.09, heading: Math.PI / 2 },
+  { x: 0.96, z: 0.78, bite: 0.27, heading: Math.PI },
+  { x: 0.94, z: 0.96, bite: 0.38, heading: Math.PI / 3 },
+  { x: 1, z: 0.68, bite: 0, heading: 0 },
+  { x: 0.78, z: 1, bite: 0, heading: 0 },
+] as const;
+
 /** Metres from the camera beyond which the simple shapes are enough. */
 export const PACK_FAR = 45;
 
-/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version retains the main corners and representative ridge slabs. */
+/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The distant version retains the major outline corners and representative ridge slabs within the established triangle budget. */
 export function packGeometry(shape: number, simple = false): BufferGeometry {
   const random = createRandom(611 + shape * 97), between = (lo: number, hi: number) => lo + (hi - lo) * random();
   const corners = 6 + Math.floor(random() * 3), turns = Array.from({ length: corners }, (_, i) => ((i + between(-0.3, 0.3)) / corners) * 2 * Math.PI);
@@ -17,7 +29,7 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
   const positions: number[] = [], index: number[] = [];
   // Generate all random values before selecting corners so both LODs share the same shape stream.
   const fullRim = outline.map(() => between(0.72, 1.05)), fullInner = outline.map(() => between(0.80, 0.90));
-  // An independent cosmetic stream leaves the original outlines and ridge slabs intact.
+  // An independent cosmetic stream leaves the original random stream intact.
   // Chipped shoulders and the melt notch vary along the wall, not across the landing surface.
   const erosion = createRandom(941 + shape * 137);
   const wall = outline.map(() => ({
@@ -26,6 +38,9 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
     notch: lerp(0.80, 0.94, erosion()),
     shoulder: lerp(0.88, 0.99, erosion()),
   }));
+  // Preserve the full chipped outline nearby. At the established distant LOD,
+  // retain the exact major lip/keel corners and the same planform deformation,
+  // without doubling the triangle cost of every distant instance.
   const selected = outline.map((_, i) => i).filter(i => !simple || i % 2 === 0);
   const edgePoints = selected.map(i => outline[i]!), rim = selected.map(i => fullRim[i]!), inner = selected.map(i => fullInner[i]!);
   const profile = selected.map(i => wall[i]!);
@@ -53,26 +68,60 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
   const underside = positions.length / 3;
   positions.push(0, -DRAFT[shape]!, 0);
   for (let s = 0; s < spokes; s++) index.push(s, (s + 1) % spokes, underside);
-  if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, random, simple);
+  if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, shape, simple);
+  // Apply the same bounded planform to both LODs, including pressure slabs.
+  // A directional radial bite preserves the radial order of the body rings.
+  const family = PLANFORMS[shape]!;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!, z = positions[i + 2]!;
+    const bite = 1 - family.bite * Math.max(0, Math.cos(Math.atan2(z, x) - family.heading)) ** 6;
+    positions[i] = x * family.x * bite;
+    positions[i + 2] = z * family.z * bite;
+  }
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)).setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
 }
 
-/** Where two floes have pushed against each other, slabs stand up in an untidy line. */
-function ridge(positions: number[], index: number[], random: () => number, simple: boolean) {
-  const between = (lo: number, hi: number) => lo + (hi - lo) * random(), slabs = 6, heading = random() * Math.PI, corner = new Vector3(), turn = new Quaternion(), lean = new Quaternion();
-  for (let n = 0; n < slabs; n++) {
-    const along = lerp(-0.62, 0.62, (n + between(0.2, 0.8)) / slabs), aside = between(-0.09, 0.09), x = Math.cos(heading) * along - Math.sin(heading) * aside, z = Math.sin(heading) * along + Math.cos(heading) * aside;
-    const wide = between(0.10, 0.24), deep = between(0.08, 0.20), tall = between(1.0, 3.2) * (1 - 0.5 * Math.abs(along)), first = positions.length / 3;
-    turn.setFromAxisAngle(corner.set(0, 1, 0), random() * Math.PI);
-    lean.setFromAxisAngle(corner.set(1, 0, 0), between(-0.09, 0.09));
-    // The top is smaller than the foot and slopes, so no slab looks like a box.
+/** Pressure ridges contain tilted, overlapping ice plates, not upright snow
+ * pillars. Keep the three main sails in both LODs; smaller rubble fills gaps
+ * only at near LOD. Feet intersect the decorative crown, so their underside
+ * is hidden. Each plate remains a bounded, ten-triangle shell.
+ */
+function ridge(positions: number[], index: number[], shape: number, simple: boolean) {
+  const random = createRandom(1837 + shape * 233);
+  const between = (lo: number, hi: number) => lerp(lo, hi, random());
+  const elongated = shape === PACK_SHAPES - PACK_RIDGED;
+  // Follow the long axis of the planform. The compact family has a curved,
+  // staggered rubble crest rather than a straight row of identical blocks.
+  const heading = (elongated ? 0 : Math.PI / 2) + between(-0.15, 0.15);
+  for (let n = 0; n < 6; n++) {
+    const main = n % 2 === 0;
+    const along = -0.46 + n * 0.17 + between(-0.035, 0.035);
+    const aside = (n % 2 ? -1 : 1) * between(0.055, 0.13) + (elongated ? 0 : 0.12 * Math.sin(n * 1.1));
+    const x = Math.cos(heading) * along - Math.sin(heading) * aside;
+    const z = Math.sin(heading) * along + Math.cos(heading) * aside;
+    const wide = main ? between(0.14, 0.20) : between(0.10, 0.16);
+    const deep = main ? between(0.075, 0.13) : between(0.09, 0.14);
+    const top = main ? between(2.15, 2.85) : between(1.38, 1.78);
+    const yaw = heading + between(-0.52, 0.52);
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    // Opposing plates have slipped past each other and lean into the crest.
+    // The top ring is offset coherently, with an oblique broken upper face.
+    const slide = (n % 2 ? -1 : 1) * between(0.055, 0.13);
+    const taper = between(0.65, 0.85);
+    const slope = between(-0.22, 0.22), crossSlope = between(-0.30, 0.30);
+    const bevel = between(0.62, 0.85);
+    // Generate the complete plate before applying the LOD decision.
+    const plate: number[] = [];
     for (const [a, b, c] of [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]] as const) {
-      corner.set(a * wide * (b ? between(0.35, 0.8) : 1), b * tall * between(0.7, 1), c * deep * (b ? between(0.2, 0.6) : 1)).applyQuaternion(lean).applyQuaternion(turn);
-      if (!simple || n % 2 === 0) positions.push(x + corner.x, 0.9 + corner.y, z + corner.z);
+      const u = a * wide * (b ? taper * (a === c ? bevel : 1) : 1);
+      const v = c * deep * (b ? taper : 1) + (b ? slide : 0);
+      plate.push(x + u * cos - v * sin, b ? top + a * slope + c * crossSlope : 0.55, z + u * sin + v * cos);
     }
-    if (simple && n % 2 !== 0) continue;
+    if (simple && !main) continue;
+    const first = positions.length / 3;
+    positions.push(...plate);
     for (const [a, b, c, d] of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]] as const) index.push(first + a, first + d, first + b, first + b, first + d, first + c);
   }
 }

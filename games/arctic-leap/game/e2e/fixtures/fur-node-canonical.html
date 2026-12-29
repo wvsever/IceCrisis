@@ -8,6 +8,7 @@ import { unpackLevels } from '../../src/assets/levels.ts';
 import { NodeBearCoat } from '../../src/rendering/fur-node-coat.ts';
 import { dryCoat } from '../../src/rendering/fur-weather.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
+import { createCoatRecoveryWitness } from '../../src/rendering/fur-node-recovery-witness.ts';
 
 const requested = new URLSearchParams(location.search).get('backend');
 const resources = [];
@@ -37,6 +38,7 @@ async function initialize() {
   // Bind the receipt to the exact bytes actually parsed, not a second request.
   const {scene:model,animations} = await new GLTFLoader().parseAsync(glb.bytes, '/models/');
   unpackLevels(model, derivative.bytes);
+  model.animations = animations;
   const meshes = [], geometries = new Set(), materials = new Set(), textures = new Set(), skeletons = new Set();
   model.traverse(o => {
     o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true;
@@ -108,6 +110,30 @@ async function initialize() {
       lockTriangles:coat.locks.reduce((sum,l)=>sum+(l.activeGeometry.index?.count??l.activeGeometry.getAttribute('position').count)/3,0),
       lockLevels:coat.locks.map(l=>l.levelCount),
       shellGeometryBytes:bytes(coat.shell.mesh.geometry),hardware:'unqualified browser; GPU time not measured'};
+  };
+  let replay;
+  window.drawCanonicalRecovery = async stage => {
+    if (!replay) {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(model);
+      replay = createCoatRecoveryWitness(model, coat);
+    }
+    const result = replay.advance(stage);
+    const before = JSON.stringify(replay.state);
+    const {x,y,z} = result.position;
+    // The test camera follows the authoritative origin. This is a character
+    // witness, not a reconstruction of the course or ocean.
+    camera.position.set(x+1.7,y+1.05,z+2.4); camera.lookAt(x,y+0.35,z);
+    direct.position.set(x-2,y+3,z+2); direct.target.position.set(x,y,z);
+    scene.add(direct.target);
+    ground.visible = result.mode==='ice';
+    ground.position.set(x,y-0.005,z);
+    coat.use('main',camera);
+    for(let i=0;i<2;i++){await nextFrame();renderer.info.reset();renderer.render(scene,camera);}
+    if (before!==JSON.stringify(replay.state)) throw Error('Rendering mutated authoritative replay');
+    return {...result,actual,seed:replay.seed,draws:renderer.info.render.drawCalls,
+      triangles:renderer.info.render.triangles,layers:coat.shell.mesh.geometry.instanceCount,
+      lockCount:coat.locks.length};
   };
   window.restoreCanonicalCoat=()=>{
     for(const entry of meshes) if(entry.mesh.material?.name!=='bear-fur') entry.mesh.geometry=entry.geometry;

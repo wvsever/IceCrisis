@@ -49,15 +49,27 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     expect(status.status, status.reason).toBe('ready');
     expect(status.actual).toBe(backend);
     const images = new Map(), receipts = new Map();
-    for (const [kind, detail, distance, variant = 'full', features = {}] of [
+    for (const [kind, detail, distance, variant = 'full', features = {}, pressure = 'none', seeded = 123] of [
       ['proxy', 'authored', 4], ['proxy', 'low', 4], ['proxy', 'medium', 4], ['proxy', 'high', 4],
       ['model', 'authored', 6], ['model', 'high', 6], ['model', 'low', 12],
       ['proxy', 'high', 4, 'no-optics', { iceOptics: false }],
       ['proxy', 'high', 4, 'no-crystals', { crystalDetail: false }],
       ['proxy', 'high', 16],
       ['proxy', 'high', 16, 'no-crystals', { crystalDetail: false }],
+      ['pressure', 'high', 4],
+      ['pressure', 'high', 4, 'paw', {}, 'paw'],
+      ['pressure', 'high', 4, 'paw-no-compression', { contactCompression: false }, 'paw'],
+      ['pressure', 'high', 4, 'other-level', {}, 'other-level'],
+      ['pressure', 'high', 4, 'other-level-no-compression', { contactCompression: false }, 'other-level'],
+      ['pressure', 'high', 4, 'body', {}, 'body'],
+      ['pressure', 'high', 4, 'body-no-compression', { contactCompression: false }, 'body'],
+      ['pressure', 'high', 4, 'released'],
+      ...['drifted', 'swept', 'soiled', 'washed'].flatMap(history => [
+        ['history', 'low', 7, history, {}, 'none', status.historySeeds[history]],
+        ['history', 'low', 7, history + '-neutral', { floeHistory: false }, 'none', status.historySeeds[history]],
+      ]),
     ]) {
-      const settings = { kind, detail, distance, seeded: 123, features };
+      const settings = { kind, detail, distance, seeded, features, pressure };
       const result = await page.evaluate(s => window.drawIce(s), settings);
       measurements.push(result);
       expect(result.actual).toBe(backend);
@@ -83,6 +95,31 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       expect(control.triangles).toBe(near.triangles);
     }
     expect(far.pixelHash, 'crystal highlights must vanish beyond 10 m').toBe(receipts.get('proxy-high-16-no-crystals').pixelHash);
+    // Compression is distinguishable from the pre-existing AO because each
+    // pair has identical contact depth, position, camera and geometry.
+    const untouched = receipts.get('pressure-high-4');
+    const paw = receipts.get('pressure-high-4-paw');
+    const without = receipts.get('pressure-high-4-paw-no-compression');
+    expect(paw.pixelHash, 'paw compression must change near-field pixels').not.toBe(without.pixelHash);
+    expect(without.pixelHash, 'existing contact AO must respond to the pressure stimulus').not.toBe(untouched.pixelHash);
+    expect(paw.draws).toBe(untouched.draws);
+    expect(paw.triangles).toBe(untouched.triangles);
+    for (const variant of ['other-level', 'body']) {
+      expect(receipts.get('pressure-high-4-' + variant).pixelHash, variant + ' must not compress snow')
+        .toBe(receipts.get('pressure-high-4-' + variant + '-no-compression').pixelHash);
+    }
+    expect(receipts.get('pressure-high-4-released').pixelHash, 'released paw must restore untouched snow').toBe(untouched.pixelHash);
+    // Each history is compared to the same seed, view, geometry and quality.
+    for (const history of ['drifted', 'swept', 'soiled', 'washed']) {
+      const active = receipts.get('history-low-7-' + history);
+      const neutral = receipts.get('history-low-7-' + history + '-neutral');
+      expect(active.history).toBe(history);
+      expect(neutral.history).toBe(history);
+      expect(active.pixelHash, history + ' must change actual rendered pixels').not.toBe(neutral.pixelHash);
+      expect(active.draws).toBe(neutral.draws);
+      expect(active.triangles).toBe(neutral.triangles);
+    }
+    expect(new Set(['drifted', 'swept', 'soiled', 'washed'].map(history => receipts.get('history-low-7-' + history).pixelHash)).size).toBe(4);
     expect(measurements[0].triangles).toBe(measurements[3].triangles);
     expect(measurements[4].triangles).toBe(measurements[5].triangles);
     expect(navigations, 'Fixture document must not reload during GPU qualification').toBe(1);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plan,verify,selector,balance,profileLayout,verifyRun} from './browser-shards.mjs';
+import {plan,verify,selector,balance,balanceThree,profileLayout,verifyRun,compareProfiles} from './browser-shards.mjs';
 const t=(file,title,project='')=>({file:'e2e/'+file+'.spec.ts',listFile:file+'.spec.ts',project,titles:Array.isArray(title)?title:[title]});
 const prefix='crosses all ten floes, catches fish and falls in once, with ';
 const fixtures=[
@@ -101,21 +101,21 @@ test('oversized planning falls back to bounded deterministic nonempty allocation
 });
 
 test('all profiles partition every identity exactly once and keep grouped tests together',()=>{
-  for(const profile of [2,4,5]) {
+  for(const profile of [2,3,4,5]) {
     const p=plan(fixtures,profile), layout=profileLayout(profile);
     assert.deepEqual(p,plan([...fixtures].reverse(),profile));
     assert.equal(p.regular.length,layout.regular);
     assert.equal(p.estimatedSeconds.length,profile);
-    assert.deepEqual(p.crossingLanes,profile===2?[1,2]:[profile-1,profile]);
+    assert.deepEqual(p.crossingLanes,profile===2?[1,2]:profile===3?[3,2]:[profile-1,profile]);
     assert.deepEqual([...p.fixedCrossings,...p.regular.flat()].map(selector).sort(),fixtures.map(selector).sort());
     assert.ok(p.regular.every(s=>s.length));
     assert.ok(p.regular.some(s=>s.filter(x=>x.file==='e2e/new.spec.ts').length===2));
   }
-  assert.throws(()=>plan(fixtures,3));
+  assert.throws(()=>plan(fixtures,6));
   assert.throws(()=>plan(fixtures.slice(0,4),5));
 });
 test('final gate rejects missing, stale or substituted lane evidence across all profiles',()=>{
-  for(const profile of [2,4,5]) {
+  for(const profile of [2,3,4,5]) {
     const p=plan(fixtures,profile), files=new Map();
     for(let i=1;i<=profile;i++) {
       files.set('discovery-'+i+'.json',fixtures);
@@ -140,4 +140,49 @@ test('final gate rejects missing, stale or substituted lane evidence across all 
     files.set('discovery-'+profile+'.json',[...fixtures,t('new','extra test')]);
     assert.throws(()=>verifyRun(profile,read));
   }
+});
+
+test('three-runner profile isolates the canonical crossing and accounts for the shared proxy crossing',()=>{
+  const p=plan(fixtures,3);
+  assert.deepEqual(p.crossingLanes,[3,2]);
+  assert.equal(p.estimatedSeconds[2],447);
+  assert.equal(p.estimatedSeconds.reduce((a,b)=>a+b,0),plan(fixtures,2).estimatedSeconds.reduce((a,b)=>a+b,0));
+  assert.ok(p.estimatedSeconds[1]>=147);
+  assert.deepEqual(p.fixedCrossings,plan(fixtures,5).fixedCrossings);
+});
+
+test('bounded three-way balancing improves the seeded greedy critical path',()=>{
+  const seconds=[155,124,122,97,90,81,60,60,60], fixed=[31,0,0];
+  const result=balanceThree(seconds,fixed);
+  assert.deepEqual(result,balanceThree(seconds,fixed));
+  assert.equal(Math.max(...result.loads),301);
+  assert.equal(result.assignment.length,seconds.length);
+  assert.equal(new Set(result.assignment).size,3);
+  assert.deepEqual(result.loads,fixed.map((n,i)=>n+seconds.reduce((a,b,j)=>a+(result.assignment[j]===i?b:0),0)));
+});
+test('three-way search matches exhaustive small allocations and bounds large inputs',()=>{
+  for(const seconds of [[1,2,3],[8,7,6,5,4,3,2],[9,9,7,3,2,1]]) {
+    for(const fixed of [[0,0,0],[31,0,0],[2,5,8]]) {
+      let best=Infinity;
+      for(let mask=0;mask<3**seconds.length;mask++) {
+        const loads=[...fixed], used=new Set();
+        let m=mask;
+        for(const n of seconds) {const lane=m%3;m=Math.floor(m/3);loads[lane]+=n;used.add(lane);}
+        if(used.size===3) best=Math.min(best,Math.max(...loads));
+      }
+      assert.equal(Math.max(...balanceThree(seconds,fixed).loads),best);
+    }
+  }
+  const weights=new Array(100).fill(60);
+  const result=balanceThree(weights,[31,0,0]);
+  assert.equal(result.assignment.length,100);
+  assert.equal(result.loads.reduce((a,b)=>a+b,0),6031);
+  assert.equal(new Set(result.assignment).size,3);
+  assert.throws(()=>balanceThree([1,2],[0,0,0]));
+});
+test('profile comparison preserves equal estimated work across all four choices',()=>{
+  const result=compareProfiles(fixtures);
+  assert.deepEqual(result.profiles.map(p=>p.profile),[2,3,4,5]);
+  assert.equal(new Set(result.profiles.map(p=>p.estimatedWorkSeconds)).size,1);
+  for(const p of result.profiles) assert.equal(p.estimatedCriticalPathSeconds,Math.max(...p.estimatedLaneSeconds));
 });

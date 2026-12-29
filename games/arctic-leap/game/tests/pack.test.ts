@@ -92,7 +92,7 @@ test('only floes in view are drawn, and distant ones simply', () => {
   ice.dispose();
 });
 
-test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i has a recessed waterline and matching major LOD corners', (shape) => {
+test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i has a recessed waterline and matching major LOD outline corners', (shape) => {
   const high = packGeometry(shape), low = packGeometry(shape, true);
   const a = high.getAttribute('position'), b = low.getAttribute('position');
   const wet = Array.from({ length: a.count }, (_, i) => i).filter(i => a.getY(i) === 0);
@@ -103,12 +103,16 @@ test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i has a rece
     expect(wet[i]).toBe(waterline);
     expect(Math.hypot(a.getX(waterline), a.getZ(waterline))).toBeLessThan(Math.hypot(a.getX(lip), a.getZ(lip)));
     if (i % 2 === 0) {
-      // The distant mesh keeps the very same keel and upper outline corners.
+      // Retained major corners have exactly the same deformed lip and keel.
       for (const [hi, lo] of [[i, i / 2], [lip, spokes / 2 + i / 2]] as const) {
         expect([a.getX(hi), a.getY(hi), a.getZ(hi)]).toEqual([b.getX(lo), b.getY(lo), b.getZ(lo)]);
       }
     }
   }
+  // The original closed two-ring distant body uses four triangles per major
+  // corner; the three representative ridge slabs contribute ten each.
+  const ridgeTriangles = shape >= PACK_SHAPES - PACK_RIDGED ? 30 : 0;
+  expect(low.index!.count / 3).toBe(4 * (spokes / 2) + ridgeTriangles);
   expect(Math.min(...Array.from({ length: spokes }, (_, i) => a.getY(i)))).toBeLessThan(-2);
   const again = packGeometry(shape);
   expect(again.getAttribute('position').array).toEqual(a.array);
@@ -131,4 +135,60 @@ test.each(Array.from({ length: PACK_SHAPES - PACK_RIDGED }, (_, i) => i))('shape
     expect([...edges.values()].every(count => count === 2)).toBe(true);
     geometry.dispose();
   }
+});
+
+test('decorative planforms include both broad slabs and narrow lead fragments', () => {
+  const rimAspect = (shape: number) => {
+    const geometry = packGeometry(shape, true);
+    const p = geometry.getAttribute('position');
+    // Non-ridged far shells contain two rings and two caps.
+    const spokes = (p.count - 2) / 2;
+    const xs = Array.from({ length: spokes }, (_, i) => p.getX(spokes + i));
+    const zs = Array.from({ length: spokes }, (_, i) => p.getZ(spokes + i));
+    const aspect = (Math.max(...xs) - Math.min(...xs)) / (Math.max(...zs) - Math.min(...zs));
+    geometry.dispose();
+    return aspect;
+  };
+  const broad = rimAspect(0), narrow = rimAspect(1);
+  expect(narrow).toBeGreaterThan(1.35);
+  expect(narrow).toBeGreaterThan(broad * 1.35);
+});
+
+test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i retains non-degenerate triangles in both LODs', (shape) => {
+  for (const simple of [false, true]) {
+    const geometry = packGeometry(shape, simple), p = geometry.getAttribute('position'), index = geometry.index!.array;
+    for (let i = 0; i < index.length; i += 3) {
+      const a = index[i]!, b = index[i + 1]!, c = index[i + 2]!;
+      const ux = p.getX(b) - p.getX(a), uy = p.getY(b) - p.getY(a), uz = p.getZ(b) - p.getZ(a);
+      const vx = p.getX(c) - p.getX(a), vy = p.getY(c) - p.getY(a), vz = p.getZ(c) - p.getZ(a);
+      expect(Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)).toBeGreaterThan(1e-7);
+    }
+    geometry.dispose();
+  }
+});
+
+test.each([PACK_SHAPES - PACK_RIDGED, PACK_SHAPES - 1])('ridge family %i keeps the main tilted sails at both levels', (shape) => {
+  const near = packGeometry(shape), far = packGeometry(shape, true);
+  const a = near.getAttribute('position'), b = far.getAttribute('position');
+  // Six eight-vertex plates nearby, three identical representative plates afar.
+  const nearStart = a.count - 48, farStart = b.count - 24;
+  const point = (p: typeof a, i: number) => [p.getX(i), p.getY(i), p.getZ(i)];
+  let mainPeak = 0, rubblePeak = 0;
+  for (let n = 0; n < 6; n++) {
+    const start = nearStart + n * 8;
+    const center = (offset: number) => [0, 2].map(axis =>
+      [0, 1, 2, 3].reduce((sum, i) => sum + point(a, start + offset + i)[axis]!, 0) / 4);
+    const foot = center(0), crest = center(4);
+    expect(Math.hypot(crest[0]! - foot[0]!, crest[1]! - foot[1]!)).toBeGreaterThan(0.02);
+    const heights = [4, 5, 6, 7].map(i => a.getY(start + i));
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.01);
+    if (n % 2 === 0) {
+      mainPeak = Math.max(mainPeak, ...heights);
+      for (let i = 0; i < 8; i++) expect(point(a, start + i)).toEqual(point(b, farStart + n / 2 * 8 + i));
+    } else {
+      rubblePeak = Math.max(rubblePeak, ...heights);
+    }
+  }
+  expect(mainPeak).toBeGreaterThan(rubblePeak);
+  near.dispose(); far.dispose();
 });

@@ -18,7 +18,7 @@ if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMM
   '## Cross-backend software evidence reconciliation\n\n' +
   '- Head: ' + head + '\n- Result: ' + report.status +
   '\n- Canonical pose parity (ticks 0 and 60): ' + report.canonicalProjectionParity +
-  '\n- Verified lane receipts: ' + report.inventory.length + '/3' +
+  '\n- Deterministic effects pool parity: ' + report.effectsPoolParity + '\n- Verified lane receipts: ' + report.inventory.length + '/3' +
   '\n- Qualification gaps: ' + report.inventory.reduce((sum, lane) => sum + lane.gaps.length, 0) +
   '\n- ' + report.scope + '\n');
 if (report.status !== 'verified') {

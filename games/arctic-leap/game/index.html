@@ -32,9 +32,18 @@
       <label>Light
         <select id="light">
           <option value="daylight" selected>Daylight</option>
+          <option value="golden-hour">Golden hour</option>
           <option value="aurora">Northern lights</option>
         </select>
       </label>
+      <label>Camera
+        <select id="camera" aria-describedby="camera-help">
+          <option value="auto" selected>Auto (dynamic)</option>
+          <option value="steady">Steady (reduced motion)</option>
+          <option value="wide">Wide (more surroundings)</option>
+        </select>
+      </label>
+      <p class="note" id="camera-help">Auto and Wide respect your device's reduced-motion preference.</p>
       <p id="sound"></p>
       <button id="start" type="button" autofocus>Start</button>
       <p id="problem" role="alert" hidden></p>

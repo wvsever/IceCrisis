@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>VQ-07 night sky witness</title><link rel="icon" href="data:,"></head>
+<body style="margin:0"><script type="module">
+import { PerspectiveCamera, Scene } from 'three';
+import { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { AURORA } from '../../src/rendering/light.ts';
+import { createNodeSky, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
+const requested = new URLSearchParams(location.search).get('backend');
+async function initialize() {
+  const renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
+  if (actual !== requested) { renderer.dispose(); throw Error('Backend mismatch: ' + actual); }
+  const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+  if (actual === 'webgpu' && !device) throw Error('Missing device');
+  const gpuErrors = [];
+  if (device) device.addEventListener('uncapturederror', e => gpuErrors.push(e.error.message));
+  const width = 256, height = 144, target = new RenderTarget(width, height);
+  renderer.setSize(width, height); renderer.setPixelRatio(1);
+  renderer.setRenderTarget(target); renderer.info.autoReset = false;
+  useNodeFilm(renderer, AURORA);
+  const scene = new Scene(), camera = new PerspectiveCamera(65, width / height, 0.1, 100);
+  camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix();
+  camera.lookAt(0, 0.35, -1); camera.updateMatrixWorld(true);
+  const time = uniform(0), strength = uniform(1);
+  const sky = createNodeSky(5, AURORA, true, uniform(1), time, strength);
+  scene.add(sky);
+  const capture = document.createElement('canvas'); capture.width = width; capture.height = height;
+  document.body.append(capture);
+  const context = capture.getContext('2d');
+  if (!context) throw Error('Missing 2D capture context');
+  window.drawNight = async (seconds, intensity) => {
+    time.value = seconds; strength.value = intensity;
+    if (device) device.pushErrorScope('validation');
+    let bytes, draws, cpuSubmissionMs;
+    try {
+      await renderer.compileAsync(scene, camera);
+      renderer.info.reset();
+      const before = performance.now();
+      renderer.render(scene, camera);
+      cpuSubmissionMs = performance.now() - before;
+      draws = renderer.info.render.drawCalls;
+      bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      if (device) await device.queue.onSubmittedWorkDone();
+    } finally {
+      if (device) { const error = await device.popErrorScope(); if (error) gpuErrors.push(error.message); }
+    }
+    if (gpuErrors.length) throw Error(gpuErrors.join('; '));
+    if (bytes.length !== width * height * 4) throw Error('Invalid readback');
+    context.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
+    return { actual, seconds, intensity, draws, cpuSubmissionMs, gpuTime: 'not measured', pixels: Array.from(bytes) };
+  };
+  window.disposeNight = () => { sky.geometry.dispose(); sky.material.dispose(); renderer.setRenderTarget(null); target.dispose(); renderer.dispose(); capture.remove(); };
+  await window.drawNight(0, 1);
+  window.nightStatus = { status: 'ready', actual };
+}
+initialize().catch(error => { window.nightStatus = { status: 'failed', reason: String(error) }; });
+</script></body></html>

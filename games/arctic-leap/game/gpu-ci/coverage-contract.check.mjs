@@ -29,10 +29,10 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 11);
-  for (const file of ['gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs'])
+  assert.equal(rows.length, 14);
+  for (const file of ['gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
-  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 11);
+  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 14);
 });
 
 test('ice and composition standalone receipts reject wrong head, backend and incomplete results', () => {
@@ -57,4 +57,41 @@ test('ice and composition standalone receipts reject wrong head, backend and inc
     input.artifacts = [record(name, value), record(name, value)];
     assert.equal(accepted(), false);
   }
+});
+
+test('effects and iceberg receipt contracts reject invalid backend or draw evidence', () => {
+  const effects = { head, requested: backend, status: { actual: backend, status: 'ready', seed: 123, passes: ['prints','foam','air','snowfall'] }, errors: [], external: [],
+    frames: ['prints','foam','air','snowfall','all'].map(pass => ({ actual: backend, pass, time: 1.55, draws: 1, changed: 1, hash: 123, alive: { prints: 1, foam: 1, air: 1 } })) };
+  const farBerg = { head, frames: ['low','medium','high','high','high'].map(quality => ({ requested: backend, actual: backend, quality, expectedTriangles: 2, submitted: 2, triangles: 2, draws: 1, distinctColors: 2 })) };
+  for (const [name, value] of [['effects-runtime-witness', effects], ['far-berg-evidence', farBerg]]) {
+    const row = requiredProbes('capability', backend).find(r => r.witnesses.some(w => w.name === name));
+    const input = { suite: 'capability', backend, head, tests: [{ name: row.file + ' > ' + row.title, outcome: 'expected',
+      attempts: [{ status: 'passed', witnesses: row.witnesses.map(w => record(w.name, w.name === name ? value : { actual: backend, status: 'ready' })) }] }] };
+    const accepted = () => !inspectRequired(input).some(m => m.file === row.file);
+    assert.ok(accepted(), name);
+    const witness = input.tests[0].attempts[0].witnesses.find(w => w.name === name);
+    for (const changed of [{ ...value, head: 'b'.repeat(40) }, { ...value, frames: [] },
+      { ...value, frames: value.frames.map(f => ({ ...f, actual: 'webgl2' })) },
+      { ...value, frames: value.frames.map(f => ({ ...f, draws: 0 })) }]) {
+      witness.body = JSON.stringify(changed); assert.equal(accepted(), false, name);
+    }
+  }
+});
+
+test('playable receipt requires native compositing, qualified frames and exact head', () => {
+  const row = requiredProbes('capability', backend).find(r => r.file === 'gpu01-playable.spec.mjs');
+  const graphics = { backend, phase: 'ready', gpuFailure: null, gpuFramesCompleted: 1, nodePresentedFrames: 1 };
+  const good = { head, requested: backend, status: 'playable-vertical-slice', actual: backend,
+    compositor: { actual: backend, validation: null, loss: null, total: 4096, red: 4096 },
+    before: graphics, finalGraphics: graphics, aimedTick: 10, airborneTick: 12, frozen: 15,
+    report: { passes: { main: { calls: 1, triangles: 1 } } }, errors: [] };
+  const accepted = value => !inspectRequired({ suite: 'capability', backend, head,
+    tests: [{ name: row.file + ' > ' + row.title, outcome: 'expected',
+      attempts: [{ status: 'passed', witnesses: [record('gpu01-playable', value)] }] }] }).some(m => m.file === row.file);
+  assert.ok(accepted(good));
+  for (const bad of [{ ...good, head: 'b'.repeat(40) }, { ...good, actual: 'webgl2' },
+    { ...good, compositor: { ...good.compositor, red: 0 } },
+    { ...good, compositor: { ...good.compositor, loss: 'destroyed' } },
+    { ...good, before: { ...graphics, gpuFramesCompleted: 0 } },
+    { ...good, finalGraphics: { ...graphics, nodePresentedFrames: 0 } }]) assert.equal(accepted(bad), false);
 });

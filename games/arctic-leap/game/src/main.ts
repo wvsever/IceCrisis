@@ -1,5 +1,6 @@
 import { Mute, openAudio } from './audio/mute';
 import { MODEL_IDS } from './assets/ids';
+import { isCameraProfile } from './camera/profiles';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isLight } from './rendering/light-names';
@@ -19,6 +20,7 @@ function choice(name: string, key: string, allowed: (value: unknown) => boolean)
   return select;
 }
 const quality = choice('quality', 'arctic-leap.graphics', isQuality), light = choice('light', 'arctic-leap.light', isLight);
+const camera = choice('camera', 'arctic-leap.camera', isCameraProfile);
 
 /** Drafts on this computer replace the models of the game. `?shapes` draws temporary shapes instead, for tests and comparison. */
 const drafts = DRAFT_MODELS.length > 0 || DRAFT_SOUNDS.length > 0, shapes = parameters.has('shapes');
@@ -55,10 +57,12 @@ start.addEventListener('click', async () => {
     await startGame(container, host, {
       ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
+      graphicsBackend: parameters.has('debug') && parameters.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2',
       graphicsProbe: parameters.has('gpuProbe'),
       graphicsRecoveryProbe: parameters.has('debug') && parameters.get('gpuProbe') === 'recovery',
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(isLight(light.value) ? { light: light.value } : {}),
+      ...(isCameraProfile(camera.value) ? { camera: camera.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
       // Read by the browser test and by playtest scripts; the game itself never uses it.
       ...(parameters.has('debug') ? { onDebug: (view: DebugView) => Object.assign(window, { arcticLeap: view }) } : {}),
@@ -69,7 +73,11 @@ start.addEventListener('click', async () => {
     container.replaceChildren();
     start.disabled = false;
     host.onExit();
-    problem.textContent = 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
+    problem.textContent = parameters.has('debug') && parameters.get('backend') === 'webgpu'
+      ? (light.value === 'aurora'
+        ? 'Experimental WebGPU startup failed: polar night is not yet supported. Choose daylight or remove backend=webgpu.'
+        : 'Experimental WebGPU startup failed. Remove backend=webgpu to use the established WebGL 2 game.')
+      : 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
     problem.hidden = false;
   } finally {
     start.disabled = false;
