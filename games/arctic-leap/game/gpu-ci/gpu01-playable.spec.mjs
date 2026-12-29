@@ -204,6 +204,9 @@ test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', asyn
     expect(report.graphics.backend).toBe('webgpu');
     expect(report.graphics.phase).toBe('ready');
     expect(report.graphics.gpuFailure).toBeNull();
+    // Inspect the actual context, not only the backend label, for the medium reflection path.
+    const actualWebGPU = await page.locator('#game canvas').evaluate(canvas => canvas.getContext('webgpu') !== null);
+    expect(actualWebGPU).toBe(true);
     const mirror = report.drawn.nodeReflection;
     // The mirror shows the scene itself, at half the size of the picture that Sharpness allows.
     expect(mirror.source).toBe('scene');
@@ -218,6 +221,6 @@ test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', asyn
     await expect(page.locator('#game canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
     await info.attach('gpu01-reflection', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested,
-      status: 'playable-scene-reflection', ...report, errors }), contentType: 'application/json' });
+      status: 'playable-scene-reflection', actualWebGPU, ...report, errors }), contentType: 'application/json' });
   } finally { await browser.close(); }
 });
