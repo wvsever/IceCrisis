@@ -5,6 +5,19 @@ import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
 export function newDomainValue(w, head, backend) {
   const base = { head, requested: backend, actual: backend, status: 'verified', errors: [], external: [] };
   const frame = { requested: backend, actual: backend, draws: 1, triangles: 2, distinctColors: 17 };
+  if (w.playableLoss) {
+    const snap=(tick,frames,phase='ready')=>({actual:'webgpu',paused:phase==='lost',
+      graphics:{backend:'webgpu',phase,gpuFailure:phase==='lost'?'Device lost':null,gpuFramesCompleted:frames,nodePresentedFrames:frames,
+        startup:{requested:'webgpu',selected:'webgpu',reason:'native-webgpu'}},
+      state:{tick,bear:{floe:0},score:{fish:0}},drawn:{passes:{main:{calls:1,triangles:1}}},seed:123});
+    const frozen=snap(12,3,'lost'),fresh=snap(2,1);
+    return {...base,status:'terminal-loss-fresh-session',fixture:'diagnostic-shapes',lossReason:'destroyed',
+      before:snap(10,2),frozen,afterInput:structuredClone(frozen),afterResume:structuredClone(frozen),afterRestart:structuredClone(frozen),
+      disposed:{phase:'disposed',canvasDetached:true,state:structuredClone(frozen.state)},
+      oldAfterFresh:{phase:'disposed',state:structuredClone(frozen.state)},
+      fresh,freshFinal:snap(6,4),distinctDevice:true,distinctCanvas:true,distinctView:true,
+      freshDisposed:{phase:'disposed',canvasDetached:true},freshLossReason:'destroyed'};
+  }
   if (w.core) {
     const browser = {schema:1,browser:'synthetic-browser',environment:'CPU-runner software graphics; no hardware performance claim'};
     if (w.name === 'capability') return { ...base,...browser,secureContext:true,error:null,
