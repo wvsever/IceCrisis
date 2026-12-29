@@ -9,13 +9,14 @@ type FirstFrameDevice = Pick<GPUDevice, 'pushErrorScope' | 'popErrorScope' | 'lo
 export async function qualifyFirstFrame(device: FirstFrameDevice, render: () => void | Promise<void>,
   isReady: () => boolean, presented: () => boolean, milliseconds = FIRST_FRAME_TIMEOUT_MS): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let uncaptured = false, scope: Promise<GPUError | null> | undefined;
+  let uncaptured = false, opened = false, scope: Promise<GPUError | null> | undefined;
   const onError = () => { uncaptured = true; };
   const closeScope = () => scope ??= Promise.resolve().then(() => device.popErrorScope());
   if (!isReady()) throw new BackendStartupError('first-frame-device-lost');
   device.addEventListener('uncapturederror', onError);
   try {
     device.pushErrorScope('validation');
+    opened = true;
     const work = (async () => {
       let failed = false;
       try { await render(); } catch { failed = true; }
@@ -38,6 +39,6 @@ export async function qualifyFirstFrame(device: FirstFrameDevice, render: () => 
     device.removeEventListener('uncapturederror', onError);
     // If native compilation is still pending, observe late scope rejection.
     // The caller retires the device; no second backend can start on this path.
-    if (!scope) void closeScope().catch(() => {});
+    if (opened && !scope) void closeScope().catch(() => {});
   }
 }
