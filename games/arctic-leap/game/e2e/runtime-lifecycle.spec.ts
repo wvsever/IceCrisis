@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { DebugView } from '../src/game';
-import { writeRuntimeEvidence } from './runtime-evidence.mjs';
+import { MODEL_IDS } from '../src/assets/ids';
+import { sha256, writeRuntimeEvidence, type AssetReceipt } from './runtime-evidence.mjs';
 
 type Harness = Window & {
   arcticLeap: DebugView;
@@ -30,11 +31,33 @@ test('playable WebGL 2 context loss freezes simulation, restores drawing and rel
   });
   page.on('pageerror', error => errors.push(error.message));
 
+  // Disable HTTP caching only in this functional witness so every startup produces
+  // observable response bodies. This test is not a cache or performance benchmark.
+  await page.route('**/models/**', route => route.continue());
+  const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+  const assetReads: Promise<AssetReceipt>[] = [], assetSessions: AssetReceipt[][] = [];
+  let cursor = 0;
+  page.on('response', response => {
+    const url = new URL(response.url());
+    if (!/\.(glb|levels)$/i.test(url.pathname)) return;
+    const path = url.pathname.slice(1) + url.search, status = response.status();
+    assetReads.push(response.body().then(body => ({ path, status, bytes: body.byteLength, sha256: sha256(body) }))
+      .catch(error => ({ path, status, bytes: -1, sha256: '', error: String(error) })));
+  });
+  const captureAssets = async () => {
+    const end = assetReads.length;
+    const receipts = await Promise.all(assetReads.slice(cursor, end));
+    cursor = end;
+    expect(receipts.map(r => r.path).sort()).toEqual([...expectedPaths].sort());
+    assetSessions.push(receipts);
+  };
+
   // Use the ordinary built game, with the owner-approved bundled models, not a fixture or proxy mode.
   await page.goto('/?debug&quality=low&seed=' + seed);
   await page.check('#drag');
   await page.click('#start');
   await ready(page);
+  await captureAssets();
   const before = await snapshot(page);
   // This is a deliberately WebGL-specific witness. Never count it as a WebGPU test.
   expect(before.graphics.backend).toBe('webgl2');
@@ -84,13 +107,22 @@ test('playable WebGL 2 context loss freezes simulation, restores drawing and rel
     await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
     const stopped = await snapshot(page);
     const old = await page.evaluateHandle(() => (window as unknown as Harness).arcticLeap);
+    const oldContext = await page.evaluateHandle(() => document.querySelector<HTMLCanvasElement>('#game canvas')!.getContext('webgl2')!);
+    expect(await oldContext.evaluate(gl => gl.isContextLost())).toBe(false);
     await page.getByRole('button', { name: 'Exit' }).click();
     await expect(page.locator('#game > *')).toHaveCount(0);
     expect(await old.evaluate(view => view.graphics().phase)).toBe('disposed');
+    await expect.poll(() => oldContext.evaluate(gl => gl.isContextLost())).toBe(true);
     await expect(page.locator('#title')).toBeVisible();
     await page.click('#start');
     await ready(page);
+    await captureAssets();
     const fresh = await snapshot(page);
+    expect(await oldContext.evaluate(gl => {
+      const current = document.querySelector<HTMLCanvasElement>('#game canvas')!.getContext('webgl2');
+      return gl.isContextLost() && current !== null && current !== gl && !current.isContextLost();
+    })).toBe(true);
+    await oldContext.dispose();
     expect(await old.evaluate(view => view.state().tick)).toBe(stopped.state.tick);
     expect(await old.evaluate(view => view === (window as unknown as Harness).arcticLeap)).toBe(false);
     await old.dispose();
@@ -98,18 +130,32 @@ test('playable WebGL 2 context loss freezes simulation, restores drawing and rel
     expect(fresh.state.score.fish).toBe(0);
     expect(fresh.state.bear.floe).toBe(0);
     expect(fresh.drawn.passes.main.calls).toBeGreaterThan(0);
-    sessions.push({ stoppedTick: stopped.state.tick, fresh, oldDisposed: true });
+    sessions.push({ stoppedTick: stopped.state.tick, fresh, oldDisposed: true, oldContextLost: true, distinctLiveContext: true });
   }
   await expect(page.locator('#game canvas')).toHaveCount(1);
+  const finalView = await page.evaluateHandle(() => (window as unknown as Harness).arcticLeap);
+  const finalContext = await page.evaluateHandle(() => document.querySelector<HTMLCanvasElement>('#game canvas')!.getContext('webgl2')!);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  await page.getByRole('button', { name: 'Exit' }).click();
+  await expect(page.locator('#game > *')).toHaveCount(0);
+  expect(await finalView.evaluate(view => view.graphics().phase)).toBe('disposed');
+  await expect.poll(() => finalContext.evaluate(gl => gl.isContextLost())).toBe(true);
+  await finalContext.dispose();
+  await finalView.dispose();
+  expect(assetSessions).toHaveLength(3);
+  expect(cursor).toBe(assetReads.length);
   expect(external).toEqual([]);
   expect(errors).toEqual([]);
   const evidencePath = info.outputPath('runtime-lifecycle.json');
   await writeRuntimeEvidence(evidencePath, {
-      schema: 1, seed, quality: 'low',
+      schema: 2, seed, quality: 'low',
       browser: browser.version(), actualBackend: 'webgl2',
       lossFixture: 'WEBGL_lose_context on actual gameplay canvas',
       qualification: 'Software CI functional evidence; not physical GPU or WebGPU qualification',
-      before, frozen, recovered, sessions, external, errors,
-  });
+      before, frozen, recovered, sessions, external, errors, finalContextLost: true,
+      resourceScope: 'Actual WebGL contexts lost on exit; GPU allocation bytes, individual resource destruction and garbage collection not attested',
+      assetCapture: 'HTTP cache disabled for this witness; observed successful startup response bodies, not model rendering or Factory acceptance',
+  }, { expectedPaths, sessions: assetSessions });
   await info.attach('runtime-lifecycle.json', { path: evidencePath, contentType: 'application/json' });
 });

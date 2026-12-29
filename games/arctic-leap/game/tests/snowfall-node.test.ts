@@ -11,6 +11,7 @@ describe('GPU-07 snowfall pass', () => {
       expect(a.geometry.instanceCount).toBe(count);
       expect(a.geometry.getAttribute('go')).toBeUndefined();
       const seed = a.geometry.getAttribute('from');
+      expect(a.geometry.getAttribute('effectOrigin')).toBe(seed);
       expect(seed.count).toBe(count);
       expect([...seed.array]).toEqual([...b.geometry.getAttribute('from').array]);
       for (let i = 0; i < count; i++) {
