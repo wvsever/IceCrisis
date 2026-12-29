@@ -221,24 +221,25 @@ export function farBergGeometry(bergs: readonly FarBerg[]): BufferGeometry {
       if (b.kind === 'wedge') return 0.24 + 0.72 * smoothRise((x + 0.8) / 1.5) + rough * 1.2;
       return 0.35 + 0.6 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) * 0.95)) + 0.12 * peak + rough;
     };
-    const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), add = (x: number, z: number, y: number, along: number) => {
+    const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), add = (x: number, z: number, y: number, along: number, crown: number) => {
       const px = (x * b.width) / 2, pz = (z * b.depth) / 2;
       positions.push(b.x + px * cos + pz * sin, y, b.z - px * sin + pz * cos);
-      local.push(along, y, (b.seed % 1000) / 100, y / Math.max(1, top(x, z) * b.height));
+      local.push(along, y, (b.seed % 1000) / 100, y / Math.max(1, crown * b.height));
     };
     rings.forEach(([reach, rise], r) => {
       for (let s = 0; s <= spokes; s++) {
         const a = ((s % spokes) / spokes) * 2 * Math.PI, dent = r > 0 && r < 6 ? 0.012 * Math.sin(r * 1.7) + (b.kind === 'table' ? 0.09 : 0.07) * chips[s % spokes]! : 0, scar = r > 1 && r < 6 ? shelf * Math.max(0, Math.cos(3 * a + scars)) ** 6 * (r === 2 ? 0.3 : 1) : 0, k = outline(a) * (reach * (r > 1 ? 1 - taper * rise : 1) + dent - scar), x = Math.cos(a) * k, z = Math.sin(a) * k;
-        const y = rise < 0 ? -2 : top(x, z) * rise * b.height * (r > 3 && r < 6 ? 1 + 0.10 * chips[s % spokes]! : 1);
+        const crown = top(x, z), y = rise < 0 ? -2 : crown * rise * b.height * (r > 3 && r < 6 ? 1 + 0.10 * chips[s % spokes]! : 1);
         // Asymmetric lean above the wave-cut notch, continuous with the crown.
         const tilt = Math.max(0, rise) ** 2;
-        add(x + cant * tilt, z + cantZ * tilt, y, (s / spokes) * Math.PI * 0.5 * (b.width + b.depth));
+        add(x + cant * tilt, z + cantZ * tilt, y, (s / spokes) * Math.PI * 0.5 * (b.width + b.depth), crown);
         if (!r || !s) continue;
         const i = first + r * (spokes + 1) + s;
         index.push(i - spokes - 2, i - 1, i, i, i - spokes - 1, i - spokes - 2);
       }
     });
-    add(cant, cantZ, top(0, 0) * b.height, 0);
+    const crown = top(0, 0);
+    add(cant, cantZ, crown * b.height, 0, crown);
     const centre = positions.length / 3 - 1, ring = first + (rings.length - 1) * (spokes + 1);
     for (let s = 0; s < spokes; s++) index.push(ring + s, centre, ring + s + 1);
   }
