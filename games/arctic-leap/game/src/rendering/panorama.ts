@@ -117,8 +117,16 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
     const paint = (u: number, slope: number) => {
       const at = (n: number) => lerp(before[n]!, surface[n]!, u), far = at(4), high = slope * far, frozen = at(3);
       const x = sin * far, z = cos * far, shift = 0.03 * sunward;
-      const { gully, ledge, grain } = mountainFaceDetail(noise, x, z, high);
-      const lee = mountainFaceDetail(noise, x + cos * shift, z - sin * shift, high);
+      // A texel spans more world space on distant slopes. Band-limit the geological
+      // octaves before using them in nonlinear snow and lighting calculations, so
+      // unresolved grain cannot turn into isolated bright or dark columns. The
+      // same footprint applies to the sunward sample and all bearings, including wrap.
+      const footprint = (2 * Math.PI * far) / columns;
+      const filtered = (frequency: number, value: number) => lerp(value, 0.5, smooth(0.25, 0.75, frequency * footprint));
+      const detail = mountainFaceDetail(noise, x, z, high);
+      const displaced = mountainFaceDetail(noise, x + cos * shift, z - sin * shift, high);
+      const gully = filtered(11, detail.gully), ledge = filtered(17, detail.ledge), grain = filtered(58, detail.grain);
+      const lee = { gully: filtered(11, displaced.gully), ledge: filtered(17, displaced.ledge) };
       const rough = 0.62 * gully + 0.2 * ledge + 0.18 * grain - 0.44;
       const snow = lerp(1 - 0.92 * smooth(0.62, 0.98, Math.min(at(0), 1.25) + rough * 2.1 - at(2) * 0.25), 1, frozen), shade = 0.34 + 0.14 * smooth(0, 0.5, at(2));
       // The same pattern a little towards the sun tells which way each hump faces.
