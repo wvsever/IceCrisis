@@ -13,7 +13,7 @@ import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simu
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
-import { BearAnimation, climbLead, FishAnimation, flightPitch, smoothFlightPitch } from './animation';
+import { BearAnimation, climbLead, FishAnimation, flightPitch, smoothFlightPitch, type BearAnimationSnapshot } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
 import { Afloat } from './bear-afloat';
@@ -25,7 +25,7 @@ import { Springs } from './bear-springs';
 import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
 import { Fur, layersAsked, type Picture } from './fur';
-import { CoatHistory } from './fur-weather';
+import { CoatHistory, type CoatHistorySnapshot } from './fur-weather';
 import { Detail, SUBMERGED, hideFish } from './lod';
 import { Ocean, surface, swellAt } from './ocean';
 import { swimWake } from './swim-wake';
@@ -62,6 +62,18 @@ const SINK = 0.022;
 const RESTING = 0.75, REST = 0.3;
 /** Share of the snow's reflected light that reaches the bear from below. */
 const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
+
+/** Same-session, CPU-only presentation continuity. No native GPU resources. */
+export interface SceneRecoveryHistory {
+  coat: CoatHistorySnapshot;
+  bearAnimation: BearAnimationSnapshot | null;
+  afloat: number; afloatCues: number; sunk: number; raised: number;
+  stride: number; lean: number; bounce: number;
+  cameraLanding: Vec3 | null;
+  obstruction: number;
+  water: ReturnType<Afloat['snapshot']>;
+  cues: ReturnType<Cues['snapshot']>;
+}
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
@@ -282,6 +294,28 @@ export class SceneView {
 
   /** Forgets the previous run. */
   reset() { this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+
+  /** Capture before old-device teardown, independently of native resources. */
+  recoveryHistory(): SceneRecoveryHistory {
+    return { coat: this.weathering.snapshot(), bearAnimation: this.bearClips?.snapshot() ?? null,
+      afloat: this.afloat, afloatCues: this.afloatCues, sunk: this.sunk, raised: this.raised,
+      stride: this.stride, lean: this.lean, bounce: this.bounce,
+      cameraLanding: this.cameraLanding && { ...this.cameraLanding },
+      obstruction: this.cameraObstruction.snapshot(), water: this.water.snapshot(), cues: this.cues.snapshot() };
+  }
+
+  /** Apply before the replacement's validated first picture, never afterward. */
+  restoreRecoveryHistory(history: SceneRecoveryHistory): void {
+    if (!!this.bearClips !== !!history.bearAnimation) throw Error('recovery bear animation mismatch');
+    if (history.bearAnimation) this.bearClips!.restore(history.bearAnimation);
+    this.weathering.restore(history.coat);
+    const { afloat, afloatCues, sunk, raised, stride, lean, bounce } = history;
+    Object.assign(this, { afloat, afloatCues, sunk, raised, stride, lean, bounce });
+    this.cameraLanding = history.cameraLanding && { ...history.cameraLanding };
+    this.cameraObstruction.restore(history.obstruction);
+    this.water.restore(history.water);
+    this.cues.restore(history.cues);
+  }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
