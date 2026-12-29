@@ -224,7 +224,7 @@ function rippleTexture(size = 256): DataTexture {
 }
 
 /** Disc of rings that grow with distance: fine waves nearby, few triangles far away. */
-function surface(rings: number, spokes: number, radius: number): BufferGeometry {
+export function surface(rings: number, spokes: number, radius: number): BufferGeometry {
   const positions = new Float32Array((rings * spokes + 1) * 3), index: number[] = [];
   for (let r = 0; r < rings; r++) {
     const reach = 0.25 * ((radius / 0.25) ** (r / (rings - 1)));

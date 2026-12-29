@@ -24,6 +24,7 @@ export function requiredProbes(suite, backend) {
     requirement('negative-paths.spec.mjs', 'backend rejects invalid shader input and remains usable', [{ name: 'negative-shader-paths', actual: backend, bound: true }]),
     requirement('negative-paths.spec.mjs', 'built CSP blocks external connections and scripts, permits local fetch', [{ name: 'csp-negative-paths', bound: true }]),
     requirement('negative-paths.spec.mjs', 'non-trustworthy HTTP origin does not expose WebGPU', [{ name: 'insecure-context', bound: true }]),
+    requirement('gpu01-playable.spec.mjs', 'GPU-01 explicit playable WebGPU uses the real shared game loop', [{ name: 'gpu01-playable', bound: true, playable: true }]),
     requirement('gpu01-session.spec.mjs', 'GPU-01 built game probe verifies a real Three frame without switching gameplay', [{ name: 'gpu01-frame-probe', bound: true, gpu01: 'frame' }]),
     requirement('gpu01-session.spec.mjs', 'GPU-01 recovers a lost WebGPU session and verifies a fresh frame', [{ name: 'gpu01-device-recovery', bound: true, gpu01: 'recovery' }]),
     requirement('ocean-wave.spec.mjs', 'GPU-04 actual-backend ocean node draws change with presentation time and quality', [{ name: 'ocean-wave.json', artifact: true, bound: true, ocean: true }]),
@@ -48,6 +49,20 @@ function matches(w, value, head, backend) {
     && value.sessions.every(api => api === value.actual)
     && (backend === 'webgpu' || value.actual === 'webgl2')
     && value.status === (value.actual === backend ? 'backend-observed-startup-only' : 'fallback-observed-not-qualified');
+  if (w.playable) {
+    if (backend === 'webgl2') return value.status === 'explicit-webgpu-rejected' && value.actual === null;
+    const c = value.compositor;
+    return value.status === 'playable-vertical-slice' && value.actual === 'webgpu'
+      && c?.actual === 'webgpu' && c.validation === null && c.loss === null
+      && c.total > 0 && c.red / c.total >= 0.99
+      && [value.before, value.finalGraphics].every(g => g?.backend === 'webgpu' && g.phase === 'ready'
+        && g.gpuFailure === null && g.gpuFramesCompleted > 0 && g.nodePresentedFrames >= g.gpuFramesCompleted)
+      && value.finalGraphics.gpuFramesCompleted >= value.before.gpuFramesCompleted
+      && Number.isInteger(value.aimedTick) && Number.isInteger(value.airborneTick) && Number.isInteger(value.frozen)
+      && value.airborneTick >= value.aimedTick && value.frozen >= value.airborneTick
+      && value.report?.passes?.main?.calls > 0 && value.report.passes.main.triangles > 0
+      && Array.isArray(value.errors) && value.errors.length === 0;
+  }
   if (w.gpu01) {
     const reports = w.gpu01 === 'frame' ? value.results : [value.report];
     return Array.isArray(reports) && reports.length === (w.gpu01 === 'frame' ? 2 : 1)
