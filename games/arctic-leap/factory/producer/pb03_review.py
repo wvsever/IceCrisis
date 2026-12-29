@@ -19,13 +19,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bear
 import bear_face
 import core
-from pb03_head import review_field
+from bear_rig import EYE, SHIFT
+DEV = Path(__file__).resolve().parents[2] / "development/assets/polar-bear-cub/pb-03/head-v2"
+sys.path.insert(0, str(DEV))
+from head_profile import sculpt
 
 
 def mesh_for(field, step):
     v, q = core.surface_nets(field, (-.27, -.02, -.72), (.27, .82, .62), step)
     v, q = core.largest_component(v, q)
-    return bear.reach(v), q
+    return v, q
 
 
 def object_for(v, q):
@@ -119,11 +122,57 @@ def render(v, q, variant, out):
         bpy.data.objects.remove(camera, do_unlink=True)
 
 
+def save_component(baseline, candidate, quads, out, head):
+    """Editable original skin-envelope mesh with a reversible PB03 shape key.
+
+    This is not a recovered canonical master or an integration-ready rig.
+    """
+    out.mkdir(parents=True, exist_ok=False)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    obj = object_for(baseline, quads)
+    obj.name = "PB03 DEV skin envelope"
+    obj.shape_key_add(name="Basis")
+    key = obj.shape_key_add(name="PB03 head-v2")
+    for item, xyz in zip(key.data, candidate):
+        item.co = xyz
+    key.value = 1.
+    obj["source_head"] = head
+    obj["scope"] = "Review-only regenerated unrigged envelope; producer Y-up"
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    blend = out / "pb03-head-v2.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=False)
+    bpy.ops.wm.open_mainfile(filepath=str(blend))
+    loaded = bpy.data.objects["PB03 DEV skin envelope"]
+    keys = loaded.data.shape_keys.key_blocks
+    if len(loaded.data.vertices) != len(baseline) or len(loaded.data.polygons) != len(quads):
+        raise ValueError("Saved component topology counts changed")
+    if len(keys) != 2 or keys["PB03 head-v2"].value != 1.:
+        raise ValueError("Saved component shape key missing")
+    for name, expected in (("Basis", baseline), ("PB03 head-v2", candidate)):
+        actual = np.asarray([tuple(v.co) for v in keys[name].data])
+        if not np.allclose(actual, expected, rtol=0, atol=1e-7):
+            raise ValueError("Saved component coordinates changed: " + name)
+    faces = np.asarray([tuple(p.vertices) for p in loaded.data.polygons])
+    if not np.array_equal(faces, quads):
+        raise ValueError("Saved component face indices changed")
+    (out / "component.json").write_text(json.dumps({
+        "head": head, "revision": "head-v2", "blender": bpy.app.version_string,
+        "scope": "regenerated unrigged skin envelope; not approved or accepted",
+        "vertices": len(baseline), "quads": len(quads),
+        "bytes": blend.stat().st_size, "sha256": hashlib.sha256(blend.read_bytes()).hexdigest(),
+        "max_displacement_m": float(np.linalg.norm(candidate-baseline,axis=1).max()),
+        "reopened_and_verified": True,
+    }, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--revision", required=True, help="Exact checked-out Git revision")
     parser.add_argument("--step", type=float, default=.004)
+    parser.add_argument("--component-out", type=Path, help="Optional separate editable review component directory")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if not .003 <= args.step <= .006:
         parser.error("step must be between .003 and .006 metres")
@@ -139,17 +188,24 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         parser.error("output directory must be empty")
+    component_out = args.component_out.resolve() if args.component_out else None
+    if component_out and (component_out == repo or repo in component_out.parents or component_out == out or out in component_out.parents or component_out in out.parents):
+        parser.error("component output must be separate and outside the repository")
     stats = {"schema": "pb03-envelope-review-v1", "head": head, "step_m": args.step,
              "blender": bpy.app.version_string, "engine": "CYCLES", "device": "CPU",
              "evidence_type": "procedural skin envelope; not runtime or editable-master evidence",
              "variants": {}}
-    for name, field in (("baseline", bear.field),
-                        ("pb03", review_field(bear.field, bear_face.mouth))):
-        v, q = mesh_for(field, args.step)
+    stats["component_revision"] = "head-v2"
+    source, q = mesh_for(bear.field, args.step)
+    altered = sculpt(source, SHIFT, EYE, bear_face.mouth)
+    baseline, candidate = bear.reach(source), bear.reach(altered)
+    for name, v in (("baseline", baseline), ("pb03", candidate)):
         if not np.isfinite(v).all() or len(q) == 0:
             raise ValueError(f"{name}: invalid mesh")
         stats["variants"][name] = {"vertices": len(v), "quads": len(q)}
         render(v, q, name, out)
+    if component_out:
+        save_component(baseline, candidate, q, component_out, head)
     stats["images"] = {p.name: {"bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
                        for p in sorted(out.glob("*.png"))}
     (out / "report.json").write_text(json.dumps(stats, indent=2) + "\n")
