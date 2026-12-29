@@ -154,3 +154,47 @@ describe('models with levels', () => {
     expect(seen).toHaveLength(1);
   });
 });
+
+
+describe('native reflection geometry viewpoint', () => {
+  function fixture(renderer: WebGLRenderer | null = null) {
+    const original = new PlaneGeometry(1, 1, 4, 4), simple = new PlaneGeometry(1, 1);
+    original.userData.levels = [{ geometry: original, error: 0 }, { geometry: simple, error: 0.04 }] satisfies Level[];
+    const mesh = new Mesh(original);
+    const detail = new Detail(renderer, [{ model: mesh, radius: 0.75, tolerance: 1.5 }]);
+    const camera = new PerspectiveCamera(58, 1);
+    camera.position.set(0, 10, 0);
+    mesh.position.set(0, 8, 2);
+    return { original, simple, mesh, detail, camera };
+  }
+
+  test('an elevated object can be simpler in the mirror while main geometry remains unchanged', () => {
+    const s = fixture();
+    s.detail.use('main', s.camera, -1);
+    expect(s.mesh.geometry).toBe(s.original);
+    s.detail.use('mirror', s.camera, -1);
+    expect(s.mesh.geometry).toBe(s.simple);
+    expect(triangles(s.simple)).toBeLessThan(triangles(s.original));
+    s.detail.use('main', s.camera, -1);
+    expect(s.mesh.geometry).toBe(s.original);
+    s.detail.dispose();
+  });
+
+  test('mirror LOD recovers detail as a reflected object becomes closer', () => {
+    const s = fixture();
+    s.detail.use('mirror', s.camera, -1);
+    expect(s.mesh.geometry).toBe(s.simple);
+    s.camera.position.y = 1;
+    s.mesh.position.set(0, 0, 2);
+    s.detail.use('mirror', s.camera, -1);
+    expect(s.mesh.geometry).toBe(s.original);
+    s.detail.dispose();
+  });
+
+  test('legacy mirror selection retains its established main-eye distance', () => {
+    const s = fixture({ shadowMap: { render() {} } } as unknown as WebGLRenderer);
+    s.detail.use('mirror', s.camera, -1);
+    expect(s.mesh.geometry).toBe(s.original);
+    s.detail.dispose();
+  });
+});
