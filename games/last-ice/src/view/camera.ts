@@ -1,0 +1,43 @@
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { raycast, type V3 } from '../sim/solid';
+import type { Game } from '../sim/game';
+
+const { clamp, damp } = MathUtils;
+
+/** Follows behind her, stays out of the walls, and lets the player look around. */
+export class Follow {
+  readonly camera = new PerspectiveCamera(56, 1, 0.1, 900);
+  yaw = 0;
+  pitch = 0.26;
+  private far = 5.4;
+  private idle = 9;
+  private shakeLeft = 0;
+  private readonly target = new Vector3();
+  private fresh = true;
+
+  look(dx: number, dy: number) { this.yaw -= dx; this.pitch = clamp(this.pitch + dy, -0.75, 1.25); this.idle = 0; }
+  shake(power: number) { this.shakeLeft = Math.max(this.shakeLeft, power); }
+  /** Turns the wish of the keys into a direction in the world. */
+  steer(right: number, ahead: number): { x: number; z: number } {
+    const l = Math.max(1, Math.hypot(right, ahead)), s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    return { x: (s * ahead - c * right) / l, z: (c * ahead + s * right) / l };
+  }
+  behind(yaw: number) { this.yaw = yaw; this.pitch = 0.26; this.fresh = true; }
+
+  update(game: Game, at: V3, seconds: number, time: number) {
+    this.idle += seconds;
+    const speed = Math.hypot(game.vel[0], game.vel[2]), turn = Math.atan2(Math.sin(game.yaw - this.yaw), Math.cos(game.yaw - this.yaw));
+    // Drifts in behind her while she runs and the player is not looking around; never when she runs at the camera.
+    if (this.idle > 1.2 && speed > 2 && Math.abs(turn) < 2.3) this.yaw += turn * (1 - Math.exp(-seconds * 1.1));
+    if (this.idle > 1.2 && speed > 2) this.pitch = damp(this.pitch, game.under ? 0.1 : 0.26, 0.8, seconds);
+    const goal = new Vector3(at[0], at[1] + (game.mode === 'hang' ? 1.7 : 1.45), at[2]);
+    if (this.fresh || this.target.distanceTo(goal) > 8) { this.target.copy(goal); this.fresh = false; }
+    this.target.x = damp(this.target.x, goal.x, 16, seconds); this.target.z = damp(this.target.z, goal.z, 16, seconds); this.target.y = damp(this.target.y, goal.y, 9, seconds);
+    const back: V3 = [-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)];
+    const want = game.under ? 4.2 : 5.4, room = raycast(game.level.boxes, [this.target.x, this.target.y, this.target.z], back, want + 0.2, 0.22);
+    this.far = room < this.far ? Math.max(0.6, room - 0.05) : damp(this.far, Math.min(want, room), 4, seconds);
+    this.camera.position.set(this.target.x + back[0] * this.far, this.target.y + back[1] * this.far, this.target.z + back[2] * this.far);
+    this.camera.lookAt(this.target);
+    if (this.shakeLeft > 0) { this.shakeLeft = Math.max(0, this.shakeLeft - seconds); const s = this.shakeLeft * 0.13; this.camera.position.x += Math.sin(time * 71) * s; this.camera.position.y += Math.sin(time * 83) * s; }
+  }
+}
