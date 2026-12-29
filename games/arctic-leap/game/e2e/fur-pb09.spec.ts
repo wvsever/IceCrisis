@@ -33,7 +33,7 @@ for (const backend of ['webgl', 'webgpu']) {
         expect(status.status, status.reason).toBe('ready');
         expect(status.actual).toBe(backend);
         const images = new Map<string, Uint8Array>();
-        for (const profile of quality === 'high' ? ['dry', 'wet', 'snow', 'wet-snow', 'backlit', 'distant', 'bare-matte', 'bare-gloss', 'bare-snow'] : ['dry']) {
+        for (const profile of quality === 'high' ? ['dry', 'wet', 'snow', 'wet-snow', 'backlit', 'distant', 'grazing', 'grazing-wet', 'distant-grazing', 'grazing-repeat', 'bare-matte', 'bare-gloss', 'bare-snow'] : ['dry']) {
           const m = await page.evaluate(profile => window.drawPB09!(profile), profile);
           expect(m.actual).toBe(backend);
           expect(m.quality).toBe(quality);
@@ -52,6 +52,14 @@ for (const backend of ['webgl', 'webgpu']) {
           expect(images.get('wet')).not.toEqual(images.get('dry'));
           // All fixture roots are below 0.96 m: a fully wet coat retains no powder.
           expect(images.get('wet-snow')).toEqual(images.get('wet'));
+          expect(images.get('grazing')).not.toEqual(images.get('dry'));
+          expect(images.get('grazing-wet')).not.toEqual(images.get('grazing'));
+          expect(images.get('distant-grazing')).not.toEqual(images.get('distant'));
+          // Same camera, light, pose, and dry material after intervening profiles.
+          expect(images.get('grazing-repeat')).toEqual(images.get('grazing'));
+          const find = (name: string) => results.find(m => m.quality === 'high' && m.profile === name)!;
+          expect(find('grazing').draws).toBe(find('grazing-repeat').draws);
+          expect(find('grazing').triangles).toBe(find('grazing-repeat').triangles);
           // Same groom, pose and lighting. Dark skin retains PBR roughness
           // and rejects powder even when the authored groom is nonzero.
           expect(images.get('bare-gloss')).not.toEqual(images.get('bare-matte'));

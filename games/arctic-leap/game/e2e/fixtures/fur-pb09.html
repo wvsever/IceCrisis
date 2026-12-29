@@ -71,10 +71,11 @@ async function initialize() {
   await renderer.compileAsync(scene, camera);
   window.drawPB09 = async profile => {
     const dry = dryCoat();
-    const wet = profile === 'wet' || profile === 'wet-snow';
+    const wet = profile === 'wet' || profile === 'wet-snow' || profile === 'grazing-wet';
     const snow = profile === 'snow' || profile === 'wet-snow' || profile === 'bare-snow';
     const bare = ['bare-matte', 'bare-gloss', 'bare-snow'].includes(profile);
-    if (!bare && !['dry', 'wet', 'snow', 'wet-snow', 'backlit', 'distant'].includes(profile)) throw Error('Unknown optics profile');
+    const grazing = ['grazing', 'grazing-wet', 'grazing-repeat', 'distant-grazing'].includes(profile);
+    if (!bare && !grazing && !['dry', 'wet', 'snow', 'wet-snow', 'backlit', 'distant'].includes(profile)) throw Error('Unknown optics profile');
     skin.material.color.copy(source.color);
     skin.material.roughness = source.roughness;
     if (bare) {
@@ -84,9 +85,10 @@ async function initialize() {
       if (profile === 'bare-gloss') skin.material.roughness = 0.20;
     }
     fur.weather({ ...dry, wet: wet ? 1 : 0, line: wet ? 1 : 0, snow: snow ? 1 : 0, coatSnow: snow ? 1 : 0 });
-    camera.position.set(0, 0.55, profile === 'distant' ? 9 : 2);
+    camera.position.set(0, 0.55, profile.startsWith('distant') ? 9 : 2);
     camera.lookAt(0, 0.4, 0);
-    direct.position.set(2, 3, profile === 'backlit' ? -4 : 4);
+    if (grazing) direct.position.set(4, 0.2, 0.15);
+    else direct.position.set(2, 3, profile === 'backlit' ? -4 : 4);
     fur.use('main', camera);
     if (bare) { fur.shell.visible = false; hair.uniforms.uLayers.value = 0; }
     if (device) device.pushErrorScope('validation');
