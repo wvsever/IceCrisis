@@ -1,6 +1,6 @@
 import { DynamicDrawUsage, Color, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
-import { brashGeometry, brokenIce, iceVariant, ICE_VARIANTS } from '../src/rendering/brash-ice';
+import { brashBounds, brashGeometry, brokenIce, iceVariant, ICE_VARIANTS } from '../src/rendering/brash-ice';
 import { SCENERY } from '../src/rendering/scenery';
 import { decorate, icePose, iceTop, ICE_TOP } from '../src/world/decoration';
 import { generateCourse } from '../src/world/generate';
@@ -124,4 +124,46 @@ test('brash compaction retains the matching matrices and colours when the paused
   mesh.geometry.dispose();
   (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose());
   mesh.dispose();
+});
+
+test('brash compaction requests only the drawn prefix and avoids uploads while fully culled', () => {
+  const piece = decorate(generateCourse(3)).ice.find(p => iceVariant(p) === 0)!;
+  const pieces = [{ ...piece, x: 0, z: -15, tone: 0.1 }, { ...piece, x: 0, z: 15, tone: 0.9 }];
+  const batch = brokenIce(0, pieces), { mesh } = batch;
+  const camera = new PerspectiveCamera(58, 16 / 9, 0.1, 100);
+  const matrices = mesh.instanceMatrix, colors = mesh.instanceColor!;
+  expect(colors.usage).toBe(DynamicDrawUsage);
+  expect(mesh.boundingSphere).toEqual(brashBounds(mesh.geometry, pieces));
+  batch.update(0);
+  expect(matrices.updateRanges).toEqual([{ start: 0, count: 32 }]);
+  batch.update(0, camera);
+  expect(mesh.count).toBe(1);
+  expect(matrices.updateRanges).toEqual([{ start: 0, count: 16 }]);
+  expect(colors.updateRanges).toEqual([{ start: 0, count: 3 }]);
+  // Simulate renderer consumption, then turn away from both pieces.
+  matrices.clearUpdateRanges(); colors.clearUpdateRanges();
+  const versions = [matrices.version, colors.version];
+  camera.rotation.y = Math.PI / 2;
+  batch.update(1, camera);
+  batch.update(2, camera);
+  expect(mesh.count).toBe(0);
+  expect(mesh.visible).toBe(false);
+  expect([matrices.version, colors.version]).toEqual(versions);
+  expect(matrices.updateRanges).toEqual([]);
+  expect(colors.updateRanges).toEqual([]);
+  // Re-expand at the same game time, even without an intervening render.
+  batch.update(2);
+  expect(mesh.count).toBe(2);
+  expect(mesh.visible).toBe(true);
+  expect(matrices.updateRanges).toEqual([{ start: 0, count: 32 }]);
+  expect(colors.updateRanges).toEqual([{ start: 0, count: 6 }]);
+  const fresh = brokenIce(0, pieces);
+  fresh.update(2);
+  expect(Array.from(matrices.array)).toEqual(Array.from(fresh.mesh.instanceMatrix.array));
+  expect(Array.from(colors.array)).toEqual(Array.from(fresh.mesh.instanceColor!.array));
+  for (const m of [mesh, fresh.mesh]) {
+    m.geometry.dispose();
+    (Array.isArray(m.material) ? m.material : [m.material]).forEach(material => material.dispose());
+    m.dispose();
+  }
 });
