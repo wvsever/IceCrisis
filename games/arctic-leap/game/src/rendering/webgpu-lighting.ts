@@ -6,6 +6,7 @@ import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
 import { nodeNightRadiance, type NodeNightOptions } from './node-night-sky';
+import { moonDiscNode } from './node-moon';
 import { SCATTERING } from './atmospheric-scattering';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
@@ -124,8 +125,10 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   // on top of a cloud. The broad atmospheric glow remains part of sky radiance.
   const transmission = cloudTransmissionNode(bank.mul(0.60), cirrus, layer?.opacity ?? float(0));
   const [discRim, discCore] = lightDiscEdges(light);
-  const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(discRim, discCore, s))
-    .mul(light.sky.discStrength).mul(transmission) : vec3(0, 0, 0);
+  const discMask = solarDisc
+    ? (light.night ? moonDiscNode(d, s, light.sun.direction, discRim, discCore) : smoothstep(discRim, discCore, s))
+    : float(0);
+  const disc = rgb(light.sky.disc).mul(discMask).mul(light.sky.discStrength).mul(transmission);
   const celestial = light.night && nightOptions
     ? nodeNightRadiance(d, s, light.night, cloudDetail, nightOptions).mul(transmission)
     : vec3(0, 0, 0);
