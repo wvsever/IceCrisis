@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--expected-head",required=True)
+    parser.add_argument("--load",type=float,choices=(0.,.5,1.),required=True)
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     head = subprocess.check_output(["git","-C",str(REPO),"rev-parse","HEAD"],text=True).strip()
     if head != args.expected_head or subprocess.check_output(
@@ -71,15 +72,14 @@ def main():
     # one matched camera set ourselves through its single render call.
     # Save the editable rest experiment before adding diagnostic cameras.
     blender_io.save(out/"paw-load-review.blend")
-    # Render one all-loaded comparison against a separate zero-load invocation
-    # by toggling the saved shape keys manually in Blender. The saved source
-    # defaults to zero; only the diagnostic render has loaded keys.
+    # Each invocation uses the same fixed cameras and an explicit review load.
+    # The saved master always defaults to zero.
     for _,key in keys:
-        key.value = 1.
+        key.value = args.load
     bpy.context.view_layer.update()
     render(out)
     report = {"head":head,"facts":facts,"meshDisplacement":stats,
-              "renderState":"all four paw loads at 1; claws unchanged",
+              "renderLoad":args.load,"renderState":"all four paw loads equal; claws unchanged",
               "scope":"rest-only DEV shape experiment; no runtime export",
               "hashes":{p.name:hashlib.sha256(p.read_bytes()).hexdigest()
                         for p in sorted(out.iterdir()) if p.is_file()}}
