@@ -6,7 +6,7 @@ The existing producer's ear is a smooth union with a single ellipsoidal bowl. Th
 
 ## Interfaces
 
-PB-03's [head envelope review](../../../../factory/producer/pb03-head-review.md) protects the existing ear center (.089,.726,.346) within 34 mm. PB-04 uses that region, excludes the posterior wall and outer aperture, and preserves the existing ear bone root (.072,.710,.349). Input uses producer pre-reach rest positions after SHIFT (0,0,-.10), +Y up, +Z forward. Compose the offset with the existing skin field only in a development review. Reassess the exact adult geometry, root, skin weights and final reach transform with PB-03/PB-06/PB-11 before assembly. PB-08 owns fur length/density and the existing ear recess mask; no grooming change is made. Neither the producer nor game imports this component.
+PB-03's [head envelope review](../../../../../factory/producer/pb03-head-review.md) protects the existing ear center (.089,.726,.346) within 34 mm. PB-04 uses that region, excludes the posterior wall and outer aperture, and preserves the existing ear bone root (.072,.710,.349). Input uses producer pre-reach rest positions after SHIFT (0,0,-.10), +Y up, +Z forward. Compose the offset with the existing skin field only in a development review. Reassess the exact adult geometry, root, skin weights and final reach transform with PB-03/PB-06/PB-11 before assembly. PB-08 owns fur length/density and the existing ear recess mask; no grooming change is made. Neither the producer nor game imports this component.
 
 ## Review
 
@@ -19,6 +19,6 @@ blender -b -t 2 --python-exit-code 1 -P games/arctic-leap/development/assets/pol
 
 The builder requires a clean tracked checkout and exact HEAD, generates matched original local clay crops for both ears under neutral and side lighting (16 views), and records revision, component hash, geometry counts and render hashes. Crops deliberately have cut edges; these are neither rigged meshes nor runtime evidence. Verify visible fold and recess, rounded silhouette, unchanged ear base and no unintended ridges. Review with fur-on and posed complete model before integration. Actual render execution and visual comparison are outstanding; Blender and test execution were not available during authoring. No runtime WebGPU claim.
 
-References: [adult polar bear specification](../../../../docs/adult-polar-bear.md), especially F04 (gallery candidate; identity/year not separately verified). Open external source pages only; no download or reuse. No new photographic comparison was performed in this increment.
+References: [adult polar bear specification](../../../../../docs/adult-polar-bear.md), especially F04 (gallery candidate; identity/year not separately verified). Open external source pages only; no download or reuse. No new photographic comparison was performed in this increment.
 
 Do not publish to candidates/, assets/ or game/public/. Preserve the owner-approved runtime bytes. PB-11 alone assembles reviewed components; PB-12 independently assesses original exact-revision renders. Whisker geometry and physical corneal optics remain separate work.
