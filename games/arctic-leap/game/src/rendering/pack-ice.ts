@@ -4,10 +4,22 @@ import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pa
 
 /** Decorative draft in units of freeboard, not a buoyancy simulation. */
 const DRAFT = [2.4, 3.2, 4.1, 2.8, 3.6, 4.4] as const;
+// Local planform families: broad slab, narrow lead fragment, asymmetric
+// wedge, calved bite, elongated pressure ridge and compact pressure rubble.
+// All factors contract the original geometry; none can expand its clearance.
+const PLANFORMS = [
+  { x: 0.98, z: 0.94, bite: 0.06, heading: 0 },
+  { x: 1, z: 0.44, bite: 0.09, heading: Math.PI / 2 },
+  { x: 0.96, z: 0.78, bite: 0.27, heading: Math.PI },
+  { x: 0.94, z: 0.96, bite: 0.38, heading: Math.PI / 3 },
+  { x: 1, z: 0.68, bite: 0, heading: 0 },
+  { x: 0.78, z: 1, bite: 0, heading: 0 },
+] as const;
+
 /** Metres from the camera beyond which the simple shapes are enough. */
 export const PACK_FAR = 45;
 
-/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version retains the main corners and representative ridge slabs. */
+/** A floe of radius 1 whose snow lies at height 1. Broken floes have straight sides and corners, not a round rim. Everything stays within a radius of 1. The simple version retains every outline corner and representative ridge slabs. */
 export function packGeometry(shape: number, simple = false): BufferGeometry {
   const random = createRandom(611 + shape * 97), between = (lo: number, hi: number) => lo + (hi - lo) * random();
   const corners = 6 + Math.floor(random() * 3), turns = Array.from({ length: corners }, (_, i) => ((i + between(-0.3, 0.3)) / corners) * 2 * Math.PI);
@@ -17,7 +29,7 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
   const positions: number[] = [], index: number[] = [];
   // Generate all random values before selecting corners so both LODs share the same shape stream.
   const fullRim = outline.map(() => between(0.72, 1.05)), fullInner = outline.map(() => between(0.80, 0.90));
-  // An independent cosmetic stream leaves the original outlines and ridge slabs intact.
+  // An independent cosmetic stream leaves the original random stream intact.
   // Chipped shoulders and the melt notch vary along the wall, not across the landing surface.
   const erosion = createRandom(941 + shape * 137);
   const wall = outline.map(() => ({
@@ -26,9 +38,10 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
     notch: lerp(0.80, 0.94, erosion()),
     shoulder: lerp(0.88, 0.99, erosion()),
   }));
-  const selected = outline.map((_, i) => i).filter(i => !simple || i % 2 === 0);
-  const edgePoints = selected.map(i => outline[i]!), rim = selected.map(i => fullRim[i]!), inner = selected.map(i => fullInner[i]!);
-  const profile = selected.map(i => wall[i]!);
+  // Simplify wall/crown rings rather than the silhouette. Even small chipped
+  // corners survive the LOD switch, so the waterline never gains a new landmass
+  // merely because the camera moved. Both levels share the exact lip and keel.
+  const edgePoints = outline, rim = fullRim, inner = fullInner, profile = wall;
   const spokes = edgePoints.length;
   const bottom = (s: number) => [profile[s]!.keel, -profile[s]!.draft] as const;
   const edge = (s: number) => [1, rim[s]!] as const;
@@ -39,7 +52,7 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
     (s) => [profile[s]!.shoulder, rim[s]! * 0.55],
     edge,
     (s) => [inner[s]!, 1.12],
-    (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((selected[s]! * 7) % 3) / 2)],
+    (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((s * 7) % 3) / 2)],
   ];
   rings.forEach((ring, r) => edgePoints.forEach(([x, z], s) => {
     const [reach, y] = ring(s), next = (s + 1) % spokes, i = r * spokes + s, j = r * spokes + next;
@@ -54,6 +67,15 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
   positions.push(0, -DRAFT[shape]!, 0);
   for (let s = 0; s < spokes; s++) index.push(s, (s + 1) % spokes, underside);
   if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, random, simple);
+  // Apply the same bounded planform to both LODs, including pressure slabs.
+  // A directional radial bite preserves the radial order of the body rings.
+  const family = PLANFORMS[shape]!;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!, z = positions[i + 2]!;
+    const bite = 1 - family.bite * Math.max(0, Math.cos(Math.atan2(z, x) - family.heading)) ** 6;
+    positions[i] = x * family.x * bite;
+    positions[i + 2] = z * family.z * bite;
+  }
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)).setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
