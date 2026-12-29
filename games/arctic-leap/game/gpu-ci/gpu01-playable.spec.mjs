@@ -5,7 +5,13 @@ test('GPU-01 explicit playable WebGPU uses the real shared game loop', async ({}
   // new browser process isolates the real game from its software GPU instance,
   // as in the owned ice and ocean fixtures. Keep the matrix launch flags.
   const { channel, launchOptions, viewport, baseURL } = info.project.use;
-  const browser = await chromium.launch({ ...launchOptions, channel });
+  // SwiftShader uses the CPU and cannot satisfy the physical GPU watchdog's
+  // scheduling assumptions while compiling a complete game scene. The
+  // Playwright deadline still bounds the test, with no retries or skipped
+  // frame assertions. Restrict this flag to the isolated software GPU test.
+  const args = [...(launchOptions?.args ?? [])];
+  if (process.env.GPU_CI_BACKEND === 'webgpu') args.push('--disable-gpu-watchdog');
+  const browser = await chromium.launch({ ...launchOptions, args, channel });
   try {
     const context = await browser.newContext({ viewport, baseURL });
     // Playwright Test owns tracing for all contexts, including manually
@@ -30,6 +36,13 @@ async function qualify(page, info) {
       return result;
     };
     window.__gpu01Actual = canvas => observed.get(canvas);
+    // Distinguish application destruction from an externally lost device.
+    const destroy = globalThis.GPUDevice?.prototype.destroy;
+    window.__gpu01DeviceDestroys = [];
+    if (destroy) GPUDevice.prototype.destroy = function(...args) {
+      window.__gpu01DeviceDestroys.push(new Error('GPUDevice.destroy').stack);
+      return Reflect.apply(destroy, this, args);
+    };
   });
   page.on('pageerror', e => errors.push(e.message));
   // Explicit WebGPU is fail-closed in the WebGL-only environment.
@@ -44,16 +57,18 @@ async function qualify(page, info) {
     return;
   }
   const canvas = page.locator('#game canvas');
-  await expect(canvas).toHaveCount(1, { timeout: 60000 });
   await page.waitForFunction(() => {
+    const problem = document.querySelector('#problem');
+    if (problem && !problem.hidden) throw Error('Playable WebGPU startup rejected: ' + problem.textContent);
     const view = window.arcticLeap;
     if (!view) return false;
     const graphics = view.graphics();
     if (graphics.phase === 'lost' || graphics.gpuFailure) {
-      throw Error('Playable WebGPU failed before first qualified frame: ' + JSON.stringify(graphics));
+      throw Error('Playable WebGPU failed before first qualified frame: ' + JSON.stringify({ graphics, destroys: window.__gpu01DeviceDestroys }));
     }
     return graphics.gpuFramesCompleted > 0 && view.state().tick > 5 && view.drawn().passes.main.calls > 0;
   }, undefined, { timeout: 60000 });
+  await expect(canvas).toHaveCount(1);
   const actual = await canvas.evaluate(el => window.__gpu01Actual(el));
   expect(actual).toBe('webgpu');
   const before = await page.evaluate(() => window.arcticLeap.graphics());
@@ -61,6 +76,7 @@ async function qualify(page, info) {
   expect(before.phase).toBe('ready');
   expect(before.gpuFailure).toBeNull();
   expect(before.gpuFramesCompleted).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__gpu01DeviceDestroys)).toEqual([]);
   await page.keyboard.down('Space');
   await page.waitForFunction(() => window.arcticLeap.state().bear.charge > 0.15, undefined, { timeout: 30000 });
   const aimed = await page.evaluate(() => ({ state: window.arcticLeap.state(), preview: window.arcticLeap.preview() }));

@@ -311,6 +311,10 @@ export class SceneView {
       if (!this.nodePipelinesReady) return (async () => {
         await graphics.nodes.compileAsync(this.scene, camera);
         if (this.disposed || graphics.diagnostics.phase !== 'ready') return;
+        // Drain any initialization work queued by the compiler before the
+        // full canvas/shadow submission. Do not mix startup and frame work.
+        await graphics.device.queue.onSubmittedWorkDone();
+        if (this.disposed || graphics.diagnostics.phase !== 'ready') return;
         this.nodePipelinesReady = true;
         submit();
       })();
