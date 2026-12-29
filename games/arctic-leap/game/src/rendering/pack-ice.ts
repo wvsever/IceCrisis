@@ -2,8 +2,8 @@ import { BufferAttribute, BufferGeometry, Frustum, Group, InstancedBufferAttribu
 import { createRandom, lerp } from '../simulation/math';
 import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pack';
 
-/** How deep the sides go, as a share of the height of the snow. Farther down the water hides them. */
-const KEEL = -1.2;
+/** Decorative draft in units of freeboard, not a buoyancy simulation. */
+const DRAFT = [2.4, 3.2, 4.1, 2.8, 3.6, 4.4] as const;
 /** Metres from the camera beyond which the simple shapes are enough. */
 export const PACK_FAR = 45;
 
@@ -17,11 +17,30 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
   const positions: number[] = [], index: number[] = [];
   // Generate all random values before selecting corners so both LODs share the same shape stream.
   const fullRim = outline.map(() => between(0.72, 1.05)), fullInner = outline.map(() => between(0.80, 0.90));
+  // An independent cosmetic stream leaves the original outlines and ridge slabs intact.
+  // Chipped shoulders and the melt notch vary along the wall, not across the landing surface.
+  const erosion = createRandom(941 + shape * 137);
+  const wall = outline.map(() => ({
+    keel: lerp(0.73, 0.95, erosion()),
+    draft: lerp(0.82, 1.06, erosion()) * DRAFT[shape]!,
+    notch: lerp(0.80, 0.94, erosion()),
+    shoulder: lerp(0.88, 0.99, erosion()),
+  }));
   const selected = outline.map((_, i) => i).filter(i => !simple || i % 2 === 0);
   const edgePoints = selected.map(i => outline[i]!), rim = selected.map(i => fullRim[i]!), inner = selected.map(i => fullInner[i]!);
+  const profile = selected.map(i => wall[i]!);
   const spokes = edgePoints.length;
-  const bottom = (s: number) => [0.94 + 0.02 * (s % 2), KEEL] as const, edge = (s: number) => [1, rim[s]!] as const;
-  const rings: ((s: number) => readonly [number, number])[] = simple ? [bottom, edge] : [bottom, edge, (s) => [inner[s]!, 1.12], (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((s * 7) % 3) / 2)]];
+  const bottom = (s: number) => [profile[s]!.keel, -profile[s]!.draft] as const;
+  const edge = (s: number) => [1, rim[s]!] as const;
+  const rings: ((s: number) => readonly [number, number])[] = simple ? [bottom, edge] : [
+    bottom,
+    (s) => [profile[s]!.shoulder, -0.55],
+    (s) => [profile[s]!.notch, 0],
+    (s) => [profile[s]!.shoulder, rim[s]! * 0.55],
+    edge,
+    (s) => [inner[s]!, 1.12],
+    (s) => [inner[s]! * 0.5, lerp(1.05, PACK_CROWN, ((selected[s]! * 7) % 3) / 2)],
+  ];
   rings.forEach((ring, r) => edgePoints.forEach(([x, z], s) => {
     const [reach, y] = ring(s), next = (s + 1) % spokes, i = r * spokes + s, j = r * spokes + next;
     positions.push(x * reach, y, z * reach);
@@ -29,6 +48,11 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
   }));
   positions.push(0, 1.2, 0);
   for (let s = 0; s < spokes; s++) index.push((rings.length - 1) * spokes + s, rings.length * spokes, (rings.length - 1) * spokes + ((s + 1) % spokes));
+  // Seal the submerged body as well as the snow surface. The pressure slabs
+  // are separate intersecting cosmetic meshes, not part of this watertight shell.
+  const underside = positions.length / 3;
+  positions.push(0, -DRAFT[shape]!, 0);
+  for (let s = 0; s < spokes; s++) index.push(s, (s + 1) % spokes, underside);
   if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, random, simple);
   const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)).setIndex(index);
   geometry.computeVertexNormals();
