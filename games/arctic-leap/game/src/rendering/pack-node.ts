@@ -15,7 +15,7 @@ const noise = (p: Node<'vec2'>) => {
  * Reads the compacted aPack (tone, bare) attribute and existing instance
  * transforms. No extra textures, displacement or simulation-dependent state.
  * Keep bare floes dark and wet so they cannot resemble playable snow tops. */
-export function createPackNodeMaterial() {
+export function createPackNodeMaterial(detailStrength = 1) {
   const material = new MeshStandardNodeMaterial({ roughness: 0.62, flatShading: true });
   const appearance = attribute('aPack', 'vec2'), tone = appearance.x.clamp(0, 1), bare = appearance.y.clamp(0, 1);
   const p = positionWorld.xz;
@@ -33,7 +33,16 @@ export function createPackNodeMaterial() {
   const side = mix(vec3(0.30, 0.62, 0.74), vec3(0.76, 0.90, 0.95),
     positionGeometry.y.mul(0.7).add(fine.sub(0.5).mul(0.5)).clamp(0, 1));
   const wet = smoothstep(0.03, fine.mul(0.06).add(0.10), positionWorld.y).oneMinus();
-  material.colorNode = mix(mix(side, top, up), vec3(0.09, 0.30, 0.38), wet.mul(0.75));
+  // Same bounded strata and refrozen-seam treatment as legacy pack ice.
+  // detailStrength=0 is an isolated comparison control; runtime uses 1.
+  const detail = smoothstep(18, 75, distance).oneMinus().mul(Math.min(1, Math.max(0, detailStrength)));
+  const layer = smoothstep(0.06, 0.30, positionGeometry.y.mul(11).add(broad.mul(1.6)).sin().abs()).oneMinus().mul(detail);
+  const seamA = p.dot(vec2(0.80, 0.43)).add(tone.mul(6)).add(broad.mul(1.7)).sin().abs();
+  const seamB = p.dot(vec2(-0.31, 0.91)).add(tone.mul(3)).sub(broad.mul(1.3)).sin().abs();
+  const seam = smoothstep(0.04, 0.18, seamA.min(seamB)).oneMinus().mul(detail);
+  const layeredSide = mix(side, vec3(0.23, 0.47, 0.59), layer.mul(0.32));
+  const fracturedTop = mix(top, vec3(0.20, 0.46, 0.58), seam.mul(0.42).mul(exposed.max(bare)));
+  material.colorNode = mix(mix(layeredSide, fracturedTop, up), vec3(0.09, 0.30, 0.38), wet.mul(0.75));
   material.roughnessNode = mix(mix(0.68, 0.43, bare), 0.28, wet);
   return material;
 }
