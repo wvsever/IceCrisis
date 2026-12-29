@@ -58,7 +58,13 @@ export function brashGeometry(variant: number): BufferGeometry {
  * the matrices at construction time. The mesh remains at the scenery origin.
  */
 export function brashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[]): Sphere {
-  const bounds = new Box3(), position = geometry.getAttribute('position'), center = new Vector3(), extent = new Vector3();
+  return collectBrashBounds(geometry, pieces);
+}
+
+/** Build the batch envelope and optional per-instance envelopes in one vertex scan. */
+function collectBrashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[], individual?: Sphere[]): Sphere {
+  const bounds = new Box3(), pieceBox = new Box3(), position = geometry.getAttribute('position');
+  const center = new Vector3(), extent = new Vector3();
   for (const piece of pieces) {
     let radius = 0;
     for (let i = 0; i < position.count; i++) {
@@ -67,8 +73,10 @@ export function brashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[
     // A small margin also accommodates Float32 instance matrix rounding.
     extent.set(radius + piece.sway + 0.001, radius + 0.02 + 0.001, radius + piece.sway + 0.001);
     center.set(piece.x, 0, piece.z);
-    bounds.expandByPoint(center.clone().sub(extent));
-    bounds.expandByPoint(center.clone().add(extent));
+    pieceBox.min.copy(center).sub(extent);
+    pieceBox.max.copy(center).add(extent);
+    bounds.union(pieceBox);
+    if (individual) individual.push(pieceBox.getBoundingSphere(new Sphere()));
   }
   return bounds.getBoundingSphere(new Sphere());
 }
@@ -82,19 +90,32 @@ export function brashResources(variant: number): BrashResources {
   };
 }
 
+/** Only the compacted prefix can be drawn. Each refresh overwrites that entire
+ * prefix, so it supersedes any queued range even if a renderer skipped a frame.
+ * An empty batch does not require an attribute upload. Initial GPU allocation
+ * remains the renderer's responsibility. Range counts are scalar components.
+ */
+function dirtyPrefix(attribute: BufferAttribute, instances: number) {
+  if (instances === 0) return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, instances * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 export function brokenIce(variant: number, pieces: IcePiece[], resources: BrashResources = brashResources(variant)): { mesh: InstancedMesh; pieces: IcePiece[]; update(time: number, camera?: PerspectiveCamera): void } {
   const { geometry, material } = resources, tint = new Color();
   const mesh = new InstancedMesh(geometry, material, pieces.length);
   pieces.forEach((p, i) => mesh.setColorAt(i, tint.setRGB(lerp(0.62, 0.92, p.tone), lerp(0.82, 0.95, p.tone), lerp(0.95, 0.98, p.tone))));
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-  mesh.boundingSphere = brashBounds(geometry, pieces);
+  mesh.instanceColor?.setUsage(DynamicDrawUsage);
+  const bounds: Sphere[] = [];
+  mesh.boundingSphere = collectBrashBounds(geometry, pieces, bounds);
   mesh.receiveShadow = true;
   // Keep mutable scratch storage per batch, never per instance or frame.
   const matrix = new Matrix4(), turn = new Quaternion(), lean = new Quaternion();
   const axis = new Vector3(), place = new Vector3(), size = new Vector3(), up = new Vector3(0, 1, 0);
   // Swept bounds include the complete sway, bob and rotated geometry envelope.
   // Keep the original colour array: compacting visible instances must not change their tint.
-  const bounds = pieces.map(piece => brashBounds(geometry, [piece]));
   const colors = new Float32Array(mesh.instanceColor?.array ?? []);
   const frustum = new Frustum(), view = new Matrix4();
   let selected = pieces.map((_, i) => i), next: number[] = [];
@@ -117,7 +138,7 @@ export function brokenIce(variant: number, pieces: IcePiece[], resources: BrashR
       mesh.visible = mesh.count > 0;
       if (mesh.instanceColor) {
         selected.forEach((i, to) => mesh.instanceColor!.array.set(colors.subarray(i * 3, i * 3 + 3), to * 3));
-        mesh.instanceColor.needsUpdate = true;
+        dirtyPrefix(mesh.instanceColor, selected.length);
       }
     }
     selected.forEach((i, to) => {
@@ -127,7 +148,7 @@ export function brokenIce(variant: number, pieces: IcePiece[], resources: BrashR
       lean.setFromAxisAngle(axis.set(Math.cos(p.tiltTowards), 0, Math.sin(p.tiltTowards)), p.tilt);
       mesh.setMatrixAt(to, matrix.compose(place.set(p.x, p.y, p.z), lean.multiply(turn), size.set(piece.size, piece.height, piece.size * 0.8)));
     });
-    mesh.instanceMatrix.needsUpdate = true;
+    dirtyPrefix(mesh.instanceMatrix, selected.length);
     lastTime = time;
   } };
 }
