@@ -3,6 +3,7 @@
 // scheduling estimate, never a substitute for actually executing the test.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { calibrationWeights, calibrationDigest } from './browser-calibration.mjs';
 const weights = new Map([
   ['volume survives mute, pause, restart, exit and reload',14],
   ['proxy front, side, rear and gameplay-distance comparison',2],
@@ -114,18 +115,64 @@ export function balance(seconds,fixed) {
   return {assignment:improved,loads:[fixed[0]+chosen,fixed[1]+total-chosen]};
 }
 
-export function profileLayout(profile) {
-  if(![2,4,5].includes(profile)) throw new Error('Browser runner profile must be 2, 4 or 5');
-  const regular=profile===5?3:2;
-  return {regular,crossingLanes:profile===2?[1,2]:[profile-1,profile]};
+// Preserve a deterministic feasible upper bound and refine it with bounded
+// branch-and-bound. The bound is on search nodes, not wall-clock time, so all
+// runners produce the same plan. A capped search never worsens the seed.
+export function balanceThree(seconds,fixed) {
+  if(seconds.length<3||seconds.some(n=>!Number.isSafeInteger(n)||n<=0)||
+     fixed.length!==3||fixed.some(n=>!Number.isSafeInteger(n)||n<0)||
+     !Number.isSafeInteger(seconds.reduce((a,b)=>a+b,0)+fixed.reduce((a,b)=>a+b,0)))
+    throw new Error('Invalid three-lane weights');
+  const loads=[...fixed], assignment=[];
+  for(const [j,n] of seconds.entries()) {
+    const i=j<3?j:loads.indexOf(Math.min(...loads));
+    assignment.push(i); loads[i]+=n;
+  }
+  let best={assignment:[...assignment],loads:[...loads]}, cost=Math.max(...loads);
+  if(seconds.length>64) return best;
+  const total=loads.reduce((a,b)=>a+b,0), lower=Math.ceil(total/3);
+  const current=[...fixed], counts=[0,0,0], path=[];
+  let nodes=0;
+  function search(index) {
+    if(++nodes>50000||cost===lower||Math.max(...current)>=cost) return;
+    if(counts.filter(n=>!n).length>seconds.length-index) return;
+    if(index===seconds.length) {
+      cost=Math.max(...current);
+      best={assignment:[...path],loads:[...current]};
+      return;
+    }
+    const seen=new Set(), n=seconds[index];
+    const lanes=[0,1,2].sort((a,b)=>current[a]-current[b]||a-b);
+    for(const lane of lanes) {
+      const signature=current[lane]+':'+(counts[lane]>0);
+      if(seen.has(signature)) continue;
+      seen.add(signature);
+      if(current[lane]+n>=cost) continue;
+      current[lane]+=n; counts[lane]++; path.push(lane);
+      search(index+1);
+      path.pop(); counts[lane]--; current[lane]-=n;
+      if(nodes>50000||cost===lower) break;
+    }
+  }
+  search(0);
+  return best;
 }
 
-export function plan(tests,profile=2) {
+export function profileLayout(profile) {
+  if(![2,3,4,5].includes(profile)) throw new Error('Browser runner profile must be 2, 3, 4 or 5');
+  const regular=profile===5?3:2;
+  return {regular,crossingLanes:profile===2?[1,2]:profile===3?[3,2]:[profile-1,profile]};
+}
+
+export function plan(tests,profile=2,calibration=null) {
+  const observed=calibrationWeights(calibration);
+  const estimate=t=>observed.get(key(t))??weights.get(title(t))??60;
   const layout=profileLayout(profile);
   const all=canonical(tests);
   const fixed=crossings.map(name=>all.filter(t=>replay(t)&&title(t)===name));
   if(fixed.some(x=>x.length!==1)) throw new Error('Exactly one mandatory crossing of each kind required');
-  const fixedLoads=profile===2?[447+31,147]:[31,...new Array(layout.regular-1).fill(0)], groups=new Map();
+  const crossingSeconds=[observed.get(key(fixed[0][0]))??447,observed.get(key(fixed[1][0]))??147];
+  const fixedLoads=profile===2?[crossingSeconds[0]+31,crossingSeconds[1]]:profile===3?[31,crossingSeconds[1]]:[31,...new Array(layout.regular-1).fill(0)], groups=new Map();
   for(const t of all.filter(t=>!replay(t))) {
     // Only reviewed independent top-level tests are split. If a reviewed file
     // introduces nested suites, keep the entire file together conservatively.
@@ -134,24 +181,30 @@ export function plan(tests,profile=2) {
     if(!groups.has(group)) groups.set(group,[]);
     groups.get(group).push(t);
   }
-  const ranked=[...groups].map(([group,items])=>({group,items,seconds:items.reduce((n,t)=>n+(weights.get(title(t))??60),0)}))
+  const ranked=[...groups].map(([group,items])=>({group,items,seconds:items.reduce((n,t)=>n+estimate(t),0)}))
     .sort((a,b)=>b.seconds-a.seconds||cmp(a.group,b.group));
   if(ranked.length<layout.regular) throw new Error('Not enough independent regular groups');
   let assignment,loads;
   if(layout.regular===2) ({assignment,loads}=balance(ranked.map(g=>g.seconds),fixedLoads));
-  else {
-    // Three-way longest-processing-time allocation. Seed each lane once.
-    loads=[...fixedLoads]; assignment=[];
-    for(const [j,g] of ranked.entries()) {
-      const i=j<layout.regular?j:loads.indexOf(Math.min(...loads));
-      assignment.push(i); loads[i]+=g.seconds;
-    }
-  }
+  else ({assignment,loads}=balanceThree(ranked.map(g=>g.seconds),fixedLoads));
   const shards=Array.from({length:layout.regular},()=>[]);
   for(let i=0;i<ranked.length;i++) shards[assignment[i]].push(...ranked[i].items);
   if(shards.some(s=>!s.length)) throw new Error('Empty regular shard');
-  return {version:2,profile,crossingLanes:layout.crossingLanes,sourceRun:'52398034460',unknownTestSeconds:60,estimatedSeconds:profile===2?loads:[...loads,447,147],
+  return {version:2,profile,crossingLanes:layout.crossingLanes,sourceRun:calibration?.runId??'52398034460',calibrationDigest:calibrationDigest(calibration),unknownTestSeconds:60,estimatedSeconds:profile===2?loads:profile===3?[...loads,crossingSeconds[0]]:[...loads,...crossingSeconds],
     fixedCrossings:fixed.map(x=>x[0]),regular:shards.map(canonical)};
+}
+// Comparative estimates are scheduling advice only. They are not a hosted
+// benchmark and do not account for queue wait, browser startup or retries.
+export function compareProfiles(tests,calibration=null) {
+  const profiles=[];
+  for(const profile of [2,3,4,5]) {
+    const p=plan(tests,profile,calibration);
+    profiles.push({profile,estimatedLaneSeconds:p.estimatedSeconds,
+      estimatedCriticalPathSeconds:Math.max(...p.estimatedSeconds),
+      estimatedWorkSeconds:p.estimatedSeconds.reduce((a,b)=>a+b,0)});
+  }
+  return {version:1,calibrationDigest:calibrationDigest(calibration),profiles,
+    note:'Test and simulation estimates only; no queue, provisioning, build, artifact or final-gate latency included.'};
 }
 export function verify(p,selected,shard,kind='regular') {
   const layout=profileLayout(p.profile);
@@ -164,13 +217,13 @@ export function verify(p,selected,shard,kind='regular') {
 }
 // Verify all lanes independently at the final gate, including re-computation
 // from each lane's complete discovery rather than trusting its reported plan.
-export function verifyRun(profile,read) {
+export function verifyRun(profile,read,calibration=null) {
   const layout=profileLayout(profile);
-  const expected=plan(read('discovery-1.json'),profile);
+  const expected=plan(read('discovery-1.json'),profile,calibration);
   for(let lane=1;lane<=profile;lane++) {
     const actual=read('plan-'+lane+'.json');
     if(JSON.stringify(actual)!==JSON.stringify(expected)||
-       JSON.stringify(plan(read('discovery-'+lane+'.json'),profile))!==JSON.stringify(expected))
+       JSON.stringify(plan(read('discovery-'+lane+'.json'),profile,calibration))!==JSON.stringify(expected))
       throw new Error('Inconsistent complete inventory or plan on lane '+lane);
     if(lane<=layout.regular) {
       verify(expected,read('preflight-'+lane+'.json'),lane);
@@ -182,16 +235,23 @@ export function verifyRun(profile,read) {
   return expected;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const [mode,input,output,shardText,list,profileText]=process.argv.slice(2), shard=Number(shardText);
+  const [mode,input,output,shardText,list,profileText,calibrationFile]=process.argv.slice(2), shard=Number(shardText);
   const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
   if(mode==='plan') {
     const profile=Number(profileText??2), layout=profileLayout(profile);
     if(!Number.isInteger(shard)||shard<1||shard>profile) throw new Error('Invalid lane');
-    const p=plan(read(input),profile);
+    const p=plan(read(input),profile,calibrationFile?read(calibrationFile):null);
     fs.writeFileSync(output,JSON.stringify(p,null,2)+'\n');
     if(shard<=layout.regular) fs.writeFileSync(list,p.regular[shard-1].map(selector).join('\n')+'\n');
     console.log('Estimated lane seconds (not measured):',p.estimatedSeconds);
+  } else if(mode==='compare') {
+    const report=compareProfiles(read(input),shardText?read(shardText):null);
+    fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
+    if(process.env.GITHUB_STEP_SUMMARY) {
+      const lines=['## Estimated browser profile comparison','','| Runners | Critical path (s) | Test work (s) |','| ---: | ---: | ---: |',...report.profiles.map(p=>'| '+p.profile+' | '+p.estimatedCriticalPathSeconds+' | '+p.estimatedWorkSeconds+' |'),'',report.note,''];
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+    }
   } else if(mode==='verify') verify(read(input),read(output),shard,list??'regular');
-  else if(mode==='verify-run') verifyRun(Number(output),name=>read(input+'/'+name));
+  else if(mode==='verify-run') verifyRun(Number(output),name=>read(input+'/'+name),shardText?read(shardText):null);
   else throw new Error('Unknown command');
 }

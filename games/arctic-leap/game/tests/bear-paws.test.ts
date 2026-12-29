@@ -43,3 +43,52 @@ test('it moves gradually, and off the ice the pose of the clips comes back', () 
   paws.release();
   joints.forEach((j, i) => expect(j.quaternion.angleTo(pose[i]!)).toBeLessThan(1e-6));
 });
+
+test('straight fore and hind legs bend in the anatomical direction even after the bear turns', () => {
+  for (const [names, sign] of [
+    [['thigh.L', 'shin.L', 'foot.L', 'toes.L'], 1],
+    [['upperarm.L', 'forearm.L', 'paw.L', 'fingers.L'], -1],
+  ] as const) {
+    const model = new Object3D(), joints = names.map(name => { const o = new Object3D(); o.name = name; return o; });
+    joints.forEach((joint, i) => {
+      joint.position.set(0, i === 0 ? 0.45 : i === 3 ? -0.05 : -0.18, i === 3 ? 0.08 : 0);
+      (i === 0 ? model : joints[i - 1]!).add(joint);
+    });
+    const paws = new PawLevel(model);
+    model.rotation.y = Math.PI * 0.63;
+    model.position.set(3, 0.2, -2);
+    model.updateMatrixWorld(true);
+    const at = (i: number) => joints[i]!.getWorldPosition(new Vector3());
+    const before = at(3), direction = before.clone().sub(at(2));
+    for (let i = 0; i < 120; i++) { paws.release(); paws.apply(() => 0.04, DT); }
+    expect(at(3).y - before.y).toBeCloseTo(0.04, 5);
+    expect(at(3).x).toBeCloseTo(before.x, 5);
+    expect(at(3).z).toBeCloseTo(before.z, 5);
+    expect(model.worldToLocal(at(1)).z * sign).toBeGreaterThan(0.04);
+    expect(at(3).sub(at(2)).distanceTo(direction)).toBeLessThan(1e-6);
+    for (let i = 1; i < 4; i++) expect(at(i).distanceTo(at(i - 1))).toBeCloseTo(joints[i]!.position.length(), 6);
+  }
+});
+
+test('a terrain target at the hip does not collapse the IK axis or produce nonfinite joints', () => {
+  const { model, joints } = setup();
+  joints[1]!.position.set(0, -0.18, 0);
+  joints[2]!.position.set(0, -0.18, 0);
+  const paws = new PawLevel(model);
+  for (let i = 0; i < 240; i++) { paws.release(); paws.apply(() => 0.36, DT); }
+  const at = (i: number) => joints[i]!.getWorldPosition(new Vector3());
+  expect(at(0).distanceTo(at(2))).toBeCloseTo(0.001, 6);
+  for (let i = 0; i < 4; i++) {
+    expect(at(i).toArray().every(Number.isFinite)).toBe(true);
+    expect(joints[i]!.quaternion.toArray().every(Number.isFinite)).toBe(true);
+    if (i > 0) expect(at(i).distanceTo(at(i - 1))).toBeCloseTo(joints[i]!.position.length(), 6);
+  }
+});
+
+test('a zero-length segment leaves the authored pose intact', () => {
+  const { model, joints } = setup();
+  joints[1]!.position.set(0, 0, 0);
+  const paws = new PawLevel(model), before = joints.map(joint => joint.quaternion.clone());
+  paws.apply(() => 0.04, 1);
+  joints.forEach((joint, i) => expect(joint.quaternion.angleTo(before[i]!)).toBeLessThan(1e-6));
+});

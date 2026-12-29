@@ -27,7 +27,7 @@ for (const backend of ['webgl', 'webgpu']) {
       expect(status.status, status.reason).toBe('ready');
       expect(status.actual).toBe(backend);
       const results: LockMeasurement[] = [], captures: Uint8Array[] = [];
-      for (const profile of ['dry', 'wet', 'rotated', 'no-lock', 'no-shadow']) {
+      for (const profile of ['dry', 'wet', 'rotated', 'no-lock', 'no-shadow', 'lock-snow', 'lock-wet', 'lock-wet-snow']) {
         const measurement = await page.evaluate(profile => window.drawLock!(profile), profile);
         expect(measurement.actual).toBe(backend);
         expect(measurement.triangles).toBeGreaterThan(0);
@@ -36,6 +36,12 @@ for (const backend of ['webgl', 'webgpu']) {
         captures.push(await page.locator('canvas').screenshot({ path: info.outputPath('node-lock-' + profile + '.png') }));
       }
       for (const image of captures.slice(1)) expect(image.length === captures[0]!.length && image.every((byte, i) => byte === captures[0]![i])).toBe(false);
+      const wetLock = captures[results.findIndex(x => x.profile === 'lock-wet')]!;
+      const wetSnowLock = captures[results.findIndex(x => x.profile === 'lock-wet-snow')]!;
+      // Full wetness suppresses retained powder; the dry lock-snow control
+      // must differ from dry in the existing distinct-image assertions.
+      expect(wetLock.length).toBe(wetSnowLock.length);
+      expect(wetLock.every((byte, i) => byte === wetSnowLock[i])).toBe(true);
       expect(results.find(x => x.profile === 'dry')!.triangles).toBeGreaterThan(results.find(x => x.profile === 'no-lock')!.triangles);
       await info.attach('synthetic-lock-measurements', { body: JSON.stringify(results, null, 2), contentType: 'application/json' });
       await page.evaluate(() => window.disposeLock!());

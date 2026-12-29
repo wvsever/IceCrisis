@@ -63,6 +63,19 @@ export const DAYLIGHT: LightProfile = {
   exposure: 2.2,
 };
 
+/** Low Arctic sun: warm direct illumination, cooler upper sky and reduced direct intensity.
+ * These are provisional artistic linear radiances, not calibrated photometry. */
+export const GOLDEN_HOUR: LightProfile = {
+  name: 'golden-hour',
+  sun: { direction: towards(0.14, -1.85), color: new Color(1, 0.64, 0.36), intensity: 3.2 },
+  sky: {
+    horizon: [0.46, 0.32, 0.23], middle: [0.14, 0.25, 0.43], zenith: [0.048, 0.105, 0.26], glow: [0.95, 0.46, 0.20],
+    cloud: [0.40, 0.36, 0.39], cloudAtSun: [0.90, 0.51, 0.28], disc: [1, 0.64, 0.32], discStrength: 9,
+  },
+  haze: new Color(0.44, 0.31, 0.24),
+  exposure: 2.2,
+};
+
 /** Polar night under northern lights. The moon stands ahead to the side, so it draws a rim of light around the bear and a path on the water. */
 export const AURORA: LightProfile = {
   name: 'aurora',
@@ -76,7 +89,7 @@ export const AURORA: LightProfile = {
   exposure: 5.5,
 };
 
-export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, aurora: AURORA };
+export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, 'golden-hour': GOLDEN_HOUR, aurora: AURORA };
 
 /** For a colour in a shader that was chosen by daylight: dims it at night, and by day adds nothing at all. */
 export const dimmed = ({ night }: LightProfile) => night ? ` * vec3(${night.fill.map((n) => n.toFixed(4)).join(', ')})` : '';
