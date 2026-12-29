@@ -207,16 +207,45 @@ async function initialize() {
       const pixels = new Uint8ClampedArray(bytes);
       if (mode === 'combined') baseline = pixels.slice();
       const colors = new Set();
-      let changedPixels = 0;
+      let changedPixels = 0, maxChannelDelta = 0;
       for (let i = 0; i < pixels.length; i += 4) {
         colors.add(pixels[i] * 65536 + pixels[i + 1] * 256 + pixels[i + 2]);
-        if (baseline && (pixels[i] !== baseline[i] || pixels[i + 1] !== baseline[i + 1] || pixels[i + 2] !== baseline[i + 2])) changedPixels++;
+        if (baseline) {
+          const delta = Math.max(Math.abs(pixels[i] - baseline[i]), Math.abs(pixels[i + 1] - baseline[i + 1]), Math.abs(pixels[i + 2] - baseline[i + 2]));
+          if (delta > 0) changedPixels++;
+          maxChannelDelta = Math.max(maxChannelDelta, delta);
+        }
       }
       captureContext.putImageData(new ImageData(pixels, 320, 240), 0, 0);
-      readback = { distinctColors: colors.size, changedPixels };
+      readback = { distinctColors: colors.size, changedPixels, maxChannelDelta };
     }
     return { requested, actual, mode, triangles, draws, readback,
       bakeSubmissionMs, cpuSubmissionMs, cloudOctaves: cloudOctaves(QUALITY.medium.cloudDetail), transmissionReference, hazeReference, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
+  };
+  // Fixed camera and geometry. Measure actual completed images, not merely
+  // the arithmetic position of the shadow target. A moving caster is the
+  // positive control; an unchanged shadow map must not conceal movement.
+  window.sampleShadowStability = async () => {
+    if (!frameTarget) throw Error('Shadow stability requires strict readback');
+    tracking.follow(anchor, DAYLIGHT.sun.direction);
+    const caster = scene.children.find(object => object.isMesh && object.castShadow);
+    if (!caster) throw Error('Missing fixture shadow caster');
+    const originalPosition = caster.position.clone();
+    try {
+      const initial = await window.drawDaylight('combined');
+      tracking.follow(right.clone().multiplyScalar(texel * 0.49), DAYLIGHT.sun.direction);
+      const subTexel = await window.drawDaylight('shadow-subtexel');
+      caster.position.x += 0.2;
+      const movingCaster = await window.drawDaylight('shadow-caster-motion');
+      caster.position.copy(originalPosition);
+      tracking.follow(anchor, DAYLIGHT.sun.direction);
+      const restored = await window.drawDaylight('shadow-restored');
+      return { initial: initial.readback, subTexel: subTexel.readback,
+        movingCaster: movingCaster.readback, restored: restored.readback };
+    } finally {
+      caster.position.copy(originalPosition);
+      tracking.follow(anchor, DAYLIGHT.sun.direction);
+    }
   };
   await window.drawDaylight('combined');
   window.daylightStatus = { status: 'ready', requested, actual };

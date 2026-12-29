@@ -15,6 +15,7 @@ export interface ShadowTrackingDiagnostics {
 }
 
 export class StableSunShadow {
+  private readonly preferredUp: Vector3;
   private readonly axis = new Vector3();
   private readonly right = new Vector3();
   private readonly up = new Vector3();
@@ -23,20 +24,26 @@ export class StableSunShadow {
   private dy = 0;
   private focusError = 0;
 
-  constructor(private readonly sun: DirectionalLight) {}
+  constructor(private readonly sun: DirectionalLight) {
+    this.preferredUp = sun.shadow.camera.up.clone();
+  }
 
   follow(anchor: Readonly<{ x: number; y: number; z: number }>, direction: Vector3, distance = 35): void {
     const { camera, mapSize } = this.sun.shadow;
     const width = (camera.right - camera.left) / camera.zoom;
     const height = (camera.top - camera.bottom) / camera.zoom;
     const dx = width / mapSize.x, dy = height / mapSize.y;
-    if (![anchor.x, anchor.y, anchor.z, direction.x, direction.y, direction.z, distance, dx, dy].every(Number.isFinite)
-      || direction.lengthSq() === 0 || distance <= 0 || dx <= 0 || dy <= 0) {
+    const length = Math.hypot(direction.x, direction.y, direction.z);
+    if (![anchor.x, anchor.y, anchor.z, length, distance, dx, dy, camera.zoom, mapSize.x, mapSize.y].every(Number.isFinite)
+      || length === 0 || distance <= 0 || camera.zoom <= 0 || mapSize.x <= 0 || mapSize.y <= 0 || dx <= 0 || dy <= 0) {
       throw new Error('Invalid directional shadow tracking parameters');
     }
 
     // Camera local +Z faces the sun. Match its view-plane basis even near the poles.
-    this.axis.copy(direction).normalize();
+    this.axis.copy(direction).divideScalar(length);
+    // Always derive the basis from the initial camera up. A prior near-pole
+    // fallback must not change the shadow grid of a later ordinary profile.
+    camera.up.copy(this.preferredUp);
     this.right.crossVectors(camera.up, this.axis);
     if (this.right.lengthSq() < 1e-12) {
       camera.up.set(0, 0, 1);
