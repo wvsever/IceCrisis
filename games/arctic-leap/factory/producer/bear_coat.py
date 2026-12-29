@@ -338,14 +338,18 @@ def coat(p, n, kind):
     nose_relief = .00016 * pebble * (1 - .45 * moisture)
     rough, relief = np.where(m, nose_roughness, rough), np.where(m, nose_relief, relief)
     m = kind == PAD
-    color = mix(color, np.array([.290, .252, .228]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
-    rough, relief = np.where(m, .88 - .10 * pebble, rough), np.where(m, .00055 * pebble, relief)
+    if m.any():
+        # PB-05: evaluate the local pad material only on bare sole texels.
+        from bear_pad_material import pad_material
+        color[m], rough[m], relief[m] = pad_material(p[m])
     under = np.where(kind == FUR, smoothstep(-.2, -1, n[:, 1]) * smoothstep(.15, .35, q[:, 1]), 0)
     # Between two locks less light gets in. The game reads the same channel to tell them apart from afar.
     tress = np.where(kind == FUR, 1 - (1 - tresses(p, f)) * (1 - skin) * (1 - .5 * regions(q)["head"]), 1)
     # No light and no reflection of the sky comes out of a nostril.
     deep = np.where(kind == NOSE, smoothstep(.0008, -.0004, nostril(q)), 0)
-    return np.clip(color, 0, 1), np.clip(mix(rough, 1, deep), .2, 1), (1 - .15 * under) * (.62 + .38 * tress) * (1 - .97 * deep), relief
+    # Roughness is a scalar per texel, even when the batch has exactly three texels.
+    rough = scalar_mix(rough.astype(np.float32), np.float32(1), deep.astype(np.float32))
+    return np.clip(color, 0, 1), np.clip(rough, .2, 1), (1 - .15 * under) * (.62 + .38 * tress) * (1 - .97 * deep), relief
 
 
 # ---------------------------------------------------------------- locks

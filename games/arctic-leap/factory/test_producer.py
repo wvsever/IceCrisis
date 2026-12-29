@@ -104,6 +104,53 @@ class AdultDistalAnatomy(unittest.TestCase):
                 self.assertAlmostEqual(path[-1, 0] - end, np.clip(.25 * (end - knuckle), -.0035, .0035))
         self.assertEqual(len(bear_face.claws()), 20)
 
+    def test_pad_material_mirrors_and_is_chunk_independent(self):
+        from bear_pad_material import pad_material, paw_coordinates
+        for front in (True, False):
+            x, z = np.meshgrid(np.linspace(-.04, .04, 25),
+                               np.linspace(.003, .095, 27), indexing="ij")
+            local = np.stack([x.ravel(), np.full(x.size, .004), z.ravel()], axis=1)
+            left = bear_face.paw_place(local, front, 1)
+            right = bear_face.paw_place(local, front, -1)
+            recovered, actual_front = paw_coordinates(left)
+            np.testing.assert_allclose(recovered, local[:, [0, 2]], atol=1e-12)
+            self.assertTrue((actual_front == front).all())
+            result = pad_material(left)
+            mirror = pad_material(right)
+            chunks = [pad_material(left[:100]), pad_material(left[100:])]
+            for i, values in enumerate(result):
+                self.assertTrue(np.isfinite(values).all())
+                np.testing.assert_allclose(values, mirror[i], atol=1e-12)
+                np.testing.assert_allclose(values, np.concatenate([c[i] for c in chunks]), atol=1e-12)
+            color, rough, relief = result
+            self.assertTrue(((color >= 0) & (color < .4)).all())
+            self.assertTrue(((rough >= .80) & (rough <= .97)).all())
+            self.assertLessEqual(np.abs(relief).max(), .00040)
+            self.assertGreater(np.ptp(relief), .00010)
+
+    def test_pad_papillae_are_bounded_and_continuous_across_cells(self):
+        from bear_pad_material import papillae
+        x = np.arange(-8, 9) * .0028
+        uv = np.stack([x, np.full(len(x), .0011)], axis=1)
+        a = papillae(uv - [1e-9, 0])
+        b = papillae(uv + [1e-9, 0])
+        self.assertTrue(((a >= 0) & (a <= 1)).all())
+        np.testing.assert_allclose(a, b, atol=1e-5)
+
+    def test_pad_material_is_restricted_to_pad_texels(self):
+        from bear_pad_material import pad_material
+        points = np.array([[.12, .003, .08], [.12, .003, .09],
+                           [.12, .003, .10]])
+        normals = np.tile([0., -1., 0.], (3, 1))
+        kinds = np.array([bear_coat.PAD, bear_coat.FUR, bear_coat.NOSE])
+        with mock.patch("bear_pad_material.pad_material", wraps=pad_material) as bake:
+            color, rough, _, relief = bear_coat.coat(points, normals, kinds)
+        np.testing.assert_array_equal(bake.call_args.args[0], points[:1])
+        expected = pad_material(points[:1])
+        np.testing.assert_allclose(color[:1], expected[0])
+        np.testing.assert_allclose(rough[:1], expected[1])
+        np.testing.assert_allclose(relief[:1], expected[2])
+
     def test_existing_heel_attachment_guard_remains_valid(self):
         bear.verify_heel_pad_embedding()
 
