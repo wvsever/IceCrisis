@@ -7,7 +7,7 @@ import { clamp, createRandom, lerp, type Vec3 } from '../simulation/math';
 import { FLOE_SHAPES } from '../simulation/shapes';
 import { placePack } from '../world/pack';
 import { decorate, type FarBerg } from '../world/decoration';
-import { airAt } from './film';
+import { airAt, BERG_AIR } from './film';
 import { createPanorama } from './panorama';
 import type { NodeScene } from './node-scene';
 import { PackIce } from './pack-ice';
@@ -133,7 +133,7 @@ void main() {
   vec3 view = vWorld - cameraPosition, smoothed = normalize(vNormal), flat_ = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float distance = length(view), wall = 1.0 - smoothstep(0.35, 0.8, smoothed.y), id = floor(vLocal.z * 100.0 + 0.5) * 0.37;
   // Walls are broken faces, tops are rounded snow.
-  vec3 n = normalize(mix(smoothed, flat_, 0.55 * wall));
+  vec3 n = normalize(mix(smoothed, flat_, 0.75 * wall));
   // Detail smaller than a pixel would shimmer.
   float pixel = length(fwidth(vWorld)), fine = 1.0 - smoothstep(0.15, 0.7, pixel), middle = 1.0 - smoothstep(0.6, 2.2, pixel);
   // Cracks wander a little on their way down.
@@ -145,29 +145,33 @@ void main() {
   vec2 big = slab(q.x / 6.5, id), small = slab(q.x / 1.9, id + 3.0);
   float crack = mix(0.25, 1.0, broken) * max((1.0 - smoothstep(0.0, 0.05, big.y)) * middle, 0.6 * (1.0 - smoothstep(0.0, 0.10, small.y)) * fine) * wall;
   vec3 side = normalize(vec3(n.z, 0.0, -n.x) + 1e-4);
-  n = normalize(n + wall * side * mix(0.25, 1.0, broken) * (0.42 * big.x * middle + 0.30 * small.x * fine));
+  n = normalize(n + wall * side * mix(0.25, 1.0, broken) * (0.70 * big.x * middle + 0.35 * small.x * fine));
   vec2 p = vWorld.xz * 0.35;
   float drift = noise(p), rough = 0.6 * noise(q * vec2(0.5, 0.8) + id) + 0.4 * noise(q * vec2(1.7, 2.3) + id);
   n = normalize(n - (1.0 - wall) * 0.5 * vec3(noise(p + vec2(0.3, 0.0)) - drift, 0.0, noise(p + vec2(0.0, 0.3)) - drift));
   // Years of snow lie on the wall as faint level bands, and the newest layer is a white cap with a ragged lower edge.
   float layers = noise(vec2(q.x * 0.03 + id, q.y * 1.1)) - 0.5, cap = smoothstep(0.80, 0.90, vLocal.w + 0.10 * (noise(vec2(q.x * 0.35, id)) - 0.5) + 0.05 * small.x);
   float sun = max(dot(n, SUN), 0.0), bare = wall * (1.0 - 0.85 * cap);
-  vec3 snow = vec3(0.86, 0.90, 0.94), ice = mix(vec3(0.42, 0.65, 0.78), vec3(0.76, 0.86, 0.91), clamp(0.12 + 0.7 * rough + 0.7 * layers + 0.16 * big.x * broken, 0.0, 1.0));
+  vec3 snow = vec3(0.86, 0.90, 0.94), ice = mix(vec3(0.24, 0.52, 0.76), vec3(0.70, 0.84, 0.93), clamp(0.12 + 0.7 * rough + 0.7 * layers + 0.16 * big.x * broken, 0.0, 1.0));
   // Faint compressed ice strata and scoured shoulders supplement the existing cap and slabs.
   float strata = 0.5 + 0.5 * sin(q.y * 1.65 + rough * 4.0 + layers * 0.65);
   ice *= 1.0 - 0.13 * smoothstep(0.65, 0.95, strata) * fine;
   float exposed = clamp(bare + 0.20 * (1.0 - wall) * smoothstep(0.55, 0.8, drift), 0.0, 1.0);
   vec3 body = mix(snow, ice, exposed);
-  vec3 color = body * (uSunColor * sun + vec3(0.24, 0.38, 0.58)${dimmed(light)} * (0.65 + 0.35 * n.y) * mix(0.8, 1.0, rough));
-  color = mix(color, vec3(0.13, 0.30, 0.43)${dimmed(light)}, 0.6 * crack);
-  // Old meltwater has frozen into a few clear blue veins.
-  float vein = abs(noise(vec2(vWorld.x + vWorld.z, vLocal.y * 1.6) * 0.055 + id * 5.0) - 0.5);
-  color = mix(color, vec3(0.10, 0.38, 0.60)${dimmed(light)}, 0.5 * wall * (1.0 - smoothstep(0.004, 0.022, vein)) * middle);
+  // Light from the sky is weaker on faces turned away from the sun, in the notch at the foot and beside a crack, so shaded walls keep their shape.
+  float turned = 0.85 + 0.30 * dot(n.xz, SUN.xz), open = mix(1.0, (0.55 + 0.45 * smoothstep(-0.05, 0.30, vLocal.w)) * (1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.22, big.y)) * middle * mix(0.25, 1.0, broken)), wall);
+  vec3 color = body * open * (uSunColor * sun + vec3(0.24, 0.38, 0.58)${dimmed(light)} * (0.65 + 0.35 * n.y) * mix(0.8, 1.0, rough) * turned * mix(vec3(1.0), vec3(0.72, 1.0, 1.18), exposed));
+  // Cracks, veins and wet ice take a share of the light on the wall, so they stay darker than the wall in the shade and at night too.
+  color *= mix(vec3(1.0), vec3(0.22, 0.48, 0.66), 0.75 * crack);
+  // Old meltwater has frozen into a few clear blue veins, which run down the wall.
+  float vein = abs(noise(vec2(q.x * 0.07 + vLocal.y * 0.03, vLocal.y * 0.012) + id * 5.0) - 0.5);
+  color *= mix(vec3(1.0), vec3(0.35, 0.72, 0.95), 0.5 * wall * (1.0 - smoothstep(0.004, 0.022, vein)) * middle);
   // Washed smooth and wet by the sea.
   float wet = 1.0 - smoothstep(0.3, 0.9 + 0.9 * rough, vWorld.y);
-  color = mix(color, vec3(0.10, 0.33, 0.42)${dimmed(light)}, wet * 0.6);
-  float haze = ${airAt('distance')};
-  haze = mix(haze, 1.0, 0.45 * exp(-max(vWorld.y, 0.0) * 0.5) * smoothstep(120.0, 400.0, distance));
+  color *= mix(vec3(1.0), vec3(0.28, 0.58, 0.68), wet * 0.75);
+  // Thinner air than over the water: the painted land behind keeps more of its contrast, and an iceberg must not look farther away than the land.
+  float haze = ${airAt(`(distance * ${BERG_AIR.toFixed(2)})`)};
+  haze = mix(haze, 1.0, 0.20 * exp(-max(vWorld.y, 0.0) * 0.5) * smoothstep(120.0, 400.0, distance));
   color = mix(color, skyColor(normalize(vec3(view.x, 0.012 * distance, view.z))), haze);
   gl_FragColor = vec4(color, 1.0);
   #include <tonemapping_fragment>

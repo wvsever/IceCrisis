@@ -54,6 +54,8 @@ export class NodePresentation {
     if (!this.live()) return false;
     const { nodes: renderer, device } = this.graphics;
     const first = !this.compiled, { matrixWorldAutoUpdate } = scene;
+    const timing = stats && 'timingForFrame' in stats ? stats.timingForFrame(device.features.has('timestamp-query')) : undefined;
+    const began = timing && !first ? performance.now() : undefined;
     renderer.setRenderTarget(this.target);
     try {
       if (first) {
@@ -85,10 +87,20 @@ export class NodePresentation {
     this.stage = 'present';
     this.show(renderer);
     const time = this.timer.end();
-    // The first picture also waits for its pipelines.
-    if (!first) void time.then((measured) => { if (measured && this.live()) this.onTime?.(measured.delta); });
+    const submitted = began === undefined ? undefined : performance.now();
+    if (submitted !== undefined) timing?.cpuSubmission(submitted - began!);
+    // The first picture also waits for its pipelines. Never count that warm-up
+    // or a missing/failed query as a steady-state GPU measurement.
+    const tracked = !first && timing && device.features.has('timestamp-query') ? timing : undefined;
+    tracked?.queryStarted();
+    void time.then(measured => {
+      const live = this.live();
+      tracked?.queryFinished(live ? measured?.delta : undefined);
+      if (!first && measured && live) this.onTime?.(measured.delta);
+    }, () => { tracked?.queryFinished(undefined); });
     await device.queue.onSubmittedWorkDone();
     if (!this.live()) return false;
+    if (submitted !== undefined) timing?.queueFence(performance.now() - submitted);
     this.stage = 'presented';
     this.presented++;
     return true;

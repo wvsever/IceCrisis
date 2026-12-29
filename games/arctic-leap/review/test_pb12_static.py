@@ -96,5 +96,33 @@ class PreflightTests(unittest.TestCase):
             self.preflight()
 
 
+class RegionTests(unittest.TestCase):
+    def test_four_quadrants(self):
+        points = [(.1, -.15, .03), (-.1, -.15, .03),
+                  (.14, .26, .03), (-.14, .26, .03)]
+        groups = pb.paw_landmarks(points)
+        self.assertEqual(list(groups), list(pb.PAW_CENTERS))
+        self.assertEqual([groups[name][0] for name in pb.PAW_CENTERS], points)
+
+    def test_missing_region(self):
+        with self.assertRaisesRegex(ValueError, "Missing one or more"):
+            pb.paw_landmarks([(.1, -.15, .03)])
+
+    def test_ambiguous_claw_position(self):
+        for point in [(0, -.15, .03), (.1, 0, .03), (.1, -.15, .3)]:
+            with self.subTest(point=point), self.assertRaisesRegex(ValueError, "incompatible"):
+                pb.paw_region(point)
+
+    def test_nonfinite_claw_position(self):
+        with self.assertRaisesRegex(ValueError, "Nonfinite"):
+            pb.paw_region((float("nan"), -.15, .03))
+
+    def test_fixed_profile_separate_from_full_body(self):
+        self.assertNotEqual(pb.DETAIL_PROFILE, pb.PROFILE)
+        self.assertEqual(pb.SCALE, 1.6)
+        self.assertEqual(pb.RESOLUTION, 768)
+        self.assertLess(pb.DETAIL_RESOLUTION, pb.RESOLUTION)
+
+
 if __name__ == "__main__":
     unittest.main()

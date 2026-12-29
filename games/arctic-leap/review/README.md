@@ -20,3 +20,17 @@ The output must be a new directory outside the repository. The fixed profile ren
 ## Baseline reconciliation
 
 Main inspected at `7adf3218eb663af4ff638bd399861247b8ea8e07`; the registered bear changed since PR #500. Registry declares SHA-256 `d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a` and Factory revision `9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad`. Connector-observed actual GLB blob `0cc7e963e7c670d392e41229bcacd0c257c468cc`, header length 6,094,416 bytes; facial material accessor positions support +Z glTF (Blender -Y) muzzle end. The runner independently recomputes both hashes before rendering; previous visual hypotheses remain unconfirmed. This increment supports static S01 and partial S02 only: bind pose, no floor, no topology/skeleton overlay, no facial/paw detail crops, wetness, animation, actual gameplay or physical GPU evidence. It is not a replacement for existing Factory structural/visual QA. Successful capture is CAPTURED_NOT_REVIEWED, not OBSERVED_PASS or acceptance. Keep #496 open.
+
+
+## Regional diagnostic increment — S03 and partial S04
+
+PR #529 is merged. Its exact-head [capture run 52594259012](https://github.com/wvsever/IceCrisis/actions/runs/52594259012) succeeded and published artifact `pb12-static-5346ac183878974938bbce64949639e31969105a` (ID 18175599326). This confirms workflow execution and artifact availability, not image review or acceptance. The registered GLB digest was unchanged at main `db108c3a0be466ad20b4a8c12744cb289f6a840a`.
+
+The same workflow now captures 18 additional 640² original PNGs, preserving the existing 18 full-body 768² views:
+
+- Head: front, side and three-quarter, with and without fur geometry (six views).
+- Four individual paw regions: outer side, dorsal and underside (twelve views), intact fur-on model.
+
+The separately named fixed detail profile records camera matrices, region centres, scale, resolution, landmark count and PNG hashes. Eye/mouth material vertices and head/ear bones witness the head framing. All four paw regions must contain actual claw material vertices; the inspected registered GLB has 210 position-accessor entries per quadrant, which is not a toe or claw count. Paw labels use Blender world-coordinate signs, not assumed anatomical handedness. Incompatible, missing or nonfinite landmarks fail closed; there is no silent recentering. The camera frustum witnesses do not establish actual surface visibility, pad detail, toe number, correct anatomy, or contact with a floe. The intact model may occlude structures, especially in dorsal views. No floors, weight-bearing pose, wetness, animation or runtime rendering are covered. S03 is capture-only; S04 remains partial. Compare only compatible capture profiles and inspect original images before creating confirmed defect reports.
+
+The earlier baseline subsection describes the historical scope of PR #529. The new exact-head unit tests and captures must be verified before reporting the regional increment as operational. No new required workflow or unrelated-PR trigger was added. Keep #496 open.

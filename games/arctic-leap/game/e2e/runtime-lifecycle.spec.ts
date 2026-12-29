@@ -53,7 +53,7 @@ test('playable WebGL 2 context loss freezes simulation, restores drawing and rel
   };
 
   // Use the ordinary built game, with the owner-approved bundled models, not a fixture or proxy mode.
-  await page.goto('/?debug&quality=low&seed=' + seed);
+  await page.goto('/?debug&backend=webgl2&quality=low&seed=' + seed);
   await page.check('#drag');
   await page.click('#start');
   await ready(page);

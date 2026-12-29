@@ -12,8 +12,9 @@ import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import type { NodeScene } from './rendering/node-scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
-import { admitBackend, AUTOMATIC_WEBGPU_QUALIFIED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
+import { admitBackend, AUTOMATIC_WEBGPU_ENABLED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
 import { environmentFallback, initializeNativeEnvironment } from './rendering/native-environment-startup';
+import { qualifyFirstFrame } from './rendering/first-frame-startup';
 import { GpuFrames } from './rendering/gpu-frames';
 import { FrameClock } from './rendering/frame-clock';
 import { LIGHTS } from './rendering/light';
@@ -26,7 +27,7 @@ import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { /** Everything is loaded and the first picture is about to be drawn: the container has to be visible from here on. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
 export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -45,9 +46,9 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let constructed: SceneView | undefined;
   try {
     let assets = await loadAssets(host);
-    const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_QUALIFIED,
+    const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
       !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => {
-        // Read beside the renderer. If it fails, waiting for it below reports it.
+        // Load native scene materials alongside the renderer only when requested.
         parts = import('./rendering/node-scene');
         parts.catch(() => {});
         return WebGPUGraphics.openForGame();
@@ -55,7 +56,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     startup = admission.selection;
     nodes = admission.session;
     const loaded = nodes && await parts;
-    // Reads `nodes` anew each time: a rejected WebGPU scene is rebuilt without it.
+    // Read the active session anew so rejected native scenes rebuild in WebGL.
     const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded && { graphics: nodes, parts: loaded });
     if (nodes) {
       // Bound the environment bake before input, simulation or game visibility.
@@ -63,6 +64,21 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       try {
         await initializeNativeEnvironment(native.device, () => { constructed = buildScene(); },
           () => native.diagnostics.phase === 'ready');
+        const first = constructed;
+        if (!first) throw Error('Scene initialization did not transfer ownership');
+        // The standalone host is still hidden. Size the real canvas using its
+        // available bounds (viewport fallback); normal resize runs after activation.
+        const width = Math.max(1, container.clientWidth || window.innerWidth);
+        const height = Math.max(1, container.clientHeight || window.innerHeight);
+        const initial = createGame(course), initialCamera = new FollowCamera(options.camera);
+        await qualifyFirstFrame(native.device, () => {
+          first.resize(width, height, devicePixelRatio);
+          initialCamera.resize(width, height);
+          initialCamera.update(initial.bear.position, 0, JUMP.defaultAngle, 0,
+            { mode: initial.bear.mode, prediction: null, reducedMotion: true });
+          return first.render(initial, structuredClone(initial.bear), 1, null,
+            initialCamera.view, 0, performance.now());
+        }, () => native.diagnostics.phase === 'ready', () => (first.nodePresentedFrames ?? 0) > 0);
       } catch (error) {
         const failed = constructed;
         // A constructor that throws cannot transfer its partially built scene.
@@ -105,7 +121,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let furthest = 0, waiting = 0, frame = 0;
   const clock = new FrameClock();
 
-  // WebGPU compiles and checks its first frame itself.
+  // The native first presentation was already validated before activation.
   if (!nodes) await scene.prepare(camera.view);
   const sound = await opening;
   // The first pictures also send all textures to the graphics card and make the shaders of the shadows. Nobody sees these two.

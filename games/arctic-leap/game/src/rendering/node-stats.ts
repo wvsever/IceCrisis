@@ -1,5 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { Recent, type Report } from './stats';
+import { WebGPUFrameTiming } from './webgpu-frame-timing';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 
 export interface NodeCoatReport { shellLayers: number; shellBudget: number; locks: number }
@@ -11,6 +12,7 @@ export type NodeReflectionReport = { dimensions: readonly [number, number]; pass
 export class NodeStats {
   private readonly frames = new Recent(600);
   private readonly cpu = new Recent(600);
+  private readonly timing = new WebGPUFrameTiming();
   private last = -1;
   private started = 0;
   private playing = false;
@@ -25,6 +27,11 @@ export class NodeStats {
     if (playing && this.last >= 0) this.frames.add(now - this.last);
     this.last = playing ? now : -1;
     this.playing = playing;
+  }
+  /** Only steady-state frames submitted during play contribute timing samples. */
+  timingForFrame(supported: boolean) {
+    this.timing.capability(supported);
+    return this.playing ? this.timing : undefined;
   }
   begin() { this.renderer.info.reset(); this.started = performance.now(); }
   drew(_pass: 'mirror' | 'main') {
@@ -43,7 +50,7 @@ export class NodeStats {
     const none = { calls: 0, triangles: 0 };
     return structuredClone({ renderer: 'WebGPU (combined draw counters; no shadow split)',
       nodeCoat: this.coatReport(), nodeReflection: this.reflectionReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
-      frame: this.frames.spread(), cpu: this.cpu.spread(),
+      frame: this.frames.spread(), cpu: this.cpu.spread(), webgpuTiming: this.timing.report(),
       passes: { shadow: none, mirror: none, main: this.current, total: this.current },
       peak: { main: this.peak, total: this.peak } });
   }
