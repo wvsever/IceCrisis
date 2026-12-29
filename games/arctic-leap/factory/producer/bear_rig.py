@@ -1,6 +1,8 @@
 """Joints of the young polar bear and the landmarks that its surface and its clips share."""
 import numpy as np
 
+from bear_rig_contract import validate_rest
+
 SHIFT = np.array([0, 0, -.10])  # keeps the ground origin under the middle of the body
 
 
@@ -53,7 +55,7 @@ def skeleton():
         b["shin." + side] = (KNEE * f, ANKLE * f, "thigh." + side)
         b["foot." + side] = (ANKLE * f, HBALL * f, "shin." + side)
         b["toes." + side] = (HBALL * f, HTOE * f, "foot." + side)
-    return b
+    return validate_rest(b)
 
 
 # Joints that surfaces attach to by hand instead of by distance.
