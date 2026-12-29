@@ -1,4 +1,4 @@
-import { MeshStandardMaterial, type Mesh, type Object3D } from 'three';
+import { MeshStandardMaterial, Vector4, type Mesh, type Object3D } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   abs, bumpMap, cameraPosition, dot, float, materialAO, materialColor, materialNormal, materialRoughness, max, min, mix,
@@ -13,6 +13,7 @@ export interface SnowNodeFeatures {
   readonly iceOptics?: boolean;
   readonly crystalDetail?: boolean;
   readonly contactCompression?: boolean;
+  readonly floeHistory?: boolean;
 }
 
 /**
@@ -58,6 +59,9 @@ export class SnowNodeMaterials {
     // is copied without cloning shared GLB textures. Node graphs are set below.
     MeshStandardMaterial.prototype.copy.call(m, source);
     const place = uniform(pattern.place), seam = uniform(pattern.seam);
+    // Same deterministic history as the legacy material. The zero control
+    // retains identical graph topology and consumes no extra random stream.
+    const past = uniform(features.floeHistory === false ? new Vector4() : pattern.past);
     const p = positionLocal.xz;
     const wind = vec2(p.x.mul(place.w).sub(p.y.mul(place.z)), p.x.mul(place.z).add(p.y.mul(place.w)));
     const sample = (x: number, y: number) => texture(this.relief, wind.mul(vec2(x, y)).add(place.xy)).b;
@@ -70,8 +74,23 @@ export class SnowNodeMaterials {
     const interior = smoothstep(0.02, 0.16, positionLocal.y)
       .mul(float(1).sub(smoothstep(1.75, 2.15, p.length()))).mul(up);
     const bridge = interior.mul(smoothstep(-0.06, 0.06, seam.w.sub(broad)));
-    const snow = max(originalSnow, bridge);
-    const fill = bridge.mul(float(1).sub(originalSnow));
+    const coverage = max(originalSnow, bridge);
+    // Wind scours elongated lanes, not isolated dark holes. One additional
+    // sample of the existing mipmapped relief supplies the anisotropic mask.
+    const lane = sample(0.40, 0.055);
+    const swept = mix(-0.60, 0.65, past.x)
+      .sub(lane.mul(0.72).add(broad.mul(0.28)))
+      .sub(drift.sub(0.5).mul(0.24))
+      .sub(smoothstep(1.9, 2.4, p.length()).mul(0.07));
+    const bare = coverage.mul(smoothstep(-0.02, 0.04, swept)).mul(0.88);
+    const snow = coverage.mul(bare.oneMinus());
+    const fill = bridge.mul(float(1).sub(originalSnow)).mul(bare.oneMinus());
+    // Washed slush occupies uneven outer tongues; leave a visible rim and
+    // retain coverage/geometry rather than suggesting a new open water gap.
+    const rimDistance = p.length().add(broad.sub(0.5).mul(0.9)).add(past.z.mul(0.25));
+    const wet = snow.mul(past.z).mul(smoothstep(2.05, 2.45, rimDistance));
+    const dirt = snow.mul(past.y).mul(smoothstep(0.30, 0.70, lane))
+      .mul(smoothstep(0.30, 0.75, drift));
     const glaze = snow.mul(smoothstep(0.55, 0.68, float(1.12).sub(broad.mul(0.7)).sub(drift.mul(0.3))));
     // Soft, narrow refrozen seam. Its width is cosmetic, never a new crevasse.
     const direction = vec2(seam.x.cos(), seam.x.sin());
@@ -108,8 +127,13 @@ export class SnowNodeMaterials {
     const powder = mix(vec3(0.86, 0.90, 0.94), vec3(0.98, 0.99, 1.0), drift);
     const snowy = mix(mix(ice, powder, snow.mul(0.45)), powder, fill.mul(0.75));
     const glazed = mix(snowy, vec3(0.56, 0.76, 0.86), glaze.mul(0.55));
-    const snowColor = mix(glazed, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
-    const baseRoughness = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
+    const iceHue = mix(vec3(0.25, 0.53, 0.68), vec3(0.36, 0.57, 0.65), past.w);
+    const exposed = mix(glazed, iceHue.mul(drift.mul(0.3).add(0.85)), bare.mul(0.9));
+    const washed = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
+    const soiled = mix(washed, washed.mul(vec3(0.50, 0.40, 0.28)), dirt.mul(0.8));
+    const snowColor = mix(soiled, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
+    const dryRoughness = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
+    const baseRoughness = mix(dryRoughness, 0.27, max(bare.mul(0.75), wet.mul(0.85)));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
     // Roughness variation creates real light-dependent highlights, not emissive
     // sparkles. Fade entirely by 10 m; no time-dependent noise or extra pass.
@@ -156,7 +180,7 @@ export class SnowNodeMaterials {
     // without modifying positions, silhouette, support or collision.
     if (detail !== 'low') {
       const relief = fine ? drift.mul(0.75).add(fine.mul(0.25)) : drift;
-      const compressedRelief = relief.mul(snow).mul(packed.mul(0.65).oneMinus())
+      const compressedRelief = relief.mul(snow).mul(max(bare, wet).mul(0.75).oneMinus()).mul(packed.mul(0.65).oneMinus())
         .sub(packed.mul(0.45)).add(raisedRim.mul(0.25));
       m.normalNode = bumpMap(compressedRelief, float(0.035), materialNormal);
     }
