@@ -133,7 +133,9 @@ void main() {
     color = mix(color, lit, cirrusOpacity);
     transmission *= 1.0 - cirrusOpacity;
     ${light.night ? NIGHT_SKY(light.night.stars) : ''}
+    #ifdef SKY_DIRECT_DISC
     color += transmission * ${glslColor(light.sky.disc)} * smoothstep(${(light.sky.discEdge ?? [0.99955])[0]}, ${(light.sky.discEdge ?? [0, 0.9998])[1]}, dot(d, SUN)) * ${light.sky.discStrength.toFixed(1)}${light.night ? ' * moonFace(d)' : ''};
+    #endif
   } else {
     // Seen through the water, and as light from below.
     color = mix(color, vec3(0.006, 0.042, 0.066)${dimmed(light)}, (1.0 - smoothstep(-0.04, 0.0, d.y)));
@@ -151,7 +153,14 @@ void main() {
 export const nightDefines = ({ night }: LightProfile, steps: number) => night ? { AURORA_STEPS: steps, AURORA_LIGHT: night.aurora.toFixed(3) } : {};
 
 export function createSky(cloudDetail: number, light: LightProfile = DAYLIGHT, displayDither = true, steps = 18): Mesh<SphereGeometry, ShaderMaterial> {
-  const material = new ShaderMaterial({ vertexShader, fragmentShader: fragmentShader(light), side: BackSide, depthWrite: false, defines: { CLOUD_DETAIL: cloudDetail, ...(displayDither ? { SKY_DISPLAY_DITHER: '' } : {}), ...nightDefines(light, steps) }, uniforms: light.night ? { uAurora: { value: 0 }, uScreen: { value: 720 } } : {} });
+  return createSkyForPurpose(cloudDetail, light, 'display', displayDither, steps);
+}
+
+/** The visible sky and the indirect-only lighting bake share the same radiance
+ * model, but direct sunlight must not be baked into PMREM as well as a sun light. */
+export function createSkyForPurpose(cloudDetail: number, light: LightProfile, purpose: 'display' | 'environment', displayDither = true, steps = 18): Mesh<SphereGeometry, ShaderMaterial> {
+  const display = purpose === 'display';
+  const material = new ShaderMaterial({ vertexShader, fragmentShader: fragmentShader(light), side: BackSide, depthWrite: false, toneMapped: display, defines: { CLOUD_DETAIL: cloudDetail, ...(display ? { SKY_DIRECT_DISC: '' } : {}), ...(display && displayDither ? { SKY_DISPLAY_DITHER: '' } : {}), ...nightDefines(light, steps) }, uniforms: light.night ? { uAurora: { value: 0 }, uScreen: { value: 720 } } : {} });
   const sky = new Mesh(new SphereGeometry(10, 48, 32), material);
   sky.frustumCulled = false;
   // Drawn after the other solid objects, so that hidden sky costs nothing.
@@ -161,11 +170,19 @@ export function createSky(cloudDetail: number, light: LightProfile = DAYLIGHT, d
 
 /** Light arriving from the whole sky, for physically based materials. */
 export function skyLight(renderer: WebGLRenderer, cloudDetail: number, light: LightProfile = DAYLIGHT): { texture: Texture; dispose(): void } {
-  const scene = new Scene(), sky = createSky(cloudDetail, light, false), generator = new PMREMGenerator(renderer);
-  scene.add(sky);
-  const target = generator.fromScene(scene, 0, 0.1, 50);
-  sky.geometry.dispose();
-  (sky.material as ShaderMaterial).dispose();
-  generator.dispose();
-  return { texture: target.texture, dispose: () => target.dispose() };
+  const scene = new Scene(), sky = createSkyForPurpose(cloudDetail, light, 'environment');
+  try {
+    const generator = new PMREMGenerator(renderer);
+    try {
+      scene.add(sky);
+      const target = generator.fromScene(scene, 0, 0.1, 50);
+      return { texture: target.texture, dispose: () => target.dispose() };
+    } finally {
+      generator.dispose();
+    }
+  } finally {
+    scene.remove(sky);
+    sky.geometry.dispose();
+    sky.material.dispose();
+  }
 }
