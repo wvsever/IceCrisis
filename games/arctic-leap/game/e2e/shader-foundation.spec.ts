@@ -82,6 +82,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
           flat: number[]; perturbed: number[]; afterRejected: number[]; invalidStrength: boolean;
           invalidColorSpace: boolean; replacementRejected: boolean; textureRetained: boolean;
           noiseSamples: { point: number[]; pixel: number[] }[];
+          generated: { status: string; modules: number; totalCharacters: number; shaders: { language: string; stage: string; label: string; sha256: string; error: string | null; messages: { type: string }[]; metrics: { characters: number; lines: number; textureCallSites: number; textureDeclarations: number } }[] };
           orm: { budget: { status: string }; overBudget: { status: string }; ormPbrPixel: number[]; ormAfterRejected: number[]; ormPixel: number[]; ormNoAo: number[]; ormReplacementRejected: boolean; ormTextureRetained: boolean };
         }> };
         return fixture.normalWitness(requested);
@@ -119,6 +120,23 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       for (let c = 0; c < 4; c++) expect(Math.abs(orm.ormPixel[c]! - expectedOrm[c]!)).toBeLessThanOrEqual(3);
       expect(orm.ormNoAo[0]).toBe(255);
       expect(orm.ormNoAo.slice(1)).toEqual(orm.ormPixel.slice(1));
+      const generated = normals.generated;
+      expect(generated.status).toBe('captured');
+      expect(generated.modules).toBe(generated.shaders.length);
+      expect(generated.modules).toBeGreaterThan(0);
+      expect(generated.totalCharacters).toBe(generated.shaders.reduce((sum, shader) => sum + shader.metrics.characters, 0));
+      for (const shader of generated.shaders) {
+        expect(shader.language).toBe(backend === 'webgpu' ? 'wgsl' : 'glsl');
+        expect(shader.sha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(shader.metrics.characters).toBeGreaterThan(0);
+        expect(shader.metrics.lines).toBeGreaterThan(0);
+        expect(shader.error).toBeNull();
+        expect(shader.messages.some(m => m.type === 'error')).toBe(false);
+      }
+      expect(generated.shaders.some(s => s.stage.includes('vertex'))).toBe(true);
+      expect(generated.shaders.some(s => s.stage.includes('fragment'))).toBe(true);
+      expect(generated.shaders.some(s => s.metrics.textureCallSites > 0 && s.metrics.textureDeclarations > 0)).toBe(true);
+      expect(generated.shaders.some(s => s.label === 'procedural-noise')).toBe(true);
       expect(normals.negative.status).toBe('failed');
       expect(normals.negative.reason).toContain('GPU02_INTENTIONAL_GRAPH_FAILURE');
       expect(errors).toEqual([]);

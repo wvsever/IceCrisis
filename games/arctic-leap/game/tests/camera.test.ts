@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { Vector3 } from 'three';
 import { FollowCamera } from '../src/camera/camera';
 import { JUMP } from '../src/simulation/constants';
 import type { JumpPrediction } from '../src/simulation/simulation';
@@ -119,4 +120,57 @@ test('reduced motion keeps the camera behind the bear', () => {
   const c = new FollowCamera();
   run(c, 1, { mode: 'climb', reducedMotion: true });
   expect(beside(c)).toBeCloseTo(0, 6);
+});
+
+/** Projection of the actual camera, in normalized device coordinates. */
+function projected(c: FollowCamera, point: { x: number; y: number; z: number }) {
+  c.view.updateMatrixWorld(true);
+  return new Vector3(point.x, point.y, point.z).project(c.view);
+}
+
+test('portrait framing pulls back and reduces the shoulder offset without changing vertical FOV', () => {
+  for (const reducedMotion of [false, true]) {
+    const landscape = new FollowCamera(), portrait = new FollowCamera();
+    landscape.resize(1600, 900);
+    portrait.resize(360, 640);
+    const context = { mode: 'ice' as const, prediction: safe, reducedMotion };
+    landscape.update(at, 0, aim, 0, context);
+    portrait.update(at, 0, aim, 0, context);
+    const hero = { ...at, y: at.y + 0.4 };
+    expect(portrait.view.position.distanceTo(new Vector3(hero.x, hero.y, hero.z)))
+      .toBeGreaterThan(landscape.view.position.distanceTo(new Vector3(hero.x, hero.y, hero.z)));
+    expect(portrait.view.position.x).toBeLessThan(landscape.view.position.x);
+    expect(portrait.view.fov).toBe(landscape.view.fov);
+    for (const point of [hero, safe.end]) {
+      const p = projected(portrait, point);
+      expect(Math.abs(p.x)).toBeLessThan(1);
+      expect(Math.abs(p.y)).toBeLessThan(1);
+      expect(p.z).toBeGreaterThan(-1);
+      expect(p.z).toBeLessThan(1);
+    }
+  }
+});
+
+test('airborne framing tracks the landing level without moving the desired camera position', () => {
+  const high = { ...at, y: 3 };
+  const landing = new FollowCamera(), miss = new FollowCamera();
+  landing.release({ ...safe, end: { x: 0, y: 0.5, z: 8 } });
+  miss.release(water);
+  landing.update(high, 0, aim, 0, { mode: 'air' });
+  miss.update(high, 0, aim, 0, { mode: 'air' });
+  expect(landing.view.position.toArray()).toEqual(miss.view.position.toArray());
+  const point = { x: 0, y: 0.5, z: 8 };
+  expect(Math.abs(projected(landing, point).y)).toBeLessThan(Math.abs(projected(miss, point).y));
+});
+
+test('narrow framing is bounded even at extreme aspect ratios and does not advance when paused', () => {
+  const c = new FollowCamera();
+  c.resize(1, 1000);
+  c.update(at, 0, aim, 0, { mode: 'swim' });
+  const before = pose(c);
+  expect(before.every(Number.isFinite)).toBe(true);
+  expect(c.view.position.distanceTo(new Vector3(at.x, at.y, at.z))).toBeLessThan(10);
+  c.resize(640, 360);
+  c.update(at, 0, aim, 0, { mode: 'climb' });
+  expect(pose(c)).toEqual(before);
 });

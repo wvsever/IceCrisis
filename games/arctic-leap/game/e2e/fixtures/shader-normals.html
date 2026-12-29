@@ -9,15 +9,18 @@ import { latticeHash2D, valueNoise2D, fractalNoise2D } from '../../src/rendering
 import { createSurface, surfaceBindings } from '../../src/rendering/shaders/surface.ts';
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
 import { inspectGraphBuild } from '../../src/rendering/shaders/graph-diagnostics.ts';
+import { captureGeneratedShaders } from './generated-shader-capture.js';
 
 window.normalWitness = async requested => {
   const renderer = new WebGPURenderer({ forceWebGL: requested === 'webgl2', antialias: false });
-  let target, geometry, material, map, badMap, invalid, procedural, ormMap, ormSurface, ormDiagnostic;
+  let target, geometry, material, map, badMap, invalid, procedural, ormMap, ormSurface, ormDiagnostic, capture;
   try {
     await renderer.init();
     const actual = observedBackend(renderer.backend);
     if (actual !== requested) throw Error('Normal witness backend mismatch: ' + actual);
     const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+    capture = captureGeneratedShaders(device, device ? undefined : renderer.domElement.getContext('webgl2'));
+    capture.mark('normal-pbr');
     const gpuErrors = [];
     if (device) device.addEventListener('uncapturederror', e => gpuErrors.push(e.error.message));
     renderer.setSize(64, 64);
@@ -63,6 +66,7 @@ window.normalWitness = async requested => {
     const textureRetained = disposed === 0;
     // Numeric diagnostics through a linear RGBA8 target, not a screenshot.
     // Reuse a single graph with uniform coordinate changes between draws.
+    capture.mark('procedural-noise');
     procedural = new MeshBasicNodeMaterial({ toneMapped: false });
     const coordinate = uniform(new Vector2());
     procedural.colorNode = vec3(latticeHash2D(coordinate), valueNoise2D(coordinate), fractalNoise2D(coordinate, 3));
@@ -89,6 +93,7 @@ window.normalWitness = async requested => {
     const overBudget = checkMaterialBindings(renderer.backend, stageLimits, reserved,
       { sampledTextures: stageLimits.sampledTextures + 1, samplers: 0 });
     if (budget.status !== 'within-budget') throw Error(JSON.stringify(budget));
+    capture.mark('orm-pbr');
     ormSurface = createSurface(ormInput);
     mesh.material = ormSurface.material;
     await renderer.compileAsync(scene, camera);
@@ -97,6 +102,7 @@ window.normalWitness = async requested => {
     try { ormSurface.update({ ...ormInput, ormMap: undefined, occlusionStrength: undefined }); }
     catch { ormReplacementRejected = true; }
     const ormAfterRejected = await sample();
+    capture.mark('orm-diagnostic');
     ormDiagnostic = new MeshBasicNodeMaterial({ toneMapped: false });
     const strength = uniform(0.5);
     const channels = packedOrm(texture(ormMap).rgb, float(0.8), float(0.5), strength);
@@ -109,6 +115,7 @@ window.normalWitness = async requested => {
     ormSurface.dispose();
     ormSurface = undefined;
     const ormTextureRetained = ormDisposals === 0;
+    const generated = await capture.finish();
     if (gpuErrors.length) throw Error(gpuErrors.join('; '));
     // Deliberately fail during TSL graph construction, not native shader
     // compilation. Preserve the exact failure marker in the diagnostic.
@@ -135,9 +142,10 @@ window.normalWitness = async requested => {
       // callback exception, never an invented success/failure marker.
       if (graphFailure) throw graphFailure;
     });
-    return { actual, compile, negative, noiseSamples, orm: { budget, overBudget, ormPbrPixel, ormAfterRejected, ormPixel, ormNoAo, ormReplacementRejected, ormTextureRetained }, flat, perturbed, afterRejected, invalidStrength, invalidColorSpace,
+    return { actual, compile, negative, generated, noiseSamples, orm: { budget, overBudget, ormPbrPixel, ormAfterRejected, ormPixel, ormNoAo, ormReplacementRejected, ormTextureRetained }, flat, perturbed, afterRejected, invalidStrength, invalidColorSpace,
       replacementRejected, textureRetained };
   } finally {
+    capture?.close();
     renderer.setRenderTarget(null);
     target?.dispose();
     invalid?.dispose();
