@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { fileURLToPath } from 'node:url';
 import { readShaderSources, scanShaderInventory } from '../ci/shader-inventory';
 
 describe('WG-03 shader inventory', () => {
@@ -34,7 +33,7 @@ describe('WG-03 shader inventory', () => {
   });
 
   it('scans actual checked-out source and keeps all previously documented live legacy families visible', () => {
-    const sources = readShaderSources(fileURLToPath(new URL('../src/', import.meta.url)));
+    const sources = readShaderSources();
     const report = scanShaderInventory(sources);
     expect(report.scannedFiles).toBe(Object.keys(sources).length);
     expect(report.scannedFiles).toBeGreaterThan(0);
