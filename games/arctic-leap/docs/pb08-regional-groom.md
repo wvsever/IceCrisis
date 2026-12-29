@@ -73,3 +73,23 @@ python -m unittest -v test_pb08_groom_cards
 Three NumPy-only tests passed locally: rolled-edge root margin including the old counterexample, unchanged upper-half positions and tip profile, and deterministic nondegenerate card triangles. The local implementation and test Git blob hashes match the committed files (`d17f1115d40f043322c99d5ff09404281e3da464`, `4410a75c8fd52ebfda307311effe115c178330ac`). The existing producer CI's `test_producer` suite additionally exercises the integrated `bear_coat.locks` path; the standalone new test command is not yet a mandatory CI step. No existing workflow is changed. Full exact-head producer/Blender review and actual groom imagery remain pending for this increment.
 
 No candidate or development binary has been generated or published by this increment. Existing owner-approved bytes are unchanged. Link-only Frost reference policy remains in effect; no external image was copied.
+
+## Increment 3 — export-rest groom alignment
+
+Pinned main: `6b5badff991c224d97278ead717df6c0a2a8f800`. PR #530 is merged, and its exact-head [producer QA run 52594454377](https://github.com/wvsever/IceCrisis/actions/runs/52594454377) and the other 12 reported workflows concluded successfully. PB-06 #524 centralized the existing `reach` rest transform. PB-11 remains the integration owner; pending #545/#549/#550 develop isolated torso, shoulder and ear contributions. No edits to those contributions, PB-05's overlapping coat source, shader files, or lifecycle registers.
+
+### Correct coordinate-space mismatch
+
+Previously the producer transformed skin/card positions but left shell root-to-tip vectors and custom normals in pre-transform author space. In the transition from shoulder to head, the spatially varying map can change both hair length and direction. A uniform scale-only adjustment would not address the neck transition.
+
+- The new `bear_groom_rest.export_tips(p, tip, reach)` maps both root and endpoint through the same shared map; their difference is the export-space root-to-tip vector. Bare skin remains zero. The existing `TEXCOORD_1.xy` and `TEXCOORD_2.x` encoding and dry-clump channel are unchanged.
+- `export_normals` evaluates the local displacement Jacobian with centred differences and applies its inverse transpose, then normalizes. A non-finite, folded or singular map is rejected. Transport custom body and card shading normals consistently with the transformed positions.
+- Retain the author-space normals, hair vectors and original sampling coordinates for texture baking, region masks, skinning inputs and guard-card selection. The surface unwrap/tangent validation uses the exported normals. The producer's existing authored normal-map relief, UV ABI, rig, animation, collision, card budget and runtime shaders are not redesigned.
+
+No additional runtime operations or per-frame resource requirements are introduced; this processing happens during the producer build. No claim is made that the transformed card roots are inside the curved skin in every pose, or that a changed export is visually better until reviewed. Facial detail mesh normals outside the body and card meshes remain out of scope. Texture tangent-space relief in heavily transformed regions still needs visual review.
+
+### Verification
+
+From `games/arctic-leap/factory/producer`, run `python -m unittest -v test_pb08_groom_rest`. Four CPU-only regression tests passed locally (identity/translation, affine tangent orthogonality, nonlinear endpoint correspondence and bare-skin preservation, folded/singular rejection). These are mathematical fixtures rather than an inspected adult Blender master. The exact tested helper and test blobs are `c768f9eb9c0641b22896e2dabeea8322c341e9b1` and `66b2d7c044f43cfc748a6ebfb82ba2a143f5c00b`. The standalone test command is not yet a mandatory CI step; the existing producer workflow exercises the integrated build. No workflow modifications.
+
+The integrated Blender build, exported UV/normal inspection and actual original/revised comparison are pending for this head. Re-run the exact-head producer QA and inspect the resulting export and regional close-ups under dry/wet lighting before PB-11 assembly. Preserve the owner-approved PRD model; no binary has been generated or published by this increment. No reference imagery copied.
