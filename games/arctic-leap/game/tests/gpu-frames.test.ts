@@ -61,3 +61,37 @@ test('a picture that finishes after the game has stopped does not count', async 
   await settle();
   expect(frames.completed).toBe(0);
 });
+
+test('admission is enforced even when callers ignore busy', async () => {
+  const { frames, draw, finish, state } = setup();
+  expect(draw()).toBe(true);
+  expect(draw()).toBe(false);
+  expect(finish).toHaveLength(1);
+  finish.shift()!();
+  await settle();
+  expect(draw()).toBe(true);
+  expect(draw()).toBe(true);
+  for (let i = 0; i < 10; i++) expect(draw()).toBe(false);
+  expect(finish).toHaveLength(2);
+  expect(frames.diagnostics()).toEqual({ pending: 2, completed: 1, submitted: 3,
+    rejected: 11, peakPending: 2, failed: 0 });
+  for (const complete of finish) complete();
+  await settle();
+  expect(frames.diagnostics().pending).toBe(0);
+  expect(frames.completed).toBe(3);
+  expect(state.deepest).toBe(1);
+});
+
+test('stopped sessions neither admit work nor report late failures', async () => {
+  const { frames, state, failures } = setup();
+  let reject!: (error: Error) => void;
+  expect(frames.draw(() => new Promise<void>((_, fail) => { reject = fail; }))).toBe(true);
+  state.live = false;
+  expect(frames.draw(() => { throw Error('must not render'); })).toBe(false);
+  reject(Error('obsolete session'));
+  await settle();
+  expect(failures).toEqual([]);
+  expect(frames.diagnostics()).toEqual({ pending: 0, completed: 0, submitted: 1,
+    rejected: 1, peakPending: 1, failed: 1 });
+  expect(state.open).toBe(0);
+});
