@@ -20,7 +20,7 @@ import { createGame, previewJump, stepGame, type Bear, type GameState, type Jump
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
 export interface GameOptions { graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
-export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
+export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; gpuFramesCompleted?: number; gpuFailure?: string | null }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
@@ -54,6 +54,13 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
 
   const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
   let size = '', drawn = false;
+  // The native queue can run much slower than requestAnimationFrame (especially
+  // on software adapters). Do not build an unbounded queue of full game frames.
+  let gpuFramePending = false, gpuFramesCompleted = 0;
+  let gpuFailure: string | null = null;
+  if (nodes) void nodes.device.lost.then(info => {
+    if (phase !== 'stopped') gpuFailure = `${info.reason}: ${info.message}`;
+  });
   scene.graphics.onChange = (status) => {
     if (status === 'lost') pause();
     if (status === 'ready') { size = ''; drawn = false; last = performance.now(); }
@@ -77,7 +84,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
 
   function play() {
-    if (scene.graphics.diagnostics.phase !== 'ready') return;
+    if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
     phase = 'playing';
     sound.resume();
     hud.hidePanel();
@@ -86,7 +93,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
 
   function restart() {
-    if (scene.graphics.diagnostics.phase !== 'ready') return;
+    if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
     state = createGame(course);
     previous = structuredClone(state.bear);
     moments = new MomentTracker(course, state);
@@ -138,9 +145,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   function draw(now: number) {
     if (phase === 'stopped') return;
     frame = requestAnimationFrame(draw);
+    if (gpuFramePending) return;
     const seconds = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
-    if (scene.graphics.diagnostics.phase !== 'ready') return;
+    if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
     scene.stats?.frame(now, phase === 'playing');
     const resized = resize();
     if (phase === 'playing') {
@@ -168,9 +176,22 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       { mode: state.bear.mode, prediction: jump, reducedMotion: options.reducedMotion ?? motionPreference.matches });
     hud.update(course, state, jump, furthest, input.notice, now);
     scene.render(state, previous, alpha, jump, camera.view, phase === 'playing' ? seconds : 0, now, moments.stride);
+    if (nodes) {
+      gpuFramePending = true;
+      // Fence the actual native submission, including the first frame's setup.
+      // The next render retains the existing capped fixed-step stall semantics.
+      void nodes.device.queue.onSubmittedWorkDone().then(() => {
+        if (phase !== 'stopped' && nodes.diagnostics.phase === 'ready') gpuFramesCompleted++;
+      }, error => {
+        if (phase !== 'stopped') {
+          gpuFailure = String(error);
+          pause();
+        }
+      }).finally(() => { gpuFramePending = false; });
+    }
   }
 
-  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report() });
+  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, ...(nodes ? { gpuFramesCompleted, gpuFailure } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.
