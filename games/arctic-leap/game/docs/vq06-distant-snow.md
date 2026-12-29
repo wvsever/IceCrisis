@@ -12,3 +12,7 @@ Previously the mountain reflectance formula added the rock noise term even at fu
 - No authoritative collision/support heights or simulation changes. No exclusive engineering lease or independent artistic acceptance claimed. Fresh/wet/frozen response on actual floe/berg/pack surfaces and physical snow scattering remain separate coordinated increments.
 
 Status: proposed implementation, exact-head CI and matched visual/performance evidence pending.
+
+## Merge reconciliation
+
+Reconciled main `134bfd0cfb7d29fc9688a9bd5a33dbc3a23703d5`: retain the world-kilometre mountainFaceDetail field and sunward sample (no folded/mirrored bearing), apply the shared snow detail fade to both samples using the maximum horizontal/vertical texel footprint, and retain main's seam and geological independence tests. The more conservative fade completes at two texels per characteristic feature, with ledge/grain frequencies of 24/74 per km. Snow/rock reflectance and firn cap changes remain. Exact-head tests and visual evidence required after reconciliation.

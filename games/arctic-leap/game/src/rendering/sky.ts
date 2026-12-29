@@ -43,7 +43,8 @@ float skyNoise(vec2 p) {
   return mix(mix(skyHash(i), skyHash(i + vec2(1, 0)), f.x),
              mix(skyHash(i + vec2(0, 1)), skyHash(i + vec2(1, 1)), f.x), f.y);
 }
-vec3 skyColor(vec3 d) {
+vec3 skyColor(vec3 d, out float transmission) {
+  transmission = 1.0;
   float h = max(d.y, 0.0), s = max(dot(d, SUN), 0.0);
   vec3 c = mix(${glslColor(light.sky.horizon)}, ${glslColor(light.sky.middle)}, 1.0 - exp(-h * 8.0));
   c = mix(c, ${glslColor(light.sky.zenith)}, 1.0 - exp(-h * 1.5));
@@ -56,9 +57,16 @@ vec3 skyColor(vec3 d) {
     float bank = smoothstep(0.42, 0.76, shape) * smoothstep(${HORIZON_RISE.toFixed(3)}, 0.035, h) *
       (1.0 - smoothstep(0.05, 0.19, h));
     vec3 lit = mix(${glslColor(light.sky.cloud)}, ${glslColor(light.sky.cloudAtSun)}, pow(s, 4.0));
-    c = mix(c, lit * 0.94, bank * 0.60);
+    float opacity = bank * 0.60;
+    c = mix(c, lit * 0.94, opacity);
+    transmission = 1.0 - opacity;
   }
   return c;
+}
+// Retain the shared low-frequency radiance interface for water and horizon consumers.
+vec3 skyColor(vec3 d) {
+  float transmission;
+  return skyColor(d, transmission);
 }`;
 
 const vertexShader = /* glsl */ `
@@ -95,8 +103,11 @@ float moonFace(vec3 d) {
 }`;
 const NIGHT_SKY = (stars: number) => /* glsl */ `
     // Thin air near the horizon swallows the stars, and the moon outshines those around it.
-    color += vec3(0.86, 0.93, 1.0) * stars(d) * ${stars.toFixed(2)} * smoothstep(0.03, 0.25, d.y) * (1.0 - smoothstep(0.98, 0.9995, dot(d, SUN)));
-    color += aurora(d, 0.5 + 0.9 * (skyHash(gl_FragCoord.xy) - 0.5));`;
+    color += transmission * vec3(0.86, 0.93, 1.0) * stars(d) * ${stars.toFixed(2)} * smoothstep(0.03, 0.25, d.y) * (1.0 - smoothstep(0.98, 0.9995, dot(d, SUN)));
+    // Anchor the integration offset to sky direction, not screen pixels. Camera
+    // movement no longer resamples unrelated noise in the luminous curtains.
+    float auroraJitter = 0.35 + 0.30 * skyNoise(d.xz * 16.0 + d.y * 11.0);
+    color += transmission * aurora(d, auroraJitter);`;
 
 const fragmentShader = (light: LightProfile) => /* glsl */ `
 varying vec3 vDirection;
@@ -109,16 +120,20 @@ float cloud(vec2 p) {
 }
 void main() {
   vec3 d = normalize(vDirection);
-  vec3 color = skyColor(d);
-  if (d.y > 0.0) {${light.night ? NIGHT_SKY(light.night.stars) : ''}
+  float transmission;
+  vec3 color = skyColor(d, transmission);
+  if (d.y > 0.0) {
     // Thin high cirrus, drawn out by the wind; the shared radiance supplies the low cloud bank.
     vec2 p = d.xz / (d.y + 0.16);
     float warp = cloud(p * 0.7 + 3.0);
     float streaks = smoothstep(0.56, 0.98, cloud(vec2(p.x * 0.55 + p.y * 0.25, p.y * 1.5 - p.x * 0.5) + warp * 1.6));
     float glow = pow(max(dot(d, SUN), 0.0), 4.0);
     vec3 lit = mix(${glslColor(light.sky.cloud)}, ${glslColor(light.sky.cloudAtSun)}, glow);
-    color = mix(color, lit, streaks * 0.55 * smoothstep(0.03, 0.22, d.y));
-    color += ${glslColor(light.sky.disc)} * smoothstep(${(light.sky.discEdge ?? [0.99955])[0]}, ${(light.sky.discEdge ?? [0, 0.9998])[1]}, dot(d, SUN)) * ${light.sky.discStrength.toFixed(1)}${light.night ? ' * moonFace(d)' : ''};
+    float cirrusOpacity = streaks * 0.55 * smoothstep(0.03, 0.22, d.y);
+    color = mix(color, lit, cirrusOpacity);
+    transmission *= 1.0 - cirrusOpacity;
+    ${light.night ? NIGHT_SKY(light.night.stars) : ''}
+    color += transmission * ${glslColor(light.sky.disc)} * smoothstep(${(light.sky.discEdge ?? [0.99955])[0]}, ${(light.sky.discEdge ?? [0, 0.9998])[1]}, dot(d, SUN)) * ${light.sky.discStrength.toFixed(1)}${light.night ? ' * moonFace(d)' : ''};
   } else {
     // Seen through the water, and as light from below.
     color = mix(color, vec3(0.006, 0.042, 0.066)${dimmed(light)}, (1.0 - smoothstep(-0.04, 0.0, d.y)));
