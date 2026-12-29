@@ -9,6 +9,8 @@ PROJECT = next(p for p in HERE.parents if p.name == "arctic-leap")
 V1 = HERE.parent/"groom-review-v1"
 sys.path.insert(0,str(V1))
 sys.path.insert(0,str(PROJECT/"factory/producer"))
+# Blender -P does not automatically add the script directory to sys.path.
+sys.path.insert(0,str(HERE))
 from card_profile import wrap
 from review_contract import require, sha, verify
 
