@@ -290,7 +290,7 @@ export class SceneView {
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
     this.fur?.lit(this.bounce * (this.profile.night?.bounce ?? 1));
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
-    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
+    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
     const weather = this.weathering.sample(alpha);
     this.fur?.weather(weather);
     this.nodeCoat?.weather(weather);
