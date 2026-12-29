@@ -1,0 +1,41 @@
+/** Pictures that may be on their way at once. One is being drawn while the page prepares the next; more would only make the controls feel late. */
+const IN_FLIGHT = 2;
+
+/**
+ * Hands pictures to WebGPU without waiting for each to be finished, and checks every one.
+ * The first is drawn alone, as it also makes the pipelines. A slow graphics card never gets a longer queue than `IN_FLIGHT`.
+ */
+export class GpuFrames {
+  private pending = 0;
+  private done = 0;
+
+  /** `live` tells whether results still matter, `fail` receives the first and any later problem. */
+  constructor(private readonly device: Pick<GPUDevice, 'pushErrorScope' | 'popErrorScope'>, private readonly live: () => boolean, private readonly fail: (message: string) => void) {}
+
+  /** Pictures that the graphics card has finished without a problem. */
+  get completed() { return this.done; }
+
+  /** No room for another picture yet. */
+  get busy() { return this.pending >= (this.done ? IN_FLIGHT : 1); }
+
+  /** `render` resolves when the graphics card has finished the picture. After the first one it has to submit everything before it returns. */
+  draw(render: () => void | Promise<void>) {
+    this.pending++;
+    void this.check(render).catch((error) => this.fail(String(error))).finally(() => { this.pending--; });
+  }
+
+  private async check(render: () => void | Promise<void>) {
+    let problem: Promise<GPUError | null> | undefined;
+    this.device.pushErrorScope('validation');
+    try {
+      let work: void | Promise<void>;
+      // The scope closes before another picture can open its own: they would get each other's errors.
+      try { work = render(); if (!this.done) await work; } finally { problem = this.device.popErrorScope(); }
+      await work;
+    } finally {
+      const error = await problem;
+      if (error) throw Error(`WebGPU validation: ${error.message}`);
+    }
+    if (this.live()) this.done++;
+  }
+}

@@ -10,6 +10,8 @@ import type { Stats } from './stats';
  * radiance in an owned offscreen target (as in the composition witness), then
  * present it on the native canvas with the renderer's output transform.
  * No CPU readback, backend fallback, resolution reduction or hidden frame.
+ * The first frame waits for the graphics card after every pass. Later ones are
+ * submitted before `render` returns, and its promise resolves when they are done.
  */
 export class NodePresentation {
   private readonly target = new RenderTarget(1, 1, { type: HalfFloatType });
@@ -39,9 +41,10 @@ export class NodePresentation {
   async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats) {
     if (!this.live()) return;
     const { nodes: renderer, device } = this.graphics;
+    const first = !this.compiled;
     renderer.setRenderTarget(this.target);
     try {
-      if (!this.compiled) {
+      if (first) {
         this.stage = 'compile';
         await renderer.compileAsync(scene, camera);
         await device.queue.onSubmittedWorkDone();
@@ -51,7 +54,7 @@ export class NodePresentation {
       this.stage = 'scene';
       stats?.begin();
       renderer.render(scene, camera);
-      await device.queue.onSubmittedWorkDone();
+      if (first) await device.queue.onSubmittedWorkDone();
       if (!this.live()) return;
       stats?.drew('main');
       stats?.end();
