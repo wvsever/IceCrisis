@@ -88,11 +88,12 @@ def trace_iris(theta, azimuth, incident, aqueous_ior=1.336):
     p, normal = outer_point_normal(theta,azimuth)
     ray, front_f = dielectric(incident,normal,1.,CORNEAL_IOR)
     rear = None if ray is None else sphere_hit(p,ray,INNER_R)
-    if rear is None:
+    if rear is None or rear[2] < INNER_R*np.cos(CAP_ANGLE):
+        # A ray reaching the rim is outside the two-surface reference model.
         return None
     ray2, rear_f = dielectric(ray,unit(rear),CORNEAL_IOR,aqueous_ior)
     hit = None if ray2 is None else sphere_hit(rear,ray2,IRIS_R)
-    if hit is None:
+    if hit is None or hit[2] < IRIS_R*np.cos(np.radians(112)):
         return None
     return dict(uv=iris_uv(hit), iris_hit=hit, front_reflectance=front_f,
                 rear_reflectance=rear_f, transmission=(1-front_f)*(1-rear_f))
