@@ -1,6 +1,8 @@
 import { Bone, BoxGeometry, Group, Mesh, MeshStandardMaterial, Skeleton, SkinnedMesh, Texture } from 'three';
 import { expect, test } from 'vitest';
 import { disposeUnpublishedAssets, loadAssetBatch } from '../src/assets/load-transaction';
+import { ownAssetLibrary } from '../src/assets/asset-library';
+import { SceneResourceCleanup } from '../src/rendering/resource-cleanup';
 
 function fixture() {
   const geometry = new BoxGeometry(), lod = new BoxGeometry(), fur = new BoxGeometry(), texture = new Texture();
@@ -110,4 +112,61 @@ test('cancellation during preparation rolls back only after preparation settles'
   finish();
   await check;
   expect(counts).toEqual(once);
+});
+
+test('successful batch transfers all source roots including unused alternate scenes', async () => {
+  const { roots, counts, geometry, material } = fixture();
+  const extra = new BoxGeometry();
+  let extraDisposed = 0;
+  extra.addEventListener('dispose', () => extraDisposed++);
+  roots[1]!.add(new Mesh(extra, material));
+  const loaded = await loadAssetBatch(roots.map(root => async retain => retain(root)), async () => {});
+  expect([...loaded]).toEqual(roots);
+  const library = ownAssetLibrary(loaded, () => new Mesh(geometry, material));
+  expect(library.sourceResourceCount).toBe(7);
+  expect(library.ownsResource(extra)).toBe(true);
+  expect(library.ownsResource(geometry)).toBe(true);
+  const a = library.create('arctic-fish') as Mesh;
+  const b = library.create('arctic-fish') as Mesh;
+  expect(a).not.toBe(b);
+  expect(a.geometry).toBe(b.geometry);
+  expect(counts).toEqual(zero);
+  expect(extraDisposed).toBe(0);
+  library.dispose();
+  library.dispose();
+  expect(counts).toEqual(once);
+  expect(extraDisposed).toBe(1);
+  expect(library.sourceResourceCount).toBe(0);
+  expect(library.ownsResource(extra)).toBe(false);
+  expect(() => library.create('arctic-fish')).toThrow('Asset library is disposed');
+});
+
+test('terminal release can share a scene ledger without disposing shared objects twice', () => {
+  const { roots, counts, geometry } = fixture();
+  const library = ownAssetLibrary(roots, () => new Group());
+  const cleanup = new SceneResourceCleanup();
+  cleanup.release(geometry);
+  library.dispose(cleanup.release);
+  cleanup.throwIfFailed();
+  expect(counts).toEqual(once);
+});
+
+test('library disposal is terminal and attempts every resource even on failure', () => {
+  const { roots, counts, geometry } = fixture();
+  const library = ownAssetLibrary(roots, () => new Group());
+  geometry.addEventListener('dispose', () => { throw Error('failed release'); });
+  expect(() => library.dispose()).toThrow('Asset library disposal failed');
+  expect(counts).toEqual(once);
+  expect(library.sourceResourceCount).toBe(0);
+  expect(() => library.dispose()).not.toThrow();
+  expect(() => library.create('arctic-fish')).toThrow('Asset library is disposed');
+  expect(counts).toEqual(once);
+});
+
+test('empty source library preserves placeholder factory and terminal guard', () => {
+  const library = ownAssetLibrary([], () => new Group());
+  expect(library.create('arctic-fish')).toBeInstanceOf(Group);
+  expect(library.sourceResourceCount).toBe(0);
+  library.dispose();
+  expect(() => library.create('arctic-fish')).toThrow('Asset library is disposed');
 });

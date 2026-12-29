@@ -1,10 +1,11 @@
 import { Material, Texture, type BufferGeometry, type Mesh, type Object3D, type Skeleton, type SkinnedMesh } from 'three';
 import type { Level } from '../rendering/lod';
 
-/** Release a failed, unpublished GLB batch. Clones and renderers must not be
- * using these resources. Include detached LOD/fur derivatives and deduplicate
- * by identity across every root, including alternate GLTF scenes. */
-export function disposeUnpublishedAssets(roots: Iterable<Object3D>): void {
+export type AssetResource = BufferGeometry | Material | Texture | Skeleton;
+
+/** Inventory original GLTF resources, including alternate scenes and detached
+ * LOD/fur derivatives. Identity counts are not GPU memory measurements. */
+export function collectAssetResources(roots: Iterable<Object3D>): Set<AssetResource> {
   const geometries = new Set<BufferGeometry>(), materials = new Set<Material>(),
     textures = new Set<Texture>(), skeletons = new Set<Skeleton>();
   const geometry = (g: BufferGeometry) => {
@@ -25,8 +26,13 @@ export function disposeUnpublishedAssets(roots: Iterable<Object3D>): void {
     const skinned = object as Partial<SkinnedMesh>;
     if (skinned.isSkinnedMesh && skinned.skeleton) skeletons.add(skinned.skeleton);
   });
+  return new Set<AssetResource>([...geometries, ...materials, ...textures, ...skeletons]);
+}
+
+/** Release a failed, unpublished batch. No clones or renderers may be using it. */
+export function disposeUnpublishedAssets(roots: Iterable<Object3D>): void {
   const errors: unknown[] = [];
-  for (const set of [geometries, materials, textures, skeletons]) for (const resource of set) {
+  for (const resource of collectAssetResources(roots)) {
     try { resource.dispose(); } catch (error) { errors.push(error); }
   }
   // Image sources may be shared outside a GLB's texture objects. Do not close
@@ -42,7 +48,7 @@ type Retain = (root: Object3D) => void;
  * meshes. Cancellation is cooperative: wait for all started tasks (including
  * uncancellable GLTF decoding) and preparation to settle before rollback.
  * A successful transaction transfers ownership to the normal caller. */
-export async function loadAssetBatch(tasks: readonly ((retain: Retain) => Promise<void>)[], prepare: () => Promise<void>, signal?: AbortSignal): Promise<void> {
+export async function loadAssetBatch(tasks: readonly ((retain: Retain) => Promise<void>)[], prepare: () => Promise<void>, signal?: AbortSignal): Promise<ReadonlySet<Object3D>> {
   const roots = new Set<Object3D>(), retain: Retain = root => { roots.add(root); };
   try {
     signal?.throwIfAborted();
@@ -55,6 +61,7 @@ export async function loadAssetBatch(tasks: readonly ((retain: Retain) => Promis
     if (failure?.status === 'rejected') throw failure.reason;
     await prepare();
     signal?.throwIfAborted();
+    return roots;
   } catch (error) {
     try { disposeUnpublishedAssets(roots); }
     catch (cleanup) { throw new AggregateError([error, cleanup], 'Asset load and rollback failed'); }
