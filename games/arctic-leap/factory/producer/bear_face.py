@@ -92,7 +92,7 @@ def atlas(size=512):
         gum=(.34, [(0, (.56, .35, .31)), (.5, (.44, .27, .245)), (1, (.56, .35, .31))]),
         tooth=(.30, [(0, (.70, .60, .44)), (.35, (.86, .80, .68)), (1, (.93, .90, .82))]),
         tongue=(.46, [(0, (.60, .35, .32)), (.5, (.70, .43, .39)), (1, (.60, .35, .32))]),
-        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.40, (.080, .068, .064)), (.60, (.24, .205, .18)), (1, (.60, .55, .47))]),
+        lid=(.55, [(0, (.035, .030, .032)), (.22, (.060, .052, .052)), (.40, (.080, .068, .064)), (.60, (.24, .205, .18)), (1, (.52, .475, .41))]),
         lip=(.42, [(0, (.075, .062, .064)), (.5, (.050, .042, .044)), (1, (.075, .062, .064))]))
     for name, (r, stops) in looks.items():
         m = cell == PATCHES.index(name)
@@ -307,6 +307,12 @@ def jaw_share(z):
     return smoothstep(LIP_CORNER - .002, LIP_CORNER + .042, z)
 
 
+def close_corners(points, share):
+    """Points at the same spot get the same share, the smallest: roof and floor that touch in the corner may not part there."""
+    same = (np.abs(points[:, None] - points[None]) < 2e-5).all(2)
+    return np.where(same, share, np.inf).min(1)
+
+
 def lining(verts, tri, field):
     """Roof, floor and throat of the mouth, growing inwards from the cut edges of the skin; and its share of the jaw."""
     e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
@@ -331,7 +337,7 @@ def lining(verts, tri, field):
         slope = core.gradient(field, v[n:].astype(np.float32), .002)
         v[n:] -= slope * np.maximum(field(v[n:]) + .007, 0)[:, None]
     t = bio.drop_flat(t, v)
-    return (v, t, patch("lining")(np.concatenate(uv))[t.ravel()], smooth_normals(v, t)), np.concatenate(share)
+    return (v, t, patch("lining")(np.concatenate(uv))[t.ravel()], smooth_normals(v, t)), close_corners(v, np.concatenate(share))
 
 
 def cut_mouth(verts, tri):
@@ -444,8 +450,8 @@ def claws():
     bend = .20 + .65 * np.linspace(0, 1, 6)  # flat enough to lie on snow, not in it
     for front, joint in ((True, "fingers."), (False, "toes.")):
         for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE):
-            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .030) * scale / 5
-            path = np.array([x, .0375, tip + .004]) + np.cumsum(step, 0) - step[0]
+            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) * scale / 5
+            path = np.array([x, .0375, tip + .007]) + np.cumsum(step, 0) - step[0]
             v, t, uv, n = tube(path, np.array([.0042, .0043, .0039, .0031, .0019, .0004]) * scale, lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):

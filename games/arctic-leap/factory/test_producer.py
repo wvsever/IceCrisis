@@ -196,6 +196,13 @@ class BearSurface(unittest.TestCase):
         cls.q = cls.v - bear_rig.SHIFT
         cls.hair = bear_coat.hair(cls.v, cls.n)
 
+    def test_the_neck_is_drawn_out_without_touching_the_legs_or_bending_the_head(self):
+        at = bear_rig.at
+        still = np.array([at(0, .49, .02), at(.118, .020, .290), at(.128, .295, .105), at(0, .50, -.30)])
+        np.testing.assert_array_equal(bear.reach(still), still)
+        head = np.array([bear_rig.EYE, at(.089, .726, .346), at(0, .668, .625), at(0, .608, .555)])
+        np.testing.assert_allclose(bear.reach(head), bear.NAPE + bear.NECK_STRETCH + bear.HEAD_SCALE * (head - bear.NAPE), atol=1e-9)
+
     def test_body_keeps_the_size_that_the_game_collides_with(self):
         size = np.ptp(self.v, axis=0)
         self.assertTrue(.30 < size[0] < .42 and .72 < size[1] < .80 and .98 < size[2] < 1.08, size)
@@ -220,6 +227,10 @@ class BearSurface(unittest.TestCase):
     def test_bare_skin_carries_no_hair(self):
         points = np.stack([bear_rig.EYE, bear_rig.at(0, .668, .625)])
         self.assertEqual(np.abs(bear_coat.hair(points, np.tile([0, 0, 1.], (2, 1)))).max(), 0)
+
+    def test_the_mouth_lining_moves_as_one_where_it_touches(self):
+        points = np.array([[0, 0, 0], [0, 0, 0], [0, 0, 1e-5], [0, 0, 1e-3], [.1, 0, 0]])
+        np.testing.assert_array_equal(bear_face.close_corners(points, np.array([0, .3, .2, .4, .5])), [0, 0, 0, .4, .5])
 
     def test_closed_lids_meet_and_cover_the_opening_and_open_ones_clear_it(self):
         upper, lower = bear_face.lid(True), bear_face.lid(False)
@@ -285,9 +296,9 @@ class BearSurface(unittest.TestCase):
         np.testing.assert_allclose(distance, bear.field(points * [-1, 1, 1]), atol=1e-7)
 
     def test_ear_bowl_is_open_but_retains_rim_and_posterior_wall(self):
-        points = np.stack([bear_rig.at(.086, .745, .366),
-                           bear_rig.at(.086, .745, .350),
-                           bear_rig.at(.080, .757, .352)])
+        points = np.stack([bear_rig.at(.092, .733, .360),
+                           bear_rig.at(.092, .733, .344),
+                           bear_rig.at(.086, .745, .346)])
         distance = bear.field(points)
         self.assertGreater(distance[0], .002)
         self.assertTrue((distance[1:] < 0.).all(), distance)
@@ -313,9 +324,9 @@ class BearSurface(unittest.TestCase):
         self.assertTrue(((mask >= 0) & (mask <= 1)).all())
 
     def test_ear_bowl_keeps_pale_rim_and_shorter_inner_fur(self):
-        q = np.array([[.086, .745, .364], [-.086, .745, .364],
-                      [.099, .745, .364], [.086, .745, .346],
-                      [.086, .745, .364]])
+        q = np.array([[.092, .733, .358], [-.092, .733, .358],
+                      [.105, .733, .358], [.092, .733, .340],
+                      [.092, .733, .358]])
         n = np.array([[0., 0, 1], [0., 0, 1], [0., 0, 1], [0., 0, 1], [0., 0, -1]])
         mask = bear_coat.ear_recess(q, n)
         np.testing.assert_allclose(mask, [1., 1., 0., 0., 0.])
