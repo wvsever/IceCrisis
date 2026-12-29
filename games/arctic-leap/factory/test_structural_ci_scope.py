@@ -1,4 +1,4 @@
-"""Real Git histories for conservative game-only lifecycle routing."""
+"""Real Git histories for conservative isolated-development lifecycle routing."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -64,6 +64,48 @@ class ScopeTests(unittest.TestCase):
         self.git("mv", "games/arctic-leap/factory/manifest.json", "games/arctic-leap/game/manifest.json")
         head = self.commit("cross-boundary rename")
         self.assertTrue(classify(self.root, head, self.base, "pull_request")["runLifecycle"])
+
+    def test_isolated_development_and_game_ci_base_drift(self):
+        for path in ("games/arctic-leap/docs/adult-polar-bear.md",
+                     "games/arctic-leap/development/assets/bear/pb02/revision/model.blend",
+                     ".github/workflows/arctic-leap-game.yml",
+                     ".github/workflows/arctic-leap-gpu-capabilities.yml"):
+            with self.subTest(path=path):
+                self.git("reset", "--hard", self.base)
+                self.put(path, "isolated")
+                head = self.commit("isolated development")
+                result = classify(self.root, head, self.base, "pull_request")
+                self.assertFalse(result["runLifecycle"])
+                self.assertEqual(result["reason"], "isolated-development-both-comparisons")
+                self.assertEqual(result["lifecycleEvidence"], "not-run-unaffected")
+        self.git("reset", "--hard", self.base)
+        self.git("switch", "-c", "ci-drift")
+        self.put("games/arctic-leap/game/index.ts", "game")
+        head = self.commit("game only")
+        self.git("switch", "main")
+        self.put(".github/workflows/arctic-leap-game.yml", "advanced")
+        self.put(".github/workflows/arctic-leap-gpu-capabilities.yml", "advanced")
+        advanced = self.commit("unrelated graphics workflow drift")
+        self.git("switch", "ci-drift")
+        result = classify(self.root, head, advanced, "pull_request")
+        self.assertFalse(result["runLifecycle"])
+        self.assertEqual(result["reason"], "isolated-development-both-comparisons")
+
+    def test_nonisolated_paths_still_require_lifecycle(self):
+        for path in ("games/arctic-leap/docs/policy.json",
+                     "games/arctic-leap/development/other/file",
+                     "games/arctic-leap/development/assets-other/file",
+                     "games/arctic-leap/candidates/model/bear/revision/model.glb",
+                     "games/arctic-leap/assets/model/bear.glb",
+                     ".github/workflows/arctic-leap-ci-cache.yml",
+                     ".github/workflows/arctic-leap-game-extra.yml",
+                     "tools/runtime_ci_scope.py"):
+            with self.subTest(path=path):
+                self.git("reset", "--hard", self.base)
+                self.put("games/arctic-leap/docs/notes.md", "notes")
+                self.put(path, "possibly relevant")
+                head = self.commit("mixed")
+                self.assertTrue(classify(self.root, head, self.base, "pull_request")["runLifecycle"])
 
     def test_empty_invalid_and_boundary(self):
         self.assertFalse(game_only([]))
