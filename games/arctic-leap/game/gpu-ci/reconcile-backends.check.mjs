@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reconcileReceipts } from './reconcile-backends.mjs';
 import { requiredProbes } from './coverage-contract.mjs';
+import { newDomainValue } from './domain-receipt-fixtures.mjs';
 const head = 'a'.repeat(40);
 const rec = (name, value) => ({ name, body: JSON.stringify(value) });
 const frame = tick => ({ tick, stateUnchanged: true, bearPosition: [1,2,3], floePositions: [[1,2,3]], expectedFloes: [[1,2,3]], draws: 1, triangles: 1, distinctColors: 17 });
 function value(w, backend) {
   const base = { head, requested: backend, actual: w.actual, status: w.status };
+  const domain = newDomainValue(w, head, backend);
+  if (domain) return domain;
   if (w.array) return [{ actual: w.actual }];
   if (w.gameStartup) return { ...base, actual: 'webgl2', sessions: ['webgl2','webgl2'], status: backend === 'webgpu' ? 'fallback-observed-not-qualified' : 'backend-observed-startup-only' };
   if (w.playable) {
