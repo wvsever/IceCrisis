@@ -188,8 +188,18 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
-      - name: Install Chromium and system dependencies
-        run: time npx playwright install --with-deps chromium
+      - name: Install Chromium and system dependencies if missing
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Playwright >= 1.60 checks installed Linux packages without apt-get update.
+          # A failed or unavailable check always takes the full installation path.
+          if npx playwright install-deps chromium --dry-run; then
+            echo 'Chromium system dependencies already satisfied'
+            time npx playwright install chromium
+          else
+            time npx playwright install --with-deps chromium
+          fi
       - name: Play the regular browser suite
         if: ${{ matrix.shard <= 2 || (env.PROFILE == '5' && matrix.shard == 3) }}
         id: regular

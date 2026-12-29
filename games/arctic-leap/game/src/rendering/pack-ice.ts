@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
+import { BrashCullIndex } from './brash-cull-index';
 import { createRandom, lerp } from '../simulation/math';
 import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pack';
 
@@ -176,7 +177,7 @@ function after(source: string, find: string, more: string) {
 }
 
 interface Selection { current: number[]; next: number[] }
-interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[]; nearSelection: Selection; farSelection: Selection }
+interface Batch { near: InstancedMesh; far: InstancedMesh; matrices: Float32Array; looks: Float32Array; spheres: Sphere[]; culler: BrashCullIndex; visibleIndices: number[]; nearSelection: Selection; farSelection: Selection }
 const selection = (): Selection => ({ current: [], next: [] });
 
 /** Static instance data changes only when the ordered visible prefix changes.
@@ -207,6 +208,8 @@ export class PackIce {
   private readonly batches: Batch[];
   private readonly frustum = new Frustum();
   private readonly seen = new Matrix4();
+  /** Geometric query counts for the most recent look, not timings or GPU metrics. */
+  readonly cullWork = { linearSpheres: 0, boxes: 0, spheres: 0, selected: 0 };
 
   constructor(floes: readonly PackFloe[]) {
     const material = new MeshStandardMaterial({ roughness: 0.62, flatShading: true });
@@ -234,7 +237,12 @@ export class PackIce {
         this.group.add(mesh);
         return mesh;
       };
-      return [{ near: draw(false), far: draw(true), matrices, looks, spheres: mine.map((f) => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1)), nearSelection: selection(), farSelection: selection() }];
+      // Reuse the existing sphere hierarchy: pack spheres are static, so
+      // the same conservative branch rejection and ordered leaves apply.
+      // Keep the exact legacy sphere envelope and LOD predicate.
+      const spheres = mine.map((f) => new Sphere(new Vector3(f.x, 0, f.z), f.radius + 1));
+      return [{ near: draw(false), far: draw(true), matrices, looks, spheres,
+        culler: new BrashCullIndex(spheres), visibleIndices: [], nearSelection: selection(), farSelection: selection() }];
     });
   }
 
@@ -242,13 +250,19 @@ export class PackIce {
   look(camera: PerspectiveCamera) {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const { near, far, matrices, looks, spheres, nearSelection, farSelection } of this.batches) {
+    const totals = this.cullWork;
+    totals.linearSpheres = totals.boxes = totals.spheres = totals.selected = 0;
+    for (const { near, far, matrices, looks, spheres, culler, visibleIndices, nearSelection, farSelection } of this.batches) {
       nearSelection.next.length = farSelection.next.length = 0;
-      spheres.forEach((sphere, i) => {
-        if (!this.frustum.intersectsSphere(sphere)) return;
-        const chosen = sphere.distanceToPoint(camera.position) < PACK_FAR ? nearSelection : farSelection;
+      const work = culler.select(this.frustum, visibleIndices);
+      totals.linearSpheres += spheres.length;
+      totals.boxes += work.boxes;
+      totals.spheres += work.spheres;
+      totals.selected += work.selected;
+      for (const i of visibleIndices) {
+        const chosen = spheres[i]!.distanceToPoint(camera.position) < PACK_FAR ? nearSelection : farSelection;
         chosen.next.push(i);
-      });
+      }
       compact(near, nearSelection, matrices, looks);
       compact(far, farSelection, matrices, looks);
     }

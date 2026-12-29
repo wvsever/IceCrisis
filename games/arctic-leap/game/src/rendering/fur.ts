@@ -54,7 +54,8 @@ function shaderHair(): Hair {
   return { strands, uniforms, material(source, part, soft, steps) {
     const material = source.clone();
     material.alphaTest = 0;
-    material.roughness = 1;
+    // The skin's authored roughness participates in the bare-region PBR blend.
+    if (part !== 'skin') material.roughness = 1;
     if (part === 'shell') material.normalMap = null;
     if (soft) {
       material.alphaToCoverage = true;

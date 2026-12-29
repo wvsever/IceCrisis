@@ -40,6 +40,43 @@ class FacialDetail(unittest.TestCase):
         self.assertTrue((triangles >= 0).all())
         self.assertLess(int(triangles.max()), len(vertices))
 
+    def test_atlas_coverage_and_periocular_moisture(self):
+        size = 512
+        color, orm = face.atlas(size)
+        self.assertEqual(color.shape, (size, size, 3))
+        self.assertEqual(orm.shape, color.shape)
+        self.assertTrue((color > 0).all(), "unassigned atlas texel")
+        self.assertTrue((orm[..., 0] == 255).all())
+        self.assertTrue((orm[..., 2] == 0).all())
+        self.assertGreaterEqual(int(orm[..., 1].min()), 51)
+        # Compare small patches, rather than a single procedural-noise sample.
+        def roughness(us, vs):
+            u, v = np.meshgrid(us, vs)
+            uv = face.patch("lid")(np.stack([u, v], -1))
+            x = np.floor(uv[..., 0] * size).astype(int)
+            y = np.floor((1 - uv[..., 1]) * size).astype(int)
+            return float(orm[y, x, 1].mean())
+        edge = np.linspace(.05, .13, 9)
+        medial = np.linspace(.03, .12, 9)
+        lateral = np.linspace(.78, .92, 9)
+        self.assertLess(roughness(medial, edge), roughness(lateral, edge))
+        self.assertLess(roughness(medial, edge),
+                        roughness(medial, np.linspace(.65, .80, 9)))
+
+    def test_common_lid_coordinate(self):
+        np.testing.assert_allclose(face.lid_u([-62, -44, -3, 38, 66]),
+                                   [0, 0, .5, 1, 1])
+        for part in (face.eye_rim(), face.lid(True), face.lid(False)):
+            vertices, triangles, uv, normals = part
+            self.assertTrue(np.isfinite(vertices).all())
+            self.assertTrue(np.isfinite(normals).all())
+            self.assertTrue(np.isfinite(uv).all())
+            lo = face.patch("lid")(np.array([0, 0]))
+            hi = face.patch("lid")(np.array([1, 1]))
+            self.assertTrue((uv >= lo - 1e-8).all())
+            self.assertTrue((uv <= hi + 1e-8).all())
+            self.assertEqual(len(uv), 3 * len(triangles))
+
     def test_nostril_interface(self):
         # Author-space nasal cavity remains shared with the skull skin field.
         q = np.array([[.0105, .66425, .6175], [-.0105, .66425, .6175],

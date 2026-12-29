@@ -3,6 +3,7 @@ import numpy as np
 
 import blender_io as bio
 import core
+from bear_distal import claw_path, pad_profile
 from bear_rig import ANKLE, EYE, EYE_R, FORE_OUT, HIND_OUT, LID_CLOSED, LIDLOW_CLOSED, SHIFT, WRIST, at
 from core import capsule, ellipsoid, fbm, mix, noise, smax, smin, smoothstep
 from rig import rx
@@ -81,9 +82,13 @@ def patch(name):
 
 
 def atlas(size=512):
-    y, x = np.mgrid[0:size, 0:size].astype(np.float32) / size
-    cell = np.floor((1 - y) * 2 - 1e-6).astype(int) * 3 + np.floor(x * 3 - 1e-6).astype(int)
-    v = np.clip(((1 - y) * 2 % 1 - .12) / .76, 0, 1)
+    # Sample texel centres and use the same local coordinates as patch().
+    # The former epsilon-based indexing could leave unassigned border texels.
+    y, x = (np.mgrid[0:size, 0:size].astype(np.float32) + .5) / size
+    column, row = np.floor(x * 3).astype(int), np.floor((1 - y) * 2).astype(int)
+    cell = row * 3 + column
+    u = np.clip((x * 3 - column - .12) / .76, 0, 1)
+    v = np.clip(((1 - y) * 2 - row - .12) / .76, 0, 1)
     grain = fbm(np.stack([x * 60, y * 60, x * 0], -1), 3, 5)
     blotch = fbm(np.stack([x * 14, y * 14, x * 0 + 3], -1), 2, 8)
     color, rough = np.zeros((size, size, 3), np.float32), np.zeros((size, size), np.float32)
@@ -99,7 +104,14 @@ def atlas(size=512):
         color[m] = np.stack([np.interp(v[m], [s for s, _ in stops], [c[i] for _, c in stops]) for i in range(3)], 1)
         rough[m] = r
     color *= (1 + .10 * grain + .12 * blotch)[..., None]
-    rough = np.clip(rough + .10 * grain, .2, 1)
+    # Narrow damp mucocutaneous margin, strongest at the medial canthus.
+    # This is material detail only; no new tear duct, emission or baked shine.
+    lid_cell = cell == PATCHES.index("lid")
+    margin = smoothstep(.34, .06, v) * lid_cell
+    medial = smoothstep(.30, .04, u)
+    moisture = margin * (.38 + .62 * medial)
+    color = mix(color, (.044, .030, .027), .30 * margin * medial)
+    rough = np.clip(rough + .10 * grain - .22 * moisture, .2, 1)
     return core.to8(np.clip(color, 0, 1)), core.to8(np.stack([np.ones_like(rough), rough, rough * 0], -1))
 
 
@@ -180,6 +192,11 @@ def eye(rings=16, segments=27):
     return sheet(EYE + d * cornea_radius(r)[..., None], np.clip(uv, .01, .99), EYE)
 
 
+def lid_u(az):
+    """Common atlas coordinate: medial canthus at 0, lateral at 1."""
+    return np.clip((np.asarray(az) + 44) / 82, 0, 1)
+
+
 def eye_rim(segments=32):
     """Dark skin around the opening, from its rounded edge out to below the coat."""
     a = np.linspace(0, 2 * np.pi, segments + 1)
@@ -187,7 +204,7 @@ def eye_rim(segments=32):
     grow, rise, shade = np.array([(1.02, -.0004, 0), (1, .0008, .05), (1.05, .0014, .20), (1.13, .0019, .50),
                                   (1.28, .0021, .95), (2.3, .0020, 1), (4.2, -.0010, 1)]).T[..., None]
     points = EYE + on_eye(az * np.minimum(grow, 1.85), el * grow) * (EYE_R + rise)[..., None]
-    uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, segments + 1), shade), -1)
+    uv = np.stack(np.broadcast_arrays(lid_u(az), shade), -1)
     return sheet(points, patch("lid")(uv), EYE)
 
 
@@ -202,7 +219,7 @@ def lid(upper, columns=13, rows=6):
     radius = cornea_radius(0) + np.where(s < .02, .0005, .0007)
     points = on_eye(np.broadcast_to(az, el.shape), el) * radius[..., None]
     turn = rx(-(LID_CLOSED if upper else LIDLOW_CLOSED))
-    uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, columns), .10 + .85 * np.minimum(3 * s, 1)), -1)
+    uv = np.stack(np.broadcast_arrays(lid_u(az), .10 + .85 * np.minimum(3 * s, 1)), -1)
     return sheet(EYE + points @ turn.T, patch("lid")(uv), EYE)
 
 
@@ -418,7 +435,7 @@ def pad(x, z, outline, height, floor, rings=5, segments=14):
     across, along = outline(a)
     v = [[[x, floor, z]]]
     for b in np.linspace(0, 1.95, rings + 1)[1:]:
-        v.append(np.stack([x + across * np.sin(b), np.full(segments, floor + height * (1 - np.cos(b))), z + along * np.sin(b)], 1))
+        v.append(np.stack([x + across * np.sin(b), np.full(segments, floor + height * pad_profile(b)), z + along * np.sin(b)], 1))
     j = np.arange(segments)
     k = (j + 1) % segments
     t = [np.stack([0 * j, 1 + j, 1 + k], 1)]
@@ -452,11 +469,9 @@ def pads():
 def claws():
     """Curved claws from the top front of each toe as (part, joint)."""
     made = []
-    bend = .20 + .65 * np.linspace(0, 1, 6)  # flat enough to lie on snow, not in it
     for front, joint in ((True, "fingers."), (False, "toes.")):
-        for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE):
-            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) * scale / 5
-            path = np.array([x, .0375, tip + .007]) + np.cumsum(step, 0) - step[0]
+        for (knuckle, x, tip), scale in zip(toes(front), DIGIT_SCALE):
+            path = claw_path(knuckle, x, tip, scale, front)
             v, t, uv, n = tube(path, np.array([.0042, .0043, .0039, .0031, .0019, .0004]) * scale, lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):

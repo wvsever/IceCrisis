@@ -21,6 +21,7 @@ vec3 snowRelief(vec2 p, vec2 scale) {
   return vec3(s.x * uSnowPlace.w + s.y * uSnowPlace.z, -s.x * uSnowPlace.z + s.y * uSnowPlace.w, t.z);
 }
 float snowShare, snowGlaze, snowBridge, snowFill, snowBare, snowWet;
+vec2 snowLip;
 // Conservative maximum local-space pixel footprint, evaluated before any divergent branch.
 float snowFootprint(vec2 p) { return max(length(dFdx(p)), length(dFdy(p))); }
 float snowResolved(float cellsPerPixel) { return 1.0 - smoothstep(0.25, 0.5, cellsPerPixel); }
@@ -54,22 +55,40 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.76, 0.87), snowGlaze * 0.7);
   // Every floe has its own past. Where the wind has blown the snow away, old blue ice lies bare, with white healed cracks in it.
   // The wind clears lanes, not round spots, and snow stays lying along the rim, where the edge of the floe has to be clear.
-  float patchy = 0.72 * snowRelief(vSnowAt.xz + 21.7, vec2(0.40, 0.055)).z + 0.28 * snowBroad.z;
-  float swept = mix(-0.60, 0.55, uSnowPast.x) - patchy - 0.24 * (snowDrift.z - 0.5) - 0.07 * (snowRelief(vSnowAt.xz, vec2(1.7, 0.9)).z - 0.5) - 0.07 * smoothstep(1.9, 2.4, length(vSnowAt.xz));
+  vec3 lanes = snowRelief(vSnowAt.xz + 21.7, vec2(0.40, 0.055)), chips = snowRelief(vSnowAt.xz, vec2(1.7, 0.9));
+  float patchy = 0.72 * lanes.z + 0.28 * snowBroad.z;
+  float swept = mix(-0.60, 0.55, uSnowPast.x) - patchy - 0.24 * (snowDrift.z - 0.5) - 0.11 * (chips.z - 0.5) - 0.07 * smoothstep(1.9, 2.4, length(vSnowAt.xz));
   // Small bare spots still have some snow on them, or they would look like stains.
   snowBare = snowShare * smoothstep(-0.020, 0.020, swept) * mix(0.15, 1.0, smoothstep(0.0, 0.055, swept));
   vec3 iceHue = mix(vec3(0.25, 0.53, 0.68), vec3(0.36, 0.57, 0.65), uSnowPast.w);
-  // Old cracks run nearly straight, in two directions, and fade out here and there.
-  float healed = 0.0;
-  for (int i = 0; i < 2; i++) {
+  // The snow ends in a low edge that the wind has cut, and lies as thin as a veil on some of the ice.
+  float lip = snowShare * step(0.001, uSnowPast.x) * smoothstep(-0.085, -0.02, swept) * (1.0 - smoothstep(-0.02, 0.02, swept));
+  snowLip = lip * (lanes.xy * 2.2 + chips.xy * 0.22);
+  snowBare *= 1.0 - 0.8 * smoothstep(0.66, 0.76, snowDrift.z + 0.35 * (chips.z - 0.5));
+  // One looks into clear ice, so what is in it shifts against its surface: this far for the deepest that one sees.
+  vec3 toEye = cameraPosition - vec3(vContactAt.x, vSnowAt.y, vContactAt.y);
+  vec2 inward = -vec2(toEye.x * vSnowTurn.y - toEye.z * vSnowTurn.x, toEye.x * vSnowTurn.x + toEye.z * vSnowTurn.y) / max(abs(toEye.y), 0.35 * length(toEye)) * 0.3;
+  // Old cracks run nearly straight, in three directions, and fade out here and there. Each is a white sheet that goes down into the ice.
+  float healed = 0.0, sheet = 0.0;
+  for (int i = 0; i < 3; i++) {
     float turn = uSnowSeam.x + 0.5 + float(i) * 1.15;
     vec2 way = vec2(cos(turn), sin(turn));
-    float along = dot(vSnowAt.xz, vec2(-way.y, way.x)), lane = dot(vSnowAt.xz, way) * (0.62 + 0.25 * float(i)) + uSnowPlace.x + 0.34 * (texture2D(uSnowRelief, vec2(along * 0.11, uSnowPlace.y + float(i) * 0.37)).z - 0.5);
-    float away = abs(fract(lane) - 0.5), soft = max(fwidth(lane), 0.004);
-    healed = max(healed, (1.0 - smoothstep(0.004, 0.004 + soft, away)) * min(1.0, 0.012 / soft) * smoothstep(0.42, 0.62, texture2D(uSnowRelief, vec2(along * 0.21 + floor(lane) * 0.31, uSnowSeam.y)).z));
+    float along = dot(vSnowAt.xz, vec2(-way.y, way.x)), lane = dot(vSnowAt.xz, way) * (0.95 + 0.45 * float(i)) + uSnowPlace.x + 0.5 * (texture2D(uSnowRelief, vec2(along * 0.11, uSnowPlace.y + float(i) * 0.37)).z - 0.5);
+    float side = fract(lane) - 0.5, soft = max(fwidth(lane), 0.004), shift = dot(inward, way) * (0.95 + 0.45 * float(i));
+    float there = smoothstep(0.36, 0.52, texture2D(uSnowRelief, vec2(along * 0.21 + floor(lane) * 0.31, uSnowSeam.y)).z);
+    healed = max(healed, (1.0 - smoothstep(0.004, 0.004 + soft, abs(side))) * min(1.0, 0.02 / soft) * there);
+    // Share of the depth at which one sees the sheet here.
+    float deep = -side * sign(shift) / max(abs(shift), 0.002);
+    sheet = max(sheet, smoothstep(0.0, 0.08, deep) * pow(1.0 - clamp(deep, 0.0, 1.0), 1.6) * there);
   }
-  vec3 bareIce = mix(iceHue * (0.85 + 0.3 * snowRelief(vSnowAt.xz, vec2(1.1, 0.9)).z), vec3(0.72, 0.84, 0.90), healed * 0.4);
-  diffuseColor.rgb = mix(diffuseColor.rgb, bareIce, snowBare * 0.9);
+  // Clouds of small bubbles froze into the ice well below its surface; between them it is clear and dark.
+  float cloud = snowRelief(vSnowAt.xz + inward * 0.8, vec2(0.62, 0.27)).z + 0.9 * (snowRelief(vSnowAt.xz + inward * 0.5, vec2(2.3, 1.3)).z - 0.5);
+  vec3 bareIce = mix(iceHue * vec3(0.24, 0.45, 0.50), iceHue * vec3(0.72, 0.84, 0.84), smoothstep(0.22, 0.86, cloud));
+  // Only broad lanes are that clear: a small dark spot would look like a hole.
+  bareIce = mix(iceHue * vec3(1.3, 1.2, 1.15), bareIce, smoothstep(0.01, 0.13, swept));
+  bareIce = mix(bareIce, vec3(0.55, 0.77, 0.86), 0.7 * sheet);
+  bareIce = mix(bareIce, vec3(0.88, 0.94, 0.97), 0.9 * healed);
+  diffuseColor.rgb = mix(diffuseColor.rgb, bareIce, snowBare);
   // The sea washes over the rim of some floes and leaves grey, wet slush, in tongues of uneven length.
   float rim = length(vSnowAt.xz) + 0.9 * (snowRelief(vSnowAt.xz + 13.0, vec2(0.24, 0.27)).z - 0.5);
   snowWet = snowShare * uSnowPast.z * smoothstep(2.05, 2.45, rim + 0.25 * uSnowPast.z);
@@ -83,15 +102,16 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.73, 0.85), seam * 0.75);`],
   ['#include <roughnessmap_fragment>', /* glsl */ `
   roughnessFactor = mix(mix(roughnessFactor, 0.88, snowShare * 0.55), 0.34, snowGlaze * 0.8);
-  roughnessFactor = mix(roughnessFactor, 0.27, max(snowBare * 0.75, snowWet * 0.85));`],
+  roughnessFactor = mix(roughnessFactor, 0.27, snowWet * 0.85);
+  roughnessFactor = mix(roughnessFactor, 0.16, snowBare * 0.92);`],
   ['#include <normal_fragment_maps>', /* glsl */ `
   {
-    normal = normalize(mix(normal, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0), snowFill * 0.85));
+    normal = normalize(mix(normal, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0), max(snowFill, snowBare) * 0.85));
     vec3 grain = snowRelief(vSnowAt.xz, vec2(2.9, 1.7));
     // The finest shared relief band has 64 cells per tile; use the
     // maximum anisotropic scale (2.9) to fade before undersampling it.
     float grainFade = snowResolved(snowFootprint(vSnowAt.xz) * 185.6);
-    vec2 slope = (snowDrift.xy * 0.85 + snowBroad.xy * 1.2 + grain.xy * 0.055 * grainFade) * (1.0 - 0.75 * max(snowGlaze, max(snowBare, snowWet)));
+    vec2 slope = (snowDrift.xy * 0.85 + snowBroad.xy * 1.2 + grain.xy * 0.055 * grainFade) * (1.0 - 0.75 * max(snowGlaze, snowWet)) * (1.0 - 0.88 * snowBare) + snowLip;
     // From the floe's own directions to the world's.
     slope = vec2(slope.x * vSnowTurn.y + slope.y * vSnowTurn.x, -slope.x * vSnowTurn.x + slope.y * vSnowTurn.y) + contactRim();
     normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y) * snowShare);

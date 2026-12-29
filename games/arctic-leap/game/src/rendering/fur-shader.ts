@@ -201,6 +201,10 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   furRelief = 0.0;
   float furPaleMask = smoothstep(0.12, 0.40, diffuseColor.r);
   float furSkinShare = smoothstep(0.0004, 0.003, vFur.y);
+#ifdef FUR_SKIN
+  // Dry groom selects the skin/fur blend; wet loft affects geometry, not identity.
+  furSkinShare = smoothstep(0.0004, 0.003, vFur.y / (1.0 - 0.35 * furWet)) * furPaleMask;
+#endif
   float furTone = 0.5;
   vec3 furRoot = vFurRoot / float(${STRAND_TILE});
   vec3 furDx = dFdx(furRoot), furDy = dFdy(furRoot);
@@ -356,6 +360,9 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   float exposed = 0.55, pale = smoothstep(0.42, 0.90, diffuseColor.a), tip = clamp(vFurLock.x, 0.0, 1.0);
 #else
   float exposed = smoothstep(0.15, 0.75, normalize(vFurNormal).y), pale = furPaleMask, tip = furTip;
+#ifdef FUR_SKIN
+  pale = 1.0; // the skin blend already contains furPaleMask
+#endif
 #endif
   float patchTone = mix(furTone, 0.5, furFar);
   float furSnow = uSnow * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, tip) * smoothstep(0.40, 0.75, patchTone);
@@ -370,7 +377,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
 /** Locks lie over one another like shingles: their ends turn down towards the tip, their backs towards the root. */
 const FRAGMENT_NORMAL = /* glsl */ `
 #ifndef FUR_LOCK
-  normal = normalize(normal + (furTangent - normal * dot(furTangent, normal)) * furRelief * mix(0.9, 0.7, furWet));
+  normal = normalize(normal + (furTangent - normal * dot(furTangent, normal)) * furRelief * furShare * mix(0.9, 0.7, furWet));
 #endif
 `;
 
@@ -428,7 +435,7 @@ const FRAGMENT_OCCLUSION = /* glsl */ `
   reflectedLight.indirectDiffuse *= mix(vec3(1.0), furScattered(mix(mix(0.64, 0.84, furFar), 1.0, 0.5 * furDepth + 0.5 * furTip) * (0.5 + 0.5 * furLight), material.diffuseContribution), furShare);
   // Sunlit snow fills the half of the view below the horizon: an upright flank sees half as much of it as the belly. The sky light does not know about the ground.
   float furDown = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y;
-  reflectedLight.indirectDiffuse += uBounce * furDown * uGround * furScattered(mix(0.35, 1.0, furLight), material.diffuseContribution) * BRDF_Lambert(material.diffuseContribution);
+  reflectedLight.indirectDiffuse += uBounce * furDown * uGround * furScattered(mix(0.35, 1.0, furLight), material.diffuseContribution) * BRDF_Lambert(material.diffuseContribution) * furShare;
   reflectedLight.indirectSpecular *= mix(1.0, mix(mix(mix(0.12, 0.38, furGuard), 0.85, furSoaked), 0.08, furPowder), furShare);
   // A film of water on the hair mirrors the sky where one looks along it.
   float furGraze = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
@@ -455,7 +462,7 @@ const after = (source: string, chunk: string, added: string) => replace(source, 
 /** Turns a standard material into one for hair. Everything else (shadows, fog, tone mapping, skin) stays as Three does it. */
 export function furnish(material: MeshStandardMaterial, part: FurPart, uniforms: FurUniforms, steps = 4): void {
   material.defines = { ...material.defines, [`FUR_${part.toUpperCase()}`]: '', FUR_STEPS: steps };
-  material.customProgramCacheKey = () => `fur-vq14-${part}-${steps}`;
+  material.customProgramCacheKey = () => `fur-vq15-${part}-${steps}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     let { vertexShader: v, fragmentShader: f } = shader;

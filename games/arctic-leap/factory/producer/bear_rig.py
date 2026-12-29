@@ -2,6 +2,7 @@
 import numpy as np
 
 from bear_rig_contract import validate_rest
+from core import smoothstep
 
 SHIFT = np.array([0, 0, -.10])  # keeps the ground origin under the middle of the body
 
@@ -67,3 +68,34 @@ RADII = {"body": .16, "pelvis": .16, "tail": .035, "chest": .155, "neck1": .115,
 
 def side_of(name):
     return {"L": 1, "R": -1}.get(name.rpartition(".")[2], 0) if "." in name else 0
+
+
+NECK_STRETCH = np.array([0, .014, .045])  # how far the head sits ahead of where its parts are authored
+HEAD_SCALE, NAPE = 1.09, at(0, .645, .355)  # how much larger it is, from the joint that carries it
+
+
+def reach(p):
+    """Draw out the neck: from the shoulders to the skull every point moves further along, and the head moves and grows as one.
+
+    Head, face, hair and texture are authored around fixed landmarks. This is applied last, to everything alike:
+    skin, locks, face and joints.
+    """
+    q = np.asarray(p, float) - SHIFT
+    along = .86 * q[..., 2] + .5 * (q[..., 1] - .55)
+    share = smoothstep(.150, .325, along) * smoothstep(.36, .50, q[..., 1])
+    return p + (NECK_STRETCH + (HEAD_SCALE - 1) * (p - NAPE)) * np.asarray(share)[..., None]
+
+
+def export_skeleton(bones=None):
+    """The exact author-to-export rest transform shared by the mesh and rig.
+
+    Input is untransformed author-space landmarks, never an exported skeleton.
+    Keeps the existing public skeleton() interface for sculpting and weights.
+    """
+    if bones is None:
+        bones = skeleton()
+    validate_rest(bones)
+    return validate_rest({
+        name: (reach(head), reach(tail), parent)
+        for name, (head, tail, parent) in bones.items()
+    })

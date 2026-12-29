@@ -34,12 +34,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/game/package-lock.json
       - name: Install exact-head dependencies and build
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           npm ci --no-audit --no-fund
           npm run build
-          npx playwright install --with-deps chromium
+      - name: Restore pinned Chromium binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
+      - name: Install Chromium and system dependencies if missing
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Playwright >= 1.60 checks installed Linux packages without apt-get update.
+          # A failed or unavailable check always takes the full installation path.
+          if npx playwright install-deps chromium --dry-run; then
+            echo 'Chromium system dependencies already satisfied'
+            time npx playwright install chromium
+          else
+            time npx playwright install --with-deps chromium
+          fi
       - name: Test fail-closed witness inventory
         run: node --test gpu-ci/coverage-contract.check.mjs
       - name: Verify software graphics (not physical GPU performance)

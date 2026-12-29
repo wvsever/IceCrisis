@@ -198,7 +198,7 @@ test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', asyn
       if (!view) return false;
       const graphics = view.graphics();
       if (graphics.phase === 'lost' || graphics.gpuFailure) throw Error(JSON.stringify(graphics));
-      return graphics.gpuFramesCompleted >= 2 && view.drawn().nodeReflection?.passes >= 2;
+      return graphics.gpuFramesCompleted >= 2 && view.drawn().nodeReflection?.passes >= 2 && view.drawn().nodeReflection?.valid === true;
     }, undefined, { timeout: 90000 });
     const report = await page.evaluate(() => ({ graphics: window.arcticLeap.graphics(), drawn: window.arcticLeap.drawn() }));
     expect(report.graphics.backend).toBe('webgpu');
@@ -210,6 +210,8 @@ test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', asyn
     const mirror = report.drawn.nodeReflection;
     // The mirror shows the scene itself, at half the size of the picture that Sharpness allows.
     expect(mirror.source).toBe('scene');
+    expect(mirror.valid).toBe(true);
+    expect(mirror.skipped).toBeGreaterThanOrEqual(0);
     const { width, height, share } = report.drawn;
     expect(share).toBeGreaterThanOrEqual(0.6);
     expect(share).toBeLessThanOrEqual(1);
