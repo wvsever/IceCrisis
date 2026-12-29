@@ -169,7 +169,8 @@ def cornea_radius(angle):
     return EYE_R * (1 + .045 * smoothstep(.70, 0, angle))
 
 
-def eye(rings=21, segments=32):
+def eye(rings=16, segments=27):
+    # 27 * (2 * 16 - 3) = 783 nondegenerate triangles, within the per-eye budget.
     r = np.radians(np.linspace(0, 112, rings))[:, None]
     a = np.linspace(0, 2 * np.pi, segments + 1)[None]
     d = np.cos(r)[..., None] * GAZE + (np.sin(r) * np.cos(a))[..., None] * OUT + (np.sin(r) * np.sin(a))[..., None] * UP
