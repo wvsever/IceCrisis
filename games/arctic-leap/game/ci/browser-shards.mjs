@@ -66,11 +66,59 @@ function canonical(tests) {
   }
   return [...tests].sort((a,b)=>cmp(key(a),key(b)));
 }
+// Two shards with indivisible groups and asymmetric fixed work. Greedy is a
+// deterministic upper bound; bounded subset-sum improves it without changing
+// coverage or creating another runner. On oversized inventories use greedy.
+export function balance(seconds,fixed) {
+  if(seconds.length<2 || seconds.some(n=>!Number.isSafeInteger(n)||n<=0)
+      || fixed.length!==2 || fixed.some(n=>!Number.isSafeInteger(n)||n<0))
+    throw new Error('Invalid shard weights');
+  const loads=[...fixed], assignment=[];
+  for(const n of seconds) {
+    const i=loads[0]<=loads[1]?0:1;
+    assignment.push(i); loads[i]+=n;
+  }
+  // With very asymmetric fixed work, greedy can put every regular group on one
+  // shard. Move the smallest group, with a stable tie break, to the empty one.
+  if(!assignment.includes(0)||!assignment.includes(1)) {
+    const from=assignment[0], to=1-from;
+    let j=0;
+    for(let i=1;i<seconds.length;i++) if(seconds[i]<seconds[j]) j=i;
+    assignment[j]=to; loads[from]-=seconds[j]; loads[to]+=seconds[j];
+  }
+  const total=seconds.reduce((a,b)=>a+b,0);
+  if(!Number.isSafeInteger(total)||total>120000||seconds.length*(total+1)>2000000)
+    return {assignment,loads};
+  // Each sum records the first group that reached it. Descending iteration
+  // prevents reusing a group; predecessor sums retain their first witness.
+  const prev=new Int32Array(total+1).fill(-1);
+  prev[0]=-2;
+  for(let i=0;i<seconds.length;i++) {
+    const n=seconds[i];
+    for(let sum=total;sum>=n;sum--)
+      if(prev[sum]===-1&&prev[sum-n]!==-1) prev[sum]=i;
+  }
+  let best=Math.max(...loads), chosen=-1;
+  for(let sum=1;sum<total;sum++) {
+    if(prev[sum]===-1) continue;
+    const cost=Math.max(fixed[0]+sum,fixed[1]+total-sum);
+    if(cost<best) { best=cost; chosen=sum; }
+  }
+  if(chosen===-1) return {assignment,loads};
+  const improved=new Array(seconds.length).fill(1);
+  let sum=chosen;
+  while(sum>0) {
+    const i=prev[sum];
+    improved[i]=0; sum-=seconds[i];
+  }
+  return {assignment:improved,loads:[fixed[0]+chosen,fixed[1]+total-chosen]};
+}
+
 export function plan(tests) {
   const all=canonical(tests);
   const fixed=crossings.map(name=>all.filter(t=>replay(t)&&title(t)===name));
   if(fixed.some(x=>x.length!==1)) throw new Error('Exactly one mandatory crossing of each kind required');
-  const loads=[447+31,147], shards=[[],[]], groups=new Map();
+  const fixedLoads=[447+31,147], groups=new Map();
   for(const t of all.filter(t=>!replay(t))) {
     // Only reviewed independent top-level tests are split. If a reviewed file
     // introduces nested suites, keep the entire file together conservatively.
@@ -81,10 +129,9 @@ export function plan(tests) {
   }
   const ranked=[...groups].map(([group,items])=>({group,items,seconds:items.reduce((n,t)=>n+(weights.get(title(t))??60),0)}))
     .sort((a,b)=>b.seconds-a.seconds||cmp(a.group,b.group));
-  for(const group of ranked) {
-    const i=loads[0]<=loads[1]?0:1;
-    shards[i].push(...group.items); loads[i]+=group.seconds;
-  }
+  const {assignment,loads}=balance(ranked.map(g=>g.seconds),fixedLoads);
+  const shards=[[],[]];
+  for(let i=0;i<ranked.length;i++) shards[assignment[i]].push(...ranked[i].items);
   if(shards.some(s=>!s.length)) throw new Error('Empty regular shard');
   return {version:1,sourceRun:'52398034460',unknownTestSeconds:60,estimatedSeconds:loads,
     fixedCrossings:fixed.map(x=>x[0]),regular:shards.map(canonical)};

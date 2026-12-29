@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plan,verify,selector} from './browser-shards.mjs';
+import {plan,verify,selector,balance} from './browser-shards.mjs';
 const t=(file,title,project='')=>({file:'e2e/'+file+'.spec.ts',listFile:file+'.spec.ts',project,titles:Array.isArray(title)?title:[title]});
 const prefix='crosses all ten floes, catches fish and falls in once, with ';
 const fixtures=[
@@ -62,4 +62,40 @@ test('crossing selection must match the one mandatory case exactly',()=>{
   assert.throws(()=>verify(p,[p.fixedCrossings[1]],1,'crossing'));
   assert.throws(()=>verify(p,p.fixedCrossings,1,'crossing'));
   assert.throws(()=>verify(p,[],1,'crossing'));
+});
+
+test('bounded optimizer strictly improves a greedy counterexample and preserves every group',()=>{
+  const seconds=[155,124,122,90,81,60,60,60,60,60,60,60,60];
+  const fixed=[478,147];
+  const result=balance(seconds,fixed);
+  assert.deepEqual(result,balance(seconds,fixed));
+  assert.equal(result.assignment.length,seconds.length);
+  assert.ok(result.assignment.every(i=>i===0||i===1));
+  assert.deepEqual(result.loads,fixed.map((n,i)=>n+seconds.reduce((sum,w,j)=>sum+(result.assignment[j]===i?w:0),0)));
+  assert.equal(Math.max(...result.loads),839);
+  assert.ok(Math.max(...result.loads)<868);
+});
+test('optimal estimated makespan agrees with exhaustive search for small group sets',()=>{
+  for(const seconds of [[1,2],[60,60,60],[155,124,122,90,81,60],[7,2,11,3,5,13]]) {
+    for(const fixed of [[478,147],[10,10],[0,100]]) {
+      let best=Infinity;
+      for(let mask=1;mask<(1<<seconds.length)-1;mask++) {
+        const loads=[...fixed];
+        seconds.forEach((n,j)=>loads[(mask>>j)&1]+=n);
+        best=Math.min(best,Math.max(...loads));
+      }
+      const result=balance(seconds,fixed);
+      assert.equal(Math.max(...result.loads),best);
+      assert.ok(result.assignment.includes(0)&&result.assignment.includes(1));
+    }
+  }
+});
+test('oversized planning falls back to bounded deterministic nonempty allocation',()=>{
+  const seconds=[120001,120002,120003];
+  const result=balance(seconds,[1000000,0]);
+  assert.deepEqual(result,balance(seconds,[1000000,0]));
+  assert.ok(result.assignment.includes(0)&&result.assignment.includes(1));
+  assert.equal(result.loads[0]+result.loads[1],1360006);
+  assert.throws(()=>balance([60],[0,0]));
+  assert.throws(()=>balance([60,0],[0,0]));
 });
