@@ -1,18 +1,23 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
+import type { CoatRecoveryStage } from '../src/rendering/fur-node-recovery-witness';
+import type { Weathering } from '../src/rendering/fur-weather';
+
+interface RecoveryFrame { stage: CoatRecoveryStage; tick: number; mode: string; charge: number; floe: number; energy: number; outcome: string | null; events: string[]; weather: Weathering; stateUnchanged: boolean; actual: string; seed: number; draws: number; triangles: number; layers: number; lockCount: number }
 interface CanonicalResult { status: string; actual?: string; reason?: string; glbSha256?: string; derivativeSha256?: string; clips?: string[] }
 interface CanonicalFrame { actual: string; name: string; time: number; duration: number; draws: number; triangles: number; layers: number; lockCount: number; lockGeometryBytes: number; shellGeometryBytes: number; lockTriangles: number; lockLevels: number[] }
 declare global {
   interface Window {
     canonicalCoat?: CanonicalResult;
     drawCanonicalCoat?: (name: string) => Promise<CanonicalFrame>;
+    drawCanonicalRecovery?: (stage: CoatRecoveryStage) => Promise<RecoveryFrame>;
     restoreCanonicalCoat?: () => boolean;
     disposeCanonicalCoat?: () => void;
   }
 }
 for (const backend of ['webgl', 'webgpu']) {
   test('canonical polar bear node coat: ' + backend, async ({ page }, info) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
     try {
       await server.listen();
@@ -47,8 +52,34 @@ for (const backend of ['webgl', 'webgpu']) {
       expect(swim.lockTriangles).toBeLessThanOrEqual(walk.lockTriangles);
       if (walk.lockLevels.some(n => n > 1)) expect(swim.lockTriangles).toBeLessThan(walk.lockTriangles);
       expect(climb.lockTriangles).toBe(walk.lockTriangles);
+      const recovery: RecoveryFrame[] = [];
+      const stages = ['crouch','flight','swim','climb','recovered'] as const;
+      for (const stage of stages) {
+        const frame = await page.evaluate(stage => window.drawCanonicalRecovery!(stage), stage);
+        expect(frame.actual).toBe(backend);
+        expect(frame.seed).toBe(2);
+        expect(frame.stage).toBe(stage);
+        expect(frame.stateUnchanged).toBe(true);
+        expect(frame.tick).toBeGreaterThan(recovery.at(-1)?.tick ?? 0);
+        expect(frame.energy).toBeGreaterThan(0);
+        expect(frame.outcome).toBeNull();
+        expect(frame.draws).toBeGreaterThan(0);
+        expect(frame.triangles).toBeGreaterThan(0);
+        expect(frame.layers).toBeGreaterThan(0);
+        expect(frame.lockCount).toBeGreaterThan(0);
+        recovery.push(frame);
+        await page.locator('canvas').screenshot({ path: info.outputPath('recovery-' + stage + '.png') });
+      }
+      expect(recovery.map(f => f.mode)).toEqual(['ice','air','swim','climb','ice']);
+      expect(recovery[0]!.charge).toBeGreaterThan(0);
+      expect(recovery[0]!.weather.wet).toBe(0);
+      expect(recovery[2]!.weather.wet).toBeGreaterThan(0);
+      expect(recovery[3]!.weather.wet).toBeGreaterThan(0);
+      expect(recovery[4]!.weather.wet).toBeGreaterThan(0);
+      expect(recovery[4]!.floe).toBe(0);
+      expect(recovery[4]!.events).toEqual(['launch','splash','climb']);
       expect(await page.evaluate(() => window.restoreCanonicalCoat!())).toBe(true);
-      await info.attach('canonical-coat-receipt', { body: JSON.stringify({ status, frames, restored: true }, null, 2), contentType: 'application/json' });
+      await info.attach('canonical-coat-receipt', { body: JSON.stringify({ status, frames, recovery, restored: true }, null, 2), contentType: 'application/json' });
       await page.evaluate(() => window.disposeCanonicalCoat!());
       expect(errors).toEqual([]);
     } finally { await server.close(); }
