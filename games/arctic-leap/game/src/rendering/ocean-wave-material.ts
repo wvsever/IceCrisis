@@ -1,12 +1,12 @@
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { cameraPosition, float, modelPosition, modelWorldMatrix, positionGeometry, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, float, fwidth, modelPosition, modelWorldMatrix, positionGeometry, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { SWELL_FADE } from './water-surface';
 import { oceanSwellNode, oceanSurfaceHeightNode } from './ocean-surface-node';
 import { createSubmergedIceOptics, type SubmergedIceSection } from './ocean-optics';
 import { fresnelSchlick } from './shaders/optics';
 import type { OceanReflection } from './ocean-reflection';
 import { createOceanIceEdges, type OceanIceEdge } from './ocean-ice-edge';
-import { RIPPLE_BANDS, RIPPLE_COUNTS } from './ocean-ripples';
+import { RIPPLE_BANDS, RIPPLE_COUNTS, RIPPLE_FILTER_START, RIPPLE_FILTER_END } from './ocean-ripples';
 import { DAYLIGHT, type LightProfile } from './light';
 import { daylightRadianceNode } from './webgpu-lighting';
 import type { QualityName } from './quality';
@@ -40,14 +40,19 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
   const slope = fragment.slope.sub(offset.div(radius.max(0.0001)).mul(fragment.height.mul(SWELL_FADE))).mul(fade).toVar();
   const toEye = cameraPosition.sub(positionWorld);
   const distance = toEye.length();
-  // Static quality variants: distant fine bands fade continuously; no texture
-  // or compute allocations, and no cosmetic ripple affects support height.
+  // Static quality variants: distance and projected phase footprint both
+  // fade fine bands continuously. No new resource or support-height change.
   const bands = RIPPLE_BANDS.slice(0, RIPPLE_COUNTS[quality]);
   let rx: Node<'float'> = float(0), rz: Node<'float'> = float(0);
   for (const w of bands) {
-    const phase = positionWorld.xz.dot(vec2(w.kx, w.kz)).sub(time.mul(w.omega)).add(w.phase);
+    const spatialPhase = positionWorld.xz.dot(vec2(w.kx, w.kz)).toVar();
+    const phase = spatialPhase.sub(time.mul(w.omega)).add(w.phase);
+    // Evaluate derivatives before the time offset: presentation time is
+    // uniform, but large time values must not erase the spatial footprint.
+    // Fragment derivatives also respond to foreshortening and render scale.
+    const resolved = smoothstep(RIPPLE_FILTER_START, RIPPLE_FILTER_END, fwidth(spatialPhase)).oneMinus();
     const gradient = phase.cos().mul(w.amplitude)
-      .mul(smoothstep(w.reach * 0.45, w.reach, distance).oneMinus());
+      .mul(smoothstep(w.reach * 0.45, w.reach, distance).oneMinus()).mul(resolved);
     rx = rx.add(gradient.mul(w.kx));
     rz = rz.add(gradient.mul(w.kz));
   }
