@@ -101,21 +101,21 @@ test('oversized planning falls back to bounded deterministic nonempty allocation
 });
 
 test('all profiles partition every identity exactly once and keep grouped tests together',()=>{
-  for(const profile of [2,4,5]) {
+  for(const profile of [2,3,4,5]) {
     const p=plan(fixtures,profile), layout=profileLayout(profile);
     assert.deepEqual(p,plan([...fixtures].reverse(),profile));
     assert.equal(p.regular.length,layout.regular);
     assert.equal(p.estimatedSeconds.length,profile);
-    assert.deepEqual(p.crossingLanes,profile===2?[1,2]:[profile-1,profile]);
+    assert.deepEqual(p.crossingLanes,profile===2?[1,2]:profile===3?[3,2]:[profile-1,profile]);
     assert.deepEqual([...p.fixedCrossings,...p.regular.flat()].map(selector).sort(),fixtures.map(selector).sort());
     assert.ok(p.regular.every(s=>s.length));
     assert.ok(p.regular.some(s=>s.filter(x=>x.file==='e2e/new.spec.ts').length===2));
   }
-  assert.throws(()=>plan(fixtures,3));
+  assert.throws(()=>plan(fixtures,6));
   assert.throws(()=>plan(fixtures.slice(0,4),5));
 });
 test('final gate rejects missing, stale or substituted lane evidence across all profiles',()=>{
-  for(const profile of [2,4,5]) {
+  for(const profile of [2,3,4,5]) {
     const p=plan(fixtures,profile), files=new Map();
     for(let i=1;i<=profile;i++) {
       files.set('discovery-'+i+'.json',fixtures);
@@ -140,4 +140,13 @@ test('final gate rejects missing, stale or substituted lane evidence across all 
     files.set('discovery-'+profile+'.json',[...fixtures,t('new','extra test')]);
     assert.throws(()=>verifyRun(profile,read));
   }
+});
+
+test('three-runner profile isolates the canonical crossing and accounts for the shared proxy crossing',()=>{
+  const p=plan(fixtures,3);
+  assert.deepEqual(p.crossingLanes,[3,2]);
+  assert.equal(p.estimatedSeconds[2],447);
+  assert.equal(p.estimatedSeconds.reduce((a,b)=>a+b,0),plan(fixtures,2).estimatedSeconds.reduce((a,b)=>a+b,0));
+  assert.ok(p.estimatedSeconds[1]>=147);
+  assert.deepEqual(p.fixedCrossings,plan(fixtures,5).fixedCrossings);
 });

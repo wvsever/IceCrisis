@@ -12,9 +12,9 @@ on:
         type: string
         required: false
       browser_runners:
-        description: Browser execution profile (2 compact, 4 parallel, 5 fast)
+        description: Browser execution profile (2 compact, 3 balanced, 4 parallel, 5 fast)
         type: choice
-        options: ['2', '4', '5']
+        options: ['2', '3', '4', '5']
         default: '5'
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        shard: ${{ fromJSON((inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '2' && '[1,2]' || (inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '4' && '[1,2,3,4]' || '[1,2,3,4,5]') }}
+        shard: ${{ fromJSON((inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '2' && '[1,2]' || (inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '3' && '[1,2,3]' || (inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '4' && '[1,2,3,4]' || '[1,2,3,4,5]') }}
     timeout-minutes: 30
     env:
       PROFILE: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5' }}
@@ -123,7 +123,7 @@ jobs:
           time npm run test:browser -- --forbid-only --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --output=test-results/regular-${{ matrix.shard }} --reporter=list,json,./ci/browser-inventory.mjs
           node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-${{ matrix.shard }}.json" "$ARCTIC_TEST_INVENTORY" ${{ matrix.shard }}
       - name: Play one complete mandatory crossing
-        if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') && (env.PROFILE == '2' || (env.PROFILE == '4' && matrix.shard >= 3) || (env.PROFILE == '5' && matrix.shard >= 4)) }}
+        if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') && (env.PROFILE == '2' || (env.PROFILE == '3' && matrix.shard >= 2) || (env.PROFILE == '4' && matrix.shard >= 3) || (env.PROFILE == '5' && matrix.shard >= 4)) }}
         env:
           LANE: ${{ matrix.shard }}
         shell: bash
@@ -132,6 +132,7 @@ jobs:
           mkdir -p ci-evidence/timing
           case "$PROFILE" in
             2) crossing="$LANE" ;;
+            3) case "$LANE" in 2) crossing=2 ;; 3) crossing=1 ;; *) exit 1 ;; esac ;;
             4) crossing=$((LANE-2)) ;;
             5) crossing=$((LANE-3)) ;;
             *) exit 1 ;;
