@@ -11,6 +11,7 @@ from bear_motion import clips
 from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HIP, KNEE, RADII, SHIFT, SHOULDER, WRIST,
                       at, side_of, skeleton, reach, NECK_STRETCH, HEAD_SCALE, NAPE, export_skeleton)
 from bear_rig_contract import skin_diagnostics
+from bear_groom_rest import export_normals, export_tips
 from core import capsule, ellipsoid, fbm, loft, smax, smin, smoothstep
 from rig import limit, skin_weights
 from bear_weights import isolate_distal_weights
@@ -248,16 +249,19 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     # The final neck/head reach can change a valid author-space tangent into
     # a degenerate one. Keep the original positions for coat baking and skinning.
     exported = reach(joined)
+    # The author normals remain the inputs for the procedural texture, groom
+    # and card generation. Only export geometry uses the transported normals.
+    exported_normals = export_normals(joined, normals, reach)
     known = {v.tobytes(): i for i, v in enumerate(exported)}
 
     def source(v):
         return np.array([known[x.tobytes()] for x in v])
 
-    export_verts, tri, uv, normals = bio.surface(
+    export_verts, tri, uv, export_n = bio.surface(
         exported, np.concatenate([t + s for (_, t, _), s in zip(parts, start)]),
-        lambda v: normals[source(v)], spread=lambda v: enlarge(joined[source(v)]))
+        lambda v: exported_normals[source(v)], spread=lambda v: enlarge(joined[source(v)]))
     indices = source(export_verts)
-    verts, kind = joined[indices], kinds[indices]
+    verts, kind, normals = joined[indices], kinds[indices], normals[indices]
     bones = skeleton()
     names, weights = weigh(verts, tri, kind, bones)
 
@@ -274,11 +278,14 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     maps = np.zeros((*mask.shape, 6), np.float32)
     maps[mask] = np.concatenate([color, occ[:, None], rough[:, None], np.zeros((len(occ), 1))], 1)
     maps = core.dilate(maps, mask)
-    body = bio.mesh_object("Bear body", export_verts, tri, uv, normals)
+    body = bio.mesh_object("Bear body", export_verts, tri, uv, export_n)
     body.data.materials.append(bio.material("bear-coat", core.to8(maps[..., :3]), core.to8(maps[..., 3:]), core.encode_normal(normal)))
     tip = hair(verts, normals) * (kind == FUR)[:, None]
     tip = soften(tri, tip, np.linalg.norm(tip, axis=1) < 1e-6, 3)
-    bio.extra(body, tri, np.concatenate([tip, bear_coat.clumping(verts)[:, None]], 1))
+    # UV payload is a displacement in export rest space, just like card
+    # positions. Keep the original author-space tip for sampling the locks.
+    export_tip = export_tips(verts, tip, reach)
+    bio.extra(body, tri, np.concatenate([export_tip, bear_coat.clumping(verts)[:, None]], 1))
     # Grooming channels are payloads, not the normal map's tangent UV set.
     body.data.uv_layers.active = body.data.uv_layers["UVMap"]
     body.data.uv_layers["UVMap"].active_render = True
@@ -290,7 +297,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     share = rng.dirichlet((1, 1, 1), len(face))
     p, n, t, w = ((x[tri[face]] * share[..., None]).sum(1) for x in (verts, normals, tip, weights))
     cv, ct, cuv, cn, cw = bear_coat.locks(p, n / np.linalg.norm(n, axis=1, keepdims=True), t, w, lock_count, 2)
-    fur = bio.mesh_object("Bear fur cards", reach(cv), ct, cuv, cn)
+    fur = bio.mesh_object("Bear fur cards", reach(cv), ct, cuv, export_normals(cv, cn, reach))
     fur.data.materials.append(bio.material("bear-fur", bear_coat.lock_texture(), roughness=.85, cutout=True))
 
     detail, material, weight = [], [], []
