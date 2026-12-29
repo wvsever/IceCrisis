@@ -9,7 +9,8 @@ import core
 from bear_coat import FUR, NOSE, PAD, hair
 from bear_motion import clips
 from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HIP, KNEE, RADII, SHIFT, SHOULDER, WRIST,
-                      at, side_of, skeleton)
+                      at, side_of, skeleton, reach, NECK_STRETCH, HEAD_SCALE, NAPE, export_skeleton)
+from bear_rig_contract import skin_diagnostics
 from core import capsule, ellipsoid, fbm, loft, smax, smin, smoothstep
 from rig import limit, skin_weights
 from bear_weights import isolate_distal_weights
@@ -171,22 +172,6 @@ def verify_heel_pad_embedding():
             raise ValueError("Hind heel pad attachment rim is not embedded in skin")
 
 
-NECK_STRETCH = np.array([0, .014, .045])  # how far the head sits ahead of where its parts are authored
-HEAD_SCALE, NAPE = 1.09, at(0, .645, .355)  # how much larger it is, from the joint that carries it
-
-
-def reach(p):
-    """Draw out the neck: from the shoulders to the skull every point moves further along, and the head moves and grows as one.
-
-    Head, face, hair and texture are authored around fixed landmarks. This is applied last, to everything alike:
-    skin, locks, face and joints.
-    """
-    q = np.asarray(p, float) - SHIFT
-    along = .86 * q[..., 2] + .5 * (q[..., 1] - .55)
-    share = smoothstep(.150, .325, along) * smoothstep(.36, .50, q[..., 1])
-    return p + (NECK_STRETCH + (HEAD_SCALE - 1) * (p - NAPE)) * np.asarray(share)[..., None]
-
-
 def enlarge(v):
     """Pull the head, nose and pads apart for the texture layout, so fine skin gets more texels."""
     out = np.array(v)
@@ -342,11 +327,23 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     face.data.materials.append(bio.material("bear-claw", bear_face.claw_texture(), roughness=.42))
     face.data.materials.append(bio.material("bear-mouth", wet, wet_orm))
 
-    bones = {n: (reach(head), reach(tail), parent) for n, (head, tail, parent) in bones.items()}
+    bones = export_skeleton(bones)
+    # Verify the exact matrices passed to Blender, including detail and groom
+    # influences, rather than only testing the pre-export body weighting.
+    fur_weights = limit(cw)
+    detail_weights = limit(np.concatenate(weight))
+    for label, obj, matrix in (("body", body, weights), ("fur", fur, fur_weights),
+                               ("details", face, detail_weights)):
+        if len(matrix) != len(obj.data.vertices):
+            raise ValueError(f"{label}: skin weight/vertex count mismatch")
+        try:
+            skin_diagnostics(names, matrix, bones)
+        except ValueError as exc:
+            raise ValueError(f"{label}: {exc}") from exc
     rig = bio.armature("Bear rig", bones)
     bio.bind(body, rig, names, weights)
-    bio.bind(fur, rig, names, limit(cw))
-    bio.bind(face, rig, names, limit(np.concatenate(weight)))
+    bio.bind(fur, rig, names, fur_weights)
+    bio.bind(face, rig, names, detail_weights)
     bio.animate(rig, clips(bones))
     print("triangles: skin", len(tri), "locks", len(ct), "details", sum(len(d[1]) for d in detail))
     lo, hi = reach(verts).min(0), reach(verts).max(0)

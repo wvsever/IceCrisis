@@ -63,3 +63,26 @@ compression, clipping, paw slip and export joint/clip parity. Record exact
 master/GLB hashes, frame and camera, and independently review renders.
 No numeric anatomical range is asserted here. No asset promotion, runtime
 model replacement, collision change, or production authorization.
+
+
+## Increment 2 — exact exporter rest skeleton and bind validation
+
+Baseline: `7adf3218eb663af4ff638bd399861247b8ea8e07`. The former review generator sampled the
+pre-transform author skeleton, although the actual producer stretches the
+neck and scales the head before Blender armature creation and clip solving.
+Move the unchanged shared reach transform into the rig module; the producer
+and standalone review use the same validated `export_skeleton()` helper.
+The original `skeleton()` remains the sculpting/weighting interface.
+The JSON report distinguishes the two spaces; its skeleton contact sheet
+and per-frame joint diagnostics now use the actual producer export-rest
+landmarks (still in author axes, not Blender or glTF coordinates).
+It does not load the committed GLB or claim evaluated mesh acceptance.
+
+Validate the actual body, fur-card and detail weight matrices and vertex
+counts immediately before Blender binding. Reject invalid matrices rather
+than letting missing or non-normalized influences silently affect export.
+Existing four-weight reduction, bone names, rest transform, authored clips,
+geometry and collision remain unchanged. No independent digit controls or
+corrective shapes are introduced. The new tests cover the export transform
+and every authored frame on the transformed skeleton. Exact-head Blender
+render/export and evaluated skin deformation evidence remain separate.

@@ -974,6 +974,33 @@ class AdultRigInterface(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid pose"):
             pose_diagnostics(bones, p)
 
+    def test_export_skeleton_matches_existing_mesh_transform(self):
+        from bear_rig_contract import landmarks
+        author = bear_rig.skeleton()
+        exported = bear_rig.export_skeleton(author)
+        for name, (head, tail, parent) in author.items():
+            a, b, p = exported[name]
+            np.testing.assert_array_equal(a, bear.reach(head))
+            np.testing.assert_array_equal(b, bear.reach(tail))
+            self.assertEqual(p, parent)
+        self.assertGreater(np.linalg.norm(exported["head"][0] - author["head"][0]), .01)
+        for name in ("paw.L", "foot.R", "root"):
+            np.testing.assert_array_equal(exported[name][0], author[name][0])
+        self.assertEqual(landmarks(exported), landmarks(bear_rig.export_skeleton()))
+
+    def test_export_pose_joint_integrity_for_all_clips(self):
+        from bear_rig_contract import CLIPS, pose_diagnostics
+        bones = bear_rig.export_skeleton()
+        motions = bear_motion.clips(bones)
+        self.assertEqual(tuple(motions), CLIPS)
+        for name, frames in motions.items():
+            for i, p in enumerate(frames):
+                with self.subTest(clip=name, frame=i):
+                    result = pose_diagnostics(bones, p)
+                    self.assertLess(result["max_rotation_error"], 1e-8)
+                    for paw in result["paws"].values():
+                        self.assertLess(paw["max_joint_gap_m"], 1e-8)
+
     def test_skin_contract_rejects_invalid_weights(self):
         from bear_rig_contract import skin_diagnostics
         bones = bear_rig.skeleton()
