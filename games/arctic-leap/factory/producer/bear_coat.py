@@ -164,37 +164,42 @@ def toe_gap(q):
     return out
 
 
+def scalar_mix(a, b, weight):
+    """Blend per-sample scalars, including batches of exactly three points."""
+    return np.asarray(a) * (1 - weight) + np.asarray(b) * weight
+
+
 def fur_length(q, n):
     r = regions(q)
     a, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
     under = smoothstep(.1, -.7, n[:, 1])
     behind = smoothstep(-.1, -.8, n[:, 2])
     trunk = .038 + .010 * smoothstep(.62, .50, y)
-    trunk = mix(trunk, .046, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
+    trunk = scalar_mix(trunk, .046, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
     # Compact adult limb coat: leave elbows, hocks and weight-bearing
     # contours readable; a modest fringe remains at the rear of the limb.
     inside = smoothstep(.0, -.6, n[:, 0] * np.sign(q[:, 0]))
     limb = .036 + .009 * smoothstep(.10, .28, y) + (.018 * behind + .007 * inside) * smoothstep(.06, .20, y)
-    length = mix(mix(trunk, limb, r["limb"]), .066, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
-    length = mix(length, .016 - .007 * smoothstep(-.3, -.8, n[:, 1]), smoothstep(.150, .080, y))
+    length = scalar_mix(scalar_mix(trunk, limb, r["limb"]), .066, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
+    length = scalar_mix(length, .016 - .007 * smoothstep(-.3, -.8, n[:, 1]), smoothstep(.150, .080, y))
     length = np.maximum(length * (1 - .55 * toe_front(q)), .0038)
-    face = mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
-    face = mix(face, .0145, smoothstep(.45, .50, z))
-    face = mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
+    face = scalar_mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
+    face = scalar_mix(face, .0145, smoothstep(.45, .50, z))
+    face = scalar_mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
     # Shorter towards the eyes, so none hangs into them.
     # Most of all in front of them: the hair is combed back, so there it would lie across the ball.
     d = np.stack([a, y, z], 1) - (EYE - SHIFT)
     eye = np.linalg.norm(d, axis=1)
-    length = mix(length, face * (1 - (.34 + .44 * smoothstep(-.004, .008, d[:, 2])) * smoothstep(.036, .016, eye)), r["head"])
-    return np.maximum(mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71)), .0045)
+    length = scalar_mix(length, face * (1 - (.34 + .44 * smoothstep(-.004, .008, d[:, 2])) * smoothstep(.036, .016, eye)), r["head"])
+    return np.maximum(scalar_mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71)), .0045)
 
 
 def stand(q, n):
     """Rise of a hair over its length along the skin."""
     r = regions(q)
     s = .40 + .12 * smoothstep(0, -.8, n[:, 1]) + .06 * smoothstep(-.22, -.34, q[:, 2]) - .06 * r["limb"]
-    s = mix(s, .38 + .12 * toe_front(q), r["paw"])
-    return mix(s, .42 - .04 * r["muzzle"], r["head"])
+    s = scalar_mix(s, .38 + .12 * toe_front(q), r["paw"])
+    return scalar_mix(s, .42 - .04 * r["muzzle"], r["head"])
 
 
 def hair(p, n):
@@ -213,8 +218,8 @@ def clumping(p):
     q = p - SHIFT
     r = regions(q)
     c = .28 + .25 * smoothstep(.45, .20, q[:, 1]) + .12 * smoothstep(-.20, -.35, q[:, 2]) + .12 * fbm(p * 8, 2, 41)
-    c = mix(c, .18, r["paw"])
-    return np.clip(mix(c, .28 - .18 * r["muzzle"], r["head"]), 0, 1)
+    c = scalar_mix(c, .18, r["paw"])
+    return np.clip(scalar_mix(c, .28 - .18 * r["muzzle"], r["head"]), 0, 1)
 
 
 # PB-08 grooming field contract v1. Relative artistic controls, not measured
@@ -225,16 +230,16 @@ GROOM_FIELD_VERSION = 1
 def regional_density(q, n):
     """Normalized underfur and guard-hair coverage weights, before LOD."""
     r = regions(q)
-    under = mix(.91, .96, r["neck"])
-    under = mix(under, .88, r["limb"])
-    under = mix(under, .84, r["paw"])
-    under = mix(under, .85, r["head"])
-    under = mix(under, .78, r["muzzle"])
-    guard = mix(.72, .82, np.maximum(r["shoulder"], r["rump"]))
-    guard = mix(guard, .52, r["limb"])
-    guard = mix(guard, .26, r["paw"])
-    guard = mix(guard, .43, r["head"])
-    guard = mix(guard, .22, r["muzzle"])
+    under = scalar_mix(.91, .96, r["neck"])
+    under = scalar_mix(under, .88, r["limb"])
+    under = scalar_mix(under, .84, r["paw"])
+    under = scalar_mix(under, .85, r["head"])
+    under = scalar_mix(under, .78, r["muzzle"])
+    guard = scalar_mix(.72, .82, np.maximum(r["shoulder"], r["rump"]))
+    guard = scalar_mix(guard, .52, r["limb"])
+    guard = scalar_mix(guard, .26, r["paw"])
+    guard = scalar_mix(guard, .43, r["head"])
+    guard = scalar_mix(guard, .22, r["muzzle"])
     coverage = (1 - bare(q)) * (1 - .60 * ear_recess(q, n))
     return under * coverage, guard * coverage
 
@@ -251,9 +256,9 @@ def grooming_fields(p, n):
     tip = hair(p, n)
     length = np.linalg.norm(tip, axis=1)
     under, guard = regional_density(q, n)
-    under_ratio = mix(.48, .62, np.maximum(r["head"], r["paw"]))
+    under_ratio = scalar_mix(.48, .62, np.maximum(r["head"], r["paw"]))
     dry = clumping(p)
-    wet = mix(dry, .75, .70 * (1 - .65 * r["muzzle"]))
+    wet = scalar_mix(dry, .75, .70 * (1 - .65 * r["muzzle"]))
     snow = np.maximum(n[:, 1], 0) * under * (1 - .8 * r["muzzle"])
     return dict(tip_m=tip, guard_length_m=length, underfur_length_m=length * under_ratio,
                 underfur_density=under, guard_density=guard, dry_clumping=dry,
