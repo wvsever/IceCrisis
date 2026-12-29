@@ -5,6 +5,7 @@ import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isLight } from './rendering/light-names';
 import { isQuality } from './rendering/quality';
+import { backendRequest, BackendStartupError } from './rendering/backend-selection';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const title = find('title'), container = find('game'), start = find<HTMLButtonElement>('start'), problem = find('problem');
@@ -62,7 +63,7 @@ start.addEventListener('click', async () => {
       },
       ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
-      graphicsBackend: parameters.has('debug') && parameters.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2',
+      graphicsBackend: backendRequest(parameters.has('debug'), parameters.get('backend')),
       graphicsProbe: parameters.has('gpuProbe'),
       graphicsRecoveryProbe: parameters.has('debug') && parameters.get('gpuProbe') === 'recovery',
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
@@ -81,7 +82,7 @@ start.addEventListener('click', async () => {
     problem.textContent = parameters.has('debug') && parameters.get('backend') === 'webgpu'
       ? (light.value === 'aurora'
         ? 'Experimental WebGPU startup failed: polar night is not yet supported. Choose daylight or remove backend=webgpu.'
-        : 'Experimental WebGPU startup failed. Remove backend=webgpu to use the established WebGL 2 game.')
+        : `Experimental WebGPU startup failed${error instanceof BackendStartupError ? ': ' + error.reason : ''}. Remove backend=webgpu to use the established WebGL 2 game.`)
       : 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
     problem.hidden = false;
   } finally {
