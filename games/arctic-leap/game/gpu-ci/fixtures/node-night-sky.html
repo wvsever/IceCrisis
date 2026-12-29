@@ -72,9 +72,25 @@ async function initialize() {
     if (device) device.pushErrorScope('validation');
     try {
       await renderer.compileAsync(probeScene, probeCamera);
+      // Three's light nodes cache per-frame updates. Submit each distinct
+      // lighting state inside its own renderer animation frame, as gameplay
+      // does, rather than issuing multiple draws within one node frame.
+      let pendingFrame;
+      await renderer.setAnimationLoop(() => {
+        const draw = pendingFrame;
+        pendingFrame = undefined;
+        draw?.();
+      });
       for (const intensity of [0, steady, 0]) {
-        lighting.behind.intensity = intensity;
-        renderer.render(probeScene, probeCamera);
+        await new Promise((resolve, reject) => {
+          pendingFrame = () => {
+            try {
+              lighting.behind.intensity = intensity;
+              renderer.render(probeScene, probeCamera);
+              resolve();
+            } catch (error) { reject(error); }
+          };
+        });
         const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
         if (device) await device.queue.onSubmittedWorkDone();
         if (bytes.length !== width * height * 4) throw Error('Invalid night fill readback');
@@ -90,8 +106,12 @@ async function initialize() {
       }
     } finally {
       try {
-        if (device) { const error = await device.popErrorScope(); if (error) gpuErrors.push(error.message); }
-      } finally { lighting.dispose(); geometry.dispose(); material.dispose(); }
+        await renderer.setAnimationLoop(null);
+      } finally {
+        try {
+          if (device) { const error = await device.popErrorScope(); if (error) gpuErrors.push(error.message); }
+        } finally { lighting.dispose(); geometry.dispose(); material.dispose(); }
+      }
     }
     if (gpuErrors.length) throw Error(gpuErrors.join('; '));
     return { actual, samples, castsShadow: lighting.behind.castShadow };
