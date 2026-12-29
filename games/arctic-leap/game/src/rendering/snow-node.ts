@@ -8,7 +8,7 @@ import {
 import { oceanSurfaceHeightNode } from './ocean-surface-node';
 import { absorptionTransmission, fresnelSchlick } from './shaders/optics';
 import type { Contact } from './contact';
-import { reliefTexture, snowPatterns, type SnowPattern } from './snow-pattern';
+import { reliefTexture, SNOW_LAYERS, snowPatterns, type SnowPattern } from './snow-pattern';
 
 /** Static feature switches for controlled comparisons; default enables the qualified quality profile. */
 export interface SnowNodeFeatures {
@@ -87,6 +87,12 @@ export class SnowNodeMaterials {
     const broad = broadRelief.z, drift = driftRelief.z;
     const base = materialColor.rgb;
     const up = smoothstep(0.55, 0.85, normalWorldGeometry.y);
+    // The wind packs snow in layers and cuts them off again: low steps, with hard, greyer snow at their foot and soft, bright snow on top.
+    const layer = mix(broad, drift, SNOW_LAYERS.drift).toVar(), layerSoft = fwidth(layer).max(SNOW_LAYERS.edge).toVar(), cuts = vec3(...SNOW_LAYERS.cuts);
+    const layers = smoothstep(cuts.sub(layerSoft), cuts.add(layerSoft), vec3(layer)).toVar();
+    // As wide as a pixel at least, and so much lower: far away the steps fade instead of flickering.
+    const cut = mix(broadRelief.xy, driftRelief.xy, SNOW_LAYERS.drift).mul(dot(layers.mul(layers.oneMinus()), vec3(4)))
+      .mul(float(SNOW_LAYERS.edge).div(layerSoft).min(1)).mul(SNOW_LAYERS.slope);
     const originalSnow = smoothstep(0.42, 0.68, min(base.r, base.g)).mul(up);
     // Snow-filled cracks are restricted to upward-facing interior surfaces.
     // No height change, and the rim remains readable.
@@ -151,6 +157,7 @@ export class SnowNodeMaterials {
     const dirt = coverage.mul(happened(past.y, () => smoothstep(0.38, 0.66, relief(p.add(31), 0.21, 0.07).z)
       .mul(smoothstep(0.30, 0.75, relief(p.add(2.2), 0.83, 0.19).z.mul(0.6)
         .add(height(p.x.mul(0.79).sub(p.y.mul(0.61)).mul(0.57), p.x.mul(0.61).add(p.y.mul(0.79)).mul(0.57)).mul(0.4))))));
+    const hard = coverage.mul(dot(layers, vec3(...SNOW_LAYERS.soft)).oneMinus()).toVar();
     const glaze = coverage.mul(smoothstep(0.55, 0.68, float(1.12).sub(broad.mul(0.7)).sub(drift.mul(0.3))));
     // Soft, narrow refrozen seam. Its width is cosmetic, never a new crevasse.
     const direction = vec2(seam.x.cos(), seam.x.sin());
@@ -168,11 +175,16 @@ export class SnowNodeMaterials {
     // Same cosmetic wave height and origin as the ocean surface. Limit this
     // response to a thin steep-face band, not the playable snowy top or deep
     // submerged surfaces (the ocean owns submerged extinction/refraction).
-    const relative = positionWorld.y.sub(oceanSurfaceHeightNode(positionWorld.xz,
-      this.water.time, this.water.origin)).toVar();
-    const waterWet = wall.mul(smoothstep(-0.20, -0.05, relative))
-      .mul(smoothstep(0.01, 0.12, relative).oneMinus())
-      .mul(drift.mul(0.35).add(0.65)).mul(this.water.active);
+    // Most of the picture of a floe is its top, so the waves are only worked out for the faces.
+    const waterWet = Fn(() => {
+      const found = float(0).toVar(), steep = wall.toVar(), uneven = drift.toVar();
+      If(steep.greaterThan(0), () => {
+        const relative = positionWorld.y.sub(oceanSurfaceHeightNode(positionWorld.xz, this.water.time, this.water.origin)).toVar();
+        found.assign(steep.mul(smoothstep(-0.20, -0.05, relative)).mul(smoothstep(0.01, 0.12, relative).oneMinus())
+          .mul(uneven.mul(0.35).add(0.65)).mul(this.water.active));
+      });
+      return found;
+    })().toVar();
     const depth = positionWorld.y.negate().max(0).min(1.5);
     const path = depth.mul(0.55).add(0.18);
     // Air/ice normal incidence reflectance ~0.018. A bounded slab proxy
@@ -200,13 +212,13 @@ export class SnowNodeMaterials {
     const ice = mix(layered, vec3(0.27, 0.46, 0.57), wall.mul(fissure).mul(0.16));
     const filled = mix(mix(ice, vec3(0.86, 0.90, 0.94), fill), vec3(0.93, 0.95, 0.965), coverage.mul(0.45));
     const drifted = filled.mul(mix(vec3(1), mix(vec3(0.90, 0.935, 0.965), vec3(1.03), drift), coverage));
-    const glazed = mix(drifted, vec3(0.55, 0.76, 0.87), glaze.mul(0.7));
+    const glazed = mix(drifted.mul(mix(vec3(1.05), vec3(0.56, 0.68, 0.79), hard)), vec3(0.55, 0.76, 0.87), glaze.mul(0.7));
     const exposed = mix(glazed, bareIce, bare);
     const washed = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
     const soiled = mix(washed, washed.mul(vec3(0.50, 0.40, 0.28)), dirt.mul(0.8));
     const dryColor = mix(soiled, vec3(0.50, 0.73, 0.85), crack.mul(0.75));
     const snowColor = mix(dryColor, dryColor.mul(vec3(0.67, 0.81, 0.89)), waterWet.mul(0.8));
-    const dryRoughness = mix(mix(materialRoughness, 0.88, coverage.mul(0.55)), 0.34, glaze.mul(0.8));
+    const dryRoughness = mix(mix(mix(materialRoughness, 0.88, coverage.mul(0.55)), 0.62, hard.mul(0.6)), 0.34, glaze.mul(0.8));
     const historyRoughness = mix(mix(dryRoughness, 0.27, wet.mul(0.85)), 0.16, bare.mul(0.92));
     const baseRoughness = mix(historyRoughness, 0.22, waterWet.mul(0.85));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
@@ -251,7 +263,7 @@ export class SnowNodeMaterials {
     m.colorNode = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65));
     m.roughnessNode = mix(mix(baseRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8));
     // The slopes come with the samples above. Glazed, bare and washed places are smooth; the snow in a crack is level.
-    const slope = driftRelief.xy.mul(0.85).add(broadRelief.xy.mul(1.2)).add(grain.xy.mul(0.055)).mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage));
+    const slope = driftRelief.xy.mul(0.85).add(broadRelief.xy.mul(1.2)).add(grain.xy.mul(0.055).mul(hard.mul(1.4).add(1))).add(cut).mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage));
     // From the floe's own directions to the world's: floes only drift and turn.
     const lean = modelWorldMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz.add(vec3(rim.x, 0, rim.y));
     const level = mix(materialNormal as unknown as Node<'vec3'>, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, max(fill, bare).mul(0.85)).normalize();
