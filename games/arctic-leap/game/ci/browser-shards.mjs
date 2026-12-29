@@ -114,11 +114,18 @@ export function balance(seconds,fixed) {
   return {assignment:improved,loads:[fixed[0]+chosen,fixed[1]+total-chosen]};
 }
 
-export function plan(tests) {
+export function profileLayout(profile) {
+  if(![2,4,5].includes(profile)) throw new Error('Browser runner profile must be 2, 4 or 5');
+  const regular=profile===5?3:2;
+  return {regular,crossingLanes:profile===2?[1,2]:[profile-1,profile]};
+}
+
+export function plan(tests,profile=2) {
+  const layout=profileLayout(profile);
   const all=canonical(tests);
   const fixed=crossings.map(name=>all.filter(t=>replay(t)&&title(t)===name));
   if(fixed.some(x=>x.length!==1)) throw new Error('Exactly one mandatory crossing of each kind required');
-  const fixedLoads=[447+31,147], groups=new Map();
+  const fixedLoads=profile===2?[447+31,147]:[31,...new Array(layout.regular-1).fill(0)], groups=new Map();
   for(const t of all.filter(t=>!replay(t))) {
     // Only reviewed independent top-level tests are split. If a reviewed file
     // introduces nested suites, keep the entire file together conservatively.
@@ -129,29 +136,62 @@ export function plan(tests) {
   }
   const ranked=[...groups].map(([group,items])=>({group,items,seconds:items.reduce((n,t)=>n+(weights.get(title(t))??60),0)}))
     .sort((a,b)=>b.seconds-a.seconds||cmp(a.group,b.group));
-  const {assignment,loads}=balance(ranked.map(g=>g.seconds),fixedLoads);
-  const shards=[[],[]];
+  if(ranked.length<layout.regular) throw new Error('Not enough independent regular groups');
+  let assignment,loads;
+  if(layout.regular===2) ({assignment,loads}=balance(ranked.map(g=>g.seconds),fixedLoads));
+  else {
+    // Three-way longest-processing-time allocation. Seed each lane once.
+    loads=[...fixedLoads]; assignment=[];
+    for(const [j,g] of ranked.entries()) {
+      const i=j<layout.regular?j:loads.indexOf(Math.min(...loads));
+      assignment.push(i); loads[i]+=g.seconds;
+    }
+  }
+  const shards=Array.from({length:layout.regular},()=>[]);
   for(let i=0;i<ranked.length;i++) shards[assignment[i]].push(...ranked[i].items);
   if(shards.some(s=>!s.length)) throw new Error('Empty regular shard');
-  return {version:1,sourceRun:'52398034460',unknownTestSeconds:60,estimatedSeconds:loads,
+  return {version:2,profile,crossingLanes:layout.crossingLanes,sourceRun:'52398034460',unknownTestSeconds:60,estimatedSeconds:profile===2?loads:[...loads,447,147],
     fixedCrossings:fixed.map(x=>x[0]),regular:shards.map(canonical)};
 }
 export function verify(p,selected,shard,kind='regular') {
-  if(![1,2].includes(shard)) throw new Error('Invalid shard');
+  const layout=profileLayout(p.profile);
   if(!['regular','crossing'].includes(kind)) throw new Error('Invalid selection kind');
+  if(kind==='regular'&&(!Number.isInteger(shard)||shard<1||shard>layout.regular)) throw new Error('Invalid regular shard');
+  if(kind==='crossing'&&![1,2].includes(shard)) throw new Error('Invalid crossing');
   const expected=kind==='crossing'?[p.fixedCrossings[shard-1]]:p.regular[shard-1];
   if(JSON.stringify(canonical(expected).map(key))!==JSON.stringify(canonical(selected).map(key)))
     throw new Error('Selected Playwright tests differ from planned shard');
 }
+// Verify all lanes independently at the final gate, including re-computation
+// from each lane's complete discovery rather than trusting its reported plan.
+export function verifyRun(profile,read) {
+  const layout=profileLayout(profile);
+  const expected=plan(read('discovery-1.json'),profile);
+  for(let lane=1;lane<=profile;lane++) {
+    const actual=read('plan-'+lane+'.json');
+    if(JSON.stringify(actual)!==JSON.stringify(expected)||
+       JSON.stringify(plan(read('discovery-'+lane+'.json'),profile))!==JSON.stringify(expected))
+      throw new Error('Inconsistent complete inventory or plan on lane '+lane);
+    if(lane<=layout.regular) {
+      verify(expected,read('preflight-'+lane+'.json'),lane);
+      verify(expected,read('selected-'+lane+'.json'),lane);
+    }
+    const crossing=layout.crossingLanes.indexOf(lane)+1;
+    if(crossing) verify(expected,read('crossing-'+crossing+'.json'),crossing,'crossing');
+  }
+  return expected;
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const [mode,input,output,shardText,list]=process.argv.slice(2), shard=Number(shardText);
-  if(![1,2].includes(shard)) throw new Error('Invalid shard');
+  const [mode,input,output,shardText,list,profileText]=process.argv.slice(2), shard=Number(shardText);
   const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
   if(mode==='plan') {
-    const p=plan(read(input));
+    const profile=Number(profileText??2), layout=profileLayout(profile);
+    if(!Number.isInteger(shard)||shard<1||shard>profile) throw new Error('Invalid lane');
+    const p=plan(read(input),profile);
     fs.writeFileSync(output,JSON.stringify(p,null,2)+'\n');
-    fs.writeFileSync(list,p.regular[shard-1].map(selector).join('\n')+'\n');
-    console.log('Estimated shard seconds (not measured):',p.estimatedSeconds);
+    if(shard<=layout.regular) fs.writeFileSync(list,p.regular[shard-1].map(selector).join('\n')+'\n');
+    console.log('Estimated lane seconds (not measured):',p.estimatedSeconds);
   } else if(mode==='verify') verify(read(input),read(output),shard,list??'regular');
+  else if(mode==='verify-run') verifyRun(Number(output),name=>read(input+'/'+name));
   else throw new Error('Unknown command');
 }

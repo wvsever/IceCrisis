@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plan,verify,selector,balance} from './browser-shards.mjs';
+import {plan,verify,selector,balance,profileLayout,verifyRun} from './browser-shards.mjs';
 const t=(file,title,project='')=>({file:'e2e/'+file+'.spec.ts',listFile:file+'.spec.ts',project,titles:Array.isArray(title)?title:[title]});
 const prefix='crosses all ten floes, catches fish and falls in once, with ';
 const fixtures=[
@@ -18,7 +18,7 @@ test('deterministic partition covers every discovered test exactly once',()=>{
   assert.deepEqual(new Set(all.map(selector)),new Set(fixtures.map(selector)));
   assert.equal(p.fixedCrossings[0].titles[0],prefix+'the models of the game');
   assert.equal(p.fixedCrossings[1].titles[0],prefix+'temporary shapes');
-  assert.ok(p.regular[1].some(t=>t.titles[0].startsWith('a jump and a splash')));
+  assert.ok(p.regular.some(s=>s.some(t=>t.titles[0].startsWith('a jump and a splash'))));
   assert.ok(p.regular.some(s=>s.filter(t=>t.file==='e2e/new.spec.ts').length===2));
 });
 test('selection verification rejects lost, extra and duplicated tests',()=>{
@@ -98,4 +98,46 @@ test('oversized planning falls back to bounded deterministic nonempty allocation
   assert.equal(result.loads[0]+result.loads[1],1360006);
   assert.throws(()=>balance([60],[0,0]));
   assert.throws(()=>balance([60,0],[0,0]));
+});
+
+test('all profiles partition every identity exactly once and keep grouped tests together',()=>{
+  for(const profile of [2,4,5]) {
+    const p=plan(fixtures,profile), layout=profileLayout(profile);
+    assert.deepEqual(p,plan([...fixtures].reverse(),profile));
+    assert.equal(p.regular.length,layout.regular);
+    assert.equal(p.estimatedSeconds.length,profile);
+    assert.deepEqual(p.crossingLanes,profile===2?[1,2]:[profile-1,profile]);
+    assert.deepEqual([...p.fixedCrossings,...p.regular.flat()].map(selector).sort(),fixtures.map(selector).sort());
+    assert.ok(p.regular.every(s=>s.length));
+    assert.ok(p.regular.some(s=>s.filter(x=>x.file==='e2e/new.spec.ts').length===2));
+  }
+  assert.throws(()=>plan(fixtures,3));
+  assert.throws(()=>plan(fixtures.slice(0,4),5));
+});
+test('final gate rejects missing, stale or substituted lane evidence across all profiles',()=>{
+  for(const profile of [2,4,5]) {
+    const p=plan(fixtures,profile), files=new Map();
+    for(let i=1;i<=profile;i++) {
+      files.set('discovery-'+i+'.json',fixtures);
+      files.set('plan-'+i+'.json',p);
+      if(i<=p.regular.length) {
+        files.set('selected-'+i+'.json',p.regular[i-1]);
+        files.set('preflight-'+i+'.json',p.regular[i-1]);
+      }
+    }
+    files.set('crossing-1.json',[p.fixedCrossings[0]]);
+    files.set('crossing-2.json',[p.fixedCrossings[1]]);
+    const read=name=>{if(!files.has(name)) throw new Error('missing '+name);return files.get(name);};
+    assert.deepEqual(verifyRun(profile,read),p);
+    for(const name of ['plan-'+profile+'.json','discovery-'+profile+'.json','selected-1.json','preflight-1.json','crossing-2.json']) {
+      const saved=files.get(name); files.delete(name);
+      assert.throws(()=>verifyRun(profile,read));
+      files.set(name,saved);
+    }
+    files.set('crossing-2.json',[p.fixedCrossings[0]]);
+    assert.throws(()=>verifyRun(profile,read));
+    files.set('crossing-2.json',[p.fixedCrossings[1]]);
+    files.set('discovery-'+profile+'.json',[...fixtures,t('new','extra test')]);
+    assert.throws(()=>verifyRun(profile,read));
+  }
 });
