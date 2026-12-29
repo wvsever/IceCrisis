@@ -36,6 +36,12 @@ class Optics(unittest.TestCase):
             self.assertTrue(np.isfinite(hit["uv"]).all())
             self.assertTrue(0 <= hit["transmission"] <= 1)
 
+    def test_rim_exit_is_rejected(self):
+        _, n = outer_point_normal(CAP_ANGLE,0)
+        tangent = np.array([n[2],0,-n[0]])
+        ray = -np.cos(.6)*n + np.sin(.6)*tangent
+        self.assertIsNone(trace_iris(CAP_ANGLE,0,ray))
+
     def test_envelope_and_normal(self):
         self.assertAlmostEqual(outer_radius(0),EYE_R*1.045)
         self.assertAlmostEqual(outer_radius(CAP_ANGLE),EYE_R)
