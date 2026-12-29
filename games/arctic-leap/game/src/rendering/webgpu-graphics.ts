@@ -2,6 +2,7 @@ import type { Camera, Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
 import { observedBackend } from './shaders/capabilities';
+import { classifyDeviceLoss, type DeviceLoss } from './recovery-lifecycle';
 
 export type WebGPUOpenFailure = 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'device-lost';
 export type WebGPUOpen = { status: 'ready'; session: WebGPUGraphics } | { status: WebGPUOpenFailure };
@@ -9,14 +10,17 @@ export type WebGPUOpen = { status: 'ready'; session: WebGPUGraphics } | { status
 /** A single renderer owns its device and canvas. Never use a fallback renderer as WebGPU. */
 export class WebGPUGraphics implements SceneRenderer {
   private phase: GraphicsPhase = 'ready';
+  private lostDevice: DeviceLoss | null = null;
+  get loss(): DeviceLoss | null { return this.lostDevice && { ...this.lostDevice }; }
   onChange?: (phase: GraphicsPhase) => void;
 
   private constructor(readonly nodes: WebGPURenderer, readonly device: GPUDevice,
     private native: { instance: GPU; adapter: GPUAdapter } | null) {
     this.canvas.tabIndex = -1;
     this.canvas.setAttribute('aria-label', 'Game view');
-    void device.lost.then(() => {
+    void device.lost.then(info => {
       if (this.phase !== 'ready') return;
+      this.lostDevice = classifyDeviceLoss(info);
       this.phase = 'lost';
       this.onChange?.('lost');
     });
