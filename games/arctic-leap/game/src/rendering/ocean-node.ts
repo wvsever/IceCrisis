@@ -124,14 +124,15 @@ export class NodeOcean {
       const bounce = reflect(view.negate(), normal).toVar();
       // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
       const reflected = skyColor(normalize(vec3(bounce.x, bounce.y.mul(bounce.y).add(0.025).sqrt(), bounce.z)).toVar()).toVar();
-      if (this.mirror) {
+      const mirror = this.mirror;
+      if (mirror) If(this.mirrorValid.greaterThan(0.5), () => {
         const q = this.mirrorMatrix.mul(vec4(p.x, 0, p.y, 1)).toVar();
         // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
         const uv = q.xy.div(max(q.w, float(0.0001))).add(slope.mul(vec2(0.12, 0.40)).div(distance.mul(0.05).add(1)));
         // Objects only, already weighted by their coverage; the sky between them varies with every wave.
-        const objects = texture(this.mirror.texture, vec2(uv.x, uv.y.oneMinus()).clamp(0.002, 0.998)).bias(float(0.4)).toVar();
-        reflected.assign(mix(reflected, reflected.mul(objects.a.oneMinus()).add(objects.rgb), this.mirrorValid));
-      }
+        const objects = texture(mirror.texture, vec2(uv.x, uv.y.oneMinus()).clamp(0.002, 0.998)).bias(float(0.4)).toVar();
+        reflected.assign(reflected.mul(objects.a.oneMinus()).add(objects.rgb));
+      });
 
       // Sun glitter, broader where the waves blur together.
       const halfway = normalize(view.add(SUN)).toVar(), nh = normal.dot(halfway).max(0).toVar(), a2 = mix(0.0018, 0.02, fade(0.03).oneMinus()).toVar();
