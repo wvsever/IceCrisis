@@ -29,7 +29,7 @@ for (const backend of ['webgl', 'webgpu']) {
       expect(status.status, status.reason).toBe('ready');
       expect(status.actual).toBe(backend);
       const measurements: CoatMeasurement[] = [], captures: Uint8Array[] = [];
-      for (const profile of ['dry', 'wet', 'snow', 'deformed', 'skin-only', 'skin-baseline', 'reduced']) {
+      for (const profile of ['dry', 'wet', 'wet-directional-baseline', 'snow', 'deformed', 'skin-only', 'skin-baseline', 'reduced']) {
         const measurement = await page.evaluate(profile => window.drawCoat!(profile), profile);
         expect(measurement.actual).toBe(backend);
         expect(measurement.triangles).toBeGreaterThan(0);
@@ -50,6 +50,13 @@ for (const backend of ['webgl', 'webgpu']) {
       expect(oldImage.length === detailedImage.length && oldImage.every((byte, i) => byte === detailedImage[i])).toBe(false);
       expect(baseline.draws).toBe(skinOnly.draws);
       expect(baseline.triangles).toBe(skinOnly.triangles);
+      const wet = measurements.find(x => x.profile === 'wet')!;
+      const wetBaseline = measurements.find(x => x.profile === 'wet-directional-baseline')!;
+      const wetImage = captures[measurements.indexOf(wet)]!;
+      const wetBefore = captures[measurements.indexOf(wetBaseline)]!;
+      expect(wetBefore.length === wetImage.length && wetBefore.every((byte, i) => byte === wetImage[i])).toBe(false);
+      expect(wetBaseline.draws).toBe(wet.draws);
+      expect(wetBaseline.triangles).toBe(wet.triangles);
       expect(full.draws).toBeGreaterThan(skinOnly.draws);
       expect(full.triangles).toBeGreaterThan(reduced.triangles);
       expect(reduced.triangles).toBeGreaterThan(skinOnly.triangles);

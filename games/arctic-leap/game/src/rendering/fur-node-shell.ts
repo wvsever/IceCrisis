@@ -27,6 +27,7 @@ export class NodeCoatShell {
   private readonly line = uniform(0);
   private readonly snow = uniform(0);
   private readonly coatSnow = uniform(0);
+  private readonly directionalDetail = uniform(1);
   private readonly at = new Vector3();
   private disposed = false;
 
@@ -85,11 +86,26 @@ export class NodeCoatShell {
     // Follow the groom in the sampling coordinate, not the camera or world.
     const coordinate = root.sub(flow.mul(layer.pow(1.4))).div(STRAND_TILE);
     const strand = texture3D(this.strands, coordinate).level(float(0));
-    const broad = texture3D(this.strands, coordinate.mul(0.33)).level(float(0));
-    const far = smoothstep(0.0008, 0.0064, fwidth(root).length());
+    const broadCoordinate = coordinate.mul(0.33);
+    const broad = texture3D(this.strands, broadCoordinate).level(float(0));
+    const footprint = fwidth(root).length();
+    const far = smoothstep(0.0008, 0.0064, footprint);
+    // Stretch the tuft field along the authored tangent rather than imposing
+    // a global stripe direction. The two symmetric taps average neighboring
+    // tufts along the groom, leaving cross-groom partings relatively sharp.
+    // Zero-flow roots cannot generate an unstable normalized direction.
+    const oriented = smoothstep(0.0004, 0.004, flow.length());
+    const offset = flow.div(flow.length().max(0.004))
+      .mul(mix(0.008, 0.024, wet).mul(0.33 / STRAND_TILE));
+    const ahead = texture3D(this.strands, broadCoordinate.add(offset)).level(float(0));
+    const behind = texture3D(this.strands, broadCoordinate.sub(offset)).level(float(0));
+    const aligned = broad.mul(0.5).add(ahead.add(behind).mul(0.25));
+    const directionalWeight = this.directionalDetail.mul(oriented).mul(long)
+      .mul(mix(0.45, 0.9, wet)).mul(smoothstep(0.006, 0.035, footprint).oneMinus());
+    const tuft = mix(broad, aligned, directionalWeight);
     const reach = mix(strand.r, 0.52, far);
     const parting = long.mul(mix(clumping.mul(0.4), 0.65, wet));
-    const guardReach = reach.mul(float(1).sub(parting.mul(broad.b.oneMinus())));
+    const guardReach = reach.mul(float(1).sub(parting.mul(tuft.b.oneMinus())));
     const guard = smoothstep(layer.sub(0.10), layer.add(0.10), guardReach);
     const underReach = mix(0.52, 0.38, long).add(reach.sub(0.5).mul(0.12));
     const under = smoothstep(layer.sub(0.10), layer.add(0.10), underReach).mul(mix(0.96, 0.86, long));
@@ -100,13 +116,20 @@ export class NodeCoatShell {
 
     const tint = mix(vec3(0.79, 0.74, 0.66), vec3(0.98, 0.96, 0.91), layer);
     const tone = mix(strand.a, 0.5, far).sub(0.5).mul(0.12).add(1);
-    const dry = baseColor.mul(tint).mul(tone);
+    // Subtle warm/cool variation along a lock, and darker wet partings,
+    // without adding emissive light or making the whole coat grey.
+    const lockTone = aligned.a.sub(0.5).mul(directionalWeight);
+    const wetParting = aligned.b.oneMinus().mul(wet).mul(directionalWeight);
+    const lockTint = vec3(1).add(vec3(0.16, 0.12, 0.08).mul(lockTone))
+      .sub(vec3(wetParting.mul(0.12)));
+    const dry = baseColor.mul(tint).mul(tone).mul(lockTint);
     const soaked = dry.mul(mix(vec3(1), vec3(0.72, 0.75, 0.78), wet));
     const paws = this.snow.mul(smoothstep(0.02, 0.17, root.y).oneMinus());
     const upper = this.coatSnow.mul(smoothstep(0.15, 0.75, up)).mul(smoothstep(0.17, 0.36, root.y));
     const powder = paws.add(upper).mul(layer).mul(broad.b).mul(wet.oneMinus()).clamp(0, 0.8);
     material.colorNode = mix(soaked, vec3(0.93, 0.96, 1), powder);
-    material.roughnessNode = mix(mix(0.94, 0.72, layer), 0.58, wet);
+    material.roughnessNode = mix(mix(0.94, 0.72, layer), 0.58, wet)
+      .add(wetParting.mul(0.10)).sub(aligned.b.mul(wet).mul(directionalWeight).mul(0.08)).clamp(0, 1);
     // Standard physical sheen approximates broad fiber scattering; it is
     // evaluated under scene lights, not added as emissive rim light.
     // Root occlusion remains an approximation, not volumetric self-shadow.
@@ -116,7 +139,6 @@ export class NodeCoatShell {
     material.sheenRoughnessNode = mix(0.85, 0.48, guardShare);
     // The shell-only tangent basis follows the authored groom; the second
     // component is zero because the preferred direction is that tangent.
-    const oriented = smoothstep(0.0004, 0.004, flow.length());
     const strength = mix(0.20, 0.55, wet).mul(guardShare).mul(oriented).mul(share);
     material.anisotropyNode = vec2(strength, 0);
     material.aoNode = materialAO.mul(mix(0.65, 1, layer));
@@ -145,6 +167,11 @@ export class NodeCoatShell {
   use(picture: Picture, camera?: Camera): void {
     const distance = camera ? this.mesh.getWorldPosition(this.at).distanceTo(camera.position) : 0;
     this.setLayers(layersAt(this.layers[picture], distance));
+  }
+
+  /** Matched material comparison control; no geometry or graph rebuild. */
+  setDirectionalDetail(strength: number): void {
+    this.directionalDetail.value = unit(strength);
   }
 
   /** Explicit zero-shell control for comparisons. Never exceed the main/mirror budget. */
