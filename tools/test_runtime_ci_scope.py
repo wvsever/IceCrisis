@@ -51,6 +51,23 @@ class RuntimeScopeTests(unittest.TestCase):
                 head = self.commit("mixed")
                 self.assertTrue(route(self.root, head, head, self.base, "pull_request")["runBrowser"])
 
+    def test_isolated_development_and_graphics_workflows(self):
+        for path in ("games/arctic-leap/docs/notes.md",
+                     "games/arctic-leap/development/assets/bear/pb02/revision/model.blend",
+                     ".github/workflows/arctic-leap-game.yml",
+                     ".github/workflows/arctic-leap-gpu-capabilities.yml"):
+            with self.subTest(path=path):
+                self.git("reset", "--hard", self.base)
+                self.put(path, "isolated")
+                head = self.commit("isolated")
+                report = route(self.root, head, head, self.base, "pull_request")
+                self.assertFalse(report["runBrowser"])
+                self.assertEqual(report["browserEvidence"], "not-run-unaffected")
+                self.assertEqual(report["reason"], "isolated-development-both-comparisons")
+                self.put("assets/character.png", "changed artwork")
+                mixed = self.commit("mixed with artwork")
+                self.assertTrue(route(self.root, mixed, mixed, self.base, "pull_request")["runBrowser"])
+
     def test_manual_different_revision_empty_and_invalid_base(self):
         self.assertTrue(route(self.root, self.base, self.base, self.base, "pull_request")["runBrowser"])
         self.put("games/arctic-leap/game/index.ts", "game")

@@ -63,6 +63,21 @@ export const DAYLIGHT: LightProfile = {
   exposure: 2.2,
 };
 
+/** Diffuse Arctic daylight beneath a thick cloud deck. The nearly neutral
+ * sky supplies the dominant indirect illumination; the weak directional
+ * source represents residual daylight rather than a visible solar disc.
+ * Provisional artistic radiances, not calibrated photometry. */
+export const OVERCAST: LightProfile = {
+  name: 'overcast',
+  sun: { direction: towards(0.5, -1.85), color: new Color(0.32, 0.35, 0.38), intensity: 1.0 },
+  sky: {
+    horizon: [0.48, 0.53, 0.58], middle: [0.44, 0.49, 0.54], zenith: [0.38, 0.43, 0.48], glow: [0.035, 0.04, 0.045],
+    cloud: [0.46, 0.50, 0.54], cloudAtSun: [0.53, 0.57, 0.61], disc: [0, 0, 0], discStrength: 0,
+  },
+  haze: new Color(0.46, 0.51, 0.56),
+  exposure: 2.2,
+};
+
 /** Low Arctic sun: warm direct illumination, cooler upper sky and reduced direct intensity.
  * These are provisional artistic linear radiances, not calibrated photometry. */
 export const GOLDEN_HOUR: LightProfile = {
@@ -89,7 +104,7 @@ export const AURORA: LightProfile = {
   exposure: 5.5,
 };
 
-export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, 'golden-hour': GOLDEN_HOUR, aurora: AURORA };
+export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, overcast: OVERCAST, 'golden-hour': GOLDEN_HOUR, aurora: AURORA };
 
 /** For a colour in a shader that was chosen by daylight: dims it at night, and by day adds nothing at all. */
 export const dimmed = ({ night }: LightProfile) => night ? ` * vec3(${night.fill.map((n) => n.toFixed(4)).join(', ')})` : '';

@@ -7,7 +7,7 @@ import html
 import json
 from pathlib import Path
 import numpy as np
-from bear_rig import skeleton
+from bear_rig import skeleton, export_skeleton
 from bear_motion import clips
 from bear_rig_contract import landmarks, pose_diagnostics, validate_rest
 
@@ -46,7 +46,8 @@ def main():
     if output == repo or repo in output.parents:
         parser.error("review evidence must be generated outside the repository")
     output.mkdir(parents=True, exist_ok=True)
-    bones = validate_rest(skeleton())
+    author_bones = validate_rest(skeleton())
+    bones = export_skeleton(author_bones)
     motions = clips(bones)
     reports, samples = {}, []
     for name, frames in motions.items():
@@ -54,7 +55,8 @@ def main():
         indices = sorted({0, len(frames) // 2, len(frames) - 1})
         samples.extend((f"{name} frame {i}", frames[i]) for i in indices)
     payload = {"evidence_kind": "procedural pose joints only",
-               "rig": landmarks(bones), "clips": reports}
+               "rig": landmarks(bones), "rig_space": "export-rest author axes",
+               "author_rig": landmarks(author_bones), "clips": reports}
     (output / "rig-diagnostics.json").write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n")
     (output / "skeleton-contact-sheet.svg").write_text(sheet(bones, samples))
 

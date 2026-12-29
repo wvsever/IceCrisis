@@ -63,7 +63,8 @@ async function initialize() {
   model.add(bone, skin); scene.add(model); scene.updateMatrixWorld(true);
   const skeleton = new Skeleton([bone]); skin.bind(skeleton);
   const quality = QUALITY[new URLSearchParams(location.search).get('quality')] ?? QUALITY.high;
-  const fur = Fur.grow(model, quality.fur, null, nodeHair);
+  const hair = nodeHair();
+  const fur = Fur.grow(model, quality.fur, null, () => hair);
   if (!fur) throw Error('Live fur installation failed');
   fur.float(() => -2, 0, 0, 0);
   fur.use('main', camera);
@@ -71,13 +72,23 @@ async function initialize() {
   window.drawPB09 = async profile => {
     const dry = dryCoat();
     const wet = profile === 'wet' || profile === 'wet-snow';
-    const snow = profile === 'snow' || profile === 'wet-snow';
-    if (!['dry', 'wet', 'snow', 'wet-snow', 'backlit', 'distant'].includes(profile)) throw Error('Unknown optics profile');
+    const snow = profile === 'snow' || profile === 'wet-snow' || profile === 'bare-snow';
+    const bare = ['bare-matte', 'bare-gloss', 'bare-snow'].includes(profile);
+    if (!bare && !['dry', 'wet', 'snow', 'wet-snow', 'backlit', 'distant'].includes(profile)) throw Error('Unknown optics profile');
+    skin.material.color.copy(source.color);
+    skin.material.roughness = source.roughness;
+    if (bare) {
+      // Synthetic dark PBR region with deliberately nonzero groom.
+      // No shell draw or cosmetic skin offset obscures the material response.
+      skin.material.color.setHex(0x46382f);
+      if (profile === 'bare-gloss') skin.material.roughness = 0.20;
+    }
     fur.weather({ ...dry, wet: wet ? 1 : 0, line: wet ? 1 : 0, snow: snow ? 1 : 0, coatSnow: snow ? 1 : 0 });
     camera.position.set(0, 0.55, profile === 'distant' ? 9 : 2);
     camera.lookAt(0, 0.4, 0);
     direct.position.set(2, 3, profile === 'backlit' ? -4 : 4);
     fur.use('main', camera);
+    if (bare) { fur.shell.visible = false; hair.uniforms.uLayers.value = 0; }
     if (device) device.pushErrorScope('validation');
     renderer.info.reset();
     const start = performance.now();

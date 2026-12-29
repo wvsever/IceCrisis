@@ -1,9 +1,10 @@
 import {
   Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, Texture,
+  LineBasicMaterial, LineLoop, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene,
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
+import { SceneResourceCleanup } from './resource-cleanup';
 import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CameraEvidence, measureCamera } from '../camera/evidence';
@@ -543,27 +544,22 @@ export class SceneView {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    this.stats?.dispose();
-    this.nodePresentation?.dispose();
-    this.detail.dispose();
-    this.fur?.dispose();
-    this.nodeEnvironment?.dispose();
-    this.nodeWater?.dispose();
-    this.scene.traverse((o) => {
-      const { geometry, material } = o as Partial<Mesh>;
-      geometry?.dispose();
-      for (const m of material instanceof Material ? [material] : material ?? []) {
-        for (const value of Object.values(m)) if (value instanceof Texture) value.dispose();
-        m.dispose();
-      }
-    });
-    this.cues.dispose();
-    this.effects.dispose();
-    this.snow?.dispose();
-    this.ocean?.dispose();
-    this.scenery.dispose();
-    this.light?.dispose();
-    this.sun?.shadow.dispose();
-    this.graphics.dispose();
+    const cleanup = new SceneResourceCleanup();
+    cleanup.run(() => this.stats?.dispose());
+    cleanup.run(() => this.nodePresentation?.dispose());
+    cleanup.run(() => this.detail.dispose(cleanup.release));
+    cleanup.run(() => this.fur?.dispose());
+    cleanup.run(() => this.nodeEnvironment?.dispose());
+    if (this.nodeWater) cleanup.release(this.nodeWater);
+    cleanup.run(() => cleanup.disposeGraph(this.scene));
+    cleanup.run(() => this.cues.dispose());
+    cleanup.run(() => this.effects.dispose());
+    cleanup.run(() => this.snow?.dispose());
+    cleanup.run(() => this.ocean?.dispose());
+    cleanup.run(() => this.scenery.dispose());
+    cleanup.run(() => this.light?.dispose());
+    cleanup.run(() => this.sun?.shadow.dispose());
+    cleanup.run(() => this.graphics.dispose());
+    cleanup.throwIfFailed();
   }
 }

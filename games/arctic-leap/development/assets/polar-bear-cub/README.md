@@ -1,0 +1,3 @@
+# DEV — polar bear
+
+Follow the [stage lifecycle](../../../docs/polar-bear-lifecycle.md) and [agent instructions](../../../AGENTS.md). Use existing `<workstream>/<revision>/` paths for original immutable component outputs and evidence; PB-11 alone assembles `integration/<revision>/`. Ordinary scoped development PRs are authorized without production receipts. Do not modify the legacy runtime model or publish to canonical candidate/final paths. Record exact inputs, hashes, rig/export versions and validation. The owner-approved runtime model is the reference baseline; no integrated DEV revision is registered by this README. Runtime DEV selection requires the separately implemented build-stage selector.

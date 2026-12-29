@@ -58,8 +58,7 @@ This produces matched 1600x1600 front, side and three-quarter clay and wire
 views of both procedural skin envelopes (12 PNGs) and mesh counts. It excludes
 fur, materials, facial attachment objects, skin weights and posed deformation.
 Render output is review evidence only; do not publish as a candidate.
-The revision argument is a caller-supplied label; verify it against the actual
-checkout when collecting evidence. Inspect screenshots at full resolution,
+The renderer now rejects stale revisions, dirty tracked checkouts and nonempty output directories. It uses pinned Blender 4.5.14 and CPU Cycles with fixed neutral lighting. Inspect screenshots at full resolution,
 including silhouette, eye socket, jaw, muzzle and neck transition. Quad wire
 views diagnose the raw field sampling, not production facial edge loops.
 
@@ -82,3 +81,7 @@ No direct photographic comparison is claimed by this increment.
   coordination; do not move landmarks until the group agrees.
 - Preserve the production stop; no candidate publication, runtime replacement,
   acceptance receipt or exact-head visual pass is asserted.
+
+## PB-03 exact-head CI increment
+
+The dedicated [head review workflow](../../../../.github/workflows/arctic-leap-pb03-review.yml) runs only for PB-03 implementation/test/workflow changes or explicit dispatch. Dispatch again after changes to shared producer dependencies before relying on old evidence. It does not replace existing required checks or build canonical candidates. The report binds the actual clean checkout, render profile, mesh counts, PNG byte lengths and SHA-256. The verifier rejects missing/extra, stale, malformed, wrong-size and byte-identical paired artifacts. PNG validation is structural, not a decoded visual or anatomical assessment. Artifacts remain review-only and are not runtime or editable-master evidence. The review script now uses the repository's CPU Cycles approach instead of relying on a headless graphics context. Actual render success and independent visual inspection must still be recorded from the run.

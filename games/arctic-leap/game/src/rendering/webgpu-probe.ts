@@ -1,6 +1,7 @@
 import type { RenderTarget as ThreeRenderTarget, Texture } from 'three';
 import { WebGPUGraphics } from './webgpu-graphics';
 import { observedBackend } from './shaders/capabilities';
+import { RecoveryLifecycle } from './recovery-lifecycle';
 
 /** Experimental isolated backend qualification, never selection of the playable scene. */
 export type ProbeResult =
@@ -132,21 +133,36 @@ async function runWebGPU(signal: AbortSignal, recovery: boolean): Promise<ProbeR
     if (reason !== 'destroyed' || session.diagnostics.phase !== 'lost') {
       return { status: 'recovery-failed', stage: 'loss' };
     }
-    const next = await session.replaceLost(signal);
-    if (next.status !== 'ready') {
-      return signal.aborted ? { status: 'timed-out' } : { status: 'recovery-failed', stage: 'replacement' };
+    if (session.loss?.reason !== 'destroyed') return { status: 'recovery-failed', stage: 'loss' };
+    session.dispose();
+    type Verified = Extract<ProbeResult, { status: 'webgpu-frame-verified' }>;
+    type Candidate = { session: WebGPUGraphics; evidence: Verified; dispose(): void };
+    const recoveryLifecycle = new RecoveryLifecycle<Candidate>();
+    let accepted: Candidate | undefined;
+    const stage = { value: 'replacement' as 'replacement' | 'replacement-frame' };
+    const result = await recoveryLifecycle.recover(0, async attemptSignal => {
+      stage.value = 'replacement';
+      const next = await WebGPUGraphics.open(attemptSignal);
+      if (next.status !== 'ready') throw Error(next.status);
+      let transferred = false;
+      try {
+        if (next.session.device === previousDevice || next.session.canvas === previousCanvas ||
+            previousCanvas.isConnected || !isDisposed(session)) throw Error('replacement ownership mismatch');
+        stage.value = 'replacement-frame';
+        const evidence = await witness(next.session, attemptSignal);
+        if (evidence.status !== 'webgpu-frame-verified' || next.session.diagnostics.phase !== 'ready') throw Error(evidence.status);
+        transferred = true;
+        return { session: next.session, evidence, dispose: () => next.session.dispose() };
+      } finally { if (!transferred) next.session.dispose(); }
+    }, candidate => { accepted = candidate; }, { maxAttempts: 2, milliseconds: 15000, signal });
+    if (result !== 'recovered' || !accepted) {
+      return signal.aborted ? { status: 'timed-out' } : { status: 'recovery-failed', stage: stage.value };
     }
     try {
-      if (next.session.device === previousDevice || next.session.canvas === previousCanvas ||
-          previousCanvas.isConnected || !isDisposed(session)) {
-        return { status: 'recovery-failed', stage: 'replacement' };
-      }
-      const replacement = await witness(next.session, signal);
       if (signal.aborted) return { status: 'timed-out' };
-      if (replacement.status !== 'webgpu-frame-verified') return { status: 'recovery-failed', stage: 'replacement-frame' };
-      return { status: 'webgpu-recovery-verified', initial: initial.pixel, replacement: replacement.pixel,
-        loss: 'destroyed', capabilities: replacement.capabilities };
-    } finally { next.session.dispose(); }
+      return { status: 'webgpu-recovery-verified', initial: initial.pixel, replacement: accepted.evidence.pixel,
+        loss: 'destroyed', capabilities: accepted.evidence.capabilities };
+    } finally { accepted.dispose(); }
   } finally { session.dispose(); }
 }
 

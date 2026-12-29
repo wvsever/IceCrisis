@@ -1,7 +1,8 @@
 """Conservative routing for expensive synthetic lifecycle tests.
 
-The structural check, canonical validator and contract tests still run. Only
-an exact game-only PR with an identical non-game tree may omit the lifecycle.
+The structural check, canonical validator and contract tests still run.
+Only explicitly isolated game, game CI, documentation and review-only asset
+paths may omit the synthetic lifecycle in both exact Git comparisons.
 No successful lifecycle evidence is claimed for an omitted suite.
 """
 import argparse
@@ -12,6 +13,12 @@ import re
 import subprocess
 
 GAME = b"games/arctic-leap/game/"
+DOCS = b"games/arctic-leap/docs/"
+DEVELOPMENT_ASSETS = b"games/arctic-leap/development/assets/"
+GAME_WORKFLOWS = frozenset({
+    b".github/workflows/arctic-leap-game.yml",
+    b".github/workflows/arctic-leap-gpu-capabilities.yml",
+})
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -33,6 +40,17 @@ def game_only(paths):
     return bool(paths) and all(p.startswith(GAME) and len(p) > len(GAME) for p in paths)
 
 
+def isolated_development_only(paths):
+    """Positive allowlist; canonical assets, tooling and unknown paths are not exempt."""
+    return bool(paths) and all(
+        (p.startswith(GAME) and len(p) > len(GAME))
+        or p in GAME_WORKFLOWS
+        or (p.startswith(DOCS) and len(p) > len(DOCS) and p.endswith(b".md"))
+        or (p.startswith(DEVELOPMENT_ASSETS) and len(p) > len(DEVELOPMENT_ASSETS))
+        for p in paths
+    )
+
+
 def classify(root, head, base, event):
     if not SHA.fullmatch(head) or git(root, "rev-parse", "HEAD").decode().strip() != head:
         raise ValueError("Exact head checkout required")
@@ -52,8 +70,11 @@ def classify(root, head, base, event):
     direct, direct_digest = diff(root, base, head)
     result.update(mergeBase=merge_base, prChangedPaths=len(changed), baseHeadChangedPaths=len(direct),
                   prPathInventorySHA256=changed_digest, baseHeadPathInventorySHA256=direct_digest)
-    if game_only(changed) and game_only(direct):
-        result.update(runLifecycle=False, reason="game-only-both-comparisons",
+    if isolated_development_only(changed) and isolated_development_only(direct):
+        reason = ("game-only-both-comparisons"
+                  if game_only(changed) and game_only(direct)
+                  else "isolated-development-both-comparisons")
+        result.update(runLifecycle=False, reason=reason,
                       lifecycleEvidence="not-run-unaffected")
     else:
         result["reason"] = "non-game-or-ambiguous-change"

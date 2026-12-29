@@ -33,8 +33,10 @@ test('draws the mirror image from below without the water and the hidden things,
   expect(s.pictures).toEqual([{ own: true, water: false, shown: true, hidden: false, below: true, clear: 0, alpha: 0 }]);
   expect([s.ocean.mesh.visible, s.hidden.visible, s.already.visible, s.target()]).toEqual([true, true, false, 'main']);
   expect(s.clear()).toEqual([0x123456, 0.65]);
+  expect(s.ocean.reflection).toMatchObject({ valid: true, passes: 1, skipped: 0 });
   s.fail();
   expect(() => s.ocean.reflect(s.renderer, s.scene, s.camera, [s.hidden])).toThrow('lost');
+  expect(s.ocean.reflection).toMatchObject({ valid: false, passes: 1, skipped: 0 });
   expect([s.ocean.mesh.visible, s.hidden.visible, s.target()]).toEqual([true, true, 'main']);
   expect(s.clear()).toEqual([0x123456, 0.65]);
 });
@@ -57,5 +59,42 @@ test('does not resize the reflection target when the physical dimensions are unc
   s.ocean.resize(802, 600);
   expect(resize).toHaveBeenCalledTimes(2);
   expect(s.ocean.reflection?.dimensions).toEqual([401, 300]);
+  s.ocean.dispose();
+});
+
+
+test('suppresses an invalid reflection without submitting a pass and recovers above water', () => {
+  const s = setup('medium');
+  s.ocean.reflect(s.renderer, s.scene, s.camera, []);
+  expect(s.ocean.reflection).toMatchObject({ valid: true, passes: 1, skipped: 0 });
+  s.camera.position.y = -2;
+  s.camera.lookAt(0, 0, 20);
+  s.ocean.reflect(s.renderer, s.scene, s.camera, [s.hidden]);
+  expect(s.pictures).toHaveLength(1);
+  expect(s.ocean.reflection).toMatchObject({ valid: false, passes: 1, skipped: 1 });
+  expect([s.ocean.mesh.visible, s.hidden.visible, s.target(), s.clear()]).toEqual([true, true, 'main', [0x123456, 0.65]]);
+  s.camera.position.y = 3;
+  s.camera.lookAt(0, 0, 20);
+  s.ocean.reflect(s.renderer, s.scene, s.camera, []);
+  expect(s.pictures).toHaveLength(2);
+  expect(s.ocean.reflection).toMatchObject({ valid: true, passes: 2, skipped: 1 });
+  s.ocean.resize(800, 600);
+  expect(s.ocean.reflection?.valid).toBe(false);
+  s.ocean.reflect(s.renderer, s.scene, s.camera, []);
+  expect(s.ocean.reflection?.valid).toBe(true);
+  s.ocean.dispose();
+});
+
+test('reflects the world-space camera position when it has a translated parent', () => {
+  const s = setup('medium');
+  const parent = new Object3D();
+  parent.position.set(0, 5, 0);
+  parent.add(s.camera);
+  s.camera.position.set(0, -2, 0);
+  parent.updateMatrixWorld(true);
+  s.camera.lookAt(0, 0, 20);
+  s.ocean.reflect(s.renderer, s.scene, s.camera, []);
+  expect(s.pictures).toHaveLength(1);
+  expect(s.ocean.reflection?.valid).toBe(true);
   s.ocean.dispose();
 });

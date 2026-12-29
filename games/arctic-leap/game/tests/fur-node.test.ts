@@ -1,4 +1,4 @@
-import { Bone, BufferAttribute, DoubleSide, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SphereGeometry, type Material } from 'three';
+import { Bone, BufferAttribute, DoubleSide, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SphereGeometry, Texture, type Material } from 'three';
 import type { NodeMaterial } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import { Fur } from '../src/rendering/fur';
@@ -39,13 +39,17 @@ test('the coat grows with node materials, takes the weather without new shaders 
   for (let i = 0; i < count; i++) weights[i * 4] = 1;
   geometry.setAttribute('uv1', new BufferAttribute(new Float32Array(count * 2).fill(0.01), 2)).setAttribute('uv2', new BufferAttribute(new Float32Array(count * 2).fill(0.01), 2));
   geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(count * 4), 4)).setAttribute('skinWeight', new BufferAttribute(weights, 4));
-  const model = new Object3D(), bone = new Bone(), skin = new SkinnedMesh(geometry, new MeshStandardMaterial());
+  const map = new Texture(), source = new MeshStandardMaterial({ roughness: 0.27, roughnessMap: map });
+  const model = new Object3D(), bone = new Bone(), skin = new SkinnedMesh(geometry, source);
   model.add(bone, skin);
   model.updateMatrixWorld(true);
   skin.bind(new Skeleton([bone]));
   const hair = nodeHair(), fur = Fur.grow(model, { layers: 8, mirror: 2, triangles: 4000 }, null, () => hair)!;
   const main = fur.shell.material as NodeMaterial, body = skin.material as unknown as NodeMaterial;
   expect([main.isNodeMaterial, body.isNodeMaterial, main.alphaToCoverage, body.alphaToCoverage]).toEqual([true, true, true, false]);
+  expect((skin.material as MeshStandardMaterial).roughness).toBe(0.27);
+  expect((skin.material as MeshStandardMaterial).roughnessMap).toBe(map);
+  expect((fur.shell.material as MeshStandardMaterial).roughness).toBe(1);
   expect(body.castShadowPositionNode).not.toBeNull();
   expect(body.shadowSide).toBe(DoubleSide);
   fur.use('mirror');
@@ -66,4 +70,5 @@ test('the coat grows with node materials, takes the weather without new shaders 
   for (const thing of [hair.strands, main as Material, body as Material]) thing.addEventListener('dispose', () => released.push(thing));
   fur.dispose();
   expect(released).toHaveLength(3);
+  fur.shell.geometry.dispose(); geometry.dispose(); source.dispose(); map.dispose(); skin.skeleton.dispose();
 });

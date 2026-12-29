@@ -1,0 +1,61 @@
+name: Arctic Leap PB-03 head review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/factory/producer/pb03_*.py'
+      - 'games/arctic-leap/factory/pb03_verify_review.py'
+      - 'games/arctic-leap/factory/test_pb03_*.py'
+      - '.github/workflows/arctic-leap-pb03-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-pb03-review-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  head-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Test evidence verifier and checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          cd games/arctic-leap/factory
+          python3 -m unittest -v test_pb03_verify_review
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Acquire checksum-pinned Blender
+        run: |
+          set -euo pipefail
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d "$RUNNER_TEMP/pb03-blender.XXXXXXXX")"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Numerical contracts and matched CPU renders
+        run: |
+          set -euo pipefail
+          python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
+          (cd games/arctic-leap/factory && "$python" -m unittest -v test_pb03_head)
+          "$BLENDER_DIR/blender" -b -t 2 --python-exit-code 1 -P games/arctic-leap/factory/producer/pb03_review.py -- --revision "$HEAD_SHA" --out "$RUNNER_TEMP/pb03-review"
+      - name: Verify complete exact-head evidence
+        run: python3 games/arctic-leap/factory/pb03_verify_review.py --root "$RUNNER_TEMP/pb03-review" --head "$HEAD_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-pb03-review-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb03-review
+          if-no-files-found: error
+          retention-days: 30

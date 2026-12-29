@@ -128,13 +128,13 @@ export class Detail {
   }
 
   /** Releases every level: the scene itself only knows the ones in use. */
-  dispose() {
+  dispose(release: (geometry: BufferGeometry) => void = geometry => geometry.dispose()) {
     if (this.renderer && this.renderShadows) this.renderer.shadowMap.render = this.renderShadows;
     const released = new Set<BufferGeometry>();
     for (const { levels } of this.parts) for (const { geometry } of levels) {
       if (released.has(geometry)) continue;
       released.add(geometry);
-      geometry.dispose();
+      release(geometry);
     }
   }
 }

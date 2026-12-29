@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderLib, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, ShaderLib, Skeleton, SkinnedMesh, SphereGeometry, Texture } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Fur, layersAsked, layersAt } from '../src/rendering/fur';
 import { furBases } from '../src/rendering/fur-base';
@@ -264,4 +264,21 @@ test('the water laps against every part of the coat in the same game time, and o
     for (const { uniforms } of shaders) expect(uniforms.uLap!.value).toBe(time);
   }
   fur.dispose();
+});
+
+test('live legacy skin retains its authored roughness and texture, fiber shells remain independent', () => {
+  const { model, body, coat, skeleton } = bear(), map = new Texture();
+  coat.roughness = 0.27;
+  coat.roughnessMap = map;
+  const fur = Fur.grow(model, QUALITY.high.fur)!;
+  const material = body.material as MeshStandardMaterial;
+  expect(material.roughness).toBe(0.27);
+  expect(material.roughnessMap).toBe(map);
+  expect((fur.shell.material as MeshStandardMaterial).roughness).toBe(1);
+  const shader = { ...ShaderLib.physical, uniforms: {} };
+  material.onBeforeCompile(shader as never, null as never);
+  expect(shader.fragmentShader).toContain('vFur.y / (1.0 - 0.35 * furWet)) * furPaleMask');
+  expect(shader.fragmentShader).toContain('furRelief * furShare * mix');
+  expect(shader.fragmentShader).toContain('BRDF_Lambert(material.diffuseContribution) * furShare;');
+  fur.dispose(); body.geometry.dispose(); fur.shell.geometry.dispose(); coat.dispose(); map.dispose(); skeleton.dispose();
 });

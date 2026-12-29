@@ -13,7 +13,9 @@ import { SceneView } from './rendering/scene';
 import type { NodeScene } from './rendering/node-scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
 import { admitBackend, AUTOMATIC_WEBGPU_QUALIFIED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
+import { environmentFallback, initializeNativeEnvironment } from './rendering/native-environment-startup';
 import { GpuFrames } from './rendering/gpu-frames';
+import { FrameClock } from './rendering/frame-clock';
 import { LIGHTS } from './rendering/light';
 import type { LightName } from './rendering/light-names';
 import type { GraphicsDiagnostics } from './rendering/graphics';
@@ -42,7 +44,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let startup: StartupSelection;
   let constructed: SceneView | undefined;
   try {
-    const assets = await loadAssets(host);
+    let assets = await loadAssets(host);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_QUALIFIED,
       !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => {
         // Read beside the renderer. If it fails, waiting for it below reports it.
@@ -52,21 +54,31 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       });
     startup = admission.selection;
     nodes = admission.session;
-    const native = nodes && parts ? { graphics: nodes, parts: await parts } : undefined;
-    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, native);
-    if (native) {
-      // The environment constructor submits its PMREM bake. Complete and
-      // validate that work before compiling the full scene or advancing time.
-      const { graphics } = native;
-      graphics.device.pushErrorScope('validation');
+    const loaded = nodes && await parts;
+    // Reads `nodes` anew each time: a rejected WebGPU scene is rebuilt without it.
+    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded && { graphics: nodes, parts: loaded });
+    if (nodes) {
+      // Bound the environment bake before input, simulation or game visibility.
+      const native = nodes;
       try {
+        await initializeNativeEnvironment(native.device, () => { constructed = buildScene(); },
+          () => native.diagnostics.phase === 'ready');
+      } catch (error) {
+        const failed = constructed;
+        // A constructor that throws cannot transfer its partially built scene.
+        // Let the outer cleanup dispose the native session; do not retry.
+        if (!failed) throw error;
+        constructed = undefined;
+        nodes = undefined;
+        startup = environmentFallback(startup, error, () => {
+          try { failed.dispose(); } finally { native.dispose(); }
+        });
+        // The rejected scene disposed shared model materials/geometries.
+        // Never reuse its library for the compatibility attempt.
+        assets = await loadAssets(host);
         constructed = buildScene();
-        await graphics.device.queue.onSubmittedWorkDone();
-      } finally {
-        const validation = await graphics.device.popErrorScope();
-        if (validation) throw Error(`WebGPU environment initialization: ${validation.message}`);
       }
-      if (graphics.diagnostics.phase !== 'ready') throw Error('WebGPU device lost during environment initialization');
+      if (!constructed) throw Error('Scene initialization did not transfer ownership');
       scene = constructed;
     } else {
       scene = constructed = buildScene();
@@ -90,7 +102,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // Read the live lifecycle across asynchronous boundaries. A stop may occur
   // while a GPU pipeline or submission is pending, even after draw entered.
   const isStopped = (): boolean => phase === 'stopped';
-  let furthest = 0, waiting = 0, last = 0, frame = 0;
+  let furthest = 0, waiting = 0, frame = 0;
+  const clock = new FrameClock();
 
   // WebGPU compiles and checks its first frame itself.
   if (!nodes) await scene.prepare(camera.view);
@@ -103,7 +116,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   scene.reset();
   camera.reset();
   options.onReady?.();
-  last = performance.now();
+  clock.reset(performance.now());
 
   const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
   let size = '', drawn = false;
@@ -121,7 +134,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
   scene.graphics.onChange = (status) => {
     if (status === 'lost') pause();
-    if (status === 'ready') { size = ''; drawn = false; last = performance.now(); }
+    if (status === 'ready') { size = ''; drawn = false; clock.reset(performance.now()); }
   };
   /** Resizing clears the canvas, so it happens just before drawing. True when something changed. */
   const resize = () => {
@@ -147,6 +160,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     sound.resume();
     hud.hidePanel();
     waiting = 0;
+    clock.reset(performance.now());
     input.activate();
   }
 
@@ -205,12 +219,12 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   function draw(now: number) {
     if (phase === 'stopped') return;
     frame = requestAnimationFrame(draw);
-    if (gpuFrames?.busy) return;
-    const seconds = Math.min(0.25, Math.max(0, (now - last) / 1000));
-    last = now;
+    // Startup compilation may still mutate scene state asynchronously. Do not
+    // advance gameplay during that exclusive first frame, or accrue its delay.
+    const starting = !!gpuFrames && gpuFrames.completed === 0;
+    const seconds = clock.tick(now, starting);
     if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
-    scene.stats?.frame(now, phase === 'playing');
-    const resized = resize();
+    if (starting && gpuFrames.busy) return;
     if (phase === 'playing') {
       waiting = Math.min(waiting + seconds, MAX_STEPS * DT);
       while (waiting >= DT && !state.outcome) {
@@ -226,16 +240,22 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       }
       if (state.outcome) finish();
     }
-    // Nothing moves while a panel is open: one picture is enough.
+    // Backpressure gates presentation only. The simulation and its tick-driven
+    // input, sound and weather above already advanced on this browser callback.
     if (phase === 'playing') drawn = false;
-    else if (drawn && !resized) return;
-    else drawn = true;
+    if (gpuFrames?.busy) return;
+    scene.stats?.frame(now, phase === 'playing');
+    const resized = resize();
+    // Nothing moves while a panel is open: one picture is enough.
+    if (phase !== 'playing' && drawn && !resized) return;
+    if (phase !== 'playing') drawn = true;
+    const presentationSeconds = clock.present(now);
     const alpha = state.outcome ? 1 : waiting / DT, jump = preview();
     if (phase === 'playing') sound.handle(moments.aim(jump), { x: 0, z: 0, yaw: 0 });
-    camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? seconds : 0,
+    camera.update(scene.bearPosition(state, previous, alpha), input.aimYaw, input.aimPitch, phase === 'playing' ? presentationSeconds : 0,
       { mode: state.bear.mode, prediction: jump, reducedMotion: options.reducedMotion ?? motionPreference.matches });
     hud.update(course, state, jump, furthest, input.notice, now);
-    const frameSeconds = phase === 'playing' ? seconds : 0;
+    const frameSeconds = phase === 'playing' ? presentationSeconds : 0;
     if (gpuFrames) {
       gpuFrames.draw(() => scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride));
     } else {
