@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>VQ-07 night sky witness</title><link rel="icon" href="data:,"></head>
 <body style="margin:0"><script type="module">
-import { PerspectiveCamera, Scene } from 'three';
+import { Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SphereGeometry } from 'three';
 import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { AURORA } from '../../src/rendering/light.ts';
+import { NightIllumination } from '../../src/rendering/night-illumination.ts';
 import { createNodeSky, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
 const requested = new URLSearchParams(location.search).get('backend');
 async function initialize() {
@@ -50,6 +51,50 @@ async function initialize() {
     if (bytes.length !== width * height * 4) throw Error('Invalid readback');
     context.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
     return { actual, seconds, intensity, draws, cpuSubmissionMs, gpuTime: 'not measured', pixels: Array.from(bytes) };
+  };
+  // A separate neutral surface isolates the global fill from the sky,
+  // moon, environment map and character materials. Reuse the same backend
+  // and readback target: no extra browser, renderer or fixture build.
+  window.sampleNightFill = async () => {
+    const probeScene = new Scene(), probeCamera = new PerspectiveCamera(50, width / height, 0.1, 100);
+    probeCamera.position.set(0, 0, 3);
+    probeCamera.lookAt(0, 0, 0);
+    probeCamera.coordinateSystem = renderer.coordinateSystem;
+    probeCamera.updateProjectionMatrix();
+    const geometry = new SphereGeometry(0.7, 24, 16);
+    const material = new MeshStandardMaterial({ color: 0xbebebe, roughness: 0.8 });
+    const lighting = new NightIllumination(AURORA.night);
+    probeScene.add(new Mesh(geometry, material), lighting.group);
+    lighting.update(0, probeCamera);
+    lighting.glow.intensity = 0;
+    const steady = lighting.behind.intensity;
+    const samples = [];
+    if (device) device.pushErrorScope('validation');
+    try {
+      await renderer.compileAsync(probeScene, probeCamera);
+      for (const intensity of [0, steady, 0]) {
+        lighting.behind.intensity = intensity;
+        renderer.render(probeScene, probeCamera);
+        const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+        if (device) await device.queue.onSubmittedWorkDone();
+        if (bytes.length !== width * height * 4) throw Error('Invalid night fill readback');
+        let total = 0;
+        // A central region wholly within the sphere excludes the background.
+        for (let y = height / 2 - 8; y < height / 2 + 8; y++)
+          for (let x = width / 2 - 8; x < width / 2 + 8; x++) {
+            const offset = (y * width + x) * 4;
+            total += bytes[offset] + bytes[offset + 1] + bytes[offset + 2];
+          }
+        samples.push({ intensity, total });
+        if (intensity > 0) context.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
+      }
+    } finally {
+      try {
+        if (device) { const error = await device.popErrorScope(); if (error) gpuErrors.push(error.message); }
+      } finally { lighting.dispose(); geometry.dispose(); material.dispose(); }
+    }
+    if (gpuErrors.length) throw Error(gpuErrors.join('; '));
+    return { actual, samples, castsShadow: lighting.behind.castShadow };
   };
   window.disposeNight = () => { sky.geometry.dispose(); sky.material.dispose(); renderer.setRenderTarget(null); target.dispose(); renderer.dispose(); capture.remove(); };
   await window.drawNight(0, 1);
