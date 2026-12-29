@@ -290,7 +290,7 @@ export class SceneView {
     this.fur?.weather(weather);
     for (const { coat } of this.nodeCoats) coat.weather(weather);
 
-    this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
+    this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear, this.shake.sprayPhase);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
     this.scenery.update(time, at, camera);
