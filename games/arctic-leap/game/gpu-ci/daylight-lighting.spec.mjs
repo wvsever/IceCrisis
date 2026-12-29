@@ -19,12 +19,13 @@ test('GPU-06 daylight and numeric cloud transmission on actual requested backend
     const address = server.httpServer?.address();
     if (!address || typeof address === 'string') throw Error('Fixture server has no TCP address');
     const origin = 'http://127.0.0.1:' + address.port;
-    const errors = [], external = [];
+    const errors = [], external = [], failedResources = [];
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text() + ' @ ' + m.location().url); });
     page.on('request', r => { const url = new URL(r.url()); if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) external.push(r.url()); });
+    page.on('response', response => { if (response.status() >= 400) failedResources.push(response.status() + ' ' + response.url()); });
     const fixtureBackend = requested === 'webgpu' ? 'webgpu' : 'webgl';
-    await page.goto(origin + '/e2e/fixtures/gpu06-daylight.html?backend=' + fixtureBackend);
+    await page.goto(origin + '/e2e/fixtures/gpu06-daylight.html?backend=' + fixtureBackend + '&capture=readback');
     await page.waitForFunction(() => window.daylightStatus !== undefined);
     const status = await page.evaluate(() => window.daylightStatus);
     // Unlike the ordinary browser suite, no unavailable/skipped or fallback result is acceptable.
@@ -37,10 +38,14 @@ test('GPU-06 daylight and numeric cloud transmission on actual requested backend
         expect(frame.actual).toBe(fixtureBackend);
         expect(frame.draws).toBeGreaterThan(0);
         expect(frame.triangles).toBeGreaterThan(0);
+        expect(frame.readback, mode + ' readback').not.toBeNull();
+        expect(frame.readback.distinctColors, mode + ' distinct colors').toBeGreaterThan(16);
+        expect(frame.readback.changedPixels, mode + ' pixels changed vs combined')[mode === 'combined' ? 'toBe' : 'toBeGreaterThan'](0);
         frames.push({ ...frame, actual: requested });
-        captures.push(await page.locator('canvas').screenshot({ path: info.outputPath('daylight-' + mode + '.png') }));
+        console.log('GPU-06 readback mode:', JSON.stringify({ mode, ...frame.readback }));
+        captures.push(await page.locator('#daylight-capture').screenshot({ path: info.outputPath('daylight-' + mode + '.png') }));
       }
-      for (const capture of captures.slice(1)) expect(capture.equals(captures[0])).toBe(false);
+      for (const [i, capture] of captures.slice(1).entries()) expect(capture.equals(captures[0]), frames[i + 1].mode + ' screenshot matches combined').toBe(false);
       const samples = await page.evaluate(() => window.sampleCloudTransmission());
       expect(samples.map(s => s.opacities)).toEqual([[0, 0, 0], [0.6, 0.5, 0.25], [0.2, 1, 0.3]]);
       for (const sample of samples) {
@@ -61,6 +66,7 @@ test('GPU-06 daylight and numeric cloud transmission on actual requested backend
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
+    expect(failedResources).toEqual([]);
   } finally {
     try {
       if (server) await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
