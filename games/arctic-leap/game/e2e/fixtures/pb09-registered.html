@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>PB-09 registered live coat optics</title></head>
+<body style="margin:0;background:#222"><script type="module">
+import { AnimationMixer, Box3, Color, DirectionalLight, HemisphereLight, PerspectiveCamera, RenderTarget, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { unpackLevels } from '../../src/assets/levels.ts';
+import { refineBearAnatomyMaterials } from '../../src/rendering/bear-anatomy-materials.ts';
+import { Fur } from '../../src/rendering/fur.ts';
+import { nodeHair } from '../../src/rendering/fur-node.ts';
+import { dryCoat } from '../../src/rendering/fur-weather.ts';
+import { QUALITY } from '../../src/rendering/quality.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+const width = 320, height = 240;
+const releases = [];
+let disposed = false;
+window.pb09RegisteredDispose = () => {
+  if (disposed) return;
+  disposed = true;
+  const failures = [];
+  for (const release of releases.reverse()) {
+    try { release(); } catch (e) { failures.push(e); }
+  }
+  if (failures.length) throw new AggregateError(failures, 'PB-09 cleanup failed');
+};
+const digest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
+async function asset(name) {
+  const response = await fetch('/models/' + name);
+  if (!response.ok) throw Error(name + ': ' + response.status);
+  const bytes = await response.arrayBuffer();
+  return { bytes, sha256: await digest(bytes) };
+}
+async function initialize() {
+  if (!['webgpu','webgl2'].includes(requested)) throw Error('Unknown requested backend');
+  const renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  releases.push(() => renderer.dispose());
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
+  if (actual !== requested) throw Error('Backend mismatch: ' + actual);
+  const device = actual === 'webgpu' ? renderer.backend.device : null;
+  if (actual === 'webgpu' && !device) throw Error('Missing native device');
+  const gpuErrors = [];
+  let loss = null;
+  if (device) {
+    device.addEventListener('uncapturederror', e => gpuErrors.push(e.error.message));
+    device.lost.then(info => { loss = info.reason + ': ' + info.message; });
+  }
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(1);
+  renderer.info.autoReset = false;
+  const target = new RenderTarget(width, height, { samples: 4 });
+  releases.push(() => { renderer.setRenderTarget(null); target.dispose(); });
+  const canvas = document.createElement('canvas');
+  canvas.id = 'pb09-registered'; canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw Error('Missing readback display');
+  document.body.append(canvas);
+  releases.push(() => canvas.remove());
+
+  const [glb, levels] = await Promise.all([asset('polar-bear-cub.glb'), asset('polar-bear-cub.levels')]);
+  const { scene: bear, scenes, animations } = await new GLTFLoader().parseAsync(glb.bytes, '/models/');
+  unpackLevels(bear, levels.bytes);
+  refineBearAnatomyMaterials(new Set([...scenes, bear]));
+  const geometries = new Set(), materials = new Set(), textures = new Set(), skeletons = new Set();
+  for (const root of new Set([...scenes, bear])) root.traverse(o => {
+    if (!o.isMesh) return;
+    geometries.add(o.geometry);
+    for (const level of o.geometry.userData.levels ?? []) geometries.add(level.geometry);
+    for (const level of o.geometry.userData.fur ?? []) geometries.add(level);
+    if (o.skeleton) skeletons.add(o.skeleton);
+    for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+      materials.add(material);
+      for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+    }
+  });
+  releases.push(() => {
+    for (const s of skeletons) s.dispose();
+    for (const g of geometries) g.dispose();
+    for (const m of materials) m.dispose();
+    for (const t of textures) t.dispose();
+  });
+  const scene = new Scene();
+  scene.background = new Color(0x44576b);
+  scene.add(bear);
+  bear.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(bear), center = bounds.getCenter(new Vector3());
+  const size = bounds.getSize(new Vector3()), scale = Math.max(size.x, size.y, size.z);
+  if (!(scale > 0) || !Number.isFinite(scale)) throw Error('Invalid authored bounds');
+  const camera = new PerspectiveCamera(38, width / height, 0.05, 80);
+  const sun = new DirectionalLight(0xffefd7, 2.5);
+  sun.target.position.copy(center);
+  scene.add(sun, sun.target, new HemisphereLight(0xc3dfff, 0xc7d7e5, 0.8));
+  // No external shadow maps or scene lighting profiles: isolate the live
+  // fiber optics with a fixed fill and a moving direct-light direction.
+  const fur = Fur.grow(bear, QUALITY.high.fur, null, nodeHair);
+  if (!fur || fur.drawn().locks < 1 || !fur.shell.material.isNodeMaterial) throw Error('Live shell or authored lock cards missing');
+  releases.push(() => { fur.dispose(); fur.shell.geometry.dispose(); });
+  const mixer = new AnimationMixer(bear), walk = animations.find(c => c.name === 'walk');
+  if (!walk || !(walk.duration > 0)) throw Error('Missing authored walk clip');
+  releases.push(() => { mixer.stopAllAction(); mixer.uncacheRoot(bear); });
+  fur.float(() => -100, 0, 0, 0);
+  fur.lit(0);
+
+  const references = new Map();
+  window.pb09RegisteredDraw = async ({ name, distance, phase, angle, wet, snow, compare }) => {
+    if (disposed || !['close','game','far'].includes(distance) || ![phase,angle,wet,snow].every(Number.isFinite)
+      || phase < 0 || phase >= 1 || wet < 0 || wet > 1 || snow < 0 || snow > 1) throw Error('Invalid optics case');
+    const action = mixer.clipAction(walk);
+    action.reset().play();
+    action.time = walk.duration * phase;
+    mixer.update(0); bear.updateMatrixWorld(true);
+    const meters = distance === 'close' ? Math.max(2.5, scale * 1.6) : distance === 'game' ? Math.max(5.4, scale * 2.5) : Math.max(12, scale * 5);
+    camera.position.copy(center).add(new Vector3(1, 0.23, 1).normalize().multiplyScalar(meters));
+    camera.lookAt(center); camera.updateMatrixWorld(true);
+    sun.position.copy(center).add(new Vector3(Math.sin(angle), 0.22, Math.cos(angle)).multiplyScalar(5));
+    sun.updateMatrixWorld(true); sun.target.updateMatrixWorld(true);
+    fur.weather({ ...dryCoat(), wet, line: bounds.max.y + 1, snow, coatSnow: snow });
+    fur.use('main', camera);
+    if (device) device.pushErrorScope('validation');
+    let bytes, draws, triangles, submissionMs, completedMs;
+    try {
+      renderer.setRenderTarget(target); renderer.info.reset();
+      const start = performance.now();
+      renderer.render(scene, camera);
+      submissionMs = performance.now() - start;
+      ({ drawCalls: draws, triangles } = renderer.info.render);
+      bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      if (device) await device.queue.onSubmittedWorkDone();
+      completedMs = performance.now() - start;
+    } finally {
+      if (device) {
+        const error = await device.popErrorScope();
+        if (error) gpuErrors.push(error.message);
+      }
+    }
+    if (gpuErrors.length || loss || bytes.length !== width * height * 4) throw Error('Invalid readback: ' + [...gpuErrors, loss].filter(Boolean).join('; '));
+    const pixels = new Uint8ClampedArray(bytes), colors = new Set();
+    for (let i = 0; i < pixels.length; i += 4) colors.add(pixels[i] * 65536 + pixels[i+1] * 256 + pixels[i+2]);
+    // Use the raw backend readback for hashes and comparisons; display WebGL
+    // rows top-down for review. Never compare cross-backend hashes as parity.
+    const picture = new Uint8ClampedArray(pixels.length);
+    for (let y = 0; y < height; y++) {
+      const row = actual === 'webgl2' ? height - 1 - y : y;
+      picture.set(pixels.subarray(row * width * 4, (row + 1) * width * 4), y * width * 4);
+    }
+    ctx.putImageData(new ImageData(picture, width, height), 0, 0);
+    let comparison = null;
+    if (compare) {
+      const base = references.get(compare);
+      if (!base) throw Error('Missing comparison frame: ' + compare);
+      let sum = 0, changed = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const delta = Math.abs(pixels[i]-base[i]) + Math.abs(pixels[i+1]-base[i+1]) + Math.abs(pixels[i+2]-base[i+2]);
+        sum += delta;
+        if (delta) changed++;
+      }
+      comparison = { reference: compare, meanAbsoluteRgb: sum / (width * height * 3), changedPixels: changed };
+    }
+    references.set(name, pixels);
+    return { name, actual, distance, meters, phase, angle, wet, snow, poseTime: action.time, duration: walk.duration,
+      camera: camera.position.toArray(), sun: sun.position.toArray(), width, height,
+      ...fur.drawn(), draws, triangles, submissionMs, completedMs, comparison,
+      readback: { sha256: await digest(pixels), bytes: pixels.length, distinctColors: colors.size } };
+  };
+  window.pb09RegisteredStatus = { status: 'ready', actual, glbSha256: glb.sha256, levelsSha256: levels.sha256,
+    scale, clips: animations.map(c => c.name), locks: fur.drawn().locks };
+}
+initialize().catch(error => { window.pb09RegisteredStatus = { status:'failed', reason: String(error) }; });
+</script></body></html>
