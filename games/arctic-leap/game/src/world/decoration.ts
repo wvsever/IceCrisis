@@ -5,9 +5,11 @@ import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 /**
  * Where the scenery stands. It has no part in the rules: nothing here collides, and the course never reads it.
  * It draws from its own random stream, so it can change without changing any course.
- * Raise the version when the same seed should give different scenery.
+ * Raise the global version only for an intentional change to every stream; use a
+ * component version when revising just one part of the composition.
  */
 export const DECORATION_VERSION = 1;
+export const HORIZON_COMPOSITION_VERSION = 2;
 
 /** Drifting ice surrounds this many floes from the start: the whole course. */
 export const DRIFT_ICE_FLOES = Infinity;
@@ -103,7 +105,7 @@ export const iceTop = (p: IcePiece) => p.height + (p.size / 2) * Math.sin(p.tilt
 
 export function decorate(course: Course, iceFloes = DRIFT_ICE_FLOES): Decoration {
   // One stream per part, so that adding a piece of ice does not move a mountain.
-  const stream = (part: number) => createRandom(Math.imul(course.seed ^ 0x5ce9e12f, 0x9e3779b1) + Math.imul(part, 0x632be5ab) + DECORATION_VERSION);
+  const stream = (part: number, version = DECORATION_VERSION) => createRandom(Math.imul(course.seed ^ 0x5ce9e12f, 0x9e3779b1) + Math.imul(part, 0x632be5ab) + version);
   const last = course.floes.at(-1)!, before = course.floes.at(-2) ?? last, first = course.floes[0]!;
   const arrival = headingOf(last.anchor.x - before.anchor.x, last.anchor.z - before.anchor.z);
   const along = headingOf(last.anchor.x - first.anchor.x, last.anchor.z - first.anchor.z);
@@ -111,7 +113,7 @@ export function decorate(course: Course, iceFloes = DRIFT_ICE_FLOES): Decoration
     ice: placeIce(course, iceFloes, stream(1)),
     nearBergs: placeNearBergs(course, along, arrival, stream(2)),
     farBergs: placeFarBergs(course, along, arrival, stream(3)),
-    horizon: placeHorizon(along, stream(4)),
+    horizon: placeHorizon(along, stream(4, HORIZON_COMPOSITION_VERSION)),
     flag: placeFlag(course, arrival),
   };
 }
@@ -197,14 +199,26 @@ function placeFarBergs(course: Course, along: number, arrival: number, random: (
   return bergs;
 }
 
-function placeHorizon(along: number, random: () => number): Horizon {
+/**
+ * Three distinct coastal arrangements: a broken fjord, a broad glacial coast,
+ * and separated glacier tongues. Keep the route-facing vista quiet, with
+ * larger landmarks to either side and less regular spacing around the horizon.
+ * The renderer still receives exactly three glacier and four headland arcs.
+ */
+const HORIZON_LAYOUTS = [
+  { glaciers: [[-0.98, 0.36], [2.75, 0.50], [1.35, 0.20]], headlands: [[0.86, 0.13], [-1.52, 0.17], [1.85, 0.22], [-2.35, 0.12]] },
+  { glaciers: [[1.14, 0.48], [-2.65, 0.32], [-1.35, 0.25]], headlands: [[-0.87, 0.13], [1.90, 0.20], [2.65, 0.22], [-1.95, 0.15]] },
+  { glaciers: [[-1.25, 0.53], [1.80, 0.38], [2.95, 0.22]], headlands: [[0.90, 0.16], [-0.86, 0.12], [-2.05, 0.23], [2.45, 0.16]] },
+] as const;
+
+export function placeHorizon(along: number, random: () => number): Horizon {
   const between = (lo: number, hi: number) => lo + (hi - lo) * random();
-  const arc = (bearing: number, half: number): Arc => ({ bearing: wrapAngle(along + bearing + between(-0.15, 0.15)), half: half * between(0.85, 1.15) });
-  return {
-    seed: Math.floor(random() * 1e6), calm: along,
-    glaciers: [arc(-0.78, 0.36), arc(2.75, 0.5), arc(1.25, 0.2)],
-    headlands: [arc(0.5, 0.13), arc(-1.35, 0.17), arc(1.75, 0.22), arc(-2.4, 0.12)],
-  };
+  const seed = Math.floor(random() * 1e6);
+  const layout = HORIZON_LAYOUTS[Math.floor(random() * HORIZON_LAYOUTS.length)]!;
+  const arc = ([bearing, half]: readonly [number, number]): Arc => ({
+    bearing: wrapAngle(along + bearing + between(-0.15, 0.15)), half: half * between(0.85, 1.15),
+  });
+  return { seed, calm: along, glaciers: layout.glaciers.map(arc), headlands: layout.headlands.map(arc) };
 }
 
 function placeFlag(course: Course, arrival: number): Point {
