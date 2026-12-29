@@ -94,14 +94,23 @@ async function initialize() {
     mixer.update(0); model.updateMatrixWorld(true);
     const wet=name==='swim'||name==='climb';
     coat.weather({...dryCoat(),wet:wet?1:0,line:wet?1:0,snow:name==='land'?0.45:0,coatSnow:name==='land'?0.2:0});
+    // Mirror the production Detail ordering: select original geometry first,
+    // then remap lock cards to their measured private variant before rendering.
+    for(const entry of meshes) {
+      const levels=entry.geometry.userData.levels;
+      if(levels?.length) entry.mesh.geometry=name==='swim'?levels.at(-1).geometry:entry.geometry;
+    }
     coat.use('main',camera);
     for(let i=0;i<2;i++){await nextFrame();renderer.info.reset();renderer.render(scene,camera);}
     return {actual,name,time:action.time,duration:clip.duration,draws:renderer.info.render.drawCalls,
       triangles:renderer.info.render.triangles,layers:coat.shell.mesh.geometry.instanceCount,
-      lockCount:coat.locks.length,lockGeometryBytes:coat.locks.reduce((sum,l)=>sum+bytes(l.geometry),0),
+      lockCount:coat.locks.length,lockGeometryBytes:coat.locks.reduce((sum,l)=>sum+bytes(l.activeGeometry),0),
+      lockTriangles:coat.locks.reduce((sum,l)=>sum+(l.activeGeometry.index?.count??l.activeGeometry.getAttribute('position').count)/3,0),
+      lockLevels:coat.locks.map(l=>l.levelCount),
       shellGeometryBytes:bytes(coat.shell.mesh.geometry),hardware:'unqualified browser; GPU time not measured'};
   };
   window.restoreCanonicalCoat=()=>{
+    for(const entry of meshes) if(entry.mesh.material?.name!=='bear-fur') entry.mesh.geometry=entry.geometry;
     coat.dispose();
     return meshes.every(({mesh,geometry,material})=>mesh.geometry===geometry&&mesh.material===material)
       && !coat.shell.mesh.parent;

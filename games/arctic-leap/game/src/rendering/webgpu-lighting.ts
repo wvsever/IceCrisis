@@ -7,6 +7,20 @@ import { valueNoise2D } from './shaders/noise';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
 
+/** Profile-authored angular edges in cosine space, matching the legacy sky.
+ * Keep the default for existing daylight and profiles without an override. */
+export function lightDiscEdges(light: LightProfile): readonly [number, number] {
+  return light.sky.discEdge ?? [0.99955, 0.9998];
+}
+
+/** Linear lower-hemisphere water radiance, not a second ambient light.
+ * Match the legacy sky's night attenuation before exposure or tone mapping.
+ * Used by the display dome, environment bake and analytic ocean reflections. */
+export function lowerSkyRadiance(light: LightProfile): Radiance {
+  const fill = light.night?.fill ?? [1, 1, 1];
+  return [0.006 * fill[0], 0.042 * fill[1], 0.066 * fill[2]];
+}
+
 /** Bounded quality-dependent cloud work, shared by dome and environment. */
 export function cloudOctaves(detail: number) {
   const high = Number.isFinite(detail) ? Math.min(6, Math.max(0, Math.floor(detail))) : 0;
@@ -85,9 +99,10 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   // The direct disc is behind all cloud layers; do not add unattenuated sunlight
   // on top of a cloud. The broad atmospheric glow remains part of sky radiance.
   const transmission = cloudTransmissionNode(bank.mul(0.60), cirrus, layer?.opacity ?? float(0));
-  const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(0.99955, 0.9998, s))
+  const [discRim, discCore] = lightDiscEdges(light);
+  const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(discRim, discCore, s))
     .mul(light.sky.discStrength).mul(transmission) : vec3(0, 0, 0);
-  return mix(upper.add(disc), vec3(0.006, 0.042, 0.066), smoothstep(-0.04, 0, d.y).oneMinus());
+  return mix(upper.add(disc), rgb(lowerSkyRadiance(light)), smoothstep(-0.04, 0, d.y).oneMinus());
 }
 
 /** Shared atmospheric extinction scale in metres, matching the legacy film curve. */

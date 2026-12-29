@@ -12,6 +12,10 @@ export function requiredProbes(suite, backend) {
       { name: 'backend-status', actual: api, status: 'ready' },
       { name: 'synthetic-node-coat-measurements', actual: api, array: true },
     ])),
+    ...['webgl', 'webgpu'].map(api => requirement('fur-node-lock.spec.ts', 'synthetic node fur lock and shadow: ' + api, [
+      { name: 'backend-status', actual: api, status: 'ready' },
+      { name: 'synthetic-lock-measurements', actual: api, array: true },
+    ])),
   ];
   if (suite !== 'capability') throw Error('Unknown suite: ' + suite);
   return [
@@ -23,6 +27,8 @@ export function requiredProbes(suite, backend) {
     requirement('gpu01-session.spec.mjs', 'GPU-01 built game probe verifies a real Three frame without switching gameplay', [{ name: 'gpu01-frame-probe', bound: true, gpu01: 'frame' }]),
     requirement('gpu01-session.spec.mjs', 'GPU-01 recovers a lost WebGPU session and verifies a fresh frame', [{ name: 'gpu01-device-recovery', bound: true, gpu01: 'recovery' }]),
     requirement('ocean-wave.spec.mjs', 'GPU-04 actual-backend ocean node draws change with presentation time and quality', [{ name: 'ocean-wave.json', artifact: true, bound: true, ocean: true }]),
+    requirement('ice-material.spec.mjs', 'GPU-05 actual-backend material fixture and authored floe comparison', [{ name: 'ice-material.json', artifact: true, bound: true, ice: true }]),
+    requirement('node-composition.spec.mjs', 'GPU-01 composes canonical models, node ocean, snow and daylight on actual backend', [{ name: 'node-composition.json', artifact: true, bound: true, composition: true }]),
     requirement('brash-spatial.spec.mjs', 'spatial brash node material renders on actual requested backend', [
       { name: 'backend-status', actual: backend, status: 'ready' },
       { name: 'brash-evidence', bound: true, brash: true },
@@ -52,6 +58,17 @@ function matches(w, value, head, backend) {
   }
   if (w.ocean) return value.status?.actual === backend && value.status.status === 'ready'
     && value.measurements?.length > 0 && value.measurements.every(m => m.actual === backend);
+  if (w.ice) return value.status?.actual === backend && value.status.status === 'ready'
+    && value.measurements?.length > 0 && value.measurements.every(m => m.actual === backend)
+    && value.navigations === 1 && value.fixtureDelivery === 'prebuilt-static-preview'
+    && Array.isArray(value.errors) && value.errors.length === 0
+    && Array.isArray(value.external) && value.external.length === 0;
+  if (w.composition) return value.result?.actual === backend && value.result.status === 'rendered'
+    && [value.result.first, value.result.second].every(frame => frame?.stateUnchanged === true
+      && frame.draws > 0 && frame.triangles > 0 && frame.distinctColors > 16)
+    && Array.isArray(value.errors) && value.errors.length === 0
+    && Array.isArray(value.external) && value.external.length === 0
+    && Array.isArray(value.result.errors) && value.result.errors.length === 0;
   if (w.brash) return value.frames?.length > 0 && value.frames.every(m => m.actual === backend);
   return true;
 }

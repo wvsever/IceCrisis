@@ -127,14 +127,29 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
       const top = Math.min(tall - 1, (slope / REACH) * tall), first = isIce && (!k || kinds[i - 1] !== 1) && far - front[c]! < 0.12;
       if (top > filled) {
         const start = k ? (near / distance[k - 1]! / REACH) * tall : 0, crack = noise(sin * 420 + 3, cos * 420 + 3), block = noise(sin * 110 + 3, cos * 110 + 3);
-        // The cliff shows blue ice with vertical cracks, under a pale crest.
-        const facing = clamp(0.5 + 9 * (front[right / rows]! - front[left / rows]!) * Math.sign(Math.sin(heading - sun)), 0.15, 1);
+        // Calving fronts consist of irregular upright slabs, compressed strata and a snow lip.
+        // Sample the circumference in world coordinates, not a mirrored angular texture.
+        const facing = clamp(0.5 + 9 * (front[right / rows]! - front[left / rows]!) * Math.sin(heading - sun), 0.15, 1);
+        const cap = 0.82 + 0.10 * block + 0.035 * crack;
+        const fractureX = sin * far * 145, fractureZ = cos * far * 145;
         for (let y = Math.floor(filled); y <= Math.floor(top); y++) {
           const texel = (y * columns + c) * 4, u = clamp((y - start) / (top - start || 1), 0, 1);
           let shown: readonly number[];
           if (first) {
-            const deep = (0.55 + 0.45 * smooth(0, 0.9, u)) * (0.72 + 0.34 * block) * (1 - 0.4 * smooth(0.55, 0.95, crack) * noise(sin * 70, cos * 70 + u * 3)), lightness = deep * (0.55 + 0.5 * facing);
-            mix(face, (0.42 * lightness + 0.06) * fill[0]!, (0.72 * lightness + 0.06) * fill[1]!, (0.95 * lightness + 0.05) * fill[2]!, far, (y / tall) * REACH);
+            // Broad fractures wander down the face, rather than forming uniform vertical stripes.
+            const wandering = noise(fractureX + u * 4.5, fractureZ - u * 2.7);
+            const fissure = smooth(0.68, 0.94, wandering) * smooth(0.15, 0.75, crack);
+            const layer = 0.5 + 0.5 * Math.sin(26 * u + 2.6 * block + 1.1 * wandering);
+            const compacted = 1 - 0.13 * smooth(0.72, 0.98, layer);
+            const wet = 1 - smooth(0.03, 0.19, u);
+            const snow = smooth(cap - 0.045, cap + 0.08, u);
+            const deep = (0.60 + 0.40 * smooth(0, 0.9, u)) * (0.72 + 0.34 * block) * (1 - 0.38 * fissure) * compacted * (1 - 0.18 * wet);
+            const lightness = deep * (0.55 + 0.5 * facing);
+            mix(face,
+              lerp(0.42 * lightness + 0.06, 0.78 * (0.65 + 0.35 * facing), snow) * fill[0]!,
+              lerp(0.72 * lightness + 0.06, 0.84 * (0.65 + 0.35 * facing), snow) * fill[1]!,
+              lerp(0.95 * lightness + 0.05, 0.91 * (0.65 + 0.35 * facing), snow) * fill[2]!,
+              far, (y / tall) * REACH);
             shown = face;
           } else {
             paint(u, (y / tall) * REACH);

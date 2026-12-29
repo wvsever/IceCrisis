@@ -1,5 +1,8 @@
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, PlaneGeometry } from 'three';
 
+/** WGSL reserves `from`; both names reference the same instanced buffer. */
+export const EFFECT_ORIGIN_ATTRIBUTE = 'effectOrigin';
+
 /**
  * A fixed number of quads. Every quad is described once, when it appears; the graphics card works out the rest from the time.
  * When the pool is full, the oldest quad makes way.
@@ -20,6 +23,7 @@ export class Pool {
       const row = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
       row.setUsage(DynamicDrawUsage);
       this.geometry.setAttribute(name, row);
+      if (name === 'from') this.geometry.setAttribute(EFFECT_ORIGIN_ATTRIBUTE, row);
       return row;
     });
     this.geometry.instanceCount = capacity;

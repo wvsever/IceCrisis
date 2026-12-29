@@ -30,14 +30,16 @@ export interface LightProfile {
     readonly aurora: number;
     /** Green light that they throw on ice, snow and fur. */
     readonly glow: { readonly color: Color; readonly intensity: number };
-    /** The same light from the sky behind the player. Without it the bear and the fish are black against black water. */
+    /** Steady light from the sky behind the player. Without it the bear and the fish are black against black water. */
     readonly behind: number;
     /** Share of `fill` that the depth of the water gives back. */
     readonly depth: number;
-    /** Strength of the moon's path on the water, which would hide the bear if it were as strong as the sun's. */
-    readonly path: number;
-    /** Strength of the moonlit edge of the fish, so that they stand out from the dark water. */
+    /** Strength of the moon's path on the water. Around the bear it would hide the bear if it were as strong as further away. */
+    readonly path: { readonly near: number; readonly far: number };
+    /** How strongly wet fish throw back the light, so that they stand out from the dark water. */
     readonly shimmer: number;
+    /** How much brighter the preview of a jump is than by day, now that it lies on grey snow. */
+    readonly marks: number;
     /** Brightness of the stars. */
     readonly stars: number;
     /** Share of the daylight that snow throws up at the bear. */
@@ -64,13 +66,13 @@ export const DAYLIGHT: LightProfile = {
 /** Polar night under northern lights. The moon stands ahead to the side, so it draws a rim of light around the bear and a path on the water. */
 export const AURORA: LightProfile = {
   name: 'aurora',
-  sun: { direction: towards(0.235, -0.95), color: new Color(0.076, 0.102, 0.152), intensity: 5.2 },
+  sun: { direction: towards(0.235, -0.95), color: new Color(0.108, 0.137, 0.187), intensity: 5.2 },
   sky: {
     horizon: [0.026, 0.050, 0.074], middle: [0.008, 0.021, 0.044], zenith: [0.003, 0.009, 0.024], glow: [0.050, 0.070, 0.095],
     cloud: [0.022, 0.036, 0.052], cloudAtSun: [0.090, 0.115, 0.145], disc: [1.0, 0.98, 0.92], discStrength: 1, discEdge: [0.99968, 0.99974],
   },
   haze: new Color(0.025, 0.048, 0.070),
-  night: { fill: [0.085, 0.115, 0.135], aurora: 0.46, glow: { color: new Color(0.42, 1, 0.74), intensity: 0.075 }, behind: 0.26, depth: 0.4, path: 0.22, shimmer: 0.3, stars: 0.9, bounce: 0.22 },
+  night: { fill: [0.085, 0.115, 0.135], aurora: 0.46, glow: { color: new Color(0.55, 1, 0.82), intensity: 0.06 }, behind: 0.35, depth: 0.4, path: { near: 0.03, far: 0.3 }, shimmer: 0.24, marks: 1.25, stars: 0.9, bounce: 0.22 },
   exposure: 5.5,
 };
 

@@ -49,15 +49,48 @@ async function buildEvidence(expected) {
   };
 }
 
+/** Verify the response bodies observed in one completed startup against the static inventory.
+ * A request URL, response header or bundled file alone is insufficient. */
+export function verifyAssetReceipts(expectedPaths, receipts, files) {
+  const expected = new Set(expectedPaths);
+  if (!expected.size || expected.size !== expectedPaths.length) throw new Error('Invalid expected asset inventory');
+  const actual = new Map(), bundled = new Map(files.map(file => [file.path, file]));
+  for (const receipt of receipts) {
+    const { path, status, bytes, sha256: digest } = receipt;
+    if (!expected.has(path)) throw new Error('Unexpected runtime asset: ' + path);
+    if (actual.has(path)) throw new Error('Duplicate runtime asset receipt: ' + path);
+    if (status !== 200 || receipt.error || !Number.isSafeInteger(bytes) || bytes <= 0 || !/^[0-9a-f]{64}$/.test(digest))
+      throw new Error('Invalid runtime asset response: ' + path);
+    const file = bundled.get(path);
+    if (!file || file.bytes !== bytes || file.sha256 !== digest)
+      throw new Error('Runtime asset differs from static build: ' + path);
+    actual.set(path, { path, bytes, sha256: digest });
+  }
+  for (const path of expected) if (!actual.has(path)) throw new Error('Missing runtime asset receipt: ' + path);
+  const matched = [...actual.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  return { count: matched.length, digest: inventoryDigest(matched), files: matched };
+}
+
 /** Node-side Playwright helper: bind the report to the checked-out head and actual static build bytes. */
-export async function writeRuntimeEvidence(path, evidence) {
+export async function writeRuntimeEvidence(path, evidence, assetWitness) {
   const expected = process.env.HEAD_SHA;
   if (process.env.CI && !expected) throw new Error('CI runtime evidence requires HEAD_SHA');
   const build = await buildEvidence(expected);
+  let runtimeAssets;
+  if (assetWitness) {
+    const files = build.status === 'hashed-static-build' ? build.files : await inventory(join(game, 'dist'));
+    if (!assetWitness.sessions.length) throw new Error('No runtime asset sessions');
+    runtimeAssets = {
+      status: 'response-bytes-matched',
+      coverage: 'Browser response bodies matched to static build after successful playable startup; not per-mesh GPU use or accepted Factory dependency closure',
+      sessions: assetWitness.sessions.map((receipts, index) => ({ session: index + 1, ...verifyAssetReceipts(assetWitness.expectedPaths, receipts, files) })),
+    };
+  }
   await writeFile(path, JSON.stringify({
     ...evidence,
     commit: expected ?? null,
     build,
+    ...(runtimeAssets ? { runtimeAssets } : {}),
     host: { platform: process.platform, architecture: process.arch },
   }, null, 2), 'utf8');
 }

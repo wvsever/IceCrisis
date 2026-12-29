@@ -6,19 +6,23 @@ import {
 } from 'three/tsl';
 import { measureLocks } from './fur-locks';
 import { hasNodeGroom } from './fur-node-skin';
+import type { Level } from './lod';
 import type { Weathering } from './fur-weather';
 
 const unit = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 
 /** Opt-in owner for one authored loose-lock mesh. No asset mutation or scene
  * selection. Use only after a node renderer has qualified. The existing
- * skeleton and texture maps are borrowed; the private geometry is a copy.
- * The caller must not switch this mesh's geometry/LOD while installed.
+ * skeleton and texture maps are borrowed. Private geometry variants carry
+ * measured groom data without changing any source LOD. After Detail.use(),
+ * call syncGeometry() before drawing to map the chosen source to its variant.
  */
 export class NodeCoatLock {
   readonly material = new MeshPhysicalNodeMaterial();
   readonly geometry: BufferGeometry;
   private readonly originalGeometry: BufferGeometry;
+  private readonly variants = new Map<BufferGeometry, BufferGeometry>();
+  private readonly owned = new Set<BufferGeometry>();
   private readonly original: MeshStandardMaterial;
   private readonly castShadow: boolean;
   private readonly wet = uniform(0);
@@ -41,7 +45,20 @@ export class NodeCoatLock {
     // too. Isolate this copy and never mutate the original or its LOD metadata.
     this.geometry = new BufferGeometry().copy(mesh.geometry);
     this.geometry.userData = {};
-    measureLocks(this.geometry, skin);
+    this.owned.add(this.geometry);
+    this.variants.set(mesh.geometry, this.geometry);
+    try {
+      measureLocks(this.geometry, skin);
+      for (const { geometry: level } of (mesh.geometry.userData.levels as Level[] | undefined) ?? []) {
+        if (this.variants.has(level)) continue;
+        const variant = this.copyLevel(level, skin);
+        this.variants.set(level, variant);
+      }
+    } catch (error) {
+      for (const geometry of this.owned) geometry.dispose();
+      this.material.dispose();
+      throw error;
+    }
     const m = this.material;
     MeshStandardMaterial.prototype.copy.call(m, source);
     m.side = DoubleSide;
@@ -76,6 +93,57 @@ export class NodeCoatLock {
     mesh.castShadow = false; // the skin envelope owns the coat shadow
   }
 
+  /** Canonical derivatives share vertex arrays; copy those only once.
+   * For independent vertex layouts, measure the correct roots independently.
+   * Own all private indices; borrowed source geometry never gets furLock.
+   */
+  private copyLevel(level: BufferGeometry, skin: BufferGeometry): BufferGeometry {
+    const source = this.originalGeometry;
+    const entries = Object.entries(source.attributes);
+    const shared = entries.length === Object.keys(level.attributes).length &&
+      entries.every(([name, attribute]) => level.getAttribute(name) === attribute) &&
+      Object.keys(source.morphAttributes).length === Object.keys(level.morphAttributes).length &&
+      Object.entries(source.morphAttributes).every(([name, attributes]) =>
+        (level.morphAttributes as Record<string, unknown>)[name] === attributes) &&
+      source.morphTargetsRelative === level.morphTargetsRelative;
+    const geometry = new BufferGeometry();
+    this.owned.add(geometry);
+    if (shared) {
+      for (const [name, attribute] of Object.entries(this.geometry.attributes)) geometry.setAttribute(name, attribute);
+      geometry.setIndex(level.index?.clone() ?? null);
+      geometry.morphAttributes = { ...this.geometry.morphAttributes };
+      geometry.morphTargetsRelative = level.morphTargetsRelative;
+      for (const group of level.groups) geometry.addGroup(group.start, group.count, group.materialIndex);
+      geometry.setDrawRange(level.drawRange.start, level.drawRange.count);
+      geometry.boundingBox = level.boundingBox?.clone() ?? null;
+      geometry.boundingSphere = level.boundingSphere?.clone() ?? null;
+    } else {
+      geometry.copy(level);
+      geometry.userData = {};
+      // Discard any inherited/stale measurement; use this layout's own roots.
+      geometry.deleteAttribute('furLock');
+      const { position, normal, uv } = geometry.attributes;
+      if (!position || !normal || !uv || normal.count !== position.count || uv.count !== position.count)
+        throw Error('Invalid authored lock derivative');
+      measureLocks(geometry, skin);
+    }
+    return geometry;
+  }
+
+  /** Map the exact level selected by Detail; no allocation or graph changes.
+   * Calling twice without a level change is idempotent.
+   */
+  syncGeometry(): void {
+    if (this.disposedState.done) return;
+    if (this.owned.has(this.mesh.geometry)) return;
+    const geometry = this.variants.get(this.mesh.geometry);
+    if (!geometry) throw Error('Unknown authored lock geometry selected');
+    this.mesh.geometry = geometry;
+  }
+
+  get activeGeometry(): BufferGeometry { return this.mesh.geometry; }
+  get levelCount(): number { return this.variants.size; }
+
   weather(sample: Weathering): void {
     this.wet.value = unit(sample.wet);
     this.line.value = unit(sample.line);
@@ -84,12 +152,14 @@ export class NodeCoatLock {
   dispose(): void {
     if (this.disposedState.done) return;
     this.disposedState.done = true;
-    if (this.mesh.geometry === this.geometry) this.mesh.geometry = this.originalGeometry;
+    if (this.owned.has(this.mesh.geometry) || this.variants.has(this.mesh.geometry)) this.mesh.geometry = this.originalGeometry;
     if (this.mesh.material === this.material) {
       this.mesh.material = this.original;
       this.mesh.castShadow = this.castShadow;
     }
-    this.geometry.dispose();
+    for (const geometry of this.owned) geometry.dispose();
+    this.owned.clear();
+    this.variants.clear();
     this.material.dispose();
   }
 }

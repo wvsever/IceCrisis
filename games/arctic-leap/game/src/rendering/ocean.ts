@@ -108,7 +108,7 @@ void main() {
   vec3 bounce = reflect(-view, normal);
   // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
   bounce.y = sqrt(bounce.y * bounce.y + 0.025);
-  vec3 reflected = skyColor(normalize(bounce))${light.night ? ' + auroraSoft(normalize(reflect(-view, normalize(vec3(-slope.x * 0.3, 1.0, -slope.y * 0.3)))))' : ''};
+  vec3 reflected = skyColor(normalize(bounce))${light.night ? ' + auroraSoft(normalize(reflect(-view, normalize(vec3(-slope.x * 0.14, 1.0, -slope.y * 0.14)))))' : ''};
   #ifdef MIRROR
     vec4 q = uMirrorMatrix * vec4(p.x, 0.0, p.y, 1.0);
     // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
@@ -130,7 +130,7 @@ void main() {
   vec3 body = vec3(0.006, 0.040, 0.076) + vec3(0.008, 0.050, 0.070) * clamp(0.45 + vHeight * 5.0, 0.0, 1.0) + vec3(0.020, 0.150, 0.165) * nearIce;
 ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` : ''}  // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
   body *= clamp(1.0 + mix(2.0, 1.0, nearIce) * (dot(normal, SUN) - SUN.y), 0.45, 2.2);
-  vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${(0.9 * (light.night?.path ?? 1))};
+  vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${light.night ? `(0.9 * mix(${light.night.path.near.toFixed(3)}, ${light.night.path.far.toFixed(3)}, smoothstep(9.0, 26.0, distance)))` : 0.9};
   // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
   float cover = mix(0.88, 0.40, smoothstep(0.75, 0.10, edge));
   cover = mix(cover, 1.0, max(fresnel, 1.0 - exp(-distance * 0.03)));
@@ -143,7 +143,7 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
     // actual travel, even while the head and body are turning.
     vec2 off = p - uSwimmer.xy, ahead = vec2(sin(uSwimmer.z), cos(uSwimmer.z));
     float along = dot(off, ahead), aside = abs(off.x * ahead.y - off.y * ahead.x);
-    float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.14;
+    float skin = length(vec2(aside, along - clamp(along, -0.30, 0.30))) - 0.115;
     // A resting bear still treads water, so its foam stays; only the wake needs speed.
     float contact = mix(0.68, 0.74, uWake.z) * exp(-abs(skin - 0.02) * 9.0);
     float trail = 0.0;
@@ -292,7 +292,8 @@ export class Ocean {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly patches: Patches;
   private readonly ripples = rippleTexture();
-  private readonly floes: Vector4[];
+  /** Place of every floe, with the cosine and sine of its turn. */
+  readonly floes: Vector4[];
   private readonly swimmer = new Vector4();
   private readonly wake = new Vector3(0, 1, 0);
   private readonly mirror: WebGLRenderTarget | null;
