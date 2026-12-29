@@ -10,6 +10,7 @@ import { dryCoat } from '../../src/rendering/fur-weather.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
 import { skyLight } from '../../src/rendering/sky.ts';
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { REVIEW_ABLATIONS, reviewComponents, reviewPatchStatistics } from '../../src/rendering/bear-presentation-diagnostics.ts';
 
 const width = 640, height = 360, quality = QUALITY.medium;
 const requested = new URLSearchParams(location.search).get('backend') ?? 'legacy';
@@ -147,13 +148,13 @@ async function captureNodeFrame() {
   for (let i = 0; i < pixels.length; i += 4) colors.add(pixels[i] * 65536 + pixels[i+1] * 256 + pixels[i+2]);
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', pixels)), b => b.toString(16).padStart(2, '0')).join('');
   ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
-  return { calls, triangles, readback: { sha256: digest, bytes: pixels.length, distinctColors: colors.size } };
+  return { calls, triangles, readback: { sha256: digest, bytes: pixels.length, distinctColors: colors.size, patches: reviewPatchStatistics(pixels, width, height) } };
 }
 window.pb10Draw = async (name, variant = 'dry') => {
   if (disposed) throw Error('PB-10 review already disposed');
   if (device) device.pushErrorScope('validation');
   try {
-  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden'].includes(variant)) throw Error('Unknown PB-10 review case');
+  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden', ...REVIEW_ABLATIONS].includes(variant)) throw Error('Unknown PB-10 review case');
   const profile = bearReviewLight(name);
   if (nodes) useNodeFilm(renderer, profile); else useFilm(renderer, profile);
   if (current !== name) {
@@ -164,10 +165,13 @@ window.pb10Draw = async (name, variant = 'dry') => {
     current = name;
   }
   sun.color.copy(profile.sun.color);
-  sun.intensity = profile.sun.intensity;
+  const components = reviewComponents(variant);
+  sun.intensity = components.direct ? profile.sun.intensity : 0;
+  // Retain the same PMREM binding, isolating its light contribution.
+  scene.environmentIntensity = components.sky ? 1 : 0;
   sun.position.copy(center).addScaledVector(profile.sun.direction, scale*5);
   bear.visible = variant !== 'hidden';
-  const bounce = bearReviewBounce(profile, variant !== 'no-bounce');
+  const bounce = bearReviewBounce(profile, components.bounce);
   fur.lit(bounce.strength, bounce.ground);
   fur.weather(variant === 'wet' ? { ...dryCoat(), wet: 1, line: 1 } : dryCoat());
   fur.use('main', camera);
@@ -180,7 +184,8 @@ window.pb10Draw = async (name, variant = 'dry') => {
   return { profile: name, variant, backend: nodes ? observedBackend(renderer.backend) : renderer.getContext().getParameter(renderer.getContext().VERSION),
     exposure: renderer.toneMappingExposure, width, height, quality: quality.name, pose: 'authored rest pose',
     camera: camera.matrixWorld.toArray(), projection: camera.projectionMatrix.toArray(),
-    sun: { direction: profile.sun.direction.toArray(), color: profile.sun.color.toArray(), intensity: profile.sun.intensity },
+    components, environmentIntensity: scene.environmentIntensity,
+    sun: { direction: profile.sun.direction.toArray(), color: profile.sun.color.toArray(), intensity: sun.intensity },
     bounce: { strength: bounce.strength, ground: bounce.ground.toArray() }, coat: fur.drawn(),
     ...statistics };
   } finally {

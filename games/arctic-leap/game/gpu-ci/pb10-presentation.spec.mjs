@@ -3,6 +3,7 @@ import { createServer } from 'vite';
 import { reviewHead, reviewAssetSha256 } from '../e2e/pb10-node.mjs';
 import { sha256 } from '../e2e/runtime-evidence.mjs';
 import { BEAR_REVIEW_LIGHTS } from '../src/rendering/bear-presentation-light.ts';
+import { REVIEW_ABLATIONS, REVIEW_PATCHES, reviewComponents } from '../src/rendering/bear-presentation-diagnostics.ts';
 
 test('PB-10 authored bear lighting on actual requested node backend', async ({ page, browser }, info) => {
   test.setTimeout(240_000);
@@ -34,7 +35,8 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
     expect(status.status, status.reason).toBe('ready');
     expect(status.actual).toBe(requested);
     const cases = [...BEAR_REVIEW_LIGHTS.map(profile => ({ profile, variant: 'dry' })),
-      { profile: 'neutral', variant: 'hidden' }, { profile: 'daylight', variant: 'no-bounce' }, { profile: 'daylight', variant: 'wet' }];
+      { profile: 'neutral', variant: 'hidden' }, { profile: 'daylight', variant: 'no-bounce' }, { profile: 'daylight', variant: 'wet' },
+      ...REVIEW_ABLATIONS.map(variant => ({ profile: 'daylight', variant }))];
     const frames = [];
     try {
       for (const item of cases) {
@@ -50,6 +52,18 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
         expect(f.readback.bytes).toBe(f.width * f.height * 4);
         expect(f.readback.distinctColors).toBeGreaterThan(1);
         expect(f.readback.sha256).toMatch(/^[a-f0-9]{64}$/);
+        const components = reviewComponents(item.variant);
+        expect(f.components).toEqual(components);
+        expect(f.environmentIntensity).toBe(components.sky ? 1 : 0);
+        if (!components.direct) expect(f.sun.intensity).toBe(0);
+        if (!components.bounce) expect(f.bounce.strength).toBe(0);
+        expect(f.readback.patches.map(p => [p.name,p.sampleCount])).toEqual(REVIEW_PATCHES.map(p => [p.name,p.width*p.height]));
+        for (const patch of f.readback.patches) {
+          expect(patch.rgbMean).toHaveLength(3);
+          expect([...patch.rgbMean, patch.lumaMean, patch.lumaP10, patch.lumaP90].every(v => Number.isFinite(v) && v >= 0 && v <= 255)).toBe(true);
+          expect(patch.lumaP90).toBeGreaterThanOrEqual(patch.lumaP10);
+          expect(patch.whiteEndpoint).toBeLessThanOrEqual(patch.sampleCount);
+        }
         const file = item.profile + '-' + item.variant + '.png';
         const path = info.outputPath(file);
         const png = await page.locator('#pb10-capture').screenshot({ path, scale: 'css' });
@@ -60,6 +74,8 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
       expect(digest('neutral','dry')).not.toBe(digest('neutral','hidden'));
       expect(digest('daylight','dry')).not.toBe(digest('daylight','no-bounce'));
       expect(digest('daylight','dry')).not.toBe(digest('daylight','wet'));
+      for (const variant of REVIEW_ABLATIONS) expect(digest('daylight',variant)).not.toBe(digest('daylight','dry'));
+      expect(new Set(['direct-only','sky-only','bounce-only'].map(v => digest('daylight',v))).size).toBe(3);
       expect(new Set(frames.filter(f => f.variant === 'dry').map(f => f.readback.sha256)).size).toBe(BEAR_REVIEW_LIGHTS.length);
     } finally { await page.evaluate(() => { window.pb10Dispose(); window.pb10Dispose(); }); }
     await expect(page.locator('canvas')).toHaveCount(0);
