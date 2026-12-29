@@ -67,9 +67,10 @@ async function initialize() {
   await renderer.compileAsync(scene, camera);
   window.drawCoat = async profile => {
     const dry = dryCoat();
-    const weather = profile === 'wet' ? { ...dry, wet: 1, line: 1 } :
+    const weather = profile === 'wet' || profile === 'wet-directional-baseline' ? { ...dry, wet: 1, line: 1 } :
       profile === 'snow' ? { ...dry, snow: 1, coatSnow: 1 } : dry;
     coat.weather(weather); baseline.weather(weather); shells.weather(weather);
+    shells.setDirectionalDetail(profile === 'wet-directional-baseline' ? 0 : 1);
     skin.material = profile === 'skin-baseline' ? baseline.material : coat.material;
     shells.setLayers(profile === 'skin-only' || profile === 'skin-baseline' ? 0 : profile === 'reduced' ? 4 : 12);
     bone.position.x = profile === 'deformed' ? 0.16 : 0;
