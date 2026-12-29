@@ -48,25 +48,41 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     status = await page.evaluate(() => window.iceStatus);
     expect(status.status, status.reason).toBe('ready');
     expect(status.actual).toBe(backend);
-    const images = new Map();
-    for (const [kind, detail, distance] of [
+    const images = new Map(), receipts = new Map();
+    for (const [kind, detail, distance, variant = 'full', features = {}] of [
       ['proxy', 'authored', 4], ['proxy', 'low', 4], ['proxy', 'medium', 4], ['proxy', 'high', 4],
       ['model', 'authored', 6], ['model', 'high', 6], ['model', 'low', 12],
+      ['proxy', 'high', 4, 'no-optics', { iceOptics: false }],
+      ['proxy', 'high', 4, 'no-crystals', { crystalDetail: false }],
+      ['proxy', 'high', 16],
+      ['proxy', 'high', 16, 'no-crystals', { crystalDetail: false }],
     ]) {
-      const settings = { kind, detail, distance, seeded: 123 };
+      const settings = { kind, detail, distance, seeded: 123, features };
       const result = await page.evaluate(s => window.drawIce(s), settings);
       measurements.push(result);
       expect(result.actual).toBe(backend);
       expect(result.draws).toBeGreaterThan(0);
       expect(result.triangles).toBeGreaterThan(0);
       expect(result.submissions.every(n => Number.isFinite(n) && n >= 0)).toBe(true);
-      const name = kind + '-' + detail + '-' + distance;
+      expect(result.pixelHash).toMatch(/^[a-f0-9]{64}$/);
+      const name = kind + '-' + detail + '-' + distance + (variant === 'full' ? '' : '-' + variant);
+      receipts.set(name, result);
       const image = await page.locator('canvas').screenshot({ path: info.outputPath(name + '.png') });
       images.set(name, image);
     }
     // Negative control: merely attaching a material without changing the frame is not a pass.
     expect(images.get('proxy-authored-4').equals(images.get('proxy-high-4'))).toBe(false);
     expect(images.get('model-authored-6').equals(images.get('model-high-6'))).toBe(false);
+    // Same geometry, camera and seed: each near-field feature must independently change real pixels.
+    const near = receipts.get('proxy-high-4');
+    const far = receipts.get('proxy-high-16');
+    for (const variant of ['no-optics', 'no-crystals']) {
+      const control = receipts.get('proxy-high-4-' + variant);
+      expect(control.pixelHash, variant + ' must change near-field pixels').not.toBe(near.pixelHash);
+      expect(control.draws).toBe(near.draws);
+      expect(control.triangles).toBe(near.triangles);
+    }
+    expect(far.pixelHash, 'crystal highlights must vanish beyond 10 m').toBe(receipts.get('proxy-high-16-no-crystals').pixelHash);
     expect(measurements[0].triangles).toBe(measurements[3].triangles);
     expect(measurements[4].triangles).toBe(measurements[5].triangles);
     expect(navigations, 'Fixture document must not reload during GPU qualification').toBe(1);

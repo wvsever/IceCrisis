@@ -139,7 +139,7 @@ export class Effects {
       }
       case 'fish-out': this.splash(moment.position, time, level.fish, level.fishFoam, 0.6, 0.09); break;
       case 'fish-in': this.splash(moment.position, time, Math.ceil(level.fish * 0.7), level.fishFoam, 0.44, 0.09); break;
-      case 'stroke': this.stroke(moment.position, moment.yaw, time); this.wakeFoam(moment.position, moment.wake, time); break;
+      case 'stroke': this.stroke(moment.position, moment.yaw, moment.paw, time); this.wakeFoam(moment.position, moment.wake, time); break;
       case 'launch': this.kick(moment.position, moment.yaw, time, moment.floe, Math.ceil(level.kick * 0.6), -1.3); break;
       case 'land': this.kick(moment.position, moment.yaw, time, moment.floe, level.kick, 0.7); this.landed(moment.position, moment.yaw, moment.floe, time); break;
       case 'step': this.step(moment, time); break;
@@ -250,11 +250,18 @@ export class Effects {
     }
   }
 
-  private stroke(at: Vec3, yaw: number, time: number) {
-    const side = this.random() < 0.5 ? 1 : -1, x = at.x + Math.sin(yaw) * 0.35 + Math.cos(yaw) * side * 0.2, z = at.z + Math.cos(yaw) * 0.35 - Math.sin(yaw) * side * 0.2;
+  /** Where a forepaw reaches the water, half a metre ahead of the bear, it leaves drops and foam. */
+  private stroke(at: Vec3, yaw: number, paw: 'FL' | 'FR' | undefined, time: number) {
+    const side = paw === 'FR' ? -0.16 : 0.16, x = at.x + Math.sin(yaw) * 0.5 + Math.cos(yaw) * side, z = at.z + Math.cos(yaw) * 0.5 - Math.sin(yaw) * side;
     for (let i = 0; i < Math.ceil(this.level.fish / 4); i++)
       this.sprite(DROP, time + this.between(0, 0.1), 0.5, x, 0.02, z, this.between(-0.5, 0.5), this.between(0.6, 1.4), this.between(-0.5, 0.5), 0.014, 0.01, 0.7, 0, 0.5);
-    if (this.level.fishFoam > 2) this.foamPatch({ x, y: 0, z }, time, 1, 0.1, 0.22);
+    for (let i = 0; i < (this.level.fishFoam > 2 ? 2 : 1); i++) {
+      // The pull throws it outwards, or the bear, whose back lies hardly above the water, would swim through it.
+      const slot = this.foam.add(time + 0.04, this.between(1.1, 1.7)), out = Math.sign(side) * this.between(0.7, 0.9), ahead = this.between(-0.1, 0.1);
+      this.foam.set(slot, 0, x + Math.sin(yaw) * this.between(-0.05, 0.05), 0.02, z + Math.cos(yaw) * this.between(-0.05, 0.05));
+      this.foam.set(slot, 1, Math.cos(yaw) * out + Math.sin(yaw) * ahead, 0, -Math.sin(yaw) * out + Math.cos(yaw) * ahead);
+      this.foam.set(slot, 2, 0.2 * this.between(0.6, 1.2), this.between(0, 2 * Math.PI), this.random(), 0.75);
+    }
   }
 
   /** Foam left at the stroke's world position, not attached to the bear. */
