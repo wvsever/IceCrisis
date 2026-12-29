@@ -225,7 +225,7 @@ test('optical coat response preserves the standard lighting and exposure pipelin
     material.onBeforeCompile(shader as never, null as never);
     const f = shader.fragmentShader;
     expect(f.indexOf('furShare = furSkinShare;')).toBeLessThan(f.indexOf('float dryFurRoughness'));
-    expect(f).toContain('mix(diffuse * furLight, 1.0, transmitted)');
+    expect(f).toContain('mix(diffuse * furScattered(furLight, material.diffuseContribution), vec3(1.0), transmitted)');
     expect(f).toContain('RE_Direct_Physical');
     expect(f).toContain('validHalf * shine');
     expect(f).toContain('#include <tonemapping_fragment>');

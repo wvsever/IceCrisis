@@ -6,7 +6,7 @@ import {
   positionViewDirection, positionWorld, pow, property, reference, smoothstep, step, texture, texture3D, transpose, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Hair } from './fur';
-import type { FurPart, FurUniforms } from './fur-shader';
+import { SNOW_LIGHT, type FurPart, type FurUniforms } from './fur-shader';
 import { STRAND_TEXELS, STRAND_TILE, strandField } from './fur-strands';
 
 type Float = Node<'float'>;
@@ -70,11 +70,17 @@ const seen = {
   share: property('float', 'furShare'),
 };
 
+/** Light that is stopped by pale hair is mostly scattered on, not lost: the paler the hair, the lighter and warmer its shade. After Jimenez and others, "Practical realtime strategies for accurate indirect occlusion" (2016). */
+const scattered = (open: Float) => {
+  const c = diffuseColor.rgb, a = c.mul(2.0404).sub(0.3324), b = c.mul(-4.7951).add(0.6417), d = c.mul(2.7552).add(0.6903);
+  return max(vec3(open), a.mul(open).add(b).mul(open).add(d).mul(open));
+};
+
 const lambert = () => diffuseColor.rgb.mul(metalness.oneMinus()).div(Math.PI);
 type Direct = Parameters<PhysicalLightingModel['direct']>[0];
 
 class FurLight extends PhysicalLightingModel {
-  constructor(private readonly bare: boolean, private readonly bounce: Float) { super(); }
+  constructor(private readonly bare: boolean, private readonly bounce: Vec3) { super(); }
 
   override direct(data: Direct, builder: NodeBuilder) {
     const l = data.lightDirection as Vec3, color = data.lightColor as Vec3, { directDiffuse, directSpecular } = data.reflectedLight as unknown as Record<'directDiffuse' | 'directSpecular', Vec3>;
@@ -92,7 +98,7 @@ class FurLight extends PhysicalLightingModel {
     const diffuse = wrapped.mul(mix(1, across, 0.35));
     const against = pow(v.negate().dot(l).clamp(0, 1), 5), rim = pow(n.dot(v).clamp(0, 1).oneMinus(), 2);
     const transmitted = seen.thin.mul(0.38).mul(mix(0.35, 1, guard)).mul(wet.mul(0.6).oneMinus()).mul(against).mul(rim);
-    directDiffuse.addAssign(color.mul(share).mul(mix(diffuse.mul(seen.light), 1, transmitted)).mul(lambert()));
+    directDiffuse.addAssign(color.mul(share).mul(mix(scattered(seen.light).mul(diffuse), vec3(1), transmitted)).mul(lambert()));
     // Two directional lobes: broader underfur, more defined guard hair.
     const half = l.add(v).toVar(), reach = half.dot(half).toVar(), h = half.div(reach.max(1e-6).sqrt()).toVar(), shift = seen.shift.mul(0.20);
     const lobe = (tangent: Vec3, power: Float) => {
@@ -107,17 +113,17 @@ class FurLight extends PhysicalLightingModel {
   override indirect(builder: NodeBuilder) {
     super.indirect(builder);
     const { reflectedLight } = (builder as unknown as { context: { reflectedLight: Record<'indirectDiffuse' | 'indirectSpecular', Vec3> } }).context, { share, guard } = seen;
-    reflectedLight.indirectDiffuse.mulAssign(mix(1, mix(mix(0.64, 0.84, seen.far), 1, seen.depth.add(seen.tip).mul(0.5)), share));
-    // Sunlit snow lights the bear from below. The sky light does not know about the ground.
+    reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), scattered(mix(mix(0.64, 0.84, seen.far), 1, seen.depth.add(seen.tip).mul(0.5)).mul(seen.light.mul(0.5).add(0.5))), share));
+    // Sunlit snow fills the half of the view below the horizon: an upright flank sees half as much of it as the belly. The sky light does not know about the ground.
     const down = normalWorld.y.mul(-0.5).add(0.5);
-    reflectedLight.indirectDiffuse.addAssign(this.bounce.mul(down).mul(down).mul(vec3(0.70, 0.73, 0.77)).mul(mix(0.35, 1, seen.light)).mul(lambert()));
+    reflectedLight.indirectDiffuse.addAssign(this.bounce.mul(down).mul(scattered(mix(0.35, 1, seen.light))).mul(lambert()));
     reflectedLight.indirectSpecular.mulAssign(mix(1, mix(0.12, 0.38, guard), share));
   }
 }
 
 class FurNodeMaterial extends MeshStandardNodeMaterial {
   bare = false;
-  bounce: Float = float(0);
+  bounce: Vec3 = vec3(0);
   override setupLightingModel() { return new FurLight(this.bare, this.bounce); }
 }
 
@@ -143,13 +149,15 @@ function skinTurn(mesh: SkinnedMesh) {
 const GUARD = 1.3, BEND = 1.4, SHADE = 0.6;
 /** Large locks, sleek places and strings of wet hair repeat the tufts at these scales. */
 const LOCK = 0.33, PATCH = 0.13, WET = 0.55, WET_STEP = 0.017;
+/** Fine wisps repeat the hairs at this scale, drawn out over eight looks this far apart, in metres. Further apart than a hair is thick, the looks would show as beads on a string. */
+const HAIR = 0.5, HAIR_STEP = 0.0019;
 
 /** The coat for WebGPU, with the same recipe as `fur-shader`. Keep the two alike. */
 export function nodeHair(): Hair {
   const strands = atlasTexture();
-  const layers = uniform(1), wetness = uniform(0), line = uniform(0), snow = uniform(0), coatSnow = uniform(0), bounce = uniform(1), sea = uniform(new Vector3());
+  const layers = uniform(1), wetness = uniform(0), line = uniform(0), snow = uniform(0), coatSnow = uniform(0), bounce = uniform(1), ground = uniform(SNOW_LIGHT.clone()), sea = uniform(new Vector3());
   const uniforms = {
-    uStrands: { value: strands }, uLayers: layers, uWet: wetness, uWetLine: line, uSnow: snow, uCoatSnow: coatSnow, uBounce: bounce, uSea: sea,
+    uStrands: { value: strands }, uLayers: layers, uWet: wetness, uWetLine: line, uSnow: snow, uCoatSnow: coatSnow, uBounce: bounce, uGround: ground, uSea: sea,
   } as unknown as FurUniforms;
 
   /** One version of the cube of hair. */
@@ -170,7 +178,7 @@ export function nodeHair(): Hair {
     m.alphaTest = 0;
     m.roughness = 1;
     m.bare = skin;
-    m.bounce = bounce;
+    m.bounce = (ground as unknown as Vec3).mul(bounce);
     if (soft) {
       m.alphaToCoverage = true;
       // The alpha of a pixel only says how much of it is hair; the picture itself stays opaque.
@@ -291,37 +299,47 @@ export function nodeHair(): Hair {
       }
       // Water lays most of the coat flat: the shade between the broad locks fades, and only here and there does the hair part into strings.
       mass.assign(mix(mass, 0.80, wet.mul(0.6)));
-      const strings = vec3(1, 0, 0.5).toVar();
-      If(wet.greaterThan(0.01), () => {
-        // Wet hair hangs together in strings: 1 on a string, 0 in the parting between two; the slope along the hair; a shade per string.
+      const strings = vec3(1, 0, 0.5).toVar(), wisp = float(0).toVar();
+      if (!lock) If(far.lessThan(0.95), () => {
+        // Up close the coat is made of single hairs. The same hair looked for at a few places along its way becomes a line.
+        const way = flow.div(length(flow).add(1e-5)).mul(HAIR_STEP / STRAND_TILE * HAIR).toVar(), from = at.mul(HAIR).toVar(), level = detail.add(Math.log2(HAIR)).clamp(0, LEVELS - 1).round().toVar();
+        const sum = [3.5, 2.5, 1.5, 0.5, -0.5, -1.5, -2.5, -3.5].map((k) => cube(from.add(way.mul(k)), level).r).reduce((a, b) => a.add(b) as typeof a);
+        wisp.assign(sum.mul(0.125).sub(0.55).mul(9).clamp(-1, 1).mul(far.oneMinus()).mul(seen.share));
+      });
+      If(wet.greaterThan(0.01).or(seen.share.greaterThan(0.5)), () => {
+        // Hair hangs together in strings: 1 on a string, 0 in the parting between two; the slope along the hair; a shade per string.
         const way = flow.div(length(flow).max(0.004)).mul(WET_STEP / STRAND_TILE * WET).toVar(), wetRoot = at.mul(WET).toVar();
         const [a, b, c, d] = [1.5, 0.5, -0.5, -1.5].map((k) => strand(wetRoot.add(way.mul(k)), detail, WET)) as unknown as [Vec4, Vec4, Vec4, Vec4], sum = a.add(b).add(c).add(d).mul(0.25).toVar();
         const hung = vec3(smoothstep(0.10, 0.62, sum.b), c.b.add(d.b).sub(a.b).sub(b.b).mul(0.5), sum.a);
-        strings.assign(mix(strings, hung, wet.mul(smoothstep(0.004, 0.014, length(flow).add(stand)))));
-        const sleek = wet.mul(mix(0.25, 0.85, smoothstep(0.25, 0.75, strand(at.mul(PATCH).add(0.37), detail, PATCH).b)));
+        // Dry, they are loose wisps that only catch the light a little differently.
+        const loose = smoothstep(0.001, 0.008, length(flow).add(stand)).toVar();
+        if (!lock) { wisp.addAssign(hung.x.sub(0.6).mul(1.3).mul(loose)); seen.relief.addAssign(hung.y.mul(0.5).mul(loose).mul(wet.oneMinus())); }
+        strings.assign(mix(strings, hung, wet.mul(loose)));
+        const sleek = wet.mul(mix(0.05, 0.50, smoothstep(0.25, 0.75, strand(at.mul(PATCH).add(0.37), detail, PATCH).b)));
         strings.assign(mix(strings, vec3(0.85, 0, strings.z), sleek));
         seen.relief.assign(seen.relief.mul(wet.mul(0.6).oneMinus()).add(strings.y));
         tone.assign(mix(tone, strings.z, wet.mul(0.6)));
       });
       // From afar the wet strings are these locks, drawn together.
       strings.x.assign(mix(strings.x, smoothstep(0.05, 0.95, mass), broad.mul(0.6)));
-      seen.shift.assign(tone.sub(0.5).clamp(-0.5, 0.5));
+      wisp.assign(wisp.clamp(-1, 1));
+      seen.shift.assign(tone.sub(0.5).add(wisp.mul(0.25)).clamp(-0.5, 0.5));
       seen.guard.assign(smoothstep(0.48, 0.88, seen.depth));
       // Only the backs of the wet strings shine; a thin wet tuft has little surface to shine with.
       seen.mass.assign(lock ? 0.15 : mass.mul(mix(1, strings.x.mul(strings.x), wet)));
       // Dense undercoat is warmer and more scattering than translucent guard tips.
       const optical = seen.depth.oneMinus().mul(mix(1.35, 0.65, far)), { share } = seen;
-      seen.light.assign(mix(1, mix(0.32, 1, exp(optical.negate())), share).mul(mix(0.66, 1.11, mass)).clamp(0, 1));
+      seen.light.assign(mix(1, mix(0.32, 1, exp(optical.negate())), share).mul(mix(0.66, 1.11, mass)).mul(wisp.mul(0.34).add(0.96)).clamp(0, 1));
       // Painted colour may be strong; hair scatters light until only a hint of it is left.
       color.assign(mix(color, vec3(1, 0.97, 0.91).mul(max(color.r, max(color.g, color.b))), share.mul(0.6)));
       // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-      const tint = mix(vec3(0.86, 0.80, 0.70), vec3(0.96, 0.94, 0.89), mix(seen.guard, seen.tip, 0.35)).mul(seen.shift.mul(0.08).mul(far.mul(0.65).oneMinus()).add(0.96));
-      color.mulAssign(mix(vec3(1), tint.mul(mix(vec3(1), mix(vec3(0.74, 0.75, 0.76), vec3(0.93, 0.95, 0.98), strings.x), wet)), share));
+      const tint = mix(vec3(0.90, 0.85, 0.77), vec3(0.96, 0.94, 0.90), mix(seen.guard, seen.tip, 0.35)).mul(seen.shift.mul(0.08).mul(far.mul(0.65).oneMinus()).add(0.96));
+      color.mulAssign(mix(vec3(1), tint.mul(mix(vec3(1), mix(vec3(0.62, 0.60, 0.56), vec3(1, 0.98, 0.94), strings.x), wet)), share));
       // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
       color.mulAssign(mix(vec3(1), vec3(0.78, 0.75, 0.70), wet.mul(share.oneMinus())));
       // Just above the water the coat is soaked, and darker still.
       seen.soaked.assign(wet.mul(smoothstep(-0.10, -0.005, sunk)));
-      color.mulAssign(wet.mul(0.20).oneMinus().mul(seen.soaked.mul(0.26).oneMinus()));
+      color.mulAssign(wet.mul(0.14).oneMinus().mul(seen.soaked.mul(0.22).oneMinus()));
       if (!lock) {
         // Loose snow holds on to the hair of the paws, and powder settles on the back, head and shoulders.
         const paws = snow.mul(share).mul(smoothstep(0.02, 0.17, root.y).oneMinus()).mul(smoothstep(0.55, 0.95, seen.tip)).mul(smoothstep(0.40, 0.75, tone));
