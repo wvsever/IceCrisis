@@ -7,6 +7,7 @@ import { writeRuntimeEvidence } from './runtime-evidence.mjs';
 import { buildCourseWitness } from '../src/world/course-witness';
 import { compareReplays, REPLAY_CONTRACT_VERSION } from './replay-contract';
 import { driveTape, restartAndExit, startReplay, tickMs } from './replay-harness';
+import { captureVisualCheckpoint, planVisualCheckpoints } from './replay-visuals';
 
 type Harness = Window & { arcticLeap: DebugView; gpu10Frame: (delta: number) => void };
 const seed = 20261227;
@@ -116,7 +117,13 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
   expect(tape.every(c => !c.catch && !c.cancel && !c.walk
     && (Math.hypot(c.moveX, c.moveZ) === 0 || Math.abs(Math.hypot(c.moveX, c.moveZ) - 1) < 1e-8))).toBe(true);
 
-  const { actualControls, trace } = await driveTape(page, identity.course, tape);
+  const checkpoints = planVisualCheckpoints(identity.course, tape, 'recovery');
+  const visuals: Awaited<ReturnType<typeof captureVisualCheckpoint>>[] = [];
+  const { actualControls, trace } = await driveTape(page, identity.course, tape, {
+    ticks: checkpoints.map(c => c.tick),
+    async at(tick) { visuals.push(await captureVisualCheckpoint(page, info, 'recovery', checkpoints.find(c => c.tick === tick)!)); },
+  });
+  expect(visuals.map(v => v.tick)).toEqual(checkpoints.map(c => c.tick));
 
   const modes = trace.map(s => s.bear.mode).filter((mode, i, all) => i === 0 || mode !== all[i - 1]);
   expect(modes).toEqual(['ice', 'air', 'swim', 'climb', 'ice']);
@@ -137,7 +144,7 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
   const path = info.outputPath('runtime-recovery-replay.json');
   await writeRuntimeEvidence(path, {
     schema: 2, replayContractVersion: REPLAY_CONTRACT_VERSION, seed: recoverySeed, browser: browser.version(), actualBackend: identity.graphics.backend,
-    viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, restarted,
+    viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, restarted, visuals,
     methodology: 'Uninterrupted spawn-to-recovery witness, translated into synthetic DOM input at fixed RAF ticks. Every actual state compared to the simulation oracle with 1e-8 absolute continuous tolerance. No state injection.',
     limitations: ['One WebGL 2 quality preset; not cross-backend equivalence', 'No successful catch in this recovery tape', 'Synthetic frame timing; not a performance measurement or artistic acceptance'],
   });
@@ -159,7 +166,13 @@ test('the playable game catches one fish, scores once and ignores repeated snaps
   expect(noSnap.score.fish).toBe(0);
   expect(noSnap.caught.some(Boolean)).toBe(false);
 
-  const { actualControls, trace } = await driveTape(page, identity.course, tape);
+  const checkpoints = planVisualCheckpoints(identity.course, tape, 'catch');
+  const visuals: Awaited<ReturnType<typeof captureVisualCheckpoint>>[] = [];
+  const { actualControls, trace } = await driveTape(page, identity.course, tape, {
+    ticks: checkpoints.map(c => c.tick),
+    async at(tick) { visuals.push(await captureVisualCheckpoint(page, info, 'catch', checkpoints.find(c => c.tick === tick)!)); },
+  });
+  expect(visuals.map(v => v.tick)).toEqual(checkpoints.map(c => c.tick));
   const events = trace.flatMap(s => s.events.map(event => ({ tick: s.tick, event })));
   expect(events.map(e => e.event.type)).toEqual(['launch', 'catch', 'land']);
   const caught = events.find(e => e.event.type === 'catch')!;
@@ -187,7 +200,7 @@ test('the playable game catches one fish, scores once and ignores repeated snaps
   const path = info.outputPath('runtime-catch-replay.json');
   await writeRuntimeEvidence(path, {
     schema: 2, replayContractVersion: REPLAY_CONTRACT_VERSION, seed, browser: browser.version(), actualBackend: identity.graphics.backend,
-    viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, noSnap, restarted,
+    viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, noSnap, restarted, visuals,
     methodology: 'Bounded offline search for a safe first-gap catch, replayed through actual DOM controls at fixed RAF ticks. Every state checked against the simulation oracle; repeated snaps must not rescore a caught gap. Negative control is simulation-only.',
     limitations: ['One WebGL 2 quality preset; not cross-backend equivalence', 'Synthetic frame timing; not a performance benchmark or artistic acceptance'],
   });
