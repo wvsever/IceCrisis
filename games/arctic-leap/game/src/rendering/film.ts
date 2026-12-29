@@ -1,13 +1,31 @@
 import { CustomToneMapping, ShaderChunk, type WebGLRenderer } from 'three';
 import { DAYLIGHT, type LightProfile } from './light';
 
+/** The contrast curve's maximum is 1.2; roll its upper 0.4 into [0.8, 1].
+ * These are normalized display-referred values after AgX, not scene radiance. */
+export const FILM_SHOULDER = { knee: 0.8, peak: 1.2, width: 0.4, divisor: 0.8 } as const;
+
+/** CPU reference for the peak-preserving highlight shoulder. Input is the
+ * nonnegative RGB after the existing contrast curve, not raw HDR radiance. */
+export function filmHighlightShoulder(rgb: readonly [number, number, number]): [number, number, number] {
+  const peak = Math.max(...rgb);
+  const t = Math.min(FILM_SHOULDER.width, Math.max(0, peak - FILM_SHOULDER.knee));
+  const reduction = Math.max(0, peak - FILM_SHOULDER.peak) + t * t / FILM_SHOULDER.divisor;
+  const scale = 1 - reduction / Math.max(peak, FILM_SHOULDER.knee);
+  return [rgb[0] * scale, rgb[1] * scale, rgb[2] * scale];
+}
+
 /**
- * Turns light into picture colours the way a camera does: bright snow loses its colour gradually and the water does not turn neon.
- * AgX by itself is flat and never reaches white, so contrast and brightness are put back.
+ * Preserve the legacy AgX contrast response through the midtones, then
+ * smoothly compress the brightest values instead of clipping each channel.
+ * A common RGB scale preserves the chromaticity of the AgX result.
  */
 export const FILM = /* glsl */ `vec3 CustomToneMapping( vec3 color ) {
-  vec3 c = 1.2 * pow(AgXToneMapping(color), vec3(1.9));
-  return min(c, 1.0);
+  vec3 c = 1.2 * pow(clamp(AgXToneMapping(color), 0.0, 1.0), vec3(1.9));
+  float peak = max(c.r, max(c.g, c.b));
+  float t = clamp(peak - ${FILM_SHOULDER.knee}, 0.0, ${FILM_SHOULDER.width});
+  float reduction = max(0.0, peak - ${FILM_SHOULDER.peak}) + t * t / ${FILM_SHOULDER.divisor};
+  return c * (1.0 - reduction / max(peak, ${FILM_SHOULDER.knee}));
 }`;
 
 /** Haze between the camera and something this far away: the same air for floes, icebergs and distant land. */
