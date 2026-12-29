@@ -265,8 +265,16 @@ def coat(p, n, kind):
     pebble = np.sqrt(np.abs(grain)) * .8 + .2 * fine
     blotch = fbm(p * 90, 2, 53)
     m = kind == NOSE
-    color = mix(color, np.array([.200, .182, .182]) * ((1 + .30 * pebble + .25 * blotch) * (1 - .94 * smoothstep(.0010, -.0002, nostril(q))))[:, None], m)
-    rough, relief = np.where(m, .60 - .16 * pebble, rough), np.where(m, .00016 * pebble, relief)
+    # PB-04: dark rhinarium with a restrained, spatially varying moisture
+    # band on the nostril lip, not a uniform polished surface. Use the same
+    # signed distance as the skin and nose meshes; do not move attachments.
+    distance = nostril(q)
+    moisture = smoothstep(.0001, .0012, distance) * smoothstep(.0045, .0018, distance)
+    grain_peak = np.clip(pebble, 0, 1)
+    color = mix(color, np.array([.155, .142, .139]) * ((1 + .25 * pebble + .18 * blotch) * (1 - .94 * smoothstep(.0010, -.0002, distance)))[:, None], m)
+    nose_roughness = .62 - .12 * grain_peak - .19 * moisture
+    nose_relief = .00016 * pebble * (1 - .45 * moisture)
+    rough, relief = np.where(m, nose_roughness, rough), np.where(m, nose_relief, relief)
     m = kind == PAD
     color = mix(color, np.array([.290, .252, .228]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
     rough, relief = np.where(m, .88 - .10 * pebble, rough), np.where(m, .00055 * pebble, relief)
