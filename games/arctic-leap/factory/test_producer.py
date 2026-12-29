@@ -66,6 +66,44 @@ class AdultDistalAnatomy(unittest.TestCase):
         self.assertGreater(offset[1], .001)
         np.testing.assert_array_equal(offset[2:], 0.)
 
+    def test_pad_profile_flattens_dome_without_moving_attachment_rim(self):
+        for rings, segments, height, floor in ((5, 14, .0058, .0012),
+                                               (6, 22, .0066, .0010),
+                                               (5, 14, .0056, .0012)):
+            outline = lambda a: (.016 * np.cos(a), .012 * np.sin(a))
+            v, tri = bear_face.pad(.004, .012, outline, height, floor, rings, segments)
+            a = np.linspace(0, 2 * np.pi, segments, endpoint=False)
+            b = np.linspace(0, 1.95, rings + 1)[1:]
+            old_heights = floor + height * (1 - np.cos(b))
+            heights = v[1:, 1].reshape(rings, segments)
+            self.assertEqual(len(v), 1 + rings * segments)
+            self.assertEqual(len(tri), (2 * rings - 1) * segments)
+            self.assertEqual(v[0, 1], floor)
+            np.testing.assert_allclose(heights[-1], old_heights[-1], atol=1e-12)
+            np.testing.assert_allclose(v[-segments:, 0], .004 + .016 * np.cos(a) * np.sin(1.95))
+            np.testing.assert_allclose(v[-segments:, 2], .012 + .012 * np.sin(a) * np.sin(1.95))
+            self.assertTrue((heights[:-1] < old_heights[:-1, None]).all())
+            self.assertTrue((np.diff(heights, axis=0) > 0).all())
+            self.assertTrue((heights > floor).all())
+            edges = v[tri[:, 1:]] - v[tri[:, :1]]
+            self.assertGreater(np.linalg.norm(np.cross(edges[:, 0], edges[:, 1]), axis=1).min(), 0.)
+
+    def test_claw_path_tracks_digit_without_changing_root_or_sagittal_profile(self):
+        for front in (True, False):
+            for (knuckle, end, tip), scale in zip(bear_face.toes(front), bear_face.DIGIT_SCALE):
+                bend = .20 + .65 * np.linspace(0, 1, 6)
+                step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1)
+                step *= (.034 if front else .029) * scale / 5
+                old = np.array([end, .0375, tip + .007]) + np.cumsum(step, 0) - step[0]
+                path = bear_distal.claw_path(knuckle, end, tip, scale, front)
+                np.testing.assert_allclose(path[:2], old[:2], atol=1e-12)
+                np.testing.assert_allclose(path[:, 1:], old[:, 1:], atol=1e-12)
+                self.assertTrue((np.diff(path[:, 2]) > 0).all())
+                self.assertTrue((np.diff(path[:, 1]) < 0).all())
+                self.assertLessEqual(np.abs(path[:, 0] - end).max(), .0035 + 1e-12)
+                self.assertAlmostEqual(path[-1, 0] - end, np.clip(.25 * (end - knuckle), -.0035, .0035))
+        self.assertEqual(len(bear_face.claws()), 20)
+
     def test_existing_heel_attachment_guard_remains_valid(self):
         bear.verify_heel_pad_embedding()
 

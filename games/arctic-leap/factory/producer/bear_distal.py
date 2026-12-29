@@ -52,3 +52,30 @@ def wrist_relief(q, wrist, ankle):
         waist = np.exp(-((y - height) / .031)**2)
         result += amplitude * gate * transverse * waist
     return result
+
+
+def pad_profile(b, end=1.95):
+    """Broad, low contact cushion with unchanged floor and attachment rim.
+
+    Parameter b is the existing radial ring angle. The exponent flattens
+    the exposed central dome without moving the open outer attachment ring.
+    This is rest geometry, not a loaded tissue simulation.
+    """
+    height = 1 - np.cos(end)
+    fraction = np.clip((1 - np.cos(b)) / height, 0., 1.)
+    return height * fraction ** 1.35
+
+
+def claw_path(knuckle, end, tip, scale, front):
+    """Follow the digit axis with a restrained lateral curve.
+
+    Preserve the original root position/tangent, downward curvature,
+    longitudinal reach and floor clearance; only the lateral offset changes.
+    """
+    t = np.linspace(0, 1, 6)
+    bend = .20 + .65 * t
+    step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1)
+    step *= (.034 if front else .029) * scale / 5
+    path = np.array([end, .0375, tip + .007]) + np.cumsum(step, 0) - step[0]
+    path[:, 0] += np.clip(.25 * (end - knuckle), -.0035, .0035) * smoothstep(.2, 1., t)
+    return path

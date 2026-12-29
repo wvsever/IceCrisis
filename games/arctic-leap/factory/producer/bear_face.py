@@ -3,6 +3,7 @@ import numpy as np
 
 import blender_io as bio
 import core
+from bear_distal import claw_path, pad_profile
 from bear_rig import ANKLE, EYE, EYE_R, FORE_OUT, HIND_OUT, LID_CLOSED, LIDLOW_CLOSED, SHIFT, WRIST, at
 from core import capsule, ellipsoid, fbm, mix, noise, smax, smin, smoothstep
 from rig import rx
@@ -418,7 +419,7 @@ def pad(x, z, outline, height, floor, rings=5, segments=14):
     across, along = outline(a)
     v = [[[x, floor, z]]]
     for b in np.linspace(0, 1.95, rings + 1)[1:]:
-        v.append(np.stack([x + across * np.sin(b), np.full(segments, floor + height * (1 - np.cos(b))), z + along * np.sin(b)], 1))
+        v.append(np.stack([x + across * np.sin(b), np.full(segments, floor + height * pad_profile(b)), z + along * np.sin(b)], 1))
     j = np.arange(segments)
     k = (j + 1) % segments
     t = [np.stack([0 * j, 1 + j, 1 + k], 1)]
@@ -452,11 +453,9 @@ def pads():
 def claws():
     """Curved claws from the top front of each toe as (part, joint)."""
     made = []
-    bend = .20 + .65 * np.linspace(0, 1, 6)  # flat enough to lie on snow, not in it
     for front, joint in ((True, "fingers."), (False, "toes.")):
-        for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE):
-            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) * scale / 5
-            path = np.array([x, .0375, tip + .007]) + np.cumsum(step, 0) - step[0]
+        for (knuckle, x, tip), scale in zip(toes(front), DIGIT_SCALE):
+            path = claw_path(knuckle, x, tip, scale, front)
             v, t, uv, n = tube(path, np.array([.0042, .0043, .0039, .0031, .0019, .0004]) * scale, lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):
