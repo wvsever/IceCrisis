@@ -11,16 +11,17 @@ const plane = new Plane(), cut = new Vector4(), corner = new Vector4();
  */
 export function clipAt(camera: PerspectiveCamera, world: Plane): boolean {
   plane.copy(world).applyMatrix4(camera.matrixWorldInverse);
-  if (plane.constant >= 0) return false;
+  if (!Number.isFinite(plane.constant) || plane.constant >= 0) return false;
   const e = camera.projectionMatrix.elements;
   cut.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
   // The corner of the picture furthest inside the plane keeps the largest depth.
   corner.set((Math.sign(cut.x) + e[8]!) / e[0]!, (Math.sign(cut.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!);
   const reach = cut.dot(corner);
-  if (reach <= 0) return false;
+  if (!Number.isFinite(reach) || reach <= 0) return false;
   // Depth starts at -1 for WebGL and at 0 for WebGPU.
   const whole = camera.coordinateSystem === WebGPUCoordinateSystem;
   cut.multiplyScalar((whole ? 1 : 2) / reach);
+  if (![cut.x, cut.y, cut.z, cut.w].every(Number.isFinite)) return false;
   e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + (whole ? 0 : 1); e[14] = cut.w;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   return true;
