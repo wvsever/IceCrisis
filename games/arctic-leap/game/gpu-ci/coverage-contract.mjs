@@ -1,4 +1,5 @@
 import { validPlayableParity } from './playable-parity-contract.mjs';
+import { validCoreWitness } from './core-witness-contract.mjs';
 
 // Explicit inventory of merged, mandatory witnesses. Additional tests may run,
 // but deleting, filtering or skipping an inventoried test cannot pass the lane.
@@ -21,11 +22,11 @@ export function requiredProbes(suite, backend) {
   ];
   if (suite !== 'capability') throw Error('Unknown suite: ' + suite);
   return [
-    requirement('capability.spec.mjs', 'actual software graphics API, shader compilation, pipeline and readback', [{ name: 'capability', actual: backend, status: 'verified', bound: true }]),
-    requirement('capability.spec.mjs', 'built game reports observed canvas backend and retains local-only startup', [{ name: 'game-startup', bound: true, gameStartup: true }]),
-    requirement('negative-paths.spec.mjs', 'backend rejects invalid shader input and remains usable', [{ name: 'negative-shader-paths', actual: backend, bound: true }]),
-    requirement('negative-paths.spec.mjs', 'built CSP blocks external connections and scripts, permits local fetch', [{ name: 'csp-negative-paths', bound: true }]),
-    requirement('negative-paths.spec.mjs', 'non-trustworthy HTTP origin does not expose WebGPU', [{ name: 'insecure-context', bound: true }]),
+    requirement('capability.spec.mjs', 'actual software graphics API, shader compilation, pipeline and readback', [{ name: 'capability', actual: backend, status: 'verified', bound: true, core: true }]),
+    requirement('capability.spec.mjs', 'built game reports observed canvas backend and retains local-only startup', [{ name: 'game-startup', bound: true, gameStartup: true, core: true }]),
+    requirement('negative-paths.spec.mjs', 'backend rejects invalid shader input and remains usable', [{ name: 'negative-shader-paths', actual: backend, bound: true, core: true }]),
+    requirement('negative-paths.spec.mjs', 'built CSP blocks external connections and scripts, permits local fetch', [{ name: 'csp-negative-paths', bound: true, core: true }]),
+    requirement('negative-paths.spec.mjs', 'non-trustworthy HTTP origin does not expose WebGPU', [{ name: 'insecure-context', bound: true, core: true }]),
     requirement('gpu01-playable.spec.mjs', 'GPU-01 explicit playable WebGPU uses the real shared game loop', [{ name: 'gpu01-playable', bound: true, playable: true }]),
     ...(backend === 'webgpu' ? [requirement('gpu10-playable-parity.spec.mjs', 'GPU-10 actual playable backends consume identical short gameplay tape', [{ name: 'gpu10-playable-parity', replayParity: true }])] : []),
     requirement('gpu01-session.spec.mjs', 'GPU-01 built game probe verifies a real Three frame without switching gameplay', [{ name: 'gpu01-frame-probe', bound: true, gpu01: 'frame' }]),
@@ -69,6 +70,7 @@ function matches(w, value, head, backend) {
   if (w.bound && (value.head !== head || (value.requested !== backend && !w.brash && !w.farBerg))) return false;
   if (w.actual && value.actual !== w.actual) return false;
   if (w.status && value.status !== w.status) return false;
+  if (w.core && !validCoreWitness(w.name, value, backend)) return false;
   if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)
     && ['webgpu', 'webgl2'].includes(value.actual) && value.sessions?.length === 2
     && value.sessions.every(api => api === value.actual)
