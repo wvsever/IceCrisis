@@ -3,6 +3,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { float, mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
 import { packedOrm } from './orm';
 import type { MaterialBindingBudget } from './binding-budget';
+import { defineMaterialVariants } from './material-variant';
 
 /** Linear working-space colours; metres, Y-up, seconds; never gameplay state. */
 export interface SurfaceInputs {
@@ -57,6 +58,19 @@ export function surfaceBindings(input: SurfaceInputs): MaterialBindingBudget {
   return { sampledTextures: count, samplers: count };
 }
 
+/** Declared application-level graph branches; not a complete Three pipeline key. */
+export const SURFACE_VARIANTS = defineMaterialVariants('shared-surface', 1, [
+  { name: 'baseMap', values: [false, true] },
+  { name: 'normalMap', values: [false, true] },
+  { name: 'ormMap', values: [false, true] },
+], 8);
+
+export function surfaceVariant(input: SurfaceInputs) {
+  return SURFACE_VARIANTS.select({
+    baseMap: !!input.map, normalMap: !!input.normalMap, ormMap: !!input.ormMap,
+  });
+}
+
 /** Ascending edges only, including for GLSL generation. */
 // Accept any scalar graph node (including swizzles and uniforms), not only conversion nodes.
 type ScalarNode = typeof positionWorld.y;
@@ -96,6 +110,7 @@ export function createSurface(input: SurfaceInputs) {
   }
   return {
     material,
+    variant: surfaceVariant(input),
     update(next: SurfaceInputs) {
       validateSurfaceInputs(next);
       if (next.map !== map || next.normalMap !== normalMap || next.ormMap !== ormMap) throw Error('Surface texture changes require a new material');
