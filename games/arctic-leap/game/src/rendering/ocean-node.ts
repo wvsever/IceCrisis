@@ -1,0 +1,251 @@
+import { HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector3, Vector4, type BufferGeometry, type Object3D, type Scene } from 'three';
+import { MeshBasicNodeMaterial, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
+import {
+  atan, cameraPosition, dFdx, dFdy, exp, float, Fn, If, int, length, Loop, max, min, mix, modelPosition, modelWorldMatrix, normalize, positionGeometry, positionWorld, pow, reflect, sin,
+  smoothstep, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
+} from 'three/tsl';
+import type { Course, FloePose } from '../simulation/course';
+import type { Vec3 } from '../simulation/math';
+import { ICE_EDGE } from '../simulation/shapes';
+import { DAYLIGHT, type LightProfile } from './light';
+import { clipAt } from './mirror-clip';
+import { Patches, rippleTexture } from './ocean';
+import { oceanSurfaceHeightNode, oceanSwellNode } from './ocean-surface-node';
+import type { Quality } from './quality';
+import { HORIZON_RISE } from './sky';
+import type { SwimWake } from './swim-wake';
+import { daylightRadianceNode } from './webgpu-lighting';
+
+type Float = Node<'float'>;
+type Vec2 = Node<'vec2'>;
+
+/** Direction at this angle from the wind, as in the shader of `ocean`. */
+const along = (angle: number) => vec2(Math.sin(1.1 + angle), Math.cos(1.1 + angle));
+
+/**
+ * The water for WebGPU: the same waves, ripples, foam and mirror image as `Ocean`, by daylight.
+ * Keep the two recipes alike. Everything that the picture of the water needs is here; it changes nothing in the scene but `mesh`.
+ */
+export class NodeOcean {
+  readonly mesh: Mesh<BufferGeometry, MeshBasicNodeMaterial>;
+  private readonly patches: Patches;
+  private readonly ripples = rippleTexture();
+  private readonly time = uniform(0);
+  /** Place of every floe, with the cosine and sine of its turn. */
+  private readonly floes: Vector4[];
+  private readonly swimmer = uniform(new Vector4());
+  private readonly wake = uniform(new Vector3(0, 1, 0));
+  private readonly mirror: RenderTarget | null;
+  private readonly eye = new PerspectiveCamera();
+  private readonly mirrorMatrix = uniform(new Matrix4());
+  private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
+  private readonly target = new Vector3();
+  private passes = 0;
+
+  constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT) {
+    this.floes = course.floes.map(() => new Vector4());
+    this.mirror = quality.mirror ? new RenderTarget(1, 1, {
+      type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, resolveDepthBuffer: false,
+    }) : null;
+    const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+    const base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
+    material.positionNode = positionGeometry.add(vec3(0, oceanSurfaceHeightNode(base.xz, this.time, modelPosition.xz), 0));
+    const water = this.water(course, light).toVar();
+    material.colorNode = water.rgb;
+    // The WebGL game mixes picture colours, here light is mixed before the film curve, where bright ice below the water weighs far more.
+    material.opacityNode = water.a.oneMinus().pow(2).oneMinus();
+    this.mesh = new Mesh(geometry, material);
+    this.mesh.frustumCulled = false;
+    this.patches = new Patches(geometry, ...quality.ocean);
+  }
+
+  /** Distance from the ice edge, large when no floe is near. */
+  private shore(course: Course) {
+    const floes = uniformArray(this.floes, 'vec4'), models = uniformArray(course.floes.map((f) => (f.model === 'ice-floe-a' ? 0 : 1)), 'float');
+    // The types of Three do not know what an element of an array is.
+    const place = (i: Node<'int'>) => floes.element(i) as unknown as Node<'vec4'>, model = (i: Node<'int'>) => models.element(i) as unknown as Float, rim = (i: Node<'int'>) => edges.element(i) as unknown as Float;
+    const edges = uniformArray([...ICE_EDGE['ice-floe-a'], ...ICE_EDGE['ice-floe-b']], 'float');
+    return Fn(([p]: [Vec2]) => {
+      const closest = float(9).toVar();
+      Loop(course.floes.length, ({ i }) => {
+        const f = place(i).toVar(), d = p.sub(f.xy).toVar(), r2 = d.dot(d).toVar();
+        If(r2.lessThan(30.25), () => {
+          const local = vec2(d.x.mul(f.z).sub(d.y.mul(f.w)), d.x.mul(f.w).add(d.y.mul(f.z))).toVar();
+          const turn = r2.greaterThan(1e-8).select(atan(local.y, local.x).div(2 * Math.PI).mul(32).add(32), float(32)).toVar();
+          const a = int(turn).mod(32).toVar(), first = int(model(i)).mul(32).toVar();
+          closest.assign(min(closest, r2.sqrt().sub(mix(rim(first.add(a)), rim(first.add(a.add(1).mod(32))), turn.fract()))));
+        });
+      });
+      return closest;
+    });
+  }
+
+  private water(course: Course, light: LightProfile) {
+    const { sun } = light, SUN = vec3(sun.direction.x, sun.direction.y, sun.direction.z), fine = this.mirror !== null, time = this.time;
+    const skyColor = (d: Node<'vec3'>) => daylightRadianceNode(d, light, 0, false);
+    const shore = this.shore(course), base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz.xz;
+    const surface = oceanSwellNode(base, time), height = varying(surface.height), coarse = varying(surface.slope);
+    return Fn(() => {
+      const toEye = cameraPosition.sub(positionWorld).toVar(), distance = length(toEye).toVar(), view = toEye.div(distance).toVar(), p = positionWorld.xz.toVar();
+      // Steps between pixels, taken where every pixel comes by: the foam below is only computed near ice.
+      const px = dFdx(p).toVar(), py = dFdy(p).toVar();
+      /** Slope in xy, a cloudy pattern for foam in z, running with the wind: turned by an angle from it, at a scale and a speed in metres per second. */
+      const wind = (at: Vec2, turn: Vec2, scale: number, speed: number) => {
+        const t = texture(this.ripples, vec2(at.dot(turn).sub(time.mul(speed)), turn.x.mul(at.y).sub(turn.y.mul(at.x))).mul(scale)).toVar(), s = t.xy.sub(0.5).mul(2).toVar();
+        return vec3(s.x.mul(turn.x).sub(s.y.mul(turn.y)), s.x.mul(turn.y).add(s.y.mul(turn.x)), t.z).toVar();
+      };
+      const slope = (fine ? oceanSwellNode(p, time).slope : coarse).toVar();
+      const fade = (reach: number) => exp(distance.mul(-reach));
+      const r1 = wind(p, along(0), 0.137, 0.75);
+      // Smaller waves ride on the larger ones and cross them, so crests break up instead of running on as streaks.
+      const r2 = wind(p.add(r1.xy.mul(0.09)), along(0.75), 0.39, 0.45);
+      if (fine) {
+        const r3 = wind(p, along(-0.35), 0.031, 1.3), gust = r3.z.mul(1.15).add(0.40).toVar();
+        const r4 = wind(p.add(r2.xy.mul(0.035)), along(-0.85), 1.05, 0.28);
+        // Ripples of a few centimetres, for the water right below the camera only.
+        const r5 = wind(p.add(r2.xy.mul(0.03)), along(0.35), 2.9, 0.20);
+        slope.addAssign(r1.xy.mul(0.18).add(r2.xy.mul(fade(0.015)).mul(0.21)).add(r3.xy.mul(0.12)).mul(gust));
+        // Calm patches keep their finest ripples; without them the water near the camera looks smeared.
+        slope.addAssign(r4.xy.mul(fade(0.05)).mul(0.27).add(r5.xy.mul(fade(0.08)).mul(0.28)).mul(gust.mul(0.45).add(0.55)));
+      } else {
+        const r4 = wind(p.add(r2.xy.mul(0.035)), along(-0.85), 1.35, 0.28);
+        slope.addAssign(r1.xy.mul(0.17).add(r2.xy.mul(fade(0.015)).mul(0.20)).add(r4.xy.mul(fade(0.06)).mul(0.30)));
+      }
+      const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
+
+      // Fresnel averaged over the waves that are too small to draw.
+      const sigma = fade(0.02).oneMinus().mul(0.10).add(0.10).toVar(), facing = normal.dot(view).clamp(0, 1);
+      const fresnel = pow(facing.oneMinus(), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(pow(sigma, 1.5).mul(22.7).add(1)).add(0.02).toVar();
+
+      const bounce = reflect(view.negate(), normal).toVar();
+      // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
+      const reflected = skyColor(normalize(vec3(bounce.x, bounce.y.mul(bounce.y).add(0.025).sqrt(), bounce.z)).toVar()).toVar();
+      if (this.mirror) {
+        const q = this.mirrorMatrix.mul(vec4(p.x, 0, p.y, 1)).toVar();
+        // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
+        const uv = q.xy.div(q.w).add(slope.mul(vec2(0.12, 0.40)).div(distance.mul(0.05).add(1)));
+        // Objects only, already weighted by their coverage; the sky between them varies with every wave.
+        const objects = texture(this.mirror.texture, vec2(uv.x, uv.y.oneMinus()).clamp(0.002, 0.998)).bias(float(0.4)).toVar();
+        reflected.assign(reflected.mul(objects.a.oneMinus()).add(objects.rgb));
+      }
+
+      // Sun glitter, broader where the waves blur together.
+      const halfway = normalize(view.add(SUN)).toVar(), nh = normal.dot(halfway).max(0).toVar(), a2 = mix(0.0018, 0.02, fade(0.03).oneMinus()).toVar();
+      const spread = nh.mul(nh).mul(a2.sub(1)).add(1).toVar();
+      const glitter = a2.div(spread.mul(spread).mul(Math.PI)).min(60).mul(pow(view.dot(halfway).max(0).oneMinus(), 5).mul(0.98).add(0.02));
+
+      const edge = float(9).toVar();
+      If(distance.lessThan(60), () => { edge.assign(shore(p)); });
+      const nearIce = exp(edge.max(0).mul(-1.5)).toVar();
+      // Light scattered back out of the water, stronger in the crests and beside the ice.
+      const deep = vec3(0.006, 0.040, 0.076).add(vec3(0.008, 0.050, 0.070).mul(height.mul(5).add(0.45).clamp(0, 1))).add(vec3(0.020, 0.150, 0.165).mul(nearIce));
+      // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
+      // Steeper ripples catch more light; the last factor keeps the sea as dark as it was, so ice and bear stand out as before.
+      const body = deep.mul(mix(2, 1.5, nearIce).mul(normal.dot(SUN).sub(SUN.y)).add(1).clamp(0.55, 2.2)).mul(0.80);
+      const color = mix(body, reflected, fresnel).add(vec3(sun.color.r, sun.color.g, sun.color.b).mul(glitter).mul(0.9)).toVar();
+      // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
+      const cover = mix(0.42, 0.985, smoothstep(0, 0.62, edge.add(r1.z.sub(0.5).mul(0.18)))).toVar(), closed = max(fresnel, fade(0.03).oneMinus()).toVar();
+      cover.assign(mix(cover, 1, closed));
+      // Small waves and slush blur the line where the water meets the ice.
+      color.assign(mix(color, vec3(0.20, 0.42, 0.50), exp(edge.max(0).mul(-16)).mul(0.42).mul(smoothstep(0.25, 0.65, r2.z))));
+
+      // Foam washes against the ice and around a swimming bear.
+      const wash = edge.sub(0.05).sub(sin(time.mul(1.3).add(p.x.mul(1.7)).add(p.y.mul(1.1))).mul(0.05)).sub(height.mul(0.5));
+      const band = exp(wash.max(0).mul(-6.5)).toVar(), { swimmer, wake } = this;
+      If(swimmer.w.greaterThan(0).and(distance.lessThan(60)), () => {
+        // Body contact follows the bear's orientation. A propulsion wake follows actual travel, even while the head and body are turning.
+        const off = p.sub(swimmer.xy).toVar(), ahead = vec2(swimmer.z.sin(), swimmer.z.cos()).toVar();
+        const forward = off.dot(ahead).toVar(), aside = off.x.mul(ahead.y).sub(off.y.mul(ahead.x)).abs();
+        const skin = length(vec2(aside, forward.sub(forward.clamp(-0.30, 0.30)))).sub(0.115).toVar();
+        // A resting bear still treads water, so its foam stays; only the wake needs speed.
+        const contact = mix(0.68, 0.74, wake.z).mul(exp(skin.sub(0.02).abs().mul(-9)));
+        // A widening, broken V, bounded to a few metres at full swim speed.
+        const back = off.dot(wake.xy).negate().sub(0.25).toVar(), cross = off.x.mul(wake.y).sub(off.y.mul(wake.x)).abs(), reach = mix(0.35, 3, wake.z).toVar();
+        const taper = smoothstep(0, 0.12, back).mul(smoothstep(reach.mul(0.55), reach, back).oneMinus());
+        const trail = wake.z.mul(0.66).mul(taper).mul(exp(cross.sub(back.mul(0.34).add(0.19)).abs().mul(-11).sub(back.max(0).mul(0.65))));
+        band.assign(max(band, swimmer.w.mul(max(contact, trail)).mul(smoothstep(-0.15, 0.12, edge))));
+        // Paddling clouds the water with bubbles: the legs still show just under the surface, and the body sinks out of sight below them.
+        const churned = swimmer.w.mul(smoothstep(0.08, 0.35, skin).oneMinus()).toVar();
+        cover.assign(mix(cover, mix(0.58, 1, closed), churned));
+        color.assign(mix(color, vec3(0.030, 0.150, 0.190), churned.mul(0.35)));
+      });
+      // Thin foam lets the water through; it is white and closed only where it piles up.
+      If(band.greaterThan(0.03), () => {
+        const cloud = (at: Vec2, scale: number) => texture(this.ripples, at).grad(px.mul(scale), py.mul(scale)).z;
+        const pattern = cloud(p.mul(0.63).add(slope.mul(0.2)).add(time.mul(0.012)), 0.63).mul(0.36).add(cloud(p.mul(1.7).sub(time.mul(0.02)), 1.7).mul(0.34)).add(cloud(p.mul(4.3).add(slope.mul(0.3)).add(time.mul(0.03)), 4.3).mul(0.30));
+        const thick = pattern.add(band.mul(0.18)).sub(float(0.84).sub(band.mul(0.52))).toVar(), bubbles: Float = cloud(p.mul(9.7).add(slope.mul(0.2)).sub(time.mul(0.02)), 9.7);
+        const foam = smoothstep(0, 0.16, thick).mul(smoothstep(0.03, 0.3, band)).toVar(), froth = smoothstep(0.02, 0.34, thick.add(bubbles.sub(0.5).mul(0.30))).toVar();
+        color.assign(mix(color, mix(vec3(0.42, 0.66, 0.78), vec3(1.02, 1.18, 1.28), froth), foam.mul(froth.mul(0.45).add(0.45))));
+        cover.assign(max(cover, foam.mul(froth.mul(0.4).add(0.6))));
+      });
+      If(distance.greaterThan(25), () => {
+        const haze = exp(pow(distance.div(230), 1.6).negate()).oneMinus();
+        color.assign(mix(color, skyColor(normalize(vec3(view.x.negate(), HORIZON_RISE, view.z.negate())).toVar()), haze));
+      });
+      return vec4(color, cover);
+    })();
+  }
+
+  /** `width` and `height` in drawn pixels. */
+  resize(width: number, height: number) {
+    const { mirror } = this.quality;
+    this.mirror?.setSize(Math.max(1, Math.round(width * mirror)), Math.max(1, Math.round(height * mirror)));
+  }
+
+  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[], wake: SwimWake) {
+    this.time.value = time;
+    this.mesh.position.set(at.x, 0, at.z);
+    poses.forEach((p, i) => this.floes[i]!.set(p.x, p.z, p.cos, p.sin));
+    this.swimmer.value.set(at.x, at.z, yaw, afloat);
+    this.wake.value.set(wake.x, wake.z, wake.strength);
+  }
+
+  /** Call when the water and the camera have their places for this picture. */
+  look(camera: PerspectiveCamera) { this.patches.look(camera, this.mesh.position); }
+
+  /** Calls `draw` with everything set for the picture of what the water reflects: all that is above the surface, seen from below it, on a transparent ground. */
+  private reflected<T>(renderer: WebGPURenderer, camera: PerspectiveCamera, hidden: readonly Object3D[], draw: (eye: PerspectiveCamera) => T): T | undefined {
+    if (!this.mirror) return undefined;
+    const { eye, target } = this;
+    if (camera.coordinateSystem !== renderer.coordinateSystem) { camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix(); }
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(target);
+    eye.position.set(camera.position.x, -camera.position.y, camera.position.z);
+    target.set(camera.position.x + target.x, -(camera.position.y + target.y), camera.position.z + target.z);
+    eye.up.set(0, -1, 0);
+    eye.lookAt(target);
+    eye.updateMatrixWorld();
+    eye.coordinateSystem = camera.coordinateSystem;
+    eye.projectionMatrix.copy(camera.projectionMatrix);
+    this.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+    clipAt(eye, this.above);
+    const shown = [this.mesh, ...hidden].filter((o) => o.visible), before = renderer.getRenderTarget();
+    for (const o of shown) o.visible = false;
+    renderer.setRenderTarget(this.mirror);
+    renderer.setClearColor(0x000000, 0);
+    try { return draw(eye); } finally {
+      renderer.setRenderTarget(before);
+      for (const o of shown) o.visible = true;
+    }
+  }
+
+  reflect(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {
+    this.reflected(renderer, camera, hidden, (eye) => { renderer.render(scene, eye); this.passes++; });
+  }
+
+  /** Size of the mirror image and how often it was drawn; null where only the sky is reflected. */
+  get reflection() { return this.mirror && { source: 'scene' as const, dimensions: [this.mirror.width, this.mirror.height] as const, passes: this.passes }; }
+
+  /** Makes the pipelines of the mirror image. What has to be drawn is settled before this returns. */
+  async prepare(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {
+    await this.reflected(renderer, camera, hidden, (eye) => renderer.compileAsync(scene, eye));
+  }
+
+  /** The geometry belongs to whoever made it. */
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.material.dispose();
+    this.ripples.dispose();
+    this.mirror?.dispose();
+  }
+}

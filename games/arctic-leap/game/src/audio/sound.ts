@@ -4,7 +4,8 @@ import type { HostAdapter } from '../host/host';
 import { createRandom } from '../simulation/math';
 import { admit, AMBIENCE_LEVEL, CUES, cueFor, GENERATED, type Cue, type CueName, type Ears, type Playing, type SoundName } from './mapping';
 import { normalizeVolume, type Mute } from './mute';
-import { loudness, RATE, synthesize } from './synth';
+import { SoundMaker } from './maker';
+import { loudness, RATE } from './synth';
 
 interface Clip { buffer: AudioBuffer; /** Brings the clip to its level. */ gain: number }
 export type Clips = Record<SoundName, Clip>;
@@ -13,7 +14,10 @@ const factor = (decibels: number) => 10 ** (decibels / 20);
 
 /** Factory recordings where the host has them, generated sounds for the rest. A file that cannot be read is replaced too. */
 export async function loadClips(context: BaseAudioContext, host?: Pick<HostAdapter, 'assetBaseUrl' | 'sounds'>): Promise<Clips> {
+  const maker = new SoundMaker();
   const load = async (name: SoundName): Promise<[SoundName, Clip]> => {
+    const ambient = name === 'ambience', clip = (buffer: AudioBuffer, loud: number): [SoundName, Clip] =>
+      [name, { buffer, gain: factor(ambient ? AMBIENCE_LEVEL : CUES[name].level) / Math.max(1e-6, loud) }];
     let buffer: AudioBuffer | null = null;
     if (host?.sounds?.includes(name)) {
       try {
@@ -22,14 +26,14 @@ export async function loadClips(context: BaseAudioContext, host?: Pick<HostAdapt
       } catch { /* the stand-in is used */ }
     }
     if (!buffer) {
-      const channels = synthesize(name);
-      buffer = context.createBuffer(channels.length, channels[0]!.length, RATE);
-      channels.forEach((data, i) => buffer!.copyToChannel(data, i));
+      const { channels, loudness: loud } = await maker.make(name), made = context.createBuffer(channels.length, channels[0]!.length, RATE);
+      channels.forEach((data, i) => made.copyToChannel(data, i));
+      return clip(made, loud);
     }
-    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer!.getChannelData(i)), ambient = name === 'ambience';
-    return [name, { buffer, gain: factor(ambient ? AMBIENCE_LEVEL : CUES[name].level) / Math.max(1e-6, loudness(channels, buffer.sampleRate, ambient)) }];
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer!.getChannelData(i));
+    return clip(buffer, loudness(channels, buffer.sampleRate, ambient));
   };
-  return Object.fromEntries(await Promise.all([...SOUND_IDS, ...GENERATED].map(load))) as Clips;
+  try { return Object.fromEntries(await Promise.all([...SOUND_IDS, ...GENERATED].map(load))) as Clips; } finally { maker.dispose(); }
 }
 
 /** Never reaches full scale, whatever adds up in front of it. */

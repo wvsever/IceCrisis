@@ -44,6 +44,9 @@ const host: HostAdapter = {
   },
 };
 
+// Reads the code of the game while the player is still on the title page. Models and sounds wait for Start. If this fails, Start tries again and reports it.
+void import('./game').catch(() => {});
+
 start.addEventListener('click', async () => {
   // First of all, while the browser still counts this as the player's click.
   const context = openAudio();
@@ -52,9 +55,11 @@ start.addEventListener('click', async () => {
   problem.hidden = true;
   try {
     const { startGame } = await import('./game');
-    title.hidden = true;
-    container.hidden = false;
     await startGame(container, host, {
+      onReady() {
+        title.hidden = true;
+        container.hidden = false;
+      },
       ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
       graphicsBackend: parameters.has('debug') && parameters.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2',

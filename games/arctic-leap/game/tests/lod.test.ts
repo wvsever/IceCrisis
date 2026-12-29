@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, PerspectiveCamera, PlaneGeometry, SphereGeometry, type WebGLRenderer } from 'three';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { addLevels } from '../src/assets/simplify';
-import { chooseLevel, Detail, hiddenByWater, SUBMERGED, type Level } from '../src/rendering/lod';
+import { chooseLevel, Detail, hiddenByWater, hideFish, SUBMERGED, type Level } from '../src/rendering/lod';
 
 const triangles = (g: BufferGeometry) => g.index!.count / 3;
 
@@ -34,6 +34,15 @@ test('only fish that are both deep and far away are left out', () => {
   expect(hiddenByWater(-1, 12)).toBe(false);
   expect(hiddenByWater(1.2, 60)).toBe(false);
   expect(hiddenByWater(SUBMERGED, 60)).toBe(false);
+});
+
+test('fish under water are left out where the camera does not look; others may still cast a shadow', () => {
+  const camera = new PerspectiveCamera(58, 16 / 9, 0.1, 1200), at = (x: number, y: number, z: number) => { const fish = new Mesh(); fish.position.set(x, y, z); return fish; };
+  camera.position.set(0, 3, 0);
+  camera.lookAt(0, 0, 10);
+  const ahead = at(0, -1, 10), behind = at(0, -1, -10), leaping = at(0, 1.2, -10), distant = at(0, -1, 60), rim = at(-9.5, -1, 8);
+  hideFish([ahead, behind, leaping, distant, rim], camera);
+  expect([ahead, behind, leaping, distant, rim].map((f) => f.visible)).toEqual([true, false, true, false, true]);
 });
 
 describe('models with levels', () => {

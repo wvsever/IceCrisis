@@ -43,7 +43,8 @@ export class WebGPUGraphics implements SceneRenderer {
       const adapter = await instance.requestAdapter({ powerPreference: 'high-performance' });
       if (signal.aborted) return { status: 'timed-out' };
       if (!adapter) return { status: 'initialization-failed' };
-      ownedDevice = await adapter.requestDevice();
+      // Lets the game see how long a picture takes the graphics card. Without it everything is drawn at full sharpness.
+      ownedDevice = await adapter.requestDevice({ requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [] });
       if (signal.aborted) return { status: 'timed-out' };
       renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', device: ownedDevice });
       await renderer.init();

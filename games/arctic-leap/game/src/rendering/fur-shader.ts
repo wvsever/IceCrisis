@@ -4,7 +4,10 @@ import { STRAND_TILE } from './fur-strands';
 /** What the coat shader draws: a layer of hair, the skin under it, or a loose lock. */
 export type FurPart = 'shell' | 'skin' | 'lock';
 
-export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uCoatSnow: IUniform<number>; uBounce: IUniform<number>; uSea: IUniform<Vector3>; uLap: IUniform<number> }
+export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uCoatSnow: IUniform<number>; uBounce: IUniform<number>; uGround: IUniform<Color>; uSea: IUniform<Vector3>; uLap: IUniform<number> }
+
+/** Light that comes up from snow, where nothing is known about the sun. */
+export const SNOW_LIGHT = new Color(0.70, 0.73, 0.77);
 
 export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uStrands: { value: strands },
@@ -17,11 +20,13 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uCoatSnow: { value: 0 },
   /** Light that comes up from the snow, 0 to 1. */
   uBounce: { value: 1 },
+  /** Its colour and strength. */
+  uGround: { value: SNOW_LIGHT.clone() },
   /** Height of the water around the bear: at x = z = 0, and its slope along x and z. */
   uSea: { value: new Vector3() },
   /** Game time in seconds, for the small waves that lap against the coat. */
   uLap: { value: 0 },
-  uRootTint: { value: new Color(0.86, 0.80, 0.70) },
+  uRootTint: { value: new Color(0.94, 0.905, 0.845) },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -122,6 +127,8 @@ const VERTEX_VIEW = /* glsl */ `
 
 /** Strings of wet hair repeat the tufts at this scale, drawn out over four looks this far apart, in metres. */
 const WET = '0.55', WET_STEP = '0.017';
+/** Fine wisps repeat the hairs at this scale, drawn out over eight looks this far apart, in metres. Further apart than a hair is thick, the looks would show as beads on a string. */
+const HAIR = '0.5', HAIR_STEP = '0.0019';
 
 const FRAGMENT_PARS = /* glsl */ `
 precision highp sampler3D;
@@ -130,6 +137,7 @@ uniform float uLayers;
 uniform float uSnow;
 uniform float uCoatSnow;
 uniform float uBounce;
+uniform vec3 uGround;
 uniform vec3 uRootTint;
 varying vec3 vFurRoot;
 varying vec3 vFurNormal;
@@ -169,6 +177,15 @@ vec3 furStrings(vec3 root, vec3 dx, vec3 dy, vec3 flow) {
   vec4 c = textureGrad(uStrands, root - way * 0.5, dx, dy), d = textureGrad(uStrands, root - way * 1.5, dx, dy);
   vec4 sum = 0.25 * (a + b + c + d);
   return vec3(smoothstep(0.10, 0.62, sum.b), (c.b + d.b - a.b - b.b) * 0.5, sum.a);
+}
+
+/** Up close the coat is made of single hairs. The same hair looked for at a few places along its way becomes a line: 1 on a hair, -1 between two. */
+float furWisp(vec3 root, vec3 dx, vec3 dy, vec3 flow) {
+  vec3 way = flow / (length(flow) + 1e-5) * ${HAIR_STEP} / float(${STRAND_TILE}) * ${HAIR};
+  root *= ${HAIR}; dx *= ${HAIR}; dy *= ${HAIR};
+  float sum = 0.0;
+  for (int i = 0; i < 8; i++) sum += textureGrad(uStrands, root + way * (3.5 - float(i)), dx, dy).r;
+  return clamp((sum * 0.125 - 0.55) * 9.0, -1.0, 1.0);
 }
 `;
 
@@ -280,17 +297,29 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   // Water lays most of the coat flat: the shade between the broad locks fades, and only here and there does the hair part into strings.
   furMass = mix(furMass, 0.80, 0.6 * furWet);
   vec3 strings = vec3(1.0, 0.0, 0.5);
-  if (furWet > 0.01) {
-    strings = mix(strings, furStrings(furRoot, furDx, furDy, vFurFlow), furWet * smoothstep(0.004, 0.014, length(vFurFlow) + vFur.y));
+  float wisp = 0.0;
+#ifndef FUR_LOCK
+  if (furFar < 0.95) wisp = furWisp(furRoot, furDx, furDy, vFurFlow) * (1.0 - furFar) * furSkinShare;
+#endif
+  if (furWet > 0.01 || furSkinShare > 0.5) {
+    vec3 hung = furStrings(furRoot, furDx, furDy, vFurFlow);
+    float loose = smoothstep(0.001, 0.008, length(vFurFlow) + vFur.y);
+#ifndef FUR_LOCK
+    // Dry, they are loose wisps that only catch the light a little differently.
+    wisp += (hung.x - 0.6) * 1.3 * loose;
+    furRelief += hung.y * 0.5 * loose * (1.0 - furWet);
+#endif
+    strings = mix(strings, hung, furWet * loose);
     float sleek = textureGrad(uStrands, furRoot * ${PATCH} + 0.37, furDx * ${PATCH}, furDy * ${PATCH}).b;
-    sleek = furWet * mix(0.25, 0.85, smoothstep(0.25, 0.75, sleek));
+    sleek = furWet * mix(0.05, 0.35, smoothstep(0.25, 0.75, sleek));
     strings = mix(strings, vec3(0.85, 0.0, strings.z), sleek);
-    furRelief = furRelief * (1.0 - 0.6 * furWet) + strings.y;
+    furRelief = furRelief * (1.0 - 0.6 * furWet) + 1.8 * strings.y;
     furTone = mix(furTone, strings.z, 0.6 * furWet);
   }
   // From afar the wet strings are these locks, drawn together.
   strings.x = mix(strings.x, smoothstep(0.05, 0.95, furMass), 0.6 * furBroadSeen);
-  furShift = clamp(furTone - 0.5, -0.5, 0.5);
+  wisp = clamp(wisp, -1.0, 1.0);
+  furShift = clamp(furTone - 0.5 + 0.25 * wisp, -0.5, 0.5);
   furGuard = smoothstep(0.48, 0.88, furDepth);
   // Only the backs of the wet strings shine, not the partings between them.
   furMassSeen = furMass * mix(1.0, strings.x * strings.x, furWet);
@@ -302,23 +331,23 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   float opticalDepth = (1.0 - furDepth) * mix(1.35, 0.65, furFar);
   furLight = mix(1.0, mix(0.32, 1.0, exp(-opticalDepth)), furSkinShare);
   // Between two locks the eye looks deeper into the coat.
-  furLight = clamp(furLight * mix(0.66, 1.11, furMass), 0.0, 1.0);
+  furLight = clamp(furLight * mix(0.66, 1.11, furMass) * (0.96 + 0.34 * wisp), 0.0, 1.0);
   // Painted colour may be strong; hair scatters light until only a hint of it is left.
   float furPale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
   diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.97, 0.91), 0.6 * furSkinShare);
   // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-  vec3 furTint = mix(uRootTint, vec3(0.96, 0.94, 0.89), mix(furGuard, furTip, 0.35));
+  vec3 furTint = mix(uRootTint, vec3(0.98, 0.965, 0.935), mix(furGuard, furTip, 0.35));
   // Fade fine variation with pixel footprint; these are linear reflectance multipliers.
   furTint *= (0.96 + 0.08 * furShift * (1.0 - 0.65 * furFar));
-  diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.74, 0.75, 0.76), vec3(0.93, 0.95, 0.98), strings.x), furWet), furSkinShare);
+  diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.70, 0.69, 0.67), vec3(1.10, 1.09, 1.07), strings.x), furWet), furSkinShare);
   // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.75, 0.70), furWet * (1.0 - furSkinShare));
-  // Just above the water the coat is soaked, and darker still. The band stays narrow, because a white bear with a dark back looks dirty. Water climbs a little further along one lock than along the next; more than a little looks like stripes.
+  // Just above the water the coat is soaked, and a little darker still. The band stays narrow, and a swimming polar bear stays nearly white. Water climbs a little further along one lock than along the next; more than a little looks like stripes.
   float furString = mix(strings.x, 0.35 + 0.3 * furBroad, furBroadSeen), furClimb = mix(0.080, 0.045, furString);
   furSoaked = furWet * smoothstep(-furClimb, -0.01, vFurSunk);
   // Out of the water it drains downwards: legs and belly stay soaked the longest.
   furSoaked = max(furSoaked, 0.35 * furWet * furWet * furWet * (1.0 - smoothstep(0.22, 0.52, vFurRoot.y + 0.14 * furString)));
-  diffuseColor.rgb *= (1.0 - 0.18 * furWet) * mix(vec3(1.0), vec3(0.46, 0.46, 0.44), furSoaked);
+  diffuseColor.rgb *= (1.0 - 0.04 * furWet) * mix(vec3(1.0), vec3(0.78, 0.78, 0.76), furSoaked);
 #ifndef FUR_LOCK
   // Loose snow holds on to the hair of the paws.
   float furSnow = uSnow * furSkinShare * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, furTip) * smoothstep(0.40, 0.75, furTone);
@@ -348,6 +377,11 @@ const FRAGMENT_ROUGHNESS = /* glsl */ `
 `;
 
 const FRAGMENT_LIGHT = /* glsl */ `
+// Light that is stopped by pale hair is mostly scattered on, not lost: the paler the hair, the lighter and warmer its shade.
+// After Jimenez and others, "Practical realtime strategies for accurate indirect occlusion" (2016).
+vec3 furScattered(float open, vec3 color) {
+  return max(vec3(open), ((open * (2.0404 * color - 0.3324) - 4.7951 * color + 0.6417) * open + 2.7552 * color + 0.6903) * open);
+}
 float furLobe(vec3 tangent, vec3 halfway, float power) {
   float th = dot(tangent, halfway);
   return smoothstep(-1.0, 0.0, th) * pow(max(1.0 - th * th, 0.0), power * 0.5);
@@ -369,7 +403,7 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
   // Allocate a bounded part of the scattering response to forward transmission instead of adding an emissive rim.
   float against = pow(saturate(dot(-v, l)), 5.0), rim = pow(1.0 - saturate(dot(n, v)), 2.0);
   float transmitted = 0.38 * furThin * mix(0.35, 1.0, furGuard) * (1.0 - 0.6 * furWet) * against * rim;
-  float scatter = mix(diffuse * furLight, 1.0, transmitted);
+  vec3 scatter = mix(diffuse * furScattered(furLight, material.diffuseContribution), vec3(1.0), transmitted);
   reflectedLight.directDiffuse += share * directLight.color * scatter * BRDF_Lambert(material.diffuseContribution);
   // Two directional lobes: broader underfur, more defined guard hair. Opposite light/view has no halfway direction.
   vec3 halfVector = l + v;
@@ -387,10 +421,10 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
 
 const FRAGMENT_OCCLUSION = /* glsl */ `
   // Preserve the environment's own colour and exposure, plus the scene-controlled snow bounce.
-  reflectedLight.indirectDiffuse *= mix(1.0, mix(mix(0.64, 0.84, furFar), 1.0, 0.5 * furDepth + 0.5 * furTip), furShare);
-  // Sunlit snow lights the bear from below. The sky light does not know about the ground.
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), furScattered(mix(mix(0.64, 0.84, furFar), 1.0, 0.5 * furDepth + 0.5 * furTip) * (0.5 + 0.5 * furLight), material.diffuseContribution), furShare);
+  // Sunlit snow fills the half of the view below the horizon: an upright flank sees half as much of it as the belly. The sky light does not know about the ground.
   float furDown = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y;
-  reflectedLight.indirectDiffuse += uBounce * furDown * furDown * vec3(0.70, 0.73, 0.77) * mix(0.35, 1.0, furLight) * BRDF_Lambert(material.diffuseContribution);
+  reflectedLight.indirectDiffuse += uBounce * furDown * uGround * furScattered(mix(0.35, 1.0, furLight), material.diffuseContribution) * BRDF_Lambert(material.diffuseContribution);
   reflectedLight.indirectSpecular *= mix(1.0, mix(mix(0.12, 0.38, furGuard), 0.85, furSoaked), furShare);
   // A film of water on the hair mirrors the sky where one looks along it.
   float furGraze = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
@@ -417,7 +451,7 @@ const after = (source: string, chunk: string, added: string) => replace(source, 
 /** Turns a standard material into one for hair. Everything else (shadows, fog, tone mapping, skin) stays as Three does it. */
 export function furnish(material: MeshStandardMaterial, part: FurPart, uniforms: FurUniforms, steps = 4): void {
   material.defines = { ...material.defines, [`FUR_${part.toUpperCase()}`]: '', FUR_STEPS: steps };
-  material.customProgramCacheKey = () => `fur-vp01d-${part}-${steps}`;
+  material.customProgramCacheKey = () => `fur-vq14-${part}-${steps}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     let { vertexShader: v, fragmentShader: f } = shader;

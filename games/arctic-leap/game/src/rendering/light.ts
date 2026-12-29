@@ -93,3 +93,11 @@ export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, 'go
 
 /** For a colour in a shader that was chosen by daylight: dims it at night, and by day adds nothing at all. */
 export const dimmed = ({ night }: LightProfile) => night ? ` * vec3(${night.fill.map((n) => n.toFixed(4)).join(', ')})` : '';
+
+/** Snow sends back most of what falls on it; about half of the ground that a bear sees is water, lies in shade or is hidden by its own legs. */
+const SNOW_ALBEDO = 0.85, SEEN = 0.5;
+/** Light that sunlit snow throws up at what stands on it: that of the sun on level ground and that of the sky. The night has its own, made for the eye. */
+export function snowLight({ sun, sky, night }: LightProfile): Color {
+  if (night) return new Color(0.70, 0.73, 0.77);
+  return sun.color.clone().multiplyScalar(sun.intensity * Math.max(0, sun.direction.y)).add(new Color(...sky.middle)).multiplyScalar(SNOW_ALBEDO * SEEN);
+}

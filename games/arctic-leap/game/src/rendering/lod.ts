@@ -1,3 +1,4 @@
+import { Frustum, Matrix4, Sphere } from 'three';
 import type { BufferGeometry, Mesh, Object3D, PerspectiveCamera, WebGLRenderer } from 'three';
 
 /** One version of a surface, and how far it strays from the original in metres. */
@@ -34,6 +35,18 @@ export const SUBMERGED = -0.3;
 const MURKY = 30;
 /** Whether a fish at this height and distance from the camera cannot be seen, and need not be drawn. */
 export const hiddenByWater = (y: number, distance: number) => y < SUBMERGED && distance > MURKY;
+
+const frustum = new Frustum(), seen = new Matrix4(), ball = new Sphere(undefined, 1);
+/** Leaves out the fish under water that the camera cannot see. Others may still cast a shadow into the picture. A metre around its origin holds a fish in every pose. */
+export function hideFish(fish: readonly Object3D[], camera: PerspectiveCamera) {
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const f of fish) {
+    if (f.position.y >= SUBMERGED) continue;
+    ball.center.copy(f.position);
+    if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position)) || !frustum.intersectsSphere(ball)) f.visible = false;
+  }
+}
 
 /** The simplest level that stays within `tolerance` pixels, given the level in use now. */
 export function chooseLevel(errors: readonly number[], pixelsPerMetre: number, tolerance: number, current: number): number {

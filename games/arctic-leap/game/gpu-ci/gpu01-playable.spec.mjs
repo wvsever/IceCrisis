@@ -173,7 +173,7 @@ async function qualify(page, info, compositor) {
 
 // Use diagnostic geometry to bound software-runner cost; the canonical low
 // test above remains mandatory and verifies the authored coat.
-test('GPU-01 playable medium WebGPU submits a bounded planar reflection', async ({}, info) => {
+test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', async ({}, info) => {
   const requested = process.env.GPU_CI_BACKEND;
   const { channel, launchOptions, viewport, baseURL } = info.project.use;
   const browser = await chromium.launch({ ...launchOptions, channel });
@@ -205,15 +205,12 @@ test('GPU-01 playable medium WebGPU submits a bounded planar reflection', async 
     expect(report.graphics.phase).toBe('ready');
     expect(report.graphics.gpuFailure).toBeNull();
     const mirror = report.drawn.nodeReflection;
-    expect(mirror.proxies).toBeGreaterThan(0);
-    expect(mirror.proxies).toBeLessThanOrEqual(32);
-    expect(mirror.visibleProxies).toBeGreaterThan(0);
-    expect(mirror.triangles).toBeGreaterThan(0);
-    expect(mirror.triangles).toBeLessThanOrEqual(32 * 12000 * 2);
-    expect(mirror.dimensions).toEqual([
-      Math.max(1, Math.floor(report.drawn.width * Math.min(0.5, 1024 / Math.max(report.drawn.width, report.drawn.height)))),
-      Math.max(1, Math.floor(report.drawn.height * Math.min(0.5, 1024 / Math.max(report.drawn.width, report.drawn.height)))),
-    ]);
+    // The mirror shows the scene itself, at half the size of the picture that Sharpness allows.
+    expect(mirror.source).toBe('scene');
+    const { width, height, share } = report.drawn;
+    expect(share).toBeGreaterThanOrEqual(0.6);
+    expect(share).toBeLessThanOrEqual(1);
+    expect(mirror.dimensions).toEqual([width, height].map(side => Math.max(1, Math.round(Math.max(1, Math.round(side * share)) * 0.5))));
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
     await page.locator('#game canvas').screenshot({ path: info.outputPath('playable-medium-reflection.png') });
@@ -221,6 +218,6 @@ test('GPU-01 playable medium WebGPU submits a bounded planar reflection', async 
     await expect(page.locator('#game canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
     await info.attach('gpu01-reflection', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested,
-      status: 'playable-proxy-reflection', ...report, errors }), contentType: 'application/json' });
+      status: 'playable-scene-reflection', ...report, errors }), contentType: 'application/json' });
   } finally { await browser.close(); }
 });

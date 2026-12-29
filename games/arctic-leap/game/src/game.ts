@@ -11,18 +11,19 @@ import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
+import { GpuFrames } from './rendering/gpu-frames';
 import { LIGHTS } from './rendering/light';
 import type { LightName } from './rendering/light-names';
 import type { GraphicsDiagnostics } from './rendering/graphics';
 import { probeWebGPU, type ProbeResult } from './rendering/webgpu-probe';
 import type { Report } from './rendering/stats';
-import { DT } from './simulation/constants';
+import { DT, JUMP } from './simulation/constants';
 import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
-export interface GameOptions { graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
-export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'submission' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null }
+export interface GameOptions { /** Everything is loaded and the first picture is about to be drawn: the container has to be visible from here on. */ onReady?(): void; graphicsBackend?: 'webgl2' | 'webgpu'; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
@@ -33,11 +34,13 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   if (options.graphicsBackend === 'webgpu' && profile.night) throw Error('Experimental WebGPU startup failed: polar night is not yet supported');
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
-  const [assets, sound] = await Promise.all([loadAssets(host), Sound.open(options.audio, host, !!options.onDebug)]);
+  // The sounds are made beside all the rest, and are needed last. Opening them never fails.
+  const opening = Sound.open(options.audio, host, !!options.onDebug);
   let nodes: WebGPUGraphics | undefined;
   let scene: SceneView;
   let constructed: SceneView | undefined;
   try {
+    const assets = await loadAssets(host);
     if (options.graphicsBackend === 'webgpu') {
       const opened = await WebGPUGraphics.openForGame();
       if (opened.status !== 'ready') throw Error('Explicit WebGPU startup failed: ' + opened.status);
@@ -65,7 +68,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     try {
       if (constructed) constructed.dispose();
       else nodes?.dispose();
-    } finally { sound.dispose(); }
+    } finally { (await opening).dispose(); }
     throw error;
   }
   const removeMute = options.audio?.mute.addButton(container);
@@ -76,20 +79,30 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // Read the live lifecycle across asynchronous boundaries. A stop may occur
   // while a GPU pipeline or submission is pending, even after draw entered.
   const isStopped = (): boolean => phase === 'stopped';
-  let furthest = 0, waiting = 0, last = performance.now(), frame = 0;
+  let furthest = 0, waiting = 0, last = 0, frame = 0;
+
+  // WebGPU compiles and checks its first frame itself.
+  if (!nodes) await scene.prepare(camera.view);
+  const sound = await opening;
+  // The first pictures also send all textures to the graphics card and make the shaders of the shadows. Nobody sees these two.
+  for (let i = 0; i < 2 && !nodes; i++) {
+    camera.update(state.bear.position, 0, JUMP.defaultAngle, 0, { mode: state.bear.mode, prediction: null, reducedMotion: true });
+    scene.render(state, previous, 1, null, camera.view, 0, performance.now());
+  }
+  scene.reset();
+  camera.reset();
+  options.onReady?.();
+  last = performance.now();
 
   const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
   let size = '', drawn = false;
-  // The native queue can run much slower than requestAnimationFrame (especially
-  // on software adapters). Do not build an unbounded queue of full game frames.
-  let gpuFramePending = false, gpuFramesCompleted = 0;
   let gpuFailure: string | null = null;
-  let gpuStage: 'initial-frame' | 'submission' | 'ready' = 'initial-frame';
   const failGPU = (message: string) => {
     if (isStopped()) return;
     gpuFailure ??= message;
     pause();
   };
+  const native = nodes, gpuFrames = native && new GpuFrames(native.device, () => !isStopped() && native.diagnostics.phase === 'ready' && !gpuFailure, failGPU);
   const onGPUError = (event: GPUUncapturedErrorEvent) => failGPU(`WebGPU: ${event.error.message}`);
   if (nodes) {
     nodes.device.addEventListener('uncapturederror', onGPUError);
@@ -181,7 +194,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   function draw(now: number) {
     if (phase === 'stopped') return;
     frame = requestAnimationFrame(draw);
-    if (gpuFramePending) return;
+    if (gpuFrames?.busy) return;
     const seconds = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
     if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
@@ -212,30 +225,14 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       { mode: state.bear.mode, prediction: jump, reducedMotion: options.reducedMotion ?? motionPreference.matches });
     hud.update(course, state, jump, furthest, input.notice, now);
     const frameSeconds = phase === 'playing' ? seconds : 0;
-    if (nodes) {
-      gpuFramePending = true;
-      // Hold one in-flight frame across compilation, validation and the native
-      // submission. Never count a compiled-only or rejected frame.
-      const native = nodes;
-      void (async () => {
-        native.device.pushErrorScope('validation');
-        try {
-          await scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride);
-          if (isStopped() || native.diagnostics.phase !== 'ready') return;
-          gpuStage = 'submission';
-          await native.device.queue.onSubmittedWorkDone();
-        } finally {
-          const validation = await native.device.popErrorScope();
-          if (validation) throw Error(`WebGPU validation: ${validation.message}`);
-        }
-        if (!isStopped() && native.diagnostics.phase === 'ready' && !gpuFailure) { gpuFramesCompleted++; gpuStage = 'ready'; }
-      })().catch(error => failGPU(String(error))).finally(() => { gpuFramePending = false; });
+    if (gpuFrames) {
+      gpuFrames.draw(() => scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride));
     } else {
       scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride);
     }
   }
 
-  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, ...(nodes ? { gpuFramesCompleted, gpuFailure, gpuStage, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport() });
+  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.

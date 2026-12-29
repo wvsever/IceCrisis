@@ -5,6 +5,7 @@ import { ICE_EDGE } from '../simulation/shapes';
 import type { Quality } from './quality';
 import { AURORA_GLSL } from './aurora';
 import { DAYLIGHT, dimmed, type LightProfile } from './light';
+import { clipAt } from './mirror-clip';
 import { nightDefines, skyGlsl } from './sky';
 
 import { SWELL_FADE, WAVES_GLSL } from './water-surface';
@@ -195,16 +196,23 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
 }`;
 
 /** Repeating ripple slopes (red, green) and a cloudy pattern (blue), from seeded random waves. */
-function rippleTexture(size = 256): DataTexture {
+export function rippleTexture(size = 256): DataTexture {
   const random = createRandom(41), slopes = new Float32Array(size * size * 2), pattern = new Float32Array(size * size);
   const table = Float32Array.from({ length: size }, (_, i) => Math.sin((2 * Math.PI * i) / size));
   const add = (reach: number, falloff: number, spread: number, write: (i: number, a: number, b: number, height: number, s: number, c: number) => void) => {
     const angle = (random() + random() - 1) * spread, k = 1 + reach * random() ** 1.6, a = Math.round(Math.cos(angle) * k), b = Math.round(Math.sin(angle) * k), phase = Math.floor(random() * size);
     if (!a && !b) return;
     const height = Math.hypot(a, b) ** -falloff;
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const i = (((a * x + b * y + phase) % size) + size) % size;
-      write(y * size + x, a, b, height, table[i]!, table[(i + size / 4) % size]!);
+    // The place in the table is (a x + b y + phase) modulo the size; going from one point to the next adds the same step.
+    const step = ((a % size) + size) % size, quarter = size / 4;
+    for (let y = 0; y < size; y++) {
+      let i = (((b * y + phase) % size) + size) % size;
+      for (let x = 0; x < size; x++) {
+        const next = i + quarter;
+        write(y * size + x, a, b, height, table[i]!, table[next < size ? next : next - size]!);
+        i += step;
+        if (i >= size) i -= size;
+      }
     }
   };
   // Waves run with the wind, within about 45 degrees. Their crests are more pointed than their troughs.
@@ -245,7 +253,7 @@ const PATCH = 8;
 const SWAY = 3;
 
 /** Leaves out the water that the camera cannot see. The rest keeps its points and its order, so the picture is the same. */
-class Patches {
+export class Patches {
   private readonly all: ArrayLike<number>;
   private readonly spheres: Sphere[] = [];
   private readonly shown: boolean[] = [];
@@ -305,10 +313,10 @@ export class Ocean {
   readonly floes: Vector4[];
   private readonly swimmer = new Vector4();
   private readonly wake = new Vector3(0, 1, 0);
-  private readonly mirror: WebGLRenderTarget | null;
+  readonly mirror: WebGLRenderTarget | null;
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly mirrorMatrix = new Matrix4();
-  private readonly above = [new Plane(new Vector3(0, 1, 0), -0.01)];
+  private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
   private readonly target = new Vector3();
 
   constructor(course: Course, private readonly quality: Quality, light: LightProfile = DAYLIGHT) {
@@ -317,6 +325,8 @@ export class Ocean {
       type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0,
       // Waves send neighbouring pixels to distant spots of the picture. Without smaller versions to blend from, the thin dark ice edge breaks up into speckle.
       generateMipmaps: true, minFilter: LinearMipmapLinearFilter,
+      // Nothing reads the depth of this picture, and merging its samples costs as much as merging the colours.
+      resolveDepthBuffer: false,
     }) : null;
     const material = new ShaderMaterial({
       vertexShader, fragmentShader: fragmentShader(light), transparent: true, depthWrite: false,
@@ -368,15 +378,14 @@ export class Ocean {
     eye.updateMatrixWorld();
     eye.projectionMatrix.copy(camera.projectionMatrix);
     this.mirrorMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+    clipAt(eye, this.above);
 
     const shown = [this.mesh, ...hidden].filter((o) => o.visible);
     for (const o of shown) o.visible = false;
-    renderer.clippingPlanes = this.above;
     renderer.setRenderTarget(this.mirror);
     renderer.setClearColor(0x000000, 0);
     renderer.render(scene, eye);
     renderer.setRenderTarget(null);
-    renderer.clippingPlanes = [];
     for (const o of shown) o.visible = true;
   }
 
