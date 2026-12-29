@@ -97,10 +97,10 @@ def field(p):
         d = smin(d, shape, k)
     # Face: continuous cheek, restrained supraorbital ridge and paired
     # upper muzzle pads. Retain the skull, eye and lip landmarks.
-    add(ellipsoid(q, (.050, .640, .425), (.038, .046, .052)), .03)
+    add(ellipsoid(q, (.054, .640, .415), (.042, .048, .056)), .032)
     add(capsule(q, (.037, .7085, .492), (.054, .705, .468), .007, .010), .026)
     add(ellipsoid(q, (.0170, .6415, .592), (.0200, .0160, .0270)), .014)
-    ear = smax(ellipsoid(q, (.080, .738, .352), (.0190, .0230, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
+    ear = smax(ellipsoid(q, (.083, .738, .352), (.0225, .0225, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
     add(ear, .030)
     d = socket(q, d)
     # Shoulder blade lies against the rib cage; keep the dorsal outline free of a brown-bear hump.
@@ -166,6 +166,21 @@ def verify_heel_pad_embedding():
         distances = field(points)
         if not np.isfinite(distances).all() or np.max(distances) >= -.0005:
             raise ValueError("Hind heel pad attachment rim is not embedded in skin")
+
+
+NECK_STRETCH = np.array([0, .014, .045])  # how far the head sits ahead of where its parts are authored
+
+
+def reach(p):
+    """Draw out the neck: from the shoulders to the skull every point moves further along, and the head moves as one.
+
+    Head, face, hair and texture are authored around fixed landmarks. This is applied last, to everything alike:
+    skin, locks, face and joints.
+    """
+    q = np.asarray(p, float) - SHIFT
+    along = .86 * q[..., 2] + .5 * (q[..., 1] - .55)
+    share = smoothstep(.150, .325, along) * smoothstep(.36, .50, q[..., 1])
+    return p + NECK_STRETCH * np.asarray(share)[..., None]
 
 
 def enlarge(v):
@@ -263,7 +278,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     maps = np.zeros((*mask.shape, 6), np.float32)
     maps[mask] = np.concatenate([color, occ[:, None], rough[:, None], np.zeros((len(occ), 1))], 1)
     maps = core.dilate(maps, mask)
-    body = bio.mesh_object("Bear body", verts, tri, uv, normals)
+    body = bio.mesh_object("Bear body", reach(verts), tri, uv, normals)
     body.data.materials.append(bio.material("bear-coat", core.to8(maps[..., :3]), core.to8(maps[..., 3:]), core.encode_normal(normal)))
     tip = hair(verts, normals) * (kind == FUR)[:, None]
     tip = soften(tri, tip, np.linalg.norm(tip, axis=1) < 1e-6, 3)
@@ -276,7 +291,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     share = rng.dirichlet((1, 1, 1), len(face))
     p, n, t, w = ((x[tri[face]] * share[..., None]).sum(1) for x in (verts, normals, tip, weights))
     cv, ct, cuv, cn, cw = bear_coat.locks(p, n / np.linalg.norm(n, axis=1, keepdims=True), t, w, lock_count, 2)
-    fur = bio.mesh_object("Bear fur cards", cv, ct, cuv, cn)
+    fur = bio.mesh_object("Bear fur cards", reach(cv), ct, cuv, cn)
     fur.data.materials.append(bio.material("bear-fur", bear_coat.lock_texture(), roughness=.85, cutout=True))
 
     detail, material, weight = [], [], []
@@ -305,7 +320,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     part, jaw = bear_face.lining(verts, skin, field)
     add(part, 2, "head", jaw)
     start = np.cumsum([0] + [len(d[0]) for d in detail])
-    face = bio.mesh_object("Bear eyes and claws", np.concatenate([d[0] for d in detail]),
+    face = bio.mesh_object("Bear eyes and claws", reach(np.concatenate([d[0] for d in detail])),
                            np.concatenate([d[1] + s for d, s in zip(detail, start)]), np.concatenate([d[2] for d in detail]),
                            np.concatenate([d[3] for d in detail]), np.concatenate(material))
     wet, wet_orm = bear_face.atlas()
@@ -313,13 +328,14 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     face.data.materials.append(bio.material("bear-claw", bear_face.claw_texture(), roughness=.42))
     face.data.materials.append(bio.material("bear-mouth", wet, wet_orm))
 
+    bones = {n: (reach(head), reach(tail), parent) for n, (head, tail, parent) in bones.items()}
     rig = bio.armature("Bear rig", bones)
     bio.bind(body, rig, names, weights)
     bio.bind(fur, rig, names, limit(cw))
     bio.bind(face, rig, names, limit(np.concatenate(weight)))
     bio.animate(rig, clips(bones))
     print("triangles: skin", len(tri), "locks", len(ct), "details", sum(len(d[1]) for d in detail))
-    lo, hi = verts.min(0), verts.max(0)
+    lo, hi = reach(verts).min(0), reach(verts).max(0)
     return {"origin": "ground-center",
             "collision": {"type": "capsule", "center": [0, .40, 0], "size": [.36, .60, 1.05]},
             "dimensions": (hi - lo).round(4).tolist()}

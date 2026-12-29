@@ -196,6 +196,13 @@ class BearSurface(unittest.TestCase):
         cls.q = cls.v - bear_rig.SHIFT
         cls.hair = bear_coat.hair(cls.v, cls.n)
 
+    def test_the_neck_is_drawn_out_without_touching_the_legs_or_bending_the_head(self):
+        at = bear_rig.at
+        still = np.array([at(0, .49, .02), at(.118, .020, .290), at(.128, .295, .105), at(0, .50, -.30)])
+        np.testing.assert_array_equal(bear.reach(still), still)
+        head = np.array([bear_rig.EYE, at(.083, .738, .352), at(0, .668, .625), at(0, .608, .555)])
+        np.testing.assert_allclose(bear.reach(head) - head, np.tile(bear.NECK_STRETCH, (4, 1)), atol=1e-9)
+
     def test_body_keeps_the_size_that_the_game_collides_with(self):
         size = np.ptp(self.v, axis=0)
         self.assertTrue(.30 < size[0] < .42 and .72 < size[1] < .80 and .98 < size[2] < 1.08, size)

@@ -117,6 +117,14 @@ def ear_recess(q, n):
     return smoothstep(1.12, .40, distance) * smoothstep(.353, .360, z) * smoothstep(.05, .70, n[:, 2])
 
 
+def thin_hair(q):
+    """1 where the hair of the face is thinnest: along the top of the muzzle and close around the eyes."""
+    x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
+    bridge = smoothstep(.030, .010, x) * smoothstep(.505, .575, z) * smoothstep(.655, .690, y)
+    eye = smoothstep(.030, .014, np.linalg.norm(np.stack([x, y, z], 1) - (EYE - SHIFT), axis=1))
+    return np.clip(np.maximum(bridge, .8 * eye) * (1 + .5 * fbm(q * 60, 2, 81)), 0, 1)
+
+
 def toe_front(q):
     """1 over the front half of the paws, where the hair is short enough to show the toes."""
     m = np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
@@ -150,12 +158,12 @@ def fur_length(q, n):
     a, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
     under = smoothstep(.1, -.7, n[:, 1])
     behind = smoothstep(-.1, -.8, n[:, 2])
-    trunk = .047 + .013 * smoothstep(.62, .50, y)
-    trunk = mix(trunk, .056, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
+    trunk = .038 + .010 * smoothstep(.62, .50, y)
+    trunk = mix(trunk, .046, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
     # Long hair hangs down the backs and insides of the legs like trousers.
     inside = smoothstep(.0, -.6, n[:, 0] * np.sign(q[:, 0]))
     limb = .040 + .010 * smoothstep(.10, .28, y) + (.033 * behind + .012 * inside) * smoothstep(.06, .20, y)
-    length = mix(mix(trunk, limb, r["limb"]), .076, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
+    length = mix(mix(trunk, limb, r["limb"]), .066, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
     length = mix(length, .016 - .007 * smoothstep(-.3, -.8, n[:, 1]), smoothstep(.150, .080, y))
     length = np.maximum(length * (1 - .55 * toe_front(q)), .0038)
     face = mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
@@ -192,7 +200,7 @@ def clumping(p):
     """How far hairs gather into pointed locks: 0 is even fur, 1 is separate locks."""
     q = p - SHIFT
     r = regions(q)
-    c = .42 + .25 * smoothstep(.45, .20, q[:, 1]) + .12 * smoothstep(-.20, -.35, q[:, 2]) + .12 * fbm(p * 8, 2, 41)
+    c = .28 + .25 * smoothstep(.45, .20, q[:, 1]) + .12 * smoothstep(-.20, -.35, q[:, 2]) + .12 * fbm(p * 8, 2, 41)
     return np.clip(mix(c, .28 - .18 * r["muzzle"], r["head"]), 0, 1)
 
 
@@ -239,15 +247,17 @@ def coat(p, n, kind):
     strand, clump = strand / 3.1, clump / 2.4
     skin = bare(q, dark=True)
     color = tint(p) * (1 + .055 * strand + .055 * clump)[:, None]
-    color = mix(color, (.085, .072, .070), skin * .92)
+    color = mix(color, (.085, .072, .070), skin * .80)
     rough = .80 + .06 * strand - .22 * skin
     relief = (.00050 * strand + .0011 * clump) * (1 - skin) * (1 - .5 * regions(q)["muzzle"])
     # The hair between two toes lies in their shade and is never clean.
     color = mix(color, (.46, .41, .35), .24 * toe_gap(q) * (kind == FUR))
     follicles = follicle_mask(q, n)
     recess = ear_recess(q, n)
-    color = mix(color, (.22, .18, .16), .72 * follicles)
-    color = mix(color, (.32, .27, .23), .58 * recess)
+    color = mix(color, (.22, .18, .16), .40 * follicles)
+    color = mix(color, (.27, .23, .20), .74 * recess)
+    # The hair is so thin over the bridge of the nose, and around the eyes, that the dark skin greys it.
+    color = mix(color, (.44, .40, .37), .42 * thin_hair(q) * (kind == FUR))
     rough = rough - .08 * follicles
     relief = relief * (1 - .65 * follicles) * (1 - .42 * recess)
     # Pebbled skin: rounded grains with narrow furrows between them.
@@ -265,7 +275,7 @@ def coat(p, n, kind):
     tress = np.where(kind == FUR, 1 - (1 - tresses(p, f)) * (1 - skin) * (1 - .5 * regions(q)["head"]), 1)
     # No light and no reflection of the sky comes out of a nostril.
     deep = np.where(kind == NOSE, smoothstep(.0008, -.0004, nostril(q)), 0)
-    return np.clip(color, 0, 1), np.clip(mix(rough, 1, deep), .2, 1), (1 - .15 * under) * (.5 + .5 * tress) * (1 - .97 * deep), relief
+    return np.clip(color, 0, 1), np.clip(mix(rough, 1, deep), .2, 1), (1 - .15 * under) * (.62 + .38 * tress) * (1 - .97 * deep), relief
 
 
 # ---------------------------------------------------------------- locks
@@ -352,7 +362,7 @@ def locks(p, n, t, w, count, segments=3):
     side = side * np.cos(roll) + n * np.sin(roll)
     rise = np.minimum((t * n).sum(1, keepdims=True) / length * rng.uniform(.90, 1.45, (count, 1)), .75)
     length = length * rng.uniform(.90, 1.15, (count, 1))
-    width = length * .30 * rng.uniform(.7, 1.2, (count, 1))
+    width = length * .22 * rng.uniform(.7, 1.2, (count, 1))
     rows = []
     for s in np.linspace(0, 1, segments + 1):
         middle = p + length * (f * s * np.sqrt(1 - rise ** 2) + n * (rise * (1.75 * s - .85 * s ** 2) - .06)) - [0, 1, 0] * length * .10 * s ** 2

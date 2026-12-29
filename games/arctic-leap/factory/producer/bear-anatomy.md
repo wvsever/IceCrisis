@@ -38,3 +38,14 @@ References: the COSEWIC assessment ([Ursus maritimus, chapter 2](https://www.can
 - Joints, hierarchy, clips, collision and the triangle target are unchanged. The neck was not lengthened, because that moves the joints and every clip.
 
 Checked: the bear tests of `test_producer.py`, a byte-identical export of the saved master, and the game's unit tests with this model in place. Not checked: `validate.cjs`, because `gltf-validator` was not installed. The runtime model is not replaced; that needs the owner's approval.
+
+## Second round: neck, head and an evener coat
+
+Compared by eye with photographs on Wikipedia: [Polar Bear - Alaska](https://en.wikipedia.org/wiki/File:Polar_Bear_-_Alaska_(cropped).jpg) and [Polar Bear AdF](https://en.wikipedia.org/wiki/File:Polar_Bear_AdF.jpg). Nothing was copied, traced or measured from them.
+
+- `reach` draws the neck out by 4.5 cm and lifts the head 1.4 cm. It is applied last and alike to skin, locks, face and joints, so the head keeps its shape and the legs do not move. Rest positions of the neck, head, jaw, ear and lid joints therefore change; hierarchy, clip names, clip poses, collision and the triangle target do not.
+- Ears are rounder with a darker recess, the cheeks are broader, and the hair greys over the bridge of the nose and around the eyes.
+- The coat of trunk and limbs is shorter and more even, with narrower locks and less dark between them.
+- Whisker spots, lips and outer eyelids are softer.
+
+Checked: the bear tests, a byte-identical export of the saved master, and the game with this model in place on High and Low, daylight and golden hour, standing, walking, jumping, swimming and climbing out. `validate.cjs` was again not run. The runtime model is still not replaced.
