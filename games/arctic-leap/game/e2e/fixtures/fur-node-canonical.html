@@ -5,6 +5,7 @@ import { AnimationMixer, DirectionalLight, HemisphereLight, Mesh, MeshStandardMa
 import { WebGPURenderer } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { unpackLevels } from '../../src/assets/levels.ts';
+import { refineBearAnatomyMaterials } from '../../src/rendering/bear-anatomy-materials.ts';
 import { NodeBearCoat } from '../../src/rendering/fur-node-coat.ts';
 import { dryCoat } from '../../src/rendering/fur-weather.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
@@ -36,8 +37,9 @@ async function initialize() {
   if (actual !== requested) throw Error('Backend mismatch: ' + actual);
   const [glb, derivative] = await Promise.all([asset('polar-bear-cub.glb'),asset('polar-bear-cub.levels')]);
   // Bind the receipt to the exact bytes actually parsed, not a second request.
-  const {scene:model,animations} = await new GLTFLoader().parseAsync(glb.bytes, '/models/');
+  const {scene:model,scenes,animations} = await new GLTFLoader().parseAsync(glb.bytes, '/models/');
   unpackLevels(model, derivative.bytes);
+  refineBearAnatomyMaterials(new Set([...scenes,model]));
   model.animations = animations;
   const meshes = [], geometries = new Set(), materials = new Set(), textures = new Set(), skeletons = new Set();
   model.traverse(o => {
@@ -59,6 +61,10 @@ async function initialize() {
     for(const t of textures) t.dispose();
     for(const s of skeletons) s.dispose();
   });
+  const anatomy = [...materials].filter(m=>m.name==='bear-eye'||m.name==='bear-claw').map(m=>({
+    name:m.name,physical:m.isMeshPhysicalMaterial===true,roughness:m.roughness,
+    clearcoat:m.clearcoat??0,clearcoatRoughness:m.clearcoatRoughness??0,mapped:!!m.map
+  }));
   const scene = new Scene(), camera = new PerspectiveCamera(38, 320/240, 0.1, 25);
   camera.position.set(1.7,1.05,2.4); camera.lookAt(0,0.35,0);
   scene.add(model);
@@ -143,7 +149,7 @@ async function initialize() {
   };
   const first=await window.drawCanonicalCoat('walk');
   window.canonicalCoat={status:'ready',actual,glbSha256:glb.sha256,derivativeSha256:derivative.sha256,
-    clips:animations.map(c=>c.name),first,sourceMeshes:meshes.length};
+    clips:animations.map(c=>c.name),first,anatomy,sourceMeshes:meshes.length};
 }
 initialize().catch(error=>{window.canonicalCoat={status:'failed',reason:String(error)};});
 </script></body></html>
