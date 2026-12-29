@@ -14,6 +14,10 @@ On 28 December 2026 the owner of the repository decided that five models may shi
 - Exactly these files, and the `.levels` files that `npm run models` calculates from them. A changed model needs the owner's approval again, and its new hash in this table. The bear was replaced five times, each time by a version that the owner approved.
 - Use in the game only. Everything else in the inventory stays under the production stop, including the sounds. The rules for `candidates/` and `assets/`, and their validation, are unchanged.
 
+## Development revisions
+
+Agents may develop and merge review-only source and model components under the [development asset lane](../AGENTS.md#development-asset-lane-owner-directed). This is not permission to change any registered runtime file or derived levels. Only explicit owner approval of exact replacement bytes permits an update to this register and the shipped model.
+
 ## What it is not
 The models passed the structural validator, but no independent reviewer has accepted them, and they have no acceptance receipt. The exception does not complete or replace #60 or #70.
 
