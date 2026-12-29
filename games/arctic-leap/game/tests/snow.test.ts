@@ -64,6 +64,17 @@ describe('snow on the floes', () => {
     expect((compiled(material(floe)).uniforms.uSnowPast!.value as { toArray(): number[] }).toArray()).toEqual(snowPatterns(3, 1)[0]!.past.toArray());
   });
 
+  test('only broad lanes of bare ice are dark, and its cracks go down along the line of sight', () => {
+    const floe = floeOf(new MeshStandardMaterial({ map: new DataTexture() })), snow = new Snow([floe], 1, contact, false);
+    const { fragmentShader } = compiled(material(floe));
+    // `swept` grows from the edge of a bare place inwards, so a small one never gets past the pale part.
+    expect(fragmentShader).toContain('bareIce, smoothstep(0.01, 0.13, swept)');
+    // Seen from straight above or from low over the ice, the shift stays bounded.
+    expect(fragmentShader).toContain('max(abs(toEye.y), 0.35 * length(toEye))');
+    expect(fragmentShader.indexOf('float deep = -side')).toBeGreaterThan(fragmentShader.indexOf('vec2 inward ='));
+    snow.dispose();
+  });
+
   test('filters subpixel grain and restricts crystal highlights to resolved powder', () => {
     const source = new MeshStandardMaterial({ map: new DataTexture() });
     const floe = floeOf(source);
