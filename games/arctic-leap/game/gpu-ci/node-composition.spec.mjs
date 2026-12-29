@@ -59,8 +59,8 @@ test('GPU-01 composes canonical models, node ocean, snow and daylight on actual 
 });
 
 
-test('WG-05 native reflection coverage fades smoothly to sky outside the captured image', async ({ browser }, info) => {
-  test.skip(process.env.GPU_CI_BACKEND !== 'webgpu', 'Native WebGPU optical witness');
+// A native-only probe is registered only in its owning lane, never skipped.
+if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-05 native reflection coverage fades smoothly to sky outside the captured image', async ({ browser }, info) => {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
   // Use a separate page/context in the configured browser and no external assets.
   const page = await browser.newPage();
