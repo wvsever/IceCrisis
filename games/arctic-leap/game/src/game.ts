@@ -50,6 +50,9 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let state = createGame(course), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
+  // Read the live lifecycle across asynchronous boundaries. A stop may occur
+  // while a GPU pipeline or submission is pending, even after draw entered.
+  const isStopped = (): boolean => phase === 'stopped';
   let furthest = 0, waiting = 0, last = performance.now(), frame = 0;
 
   const input = new Input(scene.canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
@@ -59,12 +62,13 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let gpuFramePending = false, gpuFramesCompleted = 0;
   let gpuFailure: string | null = null;
   const failGPU = (message: string) => {
-    if (phase === 'stopped') return;
+    if (isStopped()) return;
     gpuFailure ??= message;
     pause();
   };
+  const onGPUError = (event: GPUUncapturedErrorEvent) => failGPU(`WebGPU: ${event.error.message}`);
   if (nodes) {
-    nodes.device.addEventListener('uncapturederror', event => failGPU(`WebGPU: ${event.error.message}`));
+    nodes.device.addEventListener('uncapturederror', onGPUError);
     void nodes.device.lost.then(info => failGPU(`Device lost (${info.reason}): ${info.message}`));
   }
   scene.graphics.onChange = (status) => {
@@ -90,7 +94,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
 
   function play() {
-    if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
+    if (isStopped() || scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
     phase = 'playing';
     sound.resume();
     hud.hidePanel();
@@ -99,7 +103,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
 
   function restart() {
-    if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
+    if (isStopped() || scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
     state = createGame(course);
     previous = structuredClone(state.bear);
     moments = new MomentTracker(course, state);
@@ -123,6 +127,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   function stop() {
     if (phase === 'stopped') return;
     phase = 'stopped';
+    nodes?.device.removeEventListener('uncapturederror', onGPUError);
+    scene.graphics.onChange = undefined;
     cancelAnimationFrame(frame);
     input.dispose();
     sound.dispose();
@@ -191,13 +197,13 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         native.device.pushErrorScope('validation');
         try {
           await scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride);
-          if (phase === 'stopped' || native.diagnostics.phase !== 'ready') return;
+          if (isStopped() || native.diagnostics.phase !== 'ready') return;
           await native.device.queue.onSubmittedWorkDone();
         } finally {
           const validation = await native.device.popErrorScope();
           if (validation) throw Error(`WebGPU validation: ${validation.message}`);
         }
-        if (phase !== 'stopped' && native.diagnostics.phase === 'ready' && !gpuFailure) gpuFramesCompleted++;
+        if (!isStopped() && native.diagnostics.phase === 'ready' && !gpuFailure) gpuFramesCompleted++;
       })().catch(error => failGPU(String(error))).finally(() => { gpuFramePending = false; });
     } else {
       scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride);
