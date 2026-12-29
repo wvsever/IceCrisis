@@ -167,7 +167,12 @@ export class SceneView {
       container.append(this.graphics.canvas);
       if (nodes) {
         this.nodePresentation = new NodePresentation(nodes);
-        this.nodePresentation.onTime = (time) => { this.resizing = this.sharpness.measured(time, performance.now()) || this.resizing; };
+        this.nodePresentation.onResolutionChange = () => this.sharpness.resetMeasurements();
+        this.nodePresentation.onTime = (time) => {
+          const changed = this.sharpness.measured(time, performance.now());
+          this.resizing = changed || this.resizing;
+          return changed;
+        };
       }
     }
 

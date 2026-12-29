@@ -99,6 +99,7 @@ export class Bot {
   async hop(to: number, wantFish: boolean, aimed?: () => Promise<unknown>) {
     const { page } = this, lead = 3;
     let { state } = await this.look();
+    const from = state.bear.floe;
     await this.face(this.yawTo(state, to));
     await page.keyboard.down('KeyW');
     state = await this.until((s) => this.inset(s) < 0.12, 8);
@@ -132,6 +133,8 @@ export class Bot {
       }
       await page.waitForTimeout(10);
     }
+    // The game handles the release in its next frame. Until then the bear still stands on the floe it jumps from, which is no landing.
+    await this.until((s) => s.bear.mode !== 'ice' || s.bear.floe !== from, 2);
     return this.until((s) => s.bear.mode === 'ice' || s.bear.mode === 'swim', 4);
   }
 

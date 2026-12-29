@@ -170,3 +170,41 @@ test('playable replay is mandatory on the WebGPU lane and rejects malformed or d
     assert.equal(accepted(input(bad)), false, mutate.toString());
   }
 });
+
+test('core receipts require actual functional and security observations, not green labels', () => {
+  const cases = {
+    capability: [
+      x => { delete x.checks; }, x => { x.secureContext=false; }, x => { x.error='failure'; },
+      x => { x.checks.pixel=[0,0,0,255]; }, x => { delete x.browser; },
+    ],
+    'game-startup': [x=>{x.secureContext=false;},x=>{x.external=['https://example.invalid'];},
+      x=>{x.errors=['page error'];},x=>{delete x.errors;}],
+    'negative-shader-paths': [x=>{x.invalidShaderRejected=false;},x=>{x.recovered=false;},x=>{delete x.recovered;}],
+    'csp-negative-paths': [x=>{x.fetchBlocked=false;},x=>{x.scriptBlocked=false;},x=>{x.localOK=false;},
+      x=>{x.externalExecuted=true;},x=>{x.attempts=['https://gpu-ci.invalid/connect'];},
+      x=>{x.violations.pop();},x=>{x.violations[0].disposition='report';},
+      x=>{x.violations[0].blocked='https://unrelated.invalid';}],
+    'insecure-context': [x=>{x.secure=true;},x=>{x.gpuExposed=true;},x=>{x.protocol='https:';}],
+  };
+  for (const api of ['webgpu','webgl2']) for (const row of requiredProbes('capability',api)) {
+    const w=row.witnesses.find(w=>w.core);
+    if(!w) continue;
+    const good=newDomainValue(w,head,api);
+    const accepted=value=>!inspectRequired({suite:'capability',backend:api,head,
+      tests:[{name:row.file+' > '+row.title,outcome:'expected',
+        attempts:[{status:'passed',witnesses:[record(w.name,value)]}]}]}).some(m=>m.title===row.title);
+    assert.ok(accepted(good),api+'/'+w.name);
+    assert.equal(accepted({head,requested:api,actual:api,status:'verified'}),false,w.name);
+    const extra=w.name==='capability'?(api==='webgpu'?[
+      x=>{x.adapter={isFallbackAdapter:false,vendor:'hardware'};},x=>{x.checks.compute=41;},
+      x=>{x.checks.compilation=[{type:'error',message:'WGSL failed'}];},x=>{x.checks.validation='invalid';},
+      x=>{x.checks.uncaptured=['GPU error'];},x=>{x.checks.deviceLoss='unknown';},x=>{x.checks.reinitialize=false;}
+    ]:[x=>{x.renderer='hardware';}]):w.name==='negative-shader-paths'?(api==='webgpu'?[
+      x=>{x.rejected=false;},x=>{x.messages=[];},x=>{x.validation=null;},x=>{x.subsequentError='error';}
+    ]:[x=>{x.log='';},x=>{x.error=1282;},x=>{x.pixel=[255,0,0,255];}]):[];
+    for(const mutate of [...cases[w.name],...extra]){
+      const bad=structuredClone(good);mutate(bad);
+      assert.equal(accepted(bad),false,api+'/'+w.name+' '+mutate.toString());
+    }
+  }
+});

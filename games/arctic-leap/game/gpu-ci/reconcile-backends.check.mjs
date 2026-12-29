@@ -11,7 +11,6 @@ function value(w, backend) {
   const domain = newDomainValue(w, head, backend);
   if (domain) return domain;
   if (w.array) return [{ actual: w.actual }];
-  if (w.gameStartup) return { ...base, actual: 'webgl2', sessions: ['webgl2','webgl2'], status: backend === 'webgpu' ? 'fallback-observed-not-qualified' : 'backend-observed-startup-only' };
   if (w.playable) {
     if (backend === 'webgl2') return { ...base, status: 'explicit-webgpu-rejected', actual: null };
     const graphics = { backend, phase: 'ready', gpuFailure: null, gpuFramesCompleted: 1, nodePresentedFrames: 1 };
@@ -75,4 +74,19 @@ test('cross-backend effects compare pool occupancy but not pixel hashes', () => 
   const mismatch = reconcileReceipts(head, input, 'success');
   assert.equal(mismatch.status, 'failed');
   assert.equal(mismatch.effectsPoolParity, false);
+});
+
+test('reconciliation rejects tampered functional and security witness bodies even with green test metadata', () => {
+  for (const backend of ['webgpu','webgl2']) for (const [name,mutate] of [
+    ['capability',x=>{x.checks.pixel=[0,0,0,255];}],
+    ['game-startup',x=>{x.errors=['runtime error'];}],
+    ['negative-shader-paths',x=>{x.recovered=false;}],
+    ['csp-negative-paths',x=>{x.violations=[];}],
+    ['insecure-context',x=>{x.gpuExposed=true;}],
+  ]) {
+    const input=fixture();
+    const witness=input[backend+'/capability'].tests.flatMap(t=>t.attempts[0].witnesses).find(w=>w.name===name);
+    const value=JSON.parse(witness.body);mutate(value);witness.body=JSON.stringify(value);
+    assert.equal(reconcileReceipts(head,input,'success').status,'failed',backend+'/'+name);
+  }
 });

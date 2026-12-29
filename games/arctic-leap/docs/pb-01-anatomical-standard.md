@@ -133,6 +133,8 @@ Example evidence record (text template, not an actual finding): `revision=<hash>
 
 ## 8. Handoff and verification
 
+The [registered bear static anatomical observations](pb-01-static-anatomy-review.md) record advisory findings from verified original-model renders. Use them as revision-bound review priorities, not as evidence of integrated DEV geometry or independent acceptance.
+
 Use the [PB-01 landmark handoff and measurement protocol](pb-01-landmark-handoff.md) to reconcile the author, post-reach, Blender, exported rest and posed coordinate spaces with PB-06, PB-11 and PB-12. Its crosswalk is a proposed review interface, not a new rig ABI. The adult exploration bands apply only to the evaluated neutral model; do not compare untransformed producer constants against them.
 
 All PB-02 through PB-12 consume this same vocabulary and evidence labels; each agent must read the governing plan and catalogue, pin main and its own exact asset/build, reconcile active work, and register proposed deviations before relying on changed landmarks. This is a shared interface, not assignment of new ownership or an authenticated claim. Scope by existing assigned task: body/face/paw owners use the same landmarks and scale; rig and locomotion owners map joints, support and pose; groom/material owners preserve fur-off silhouette; rendering/integration and QA owners use neutral matched original renders and the review rubric. No agent should independently redefine adulthood, body condition or photograph identity. Route proposed anatomical changes to PB-01; production publication and independent acceptance remain governed separately.

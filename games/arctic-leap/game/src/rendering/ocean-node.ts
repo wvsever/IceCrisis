@@ -1,4 +1,4 @@
-import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector3, Vector4, type BufferGeometry, type Object3D, type Scene } from 'three';
+import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector3, Vector4, WebGPUCoordinateSystem, type BufferGeometry, type Object3D, type Scene } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
   atan, cameraPosition, dFdx, dFdy, exp, float, Fn, If, int, length, Loop, max, min, mix, modelPosition, modelWorldMatrix, normalize, positionGeometry, positionWorld, pow, reflect, sin,
@@ -15,9 +15,31 @@ import type { Quality } from './quality';
 import { HORIZON_RISE } from './sky';
 import type { SwimWake } from './swim-wake';
 import { daylightRadianceNode } from './webgpu-lighting';
+import { SWELL_COMPONENTS } from './water-surface';
 
 type Float = Node<'float'>;
 type Vec2 = Node<'vec2'>;
+
+// The ocean geometry starts at world y=0. Radial attenuation never increases the
+// sum of the wave amplitudes; include a small numerical guard for GPU arithmetic.
+const WATER_BOUND = SWELL_COMPONENTS.reduce((sum, wave) => sum + Math.abs(wave.amplitude), 0) + 0.001;
+
+/** A perspective frustum is the convex hull of its eight corners. If every
+ * corner is strictly on one side of the entire displaced water slab, no water
+ * fragment can see the mirror. Unknown/nonfinite projections fail open. */
+export function waterMayBeVisible(camera: PerspectiveCamera, corner: Vector3): boolean {
+  camera.updateWorldMatrix(true, false);
+  const near = camera.coordinateSystem === WebGPUCoordinateSystem ? 0 : -1;
+  let above = true, below = true;
+  for (const z of [near, 1]) for (const y of [-1, 1]) for (const x of [-1, 1]) {
+    corner.set(x, y, z).unproject(camera);
+    if (!Number.isFinite(corner.x) || !Number.isFinite(corner.y) || !Number.isFinite(corner.z)) return true;
+    above &&= corner.y > WATER_BOUND;
+    below &&= corner.y < -WATER_BOUND;
+    if (!above && !below) return true;
+  }
+  return !above && !below;
+}
 
 /** Direction at this angle from the wind, as in the shader of `ocean`. */
 const along = (angle: number) => vec2(Math.sin(1.1 + angle), Math.cos(1.1 + angle));
@@ -45,6 +67,8 @@ export class NodeOcean {
   private readonly previousClear = new Color();
   private passes = 0;
   private skipped = 0;
+  private offscreen = 0;
+  private readonly frustumCorner = new Vector3();
 
   constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT) {
     this.floes = course.floes.map(() => new Vector4());
@@ -255,6 +279,16 @@ export class NodeOcean {
   reflect(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {
     if (!this.mirror) return;
     this.mirrorValid.value = 0;
+    // Use the actual backend's depth convention before testing the main frustum.
+    if (camera.coordinateSystem !== renderer.coordinateSystem) {
+      camera.coordinateSystem = renderer.coordinateSystem;
+      camera.updateProjectionMatrix();
+    }
+    if (!waterMayBeVisible(camera, this.frustumCorner)) {
+      this.skipped++;
+      this.offscreen++;
+      return;
+    }
     const submitted = this.reflected(renderer, camera, hidden, (eye) => {
       renderer.render(scene, eye);
       return true;
@@ -266,7 +300,7 @@ export class NodeOcean {
   }
 
   /** Size of the mirror image and how often it was drawn; null where only the sky is reflected. */
-  get reflection() { return this.mirror && { source: 'scene' as const, dimensions: [this.mirror.width, this.mirror.height] as const, passes: this.passes, valid: this.mirrorValid.value === 1, skipped: this.skipped }; }
+  get reflection() { return this.mirror && { source: 'scene' as const, dimensions: [this.mirror.width, this.mirror.height] as const, passes: this.passes, valid: this.mirrorValid.value === 1, skipped: this.skipped, offscreen: this.offscreen }; }
 
   /** Makes the pipelines of the mirror image. What has to be drawn is settled before this returns. */
   async prepare(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, hidden: readonly Object3D[]) {

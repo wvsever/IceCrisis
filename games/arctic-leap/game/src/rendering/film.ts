@@ -30,6 +30,8 @@ export const FILM = /* glsl */ `vec3 CustomToneMapping( vec3 color ) {
 
 /** Haze between the camera and something this far away: the same air for floes, icebergs and distant land. */
 export const airAt = (distance: string) => `1.0 - exp(-pow(${distance} / 430.0, 1.35))`;
+/** Share of the distance that counts for the air in front of the far icebergs, in both renderers. */
+export const BERG_AIR = 0.7;
 
 function put(chunk: 'tonemapping_pars_fragment' | 'fog_fragment' | 'shadowmap_pars_vertex' | 'shadowmap_pars_fragment', find: string, by: string) {
   const source = ShaderChunk[chunk];
