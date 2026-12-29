@@ -6,6 +6,7 @@ import { loadAssetBatch } from './load-transaction';
 import { createPlaceholder } from './placeholders';
 import { tuneFishSurface } from '../rendering/fish-surface';
 import { shareSkeletons } from './skeletons';
+import { refineBearAnatomyMaterials } from '../rendering/bear-anatomy-materials';
 
 export interface AssetLibrary {
   /**
@@ -38,6 +39,7 @@ export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
     const { scene, animations } = loaded.value;
     if (simpler.value) unpackLevels(scene, simpler.value);
     if (id === 'arctic-fish') tuneFishSurface(scene);
+    if (id === 'polar-bear-cub') refineBearAnatomyMaterials(new Set([...loaded.value.scenes, scene]));
     scene.traverse((o) => { o.receiveShadow = true; o.castShadow = id !== 'iceberg'; });
     originals.set(id, { scene, animations });
   }), async () => {

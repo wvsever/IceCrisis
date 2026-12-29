@@ -153,7 +153,10 @@ export class Fur {
   lit(bounce: number) { this.uniforms.uBounce.value = bounce; }
 
   /** The water that the bear is in: `height` tells how high it stands at a place. */
-  float(height: (x: number, z: number) => number, x: number, z: number) { this.uniforms.uSea.value.set(...waterPlane(height, x, z)); }
+  float(height: (x: number, z: number) => number, x: number, z: number, time: number) {
+    this.uniforms.uSea.value.set(...waterPlane(height, x, z));
+    this.uniforms.uLap.value = time;
+  }
 
   /** Call before drawing a picture. */
   use(picture: Picture, camera?: Camera) {

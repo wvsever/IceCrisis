@@ -82,6 +82,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
           flat: number[]; perturbed: number[]; afterRejected: number[]; invalidStrength: boolean;
           invalidColorSpace: boolean; replacementRejected: boolean; textureRetained: boolean;
           noiseSamples: { point: number[]; pixel: number[] }[];
+          scalarSamples: { point: number[]; pixel: number[] }[];
           generated: { status: string; modules: number; totalCharacters: number; shaders: { language: string; stage: string; label: string; sha256: string; error: string | null; messages: { type: string }[]; metrics: { characters: number; lines: number; textureCallSites: number; textureDeclarations: number } }[] };
           orm: { budget: { status: string }; overBudget: { status: string }; ormPbrPixel: number[]; ormAfterRejected: number[]; ormPixel: number[]; ormNoAo: number[]; ormReplacementRejected: boolean; ormTextureRetained: boolean };
         }> };
@@ -108,6 +109,12 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(pixels[4]).toEqual(pixels[1]);
       expect(pixels[7]).toEqual(pixels[1]);
       expect(new Set(pixels.map(p => p.join(','))).size).toBeGreaterThan(3);
+      expect(normals.scalarSamples).toHaveLength(normals.noiseSamples.length);
+      for (let i = 0; i < normals.noiseSamples.length; i++) {
+        const optimized = normals.noiseSamples[i]!, scalar = normals.scalarSamples[i]!;
+        expect(optimized.point).toEqual(scalar.point);
+        for (let c = 0; c < 4; c++) expect(Math.abs(optimized.pixel[c]! - scalar.pixel[c]!)).toBeLessThanOrEqual(1);
+      }
       const orm = normals.orm;
       expect(orm.budget.status).toBe('within-budget');
       expect(orm.overBudget.status).toBe('rejected');
@@ -137,6 +144,16 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(generated.shaders.some(s => s.stage.includes('fragment'))).toBe(true);
       expect(generated.shaders.some(s => s.metrics.textureCallSites > 0 && s.metrics.textureDeclarations > 0)).toBe(true);
       expect(generated.shaders.some(s => s.label === 'procedural-noise')).toBe(true);
+      const fragmentSize = (label: string) => {
+        const shaders = generated.shaders.filter(s => s.label === label && s.stage.includes('fragment'));
+        expect(shaders.length).toBeGreaterThan(0);
+        return shaders.reduce((sum, shader) => sum + shader.metrics.characters, 0);
+      };
+      const optimizedSize = fragmentSize('procedural-noise');
+      const scalarSize = fragmentSize('procedural-noise-scalar-reference');
+      expect(optimizedSize).toBeLessThan(scalarSize);
+      await info.attach('shader-noise-optimization', { body: JSON.stringify({ backend, optimizedSize, scalarSize }), contentType: 'application/json' });
+      console.log('GPU-02 noise optimization ' + JSON.stringify({ backend, optimizedSize, scalarSize }));
       expect(normals.negative.status).toBe('failed');
       expect(normals.negative.reason).toContain('GPU02_INTENTIONAL_GRAPH_FAILURE');
       expect(errors).toEqual([]);

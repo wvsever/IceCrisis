@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { requiredProbes, inspectRequired } from './coverage-contract.mjs';
+import { newDomainValue } from './domain-receipt-fixtures.mjs';
 
 const head = 'a'.repeat(40), backend = 'webgpu';
 const record = (name, value) => ({ name, body: JSON.stringify(value) });
@@ -29,10 +30,10 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 14);
-  for (const file of ['gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs'])
+  assert.equal(rows.length, 18);
+  for (const file of ['gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
-  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 14);
+  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 18);
 });
 
 test('ice and composition standalone receipts reject wrong head, backend and incomplete results', () => {
@@ -94,4 +95,25 @@ test('playable receipt requires native compositing, qualified frames and exact h
     { ...good, compositor: { ...good.compositor, loss: 'destroyed' } },
     { ...good, before: { ...graphics, gpuFramesCompleted: 0 } },
     { ...good, finalGraphics: { ...graphics, nodePresentedFrames: 0 } }]) assert.equal(accepted(bad), false);
+});
+
+test('lighting, sky, scenery and pack receipts fail closed on missing or incorrect evidence', () => {
+  for (const api of ['webgpu','webgl2']) for (const row of requiredProbes('capability',api)) {
+    const w = row.witnesses.find(w => w.daylight || w.night || w.scenery || w.pack);
+    if (!w) continue;
+    const good = newDomainValue(w,head,api);
+    const accepted = value => !inspectRequired({ suite:'capability', backend:api, head,
+      tests:[{name:row.file+' > '+row.title,outcome:'expected',attempts:[{status:'passed',witnesses:row.witnesses.map(r =>
+        record(r.name,r===w?value:{actual:api,status:'ready'}))}]}] }).some(m=>m.file===row.file);
+    assert.ok(accepted(good), w.name);
+    for(const bad of [{...good,head:'b'.repeat(40)}, {...good,frames:[]},
+      {...good,frames:good.frames.map(f=>({...f,actual:api==='webgpu'?'webgl2':'webgpu'}))},
+      {...good,frames:good.frames.map(f=>({...f,draws:0}))}]) assert.equal(accepted(bad),false,w.name);
+    const invalid=structuredClone(good);
+    if(w.daylight) invalid.samples[0].pixel[0]=0;
+    if(w.night) invalid.changedChannels[0]=0;
+    if(w.scenery) invalid.frames[3].digest=invalid.frames[2].digest;
+    if(w.pack) invalid.frames[1].selected.near=2;
+    assert.equal(accepted(invalid),false,w.name);
+  }
 });

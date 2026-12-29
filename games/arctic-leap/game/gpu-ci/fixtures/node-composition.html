@@ -90,7 +90,7 @@ async function run() {
   });
   const water = new PlaneGeometry(100, 100, 96, 96).rotateX(-Math.PI / 2);
   resources.push(() => water.dispose());
-  const environment = new NodeEnvironment(scene, renderer, water, floes, bear, course.seed, quality);
+  const environment = new NodeEnvironment(scene, renderer, water, floes, bear, course.seed, quality, undefined, course.floes.map(f => f.model));
   resources.push(() => environment.dispose());
   let snowMaterials = 0;
   for (const f of floes) f.traverse(o => { if (o.material?.isNodeMaterial) snowMaterials++; });
@@ -158,7 +158,9 @@ async function run() {
     ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
     return { tick: state.tick, ...stats, distinctColors: colors.size,
       stateUnchanged: true, bearPosition: bear.position.toArray(),
+      ocean: environment.oceanDiagnostics,
       floePositions: floes.map(f => [f.position.x, f.position.z, f.rotation.y]),
+      floeModels: course.floes.map(f => f.model),
       expectedFloes: course.floes.map(f => { const p = floePose(f, timeOf(state)); return [p.x, p.z, p.yaw]; }) };
   }
   const first = await frame();

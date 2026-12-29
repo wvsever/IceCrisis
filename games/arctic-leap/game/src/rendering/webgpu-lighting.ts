@@ -1,12 +1,27 @@
 import { BackSide, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
 import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
-import { agxToneMapping, cameraProjectionMatrix, float, Fn, fog, If, mix, modelViewMatrix, positionLocal, positionView, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
+import { agxToneMapping, cameraProjectionMatrix, float, Fn, fog, If, max, mix, modelViewMatrix, positionLocal, positionView, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
+import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
 import { nodeNightRadiance, type NodeNightOptions } from './node-night-sky';
+import { SCATTERING } from './atmospheric-scattering';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
+
+/** TSL counterpart of the CPU/GLSL scattering reference. */
+export function atmosphericResponseNode(elevation: Node<'float'>, cosine: Node<'float'>) {
+  const c = SCATTERING, mu = cosine.clamp(-1, 1);
+  const phase = (g: number) => {
+    const peak = (1 - g) ** 2;
+    return float(peak).div(mu.oneMinus().mul(2 * g).add(peak)).pow(1.5);
+  };
+  const molecular = mu.mul(mu).add(1).mul(0.5 * c.rayleighStrength).add(c.rayleighBase);
+  const aerosol = phase(c.broadG).mul(c.broadStrength).mul(elevation.max(0).mul(-c.horizonFalloff).exp())
+    .add(phase(c.forwardG).mul(c.forwardStrength));
+  return { molecular, aerosol };
+}
 
 /** Profile-authored angular edges in cosine space, matching the legacy sky.
  * Keep the default for existing daylight and profiles without an override. */
@@ -73,10 +88,12 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   const d = direction;
   const octaves = cloudOctaves(cloudDetail);
   const h = d.y.max(0);
-  const s = d.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z)).max(0);
+  const mu = d.dot(vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z));
+  const s = mu.max(0);
+  const response = atmosphericResponseNode(h, mu);
   const clear = mix(mix(rgb(light.sky.horizon), rgb(light.sky.middle), h.mul(-8).exp().oneMinus()),
-    rgb(light.sky.zenith), h.mul(-1.5).exp().oneMinus())
-    .add(rgb(light.sky.glow).mul(s.pow(6).mul(h.mul(-4).exp()).mul(0.22).add(s.pow(60).mul(0.35))));
+    rgb(light.sky.zenith), h.mul(-1.5).exp().oneMinus()).mul(response.molecular)
+    .add(rgb(light.sky.glow).mul(response.aerosol));
   const lit = mix(rgb(light.sky.cloud), rgb(light.sky.cloudAtSun), s.pow(4));
   const p = d.xz.mul(5).add(vec2(0, h.mul(26)));
   // Low clouds only exist in this band. Most rays that the water reflects pass above it, and its haze lies below.
@@ -191,8 +208,13 @@ export function createNodeSkyLight(renderer: WebGPURenderer, cloudDetail: number
   }
 }
 
-/** The film curve of `film` as a node: AgX by itself is flat and never reaches white, so contrast and brightness are put back. */
-export const filmNode = (color: Node<'vec3'>, exposure: Node<'float'>) => vec3(agxToneMapping(color, exposure) as Node<'vec3'>).pow(vec3(1.9)).mul(1.2).min(1);
+/** The film curve of `film` as a node: AgX by itself is flat and never reaches white, so contrast and brightness are put back, and the brightest values are rolled off together. */
+export const filmNode = (color: Node<'vec3'>, exposure: Node<'float'>) => {
+  const { knee, peak, width, divisor } = FILM_SHOULDER;
+  const c = vec3(agxToneMapping(color, exposure) as Node<'vec3'>).clamp(0, 1).pow(vec3(1.9)).mul(1.2).toVar(), top = max(c.r, max(c.g, c.b)).toVar();
+  const over = top.sub(knee).clamp(0, width), reduction = top.sub(peak).max(0).add(over.mul(over).div(divisor));
+  return c.mul(reduction.div(top.max(knee)).oneMinus());
+};
 
 /** The same picture colours as the WebGL game. */
 export function useNodeFilm(renderer: WebGPURenderer, light: LightProfile = DAYLIGHT) {

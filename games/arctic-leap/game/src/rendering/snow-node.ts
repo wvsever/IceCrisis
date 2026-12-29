@@ -1,10 +1,11 @@
-import { MeshStandardMaterial, Vector4, type Mesh, type Object3D } from 'three';
+import { MeshStandardMaterial, Vector2, Vector4, type Mesh, type Object3D } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import {
   abs, cameraPosition, cameraViewMatrix, dot, float, Fn, fwidth, If, materialAO, materialColor,
   materialNormal, materialRoughness, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionLocal,
   positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
+import { oceanSurfaceHeightNode } from './ocean-surface-node';
 import { absorptionTransmission, fresnelSchlick } from './shaders/optics';
 import type { Contact } from './contact';
 import { reliefTexture, snowPatterns, type SnowPattern } from './snow-pattern';
@@ -15,6 +16,7 @@ export interface SnowNodeFeatures {
   readonly crystalDetail?: boolean;
   readonly contactCompression?: boolean;
   readonly floeHistory?: boolean;
+  readonly waterlineWetness?: boolean;
 }
 
 /**
@@ -26,10 +28,13 @@ export class SnowNodeMaterials {
   private readonly relief = reliefTexture();
   private readonly owned: { mesh: Mesh; original: MeshStandardMaterial; material: MeshStandardNodeMaterial }[] = [];
   private readonly contacts;
+  private readonly water = { time: uniform(0), origin: uniform(new Vector2()), active: uniform(0) };
+  private readonly wetnessEnabled: boolean;
 
   constructor(
     floes: readonly Object3D[], seed: number, private readonly contact: Contact, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures = {},
   ) {
+    this.wetnessEnabled = features.waterlineWetness !== false;
     // Reuse the world-space contact positions and heading, rather than invent a
     // separate paw tracker. Scalar depths are synchronized after Contact.update.
     this.contacts = {
@@ -136,6 +141,14 @@ export class SnowNodeMaterials {
     // A bounded absorption-inspired tint on bare, steep ice. Not actual
     // transmission or measured ice thickness; the water renderer owns refraction.
     const wall = float(1).sub(smoothstep(0.2, 0.75, abs(normalWorldGeometry.y))).mul(float(1).sub(snow));
+    // Same cosmetic wave height and origin as the ocean surface. Limit this
+    // response to a thin steep-face band, not the playable snowy top or deep
+    // submerged surfaces (the ocean owns submerged extinction/refraction).
+    const relative = positionWorld.y.sub(oceanSurfaceHeightNode(positionWorld.xz,
+      this.water.time, this.water.origin)).toVar();
+    const waterWet = wall.mul(smoothstep(-0.20, -0.05, relative))
+      .mul(smoothstep(0.01, 0.12, relative).oneMinus())
+      .mul(drift.mul(0.35).add(0.65)).mul(this.water.active);
     const depth = positionWorld.y.negate().max(0).min(1.5);
     const path = depth.mul(0.55).add(0.18);
     // Air/ice normal incidence reflectance ~0.018. A bounded slab proxy
@@ -167,9 +180,11 @@ export class SnowNodeMaterials {
     const exposed = mix(glazed, bareIce, bare.mul(0.9));
     const washed = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
     const soiled = mix(washed, washed.mul(vec3(0.50, 0.40, 0.28)), dirt.mul(0.8));
-    const snowColor = mix(soiled, vec3(0.50, 0.73, 0.85), crack.mul(0.75));
+    const dryColor = mix(soiled, vec3(0.50, 0.73, 0.85), crack.mul(0.75));
+    const snowColor = mix(dryColor, dryColor.mul(vec3(0.67, 0.81, 0.89)), waterWet.mul(0.8));
     const dryRoughness = mix(mix(materialRoughness, 0.88, coverage.mul(0.55)), 0.34, glaze.mul(0.8));
-    const baseRoughness = mix(dryRoughness, 0.27, max(bare.mul(0.75), wet.mul(0.85)));
+    const historyRoughness = mix(dryRoughness, 0.27, max(bare.mul(0.75), wet.mul(0.85)));
+    const baseRoughness = mix(historyRoughness, 0.22, waterWet.mul(0.85));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
     // Roughness variation creates real light-dependent highlights, not emissive
     // sparkles. Fade entirely by 10 m; no time-dependent noise or extra pass.
@@ -225,6 +240,15 @@ export class SnowNodeMaterials {
   updateContact() {
     this.contacts.depths.forEach((node, i) => { node.value = this.contact.uniforms.uContactDepth.value[i]!; });
     this.contacts.soles.forEach((node, i) => { node.value = this.contact.uniforms.uContactSole.value[i]!; });
+  }
+
+  /** Same fixed presentation time and world origin as the node ocean.
+   * Before the first update the moving waterline contribution is zero. */
+  updateWaterline(time: number, originX: number, originZ: number) {
+    if (![time, originX, originZ].every(Number.isFinite)) throw new Error('Invalid waterline inputs');
+    this.water.time.value = time;
+    this.water.origin.value.set(originX, originZ);
+    this.water.active.value = this.wetnessEnabled ? 1 : 0;
   }
 
   /** Restore borrowed materials if still attached; never dispose borrowed maps. */

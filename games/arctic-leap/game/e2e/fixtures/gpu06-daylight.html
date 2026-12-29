@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>GPU-06 daylight qualification</title></head>
 <body style="margin:0;background:#222"><script type="module">
-import { Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
+import { Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
 import { MeshBasicNodeMaterial, OrthographicCamera, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
 import { DAYLIGHT } from '../../src/rendering/light.ts';
@@ -49,6 +49,7 @@ async function initialize() {
   renderer.setSize(320, 240);
   renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
   useNodeFilm(renderer);
   if (!strict) document.body.append(renderer.domElement);
   const scene = new Scene(), camera = new PerspectiveCamera(50, 320 / 240, 0.1, 1200);
@@ -225,6 +226,24 @@ async function initialize() {
   // Fixed camera and geometry. Measure actual completed images, not merely
   // the arithmetic position of the shadow target. A moving caster is the
   // positive control; an unchanged shadow map must not conceal movement.
+  // Compare the old one-texel radius against the calibrated filter with all
+  // other scene inputs fixed. Capture completed pixels; no new game pass.
+  window.sampleShadowFilter = async () => {
+    if (!frameTarget) throw Error('Shadow filter comparison requires strict readback');
+    tracking.follow(anchor, DAYLIGHT.sun.direction);
+    const radius = sun.shadow.radius;
+    const footprint = radius * texel;
+    try {
+      sun.shadow.radius = 1;
+      const narrow = await window.drawDaylight('combined');
+      sun.shadow.radius = radius;
+      const calibrated = await window.drawDaylight('shadow-calibrated-filter');
+      return { radius, footprint, narrow: narrow.readback, calibrated: calibrated.readback,
+        draws: [narrow.draws, calibrated.draws], triangles: [narrow.triangles, calibrated.triangles] };
+    } finally {
+      sun.shadow.radius = radius;
+    }
+  };
   window.sampleShadowStability = async () => {
     if (!frameTarget) throw Error('Shadow stability requires strict readback');
     tracking.follow(anchor, DAYLIGHT.sun.direction);

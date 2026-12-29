@@ -49,8 +49,9 @@ export class NodePresentation {
     return !this.disposed && this.graphics.diagnostics.phase === 'ready';
   }
 
-  async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats, mirror?: EarlierPass) {
-    if (!this.live()) return;
+  /** Resolves to true when this very picture has been shown. */
+  async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats, mirror?: EarlierPass): Promise<boolean> {
+    if (!this.live()) return false;
     const { nodes: renderer, device } = this.graphics;
     const first = !this.compiled, { matrixWorldAutoUpdate } = scene;
     renderer.setRenderTarget(this.target);
@@ -58,10 +59,10 @@ export class NodePresentation {
       if (first) {
         this.stage = 'compile';
         await mirror?.prepare();
-        if (!this.live()) return;
+        if (!this.live()) return false;
         await renderer.compileAsync(scene, camera);
         await device.queue.onSubmittedWorkDone();
-        if (!this.live()) return;
+        if (!this.live()) return false;
         this.compiled = true;
       }
       this.stage = 'scene';
@@ -73,21 +74,24 @@ export class NodePresentation {
       mirror?.draw();
       renderer.render(scene, camera);
       if (first) await device.queue.onSubmittedWorkDone();
-      if (!this.live()) return;
+      if (!this.live()) return false;
       stats?.drew('main');
       stats?.end();
     } finally {
       scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
       if (!this.disposed) renderer.setRenderTarget(null);
     }
-    if (!this.live()) return;
+    if (!this.live()) return false;
     this.stage = 'present';
     this.show(renderer);
     const time = this.timer.end();
     // The first picture also waits for its pipelines.
     if (!first) void time.then((measured) => { if (measured && this.live()) this.onTime?.(measured.delta); });
     await device.queue.onSubmittedWorkDone();
-    if (this.live()) { this.stage = 'presented'; this.presented++; }
+    if (!this.live()) return false;
+    this.stage = 'presented';
+    this.presented++;
+    return true;
   }
 
   /** The film curve is part of the material. Left to the renderer, it would take a second picture of the same size and one more pass. */

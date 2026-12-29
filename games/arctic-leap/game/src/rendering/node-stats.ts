@@ -3,6 +3,8 @@ import { Recent, type Report } from './stats';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 
 export interface NodeCoatReport { shellLayers: number; shellBudget: number; locks: number }
+/** The mirror image on the water: size, pictures drawn so far, and what they show: the scene itself, or simplified stand-ins that are counted. */
+export type NodeReflectionReport = { dimensions: readonly [number, number]; passes: number } & ({ source: 'scene' } | { source: 'proxies'; proxies: number; visibleProxies: number; triangles: number })
 
 /** Node renderer's public counters are combined: do not claim independent
  * shadow/mirror timings or GPU elapsed measurements from CPU submission time. */
@@ -15,7 +17,8 @@ export class NodeStats {
   private current = { calls: 0, triangles: 0 };
   private peak = { calls: 0, triangles: 0 };
   constructor(private readonly renderer: WebGPURenderer, private readonly quality: string,
-    private readonly coatReport: () => NodeCoatReport | null = () => null, private readonly share: () => number = () => 1) {
+    private readonly coatReport: () => NodeCoatReport | null = () => null,
+    private readonly reflectionReport: () => NodeReflectionReport | null = () => null, private readonly share: () => number = () => 1) {
     renderer.info.autoReset = false;
   }
   frame(now: number, playing: boolean) {
@@ -35,11 +38,11 @@ export class NodeStats {
   }
   shadowTracking(_value: ShadowTrackingDiagnostics) { /* Not split by node renderer. */ }
   /** `share` is the part of the full width and height that the scene is drawn at. */
-  report(): Report & { nodeCoat: NodeCoatReport | null; share: number } {
+  report(): Report & { nodeCoat: NodeCoatReport | null; nodeReflection: NodeReflectionReport | null; share: number } {
     const { width, height } = this.renderer.domElement;
     const none = { calls: 0, triangles: 0 };
     return structuredClone({ renderer: 'WebGPU (combined draw counters; no shadow split)',
-      nodeCoat: this.coatReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
+      nodeCoat: this.coatReport(), nodeReflection: this.reflectionReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
       frame: this.frames.spread(), cpu: this.cpu.spread(),
       passes: { shadow: none, mirror: none, main: this.current, total: this.current },
       peak: { main: this.peak, total: this.peak } });

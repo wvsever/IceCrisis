@@ -1,7 +1,7 @@
 import { DoubleSide, ShaderMaterial, Vector4, type IUniform, type Texture } from 'three';
 import { DAYLIGHT, dimmed, type LightProfile } from '../light';
 import { WATER_SURFACE_GLSL } from '../water-surface';
-import type { Vector2 } from 'three';
+import { Vector2 } from 'three';
 
 /** Shared by all effects, so one assignment moves them all. */
 export interface EffectUniforms extends Record<string, IUniform> {
@@ -192,10 +192,11 @@ void main() {
 }`, { FLOES: floes.length });
 
 /** Snow falling through a box ahead of the camera. `from` is a place in the box and a size. */
-export const snowfallMaterial = (uniforms: EffectUniforms, light: LightProfile = DAYLIGHT) => make(uniforms, /* glsl */ `
+export const snowfallMaterial = (uniforms: EffectUniforms, light: LightProfile = DAYLIGHT) => make({ ...uniforms, uSnowGust: { value: new Vector2() } }, /* glsl */ `
 ${WIND}
 const vec3 BOX = vec3(17.0, 7.0, 17.0);
 uniform float uTime, uPixels;
+uniform vec2 uSnowGust;
 attribute vec4 from;
 varying vec2 vUv;
 varying float vAlpha, vDistance;
@@ -206,7 +207,8 @@ void main() {
   // The box lies ahead of the eye, where the flakes are seen.
   vec2 ahead = -vec2(viewMatrix[0].z, viewMatrix[2].z);
   vec3 center = cameraPosition + vec3(ahead.x * 6.0, -0.5, ahead.y * 6.0);
-  vec3 off = mod(from.xyz * BOX + drift * uTime + sway - center, BOX) - 0.5 * BOX, at = center + off;
+  vec3 gust = vec3(uSnowGust.x, 0.0, uSnowGust.y) * (0.85 + 0.30 * own);
+  vec3 off = mod(from.xyz * BOX + drift * uTime + sway + gust - center, BOX) - 0.5 * BOX, at = center + off;
   float away = distance(at, cameraPosition);
   vUv = uv;
   // Faint at the walls of the box, where flakes jump to the other side, and gone before they reach the lens or the water.

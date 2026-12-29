@@ -58,7 +58,7 @@ test('the coat grows with node materials, takes the weather without new shaders 
   const { version } = main;
   fur.weather({ ...dryCoat(), wet: 1, line: 0.4, snow: 0.2, coatSnow: 0.3 });
   fur.lit(0.5);
-  fur.float((x) => 0.1 * x, 2, 3);
+  fur.float((x) => 0.1 * x, 2, 3, 0);
   expect(['uWet', 'uWetLine', 'uSnow', 'uCoatSnow', 'uBounce', 'uLayers'].map((name) => hair.uniforms[name]!.value)).toEqual([1, 0.4, 0.2, 0.3, 0.5, 8]);
   expect(hair.uniforms.uSea.value.y).toBeCloseTo(0.1);
   expect(main.version).toBe(version);

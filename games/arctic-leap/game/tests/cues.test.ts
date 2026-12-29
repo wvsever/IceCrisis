@@ -67,3 +67,20 @@ test('at night the marks of a jump are brighter, and by day they keep their colo
   expect(day.getHex()).toBe(0x3ddc84);
   expect(night.g).toBeCloseTo(day.g * 1.25, 6);
 });
+
+test('both material paths use the same compact footprint and authoritative endpoint', () => {
+  for (const nodes of [false, true]) {
+    const cues = new Cues(course, 1, nodes);
+    for (const charge of [0.65, 0.42, 1]) {
+      const j = jump(charge);
+      cues.update(j, state.bear.position, false, poses, 0.016);
+      const mark = marked(cues, j.end)[0]!;
+      expect(mark.position.y).toBeCloseTo(Math.max(0.02, j.end.y + 0.02), 8);
+      expect(mark.scale.x).toBeLessThanOrEqual(0.42);
+      expect(mark.scale.x).toBeGreaterThanOrEqual(0.24);
+      const instances = cues.group.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh);
+      for (const instance of instances) expect(instance.count).toBeLessThanOrEqual(20);
+    }
+    cues.dispose();
+  }
+});
