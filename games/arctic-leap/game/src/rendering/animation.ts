@@ -136,9 +136,18 @@ export class BearAnimation {
     const { clips } = this;
     // Rendering may stall, or the simulation may advance less than wall time.
     // The first observation cannot establish an earlier phase origin.
-    const elapsed = this.sampledTime === undefined ? Math.min(Math.max(0, seconds), Math.max(0, time))
-      : Math.max(0, time - this.sampledTime);
-    this.sampledTime = Math.max(this.sampledTime ?? time, time);
+    const previousTime = this.sampledTime;
+    const elapsed = previousTime === undefined ? Math.min(Math.max(0, seconds), Math.max(0, time))
+      : Math.max(0, time - previousTime);
+    const poseTime = Math.max(previousTime ?? time, time);
+    this.sampledTime = poseTime;
+    // The tracker owns ground-distance phase even when the last walking tick
+    // is followed by a charge or launch in the same rendered frame. Keep the
+    // outgoing gait at that phase, but never rewind it on an old clock sample.
+    if (stride !== undefined && (previousTime === undefined || time > previousTime)) this.stride = stride;
+    // Idle breathing continues during the outgoing blend. All looping poses
+    // share the clock high-water mark, including paused and backward samples.
+    clips.at('idle', poseTime, true);
     if (bear.mode !== this.mode) {
       if (bear.mode === 'air') this.flight = 0;
       this.landed = this.mode === 'air' && bear.mode === 'ice' ? REACH : Infinity;
@@ -159,7 +168,8 @@ export class BearAnimation {
 
     const wanted: Record<string, number> = {};
     if (bear.mode === 'swim') {
-      clips.at('swim', time, true);
+      // Keep the global simulation-clock phase shared with stroke feedback.
+      clips.at('swim', poseTime, true);
       wanted.swim = 1;
     } else if (bear.mode === 'climb') {
       clips.at('climb', (bear.climb.time / RECOVERY.climbTime) * clips.length('climb'));
@@ -184,12 +194,13 @@ export class BearAnimation {
     } else {
       // Walk and run share one phase, and each step covers the ground it should, so the paws do not slide.
       const moving = clamp(speed / BEAR.walkSpeed, 0, 1), fast = clamp((speed - BEAR.walkSpeed) / (BEAR.runSpeed - BEAR.walkSpeed), 0, 1);
-      this.stride = stride ?? this.stride + strideOver(speed, elapsed);
-      clips.at('walk', (this.stride % 1) * clips.length('walk'), true);
-      clips.at('run', (this.stride % 1) * clips.length('run'), true);
-      clips.at('idle', time, true);
+      if (stride === undefined) this.stride += strideOver(speed, elapsed);
       Object.assign(wanted, { idle: 1 - moving, walk: moving * (1 - fast), run: moving * fast });
     }
+    // Sample both gaits even during an outgoing blend: the last observed
+    // ground-distance phase must not be lost when a different clip takes over.
+    clips.at('walk', (this.stride % 1) * clips.length('walk'), true);
+    clips.at('run', (this.stride % 1) * clips.length('run'), true);
     clips.show(wanted, elapsed);
   }
 

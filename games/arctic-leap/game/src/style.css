@@ -44,30 +44,52 @@ button.mute { padding: .35rem .8rem; background: #2b4b5a; color: inherit; font-s
 .panel p { margin: 0; white-space: pre-line; line-height: 1.6; }
 .panel .buttons { display: flex; gap: .8rem; margin-top: .6rem; }
 
-/* VP-09: compact Arctic instrumentation; opaque enough over snow and sea. */
-.hud .score, .hud .floe, .hud .bottom {
-  background: #102a38ed;
-  border: 1px solid #9ed5e04d;
-  border-radius: .8rem;
-  box-shadow: 0 3px 14px #06141c66;
-  padding: .65rem 1rem;
+/* Compact, contrast-stable gameplay instrumentation. Keep the centre of the
+   course unobstructed; allow the two top panels to share narrow viewports. */
+.hud {
+  --hud-gutter: clamp(.5rem, 2vw, 1rem);
+  --hud-top: max(var(--hud-gutter), env(safe-area-inset-top, 0px));
+  --hud-left: max(var(--hud-gutter), env(safe-area-inset-left, 0px));
+  --hud-right: max(var(--hud-gutter), env(safe-area-inset-right, 0px));
 }
+.hud .score, .hud .floe, .hud .bottom {
+  background: #102a38f5;
+  border: 1px solid #9ed5e04d;
+  border-radius: .6rem;
+  padding: .55rem .8rem;
+}
+.hud .score, .hud .floe { top: var(--hud-top); max-width: calc((100% - var(--hud-left) - var(--hud-right) - var(--hud-gutter)) / 2); }
+.hud .score { left: var(--hud-left); overflow-wrap: anywhere; }
+.hud .floe { right: var(--hud-right); width: 11rem; min-width: 0; overflow-wrap: anywhere; }
 .hud .hud-label { display: block; color: #b7d9e4; font-size: .72rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
-.hud .score strong { margin: .15rem 0 .25rem; font-size: 2rem; }
-.hud .score > span:last-child { display: block; font-size: .8rem; }
-.hud .floe-label { display: block; margin-top: .25rem; font-size: 1rem; }
-.hud .floe { min-width: 11rem; }
-.hud .bottom { width: min(24rem, 55vw); margin-left: 0; transform: translateX(-50%); }
+.hud .score strong { margin: .1rem 0 .2rem; font-size: clamp(1.35rem, 4vw, 2rem); }
+.hud .score > span:last-child { display: block; font-size: .8rem; line-height: 1.35; }
+.hud .floe-label { display: block; margin-top: .2rem; font-size: .9rem; }
+.hud .bottom { width: min(24rem, 55vw); margin-left: 0; transform: translateX(-50%); bottom: max(1.5rem, env(safe-area-inset-bottom, 0px)); }
 .hud .bottom.idle { visibility: hidden; }
+.hud .hint { min-height: 0; line-height: 1.35; font-size: .9rem; }
 .hud .hint:empty { display: none; }
-.hud .meter { gap: .55rem; }
-.hud .meter-value { min-width: 3ch; text-align: right; font-size: .75rem; }
-.hud .meter-track { background: #081b26; height: .65rem; }
+.hud .meter { gap: .45rem; }
+.hud .meter-value { min-width: 4ch; text-align: right; font-size: .75rem; }
+.hud .meter-track { background: #081b26; height: .55rem; min-width: 0; }
 .hud .route-progress > span { display: none; }
 .hud .route-progress .meter-track { height: .35rem; }
 .hud .bottom[data-verdict="uncertain"] { border-style: dashed; }
 .hud .bottom[data-verdict="water"] { border-color: #ffb4a2; }
-.hud .popup { font-size: 1.6rem; text-shadow: 0 2px 6px #000; }
+.hud .popup { font-size: clamp(1.1rem, 4vw, 1.6rem); text-shadow: 0 2px 6px #000; padding-inline: var(--hud-gutter); overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .hud .score, .hud .floe, .hud .bottom { padding: .4rem .55rem; }
+  .hud .score > span:last-child { font-size: .75rem; }
+  .hud .hud-label { font-size: .65rem; letter-spacing: .04em; }
+  /* Reserve the bottom control row for the existing sound button. */
+  .hud .bottom { left: var(--hud-left); right: var(--hud-right); width: auto; max-width: 24rem; margin-inline: auto; transform: none; bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px)); }
+  #game .mute { right: max(.5rem, env(safe-area-inset-right, 0px)); bottom: max(.5rem, env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-height: 400px) {
+  .hud .popup { top: 31%; }
+  .hud .bottom { padding-block: .35rem; }
+  .hud .meter { margin-top: .2rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   .hud .bottom, .hud .popup { transition: none; }
 }
@@ -78,3 +100,7 @@ button.mute { padding: .35rem .8rem; background: #2b4b5a; color: inherit; font-s
 #title .volume-control { display: inline-flex; margin: 0 0 0 .75rem; vertical-align: middle; }
 #game .volume-control { display: none; position: absolute; z-index: 2; right: 1rem; bottom: 3.9rem; padding: .4rem .6rem; border-radius: .4rem; background: #102a38ed; }
 #game:has(.panel) .volume-control { display: flex; }
+
+@media (max-width: 600px) {
+  #game .volume-control { bottom: calc(2.75rem + env(safe-area-inset-bottom, 0px)); }
+}
