@@ -8,14 +8,12 @@ test('GPU-01 explicit playable WebGPU uses the real shared game loop', async ({}
   const browser = await chromium.launch({ ...launchOptions, channel });
   try {
     const context = await browser.newContext({ viewport, baseURL });
+    // Playwright Test owns tracing for all contexts, including manually
+    // created ones. The configured retain-on-failure policy captures this
+    // isolated browser too; never start or stop its tracing a second time.
     try {
-      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
       const page = await context.newPage();
       await qualify(page, info);
-      await context.tracing.stop();
-    } catch (error) {
-      await context.tracing.stop({ path: info.outputPath('playable-trace.zip') }).catch(() => {});
-      throw error;
     } finally { await context.close(); }
   } finally { await browser.close(); }
 });
