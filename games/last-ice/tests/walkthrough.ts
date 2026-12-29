@@ -115,4 +115,55 @@ export function station(p: Player) {
   p.go(-14, 71); p.press('roar'); p.wait(1); p.go(-18, 67.4); p.press('act'); p.wait(0.5);
   p.go(-9.3, 63); p.go(-9.3, 51); p.go(0, 49.6); p.go(0, 51.4); p.go(0, 49); p.go(0, 37); p.go(0, 20); p.go(0, 11); p.press('act');
 }
-export function everything(p: Player) { shore(p); weights(p); water(p); station(p); }
+
+
+// ---- Level 2 ----
+
+export function ice(p: Player) {
+  const g = p.game;
+  p.go(-2, -37.6); p.leap(-2, -34.6, -0.1); p.leap(1, -30.4, -0.1); p.leap(-1.5, -26.5, -0.1); p.leap(-1.5, -22.5, -0.1);
+  // Around the light, or stun it.
+  p.go(4, -20.6); p.until(() => Math.hypot(g.drones[0]!.at[0] - 8, g.drones[0]!.at[2] + 14) < 7, () => ({}), 'drone'); p.press('roar'); p.wait(0.6);
+  p.go(16, -8); p.go(12, 1.2); p.leap(12, 5.5, 3); p.go(11.5, 7.6); p.leap(11.5, 11.5, 6);
+  p.go(10.2, 12); p.leap(7.5, 12, 9);
+}
+export function hold(p: Player) {
+  const g = p.game;
+  p.go(4.6, 13); p.go(4.6, 24); p.go(3, 24);
+  p.until(() => g.mode === 'ground' && g.pos[1] < 2, () => ({}), 'into the hold');
+  p.go(-2, 24.5); p.go(-5, 26.8); p.face(0, 1); p.shove(4);
+  p.go(-2.6, 33.5); p.go(-2.6, 37); p.face(-1, 0); p.shove(-2);
+  p.wait(2.4); p.go(2.4, 35); p.go(2, 38.8); p.go(0, 39.2); p.go(0, 45.5);
+}
+export function engine(p: Player) {
+  const g = p.game;
+  const clear = (n: number, z: number, x: number) => { p.until(() => { const v = g.level.vents[n]!, t = (g.time + v.phase) % v.period; return t > v.open && t < v.period - 0.9; }, () => ({}), 'vent'); p.go(x, z); };
+  clear(0, 49.4, 0); clear(1, 52, 0); p.go(-4.5, 56.7);
+  p.until(() => g.box('piston-1').max[1] < 1.6, () => ({}), 'piston down'); p.leap(-4.5, 59, 1.3);
+  p.until(() => g.box('piston-1').max[1] > 4.1, () => ({}), 'piston up'); p.leap(-4.5, 63.5, 5.6);
+  p.go(-5.6, 65); p.press('act');
+  p.go(4.6, 64.8); p.leap(5, 67.2, 8.6); p.go(5, 67.2); p.leap(2.8, 67.2, 11.6); p.leap(5.2, 67.2, 14.3); p.go(5.2, 65.7); p.leap(5.2, 62.5, 17);
+}
+export function bridge(p: Player) {
+  const g = p.game;
+  p.go(-3, 60.6); p.press('act');
+  p.go(0, 57);
+  p.until(() => { const v = g.level.vents[2]!, t = (g.time + v.phase) % v.period; return t > v.open && t < v.period - 0.9; }, () => ({}), 'sparks');
+  p.go(0, 52); p.go(0, 43.2);
+}
+export function crane(p: Player) {
+  const g = p.game, middle = (id: string) => (g.box(id).min[2] + g.box(id).max[2]) / 2;
+  const ride = (id: string, done: () => boolean) => p.until(done, () => { const t = p.towards(0, middle(id) - 1.2); return t.d < 0.25 ? {} : { x: t.x * 0.6, z: t.z * 0.6 }; }, id);
+  p.until(() => middle('load-1') > 38, () => ({}), 'load 1'); p.leap(0, 38.6, 16.2);
+  ride('load-1', () => middle('load-1') < 28.6 && middle('load-2') > 22.2); p.leap(0, 22.8, 15.4);
+  ride('load-2', () => middle('load-2') < 13.4); p.leap(0, 7, 14.8);
+  p.go(0, 6); p.press('act');
+}
+export function home(p: Player) {
+  const g = p.game;
+  p.go(4, 5); p.until(() => g.mode === 'ground', () => ({}), 'down to the deck');
+  p.go(4.6, 14); p.go(4.6, 33); p.go(1.5, 34.5); p.go(4.6, 33); p.go(4.6, 14); p.go(3.6, 6);
+  p.until(() => g.ended, () => ({ z: -1 }), 'off the bow');
+}
+export const LEVEL_1 = [shore, weights, water, station];
+export const LEVEL_2 = [ice, hold, engine, bridge, crane, home];

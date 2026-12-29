@@ -61,7 +61,7 @@ export class Effects {
   private flakes = 0;
   constructor(ice: Material) {
     const map = glowTexture();
-    this.soft = new Pool(1400, map, false); this.bright = new Pool(500, map, true);
+    this.soft = new Pool(2200, map, false); this.bright = new Pool(500, map, true);
     this.ring = new Mesh(new RingGeometry(0.86, 1, 64), new MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
     this.ring.rotation.x = -Math.PI / 2;
     this.shards = new InstancedMesh(new IcosahedronGeometry(0.5, 0), ice, 90);
@@ -75,7 +75,7 @@ export class Effects {
   puff(at: V3, count: number, power = 1) { for (let n = 0; n < count; n++) this.soft.emit([at[0] + some(0.3), at[1] + 0.06, at[2] + some(0.3)], [some(1.1) * power, Math.random() * 1.1 * power, some(1.1) * power], 0.12 + Math.random() * 0.16, 0.5 + Math.random() * 0.4, SNOW, 2.5, 0.35); }
   splash(at: V3) { for (let n = 0; n < 55; n++) this.soft.emit([at[0] + some(0.7), at[1], at[2] + some(0.7)], [some(2.2), 1.5 + Math.random() * 4, some(2.2)], 0.1 + Math.random() * 0.14, 0.9, SNOW, 9, 0.1); }
   bubbles(at: V3) { if (Math.random() < 0.3) this.soft.emit([at[0] + some(0.2), at[1], at[2] + some(0.2)], [some(0.15), 1.2, some(0.15)], 0.05 + Math.random() * 0.06, 1.4, SNOW); }
-  steam(at: V3, width: number) { for (let n = 0; n < 4; n++) this.soft.emit([at[0] + some(width / 2), at[1] - 0.1, at[2] + some(0.35)], [some(0.4), 4 + Math.random() * 2.5, some(0.4)], 0.5, 0.75, STEAM, -1, 1.5); }
+  steam(at: V3, width: number) { for (let n = 0; n < Math.max(4, width * 0.7); n++) this.soft.emit([at[0] + some(width / 2), at[1] - 0.1, at[2] + some(0.35)], [some(0.4), 4 + Math.random() * 2.5, some(0.4)], 0.5, 0.75, STEAM, -1, 1.5); }
   mist(at: V3) { this.soft.emit(at, [some(0.2), 0.7, some(0.2)], 1.2, 3.4, STEAM, 0, 0.9); }
   sparkle(at: V3, color: Color, count: number, power = 1) { for (let n = 0; n < count; n++) this.bright.emit([at[0] + some(0.3), at[1] + some(0.3), at[2] + some(0.3)], [some(1.6) * power, (Math.random() - 0.1) * 2.2 * power, some(1.6) * power], 0.1 + Math.random() * 0.1, 0.8 + Math.random() * 0.8, color, 0.6); }
   shatter(min: V3, max: V3, count: number) {
@@ -91,6 +91,8 @@ export class Effects {
     this.flakes += dt * 130 * Math.max(0, sky - 0.4);
     for (; this.flakes > 1; this.flakes--) this.soft.emit([at.x + some(17), at.y + 4 + Math.random() * 7, at.z + some(17)], [0.7 + some(0.5), -1.6 - Math.random(), 0.5 + some(0.5)], 0.045 + Math.random() * 0.05, 5, SNOW);
   }
+  /** Snow driven flat over the deck. */
+  gale(at: Vector3, push: V3, power: number) { for (let n = 0; n < 9 * power; n++) this.soft.emit([at.x + some(12) - push[0] * 1.5, at.y - 2.5 + Math.random() * 6, at.z + some(12) - push[2] * 1.5], [push[0] * 6 + some(3), some(0.8), push[2] * 6 + some(1)], 0.06 + Math.random() * 0.12, 0.8, SNOW); }
   update(dt: number) {
     this.soft.update(dt, 0.62); this.bright.update(dt, 0.9);
     this.ringTime += dt;

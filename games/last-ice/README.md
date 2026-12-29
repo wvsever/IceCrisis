@@ -1,6 +1,13 @@
 # Last Ice
 
-A third-person action-adventure for a laptop or desktop, in the spirit of the classic tomb games, with a polar bear. Hot water from a drilling station is hollowing out the glacier and the sea no longer freezes. Siku leaves her cub on the last floe, climbs into the glacier, finds the three ice hearts and shuts the station down.
+A third-person action-adventure for a laptop or desktop, in the spirit of the classic tomb games, with a polar bear. Hot water from a drilling station is hollowing out the glacier and the sea no longer freezes. Siku leaves her cub on the last floe and goes in to stop it.
+
+| Level | What happens |
+|---|---|
+| 1, The Frozen Heart | Into the glacier: climbing, block puzzles, a flooded tunnel and a guarded pump station. Three ice hearts bring the cold back |
+| 2, The Iron Ship | An icebreaker comes for the new ice, and its drones take the cub. By night over thin ice and up the ship's side: gusts on deck, the cargo hold, the engine room with its pistons, the bridge and a ride on the crane. Three breakers cut the power and open the cage |
+
+The title page starts either level.
 
 It is separate from [Arctic Leap](../arctic-leap/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. When a new bear is approved there under the same file name, this game gets it too. Everything else, including the sound, is made in code.
 
@@ -15,9 +22,9 @@ npm run dev
 
 | Command | What it does |
 |---|---|
-| `npm test` | Tests the rules in Node. An automated player finishes the whole level with the buttons a player has |
+| `npm test` | Tests the rules in Node. An automated player finishes both levels with the buttons a player has |
 | `npm run build` | Checks types and writes the static site to `dist/` |
-| `npm run test:browser` | Plays the built game in Chromium with Playwright, which has to be installed; pictures go to `test-results/`. Slow without a graphics card: pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station` |
+| `npm run test:browser` | Plays the built game in Chromium with Playwright, which has to be installed; pictures go to `test-results/`. Slow without a graphics card: pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2 |
 
 ## Play
 
@@ -34,7 +41,7 @@ The game saves at every checkpoint in the browser. Nothing found or solved is lo
 
 ## How it is built
 - `src/sim` holds the rules and the level and uses no browser or drawing code. It runs in fixed steps of 1/60 second, so the same input gives the same run.
-- The level is one list in `src/sim/level.ts`: ice that is added and rooms that are carved out of it. `solid.ts` turns the list into boxes to collide with, and `src/view/terrain.ts` turns the same list into the glacier you see. The visible surface only moves into the ice, never out of it.
+- `src/sim/level.ts` says what a level is made of; `glacier.ts` and `ship.ts` are the two levels. A level is mostly one list: ice or steel that is added and rooms that are carved out of it. `solid.ts` turns the list into boxes to collide with, and `src/view/terrain.ts` turns the same list into the glacier you see. The visible surface only moves into the ice, never out of it.
 - `src/view` draws the state of the game with Three.js on WebGL 2. WebGPU is being developed in Arctic Leap and is not used here yet.
 - `src/audio.ts` makes all sound.
 - Add `?debug` to the address to reach the running game as `lastIce` in the console.

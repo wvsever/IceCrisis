@@ -29,14 +29,18 @@ await page.keyboard.press('Escape');
 assert.equal(await page.isVisible('#menu'), true);
 const held = await game('g.time'); await page.waitForTimeout(800); assert.equal(await game('g.time'), held, 'a pause stops the game');
 // Counts what one picture costs.
-const cost = await page.evaluate(async () => { const { renderer } = window.lastIce; renderer.info.autoReset = false; await new Promise(requestAnimationFrame); renderer.info.reset(); await new Promise(requestAnimationFrame); return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; });
+const measure = () => page.evaluate(async () => { const { renderer } = window.lastIce; renderer.info.autoReset = false; await new Promise(requestAnimationFrame); renderer.info.reset(); await new Promise(requestAnimationFrame); return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; });
+const cost = [await measure()];
 // A save survives a reload.
 await page.evaluate(() => { const g = window.lastIce.game, s = { ...g.save(), checkpoint: 'hall', hearts: ['heart-water'] }; localStorage.setItem('last-ice-1', JSON.stringify({ save: s, low: true })); });
 await page.reload(); await ready();
 assert.equal(await page.textContent('#start'), 'Continue');
 assert.deepEqual(await game('g.carried'), ['heart-water']);
-await page.click('#again'); assert.match(await page.textContent('#again'), /Erase/); await page.click('#again');
-assert.deepEqual(await game('g.carried'), []);
+await page.click('#level-2'); assert.match(await page.textContent('#level-2'), /Erase/); await page.click('#level-2');
+assert.deepEqual(await game('[g.carried.length, g.level.id]'), [0, 2]);
+await page.evaluate(() => { const g = window.lastIce.game; g.pos.splice(0, 3, 0, 17.01, 45); });
+await page.waitForTimeout(1500);
+cost.push(await measure());
 assert.deepEqual(errors, []);
 console.log('keys, pause and saving work', JSON.stringify(cost));
 await browser.close(); server.close(); process.exit(0);

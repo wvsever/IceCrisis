@@ -6,7 +6,7 @@ import { extname } from 'node:path';
 import { recording } from './record.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const out = process.argv[2] ?? 'test-results', only = process.argv[3]?.split(',');
+const out = process.argv[2] ?? 'test-results', only = process.argv[3]?.split(',').filter(Boolean) ?? [], level = Number(process.argv[4] ?? 1);
 mkdirSync(out, { recursive: true });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const server = createServer((q, r) => {
@@ -22,16 +22,17 @@ page.on('console', (m) => { if (m.type() === 'error' || /THREE|shader/i.test(m.t
 page.on('request', (q) => { if (!/^(data|blob):/.test(q.url()) && !q.url().startsWith(base)) errors.push(`outside request ${q.url()}`); });
 await page.goto(`${base}?debug`);
 await page.waitForFunction(() => window.lastIce, null, { timeout: 120000 });
+await page.evaluate((n) => { if (n > 1) { window.lastIce.load(n); document.getElementById('pitch').textContent = window.lastIce.game.level.pitch; } }, level);
 await page.waitForTimeout(2500);
 await page.screenshot({ path: `${out}/00-title.png` });
 
-const { inputs, marks } = await recording();
+const { inputs, marks } = await recording(level);
 // Steps through the recording without drawing, then draws a few pictures at each mark.
 await page.evaluate((all) => { window.recording = all; window.lastIce.run([], 1); }, inputs);
 let at = 0, n = 0;
 for (const [name, tick, yaw, pitch] of marks) {
   n++;
-  if (only && !only.includes(name)) continue;
+  if (only.length && !only.includes(name)) continue;
   await page.evaluate(async ({ from, to, yaw, pitch }) => {
     const g = window.lastIce;
     g.script.push(...window.recording.slice(from, to));
@@ -45,7 +46,7 @@ for (const [name, tick, yaw, pitch] of marks) {
   at = tick;
   await page.screenshot({ path: `${out}/${String(n).padStart(2, '0')}-${name}.png` });
 }
-if (!only || only.includes('finale')) for (const t of [5.95, 12.9, 19.9]) {
+if (!only.length || only.includes('finale')) for (const t of (level === 2 ? [1.45, 4, 18.4] : [5.95, 12.9, 19.9])) {
   await page.evaluate((t) => { window.lastIce.stop(); window.lastIce.end(t); }, t); // the ending, at three moments; the first crosses to the shore
   await page.waitForTimeout(6000);
   await page.screenshot({ path: `${out}/99-ending-${t}.png` });
@@ -53,4 +54,4 @@ if (!only || only.includes('finale')) for (const t of [5.95, 12.9, 19.9]) {
 const info = await page.evaluate(() => ({ calls: window.lastIce.renderer.info.render, memory: window.lastIce.renderer.info.memory, ended: window.lastIce.game.ended, placed: window.lastIce.game.placed }));
 console.log(JSON.stringify(info), errors.length ? errors.slice(0, 8) : 'no errors');
 await browser.close(); server.close();
-process.exit(errors.length || (!only && !info.ended) ? 1 : 0);
+process.exit(errors.length || (!only.length && !info.ended) ? 1 : 0);

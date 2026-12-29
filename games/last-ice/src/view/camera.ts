@@ -15,6 +15,7 @@ export class Follow {
   private readonly target = new Vector3();
   private fresh = true;
 
+  get distance() { return this.fresh ? 9 : this.far; }
   look(dx: number, dy: number) { this.yaw -= dx; this.pitch = clamp(this.pitch + dy, -0.75, 1.25); this.idle = 0; }
   shake(power: number) { this.shakeLeft = Math.max(this.shakeLeft, power); }
   /** Turns the wish of the keys into a direction in the world. */

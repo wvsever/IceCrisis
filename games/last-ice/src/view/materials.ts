@@ -109,3 +109,33 @@ export function waterMaterial(noise: Texture, opacity = 1): MeshStandardMaterial
   };
   return m;
 }
+
+/** Painted ship's steel: plates with seams and rivets, rust, and snow on what lies in the open. */
+export function hullMaterial(noise: Texture): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ roughness: 0.6, metalness: 0.35 });
+  m.shadowSide = DoubleSide;
+  const uniforms = { uNoise: { value: noise } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;').replace('#include <worldpos_vertex>', WORLD_VERTEX);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN; uniform sampler2D uNoise; float hullSnow, hullRust;')
+      .replace('#include <map_fragment>', `
+        vec3 q = vWorld, a = abs(vWorldN); vec2 uv = a.y > 0.5 ? q.xz : a.x > 0.5 ? q.zy : q.xy;
+        vec4 n1 = texture2D(uNoise, uv * 0.06), n2 = texture2D(uNoise, uv * vec2(0.5, a.y > 0.5 ? 0.5 : 0.09));
+        bool room = abs(q.x) < 8.6 && q.z > 13.0 && q.z < 69.0 && q.y < 8.99 || q.y > 16.9 && q.y < 20.6 && abs(q.x) < 6.5 && q.z > 46.5 && q.z < 69.0 || q.y > 8.99 && q.y < 17.0 && q.x > -2.1 && q.x < 6.1 && q.z > 63.9 && q.z < 68.1;
+        vec3 paint = room ? mix(vec3(0.2, 0.3, 0.3), vec3(0.56, 0.6, 0.56), step(a.y > 0.5 ? 99.0 : 1.5, mod(q.y - 1.0, 8.0))) : q.y > 9.01 ? vec3(0.72, 0.7, 0.64) : mix(vec3(0.42, 0.075, 0.045), vec3(0.055, 0.075, 0.1), step(4.6, q.y));
+        if (a.y > 0.5 && vWorldN.y > 0.0) paint = room ? vec3(0.13, 0.15, 0.155) : vec3(0.1, 0.19, 0.17);
+        vec2 plate = vec2(2.0, 1.5), f = fract(uv / plate) * plate, e = min(f, plate - f); float w = fwidth(uv.x) + fwidth(uv.y);
+        float seam = 1.0 - smoothstep(0.012, 0.025 + w, min(e.x, e.y));
+        vec2 r = abs(fract(uv / 0.25) - 0.5) * 0.25; float rivet = (1.0 - smoothstep(0.016, 0.026, length(r))) * step(min(e.x, e.y), 0.11) * (1.0 - smoothstep(0.01, 0.05, w));
+        hullRust = smoothstep(0.56, 0.78, n1.r * 0.55 + n2.r * 0.55 + seam * 0.1);
+        hullSnow = room ? 0.0 : smoothstep(0.62, 0.9, vWorldN.y) * smoothstep(0.3, 0.62, n1.r + n2.r * 0.25);
+        paint = mix(paint * (0.8 + n1.r * 0.4), vec3(0.27, 0.105, 0.045) * (0.6 + n2.r), hullRust * 0.85);
+        paint *= 1.0 - seam * 0.55; paint += rivet * 0.08;
+        diffuseColor.rgb = mix(paint, vec3(0.66, 0.74, 0.82), hullSnow);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.42, 0.85, hullRust), 0.95, hullSnow);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * (1.0 - hullSnow) * (1.0 - hullRust);');
+  };
+  return m;
+}

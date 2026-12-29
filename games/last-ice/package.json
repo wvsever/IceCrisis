@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "node e2e/keys.mjs && node e2e/play.mjs"
+    "test:browser": "node e2e/keys.mjs && node e2e/play.mjs && node e2e/play.mjs test-results/level-2 \"\" 2"
   },
   "dependencies": {
     "@fontsource/big-shoulders-display": "5.3.1",

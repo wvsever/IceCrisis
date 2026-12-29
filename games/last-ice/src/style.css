@@ -30,7 +30,7 @@ button:disabled { background: #48606c; color: var(--ink); cursor: progress; }
 #objective { font: 800 26px/1.15 'Big Shoulders Display', 'Arial Narrow', sans-serif; }
 #found { position: absolute; right: 28px; top: 24px; display: grid; justify-items: end; gap: 8px; }
 #hearts { display: flex; gap: 10px; }
-#hearts i { width: 20px; height: 30px; clip-path: polygon(50% 0, 100% 32%, 100% 68%, 50% 100%, 0 68%, 0 32%); background: rgb(255 255 255 / .28); transition: background .5s; }
+#hearts i { width: 20px; height: 30px; clip-path: polygon(50% 0, 100% 32%, 100% 68%, 50% 100%, 0 68%, 0 32%); background: rgb(4 22 33 / .5); transition: background .5s; }
 #hearts i.has { background: var(--c); }
 #hearts i.placed { background: linear-gradient(var(--ink) 30%, var(--c)); }
 #fish { font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -46,3 +46,5 @@ button:disabled { background: #48606c; color: var(--ink); cursor: progress; }
 @media (max-width: 900px) { #keys { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-height: 620px) { h1 { font-size: 84px; } #pitch { margin: 12px 0; font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+kbd[hidden] { display: none; }
+#levels:empty { display: none; }

@@ -1,5 +1,7 @@
-import { makeLevel, VALVES, type Icicle, type Level } from './level';
-import { contains, overlaps, type Box, type V3 } from './solid';
+import { glacier } from './glacier';
+import type { Icicle, Level } from './level';
+import { ship } from './ship';
+import { contains, overlaps, raycast, type Box, type V3 } from './solid';
 
 export const DT = 1 / 60;
 export const TUNE = {
@@ -8,17 +10,19 @@ export const TUNE = {
   swim: 3.6, swimDepth: 0.86, air: 26, push: 1.0, roarTime: 1.3, roarReach: 12, stun: 6, sight: 2.5, caught: 0.9,
 };
 
+export const LEVELS = [glacier, ship];
+
 export interface Input { /** Wanted direction in the world, length at most one. */ x: number; z: number; jump: boolean; act: boolean; roar: boolean }
 export const REST: Input = { x: 0, z: 0, jump: false, act: false, roar: false };
 
 export type Mode = 'ground' | 'air' | 'hang' | 'climb' | 'swim' | 'grip' | 'dead' | 'end';
 export type Event =
-  | { type: 'jump' | 'land' | 'grab' | 'climb' | 'splash' | 'surface' | 'roar' | 'push' | 'gate' | 'gust' | 'finale' | 'spotted' | 'stun' | 'powerdown' }
+  | { type: 'jump' | 'land' | 'grab' | 'climb' | 'splash' | 'surface' | 'roar' | 'push' | 'gate' | 'gust' | 'finale' | 'spotted' | 'stun' | 'powerdown' | 'cub' }
   | { type: 'lever' | 'crack' | 'crumble' | 'plate' | 'stone' | 'checkpoint' | 'zone' | 'icicle'; id: string; at?: V3 }
   | { type: 'fish' | 'heart' | 'place'; id: string; at: V3 }
   | { type: 'death'; cause: 'air' | 'steam' | 'drone' | 'ice' | 'fall' };
 
-export interface Save { checkpoint: string; hearts: string[]; placed: string[]; levers: string[]; stones: string[]; fish: number[]; opened: string[]; blocks: Record<string, V3>; time: number }
+export interface Save { /** Missing in saves from before there were two levels. */ level?: number; cub?: boolean; checkpoint: string; hearts: string[]; placed: string[]; levers: string[]; stones: string[]; fish: number[]; opened: string[]; blocks: Record<string, V3>; time: number }
 
 export interface DroneState { at: V3; leg: number; stun: number; sees: number }
 interface Crumble { box: Box; time: number }
@@ -34,8 +38,8 @@ export function turn(from: number, to: number, step: number) {
 
 /** The rules of the game. It knows nothing about pictures, sound or the browser, and the same input gives the same run. */
 export class Game {
-  readonly level: Level = makeLevel();
-  readonly pos: V3 = [...this.level.start];
+  readonly level: Level;
+  readonly pos: V3;
   readonly vel: V3 = [0, 0, 0];
   yaw = 0;
   mode: Mode = 'ground';
@@ -58,11 +62,15 @@ export class Game {
   fish = new Set<number>();
   opened = new Set<string>();
   plates = new Set<string>();
-  checkpoint = 'floe';
+  checkpoint: string;
+  /** Her cub is free and follows her. */
+  cub = false;
+  /** Where she was over the last moments, newest last: the cub walks there. */
+  readonly trail: { at: V3; yaw: number; mode: Mode }[] = [];
   zone = '';
-  drones: DroneState[] = this.level.drones.map((d) => ({ at: [...d.path[0]!], leg: 0, stun: 0, sees: 0 }));
-  icicles: IcicleState[] = this.level.icicles.map((i) => ({ ...i, state: 'hang', time: 0, y: i.at[1] }));
-  crumbles: Crumble[] = this.level.boxes.filter((b) => b.kind === 'crumble').map((box) => ({ box, time: -1 }));
+  drones: DroneState[];
+  icicles: IcicleState[];
+  crumbles: Crumble[];
   /** Gates sink into the floor; 0 shut, 1 open. */
   gates = new Map<string, number>();
   /** The block being moved: direction and seconds left. */
@@ -77,13 +85,24 @@ export class Game {
   private noGrab = 0;
   private readonly byId = new Map<string, Box>();
 
-  constructor(save?: Save | null) {
+  private floor: Box | null = null;
+
+  constructor(save?: Save | null, level = save?.level ?? 1) {
+    this.level = LEVELS[level - 1]!();
+    this.pos = [...this.level.start];
+    this.checkpoint = this.level.checkpoints[0]!.id;
+    this.zone = this.level.zones.find((z) => contains(z.min, z.max, this.pos))?.name ?? '';
+    this.drones = this.level.drones.map((d) => ({ at: [...d.path[0]!], leg: 0, stun: 0, sees: 0 }));
+    this.icicles = this.level.icicles.map((i) => ({ ...i, state: 'hang', time: 0, y: i.at[1] }));
+    this.crumbles = this.level.boxes.filter((b) => b.kind === 'crumble').map((box) => ({ box, time: -1 }));
     for (const b of this.level.boxes) if (b.id) this.byId.set(b.id, b);
     if (save) this.restore(save);
   }
 
   box(id: string): Box { return this.byId.get(id)!; }
-  get stationOff() { return VALVES.every((v) => this.levers.has(v)); }
+  get powerOff() { return this.level.power.levers.every((v) => this.levers.has(v)); }
+  /** What she stands on. */
+  get footing() { return this.floor?.kind; }
   get hearts() { return [...this.carried, ...this.placed]; }
 
   /** Moves the game forward by one sixtieth of a second. */
@@ -101,12 +120,17 @@ export class Game {
     this.roaring = Math.max(0, this.roaring - DT);
     if (pressed.roar && this.roaring === 0 && !this.under && this.mode !== 'climb' && this.mode !== 'hang') this.roar();
 
+    // What she holds on to may be moving.
+    const carried = (this.mode === 'hang' || this.mode === 'climb') && this.held?.delta;
+    if (carried) for (const a of [0, 1, 2] as const) { this.pos[a] += carried[a]; this.climbFrom[a] += carried[a]; this.climbTo[a] += carried[a]; }
+
     if (this.mode === 'climb') this.climb();
     else if (this.mode === 'hang') this.hang(input, pressed.jump);
     else if (this.mode === 'grip') this.grip(input, pressed);
     else if (this.mode === 'swim') this.swim(input, pressed.jump);
     else this.move(input, pressed.act);
     this.touch();
+    if (this.cub) { this.trail.push({ at: [...this.pos], yaw: this.yaw, mode: this.mode }); if (this.trail.length > 55) this.trail.shift(); }
   }
 
   // ---- The bear ----
@@ -123,7 +147,8 @@ export class Game {
 
   private move(input: Input, act: boolean) {
     const { pos, vel } = this, grounded = this.mode === 'ground';
-    const slow = this.roaring > 0.5 ? 0.35 : 1, wx = input.x * TUNE.run * slow, wz = input.z * TUNE.run * slow;
+    const slow = this.roaring > 0.5 ? 0.35 : 1, gust = this.gust(), belt = grounded ? this.floor?.belt : undefined;
+    const wx = input.x * TUNE.run * slow + gust[0] + (belt?.[0] ?? 0), wz = input.z * TUNE.run * slow + gust[2] + (belt?.[2] ?? 0);
     const a = (grounded ? TUNE.accel : TUNE.airAccel) * DT, dx = wx - vel[0], dz = wz - vel[2], d = len(dx, dz);
     if (d > 0) { const k = Math.min(1, a / d); vel[0] += dx * k; vel[2] += dz * k; }
     if (len(input.x, input.z) > 0.1) this.yaw = turn(this.yaw, Math.atan2(input.x, input.z), (grounded ? 11 : 6) * DT);
@@ -150,9 +175,30 @@ export class Game {
     if (pos[1] < -30) this.die('fall');
   }
 
+  /** How hard the wind pushes her now: nothing between gusts, and nothing behind shelter. */
+  gust(): V3 {
+    const w = this.level.wind;
+    if (!w || !contains(w.min, w.max, this.pos) || this.blowing() <= 0) return [0, 0, 0];
+    const l = len(w.push[0], w.push[2]), from: V3 = [-w.push[0] / l, 0, -w.push[2] / l];
+    if (raycast(this.level.boxes, [this.pos[0], this.pos[1] + 0.7, this.pos[2]], from, 5) < 5) return [0, 0, 0];
+    const k = this.blowing();
+    return [w.push[0] * k, 0, w.push[2] * k];
+  }
+  /** 0 to 1: the strength of the gust; below zero it is about to come. */
+  blowing(): number {
+    const w = this.level.wind;
+    if (!w) return 0;
+    const t = this.time % w.period, left = w.period - t;
+    if (t < w.blow) return clamp(Math.min(t, w.blow - t) * 2.5, 0, 1);
+    return left < 1 ? -1 : 0;
+  }
+
   /** Moves by the velocity with collisions. Returns whether something is underfoot. */
   private slide(steps: boolean): boolean {
     const { pos, vel } = this;
+    // A lift takes her along both ways.
+    if (this.floor?.delta?.[1]) { pos[1] += this.floor.delta[1]; if (!this.free(pos)) pos[1] -= this.floor.delta[1]; }
+    this.floor = null;
     for (const axis of [0, 2] as const) {
       const before = pos[axis];
       pos[axis] += vel[axis] * DT;
@@ -163,16 +209,19 @@ export class Game {
       const edge = vel[axis] > 0 ? Math.min(...hit.map((b) => b.min[axis])) - TUNE.radius - 1e-4 : Math.max(...hit.map((b) => b.max[axis])) + TUNE.radius + 1e-4;
       // Never throw her far: something that moved into her pushes her out over several steps.
       pos[axis] = Math.abs(edge - before) < 0.4 ? edge : before;
+      if (!this.free(pos)) pos[axis] = before;
       vel[axis] = 0;
     }
+    const height = pos[1];
     pos[1] += vel[1] * DT;
     const hit = this.hits();
     if (!hit.length) return false;
     if (vel[1] <= 0) {
       const ground = hit.reduce((a, b) => (b.max[1] > a.max[1] ? b : a));
-      if (ground.max[1] - pos[1] > 1) { vel[1] = 0; return true; }
+      if (ground.max[1] - pos[1] > 1) { pos[1] = height; vel[1] = 0; return true; }
       pos[1] = ground.max[1] + 1e-4;
       vel[1] = 0;
+      this.floor = ground;
       if (ground.delta) { pos[0] += ground.delta[0]; pos[2] += ground.delta[2]; }
       const crumble = this.crumbles.find((c) => c.box === ground);
       if (crumble && crumble.time < 0) { crumble.time = 0; this.events.push({ type: 'crumble', id: ground.id! }); }
@@ -301,10 +350,13 @@ export class Game {
     if (this.atAltar()) return { id: 'altar', text: this.carried.length > 1 ? 'Place the ice hearts' : 'Place the ice heart' };
     if (this.nearBlock()) return { id: 'block', text: 'Grip the block' };
     if (this.level.boxes.some((b) => b.on && b.kind === 'cracked' && this.reach(b) < 6)) return { id: 'roar', text: 'Roar to shatter the thin ice' };
+    const w = this.level.wind;
+    if (w && this.blowing() !== 0 && contains(w.min, w.max, this.pos)) return { id: 'wind', text: this.blowing() < 0 ? 'A gust is coming. Get behind something' : 'Hold on' };
     return null;
   }
   private nearLever() { return this.level.levers.find((l) => !this.levers.has(l.id) && Math.abs(l.at[1] - this.pos[1]) < 1.2 && len(l.at[0] - this.pos[0], l.at[2] - this.pos[2]) < 2.1); }
-  private atAltar() { const a = this.level.altar; return this.carried.length > 0 && len(a[0] - this.pos[0], a[2] - this.pos[2]) < 3.4 && Math.abs(this.pos[1] - a[1]) < 1.2; }
+  private finish() { this.ended = true; this.vel[0] = this.vel[1] = this.vel[2] = 0; this.set('end'); this.events.push({ type: 'finale' }); }
+  private atAltar() { const a = this.level.altar; return !!a && this.carried.length > 0 && len(a[0] - this.pos[0], a[2] - this.pos[2]) < 3.4 && Math.abs(this.pos[1] - a[1]) < 1.2; }
   private nearBlock(): { box: Box; dir: [number, number] } | null {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), dir: [number, number] = Math.abs(fx) > Math.abs(fz) ? [Math.sign(fx), 0] : [0, Math.sign(fz)];
     const p: V3 = [this.pos[0] + dir[0] * (TUNE.radius + 0.45), this.pos[1] + 0.5, this.pos[2] + dir[1] * (TUNE.radius + 0.45)];
@@ -321,15 +373,15 @@ export class Game {
       this.levers.add(lever.id);
       this.yaw = Math.atan2(lever.at[0] - this.pos[0], lever.at[2] - this.pos[2]);
       this.events.push({ type: 'lever', id: lever.id, at: lever.at });
-      if (lever.id === 'lever-cage') this.open('gate-cage');
-      if (this.stationOff) { this.box('cage').on = false; this.opened.add('cage'); this.events.push({ type: 'powerdown' }); }
+      if (this.level.opens[lever.id]) this.open(this.level.opens[lever.id]!);
+      if (this.powerOff && this.level.power.levers.includes(lever.id)) { this.box(this.level.power.cage).on = false; this.opened.add(this.level.power.cage); this.events.push({ type: 'powerdown' }); }
       return true;
     }
     if (this.atAltar()) {
-      for (const id of this.carried) { this.placed.push(id); this.events.push({ type: 'place', id, at: this.level.altar }); }
+      for (const id of this.carried) { this.placed.push(id); this.events.push({ type: 'place', id, at: this.level.altar! }); }
       this.carried = [];
-      if (this.placed.length >= 2) this.open('gate-north');
-      if (this.placed.length === 3) { this.ended = true; this.vel[0] = this.vel[1] = this.vel[2] = 0; this.set('end'); this.events.push({ type: 'finale' }); }
+      if (this.placed.length >= 2 && this.level.altarOpens) this.open(this.level.altarOpens);
+      if (this.placed.length === this.level.hearts.length) this.finish();
       return true;
     }
     const block = this.nearBlock();
@@ -375,7 +427,7 @@ export class Game {
       if (down === this.plates.has(plate.id)) continue;
       if (down) { this.plates.add(plate.id); this.events.push({ type: 'plate', id: plate.id, at: plate.min }); } else this.plates.delete(plate.id);
     }
-    if (this.plates.size === this.level.plates.length) this.open('gate-weights');
+    if (this.level.platesOpen && this.plates.size === this.level.plates.length) this.open(this.level.platesOpen);
   }
   private open(id: string) { if (!this.opened.has(id)) { this.opened.add(id); this.events.push({ type: 'gate' }); } }
 
@@ -394,7 +446,7 @@ export class Game {
 
   private world() {
     for (const m of this.level.movers) {
-      const b = this.box(m.id), u = (1 - Math.cos((this.time / m.period) * Math.PI * 2)) / 2;
+      const b = this.box(m.id), u = (1 - Math.cos((this.time / m.period + (m.phase ?? 0)) * Math.PI * 2)) / 2;
       b.delta ??= [0, 0, 0];
       for (const a of [0, 1, 2] as const) {
         const size = b.max[a] - b.min[a], at = m.from[a] + (m.to[a] - m.from[a]) * u;
@@ -432,7 +484,7 @@ export class Game {
     let sees = 0;
     this.level.drones.forEach((plan, n) => {
       const d = this.drones[n]!;
-      if (this.stationOff) { d.sees = 0; d.at[1] = Math.max(d.at[1] - DT * 3, this.floorUnder(d.at) + 0.3); return; }
+      if (this.powerOff) { d.sees = 0; d.at[1] = Math.max(d.at[1] - DT * 3, this.floorUnder(d.at) + 0.3); return; }
       d.stun = Math.max(0, d.stun - DT);
       if (d.stun > 0) return;
       const goal = plan.path[(d.leg + 1) % plan.path.length]!, dx = goal[0] - d.at[0], dy = goal[1] - d.at[1], dz = goal[2] - d.at[2], far = len(dx, dy, dz), s = plan.speed * DT;
@@ -445,13 +497,13 @@ export class Game {
     this.alarm = clamp(sees / TUNE.caught, 0, 1);
     if (this.alarm >= 1) this.die('drone');
   }
-  ventOpen(n: number) { const v = this.level.vents[n]!; return !this.stationOff && !this.levers.has('valve-gantry') && (this.time + v.phase) % v.period < v.open; }
+  ventOpen(n: number) { const v = this.level.vents[n]!; return !this.powerOff && !(v.off && this.levers.has(v.off)) && (this.time + v.phase) % v.period < v.open; }
 
   /** Things that happen by being there. */
   private touch() {
     const p = this.pos, chest: V3 = [p[0], p[1] + 0.6, p[2]];
     const near = (at: V3, r: number) => len(at[0] - p[0], at[1] + 0.3 - chest[1], at[2] - p[2]) < r;
-    for (const h of this.level.hearts) if (!this.carried.includes(h.id) && !this.placed.includes(h.id) && near(h.at, 1.5) && (h.id !== 'heart-station' || this.stationOff)) {
+    for (const h of this.level.hearts) if (!this.carried.includes(h.id) && !this.placed.includes(h.id) && near(h.at, 1.5) && (!h.caged || this.powerOff)) {
       this.carried.push(h.id); this.events.push({ type: 'heart', id: h.id, at: h.at });
     }
     this.level.fish.forEach((at, n) => { if (!this.fish.has(n) && near(at, 1.6)) { this.fish.add(n); this.events.push({ type: 'fish', id: String(n), at }); } });
@@ -459,6 +511,9 @@ export class Game {
     this.level.vents.forEach((v, n) => {
       if (this.ventOpen(n) && Math.abs(p[0] - v.at[0]) < v.size[0] / 2 && Math.abs(p[2] - v.at[2]) < v.size[2] / 2 && p[1] < v.at[1] + v.size[1] && p[1] > v.at[1] - 0.5) this.die('steam');
     });
+    const cub = this.level.cub;
+    if (cub && !this.cub && this.powerOff && near(cub.at, 2.2)) { this.cub = true; this.events.push({ type: 'cub' }); }
+    if (cub && this.cub && this.mode === 'ground' && contains(cub.exit.min, cub.exit.max, p)) { this.finish(); return; }
     if (this.mode === 'ground') for (const c of this.level.checkpoints) if (c.id !== this.checkpoint && contains(c.min, c.max, p)) { this.checkpoint = c.id; this.events.push({ type: 'checkpoint', id: c.id }); }
     const zone = this.level.zones.find((z) => contains(z.min, z.max, p));
     if (zone && zone.name !== this.zone) { this.zone = zone.name; this.events.push({ type: 'zone', id: zone.name }); }
@@ -473,7 +528,7 @@ export class Game {
   respawn() {
     const c = this.level.checkpoints.find((k) => k.id === this.checkpoint)!;
     c.spawn.forEach((v, a) => { this.pos[a] = v + (a === 1 ? 0.01 : 0); this.vel[a] = 0; });
-    this.yaw = c.yaw; this.air = TUNE.air; this.alarm = 0; this.under = false; this.held = null; this.shove = null; this.roaring = 0;
+    this.yaw = c.yaw; this.air = TUNE.air; this.alarm = 0; this.under = false; this.held = null; this.shove = null; this.roaring = 0; this.floor = null; this.trail.length = 0;
     for (const i of this.icicles) { i.state = 'hang'; i.y = i.at[1]; }
     for (const k of this.crumbles) { k.box.on = true; k.time = -1; }
     for (const d of this.drones) d.sees = 0;
@@ -485,10 +540,11 @@ export class Game {
   save(): Save {
     const blocks: Save['blocks'] = {};
     for (const b of this.level.boxes) if (b.kind === 'block') blocks[b.id!] = b.min.map(Math.round) as V3;
-    return { checkpoint: this.checkpoint, hearts: [...this.carried], placed: [...this.placed], levers: [...this.levers], stones: [...this.stones], fish: [...this.fish], opened: [...this.opened], blocks, time: this.time };
+    return { level: this.level.id, cub: this.cub, checkpoint: this.checkpoint, hearts: [...this.carried], placed: [...this.placed], levers: [...this.levers], stones: [...this.stones], fish: [...this.fish], opened: [...this.opened], blocks, time: this.time };
   }
   private restore(s: Save) {
-    this.checkpoint = this.level.checkpoints.some((c) => c.id === s.checkpoint) ? s.checkpoint : 'floe';
+    this.checkpoint = this.level.checkpoints.some((c) => c.id === s.checkpoint) ? s.checkpoint : this.level.checkpoints[0]!.id;
+    this.cub = s.cub ?? false;
     this.carried = [...s.hearts]; this.placed = [...s.placed];
     this.levers = new Set(s.levers); this.stones = new Set(s.stones); this.fish = new Set(s.fish); this.opened = new Set(s.opened);
     this.time = s.time;
@@ -503,19 +559,5 @@ export class Game {
   }
 
   /** What to do next, in a few words. */
-  objective(): string {
-    if (this.ended) return '';
-    if (this.zone === 'The Broken Shore' || !this.zone) return this.opened.has('crack-cave') ? 'Enter the glacier' : 'Reach the cave in the glacier';
-    const has = (id: string) => this.carried.includes(id) || this.placed.includes(id);
-    if (this.zone === 'Pump Station Nine') {
-      const left = VALVES.filter((v) => !this.levers.has(v)).length;
-      if (left) return `Shut down the pumps: ${left} valve${left > 1 ? 's' : ''} left`;
-      return has('heart-station') ? 'Carry the last heart back to the hall' : 'Take the heart from the drill';
-    }
-    if (this.zone === 'Hall of Weights' && !has('heart-weights')) return this.levers.has('lever-cage') ? 'Set a block on each plate' : 'Reach the lever on the high ledge';
-    if (this.zone === 'The Drowned Passage' && !has('heart-water')) return this.pos[0] < 40 ? 'Dive through the flooded tunnel' : 'Climb to the heart';
-    if (this.carried.length) return 'Place the ice hearts on the altar';
-    if (this.placed.length >= 2) return 'Go through the north gate';
-    return `Find the ice hearts in the east and west: ${this.placed.length} of 2`;
-  }
+  objective() { return this.ended ? '' : this.level.objective(this); }
 }

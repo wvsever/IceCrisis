@@ -4,12 +4,14 @@ export interface Box {
   min: V3;
   max: V3;
   /** What it is made of, for drawing. */
-  kind: 'ice' | 'platform' | 'floe' | 'steel' | 'container' | 'cage' | 'gate' | 'cracked' | 'crumble' | 'block' | 'stone' | 'wall';
+  kind: 'ice' | 'platform' | 'floe' | 'steel' | 'container' | 'cage' | 'gate' | 'cracked' | 'crumble' | 'block' | 'hull' | 'belt' | 'piston';
   id?: string;
   /** False while broken, melted or opened. */
   on: boolean;
   /** Movement since the previous step; whoever stands on it moves along. */
   delta?: V3;
+  /** A running belt: metres per second for whoever stands on it. */
+  belt?: V3;
 }
 
 export const box = (kind: Box['kind'], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, id?: string): Box =>
@@ -41,7 +43,7 @@ export function build(ops: readonly Op[]): Mass {
 }
 
 /** Covers the mass with few boxes. */
-export function toBoxes(mass: Mass): Box[] {
+export function toBoxes(mass: Mass, kind: Box['kind'] = 'ice'): Box[] {
   const [xs, ys, zs] = mass.lines, nx = xs.length - 1, ny = ys.length - 1, nz = zs.length - 1;
   const done = new Uint8Array(nx * ny * nz), at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   const free = (i: number, j: number, k: number) => mass.solid(i, j, k) && !done[at(i, j, k)];
@@ -55,7 +57,7 @@ export function toBoxes(mass: Mass): Box[] {
     const layer = (jj: number) => { for (let kk = k; kk < k1; kk++) if (!row(jj, kk)) return false; return true; };
     while (j1 < ny && layer(j1)) j1++;
     for (let jj = j; jj < j1; jj++) for (let kk = k; kk < k1; kk++) for (let ii = i; ii < i1; ii++) done[at(ii, jj, kk)] = 1;
-    out.push(box('ice', xs[i]!, xs[i1]!, ys[j]!, ys[j1]!, zs[k]!, zs[k1]!));
+    out.push(box(kind, xs[i]!, xs[i1]!, ys[j]!, ys[j1]!, zs[k]!, zs[k1]!));
   }
   return out;
 }

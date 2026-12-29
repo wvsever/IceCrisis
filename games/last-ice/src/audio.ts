@@ -28,10 +28,10 @@ export class Sound {
   mute(on: boolean) { this.muted = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : 0.8, this.ctx.currentTime, 0.05); }
 
   /** Sets the background to where she is. */
-  place(sky: number, machine: number, under: boolean) {
+  place(sky: number, machine: number, under: boolean, gust = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.wind.gain.setTargetAtTime(0.03 + sky * 0.2, t, 0.8); this.cave.gain.setTargetAtTime(1 - sky * 0.65, t, 1.5); this.machine.gain.setTargetAtTime(machine * 0.9, t, 0.6);
+    this.wind.gain.setTargetAtTime(0.03 + sky * 0.2 + gust * 0.6, t, gust ? 0.25 : 0.8); this.cave.gain.setTargetAtTime(1 - sky * 0.65, t, 1.5); this.machine.gain.setTargetAtTime(machine * 0.9, t, 0.6);
     this.echo.gain.setTargetAtTime(sky > 0.6 ? 0.08 : 0.55, t, 0.5); this.deep.frequency.setTargetAtTime(under ? 480 : 18000, t, 0.08);
   }
 
