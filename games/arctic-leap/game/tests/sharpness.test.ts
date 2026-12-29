@@ -59,3 +59,15 @@ test('one slow picture and missing measurements do not count', () => {
   for (const none of [0, NaN, -1]) for (let i = 0; i < 60; i++) expect(sharpness.measured(none, 9000)).toBe(false);
   expect(sharpness.share).toBe(1);
 });
+
+test('a viewport change clears partial samples and restarts settling without changing share', () => {
+  const sharpness = new Sharpness();
+  for (let i = 0; i < 21; i++) expect(sharpness.measured(25, i * 17)).toBe(false);
+  sharpness.resetMeasurements();
+  for (let i = 0; i < 21; i++) expect(sharpness.measured(25, 1000 + i * 17)).toBe(false);
+  expect(sharpness.share).toBe(1);
+  expect(sharpness.measured(25, 1400)).toBe(true);
+  const selected = sharpness.share;
+  sharpness.resetMeasurements();
+  expect(sharpness.share).toBe(selected);
+});

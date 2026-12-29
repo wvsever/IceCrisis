@@ -21,6 +21,13 @@ export class Sharpness {
   /** Share of the full width and height that should be drawn. */
   share = 1;
 
+  /** A different render or canvas size is a different workload. Keep policy
+   * and selected share, but never mix the previous measurement window. */
+  resetMeasurements() {
+    this.times = [];
+    this.skip = SETTLE;
+  }
+
   /** `time` is the graphics time of one finished picture, `now` the clock, both in milliseconds. True when `share` has changed. */
   measured(time: number, now: number): boolean {
     if (!Number.isFinite(time) || time <= 0) return false;
