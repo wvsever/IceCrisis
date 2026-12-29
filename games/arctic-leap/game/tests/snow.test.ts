@@ -57,6 +57,8 @@ describe('snow on the floes', () => {
   test('the past of a floe stays within bounds and reaches its shader', () => {
     for (let seed = 1; seed <= 50; seed++) for (const { past } of snowPatterns(seed, 10))
       for (const v of past.toArray()) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
+    // Bare in broad lanes or not at all: one small patch would look like a hole.
+    for (let seed = 1; seed <= 50; seed++) for (const { past } of snowPatterns(seed, 10)) expect(past.x === 0 || past.x > 0.8).toBe(true);
     const floe = floeOf(new MeshStandardMaterial({ map: new DataTexture() }));
     new Snow([floe], 3, contact, false);
     expect((compiled(material(floe)).uniforms.uSnowPast!.value as { toArray(): number[] }).toArray()).toEqual(snowPatterns(3, 1)[0]!.past.toArray());

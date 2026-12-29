@@ -8,9 +8,12 @@ export interface SnowPattern {
   readonly past: Vector4;
 }
 
-/** Kinds of floe as wind, dirt and sea leave them behind. Each has a middle value; the floe itself strays from it. */
+/**
+ * Kinds of floe as wind, dirt and sea leave them behind. Each has a middle value; the floe itself strays from it.
+ * Ice is either bare in broad lanes or not at all: a single small patch looks like a puddle or a hole.
+ */
 const PASTS = {
-  fresh: [0.05, 0.0, 0.15], drifted: [0.35, 0.0, 0.45], swept: [0.95, 0.10, 0.35], soiled: [0.45, 0.9, 0.55], washed: [0.60, 0.15, 1.0],
+  fresh: [0, 0, 0.1], drifted: [0.86, 0, 0.3], swept: [1, 0, 0.2], soiled: [0, 0.9, 0.5], washed: [0, 0, 1],
 } as const;
 export type Past = keyof typeof PASTS;
 
@@ -33,9 +36,8 @@ export function snowPatterns(seed: number, count: number): SnowPattern[] {
     const wind = random() * 2 * Math.PI;
     const place = new Vector4(random(), random(), Math.sin(wind), Math.cos(wind));
     const seam = new Vector4(random() * Math.PI, 2.6 * random() - 1.3, 0.004 + 0.009 * random() ** 2, 0.2 + 0.6 * random());
-    const [bare, dirt, wash] = PASTS[pasts[i]!].map((v) => Math.min(1, Math.max(0, v + (stray() - 0.5) * 0.2))) as [number, number, number];
-    // A floe without dirt has none at all.
-    return { place, seam, past: new Vector4(bare, PASTS[pasts[i]!][1] ? dirt : 0, wash, stray()) };
+    const [bare, dirt, wash] = PASTS[pasts[i]!].map((v) => Math.min(1, Math.max(0, v && v + (stray() - 0.5) * 0.1))) as [number, number, number];
+    return { place, seam, past: new Vector4(bare, dirt, wash, stray()) };
   });
 }
 

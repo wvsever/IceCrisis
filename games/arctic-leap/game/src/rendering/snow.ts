@@ -50,21 +50,33 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.90, 0.935, 0.965), vec3(1.03), snowDrift.z), snowShare);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.76, 0.87), snowGlaze * 0.7);
   // Every floe has its own past. Where the wind has blown the snow away, old blue ice lies bare, with white healed cracks in it.
-  float patchy = 0.55 * snowBroad.z + 0.45 * snowRelief(vSnowAt.xz + 21.7, vec2(0.21, 0.13)).z;
-  float swept = mix(0.18, 0.60, uSnowPast.x) - patchy - 0.13 * (snowDrift.z - 0.5) - 0.07 * (snowRelief(vSnowAt.xz, vec2(1.7, 0.9)).z - 0.5);
+  // The wind clears lanes, not round spots, and snow stays lying along the rim, where the edge of the floe has to be clear.
+  float patchy = 0.72 * snowRelief(vSnowAt.xz + 21.7, vec2(0.40, 0.055)).z + 0.28 * snowBroad.z;
+  float swept = mix(-0.60, 0.55, uSnowPast.x) - patchy - 0.24 * (snowDrift.z - 0.5) - 0.07 * (snowRelief(vSnowAt.xz, vec2(1.7, 0.9)).z - 0.5) - 0.07 * smoothstep(1.9, 2.4, length(vSnowAt.xz));
   // Small bare spots still have some snow on them, or they would look like stains.
-  snowBare = snowShare * smoothstep(-0.020, 0.020, swept) * mix(0.50, 1.0, smoothstep(0.0, 0.06, swept));
-  vec3 iceHue = mix(vec3(0.19, 0.46, 0.62), vec3(0.30, 0.51, 0.59), uSnowPast.w);
-  float healed = smoothstep(0.020, 0.0, abs(snowRelief(vSnowAt.xz + 5.3, vec2(0.33, 0.29)).z - 0.5)) + 0.7 * smoothstep(0.012, 0.0, abs(snowRelief(vSnowAt.zx + 1.9, vec2(0.47, 0.41)).z - 0.46));
-  vec3 bareIce = mix(iceHue * (0.85 + 0.3 * snowRelief(vSnowAt.xz, vec2(1.1, 0.9)).z), vec3(0.72, 0.84, 0.90), min(healed, 1.0) * 0.6);
+  snowBare = snowShare * smoothstep(-0.020, 0.020, swept) * mix(0.15, 1.0, smoothstep(0.0, 0.055, swept));
+  vec3 iceHue = mix(vec3(0.25, 0.53, 0.68), vec3(0.36, 0.57, 0.65), uSnowPast.w);
+  // Old cracks run nearly straight, in two directions, and fade out here and there.
+  float healed = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float turn = uSnowSeam.x + 0.5 + float(i) * 1.15;
+    vec2 way = vec2(cos(turn), sin(turn));
+    float along = dot(vSnowAt.xz, vec2(-way.y, way.x)), lane = dot(vSnowAt.xz, way) * (0.62 + 0.25 * float(i)) + uSnowPlace.x + 0.34 * (texture2D(uSnowRelief, vec2(along * 0.11, uSnowPlace.y + float(i) * 0.37)).z - 0.5);
+    float away = abs(fract(lane) - 0.5), soft = max(fwidth(lane), 0.004);
+    healed = max(healed, (1.0 - smoothstep(0.004, 0.004 + soft, away)) * min(1.0, 0.012 / soft) * smoothstep(0.42, 0.62, texture2D(uSnowRelief, vec2(along * 0.21 + floor(lane) * 0.31, uSnowSeam.y)).z));
+  }
+  vec3 bareIce = mix(iceHue * (0.85 + 0.3 * snowRelief(vSnowAt.xz, vec2(1.1, 0.9)).z), vec3(0.72, 0.84, 0.90), healed * 0.7);
   diffuseColor.rgb = mix(diffuseColor.rgb, bareIce, snowBare * 0.9);
   // The sea washes over the rim of some floes and leaves grey, wet slush, in tongues of uneven length.
   float rim = length(vSnowAt.xz) + 0.9 * (snowRelief(vSnowAt.xz + 13.0, vec2(0.24, 0.27)).z - 0.5);
   snowWet = snowShare * uSnowPast.z * smoothstep(2.05, 2.45, rim + 0.25 * uSnowPast.z);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.55, 0.65), snowWet * 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.65, 0.74), snowWet * 0.7);
   // Sand and dust that came with the ice from the coast lie in streaks and gather where the snow is low.
-  float dust = uSnowPast.y * snowShare * smoothstep(0.42, 0.68, 0.55 * snowRelief(vSnowAt.xz + 31.0, vec2(0.16, 0.42)).z + 0.45 * snowRelief(vSnowAt.xz + 2.2, vec2(0.9, 2.1)).z + 0.12);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.48, 0.41, 0.33), dust * 0.75);
+  // Two patterns that never line up, or their repeats would show.
+  vec2 dustAt = vec2(vSnowAt.x * 0.79 - vSnowAt.z * 0.61, vSnowAt.x * 0.61 + vSnowAt.z * 0.79);
+  float dust = uSnowPast.y * snowShare * smoothstep(0.38, 0.66, snowRelief(vSnowAt.xz + 31.0, vec2(0.21, 0.07)).z)
+    * smoothstep(0.30, 0.75, 0.6 * snowRelief(vSnowAt.xz + 2.2, vec2(0.83, 0.19)).z + 0.4 * texture2D(uSnowRelief, dustAt * 0.57).z);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.40, 0.28), dust * 0.8);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.73, 0.85), seam * 0.75);`],
   ['#include <roughnessmap_fragment>', /* glsl */ `
   roughnessFactor = mix(roughnessFactor, 0.34, snowGlaze * 0.8);
