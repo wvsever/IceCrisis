@@ -1,4 +1,4 @@
-import { HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector3, Vector4, type BufferGeometry, type Object3D, type Scene } from 'three';
+import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector3, Vector4, type BufferGeometry, type Object3D, type Scene } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
   atan, cameraPosition, dFdx, dFdy, exp, float, Fn, If, int, length, Loop, max, min, mix, modelPosition, modelWorldMatrix, normalize, positionGeometry, positionWorld, pow, reflect, sin,
@@ -40,6 +40,7 @@ export class NodeOcean {
   private readonly mirrorMatrix = uniform(new Matrix4());
   private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
   private readonly target = new Vector3();
+  private readonly previousClear = new Color();
   private passes = 0;
 
   constructor(course: Course, private readonly quality: Quality, geometry: BufferGeometry, light: LightProfile = DAYLIGHT) {
@@ -188,8 +189,11 @@ export class NodeOcean {
 
   /** `width` and `height` in drawn pixels. */
   resize(width: number, height: number) {
-    const { mirror } = this.quality;
-    this.mirror?.setSize(Math.max(1, Math.round(width * mirror)), Math.max(1, Math.round(height * mirror)));
+    if (!this.mirror) return;
+    const scale = this.quality.mirror;
+    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+    // Avoid touching target state when successive resolution updates round to the same size.
+    if (this.mirror.width !== w || this.mirror.height !== h) this.mirror.setSize(w, h);
   }
 
   update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[], wake: SwimWake) {
@@ -220,12 +224,20 @@ export class NodeOcean {
     this.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
     clipAt(eye, this.above);
     const shown = [this.mesh, ...hidden].filter((o) => o.visible), before = renderer.getRenderTarget();
-    for (const o of shown) o.visible = false;
-    renderer.setRenderTarget(this.mirror);
-    renderer.setClearColor(0x000000, 0);
-    try { return draw(eye); } finally {
-      renderer.setRenderTarget(before);
-      for (const o of shown) o.visible = true;
+    const alpha = renderer.getClearAlpha();
+    renderer.getClearColor(this.previousClear);
+    try {
+      for (const o of shown) o.visible = false;
+      renderer.setRenderTarget(this.mirror);
+      renderer.setClearColor(0x000000, 0);
+      return draw(eye);
+    } finally {
+      try {
+        renderer.setRenderTarget(before);
+        renderer.setClearColor(this.previousClear, alpha);
+      } finally {
+        for (const o of shown) o.visible = true;
+      }
     }
   }
 

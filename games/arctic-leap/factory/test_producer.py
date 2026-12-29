@@ -27,11 +27,47 @@ except ImportError:  # the shapes, motion and encoder below are plain numpy
 import bear
 import bear_coat
 import bear_face
+import bear_distal
 import bear_motion
 import bear_rig
 import blender_io
 import fish
 import ice
+
+
+class AdultDistalAnatomy(unittest.TestCase):
+    def test_paw_relief_preserves_sole_and_is_bounded(self):
+        for front in (True, False):
+            digits = bear_face.toes(front)
+            self.assertEqual(len(digits), 5)
+            x, y, z = np.meshgrid(np.linspace(-.09, .09, 41),
+                                  np.linspace(0, .11, 23),
+                                  np.linspace(-.04, .18, 45), indexing="ij")
+            points = np.stack([x, y, z], -1)
+            offset = bear_distal.dorsal_relief(points, digits, bear_face.DIGIT_SCALE)
+            self.assertTrue(np.isfinite(offset).all())
+            self.assertTrue((offset[y <= .028] == 0).all())
+            self.assertTrue((offset[y >= .091] == 0).all())
+            self.assertGreater(offset.max(), .0005)
+            self.assertLess(offset.min(), -.0005)
+            self.assertGreaterEqual(offset.min(), -.0045 - 1e-12)
+            self.assertLessEqual(offset.max(), .0035 + 1e-12)
+
+    def test_wrist_hock_contour_is_local_and_preserves_contact(self):
+        wrist = bear_rig.WRIST - bear_rig.SHIFT
+        ankle = bear_rig.ANKLE - bear_rig.SHIFT
+        points = np.array([[wrist[0], .132, wrist[2]],
+                           [ankle[0], .153, ankle[2]],
+                           [wrist[0], .020, wrist[2]],
+                           [ankle[0], .250, ankle[2]]])
+        offset = bear_distal.wrist_relief(points, wrist, ankle)
+        self.assertTrue(np.isfinite(offset).all())
+        self.assertGreater(offset[0], .001)
+        self.assertGreater(offset[1], .001)
+        np.testing.assert_array_equal(offset[2:], 0.)
+
+    def test_existing_heel_attachment_guard_remains_valid(self):
+        bear.verify_heel_pad_embedding()
 
 
 class Geometry(unittest.TestCase):
@@ -223,6 +259,51 @@ class BearSurface(unittest.TestCase):
         back = length[(y > .63) & (np.abs(z) < .1)].mean()
         belly = length[(self.n[:, 1] < -.9) & (y > .2) & (np.abs(z + .05) < .08)].mean()
         self.assertTrue(muzzle < .015 < .035 < back < .055 < .065 < belly, (muzzle, back, belly))
+
+    def test_pb08_regional_groom_fields_on_current_rest_surface(self):
+        fields = bear_coat.grooming_fields(self.v, self.n)
+        self.assertEqual(bear_coat.GROOM_FIELD_VERSION, 1)
+        np.testing.assert_array_equal(fields["tip_m"], self.hair)
+        for key, values in fields.items():
+            self.assertTrue(np.isfinite(values).all(), key)
+            if key != "tip_m":
+                self.assertEqual(values.shape, (len(self.v),), key)
+                self.assertTrue((values >= 0).all(), key)
+                self.assertTrue((values <= 1).all(), key)
+        self.assertTrue((fields["underfur_length_m"] <= fields["guard_length_m"]).all())
+        self.assertTrue((fields["underfur_density"] >= fields["guard_density"]).all())
+        x, y, z = self.q.T
+        back = (y > .63) & (np.abs(z) < .1)
+        muzzle = (z > .55) & (y > .655)
+        paw = y < .055
+        for key in ("guard_length_m", "guard_density"):
+            self.assertGreater(fields[key][back].mean(), fields[key][muzzle].mean(), key)
+            self.assertGreater(fields[key][back].mean(), fields[key][paw].mean(), key)
+        self.assertGreater(fields["wet_clumping"][back].mean(), fields["dry_clumping"][back].mean())
+        self.assertTrue((fields["snow_retention"][self.n[:, 1] <= 0] == 0).all())
+        np.testing.assert_allclose(np.linalg.norm(bear_coat.lay(self.v, self.n), axis=1), 1, atol=1e-6)
+        np.testing.assert_allclose(np.sum(bear_coat.lay(self.v, self.n) * self.n, axis=1), 0, atol=1e-6)
+
+    def test_pb08_small_batches_are_shape_safe_and_deterministic(self):
+        p = self.v[:3]
+        n = self.n[:3]
+        first = bear_coat.grooming_fields(p, n)
+        second = bear_coat.grooming_fields(p, n)
+        self.assertEqual(first["tip_m"].shape, (3, 3))
+        for key in first:
+            np.testing.assert_array_equal(first[key], second[key])
+            if key != "tip_m":
+                self.assertEqual(first[key].shape, (3,))
+        for key in first:
+            np.testing.assert_allclose(first[key], np.concatenate([
+                bear_coat.grooming_fields(p[i:i+1], n[i:i+1])[key] for i in range(3)
+            ], axis=0), atol=1e-7)
+
+    def test_pb08_density_respects_exposed_facial_skin(self):
+        points = np.stack([bear_rig.EYE, bear_rig.at(0, .668, .625)])
+        fields = bear_coat.grooming_fields(points, np.tile([0., 0., 1.], (2, 1)))
+        for key in ("guard_length_m", "underfur_length_m", "guard_density", "underfur_density", "snow_retention"):
+            np.testing.assert_array_equal(fields[key], np.zeros(2))
 
     def test_bare_skin_carries_no_hair(self):
         points = np.stack([bear_rig.EYE, bear_rig.at(0, .668, .625)])
@@ -860,6 +941,47 @@ class GroomRootDistribution(unittest.TestCase):
         np.testing.assert_array_equal(result, [0])
         with self.assertRaisesRegex(ValueError, "invalid fur lock sampling"):
             bear_coat.lock_roots(points, weights, 1, np.random.default_rng(7), cell=0)
+
+
+
+class AdultRigInterface(unittest.TestCase):
+    def test_versioned_rest_landmarks_and_hierarchy(self):
+        from bear_rig_contract import landmarks, validate_rest
+        bones = bear_rig.skeleton()
+        contract = landmarks(bones)
+        self.assertEqual(contract["version"], "1.0.0")
+        self.assertEqual(set(contract["paw_chains"]), {"FL", "FR", "HL", "HR"})
+        self.assertEqual(contract["joints"]["head"]["parent"], "neck2")
+        broken = dict(bones)
+        a, b, parent = broken["paw.L"]
+        broken["paw.L"] = (a + np.array([.01, 0, 0]), b, parent)
+        with self.assertRaisesRegex(ValueError, "disconnected"):
+            validate_rest(broken)
+        broken = dict(bones)
+        broken["head"] = (bones["head"][0], bones["head"][1], "body")
+        with self.assertRaisesRegex(ValueError, "parent"):
+            validate_rest(broken)
+
+    def test_neutral_pose_diagnostics_and_negative_rotation(self):
+        from bear_rig_contract import pose_diagnostics
+        bones = bear_rig.skeleton()
+        p = bear_motion.solve(bones, bear_motion.NEUTRAL)
+        result = pose_diagnostics(bones, p)
+        self.assertLess(result["max_rotation_error"], 1e-8)
+        for paw in result["paws"].values():
+            self.assertLess(paw["max_joint_gap_m"], 1e-8)
+        p.rot["head"][0, 0] = np.nan
+        with self.assertRaisesRegex(ValueError, "invalid pose"):
+            pose_diagnostics(bones, p)
+
+    def test_skin_contract_rejects_invalid_weights(self):
+        from bear_rig_contract import skin_diagnostics
+        bones = bear_rig.skeleton()
+        names = ["body", "chest", "head", "neck1", "neck2"]
+        self.assertEqual(skin_diagnostics(names, [[.5, .5, 0, 0, 0]], bones)["max_influences"], 2)
+        for weights in ([[.2] * 5], [[.3, .3, 0, 0, 0]], [[np.nan, 0, 0, 0, 0]]):
+            with self.assertRaises(ValueError):
+                skin_diagnostics(names, weights, bones)
 
 
 if __name__ == "__main__":

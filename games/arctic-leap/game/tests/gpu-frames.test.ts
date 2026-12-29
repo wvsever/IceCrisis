@@ -61,3 +61,72 @@ test('a picture that finishes after the game has stopped does not count', async 
   await settle();
   expect(frames.completed).toBe(0);
 });
+
+test('retired frames neither report late failure nor accept new work', async () => {
+  const { frames, failures, state } = setup();
+  let reject!: (reason: Error) => void;
+  frames.draw(() => new Promise<void>((_, fail) => { reject = fail; }));
+  frames.retire();
+  // A replacement session may already be live; retirement is terminal.
+  state.live = true;
+  reject(Error('obsolete device'));
+  await settle();
+  let called = false;
+  frames.draw(() => { called = true; });
+  expect(called).toBe(false);
+  expect(failures).toEqual([]);
+  expect([frames.completed, frames.busy, state.open]).toEqual([0, false, 0]);
+});
+
+test('loss suppresses late validation errors and fences subsequent submissions', async () => {
+  const { frames, draw, finish, failures, errors, state } = setup();
+  errors.push({ message: 'lost device validation' });
+  draw();
+  state.live = false;
+  finish.shift()!();
+  await settle();
+  state.live = true;
+  draw();
+  expect(finish).toHaveLength(0);
+  expect(failures).toEqual([]);
+  expect(frames.completed).toBe(0);
+});
+
+test('capacity is enforced even if a caller forgets to check busy', async () => {
+  const { frames, draw, finish } = setup();
+  draw();
+  draw();
+  expect(finish).toHaveLength(1);
+  finish.shift()!();
+  await settle();
+  draw();
+  draw();
+  draw();
+  expect(finish).toHaveLength(2);
+  finish.splice(0).forEach(done => done());
+  await settle();
+  expect(frames.completed).toBe(3);
+});
+
+test('a later scope rejection is observed while its frame is still pending', async () => {
+  const failures: string[] = [];
+  let rejectScope = false;
+  const device = {
+    pushErrorScope() {},
+    popErrorScope() {
+      return rejectScope ? Promise.reject(Error('scope rejected')) : Promise.resolve(null);
+    },
+  };
+  const frames = new GpuFrames(device, () => true, message => failures.push(message));
+  frames.draw(() => {});
+  await settle();
+  expect(frames.completed).toBe(1);
+  rejectScope = true;
+  let finish!: () => void;
+  frames.draw(() => new Promise<void>(resolve => { finish = resolve; }));
+  await settle();
+  finish();
+  await settle();
+  expect(failures).toEqual(['Error: scope rejected']);
+  expect(frames.completed).toBe(1);
+});

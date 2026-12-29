@@ -64,7 +64,7 @@ const seen = {
   depth: property('float', 'furDepth'), tip: property('float', 'furTip'),
   /** Share of the light that reaches this depth, and how much passes through from behind. */
   light: property('float', 'furLight'), thin: property('float', 'furThin'),
-  wet: property('float', 'furWet'), shift: property('float', 'furShift'), soaked: property('float', 'furSoaked'), mass: property('float', 'furMassSeen'),
+  powder: property('float', 'furPowder'), wet: property('float', 'furWet'), shift: property('float', 'furShift'), soaked: property('float', 'furSoaked'), mass: property('float', 'furMassSeen'),
   relief: property('float', 'furRelief'), guard: property('float', 'furGuard'), far: property('float', 'furFar'),
   /** Share of hair, as against bare skin. */
   share: property('float', 'furShare'),
@@ -97,7 +97,7 @@ class FurLight extends PhysicalLightingModel {
     const wrapped = nl.add(0.28).div(1.28).clamp(0, 1), across = tl.mul(tl).oneMinus().max(0).sqrt();
     const diffuse = wrapped.mul(mix(1, across, 0.35));
     const against = pow(v.negate().dot(l).clamp(0, 1), 5), rim = pow(n.dot(v).clamp(0, 1).oneMinus(), 2);
-    const transmitted = seen.thin.mul(0.38).mul(mix(0.35, 1, guard)).mul(wet.mul(0.6).oneMinus()).mul(against).mul(rim);
+    const transmitted = seen.thin.mul(0.38).mul(mix(0.35, 1, guard)).mul(wet.mul(0.6).oneMinus()).mul(seen.powder.mul(0.8).oneMinus()).mul(against).mul(rim);
     directDiffuse.addAssign(color.mul(share).mul(mix(scattered(seen.light).mul(diffuse), vec3(1), transmitted)).mul(lambert()));
     // Two directional lobes: broader underfur, more defined guard hair.
     const half = l.add(v).toVar(), reach = half.dot(half).toVar(), h = half.div(reach.max(1e-6).sqrt()).toVar(), shift = seen.shift.mul(0.20);
@@ -107,7 +107,7 @@ class FurLight extends PhysicalLightingModel {
     };
     const first = lobe(normalize(t.sub(n.mul(shift.add(0.10)))), mix(mix(16, 36, guard), 70, wet)), second = lobe(normalize(t.add(n.mul(shift.add(0.16)))), float(10));
     const shine = vec3(mix(mix(0.024, 0.045, guard), seen.mass.mul(mix(3, 6, seen.soaked)).mul(0.075), wet)).mul(first).add(diffuseColor.rgb.mul(0.025).mul(second));
-    directSpecular.addAssign(color.mul(share).mul(nl.mul(1.4).add(0.25).clamp(0, 1)).mul(seen.light).mul(step(1e-6, reach)).mul(shine));
+    directSpecular.addAssign(color.mul(share).mul(nl.mul(1.4).add(0.25).clamp(0, 1)).mul(seen.light).mul(step(1e-6, reach)).mul(shine).mul(seen.powder.mul(0.75).oneMinus()));
   }
 
   override indirect(builder: NodeBuilder) {
@@ -117,10 +117,10 @@ class FurLight extends PhysicalLightingModel {
     // Sunlit snow fills the half of the view below the horizon: an upright flank sees half as much of it as the belly. The sky light does not know about the ground.
     const down = normalWorld.y.mul(-0.5).add(0.5);
     reflectedLight.indirectDiffuse.addAssign(this.bounce.mul(down).mul(scattered(mix(0.35, 1, seen.light))).mul(lambert()));
-    reflectedLight.indirectSpecular.mulAssign(mix(1, mix(mix(0.12, 0.38, guard), 0.85, seen.soaked), share));
+    reflectedLight.indirectSpecular.mulAssign(mix(1, mix(mix(mix(0.12, 0.38, guard), 0.85, seen.soaked), 0.08, seen.powder), share));
     // A film of water on the hair mirrors the sky where one looks along it.
     const graze = normalView.dot(positionViewDirection).clamp(0, 1).oneMinus();
-    reflectedLight.indirectSpecular.addAssign(irradiance.div(Math.PI).mul(share).mul(seen.wet).mul(seen.mass).mul(mix(0.5, 1, seen.soaked)).mul(graze.mul(graze).mul(graze).mul(0.32).add(0.012)));
+    reflectedLight.indirectSpecular.addAssign(irradiance.div(Math.PI).mul(share).mul(seen.wet).mul(seen.mass).mul(mix(0.5, 1, seen.soaked)).mul(graze.mul(graze).mul(graze).mul(0.32).add(0.012)).mul(seen.powder.oneMinus()));
   }
 }
 
@@ -213,7 +213,7 @@ export function nodeHair(): Hair {
     const buried = lock ? float(0.03) : standAt.mul(float(SHADE / GUARD).sub(layerAt).max(0));
     // Deeper layers look their shadow up out where the coat throws it, or they would lie in that of their own coat.
     m.receivedShadowPositionNode = positionWorld.add(varying(normalize(mat3(modelWorldMatrix as never).mul(turned(normalGeometry)) as unknown as Vec3).mul(buried)));
-    const root = varying(positionGeometry), restNormal = varying(normalGeometry), flow = varying(flowAt), stand = varying(standAt), layer = varying(layerAt), clumping = varying(lock ? float(0.5) : groom.y), wet = varying(wetAt);
+    const root = varying(positionGeometry), restNormal = varying(normalGeometry), flow = varying(flowAt), stand = varying(standAt), layer = varying(layerAt), clumping = varying(lock ? float(0.5) : groom.y).clamp(0, 1), wet = varying(wetAt);
     const lockAt = varying(furLock), hairSeen = varying(mat3(modelViewMatrix as never).mul(turned(along)) as unknown as Vec3);
     const eyeAway = transpose(mat3(modelWorldMatrix as never)).mul(cameraPosition.sub(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz)) as unknown as Vec3;
     const eye = varying(turn ? transpose(turn).mul(eyeAway) as unknown as Vec3 : eyeAway);
@@ -225,6 +225,7 @@ export function nodeHair(): Hair {
     m.colorNode = Fn(() => {
       const color = vec3(materialColor.rgb).toVar(), alpha = float(1).toVar();
       seen.wet.assign(wet);
+      seen.powder.assign(0);
       seen.relief.assign(0);
       seen.share.assign(lock ? 1 : smoothstep(0.0004, 0.003, stand));
       const tone = float(0.5).toVar(), at = root.div(STRAND_TILE).toVar();
@@ -349,16 +350,21 @@ export function nodeHair(): Hair {
       // Out of the water it drains downwards: legs and belly stay soaked the longest.
       seen.soaked.assign(max(seen.soaked, wet.mul(wet).mul(wet).mul(0.35).mul(smoothstep(0.22, 0.52, root.y.add(string.mul(0.14))).oneMinus())));
       color.mulAssign(wet.mul(0.04).oneMinus().mul(mix(vec3(1), vec3(0.78, 0.78, 0.76), seen.soaked)));
-      if (!lock) {
-        // Loose snow holds on to the hair of the paws, and powder settles on the back, head and shoulders.
-        const paws = snow.mul(share).mul(smoothstep(0.02, 0.17, root.y).oneMinus()).mul(smoothstep(0.55, 0.95, seen.tip)).mul(smoothstep(0.40, 0.75, tone));
-        const powder = coatSnow.mul(smoothstep(0.15, 0.75, normalize(restNormal).y)).mul(smoothstep(0.17, 0.36, root.y)).mul(share).mul(smoothstep(0.35, 0.85, seen.tip)).mul(smoothstep(0.40, 0.72, tone)).mul(wet.oneMinus());
-        color.assign(mix(color, vec3(0.93, 0.96, 1), paws.mul(0.9).add(powder.mul(0.75)).clamp(0, 0.9)));
-      }
+      // One retained-powder mask drives reflectance and optical response.
+      // Card normals are not anatomical normals: use a conservative height
+      // proxy and the existing coverage/tip coordinate for loose locks.
+      const exposed = lock ? float(0.55) : smoothstep(0.15, 0.75, normalize(restNormal).y);
+      const pale = lock ? smoothstep(0.42, 0.90, alpha) : smoothstep(0.12, 0.40, materialColor.r);
+      const tip = lock ? lockAt.x.clamp(0, 1) : seen.tip;
+      const patchTone = mix(tone, 0.5, far);
+      const paws = snow.mul(smoothstep(0.02, 0.17, root.y).oneMinus()).mul(smoothstep(0.55, 0.95, tip)).mul(smoothstep(0.40, 0.75, patchTone));
+      const upper = coatSnow.mul(exposed).mul(smoothstep(0.17, 0.36, root.y)).mul(smoothstep(0.35, 0.85, tip)).mul(smoothstep(0.40, 0.72, patchTone));
+      seen.powder.assign(paws.mul(0.9).add(upper.mul(0.75)).mul(share).mul(pale).mul(wet.oneMinus()).clamp(0, 0.9));
+      color.assign(mix(color, vec3(0.93, 0.96, 1), seen.powder));
       return vec4(color, alpha);
     })();
     // The authored roughness stays where no hair grows, as on the muzzle and the pads.
-    m.roughnessNode = mix(materialRoughness, mix(mix(0.94, 0.72, seen.guard).add(seen.shift.mul(0.08)), mix(0.58, 0.40, seen.soaked), seen.wet).clamp(0.38, 1), seen.share);
+    m.roughnessNode = mix(materialRoughness, mix(mix(mix(0.94, 0.72, seen.guard).add(seen.shift.mul(0.08)), mix(0.58, 0.40, seen.soaked), seen.wet).clamp(0.38, 1), 0.98, seen.powder), seen.share);
     // Locks lie over one another like shingles: their ends turn down towards the tip, their backs towards the root.
     if (!lock) m.normalNode = Fn(() => {
       const n = vec3(materialNormal as unknown as Vec3).toVar();

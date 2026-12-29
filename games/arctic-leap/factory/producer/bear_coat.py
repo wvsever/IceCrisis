@@ -1,4 +1,4 @@
-"""Coat of the young polar bear: where hair grows, how it lies, its colour and the loose locks."""
+"""Polar bear coat: regional grooming, hair lay, colour and silhouette locks."""
 import numpy as np
 
 import core
@@ -19,6 +19,9 @@ def regions(q):
     a, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
     head = smoothstep(.29, .37, z + .35 * (y - .66)) * smoothstep(.52, .58, y)
     return dict(
+        shoulder=smoothstep(.04, .16, z) * smoothstep(.40, .53, y) * (1 - head),
+        neck=smoothstep(.18, .30, z) * smoothstep(.40, .53, y) * (1 - head),
+        rump=smoothstep(-.18, -.32, z) * smoothstep(.32, .45, y),
         head=head,
         muzzle=smoothstep(.465, .550, z) * head,
         limb=smoothstep(.40, .27, y),
@@ -39,6 +42,9 @@ def flow(p):
     def blend(weight, direction):
         nonlocal f
         f = f * (1 - weight[:, None]) + np.asarray(direction) * weight[:, None]
+    # Shoulder hair sweeps into the flank; neck hair lies down and back.
+    blend(.60 * r["shoulder"], np.stack([.28 * side, -.62 * np.ones(len(q)), -np.ones(len(q))], 1))
+    blend(.65 * r["neck"], np.stack([.18 * side, -.80 * np.ones(len(q)), -np.ones(len(q))], 1))
     blend(r["limb"], [0, -1, -.30])
     blend(r["paw"], np.array([0, -.35, 1]))
     blend(r["head"], towards(q, 0, .650, .640) * [1, 1, 1.15])
@@ -47,7 +53,7 @@ def flow(p):
     blend(.75 * smoothstep(-.001, .003, above) * smoothstep(.022, .010, above) * smoothstep(.500, .530, z), np.stack([.25 * side, 0 * y - 1, 0 * y - .5], 1))
     blend(r["ear"], np.stack([side * .55, np.ones(len(q)), -.25 * np.ones(len(q))], 1))
     wander = np.stack([fbm(p * 9, 2, seed) for seed in (31, 32, 33)], 1)
-    f = f + wander * (.45 * (1 - .8 * r["head"]) * (1 - .5 * r["paw"]))[:, None]
+    f = f + wander * (.30 * (1 - .8 * r["head"]) * (1 - .65 * r["paw"]))[:, None]
     return f / np.linalg.norm(f, axis=1, keepdims=True)
 
 
@@ -59,7 +65,12 @@ def lay(p, n):
     """Unit hair direction along the skin."""
     f = flow(p)
     f -= (f * n).sum(1, keepdims=True) * n
-    f /= np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-6)
+    # Stable tangent even when the preferred flow is normal to the skin.
+    norm = np.linalg.norm(f, axis=1, keepdims=True)
+    axis = np.eye(3)[np.argmin(np.abs(n), axis=1)]
+    fallback = axis - (axis * n).sum(1, keepdims=True) * n
+    fallback /= np.maximum(np.linalg.norm(fallback, axis=1, keepdims=True), 1e-6)
+    f = np.where(norm > 1e-6, f / np.maximum(norm, 1e-6), fallback)
     q, turn = p - SHIFT, 0
     for x, y, z, reach, angle in WHORLS:
         for m in (1, -1):
@@ -153,36 +164,42 @@ def toe_gap(q):
     return out
 
 
+def scalar_mix(a, b, weight):
+    """Blend per-sample scalars, including batches of exactly three points."""
+    return np.asarray(a) * (1 - weight) + np.asarray(b) * weight
+
+
 def fur_length(q, n):
     r = regions(q)
     a, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
     under = smoothstep(.1, -.7, n[:, 1])
     behind = smoothstep(-.1, -.8, n[:, 2])
     trunk = .038 + .010 * smoothstep(.62, .50, y)
-    trunk = mix(trunk, .046, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
-    # Long hair hangs down the backs and insides of the legs like trousers.
+    trunk = scalar_mix(trunk, .046, np.maximum(smoothstep(-.20, -.32, z), smoothstep(.17, .26, z)))
+    # Compact adult limb coat: leave elbows, hocks and weight-bearing
+    # contours readable; a modest fringe remains at the rear of the limb.
     inside = smoothstep(.0, -.6, n[:, 0] * np.sign(q[:, 0]))
-    limb = .040 + .010 * smoothstep(.10, .28, y) + (.033 * behind + .012 * inside) * smoothstep(.06, .20, y)
-    length = mix(mix(trunk, limb, r["limb"]), .066, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
-    length = mix(length, .016 - .007 * smoothstep(-.3, -.8, n[:, 1]), smoothstep(.150, .080, y))
+    limb = .036 + .009 * smoothstep(.10, .28, y) + (.018 * behind + .007 * inside) * smoothstep(.06, .20, y)
+    length = scalar_mix(scalar_mix(trunk, limb, r["limb"]), .066, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
+    length = scalar_mix(length, .016 - .007 * smoothstep(-.3, -.8, n[:, 1]), smoothstep(.150, .080, y))
     length = np.maximum(length * (1 - .55 * toe_front(q)), .0038)
-    face = mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
-    face = mix(face, .0145, smoothstep(.45, .50, z))
-    face = mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
+    face = scalar_mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
+    face = scalar_mix(face, .0145, smoothstep(.45, .50, z))
+    face = scalar_mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
     # Shorter towards the eyes, so none hangs into them.
     # Most of all in front of them: the hair is combed back, so there it would lie across the ball.
     d = np.stack([a, y, z], 1) - (EYE - SHIFT)
     eye = np.linalg.norm(d, axis=1)
-    length = mix(length, face * (1 - (.34 + .44 * smoothstep(-.004, .008, d[:, 2])) * smoothstep(.036, .016, eye)), r["head"])
-    return np.maximum(mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71)), .0045)
+    length = scalar_mix(length, face * (1 - (.34 + .44 * smoothstep(-.004, .008, d[:, 2])) * smoothstep(.036, .016, eye)), r["head"])
+    return np.maximum(scalar_mix(length, .019, r["ear"]) * (1 + .10 * fbm(q * 14, 2, 71)), .0045)
 
 
 def stand(q, n):
     """Rise of a hair over its length along the skin."""
     r = regions(q)
     s = .40 + .12 * smoothstep(0, -.8, n[:, 1]) + .06 * smoothstep(-.22, -.34, q[:, 2]) - .06 * r["limb"]
-    s = mix(s, .38 + .12 * toe_front(q), r["paw"])
-    return mix(s, .42 - .04 * r["muzzle"], r["head"])
+    s = scalar_mix(s, .38 + .12 * toe_front(q), r["paw"])
+    return scalar_mix(s, .42 - .04 * r["muzzle"], r["head"])
 
 
 def hair(p, n):
@@ -201,7 +218,51 @@ def clumping(p):
     q = p - SHIFT
     r = regions(q)
     c = .28 + .25 * smoothstep(.45, .20, q[:, 1]) + .12 * smoothstep(-.20, -.35, q[:, 2]) + .12 * fbm(p * 8, 2, 41)
-    return np.clip(mix(c, .28 - .18 * r["muzzle"], r["head"]), 0, 1)
+    c = scalar_mix(c, .18, r["paw"])
+    return np.clip(scalar_mix(c, .28 - .18 * r["muzzle"], r["head"]), 0, 1)
+
+
+# PB-08 grooming field contract v1. Relative artistic controls, not measured
+# hairs per square metre. Evaluated on the current producer rest surface.
+GROOM_FIELD_VERSION = 1
+
+
+def regional_density(q, n):
+    """Normalized underfur and guard-hair coverage weights, before LOD."""
+    r = regions(q)
+    under = scalar_mix(.91, .96, r["neck"])
+    under = scalar_mix(under, .88, r["limb"])
+    under = scalar_mix(under, .84, r["paw"])
+    under = scalar_mix(under, .85, r["head"])
+    under = scalar_mix(under, .78, r["muzzle"])
+    guard = scalar_mix(.72, .82, np.maximum(r["shoulder"], r["rump"]))
+    guard = scalar_mix(guard, .52, r["limb"])
+    guard = scalar_mix(guard, .26, r["paw"])
+    guard = scalar_mix(guard, .43, r["head"])
+    guard = scalar_mix(guard, .22, r["muzzle"])
+    coverage = (1 - bare(q)) * (1 - .60 * ear_recess(q, n))
+    return under * coverage, guard * coverage
+
+
+def grooming_fields(p, n):
+    """Versioned author-space arrays for PB-09 and future mesh rebinding.
+
+    Inputs are current pre-reach rest positions in metres and unit normals.
+    The wet and snow fields are authoring suggestions, not runtime uniforms.
+    No vertex indices, external photographs or renderer-specific objects.
+    """
+    q = p - SHIFT
+    r = regions(q)
+    tip = hair(p, n)
+    length = np.linalg.norm(tip, axis=1)
+    under, guard = regional_density(q, n)
+    under_ratio = scalar_mix(.48, .62, np.maximum(r["head"], r["paw"]))
+    dry = clumping(p)
+    wet = scalar_mix(dry, .75, .70 * (1 - .65 * r["muzzle"]))
+    snow = np.maximum(n[:, 1], 0) * under * (1 - .8 * r["muzzle"])
+    return dict(tip_m=tip, guard_length_m=length, underfur_length_m=length * under_ratio,
+                underfur_density=under, guard_density=guard, dry_clumping=dry,
+                wet_clumping=wet, snow_retention=snow)
 
 
 # ---------------------------------------------------------------- texture
@@ -265,8 +326,16 @@ def coat(p, n, kind):
     pebble = np.sqrt(np.abs(grain)) * .8 + .2 * fine
     blotch = fbm(p * 90, 2, 53)
     m = kind == NOSE
-    color = mix(color, np.array([.200, .182, .182]) * ((1 + .30 * pebble + .25 * blotch) * (1 - .94 * smoothstep(.0010, -.0002, nostril(q))))[:, None], m)
-    rough, relief = np.where(m, .60 - .16 * pebble, rough), np.where(m, .00016 * pebble, relief)
+    # PB-04: dark rhinarium with a restrained, spatially varying moisture
+    # band on the nostril lip, not a uniform polished surface. Use the same
+    # signed distance as the skin and nose meshes; do not move attachments.
+    distance = nostril(q)
+    moisture = smoothstep(.0001, .0012, distance) * smoothstep(.0045, .0018, distance)
+    grain_peak = np.clip(pebble, 0, 1)
+    color = mix(color, np.array([.155, .142, .139]) * ((1 + .25 * pebble + .18 * blotch) * (1 - .94 * smoothstep(.0010, -.0002, distance)))[:, None], m)
+    nose_roughness = .62 - .12 * grain_peak - .19 * moisture
+    nose_relief = .00016 * pebble * (1 - .45 * moisture)
+    rough, relief = np.where(m, nose_roughness, rough), np.where(m, nose_relief, relief)
     m = kind == PAD
     color = mix(color, np.array([.290, .252, .228]) * (1 + .30 * pebble + .22 * blotch)[:, None], m)
     rough, relief = np.where(m, .88 - .10 * pebble, rough), np.where(m, .00055 * pebble, relief)
@@ -348,6 +417,10 @@ def locks(p, n, t, w, count, segments=3):
     keep = smoothstep(.024, .042, length) * np.maximum(np.maximum(under * smoothstep(.27, .20, q[:, 2]), behind), everywhere) * (1 - inner)
     # None on the tail, whose underside lies in the shade.
     keep = keep * smoothstep(.030, .055, np.linalg.norm((q - [0, .47, -.385]) / [1, 1.6, 1], axis=1))
+    # Density is a relative root preference, not an extra card allocation.
+    # Keep the existing deterministic stratification and exact card budget.
+    _, guard = regional_density(q, n)
+    keep *= guard
     # A zero tangential vector cannot define the orientation of a card.
     tangent = t - (t * n).sum(1, keepdims=True) * n
     keep = np.where(np.linalg.norm(tangent, axis=1) > 1e-6, keep, 0.)

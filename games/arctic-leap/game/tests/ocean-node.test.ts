@@ -1,6 +1,6 @@
-import { PerspectiveCamera, Object3D, Scene, WebGPUCoordinateSystem } from 'three';
-import type { WebGPURenderer } from 'three/webgpu';
-import { expect, test } from 'vitest';
+import { Color, PerspectiveCamera, Object3D, Scene, WebGPUCoordinateSystem } from 'three';
+import type { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { expect, test, vi } from 'vitest';
 import { surface } from '../src/rendering/ocean';
 import { NodeOcean } from '../src/rendering/ocean-node';
 import { QUALITY } from '../src/rendering/quality';
@@ -14,26 +14,48 @@ function setup(quality: 'low' | 'medium') {
   camera.position.set(0, 3, 0);
   camera.lookAt(0, 0, 20);
   let target: unknown = 'main';
+  let mirror: RenderTarget | undefined;
+  const clear = new Color(0x123456);
+  let alpha = 0.65;
   const renderer = {
-    coordinateSystem: WebGPUCoordinateSystem, getRenderTarget: () => target, setRenderTarget(next: unknown) { target = next; }, setClearColor() {},
-    render(_: Scene, eye: PerspectiveCamera) { pictures.push({ own: target !== 'main', water: ocean.mesh.visible, shown: shown.visible, hidden: hidden.visible, below: eye.position.y < 0 }); if (fail) throw Error('lost'); },
+    coordinateSystem: WebGPUCoordinateSystem, getRenderTarget: () => target, setRenderTarget(next: unknown) { target = next; if (next !== 'main') mirror = next as RenderTarget; },
+    getClearColor(out: Color) { return out.copy(clear); }, getClearAlpha() { return alpha; },
+    setClearColor(value: Color | number, opacity: number) { clear.set(value); alpha = opacity; },
+    render(_: Scene, eye: PerspectiveCamera) { pictures.push({ own: target !== 'main', water: ocean.mesh.visible, shown: shown.visible, hidden: hidden.visible, below: eye.position.y < 0, clear: clear.getHex(), alpha }); if (fail) throw Error('lost'); },
   };
   let fail = false;
-  return { ocean, scene, camera, hidden, already, pictures, renderer: renderer as unknown as WebGPURenderer, target: () => target, fail: () => { fail = true; } };
+  return { ocean, scene, camera, hidden, already, pictures, renderer: renderer as unknown as WebGPURenderer, target: () => target, mirror: () => mirror!, clear: () => [clear.getHex(), alpha], fail: () => { fail = true; } };
 }
 
 test('draws the mirror image from below without the water and the hidden things, and puts everything back', () => {
   const s = setup('medium');
   s.ocean.reflect(s.renderer, s.scene, s.camera, [s.hidden, s.already]);
-  expect(s.pictures).toEqual([{ own: true, water: false, shown: true, hidden: false, below: true }]);
+  expect(s.pictures).toEqual([{ own: true, water: false, shown: true, hidden: false, below: true, clear: 0, alpha: 0 }]);
   expect([s.ocean.mesh.visible, s.hidden.visible, s.already.visible, s.target()]).toEqual([true, true, false, 'main']);
+  expect(s.clear()).toEqual([0x123456, 0.65]);
   s.fail();
   expect(() => s.ocean.reflect(s.renderer, s.scene, s.camera, [s.hidden])).toThrow('lost');
   expect([s.ocean.mesh.visible, s.hidden.visible, s.target()]).toEqual([true, true, 'main']);
+  expect(s.clear()).toEqual([0x123456, 0.65]);
 });
 
 test('low graphics reflect only the sky', () => {
   const s = setup('low');
   s.ocean.reflect(s.renderer, s.scene, s.camera, []);
   expect(s.pictures).toEqual([]);
+});
+
+
+test('does not resize the reflection target when the physical dimensions are unchanged', () => {
+  const s = setup('medium');
+  s.ocean.reflect(s.renderer, s.scene, s.camera, []);
+  const resize = vi.spyOn(s.mirror(), 'setSize');
+  s.ocean.resize(800, 600);
+  s.ocean.resize(799, 599);
+  expect(resize).toHaveBeenCalledTimes(1);
+  expect(s.ocean.reflection?.dimensions).toEqual([400, 300]);
+  s.ocean.resize(802, 600);
+  expect(resize).toHaveBeenCalledTimes(2);
+  expect(s.ocean.reflection?.dimensions).toEqual([401, 300]);
+  s.ocean.dispose();
 });
