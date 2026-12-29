@@ -31,6 +31,10 @@ export function bearReviewLight(name: BearReviewLight): LightProfile {
 
 /** Uses the existing fur-light interface. No new shader, ambient light or
  * gameplay override. Zero bounce is a diagnostic negative control only. */
-export function bearReviewBounce(light: LightProfile, enabled = true) {
-  return { strength: enabled ? light.night?.bounce ?? 1 : 0, ground: snowLight(light) };
+export function bearReviewBounce(light: LightProfile, enabled = true, snowCoverage = 0.5) {
+  if (!Number.isFinite(snowCoverage) || snowCoverage < 0 || snowCoverage > 1) throw Error('Invalid review snow coverage');
+  // snowLight already incorporates 50% visible snow. Scale that contribution,
+  // not exposure or material reflectance. Night has its own authored balance.
+  const strength = enabled ? light.night?.bounce ?? snowCoverage / 0.5 : 0;
+  return { strength, ground: snowLight(light) };
 }
