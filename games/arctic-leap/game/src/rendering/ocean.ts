@@ -94,9 +94,12 @@ void main() {
   vec3 r4 = windRipples(p + r2.xy * 0.035, ${along(-0.85)}, 1.05, 0.28);
   // Ripples of a few centimetres, for the water right below the camera only.
   vec3 r5 = windRipples(p + r2.xy * 0.03, ${along(0.35)}, 2.9, 0.20);
-  slope += (r1.xy * 0.20 + r2.xy * 0.21 * exp(-distance * 0.015) + r4.xy * 0.17 * exp(-distance * 0.05) + r5.xy * 0.20 * exp(-distance * 0.11) + r3.xy * 0.09) * gust;
+  slope += (r1.xy * 0.15 + r2.xy * 0.20 * exp(-distance * 0.015) + r3.xy * 0.09) * gust;
+  // Calm patches keep their finest ripples; without them the water near the camera looks smeared.
+  slope += (r4.xy * 0.30 * exp(-distance * 0.05) + r5.xy * 0.36 * exp(-distance * 0.075)) * (0.55 + 0.45 * gust);
   #else
-  slope += (r1.xy * 0.21 + r2.xy * 0.19 * exp(-distance * 0.015)) * 1.05;
+  vec3 r4 = windRipples(p + r2.xy * 0.035, ${along(-0.85)}, 1.35, 0.28);
+  slope += r1.xy * 0.17 + r2.xy * 0.20 * exp(-distance * 0.015) + r4.xy * 0.36 * exp(-distance * 0.06);
   #endif
   vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
@@ -129,11 +132,16 @@ void main() {
   // Light scattered back out of the water, stronger in the crests and beside the ice.
   vec3 body = vec3(0.006, 0.040, 0.076) + vec3(0.008, 0.050, 0.070) * clamp(0.45 + vHeight * 5.0, 0.0, 1.0) + vec3(0.020, 0.150, 0.165) * nearIce;
 ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` : ''}  // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
-  body *= clamp(1.0 + mix(2.0, 1.0, nearIce) * (dot(normal, SUN) - SUN.y), 0.45, 2.2);
+  body *= clamp(1.0 + mix(2.0, 1.5, nearIce) * (dot(normal, SUN) - SUN.y), 0.45, 2.2);
+  // Steeper ripples catch more light; this keeps the sea as dark as it was, so ice and bear stand out as before.
+  body *= 0.80;
   vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${light.night ? `(0.9 * mix(${light.night.path.near.toFixed(3)}, ${light.night.path.far.toFixed(3)}, smoothstep(9.0, 26.0, distance)))` : 0.9};
   // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
-  float cover = mix(0.88, 0.40, smoothstep(0.75, 0.10, edge));
+  float cover = mix(0.985, 0.60, smoothstep(0.42, 0.0, edge + (r1.z - 0.5) * 0.22));
   cover = mix(cover, 1.0, max(fresnel, 1.0 - exp(-distance * 0.03)));
+
+  // Small waves and slush blur the line where the water meets the ice.
+  color = mix(color, vec3(0.20, 0.42, 0.50)${dimmed(light)}, 0.42 * exp(-max(edge, 0.0) * 16.0) * smoothstep(0.25, 0.65, r2.z));
 
   // Foam washes against the ice and around a swimming bear.
   float wash = edge - 0.05 - 0.05 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) - vHeight * 0.5;
