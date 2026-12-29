@@ -62,3 +62,52 @@ test('rollback continues disposing other resources if one disposal listener thro
   expect(() => disposeUnpublishedAssets(roots)).toThrow('Failed to dispose unpublished asset resources');
   expect(counts).toEqual(once);
 });
+
+test('pre-aborted batches do not start loaders or preparation', async () => {
+  const controller = new AbortController(), reason = new Error('cancelled before loading');
+  controller.abort(reason);
+  let started = false, prepared = false;
+  await expect(loadAssetBatch([async () => { started = true; }],
+    async () => { prepared = true; }, controller.signal)).rejects.toBe(reason);
+  expect(started).toBe(false);
+  expect(prepared).toBe(false);
+});
+
+test('cancellation drains late GLB roots before disposing shared resources', async () => {
+  const { roots, counts } = fixture(), controller = new AbortController();
+  const reason = new Error('cancelled during loading');
+  let finish!: () => void;
+  const late = new Promise<void>(resolve => { finish = resolve; });
+  let prepared = false;
+  const pending = loadAssetBatch([
+    async retain => { retain(roots[0]!); },
+    async retain => { await late; retain(roots[1]!); },
+  ], async () => { prepared = true; }, controller.signal);
+  const check = expect(pending).rejects.toBe(reason);
+  controller.abort(reason);
+  await Promise.resolve();
+  expect(counts).toEqual(zero);
+  finish();
+  await check;
+  expect(counts).toEqual(once);
+  expect(prepared).toBe(false);
+});
+
+test('cancellation during preparation rolls back only after preparation settles', async () => {
+  const { roots, counts } = fixture(), controller = new AbortController();
+  const reason = new Error('cancelled during preparation');
+  let entered!: () => void, finish!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const late = new Promise<void>(resolve => { finish = resolve; });
+  const pending = loadAssetBatch(roots.map(root => async retain => retain(root)), async () => {
+    entered();
+    await late;
+  }, controller.signal);
+  const check = expect(pending).rejects.toBe(reason);
+  await ready;
+  controller.abort(reason);
+  expect(counts).toEqual(zero);
+  finish();
+  await check;
+  expect(counts).toEqual(once);
+});

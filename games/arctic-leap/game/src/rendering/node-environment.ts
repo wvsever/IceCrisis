@@ -1,5 +1,8 @@
-import { Mesh, type BufferGeometry, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three';
+import { HemisphereLight, Mesh, type BufferGeometry, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { auroraGlow } from './aurora';
+import { atmosphereTime } from './atmosphere-time';
 import type { Vec3 } from '../simulation/math';
 import { Contact } from './contact';
 import { DAYLIGHT, type LightProfile } from './light';
@@ -29,6 +32,8 @@ export class NodeEnvironment {
   get oceanDiagnostics() { return this.oceanSelection; }
   private readonly reflection: OceanReflection | null = null;
   private readonly reflectionScene?: NodeReflectionScene;
+  private readonly skyTime = uniform(0);
+  private readonly nightGlow?: HemisphereLight;
   readonly sky;
   private readonly sun;
   private readonly tracking;
@@ -65,7 +70,12 @@ export class NodeEnvironment {
         this.water.mesh.frustumCulled = false;
         this.releases.push(() => { this.water.mesh.removeFromParent(); material.dispose(); });
       }
-      this.sky = createNodeSky(quality.cloudDetail, profile);
+      this.sky = createNodeSky(quality.cloudDetail, profile, true, undefined, this.skyTime);
+      if (profile.night) {
+        this.nightGlow = new HemisphereLight(profile.night.glow.color, 0x04100c, profile.night.glow.intensity * auroraGlow(0));
+        scene.add(this.nightGlow);
+        this.releases.push(() => this.nightGlow!.removeFromParent());
+      }
       this.releases.push(() => { this.sky.removeFromParent(); this.sky.geometry.dispose(); this.sky.material.dispose(); });
       const environment = createNodeSkyLight(renderer, quality.cloudDetail, profile);
       const oldEnvironment = scene.environment;
@@ -102,7 +112,7 @@ export class NodeEnvironment {
   /** Authoritative transforms have already been applied by the scene owner.
    * Presentation time is supplied by the existing fixed-step simulation. */
   update(time: number, anchor: Vec3, camera: Camera, supportTop: number | null,
-    higher?: ((x: number, z: number) => number) | null, over?: ((x: number, z: number) => number) | null) {
+    higher?: ((x: number, z: number) => number) | null, over?: ((x: number, z: number) => number) | null, reducedMotion = false) {
     if (this.disposed) throw new Error('Node environment has been disposed');
     this.water.mesh.position.set(anchor.x, 0, anchor.z);
     this.water.setTime?.(time);
@@ -112,6 +122,10 @@ export class NodeEnvironment {
       this.water.setSubmergedIce?.(this.oceanSelection.section);
     }
     this.sky.position.copy(camera.position);
+    if (this.profile.night) {
+      this.skyTime.value = atmosphereTime(time, reducedMotion);
+      if (this.nightGlow) this.nightGlow.intensity = this.profile.night.glow.intensity * auroraGlow(this.skyTime.value);
+    }
     this.tracking.follow(anchor, this.profile.sun.direction);
     this.sun.shadow.needsUpdate = true;
     this.contact.update(this.bear, supportTop, higher, over);

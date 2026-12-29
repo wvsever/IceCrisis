@@ -8,6 +8,7 @@ const IN_FLIGHT = 2;
 export class GpuFrames {
   private pending = 0;
   private done = 0;
+  private retired = false;
   private submitted = 0;
   private rejected = 0;
   private peakPending = 0;
@@ -18,6 +19,14 @@ export class GpuFrames {
 
   /** Pictures that the graphics card has finished without a problem. */
   get completed() { return this.done; }
+
+  /** Permanently fence off this device's submissions, even if a new session becomes live. */
+  retire() { this.retired = true; }
+
+  private active() {
+    if (!this.retired && !this.live()) this.retire();
+    return !this.retired;
+  }
 
   /** No room for another picture yet. */
   get busy() { return this.pending >= (this.done ? IN_FLIGHT : 1); }
@@ -31,13 +40,13 @@ export class GpuFrames {
   /** `render` resolves when the graphics card has finished the picture. After the first one it has to submit everything before it returns. */
   draw(render: () => void | Promise<void>) {
     // Enforce admission at the owner, not just at the animation-frame caller.
-    if (!this.live() || this.busy) { this.rejected++; return false; }
+    if (!this.active() || this.busy) { this.rejected++; return false; }
     this.pending++;
     this.submitted++;
     this.peakPending = Math.max(this.peakPending, this.pending);
     void this.check(render).catch((error) => {
       this.failed++;
-      if (this.live()) this.fail(String(error));
+      if (this.active()) this.fail(String(error));
     }).finally(() => { this.pending--; });
     return true;
   }
@@ -48,12 +57,17 @@ export class GpuFrames {
     try {
       let work: void | Promise<void>;
       // The scope closes before another picture can open its own: they would get each other's errors.
-      try { work = render(); if (!this.done) await work; } finally { problem = this.device.popErrorScope(); }
+      try { work = render(); if (!this.done) await work; } finally {
+        problem = this.device.popErrorScope();
+        // Observe rejection immediately: a lost device can reject this scope while
+        // the submitted work is still pending. Await it below for actual validation.
+        void problem.catch(() => {});
+      }
       await work;
     } finally {
       const error = await problem;
       if (error) throw Error(`WebGPU validation: ${error.message}`);
     }
-    if (this.live()) this.done++;
+    if (this.active()) this.done++;
   }
 }

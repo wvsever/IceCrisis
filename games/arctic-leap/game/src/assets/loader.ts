@@ -17,13 +17,15 @@ export interface AssetLibrary {
 }
 
 /** The only place that decides where a model comes from: a factory file where the host has one, otherwise a temporary shape. */
-export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
+export async function loadAssets(host: HostAdapter, signal?: AbortSignal): Promise<AssetLibrary> {
+  signal?.throwIfAborted();
   const ids = MODEL_IDS.filter((id) => host.models?.includes(id));
   if (!ids.length) return { create: createPlaceholder };
   const [{ GLTFLoader }, { clone }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
+  signal?.throwIfAborted();
   const loader = new GLTFLoader(), originals = new Map<ModelId, { scene: Object3D; animations: AnimationClip[] }>();
   await loadAssetBatch(ids.map(id => async retain => {
-    const levels = host.levels ? fetch(`${host.assetBaseUrl}${id}.levels`).then((answer) => {
+    const levels = host.levels ? fetch(`${host.assetBaseUrl}${id}.levels`, signal ? { signal } : undefined).then((answer) => {
       if (!answer.ok) throw new Error(`${id}.levels: ${answer.status}`);
       return answer.arrayBuffer();
     }) : Promise.resolve(null);
@@ -34,6 +36,7 @@ export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
       return gltf;
     });
     const [loaded, simpler] = await Promise.allSettled([model, levels] as const);
+    signal?.throwIfAborted();
     if (loaded.status === 'rejected') throw loaded.reason;
     if (simpler.status === 'rejected') throw simpler.reason;
     const { scene, animations } = loaded.value;
@@ -47,9 +50,14 @@ export async function loadAssets(host: HostAdapter): Promise<AssetLibrary> {
     // so the models of the game bring their own.
     if (import.meta.env.DEV && !host.levels) {
       const [{ addLevels }, { addFurBase }] = await Promise.all([import('./simplify'), import('../rendering/fur-base')]);
-      for (const { scene } of originals.values()) { await addLevels(scene); await addFurBase(scene); }
+      for (const { scene } of originals.values()) {
+        signal?.throwIfAborted();
+        await addLevels(scene);
+        signal?.throwIfAborted();
+        await addFurBase(scene);
+      }
     }
-  });
+  }, signal);
   return {
     create(id) {
       const original = originals.get(id);

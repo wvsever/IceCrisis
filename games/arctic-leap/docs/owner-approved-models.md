@@ -4,18 +4,22 @@ On 28 December 2026 the owner of the repository decided that five models may shi
 
 | File | SHA-256 | Factory revision |
 |---|---|---|
-| `polar-bear-cub.glb` | `f1491b67094304b9d031c622aaddb738d0c4b3768dfd0ca2ede2b16fecb88cd4` | `c300fb683614aa67a594cebcef20f26303399c73b2e5110b0a25d24c7cfe199d` |
+| `polar-bear-cub.glb` | `d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a` | `9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad` |
 | `arctic-fish.glb` | `41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729` | `208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933` |
 | `ice-floe-a.glb` | `6e73074c028490c200841179f54dfd64c49f31850cbf52c806691febb9e78c88` | `ab9e8c91a68592b982c0448d77ecf77c4f2514e98658190a44c2c5159ee8fcae` |
 | `ice-floe-b.glb` | `1795639896604d3492af6f40d23e66dfa29231bf6e250e5176317d7e294d13d6` | `76e1fd83689ab20bb7f1aa5ab2b4463ea7c04caa381ac2d558383f8870d30073` |
 | `iceberg.glb` | `1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0` | `d0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5` |
 
 ## What the exception covers
-- Exactly these files, and the `.levels` files that `npm run models` calculates from them. A changed model needs the owner's approval again, and its new hash in this table. The bear was replaced five times, each time by a version that the owner approved.
+- Exactly these files, and the `.levels` files that `npm run models` calculates from them. A changed model needs the owner's approval again, and its new hash in this table. The bear was replaced seven times, each time by a version that the owner approved.
 - Use in the game only. Everything else in the inventory stays under the production stop, including the sounds. The rules for `candidates/` and `assets/`, and their validation, are unchanged.
+
+## Development revisions
+
+Agents may develop and merge review-only source and model components under the [development asset lane](../AGENTS.md#development-asset-lane-owner-directed). This is not permission to change any registered runtime file or derived levels. Only explicit owner approval of exact replacement bytes permits an update to this register and the shipped model.
 
 ## What it is not
 The models passed the structural validator, but no independent reviewer has accepted them, and they have no acceptance receipt. The exception does not complete or replace #60 or #70.
 
 ## Origin
-Original procedural work by the [producer](producer.md) in this repository, without outside images, models or textures. Built with Blender 4.5.14: the bear from commit `0efb55e`, the other four from commit `1106c665`.
+Original procedural work by the [producer](producer.md) in this repository, without outside images, models or textures. Built with Blender 4.5.14: the bear from commit `820725ea`, the other four from commit `1106c665`.
