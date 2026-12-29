@@ -150,7 +150,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         return fixture.domainShaderWitness(requested);
       }, backend);
       await info.attach('shader-domain-baselines', { body: JSON.stringify(domains, null, 2), contentType: 'application/json' });
-      expect(domains.map(d => d.name)).toEqual(['ocean-low', 'ocean-high', 'sky-0', 'sky-3', 'brash-0']);
+      expect(domains.map(d => d.name)).toEqual(['ocean-low', 'ocean-high', 'sky-0', 'sky-3', 'brash-0', 'fur-skin', 'fur-shells', 'snow-low', 'snow-high', 'foam-pool']);
       for (const domain of domains) {
         expect(domain.actual).toBe(backend);
         expect(domain.steadyModules).toBe(0);
