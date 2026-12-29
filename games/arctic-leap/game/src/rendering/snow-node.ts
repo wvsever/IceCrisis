@@ -95,29 +95,53 @@ export class SnowNodeMaterials {
     const bridge = interior.mul(smoothstep(-0.06, 0.06, seam.w.sub(relief(p.add(9.1), 0.13, 0.16).z)));
     const coverage = max(originalSnow, bridge);
     // Most floes have only one of the histories below. What did not happen to a floe is not worked out for it.
+    const laneRelief = () => relief(p.add(21.7), 0.40, 0.055), chipRelief = () => relief(p, 1.7, 0.9);
+    const eye = cameraPosition.sub(positionWorld);
+    // One looks into clear ice, so what is in it shifts against its surface: this far for the deepest that one sees.
+    const inward = vec2(modelWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz.normalize().dot(eye), modelWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz.normalize().dot(eye))
+      .div(max(abs(eye.y), eye.length().mul(0.35))).mul(-0.3);
+    // Colour of the bare ice, and in w how far this place is swept: bare above 0.
     const windswept = Fn(() => {
-      const found = vec4(0).toVar(), low = broad.toVar(), high = drift.toVar();
+      const found = vec4(0, 0, 0, -1).toVar(), low = broad.toVar(), high = drift.toVar(), into = inward.toVar();
       If(past.x.greaterThan(0), () => {
         // The wind clears lanes, not round spots, and snow stays lying along the rim, where the edge of the floe has to be clear.
-        const patchy = relief(p.add(21.7), 0.40, 0.055).z.mul(0.72).add(low.mul(0.28));
-        const swept = mix(-0.60, 0.55, past.x).sub(patchy).sub(high.sub(0.5).mul(0.24)).sub(relief(p, 1.7, 0.9).z.sub(0.5).mul(0.07))
+        const patchy = laneRelief().z.mul(0.72).add(low.mul(0.28));
+        const swept = mix(-0.60, 0.55, past.x).sub(patchy).sub(high.sub(0.5).mul(0.24)).sub(chipRelief().z.sub(0.5).mul(0.11))
           .sub(smoothstep(1.9, 2.4, p.length()).mul(0.07)).toVar();
-        // Old cracks in the bare ice run nearly straight, in two directions, and fade out here and there.
-        const healed = [0, 1].map((i) => {
+        // Old cracks in the bare ice run nearly straight, in three directions, and fade out here and there. Each is a white sheet that goes down into the ice.
+        const cracks = [0, 1, 2].map((i) => {
           const turn = seam.x.add(0.5 + i * 1.15), way = vec2(turn.cos(), turn.sin()), along = p.y.mul(way.x).sub(p.x.mul(way.y));
-          const lane = dot(p, way).mul(0.62 + 0.25 * i).add(place.x).add(height(along.mul(0.11), place.y.add(i * 0.37)).sub(0.5).mul(0.34)).toVar();
-          const soft = fwidth(lane).max(0.004);
-          return smoothstep(0.004, soft.add(0.004), abs(lane.fract().sub(0.5))).oneMinus().mul(float(0.012).div(soft).min(1))
-            .mul(smoothstep(0.42, 0.62, height(along.mul(0.21).add(lane.floor().mul(0.31)), seam.y)));
+          const lane = dot(p, way).mul(0.95 + 0.45 * i).add(place.x).add(height(along.mul(0.11), place.y.add(i * 0.37)).sub(0.5).mul(0.5)).toVar();
+          const side = lane.fract().sub(0.5).toVar(), soft = fwidth(lane).max(0.004), shift = into.dot(way).mul(0.95 + 0.45 * i).toVar();
+          const there = smoothstep(0.36, 0.52, height(along.mul(0.21).add(lane.floor().mul(0.31)), seam.y));
+          const line = smoothstep(0.004, soft.add(0.004), abs(side)).oneMinus().mul(float(0.02).div(soft).min(1));
+          // Share of the depth at which one sees the sheet here.
+          const deep = side.negate().mul(shift.sign()).div(abs(shift).max(0.002)).toVar();
+          const sheet = smoothstep(0, 0.08, deep).mul(deep.clamp(0, 1).oneMinus().pow(1.6));
+          return vec2(line, sheet).mul(there);
         }).reduce((a, b) => max(a, b));
         const iceHue = mix(vec3(0.25, 0.53, 0.68), vec3(0.36, 0.57, 0.65), past.w);
-        const bareIce = mix(iceHue.mul(relief(p, 1.1, 0.9).z.mul(0.3).add(0.85)), vec3(0.72, 0.84, 0.90), healed.mul(0.4));
-        // Small bare spots still have some snow on them, or they would look like stains.
-        found.assign(vec4(bareIce, smoothstep(-0.02, 0.02, swept).mul(mix(0.15, 1, smoothstep(0, 0.055, swept)))));
+        // Clouds of small bubbles froze into the ice well below its surface; between them it is clear and dark.
+        const cloud = smoothstep(0.22, 0.86, relief(p.add(into.mul(0.8)), 0.62, 0.27).z.add(relief(p.add(into.mul(0.5)), 2.3, 1.3).z.sub(0.5).mul(0.9)));
+        // Only broad lanes are that clear: a small dark spot would look like a hole.
+        const clear = mix(iceHue.mul(vec3(1.3, 1.2, 1.15)), mix(iceHue.mul(vec3(0.24, 0.45, 0.50)), iceHue.mul(vec3(0.72, 0.84, 0.84)), cloud), smoothstep(0.01, 0.13, swept));
+        found.assign(vec4(mix(mix(clear, vec3(0.55, 0.77, 0.86), cracks.y.mul(0.7)), vec3(0.88, 0.94, 0.97), cracks.x.mul(0.9)), swept));
       });
       return found;
     })().toVar();
-    const bareIce = windswept.rgb, bare = coverage.mul(windswept.a);
+    const bareIce = windswept.rgb, swept = windswept.w;
+    // Slope of the low edge that the wind has cut into the snow, and in z the small roughness of the snow there.
+    const edge = Fn(() => {
+      const found = vec3(0).toVar();
+      If(past.x.greaterThan(0), () => {
+        const band = smoothstep(-0.085, -0.02, swept).mul(smoothstep(-0.02, 0.02, swept).oneMinus()), chips = chipRelief();
+        found.assign(vec3(laneRelief().xy.mul(2.2).add(chips.xy.mul(0.22)).mul(band), chips.z.sub(0.5).mul(0.35)));
+      });
+      return found;
+    })().toVar();
+    // Small bare spots still have some snow on them, or they would look like stains. On some of the ice it lies as thin as a veil.
+    const bare = coverage.mul(smoothstep(-0.02, 0.02, swept)).mul(mix(0.15, 1, smoothstep(0, 0.055, swept)))
+      .mul(smoothstep(0.66, 0.76, drift.add(edge.z)).mul(0.8).oneMinus());
     const snow = coverage.mul(bare.oneMinus());
     const fill = bridge.mul(originalSnow.oneMinus());
     // The sea washes over the rim of some floes and leaves grey, wet slush, in tongues of uneven length.
@@ -177,13 +201,13 @@ export class SnowNodeMaterials {
     const filled = mix(mix(ice, vec3(0.86, 0.90, 0.94), fill), vec3(0.93, 0.95, 0.965), coverage.mul(0.45));
     const drifted = filled.mul(mix(vec3(1), mix(vec3(0.90, 0.935, 0.965), vec3(1.03), drift), coverage));
     const glazed = mix(drifted, vec3(0.55, 0.76, 0.87), glaze.mul(0.7));
-    const exposed = mix(glazed, bareIce, bare.mul(0.9));
+    const exposed = mix(glazed, bareIce, bare);
     const washed = mix(exposed, vec3(0.46, 0.65, 0.74), wet.mul(0.7));
     const soiled = mix(washed, washed.mul(vec3(0.50, 0.40, 0.28)), dirt.mul(0.8));
     const dryColor = mix(soiled, vec3(0.50, 0.73, 0.85), crack.mul(0.75));
     const snowColor = mix(dryColor, dryColor.mul(vec3(0.67, 0.81, 0.89)), waterWet.mul(0.8));
     const dryRoughness = mix(mix(materialRoughness, 0.88, coverage.mul(0.55)), 0.34, glaze.mul(0.8));
-    const historyRoughness = mix(dryRoughness, 0.27, max(bare.mul(0.75), wet.mul(0.85)));
+    const historyRoughness = mix(mix(dryRoughness, 0.27, wet.mul(0.85)), 0.16, bare.mul(0.92));
     const baseRoughness = mix(historyRoughness, 0.22, waterWet.mul(0.85));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
     // Roughness variation creates real light-dependent highlights, not emissive
@@ -227,10 +251,10 @@ export class SnowNodeMaterials {
     m.colorNode = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65));
     m.roughnessNode = mix(mix(baseRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8));
     // The slopes come with the samples above. Glazed, bare and washed places are smooth; the snow in a crack is level.
-    const slope = driftRelief.xy.mul(0.85).add(broadRelief.xy.mul(1.2)).add(grain.xy.mul(0.055)).mul(max(glaze, max(bare, wet)).mul(0.75).oneMinus());
+    const slope = driftRelief.xy.mul(0.85).add(broadRelief.xy.mul(1.2)).add(grain.xy.mul(0.055)).mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage));
     // From the floe's own directions to the world's: floes only drift and turn.
     const lean = modelWorldMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz.add(vec3(rim.x, 0, rim.y));
-    const level = mix(materialNormal as unknown as Node<'vec3'>, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, fill.mul(0.85)).normalize();
+    const level = mix(materialNormal as unknown as Node<'vec3'>, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, max(fill, bare).mul(0.85)).normalize();
     m.normalNode = level.sub(cameraViewMatrix.mul(vec4(lean, 0)).xyz.mul(coverage)).normalize();
     m.aoNode = materialAO.mul(mix(1, shade, up));
     return m;
