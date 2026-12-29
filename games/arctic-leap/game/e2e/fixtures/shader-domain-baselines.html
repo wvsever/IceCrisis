@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>GPU-02 domain shader baselines</title></head>
 <body><script type="module">
-import { AmbientLight, Bone, BufferAttribute, Color, DataTexture, DirectionalLight, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, RenderTarget, REVISION, Scene, Skeleton, SkinnedMesh, SphereGeometry, Vector2, WebGPURenderer } from 'three/webgpu';
-import { float, uniform } from 'three/tsl';
+import { AmbientLight, Bone, BufferAttribute, Color, DataTexture, DirectionalLight, Mesh, MeshBasicNodeMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, RenderTarget, REVISION, Scene, Skeleton, SkinnedMesh, SphereGeometry, Vector2, WebGPURenderer } from 'three/webgpu';
+import { float, uniform, vec3 } from 'three/tsl';
+import { airAmount } from '../../src/rendering/shaders/surface.ts';
+import { daylightHazeNode } from '../../src/rendering/webgpu-lighting.ts';
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
 import { summarizeShaders } from '../../src/rendering/shaders/shader-baseline.ts';
 import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material.ts';
@@ -191,6 +193,28 @@ window.domainShaderWitness = async requested => {
     return { mesh, fullTarget: true, update() { uniforms.uTime.value = 0.5; foam.sync(); },
       dispose() { pool.geometry.dispose(); foam.material.dispose(); sprites.dispose(); } };
   }));
+  return cases;
+};
+
+window.hazeShaderWitness = async requested => {
+  const cases = [];
+  for (const consolidated of [false, true]) {
+    cases.push(await scenario(requested, consolidated ? 'haze-shared' : 'haze-reference', camera => {
+      camera.position.set(0, 0, 3);
+      camera.lookAt(0, 0, 0);
+      const distance = uniform(0);
+      // Frozen pre-consolidation expressions. Distinct signed, near and far
+      // depths exercise the clamp and the same authored exponent.
+      const oldSurface = d => float(1).sub(d.max(0).div(430).pow(1.35).negate().exp());
+      const oldFog = d => d.max(0).div(430).pow(1.35).negate().exp().oneMinus();
+      const surface = consolidated ? airAmount : oldSurface;
+      const fog = consolidated ? daylightHazeNode : oldFog;
+      const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+      material.colorNode = vec3(surface(distance.sub(20)), fog(distance.add(430)), surface(distance.add(860)));
+      return { mesh: new Mesh(new PlaneGeometry(4, 4), material),
+        update: () => { distance.value = 100; } };
+    }));
+  }
   return cases;
 };
 </script></body></html>

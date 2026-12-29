@@ -5,6 +5,8 @@ import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
+import { daylightHazeNode } from './shaders/atmosphere';
+export { DAYLIGHT_EXTINCTION, daylightHazeFactor, daylightHazeNode } from './shaders/atmosphere';
 import { nodeNightRadiance, type NodeNightOptions } from './node-night-sky';
 import { SCATTERING } from './atmospheric-scattering';
 
@@ -130,21 +132,6 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
     ? nodeNightRadiance(d, s, light.night, cloudDetail, nightOptions).mul(transmission)
     : vec3(0, 0, 0);
   return mix(upper.add(disc).add(celestial), rgb(lowerSkyRadiance(light)), smoothstep(-0.04, 0, d.y).oneMinus());
-}
-
-/** Shared atmospheric extinction scale in metres, matching the legacy film curve. */
-export const DAYLIGHT_EXTINCTION = { distance: 430, exponent: 1.35 } as const;
-
-/** CPU reference for regression and visual diagnostic measurements. */
-export function daylightHazeFactor(distance: number): number {
-  return -Math.expm1(-Math.pow(Math.max(distance, 0) / DAYLIGHT_EXTINCTION.distance, DAYLIGHT_EXTINCTION.exponent));
-}
-
-/** Same extinction law as the legacy film shader, for node-material consumers.
- * Distance is positive view-space metres, not normalized device depth.
- */
-export function daylightHazeNode(distance: Node<'float'>) {
-  return distance.max(0).div(DAYLIGHT_EXTINCTION.distance).pow(DAYLIGHT_EXTINCTION.exponent).negate().exp().oneMinus();
 }
 
 /** Scene-level aerial perspective, without a post-processing pass or depth texture.
