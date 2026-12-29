@@ -32,12 +32,12 @@ export interface AdmissionDevice {
   limits: { maxTextureDimension2D: number; maxBindGroups: number };
 }
 
-/** The current baseline requires a shadow map that fits and standard bind-group capacity.
+/** The current baseline requires a texture dimension that fits the startup targets and standard bind-group capacity.
  * Timestamp queries are optional. Domain passes must supply additional verified requirements
  * before release qualification; this is not a complete scene qualification. */
-export function meetsDeviceRequirements(device: AdmissionDevice, shadowSize: number,
+export function meetsDeviceRequirements(device: AdmissionDevice, textureDimension: number,
   requiredFeatures: readonly GPUFeatureName[] = []): boolean {
-  return device.limits.maxTextureDimension2D >= shadowSize && device.limits.maxBindGroups >= 4 &&
+  return device.limits.maxTextureDimension2D >= textureDimension && device.limits.maxBindGroups >= 4 &&
     requiredFeatures.every(feature => device.features.has(feature));
 }
 
@@ -57,7 +57,7 @@ export async function admitBackend<T extends Session>(requested: BackendRequest,
   if (!profileSupported) return fallback('profile-unsupported');
   const opened = await open().catch(() => ({ status: 'initialization-failed' as const }));
   if (opened.status !== 'ready') return fallback(opened.status);
-  if (!meetsDeviceRequirements(opened.session.device, shadowSize)) {
+  if (!meetsDeviceRequirements(opened.session.device, textureDimension)) {
     opened.session.dispose();
     return fallback('device-requirements');
   }
