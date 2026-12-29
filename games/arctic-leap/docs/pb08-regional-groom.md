@@ -48,4 +48,28 @@ python3 games/arctic-leap/factory/produce.py --blender /verified/blender --out /
 
 Use the producer's validated Blender version and dependency setup. Record source and GLB hashes and run independent review. Capture matched neutral daylight side/front/three-quarter/rear and gameplay views, both full coat and truly fur-disabled (shells AND loose cards, with bare-skin presentation). The existing ?fur=0 only switches shell layers and is not sufficient. Capture face/ear, shoulder/neck, belly, elbow/hock, paw and toe detail, dry/wet/partially soaked and snow states, and LOD transitions. Inspect cards for exposed planes, floating roots, seams and silhouette instability. Compare only original renders, at identical pose, framing, resolution, exposure and renderer. Record known limitations and independent artistic review separately from tests.
 
-**Evidence status:** this is a source increment. The editable binary, original and revised renders, final adult mesh rebind, dry/wet captures, and GPU timing have not been produced or inspected in this session. No artistic or runtime acceptance, new candidate publication or production authorization is claimed. Existing owner-approved model remains untouched. 
+**Evidence status:** this is a source increment. The editable binary, original and revised renders, final adult mesh rebind, dry/wet captures, and GPU timing have not been produced or inspected in this session. No artistic or runtime acceptance, new candidate publication or production authorization is claimed. Existing owner-approved model remains untouched.
+
+## Increment 2 — anchored silhouette guard locks
+
+Pinned main: `7adf3218eb663af4ff638bd399861247b8ea8e07`. PR #501 is merged; its exact-head [producer QA run 52564027953](https://github.com/wvsever/IceCrisis/actions/runs/52564027953) completed successfully, including both build shards, assembly, isolated source review and both scene review shards. That does not establish independent artistic approval. The PB-09 optics and PB-11 integration changes are also merged. PB-05/PB-06 follow-ups #523/#524 were open at inspection; avoid their shared anatomy, rig and test files.
+
+### Defect and correction
+
+The previous card centre starts 6% of hair length below its sampled root, but full-width rolled edges can extend above the local tangent plane. For example, the maximum width factor is .22 × 1.2 = .264 of length, and the permitted roll is ±1.1 radians. The higher root edge can therefore extend approximately 5.76% of hair length above that plane. This is a geometric risk of a visible root edge, not an observed rendered artifact.
+
+The isolated `producer/bear_groom_cards.py` helper tapers root width to 55% of the previous width and increases local burial only where required to give both root edges a margin of at least 1.5% of the card length below the sampled tangent plane. The correction fades before mid-card. Upper-half positions and tip widths remain unchanged. Preserve existing sampling, seed, card and triangle counts, texture/UV contract, normals, skin weights and groom encoding. Do not increase the silhouette geometry budget or alter shaders.
+
+The local-plane test does not prove that every edge is inside the real curved skin or that the transformed card remains well anchored under reach(), deformation, or LOD changes. Inspect real exported geometry and representative moving, wet and dry poses. The shared export-space reach and groom rebind remain a PB-11/PB-06 coordination item, not modified here.
+
+### Reproduction and evidence
+
+From `games/arctic-leap/factory/producer`:
+
+```sh
+python -m unittest -v test_pb08_groom_cards
+```
+
+Three NumPy-only tests passed locally: rolled-edge root margin including the old counterexample, unchanged upper-half positions and tip profile, and deterministic nondegenerate card triangles. The local implementation and test Git blob hashes match the committed files (`d17f1115d40f043322c99d5ff09404281e3da464`, `4410a75c8fd52ebfda307311effe115c178330ac`). The existing producer CI's `test_producer` suite additionally exercises the integrated `bear_coat.locks` path; the standalone new test command is not yet a mandatory CI step. No existing workflow is changed. Full exact-head producer/Blender review and actual groom imagery remain pending for this increment.
+
+No candidate or development binary has been generated or published by this increment. Existing owner-approved bytes are unchanged. Link-only Frost reference policy remains in effect; no external image was copied.
