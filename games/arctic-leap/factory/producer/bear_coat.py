@@ -3,6 +3,7 @@ import numpy as np
 
 import core
 from bear_face import LIP_CORNER, mouth, nostril, toes
+from bear_groom_cards import card_rows
 from bear_rig import ANKLE, EYE, FORE_OUT, HIND_OUT, SHIFT, WRIST
 from core import fbm, mix, noise, smoothstep
 from rig import rx, ry, rz
@@ -436,11 +437,7 @@ def locks(p, n, t, w, count, segments=3):
     rise = np.minimum((t * n).sum(1, keepdims=True) / length * rng.uniform(.90, 1.45, (count, 1)), .75)
     length = length * rng.uniform(.90, 1.15, (count, 1))
     width = length * .22 * rng.uniform(.7, 1.2, (count, 1))
-    rows = []
-    for s in np.linspace(0, 1, segments + 1):
-        middle = p + length * (f * s * np.sqrt(1 - rise ** 2) + n * (rise * (1.75 * s - .85 * s ** 2) - .06)) - [0, 1, 0] * length * .10 * s ** 2
-        for m in (-.5, .5):
-            rows.append(middle + side * width * m * (1 - .35 * s))
+    rows = card_rows(p, n, f, side, length, rise, width, segments)
     v = np.stack(rows, 1).reshape(-1, 3)
     i = np.arange(count)[:, None] * len(rows)
     tri = np.concatenate([i + 2 * k + np.array(x) for k in range(segments) for x in ((0, 1, 3), (0, 3, 2))], 1).reshape(-1, 3)
