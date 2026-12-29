@@ -1,6 +1,6 @@
 import { Vector4 } from 'three';
 import type { Node } from 'three/webgpu';
-import { float, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { float, fwidth, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { absorptionTransmission } from './shaders/optics';
 
 /** Explicit approximation: one horizontal elliptical submerged ice section.
@@ -19,6 +19,26 @@ const MIN_DOWNWARD = 0.05;
 const MAX_VIEW_PATH = MAX_DEPTH * 4;
 const PATH_FADE_START = MAX_VIEW_PATH * 0.75;
 const DEPTH_FADE_END = 0.05;
+
+// Initial artistic edge-softness estimate in metres, not measured ice geometry.
+// Limit the normalized footprint so an unresolved ellipse cannot bleed broadly.
+const ICE_EDGE_FEATHER = 0.08;
+const MIN_EDGE_WIDTH = 0.005;
+const MAX_EDGE_WIDTH = 0.25;
+
+/** CPU witness of the filtered ellipse mask. The footprint is the sum of
+ * absolute screen-space derivatives of normalized radius, per pixel.
+ * Inputs are ellipse-local coordinates in metres and positive semiaxes.
+ */
+export function submergedIceEdgeMask(x: number, z: number, radiusX: number, radiusZ: number, footprint: number) {
+  const nx = x / radiusX, nz = z / radiusZ;
+  const radius = Math.hypot(nx, nz);
+  // Gradient magnitude converts a metric edge width to normalized radius.
+  const gradient = Math.hypot(nx / radiusX, nz / radiusZ) / Math.max(radius, 0.0001);
+  const width = Math.min(MAX_EDGE_WIDTH, Math.max(MIN_EDGE_WIDTH,
+    ICE_EDGE_FEATHER * gradient, 0.5 * Math.max(0, footprint)));
+  return 1 - smoothUnit(1 - width, 1 + width, radius);
+}
 
 function smoothUnit(edge0: number, edge1: number, value: number) {
   const x = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
@@ -84,8 +104,15 @@ export function createSubmergedIceOptics() {
       const hit = world.xz.add(ray.xz.mul(path)).sub(shape.xy).toVar();
       const local = vec2(hit.x.mul(pose.x).sub(hit.y.mul(pose.y)),
         hit.x.mul(pose.y).add(hit.y.mul(pose.x)));
-      const radius = local.div(shape.zw).length();
-      const mask = smoothstep(0.78, 1.05, radius).oneMinus().mul(pose.w)
+      const normalized = local.div(shape.zw).toVar();
+      const radius = normalized.length().toVar();
+      // Scale the near edge in metres rather than a fixed percentage of
+      // floe size. Widen it only when the projected footprint requires it.
+      // Derivatives are evaluated unconditionally in the fragment stage.
+      const gradient = normalized.div(shape.zw).length().div(radius.max(0.0001));
+      const width = gradient.mul(ICE_EDGE_FEATHER).max(fwidth(radius).mul(0.5))
+        .clamp(MIN_EDGE_WIDTH, MAX_EDGE_WIDTH).toVar();
+      const mask = smoothstep(float(1).sub(width), float(1).add(width), radius).oneMinus().mul(pose.w)
         .mul(smoothstep(0, DEPTH_FADE_END, separation))
         .mul(smoothstep(MIN_DOWNWARD, 0.10, downward))
         .mul(smoothstep(PATH_FADE_START, MAX_VIEW_PATH, rawPath).oneMinus());
