@@ -42,3 +42,24 @@ test('selectors use the Playwright root, not the invocation directory',()=>{
   assert.throws(()=>selector({...item,listFile:'../game.spec.ts'}));
   assert.throws(()=>selector({...item,listFile:'other.spec.ts'}));
 });
+
+test('reviewed runtime replay cases distribute individually without dropping cases',()=>{
+  const replays=[
+    t('runtime-replay','the playable game consumes identical tick inputs across low and medium quality'),
+    t('runtime-replay','the playable game replays a deliberate miss, swim and climb from its original spawn'),
+    t('runtime-replay','the playable game catches one fish, scores once and ignores repeated snaps')
+  ];
+  const p=plan([...fixtures,...replays]);
+  assert.ok(p.regular.every(s=>s.some(x=>x.file==='e2e/runtime-replay.spec.ts')));
+  assert.equal(p.regular.flat().filter(x=>x.file==='e2e/runtime-replay.spec.ts').length,3);
+  assert.equal(p.sourceRun,'52398034460');
+  const nested=plan([...fixtures,...replays,t('runtime-replay',['serial','new test'])]);
+  assert.ok(nested.regular.some(s=>s.filter(x=>x.file==='e2e/runtime-replay.spec.ts').length===4));
+});
+test('crossing selection must match the one mandatory case exactly',()=>{
+  const p=plan(fixtures);
+  verify(p,[p.fixedCrossings[0]],1,'crossing');
+  assert.throws(()=>verify(p,[p.fixedCrossings[1]],1,'crossing'));
+  assert.throws(()=>verify(p,p.fixedCrossings,1,'crossing'));
+  assert.throws(()=>verify(p,[],1,'crossing'));
+});

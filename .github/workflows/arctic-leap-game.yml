@@ -91,6 +91,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/playthrough-${{ matrix.shard }}.json
+          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/crossing-${{ matrix.shard }}.json
         shell: bash
         run: |
           set -euo pipefail
@@ -100,7 +101,8 @@ jobs:
             2) look='temporary shapes' ;;
             *) exit 1 ;;
           esac
-          time npm run test:browser -- e2e/playthrough.spec.ts --grep "crosses all ten floes, catches fish and falls in once, with $look$" --output=test-results/playthrough-$SHARD --reporter=list,json
+          time npm run test:browser -- e2e/playthrough.spec.ts --forbid-only --grep "crosses all ten floes, catches fish and falls in once, with $look$" --output=test-results/playthrough-$SHARD --reporter=list,json,./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-$SHARD.json" "$ARCTIC_TEST_INVENTORY" "$SHARD" crossing
       - name: Collect shard evidence
         if: always()
         shell: bash
@@ -184,6 +186,8 @@ jobs:
           set -euo pipefail
           test "$BROWSER_RESULT" = success
           cmp ci-evidence/sharding/plan-1.json ci-evidence/sharding/plan-2.json
+          test -s ci-evidence/sharding/crossing-1.json
+          test -s ci-evidence/sharding/crossing-2.json
           test -f ci-evidence/dist/index.html
           test -n "$(find ci-evidence/test-results/playthrough-1 -type f -name '*.webm' -print -quit)"
           test -n "$(find ci-evidence/test-results/playthrough-2 -type f -name '*.webm' -print -quit)"
