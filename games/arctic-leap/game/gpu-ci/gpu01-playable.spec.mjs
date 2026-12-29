@@ -1,5 +1,14 @@
 import { chromium, expect, test } from '@playwright/test';
 
+// Chromium's WebGL-only lane may expose navigator.gpu without an adapter,
+// or omit the API entirely. Both must fail closed with actionable advice.
+async function expectExplicitWebGPURejected(page) {
+  const problem = page.locator('#problem');
+  await expect(problem).toBeVisible({ timeout: 60000 });
+  await expect(problem).toHaveText(/^(?:No usable WebGPU adapter was found\. Check hardware acceleration and graphics drivers\.|This browser does not expose WebGPU\. Update your desktop browser and enable hardware acceleration\.) To try WebGL 2 explicitly, use \?debug&backend=webgl2\.$/);
+  await expect(page.locator('#game canvas')).toHaveCount(0);
+}
+
 test('GPU-01 explicit playable WebGPU uses the real shared game loop', async ({}, info) => {
   // The preceding capability probe intentionally destroys native devices. A
   // new browser process isolates the real game from its software GPU instance,
@@ -103,8 +112,7 @@ async function qualify(page, info, compositor) {
   await page.check('#drag');
   await page.click('#start');
   if (requested === 'webgl2') {
-    await expect(page.locator('#problem')).toContainText('Experimental WebGPU startup failed', { timeout: 60000 });
-    await expect(page.locator('#game canvas')).toHaveCount(0);
+    await expectExplicitWebGPURejected(page);
     await info.attach('gpu01-playable', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested,
       status: 'explicit-webgpu-rejected', actual: null }), contentType: 'application/json' });
     return;
@@ -185,8 +193,7 @@ test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', asyn
     await page.check('#drag');
     await page.click('#start');
     if (requested === 'webgl2') {
-      await expect(page.locator('#problem')).toContainText('Experimental WebGPU startup failed', { timeout: 60000 });
-      await expect(page.locator('#game canvas')).toHaveCount(0);
+      await expectExplicitWebGPURejected(page);
       await info.attach('gpu01-reflection', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested,
         status: 'explicit-webgpu-rejected' }), contentType: 'application/json' });
       return;
