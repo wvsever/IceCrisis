@@ -105,6 +105,14 @@ async function initialize() {
   historyBox.position.y = box.position.y;
   historyProxy.add(historyBox);
   resources.add(historyGeometry);
+  // Unsaturated, steep blue-ice faces with geometry above and below zero.
+  const waterlineMap = new DataTexture(new Uint8Array([95, 140, 180, 255]), 1, 1);
+  waterlineMap.needsUpdate = true;
+  const waterlineMaterial = new MeshStandardMaterial({ map: waterlineMap, roughness: 0.65 });
+  const waterlineProxy = new Group();
+  const waterlineBox = new Mesh(geometry, waterlineMaterial);
+  waterlineProxy.add(waterlineBox);
+  resources.add(waterlineMap); resources.add(waterlineMaterial);
   const historySeeds = {};
   for (let seed = 0; seed < 1000 && Object.keys(historySeeds).length < 5; seed++) {
     const past = pastsOf(seed, 1)[0];
@@ -129,14 +137,17 @@ async function initialize() {
   });
   if (!eligible) throw Error('Fixture model has no eligible textured material');
   const contact = new Contact(new Object3D());
-  window.drawIce = async ({ kind, detail, distance, seeded, features = {}, pressure = 'none' }) => {
-    owner?.dispose(); owner = undefined;
-    scene.remove(proxy, model, pressureProxy, historyProxy);
-    const object = kind === 'model' ? model : kind === 'pressure' ? pressureProxy : kind === 'history' ? historyProxy : proxy;
+  window.drawIce = async ({ kind, detail, distance, seeded, features = {}, pressure = 'none', waterline = null }) => {
+    const reuse = waterline?.reuse === true;
+    if (reuse && (!owner || kind !== 'waterline')) throw Error('Invalid waterline reuse');
+    if (!reuse) { owner?.dispose(); owner = undefined; }
+    scene.remove(proxy, model, pressureProxy, historyProxy, waterlineProxy);
+    const object = kind === 'model' ? model : kind === 'pressure' ? pressureProxy : kind === 'history' ? historyProxy : kind === 'waterline' ? waterlineProxy : proxy;
     // Keep snow below output saturation for the compression comparison.
     // Preserve lighting for the existing optical controls.
-    scene.children.find(o => o.isAmbientLight).intensity = ['pressure', 'history'].includes(kind) ? 0.6 : 2;
-    sun.intensity = ['pressure', 'history'].includes(kind) ? 1.2 : 3;
+    scene.children.find(o => o.isAmbientLight).intensity = ['pressure', 'history', 'waterline'].includes(kind) ? 0.6 : 2;
+    sun.intensity = ['pressure', 'history', 'waterline'].includes(kind) ? 1.2 : 3;
+    if (kind === 'waterline') waterlineBox.position.y = waterline?.elevation ?? 0;
     scene.add(object);
     camera.position.set(distance * 0.48, distance * 0.40, distance * 0.78);
     camera.lookAt(0, 0, 0);
@@ -154,9 +165,10 @@ async function initialize() {
     if (detail !== 'authored') {
       // Keep established optical and pressure ablations independent of this
       // new history variable. Canonical and history coupons use production defaults.
-      const options = ['proxy', 'pressure'].includes(kind) ? { floeHistory: false, ...features } : features;
-      owner = new SnowNodeMaterials([object], seeded, contact, detail, options);
+      const options = ['proxy', 'pressure', 'waterline'].includes(kind) ? { floeHistory: false, ...features } : features;
+      if (!reuse) owner = new SnowNodeMaterials([object], seeded, contact, detail, options);
       owner.updateContact();
+      if (waterline) owner.updateWaterline(waterline.time, 0, 0);
     }
     let nodeCount = 0;
     object.traverse(o => { if (o.isMesh && o.material?.isNodeMaterial) nodeCount++; });
@@ -205,7 +217,7 @@ async function initialize() {
     }
     window.iceProgress.phase = 'rendered';
     return { requested, actual, kind, detail, distance, seeded, nodeCount, ...stats,
-      distinctColors, pixelHash, features, pressure, history: pastsOf(seeded, 1)[0], submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
+      distinctColors, pixelHash, features, pressure, waterline, history: pastsOf(seeded, 1)[0], submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
   };
   window.iceStatus = { status: 'ready', requested, actual, assetHash, eligible, historySeeds };
 }

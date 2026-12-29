@@ -73,6 +73,7 @@ export class NodeEnvironment {
     this.tracking.follow(anchor, this.profile.sun.direction);
     this.contact.update(this.bear, supportTop, higher, over);
     this.snow.updateContact();
+    this.snow.updateWaterline(time, anchor.x, anchor.z);
   }
 
   dispose() {
