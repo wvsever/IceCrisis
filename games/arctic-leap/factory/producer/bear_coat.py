@@ -23,7 +23,7 @@ def regions(q):
         muzzle=smoothstep(.465, .550, z) * head,
         limb=smoothstep(.40, .27, y),
         paw=smoothstep(.105, .055, y),
-        ear=smoothstep(.052, .030, np.linalg.norm(np.stack([a - .083, y - .748, (z - .352) * 1.2], 1), axis=1)))
+        ear=smoothstep(.052, .030, np.linalg.norm(np.stack([a - .089, y - .736, (z - .346) * 1.2], 1), axis=1)))
 
 
 def flow(p):
@@ -113,8 +113,8 @@ def follicle_mask(q, n):
 def ear_recess(q, n):
     """Dark, short fur within the forward-facing ear bowl, leaving a pale rim."""
     x, y, z = q.T
-    distance = np.hypot((np.abs(x) - .086) / .010, (y - .745) / .013)
-    return smoothstep(1.12, .40, distance) * smoothstep(.353, .360, z) * smoothstep(.05, .70, n[:, 2])
+    distance = np.hypot((np.abs(x) - .092) / .010, (y - .733) / .013)
+    return smoothstep(1.12, .40, distance) * smoothstep(.347, .354, z) * smoothstep(.05, .70, n[:, 2])
 
 
 def thin_hair(q):

@@ -49,3 +49,25 @@ Compared by eye with photographs on Wikipedia: [Polar Bear - Alaska](https://en.
 - Whisker spots, lips and outer eyelids are softer.
 
 Checked: the bear tests, a byte-identical export of the saved master, and the game with this model in place on High and Low, daylight and golden hour, standing, walking, jumping, swimming and climbing out. `validate.cjs` was again not run. The runtime model is still not replaced.
+
+## Third round: shoulder, head and ears
+
+Free polar bear models were considered as a foundation on 29 December 2026. None was used:
+
+| Model | Finding |
+|---|---|
+| [Bjarne Stokhof](https://sketchfab.com/3d-models/polar-bear-04dbccf27a694c8a82e5330f3056022f), CC BY | Made from [another author's scan](https://sketchfab.com/3d-models/polar-bear-174fe0160fc2421c92323502adcb481f) that is now listed under Sketchfab's standard licence without download. Rights to the base mesh are uncertain. |
+| [kenchoo](https://sketchfab.com/3d-models/polar-bear-deeb7f4add9f4c36abaacdb73ce3e553), CC BY | Animates a model by AIUM2 whose page could not be found, so its origin is unverified. |
+| [Vinish.dev cub](https://vinish.dev/free-3d-models/bears), CC BY 4.0 | Clear licence and six clips, but coloured by vertex only. Not downloaded or tested. |
+| [Sengchor](https://sketchfab.com/3d-models/polar-bear-e4785419f10045e8805c3cecae763048), CC BY | No rig or clips; origin not stated. |
+| Innerscene, CC0 | The site showed a bot check; the model was not seen. |
+
+Stokhof's model was only looked at in Sketchfab's viewer, beside the photographs above, to judge proportions by eye. It was not downloaded, and no geometry, texture, outline or measurement was taken from it. The comparison led to these changes, authored on the existing distance field:
+
+- A heavier upper arm, forearm and wrist, and a shoulder blade that shows as a soft plate, with a slightly narrower rib cage behind it.
+- `HEAD_SCALE`: the head is 9% larger, with fuller cheeks and jaw and a deeper muzzle.
+- Ears sit 12 mm lower and 6 mm further out, with their joints, fur and tests.
+
+Checked: the bear tests, a byte-identical export of the saved master, and the game with this model in place on High in daylight, in every pose including climbing out. `validate.cjs` was again not run, and the runtime model is still not replaced.
+
+Rest positions of the head's joints change again. Hierarchy, clips, collision and the triangle target do not.

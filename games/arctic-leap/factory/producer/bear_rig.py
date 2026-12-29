@@ -40,7 +40,7 @@ def skeleton():
          "belly": (at(0, .400, -.03), at(0, .330, -.03), "body")}
     for side, m in (("L", 1), ("R", -1)):
         f = np.array([m, 1, 1])
-        b["ear." + side] = (at(.066, .722, .355) * f, at(.090, .765, .352) * f, "head")
+        b["ear." + side] = (at(.072, .710, .349) * f, at(.096, .753, .346) * f, "head")
         b["lid." + side] = (EYE * f, (EYE + [0, .006, .010]) * f, "head")
         b["lidlow." + side] = (EYE * f, (EYE + [0, -.006, .010]) * f, "head")
         b["scapula." + side] = (at(.075, .580, .130) * f, SHOULDER * f, "chest")

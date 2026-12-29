@@ -200,8 +200,8 @@ class BearSurface(unittest.TestCase):
         at = bear_rig.at
         still = np.array([at(0, .49, .02), at(.118, .020, .290), at(.128, .295, .105), at(0, .50, -.30)])
         np.testing.assert_array_equal(bear.reach(still), still)
-        head = np.array([bear_rig.EYE, at(.083, .738, .352), at(0, .668, .625), at(0, .608, .555)])
-        np.testing.assert_allclose(bear.reach(head) - head, np.tile(bear.NECK_STRETCH, (4, 1)), atol=1e-9)
+        head = np.array([bear_rig.EYE, at(.089, .726, .346), at(0, .668, .625), at(0, .608, .555)])
+        np.testing.assert_allclose(bear.reach(head), bear.NAPE + bear.NECK_STRETCH + bear.HEAD_SCALE * (head - bear.NAPE), atol=1e-9)
 
     def test_body_keeps_the_size_that_the_game_collides_with(self):
         size = np.ptp(self.v, axis=0)
@@ -292,9 +292,9 @@ class BearSurface(unittest.TestCase):
         np.testing.assert_allclose(distance, bear.field(points * [-1, 1, 1]), atol=1e-7)
 
     def test_ear_bowl_is_open_but_retains_rim_and_posterior_wall(self):
-        points = np.stack([bear_rig.at(.086, .745, .366),
-                           bear_rig.at(.086, .745, .350),
-                           bear_rig.at(.080, .757, .352)])
+        points = np.stack([bear_rig.at(.092, .733, .360),
+                           bear_rig.at(.092, .733, .344),
+                           bear_rig.at(.086, .745, .346)])
         distance = bear.field(points)
         self.assertGreater(distance[0], .002)
         self.assertTrue((distance[1:] < 0.).all(), distance)
@@ -320,9 +320,9 @@ class BearSurface(unittest.TestCase):
         self.assertTrue(((mask >= 0) & (mask <= 1)).all())
 
     def test_ear_bowl_keeps_pale_rim_and_shorter_inner_fur(self):
-        q = np.array([[.086, .745, .364], [-.086, .745, .364],
-                      [.099, .745, .364], [.086, .745, .346],
-                      [.086, .745, .364]])
+        q = np.array([[.092, .733, .358], [-.092, .733, .358],
+                      [.105, .733, .358], [.092, .733, .340],
+                      [.092, .733, .358]])
         n = np.array([[0., 0, 1], [0., 0, 1], [0., 0, 1], [0., 0, 1], [0., 0, -1]])
         mask = bear_coat.ear_recess(q, n)
         np.testing.assert_allclose(mask, [1., 1., 0., 0., 0.])

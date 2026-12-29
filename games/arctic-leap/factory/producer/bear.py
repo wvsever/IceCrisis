@@ -19,12 +19,12 @@ from bear_weights import isolate_distal_weights
 TRUNK = core.curve([
     (-.392, .528, .490, .012), (-.384, .548, .460, .036), (-.366, .574, .428, .066), (-.335, .603, .396, .091),
     (-.295, .632, .352, .115), (-.245, .668, .318, .138), (-.185, .686, .307, .149), (-.120, .684, .290, .158),
-    (-.050, .672, .280, .162), (.020, .661, .273, .162), (.080, .660, .282, .156), (.125, .665, .305, .143),
+    (-.050, .672, .280, .162), (.020, .661, .273, .155), (.080, .660, .282, .149), (.125, .665, .305, .143),
     (.170, .670, .331, .131), (.215, .662, .367, .115), (.255, .650, .420, .096), (.300, .635, .475, .068), (.360, .615, .555, .030)])
 SKULL = core.curve([
-    (.250, .670, .620, .020), (.300, .705, .598, .048), (.345, .737, .586, .071), (.385, .754, .580, .082),
-    (.420, .756, .581, .084), (.455, .747, .584, .078), (.485, .730, .587, .0610), (.510, .716, .590, .0505),
-    (.535, .705, .594, .0445), (.565, .697, .598, .0385), (.588, .690, .603, .0350), (.600, .678, .605, .0325),
+    (.250, .670, .620, .020), (.300, .705, .592, .050), (.345, .737, .577, .074), (.385, .754, .570, .086),
+    (.420, .756, .572, .088), (.455, .748, .577, .081), (.485, .733, .583, .0640), (.510, .720, .589, .0530),
+    (.535, .709, .594, .0465), (.565, .700, .598, .0395), (.588, .690, .603, .0350), (.600, .678, .605, .0325),
     (.610, .666, .609, .0275), (.618, .653, .618, .0205), (.624, .643, .630, .010)])
 
 
@@ -34,7 +34,7 @@ def paw(q, pivot, angle, front):
     x, z = q[..., 0] - pivot[0], q[..., 2] - (pivot - SHIFT)[2]
     p = np.stack([c * x - s * z, q[..., 1], s * x + c * z], -1)
     if front:
-        d = capsule(p, (0, .092, -.004), (0, .054, .040), .044, .036, (.84, 1, 1))
+        d = capsule(p, (0, .092, -.004), (0, .054, .040), .050, .040, (.84, 1, 1))
         d = smin(d, ellipsoid(p, (0, .038, .036), (.068, .036, .048)), .025)
         d = smin(d, ellipsoid(p, (0, .034, .006), (.046, .033, .036)), .02)
     else:
@@ -72,7 +72,7 @@ def facial_recesses(q, d):
     d = smax(d, -aperture, .0015)
     # Carve the bowl after blending the ear root into the skull, otherwise
     # the smooth union partially fills the recess. Keep the posterior wall.
-    bowl = ellipsoid(q, (.086, .745, .365), (.0105, .0130, .0095))
+    bowl = ellipsoid(q, (.092, .733, .359), (.0105, .0130, .0095))
     d = smax(d, -bowl, .002)
     # A shallow midline groove below the nose separates the upper muzzle
     # pads without cutting the mouth seam or changing the jaw attachment.
@@ -89,7 +89,7 @@ def field(p):
     s = SHIFT
     d = loft(q, TRUNK, .16, 2.15)
     # Neck: deep and nearly as wide as the skull, without a waist.
-    d = smin(d, capsule(q, (0, .550, .175), (0, .652, .365), .118, .082, (1.02, .92, 1)), .09)
+    d = smin(d, capsule(q, (0, .550, .175), (0, .652, .365), .124, .088, (1.03, .94, 1)), .09)
     d = smin(d, loft(q, SKULL, .06, 2.4), .035)
 
     def add(shape, k):
@@ -97,19 +97,19 @@ def field(p):
         d = smin(d, shape, k)
     # Face: continuous cheek, restrained supraorbital ridge and paired
     # upper muzzle pads. Retain the skull, eye and lip landmarks.
-    add(ellipsoid(q, (.054, .640, .415), (.042, .048, .056)), .032)
+    add(ellipsoid(q, (.058, .638, .408), (.046, .052, .060)), .034)
     add(capsule(q, (.037, .7085, .492), (.054, .705, .468), .007, .010), .026)
     add(ellipsoid(q, (.0170, .6415, .592), (.0200, .0160, .0270)), .014)
-    ear = smax(ellipsoid(q, (.083, .738, .352), (.0225, .0225, .0135)), -ellipsoid(q, (.086, .745, .365), (.010, .013, .0060)), .005)
+    ear = smax(ellipsoid(q, (.089, .726, .346), (.0225, .0225, .0135)), -ellipsoid(q, (.092, .733, .359), (.010, .013, .0060)), .005)
     add(ear, .030)
     d = socket(q, d)
-    # Shoulder blade lies against the rib cage; keep the dorsal outline free of a brown-bear hump.
-    add(capsule(q, (.075, .580, .130), SHOULDER - s, .038, .054, (1.12, 1, .88)), .055)
-    add(ellipsoid(q, (.060, .430, .205), (.062, .090, .055)), .06)
+    # Shoulder blade: a soft plate that shows on the side of the rib cage; keep the dorsal outline free of a brown-bear hump.
+    add(capsule(q, (.075, .580, .130), SHOULDER - s, .050, .066, (1.12, 1, .94)), .040)
+    add(ellipsoid(q, (.064, .425, .205), (.068, .095, .060)), .06)
     # Broad proximal upper arm and triceps narrow towards the elbow; the lower arm tapers towards the carpus.
-    add(capsule(q, SHOULDER - s, ELBOW - s, .065, .049, (1.08, 1, .91)), .06)
-    add(ellipsoid(q, (.112, .390, .087), (.045, .087, .055)), .045)
-    add(capsule(q, ELBOW - s, WRIST - s, .059, .043, (1.06, 1, .96)), .034)
+    add(capsule(q, SHOULDER - s, ELBOW - s, .078, .060, (1.08, 1, 1)), .05)
+    add(ellipsoid(q, (.114, .385, .085), (.052, .095, .064)), .045)
+    add(capsule(q, ELBOW - s, WRIST - s, .067, .051, (1.06, 1, 1)), .036)
     add(capsule(q, (.128, .335, .080), (.126, .285, .066), .026, .024), .03)
     # Croup, thigh, ham, knee, calf, hock and heel.
     add(ellipsoid(q, (.092, .425, -.225), (.073, .155, .120)), .07)
@@ -169,10 +169,11 @@ def verify_heel_pad_embedding():
 
 
 NECK_STRETCH = np.array([0, .014, .045])  # how far the head sits ahead of where its parts are authored
+HEAD_SCALE, NAPE = 1.09, at(0, .645, .355)  # how much larger it is, from the joint that carries it
 
 
 def reach(p):
-    """Draw out the neck: from the shoulders to the skull every point moves further along, and the head moves as one.
+    """Draw out the neck: from the shoulders to the skull every point moves further along, and the head moves and grows as one.
 
     Head, face, hair and texture are authored around fixed landmarks. This is applied last, to everything alike:
     skin, locks, face and joints.
@@ -180,7 +181,7 @@ def reach(p):
     q = np.asarray(p, float) - SHIFT
     along = .86 * q[..., 2] + .5 * (q[..., 1] - .55)
     share = smoothstep(.150, .325, along) * smoothstep(.36, .50, q[..., 1])
-    return p + NECK_STRETCH * np.asarray(share)[..., None]
+    return p + (NECK_STRETCH + (HEAD_SCALE - 1) * (p - NAPE)) * np.asarray(share)[..., None]
 
 
 def enlarge(v):
