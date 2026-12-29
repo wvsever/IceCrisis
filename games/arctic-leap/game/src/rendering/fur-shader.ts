@@ -156,6 +156,7 @@ float furTip;      // the same, but 1 at the end of the hairs of this place, how
 float furLight;    // share of the light that reaches this depth
 float furThin;     // how much light passes through from behind
 float furWet;
+float furPowder;   // retained powder: one mask for color and optical response
 float furShift;
 float furSoaked;    // 1 in wet hair at the water
 float furMassSeen;  // 1 on a broad lock, 0 between two
@@ -196,7 +197,9 @@ const PATCH = '0.13';
 
 const FRAGMENT_COVERAGE = /* glsl */ `
   furWet = vFur.w;
+  furPowder = 0.0;
   furRelief = 0.0;
+  float furPaleMask = smoothstep(0.12, 0.40, diffuseColor.r);
   float furSkinShare = smoothstep(0.0004, 0.003, vFur.y);
   float furTone = 0.5;
   vec3 furRoot = vFurRoot / float(${STRAND_TILE});
@@ -235,7 +238,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
     if (vFur.y <= 0.0004) discard;
     // Use the authored, dry standing height, not world position or a second regional map.
     // Short facial/toe fur remains compact; the longer neck, belly and flank coat separates into locks.
-    float longHair = smoothstep(0.006, 0.020, vFur.y / (1.0 - 0.35 * furWet)), clump = longHair * mix(vFur.z * 0.6, 0.55, furWet);
+    float longHair = smoothstep(0.006, 0.020, vFur.y / (1.0 - 0.35 * furWet)), clump = longHair * mix(clamp(vFur.z, 0.0, 1.0) * 0.6, 0.55, furWet);
     float undercoatHeight = mix(0.52, 0.38, longHair);
     float undercoatDensity = mix(0.96, 0.86, longHair);
     // Large locks: the same tufts several times wider, drawn out along the hair.
@@ -243,7 +246,7 @@ const FRAGMENT_COVERAGE = /* glsl */ `
     vec4 ahead = textureGrad(uStrands, furRoot * ${LOCK} + bend, lockDx, lockDy), behind = textureGrad(uStrands, furRoot * ${LOCK} - bend, lockDx, lockDy), lock = 0.5 * (ahead + behind);
     lock.b = 1.0 - (1.0 - ahead.b) * (1.0 - behind.b);
     // Wet hair sticks together in long points.
-    float parted = mix(0.32 + 0.4 * vFur.z, 0.55, furWet) * longHair, top = 1.0 - parted * (1.0 - smoothstep(0.1, 0.95, lock.b));
+    float parted = mix(0.32 + 0.4 * clamp(vFur.z, 0.0, 1.0), 0.55, furWet) * longHair, top = 1.0 - parted * (1.0 - smoothstep(0.1, 0.95, lock.b));
     // Between this layer and the next one further in, the eye passes over the roots of other hairs. Looking for those too makes a few layers look like many.
     // From afar one look is enough, because there the picture is an average anyway.
     int looks = furFar > 0.85 ? 1 : FUR_STEPS;
@@ -348,16 +351,17 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   // Out of the water it drains downwards: legs and belly stay soaked the longest.
   furSoaked = max(furSoaked, 0.35 * furWet * furWet * furWet * (1.0 - smoothstep(0.22, 0.52, vFurRoot.y + 0.14 * furString)));
   diffuseColor.rgb *= (1.0 - 0.04 * furWet) * mix(vec3(1.0), vec3(0.78, 0.78, 0.76), furSoaked);
-#ifndef FUR_LOCK
-  // Loose snow holds on to the hair of the paws.
-  float furSnow = uSnow * furSkinShare * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, furTip) * smoothstep(0.40, 0.75, furTone);
-  // Powder settles on upward-facing exposed roots (back, head and shoulders), not the belly.
-  // Existing strand variation supplies patchiness without a new texture or render pass.
-  float exposed = smoothstep(0.15, 0.75, normalize(vFurNormal).y) * smoothstep(0.17, 0.36, vFurRoot.y);
-  float powder = uCoatSnow * exposed * furSkinShare * smoothstep(0.35, 0.85, furTip)
-    * smoothstep(0.40, 0.72, furTone) * (1.0 - furWet);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), clamp(furSnow * 0.9 + powder * 0.75, 0.0, 0.9));
+  // Match node optics; card normals are not anatomical normals.
+#ifdef FUR_LOCK
+  float exposed = 0.55, pale = smoothstep(0.42, 0.90, diffuseColor.a), tip = clamp(vFurLock.x, 0.0, 1.0);
+#else
+  float exposed = smoothstep(0.15, 0.75, normalize(vFurNormal).y), pale = furPaleMask, tip = furTip;
 #endif
+  float patchTone = mix(furTone, 0.5, furFar);
+  float furSnow = uSnow * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, tip) * smoothstep(0.40, 0.75, patchTone);
+  float powder = uCoatSnow * exposed * smoothstep(0.17, 0.36, vFurRoot.y) * smoothstep(0.35, 0.85, tip) * smoothstep(0.40, 0.72, patchTone);
+  furPowder = clamp((furSnow * 0.9 + powder * 0.75) * furSkinShare * pale * (1.0 - furWet), 0.0, 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), furPowder);
 #ifndef ALPHA_TO_COVERAGE
   if (diffuseColor.a < 0.5) discard;
 #endif
@@ -373,7 +377,7 @@ const FRAGMENT_NORMAL = /* glsl */ `
 const FRAGMENT_ROUGHNESS = /* glsl */ `
   // Preserve the authored roughness on non-fur regions, including the muzzle and pads.
   float dryFurRoughness = mix(0.94, 0.72, furGuard) + 0.08 * furShift;
-  roughnessFactor = mix(roughnessFactor, clamp(mix(dryFurRoughness, mix(0.58, 0.40, furSoaked), furWet), 0.38, 1.0), furShare);
+  roughnessFactor = mix(roughnessFactor, mix(clamp(mix(dryFurRoughness, mix(0.58, 0.40, furSoaked), furWet), 0.38, 1.0), 0.98, furPowder), furShare);
 `;
 
 const FRAGMENT_LIGHT = /* glsl */ `
@@ -402,7 +406,7 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
   float diffuse = wrapped * mix(1.0, across, 0.35);
   // Allocate a bounded part of the scattering response to forward transmission instead of adding an emissive rim.
   float against = pow(saturate(dot(-v, l)), 5.0), rim = pow(1.0 - saturate(dot(n, v)), 2.0);
-  float transmitted = 0.38 * furThin * mix(0.35, 1.0, furGuard) * (1.0 - 0.6 * furWet) * against * rim;
+  float transmitted = 0.38 * furThin * mix(0.35, 1.0, furGuard) * (1.0 - 0.6 * furWet) * (1.0 - 0.8 * furPowder) * against * rim;
   vec3 scatter = mix(diffuse * furScattered(furLight, material.diffuseContribution), vec3(1.0), transmitted);
   reflectedLight.directDiffuse += share * directLight.color * scatter * BRDF_Lambert(material.diffuseContribution);
   // Two directional lobes: broader underfur, more defined guard hair. Opposite light/view has no halfway direction.
@@ -413,7 +417,7 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
   float primaryPower = mix(mix(16.0, 36.0, furGuard), 70.0, furWet);
   float first = furLobe(normalize(t - n * (0.10 + shift)), h, primaryPower), second = furLobe(normalize(t + n * (0.16 + shift)), h, 10.0);
   vec3 shine = vec3(mix(mix(0.024, 0.045, furGuard), 0.075 * mix(3.0 * furMassSeen, 6.0 * furMassSeen, furSoaked), furWet)) * first + material.diffuseContribution * 0.025 * second;
-  reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * furLight * validHalf * shine;
+  reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * furLight * validHalf * shine * (1.0 - 0.75 * furPowder);
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Fur
@@ -425,10 +429,10 @@ const FRAGMENT_OCCLUSION = /* glsl */ `
   // Sunlit snow fills the half of the view below the horizon: an upright flank sees half as much of it as the belly. The sky light does not know about the ground.
   float furDown = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y;
   reflectedLight.indirectDiffuse += uBounce * furDown * uGround * furScattered(mix(0.35, 1.0, furLight), material.diffuseContribution) * BRDF_Lambert(material.diffuseContribution);
-  reflectedLight.indirectSpecular *= mix(1.0, mix(mix(0.12, 0.38, furGuard), 0.85, furSoaked), furShare);
+  reflectedLight.indirectSpecular *= mix(1.0, mix(mix(mix(0.12, 0.38, furGuard), 0.85, furSoaked), 0.08, furPowder), furShare);
   // A film of water on the hair mirrors the sky where one looks along it.
   float furGraze = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
-  reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * furShare * furWet * furMassSeen * mix(0.5, 1.0, furSoaked) * (0.012 + 0.32 * furGraze * furGraze * furGraze);
+  reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * furShare * furWet * furMassSeen * mix(0.5, 1.0, furSoaked) * (0.012 + 0.32 * furGraze * furGraze * furGraze) * (1.0 - furPowder);
 `;
 
 /** Light is lost on its way through the water, so the body fades into it with depth instead of glowing through. */
