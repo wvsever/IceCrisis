@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { reviewHead, reviewAssetSha256 } from '../e2e/pb10-node.mjs';
 import { sha256 } from '../e2e/runtime-evidence.mjs';
 
@@ -10,7 +10,8 @@ test('PB-09 registered live fur optics and animated lighting on actual requested
   test.setTimeout(240_000);
   const requested = process.env.GPU_CI_BACKEND, head = reviewHead();
   expect(['webgpu', 'webgl2']).toContain(requested);
-  const register = await readFile(new URL('../../docs/owner-approved-models.md', import.meta.url), 'utf8');
+  // Read the exact commit object, including in a game-only sparse checkout (#598).
+  const register = execFileSync('git', ['show', head + ':games/arctic-leap/docs/owner-approved-models.md'], { encoding: 'utf8' });
   const approved = register.match(/\| `polar-bear-cub\.glb` \| `([a-f0-9]{64})` \|/)?.[1];
   expect(approved, 'registered owner-approved hash').toBeTruthy();
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
