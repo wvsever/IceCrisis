@@ -3,7 +3,7 @@ import type { WebGPUOpenFailure } from './webgpu-graphics';
 
 export type BackendRequest = 'auto' | GraphicsBackend;
 export type SelectionReason = 'qualification-gate-closed' | 'explicit-webgl2' | 'profile-unsupported' |
-  'native-webgpu' | 'device-requirements' | WebGPUOpenFailure |
+  'native-webgpu' | WebGPUOpenFailure |
   'scene-construction-failed' | 'scene-validation-failed' | 'scene-initialization-timed-out' | 'scene-device-lost' |
   'first-frame-failed' | 'first-frame-timed-out' | 'first-frame-device-lost';
 export interface StartupSelection {
@@ -47,7 +47,7 @@ export type Admission<T> = { selection: StartupSelection; session?: T };
 
 /** No gameplay state is created during admission. Forced WebGPU never silently falls back. */
 export async function admitBackend<T extends Session>(requested: BackendRequest, enabled: boolean,
-  profileSupported: boolean, shadowSize: number, open: () => Promise<Open<T>>): Promise<Admission<T>> {
+  profileSupported: boolean, textureDimension: number, open: () => Promise<Open<T>>): Promise<Admission<T>> {
   const fallback = (reason: SelectionReason): Admission<T> => {
     if (requested === 'webgpu') throw new BackendStartupError(reason);
     return { selection: { requested, selected: 'webgl2', reason } };
