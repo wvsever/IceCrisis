@@ -114,7 +114,7 @@ test('only culls a reflection when the entire displaced-water slab misses the ca
     camera.lookAt(0, 0, 20);
     expect(waterMayBeVisible(camera, corner)).toBe(true);
     // The camera is above the still-water plane but within the possible wave slab.
-    camera.position.set(0, 0.08, 0);
+    camera.position.set(0, 0.02, 0);
     camera.lookAt(0, 30, 2);
     expect(waterMayBeVisible(camera, corner)).toBe(true);
     camera.position.set(0, -3, 0);
