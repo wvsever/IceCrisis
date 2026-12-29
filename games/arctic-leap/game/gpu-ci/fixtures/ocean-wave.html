@@ -60,12 +60,13 @@ async function init() {
   renderer.domElement.style.display = 'none';
   target = new RenderTarget(width, height);
   renderer.setRenderTarget(target);
-  window.drawOcean = async ({ quality, time, distance, section = null, optics = false, mirrorX = null }) => {
+  window.drawOcean = async ({ quality, time, distance, section = null, optics = false, mirrorX = null, edgeShading = false, edges = [] }) => {
     if (ocean) scene.remove(ocean);
     owner?.material.dispose();
     reflection?.dispose();
     reflection = mirrorX === null ? null : createOceanReflection(quality, width, height);
-    owner = createOceanWaveMaterial(quality, undefined, { submergedIce: optics, reflection: reflection ?? undefined });
+    owner = createOceanWaveMaterial(quality, undefined, { submergedIce: optics, reflection: reflection ?? undefined, iceEdges: edgeShading });
+    owner.setIceEdges(edges);
     owner.setSubmergedIce(section);
     owner.setTime(time);
     ocean = new Mesh(geometry, owner.material);
@@ -107,7 +108,7 @@ async function init() {
       }
     }
     if (failure || deviceLoss || errors.length) throw Error([failure, deviceLoss, ...errors].filter(Boolean).join('; '));
-    return { requested, actual, quality, time, distance, optics, section, ...stats,
+    return { requested, actual, quality, time, distance, optics, section, edgeShading, edges, ...stats,
       gpuTime: 'not measured', reflectionPasses: reflection?.passes ?? 0,
       reflectionDimensions: reflection?.dimensions ?? null };
   };
