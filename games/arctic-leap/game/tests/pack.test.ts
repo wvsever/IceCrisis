@@ -91,3 +91,44 @@ test('only floes in view are drawn, and distant ones simply', () => {
   expect(PACK_FAR).toBeGreaterThan(PACK_CLEARANCE);
   ice.dispose();
 });
+
+test.each(Array.from({ length: PACK_SHAPES }, (_, i) => i))('shape %i has a recessed waterline and matching major LOD corners', (shape) => {
+  const high = packGeometry(shape), low = packGeometry(shape, true);
+  const a = high.getAttribute('position'), b = low.getAttribute('position');
+  const wet = Array.from({ length: a.count }, (_, i) => i).filter(i => a.getY(i) === 0);
+  const spokes = wet.length;
+  expect(spokes).toBeGreaterThanOrEqual(12);
+  for (let i = 0; i < spokes; i++) {
+    const waterline = 2 * spokes + i, lip = 4 * spokes + i;
+    expect(wet[i]).toBe(waterline);
+    expect(Math.hypot(a.getX(waterline), a.getZ(waterline))).toBeLessThan(Math.hypot(a.getX(lip), a.getZ(lip)));
+    if (i % 2 === 0) {
+      // The distant mesh keeps the very same keel and upper outline corners.
+      for (const [hi, lo] of [[i, i / 2], [lip, spokes / 2 + i / 2]] as const) {
+        expect([a.getX(hi), a.getY(hi), a.getZ(hi)]).toEqual([b.getX(lo), b.getY(lo), b.getZ(lo)]);
+      }
+    }
+  }
+  expect(Math.min(...Array.from({ length: spokes }, (_, i) => a.getY(i)))).toBeLessThan(-2);
+  const again = packGeometry(shape);
+  expect(again.getAttribute('position').array).toEqual(a.array);
+  expect(again.index!.array).toEqual(high.index!.array);
+  high.dispose(); low.dispose(); again.dispose();
+});
+
+test.each(Array.from({ length: PACK_SHAPES - PACK_RIDGED }, (_, i) => i))('shape %i has a watertight body at both levels', (shape) => {
+  for (const simple of [false, true]) {
+    const geometry = packGeometry(shape, simple), index = geometry.index!.array;
+    const edges = new Map<string, number>();
+    for (let i = 0; i < index.length; i += 3) {
+      const corners = [index[i]!, index[i + 1]!, index[i + 2]!];
+      for (let j = 0; j < 3; j++) {
+        const a = corners[j]!, b = corners[(j + 1) % 3]!;
+        const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+        edges.set(key, (edges.get(key) ?? 0) + 1);
+      }
+    }
+    expect([...edges.values()].every(count => count === 2)).toBe(true);
+    geometry.dispose();
+  }
+});

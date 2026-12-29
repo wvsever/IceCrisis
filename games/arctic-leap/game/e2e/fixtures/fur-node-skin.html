@@ -59,6 +59,7 @@ async function initialize() {
   geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
   const source = new MeshStandardMaterial({ color: 0xe9e3d8, roughness: 0.85 });
   const coat = new NodeCoatSkin(source, geometry);
+  const baseline = new NodeCoatSkin(source, geometry, 0);
   const model = new Object3D(), bone = new Bone(), skin = new SkinnedMesh(geometry, coat.material);
   model.add(bone, skin); scene.add(model); scene.updateMatrixWorld(true);
   const skeleton = new Skeleton([bone]); skin.bind(skeleton);
@@ -68,8 +69,9 @@ async function initialize() {
     const dry = dryCoat();
     const weather = profile === 'wet' ? { ...dry, wet: 1, line: 1 } :
       profile === 'snow' ? { ...dry, snow: 1, coatSnow: 1 } : dry;
-    coat.weather(weather); shells.weather(weather);
-    shells.setLayers(profile === 'skin-only' ? 0 : profile === 'reduced' ? 4 : 12);
+    coat.weather(weather); baseline.weather(weather); shells.weather(weather);
+    skin.material = profile === 'skin-baseline' ? baseline.material : coat.material;
+    shells.setLayers(profile === 'skin-only' || profile === 'skin-baseline' ? 0 : profile === 'reduced' ? 4 : 12);
     bone.position.x = profile === 'deformed' ? 0.16 : 0;
     if (device) device.pushErrorScope('validation');
     renderer.info.reset();
@@ -87,7 +89,7 @@ async function initialize() {
       draws: stats.drawCalls, hardware: 'unqualified browser fixture',
       gpuTime: 'not measured', geometryVertices: position.count, shellLayers: shells.mesh.geometry.instanceCount };
   };
-  window.disposeCoat = () => { renderer.setRenderTarget(null); target.dispose(); shells.dispose(); coat.dispose(); source.dispose(); geometry.dispose(); skeleton.dispose(); renderer.dispose(); };
+  window.disposeCoat = () => { renderer.setRenderTarget(null); target.dispose(); shells.dispose(); coat.dispose(); baseline.dispose(); source.dispose(); geometry.dispose(); skeleton.dispose(); renderer.dispose(); };
   await window.drawCoat('dry');
   window.coatResult = { status: 'ready', actual };
 }

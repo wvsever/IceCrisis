@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { float, vec2 } from 'three/tsl';
 import { oceanSurfaceHeightNode } from '../src/rendering/ocean-surface-node';
 import { createOceanWaveMaterial } from '../src/rendering/ocean-wave-material';
-import { iceTransmissionAt, refractedWaterRay, WATER_IOR } from '../src/rendering/ocean-optics';
+import { iceTransmissionAt, refractedWaterRay, submergedIcePath, WATER_IOR } from '../src/rendering/ocean-optics';
 import type { FoamSurfaceNode } from '../src/rendering/effects/foam-node';
 
 test('shared height node conforms to the foam vertex contract', () => {
@@ -41,4 +41,29 @@ test('opt-in section rejects invalid input and supports deterministic reset', ()
     optical.setSubmergedIce({ ...ice, x: 4, yaw: 1.2 });
     optical.setSubmergedIce(null);
   } finally { base.material.dispose(); optical.material.dispose(); }
+});
+
+test('submerged ice attenuates incident and outgoing light, not just the camera ray', () => {
+  const normal = submergedIcePath(0, 2, -1);
+  expect(normal).toEqual({ viewPath: 2, opticalPath: 4, visibility: 1 });
+  const oblique = submergedIcePath(0, 2, -0.5);
+  expect(oblique).toEqual({ viewPath: 4, opticalPath: 6, visibility: 1 });
+  const incidentAndOutgoing = iceTransmissionAt(normal.opticalPath);
+  const outgoingOnly = iceTransmissionAt(normal.viewPath);
+  incidentAndOutgoing.forEach((v, i) => expect(v).toBeLessThan(outgoingOnly[i]!));
+  expect(iceTransmissionAt(oblique.opticalPath)[0]).toBeLessThan(incidentAndOutgoing[0]!);
+});
+
+test('emergent, upward and unreachable proxy intersections contribute no ice', () => {
+  for (const [y, depth, ray] of [[-0.6, 0.5, -1], [-0.5, 0.5, -1], [0, 1, 0.1],
+    [0, 1, 0], [0, 1, -0.05], [0, 12, -0.2]] as const) {
+    const result = submergedIcePath(y, depth, ray);
+    expect(result.visibility).toBe(0);
+    expect(Number.isFinite(result.opticalPath)).toBe(true);
+    expect(result.viewPath).toBeLessThanOrEqual(48);
+  }
+  expect(submergedIcePath(-0.49, 0.5, -1).visibility).toBeGreaterThan(0);
+  expect(submergedIcePath(-0.49, 0.5, -1).visibility).toBeLessThan(1);
+  expect(submergedIcePath(0, 10, -0.25).visibility).toBeGreaterThan(0);
+  expect(submergedIcePath(0, 10, -0.25).visibility).toBeLessThan(1);
 });
