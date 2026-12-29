@@ -56,13 +56,14 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       ['proxy', 'high', 4, 'no-crystals', { crystalDetail: false }],
       ['proxy', 'high', 16],
       ['proxy', 'high', 16, 'no-crystals', { crystalDetail: false }],
-      ['proxy', 'high', 4, 'paw', {}, 'paw'],
-      ['proxy', 'high', 4, 'paw-no-compression', { contactCompression: false }, 'paw'],
-      ['proxy', 'high', 4, 'other-level', {}, 'other-level'],
-      ['proxy', 'high', 4, 'other-level-no-compression', { contactCompression: false }, 'other-level'],
-      ['proxy', 'high', 4, 'body', {}, 'body'],
-      ['proxy', 'high', 4, 'body-no-compression', { contactCompression: false }, 'body'],
-      ['proxy', 'high', 4, 'released'],
+      ['pressure', 'high', 4],
+      ['pressure', 'high', 4, 'paw', {}, 'paw'],
+      ['pressure', 'high', 4, 'paw-no-compression', { contactCompression: false }, 'paw'],
+      ['pressure', 'high', 4, 'other-level', {}, 'other-level'],
+      ['pressure', 'high', 4, 'other-level-no-compression', { contactCompression: false }, 'other-level'],
+      ['pressure', 'high', 4, 'body', {}, 'body'],
+      ['pressure', 'high', 4, 'body-no-compression', { contactCompression: false }, 'body'],
+      ['pressure', 'high', 4, 'released'],
     ]) {
       const settings = { kind, detail, distance, seeded: 123, features, pressure };
       const result = await page.evaluate(s => window.drawIce(s), settings);
@@ -92,16 +93,18 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
     expect(far.pixelHash, 'crystal highlights must vanish beyond 10 m').toBe(receipts.get('proxy-high-16-no-crystals').pixelHash);
     // Compression is distinguishable from the pre-existing AO because each
     // pair has identical contact depth, position, camera and geometry.
-    const paw = receipts.get('proxy-high-4-paw');
-    const without = receipts.get('proxy-high-4-paw-no-compression');
+    const untouched = receipts.get('pressure-high-4');
+    const paw = receipts.get('pressure-high-4-paw');
+    const without = receipts.get('pressure-high-4-paw-no-compression');
     expect(paw.pixelHash, 'paw compression must change near-field pixels').not.toBe(without.pixelHash);
-    expect(paw.draws).toBe(near.draws);
-    expect(paw.triangles).toBe(near.triangles);
+    expect(without.pixelHash, 'existing contact AO must respond to the pressure stimulus').not.toBe(untouched.pixelHash);
+    expect(paw.draws).toBe(untouched.draws);
+    expect(paw.triangles).toBe(untouched.triangles);
     for (const variant of ['other-level', 'body']) {
-      expect(receipts.get('proxy-high-4-' + variant).pixelHash, variant + ' must not compress snow')
-        .toBe(receipts.get('proxy-high-4-' + variant + '-no-compression').pixelHash);
+      expect(receipts.get('pressure-high-4-' + variant).pixelHash, variant + ' must not compress snow')
+        .toBe(receipts.get('pressure-high-4-' + variant + '-no-compression').pixelHash);
     }
-    expect(receipts.get('proxy-high-4-released').pixelHash, 'released paw must restore untouched snow').toBe(near.pixelHash);
+    expect(receipts.get('pressure-high-4-released').pixelHash, 'released paw must restore untouched snow').toBe(untouched.pixelHash);
     expect(measurements[0].triangles).toBe(measurements[3].triangles);
     expect(measurements[4].triangles).toBe(measurements[5].triangles);
     expect(navigations, 'Fixture document must not reload during GPU qualification').toBe(1);
