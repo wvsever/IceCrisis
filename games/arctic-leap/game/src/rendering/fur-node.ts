@@ -106,7 +106,7 @@ class FurLight extends PhysicalLightingModel {
       return smoothstep(-1, 0, th).mul(pow(th.mul(th).oneMinus().max(1e-6), power.mul(0.5)));
     };
     const first = lobe(normalize(t.sub(n.mul(shift.add(0.10)))), mix(mix(16, 36, guard), 70, wet)), second = lobe(normalize(t.add(n.mul(shift.add(0.16)))), float(10));
-    const shine = vec3(mix(mix(0.024, 0.045, guard), mix(seen.mass, 1.4, seen.soaked).mul(0.075), wet)).mul(first).add(diffuseColor.rgb.mul(0.025).mul(second));
+    const shine = vec3(mix(mix(0.024, 0.045, guard), mix(seen.mass, 1.4, seen.soaked).mul(0.105), wet)).mul(first).add(diffuseColor.rgb.mul(0.025).mul(second));
     directSpecular.addAssign(color.mul(share).mul(nl.mul(1.4).add(0.25).clamp(0, 1)).mul(seen.light).mul(step(1e-6, reach)).mul(shine));
   }
 
@@ -315,9 +315,9 @@ export function nodeHair(): Hair {
         const loose = smoothstep(0.001, 0.008, length(flow).add(stand)).toVar();
         if (!lock) { wisp.addAssign(hung.x.sub(0.6).mul(1.3).mul(loose)); seen.relief.addAssign(hung.y.mul(0.5).mul(loose).mul(wet.oneMinus())); }
         strings.assign(mix(strings, hung, wet.mul(loose)));
-        const sleek = wet.mul(mix(0.05, 0.50, smoothstep(0.25, 0.75, strand(at.mul(PATCH).add(0.37), detail, PATCH).b)));
+        const sleek = wet.mul(mix(0.05, 0.35, smoothstep(0.25, 0.75, strand(at.mul(PATCH).add(0.37), detail, PATCH).b)));
         strings.assign(mix(strings, vec3(0.85, 0, strings.z), sleek));
-        seen.relief.assign(seen.relief.mul(wet.mul(0.6).oneMinus()).add(strings.y));
+        seen.relief.assign(seen.relief.mul(wet.mul(0.6).oneMinus()).add(strings.y.mul(1.8)));
         tone.assign(mix(tone, strings.z, wet.mul(0.6)));
       });
       // From afar the wet strings are these locks, drawn together.
@@ -333,13 +333,13 @@ export function nodeHair(): Hair {
       // Painted colour may be strong; hair scatters light until only a hint of it is left.
       color.assign(mix(color, vec3(1, 0.97, 0.91).mul(max(color.r, max(color.g, color.b))), share.mul(0.6)));
       // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-      const tint = mix(vec3(0.90, 0.85, 0.77), vec3(0.96, 0.94, 0.90), mix(seen.guard, seen.tip, 0.35)).mul(seen.shift.mul(0.08).mul(far.mul(0.65).oneMinus()).add(0.96));
-      color.mulAssign(mix(vec3(1), tint.mul(mix(vec3(1), mix(vec3(0.62, 0.60, 0.56), vec3(1, 0.98, 0.94), strings.x), wet)), share));
+      const tint = mix(vec3(0.94, 0.905, 0.845), vec3(0.98, 0.965, 0.935), mix(seen.guard, seen.tip, 0.35)).mul(seen.shift.mul(0.08).mul(far.mul(0.65).oneMinus()).add(0.96));
+      color.mulAssign(mix(vec3(1), tint.mul(mix(vec3(1), mix(vec3(0.70, 0.69, 0.67), vec3(1.10, 1.09, 1.07), strings.x), wet)), share));
       // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
       color.mulAssign(mix(vec3(1), vec3(0.78, 0.75, 0.70), wet.mul(share.oneMinus())));
-      // Just above the water the coat is soaked, and darker still.
+      // Just above the water the coat is soaked, and a little darker still. A swimming polar bear stays nearly white.
       seen.soaked.assign(wet.mul(smoothstep(-0.10, -0.005, sunk)));
-      color.mulAssign(wet.mul(0.14).oneMinus().mul(seen.soaked.mul(0.22).oneMinus()));
+      color.mulAssign(wet.mul(0.04).oneMinus().mul(seen.soaked.mul(0.10).oneMinus()));
       if (!lock) {
         // Loose snow holds on to the hair of the paws, and powder settles on the back, head and shoulders.
         const paws = snow.mul(share).mul(smoothstep(0.02, 0.17, root.y).oneMinus()).mul(smoothstep(0.55, 0.95, seen.tip)).mul(smoothstep(0.40, 0.75, tone));

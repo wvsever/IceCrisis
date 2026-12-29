@@ -19,3 +19,7 @@ Measured on one laptop with Intel Arc graphics, WebGPU at 1920×1080, two runs e
 
 ## Not done
 Proportions, face, paws and clips are part of the model, which needs Blender to rebuild and [the owner's approval](../../docs/owner-approved-models.md) to replace. There is no automated picture comparison of the bear yet.
+
+## Wet coat, second round
+
+A photographed [swimming polar bear](https://en.wikipedia.org/wiki/File:Polar_bear_arctic.JPG) stays nearly white. The wet coat was too dark and too smooth, like clay. It now darkens far less, and the strings of wet hair have more relief and more contrast with the partings between them. WebGL and WebGPU use the same numbers. The graphics cost of the bear did not change measurably (High 2.10 to 2.06 ms, Low 0.92 to 0.82 ms, with the longer-necked model in the second figure).

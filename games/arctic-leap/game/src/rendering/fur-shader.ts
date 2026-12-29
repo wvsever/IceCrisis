@@ -24,7 +24,7 @@ export const furUniforms = (strands: Data3DTexture): FurUniforms => ({
   uGround: { value: SNOW_LIGHT.clone() },
   /** Height of the water around the bear: at x = z = 0, and its slope along x and z. */
   uSea: { value: new Vector3() },
-  uRootTint: { value: new Color(0.90, 0.85, 0.77) },
+  uRootTint: { value: new Color(0.94, 0.905, 0.845) },
 });
 
 const VERTEX_PARS = /* glsl */ `
@@ -305,9 +305,9 @@ const FRAGMENT_COVERAGE = /* glsl */ `
 #endif
     strings = mix(strings, hung, furWet * loose);
     float sleek = textureGrad(uStrands, furRoot * ${PATCH} + 0.37, furDx * ${PATCH}, furDy * ${PATCH}).b;
-    sleek = furWet * mix(0.05, 0.50, smoothstep(0.25, 0.75, sleek));
+    sleek = furWet * mix(0.05, 0.35, smoothstep(0.25, 0.75, sleek));
     strings = mix(strings, vec3(0.85, 0.0, strings.z), sleek);
-    furRelief = furRelief * (1.0 - 0.6 * furWet) + strings.y;
+    furRelief = furRelief * (1.0 - 0.6 * furWet) + 1.8 * strings.y;
     furTone = mix(furTone, strings.z, 0.6 * furWet);
   }
   // From afar the wet strings are these locks, drawn together.
@@ -330,15 +330,15 @@ const FRAGMENT_COVERAGE = /* glsl */ `
   float furPale = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
   diffuseColor.rgb = mix(diffuseColor.rgb, furPale * vec3(1.0, 0.97, 0.91), 0.6 * furSkinShare);
   // Hair is warm at the root and pale at the tip, and no two tufts have quite the same colour.
-  vec3 furTint = mix(uRootTint, vec3(0.96, 0.94, 0.90), mix(furGuard, furTip, 0.35));
+  vec3 furTint = mix(uRootTint, vec3(0.98, 0.965, 0.935), mix(furGuard, furTip, 0.35));
   // Fade fine variation with pixel footprint; these are linear reflectance multipliers.
   furTint *= (0.96 + 0.08 * furShift * (1.0 - 0.65 * furFar));
-  diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.62, 0.60, 0.56), vec3(1.0, 0.98, 0.94), strings.x), furWet), furSkinShare);
+  diffuseColor.rgb *= mix(vec3(1.0), furTint * mix(vec3(1.0), mix(vec3(0.70, 0.69, 0.67), vec3(1.10, 1.09, 1.07), strings.x), furWet), furSkinShare);
   // Bare skin gets as dark as the wet hair around it, or it shows as a pale ring around the eyes.
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.75, 0.70), furWet * (1.0 - furSkinShare));
-  // Just above the water the coat is soaked, and darker still.
+  // Just above the water the coat is soaked, and a little darker still. A swimming polar bear stays nearly white.
   furSoaked = furWet * smoothstep(-0.10, -0.005, vFurSunk);
-  diffuseColor.rgb *= (1.0 - 0.14 * furWet) * (1.0 - 0.22 * furSoaked);
+  diffuseColor.rgb *= (1.0 - 0.04 * furWet) * (1.0 - 0.10 * furSoaked);
 #ifndef FUR_LOCK
   // Loose snow holds on to the hair of the paws.
   float furSnow = uSnow * furSkinShare * (1.0 - smoothstep(0.02, 0.17, vFurRoot.y)) * smoothstep(0.55, 0.95, furTip) * smoothstep(0.40, 0.75, furTone);
@@ -403,7 +403,7 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
   float shift = furShift * 0.20;
   float primaryPower = mix(mix(16.0, 36.0, furGuard), 70.0, furWet);
   float first = furLobe(normalize(t - n * (0.10 + shift)), h, primaryPower), second = furLobe(normalize(t + n * (0.16 + shift)), h, 10.0);
-  vec3 shine = vec3(mix(mix(0.024, 0.045, furGuard), 0.075 * mix(furMassSeen, 1.4, furSoaked), furWet)) * first + material.diffuseContribution * 0.025 * second;
+  vec3 shine = vec3(mix(mix(0.024, 0.045, furGuard), 0.105 * mix(furMassSeen, 1.4, furSoaked), furWet)) * first + material.diffuseContribution * 0.025 * second;
   reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * furLight * validHalf * shine;
 }
 #undef RE_Direct
