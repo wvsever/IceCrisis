@@ -307,6 +307,12 @@ def jaw_share(z):
     return smoothstep(LIP_CORNER - .002, LIP_CORNER + .042, z)
 
 
+def close_corners(points, share):
+    """Points at the same spot get the same share, the smallest: roof and floor that touch in the corner may not part there."""
+    same = (np.abs(points[:, None] - points[None]) < 2e-5).all(2)
+    return np.where(same, share, np.inf).min(1)
+
+
 def lining(verts, tri, field):
     """Roof, floor and throat of the mouth, growing inwards from the cut edges of the skin; and its share of the jaw."""
     e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
@@ -331,7 +337,7 @@ def lining(verts, tri, field):
         slope = core.gradient(field, v[n:].astype(np.float32), .002)
         v[n:] -= slope * np.maximum(field(v[n:]) + .007, 0)[:, None]
     t = bio.drop_flat(t, v)
-    return (v, t, patch("lining")(np.concatenate(uv))[t.ravel()], smooth_normals(v, t)), np.concatenate(share)
+    return (v, t, patch("lining")(np.concatenate(uv))[t.ravel()], smooth_normals(v, t)), close_corners(v, np.concatenate(share))
 
 
 def cut_mouth(verts, tri):

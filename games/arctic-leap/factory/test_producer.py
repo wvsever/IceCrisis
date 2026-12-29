@@ -228,6 +228,10 @@ class BearSurface(unittest.TestCase):
         points = np.stack([bear_rig.EYE, bear_rig.at(0, .668, .625)])
         self.assertEqual(np.abs(bear_coat.hair(points, np.tile([0, 0, 1.], (2, 1)))).max(), 0)
 
+    def test_the_mouth_lining_moves_as_one_where_it_touches(self):
+        points = np.array([[0, 0, 0], [0, 0, 0], [0, 0, 1e-5], [0, 0, 1e-3], [.1, 0, 0]])
+        np.testing.assert_array_equal(bear_face.close_corners(points, np.array([0, .3, .2, .4, .5])), [0, 0, 0, .4, .5])
+
     def test_closed_lids_meet_and_cover_the_opening_and_open_ones_clear_it(self):
         upper, lower = bear_face.lid(True), bear_face.lid(False)
         turned = [(p[0] - bear_rig.EYE) @ rig.rx(a).T for p, a in ((upper, bear_rig.LID_CLOSED), (lower, bear_rig.LIDLOW_CLOSED))]
