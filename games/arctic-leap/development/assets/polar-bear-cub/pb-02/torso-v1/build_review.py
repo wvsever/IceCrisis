@@ -15,6 +15,8 @@ sys.path.insert(0, str(REPO / "games/arctic-leap/factory/producer"))
 import bear
 import bear_rig
 import worker
+# Blender --python does not guarantee that the script directory is on sys.path.
+sys.path.insert(0, str(HERE))
 from body_profile import review_field
 
 
