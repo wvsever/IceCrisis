@@ -259,13 +259,20 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     kinds = np.repeat([FUR, NOSE, PAD], [len(v) for v, _, _ in parts])
     joined, normals = (np.concatenate([p[i] for p in parts]) for i in (0, 2))
     start = np.cumsum([0] + [len(v) for v, _, _ in parts])
-    known = {v.tobytes(): i for i, v in enumerate(joined)}
+    # Check and repair tangent frames on the actual exported positions.
+    # The final neck/head reach can change a valid author-space tangent into
+    # a degenerate one. Keep the original positions for coat baking and skinning.
+    exported = reach(joined)
+    known = {v.tobytes(): i for i, v in enumerate(exported)}
 
     def source(v):
         return np.array([known[x.tobytes()] for x in v])
-    verts, tri, uv, normals = bio.surface(joined, np.concatenate([t + s for (_, t, _), s in zip(parts, start)]),
-                                          lambda v: normals[source(v)], spread=enlarge)
-    kind = kinds[source(verts)]
+
+    export_verts, tri, uv, normals = bio.surface(
+        exported, np.concatenate([t + s for (_, t, _), s in zip(parts, start)]),
+        lambda v: normals[source(v)], spread=lambda v: enlarge(joined[source(v)]))
+    indices = source(export_verts)
+    verts, kind = joined[indices], kinds[indices]
     bones = skeleton()
     names, weights = weigh(verts, tri, kind, bones)
 
@@ -282,11 +289,14 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     maps = np.zeros((*mask.shape, 6), np.float32)
     maps[mask] = np.concatenate([color, occ[:, None], rough[:, None], np.zeros((len(occ), 1))], 1)
     maps = core.dilate(maps, mask)
-    body = bio.mesh_object("Bear body", reach(verts), tri, uv, normals)
+    body = bio.mesh_object("Bear body", export_verts, tri, uv, normals)
     body.data.materials.append(bio.material("bear-coat", core.to8(maps[..., :3]), core.to8(maps[..., 3:]), core.encode_normal(normal)))
     tip = hair(verts, normals) * (kind == FUR)[:, None]
     tip = soften(tri, tip, np.linalg.norm(tip, axis=1) < 1e-6, 3)
     bio.extra(body, tri, np.concatenate([tip, bear_coat.clumping(verts)[:, None]], 1))
+    # Grooming channels are payloads, not the normal map's tangent UV set.
+    body.data.uv_layers.active = body.data.uv_layers["UVMap"]
+    body.data.uv_layers["UVMap"].active_render = True
 
     rng = np.random.default_rng(3)
     a, b, c = verts[tri[:, 0]], verts[tri[:, 1]], verts[tri[:, 2]]
