@@ -46,6 +46,16 @@ test('GPU-06 daylight and numeric cloud transmission on actual requested backend
         captures.push(await page.locator('#daylight-capture').screenshot({ path: info.outputPath('daylight-' + mode + '.png') }));
       }
       for (const [i, capture] of captures.slice(1).entries()) expect(capture.equals(captures[0]), frames[i + 1].mode + ' screenshot matches combined').toBe(false);
+      const stability = await page.evaluate(() => window.sampleShadowStability());
+      expect(stability.initial.distinctColors).toBeGreaterThan(16);
+      expect(stability.initial.changedPixels).toBe(0);
+      // One RGBA8 code allows negligible rounding differences, not visible
+      // changes in a shadow edge. Check the actual moving-caster control too.
+      expect(stability.subTexel.maxChannelDelta, 'sub-texel shadow stability').toBeLessThanOrEqual(1);
+      expect(stability.movingCaster.changedPixels, 'moving-caster positive control').toBeGreaterThan(0);
+      expect(stability.movingCaster.maxChannelDelta).toBeGreaterThan(1);
+      expect(stability.restored.maxChannelDelta, 'restored scene').toBeLessThanOrEqual(1);
+      console.log('GPU-06 rendered shadow stability:', JSON.stringify(stability));
       const samples = await page.evaluate(() => window.sampleCloudTransmission());
       expect(samples.map(s => s.opacities)).toEqual([[0, 0, 0], [0.6, 0.5, 0.25], [0.2, 1, 0.3]]);
       for (const sample of samples) {
@@ -57,7 +67,7 @@ test('GPU-06 daylight and numeric cloud transmission on actual requested backend
       }
       expect(await page.evaluate(() => window.daylightGpuErrors)).toEqual([]);
       const evidence = { head: process.env.HEAD_SHA, requested, actual: requested, status: 'verified',
-        browser: browser.version(), frames, samples, environment: 'software CI synthetic lighting, not physical hardware or playable qualification' };
+        browser: browser.version(), frames, samples, stability, environment: 'software CI synthetic lighting, not physical hardware or playable qualification' };
       await info.attach('gpu06-lighting-witness', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });
       console.log('GPU-06 strict lighting witness:', JSON.stringify(evidence));
     } finally {

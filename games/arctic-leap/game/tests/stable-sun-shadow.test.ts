@@ -63,3 +63,33 @@ test('debug tracking reports actual alignment and bounded focus displacement', (
   }
   sun.shadow.dispose();
 });
+
+test('near-pole fallback is history independent when returning to ordinary daylight', () => {
+  const first = createDaylightSun(QUALITY.medium), second = createDaylightSun(QUALITY.medium);
+  const a = new StableSunShadow(first), b = new StableSunShadow(second);
+  const focus = { x: 2.371, y: 0.1, z: -5.337 };
+  a.follow(focus, new Vector3(0, 1, 0));
+  expect(first.shadow.camera.up.toArray()).toEqual([0, 0, 1]);
+  a.follow(focus, DAYLIGHT.sun.direction);
+  b.follow(focus, DAYLIGHT.sun.direction);
+  expect(first.shadow.camera.up.equals(second.shadow.camera.up)).toBe(true);
+  expect(first.target.position.distanceTo(second.target.position)).toBeLessThan(1e-12);
+  expect(first.position.distanceTo(second.position)).toBeLessThan(1e-12);
+  expect(a.diagnostics()).toEqual(b.diagnostics());
+  first.shadow.dispose();
+  second.shadow.dispose();
+});
+
+test('invalid map dimensions and zoom cannot corrupt the last valid shadow transform', () => {
+  const sun = createDaylightSun(QUALITY.low), tracking = new StableSunShadow(sun);
+  const focus = { x: 1, y: 0, z: 2 };
+  tracking.follow(focus, DAYLIGHT.sun.direction);
+  const before = sun.position.clone(), target = sun.target.position.clone(), up = sun.shadow.camera.up.clone();
+  sun.shadow.mapSize.set(-1024, -1024);
+  sun.shadow.camera.zoom = -1;
+  expect(() => tracking.follow(focus, DAYLIGHT.sun.direction)).toThrow();
+  expect(sun.position.equals(before)).toBe(true);
+  expect(sun.target.position.equals(target)).toBe(true);
+  expect(sun.shadow.camera.up.equals(up)).toBe(true);
+  sun.shadow.dispose();
+});
