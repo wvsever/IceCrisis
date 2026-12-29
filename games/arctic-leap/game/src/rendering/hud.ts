@@ -1,9 +1,9 @@
 import { nextMultiplier } from '../session/score';
 import { RECOVERY } from '../simulation/constants';
-import { missOf } from '../feedback/aim';
+import { gameplayGuidance } from '../feedback/guidance';
 import { LOW_ENERGY } from '../feedback/moments';
-import type { Course } from '../simulation/course';
-import { climbTarget, type GameState, type JumpPrediction } from '../simulation/simulation';
+import { catchable, type Course } from '../simulation/course';
+import type { GameState, JumpPrediction } from '../simulation/simulation';
 
 export interface PanelAction { label: string; run(): void }
 
@@ -14,9 +14,6 @@ function element(parent: Element, tag: string, className = '', text = ''): HTMLE
   parent.append(e);
   return e;
 }
-
-const VERDICT = { safe: 'Predicted safe landing', uncertain: 'Uncertain landing', water: 'Lands in the water' } as const;
-const MISS = { short: 'too short', far: 'too far', left: 'too far left', right: 'too far right' } as const;
 
 interface Meter { row: HTMLElement; label: HTMLElement; track: HTMLElement; bar: HTMLElement; value: HTMLElement }
 
@@ -33,6 +30,9 @@ export class Hud {
   private readonly charge: Meter;
   private panel: HTMLElement | null = null;
   private popupUntil = 0;
+  private course: Course | null = null;
+  private totalFish = 0;
+  private lastTick = -1;
 
   constructor(private readonly container: HTMLElement) {
     this.root = element(container, 'div', 'hud');
@@ -82,8 +82,17 @@ export class Hud {
   update(course: Course, state: GameState, preview: JumpPrediction | null, furthest: number, notice: string, now: number) {
     const set = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text; };
     const { score, bear } = state;
+    if (this.course !== course) {
+      this.course = course;
+      this.totalFish = catchable(course);
+    }
+    if (state.tick < this.lastTick) {
+      this.popupUntil = 0;
+      this.popup.textContent = '';
+    }
+    this.lastTick = state.tick;
     set(this.points, String(score.points));
-    set(this.detail, `${score.fish} / ${course.fish.length} fish · ${score.metres} m · Next catch ×${nextMultiplier(score)}`);
+    set(this.detail, `${score.fish} / ${this.totalFish} fish · ${score.metres} m · Next catch ×${nextMultiplier(score)}`);
     const floe = `Floe ${furthest + 1} of ${course.floes.length}`;
     set(this.floe, floe);
     this.setMeter(this.progress, course.floes.length > 1 ? furthest / (course.floes.length - 1) : 1, floe);
@@ -94,16 +103,11 @@ export class Hud {
     this.energy.row.classList.toggle('low', energy < LOW_ENERGY);
     set(this.energy.label, energy < LOW_ENERGY ? 'Low energy' : 'Energy');
     this.charge.row.classList.toggle('full', bear.charge >= 1);
-    const miss = preview && missOf(course, state.tick, bear.floe, preview);
-    // A transient notice must not conceal the current landing verdict while aiming.
-    const prediction = preview ? VERDICT[preview.verdict] + (miss ? `: ${MISS[miss]}` : '') : '';
-    const text = prediction ? (notice ? `${prediction} · ${notice}` : prediction) : notice ? notice
-      : bear.mode === 'swim' ? (climbTarget(course, state) >= 0 ? 'Press E to climb out' : 'Swim to the ice')
-      : bear.mode === 'ice' && furthest === 0 ? 'Go to the edge, hold Space, let go when the landing is safe' : '';
+    const text = gameplayGuidance(course, state, preview, furthest, this.totalFish, notice);
     // With nothing to say the panel would only cover the ice in front of the bear.
     this.bottom.classList.toggle('idle', !text && energy >= 1 && bear.charge < 0);
     set(this.hint, text || (energy < LOW_ENERGY ? 'Low energy — reach the ice' : ''));
-    this.bottom.dataset.verdict = preview?.verdict ?? '';
+    this.bottom.dataset.verdict = !state.outcome && bear.mode === 'ice' && bear.charge >= 0 ? preview?.verdict ?? '' : '';
     this.popup.classList.toggle('on', now < this.popupUntil);
   }
 
