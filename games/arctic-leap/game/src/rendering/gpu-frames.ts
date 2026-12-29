@@ -9,6 +9,10 @@ export class GpuFrames {
   private pending = 0;
   private done = 0;
   private retired = false;
+  private submitted = 0;
+  private rejected = 0;
+  private peakPending = 0;
+  private failed = 0;
 
   /** `live` tells whether results still matter, `fail` receives the first and any later problem. */
   constructor(private readonly device: Pick<GPUDevice, 'pushErrorScope' | 'popErrorScope'>, private readonly live: () => boolean, private readonly fail: (message: string) => void) {}
@@ -27,13 +31,24 @@ export class GpuFrames {
   /** No room for another picture yet. */
   get busy() { return this.pending >= (this.done ? IN_FLIGHT : 1); }
 
+  /** Counts are session-local. Rejected calls do not execute their render callback. */
+  diagnostics() {
+    return { pending: this.pending, completed: this.done, submitted: this.submitted,
+      rejected: this.rejected, peakPending: this.peakPending, failed: this.failed };
+  }
+
   /** `render` resolves when the graphics card has finished the picture. After the first one it has to submit everything before it returns. */
   draw(render: () => void | Promise<void>) {
-    if (!this.active() || this.busy) return;
+    // Enforce admission at the owner, not just at the animation-frame caller.
+    if (!this.active() || this.busy) { this.rejected++; return false; }
     this.pending++;
+    this.submitted++;
+    this.peakPending = Math.max(this.peakPending, this.pending);
     void this.check(render).catch((error) => {
+      this.failed++;
       if (this.active()) this.fail(String(error));
     }).finally(() => { this.pending--; });
+    return true;
   }
 
   private async check(render: () => void | Promise<void>) {
