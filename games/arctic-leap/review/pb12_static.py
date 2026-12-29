@@ -5,6 +5,7 @@ Never writes to the repository or reads external reference photographs.
 """
 import argparse
 import hashlib
+import html
 import itertools
 import json
 import math
@@ -23,6 +24,9 @@ SCALE = 1.6
 RESOLUTION = 768
 SAMPLES = 8
 DETAIL_PROFILE = "pb12-region-bind-neutral-v1"
+TOPOLOGY_PROFILE = "pb12-topology-rig-bind-v1"
+MAX_TOPOLOGY_EDGES = 1_500_000
+MAX_RIG_BONES = 256
 DETAIL_RESOLUTION = 640
 HEAD_CENTER = (0.0, -0.445, 0.69)
 HEAD_SCALE = .55
@@ -66,6 +70,55 @@ def paw_landmarks(points):
         groups[paw_region(point)].append(point)
     require(all(groups.values()), "Missing one or more paw landmark regions")
     return groups
+
+
+def edge_incidence(edges, polygons):
+    """Indexed topology only; UV/normal splits are not welded or inferred."""
+    counts = {}
+    for a, b in edges:
+        key = tuple(sorted((a, b)))
+        require(a != b and key not in counts, "Invalid or duplicate indexed edge")
+        require(len(counts) < MAX_TOPOLOGY_EDGES, "Topology edge budget exceeded")
+        counts[key] = 0
+    face_count = 0
+    for polygon in polygons:
+        face_count += 1
+        require(face_count <= MAX_TOPOLOGY_EDGES, "Topology face budget exceeded")
+        require(len(polygon) >= 3, "Invalid polygon")
+        for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+            key = tuple(sorted((a, b)))
+            require(key in counts, "Polygon references missing indexed edge")
+            counts[key] += 1
+    return {"edges": len(counts), "polygons": face_count,
+            "looseEdges": sum(n == 0 for n in counts.values()),
+            "boundaryEdges": sum(n == 1 for n in counts.values()),
+            "twoFaceEdges": sum(n == 2 for n in counts.values()),
+            "multiFaceEdges": sum(n > 2 for n in counts.values())}
+
+
+def rig_svg(projected):
+    """Standalone matched-camera x-ray diagram, never a photorealism render."""
+    require(0 < len(projected) <= MAX_RIG_BONES, "Invalid rig inventory")
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 768 768">',
+             '<rect width="768" height="768" fill="#17212b"/>',
+             '<g stroke="#bce3f6" stroke-width="2" fill="#f3ae5a">']
+    for bone in projected:
+        head, tail = bone["head"], bone["tail"]
+        require(all(math.isfinite(v) and 0 <= v <= 1 for p in (head, tail) for v in p),
+                "Projected joint outside fixed camera")
+        x1, y1 = head[0]*768, (1-head[1])*768
+        x2, y2 = tail[0]*768, (1-tail[1])*768
+        name = html.escape(bone["name"], quote=True)
+        parts.append(f'<g><title>{name}</title><line x1="{x1:.4f}" y1="{y1:.4f}" x2="{x2:.4f}" y2="{y2:.4f}"/>'
+                     f'<circle cx="{x1:.4f}" cy="{y1:.4f}" r="3"/></g>')
+    parts += ['</g>', '<text x="16" y="28" fill="#ffffff" font-size="15">Imported bind rig / x-ray diagram</text>', '</svg>']
+    return "\n".join(parts) + "\n"
+
+
+def valid_render_png(data, resolution):
+    """Check the binary PNG signature and expected square image dimensions."""
+    return (len(data) > 100 and data[:8] == b"\x89PNG\r\n\x1a\n"
+            and struct.unpack_from(">II", data, 16) == (resolution, resolution))
 
 
 def digest(data):
@@ -266,9 +319,7 @@ def render(path, identity, out):
             scene.render.filepath = str(target)
             require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Render failed")
             data = target.read_bytes()
-            require(len(data) > 100 and data[:8] == b"\x89PNG\r\n\x1a\n"
-                    and struct.unpack_from(">II", data, 16) == (RESOLUTION, RESOLUTION),
-                    "Missing or invalid render")
+            require(valid_render_png(data, RESOLUTION), "Missing or invalid render")
             results.append({"path": target.name, "sha256": digest(data), "bytes": len(data),
                             "case": "S01" if mode == "fur-on" else "S02",
                             "mode": mode, "view": name,
@@ -295,9 +346,7 @@ def render(path, identity, out):
         scene.render.filepath = str(target)
         require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Detail render failed")
         data = target.read_bytes()
-        require(len(data) > 100 and data[:8] == b"\x89PNG\r\n\x1a\n"
-                and struct.unpack_from(">II", data, 16) == (DETAIL_RESOLUTION, DETAIL_RESOLUTION),
-                "Missing or invalid detail render")
+        require(valid_render_png(data, DETAIL_RESOLUTION), "Missing or invalid detail render")
         results.append({"path": target.name, "sha256": digest(data), "bytes": len(data),
                         "case": case, "region": region, "mode": mode, "view": view,
                         "profile": DETAIL_PROFILE, "resolution": DETAIL_RESOLUTION,
@@ -323,6 +372,87 @@ def render(path, identity, out):
                            direction, claws[region])
     require(len(results) == 36 and len({item["path"] for item in results}) == 36,
             "Incomplete or duplicate diagnostic render inventory")
+
+    # Same body camera and bind pose. Shader shows actual imported triangulated
+    # surface, not editable Blender quad topology. No mesh/rig modification.
+    groups["fur"].hide_render = True
+    wire = bpy.data.materials.new("PB12 imported triangle edges")
+    wire.use_nodes = True
+    nodes = wire.node_tree.nodes
+    links = wire.node_tree.links
+    bsdf = nodes.get("Principled BSDF")
+    bsdf.inputs["Roughness"].default_value = .85
+    edge = nodes.new("ShaderNodeWireframe")
+    edge.use_pixel_size = True
+    edge.inputs["Size"].default_value = 1.0
+    mix = nodes.new("ShaderNodeMixRGB")
+    mix.inputs[1].default_value = (.58, .58, .58, 1)
+    mix.inputs[2].default_value = (.025, .025, .025, 1)
+    links.new(edge.outputs["Fac"], mix.inputs[0])
+    links.new(mix.outputs[0], bsdf.inputs["Base Color"])
+    bpy.context.view_layer.material_override = wire
+    cam_data.ortho_scale = SCALE
+    scene.render.resolution_x = scene.render.resolution_y = RESOLUTION
+
+    deps = bpy.context.evaluated_depsgraph_get()
+    topology = {}
+    for group in ("body", "details"):
+        evaluated = groups[group].evaluated_get(deps)
+        mesh = evaluated.to_mesh()
+        try:
+            require(len(mesh.edges) <= MAX_TOPOLOGY_EDGES and len(mesh.polygons) <= MAX_TOPOLOGY_EDGES,
+                    "Topology budget exceeded")
+            report = edge_incidence((tuple(e.vertices) for e in mesh.edges),
+                                    (tuple(p.vertices) for p in mesh.polygons))
+            areas = [p.area for p in mesh.polygons]
+            require(all(math.isfinite(a) and a >= 0 for a in areas), "Invalid polygon area")
+            report.update(vertices=len(mesh.vertices), zeroLocalAreaFaces=sum(a == 0 for a in areas),
+                          triangles=sum(len(p.vertices)-2 for p in mesh.polygons))
+            topology[group] = report
+        finally:
+            evaluated.to_mesh_clear()
+    rig = rigs[0]
+    require(0 < len(rig.data.bones) <= MAX_RIG_BONES, "Invalid bone count")
+    bones = []
+    for bone in sorted(rig.data.bones, key=lambda b: b.name):
+        head = tuple(rig.matrix_world @ bone.head_local)
+        tail = tuple(rig.matrix_world @ bone.tail_local)
+        require(all(math.isfinite(v) for p in (head, tail) for v in p), "Nonfinite bone endpoint")
+        bones.append({"name": bone.name, "parent": bone.parent.name if bone.parent else None,
+                      "headMetres": head, "tailMetres": tail,
+                      "lengthMetres": math.dist(head, tail), "deform": bool(bone.use_deform)})
+
+    for name, direction in VIEWS.items():
+        cam.location = center + Vector(direction).normalized() * 4
+        cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
+        bpy.context.view_layer.update()
+        matrix = [list(row) for row in cam.matrix_world]
+        target = out / ("wireframe-" + name + ".png")
+        scene.render.filepath = str(target)
+        require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Wireframe render failed")
+        data = target.read_bytes()
+        require(valid_render_png(data, RESOLUTION), "Missing or invalid wireframe render")
+        results.append({"path": target.name, "sha256": digest(data), "bytes": len(data),
+                        "case": "S02", "mode": "wireframe", "view": name,
+                        "profile": TOPOLOGY_PROFILE, "resolution": RESOLUTION,
+                        "cameraWorldMatrix": matrix})
+        projected = []
+        for bone in bones:
+            points = [world_to_camera_view(scene, cam, Vector(bone[k]))
+                      for k in ("headMetres", "tailMetres")]
+            require(all(p.z > 0 for p in points), "Bone behind camera")
+            projected.append({"name": bone["name"], "head": tuple(points[0])[:2],
+                              "tail": tuple(points[1])[:2]})
+        svg = rig_svg(projected).encode()
+        target = out / ("skeleton-" + name + ".svg")
+        target.write_bytes(svg)
+        results.append({"path": target.name, "sha256": digest(svg), "bytes": len(svg),
+                        "case": "S02", "mode": "skeleton-xray", "view": name,
+                        "profile": TOPOLOGY_PROFILE, "resolution": RESOLUTION,
+                        "cameraWorldMatrix": matrix, "projectedBones": len(projected),
+                        "matchedClay": "clay-" + name + ".png"})
+    require(len(results) == 48 and len({item["path"] for item in results}) == 48,
+            "Incomplete or duplicate topology evidence")
     require(digest(path.read_bytes()) == identity["runtimeSHA256"], "Input changed during render")
     manifest = dict(identity, blender=bpy.app.version_string, renderer="Cycles CPU",
                     pose="imported bind/rest; no animation; no floor; not gameplay",
@@ -331,9 +461,11 @@ def render(path, identity, out):
                     lights=lights, worldColor=[.22,.22,.22], worldStrength=.7,
                     boundsBlenderMetres=bounds, eyeMeanYMetres=eye_y, images=results,
                     detailProfile=DETAIL_PROFILE, detailResolution=DETAIL_RESOLUTION,
+                    topologyProfile=TOPOLOGY_PROFILE, indexedTopology=topology, importedBindBones=bones,
+                    topologyLimitations="Imported indexed triangulation only; split seams not welded. Bone tails are Blender import display endpoints, not authoritative anatomical landmarks. No deformation, weighting quality or artistic acceptance established.",
                     detailLimitations="Bind-pose region framing verified using landmarks; no occlusion, toe count, pad visibility, weight-bearing or artistic judgement established.",
                     coverage={"S01":"CAPTURED_NOT_REVIEWED",
-                              "S02":"PARTIAL_NOT_REVIEWED: wireframe and skeleton outstanding",
+                              "S02":"CAPTURED_NOT_REVIEWED: imported topology and bind rig, not editable source or deformation",
                               "S03":"CAPTURED_NOT_REVIEWED",
                               "S04":"PARTIAL_NOT_REVIEWED: actual weight-bearing and visibility review outstanding"},
                     artisticVerdict="UNASSESSED")
