@@ -84,7 +84,7 @@ async function initialize() {
     effects.handle({ type: 'splash', position: water, speed: 7 }, 1.2);
     effects.handle({ type: 'fish-out', position: water, fish: 0 }, 1.2);
   };
-  const update = t => effects.update(t, atTime(t), at, 0, mouth, bear);
+  const update = (t, phase = 0) => effects.update(t, atTime(t), at, 0, mouth, bear, phase);
   const pixels = async () => {
     renderer.info.reset();
     return checked(async () => {
@@ -102,8 +102,8 @@ async function initialize() {
   seedEvents();
   update(1.55);
   await checked(() => renderer.compileAsync(scene, camera));
-  const frame = async (pass, time) => {
-    update(time);
+  const frame = async (pass, time, phase = 0) => {
+    update(time, phase);
     const visibility = meshes.map(mesh => mesh.visible);
     const alive = { prints: effects.prints.alive(time), foam: effects.foam.alive(time), air: effects.air.alive(time) };
     for (let i = 0; i < meshes.length; i++) meshes[i].visible = visibility[i] && (pass === 'all' || pass === names[i]);
@@ -120,6 +120,12 @@ async function initialize() {
   };
   window.drawEffects = frame;
   window.replayEffects = () => { seedEvents(); };
+  window.seedWetEffects = () => {
+    effects.reset();
+    effects.handle({ type: 'climb', position: at, yaw: 0, floe: 0 }, 5);
+    effects.handle({ type: 'climbed', position: at, yaw: 0, floe: 0 }, 5);
+    update(5);
+  };
   window.recreateEffects = () => { release(); make(); seedEvents(); };
   window.disposeEffects = () => {
     if (disposed) return;

@@ -1,7 +1,7 @@
 import {
   Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, HemisphereLight, 
-  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, Texture,
-  Vector3, type WebGLRenderer, type PerspectiveCamera,
+  LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Scene, ShaderMaterial, SkinnedMesh, Texture,
+  Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
@@ -24,7 +24,7 @@ import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
 import { Fur, layersAsked } from './fur';
 import { CoatHistory } from './fur-weather';
 import { Detail, SUBMERGED, hiddenByWater } from './lod';
-import { Ocean, swellAt } from './ocean';
+import { Ocean, surface, swellAt } from './ocean';
 import { swimWake } from './swim-wake';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
@@ -39,6 +39,12 @@ import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
+import type { WebGPUGraphics } from './webgpu-graphics';
+import { NodeEnvironment } from './node-environment';
+import { NodeStats } from './node-stats';
+import { NodePresentation } from './node-presentation';
+import { NodeCoatSkin, hasNodeGroom } from './fur-node-skin';
+import { createNodeEffectMaterials } from './effects/node-factory';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
@@ -53,9 +59,14 @@ const BOUNCE = { ice: 1, climb: 0.7, air: 0.5, swim: 0.1 } as const;
 
 /** Draws a game state. Reads the simulation, never changes it. */
 export class SceneView {
-  readonly graphics: LegacyGraphics;
-  private readonly renderer: WebGLRenderer;
+  readonly graphics: LegacyGraphics | WebGPUGraphics;
+  private readonly nodeEnvironment?: NodeEnvironment;
+  private readonly nodeWater?: BufferGeometry;
+  private readonly nodeCoats: { mesh: SkinnedMesh; original: MeshStandardMaterial; coat: NodeCoatSkin }[] = [];
   private disposed = false;
+  private readonly nodePresentation?: NodePresentation;
+  get nodeFrameStage() { return this.nodePresentation?.stage; }
+  get nodePresentedFrames() { return this.nodePresentation?.completedFrames; }
   private readonly scene = new Scene();
   private readonly bear: Object3D;
   private readonly parts: Record<string, Object3D> = {};
@@ -63,7 +74,7 @@ export class SceneView {
   private readonly fur: Fur | null;
   private readonly springs: Springs;
   private readonly contact: Contact;
-  private readonly snow: Snow;
+  private readonly snow?: Snow;
   /** Light that snow throws up at the bear: 1 on ice, little over water. */
   private bounce = 1;
   private readonly shake: Shake;
@@ -71,18 +82,18 @@ export class SceneView {
   private readonly floes: Object3D[];
   private readonly fish: Object3D[];
   private readonly cues: Cues;
-  private readonly sun: DirectionalLight;
-  /** Light of the aurora on ice and fur. */
+  private readonly sun?: DirectionalLight;
+  /** Light of the aurora on ice and fur (legacy backend only). */
   private readonly glow: HemisphereLight | null = null;
   private readonly behind: DirectionalLight | null = null;
   private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  private readonly sunTracking: StableSunShadow;
-  private readonly light: ReturnType<typeof skyLight>;
-  private readonly ocean: Ocean;
+  private readonly sunTracking?: StableSunShadow;
+  private readonly light?: ReturnType<typeof skyLight>;
+  private readonly ocean?: Ocean;
   private readonly detail: Detail;
   /** Present only with `?debug`. */
-  readonly stats: Stats | null;
-  private readonly sky: ReturnType<typeof createSky>;
+  readonly stats: Stats | NodeStats | null;
+  private readonly sky?: ReturnType<typeof createSky>;
   private readonly scenery: Scenery;
   private readonly cameraObstacles: CameraObstacles;
   private readonly cameraObstruction = new CameraObstruction();
@@ -110,33 +121,38 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT) {
-    this.graphics = new LegacyGraphics(container);
-    this.renderer = this.graphics.legacy;
-    this.renderer.shadowMap.enabled = true;
-
-    useFilm(this.renderer, profile);
-    // The shadows are drawn once per frame and shared with the reflection.
-    this.renderer.shadowMap.autoUpdate = false;
-
-    this.light = skyLight(this.renderer, quality.cloudDetail, profile);
-    this.scene.environment = this.light.texture;
-    this.scene.fog = new Fog(profile.haze, 40, 420);
-    this.sun = new DirectionalLight(profile.sun.color, profile.sun.intensity);
-    this.scene.add(this.sun, this.sun.target);
-    if (profile.night) this.scene.add(this.glow = new HemisphereLight(profile.night.glow.color, 0x04100c, 0), this.behind = new DirectionalLight(0xe4e8ff, 0), this.behind.target);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
-    Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
-    // Just enough for one step of the shadow map, or the shadow of a paw starts beside it.
-    this.sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
-    this.sun.shadow.bias = -0.0001;
-    this.sun.shadow.camera.updateProjectionMatrix();
-    this.sunTracking = new StableSunShadow(this.sun);
-
-    this.ocean = new Ocean(course, quality, profile);
-    this.sky = createSky(quality.cloudDetail, profile, true, AURORA_STEPS[quality.name]);
-    this.scene.add(this.ocean.mesh, this.sky);
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, nodes?: WebGPUGraphics) {
+    this.graphics = nodes ?? new LegacyGraphics(container);
+    const renderer = this.graphics instanceof LegacyGraphics ? this.graphics.legacy : null;
+    if (renderer) {
+      renderer.shadowMap.enabled = true;
+  
+      useFilm(renderer, profile);
+      // The shadows are drawn once per frame and shared with the reflection.
+      renderer.shadowMap.autoUpdate = false;
+  
+      this.light = skyLight(renderer, quality.cloudDetail, profile);
+      this.scene.environment = this.light.texture;
+      this.scene.fog = new Fog(profile.haze, 40, 420);
+      this.sun = new DirectionalLight(profile.sun.color, profile.sun.intensity);
+      this.scene.add(this.sun, this.sun.target);
+      if (profile.night) this.scene.add(this.glow = new HemisphereLight(profile.night.glow.color, 0x04100c, 0), this.behind = new DirectionalLight(0xe4e8ff, 0), this.behind.target);
+      this.sun.castShadow = true;
+      this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+      Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
+      // Just enough for one step of the shadow map, or the shadow of a paw starts beside it.
+      this.sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
+      this.sun.shadow.bias = -0.0001;
+      this.sun.shadow.camera.updateProjectionMatrix();
+      this.sunTracking = new StableSunShadow(this.sun);
+  
+      this.ocean = new Ocean(course, quality, profile);
+      this.sky = createSky(quality.cloudDetail, profile, true, AURORA_STEPS[quality.name]);
+      this.scene.add(this.ocean.mesh, this.sky);
+    } else {
+      container.append(this.graphics.canvas);
+      if (nodes) this.nodePresentation = new NodePresentation(nodes);
+    }
 
     this.floes = course.floes.map((f) => assets.create(f.model));
     // Before anything is put on the floes.
@@ -145,7 +161,7 @@ export class SceneView {
     this.bear = assets.create('polar-bear-cub');
     this.bear.traverse((o) => { if (o.name) this.parts[o.name] = o; });
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
-    if (profile.night && this.fish[0]) moonlitFish(this.fish[0], this.ocean.floes, profile.night.shimmer);
+    if (renderer && profile.night && this.fish[0] && this.ocean) moonlitFish(this.fish[0], this.ocean.floes, profile.night.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.scenery = new Scenery(course, quality, assets, profile);
@@ -153,14 +169,37 @@ export class SceneView {
     // Static iceberg bounds are computed once; floe proxies follow the exact interpolated render pose.
     this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));
     this.floes.at(-1)!.add(this.scenery.flag);
-    this.detail = new Detail(this.renderer, [
+    this.detail = new Detail(renderer, [
       ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 3 })),
       ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 3 })),
       ...this.fish.map((model) => ({ model, radius: 0.25, tolerance: 1.5, dives: true })),
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
     this.contact = new Contact(this.bear);
-    this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
+    if (nodes) {
+      // Only established node-compatible scenery is drawn. Legacy panorama,
+      // distant-berg and slush GLSL stay owned/disposed by Scenery but are omitted.
+      this.scenery.group.traverse(o => {
+        if (o instanceof Mesh && (Array.isArray(o.material) ? o.material : [o.material]).some(m => m instanceof ShaderMaterial)) {
+          o.visible = false; o.castShadow = false;
+        }
+      });
+      // Pack ice relies on a legacy shader injection to distinguish non-playable floes.
+      // Omit that group until the equivalent node material is qualified.
+      this.scenery.pack.group.visible = false;
+      this.nodeWater = surface(...quality.ocean, 1100);
+      this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
+        this.bear, course.seed, quality, profile);
+      this.bear.traverse(o => {
+        if (!(o instanceof SkinnedMesh) || !(o.material instanceof MeshStandardMaterial) ||
+            o.material.transparent || o.material.alphaTest > 0 || !hasNodeGroom(o.geometry)) return;
+        const original = o.material, coat = new NodeCoatSkin(original, o.geometry);
+        o.material = coat.material;
+        this.nodeCoats.push({ mesh: o, original, coat });
+      });
+    } else {
+      this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
+    }
     this.springs = new Springs(this.bear);
     this.shake = new Shake(this.bear);
     this.look = new BearLook(this.bear);
@@ -168,12 +207,12 @@ export class SceneView {
     this.dodges = course.fish.map(() => new FishDodge());
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
-    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
-    this.stats = debug ? new Stats(container, this.renderer, quality.name, this.fur?.describe()) : null;
+    this.fur = nodes ? null : Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
+    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
-    this.cues = new Cues(course, profile.night?.marks);
+    this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
-    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile);
+    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, nodes ? createNodeEffectMaterials() : undefined);
     this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });
@@ -198,7 +237,8 @@ export class SceneView {
   resize(width: number, height: number, density: number) {
     const used = Math.min(density, this.quality.density);
     this.graphics.resize(width, height, used);
-    this.ocean.resize(width, height, used);
+    this.nodePresentation?.resize();
+    this.ocean?.resize(width, height, used);
   }
 
   /** The bear has jumped: keep showing where it will land. */
@@ -226,7 +266,7 @@ export class SceneView {
    * `previous` is the bear one tick before `state`, `alpha` the position between the two.
    * Floes and fish are functions of time and need no interpolation.
    */
-  render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number): void {
+  render(state: GameState, previous: Bear, alpha: number, preview: JumpPrediction | null, camera: PerspectiveCamera, seconds: number, now: number, stride?: number): void | Promise<void> {
     const time = Math.max(0, state.tick - 1 + alpha) * DT, { bear } = state;
     const at = this.bearPosition(state, previous, alpha), yaw = previous.yaw + wrapAngle(bear.yaw - previous.yaw) * alpha;
 
@@ -251,45 +291,56 @@ export class SceneView {
     this.fur?.lit(this.bounce * (this.profile.night?.bounce ?? 1));
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
-    this.fur?.weather(this.weathering.sample(alpha));
+    const weather = this.weathering.sample(alpha);
+    this.fur?.weather(weather);
+    for (const { coat } of this.nodeCoats) coat.weather(weather);
 
-    this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear);
+    this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear, this.shake.sprayPhase);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
-    this.ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
     this.scenery.update(time, at, camera);
-    this.scenery.pack.look(camera);
-    this.ocean.look(camera);
-    this.sky.position.copy(camera.position);
-    this.aurora(time, camera);
-    // Align in the light's view plane, not coarse world X/Z steps.
-    this.sunTracking.follow({ x: at.x, y: 0, z: at.z + 4 }, this.profile.sun.direction);
-    if (this.stats) this.stats.shadowTracking(this.sunTracking.diagnostics());
-    this.renderer.shadowMap.needsUpdate = true;
-    this.stats?.begin();
-    renderPasses(() => {
-      this.detail.use('mirror', camera, bear.floe);
-      this.fur?.use('mirror', camera);
-      for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
-      this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
-        ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
-      this.stats?.drew('mirror');
-    }, () => {
+    if (this.nodeEnvironment) {
+      this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
+        this.higher(bear, time), climbing ? this.over(bear, time) : null);
       this.detail.use('main', camera, bear.floe);
-      this.fur?.use('main', camera);
-      this.graphics.render(this.scene, camera);
-      this.stats?.drew('main');
-    });
+      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined);
+    } else {
+      const renderer = (this.graphics as LegacyGraphics).legacy;
+      const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
+      ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
+      this.scenery.pack.look(camera);
+      ocean.look(camera);
+      sky.position.copy(camera.position);
+      this.aurora(time, camera, renderer.domElement.height);
+      // Align in the light's view plane, not coarse world X/Z steps.
+      tracking.follow({ x: at.x, y: 0, z: at.z + 4 }, this.profile.sun.direction);
+      if (this.stats) this.stats.shadowTracking(tracking.diagnostics());
+      renderer.shadowMap.needsUpdate = true;
+      this.stats?.begin();
+      renderPasses(() => {
+        this.detail.use('mirror', camera, bear.floe);
+        this.fur?.use('mirror', camera);
+        for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
+        ocean.reflect(renderer, this.scene, camera, [sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
+          ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
+        this.stats?.drew('mirror');
+      }, () => {
+        this.detail.use('main', camera, bear.floe);
+        this.fur?.use('main', camera);
+        this.graphics.render(this.scene, camera);
+        this.stats?.drew('main');
+      });
+    }
     this.stats?.end();
   }
 
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
-  private aurora(time: number, camera: PerspectiveCamera) {
+  private aurora(time: number, camera: PerspectiveCamera, screenHeight: number) {
     const { night } = this.profile;
-    if (!night || !this.glow || !this.behind) return;
+    if (!night || !this.glow || !this.behind || !this.sky || !this.ocean) return;
     const t = this.calm.matches ? 0 : time, sky = this.sky.material.uniforms;
     sky.uAurora!.value = this.ocean.mesh.material.uniforms.uAurora!.value = t;
-    sky.uScreen!.value = this.renderer.domElement.height;
+    sky.uScreen!.value = screenHeight;
     this.glow.intensity = night.glow.intensity * auroraGlow(t);
     // Steady, unlike the northern lights: the bear has to stay as easy to see when they fade.
     this.behind.intensity = night.behind;
@@ -434,8 +485,12 @@ export class SceneView {
     if (this.disposed) return;
     this.disposed = true;
     this.stats?.dispose();
+    this.nodePresentation?.dispose();
     this.detail.dispose();
     this.fur?.dispose();
+    this.nodeEnvironment?.dispose();
+    this.nodeWater?.dispose();
+    for (const { mesh, original, coat } of this.nodeCoats) { mesh.material = original; coat.dispose(); }
     this.scene.traverse((o) => {
       const { geometry, material } = o as Partial<Mesh>;
       geometry?.dispose();
@@ -446,11 +501,11 @@ export class SceneView {
     });
     this.cues.dispose();
     this.effects.dispose();
-    this.snow.dispose();
-    this.ocean.dispose();
+    this.snow?.dispose();
+    this.ocean?.dispose();
     this.scenery.dispose();
-    this.light.dispose();
-    this.sun.shadow.dispose();
+    this.light?.dispose();
+    this.sun?.shadow.dispose();
     this.graphics.dispose();
   }
 }

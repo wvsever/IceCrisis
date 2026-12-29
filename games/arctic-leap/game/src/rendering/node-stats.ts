@@ -1,0 +1,44 @@
+import type { WebGPURenderer } from 'three/webgpu';
+import { Recent, type Report } from './stats';
+import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
+
+/** Node renderer's public counters are combined: do not claim independent
+ * shadow/mirror timings or GPU elapsed measurements from CPU submission time. */
+export class NodeStats {
+  private readonly frames = new Recent(600);
+  private readonly cpu = new Recent(600);
+  private last = -1;
+  private started = 0;
+  private playing = false;
+  private current = { calls: 0, triangles: 0 };
+  private peak = { calls: 0, triangles: 0 };
+  constructor(private readonly renderer: WebGPURenderer, private readonly quality: string) {
+    renderer.info.autoReset = false;
+  }
+  frame(now: number, playing: boolean) {
+    if (playing && this.last >= 0) this.frames.add(now - this.last);
+    this.last = playing ? now : -1;
+    this.playing = playing;
+  }
+  begin() { this.renderer.info.reset(); this.started = performance.now(); }
+  drew(_pass: 'mirror' | 'main') {
+    const { drawCalls, triangles } = this.renderer.info.render;
+    this.current = { calls: drawCalls, triangles };
+  }
+  end() {
+    if (this.playing) this.cpu.add(performance.now() - this.started);
+    this.peak.calls = Math.max(this.peak.calls, this.current.calls);
+    this.peak.triangles = Math.max(this.peak.triangles, this.current.triangles);
+  }
+  shadowTracking(_value: ShadowTrackingDiagnostics) { /* Not split by node renderer. */ }
+  report(): Report {
+    const { width, height } = this.renderer.domElement;
+    const none = { calls: 0, triangles: 0 };
+    return structuredClone({ renderer: 'WebGPU (combined draw counters; no shadow split)',
+      quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
+      frame: this.frames.spread(), cpu: this.cpu.spread(),
+      passes: { shadow: none, mirror: none, main: this.current, total: this.current },
+      peak: { main: this.peak, total: this.peak } });
+  }
+  dispose() { /* No GPU queries or DOM panel owned. */ }
+}

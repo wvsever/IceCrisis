@@ -43,14 +43,56 @@ jobs:
       - name: Test fail-closed witness inventory
         run: node --test gpu-ci/coverage-contract.check.mjs
       - name: Verify software graphics (not physical GPU performance)
-        run: npx playwright test --config playwright.gpu-ci.config.mjs
+        run: |
+          if [ "$GPU_CI_BACKEND" = webgpu ]; then
+            # Dawn and Chromium's compositor must share the Vulkan software path.
+            # Headless Linux still requires an X display for GPU autodetection.
+            xvfb-run -a -s '-screen 0 1280x720x24' npx playwright test --config playwright.gpu-ci.config.mjs
+          else
+            npx playwright test --config playwright.gpu-ci.config.mjs
+          fi
       - name: Require actual TSL backend fixture witnesses
         if: matrix.backend == 'webgpu'
-        run: npx playwright test --config playwright.gpu-fixtures.config.mjs
+        run: xvfb-run -a -s '-screen 0 1280x720x24' npx playwright test --config playwright.gpu-fixtures.config.mjs
       - name: Upload exact-head capability evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: arctic-leap-software-${{ matrix.backend }}-${{ env.HEAD_SHA }}
           path: games/arctic-leap/game/gpu-ci-results
+          if-no-files-found: warn
+  reconcile:
+    name: Reconcile software backend evidence
+    needs: software
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      MATRIX_RESULT: ${{ needs.software.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: games/arctic-leap/game/gpu-ci
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Download same-run backend artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: arctic-leap-software-*-${{ env.HEAD_SHA }}
+          path: gpu-evidence
+      - name: Reconcile exact-head receipts and canonical pose parity
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          node --test games/arctic-leap/game/gpu-ci/reconcile-backends.check.mjs
+          node games/arctic-leap/game/gpu-ci/reconcile-backends-cli.mjs
+      - name: Upload reconciliation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-leap-backend-reconciliation-${{ env.HEAD_SHA }}
+          path: gpu-reconciliation/
           if-no-files-found: warn
