@@ -295,7 +295,7 @@ def render(path, identity, out):
         scene.render.filepath = str(target)
         require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Detail render failed")
         data = target.read_bytes()
-        require(len(data) > 100 and data[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
+        require(len(data) > 100 and data[:8] == b"\x89PNG\r\n\x1a\n"
                 and struct.unpack_from(">II", data, 16) == (DETAIL_RESOLUTION, DETAIL_RESOLUTION),
                 "Missing or invalid detail render")
         results.append({"path": target.name, "sha256": digest(data), "bytes": len(data),
