@@ -31,6 +31,7 @@ import { useFilm } from './film';
 import { Snow } from './snow';
 import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
 import { AURORA_STEPS, auroraGlow } from './aurora';
+import { moonlitFish } from './moonlit-fish';
 import { createSky, skyLight } from './sky';
 import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
@@ -127,7 +128,7 @@ export class SceneView {
       this.scene.fog = new Fog(profile.haze, 40, 420);
       this.sun = new DirectionalLight(profile.sun.color, profile.sun.intensity);
       this.scene.add(this.sun, this.sun.target);
-      if (profile.night) this.scene.add(this.glow = new HemisphereLight(profile.night.glow.color, 0x04100c, 0), this.behind = new DirectionalLight(0xd8fff0, 0), this.behind.target);
+      if (profile.night) this.scene.add(this.glow = new HemisphereLight(profile.night.glow.color, 0x04100c, 0), this.behind = new DirectionalLight(0xe4e8ff, 0), this.behind.target);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
       Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
@@ -151,7 +152,7 @@ export class SceneView {
     this.bear = assets.create('polar-bear-cub');
     this.bear.traverse((o) => { if (o.name) this.parts[o.name] = o; });
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
-    if (renderer && profile.night) this.shimmer(profile.night.shimmer);
+    if (renderer && profile.night && this.fish[0] && this.ocean) moonlitFish(this.fish[0], this.ocean.floes, profile.night.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.scenery = new Scenery(course, quality, assets, profile);
@@ -198,7 +199,7 @@ export class SceneView {
     this.fur = nodes ? null : Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null);
     this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
-    this.cues = new Cues(course, !!nodes);
+    this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
     this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, nodes ? createNodeEffectMaterials() : undefined);
     this.scene.add(this.effects.group);
@@ -319,20 +320,6 @@ export class SceneView {
     this.stats?.end();
   }
 
-  /** The moon draws a bright edge around the fish: dark on snow, light on dark water. They all share their materials. */
-  private shimmer(strength: number) {
-    this.fish[0]?.traverse((o) => {
-      const { material } = o as Partial<Mesh>;
-      if (!(material instanceof MeshStandardMaterial)) return;
-      material.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += vec3(0.78, 0.95, 1.0) * ${strength.toFixed(3)} * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);`);
-      };
-      material.customProgramCacheKey = () => 'moonlit fish';
-      material.needsUpdate = true;
-    });
-  }
-
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
   private aurora(time: number, camera: PerspectiveCamera, screenHeight: number) {
     const { night } = this.profile;
@@ -341,7 +328,8 @@ export class SceneView {
     sky.uAurora!.value = this.ocean.mesh.material.uniforms.uAurora!.value = t;
     sky.uScreen!.value = screenHeight;
     this.glow.intensity = night.glow.intensity * auroraGlow(t);
-    this.behind.intensity = night.behind * auroraGlow(t);
+    // Steady, unlike the northern lights: the bear has to stay as easy to see when they fade.
+    this.behind.intensity = night.behind;
     // From over the player's shoulder, low enough to reach the sides of things and hardly the snow.
     camera.getWorldDirection(this.behind.position).setY(0).normalize().multiplyScalar(-1).setY(0.35);
   }

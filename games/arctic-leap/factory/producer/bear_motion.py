@@ -150,18 +150,18 @@ GATHER = pose(y=.005, z=-.015, pitch=.10, pelvis=-.20, chest=.10, neck=.26, head
 def swim_forepaw(phase):
     """Alternating pectoral paddle: deep, wide pull and folded, shallow recovery.
 
-    The asymmetric depth curve is smooth through both reversals. Keep the
-    existing reach and depth extrema and half-cycle timing (climb entry uses
-    the exact phase-zero pose). See Pagano et al. (2019), doi:10.1111/mms.12556
+    The paw reaches forward to just under the surface, sweeps down and back, and comes
+    forward again close under the body. The curve is smooth through both
+    reversals. The climb starts from the exact phase-zero pose. See Pagano et al. (2019), doi:10.1111/mms.12556
     for subadult polar bear aquatic locomotion; dimensions here are authored.
     """
     t = 2 * np.pi * (phase % 1)
-    a = t - .35 * np.sin(t)
+    a = t + .02 * np.sin(t)
     s, c = np.sin(a), np.cos(a)
     pull = float(smoothstep(-.35, .35, s))
-    depth = .074 - (.101 - .009 * s) * s
-    return paw(.095 + .19 * c, depth, .95 - .35 * c - .55 * s + .5 * pull,
-               .030 + .050 * s, .12 * s)
+    depth = .080 + .200 * c - (.095 - .010 * s) * s
+    return paw(.110 + .215 * c, depth, 1.1 - c - .625 * s + .356 * pull,
+               .035 + .060 * s, .14 * s)
 
 
 def climb_path(frame, last=40):
@@ -307,11 +307,15 @@ def clips(bones):
         def trail(o):
             a = tau * (t + o)
             return paw(-.44 + .030 * np.cos(a), .100 + .028 * np.sin(a), 2.35 + .16 * np.sin(a + .9), -.035 + .010 * np.sin(a - .5))
+        # It lies low, as polar bears do: head, neck and a strip of back above the water, the rump under it.
+        # The trunk rolls and turns with each pull, the shoulder of the recovering paw rises, and the head stays level.
         once, twice = np.cos(tau * (t - .10)), np.cos(2 * tau * (t - .08))
-        return dict(floor=-1, y=-.095 + .006 * twice, z=.006 * twice, pitch=-.020 + .010 * np.cos(2 * tau * (t - .2)), roll=.050 * once, yaw=.030 * np.cos(tau * (t - .2)),
-                    pelvis=.08, hips=-.05 * np.cos(tau * (t - .35)), hiproll=-.03 * once, chest=-.05, ribs=-.05 * once, ribroll=.02 * once,
-                    neck=-.24 + .020 * np.cos(2 * tau * (t - .3)), head=.23 - .015 * np.cos(2 * tau * (t - .34)), turn=.05 * once, tilt=-.045 * once,
-                    earL=-.25, earR=-.25, tail=-.35, wag=.1 * np.cos(tau * (t - .5)), elbow=.18, knee=.1,
+        late = np.cos(tau * (t - .22))
+        return dict(floor=-1, y=-.128 + .013 * twice, z=.018 * np.cos(2 * tau * (t - .22)), x=.010 * once, pitch=-.065 + .030 * np.cos(2 * tau * (t - .2)),
+                    roll=.165 * once, yaw=.075 * late, shrugL=.062 * np.cos(tau * (t + .03)), shrugR=-.062 * np.cos(tau * (t + .03)),
+                    pelvis=.06, hips=-.10 * np.cos(tau * (t - .35)), hiproll=-.09 * late, chest=-.05, ribs=-.10 * once, ribroll=.04 * once,
+                    neck=-.17 + .045 * np.cos(2 * tau * (t - .3)), head=.20 - .040 * np.cos(2 * tau * (t - .24)), turn=.08 * once - .02 * late, tilt=-.165 * once,
+                    earL=-.25, earR=-.25, tail=-.35, wag=.22 * np.cos(tau * (t - .5)), elbow=1.2, knee=.1,
                     FL=swim_forepaw(t), FR=swim_forepaw(t + .5), HL=trail(.55), HR=trail(.05))
 
     def climb():
@@ -338,7 +342,7 @@ def clips(bones):
         feet = {
             "FL": way("FL", (3, -0.095, -0.155, 0.000, 0.118), (4.7, 0.025, 0.040, -.10, 0.110), (6.6, .228, 0, -.27, .075), (14, .228, 0, -.27, .075), (18.5, .228, 0, 0, .075), (21, .228, 0, 0, .075), (22.6, .36, .045, .22, .05),
                       (24.2, .500, 0, 0, .03), (35.8, .500, 0, 0, .03), (37, .57, .030, .20, .015), (38.2, .626, 0, 0, 0)),
-            "FR": way("FR", (3, -0.160, -0.350, 0.900, 0.055), (5.5, -0.050, -0.080, 0.400, 0.080), (7.5, 0.090, 0.045, -.06, 0.070), (8.8, .220, 0, -.20, .075), (11, .220, 0, -.27, .075), (14, .220, 0, -.27, .075), (18.5, .220, 0, 0, .075), (24.5, .220, 0, 0, .075), (26.2, .40, .050, .24, .05),
+            "FR": way("FR", (3, -0.160, -0.450, 1.600, 0.055), (5.5, -0.050, -0.080, 0.400, 0.080), (7.5, 0.090, 0.045, -.06, 0.070), (8.8, .220, 0, -.20, .075), (11, .220, 0, -.27, .075), (14, .220, 0, -.27, .075), (18.5, .220, 0, 0, .075), (24.5, .220, 0, 0, .075), (26.2, .40, .050, .24, .05),
                       (28.2, .623, 0, 0, .001)),
             "HL": way("HL", (4, -1.02, -0.52, 1.700, -0.010), (7, -.86, -.36, 2.2, .00), (10, -.73, -.40, 1.8, .01), (14.2, -.755, -.395, 2.0, .02), (17.4, -0.540, -0.215, 1.700, 0.050), (19.5, -.36, -.10, .90, .09),
                       (22, -.16, .016, .48, .115), (24.3, .018, 0, 0, .115), (30.8, .018, 0, 0, .115), (32.6, .018, .004, .34, .100), (34.6, .13, .045, .30, .03), (36.4, .213, 0, 0, 0)),
@@ -354,7 +358,7 @@ def clips(bones):
                 hiproll=[(9, .06), (13, -.06), (21, .12), (26, -.12), (31, 0)], ribs=[(4, .13), (8, -.10), (12, .13), (16, -.13), (20, .10), (26, .11), (30, -.08), (35, .01)],
                 neck=[(3, .02), (6, .16), (8, .36), (10.5, .58), (14.3, .36), (17.6, .56), (21, .34), (24, .44), (25, .42), (31, .48), (36, .24)],
                 head=[(3, .02), (6, -.06), (10.5, .05), (14.3, -.12), (17.6, -.03), (21, -.12), (25, -.14), (31, -.24), (36, -.18)],
-                turn=[(5, .07), (12, -.07), (20, .08), (30, -.05)], elbow=[(2, .08), (6, 1.7), (9, 2.1), (13, 1.3), (18, .70), (24, .40), (30, .30), (36, .03)],
+                turn=[(5, .07), (12, -.07), (20, .08), (30, -.05)], elbow=[(2, .60), (6, 1.7), (9, 2.1), (13, 1.3), (18, .70), (24, .40), (30, .30), (36, .03)],
                 knee=[(8, .1), (18, .12), (23, .50), (31, .50), (37, .05)],
                 shrugL=[(5, .000), (10, .066), (14, .020), (17, .064), (21, .012), (25, .040), (29, .008), (36, .004)], shrugR=[(7, .000), (11, .066), (14.5, .022), (17.5, .064), (21, .020), (24, .044), (28, .004), (30, .030), (36, .004)],
                 earL=[(4, -.45), (20, -.35), (34, -.10)], earR=[(4, -.45), (20, -.35), (34, -.10)],

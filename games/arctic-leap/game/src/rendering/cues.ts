@@ -118,14 +118,14 @@ class Mark {
     }
   }
 
-  show(at: Vec3, size: number, opacity: number, shape: number = SHAPE.ring, color?: number) {
+  show(at: Vec3, size: number, opacity: number, shape: number = SHAPE.ring, color?: number, strength = 1) {
     this.group.visible = opacity > 0.004;
     this.group.position.set(at.x, at.y, at.z);
     this.group.scale.setScalar(size);
     this.uniforms.uOpacity.value = opacity;
     this.uniforms.uSize.value = size;
     this.uniforms.uShape.value = shape;
-    if (color !== undefined) this.uniforms.uColor.value.set(color);
+    if (color !== undefined) this.uniforms.uColor.value.set(color).multiplyScalar(strength);
   }
 
   hide() { this.group.visible = false; }
@@ -146,7 +146,8 @@ export class Cues {
   private released: JumpPrediction | null = null;
   private left = 0;
 
-  constructor(private readonly course: Course, nodes = false) {
+  /** Strength makes the preview brighter at night; node selection is independent. */
+  constructor(private readonly course: Course, private readonly strength = 1, nodes = false) {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3, nodes));
     this.landing = new Mark(plane, 0xffffff, 0.016, 0.2, nodes);
@@ -178,7 +179,7 @@ export class Cues {
     if (jump) {
       const { path, end, verdict } = jump, start = path[0]!, reach = Math.hypot(end.x - start.x, end.z - start.z);
       const opacity = (preview ? clamp((reach - CLEAR) / 0.5, 0, 1) : FLYING * clamp(this.left / LINGER, 0, 1) * (end.y < 0.1 ? flying ? clamp((bear.y - end.y) / ABOVE, 0, 1) : 0 : 1));
-      this.landing.show({ x: end.x, y: Math.max(0.02, end.y + 0.02), z: end.z }, 0.58, opacity, VERDICT_SHAPE[verdict], VERDICT_COLOR[verdict]);
+      this.landing.show({ x: end.x, y: Math.max(0.02, end.y + 0.02), z: end.z }, 0.58, opacity, VERDICT_SHAPE[verdict], VERDICT_COLOR[verdict], this.strength);
     } else this.landing.hide();
 
     if (flying) this.showShade(bear, poses);
@@ -223,7 +224,7 @@ export class Cues {
         this.dots.setMatrixAt(count++, this.matrix.makeTranslation(lerp(a.x, b.x, f), lerp(a.y, b.y, f), lerp(a.z, b.z, f)));
       }
       this.dots.instanceMatrix.needsUpdate = true;
-      this.paint.color.set(VERDICT_COLOR[preview.verdict]);
+      this.paint.color.set(VERDICT_COLOR[preview.verdict]).multiplyScalar(this.strength);
     }
     this.dots.count = this.rims.count = count;
     this.dots.visible = this.rims.visible = count > 0;
