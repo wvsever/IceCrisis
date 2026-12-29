@@ -23,12 +23,12 @@ async function run() {
   scene.add(new Mesh(geometry, material));
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
   camera.position.z = 2;
-  const target = new RenderTarget(16, 16);
+  const target = new RenderTarget(64, 16);
   try {
     const actual = observedBackend(renderer.backend);
     if (actual !== 'webgpu') throw Error('Backend mismatch: ' + actual);
     renderer.setPixelRatio(1);
-    renderer.setSize(16, 16);
+    renderer.setSize(64, 16);
     renderer.setRenderTarget(target);
     device.pushErrorScope('validation');
     const samples = {};
@@ -45,9 +45,9 @@ async function run() {
       ]) {
         coordinate.value.set(u, v); depth.value = w;
         renderer.render(scene, camera);
-        const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 16, 16);
-        if (pixels.length !== 16 * 16 * 4) throw Error('Unexpected readback size: ' + pixels.length);
-        samples[name] = Array.from(pixels.slice((8 * 16 + 8) * 4, (8 * 16 + 8) * 4 + 4));
+        const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 64, 16);
+        if (pixels.length !== 64 * 16 * 4) throw Error('Unexpected readback size: ' + pixels.length);
+        samples[name] = Array.from(pixels.slice((8 * 64 + 32) * 4, (8 * 64 + 32) * 4 + 4));
       }
       await device.queue.onSubmittedWorkDone();
     } finally {
