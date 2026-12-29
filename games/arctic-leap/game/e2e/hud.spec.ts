@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { Bot } from './bot';
 
 test('HUD exposes authoritative score, progress and charge without relying on colour', async ({ page }, testInfo) => {
+  // Real-input landing, screenshots and restart run on CPU-only SwiftShader in CI.
+  // Keep the normal per-assertion and simulation limits; allow the full scenario to finish.
+  test.setTimeout(240_000);
   await page.goto('/?debug&quality=low');
   await page.check('#drag');
   await page.click('#start');

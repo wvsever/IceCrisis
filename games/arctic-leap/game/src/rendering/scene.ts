@@ -195,6 +195,8 @@ export class SceneView {
       this.nodeWater = surface(...quality.ocean, 1100);
       this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile);
+      this.nodeEnvironment.addReflectionSources(this.floes, this.scenery.flag);
+      this.nodeEnvironment.addReflectionSources(this.scenery.icebergs);
       // Detail has already captured the borrowed authored LODs. The coat
       // owner maps loose-lock derivatives after each main-view LOD selection.
       this.nodeCoat = NodeBearCoat.install(this.bear, quality.fur);
@@ -213,7 +215,7 @@ export class SceneView {
       shellLayers: this.nodeCoat.shell.mesh.geometry.instanceCount,
       shellBudget: this.nodeCoat.shell.layers.main,
       locks: this.nodeCoat.locks.length,
-    } : null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
+    } : null, () => this.nodeEnvironment?.reflectionDiagnostics ?? null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
@@ -243,6 +245,7 @@ export class SceneView {
     const used = Math.min(density, this.quality.density);
     this.graphics.resize(width, height, used);
     this.nodePresentation?.resize();
+    this.nodeEnvironment?.resizeReflection(this.canvas.width, this.canvas.height);
     this.ocean?.resize(width, height, used);
   }
 
@@ -297,7 +300,7 @@ export class SceneView {
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
     this.fur?.lit(this.bounce * (this.profile.night?.bounce ?? 1));
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
-    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z);
+    this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
     const weather = this.weathering.sample(alpha);
     this.fur?.weather(weather);
     this.nodeCoat?.weather(weather);
@@ -319,7 +322,8 @@ export class SceneView {
       this.nodeCoat?.use('main', camera);
       const presentation = this.nodePresentation!;
       const count = presentation.completedFrames;
-      return presentation.render(this.scene, camera, this.stats ?? undefined).then(() => {
+      return presentation.render(this.scene, camera, this.stats ?? undefined,
+        () => this.nodeEnvironment!.reflect(camera)).then(() => {
         if (evidence && !this.disposed && presentation.completedFrames > count) this.cameraEvidence?.record(evidence);
       });
     } else {
