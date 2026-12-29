@@ -212,6 +212,9 @@ test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', asyn
     expect(mirror.source).toBe('scene');
     expect(mirror.valid).toBe(true);
     expect(mirror.skipped).toBeGreaterThanOrEqual(0);
+    expect(Number.isInteger(mirror.offscreen)).toBe(true);
+    expect(mirror.offscreen).toBeGreaterThanOrEqual(0);
+    expect(mirror.offscreen).toBeLessThanOrEqual(mirror.skipped);
     const { width, height, share } = report.drawn;
     expect(share).toBeGreaterThanOrEqual(0.6);
     expect(share).toBeLessThanOrEqual(1);
