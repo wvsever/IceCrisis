@@ -4,6 +4,7 @@ import {
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
+import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
@@ -283,7 +284,10 @@ export class SceneView {
     camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
     this.followSnow(bear, at, yaw, poses, seconds);
     this.afloatCues = clamp(this.afloatCues + (bear.mode === 'swim' || bear.mode === 'climb' ? seconds : -seconds) / REST, 0, 1);
-    this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
+    const iceSpeed = groundSpeed(previous, bear);
+    const own = bear.mode === 'ice' ? iceSpeed : Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z) / DT;
+    const phase = stride === undefined ? undefined : sampleGroundStride(stride, iceSpeed, alpha);
+    this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), own, seconds, time, phase);
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
     this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
@@ -378,12 +382,11 @@ export class SceneView {
     return (x, z) => { const at = toLocal(pose, x, z); return clamp(edgeInfo(outline, at.x, at.z).inset / 0.08, 0, 1); };
   }
 
-  private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, moved: number, seconds: number, time: number, stride?: number) {
+  private poseBear({ bear, caught }: GameState, at: Vec3, yaw: number, lead: number, own: number, seconds: number, time: number, stride?: number) {
     this.bear.position.set(at.x, at.y, at.z);
     this.bear.rotation.y = yaw;
     this.capsule.position.set(at.x, at.y + BEAR_CAPSULE.center[1], at.z);
     this.capsule.rotation.y = yaw;
-    const own = bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : moved / DT;
     if (this.bearClips) {
       // Sample the current clip before using its reach state; do not stack a steep pitch on the authored launch.
       this.springs.release();
@@ -404,7 +407,8 @@ export class SceneView {
       // The snow gives a little under its paws.
       this.sunk = bear.mode === 'climb' ? weightOnIce(bear) : clamp(this.sunk + (bear.mode === 'ice' ? seconds : -seconds) / 0.12, 0, 1);
       this.bear.position.y += this.raised - SINK * this.sunk;
-      this.shake.apply(bear, own, seconds);
+      // Recovery gestures remain gated by movement intent, not blocked travel.
+      this.shake.apply(bear, bear.mode === 'ice' ? Math.hypot(bear.velocity.x, bear.velocity.z) : own, seconds);
       this.look.apply(this.prey(bear, caught, at, yaw, time), seconds);
       this.springs.apply(seconds);
       // While it climbs its paws carry it before its body has come down.
