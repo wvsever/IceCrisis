@@ -40,7 +40,21 @@ function signature(j,bin){
   check(names.length && names.every(n=>typeof n==='string'&&n.length) && new Set(names).size===names.length,'Missing or duplicate joint name');
   const binds=accessor(j,bin,skin.inverseBindMatrices,'MAT4',[5126]);
   check(binds.count===names.length,'Inverse bind count mismatch');
-  const joints={};
+  function frame(n){
+    const t=n.translation??[0,0,0], q=n.rotation??[0,0,0,1], s=n.scale??[1,1,1];
+    check(!n.matrix&&t.length===3&&q.length===4&&s.length===3&&finite([...t,...q,...s]),'Invalid or matrix-based rest transform');
+    return {translation:t,rotation:q,scale:s};
+  }
+  function ancestry(i){
+    const chain=[], seen=new Set([i]);
+    while(parents.has(i)){
+      i=parents.get(i);check(!seen.has(i),'Node parent cycle');seen.add(i);
+      const n=nodes[i];check(typeof n.name==='string'&&n.name.length,'Unnamed ancestor');
+      chain.push({name:n.name,...frame(n)});
+    }
+    return chain;
+  }
+  const joints=Object.create(null);
   for(const [k,i] of skin.joints.entries()){
     const n=nodes[i], parent=parents.get(i);
     check(!n.matrix,'Matrix joint transform requires reviewed conversion');
@@ -48,10 +62,11 @@ function signature(j,bin){
     check(t.length===3&&q.length===4&&s.length===3&&finite([...t,...q,...s]),'Invalid rest transform');
     const parentName=parent===undefined?null:nodes[parent].name;
     check(parent===undefined||typeof parentName==='string'&&parentName.length,'Unnamed joint parent');
-    joints[n.name]={parent:parentName,translation:t,rotation:q,scale:s,bind:binds.rows[k]};
+    joints[n.name]={parent:parentName,translation:t,rotation:q,scale:s,bind:binds.rows[k],ancestors:ancestry(i)};
   }
-  const primitives={};
-  for(const node of nodes.filter(n=>n.mesh!==undefined)){
+  const primitives=Object.create(null);
+  for(const [nodeIndex,node] of nodes.entries()){
+    if(node.mesh===undefined)continue;
     check(node.skin===0 && node.name,'Unbound or unnamed bear mesh');
     for(const p of j.meshes[node.mesh].primitives){
       const material=j.materials[p.material]?.name, key=node.name+'/'+material;
@@ -60,9 +75,11 @@ function signature(j,bin){
       const indices=accessor(j,bin,p.indices,'SCALAR',[5121,5123,5125]);
       check(indices.count%3===0 && indices.rows.every(x=>x[0]<position.count),'Invalid primitive indices');
       const uv=accessor(j,bin,a.TEXCOORD_0,'VEC2',[5126]);
+      const normal=accessor(j,bin,a.NORMAL,'VEC3',[5126]);
+      const tangent=a.TANGENT===undefined?null:accessor(j,bin,a.TANGENT,'VEC4',[5126]);
       const ji=accessor(j,bin,a.JOINTS_0,'VEC4',[5121,5123]);
       const weights=accessor(j,bin,a.WEIGHTS_0,'VEC4',[5126]);
-      check([uv,ji,weights].every(x=>x.count===position.count),'Vertex attribute count mismatch');
+      check([uv,ji,weights,normal,...(tangent?[tangent]:[])].every(x=>x.count===position.count),'Vertex attribute count mismatch');
       for(const [k,w] of weights.rows.entries()){
         check(w.every(x=>x>=0&&x<=1)&&Math.abs(w.reduce((s,x)=>s+x,0)-1)<=1e-4,'Unnormalized skin weights: '+key);
         check(ji.rows[k].every(x=>x<names.length),'Joint index outside skin: '+key);
@@ -76,14 +93,14 @@ function signature(j,bin){
       }
       if(material==='bear-coat')check(Object.keys(groom).length===2,'Body groom ABI missing');
       primitives[key]={attributes:Object.keys(a).sort(),vertices:position.count,position:position.digest,indices:indices.digest,
-        uv:uv.digest,groom,weights:weights.digest,jointIndices:ji.digest};
+        uv:uv.digest,normal:normal.digest,tangent:tangent?.digest??null,frame:frame(node),ancestors:ancestry(nodeIndex),groom,weights:weights.digest,jointIndices:ji.digest};
     }
   }
   check(Object.keys(primitives).length,'No bear primitives');
-  const clips={};
+  const clips=Object.create(null);
   for(const a of j.animations||[]){
     check(a.name&&!Object.hasOwn(clips,a.name),'Missing or duplicate animation name');
-    const channels={};
+    const channels=Object.create(null);
     for(const c of a.channels){
       const name=nodes[c.target.node]?.name, target=c.target.path, key=name+'/'+target;
       check(names.includes(name)&&['translation','rotation','scale'].includes(target)&&!Object.hasOwn(channels,key),'Invalid or duplicate animation channel');
@@ -105,12 +122,13 @@ function compare(base,next){
   const blockers=[],review=[];
   if(!same(Object.keys(base.joints),Object.keys(next.joints)))blockers.push('Joint names changed');
   if(!same(base.jointOrder,next.jointOrder))blockers.push('Joint index order changed; verify remapping');
-  for(const name of Object.keys(base.joints))if(next.joints[name]&&!same(base.joints[name],next.joints[name]))blockers.push('Rest/bind or parent changed: '+name);
+  for(const name of Object.keys(base.joints))if(Object.hasOwn(next.joints,name)&&!same(base.joints[name],next.joints[name]))blockers.push('Rest/bind or parent changed: '+name);
   if(!same(Object.keys(base.primitives),Object.keys(next.primitives)))blockers.push('Mesh/material interface changed');
   for(const [key,p] of Object.entries(base.primitives)){
     const n=next.primitives[key];if(!n)continue;
     if(!same(p.attributes,n.attributes)||!same(Object.keys(p.groom),Object.keys(n.groom)))blockers.push('Vertex/groom ABI changed: '+key);
-    if(!same([p.vertices,p.position,p.indices,p.uv],[n.vertices,n.position,n.indices,n.uv]))review.push('Geometry/UV correspondence changed: '+key+'; verify seam, skin and groom remapping');
+    if(!same([p.frame,p.ancestors],[n.frame,n.ancestors]))blockers.push('Mesh attachment transform changed: '+key);
+    if(!same([p.vertices,p.position,p.indices,p.uv,p.normal,p.tangent],[n.vertices,n.position,n.indices,n.uv,n.normal,n.tangent]))review.push('Geometry/UV correspondence changed: '+key+'; verify seam, skin and groom remapping');
     if(!same(p.groom,n.groom))review.push('Groom data changed: '+key);
     if(!same([p.weights,p.jointIndices],[n.weights,n.jointIndices]))review.push('Skin binding changed: '+key);
   }
