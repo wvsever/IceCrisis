@@ -1,7 +1,7 @@
 # 3D asset pipeline and acceptance
 
 ## Directory lifecycle
-New work is submitted under ../candidates/; final assets under ../assets/ require independent review. Use ../references/ for legally reusable reference material and ../validation/ for review evidence. Do not mix 3D files with the existing canonical 2D sheets.
+Authoritative production candidates use ../candidates/; final assets under ../assets/ require independent review. Review-only development uses the isolated lane in [AGENTS.md](../AGENTS.md). For the polar bear, use the [DEV/TST/PRD lifecycle](polar-bear-lifecycle.md): ordinary component PRs in DEV, immutable non-authoritative TST nomination, and controlled PRD promotion. This does not alter canonical inventory or production authority. Use ../references/ for legally reusable reference material and ../validation/ for review evidence. Do not mix 3D files with the existing canonical 2D sheets.
 
 ## Canonical baseline formats and future options
 - Editable source: Uncompressed editable Blender .blend for models, with textures bundled and provenance retained. Non-model masters follow the [non-model contract](nonmodel-contract.md).
