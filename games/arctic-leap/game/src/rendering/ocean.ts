@@ -5,6 +5,7 @@ import { ICE_EDGE } from '../simulation/shapes';
 import type { Quality } from './quality';
 import { AURORA_GLSL } from './aurora';
 import { DAYLIGHT, dimmed, type LightProfile } from './light';
+import { clipAt } from './mirror-clip';
 import { nightDefines, skyGlsl } from './sky';
 
 import { SWELL_FADE, WAVES_GLSL } from './water-surface';
@@ -299,7 +300,7 @@ export class Ocean {
   private readonly mirror: WebGLRenderTarget | null;
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly mirrorMatrix = new Matrix4();
-  private readonly above = [new Plane(new Vector3(0, 1, 0), -0.01)];
+  private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
   private readonly target = new Vector3();
 
   constructor(course: Course, private readonly quality: Quality, light: LightProfile = DAYLIGHT) {
@@ -308,6 +309,8 @@ export class Ocean {
       type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0,
       // Waves send neighbouring pixels to distant spots of the picture. Without smaller versions to blend from, the thin dark ice edge breaks up into speckle.
       generateMipmaps: true, minFilter: LinearMipmapLinearFilter,
+      // Nothing reads the depth of this picture, and merging its samples costs as much as merging the colours.
+      resolveDepthBuffer: false,
     }) : null;
     const material = new ShaderMaterial({
       vertexShader, fragmentShader: fragmentShader(light), transparent: true, depthWrite: false,
@@ -359,15 +362,14 @@ export class Ocean {
     eye.updateMatrixWorld();
     eye.projectionMatrix.copy(camera.projectionMatrix);
     this.mirrorMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+    clipAt(eye, this.above);
 
     const shown = [this.mesh, ...hidden].filter((o) => o.visible);
     for (const o of shown) o.visible = false;
-    renderer.clippingPlanes = this.above;
     renderer.setRenderTarget(this.mirror);
     renderer.setClearColor(0x000000, 0);
     renderer.render(scene, eye);
     renderer.setRenderTarget(null);
-    renderer.clippingPlanes = [];
     for (const o of shown) o.visible = true;
   }
 

@@ -23,7 +23,8 @@ function put(chunk: 'tonemapping_pars_fragment' | 'fog_fragment' | 'shadowmap_pa
 /** Changes shader text of Three itself, so it has to run before the first picture. */
 export function useFilm(renderer: WebGLRenderer, light: LightProfile = DAYLIGHT) {
   put('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', FILM);
-  put('fog_fragment', 'smoothstep( fogNear, fogFar, vFogDepth )', airAt('vFogDepth'));
+  // In a narrow triangle the depth can come out below zero at the middle of a pixel, and a power of that is not a number: one such pixel in the mirror image turns into a black patch on the water.
+  put('fog_fragment', 'smoothstep( fogNear, fogFar, vFogDepth )', airAt('max(vFogDepth, 0.0)'));
   // Smoothed edges take a pixel's values from its middle, even where that lies outside a narrow triangle, and then look the shadow up in the wrong place: dark dots.
   const place = 'varying vec4 vDirectionalShadowCoord';
   put('shadowmap_pars_vertex', place, `centroid ${place}`);

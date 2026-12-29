@@ -23,7 +23,7 @@ import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
 import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
 import { Fur, layersAsked } from './fur';
 import { CoatHistory } from './fur-weather';
-import { Detail, SUBMERGED, hiddenByWater } from './lod';
+import { Detail, SUBMERGED, hideFish } from './lod';
 import { Ocean, swellAt } from './ocean';
 import { swimWake } from './swim-wake';
 import type { Quality } from './quality';
@@ -270,7 +270,7 @@ export class SceneView {
     renderPasses(() => {
       this.detail.use('mirror', camera, bear.floe);
       this.fur?.use('mirror', camera);
-      for (const f of this.fish) if (hiddenByWater(f.position.y, f.position.distanceTo(camera.position))) f.visible = false;
+      hideFish(this.fish, camera);
       this.ocean.reflect(this.renderer, this.scene, camera, [this.sky, this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision,
         ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
       this.stats?.drew('mirror');
