@@ -5,7 +5,7 @@ test('HUD exposes authoritative score, progress and charge without relying on co
   // Real-input landing, screenshots and restart run on CPU-only SwiftShader in CI.
   // Keep the normal per-assertion and simulation limits; allow the full scenario to finish.
   test.setTimeout(240_000);
-  await page.goto('/?debug&quality=low');
+  await page.goto('/?debug&quality=low&seed=42');
   await page.check('#drag');
   await page.click('#start');
   const bot = new Bot(page);
