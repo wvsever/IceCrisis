@@ -12,10 +12,10 @@ on:
         type: string
         required: false
       browser_runners:
-        description: Browser execution profile (2 compact, 3 balanced, 4 parallel, 5 fast)
+        description: Browser execution profile (auto or explicit 2/3/4/5)
         type: choice
-        options: ['2', '3', '4', '5']
-        default: '5'
+        options: ['auto', '2', '3', '4', '5']
+        default: 'auto'
 permissions:
   contents: read
   actions: read
@@ -33,6 +33,9 @@ jobs:
     outputs:
       run_id: ${{ steps.finalize.outputs.run_id }}
       snapshot: ${{ steps.finalize.outputs.snapshot }}
+      profile: ${{ steps.workload.outputs.profile }}
+      matrix: ${{ steps.workload.outputs.matrix }}
+      profile_report: ${{ steps.workload.outputs.report }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +45,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Freeze workload-aware browser execution profile
+        id: workload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROFILE_REQUEST: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || 'auto' }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          node --test games/arctic-leap/game/ci/browser-workload.test.mjs
+          node games/arctic-leap/game/ci/browser-workload.mjs
       - name: Select one historical timing source
         id: candidate
         env:
@@ -105,10 +118,10 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        shard: ${{ fromJSON((inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '2' && '[1,2]' || (inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '3' && '[1,2,3]' || (inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5') == '4' && '[1,2,3,4]' || '[1,2,3,4,5]') }}
+        shard: ${{ fromJSON(needs.calibration.outputs.matrix) }}
     timeout-minutes: 30
     env:
-      PROFILE: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5' }}
+      PROFILE: ${{ needs.calibration.outputs.profile }}
       CALIBRATION_RUN: ${{ needs.calibration.outputs.run_id }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
@@ -225,7 +238,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arctic-leap-game-shard-${{ env.HEAD_SHA }}-${{ matrix.shard }}
+          name: arctic-leap-game-shard-${{ env.HEAD_SHA }}-p${{ env.PROFILE }}-${{ matrix.shard }}
           path: games/arctic-leap/game/ci-evidence
           if-no-files-found: warn
           compression-level: 1
@@ -239,11 +252,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PROFILE: ${{ inputs.browser_runners || vars.ARCTIC_BROWSER_RUNNERS || '5' }}
+      PROFILE: ${{ needs.calibration.outputs.profile }}
       CALIBRATION_RUN: ${{ needs.calibration.outputs.run_id }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BROWSER_RESULT: ${{ needs.browser.result }}
       CALIBRATION_RESULT: ${{ needs.calibration.result }}
+      PROFILE_REPORT: ${{ needs.calibration.outputs.profile_report }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -259,9 +273,15 @@ jobs:
       - name: Retrieve all lane evidence bundles
         uses: actions/download-artifact@v4
         with:
-          pattern: arctic-leap-game-shard-${{ env.HEAD_SHA }}-*
+          pattern: arctic-leap-game-shard-${{ env.HEAD_SHA }}-p${{ env.PROFILE }}-*
           path: ci-evidence
           merge-multiple: true
+      - name: Retain frozen workload decision
+        run: |
+          set -euo pipefail
+          mkdir -p ci-evidence/timing
+          printf '%s\n' "$PROFILE_REPORT" > ci-evidence/timing/profile-decision.json
+          node --input-type=module -e 'import fs from "node:fs"; import {validateDecision} from "./games/arctic-leap/game/ci/browser-workload.mjs"; validateDecision(JSON.parse(fs.readFileSync("ci-evidence/timing/profile-decision.json","utf8")),Number(process.env.PROFILE));'
       - name: Record browser runner execution and queue observations
         if: always()
         continue-on-error: true
