@@ -104,7 +104,7 @@ def atlas(size=512):
 
 
 def eye_texture(size=256):
-    """Seen from the front: pupil, nearly black iris with fine rays, dark ring, brownish white."""
+    """Unlit iris and pupil albedo; no baked catchlight or directional illumination."""
     y, x = (np.mgrid[0:size, 0:size].astype(np.float32) + .5) / size * 2 - 1
     r, a = np.hypot(x, y) * 90, np.arctan2(y, x)  # degrees from the middle of the pupil
     rays = fbm(np.stack([np.cos(a) * 9, np.sin(a) * 9, r * .04], -1), 3, 4)
@@ -114,15 +114,18 @@ def eye_texture(size=256):
     # https://pmc.ncbi.nlm.nih.gov/articles/PMC8997068/
     crypts = fbm(np.stack([np.cos(a) * 17, np.sin(a) * 17, r * .12], -1), 2, 41)
     collarette = np.exp(-((r - 23) / 3.8) ** 2)
-    iris = np.array([.270, .150, .075]) * (1 + .48 * rays + .20 * crypts + .25 * collarette)[..., None]
+    # Fine, irregular radial fibres over a restrained dark-brown base.
+    # This is original procedural albedo, not a reconstruction of an animal's iris.
+    fibres = fbm(np.stack([np.cos(a) * 32, np.sin(a) * 32, r * .065], -1), 2, 67)
+    iris = np.array([.255, .145, .080]) * (1 + .36 * rays + .18 * crypts
+                                          + .11 * fibres + .16 * collarette)[..., None]
     color = mix(iris, (.008, .006, .005), smoothstep(16, 13, r))
     color = mix(color, (.019, .012, .009), smoothstep(33, 39, r))
     sclera = np.array([.21, .155, .125]) * (1 + .20 * fbm(np.stack([x * 14, y * 14, x * 0], -1), 3, 9))[..., None]
     color = mix(color, sclera, smoothstep(43, 53, r))
-    # Retain a restrained static catchlight for the draft's existing review
-    # lighting. This is a painted fallback, NOT a dynamic corneal reflection.
-    sky = smoothstep(1, .25, np.hypot(x / .085, (y + .15) / .050))
-    return core.to8(np.clip(mix(color, (.62, .68, .74), .60 * sky), 0, 1))
+    # Lighting must provide the catchlight. The pupil stays dark when a light
+    # moves; no highlight is locked to the texture or mirrored between eyes.
+    return core.to8(np.clip(color, 0, 1))
 
 
 def claw_texture(size=64):
@@ -166,11 +169,13 @@ def cornea_radius(angle):
     return EYE_R * (1 + .045 * smoothstep(.70, 0, angle))
 
 
-def eye(rings=17, segments=24):
+def eye(rings=16, segments=27):
+    # 27 * (2 * 16 - 3) = 783 nondegenerate triangles, within the per-eye budget.
     r = np.radians(np.linspace(0, 112, rings))[:, None]
     a = np.linspace(0, 2 * np.pi, segments + 1)[None]
     d = np.cos(r)[..., None] * GAZE + (np.sin(r) * np.cos(a))[..., None] * OUT + (np.sin(r) * np.sin(a))[..., None] * UP
-    # The cornea stands out a little from the ball.
+    # The cornea stands out a little from the ball. Refine the tessellation
+    # without changing its envelope, optical axis or eyelid attachment.
     uv = .5 + (r / np.pi)[..., None] * np.stack([np.cos(a), np.sin(a)], -1)
     return sheet(EYE + d * cornea_radius(r)[..., None], np.clip(uv, .01, .99), EYE)
 
@@ -224,7 +229,7 @@ def nose_field(p):
 
 
 def nose(triangles=1500):
-    v, q = core.surface_nets(nose_field, at(-.028, .640, .586), at(.028, .690, .632), .0013)
+    v, q = core.surface_nets(nose_field, at(-.028, .640, .586), at(.028, .690, .632), .0011)
     v, q = core.largest_component(v, q)
     return bio.decimate(v, bio.triangles(q, v), triangles)
 
