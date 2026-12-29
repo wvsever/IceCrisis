@@ -29,8 +29,32 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 9);
-  for (const file of ['gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs'])
+  assert.equal(rows.length, 11);
+  for (const file of ['gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
-  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 9);
+  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 11);
+});
+
+test('ice and composition standalone receipts reject wrong head, backend and incomplete results', () => {
+  const cases = [
+    ['ice-material.json', { head, requested: backend, status: { actual: backend, status: 'ready' },
+      measurements: [{ actual: backend }], navigations: 1, fixtureDelivery: 'prebuilt-static-preview', errors: [], external: [] }],
+    ['node-composition.json', { head, requested: backend, result: { actual: backend, status: 'rendered',
+      first: { stateUnchanged: true, draws: 1, triangles: 1, distinctColors: 17 },
+      second: { stateUnchanged: true, draws: 1, triangles: 1, distinctColors: 17 }, errors: [] }, errors: [], external: [] }],
+  ];
+  for (const [name, value] of cases) {
+    const row = requiredProbes('capability', backend).find(r => r.witnesses.some(w => w.name === name));
+    const input = { suite: 'capability', backend, head,
+      tests: [{ name: row.file + ' > ' + row.title, outcome: 'expected', attempts: [{ status: 'passed', witnesses: [] }] }],
+      artifacts: [record(name, value)] };
+    const accepted = () => !inspectRequired(input).some(m => m.file === row.file);
+    assert.ok(accepted(), name);
+    for (const change of [{ ...value, head: 'b'.repeat(40) }, { ...value, requested: 'webgl2' },
+      { ...value, errors: ['validation error'] }, { ...value, external: ['unexpected request'] }]) {
+      input.artifacts = [record(name, change)]; assert.equal(accepted(), false, name);
+    }
+    input.artifacts = [record(name, value), record(name, value)];
+    assert.equal(accepted(), false);
+  }
 });

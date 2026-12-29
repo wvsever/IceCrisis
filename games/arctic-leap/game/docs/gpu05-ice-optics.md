@@ -1,0 +1,9 @@
+# GPU-05 bounded ice optics and crystal detail
+
+The opt-in snow node material uses GPU-02's Beer–Lambert and Schlick helpers. The optical path is a bounded heuristic based on world water depth and the view/normal angle (minimum cosine 0.35, maximum path 2.5 m). The air/ice normal-incidence reflectance is approximately 0.018; absorption coefficients are artist-selected RGB approximations, not measured spectral data. An internal frost tint is weighted by extinction and non-reflected light. The standard material still evaluates its own light-dependent specular BRDF.
+
+This remains an opaque surface approximation: no back-face thickness measurement, scene transmission, refraction, volume ray marching or extra render pass. GPU-04 owns ocean optics and waterline integration. The low and medium profiles do not introduce a fine texture sample; the high profile reuses the existing mipmapped fine-relief sample for sparse roughness variation. The crystal contribution fades continuously between 3 and 10 m. It is not emissive, animated, or gameplay-dependent.
+
+The existing software graphics matrix exercises the authored floe and controlled proxy in the prebuilt static fixture using an owned render target. Near-field ablations disable optics and crystals independently at the same camera, seed and quality. Exact RGBA readback hashes must differ near the camera; crystal-only ablation must leave distant pixels unchanged. The controls must retain draw and triangle counts. These checks are software backend evidence, not physical GPU timing or playable-scene qualification. The existing controls and no-fallback requirement remain in force.
+
+No authoritative geometry, collision, course randomness, physics, or assets are changed. Integrating the material into the playable scene remains coordinated with GPU-01; actual translucency and snow compression are outstanding.

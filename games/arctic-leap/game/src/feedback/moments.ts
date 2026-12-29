@@ -12,7 +12,8 @@ export type Paw = 'FL' | 'FR' | 'HL' | 'HR';
  */
 export type Moment =
   | { type: 'step'; position: Vec3; yaw: number; paw: Paw; floe: number; running: boolean }
-  | { type: 'stroke'; position: Vec3; yaw: number; wake?: SwimWake }
+  /** A forepaw reaches the water ahead of the bear and pulls. */
+  | { type: 'stroke'; position: Vec3; yaw: number; paw?: 'FL' | 'FR'; wake?: SwimWake }
   | { type: 'charge-start' | 'charge-full' | 'charge-cancel' }
   | { type: 'landing-safe' }
   | { type: 'launch'; position: Vec3; yaw: number; floe: number; speed: number }
@@ -40,8 +41,10 @@ const GAIT = {
 } as const;
 /** Where the paws stand at rest, from the factory skeleton. */
 const PAWS: Record<Paw, Point> = { FL: { x: 0.12, z: 0.23 }, FR: { x: -0.12, z: 0.23 }, HL: { x: 0.12, z: -0.18 }, HR: { x: -0.12, z: -0.18 } };
-/** Two strokes per loop of the factory's `swim`. */
-const STROKE = 32 / 24 / 2;
+/** Two strokes per loop of the factory's `swim`, which runs on game time. The left forepaw comes down this share of a stroke before the loop starts again. */
+const STROKE = 32 / 24 / 2, REACH = 0.06;
+/** Strokes begun at a tick: even ones are the left forepaw's. */
+const strokes = (tick: number) => Math.floor((tick * DT) / STROKE + REACH);
 
 /** How much of a stride the bear completes at this speed. */
 export function strideOver(speed: number, seconds: number): number {
@@ -56,7 +59,6 @@ export class MomentTracker {
   private before: Bear;
   private energy: number;
   private streak: number;
-  private swum = 0;
   /** Whether the latest snap caught something. */
   private caught = false;
   private safe = false;
@@ -102,9 +104,9 @@ export class MomentTracker {
 
     this.walk(bear, before, found);
     if (bear.mode === 'swim' && Math.hypot(bear.velocity.x, bear.velocity.z) > 0.2) {
-      this.swum += DT;
-      if (this.swum >= STROKE) { this.swum -= STROKE; found.push({ type: 'stroke', position: { ...bear.position, y: 0 }, yaw: bear.yaw, wake: swimWake(before, bear) }); }
-    } else this.swum = 0;
+      const stroke = strokes(state.tick);
+      if (stroke > strokes(state.tick - 1)) found.push({ type: 'stroke', position: { ...bear.position, y: 0 }, yaw: bear.yaw, paw: stroke % 2 ? 'FR' : 'FL', wake: swimWake(before, bear) });
+    }
 
     this.course.fish.forEach((fish, i) => {
       if (state.caught[i]) return;

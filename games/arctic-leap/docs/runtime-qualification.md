@@ -23,3 +23,7 @@ Record failed initialization, fallback, missing measurements, browser errors and
 ## Current limitations
 
 At this increment, gameplay still uses WebGLRenderer; exact-tick WebGL 2 replays and WebGL context loss/repeated session witnesses are implemented. GPU-01 through GPU-09 gameplay integration, WebGPU device loss on the playable game, cross-backend replay, actual loaded asset identity, GPU resource and physical hardware qualification remain open. Schema-2 CI evidence binds static build bytes and observes the game canvas context; it cannot establish a real physical GPU, WebGPU device/pipeline execution, cross-backend equivalence or artistic acceptance.
+
+## Runtime asset and context witness
+
+The existing lifecycle test captures the response bodies of all five canonical GLBs and all five geometry derivatives at each of three ordinary playable startups, with HTTP caching disabled for this functional fixture. The report requires exact path, HTTP status, byte count and SHA-256 agreement with the same static build inventory. Missing, duplicate, unexpected, unreadable or changed assets fail qualification. Successful startup plus matching delivered bytes is stronger than bundle presence, but does not prove individual decoded meshes reached the GPU, accepted Factory closure or production asset approval. Each exited WebGL context must become lost and each replacement must be a distinct live context. This is not a measurement of resource bytes, per-resource release, garbage collection, caching speed or WebGPU device disposal.

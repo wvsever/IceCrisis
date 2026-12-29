@@ -1,9 +1,10 @@
 import {
-  BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, HemisphereLight, 
+  Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, HemisphereLight, 
   LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Scene, ShaderMaterial, SkinnedMesh, Texture,
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
+import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
@@ -19,6 +20,7 @@ import { PawLevel } from './bear-paws';
 import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
 import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
+import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
 import { Fur, layersAsked } from './fur';
 import { CoatHistory } from './fur-weather';
 import { Detail, SUBMERGED, hiddenByWater } from './lod';
@@ -89,6 +91,8 @@ export class SceneView {
   readonly stats: Stats | NodeStats | null;
   private readonly sky?: ReturnType<typeof createSky>;
   private readonly scenery: Scenery;
+  private readonly cameraObstacles: CameraObstacles;
+  private readonly cameraObstruction = new CameraObstruction();
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -157,6 +161,8 @@ export class SceneView {
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.scenery = new Scenery(course, quality, assets, profile);
     this.scene.add(this.scenery.group);
+    // Static iceberg bounds are computed once; floe proxies follow the exact interpolated render pose.
+    this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));
     this.floes.at(-1)!.add(this.scenery.flag);
     this.detail = new Detail(renderer, [
       ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 3 })),
@@ -236,7 +242,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.cameraObstruction.reset(); this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
@@ -265,6 +271,10 @@ export class SceneView {
       this.collision.children[i]!.position.copy(this.floes[i]!.position);
       this.collision.children[i]!.rotation.y = pose.yaw;
     });
+    // Resolve once, before any camera-dependent LOD, reflections or main rendering.
+    // Never feed the corrected pose back into the desired follow camera or simulation.
+    this.cameraObstacles.update(poses);
+    camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
     this.followSnow(bear, at, yaw, poses, seconds);
     this.afloatCues = clamp(this.afloatCues + (bear.mode === 'swim' || bear.mode === 'climb' ? seconds : -seconds) / REST, 0, 1);
     this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z), seconds, time, stride);
@@ -452,10 +462,13 @@ export class SceneView {
       model.position.set(pose.x, lowered(pose.y, height), pose.z).add(this.dodges[i]!.update(fish, time, this.body.limbs, moving, falling, seconds, height));
       // The factory's leap clip already contains the turn from rising to falling.
       const clips = this.fishClips[i];
-      model.rotation.set(clips ? 0 : -pose.pitch, pose.yaw, 0, 'YXZ');
+      model.rotation.set(clips ? 0 : fishFallbackPitch(pose), fishVisualHeading(fish, pose), 0, 'YXZ');
       clips?.update(pose.phase === 'leap', pose.elapsed, seconds, time + i);
-      const tail = model.getObjectByName('tail');
-      if (tail) tail.rotation.z = Math.sin(time * 14 + i) * 0.5;
+      // The authored skeleton owns the tail. Only diagnostic shapes need a procedural tail.
+      if (!clips) {
+        const tail = model.getObjectByName('tail');
+        if (tail) tail.rotation.z = Math.sin(time * 14 + i) * 0.5;
+      }
 
       this.cues.showFish(i, fish, time, pose.phase === 'cue' ? pose.cue : 0, bearAt, 1 - RESTING * this.afloatCues);
     });

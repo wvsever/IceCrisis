@@ -143,7 +143,7 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
     // actual travel, even while the head and body are turning.
     vec2 off = p - uSwimmer.xy, ahead = vec2(sin(uSwimmer.z), cos(uSwimmer.z));
     float along = dot(off, ahead), aside = abs(off.x * ahead.y - off.y * ahead.x);
-    float skin = length(vec2(aside, along - clamp(along, -0.42, 0.28))) - 0.14;
+    float skin = length(vec2(aside, along - clamp(along, -0.30, 0.30))) - 0.115;
     // A resting bear still treads water, so its foam stays; only the wake needs speed.
     float contact = mix(0.68, 0.74, uWake.z) * exp(-abs(skin - 0.02) * 9.0);
     float trail = 0.0;

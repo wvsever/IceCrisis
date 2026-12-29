@@ -8,8 +8,8 @@ import type { Picture } from './fur';
 
 /** Opt-in character material composition for a qualified node renderer.
  * This owner does not select a backend, advance animation or modify simulation.
- * The caller owns model assets, and must keep lock geometry LOD fixed while
- * installed. Dispose before releasing original geometry, maps and skeletons.
+ * The caller owns model assets. Call use() after the existing Detail.use()
+ * on each pass to map lock LODs. Dispose before releasing original assets.
  */
 export class NodeBearCoat {
   readonly skin: NodeCoatSkin;
@@ -58,6 +58,8 @@ export class NodeBearCoat {
   }
 
   use(picture: Picture, camera?: Camera): void {
+    if (this.disposed) return;
+    for (const lock of this.locks) lock.syncGeometry();
     this.shell.use(picture, camera);
   }
 

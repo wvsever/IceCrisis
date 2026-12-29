@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+import { build, preview } from 'vite';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const requested = process.env.GPU_CI_BACKEND;
+test('GPU-07 all pooled effect passes render on the actual requested backend', async ({ page, browser }, info) => {
+  const outDir = await mkdtemp(join(tmpdir(), 'arctic-effects-'));
+  let server, status;
+  const errors = [], external = [], frames = [];
+  try {
+    await build({ configFile: false, publicDir: false, base: '/', build: {
+      outDir, target: 'es2022', rollupOptions: { input: resolve('gpu-ci/fixtures/effects-runtime.html') },
+    } });
+    server = await preview({ configFile: false, publicDir: false, base: '/', build: { outDir },
+      preview: { host: '127.0.0.1', port: 0, strictPort: true } });
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('Missing fixture address');
+    const origin = 'http://127.0.0.1:' + address.port;
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('request', r => { const url = new URL(r.url()); if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) external.push(r.url()); });
+    await page.goto(origin + '/gpu-ci/fixtures/effects-runtime.html?backend=' + requested);
+    await page.waitForFunction(() => window.effectsStatus !== undefined);
+    status = await page.evaluate(() => window.effectsStatus);
+    expect(status.status, status.reason).toBe('ready');
+    expect(status.actual).toBe(requested);
+    const draw = async (pass, time, name) => {
+      const result = await page.evaluate(({ pass, time }) => window.drawEffects(pass, time), { pass, time });
+      frames.push(result);
+      expect(result.actual).toBe(requested);
+      expect(result.draws, JSON.stringify(result)).toBeGreaterThan(0);
+      expect(result.changed, JSON.stringify(result)).toBeGreaterThan(0);
+      await page.locator('#effects-capture').screenshot({ path: info.outputPath(name + '.png') });
+      return result;
+    };
+    for (const pass of ['prints', 'foam', 'air', 'snowfall']) await draw(pass, 1.55, pass);
+    const first = await draw('all', 1.55, 'all-initial');
+    const paused = await draw('all', 1.55, 'all-paused');
+    expect(paused.hash).toBe(first.hash);
+    expect(paused.alive).toEqual(first.alive);
+    const later = await draw('all', 1.85, 'all-later');
+    expect(later.hash).not.toBe(first.hash);
+    await page.evaluate(() => window.replayEffects());
+    const restarted = await draw('all', 1.55, 'all-reset');
+    expect(restarted.hash).toBe(first.hash);
+    expect(restarted.alive).toEqual(first.alive);
+    await page.evaluate(() => window.recreateEffects());
+    const recreated = await draw('all', 1.55, 'all-recreated');
+    expect(recreated.hash).toBe(first.hash);
+    expect(recreated.alive).toEqual(first.alive);
+    await page.evaluate(() => { window.disposeEffects(); window.disposeEffects(); });
+    await expect(page.locator('canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    expect(external).toEqual([]);
+  } finally {
+    const report = { head: process.env.HEAD_SHA ?? null, browser: browser.version(), requested, status, frames, errors, external,
+      environment: 'software CI, isolated shared Effects runtime, not integrated gameplay or hardware performance' };
+    await writeFile(info.outputPath('effects-runtime.json'), JSON.stringify(report, null, 2));
+    await info.attach('effects-runtime-witness', { body: JSON.stringify(report), contentType: 'application/json' });
+    try {
+      if (server) await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+    } finally { await rm(outDir, { recursive: true, force: true }); }
+  }
+});

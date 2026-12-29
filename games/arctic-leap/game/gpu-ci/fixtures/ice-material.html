@@ -103,14 +103,14 @@ async function initialize() {
   });
   if (!eligible) throw Error('Fixture model has no eligible textured material');
   const contact = new Contact(new Object3D());
-  window.drawIce = async ({ kind, detail, distance, seeded }) => {
+  window.drawIce = async ({ kind, detail, distance, seeded, features = {} }) => {
     owner?.dispose(); owner = undefined;
     scene.remove(proxy, model);
     const object = kind === 'model' ? model : proxy;
     scene.add(object);
     camera.position.set(distance * 0.48, distance * 0.40, distance * 0.78);
     camera.lookAt(0, 0, 0);
-    if (detail !== 'authored') owner = new SnowNodeMaterials([object], seeded, contact, detail);
+    if (detail !== 'authored') owner = new SnowNodeMaterials([object], seeded, contact, detail, features);
     let nodeCount = 0;
     object.traverse(o => { if (o.isMesh && o.material?.isNodeMaterial) nodeCount++; });
     if (detail !== 'authored' && !nodeCount) throw Error('Node material not attached');
@@ -118,7 +118,7 @@ async function initialize() {
     const submissions = [];
     const label = kind + '/' + detail + '/' + distance;
     window.iceProgress = { label, phase: 'first-render' };
-    let renderError, stats, distinctColors;
+    let renderError, stats, distinctColors, pixelHash;
     if (device) device.pushErrorScope('validation');
     try {
       await renderer.compileAsync(scene, camera);
@@ -137,6 +137,7 @@ async function initialize() {
       for (let i = 0; i < bytes.length; i += 4) colors.add((bytes[i] << 16) | (bytes[i+1] << 8) | bytes[i+2]);
       distinctColors = colors.size;
       if (distinctColors < 2) throw Error('Uniform render-target image');
+      pixelHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
       ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), 480, 320), 0, 0);
       window.iceProgress.phase = 'queue-completion';
       if (device) await device.queue.onSubmittedWorkDone();
@@ -157,7 +158,7 @@ async function initialize() {
     }
     window.iceProgress.phase = 'rendered';
     return { requested, actual, kind, detail, distance, seeded, nodeCount, ...stats,
-      distinctColors, submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
+      distinctColors, pixelHash, features, submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
   };
   window.iceStatus = { status: 'ready', requested, actual, assetHash, eligible };
 }

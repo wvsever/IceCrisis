@@ -1,8 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>GPU-03 synthetic lock and shadow witness</title></head>
 <body style="margin:0;background:#222"><script type="module">
-import { Bone, BufferAttribute, DataTexture, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Scene, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { Bone, BufferAttribute, DataTexture, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Scene, Skeleton, SkinnedMesh, SphereGeometry, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { NodeCoatSkin } from '../../src/rendering/fur-node-skin.ts';
 import { NodeCoatLock } from '../../src/rendering/fur-node-lock.ts';
 import { dryCoat } from '../../src/rendering/fur-weather.ts';
@@ -18,7 +17,20 @@ async function initialize() {
   renderer.info.autoReset = false;
   renderer.setSize(320, 240); renderer.setPixelRatio(1);
   renderer.setClearColor(0x44576b); renderer.shadowMap.enabled = true;
-  document.body.append(renderer.domElement);
+  const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+  let deviceLoss = null;
+  const gpuErrors = [];
+  if (device) {
+    device.addEventListener('uncapturederror', e => gpuErrors.push(e.error.message));
+    device.lost.then(info => { deviceLoss = info.reason + ': ' + info.message; });
+  }
+  const target = new RenderTarget(320, 240);
+  renderer.setRenderTarget(target);
+  const capture = document.createElement('canvas');
+  capture.width = 320; capture.height = 240;
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+  document.body.append(capture);
   const scene = new Scene(), camera = new PerspectiveCamera(38, 320/240, 0.1, 20);
   camera.position.set(1.1, 0.85, 2.0); camera.lookAt(0,0.35,0);
   const light = new DirectionalLight(0xffefd7, 3); light.position.set(-2,3,2); light.castShadow = true;
@@ -55,16 +67,27 @@ async function initialize() {
   const card = new SkinnedMesh(cardGeometry,lockSource); model.add(card); scene.updateMatrixWorld(true);
   const skeleton = new Skeleton([bone]); skin.bind(skeleton); card.bind(skeleton);
   const lock = new NodeCoatLock(card,geometry);
-  const nextFrame = () => new Promise(resolve=>requestAnimationFrame(resolve));
+  await renderer.compileAsync(scene, camera);
   window.drawLock = async profile => {
     const weather = profile==='wet' ? {...dryCoat(),wet:1,line:1}:dryCoat();
     coat.weather(weather); lock.weather(weather);
     card.visible = profile!=='no-lock'; skin.castShadow=profile!=='no-shadow';
     bone.rotation.z=profile==='rotated'?0.25:0;
-    for(let i=0;i<3;i++){await nextFrame(); renderer.info.reset(); renderer.render(scene,camera);}
-    return {actual,profile,triangles:renderer.info.render.triangles,draws:renderer.info.render.drawCalls,qualification:'synthetic; physical GPU not measured'};
+    if (device) device.pushErrorScope('validation');
+    renderer.info.reset();
+    renderer.render(scene, camera);
+    const stats = { ...renderer.info.render };
+    const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 320, 240);
+    const error = device ? await device.popErrorScope() : null;
+    if (bytes.length !== 320 * 240 * 4 || error || deviceLoss || gpuErrors.length)
+      throw Error('Lock readback failed: ' + [error?.message, deviceLoss, ...gpuErrors].filter(Boolean).join('; '));
+    const colors = new Set();
+    for (let i = 0; i < bytes.length; i += 4) colors.add((bytes[i] << 16) | (bytes[i+1] << 8) | bytes[i+2]);
+    if (colors.size < 2) throw Error('Lock render is a flat image');
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), 320, 240), 0, 0);
+    return {actual,profile,triangles:stats.triangles,draws:stats.drawCalls,qualification:'synthetic; physical GPU not measured'};
   };
-  window.disposeLock = () => {lock.dispose();coat.dispose();source.dispose();lockSource.dispose();map.dispose();geometry.dispose();cardGeometry.dispose();skeleton.dispose();ground.geometry.dispose();ground.material.dispose();light.shadow.dispose();renderer.dispose();};
+  window.disposeLock = () => {renderer.setRenderTarget(null);target.dispose();capture.remove();lock.dispose();coat.dispose();source.dispose();lockSource.dispose();map.dispose();geometry.dispose();cardGeometry.dispose();skeleton.dispose();ground.geometry.dispose();ground.material.dispose();light.shadow.dispose();renderer.dispose();};
   await window.drawLock('dry'); window.lockResult={status:'ready',actual};
 }
 initialize().catch(error=>{window.lockResult={status:'failed',reason:String(error)};});

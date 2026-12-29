@@ -54,6 +54,22 @@ test('GPU-04 actual-backend ocean node draws change with presentation time and q
     expect(opticalImages[1].equals(opticalImages[2])).toBe(false);
     expect(opticalImages[1].equals(opticalImages[3])).toBe(false);
     expect(opticalImages[0].equals(opticalImages[4])).toBe(true);
+    const reflectionImages = [];
+    for (const [quality, mirrorX] of [['low', null], ['low', 0], ['medium', null], ['medium', 0], ['medium', 3], ['medium', 0], ['high', 0]]) {
+      const result = await page.evaluate(s => window.drawOcean(s), { quality, time: 1, distance: 5, mirrorX });
+      measurements.push(result);
+      expect(result.actual).toBe(requested);
+      expect(result.draws).toBeGreaterThan(0);
+      expect(result.distinctColors).toBeGreaterThan(16);
+      const enabled = quality !== 'low' && mirrorX !== null;
+      expect(result.reflectionPasses).toBe(enabled ? 1 : 0);
+      expect(result.reflectionDimensions).toEqual(enabled ? quality === 'medium' ? [120, 80] : [240, 160] : null);
+      reflectionImages.push(await page.locator('#ocean-capture').screenshot({ path: info.outputPath('reflection-' + reflectionImages.length + '.png') }));
+    }
+    expect(reflectionImages[0].equals(reflectionImages[1])).toBe(true);
+    expect(reflectionImages[2].equals(reflectionImages[3])).toBe(false);
+    expect(reflectionImages[3].equals(reflectionImages[4])).toBe(false);
+    expect(reflectionImages[3].equals(reflectionImages[5])).toBe(true);
     await page.evaluate(() => { window.disposeOcean(); window.disposeOcean(); });
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
