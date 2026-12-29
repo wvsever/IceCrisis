@@ -99,7 +99,11 @@ function verifyRecord(read, stage, commit, revision) {
     const evidence = record.checks[gate];
     keys(evidence, ['status','evidence'], gate);
     check(evidence.status === 'PASS', gate + ': nomination requires PASS');
-    verifyFile(evidence.evidence, read, gate + ' evidence');
+    const witness = JSON.parse(verifyFile(evidence.evidence, read, gate + ' evidence').toString('utf8'));
+    keys(witness, ['gate','status','devRevision','gameCommit','backend','settings'], gate + ' witness');
+    check(witness.gate === gate && witness.status === 'PASS' &&
+      witness.devRevision === dev.record.revision && witness.gameCommit === record.gameCommit &&
+      witness.backend === record.backend && witness.settings === record.settings, gate + ': witness binding mismatch');
   }
   return { stage, record, integrated: dev.record };
 }
