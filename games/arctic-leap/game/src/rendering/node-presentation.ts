@@ -19,7 +19,7 @@ export class NodePresentation {
   private compiled = false;
   private presented = 0;
   get completedFrames() { return this.presented; }
-  stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
+  stage: 'idle' | 'reflection' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
   constructor(private readonly graphics: WebGPUGraphics) {
     this.material.colorNode = texture(this.target.texture).rgb;
@@ -36,9 +36,14 @@ export class NodePresentation {
     return !this.disposed && this.graphics.diagnostics.phase === 'ready';
   }
 
-  async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats) {
+  async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats, reflection?: () => boolean) {
     if (!this.live()) return;
     const { nodes: renderer, device } = this.graphics;
+    if (reflection) {
+      this.stage = 'reflection';
+      if (reflection()) await device.queue.onSubmittedWorkDone();
+      if (!this.live()) return;
+    }
     renderer.setRenderTarget(this.target);
     try {
       if (!this.compiled) {
