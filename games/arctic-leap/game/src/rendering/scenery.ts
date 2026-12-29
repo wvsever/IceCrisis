@@ -13,6 +13,8 @@ import { createPanoramaNodeMaterial } from './panorama-node';
 import { createFarBergNodeMaterial } from './far-berg-node';
 import { createSlushNodeMaterial } from './slush-node';
 import { PackIce } from './pack-ice';
+import { usePackNodeMaterial, SceneryCullCamera } from './pack-node';
+import { brashNodeResources } from './brash-node';
 import { brokenIce, iceVariant, ICE_VARIANTS } from './brash-ice';
 import type { Quality, QualityName } from './quality';
 import { DAYLIGHT, dimmed, type LightProfile } from './light';
@@ -48,10 +50,12 @@ export class Scenery {
   readonly pack: PackIce;
   private readonly slush: ReturnType<typeof slush>;
   private readonly cloth: { mesh: Mesh<BufferGeometry>; rest: Float32Array };
+  private readonly nodeCull?: SceneryCullCamera;
 
   /** Explicit opt-in; callers must use WebGPURenderer, including its WebGL backend. */
   constructor(course: Course, quality: Quality, assets: AssetLibrary, light: LightProfile = DAYLIGHT, nodes = false) {
     const plan = decorate(course), level = SCENERY[quality.name];
+    if (nodes) this.nodeCull = new SceneryCullCamera();
     const land = createPanorama(plan.horizon, level.columns, light);
     this.land = land;
     if (nodes) {
@@ -69,9 +73,10 @@ export class Scenery {
     this.slush = slush(this.icebergs, light, nodes);
     const pieces = plan.ice.slice(0, Math.round(plan.ice.length * level.ice));
     this.ice = Array.from({ length: ICE_VARIANTS }, (_, variant) => pieces.filter((p) => iceVariant(p) === variant))
-      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch)] : []);
+      .flatMap((batch, variant) => batch.length ? [brokenIce(variant, batch, nodes ? brashNodeResources(variant) : undefined)] : []);
     const pack = placePack(course, plan.nearBergs);
-    this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)), nodes);
+    this.pack = new PackIce(pack.slice(0, Math.round(pack.length * level.pack)));
+    if (nodes) usePackNodeMaterial(this.pack);
     this.flag = new Group();
     this.cloth = pennant(light);
     this.flag.position.set(plan.flag.x, FLOE_SHAPES[course.floes.at(-1)!.model].top, plan.flag.z);
@@ -85,7 +90,11 @@ export class Scenery {
     this.land.position.x = bear.x;
     this.land.position.z = bear.z;
     this.slush.setTime(time);
-    for (const batch of this.ice) batch.update(time, camera);
+    // Existing CPU compactors consume a WebGL clip-space projection. Adapt
+    // only the diagnostic/culling camera, never the actual renderer camera.
+    const cull = camera && this.nodeCull ? this.nodeCull.view(camera) : camera;
+    for (const batch of this.ice) batch.update(time, cull);
+    if (this.nodeCull && cull) this.pack.look(cull);
     wave(this.cloth, time);
   }
 

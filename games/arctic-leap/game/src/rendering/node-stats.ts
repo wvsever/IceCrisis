@@ -2,6 +2,8 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { Recent, type Report } from './stats';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 
+export interface NodeCoatReport { shellLayers: number; shellBudget: number; locks: number }
+
 /** Node renderer's public counters are combined: do not claim independent
  * shadow/mirror timings or GPU elapsed measurements from CPU submission time. */
 export class NodeStats {
@@ -12,7 +14,8 @@ export class NodeStats {
   private playing = false;
   private current = { calls: 0, triangles: 0 };
   private peak = { calls: 0, triangles: 0 };
-  constructor(private readonly renderer: WebGPURenderer, private readonly quality: string) {
+  constructor(private readonly renderer: WebGPURenderer, private readonly quality: string,
+    private readonly coatReport: () => NodeCoatReport | null = () => null) {
     renderer.info.autoReset = false;
   }
   frame(now: number, playing: boolean) {
@@ -31,11 +34,11 @@ export class NodeStats {
     this.peak.triangles = Math.max(this.peak.triangles, this.current.triangles);
   }
   shadowTracking(_value: ShadowTrackingDiagnostics) { /* Not split by node renderer. */ }
-  report(): Report {
+  report(): Report & { nodeCoat: NodeCoatReport | null } {
     const { width, height } = this.renderer.domElement;
     const none = { calls: 0, triangles: 0 };
     return structuredClone({ renderer: 'WebGPU (combined draw counters; no shadow split)',
-      quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
+      nodeCoat: this.coatReport(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
       frame: this.frames.spread(), cpu: this.cpu.spread(),
       passes: { shadow: none, mirror: none, main: this.current, total: this.current },
       peak: { main: this.peak, total: this.peak } });

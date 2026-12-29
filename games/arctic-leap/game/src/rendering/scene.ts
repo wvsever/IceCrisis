@@ -33,7 +33,7 @@ import { useFilm } from './film';
 import { Snow } from './snow';
 import { SnowLevel, pawAbove, snowUnder, weightOnIce } from './snow-level';
 import { AURORA_STEPS, auroraGlow } from './aurora';
-import { moonlitFish } from './moonlit-fish';
+import { fishWaterLight } from './moonlit-fish';
 import { createSky, skyLight } from './sky';
 import { DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
@@ -163,7 +163,7 @@ export class SceneView {
     this.bear = assets.create('polar-bear-cub');
     this.bear.traverse((o) => { if (o.name) this.parts[o.name] = o; });
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
-    if (renderer && profile.night && this.fish[0] && this.ocean) moonlitFish(this.fish[0], this.ocean.floes, profile.night.shimmer);
+    if (renderer && this.ocean) fishWaterLight(this.fish, this.ocean.floes, profile.night?.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
     this.scenery = new Scenery(course, quality, assets, profile, !!nodes);
@@ -194,7 +194,7 @@ export class SceneView {
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, nodes ? nodeHair : undefined);
-    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name) : new Stats(container, renderer!, quality.name, this.fur?.describe());
+    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
@@ -307,7 +307,6 @@ export class SceneView {
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
       const ocean = this.nodeOcean!, { nodes } = this.graphics as WebGPUGraphics;
       ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
-      this.scenery.pack.look(camera);
       ocean.look(camera);
       hideFish(this.fish, camera);
       const hidden = [this.nodeEnvironment.sky, ...this.unreflected(), ...this.fish.filter((f) => f.position.y < SUBMERGED)];

@@ -155,6 +155,12 @@ async function qualify(page, info, compositor) {
   const report = await page.evaluate(() => window.arcticLeap.drawn());
   expect(report.passes.main.calls).toBeGreaterThan(0);
   expect(report.passes.main.triangles).toBeGreaterThan(0);
+  // The actual canonical gameplay bear must use the complete composed coat,
+  // not merely a fixture or the old base-skin-only material.
+  expect(report.nodeCoat, JSON.stringify(report)).not.toBeNull();
+  expect(report.nodeCoat.locks).toBeGreaterThan(0);
+  expect(report.nodeCoat.shellLayers).toBeGreaterThan(0);
+  expect(report.nodeCoat.shellLayers).toBeLessThanOrEqual(report.nodeCoat.shellBudget);
   await canvas.screenshot({ path: info.outputPath('playable-webgpu.png') });
   await page.getByRole('button', { name: 'Exit' }).click();
   await expect(canvas).toHaveCount(0);

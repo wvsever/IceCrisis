@@ -1,5 +1,4 @@
 import { BufferAttribute, BufferGeometry, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type PerspectiveCamera } from 'three';
-import { createPackNodeMaterial } from './pack-ice-node';
 import { createRandom, lerp } from '../simulation/math';
 import { PACK_CROWN, PACK_RIDGED, PACK_SHAPES, type PackFloe } from '../world/pack';
 
@@ -69,7 +68,7 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
   const underside = positions.length / 3;
   positions.push(0, -DRAFT[shape]!, 0);
   for (let s = 0; s < spokes; s++) index.push(s, (s + 1) % spokes, underside);
-  if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, random, simple);
+  if (shape >= PACK_SHAPES - PACK_RIDGED) ridge(positions, index, shape, simple);
   // Apply the same bounded planform to both LODs, including pressure slabs.
   // A directional radial bite preserves the radial order of the body rings.
   const family = PLANFORMS[shape]!;
@@ -84,20 +83,45 @@ export function packGeometry(shape: number, simple = false): BufferGeometry {
   return geometry;
 }
 
-/** Where two floes have pushed against each other, slabs stand up in an untidy line. */
-function ridge(positions: number[], index: number[], random: () => number, simple: boolean) {
-  const between = (lo: number, hi: number) => lo + (hi - lo) * random(), slabs = 6, heading = random() * Math.PI, corner = new Vector3(), turn = new Quaternion(), lean = new Quaternion();
-  for (let n = 0; n < slabs; n++) {
-    const along = lerp(-0.62, 0.62, (n + between(0.2, 0.8)) / slabs), aside = between(-0.09, 0.09), x = Math.cos(heading) * along - Math.sin(heading) * aside, z = Math.sin(heading) * along + Math.cos(heading) * aside;
-    const wide = between(0.10, 0.24), deep = between(0.08, 0.20), tall = between(1.0, 3.2) * (1 - 0.5 * Math.abs(along)), first = positions.length / 3;
-    turn.setFromAxisAngle(corner.set(0, 1, 0), random() * Math.PI);
-    lean.setFromAxisAngle(corner.set(1, 0, 0), between(-0.09, 0.09));
-    // The top is smaller than the foot and slopes, so no slab looks like a box.
+/** Pressure ridges contain tilted, overlapping ice plates, not upright snow
+ * pillars. Keep the three main sails in both LODs; smaller rubble fills gaps
+ * only at near LOD. Feet intersect the decorative crown, so their underside
+ * is hidden. Each plate remains a bounded, ten-triangle shell.
+ */
+function ridge(positions: number[], index: number[], shape: number, simple: boolean) {
+  const random = createRandom(1837 + shape * 233);
+  const between = (lo: number, hi: number) => lerp(lo, hi, random());
+  const elongated = shape === PACK_SHAPES - PACK_RIDGED;
+  // Follow the long axis of the planform. The compact family has a curved,
+  // staggered rubble crest rather than a straight row of identical blocks.
+  const heading = (elongated ? 0 : Math.PI / 2) + between(-0.15, 0.15);
+  for (let n = 0; n < 6; n++) {
+    const main = n % 2 === 0;
+    const along = -0.46 + n * 0.17 + between(-0.035, 0.035);
+    const aside = (n % 2 ? -1 : 1) * between(0.055, 0.13) + (elongated ? 0 : 0.12 * Math.sin(n * 1.1));
+    const x = Math.cos(heading) * along - Math.sin(heading) * aside;
+    const z = Math.sin(heading) * along + Math.cos(heading) * aside;
+    const wide = main ? between(0.14, 0.20) : between(0.10, 0.16);
+    const deep = main ? between(0.075, 0.13) : between(0.09, 0.14);
+    const top = main ? between(2.15, 2.85) : between(1.38, 1.78);
+    const yaw = heading + between(-0.52, 0.52);
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    // Opposing plates have slipped past each other and lean into the crest.
+    // The top ring is offset coherently, with an oblique broken upper face.
+    const slide = (n % 2 ? -1 : 1) * between(0.055, 0.13);
+    const taper = between(0.65, 0.85);
+    const slope = between(-0.22, 0.22), crossSlope = between(-0.30, 0.30);
+    const bevel = between(0.62, 0.85);
+    // Generate the complete plate before applying the LOD decision.
+    const plate: number[] = [];
     for (const [a, b, c] of [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]] as const) {
-      corner.set(a * wide * (b ? between(0.35, 0.8) : 1), b * tall * between(0.7, 1), c * deep * (b ? between(0.2, 0.6) : 1)).applyQuaternion(lean).applyQuaternion(turn);
-      if (!simple || n % 2 === 0) positions.push(x + corner.x, 0.9 + corner.y, z + corner.z);
+      const u = a * wide * (b ? taper * (a === c ? bevel : 1) : 1);
+      const v = c * deep * (b ? taper : 1) + (b ? slide : 0);
+      plate.push(x + u * cos - v * sin, b ? top + a * slope + c * crossSlope : 0.55, z + u * sin + v * cos);
     }
-    if (simple && n % 2 !== 0) continue;
+    if (simple && !main) continue;
+    const first = positions.length / 3;
+    positions.push(...plate);
     for (const [a, b, c, d] of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]] as const) index.push(first + a, first + d, first + b, first + b, first + d, first + c);
   }
 }
@@ -150,11 +174,10 @@ export class PackIce {
   private readonly frustum = new Frustum();
   private readonly seen = new Matrix4();
 
-  /** `nodes` for WebGPU. */
-  constructor(floes: readonly PackFloe[], nodes = false) {
-    const material = nodes ? createPackNodeMaterial() : new MeshStandardMaterial({ roughness: 0.62, flatShading: true });
-    if (!nodes) material.customProgramCacheKey = () => 'pack';
-    if (!nodes) material.onBeforeCompile = (shader) => {
+  constructor(floes: readonly PackFloe[]) {
+    const material = new MeshStandardMaterial({ roughness: 0.62, flatShading: true });
+    material.customProgramCacheKey = () => 'pack';
+    material.onBeforeCompile = (shader) => {
       shader.vertexShader = after(after(shader.vertexShader, '#include <common>', '\nattribute vec2 aPack;\nvarying vec3 vPackAt, vPack;'), '#include <begin_vertex>', VERTEX);
       shader.fragmentShader = after(after(shader.fragmentShader, '#include <common>', PARS), '#include <map_fragment>', COLOR);
     };

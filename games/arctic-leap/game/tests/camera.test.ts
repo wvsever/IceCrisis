@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { Vector3 } from 'three';
 import { FollowCamera } from '../src/camera/camera';
+import { isCameraProfile } from '../src/camera/profiles';
 import { JUMP } from '../src/simulation/constants';
 import type { JumpPrediction } from '../src/simulation/simulation';
 
@@ -173,4 +174,41 @@ test('narrow framing is bounded even at extreme aspect ratios and does not advan
   c.resize(640, 360);
   c.update(at, 0, aim, 0, { mode: 'climb' });
   expect(pose(c)).toEqual(before);
+});
+
+test('camera profiles accept only supported preference values', () => {
+  for (const name of ['auto', 'steady', 'wide']) expect(isCameraProfile(name)).toBe(true);
+  for (const value of [undefined, null, '', 'cinematic', 1, {}, 'Wide']) expect(isCameraProfile(value)).toBe(false);
+});
+
+test('steady profile holds the same lens and orbit as explicit reduced motion through every mode', () => {
+  const steady = new FollowCamera('steady'), reduced = new FollowCamera();
+  for (const mode of ['ice', 'air', 'swim', 'climb', 'ice'] as const) {
+    steady.release(safe);
+    reduced.release(safe);
+    for (let i = 0; i < 30; i++) {
+      const target = { x: i / 30, y: 0.5 + i / 60, z: i / 15 };
+      const yaw = i / 60, pitch = JUMP.minAngle + (JUMP.maxAngle - JUMP.minAngle) * i / 30;
+      steady.update(target, yaw, pitch, 1 / 60, { mode, prediction: safe });
+      reduced.update(target, yaw, pitch, 1 / 60, { mode, prediction: safe, reducedMotion: true });
+      expect(pose(steady)).toEqual(pose(reduced));
+    }
+  }
+});
+
+test('wide framing increases camera distance without changing lens or disabling reduced motion', () => {
+  const normal = new FollowCamera(), wide = new FollowCamera('wide');
+  for (const mode of ['ice', 'air', 'swim', 'climb'] as const) {
+    normal.reset(); wide.reset();
+    normal.resize(1280, 720); wide.resize(1280, 720);
+    normal.update(at, 0, aim, 0, { mode, reducedMotion: true });
+    wide.update(at, 0, aim, 0, { mode, reducedMotion: true });
+    const center = new Vector3(at.x + 0.9, at.y + 0.6, at.z);
+    expect(wide.view.position.distanceTo(center) / normal.view.position.distanceTo(center)).toBeCloseTo(1.22, 8);
+    expect(wide.view.fov).toBe(58);
+    expect(wide.view.position.x).toBeCloseTo(normal.view.position.x, 8);
+    const before = pose(wide);
+    wide.update(at, 0, JUMP.maxAngle, 1 / 60, { mode: 'air', prediction: safe, reducedMotion: true });
+    expect(pose(wide)).toEqual(before);
+  }
 });

@@ -3,6 +3,7 @@ import { clamp, lerp, wrapAngle } from '../simulation/math';
 import type { Arc, Horizon } from '../world/decoration';
 import { DAYLIGHT, type LightProfile } from './light';
 import { horizonRadiance } from './sky';
+import { snowDetailFade, snowReflectance, terrainReflectance } from './panorama-snow';
 
 /** The land is computed at its true size, 2 to 11 km away, and painted on a cylinder this far from the bear. */
 const RADIUS = 1000, REACH = 0.15, NEAR = 1.9, FAR = 11;
@@ -121,18 +122,24 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
       // octaves before using them in nonlinear snow and lighting calculations, so
       // unresolved grain cannot turn into isolated bright or dark columns. The
       // same footprint applies to the sunward sample and all bearings, including wrap.
-      const footprint = (2 * Math.PI * far) / columns;
-      const filtered = (frequency: number, value: number) => lerp(value, 0.5, smooth(0.25, 0.75, frequency * footprint));
+      const footprint = far * Math.max(2 * Math.PI / columns, REACH / tall);
+      const filtered = (frequency: number, value: number) => lerp(0.5, value, snowDetailFade(footprint, frequency));
       const detail = mountainFaceDetail(noise, x, z, high);
       const displaced = mountainFaceDetail(noise, x + cos * shift, z - sin * shift, high);
-      const gully = filtered(11, detail.gully), ledge = filtered(17, detail.ledge), grain = filtered(58, detail.grain);
-      const lee = { gully: filtered(11, displaced.gully), ledge: filtered(17, displaced.ledge) };
+      const gully = filtered(11, detail.gully), ledge = filtered(24, detail.ledge), grain = filtered(74, detail.grain);
+      const lee = { gully: filtered(11, displaced.gully), ledge: filtered(24, displaced.ledge) };
       const rough = 0.62 * gully + 0.2 * ledge + 0.18 * grain - 0.44;
       const snow = lerp(1 - 0.92 * smooth(0.62, 0.98, Math.min(at(0), 1.25) + rough * 2.1 - at(2) * 0.25), 1, frozen), shade = 0.34 + 0.14 * smooth(0, 0.5, at(2));
       // The same pattern a little towards the sun tells which way each hump faces.
       const facing = lee.gully - gully + 0.5 * (lee.ledge - ledge);
       const lit = Math.max(0, at(1) * (1 - lerp(2.0, 0.5, frozen) * facing));
-      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) => (rock * (0.35 + 0.7 * grain + 0.6 * ledge) + (white - rock) * snow) * (sunlight[n]! * 0.95 * lit + sky * shade * fill[n]);
+      // Bright deposited snow and more compact wind-scoured snow share
+      // the same illumination. Never add rock reflectance under full snow.
+      const compact = smooth(0.35, 0.85, at(0) + 0.40 * (ledge - 0.5));
+      const reflectance = snowReflectance(compact, frozen, gully);
+      const rockVariation = 0.35 + 0.7 * grain + 0.6 * ledge;
+      const tone = (n: 0 | 1 | 2, rock: number, white: number, sky: number) =>
+        terrainReflectance(rock, white, snow, rockVariation, reflectance) * (sunlight[n]! * 0.95 * lit + sky * shade * fill[n]);
       mix(color, tone(0, 0.085, 0.80, 0.36), tone(1, 0.076, 0.86, 0.60), tone(2, 0.075, 0.94, 0.95), far, slope);
     };
     for (let k = 0; k < rows; k++) {
@@ -164,12 +171,13 @@ export function paintHorizon(horizon: Horizon, columns: number, light: LightProf
             const compacted = 1 - 0.13 * smooth(0.72, 0.98, layer);
             const wet = 1 - smooth(0.03, 0.19, u);
             const snow = smooth(cap - 0.045, cap + 0.08, u);
+            const capReflectance = snowReflectance(0.35, 1, block);
             const deep = (0.60 + 0.40 * smooth(0, 0.9, u)) * (0.72 + 0.34 * block) * (1 - 0.38 * fissure) * compacted * (1 - 0.18 * wet);
             const lightness = deep * (0.55 + 0.5 * facing);
             mix(face,
-              lerp(0.42 * lightness + 0.06, 0.78 * (0.65 + 0.35 * facing), snow) * fill[0]!,
-              lerp(0.72 * lightness + 0.06, 0.84 * (0.65 + 0.35 * facing), snow) * fill[1]!,
-              lerp(0.95 * lightness + 0.05, 0.91 * (0.65 + 0.35 * facing), snow) * fill[2]!,
+              lerp(0.42 * lightness + 0.06, 0.78 * capReflectance * (0.65 + 0.35 * facing), snow) * fill[0]!,
+              lerp(0.72 * lightness + 0.06, 0.84 * capReflectance * (0.65 + 0.35 * facing), snow) * fill[1]!,
+              lerp(0.95 * lightness + 0.05, 0.91 * capReflectance * (0.65 + 0.35 * facing), snow) * fill[2]!,
               far, (y / tall) * REACH);
             shown = face;
           } else {

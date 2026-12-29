@@ -171,7 +171,11 @@ export class Effects {
       this.shakeSpray(time, at, yaw, bear, shakePhase);
       this.breathe(time, yaw, mouth, bear);
     }
-    for (const { pool, mesh } of this.meshes) mesh.visible = pool.busy(time);
+    for (const { pool, mesh } of this.meshes) {
+      const count = pool.drawCount(time);
+      pool.geometry.instanceCount = count;
+      mesh.visible = count > 0;
+    }
   }
 
   private between(low: number, high: number) { return low + (high - low) * this.random(); }

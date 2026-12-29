@@ -165,6 +165,9 @@ export class Fur {
     for (const look of this.looks) look.mesh.material = look[picture];
   }
 
+  /** What the picture that was drawn last had, for the measurements. */
+  drawn() { return { shellLayers: this.shell.visible ? this.shell.geometry.instanceCount : 0, shellBudget: this.layers.main, locks: this.looks.length - 1 }; }
+
   /** For the measurements. */
   describe() { return `${this.layers.main} layers of ${triangles(this.shell.geometry).toLocaleString('en')} triangles, ${this.layers.mirror} in the mirror image`; }
 
