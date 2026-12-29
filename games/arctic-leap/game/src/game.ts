@@ -235,7 +235,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       try { oldInput.dispose(); } catch (error) { recoveryCleanupFailure = String(error); }
       try { disposeOld(); } catch (error) { recoveryCleanupFailure = String(error); }
     }, { maxAttempts: 1, milliseconds: 60000 });
-    if (isStopped() || result === 'ignored' || result === 'cancelled') return;
+    if (isStopped() || result === 'ignored' || result === 'cancelled' ||
+        recovery.diagnostics().generation !== generation + 1) return;
     if (result === 'recovered') {
       if (state.outcome) finish();
       else pausedPanel('Graphics restored. Resume when ready.');
@@ -308,11 +309,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     unbindNative = undefined;
     scene.graphics.onChange = undefined;
     cancelAnimationFrame(frame);
-    input.dispose();
-    sound.dispose();
-    removeMute?.();
-    hud.dispose();
-    disposeActive();
+    // Continue shutdown even if one domain resource reports a cleanup failure.
+    for (const release of [() => input.dispose(), () => sound.dispose(), () => removeMute?.(), () => hud.dispose(), disposeActive]) {
+      try { release(); } catch (error) { recoveryCleanupFailure = String(error); }
+    }
   }
 
   function exit() {
@@ -340,7 +340,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     const starting = !!gpuFrames && gpuFrames.completed === 0;
     const seconds = clock.tick(now, starting);
     if (scene.graphics.diagnostics.phase !== 'ready' || gpuFailure) return;
-    if (starting && gpuFrames.busy) return;
+    if (starting && gpuFrames?.busy) return;
     if (phase === 'playing') {
       waiting = Math.min(waiting + seconds, MAX_STEPS * DT);
       while (waiting >= DT && !state.outcome) {
