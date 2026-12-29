@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PB-10 bear lighting review</title></head>
+<body style="margin:0;background:#687480"><script type="module">
+import { Box3, Color, DirectionalLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
+import { loadAssets } from '../../src/assets/loader.ts';
+import { bearReviewLight, bearReviewBounce, BEAR_REVIEW_LIGHTS } from '../../src/rendering/bear-presentation-light.ts';
+import { useFilm } from '../../src/rendering/film.ts';
+import { Fur } from '../../src/rendering/fur.ts';
+import { dryCoat } from '../../src/rendering/fur-weather.ts';
+import { QUALITY } from '../../src/rendering/quality.ts';
+import { skyLight } from '../../src/rendering/sky.ts';
+
+const width = 640, height = 360, quality = QUALITY.medium;
+const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(width, height);
+renderer.shadowMap.enabled = true;
+document.body.append(renderer.domElement);
+const scene = new Scene();
+scene.background = new Color(0x687480);
+// Fail closed: use the actual bundled model and its derivatives, not a proxy or candidate.
+const assets = await loadAssets({ assetBaseUrl: '/models/', models: ['polar-bear-cub'], levels: true, onExit() {} });
+const bear = assets.create('polar-bear-cub');
+scene.add(bear);
+bear.updateMatrixWorld(true);
+const bounds = new Box3().setFromObject(bear);
+const center = bounds.getCenter(new Vector3()), size = bounds.getSize(new Vector3());
+const scale = Math.max(size.x, size.y, size.z);
+if (!(scale > 0) || !bear.animations.length) throw Error('Missing authored bear');
+const fur = Fur.grow(bear, quality.fur);
+if (!fur) throw Error('Missing authored coat data');
+const ground = new Mesh(new PlaneGeometry(scale * 16, scale * 16), new MeshStandardMaterial({ color: 0xdce5eb, roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(center.x, bounds.min.y - 0.005, center.z);
+ground.receiveShadow = true;
+scene.add(ground);
+const sun = new DirectionalLight(0xffffff, 1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+Object.assign(sun.shadow.camera, { left: -scale*2, right: scale*2, top: scale*2, bottom: -scale*2, near: 0.1, far: scale*12 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.normalBias = scale * 4 / quality.shadowSize;
+sun.shadow.bias = -0.0001;
+scene.add(sun, sun.target);
+sun.target.position.copy(center);
+const camera = new PerspectiveCamera(38, width/height, 0.05, scale*40);
+camera.position.copy(center).add(new Vector3(1.7, 0.48, 1.65).multiplyScalar(scale));
+camera.lookAt(center);
+camera.updateMatrixWorld(true);
+let environment;
+let current;
+window.pb10Draw = (name, variant = 'dry') => {
+  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden'].includes(variant)) throw Error('Unknown PB-10 review case');
+  const profile = bearReviewLight(name);
+  useFilm(renderer, profile);
+  if (current !== name) {
+    const next = skyLight(renderer, quality.cloudDetail, profile);
+    scene.environment = next.texture;
+    environment?.dispose();
+    environment = next;
+    current = name;
+  }
+  sun.color.copy(profile.sun.color);
+  sun.intensity = profile.sun.intensity;
+  sun.position.copy(center).addScaledVector(profile.sun.direction, scale*5);
+  bear.visible = variant !== 'hidden';
+  const bounce = bearReviewBounce(profile, variant !== 'no-bounce');
+  fur.lit(bounce.strength, bounce.ground);
+  fur.weather(variant === 'wet' ? { ...dryCoat(), wet: 1, line: 1 } : dryCoat());
+  fur.use('main', camera);
+  renderer.render(scene, camera);
+  return { profile: name, variant, backend: renderer.getContext().getParameter(renderer.getContext().VERSION),
+    exposure: renderer.toneMappingExposure, width, height, quality: quality.name, pose: 'authored rest pose',
+    camera: camera.matrixWorld.toArray(), projection: camera.projectionMatrix.toArray(),
+    sun: { direction: profile.sun.direction.toArray(), color: profile.sun.color.toArray(), intensity: profile.sun.intensity },
+    bounce: { strength: bounce.strength, ground: bounce.ground.toArray() }, coat: fur.drawn(),
+    calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+};
+window.pb10Dispose = () => {
+  scene.environment = null;
+  environment?.dispose();
+  sun.shadow.dispose();
+  fur.dispose();
+  ground.geometry.dispose();
+  ground.material.dispose();
+  renderer.dispose();
+};
+window.pb10Draw('neutral');
+</script></body></html>
