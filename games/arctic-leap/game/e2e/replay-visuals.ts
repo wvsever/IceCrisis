@@ -67,7 +67,7 @@ export async function captureVisualCheckpoint(page: Page, info: TestInfo, scenar
     const view = (window as unknown as { arcticLeap: DebugView }).arcticLeap;
     const canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
     const drawn = view.drawn();
-    return { state: structuredClone(view.state()), aim: view.aim(), graphics: view.graphics(),
+    return { state: structuredClone(view.state()), aim: view.aim(), graphics: view.graphics(), camera: view.renderedCamera(),
       drawn: { quality: drawn.quality, width: canvas.width, height: canvas.height, passes: drawn.passes },
       viewport: { width: innerWidth, height: innerHeight, devicePixelRatio } };
   });
@@ -76,6 +76,8 @@ export async function captureVisualCheckpoint(page: Page, info: TestInfo, scenar
       divergence(before.state.events.map(e => e.type), checkpoint.events, 'events', 0) ||
       before.graphics.phase !== 'ready' || before.drawn.passes.main.calls <= 0)
     throw new Error('Visual checkpoint not reached: ' + checkpoint.labels.join(',') + ' at tick ' + checkpoint.tick);
+  if (!before.camera?.latest || before.camera.latest.tick !== checkpoint.tick || before.camera.latest.mode !== checkpoint.mode)
+    throw new Error('Missing matching rendered camera evidence at tick ' + checkpoint.tick);
   const name = scenario + '-tick-' + String(checkpoint.tick).padStart(5, '0') + '-' + checkpoint.labels.join('-') + '.png';
   const path = info.outputPath(name);
   const bytes = await page.screenshot({ path, type: 'png', scale: 'css', timeout: 15_000,
@@ -91,5 +93,5 @@ export async function captureVisualCheckpoint(page: Page, info: TestInfo, scenar
     throw new Error('Screenshot dimensions differ from viewport: ' + name);
   await info.attach(name, { path, contentType: 'image/png' });
   return { ...checkpoint, file: name, bytes: bytes.byteLength, sha256: sha256(bytes), width, height,
-    aim: before.aim, graphics: before.graphics, drawn: before.drawn, viewport: before.viewport };
+    aim: before.aim, graphics: before.graphics, drawn: before.drawn, viewport: before.viewport, camera: before.camera };
 }

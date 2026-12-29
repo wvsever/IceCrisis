@@ -6,6 +6,7 @@ import {
 import type { AssetLibrary } from '../assets/loader';
 import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
+import { CameraEvidence, measureCamera } from '../camera/evidence';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
@@ -98,6 +99,9 @@ export class SceneView {
   private readonly scenery: Scenery;
   private readonly cameraObstacles: CameraObstacles;
   private readonly cameraObstruction = new CameraObstruction();
+  private readonly cameraEvidence?: CameraEvidence;
+  private cameraLanding: Vec3 | null = null;
+  cameraReport() { return this.cameraEvidence?.snapshot() ?? null; }
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -124,6 +128,7 @@ export class SceneView {
 
   constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, nodes?: WebGPUGraphics) {
     this.graphics = nodes ?? new LegacyGraphics(container);
+    if (debug) this.cameraEvidence = new CameraEvidence();
     const renderer = this.graphics instanceof LegacyGraphics ? this.graphics.legacy : null;
     if (renderer) {
       renderer.shadowMap.enabled = true;
@@ -247,12 +252,13 @@ export class SceneView {
 
   /** The bear has jumped: keep showing where it will land. */
   release(jump: JumpPrediction) {
+    if (this.cameraEvidence) this.cameraLanding = jump.verdict === 'water' ? null : { ...jump.end };
     this.cues.release(jump);
     this.bearClips?.release(jump.floe < 0 ? Infinity : jump.flightTime);
   }
 
   /** Forgets the previous run. */
-  reset() { this.cameraObstruction.reset(); this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
@@ -284,6 +290,7 @@ export class SceneView {
     // Resolve once, before any camera-dependent LOD, reflections or main rendering.
     // Never feed the corrected pose back into the desired follow camera or simulation.
     this.cameraObstacles.update(poses);
+    const desiredCamera = camera;
     camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
     this.followSnow(bear, at, yaw, poses, seconds);
     this.afloatCues = clamp(this.afloatCues + (bear.mode === 'swim' || bear.mode === 'climb' ? seconds : -seconds) / REST, 0, 1);
@@ -305,14 +312,24 @@ export class SceneView {
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear, this.shake.sprayPhase);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
 
+    // Sample the same resolved camera passed to either backend. The bear centre is a
+    // presentation-space proxy, not a proof of pixel visibility or of HUD readability.
+    if (bear.mode !== 'air') this.cameraLanding = null;
+    const evidence = this.cameraEvidence ? measureCamera(state.tick, bear.mode, desiredCamera, camera,
+      { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z },
+      bear.mode === 'air' ? this.cameraLanding : preview && preview.verdict !== 'water' ? preview.end : null) : null;
     this.scenery.update(time, at, camera);
     if (this.nodeEnvironment) {
       this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
       this.detail.use('main', camera, bear.floe);
       this.nodeCoat?.use('main', camera);
-      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined,
-        () => this.nodeEnvironment!.reflect(camera));
+      const presentation = this.nodePresentation!;
+      const count = presentation.completedFrames;
+      return presentation.render(this.scene, camera, this.stats ?? undefined,
+        () => this.nodeEnvironment!.reflect(camera)).then(() => {
+        if (evidence && !this.disposed && presentation.completedFrames > count) this.cameraEvidence?.record(evidence);
+      });
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
@@ -341,6 +358,7 @@ export class SceneView {
       });
     }
     this.stats?.end();
+    if (evidence) this.cameraEvidence?.record(evidence);
   }
 
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
