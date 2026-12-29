@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>WG-05 reflection edge coverage</title></head>
+<body><script type="module">
+import { Mesh, OrthographicCamera, PlaneGeometry, Scene, Vector2 } from 'three';
+import { MeshBasicNodeMaterial, RenderTarget } from 'three/webgpu';
+import { uniform, vec3 } from 'three/tsl';
+import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
+import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { reflectionEdgeCoverageNode, reflectionEdgeWidth } from '../../src/rendering/ocean-node.ts';
+
+async function run() {
+  const opened = await WebGPUGraphics.open(new AbortController().signal);
+  if (opened.status !== 'ready') throw Error('Strict WebGPU open: ' + opened.status);
+  const session = opened.session, renderer = session.nodes, device = session.device;
+  const errors = [];
+  const onError = e => errors.push(e.error.message);
+  device.addEventListener('uncapturederror', onError);
+  const coordinate = uniform(new Vector2()), depth = uniform(1);
+  const fade = uniform(new Vector2(reflectionEdgeWidth(400), reflectionEdgeWidth(200)));
+  const material = new MeshBasicNodeMaterial({ toneMapped: false });
+  material.colorNode = vec3(reflectionEdgeCoverageNode(coordinate, depth, fade));
+  const geometry = new PlaneGeometry(2, 2), scene = new Scene();
+  scene.add(new Mesh(geometry, material));
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+  camera.position.z = 2;
+  const target = new RenderTarget(16, 16);
+  try {
+    const actual = observedBackend(renderer.backend);
+    if (actual !== 'webgpu') throw Error('Backend mismatch: ' + actual);
+    renderer.setPixelRatio(1);
+    renderer.setSize(16, 16);
+    renderer.setRenderTarget(target);
+    device.pushErrorScope('validation');
+    const samples = {};
+    try {
+      await renderer.compileAsync(scene, camera);
+      for (const [name, u, v, w] of [
+        ['outsideLeft', -0.02, 0.5, 1], ['leftEdge', 0, 0.5, 1],
+        ['leftHalf', 0.005, 0.5, 1], ['leftInside', 0.02, 0.5, 1],
+        ['rightHalf', 0.995, 0.5, 1], ['outsideRight', 1.02, 0.5, 1],
+        ['bottomHalf', 0.5, 0.01, 1], ['topHalf', 0.5, 0.99, 1],
+        ['outsideTop', 0.5, 1.02, 1], ['outsideBottom', 0.5, -0.02, 1],
+        ['cornerHalf', 0.005, 0.01, 1], ['center', 0.5, 0.5, 1],
+        ['behind', 0.5, 0.5, -1], ['atEye', 0.5, 0.5, 0],
+      ]) {
+        coordinate.value.set(u, v); depth.value = w;
+        renderer.render(scene, camera);
+        const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 16, 16);
+        if (pixels.length !== 16 * 16 * 4) throw Error('Unexpected readback size: ' + pixels.length);
+        samples[name] = Array.from(pixels.slice((8 * 16 + 8) * 4, (8 * 16 + 8) * 4 + 4));
+      }
+      await device.queue.onSubmittedWorkDone();
+    } finally {
+      const validation = await device.popErrorScope();
+      if (validation) errors.push(validation.message);
+    }
+    if (errors.length || session.diagnostics.phase !== 'ready') throw Error(errors.join('; ') || 'Device lost');
+    return { status: 'rendered', actual, samples, errors, widths: fade.value.toArray() };
+  } finally {
+    device.removeEventListener('uncapturederror', onError);
+    renderer.setRenderTarget(null);
+    target.dispose(); material.dispose(); geometry.dispose(); session.dispose();
+  }
+}
+run().then(result => { window.reflectionEdgeResult = result; })
+  .catch(error => { window.reflectionEdgeResult = { status: 'failed', reason: String(error) }; });
+</script></body></html>
