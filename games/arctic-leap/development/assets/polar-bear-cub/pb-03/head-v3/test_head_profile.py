@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from head_profile import sculpt, mesh_audit
+from head_profile import sculpt, mesh_audit, audited_sculpt
 
 SHIFT=np.array([0.,0.,-.10])
 EYE=np.array([.0452,.6899,.4960])+SHIFT
@@ -52,6 +52,37 @@ class HeadV3Tests(unittest.TestCase):
             mesh_audit(a,np.zeros_like(a),q)
         with self.assertRaisesRegex(ValueError,"reversed"):
             mesh_audit(a,a*[-1,1,1],q)
+
+    def test_audited_sculpt_preserves_full_safe_displacement(self):
+        a=np.array([[0,0,0],[1,0,0],[1,1,0],[0,1,0]],float)
+        q=np.array([[0,1,2,3]])
+        b=a.copy(); b[:,0]*=.9
+        candidate, report=audited_sculpt(a,b,q)
+        np.testing.assert_array_equal(candidate,b)
+        self.assertEqual(report["applied_sculpt_fraction"],1.)
+        self.assertIsNone(report["full_strength_rejection"])
+
+    def test_audited_sculpt_repairs_reversal_without_relaxing_gate(self):
+        a=np.array([[0,0,0],[1,0,0],[1,1,0],[0,1,0]],float)
+        q=np.array([[0,1,2,3]])
+        b=a*[-1,1,1]
+        candidate, report=audited_sculpt(a,b,q)
+        self.assertEqual(report["applied_sculpt_fraction"],.375)
+        self.assertIn("reversed",report["full_strength_rejection"])
+        np.testing.assert_array_equal(candidate,a+.375*(b-a))
+        self.assertEqual(mesh_audit(a,candidate,q)["reversed_triangles"],0)
+        self.assertGreater(report["max_displacement_m"],0.)
+        np.testing.assert_array_equal(candidate[[0,3]],a[[0,3]])
+
+    def test_audited_sculpt_fails_closed(self):
+        a=np.array([[0,0,0],[1,0,0],[1,1,0],[0,1,0]],float)
+        q=np.array([[0,1,2,3]])
+        with self.assertRaisesRegex(ValueError,"attenuation budget"):
+            audited_sculpt(a,a*[-1000,1,1],q)
+        with self.assertRaisesRegex(ValueError,"no measurable displacement"):
+            audited_sculpt(a,a,q)
+        with self.assertRaisesRegex(ValueError,"Invalid matched mesh"):
+            audited_sculpt(a,a,np.array([[0,1,2,4]]))
 
 if __name__=="__main__":
     unittest.main()

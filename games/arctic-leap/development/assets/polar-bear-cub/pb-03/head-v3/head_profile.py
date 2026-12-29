@@ -61,6 +61,10 @@ def sculpt(points, shift, eye, mouth_height):
     return p+delta
 
 
+class MeshDeformationError(ValueError):
+    """A valid matched mesh failed a candidate deformation gate."""
+
+
 def mesh_audit(baseline, candidate, quads):
     """Report local distortion and reject newly collapsed/reversed faces.
 
@@ -84,14 +88,16 @@ def mesh_audit(baseline, candidate, quads):
     collapsed = valid & (s1<=1e-12)
     reversed_faces = valid & (np.sum(n0*n1,axis=1)<0)
     if collapsed.any() or reversed_faces.any():
-        raise ValueError(f"Sculpt introduced collapsed={int(collapsed.sum())} or reversed={int(reversed_faces.sum())} triangles")
+        raise MeshDeformationError(f"Sculpt introduced collapsed={int(collapsed.sum())} or reversed={int(reversed_faces.sum())} triangles")
     edges = np.concatenate([q[:,[i,(i+1)%4]] for i in range(4)])
     edges = np.unique(np.sort(edges,axis=1),axis=0)
     e0 = np.linalg.norm(a[edges[:,1]]-a[edges[:,0]],axis=1)
     e1 = np.linalg.norm(b[edges[:,1]]-b[edges[:,0]],axis=1)
     good = e0>1e-9
-    if not good.any() or np.any(good & (e1<=1e-9)):
-        raise ValueError("Sculpt introduced collapsed edges")
+    if not good.any():
+        raise ValueError("Baseline has no measurable edges")
+    if np.any(good & (e1<=1e-9)):
+        raise MeshDeformationError("Sculpt introduced collapsed edges")
     ratio = e1[good]/e0[good]
     area = s1[valid]/s0[valid]
     return {"vertices":len(a),"quads":len(q),"triangles":len(t),
@@ -101,3 +107,29 @@ def mesh_audit(baseline, candidate, quads):
             "edge_length_ratio_max":float(ratio.max()),
             "area_ratio_min":float(area.min()),"area_ratio_max":float(area.max()),
             "max_displacement_m":float(np.linalg.norm(b-a,axis=1).max())}
+
+
+def audited_sculpt(baseline, target, quads):
+    """Find a bounded, nonzero displacement that passes the original audit.
+
+    Keep the full sculpt whenever safe. Otherwise attenuate uniformly in
+    final envelope space, preserving symmetry, protected vertices and indices.
+    Never accept the unchanged baseline or relax the geometric gates.
+    """
+    a, b = np.asarray(baseline, dtype=float), np.asarray(target, dtype=float)
+    first_failure = None
+    for fraction in (1., .875, .75, .625, .5, .375, .25, .125, .0625, .03125, .015625):
+        candidate = b if fraction == 1. else a + fraction * (b - a)
+        try:
+            audit = mesh_audit(a, candidate, quads)
+        except MeshDeformationError as error:
+            if first_failure is None:
+                first_failure = str(error)
+            continue
+        if audit["max_displacement_m"] <= 0.:
+            raise ValueError("Sculpt has no measurable displacement")
+        audit["requested_displacement_m"] = float(np.linalg.norm(b-a, axis=1).max())
+        audit["applied_sculpt_fraction"] = fraction
+        audit["full_strength_rejection"] = first_failure
+        return candidate, audit
+    raise MeshDeformationError("No audited nonzero sculpt within the attenuation budget: " + first_failure)

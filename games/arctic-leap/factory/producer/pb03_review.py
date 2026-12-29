@@ -22,7 +22,7 @@ import core
 from bear_rig import EYE, SHIFT
 DEV = Path(__file__).resolve().parents[2] / "development/assets/polar-bear-cub/pb-03/head-v3"
 sys.path.insert(0, str(DEV))
-from head_profile import sculpt, mesh_audit
+from head_profile import sculpt, audited_sculpt
 
 
 def mesh_for(field, step):
@@ -201,8 +201,8 @@ def main():
     stats["component_revision"] = "head-v3"
     source, q = mesh_for(bear.field, args.step)
     altered = sculpt(source, SHIFT, EYE, bear_face.mouth)
-    baseline, candidate = bear.reach(source), bear.reach(altered)
-    stats["mesh_audit"] = mesh_audit(baseline, candidate, q)
+    baseline, target = bear.reach(source), bear.reach(altered)
+    candidate, stats["mesh_audit"] = audited_sculpt(baseline, target, q)
     for name, v in (("baseline", baseline), ("pb03", candidate)):
         if not np.isfinite(v).all() or len(q) == 0:
             raise ValueError(f"{name}: invalid mesh")

@@ -33,6 +33,12 @@ for both variants; compare only within the new matched profile.
 The review builder measures baseline/candidate triangulated quad area ratios,
 edge length ratios, displacement and newly collapsed or reversed triangles.
 It rejects new collapsed edges or triangles and reversed triangle normals.
+The first V3 CI run detected one reversed triangle at full sculpt strength.
+The builder now tries a fixed, descending set of positive global displacement
+fractions in final envelope space, keeping the first passing candidate and
+recording the applied fraction, requested displacement and initial rejection.
+No gate is relaxed; if no candidate passes within the bounded budget, the
+review fails. Reduced strength requires fresh visual assessment.
 Baseline degeneracy is separately reported. These local diagnostics do not
 prove global self-intersection freedom, deformation quality or retopology.
 The existing CPU-only workflow creates matched renders and an editable
