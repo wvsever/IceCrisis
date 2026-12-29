@@ -65,7 +65,7 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
     float away = abs(fract(lane) - 0.5), soft = max(fwidth(lane), 0.004);
     healed = max(healed, (1.0 - smoothstep(0.004, 0.004 + soft, away)) * min(1.0, 0.012 / soft) * smoothstep(0.42, 0.62, texture2D(uSnowRelief, vec2(along * 0.21 + floor(lane) * 0.31, uSnowSeam.y)).z));
   }
-  vec3 bareIce = mix(iceHue * (0.85 + 0.3 * snowRelief(vSnowAt.xz, vec2(1.1, 0.9)).z), vec3(0.72, 0.84, 0.90), healed * 0.7);
+  vec3 bareIce = mix(iceHue * (0.85 + 0.3 * snowRelief(vSnowAt.xz, vec2(1.1, 0.9)).z), vec3(0.72, 0.84, 0.90), healed * 0.4);
   diffuseColor.rgb = mix(diffuseColor.rgb, bareIce, snowBare * 0.9);
   // The sea washes over the rim of some floes and leaves grey, wet slush, in tongues of uneven length.
   float rim = length(vSnowAt.xz) + 0.9 * (snowRelief(vSnowAt.xz + 13.0, vec2(0.24, 0.27)).z - 0.5);

@@ -13,7 +13,7 @@ export interface SnowPattern {
  * Ice is either bare in broad lanes or not at all: a single small patch looks like a puddle or a hole.
  */
 const PASTS = {
-  fresh: [0, 0, 0.1], drifted: [0.86, 0, 0.3], swept: [1, 0, 0.2], soiled: [0, 0.9, 0.5], washed: [0, 0, 1],
+  fresh: [0, 0, 0.1], drifted: [0.87, 0, 0.3], swept: [0.94, 0, 0.2], soiled: [0, 0.9, 0.5], washed: [0, 0, 1],
 } as const;
 export type Past = keyof typeof PASTS;
 
