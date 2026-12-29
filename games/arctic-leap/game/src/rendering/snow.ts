@@ -31,7 +31,7 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   snowShare = smoothstep(0.42, 0.68, min(diffuseColor.r, diffuseColor.g)) * smoothstep(0.55, 0.85, snowUp.y);
   vec3 snowBroad = snowRelief(vSnowAt.xz, vec2(0.10, 0.17)), snowDrift = snowRelief(vSnowAt.xz + 3.7, vec2(0.62, 0.17));
   // Snow has blown into the open cracks and closed some of them, on every floe in other places. Towards the rim they stay open.
-  float snowInside = smoothstep(0.02, 0.16, vSnowAt.y) * smoothstep(2.15, 1.75, length(vSnowAt.xz));
+  float snowInside = smoothstep(0.02, 0.16, vSnowAt.y) * (1.0 - smoothstep(1.75, 2.15, length(vSnowAt.xz))) * smoothstep(0.55, 0.85, snowUp.y);
   snowBridge = snowInside * smoothstep(-0.06, 0.06, uSnowSeam.w - snowRelief(vSnowAt.xz + 9.1, vec2(0.13, 0.16)).z);
   // Only the crack itself is filled; the snow around it keeps its own grain.
   snowFill = snowBridge * (1.0 - snowShare);
@@ -42,7 +42,7 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   float seamAway = abs(dot(vSnowAt.xz, vec2(cos(uSnowSeam.x), sin(uSnowSeam.x))) - uSnowSeam.y - 1.1 * (texture2D(uSnowRelief, vec2(seamAlong * 0.13, uSnowSeam.y)).z - 0.5) - 0.16 * (texture2D(uSnowRelief, vec2(seamAlong * 0.9, uSnowSeam.x)).z - 0.5));
   // It thins out and disappears under the snow here and there.
   float seamWide = uSnowSeam.z * max(0.0, 2.6 * texture2D(uSnowRelief, vec2(seamAlong * 0.23, uSnowSeam.y + 0.4)).z - 0.7), seamSoft = max(fwidth(seamAway), 0.004);
-  float seam = snowShare * (1.0 - snowBridge) * smoothstep(seamWide + seamSoft, seamWide - seamSoft, seamAway) * min(1.0, seamWide / seamSoft);
+  float seam = snowShare * (1.0 - snowBridge) * (1.0 - smoothstep(seamWide - seamSoft, seamWide + seamSoft, seamAway)) * min(1.0, seamWide / seamSoft);
   // The wind has swept some places down to old, glazed snow.
   snowGlaze = snowShare * smoothstep(0.55, 0.68, 1.12 - snowBroad.z * 0.7 - snowDrift.z * 0.3);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.965), snowShare * 0.45);
@@ -50,7 +50,7 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.76, 0.87), snowGlaze * 0.7);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.73, 0.85), seam * 0.75);`],
   ['#include <roughnessmap_fragment>', /* glsl */ `
-  roughnessFactor = mix(roughnessFactor, 0.34, snowGlaze * 0.8);`],
+  roughnessFactor = mix(mix(roughnessFactor, 0.88, snowShare * 0.55), 0.34, snowGlaze * 0.8);`],
   ['#include <normal_fragment_maps>', /* glsl */ `
   {
     normal = normalize(mix(normal, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0), snowFill * 0.85));
@@ -67,17 +67,17 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   reflectedLight.indirectDiffuse *= contact;
   // Light from the sun that has come through the ice shows on steep faces turned away from it, most where one looks towards the sun.
   vec3 iceNormal = inverseTransformDirection(normal, viewMatrix), iceView = inverseTransformDirection(-geometryViewDir, viewMatrix);
-  float through = smoothstep(0.75, 0.2, abs(iceNormal.y)) * smoothstep(-0.2, 0.8, -dot(iceNormal, SUN));
+  float through = (1.0 - smoothstep(0.2, 0.75, abs(iceNormal.y))) * smoothstep(-0.2, 0.8, -dot(iceNormal, SUN));
   reflectedLight.directDiffuse += through * (0.45 + 0.55 * max(dot(iceView, SUN), 0.0)) * vec3(0.05, 0.30, 0.40)${dimmed(light)};
   #ifdef SPARKLE
   {
     // Single crystals that happen to mirror the sun. They fade where a pixel covers more than one.
     vec2 cell = vSnowAt.xz * 140.0;
-    float size = max(length(dFdx(cell)), length(dFdy(cell))), near = smoothstep(1.6, 0.5, size);
+    float size = max(length(dFdx(cell)), length(dFdy(cell))), near = (1.0 - smoothstep(0.5, 1.6, size));
     if (near > 0.0 && snowShare > 0.1) {
       vec2 id = floor(cell);
       vec3 crystal = normalize(iceNormal + 1.3 * (vec3(snowHash(id), snowHash(id + 17.3), snowHash(id + 41.9)) - 0.5));
-      float glint = smoothstep(0.9975, 0.9997, dot(crystal, normalize(SUN - iceView))) * smoothstep(0.5, 0.15, length(cell - id - 0.5));
+      float glint = smoothstep(0.9975, 0.9997, dot(crystal, normalize(SUN - iceView))) * (1.0 - smoothstep(0.15, 0.5, length(cell - id - 0.5)));
       reflectedLight.directSpecular += glint * near * snowShare * 2.2 * min(reflectedLight.directDiffuse, vec3(1.0));
     }
   }
