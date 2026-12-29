@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('GPU-01 built game probe verifies a real Three frame without switching gameplay', async ({ page }, info) => {
   const requested = process.env.GPU_CI_BACKEND;
-  await page.goto('/?debug&gpuProbe&shapes&quality=low&seed=123');
+  await page.goto('/?debug&backend=webgl2&gpuProbe&shapes&quality=low&seed=123');
   await page.check('#drag');
   const results = [];
   for (let i = 0; i < 2; i++) {
@@ -11,6 +11,7 @@ test('GPU-01 built game probe verifies a real Three frame without switching game
     const report = await page.evaluate(() => window.arcticLeap.graphics());
     results.push(report);
     expect(report.backend).toBe('webgl2');
+    expect(report.startup.requested).toBe('webgl2');
     expect(report.phase).toBe('ready');
     if (requested === 'webgpu') {
       expect(report.probe.status, JSON.stringify(report.probe)).toBe('webgpu-frame-verified');
@@ -31,13 +32,14 @@ test('GPU-01 built game probe verifies a real Three frame without switching game
 
 test('GPU-01 recovers a lost WebGPU session and verifies a fresh frame', async ({ page }, info) => {
   const requested = process.env.GPU_CI_BACKEND;
-  await page.goto('/?debug&gpuProbe=recovery&shapes&quality=low&seed=123');
+  await page.goto('/?debug&backend=webgl2&gpuProbe=recovery&shapes&quality=low&seed=123');
   await page.check('#drag');
   await page.click('#start');
   await page.waitForFunction(() => window.arcticLeap?.state().tick > 0 && document.querySelector('#game canvas'), undefined, { timeout: 60000 });
   const report = await page.evaluate(() => window.arcticLeap.graphics());
   await info.attach('gpu01-device-recovery', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null, requested, report }, null, 2), contentType: 'application/json' });
   expect(report.backend).toBe('webgl2');
+  expect(report.startup.requested).toBe('webgl2');
   expect(report.phase).toBe('ready');
   if (requested === 'webgpu') {
     expect(report.probe.status, JSON.stringify(report.probe)).toBe('webgpu-recovery-verified');
