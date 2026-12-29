@@ -1,0 +1,7 @@
+# VQ-07 — node night sky increment
+
+Baseline: `4b3c6e8dd8da89962bb67c5061f8a800915b59cb`. PR #414 is merged. This increment adds a native TSL celestial term to the shared node dome: sparse direction-anchored stars and 1–3 emissive aurora sheets, attenuated by the existing cloud transmission. The PMREM dome uses one broad static sheet and omits the stars. Daylight does not instantiate the night graph. The existing analytic ocean caller is unchanged; explicit time and strength nodes are optional inputs to the dome, not an implicit clock.
+
+This is a bounded visual approximation rather than a volumetric ray march. No scene lifecycle changes: GPU-01 #401 owns that integration; its game-time uniform must be supplied to the node dome for animated gameplay. No new passes, external assets or textures. No claim of legacy visual parity or complete integrated WebGPU night support.
+
+The software graphics fixture requests each actual backend, captures sky-only readbacks, checks positive and negative visibility controls, time variation, repeated-state pixel equality, shader errors, and reports CPU submission time separately from unmeasured GPU timing. Unit tests cover quality bounds and ownership. Exact-head results and actual physical-device costs are pending. Full matched environment captures, cloud/weather profiles, twilight and storm qualification remain open. VQ-03 #436 owns the golden-hour profile; GPU-06 #406 owns its daylight fixture.
