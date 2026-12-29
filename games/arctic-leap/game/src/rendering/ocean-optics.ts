@@ -15,6 +15,30 @@ export interface SubmergedIceSection {
 export const WATER_IOR = 1.333;
 export const WATER_EXTINCTION = [0.85, 0.26, 0.12] as const;
 const MAX_DEPTH = 12;
+const MIN_DOWNWARD = 0.05;
+const MAX_VIEW_PATH = MAX_DEPTH * 4;
+const PATH_FADE_START = MAX_VIEW_PATH * 0.75;
+const DEPTH_FADE_END = 0.05;
+
+function smoothUnit(edge0: number, edge1: number, value: number) {
+  const x = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+  return x * x * (3 - 2 * x);
+}
+
+/** CPU witness for the bounded proxy intersection and two-leg absorption.
+ * Incident illumination is approximated as vertical diffuse light, not a
+ * traced sun ray. Visibility excludes emergent or unreachable sections.
+ */
+export function submergedIcePath(surfaceY: number, depth: number, rayY: number) {
+  const separation = surfaceY + depth;
+  const downward = -rayY;
+  const raw = Math.max(0, separation) / Math.max(MIN_DOWNWARD, downward);
+  const viewPath = Math.min(MAX_VIEW_PATH, raw);
+  const visibility = smoothUnit(0, DEPTH_FADE_END, separation) *
+    smoothUnit(MIN_DOWNWARD, 0.10, downward) *
+    (1 - smoothUnit(PATH_FADE_START, MAX_VIEW_PATH, raw));
+  return { viewPath, opticalPath: viewPath + Math.max(0, separation), visibility };
+}
 
 /** Reference air-to-water refracted ray, for normalized vectors and upward normal. */
 export function refractedWaterRay(view: readonly [number, number, number], normal: readonly [number, number, number]) {
@@ -53,14 +77,21 @@ export function createSubmergedIceOptics() {
       const k = float(1).sub(float(1).sub(facing.mul(facing)).mul(eta * eta)).max(0).sqrt();
       const ray = view.mul(-eta).add(normal.mul(facing.mul(eta).sub(k))).toVar();
       // The proxy lies at a fixed world-space depth below simulation water.
-      const path = world.y.add(pose.z).max(0).div(ray.y.negate().max(0.05)).min(MAX_DEPTH * 4).toVar();
+      const separation = world.y.add(pose.z).toVar();
+      const downward = ray.y.negate().toVar();
+      const rawPath = separation.max(0).div(downward.max(MIN_DOWNWARD)).toVar();
+      const path = rawPath.min(MAX_VIEW_PATH).toVar();
       const hit = world.xz.add(ray.xz.mul(path)).sub(shape.xy).toVar();
       const local = vec2(hit.x.mul(pose.x).sub(hit.y.mul(pose.y)),
         hit.x.mul(pose.y).add(hit.y.mul(pose.x)));
       const radius = local.div(shape.zw).length();
       const mask = smoothstep(0.78, 1.05, radius).oneMinus().mul(pose.w)
-        .mul(smoothstep(0.02, 0.10, ray.y.negate()));
-      const transmission = absorptionTransmission(vec3(...WATER_EXTINCTION), path);
+        .mul(smoothstep(0, DEPTH_FADE_END, separation))
+        .mul(smoothstep(MIN_DOWNWARD, 0.10, downward))
+        .mul(smoothstep(PATH_FADE_START, MAX_VIEW_PATH, rawPath).oneMinus());
+      // Extinguish both the incident diffuse light (vertical approximation)
+      // and the outgoing refracted ray. Never sample a clamped, false hit.
+      const transmission = absorptionTransmission(vec3(...WATER_EXTINCTION), path.add(separation.max(0)));
       // Linear-radiance ice, attenuated by absorption plus water in-scattering.
       const ice = vec3(0.44, 0.69, 0.78).mul(transmission)
         .add(body.mul(vec3(1, 1, 1).sub(transmission)));
