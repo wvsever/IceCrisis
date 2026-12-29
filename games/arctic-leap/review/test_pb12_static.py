@@ -124,5 +124,34 @@ class RegionTests(unittest.TestCase):
         self.assertLess(pb.DETAIL_RESOLUTION, pb.RESOLUTION)
 
 
+class TopologyTests(unittest.TestCase):
+    def test_indexed_boundary_and_shared_edge(self):
+        edges = [(0,1),(1,2),(2,0),(1,3),(3,2),(4,5)]
+        result = pb.edge_incidence(edges, [(0,1,2),(2,1,3)])
+        self.assertEqual(result, {"edges":6, "polygons":2, "looseEdges":1,
+                                  "boundaryEdges":4, "twoFaceEdges":1, "multiFaceEdges":0})
+
+    def test_multi_face_edge(self):
+        result = pb.edge_incidence([(0,1),(1,2),(2,0),(1,3),(3,0),(1,4),(4,0)],
+                                   [(0,1,2),(1,0,3),(0,1,4)])
+        self.assertEqual(result["multiFaceEdges"], 1)
+
+    def test_invalid_edges(self):
+        for edges, faces in [([(0,1),(1,0)], []), ([(0,1)], [(0,1,2)])]:
+            with self.subTest(edges=edges), self.assertRaises(ValueError):
+                pb.edge_incidence(edges, faces)
+
+    def test_rig_svg_projection_and_escaping(self):
+        svg = pb.rig_svg([{"name":"ear<&", "head":(.25,.5), "tail":(.75,.25)}])
+        self.assertIn("ear&lt;&amp;", svg)
+        self.assertIn('x1="192.0000" y1="384.0000"', svg)
+        self.assertIn('x2="576.0000" y2="576.0000"', svg)
+
+    def test_outside_projection_rejected(self):
+        for point in [(-.1,.5), (float("nan"),.5), (1.1,.5)]:
+            with self.subTest(point=point), self.assertRaises(ValueError):
+                pb.rig_svg([{"name":"bone", "head":point, "tail":(.5,.5)}])
+
+
 if __name__ == "__main__":
     unittest.main()
