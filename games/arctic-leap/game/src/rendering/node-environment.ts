@@ -1,9 +1,11 @@
-import { Mesh, type BufferGeometry, type Camera, type Object3D, type Scene } from 'three';
+import { Mesh, type BufferGeometry, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { Vec3 } from '../simulation/math';
 import { Contact } from './contact';
 import { DAYLIGHT, type LightProfile } from './light';
 import { createOceanWaveMaterial } from './ocean-wave-material';
+import { createOceanReflection, type OceanReflection } from './ocean-reflection';
+import { NodeReflectionScene } from './node-reflection-scene';
 import type { Quality } from './quality';
 import { SnowNodeMaterials } from './snow-node';
 import { StableSunShadow } from './stable-sun-shadow';
@@ -15,6 +17,8 @@ import { createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight
 export class NodeEnvironment {
   private readonly releases: (() => void)[] = [];
   private readonly water;
+  private readonly reflection: OceanReflection | null;
+  private readonly reflectionScene?: NodeReflectionScene;
   private readonly sky;
   private readonly sun;
   private readonly tracking;
@@ -23,14 +27,16 @@ export class NodeEnvironment {
   private disposed = false;
 
   constructor(
-    scene: Scene, renderer: WebGPURenderer, waterGeometry: BufferGeometry,
+    scene: Scene, private readonly renderer: WebGPURenderer, waterGeometry: BufferGeometry,
     floes: readonly Object3D[], private readonly bear: Object3D, seed: number,
     quality: Quality, private readonly profile: LightProfile = DAYLIGHT,
   ) {
     try {
       useNodeFilm(renderer, profile);
       renderer.shadowMap.enabled = true;
-      const ocean = createOceanWaveMaterial(quality.name, profile);
+      this.reflection = createOceanReflection(quality.name, 1, 1);
+      if (this.reflection) this.releases.push(() => this.reflection!.dispose());
+      const ocean = createOceanWaveMaterial(quality.name, profile, { ...(this.reflection ? { reflection: this.reflection } : {}) });
       this.water = { mesh: new Mesh(waterGeometry, ocean.material), setTime: ocean.setTime };
       this.water.mesh.frustumCulled = false;
       this.releases.push(() => { this.water.mesh.removeFromParent(); ocean.material.dispose(); });
@@ -56,6 +62,10 @@ export class NodeEnvironment {
       this.snow = new SnowNodeMaterials(floes, seed, this.contact, quality.name);
       this.releases.push(() => this.snow.dispose());
       scene.add(this.water.mesh, this.sky, this.sun, this.sun.target);
+      if (this.reflection) {
+        this.reflectionScene = new NodeReflectionScene(scene, this.sky, this.sun);
+        this.releases.push(() => this.reflectionScene!.dispose());
+      }
     } catch (error) {
       this.dispose();
       throw error;
@@ -73,6 +83,23 @@ export class NodeEnvironment {
     this.tracking.follow(anchor, this.profile.sun.direction);
     this.contact.update(this.bear, supportTop, higher, over);
     this.snow.updateContact();
+  }
+
+  /** Explicit static sources only. Low quality owns no reflection scene or target. */
+  addReflectionSources(sources: readonly Object3D[], excluded?: Object3D) { this.reflectionScene?.add(sources, excluded); }
+
+  resizeReflection(width: number, height: number) { this.reflection?.resize(Math.max(1, width), Math.max(1, height)); }
+
+  reflect(camera: PerspectiveCamera): boolean {
+    if (this.disposed || !this.reflection || !this.reflectionScene) return false;
+    this.reflectionScene.update(camera, this.sun);
+    return this.reflection.render(this.renderer, this.reflectionScene.scene, camera);
+  }
+
+  get reflectionDiagnostics() {
+    return this.reflection && this.reflectionScene ? {
+      dimensions: this.reflection.dimensions, passes: this.reflection.passes, ...this.reflectionScene.diagnostics,
+    } : null;
   }
 
   dispose() {

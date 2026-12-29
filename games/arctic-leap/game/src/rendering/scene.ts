@@ -190,6 +190,8 @@ export class SceneView {
       this.nodeWater = surface(...quality.ocean, 1100);
       this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile);
+      this.nodeEnvironment.addReflectionSources(this.floes, this.scenery.flag);
+      this.nodeEnvironment.addReflectionSources(this.scenery.icebergs);
       // Detail has already captured the borrowed authored LODs. The coat
       // owner maps loose-lock derivatives after each main-view LOD selection.
       this.nodeCoat = NodeBearCoat.install(this.bear, quality.fur);
@@ -208,7 +210,7 @@ export class SceneView {
       shellLayers: this.nodeCoat.shell.mesh.geometry.instanceCount,
       shellBudget: this.nodeCoat.shell.layers.main,
       locks: this.nodeCoat.locks.length,
-    } : null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
+    } : null, () => this.nodeEnvironment?.reflectionDiagnostics ?? null) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, !!nodes);
     this.scene.add(this.cues.group);
@@ -238,6 +240,7 @@ export class SceneView {
     const used = Math.min(density, this.quality.density);
     this.graphics.resize(width, height, used);
     this.nodePresentation?.resize();
+    this.nodeEnvironment?.resizeReflection(this.canvas.width, this.canvas.height);
     this.ocean?.resize(width, height, used);
   }
 
@@ -304,7 +307,8 @@ export class SceneView {
         this.higher(bear, time), climbing ? this.over(bear, time) : null);
       this.detail.use('main', camera, bear.floe);
       this.nodeCoat?.use('main', camera);
-      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined);
+      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined,
+        () => this.nodeEnvironment!.reflect(camera));
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
