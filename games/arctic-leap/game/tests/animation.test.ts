@@ -22,9 +22,9 @@ function setup() {
     for (let t = 0; t < seconds - 1e-9; t += DT) animation.update(bear, speed, DT, (time += DT));
     return Object.fromEntries((Object.keys(LENGTHS) as Clip[]).map((n) => [n, markers[n].position.y])) as Record<Clip, number>;
   };
-  const frame = (seconds: number, change: Partial<Bear> = {}, speed = 0, simSeconds = seconds) => {
+  const frame = (seconds: number, change: Partial<Bear> = {}, speed = 0, simSeconds = seconds, stride?: number) => {
     Object.assign(bear, change);
-    animation.update(bear, speed, seconds, (time += simSeconds));
+    animation.update(bear, speed, seconds, (time += simSeconds), stride);
     return Object.fromEntries((Object.keys(LENGTHS) as Clip[]).map((n) => [n, markers[n].position.y])) as Record<Clip, number>;
   };
   return { play, frame, markers, animation };
@@ -242,4 +242,53 @@ test('the mouth stays open during the attempt, and shuts on a fish or when the a
   caught.animation.bite();
   for (let i = 12; i < 18; i++) caught.play(DT, { catchTime: CATCH.window - i * DT });
   expect(caught.markers.catch.position.x).toBeGreaterThan(open + 0.1);
+});
+
+test('idle breathing and swimming loops hold on repeated or backward clock samples', () => {
+  const { frame, markers } = setup();
+  frame(1);
+  const idle = markers.idle.position.x;
+  expect(idle).toBeCloseTo(1 / LENGTHS.idle);
+  frame(0.1, {}, 0, -0.1);
+  expect(markers.idle.position.x).toBeCloseTo(idle, 6);
+  frame(0.1, {}, 0, 0.1);
+  expect(markers.idle.position.x).toBeCloseTo(idle, 6);
+  frame(0.1);
+  expect(markers.idle.position.x).toBeGreaterThan(idle);
+
+  frame(0.2, { mode: 'swim' });
+  const swim = markers.swim.position.x;
+  expect(markers.swim.position.y).toBeCloseTo(1);
+  expect(swim).toBeCloseTo(1.3 / LENGTHS.swim);
+  frame(0.1, {}, 0, -0.1);
+  expect(markers.swim.position.x).toBeCloseTo(swim, 6);
+  frame(0.1, {}, 0, 0.1);
+  expect(markers.swim.position.x).toBeCloseTo(swim, 6);
+  frame(0.1);
+  expect(markers.swim.position.x).toBeCloseTo((1.4 % LENGTHS.swim) / LENGTHS.swim, 6);
+});
+
+test('outgoing idle continues breathing during charge blending', () => {
+  const { frame, markers } = setup();
+  frame(1);
+  const weights = frame(0.03, { charge: 0.2 });
+  expect(weights.idle).toBeCloseTo(0.75);
+  expect(markers.idle.position.x / weights.idle).toBeCloseTo(1.03 / LENGTHS.idle, 6);
+});
+
+test('outgoing gait samples the final authoritative stride before a charge', () => {
+  const { frame, markers } = setup();
+  const speed = BEAR.walkSpeed + (BEAR.runSpeed - BEAR.walkSpeed) * 0.25;
+  frame(0.12, {}, speed, 0.12, 0.25);
+  const weights = frame(0.03, { charge: 0.2 }, 0, 0.03, 0.35);
+  expect(weights.walk).toBeCloseTo(0.5625);
+  expect(weights.run).toBeCloseTo(0.1875);
+  expect(markers.walk.position.x / weights.walk).toBeCloseTo(0.35, 6);
+  expect(markers.run.position.x / weights.run).toBeCloseTo(0.35, 6);
+  const paused = frame(0.03, {}, 0, -0.02, 0.1);
+  expect(paused.walk).toBeCloseTo(weights.walk, 6);
+  expect(markers.walk.position.x / paused.walk).toBeCloseTo(0.35, 6);
+  const resumed = frame(0.03, { charge: -1 }, speed, 0.05, 0.4);
+  expect(markers.walk.position.x / resumed.walk).toBeCloseTo(0.4, 6);
+  expect(markers.run.position.x / resumed.run).toBeCloseTo(0.4, 6);
 });
