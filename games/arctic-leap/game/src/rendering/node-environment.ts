@@ -1,7 +1,7 @@
-import { HemisphereLight, Mesh, type BufferGeometry, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three';
+import { Mesh, type BufferGeometry, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
-import { auroraGlow } from './aurora';
+import { NightIllumination } from './night-illumination';
 import { atmosphereTime } from './atmosphere-time';
 import type { Vec3 } from '../simulation/math';
 import { Contact } from './contact';
@@ -33,7 +33,7 @@ export class NodeEnvironment {
   private readonly reflection: OceanReflection | null = null;
   private readonly reflectionScene?: NodeReflectionScene;
   private readonly skyTime = uniform(0);
-  private readonly nightGlow?: HemisphereLight;
+  private readonly nightIllumination?: NightIllumination;
   readonly sky;
   private readonly sun;
   private readonly tracking;
@@ -72,9 +72,10 @@ export class NodeEnvironment {
       }
       this.sky = createNodeSky(quality.cloudDetail, profile, true, undefined, this.skyTime);
       if (profile.night) {
-        this.nightGlow = new HemisphereLight(profile.night.glow.color, 0x04100c, profile.night.glow.intensity * auroraGlow(0));
-        scene.add(this.nightGlow);
-        this.releases.push(() => this.nightGlow!.removeFromParent());
+        const night = new NightIllumination(profile.night);
+        this.nightIllumination = night;
+        scene.add(night.group);
+        this.releases.push(() => night.dispose());
       }
       this.releases.push(() => { this.sky.removeFromParent(); this.sky.geometry.dispose(); this.sky.material.dispose(); });
       const environment = createNodeSkyLight(renderer, quality.cloudDetail, profile);
@@ -124,7 +125,7 @@ export class NodeEnvironment {
     this.sky.position.copy(camera.position);
     if (this.profile.night) {
       this.skyTime.value = atmosphereTime(time, reducedMotion);
-      if (this.nightGlow) this.nightGlow.intensity = this.profile.night.glow.intensity * auroraGlow(this.skyTime.value);
+      this.nightIllumination?.update(this.skyTime.value, camera);
     }
     this.tracking.follow(anchor, this.profile.sun.direction);
     this.sun.shadow.needsUpdate = true;
