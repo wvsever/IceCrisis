@@ -1,6 +1,7 @@
 import { Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Sphere, Vector3, type Material, type PerspectiveCamera } from 'three';
 import { createRandom, lerp } from '../simulation/math';
 import { icePose, type IcePiece } from '../world/decoration';
+import { BrashCullIndex } from './brash-cull-index';
 
 /** Four reusable silhouettes, independent of course and decoration generation. */
 export const ICE_VARIANTS = 4;
@@ -62,7 +63,7 @@ export function brashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[
 }
 
 /** Build the batch envelope and optional per-instance envelopes in one vertex scan. */
-function collectBrashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[], individual?: Sphere[]): Sphere {
+export function collectBrashBounds(geometry: BufferGeometry, pieces: readonly IcePiece[], individual?: Sphere[]): Sphere {
   const bounds = new Box3(), pieceBox = new Box3(), position = geometry.getAttribute('position');
   const center = new Vector3(), extent = new Vector3();
   for (const piece of pieces) {
@@ -117,17 +118,17 @@ export function brokenIce(variant: number, pieces: IcePiece[], resources: BrashR
   // Swept bounds include the complete sway, bob and rotated geometry envelope.
   // Keep the original colour array: compacting visible instances must not change their tint.
   const colors = new Float32Array(mesh.instanceColor?.array ?? []);
-  const frustum = new Frustum(), view = new Matrix4();
+  const frustum = new Frustum(), view = new Matrix4(), culling = new BrashCullIndex(bounds);
   let selected = pieces.map((_, i) => i), next: number[] = [];
   let lastTime: number | undefined;
   return { mesh, pieces, update(time, camera) {
     next.length = 0;
     if (camera) {
       camera.updateMatrixWorld();
-      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    }
-    for (let i = 0; i < pieces.length; i++) {
-      if (!camera || frustum.intersectsSphere(bounds[i]!)) next.push(i);
+      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+      culling.select(frustum, next);
+    } else {
+      for (let i = 0; i < pieces.length; i++) next.push(i);
     }
     const changed = next.length !== selected.length || next.some((i, j) => i !== selected[j]);
     // A paused camera can turn independently of game time.
