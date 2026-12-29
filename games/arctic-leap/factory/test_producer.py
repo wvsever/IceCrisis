@@ -862,5 +862,46 @@ class GroomRootDistribution(unittest.TestCase):
             bear_coat.lock_roots(points, weights, 1, np.random.default_rng(7), cell=0)
 
 
+
+class AdultRigInterface(unittest.TestCase):
+    def test_versioned_rest_landmarks_and_hierarchy(self):
+        from bear_rig_contract import landmarks, validate_rest
+        bones = bear_rig.skeleton()
+        contract = landmarks(bones)
+        self.assertEqual(contract["version"], "1.0.0")
+        self.assertEqual(set(contract["paw_chains"]), {"FL", "FR", "HL", "HR"})
+        self.assertEqual(contract["joints"]["head"]["parent"], "neck2")
+        broken = dict(bones)
+        a, b, parent = broken["paw.L"]
+        broken["paw.L"] = (a + np.array([.01, 0, 0]), b, parent)
+        with self.assertRaisesRegex(ValueError, "disconnected"):
+            validate_rest(broken)
+        broken = dict(bones)
+        broken["head"] = (bones["head"][0], bones["head"][1], "body")
+        with self.assertRaisesRegex(ValueError, "parent"):
+            validate_rest(broken)
+
+    def test_neutral_pose_diagnostics_and_negative_rotation(self):
+        from bear_rig_contract import pose_diagnostics
+        bones = bear_rig.skeleton()
+        p = bear_motion.solve(bones, bear_motion.NEUTRAL)
+        result = pose_diagnostics(bones, p)
+        self.assertLess(result["max_rotation_error"], 1e-8)
+        for paw in result["paws"].values():
+            self.assertLess(paw["max_joint_gap_m"], 1e-8)
+        p.rot["head"][0, 0] = np.nan
+        with self.assertRaisesRegex(ValueError, "invalid pose"):
+            pose_diagnostics(bones, p)
+
+    def test_skin_contract_rejects_invalid_weights(self):
+        from bear_rig_contract import skin_diagnostics
+        bones = bear_rig.skeleton()
+        names = ["body", "chest", "head", "neck1", "neck2"]
+        self.assertEqual(skin_diagnostics(names, [[.5, .5, 0, 0, 0]], bones)["max_influences"], 2)
+        for weights in ([[.2] * 5], [[.3, .3, 0, 0, 0]], [[np.nan, 0, 0, 0, 0]]):
+            with self.assertRaises(ValueError):
+                skin_diagnostics(names, weights, bones)
+
+
 if __name__ == "__main__":
     unittest.main()
