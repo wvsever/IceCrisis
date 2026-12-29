@@ -10,6 +10,7 @@ ${CONTACT_GLSL}
 uniform sampler2D uSnowRelief;
 uniform vec4 uSnowPlace; // shift of the pattern, sine and cosine of the wind on this floe
 uniform vec4 uSnowSeam; // direction, offset and width of this floe's own refrozen crack, and how much snow bridges the open ones
+uniform vec4 uSnowPast; // how much of this floe the wind has swept bare, dirt, how far the sea washes over the rim, and the colour of its ice
 varying vec3 vSnowAt;
 float snowHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 /** Slope along x and z in xy, height in z, of a pattern that is drawn out along the wind. */
@@ -19,7 +20,7 @@ vec3 snowRelief(vec2 p, vec2 scale) {
   vec2 s = (t.xy - 0.5) * 2.0 * scale;
   return vec3(s.x * uSnowPlace.w + s.y * uSnowPlace.z, -s.x * uSnowPlace.z + s.y * uSnowPlace.w, t.z);
 }
-float snowShare, snowGlaze, snowBridge, snowFill;
+float snowShare, snowGlaze, snowBridge, snowFill, snowBare, snowWet;
 `;
 
 /** Where the shader of Three gets something added, and what. Everything after the first line follows the line itself. */
@@ -48,14 +49,31 @@ const fragment = (light: LightProfile): readonly (readonly [string, string])[] =
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.965), snowShare * 0.45);
   diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.90, 0.935, 0.965), vec3(1.03), snowDrift.z), snowShare);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.76, 0.87), snowGlaze * 0.7);
+  // Every floe has its own past. Where the wind has blown the snow away, old blue ice lies bare, with white healed cracks in it.
+  float patchy = 0.55 * snowBroad.z + 0.45 * snowRelief(vSnowAt.xz + 21.7, vec2(0.21, 0.13)).z;
+  float swept = mix(0.18, 0.60, uSnowPast.x) - patchy - 0.13 * (snowDrift.z - 0.5) - 0.07 * (snowRelief(vSnowAt.xz, vec2(1.7, 0.9)).z - 0.5);
+  // Small bare spots still have some snow on them, or they would look like stains.
+  snowBare = snowShare * smoothstep(-0.020, 0.020, swept) * mix(0.50, 1.0, smoothstep(0.0, 0.06, swept));
+  vec3 iceHue = mix(vec3(0.19, 0.46, 0.62), vec3(0.30, 0.51, 0.59), uSnowPast.w);
+  float healed = smoothstep(0.020, 0.0, abs(snowRelief(vSnowAt.xz + 5.3, vec2(0.33, 0.29)).z - 0.5)) + 0.7 * smoothstep(0.012, 0.0, abs(snowRelief(vSnowAt.zx + 1.9, vec2(0.47, 0.41)).z - 0.46));
+  vec3 bareIce = mix(iceHue * (0.85 + 0.3 * snowRelief(vSnowAt.xz, vec2(1.1, 0.9)).z), vec3(0.72, 0.84, 0.90), min(healed, 1.0) * 0.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, bareIce, snowBare * 0.9);
+  // The sea washes over the rim of some floes and leaves grey, wet slush, in tongues of uneven length.
+  float rim = length(vSnowAt.xz) + 0.9 * (snowRelief(vSnowAt.xz + 13.0, vec2(0.24, 0.27)).z - 0.5);
+  snowWet = snowShare * uSnowPast.z * smoothstep(2.05, 2.45, rim + 0.25 * uSnowPast.z);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.55, 0.65), snowWet * 0.8);
+  // Sand and dust that came with the ice from the coast lie in streaks and gather where the snow is low.
+  float dust = uSnowPast.y * snowShare * smoothstep(0.42, 0.68, 0.55 * snowRelief(vSnowAt.xz + 31.0, vec2(0.16, 0.42)).z + 0.45 * snowRelief(vSnowAt.xz + 2.2, vec2(0.9, 2.1)).z + 0.12);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.48, 0.41, 0.33), dust * 0.75);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.73, 0.85), seam * 0.75);`],
   ['#include <roughnessmap_fragment>', /* glsl */ `
-  roughnessFactor = mix(roughnessFactor, 0.34, snowGlaze * 0.8);`],
+  roughnessFactor = mix(roughnessFactor, 0.34, snowGlaze * 0.8);
+  roughnessFactor = mix(roughnessFactor, 0.27, max(snowBare * 0.75, snowWet * 0.85));`],
   ['#include <normal_fragment_maps>', /* glsl */ `
   {
     normal = normalize(mix(normal, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0), snowFill * 0.85));
     vec3 grain = snowRelief(vSnowAt.xz, vec2(2.9, 1.7));
-    vec2 slope = (snowDrift.xy * 0.85 + snowBroad.xy * 1.2 + grain.xy * 0.055) * (1.0 - 0.75 * snowGlaze);
+    vec2 slope = (snowDrift.xy * 0.85 + snowBroad.xy * 1.2 + grain.xy * 0.055) * (1.0 - 0.75 * max(snowGlaze, max(snowBare, snowWet)));
     // From the floe's own directions to the world's.
     slope = vec2(slope.x * vSnowTurn.y + slope.y * vSnowTurn.x, -slope.x * vSnowTurn.x + slope.y * vSnowTurn.y) + contactRim();
     normal = normalize(normal - mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y) * snowShare);
@@ -111,7 +129,7 @@ export class Snow {
     const pieces = fragment(light);
     const patterns = snowPatterns(seed, floes.length);
     for (const [i, floe] of floes.entries()) {
-      const pattern = patterns[i]!, place = { value: pattern.place }, seam = { value: pattern.seam };
+      const pattern = patterns[i]!, place = { value: pattern.place }, seam = { value: pattern.seam }, past = { value: pattern.past };
       floe.traverse((o) => {
         const mesh = o as Mesh, material = mesh.material;
         // The temporary shapes are plain colours and stay so.
@@ -120,7 +138,7 @@ export class Snow {
         if (sparkle) own.defines = { ...own.defines, SPARKLE: '' };
         own.customProgramCacheKey = () => `snow ${light.name}`;
         own.onBeforeCompile = (shader) => {
-          Object.assign(shader.uniforms, contact.uniforms, { uSnowRelief: { value: this.relief }, uSnowPlace: place, uSnowSeam: seam });
+          Object.assign(shader.uniforms, contact.uniforms, { uSnowRelief: { value: this.relief }, uSnowPlace: place, uSnowSeam: seam, uSnowPast: past });
           shader.vertexShader = add(shader.vertexShader, VERTEX);
           shader.fragmentShader = add(shader.fragmentShader, pieces);
         };

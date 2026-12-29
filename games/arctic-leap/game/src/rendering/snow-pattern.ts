@@ -4,16 +4,38 @@ import { createRandom } from '../simulation/math';
 export interface SnowPattern {
   readonly place: Vector4;
   readonly seam: Vector4;
+  /** What has happened to this floe, each 0 to 1: swept bare by the wind, soiled, washed by the sea along the rim, and how blue or grey its ice is. */
+  readonly past: Vector4;
+}
+
+/** Kinds of floe as wind, dirt and sea leave them behind. Each has a middle value; the floe itself strays from it. */
+const PASTS = {
+  fresh: [0.05, 0.0, 0.15], drifted: [0.35, 0.0, 0.45], swept: [0.95, 0.10, 0.35], soiled: [0.45, 0.9, 0.55], washed: [0.60, 0.15, 1.0],
+} as const;
+export type Past = keyof typeof PASTS;
+
+/** The kinds in the order of the course. All of them come by before one returns, and never the same one twice in a row. */
+export function pastsOf(seed: number, count: number): Past[] {
+  const random = createRandom(seed ^ 0xf10e), out: Past[] = [];
+  while (out.length < count) {
+    const round = Object.keys(PASTS) as Past[];
+    for (let i = round.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [round[i], round[j]] = [round[j]!, round[i]!]; }
+    if (round[0] === out.at(-1)) round.push(round.shift()!);
+    out.push(...round);
+  }
+  return out.slice(0, count);
 }
 
 /** One cosmetic random stream; the authoritative course generator is never consumed. */
 export function snowPatterns(seed: number, count: number): SnowPattern[] {
-  const random = createRandom(seed ^ 0x5e0);
-  return Array.from({ length: count }, () => {
+  const random = createRandom(seed ^ 0x5e0), pasts = pastsOf(seed, count), stray = createRandom(seed ^ 0x9a57);
+  return Array.from({ length: count }, (_, i) => {
     const wind = random() * 2 * Math.PI;
     const place = new Vector4(random(), random(), Math.sin(wind), Math.cos(wind));
     const seam = new Vector4(random() * Math.PI, 2.6 * random() - 1.3, 0.004 + 0.009 * random() ** 2, 0.2 + 0.6 * random());
-    return { place, seam };
+    const [bare, dirt, wash] = PASTS[pasts[i]!].map((v) => Math.min(1, Math.max(0, v + (stray() - 0.5) * 0.2))) as [number, number, number];
+    // A floe without dirt has none at all.
+    return { place, seam, past: new Vector4(bare, PASTS[pasts[i]!][1] ? dirt : 0, wash, stray()) };
   });
 }
 
