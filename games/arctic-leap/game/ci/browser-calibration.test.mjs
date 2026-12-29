@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collect,calibrationWeights,calibrationDigest,validateSource} from './browser-calibration.mjs';
+import {collect,calibrationWeights,calibrationDigest,validateSource,candidateRuns,usableArtifact,selectCandidate} from './browser-calibration.mjs';
 import {plan} from './browser-shards.mjs';
 const t=(file,title)=>({file:'e2e/'+file+'.spec.ts',listFile:file+'.spec.ts',project:'',titles:[title]});
 const a=t('game','test a'), b=t('game','test b'), p=t('playthrough','crosses all ten floes, catches fish and falls in once, with the models of the game'), q=t('playthrough','crosses all ten floes, catches fish and falls in once, with temporary shapes');
@@ -27,4 +27,26 @@ test('validate only pinned successful same-repository workflow and attempt',()=>
   validateSource(report,source,'1234','owner/repo');
   for(const change of [{conclusion:'failure'},{run_attempt:2},{head_sha:'b'.repeat(40)},{path:'other.yml'},{repository:{full_name:'other/repo'}}])
     assert.throws(()=>validateSource(report,{...source,...change},'1234','owner/repo'));
+});
+
+test('automatic candidates exclude forks, current, failed, stale and foreign runs',()=>{
+  const now=Date.parse('2026-12-29T10:00:00Z');
+  const recent={...source,head_repository:source.repository,updated_at:'2026-12-29T09:00:00Z'};
+  const runs=[recent,{...recent,id:1235,head_repository:{full_name:'fork/repo'}},
+    {...recent,id:1236,conclusion:'failure'},{...recent,id:1237,updated_at:'2026-12-01T10:00:00Z'},
+    {...recent,id:1238,path:'other.yml'},{...recent,id:1239},
+    {...recent,id:1240,updated_at:'2026-12-29T09:30:00Z'}];
+  assert.deepEqual(candidateRuns(runs,'owner/repo','1239',now).map(r=>r.id),[1240,1234]);
+});
+test('automatic selection chooses newest usable artifact, not first response',async()=>{
+  const now=Date.parse('2026-12-29T10:00:00Z');
+  const recent={...source,head_repository:source.repository,updated_at:'2026-12-29T09:00:00Z'};
+  const runs=[recent,{...recent,id:1235,updated_at:'2026-12-29T09:30:00Z'},
+    {...recent,id:1236,updated_at:'2026-12-29T09:45:00Z'}];
+  const artifact={id:77,name:'arctic-browser-calibration-v1',expired:false,size_in_bytes:1000};
+  assert.equal(usableArtifact([{...artifact,expired:true}]),null);
+  assert.equal(usableArtifact([{...artifact,size_in_bytes:1048577}]),null);
+  assert.equal(usableArtifact([artifact,artifact]),null);
+  assert.deepEqual(await selectCandidate(runs,'owner/repo','9999',now,async id=>id===1236?[]:[artifact]),{runId:'1235',artifactId:'77'});
+  assert.equal(await selectCandidate(runs,'owner/repo','9999',now,async()=>[]),null);
 });
