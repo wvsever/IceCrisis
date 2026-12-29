@@ -14,7 +14,11 @@ export interface Subject {
 }
 
 type View = 'main' | 'mirror';
-interface Part { mesh: Mesh; levels: readonly Level[]; owner: number; at: Record<View, number>; shadow: number }
+interface Part {
+  mesh: Mesh; levels: readonly Level[]; errors: readonly number[]; owner: number;
+  at: Record<View, number>; shadow: number;
+  savedGeometry: BufferGeometry; savedCastShadow: boolean;
+}
 
 /** Errors are judged as on a window this high, so that the amount of detail does not depend on the window or the graphics level. */
 const REFERENCE_HEIGHT = 1080;
@@ -42,27 +46,52 @@ export function chooseLevel(errors: readonly number[], pixelsPerMetre: number, t
 /** Draws distant models with fewer triangles. Each picture (the view, the mirror image in the water, the shadows) has its own choice. Models without levels are left alone. */
 export class Detail {
   private readonly parts: Part[] = [];
+  private readonly owners: number[] = [];
+  private readonly projected: Float64Array;
   private readonly renderShadows?: WebGLRenderer['shadowMap']['render'];
 
   constructor(private readonly renderer: WebGLRenderer | null, private readonly subjects: readonly Subject[]) {
-    subjects.forEach(({ model }, owner) => model.traverse((o) => {
-      const mesh = o as Mesh, levels = mesh.geometry?.userData.levels as Level[] | undefined;
-      if (!levels) return;
-      const rough = levels.filter((l) => l.error <= SHADOW_ERROR).length - 1;
-      this.parts.push({ mesh, levels, owner, at: { main: 0, mirror: 0 }, shadow: rough });
-    }));
+    this.projected = new Float64Array(subjects.length);
+    // Asset preparation is complete before Detail is constructed. Clones share
+    // immutable level tables, so cache each distinct error table just once.
+    const tables = new Map<readonly Level[], { errors: readonly number[]; shadow: number }>();
+    subjects.forEach(({ model }, owner) => {
+      const first = this.parts.length;
+      model.traverse((o) => {
+        const mesh = o as Mesh, levels = mesh.geometry?.userData.levels as Level[] | undefined;
+        if (!levels) return;
+        let table = tables.get(levels);
+        if (!table) {
+          const errors = levels.map(l => l.error);
+          table = { errors, shadow: errors.filter(error => error <= SHADOW_ERROR).length - 1 };
+          tables.set(levels, table);
+        }
+        this.parts.push({ mesh, levels, owner, at: { main: 0, mirror: 0 },
+          ...table, savedGeometry: mesh.geometry, savedCastShadow: mesh.castShadow });
+      });
+      if (this.parts.length !== first) this.owners.push(owner);
+    });
     // Shadows are drawn inside the first picture of a frame, after its surfaces have been listed, so they can use other levels without affecting it.
     if (!renderer) return; // Node renderer uses main-view LOD for its internal shadow passes.
     const { shadowMap } = renderer;
     this.renderShadows = shadowMap.render;
     if (this.parts.length) shadowMap.render = (...scene) => {
-      const before = this.parts.map(({ mesh }) => ({ geometry: mesh.geometry, castShadow: mesh.castShadow }));
-      for (const { mesh, levels, shadow, owner } of this.parts) {
-        mesh.geometry = levels[shadow]!.geometry;
-        mesh.castShadow &&= subjects[owner]!.model.position.y > SUBMERGED;
+      for (const part of this.parts) {
+        part.savedGeometry = part.mesh.geometry;
+        part.savedCastShadow = part.mesh.castShadow;
       }
-      this.renderShadows!.apply(shadowMap, scene);
-      this.parts.forEach(({ mesh }, i) => Object.assign(mesh, before[i]));
+      try {
+        for (const { mesh, levels, shadow, owner } of this.parts) {
+          mesh.geometry = levels[shadow]!.geometry;
+          mesh.castShadow &&= subjects[owner]!.model.position.y > SUBMERGED;
+        }
+        this.renderShadows!.apply(shadowMap, scene);
+      } finally {
+        for (const { mesh, savedGeometry, savedCastShadow } of this.parts) {
+          mesh.geometry = savedGeometry;
+          mesh.castShadow = savedCastShadow;
+        }
+      }
     };
   }
 
@@ -70,16 +99,17 @@ export class Detail {
   use(view: View, camera: PerspectiveCamera, standing: number) {
     const scale = REFERENCE_HEIGHT / (2 * Math.tan((camera.fov * Math.PI) / 360)), { position } = camera;
     // A model drawn larger shows its errors larger.
-    const near = this.subjects.map(({ model, radius }) => {
+    for (const owner of this.owners) {
+      const { model, radius } = this.subjects[owner]!;
       // Mirrored and non-uniformly stretched icebergs are normal scenery.
       // The largest absolute axis bounds the projected geometric error.
       const extent = Math.max(Math.abs(model.scale.x), Math.abs(model.scale.y), Math.abs(model.scale.z));
-      return (scale * extent) / Math.max(0.5, model.position.distanceTo(position) - radius * extent);
-    });
+      this.projected[owner] = (scale * extent) / Math.max(0.5, model.position.distanceTo(position) - radius * extent);
+    }
     for (const part of this.parts) {
       const { tolerance, dives, model } = this.subjects[part.owner]!, full = view === 'main' && part.owner === standing;
       const blurred = view === 'mirror' || (dives && model.position.y < SUBMERGED);
-      part.at[view] = full ? 0 : chooseLevel(part.levels.map((l) => l.error), near[part.owner]!, blurred ? BLURRED_TOLERANCE : tolerance, part.at[view]);
+      part.at[view] = full ? 0 : chooseLevel(part.errors, this.projected[part.owner]!, blurred ? BLURRED_TOLERANCE : tolerance, part.at[view]);
       part.mesh.geometry = part.levels[part.at[view]]!.geometry;
     }
   }
@@ -87,6 +117,11 @@ export class Detail {
   /** Releases every level: the scene itself only knows the ones in use. */
   dispose() {
     if (this.renderer && this.renderShadows) this.renderer.shadowMap.render = this.renderShadows;
-    for (const { levels } of this.parts) for (const { geometry } of levels) geometry.dispose();
+    const released = new Set<BufferGeometry>();
+    for (const { levels } of this.parts) for (const { geometry } of levels) {
+      if (released.has(geometry)) continue;
+      released.add(geometry);
+      geometry.dispose();
+    }
   }
 }
