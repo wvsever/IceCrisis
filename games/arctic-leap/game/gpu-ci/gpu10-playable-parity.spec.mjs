@@ -38,6 +38,12 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
         const { actualControls, trace } = await driveTape(page, identity.course, tape, {
           ticks: [0, 18, 19, tape.length],
           async at(tick) {
+            // WebGL only queues its frames. On a software adapter the queue takes seconds to draw,
+            // and that must not count as time for the screenshot. Reading a pixel waits for it.
+            if (backend === 'webgl2') await page.evaluate(() => {
+              const gl = document.querySelector('#game canvas').getContext('webgl2');
+              gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+            });
             const before = await page.evaluate(() => ({ state: structuredClone(window.arcticLeap.state()),
               graphics: window.arcticLeap.graphics(), drawn: window.arcticLeap.drawn(), aim: window.arcticLeap.aim() }));
             expect(before.state.tick).toBe(tick);
