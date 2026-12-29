@@ -11,7 +11,7 @@ import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
-import { admitBackend, AUTOMATIC_WEBGPU_QUALIFIED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
+import { admitBackend, AUTOMATIC_WEBGPU_ENABLED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
 import { GpuFrames } from './rendering/gpu-frames';
 import { LIGHTS } from './rendering/light';
 import type { LightName } from './rendering/light-names';
@@ -41,7 +41,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let constructed: SceneView | undefined;
   try {
     const assets = await loadAssets(host);
-    const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_QUALIFIED,
+    const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
       !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => WebGPUGraphics.openForGame());
     startup = admission.selection;
     nodes = admission.session;

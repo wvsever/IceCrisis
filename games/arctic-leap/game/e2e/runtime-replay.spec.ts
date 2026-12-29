@@ -23,7 +23,7 @@ function normalized(value: unknown): unknown {
 }
 
 async function replay(page: Page, quality: 'low' | 'medium') {
-  const { identity, initial } = await startReplay(page, { seed, quality, expectedBackend: 'webgl2' });
+  const { identity, initial } = await startReplay(page, { seed, quality, expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
   const oracle = createGame(identity.course);
   const trace: GameState[] = [], controls: Controls[] = [];
   const advance = async (count: number, overrides: Partial<Controls> = {}) => {
@@ -96,7 +96,7 @@ test('the playable game consumes identical tick inputs across low and medium qua
 test('the playable game replays a deliberate miss, swim and climb from its original spawn', async ({ page, browser }, info) => {
   test.setTimeout(360_000);
   const recoverySeed = 2;
-  const { identity, initial } = await startReplay(page, { seed: recoverySeed, quality: 'low', expectedBackend: 'webgl2' });
+  const { identity, initial } = await startReplay(page, { seed: recoverySeed, quality: 'low', expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
 
   // Reuse the already-tested VP-04 uninterrupted course witness. Select only its first
   // deliberate water entry and complete return to spawn, not the whole ten-floe crossing.
@@ -153,7 +153,7 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
 
 test('the playable game catches one fish, scores once and ignores repeated snaps', async ({ page, browser }, info) => {
   test.setTimeout(360_000);
-  const { identity, initial } = await startReplay(page, { seed: seed, quality: 'low', expectedBackend: 'webgl2' });
+  const { identity, initial } = await startReplay(page, { seed: seed, quality: 'low', expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
 
   const tape = buildCatchWitness(identity.course);
   expect(tape.length).toBeLessThan(1400);

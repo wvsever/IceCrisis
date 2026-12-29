@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { admitBackend, AUTOMATIC_WEBGPU_QUALIFIED, backendRequest, meetsDeviceRequirements } from '../src/rendering/backend-selection';
+import { admitBackend, AUTOMATIC_WEBGPU_ENABLED, backendRequest, meetsDeviceRequirements } from '../src/rendering/backend-selection';
 
 const device = { features: new Set<GPUFeatureName>(), limits: { maxTextureDimension2D: 4096, maxBindGroups: 4 } };
 const session = () => ({ device, dispose: vi.fn() });
 describe('startup backend admission', () => {
-  it('keeps auto activation closed and accepts only diagnostic overrides', async () => {
-    expect(AUTOMATIC_WEBGPU_QUALIFIED).toBe(false);
+  it('enables the development default and accepts only diagnostic overrides', async () => {
+    expect(AUTOMATIC_WEBGPU_ENABLED).toBe(true);
     expect(backendRequest(false, 'webgpu')).toBe('auto');
     expect(backendRequest(true, 'webgl2')).toBe('webgl2');
     expect(backendRequest(true, 'webgpu')).toBe('webgpu');
@@ -17,7 +17,7 @@ describe('startup backend admission', () => {
   });
   it('selects native WebGPU only when admitted', async () => {
     const native = session();
-    const result = await admitBackend('auto', true, true, 4096, async () => ({ status: 'ready', session: native }));
+    const result = await admitBackend('auto', AUTOMATIC_WEBGPU_ENABLED, true, 4096, async () => ({ status: 'ready', session: native }));
     expect(result.selection).toEqual({ requested: 'auto', selected: 'webgpu', reason: 'native-webgpu' });
     expect(result.session).toBe(native);
     expect(native.dispose).not.toHaveBeenCalled();
