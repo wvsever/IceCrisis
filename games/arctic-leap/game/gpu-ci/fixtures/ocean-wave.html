@@ -1,19 +1,21 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>GPU-04 ocean fixture</title></head>
 <body style="margin:0"><script type="module">
-import { Color, Mesh, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
+import { BoxGeometry, Color, Mesh, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material.ts';
+import { createOceanReflection } from '../../src/rendering/ocean-reflection.ts';
 
 const requested = new URLSearchParams(location.search).get('backend');
-let renderer, geometry, owner, device, target, disposed = false;
+let renderer, geometry, owner, device, target, reflection, proxyGeometry, proxyMaterial, disposed = false;
 let deviceLoss = null;
 const errors = [];
 window.disposeOcean = () => {
   if (disposed) return;
   disposed = true;
   renderer?.setRenderTarget(null);
-  target?.dispose(); owner?.material.dispose(); geometry?.dispose();
+  owner?.material.dispose(); reflection?.dispose(); proxyGeometry?.dispose(); proxyMaterial?.dispose();
+  target?.dispose(); geometry?.dispose();
   renderer?.dispose(); renderer?.domElement.remove();
   document.querySelector('#ocean-capture')?.remove();
 };
@@ -40,6 +42,13 @@ async function init() {
   geometry.rotateX(-Math.PI / 2);
   const camera = new PerspectiveCamera(50, 1.5, 0.1, 220);
   let ocean;
+  const reflectionScene = new Scene();
+  reflectionScene.background = new Color(0x9bb7cc);
+  proxyGeometry = new BoxGeometry(2.4, 2.4, 1.8);
+  proxyMaterial = new MeshBasicNodeMaterial({ color: 0xe94b22, toneMapped: false });
+  const proxy = new Mesh(proxyGeometry, proxyMaterial);
+  proxy.position.set(0, 1.3, -2);
+  reflectionScene.add(proxy);
   // Read the presented image in the same task as rendering. A later RAF can
   // reset renderer counters or clear a non-preserved drawing buffer.
   const capture = document.createElement('canvas');
@@ -51,10 +60,12 @@ async function init() {
   renderer.domElement.style.display = 'none';
   target = new RenderTarget(width, height);
   renderer.setRenderTarget(target);
-  window.drawOcean = async ({ quality, time, distance, section = null, optics = false }) => {
+  window.drawOcean = async ({ quality, time, distance, section = null, optics = false, mirrorX = null }) => {
     if (ocean) scene.remove(ocean);
     owner?.material.dispose();
-    owner = createOceanWaveMaterial(quality, undefined, { submergedIce: optics });
+    reflection?.dispose();
+    reflection = mirrorX === null ? null : createOceanReflection(quality, width, height);
+    owner = createOceanWaveMaterial(quality, undefined, { submergedIce: optics, reflection: reflection ?? undefined });
     owner.setSubmergedIce(section);
     owner.setTime(time);
     ocean = new Mesh(geometry, owner.material);
@@ -64,6 +75,12 @@ async function init() {
     if (device) device.pushErrorScope('validation');
     let failure, stats, stage = 'compile';
     try {
+      if (reflection) {
+        stage = 'reflection';
+        proxy.position.x = mirrorX;
+        reflection.render(renderer, reflectionScene, camera);
+        stage = 'compile';
+      }
       await renderer.compileAsync(scene, camera);
       stage = 'draw';
       renderer.info.reset();
@@ -91,7 +108,8 @@ async function init() {
     }
     if (failure || deviceLoss || errors.length) throw Error([failure, deviceLoss, ...errors].filter(Boolean).join('; '));
     return { requested, actual, quality, time, distance, optics, section, ...stats,
-      gpuTime: 'not measured', reflectionPasses: 0 };
+      gpuTime: 'not measured', reflectionPasses: reflection?.passes ?? 0,
+      reflectionDimensions: reflection?.dimensions ?? null };
   };
   // A positive control on the same renderer/device distinguishes an
   // initialization/readback failure from a failure of the ocean pipeline.

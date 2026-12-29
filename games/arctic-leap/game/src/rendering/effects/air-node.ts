@@ -7,6 +7,7 @@ import {
 import { DAYLIGHT, type LightProfile } from '../light';
 import type { FoamSurfaceNode } from './foam-node';
 import type { EffectUniforms } from './materials';
+import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 
 /**
  * GPU-07: the existing air pool's five sprite kinds, using analytic drag and
@@ -20,7 +21,7 @@ export function airNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSur
   const material = new MeshBasicNodeMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.004,
   });
-  const from = attribute('from', 'vec4'), go = attribute('go', 'vec4');
+  const from = attribute(EFFECT_ORIGIN_ATTRIBUTE, 'vec4'), go = attribute('go', 'vec4');
   const look = attribute('look', 'vec4'), more = attribute('more', 'vec4');
   const elapsed = time.sub(from.w);
   const active = step(0, elapsed).mul(float(1).sub(step(go.w, elapsed))).mul(step(0.0001, go.w));

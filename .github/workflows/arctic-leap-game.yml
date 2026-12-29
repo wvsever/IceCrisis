@@ -41,6 +41,9 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           npm ci --no-audit --no-fund
+      - name: Test duration-aware shard planner
+        if: matrix.shard == 1
+        run: node --test ci/browser-shards.test.mjs
       - name: Simulation tests (once per exact head)
         if: matrix.shard == 1
         run: time npm test
@@ -51,6 +54,21 @@ jobs:
         if: matrix.shard == 2
         # The primary shard gates the same exact-head TypeScript project.
         run: time npx --no-install vite build
+      - name: Discover and balance the complete browser inventory
+        env:
+          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/discovery-${{ matrix.shard }}.json
+        run: |
+          set -euo pipefail
+          mkdir -p ci-evidence/sharding
+          npx playwright test --list --forbid-only --reporter=./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt"
+      - name: Verify the generated test list with Playwright before running browsers
+        env:
+          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/preflight-${{ matrix.shard }}.json
+        run: |
+          set -euo pipefail
+          npx playwright test --list --forbid-only --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --reporter=./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-${{ matrix.shard }}.json" "$ARCTIC_TEST_INVENTORY" ${{ matrix.shard }}
       - name: Restore pinned Chromium binaries
         uses: actions/cache@v4
         with:
@@ -62,9 +80,11 @@ jobs:
         id: regular
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/regular-${{ matrix.shard }}.json
+          ARCTIC_TEST_INVENTORY: ci-evidence/sharding/selected-${{ matrix.shard }}.json
         run: |
           mkdir -p ci-evidence/timing
-          time npm run test:browser -- --grep-invert 'crosses all ten floes, catches fish and falls in once, with (the models of the game|temporary shapes)$' --shard=${{ matrix.shard }}/2 --output=test-results/regular --reporter=list,json
+          time npm run test:browser -- --forbid-only --test-list "$RUNNER_TEMP/arctic-regular-tests.txt" --output=test-results/regular --reporter=list,json,./ci/browser-inventory.mjs
+          node ci/browser-shards.mjs verify "ci-evidence/sharding/plan-${{ matrix.shard }}.json" "$ARCTIC_TEST_INVENTORY" ${{ matrix.shard }}
       - name: Play one complete crossing per shard
         # Both long crossings remain mandatory; generic sharding balances counts, not durations.
         if: ${{ !cancelled() && (success() || steps.regular.outcome == 'failure') }}
@@ -163,6 +183,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$BROWSER_RESULT" = success
+          cmp ci-evidence/sharding/plan-1.json ci-evidence/sharding/plan-2.json
           test -f ci-evidence/dist/index.html
           test -n "$(find ci-evidence/test-results/playthrough-1 -type f -name '*.webm' -print -quit)"
           test -n "$(find ci-evidence/test-results/playthrough-2 -type f -name '*.webm' -print -quit)"

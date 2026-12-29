@@ -1,11 +1,18 @@
 import { MeshStandardMaterial, type Mesh, type Object3D } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  abs, bumpMap, dot, float, materialAO, materialColor, materialNormal, materialRoughness, max, min, mix,
+  abs, bumpMap, cameraPosition, dot, float, materialAO, materialColor, materialNormal, materialRoughness, max, min, mix,
   normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
+import { absorptionTransmission, fresnelSchlick } from './shaders/optics';
 import type { Contact } from './contact';
 import { reliefTexture, snowPatterns, type SnowPattern } from './snow-pattern';
+
+/** Static feature switches for controlled comparisons; default enables the qualified quality profile. */
+export interface SnowNodeFeatures {
+  readonly iceOptics?: boolean;
+  readonly crystalDetail?: boolean;
+}
 
 /**
  * GPU-05 opt-in material owner for the shared WebGPU renderer. No scene/backend
@@ -18,7 +25,7 @@ export class SnowNodeMaterials {
   private readonly contacts;
 
   constructor(
-    floes: readonly Object3D[], seed: number, private readonly contact: Contact, detail: 'low' | 'medium' | 'high',
+    floes: readonly Object3D[], seed: number, private readonly contact: Contact, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures = {},
   ) {
     // Reuse the world-space contact positions and heading, rather than invent a
     // separate paw tracker. Scalar depths are synchronized after Contact.update.
@@ -36,14 +43,14 @@ export class SnowNodeMaterials {
         if (!mesh.isMesh || !(original instanceof MeshStandardMaterial) ||
             original.type !== 'MeshStandardMaterial' || !original.map ||
             original.transparent || original.alphaTest > 0) return;
-        const material = this.make(original, patterns[i]!, detail);
+        const material = this.make(original, patterns[i]!, detail, features);
         mesh.material = material;
         this.owned.push({ mesh, original, material });
       });
     }
   }
 
-  private make(source: MeshStandardMaterial, pattern: SnowPattern, detail: 'low' | 'medium' | 'high') {
+  private make(source: MeshStandardMaterial, pattern: SnowPattern, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures) {
     const m = new MeshStandardNodeMaterial();
     // Standard material state (maps, transforms, colors, side, fog, depth etc.)
     // is copied without cloning shared GLB textures. Node graphs are set below.
@@ -73,23 +80,50 @@ export class SnowNodeMaterials {
     const wall = float(1).sub(smoothstep(0.2, 0.75, abs(normalWorldGeometry.y))).mul(float(1).sub(snow));
     const depth = positionWorld.y.negate().max(0).min(1.5);
     const path = depth.mul(0.55).add(0.18);
-    const absorption = vec3(path.mul(-0.95).exp(), path.mul(-0.28).exp(), path.mul(-0.12).exp());
+    // Air/ice normal incidence reflectance ~0.018. A bounded slab proxy
+    // lengthens the interior optical path at grazing angles. It is not a
+    // measurement of mesh thickness or actual transmission of scene color.
+    const toEye = cameraPosition.sub(positionWorld);
+    const distance = toEye.length();
+    const facing = normalWorldGeometry.dot(toEye.div(distance.max(0.001))).abs().clamp(0, 1);
+    const optics = features.iceOptics !== false;
+    const opticalPath = optics ? path.div(facing.max(0.35)).min(2.5) : path;
+    const absorption = absorptionTransmission(vec3(0.95, 0.28, 0.12), opticalPath);
     const absorbed = mix(base, base.mul(absorption), wall.mul(0.65));
+    // Bounded in-scattering tint for internal frost/bubbles. The standard
+    // BRDF still owns direct specular reflection; do not add a second lobe.
+    const fresnel = fresnelSchlick(facing, float(0.018));
+    const scatter = opticalPath.mul(-0.52).exp().oneMinus()
+      .mul(fresnel.oneMinus()).mul(broad.mul(0.4).add(0.6));
+    const interiorIce = optics ? mix(absorbed, vec3(0.46, 0.67, 0.77), wall.mul(scatter).mul(0.38)) : absorbed;
     // Irregular horizontal strata suggest refrozen layers and trapped frost.
     // They follow the floe, not the camera or world XZ position.
     const bandPhase = positionLocal.y.mul(19).add(broad.mul(2.5)).add(place.x.mul(6.28));
     const bands = smoothstep(0.68, 0.98, bandPhase.sin());
     const fissure = float(1).sub(smoothstep(0.025, 0.08, across));
-    const layered = mix(absorbed, vec3(0.52, 0.68, 0.74), wall.mul(bands).mul(0.18));
+    const layered = mix(interiorIce, vec3(0.52, 0.68, 0.74), wall.mul(bands).mul(0.18));
     const ice = mix(layered, vec3(0.27, 0.46, 0.57), wall.mul(fissure).mul(0.16));
     const powder = mix(vec3(0.86, 0.90, 0.94), vec3(0.98, 0.99, 1.0), drift);
     const snowy = mix(mix(ice, powder, snow.mul(0.45)), powder, fill.mul(0.75));
     const glazed = mix(snowy, vec3(0.56, 0.76, 0.86), glaze.mul(0.55));
     m.colorNode = mix(glazed, vec3(0.51, 0.73, 0.84), crack.mul(0.65));
-    m.roughnessNode = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
+    const baseRoughness = mix(mix(materialRoughness, 0.88, snow.mul(0.55)), 0.36, max(glaze, crack).mul(0.75));
+    // A single mipmapped fine sample is shared by relief and crystal roughness.
+    // Roughness variation creates real light-dependent highlights, not emissive
+    // sparkles. Fade entirely by 10 m; no time-dependent noise or extra pass.
+    const fine = detail === 'high' ? sample(2.9, 1.7) : null;
+    const crystalFade = smoothstep(3, 10, distance).oneMinus();
+    // Use the same graph for the enabled and disabled high-quality controls.
+    // A uniform avoids different compiler constant-folding of the base BRDF
+    // when the distance fade is exactly zero.
+    const crystalEnabled = uniform(features.crystalDetail !== false ? 1 : 0);
+    const crystals = fine
+      ? smoothstep(0.48, 0.68, fine).mul(snow).mul(glaze.oneMinus()).mul(crystalFade).mul(crystalEnabled)
+      : float(0);
+    m.roughnessNode = mix(baseRoughness, 0.27, crystals.mul(0.58));
     // The low path retains the authored normal map and avoids derivative relief.
     if (detail !== 'low') {
-      const relief = detail === 'high' ? drift.mul(0.75).add(sample(2.9, 1.7).mul(0.25)) : drift;
+      const relief = fine ? drift.mul(0.75).add(fine.mul(0.25)) : drift;
       m.normalNode = bumpMap(relief.mul(snow), float(0.035), materialNormal);
     }
     // Ambient contact shading only in this increment; no displacement or direct
