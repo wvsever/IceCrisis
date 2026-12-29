@@ -19,6 +19,7 @@ import { PawLevel } from './bear-paws';
 import { Shake } from './bear-shake';
 import { Springs } from './bear-springs';
 import { FishDodge, gulp, leapHeight, lowered, wriggle } from './fish-dodge';
+import { fishVisualHeading, fishFallbackPitch } from './fish-motion';
 import { Fur, layersAsked } from './fur';
 import { CoatHistory } from './fur-weather';
 import { Detail, SUBMERGED, hiddenByWater } from './lod';
@@ -405,10 +406,13 @@ export class SceneView {
       model.position.set(pose.x, lowered(pose.y, height), pose.z).add(this.dodges[i]!.update(fish, time, this.body.limbs, moving, falling, seconds, height));
       // The factory's leap clip already contains the turn from rising to falling.
       const clips = this.fishClips[i];
-      model.rotation.set(clips ? 0 : -pose.pitch, pose.yaw, 0, 'YXZ');
+      model.rotation.set(clips ? 0 : fishFallbackPitch(pose), fishVisualHeading(fish, pose), 0, 'YXZ');
       clips?.update(pose.phase === 'leap', pose.elapsed, seconds, time + i);
-      const tail = model.getObjectByName('tail');
-      if (tail) tail.rotation.z = Math.sin(time * 14 + i) * 0.5;
+      // The authored skeleton owns the tail. Only diagnostic shapes need a procedural tail.
+      if (!clips) {
+        const tail = model.getObjectByName('tail');
+        if (tail) tail.rotation.z = Math.sin(time * 14 + i) * 0.5;
+      }
 
       this.cues.showFish(i, fish, time, pose.phase === 'cue' ? pose.cue : 0, bearAt, 1 - RESTING * this.afloatCues);
     });
