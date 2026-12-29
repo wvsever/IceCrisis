@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { createOceanReflection, mirrorOceanCamera, oceanReflectionSize } from '../src/rendering/ocean-reflection';
+import { createOceanReflection, mirrorOceanCamera, oceanReflectionSize, projectOceanReflection, OCEAN_REFLECTION_RIPPLE_REACH } from '../src/rendering/ocean-reflection';
 
 test('reflection dimensions follow the quality budget and hard allocation cap', () => {
   expect(oceanReflectionSize('low', 1920, 1080)).toBeNull();
@@ -60,4 +60,39 @@ test('reflection ownership restores the prior render target even on a failed dra
     expect(owner.dimensions).toEqual([320, 180]);
   } finally { owner.dispose(); owner.dispose(); }
   expect(() => owner.resize(10, 10)).toThrow();
+});
+
+test('world-space ripple distortion projects continuously and shrinks with distance', () => {
+  const source = new PerspectiveCamera(50, 1.5, 0.1, 200);
+  source.position.set(0, 3, 0);
+  source.lookAt(0, 3, -1);
+  const matrix = mirrorOceanCamera(source, new PerspectiveCamera());
+  const flat = new Vector3(0, 1, 0);
+  const slope = new Vector3(0.3, Math.sqrt(0.91), 0);
+  const offset = (distance: number, normal: Vector3) => {
+    const point = new Vector3(0, 0, -distance);
+    const a = projectOceanReflection(matrix, point, flat);
+    const b = projectOceanReflection(matrix, point, normal);
+    return b.u - a.u;
+  };
+  const near = offset(5, slope), far = offset(50, slope);
+  expect(Math.abs(near)).toBeGreaterThan(0);
+  expect(far).toBeCloseTo(near / 10, 12);
+  expect(offset(5, flat)).toBe(0);
+  expect(offset(5, new Vector3(-slope.x, slope.y, 0))).toBeCloseTo(-near, 12);
+  expect(OCEAN_REFLECTION_RIPPLE_REACH).toBeLessThan(0.25);
+});
+
+test('projected ripple follows camera yaw and is unaffected by cosmetic wave height', () => {
+  const source = new PerspectiveCamera(50, 1.5, 0.1, 200);
+  source.position.set(0, 3, 0);
+  source.lookAt(1, 3, 0);
+  const matrix = mirrorOceanCamera(source, new PerspectiveCamera());
+  const p = new Vector3(8, 0, 0);
+  const normal = new Vector3(0, Math.sqrt(0.91), 0.3);
+  const flat = projectOceanReflection(matrix, p, new Vector3(0, 1, 0));
+  const tilted = projectOceanReflection(matrix, p, normal);
+  expect(Math.abs(tilted.u - flat.u)).toBeGreaterThan(0);
+  expect(tilted.v).toBeCloseTo(flat.v, 12);
+  expect(projectOceanReflection(matrix, new Vector3(8, 0.2, 0), normal)).toEqual(tilted);
 });

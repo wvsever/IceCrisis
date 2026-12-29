@@ -9,6 +9,14 @@ function value(w, backend) {
   const base = { head, requested: backend, actual: w.actual, status: w.status };
   if (w.array) return [{ actual: w.actual }];
   if (w.gameStartup) return { ...base, actual: 'webgl2', sessions: ['webgl2','webgl2'], status: backend === 'webgpu' ? 'fallback-observed-not-qualified' : 'backend-observed-startup-only' };
+  if (w.playable) {
+    if (backend === 'webgl2') return { ...base, status: 'explicit-webgpu-rejected', actual: null };
+    const graphics = { backend, phase: 'ready', gpuFailure: null, gpuFramesCompleted: 1, nodePresentedFrames: 1 };
+    return { ...base, status: 'playable-vertical-slice', actual: backend,
+      compositor: { actual: backend, validation: null, loss: null, red: 4096, total: 4096 },
+      before: graphics, finalGraphics: graphics, aimedTick: 10, airborneTick: 12, frozen: 15,
+      report: { passes: { main: { calls: 1, triangles: 1 } } }, errors: [] };
+  }
   if (w.gpu01) {
     const r = { backend: 'webgl2', phase: 'ready', probe: { status: backend === 'webgpu' ? (w.gpu01 === 'frame' ? 'webgpu-frame-verified' : 'webgpu-recovery-verified') : 'api-unavailable' } };
     return { ...base, results: [r,r], report: r };

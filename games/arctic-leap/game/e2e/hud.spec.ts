@@ -8,6 +8,9 @@ test('HUD exposes authoritative score, progress and charge without relying on co
   const bot = new Bot(page);
   await bot.begin();
 
+  // A gap can contain alternate fish models, but only one catch is possible.
+  const catchableFish = await page.evaluate(() => new Set((window as any).arcticLeap.course.fish.map((fish: { gap: number }) => fish.gap)).size);
+  await expect(page.locator('.hud .score > span:last-child')).toContainText(`0 / ${catchableFish} fish`);
   const progress = page.getByRole('progressbar', { name: 'Route progress' });
   const charge = page.locator('.hud .charge [role=progressbar]');
   await expect(progress).toHaveAttribute('aria-valuenow', '0');
@@ -34,6 +37,7 @@ test('HUD exposes authoritative score, progress and charge without relying on co
   await expect(progress).toHaveAttribute('aria-valuetext', /^Floe 2 of /);
   await expect.poll(async () => Number(await progress.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
   await expect(page.locator('.hud .score strong')).toHaveText(String(landed.score.points));
+  await testInfo.attach('VQ-12 after authoritative landing', { body: await page.screenshot(), contentType: 'image/png' });
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   await page.getByRole('button', { name: 'Restart' }).click();

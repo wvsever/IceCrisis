@@ -55,6 +55,7 @@ start.addEventListener('click', async () => {
     await startGame(container, host, {
       ...(context ? { audio: { context, mute } } : {}),
       dragOnly: find<HTMLInputElement>('drag').checked,
+      graphicsBackend: parameters.has('debug') && parameters.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2',
       graphicsProbe: parameters.has('gpuProbe'),
       graphicsRecoveryProbe: parameters.has('debug') && parameters.get('gpuProbe') === 'recovery',
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
@@ -69,7 +70,11 @@ start.addEventListener('click', async () => {
     container.replaceChildren();
     start.disabled = false;
     host.onExit();
-    problem.textContent = 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
+    problem.textContent = parameters.has('debug') && parameters.get('backend') === 'webgpu'
+      ? (light.value === 'aurora'
+        ? 'Experimental WebGPU startup failed: polar night is not yet supported. Choose daylight or remove backend=webgpu.'
+        : 'Experimental WebGPU startup failed. Remove backend=webgpu to use the established WebGL 2 game.')
+      : 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
     problem.hidden = false;
   } finally {
     start.disabled = false;

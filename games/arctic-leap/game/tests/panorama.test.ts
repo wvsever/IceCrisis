@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { paintHorizon } from '../src/rendering/panorama';
+import { mountainFaceDetail, paintHorizon } from '../src/rendering/panorama';
 import { DAYLIGHT } from '../src/rendering/light';
 import { decorate } from '../src/world/decoration';
 import { generateCourse } from '../src/world/generate';
@@ -45,5 +45,21 @@ test('a glacier front adds deterministic local relief without changing panorama 
     expect(outside).toBe(0);
   } finally {
     plain.dispose(); first.dispose(); second.dispose();
+  }
+});
+
+test('mountain geology closes continuously without mirroring opposing bearings', () => {
+  // A bounded continuous test field: distinct samples must distinguish the two sides.
+  const noise = (x: number, y: number) => 0.5 + 0.5 * Math.sin(x * 0.31 + y * 0.17);
+  const at = (bearing: number, high = 0.35) =>
+    mountainFaceDetail(noise, Math.sin(bearing) * 7, Math.cos(bearing) * 7, high);
+  const a = at(0.61), b = at(-0.61), wrapped = at(0.61 + 2 * Math.PI);
+  expect(a).not.toEqual(b);
+  expect(a).not.toEqual(at(0.61, 0.55));
+  for (const key of ['gully', 'ledge', 'grain'] as const) {
+    expect(a[key]).toBeGreaterThanOrEqual(0);
+    expect(a[key]).toBeLessThanOrEqual(1);
+    expect(a[key]).toBeCloseTo(wrapped[key], 10);
+    expect(at(-1e-8)[key]).toBeCloseTo(at(1e-8)[key], 4);
   }
 });
