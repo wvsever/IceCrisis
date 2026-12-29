@@ -48,14 +48,19 @@ async function qualify(page, info) {
   await page.waitForFunction(() => {
     const view = window.arcticLeap;
     if (!view) return false;
-    if (view.graphics().phase === 'lost') throw Error('Playable WebGPU device lost before first qualified frame');
-    return view.state().tick > 5 && view.drawn().passes.main.calls > 0;
+    const graphics = view.graphics();
+    if (graphics.phase === 'lost' || graphics.gpuFailure) {
+      throw Error('Playable WebGPU failed before first qualified frame: ' + JSON.stringify(graphics));
+    }
+    return graphics.gpuFramesCompleted > 0 && view.state().tick > 5 && view.drawn().passes.main.calls > 0;
   }, undefined, { timeout: 60000 });
   const actual = await canvas.evaluate(el => window.__gpu01Actual(el));
   expect(actual).toBe('webgpu');
   const before = await page.evaluate(() => window.arcticLeap.graphics());
   expect(before.backend).toBe('webgpu');
   expect(before.phase).toBe('ready');
+  expect(before.gpuFailure).toBeNull();
+  expect(before.gpuFramesCompleted).toBeGreaterThan(0);
   await page.keyboard.down('Space');
   await page.waitForFunction(() => window.arcticLeap.state().bear.charge > 0.15, undefined, { timeout: 30000 });
   const aimed = await page.evaluate(() => ({ state: window.arcticLeap.state(), preview: window.arcticLeap.preview() }));
@@ -68,6 +73,10 @@ async function qualify(page, info) {
   const frozen = await page.evaluate(() => window.arcticLeap.state().tick);
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.arcticLeap.state().tick)).toBe(frozen);
+  const finalGraphics = await page.evaluate(() => window.arcticLeap.graphics());
+  expect(finalGraphics.phase).toBe('ready');
+  expect(finalGraphics.gpuFailure).toBeNull();
+  expect(finalGraphics.gpuFramesCompleted).toBeGreaterThanOrEqual(before.gpuFramesCompleted);
   const report = await page.evaluate(() => window.arcticLeap.drawn());
   expect(report.passes.main.calls).toBeGreaterThan(0);
   expect(report.passes.main.triangles).toBeGreaterThan(0);
@@ -76,6 +85,6 @@ async function qualify(page, info) {
   await expect(canvas).toHaveCount(0);
   expect(errors).toEqual([]);
   await info.attach('gpu01-playable', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null,
-    requested, status: 'playable-vertical-slice', actual, before, aimedTick: aimed.state.tick,
+    requested, status: 'playable-vertical-slice', actual, before, finalGraphics, aimedTick: aimed.state.tick,
     airborneTick: airborne.tick, frozen, report, errors }), contentType: 'application/json' });
 }
