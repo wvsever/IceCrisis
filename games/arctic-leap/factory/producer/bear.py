@@ -18,13 +18,13 @@ from bear_weights import isolate_distal_weights
 # Reference rationale and outstanding review: bear-anatomy.md. These are authored coordinates, not zoological measurements.
 TRUNK = core.curve([
     (-.392, .528, .490, .012), (-.384, .548, .460, .036), (-.366, .574, .428, .066), (-.335, .603, .396, .091),
-    (-.295, .632, .352, .115), (-.245, .655, .318, .136), (-.185, .667, .309, .145), (-.120, .667, .296, .153),
-    (-.050, .664, .287, .158), (.020, .662, .277, .160), (.080, .665, .284, .155), (.125, .670, .305, .143),
+    (-.295, .632, .352, .115), (-.245, .668, .318, .138), (-.185, .686, .307, .149), (-.120, .684, .290, .158),
+    (-.050, .672, .280, .162), (.020, .661, .273, .162), (.080, .660, .282, .156), (.125, .665, .305, .143),
     (.170, .670, .331, .131), (.215, .662, .367, .115), (.255, .650, .420, .096), (.300, .635, .475, .068), (.360, .615, .555, .030)])
 SKULL = core.curve([
     (.250, .670, .620, .020), (.300, .705, .598, .048), (.345, .737, .586, .071), (.385, .754, .580, .082),
-    (.420, .756, .581, .084), (.455, .747, .584, .078), (.485, .730, .587, .0645), (.510, .716, .590, .0545),
-    (.535, .705, .594, .0490), (.565, .697, .598, .0405), (.588, .690, .603, .0360), (.600, .678, .605, .0325),
+    (.420, .756, .581, .084), (.455, .747, .584, .078), (.485, .730, .587, .0610), (.510, .716, .590, .0505),
+    (.535, .705, .594, .0445), (.565, .697, .598, .0385), (.588, .690, .603, .0350), (.600, .678, .605, .0325),
     (.610, .666, .609, .0275), (.618, .653, .618, .0205), (.624, .643, .630, .010)])
 
 
@@ -35,18 +35,19 @@ def paw(q, pivot, angle, front):
     p = np.stack([c * x - s * z, q[..., 1], s * x + c * z], -1)
     if front:
         d = capsule(p, (0, .092, -.004), (0, .054, .040), .044, .036, (.84, 1, 1))
-        d = smin(d, ellipsoid(p, (0, .038, .036), (.064, .035, .046)), .025)
+        d = smin(d, ellipsoid(p, (0, .038, .036), (.068, .036, .048)), .025)
         d = smin(d, ellipsoid(p, (0, .034, .006), (.046, .033, .036)), .02)
     else:
         # Plantigrade hind foot: raised hock and continuous metatarsal volume.
         d = capsule(p, (0, .055, -.015), (0, .043, .090), .032, .034, (.94, 1, 1))
-        d = smin(d, ellipsoid(p, (0, .036, .076), (.061, .034, .050)), .025)
+        d = smin(d, ellipsoid(p, (0, .036, .076), (.064, .035, .052)), .025)
         # The heel is a broad cushion of its own, wider than the leg above it.
         d = smin(d, ellipsoid(p, (0, .034, .004), (.043, .033, .042)), .022)
     toes = 1.0
     for knuckle, end, tip in bear_face.toes(front):
-        toes = smin(toes, capsule(p, (knuckle, .050, tip - .046), (end, .0265, tip), .0150, .0180), .0015)
-    return smin(d, toes, .007)
+        toes = smin(toes, capsule(p, (knuckle, .050, tip - .046), (end, .0265, tip), .0165, .0190), .0060)
+    # Short, thick toes that a pad of fat and skin joins almost to their ends.
+    return smin(d, toes, .014)
 
 
 def socket(q, d):
@@ -108,7 +109,7 @@ def field(p):
     # Broad proximal upper arm and triceps narrow towards the elbow; the lower arm tapers towards the carpus.
     add(capsule(q, SHOULDER - s, ELBOW - s, .065, .049, (1.08, 1, .91)), .06)
     add(ellipsoid(q, (.112, .390, .087), (.045, .087, .055)), .045)
-    add(capsule(q, ELBOW - s, WRIST - s, .054, .036, (1.06, 1, .94)), .030)
+    add(capsule(q, ELBOW - s, WRIST - s, .059, .043, (1.06, 1, .96)), .034)
     add(capsule(q, (.128, .335, .080), (.126, .285, .066), .026, .024), .03)
     # Croup, thigh, ham, knee, calf, hock and heel.
     add(ellipsoid(q, (.092, .425, -.225), (.073, .155, .120)), .07)
@@ -120,7 +121,7 @@ def field(p):
     # The thighs meet low between the legs, so that little daylight shows from behind.
     add(ellipsoid(q, (.050, .320, -.245), (.052, .108, .090)), .065)
     # Defined knee, calf and hock rather than a continuous cylindrical hind leg.
-    add(capsule(q, KNEE - s, ANKLE - s, .053, .030, (1.06, 1, .94)), .045)
+    add(capsule(q, KNEE - s, ANKLE - s, .056, .035, (1.06, 1, .96)), .045)
     add(ellipsoid(q, (.124, .238, -.228), (.046, .080, .052)), .040)
     add(capsule(q, (.100, .400, -.302), (.120, .185, -.290), .066, .033), .06)
     add(capsule(q, (.120, .200, -.262), (.117, .070, -.328), .024, .027), .03)

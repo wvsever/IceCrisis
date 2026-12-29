@@ -444,8 +444,8 @@ def claws():
     bend = .20 + .65 * np.linspace(0, 1, 6)  # flat enough to lie on snow, not in it
     for front, joint in ((True, "fingers."), (False, "toes.")):
         for (_, x, tip), scale in zip(toes(front), DIGIT_SCALE):
-            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .030) * scale / 5
-            path = np.array([x, .0375, tip + .004]) + np.cumsum(step, 0) - step[0]
+            step = np.stack([0 * bend, .10 - np.sin(bend), np.cos(bend)], 1) * (.034 if front else .029) * scale / 5
+            path = np.array([x, .0375, tip + .007]) + np.cumsum(step, 0) - step[0]
             v, t, uv, n = tube(path, np.array([.0042, .0043, .0039, .0031, .0019, .0004]) * scale, lambda uv: uv * .98 + .01, 6, (0, 1, .3), 1.15)
             v = paw_place(v, front, 1)
             for side, m in (("L", 1), ("R", -1)):

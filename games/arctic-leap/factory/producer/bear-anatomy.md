@@ -26,3 +26,15 @@ The existing distance-field producer already includes detailed skull, lips, eye 
 Build both pinned source revisions with the same Blender version, producer settings, seed and camera/lighting. Compare bare skin and coat at neutral stance in front, side, rear, top, underside and the actual gameplay camera. Inspect shoulder/chest and loin silhouettes, elbow and carpus taper, hip/knee/hock contours, all five toes per paw, paw pads and claw alignment. Check walking, crouch, launch, reach, land, swim and climb for skin collapse, interpenetration, detached details and contact. Review face/coat/rig work with VP-01B/C and VP-02A, especially dependent weights and texture masks.
 
 Record exact generated master/GLB hashes and revision, mesh vertex/triangle counts, texture dimensions and bytes, skinned draw calls, browser resource measurements and comparable captures. Actual results are not available in this source-only increment. Preserve previous editable masters and immutable asset identities; no production promotion. An independent artistic and structural review is still required. Revert this isolated source change if it does not improve the rendered silhouette.
+
+# VQ-14 — heavier hindquarters, thicker legs and furred paws
+
+References: the COSEWIC assessment ([Ursus maritimus, chapter 2](https://www.canada.ca/en/environment-climate-change/services/species-risk-public-registry/cosewic-assessments-status-reports/polar-bear/chapter-2.html)) describes a longer neck and rostrum than a brown bear's, and no shoulder hump. As above, all numbers are authored, not measured.
+
+- The croup rises about 2 cm, so the back is highest over the hips, and the belly line is a little deeper.
+- Forearms and shins taper less towards the paws.
+- The muzzle is 2 to 5 mm narrower on each side behind the lips. The lip, jaw and nose landmarks are unchanged.
+- Paws are broader. Toes are thicker, joined almost to their ends and covered by longer hair. The claws keep nearly their old length but show only their ends.
+- Joints, hierarchy, clips, collision and the triangle target are unchanged. The neck was not lengthened, because that moves the joints and every clip.
+
+Checked: the bear tests of `test_producer.py`, a byte-identical export of the saved master, and the game's unit tests with this model in place. Not checked: `validate.cjs`, because `gltf-validator` was not installed. The runtime model is not replaced; that needs the owner's approval.

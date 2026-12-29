@@ -157,7 +157,7 @@ def fur_length(q, n):
     limb = .040 + .010 * smoothstep(.10, .28, y) + (.033 * behind + .012 * inside) * smoothstep(.06, .20, y)
     length = mix(mix(trunk, limb, r["limb"]), .076, under * smoothstep(.18, .25, y) * smoothstep(.15, .11, a) * smoothstep(-.27, -.20, z))  # the belly hangs lowest
     length = mix(length, .016 - .007 * smoothstep(-.3, -.8, n[:, 1]), smoothstep(.150, .080, y))
-    length = np.maximum(length * (1 - .74 * toe_front(q)), .0038)
+    length = np.maximum(length * (1 - .55 * toe_front(q)), .0038)
     face = mix(.034, .015, smoothstep(.36, .47, z) * smoothstep(.62, .70, y))
     face = mix(face, .0145, smoothstep(.45, .50, z))
     face = mix(face, .0145 - .002 * smoothstep(.57, .61, z), r["muzzle"])
@@ -243,7 +243,7 @@ def coat(p, n, kind):
     rough = .80 + .06 * strand - .22 * skin
     relief = (.00050 * strand + .0011 * clump) * (1 - skin) * (1 - .5 * regions(q)["muzzle"])
     # The hair between two toes lies in their shade and is never clean.
-    color = mix(color, (.46, .41, .35), .52 * toe_gap(q) * (kind == FUR))
+    color = mix(color, (.46, .41, .35), .24 * toe_gap(q) * (kind == FUR))
     follicles = follicle_mask(q, n)
     recess = ear_recess(q, n)
     color = mix(color, (.22, .18, .16), .72 * follicles)
