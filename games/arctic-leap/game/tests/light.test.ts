@@ -2,7 +2,7 @@ import { Color, Mesh, ShaderMaterial, Vector3, type Object3D } from 'three';
 import { expect, test } from 'vitest';
 import { Effects } from '../src/rendering/effects';
 import { AURORA_STEPS, auroraGlow } from '../src/rendering/aurora';
-import { DAYLIGHT, dimmed, LIGHTS, type LightProfile } from '../src/rendering/light';
+import { DAYLIGHT, dimmed, LIGHTS, OVERCAST, snowLight, type LightProfile } from '../src/rendering/light';
 import { isLight, LIGHT_NAMES } from '../src/rendering/light-names';
 import { Ocean } from '../src/rendering/ocean';
 import { paintHorizon } from '../src/rendering/panorama';
@@ -84,4 +84,25 @@ test('the northern lights brighten and fade slowly, and never flash', () => {
   }
   expect(AURORA_STEPS.low).toBeLessThan(AURORA_STEPS.medium);
   expect(AURORA_STEPS.medium).toBeLessThan(AURORA_STEPS.high);
+});
+
+test('overcast uses diffuse neutral daylight without a visible solar disc or night effects', () => {
+  expect(LIGHTS.overcast).toBe(OVERCAST);
+  expect(OVERCAST.night).toBeUndefined();
+  expect(OVERCAST.sky.discStrength).toBe(0);
+  expect(OVERCAST.sky.disc).toEqual([0, 0, 0]);
+  expect(OVERCAST.sun.intensity * OVERCAST.sun.color.r).toBeLessThan(DAYLIGHT.sun.intensity * DAYLIGHT.sun.color.r);
+  expect(OVERCAST.exposure).toBeGreaterThan(0);
+  for (const direction of [new Vector3(0, 1, 0), new Vector3(1, 0, 0), OVERCAST.sun.direction]) {
+    const radiance = clearSkyRadiance(direction.x, direction.y, direction.z, OVERCAST);
+    expect(radiance.every(v => Number.isFinite(v) && v > 0)).toBe(true);
+    expect(Math.max(...radiance) / Math.min(...radiance)).toBeLessThan(1.5);
+  }
+  expect(snowLight(OVERCAST).r).toBeGreaterThan(0);
+  expect(dimmed(OVERCAST)).toBe('');
+  const sky = createSky(3, OVERCAST);
+  try {
+    expect(sky.material.fragmentShader).not.toMatch(/aurora|stars|moonFace/i);
+    expect(sky.material.fragmentShader).toContain('vec3(0.00000, 0.00000, 0.00000)');
+  } finally { sky.geometry.dispose(); sky.material.dispose(); }
 });
