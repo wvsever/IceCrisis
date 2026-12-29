@@ -6,6 +6,7 @@ import {
 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile } from '../light';
 import type { EffectUniforms } from './materials';
+import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 
 /**
  * GPU-07: port of the pooled floe-local paw prints. Floe transforms are
@@ -19,7 +20,7 @@ export function printNodeMaterial(uniforms: EffectUniforms, floes: readonly Vect
   const material = new MeshBasicNodeMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.004,
   });
-  const from = attribute('from', 'vec4'), go = attribute('go', 'vec4'), look = attribute('look', 'vec4');
+  const from = attribute(EFFECT_ORIGIN_ATTRIBUTE, 'vec4'), go = attribute('go', 'vec4'), look = attribute('look', 'vec4');
   const elapsed = time.sub(from.w);
   const active = step(0, elapsed).mul(float(1).sub(step(go.w, elapsed))).mul(step(0.0001, go.w));
   const validFloe = step(-0.5, go.x).mul(float(1).sub(step(floes.length - 0.5, go.x)));

@@ -4,6 +4,7 @@ import { SWELL_FADE } from './water-surface';
 import { oceanSwellNode, oceanSurfaceHeightNode } from './ocean-surface-node';
 import { createSubmergedIceOptics, type SubmergedIceSection } from './ocean-optics';
 import { fresnelSchlick } from './shaders/optics';
+import type { OceanReflection } from './ocean-reflection';
 import { RIPPLE_BANDS, RIPPLE_COUNTS } from './ocean-ripples';
 import { DAYLIGHT, type LightProfile } from './light';
 import { daylightRadianceNode } from './webgpu-lighting';
@@ -13,11 +14,12 @@ import type { QualityName } from './quality';
  * GPU-04 analytical water vertical slice. The caller owns the material and
  * advances the clock from presentation time, never from renderer wall time.
  * Requires the same translation-only horizontal mesh as the legacy Ocean.
- * No collision changes, render targets, textures or compute allocations.
+ * No collision changes or compute allocations. An optional reflection owner
+ * is borrowed, not disposed by the material.
  * Not yet integrated into the playable scene or a qualified renderer.
  */
 export function createOceanWaveMaterial(quality: QualityName = 'medium', light: LightProfile = DAYLIGHT,
-  options: { submergedIce?: boolean } = {}) {
+  options: { submergedIce?: boolean; reflection?: OceanReflection } = {}) {
   const time = uniform(0);
   const optics = options.submergedIce ? createSubmergedIceOptics() : null;
 
@@ -53,9 +55,12 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
   const fresnel = fresnelSchlick(facing, float(0.02));
   const reflected = view.negate().reflect(normal);
   // Shared linear-radiance sky, without its solar disc: direct sun glitter
-  // is evaluated separately. Local geometry reflection/refraction are absent.
+  // is evaluated separately. Optional local reflections use a caller-owned
+  // planar proxy scene; actual scene-depth refraction is still absent.
   const bounce = vec3(reflected.x, reflected.y.mul(reflected.y).add(0.025).sqrt(), reflected.z).normalize().toVar();
   const sky = daylightRadianceNode(bounce, light, quality === 'high' ? 2 : 0, false);
+  const reflectedRadiance = options.reflection && quality !== 'low'
+    ? options.reflection.shade(positionWorld, normal, sky) : sky;
   const sun = vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z);
   const sunColor = vec3(light.sun.color.r, light.sun.color.g, light.sun.color.b);
   const body = normal.dot(sun).clamp(0, 1)
@@ -69,7 +74,7 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
     .mul(float(0.02).add(view.dot(halfway).clamp(0, 1).oneMinus().pow(5).mul(0.98)))
     .mul(normal.dot(sun).max(0)).mul(light.sun.intensity / 5.2);
   const transmitted = optics ? optics.shade(positionWorld, view, normal, body) : body;
-  material.colorNode = fresnel.mix(transmitted, sky).add(sunColor.mul(highlight));
+  material.colorNode = fresnel.mix(transmitted, reflectedRadiance).add(sunColor.mul(highlight));
 
   return {
     material,

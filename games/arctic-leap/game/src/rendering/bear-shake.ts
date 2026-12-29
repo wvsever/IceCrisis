@@ -7,6 +7,7 @@ import { RecoveryBreathing } from './bear-recovery-breathing';
 /** Seconds that a wet bear stands still before it shakes, how long it shakes, and how fast it stops when the player moves on. */
 const WAIT = 0.35, LENGTH = 1.5, STOP = 0.12;
 const RATE = 4.2;
+export { RATE as SHAKE_RATE, LENGTH as SHAKE_LENGTH };
 /** Largest roll of each part about its own length, and how much later it follows the head, in turns. */
 const ROLL = [['head', 0.34, 0], ['neck2', 0.12, 0.08], ['neck1', 0.10, 0.14], ['chest', 0.17, 0.25], ['pelvis', 0.15, 0.5], ['tail', 0.5, 0.62]] as const;
 /** The legs hang on the rolling trunk but keep standing. */
@@ -29,6 +30,8 @@ export class Shake {
   private strength = 0;
   /** Seconds into the shake. */
   time = 0;
+  /** Read-only presentation phase for water shedding; no spray during the interruption fade. */
+  get sprayPhase(): number { return this.stopping || this.strength === 0 ? 0 : this.time; }
   private readonly turn = new Quaternion();
   private readonly along = new Vector3(0, 1, 0);
 

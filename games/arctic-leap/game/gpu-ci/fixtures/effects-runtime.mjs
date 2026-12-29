@@ -1,0 +1,142 @@
+import { Mesh, PerspectiveCamera, Scene } from 'three';
+import { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { Effects } from '../../src/rendering/effects.ts';
+import { createNodeEffectMaterials } from '../../src/rendering/effects/node-factory.ts';
+import { floePose, floeTop } from '../../src/simulation/course.ts';
+import { createGame } from '../../src/simulation/simulation.ts';
+import { generateCourse } from '../../src/world/generate.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+const width = 480, height = 320, seed = 123;
+const course = generateCourse(seed), { bear } = createGame(course);
+const atTime = t => course.floes.map(f => floePose(f, t));
+const start = floePose(course.floes[0], 1);
+const at = { x: start.x, y: floeTop(course.floes[0]), z: start.z };
+const water = { x: at.x + 0.65, y: 0, z: at.z };
+const mouth = { x: at.x, y: at.y + 0.55, z: at.z + 0.25 };
+
+async function initialize() {
+  const renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
+  if (actual !== requested) { renderer.dispose(); throw Error('Requested ' + requested + ', initialized ' + actual); }
+  const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+  if (actual === 'webgpu' && !device) throw Error('Missing renderer device');
+  const gpuErrors = [];
+  let loss;
+  if (device) {
+    device.lost.then(info => { loss = { reason: info.reason, message: info.message }; });
+    device.addEventListener('uncapturederror', event => gpuErrors.push(event.error.message));
+  }
+  async function checked(operation) {
+    if (device) device.pushErrorScope('validation');
+    try {
+      const result = await operation();
+      if (device) await device.queue.onSubmittedWorkDone();
+      return result;
+    } finally {
+      if (device) {
+        const validation = await device.popErrorScope();
+        if (validation) gpuErrors.push(validation.message);
+      }
+      if (loss || gpuErrors.length) throw Error(JSON.stringify({ loss, gpuErrors }));
+    }
+  }
+  renderer.setPixelRatio(1);
+  renderer.setSize(width, height);
+  renderer.setClearColor(0x263e58);
+  renderer.info.autoReset = false;
+  const target = new RenderTarget(width, height);
+  renderer.setRenderTarget(target);
+  const capture = document.createElement('canvas');
+  capture.id = 'effects-capture';
+  capture.width = width; capture.height = height;
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+  document.body.append(capture);
+  const scene = new Scene(), camera = new PerspectiveCamera(55, width / height, 0.1, 200);
+  camera.position.set(at.x, at.y + 1.8, at.z + 3.2);
+  camera.lookAt(at.x + 0.2, at.y + 0.25, at.z - 0.2);
+  camera.coordinateSystem = renderer.coordinateSystem;
+  camera.updateProjectionMatrix();
+  const names = ['prints', 'foam', 'air', 'snowfall'];
+  let effects, meshes, baseline, disposed = false;
+  const release = () => {
+    if (!effects) return;
+    scene.remove(effects.group);
+    for (const mesh of meshes) {
+      mesh.geometry.dispose();
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose();
+    }
+    effects.dispose();
+    effects = undefined;
+    meshes = [];
+  };
+  const make = () => {
+    effects = new Effects(course, 'high', undefined, undefined, createNodeEffectMaterials());
+    meshes = effects.group.children.filter(child => child instanceof Mesh);
+    if (meshes.length !== names.length || meshes.some(mesh => !mesh.material.isNodeMaterial)) throw Error('Expected four node material passes');
+    scene.add(effects.group);
+  };
+  const seedEvents = () => {
+    effects.reset();
+    effects.handle({ type: 'land', position: at, yaw: 0, floe: 0, speed: 5, inset: 1 }, 1);
+    effects.handle({ type: 'splash', position: water, speed: 7 }, 1.2);
+    effects.handle({ type: 'fish-out', position: water, fish: 0 }, 1.2);
+  };
+  const update = (t, phase = 0) => effects.update(t, atTime(t), at, 0, mouth, bear, phase);
+  const pixels = async () => {
+    renderer.info.reset();
+    return checked(async () => {
+      renderer.render(scene, camera);
+      const draws = renderer.info.render.drawCalls, triangles = renderer.info.render.triangles;
+      const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      if (bytes.length !== width * height * 4) throw Error('Invalid readback');
+      return { bytes: new Uint8Array(bytes), draws, triangles };
+    });
+  };
+  make();
+  effects.group.visible = false;
+  baseline = (await pixels()).bytes;
+  effects.group.visible = true;
+  seedEvents();
+  update(1.55);
+  await checked(() => renderer.compileAsync(scene, camera));
+  const frame = async (pass, time, phase = 0) => {
+    update(time, phase);
+    const visibility = meshes.map(mesh => mesh.visible);
+    const alive = { prints: effects.prints.alive(time), foam: effects.foam.alive(time), air: effects.air.alive(time) };
+    for (let i = 0; i < meshes.length; i++) meshes[i].visible = visibility[i] && (pass === 'all' || pass === names[i]);
+    try {
+      const { bytes, draws, triangles } = await pixels();
+      let changed = 0, hash = 2166136261;
+      for (let i = 0; i < bytes.length; i += 4) {
+        if (bytes[i] !== baseline[i] || bytes[i+1] !== baseline[i+1] || bytes[i+2] !== baseline[i+2]) changed++;
+        for (let j = 0; j < 4; j++) hash = Math.imul(hash ^ bytes[i+j], 16777619) >>> 0;
+      }
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
+      return { actual, pass, time, changed, hash, draws, triangles, alive, visible: visibility };
+    } finally { meshes.forEach((mesh, i) => { mesh.visible = visibility[i]; }); }
+  };
+  window.drawEffects = frame;
+  window.replayEffects = () => { seedEvents(); };
+  window.seedWetEffects = () => {
+    effects.reset();
+    effects.handle({ type: 'climb', position: at, yaw: 0, floe: 0 }, 5);
+    effects.handle({ type: 'climbed', position: at, yaw: 0, floe: 0 }, 5);
+    update(5);
+  };
+  window.recreateEffects = () => { release(); make(); seedEvents(); };
+  window.disposeEffects = () => {
+    if (disposed) return;
+    disposed = true;
+    release();
+    renderer.setRenderTarget(null);
+    target.dispose();
+    capture.remove();
+    renderer.dispose();
+    renderer.domElement.remove();
+  };
+  window.effectsStatus = { status: 'ready', actual, seed, passes: names };
+}
+initialize().catch(error => { window.effectsStatus = { status: 'failed', reason: String(error) }; });

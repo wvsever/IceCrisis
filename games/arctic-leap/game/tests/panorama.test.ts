@@ -22,3 +22,28 @@ test.each([1, 2, 3])('the painted land of course %i has no upright seam', (seed)
     for (const c of [at - 2, at - 1, at]) expect(step(c)).toBeLessThanOrEqual(usual);
   }
 });
+
+test('a glacier front adds deterministic local relief without changing panorama dimensions', () => {
+  const { horizon } = decorate(generateCourse(17));
+  const open = { ...horizon, glaciers: [], headlands: [] };
+  const glacier = { ...open, glaciers: [{ bearing: 0, half: 0.6 }] };
+  const plain = paintHorizon(open, columns), first = paintHorizon(glacier, columns), second = paintHorizon(glacier, columns);
+  try {
+    const a = first.image as { data: Uint8Array; width: number; height: number };
+    const b = plain.image as typeof a, c = second.image as typeof a;
+    expect([a.width, a.height]).toEqual([columns, columns / 32]);
+    expect(a.data).toEqual(c.data);
+    // Compare the low-elevation coastline within the added glacier arc, away from its tapered ends.
+    let changed = 0, outside = 0;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < columns; x++) {
+      const i = (y * columns + x) * 4;
+      const different = a.data.subarray(i, i + 4).some((value, n) => value !== b.data[i + n]);
+      if (different && (x < columns / 20 || x >= columns * 19 / 20)) changed++;
+      if (different && x >= columns / 4 && x < columns * 3 / 4) outside++;
+    }
+    expect(changed).toBeGreaterThan(0);
+    expect(outside).toBe(0);
+  } finally {
+    plain.dispose(); first.dispose(); second.dispose();
+  }
+});

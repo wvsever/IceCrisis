@@ -60,6 +60,10 @@ describe('moments', () => {
     expect(strokes).toBeGreaterThanOrEqual(Math.floor(expected) - 1);
     expect(strokes).toBeLessThanOrEqual(Math.ceil(expected));
 
+    // The forepaws take turns.
+    const paws = strokeEvents.map(m => m.type === 'stroke' && m.paw);
+    expect(paws.every((paw, i) => (paw === 'FL' || paw === 'FR') && paw !== paws[i + 1])).toBe(true);
+
     const back = watch(course, state, tracker, { moveZ: -1, climb: true }, 1200, () => state.bear.mode === 'ice' || state.outcome !== null);
     expect(types(back)).toEqual(['climb', 'climbed']);
   });

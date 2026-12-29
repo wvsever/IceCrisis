@@ -7,12 +7,12 @@ function witness(attachment) {
   try { return { name: attachment.name, body: attachment.body ? attachment.body.toString('utf8') : readFileSync(attachment.path, 'utf8') }; }
   catch { return { name: attachment.name, body: null }; }
 }
-function oceanArtifacts(root) {
+function domainArtifacts(root) {
   const found = [];
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     const path = join(root, entry.name);
-    if (entry.isDirectory() && !entry.name.startsWith('.')) found.push(...oceanArtifacts(path));
-    else if (entry.isFile() && entry.name === 'ocean-wave.json') found.push(witness({ name: entry.name, path }));
+    if (entry.isDirectory() && !entry.name.startsWith('.')) found.push(...domainArtifacts(path));
+    else if (entry.isFile() && ['ocean-wave.json', 'ice-material.json', 'node-composition.json'].includes(entry.name)) found.push(witness({ name: entry.name, path }));
   }
   return found;
 }
@@ -34,7 +34,7 @@ export default class CoverageReporter {
       annotations: test.annotations,
     }));
     mkdirSync('gpu-ci-results', { recursive: true });
-    const artifacts = this.kind === 'capability' ? oceanArtifacts('gpu-ci-results') : [];
+    const artifacts = this.kind === 'capability' ? domainArtifacts('gpu-ci-results') : [];
     const missing = inspectRequired({ suite: this.kind, backend: process.env.GPU_CI_BACKEND,
       head: process.env.HEAD_SHA, tests, artifacts });
     const incomplete = missing.length > 0 || tests.length === 0 || tests.some(test =>
