@@ -7,6 +7,7 @@ import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import { RECOVERY } from '../simulation/constants';
 import type { Bear } from '../simulation/simulation';
 import { DAYLIGHT, type LightProfile } from './light';
+import { SHAKE_LENGTH, SHAKE_RATE } from './bear-shake';
 import { BREATH, DROP, POWDER, SNOW, SPRAY, type EffectUniforms } from './effects/materials';
 import { legacyEffectMaterials, type EffectMaterialFactory, type EffectMaterialPass } from './effects/material-factory';
 import { Pool } from './effects/pool';
@@ -66,6 +67,8 @@ export class Effects {
   private readonly size = new Vector2();
   private random = createRandom(1);
   private wakeRandom = createRandom(1);
+  private shakeRandom = createRandom(1);
+  private shakePulse = 0;
   private wetUntil = 0;
   /** How many of the heaves of this climb are done. */
   private heaved: number = HEAVES.length;
@@ -120,6 +123,8 @@ export class Effects {
     }
     this.random = createRandom((this.course.seed ^ 0x5ea) >>> 0);
     this.wakeRandom = createRandom((this.course.seed ^ 0x57a9e) >>> 0);
+    this.shakeRandom = createRandom((this.course.seed ^ 0x5a4e) >>> 0);
+    this.shakePulse = 0;
     this.wetUntil = this.lastDrip = this.effort = this.last = 0;
     this.nextBreath = 1;
     this.heaved = HEAVES.length;
@@ -135,6 +140,7 @@ export class Effects {
         const force = Math.min(1.25, 0.6 + moment.speed / 14);
         this.splash(moment.position, time, level.splash, level.splashFoam, force, 0.5);
         this.wetUntil = 0;
+        this.shakePulse = 0;
         break;
       }
       case 'fish-out': this.splash(moment.position, time, level.fish, level.fishFoam, 0.6, 0.09); break;
@@ -143,14 +149,14 @@ export class Effects {
       case 'launch': this.kick(moment.position, moment.yaw, time, moment.floe, Math.ceil(level.kick * 0.6), -1.3); break;
       case 'land': this.kick(moment.position, moment.yaw, time, moment.floe, level.kick, 0.7); this.landed(moment.position, moment.yaw, moment.floe, time); break;
       case 'step': this.step(moment, time); break;
-      case 'climb': this.wetUntil = Infinity; this.lastDrip = time; this.heaved = this.gripped = this.slid = 0; break;
+      case 'climb': this.shakePulse = 0; this.wetUntil = Infinity; this.lastDrip = time; this.heaved = this.gripped = this.slid = 0; break;
       case 'climbed': this.wetUntil = time + WET_SECONDS; break;
       default: break;
     }
   }
 
   /** `at` and `yaw` place the bear as drawn; `mouth` is where its breath starts. Everything follows the game time, so a pause freezes it. */
-  update(time: number, poses: readonly FloePose[], at: Vec3, yaw: number, mouth: Vec3, bear: Bear) {
+  update(time: number, poses: readonly FloePose[], at: Vec3, yaw: number, mouth: Vec3, bear: Bear, shakePhase = 0) {
     const seconds = Math.min(0.25, Math.max(0, time - this.last));
     this.last = time;
     this.uniforms.uTime.value = time;
@@ -162,6 +168,7 @@ export class Effects {
       this.heave(time, at, yaw, bear);
       this.haul(time, bear);
       this.drip(time, at, yaw, bear);
+      this.shakeSpray(time, at, yaw, bear, shakePhase);
       this.breathe(time, yaw, mouth, bear);
     }
     for (const { pool, mesh } of this.meshes) mesh.visible = pool.busy(time);
@@ -170,12 +177,12 @@ export class Effects {
   private between(low: number, high: number) { return low + (high - low) * this.random(); }
 
   private sprite(kind: number, birth: number, life: number, x: number, y: number, z: number, vx: number, vy: number, vz: number,
-    small: number, large: number, opacity: number, ground: number, drag: number) {
+    small: number, large: number, opacity: number, ground: number, drag: number, turn = this.between(0, 2 * Math.PI)) {
     const slot = this.air.add(birth, life);
     this.air.set(slot, 0, x, y, z);
     this.air.set(slot, 1, vx, vy, vz);
     this.air.set(slot, 2, small, large, kind, opacity);
-    this.air.set(slot, 3, ground, drag, this.between(0, 2 * Math.PI), 0);
+    this.air.set(slot, 3, ground, drag, turn, 0);
   }
 
   /** A crown of drops thrown up and out, a little spray in the middle, and torn foam that stays behind. */
@@ -342,6 +349,40 @@ export class Effects {
       const away = side * pour * this.between(0.1, 0.5);
       if (pour > 0.2 && this.random() < 0.16) this.sprite(SPRAY, this.lastDrip, 0.36, x, y, z, cos * away, -0.7, -sin * away, 0.07, 0.18, 0.7, ground, 1);
       else this.sprite(DROP, this.lastDrip, 0.7, x, y, z, this.between(-0.15, 0.15) + cos * away, 0, this.between(-0.15, 0.15) - sin * away, size, size, 0.85, ground, 0.4);
+    }
+  }
+
+  /** Shed droplets at the actual animation's alternating half-cycles. No
+   * independent shake timer, wall clock, draw call or additional particle pool.
+   * Each crossed pulse is consumed once, even when frames are dropped. */
+  private shakeSpray(time: number, at: Vec3, yaw: number, bear: Bear, phase: number) {
+    if (!Number.isFinite(phase) || phase <= 0 || phase >= SHAKE_LENGTH ||
+        !Number.isFinite(this.wetUntil) || time >= this.wetUntil ||
+        bear.mode !== 'ice' || bear.charge >= 0 || Math.hypot(bear.velocity.x, bear.velocity.z) >= 0.05) return;
+    const floe = this.course.floes[bear.floe];
+    if (!floe) return;
+    const pose = floePose(floe, time), sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const crossed = Math.floor(phase * SHAKE_RATE * 2);
+    const count = this.level.drips <= 4 ? 2 : this.level.drips <= 9 ? 4 : 6;
+    const random = this.shakeRandom;
+    for (; this.shakePulse < crossed; this.shakePulse++) {
+      const pulse = this.shakePulse + 1, t = pulse / (SHAKE_RATE * 2);
+      const envelope = Math.sin(Math.PI * t / SHAKE_LENGTH);
+      const side = pulse % 2 === 0 ? 1 : -1;
+      const birth = Math.max(0, time - (phase - t));
+      for (let i = 0; i < count; i++) {
+        const length = (random() - 0.5) * 0.74, width = side * (0.12 + random() * 0.12);
+        const x = at.x + sin * length + cos * width, z = at.z + cos * length - sin * width;
+        const y = at.y + 0.28 + random() * 0.29;
+        const local = toLocal(pose, x, z);
+        const ground = edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset > 0 ? floeTop(floe) : 0;
+        if (y <= ground) continue;
+        const outward = side * (0.6 + random() * 1.8) * envelope;
+        const forward = (random() - 0.5) * 0.65, size = 0.009 + random() * 0.012;
+        this.sprite(DROP, birth, 0.56, x, y, z, cos * outward + sin * forward,
+          (0.3 + random() * 1.0) * envelope, -sin * outward + cos * forward,
+          size, size * 0.8, 0.7, ground, 0.45, random() * 2 * Math.PI);
+      }
     }
   }
 
