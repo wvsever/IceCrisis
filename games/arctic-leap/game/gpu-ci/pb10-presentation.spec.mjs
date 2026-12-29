@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test';
+import { createServer } from 'vite';
+import { reviewHead, reviewAssetSha256 } from '../e2e/pb10-node.mjs';
+import { sha256 } from '../e2e/runtime-evidence.mjs';
+import { BEAR_REVIEW_LIGHTS } from '../src/rendering/bear-presentation-light.ts';
+
+test('PB-10 authored bear lighting on actual requested node backend', async ({ page, browser }, info) => {
+  test.setTimeout(240_000);
+  const requested = process.env.GPU_CI_BACKEND, head = reviewHead();
+  expect(['webgpu', 'webgl2']).toContain(requested);
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('Missing PB-10 fixture address');
+    const origin = 'http://127.0.0.1:' + address.port;
+    const errors = [], external = [], failedResources = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('request', r => { const url = new URL(r.url()); if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== origin) external.push(r.url()); });
+    page.on('response', r => { if (r.status() >= 400) failedResources.push(r.status() + ' ' + r.url()); });
+    const assetNames = ['polar-bear-cub.glb', 'polar-bear-cub.levels'];
+    const pending = assetNames.map(name => page.waitForResponse(r => r.url() === origin + '/models/' + name));
+    await page.goto(origin + '/e2e/fixtures/pb10-presentation.html?backend=' + requested);
+    const assets = await Promise.all(pending.map(async (response, i) => {
+      const r = await response, name = assetNames[i];
+      expect(r.ok()).toBe(true);
+      const bytes = await r.body(), digest = sha256(bytes);
+      expect(digest).toBe(await reviewAssetSha256(name));
+      return { name, bytes: bytes.length, sha256: digest };
+    }));
+    await page.waitForFunction(() => window.pb10Status !== undefined, undefined, { timeout: 120_000 });
+    const status = await page.evaluate(() => window.pb10Status);
+    expect(status.status, status.reason).toBe('ready');
+    expect(status.actual).toBe(requested);
+    const cases = [...BEAR_REVIEW_LIGHTS.map(profile => ({ profile, variant: 'dry' })),
+      { profile: 'neutral', variant: 'hidden' }, { profile: 'daylight', variant: 'no-bounce' }, { profile: 'daylight', variant: 'wet' }];
+    const frames = [];
+    try {
+      for (const item of cases) {
+        const f = await page.evaluate(({ profile, variant }) => window.pb10Draw(profile, variant), item);
+        const first = frames[0] ?? f;
+        expect(f.backend).toBe(requested);
+        for (const key of ['camera','projection','quality','pose','exposure','width','height']) expect(f[key]).toEqual(first[key]);
+        expect(f.profile).toBe(item.profile);
+        expect(f.variant).toBe(item.variant);
+        expect(f.calls).toBeGreaterThan(0);
+        expect(f.triangles).toBeGreaterThan(0);
+        expect(f.coat.shellLayers).toBeGreaterThan(0);
+        expect(f.readback.bytes).toBe(f.width * f.height * 4);
+        expect(f.readback.distinctColors).toBeGreaterThan(1);
+        expect(f.readback.sha256).toMatch(/^[a-f0-9]{64}$/);
+        const file = item.profile + '-' + item.variant + '.png';
+        const path = info.outputPath(file);
+        const png = await page.locator('#pb10-capture').screenshot({ path, scale: 'css' });
+        await info.attach(file, { path, contentType: 'image/png' });
+        frames.push({ ...f, file, pngSha256: sha256(png) });
+      }
+      const digest = (profile, variant) => frames.find(f => f.profile === profile && f.variant === variant).readback.sha256;
+      expect(digest('neutral','dry')).not.toBe(digest('neutral','hidden'));
+      expect(digest('daylight','dry')).not.toBe(digest('daylight','no-bounce'));
+      expect(digest('daylight','dry')).not.toBe(digest('daylight','wet'));
+      expect(new Set(frames.filter(f => f.variant === 'dry').map(f => f.readback.sha256)).size).toBe(BEAR_REVIEW_LIGHTS.length);
+    } finally { await page.evaluate(() => { window.pb10Dispose(); window.pb10Dispose(); }); }
+    await expect(page.locator('canvas')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    expect(external).toEqual([]);
+    expect(failedResources).toEqual([]);
+    await info.attach('pb10-node-presentation', { body: JSON.stringify({ head, requested, actual: status.actual,
+      status: 'rendered', browser: browser.version(), assets, frames, errors, external, failedResources,
+      scope: 'exact-source controlled authored model fixture; not production build or physical GPU qualification' }, null, 2), contentType: 'application/json' });
+  } finally { await server.close(); }
+});
