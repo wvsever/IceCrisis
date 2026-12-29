@@ -103,14 +103,28 @@ async function initialize() {
   });
   if (!eligible) throw Error('Fixture model has no eligible textured material');
   const contact = new Contact(new Object3D());
-  window.drawIce = async ({ kind, detail, distance, seeded, features = {} }) => {
+  window.drawIce = async ({ kind, detail, distance, seeded, features = {}, pressure = 'none' }) => {
     owner?.dispose(); owner = undefined;
     scene.remove(proxy, model);
     const object = kind === 'model' ? model : proxy;
     scene.add(object);
     camera.position.set(distance * 0.48, distance * 0.40, distance * 0.78);
     camera.lookAt(0, 0, 0);
-    if (detail !== 'authored') owner = new SnowNodeMaterials([object], seeded, contact, detail, features);
+    // Deterministic isolated pressure stimulus, not a simulated bear pose.
+    // Always start from the real Contact reset path before applying the stimulus.
+    contact.update(new Object3D(), null);
+    if (pressure !== 'none') {
+      const u = contact.uniforms;
+      const paw = pressure === 'body' ? 4 : 0;
+      u.uContact.value[paw].set(0.65, 0.65, 0.17, 0.20);
+      u.uContactTurn.value.set(0, 1);
+      u.uContactDepth.value[paw] = 0.6;
+      if (paw < 4) u.uContactSole.value[paw] = pressure === 'other-level' ? 1.33 : 0.33;
+    }
+    if (detail !== 'authored') {
+      owner = new SnowNodeMaterials([object], seeded, contact, detail, features);
+      owner.updateContact();
+    }
     let nodeCount = 0;
     object.traverse(o => { if (o.isMesh && o.material?.isNodeMaterial) nodeCount++; });
     if (detail !== 'authored' && !nodeCount) throw Error('Node material not attached');
@@ -158,7 +172,7 @@ async function initialize() {
     }
     window.iceProgress.phase = 'rendered';
     return { requested, actual, kind, detail, distance, seeded, nodeCount, ...stats,
-      distinctColors, pixelHash, features, submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
+      distinctColors, pixelHash, features, pressure, submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
   };
   window.iceStatus = { status: 'ready', requested, actual, assetHash, eligible };
 }
