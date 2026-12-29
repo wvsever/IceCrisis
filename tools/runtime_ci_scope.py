@@ -1,8 +1,8 @@
 """Exact-head routing for the independent 2D artwork runtime browser suite.
 
 The canonical inventory/build and Artwork QA still run. Only changes proved
-to be confined to the separate 3D game tree may omit browser provisioning and
-the 2D browser regression. An omission is not a browser PASS.
+to be confined to explicitly isolated Arctic Leap development paths may omit
+browser provisioning and the 2D browser regression. An omission is not a browser PASS.
 """
 import argparse
 import json
@@ -30,7 +30,7 @@ def route(root, head, artwork, base, event):
         return report
     report["scope"] = scope
     if not scope["runLifecycle"]:
-        report.update(runBrowser=False, reason="game-only-both-comparisons",
+        report.update(runBrowser=False, reason=scope["reason"],
                       browserEvidence="not-run-unaffected")
     else:
         report["reason"] = "non-game-or-ambiguous-change"
