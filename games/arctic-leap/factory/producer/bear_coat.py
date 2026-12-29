@@ -346,7 +346,9 @@ def coat(p, n, kind):
     tress = np.where(kind == FUR, 1 - (1 - tresses(p, f)) * (1 - skin) * (1 - .5 * regions(q)["head"]), 1)
     # No light and no reflection of the sky comes out of a nostril.
     deep = np.where(kind == NOSE, smoothstep(.0008, -.0004, nostril(q)), 0)
-    return np.clip(color, 0, 1), np.clip(mix(rough, 1, deep), .2, 1), (1 - .15 * under) * (.62 + .38 * tress) * (1 - .97 * deep), relief
+    # Roughness is a scalar per texel, even when the batch has exactly three texels.
+    rough = scalar_mix(rough.astype(np.float32), np.float32(1), deep.astype(np.float32))
+    return np.clip(color, 0, 1), np.clip(rough, .2, 1), (1 - .15 * under) * (.62 + .38 * tress) * (1 - .97 * deep), relief
 
 
 # ---------------------------------------------------------------- locks
