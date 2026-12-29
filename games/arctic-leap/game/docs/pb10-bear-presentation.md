@@ -40,3 +40,21 @@ PR #502 was merged; its final head `0eb733b5c4ccbeabb576cd846ff9a30c291e42e4` pa
 The same stage now supports explicitly requested native WebGPU and Three's node-renderer WebGL2 backend. The legacy baseline remains available without the backend query. Native review uses the playable `Fur.grow(..., nodeHair)` route, not the experimental `NodeBearCoat` composition, and the shared node sky/PMREM and film functions. The controlled two-pass HDR-to-RGBA8 capture applies the same output-transform pattern as NodePresentation, awaits readback and native GPU completion, and records raw-pixel and PNG digests separately. The canvas is a review-only readback display. This is not a pixel-equivalence claim: legacy and node antialiasing and shadow implementations can differ. The exact-source fixture is not the shipped static game.
 
 The new strict probe runs in the existing software capability suite on each requested backend; missing or wrong backend, GPU validation/loss, failed asset response, nonlocal request, unchanged controls or incomplete readback fail the test. No workflow/sharding or existing mandatory witness inventory changes; WG-09 owns promoting the receipt into the explicit inventory. Run locally from the game directory after build with `GPU_CI_BACKEND=webgpu HEAD_SHA=$(git rev-parse HEAD) npx playwright test --config playwright.gpu-ci.config.mjs gpu-ci/pb10-presentation.spec.mjs` (repeat with webgl2). This is an additive comparison, not approval of WebGPU gameplay. Exact-head test results, visual inspection, physical devices, actual gameplay exposure/ice/water and any targeted artistic adjustment remain outstanding.
+
+## PB-10C: source-separated lighting diagnostics
+
+PR #527 passed all six checks. The [exact-head native WebGPU artifact](https://github.com/wvsever/IceCrisis/actions/runs/52594318014/artifacts/18176034180) was downloaded and visually inspected. Its receipt reports actual WebGPU, head `e2215c16b3205cbc7f44343af59470757deea599`; the original eight PNG SHA-256 digests matched the receipt. Reviewed asset GLB SHA-256: `d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a`. The neutral/overcast coat appears cream, daylight appears blue-grey on the camera-facing side, and removal of bounce darkens it further. Golden-hour and normalized polar-night captures are dark; this is not evidence that native-exposure gameplay is too dark.
+
+Manual interior patches at fixed screenshot coordinates (cheek x245 y133 w30 h10; flank x310 y145 w48 h30; top-left origin): mean encoded RGB-weighted luma codes from the WebGPU PNGs, not radiometric luminance:
+
+| Condition | Cheek | Flank |
+|---|---:|---:|
+| Neutral | 149.3 | 140.7 |
+| Daylight | 139.9 | 133.3 |
+| Daylight without bounce | 99.2 | 103.4 |
+| Wet daylight | 118.8 | 122.9 |
+| Overcast | 140.6 | 146.2 |
+| Golden hour | 81.3 | 79.5 |
+| Polar night (fixed daylight exposure) | 24.6 | 19.6 |
+
+Snow bounce visibly matters; increasing it indiscriminately could wash out anatomy, and the fixture cannot yet isolate whether low sky response or backlighting dominates. Add daylight no-direct/no-sky and direct-only/sky-only/bounce-only ablations, using the existing shader controls and scene environment intensity; the latter is not a switch of the PMREM binding. Preserve exposure, pose, view and asset identity. Each new readback records patch mean RGB, luma-code distribution and display channel endpoints. Fixed patches are reviewer-selected for this baseline only; reinspect after geometry/camera changes. They are not subject masks, HDR clipping measurements or aesthetic scores. Tone mapping and material response are nonlinear; do not sum these display-space measurements as radiance. The original renders remain the authority for qualitative review. Existing gameplay lights, coat shaders, overcast ownership (WG-04 #531) and scene integration (WG-08 #539) remain unchanged. No actual-game lighting fix is claimed. New ablation evidence must be verified before targeted changes; coordinate with PB-09 #533.
