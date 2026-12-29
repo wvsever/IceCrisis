@@ -6,7 +6,7 @@ import {
   positionViewDirection, positionWorld, pow, property, reference, smoothstep, step, texture, texture3D, transpose, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Hair } from './fur';
-import { SNOW_LIGHT, type FurPart, type FurUniforms } from './fur-shader';
+import { FUR_DIRECT_OPTICS, SNOW_LIGHT, type FurPart, type FurUniforms } from './fur-shader';
 import { STRAND_TEXELS, STRAND_TILE, strandField } from './fur-strands';
 
 type Float = Node<'float'>;
@@ -96,18 +96,28 @@ class FurLight extends PhysicalLightingModel {
     // Light goes round the body a little, inside the coat.
     const wrapped = nl.add(0.28).div(1.28).clamp(0, 1), across = tl.mul(tl).oneMinus().max(0).sqrt();
     const diffuse = wrapped.mul(mix(1, across, 0.35));
+    // Grazing light travels farther through buried fibers. Reuse local
+    // coat openness and depth; no extra shadow map or strand lookup.
+    const grazing = nl.clamp(0, 1).oneMinus().toVar();
+    const directOpen = seen.light.mul(float(1).sub(seen.depth.oneMinus().mul(seen.light.oneMinus())
+      .mul(grazing.mul(grazing)).mul(mix(FUR_DIRECT_OPTICS.grazingNear, FUR_DIRECT_OPTICS.grazingFar, seen.far)))).toVar();
     const against = pow(v.negate().dot(l).clamp(0, 1), 5), rim = pow(n.dot(v).clamp(0, 1).oneMinus(), 2);
     const transmitted = seen.thin.mul(0.38).mul(mix(0.35, 1, guard)).mul(wet.mul(0.6).oneMinus()).mul(seen.powder.mul(0.8).oneMinus()).mul(against).mul(rim);
-    directDiffuse.addAssign(color.mul(share).mul(mix(scattered(seen.light).mul(diffuse), vec3(1), transmitted)).mul(lambert()));
+    directDiffuse.addAssign(color.mul(share).mul(mix(scattered(directOpen).mul(diffuse), vec3(1), transmitted)).mul(lambert()));
     // Two directional lobes: broader underfur, more defined guard hair.
     const half = l.add(v).toVar(), reach = half.dot(half).toVar(), h = half.div(reach.max(1e-6).sqrt()).toVar(), shift = seen.shift.mul(0.20);
     const lobe = (tangent: Vec3, power: Float) => {
       const th = tangent.dot(h).toVar();
       return smoothstep(-1, 0, th).mul(pow(th.mul(th).oneMinus().max(1e-6), power.mul(0.5)));
     };
-    const first = lobe(normalize(t.sub(n.mul(shift.add(0.10)))), mix(mix(16, 36, guard), 70, wet)), second = lobe(normalize(t.add(n.mul(shift.add(0.16)))), float(10));
-    const shine = vec3(mix(mix(0.024, 0.045, guard), seen.mass.mul(mix(3, 6, seen.soaked)).mul(0.075), wet)).mul(first).add(diffuseColor.rgb.mul(0.025).mul(second));
-    directSpecular.addAssign(color.mul(share).mul(nl.mul(1.4).add(0.25).clamp(0, 1)).mul(seen.light).mul(step(1e-6, reach)).mul(shine).mul(seen.powder.mul(0.75).oneMinus()));
+    // Broaden subpixel directional glints and compensate peak amplitude
+    // approximately for the wider lobe. Keep close-up response unchanged.
+    const nearPower = mix(mix(16, 36, guard), 70, wet).toVar();
+    const primaryPower = mix(nearPower, mix(FUR_DIRECT_OPTICS.farDryPower, FUR_DIRECT_OPTICS.farWetPower, wet), seen.far).toVar();
+    const primaryScale = primaryPower.div(nearPower).sqrt();
+    const first = lobe(normalize(t.sub(n.mul(shift.add(0.10)))), primaryPower), second = lobe(normalize(t.add(n.mul(shift.add(0.16)))), float(10));
+    const shine = vec3(mix(mix(0.024, 0.045, guard), seen.mass.mul(mix(3, 6, seen.soaked)).mul(0.075), wet)).mul(first).mul(primaryScale).add(diffuseColor.rgb.mul(0.025).mul(second));
+    directSpecular.addAssign(color.mul(share).mul(nl.mul(1.4).add(0.25).clamp(0, 1)).mul(directOpen).mul(step(1e-6, reach)).mul(shine).mul(seen.powder.mul(0.75).oneMinus()));
   }
 
   override indirect(builder: NodeBuilder) {

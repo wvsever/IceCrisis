@@ -4,6 +4,10 @@ import { STRAND_TILE } from './fur-strands';
 /** What the coat shader draws: a layer of hair, the skin under it, or a loose lock. */
 export type FurPart = 'shell' | 'skin' | 'lock';
 
+/** Artistic, dimensionless fiber-optics coefficients shared by the two live shaders.
+ * These are not measured polar-bear absorption or scattering parameters. */
+export const FUR_DIRECT_OPTICS = Object.freeze({ grazingNear: 0.75, grazingFar: 0.35, farDryPower: 12, farWetPower: 24 });
+
 export interface FurUniforms { [name: string]: IUniform; uStrands: IUniform<Data3DTexture>; uLayers: IUniform<number>; uWet: IUniform<number>; uWetLine: IUniform<number>; uSnow: IUniform<number>; uCoatSnow: IUniform<number>; uBounce: IUniform<number>; uGround: IUniform<Color>; uSea: IUniform<Vector3>; uLap: IUniform<number> }
 
 /** Light that comes up from snow, where nothing is known about the sun. */
@@ -411,20 +415,26 @@ void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPos
   float wrapped = saturate((nl + 0.28) / 1.28);
   float across = sqrt(max(1.0 - tl * tl, 0.0));
   float diffuse = wrapped * mix(1.0, across, 0.35);
+  // Match TSL: longer grazing paths attenuate buried fibers, not exposed tips.
+  float grazing = 1.0 - saturate(nl);
+  float directOpen = furLight * (1.0 - (1.0 - furDepth) * (1.0 - furLight) * grazing * grazing * mix(${FUR_DIRECT_OPTICS.grazingNear}, ${FUR_DIRECT_OPTICS.grazingFar}, furFar));
   // Allocate a bounded part of the scattering response to forward transmission instead of adding an emissive rim.
   float against = pow(saturate(dot(-v, l)), 5.0), rim = pow(1.0 - saturate(dot(n, v)), 2.0);
   float transmitted = 0.38 * furThin * mix(0.35, 1.0, furGuard) * (1.0 - 0.6 * furWet) * (1.0 - 0.8 * furPowder) * against * rim;
-  vec3 scatter = mix(diffuse * furScattered(furLight, material.diffuseContribution), vec3(1.0), transmitted);
+  vec3 scatter = mix(diffuse * furScattered(directOpen, material.diffuseContribution), vec3(1.0), transmitted);
   reflectedLight.directDiffuse += share * directLight.color * scatter * BRDF_Lambert(material.diffuseContribution);
   // Two directional lobes: broader underfur, more defined guard hair. Opposite light/view has no halfway direction.
   vec3 halfVector = l + v;
   vec3 h = halfVector * inversesqrt(max(dot(halfVector, halfVector), 1e-6));
   float validHalf = step(1e-6, dot(halfVector, halfVector));
   float shift = furShift * 0.20;
-  float primaryPower = mix(mix(16.0, 36.0, furGuard), 70.0, furWet);
+  // Same footprint-based highlight filtering as the node material.
+  float nearPower = mix(mix(16.0, 36.0, furGuard), 70.0, furWet);
+  float primaryPower = mix(nearPower, mix(${FUR_DIRECT_OPTICS.farDryPower.toFixed(1)}, ${FUR_DIRECT_OPTICS.farWetPower.toFixed(1)}, furWet), furFar);
+  float primaryScale = sqrt(primaryPower / nearPower);
   float first = furLobe(normalize(t - n * (0.10 + shift)), h, primaryPower), second = furLobe(normalize(t + n * (0.16 + shift)), h, 10.0);
-  vec3 shine = vec3(mix(mix(0.024, 0.045, furGuard), 0.075 * mix(3.0 * furMassSeen, 6.0 * furMassSeen, furSoaked), furWet)) * first + material.diffuseContribution * 0.025 * second;
-  reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * furLight * validHalf * shine * (1.0 - 0.75 * furPowder);
+  vec3 shine = vec3(mix(mix(0.024, 0.045, furGuard), 0.075 * mix(3.0 * furMassSeen, 6.0 * furMassSeen, furSoaked), furWet)) * first * primaryScale + material.diffuseContribution * 0.025 * second;
+  reflectedLight.directSpecular += share * directLight.color * saturate(nl * 1.4 + 0.25) * directOpen * validHalf * shine * (1.0 - 0.75 * furPowder);
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Fur
@@ -462,7 +472,7 @@ const after = (source: string, chunk: string, added: string) => replace(source, 
 /** Turns a standard material into one for hair. Everything else (shadows, fog, tone mapping, skin) stays as Three does it. */
 export function furnish(material: MeshStandardMaterial, part: FurPart, uniforms: FurUniforms, steps = 4): void {
   material.defines = { ...material.defines, [`FUR_${part.toUpperCase()}`]: '', FUR_STEPS: steps };
-  material.customProgramCacheKey = () => `fur-vq15-${part}-${steps}`;
+  material.customProgramCacheKey = () => `fur-vq16-${part}-${steps}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     let { vertexShader: v, fragmentShader: f } = shader;
