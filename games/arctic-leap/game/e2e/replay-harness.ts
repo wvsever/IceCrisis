@@ -4,6 +4,7 @@ import { DT } from '../src/simulation/constants';
 import type { Course } from '../src/simulation/course';
 import type { GraphicsBackend } from '../src/rendering/graphics';
 import type { QualityName } from '../src/rendering/quality';
+import type { LightName } from '../src/rendering/light-names';
 import { createGame, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
 import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
 
@@ -36,6 +37,7 @@ export interface ReplayConfiguration {
   seed: number;
   quality: QualityName;
   expectedBackend: GraphicsBackend;
+  light?: LightName;
   /** Supply only a supported gameplay selector when GPU-01 integrates it. */
   backendParameters?: Record<string, string>;
 }
@@ -47,9 +49,12 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
   const params = new URLSearchParams(config.backendParameters);
   params.set('debug', '');
   params.set('quality', config.quality);
+  params.set('light', config.light ?? 'daylight');
   params.set('seed', String(config.seed));
   await page.goto('/?' + params);
   await page.check('#drag');
+  const light = await page.locator('#light').inputValue();
+  expect(light).toBe(config.light ?? 'daylight');
   await page.evaluate(() => {
     const contexts = new WeakMap<HTMLCanvasElement, string>();
     const original = HTMLCanvasElement.prototype.getContext;
@@ -78,7 +83,7 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
   const initial = await read(page);
   expect(initial.tick).toBe(0);
   expect(divergence(initial, createGame(identity.course))).toBeNull();
-  return { identity, initial };
+  return { identity: { ...identity, light }, initial };
 }
 
 export async function restartAndExit(page: Page, initial: GameState) {
@@ -93,14 +98,21 @@ export async function restartAndExit(page: Page, initial: GameState) {
   return restarted;
 }
 
-export async function driveTape(page: Page, course: Course, tape: readonly Controls[]) {
+export async function driveTape(page: Page, course: Course, tape: readonly Controls[],
+  capture?: { ticks: readonly number[]; at(tick: number): Promise<void> }) {
   const canonical = canonicalTape(tape);
   const oracle = createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
   // The witness supplies world-space swimming directions. Translate them into W plus
   // drag-to-aim DOM input, preserving the fixed tick schedule. Fractional mouse deltas
   // are test-only synthetic inputs; they do not represent physical mouse precision.
   // Read actual aim from the game and use it to independently compute the oracle input.
-  for (let offset = 0; offset < canonical.length; offset += 8) {
+  const ticks = [...(capture?.ticks ?? [])];
+  if (ticks.some((tick, i) => !Number.isInteger(tick) || tick < 0 || tick > canonical.length || (i > 0 && tick <= ticks[i - 1]!)))
+    throw new Error('Invalid checkpoint schedule');
+  if (ticks[0] === 0) { await capture!.at(0); ticks.shift(); }
+  for (let offset = 0; offset < canonical.length;) {
+    // End batches exactly at the next checkpoint so the captured frame cannot be later than its label.
+    const end = Math.min(offset + 8, canonical.length, ticks[0] ?? canonical.length);
     const frames = await page.evaluate(({ chunk, delta }) => {
       const h = window as unknown as Harness, canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
       const key = (code: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
@@ -132,7 +144,7 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
         h.gpu10Frame(delta);
         return { input, state: structuredClone(h.arcticLeap.state()) };
       });
-    }, { chunk: canonical.slice(offset, offset + 8), delta: tickMs });
+    }, { chunk: canonical.slice(offset, end), delta: tickMs });
     for (const frame of frames) {
       const planned = canonical[actualControls.length]!;
       expect(divergence(frame.input, planned, 'control'), 'input tick ' + (actualControls.length + 1)).toBeNull();
@@ -142,7 +154,10 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
       expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
       trace.push(frame.state);
     }
+    offset = end;
+    if (ticks[0] === offset) { await capture!.at(offset); ticks.shift(); }
   }
+  expect(ticks).toEqual([]);
 
   return { actualControls, trace };
 }

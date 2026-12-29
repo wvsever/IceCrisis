@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { SCENERY } from '../src/rendering/scenery';
 import { fishPose, floePose } from '../src/simulation/course';
-import { headingOf, wrapAngle } from '../src/simulation/math';
+import { createRandom, headingOf, wrapAngle } from '../src/simulation/math';
 import { edgeInfo, FLOE_SHAPES, ICE_EDGE } from '../src/simulation/shapes';
-import { CLEARANCE, decorate, ICE_TOP, icePose, iceTop, routeDistance, spare } from '../src/world/decoration';
+import { CALM, CLEARANCE, decorate, ICE_TOP, icePose, iceTop, placeHorizon, routeDistance, spare } from '../src/world/decoration';
 import { DEFAULT_SEED, generateCourse } from '../src/world/generate';
 
 const courses = [1, 3, 7, DEFAULT_SEED].map((seed) => generateCourse(seed));
@@ -87,4 +87,35 @@ test('lower graphics levels show fewer of the same pieces', () => {
   expect(SCENERY.medium.ice).toBeLessThan(SCENERY.high.ice);
   expect(SCENERY.low.farBergs).toBeLessThan(SCENERY.medium.farBergs);
   expect(SCENERY.medium.farBergs).toBeLessThan(SCENERY.high.farBergs);
+});
+
+test('horizon layout selection yields distinct glacier and headland compositions at fixed cost', () => {
+  // Select each layout explicitly, including the extreme jitter/scale values.
+  const layouts = [0.1, 0.5, 0.9].map((pick) => placeHorizon(0, () => pick));
+  expect(new Set(layouts.map((h) => JSON.stringify(h.glaciers))).size).toBe(3);
+  expect(new Set(layouts.map((h) => JSON.stringify(h.headlands))).size).toBe(3);
+  expect(layouts[0]!.glaciers[0]!.bearing).toBeLessThan(0);
+  expect(layouts[1]!.glaciers[0]!.bearing).toBeGreaterThan(0);
+  for (const pick of [0.1, 0.5, 0.9]) for (const extreme of [0, 0.999999]) {
+    let calls = 0;
+    const h = placeHorizon(2.8, () => ++calls === 2 ? pick : extreme);
+    expect(h.glaciers).toHaveLength(3);
+    expect(h.headlands).toHaveLength(4);
+    // Include the panorama painter's soft edges and maximum ragged-edge jitter.
+    for (const a of h.glaciers) expect(Math.abs(wrapAngle(a.bearing - h.calm)) - a.half).toBeGreaterThan(CALM + 0.105);
+    for (const a of h.headlands) expect(Math.abs(wrapAngle(a.bearing - h.calm)) - a.half).toBeGreaterThan(CALM + 0.175);
+  }
+});
+
+test('horizon landmarks are deterministic and rotate with the course bearing', () => {
+  for (const seed of [1, 7, 17, 91]) {
+    const a = placeHorizon(0, createRandom(seed)), b = placeHorizon(2.9, createRandom(seed));
+    expect(a).toEqual(placeHorizon(0, createRandom(seed)));
+    expect(a.seed).toBe(b.seed);
+    const aa = [...a.glaciers, ...a.headlands], bb = [...b.glaciers, ...b.headlands];
+    for (let i = 0; i < aa.length; i++) {
+      expect(aa[i]!.half).toBe(bb[i]!.half);
+      expect(wrapAngle(bb[i]!.bearing - aa[i]!.bearing)).toBeCloseTo(2.9, 10);
+    }
+  }
 });

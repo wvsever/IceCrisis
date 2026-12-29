@@ -70,6 +70,22 @@ test('GPU-04 actual-backend ocean node draws change with presentation time and q
     expect(reflectionImages[2].equals(reflectionImages[3])).toBe(false);
     expect(reflectionImages[3].equals(reflectionImages[4])).toBe(false);
     expect(reflectionImages[3].equals(reflectionImages[5])).toBe(true);
+    const edge = { model: 'ice-floe-a', x: 0, z: 0, yaw: 0.3, strength: 1 };
+    const edgeImages = [];
+    for (const edges of [[], [edge], [{ ...edge, x: 1.8, yaw: 1.2 }], [{ ...edge, model: 'ice-floe-b' }], [], [edge]]) {
+      const result = await page.evaluate(s => window.drawOcean(s), { quality: 'low', time: 1, distance: 5, edgeShading: true, edges });
+      measurements.push(result);
+      expect(result.actual).toBe(requested);
+      expect(result.draws).toBeGreaterThan(0);
+      expect(result.distinctColors).toBeGreaterThan(16);
+      expect(result.reflectionPasses).toBe(0);
+      edgeImages.push(await page.locator('#ocean-capture').screenshot({ path: info.outputPath('ice-edge-' + edgeImages.length + '.png') }));
+    }
+    expect(edgeImages[0].equals(edgeImages[1])).toBe(false);
+    expect(edgeImages[1].equals(edgeImages[2])).toBe(false);
+    expect(edgeImages[1].equals(edgeImages[3])).toBe(false);
+    expect(edgeImages[0].equals(edgeImages[4])).toBe(true);
+    expect(edgeImages[1].equals(edgeImages[5])).toBe(true);
     await page.evaluate(() => { window.disposeOcean(); window.disposeOcean(); });
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);

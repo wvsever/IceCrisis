@@ -42,9 +42,9 @@ export function chooseLevel(errors: readonly number[], pixelsPerMetre: number, t
 /** Draws distant models with fewer triangles. Each picture (the view, the mirror image in the water, the shadows) has its own choice. Models without levels are left alone. */
 export class Detail {
   private readonly parts: Part[] = [];
-  private readonly renderShadows: WebGLRenderer['shadowMap']['render'];
+  private readonly renderShadows?: WebGLRenderer['shadowMap']['render'];
 
-  constructor(private readonly renderer: WebGLRenderer, private readonly subjects: readonly Subject[]) {
+  constructor(private readonly renderer: WebGLRenderer | null, private readonly subjects: readonly Subject[]) {
     subjects.forEach(({ model }, owner) => model.traverse((o) => {
       const mesh = o as Mesh, levels = mesh.geometry?.userData.levels as Level[] | undefined;
       if (!levels) return;
@@ -52,6 +52,7 @@ export class Detail {
       this.parts.push({ mesh, levels, owner, at: { main: 0, mirror: 0 }, shadow: rough });
     }));
     // Shadows are drawn inside the first picture of a frame, after its surfaces have been listed, so they can use other levels without affecting it.
+    if (!renderer) return; // Node renderer uses main-view LOD for its internal shadow passes.
     const { shadowMap } = renderer;
     this.renderShadows = shadowMap.render;
     if (this.parts.length) shadowMap.render = (...scene) => {
@@ -60,7 +61,7 @@ export class Detail {
         mesh.geometry = levels[shadow]!.geometry;
         mesh.castShadow &&= subjects[owner]!.model.position.y > SUBMERGED;
       }
-      this.renderShadows.apply(shadowMap, scene);
+      this.renderShadows!.apply(shadowMap, scene);
       this.parts.forEach(({ mesh }, i) => Object.assign(mesh, before[i]));
     };
   }
@@ -85,7 +86,7 @@ export class Detail {
 
   /** Releases every level: the scene itself only knows the ones in use. */
   dispose() {
-    this.renderer.shadowMap.render = this.renderShadows;
+    if (this.renderer && this.renderShadows) this.renderer.shadowMap.render = this.renderShadows;
     for (const { levels } of this.parts) for (const { geometry } of levels) geometry.dispose();
   }
 }

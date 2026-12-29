@@ -70,7 +70,14 @@ async function initialize() {
   await renderer.compileAsync(scene, camera);
   window.drawLock = async profile => {
     const weather = profile==='wet' ? {...dryCoat(),wet:1,line:1}:dryCoat();
-    coat.weather(weather); lock.weather(weather);
+    // Isolate snow on the lock: keep the skin dry in the three lock-only
+    // controls so the image difference cannot come from the base coat.
+    coat.weather(weather);
+    const lockWeather = profile==='lock-snow' ? {...dryCoat(),snow:1,coatSnow:1}
+      : profile==='lock-wet' ? {...dryCoat(),wet:1,line:1}
+      : profile==='lock-wet-snow' ? {...dryCoat(),wet:1,line:1,snow:1,coatSnow:1}
+      : weather;
+    lock.weather(lockWeather);
     card.visible = profile!=='no-lock'; skin.castShadow=profile!=='no-shadow';
     bone.rotation.z=profile==='rotated'?0.25:0;
     if (device) device.pushErrorScope('validation');

@@ -137,8 +137,9 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
   body *= 0.80;
   vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${light.night ? `(0.9 * mix(${light.night.path.near.toFixed(3)}, ${light.night.path.far.toFixed(3)}, smoothstep(9.0, 26.0, distance)))` : 0.9};
   // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
-  float cover = mix(0.985, 0.42, smoothstep(0.62, 0.0, edge + (r1.z - 0.5) * 0.18));
-  cover = mix(cover, 1.0, max(fresnel, 1.0 - exp(-distance * 0.03)));
+  float cover = mix(0.985, 0.42, (1.0 - smoothstep(0.0, 0.62, edge + (r1.z - 0.5) * 0.18)));
+  float closed = max(fresnel, 1.0 - exp(-distance * 0.03));
+  cover = mix(cover, 1.0, closed);
 
   // Small waves and slush blur the line where the water meets the ice.
   color = mix(color, vec3(0.20, 0.42, 0.50)${dimmed(light)}, 0.42 * exp(-max(edge, 0.0) * 16.0) * smoothstep(0.25, 0.65, r2.z));
@@ -167,9 +168,9 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
       }
     }
     band = max(band, uSwimmer.w * max(contact, trail) * smoothstep(-0.15, 0.12, edge));
-    // Paddling clouds the water with bubbles, so the body sinks out of sight at once instead of showing as a rim.
+    // Paddling clouds the water with bubbles: the legs still show just under the surface, and the body sinks out of sight below them.
     float churned = uSwimmer.w * (1.0 - smoothstep(0.08, 0.35, skin));
-    cover = mix(cover, 0.96, churned);
+    cover = mix(cover, mix(0.58, 1.0, closed), churned);
     color = mix(color, vec3(0.030, 0.150, 0.190)${dimmed(light)}, 0.35 * churned);
   }
   // Thin foam lets the water through; it is white and closed only where it piles up.
@@ -224,7 +225,7 @@ function rippleTexture(size = 256): DataTexture {
 }
 
 /** Disc of rings that grow with distance: fine waves nearby, few triangles far away. */
-function surface(rings: number, spokes: number, radius: number): BufferGeometry {
+export function surface(rings: number, spokes: number, radius: number): BufferGeometry {
   const positions = new Float32Array((rings * spokes + 1) * 3), index: number[] = [];
   for (let r = 0; r < rings; r++) {
     const reach = 0.25 * ((radius / 0.25) ** (r / (rings - 1)));

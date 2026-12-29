@@ -5,6 +5,7 @@ import { oceanSwellNode, oceanSurfaceHeightNode } from './ocean-surface-node';
 import { createSubmergedIceOptics, type SubmergedIceSection } from './ocean-optics';
 import { fresnelSchlick } from './shaders/optics';
 import type { OceanReflection } from './ocean-reflection';
+import { createOceanIceEdges, type OceanIceEdge } from './ocean-ice-edge';
 import { RIPPLE_BANDS, RIPPLE_COUNTS } from './ocean-ripples';
 import { DAYLIGHT, type LightProfile } from './light';
 import { daylightRadianceNode } from './webgpu-lighting';
@@ -19,11 +20,13 @@ import type { QualityName } from './quality';
  * Not yet integrated into the playable scene or a qualified renderer.
  */
 export function createOceanWaveMaterial(quality: QualityName = 'medium', light: LightProfile = DAYLIGHT,
-  options: { submergedIce?: boolean; reflection?: OceanReflection } = {}) {
+  options: { submergedIce?: boolean; reflection?: OceanReflection; iceEdges?: boolean } = {}) {
   const time = uniform(0);
   const optics = options.submergedIce ? createSubmergedIceOptics() : null;
 
+  const iceEdges = options.iceEdges ? createOceanIceEdges(quality, light) : null;
   const material = new MeshBasicNodeMaterial();
+  if (iceEdges) material.addEventListener('dispose', () => iceEdges.dispose());
   const base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
   const height = oceanSurfaceHeightNode(base.xz, time, modelPosition.xz);
   material.positionNode = positionGeometry.add(vec3(0, height, 0));
@@ -74,11 +77,16 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
     .mul(float(0.02).add(view.dot(halfway).clamp(0, 1).oneMinus().pow(5).mul(0.98)))
     .mul(normal.dot(sun).max(0)).mul(light.sun.intensity / 5.2);
   const transmitted = optics ? optics.shade(positionWorld, view, normal, body) : body;
-  material.colorNode = fresnel.mix(transmitted, reflectedRadiance).add(sunColor.mul(highlight));
+  const water = fresnel.mix(transmitted, reflectedRadiance).add(sunColor.mul(highlight));
+  material.colorNode = iceEdges ? iceEdges.shade(positionWorld, time, distance, water) : water;
 
   return {
     material,
     setTime(seconds: number) { time.value = seconds; },
+    setIceEdges(edges: readonly OceanIceEdge[]) {
+      if (!iceEdges && edges.length) throw new Error('Ocean ice-edge shading not enabled');
+      iceEdges?.setEdges(edges);
+    },
     setSubmergedIce(section: SubmergedIceSection | null) {
       if (!optics && section) throw new Error('Submerged ice optics not enabled');
       optics?.setSection(section);

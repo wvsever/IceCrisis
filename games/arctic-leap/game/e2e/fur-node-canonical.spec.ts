@@ -4,7 +4,8 @@ import type { CoatRecoveryStage } from '../src/rendering/fur-node-recovery-witne
 import type { Weathering } from '../src/rendering/fur-weather';
 
 interface RecoveryFrame { stage: CoatRecoveryStage; tick: number; mode: string; charge: number; floe: number; energy: number; outcome: string | null; events: string[]; weather: Weathering; stateUnchanged: boolean; actual: string; seed: number; draws: number; triangles: number; layers: number; lockCount: number }
-interface CanonicalResult { status: string; actual?: string; reason?: string; glbSha256?: string; derivativeSha256?: string; clips?: string[] }
+interface AnatomyMaterial { name: string; physical: boolean; roughness: number; clearcoat: number; clearcoatRoughness: number; mapped: boolean }
+interface CanonicalResult { status: string; actual?: string; reason?: string; glbSha256?: string; derivativeSha256?: string; clips?: string[]; anatomy?: AnatomyMaterial[] }
 interface CanonicalFrame { actual: string; name: string; time: number; duration: number; draws: number; triangles: number; layers: number; lockCount: number; lockGeometryBytes: number; shellGeometryBytes: number; lockTriangles: number; lockLevels: number[] }
 declare global {
   interface Window {
@@ -36,6 +37,17 @@ for (const backend of ['webgl', 'webgpu']) {
       expect(status.actual).toBe(backend);
       expect(status.glbSha256).toMatch(/^[a-f0-9]{64}$/);
       expect(status.derivativeSha256).toMatch(/^[a-f0-9]{64}$/);
+      const eyes = status.anatomy?.filter(m => m.name === 'bear-eye') ?? [];
+      const claws = status.anatomy?.filter(m => m.name === 'bear-claw') ?? [];
+      expect(eyes.length).toBeGreaterThan(0);
+      expect(claws.length).toBeGreaterThan(0);
+      for (const eye of eyes) {
+        expect(eye.physical).toBe(true);
+        expect(eye.mapped).toBe(true);
+        expect(eye.clearcoat).toBeGreaterThan(0);
+        expect(eye.clearcoatRoughness).toBeLessThan(eye.roughness);
+      }
+      for (const claw of claws) expect(claw.mapped).toBe(true);
       const frames: CanonicalFrame[] = [], captures: Uint8Array[] = [];
       for (const name of ['walk','crouch','launch','catch','land','swim','climb']) {
         const frame = await page.evaluate(name => window.drawCanonicalCoat!(name), name);

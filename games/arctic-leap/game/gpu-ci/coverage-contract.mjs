@@ -24,11 +24,19 @@ export function requiredProbes(suite, backend) {
     requirement('negative-paths.spec.mjs', 'backend rejects invalid shader input and remains usable', [{ name: 'negative-shader-paths', actual: backend, bound: true }]),
     requirement('negative-paths.spec.mjs', 'built CSP blocks external connections and scripts, permits local fetch', [{ name: 'csp-negative-paths', bound: true }]),
     requirement('negative-paths.spec.mjs', 'non-trustworthy HTTP origin does not expose WebGPU', [{ name: 'insecure-context', bound: true }]),
+    requirement('gpu01-playable.spec.mjs', 'GPU-01 explicit playable WebGPU uses the real shared game loop', [{ name: 'gpu01-playable', bound: true, playable: true }]),
     requirement('gpu01-session.spec.mjs', 'GPU-01 built game probe verifies a real Three frame without switching gameplay', [{ name: 'gpu01-frame-probe', bound: true, gpu01: 'frame' }]),
     requirement('gpu01-session.spec.mjs', 'GPU-01 recovers a lost WebGPU session and verifies a fresh frame', [{ name: 'gpu01-device-recovery', bound: true, gpu01: 'recovery' }]),
     requirement('ocean-wave.spec.mjs', 'GPU-04 actual-backend ocean node draws change with presentation time and quality', [{ name: 'ocean-wave.json', artifact: true, bound: true, ocean: true }]),
     requirement('ice-material.spec.mjs', 'GPU-05 actual-backend material fixture and authored floe comparison', [{ name: 'ice-material.json', artifact: true, bound: true, ice: true }]),
     requirement('node-composition.spec.mjs', 'GPU-01 composes canonical models, node ocean, snow and daylight on actual backend', [{ name: 'node-composition.json', artifact: true, bound: true, composition: true }]),
+    requirement('effects-runtime.spec.mjs', 'GPU-07 all pooled effect passes render on the actual requested backend', [
+      { name: 'effects-runtime-witness', bound: true, effects: true },
+    ]),
+    requirement('far-berg-node.spec.mjs', 'distant iceberg node material renders all quality variants on requested backend', [
+      { name: 'backend-status', actual: backend, status: 'ready' },
+      { name: 'far-berg-evidence', bound: true, farBerg: true },
+    ]),
     requirement('brash-spatial.spec.mjs', 'spatial brash node material renders on actual requested backend', [
       { name: 'backend-status', actual: backend, status: 'ready' },
       { name: 'brash-evidence', bound: true, brash: true },
@@ -40,7 +48,7 @@ function matches(w, value, head, backend) {
   if (!value || typeof value !== 'object') return false;
   if (w.array) return Array.isArray(value) && value.length > 0 && value.every(v => v?.actual === w.actual);
   if (Array.isArray(value)) return false;
-  if (w.bound && (value.head !== head || (value.requested !== backend && !w.brash))) return false;
+  if (w.bound && (value.head !== head || (value.requested !== backend && !w.brash && !w.farBerg))) return false;
   if (w.actual && value.actual !== w.actual) return false;
   if (w.status && value.status !== w.status) return false;
   if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)
@@ -48,6 +56,20 @@ function matches(w, value, head, backend) {
     && value.sessions.every(api => api === value.actual)
     && (backend === 'webgpu' || value.actual === 'webgl2')
     && value.status === (value.actual === backend ? 'backend-observed-startup-only' : 'fallback-observed-not-qualified');
+  if (w.playable) {
+    if (backend === 'webgl2') return value.status === 'explicit-webgpu-rejected' && value.actual === null;
+    const c = value.compositor;
+    return value.status === 'playable-vertical-slice' && value.actual === 'webgpu'
+      && c?.actual === 'webgpu' && c.validation === null && c.loss === null
+      && c.total > 0 && c.red / c.total >= 0.99
+      && [value.before, value.finalGraphics].every(g => g?.backend === 'webgpu' && g.phase === 'ready'
+        && g.gpuFailure === null && g.gpuFramesCompleted > 0 && g.nodePresentedFrames >= g.gpuFramesCompleted)
+      && value.finalGraphics.gpuFramesCompleted >= value.before.gpuFramesCompleted
+      && Number.isInteger(value.aimedTick) && Number.isInteger(value.airborneTick) && Number.isInteger(value.frozen)
+      && value.airborneTick >= value.aimedTick && value.frozen >= value.airborneTick
+      && value.report?.passes?.main?.calls > 0 && value.report.passes.main.triangles > 0
+      && Array.isArray(value.errors) && value.errors.length === 0;
+  }
   if (w.gpu01) {
     const reports = w.gpu01 === 'frame' ? value.results : [value.report];
     return Array.isArray(reports) && reports.length === (w.gpu01 === 'frame' ? 2 : 1)
@@ -69,6 +91,21 @@ function matches(w, value, head, backend) {
     && Array.isArray(value.errors) && value.errors.length === 0
     && Array.isArray(value.external) && value.external.length === 0
     && Array.isArray(value.result.errors) && value.result.errors.length === 0;
+  if (w.effects) {
+    const frames = value.frames;
+    if (value.status?.actual !== backend || value.status.status !== 'ready' || value.status.seed !== 123 ||
+        !Array.isArray(value.status.passes) || !['prints', 'foam', 'air', 'snowfall'].every(p => value.status.passes.includes(p)) ||
+        !Array.isArray(frames) || !frames.length ||
+        !Array.isArray(value.errors) || value.errors.length || !Array.isArray(value.external) || value.external.length) return false;
+    if (!frames.every(f => f.actual === backend && Number.isFinite(f.time) && f.draws > 0 && f.changed > 0 &&
+        Number.isInteger(f.hash) && f.hash >= 0 && f.hash <= 0xffffffff &&
+        ['prints','foam','air'].every(p => Number.isInteger(f.alive?.[p]) && f.alive[p] >= 0))) return false;
+    return ['prints','foam','air','snowfall','all'].every(p => frames.some(f => f.pass === p));
+  }
+  if (w.farBerg) return Array.isArray(value.frames) && value.frames.length >= 5 &&
+    ['low','medium','high'].every(q => value.frames.some(f => f.quality === q)) &&
+    value.frames.every(f => f.requested === backend && f.actual === backend && f.expectedTriangles > 0 &&
+      f.submitted === f.expectedTriangles && f.draws > 0 && f.triangles >= f.submitted && f.distinctColors > 1);
   if (w.brash) return value.frames?.length > 0 && value.frames.every(m => m.actual === backend);
   return true;
 }

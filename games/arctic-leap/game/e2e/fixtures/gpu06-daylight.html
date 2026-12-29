@@ -1,16 +1,18 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>GPU-06 daylight qualification</title></head>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>GPU-06 daylight qualification</title></head>
 <body style="margin:0;background:#222"><script type="module">
-import { Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector3 } from 'three';
+import { MeshBasicNodeMaterial, OrthographicCamera, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { uniform, vec3 } from 'three/tsl';
 import { DAYLIGHT } from '../../src/rendering/light.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
-import { cloudOctaves, cloudTransmission, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
+import { cloudOctaves, cloudTransmission, cloudTransmissionNode, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, daylightHazeFactor, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
 
 import { StableSunShadow } from '../../src/rendering/stable-sun-shadow.ts';
 
-const requested = new URLSearchParams(location.search).get('backend');
+const params = new URLSearchParams(location.search);
+const requested = params.get('backend');
+const strict = params.get('capture') === 'readback';
 const resources = [];
 let renderer;
 let disposed = false;
@@ -39,12 +41,17 @@ async function initialize() {
   await renderer.init();
   const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl' : 'unknown';
   if (actual !== requested) throw Error('Requested ' + requested + ', initialized ' + actual);
+  const device = actual === 'webgpu' ? renderer.backend.device : null;
+  const gpuErrors = [];
+  if (device) device.addEventListener('uncapturederror', event => gpuErrors.push(event.error.message));
+  window.daylightGpuErrors = gpuErrors;
   renderer.setPixelRatio(1);
   renderer.setSize(320, 240);
   renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
   useNodeFilm(renderer);
-  document.body.append(renderer.domElement);
+  if (!strict) document.body.append(renderer.domElement);
   const scene = new Scene(), camera = new PerspectiveCamera(50, 320 / 240, 0.1, 1200);
   camera.position.set(0, 1.65, 4.1);
   camera.lookAt(0, 0.85, 0);
@@ -105,6 +112,57 @@ async function initialize() {
   const defaultLook = new Vector3(0, 0.85, 0);
   const sunwardLook = camera.position.clone().addScaledVector(DAYLIGHT.sun.direction, 10);
   const transmissionReference = cloudTransmission([0.6, 0.5, 0.25]);
+  // Actual shader/readback witness. A 64-pixel RGBA8 row also satisfies
+  // WebGPU's 256-byte alignment without relying on backend padding.
+  window.sampleCloudTransmission = async () => {
+    const target = new RenderTarget(64, 4);
+    const probeScene = new Scene(), probeCamera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+    probeCamera.position.z = 2;
+    const geometry = new PlaneGeometry(2, 2);
+    const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+    const bank = uniform(0), cirrus = uniform(0), middle = uniform(0);
+    material.colorNode = vec3(cloudTransmissionNode(bank, cirrus, middle), 0, 0);
+    probeScene.add(new Mesh(geometry, material));
+    const previous = renderer.getRenderTarget();
+    const samples = [];
+    if (device) device.pushErrorScope('validation');
+    try {
+      renderer.setRenderTarget(target);
+      for (const opacities of [[0, 0, 0], [0.6, 0.5, 0.25], [0.2, 1, 0.3]]) {
+        [bank.value, cirrus.value, middle.value] = opacities;
+        renderer.render(probeScene, probeCamera);
+        const row = await renderer.readRenderTargetPixelsAsync(target, 0, 2, 64, 1);
+        samples.push({ opacities, reference: cloudTransmission(opacities), pixel: Array.from(row).slice(128, 132) });
+      }
+      return samples;
+    } finally {
+      try {
+        if (device) {
+          const validation = await device.popErrorScope();
+          if (validation) gpuErrors.push(validation.message);
+        }
+      } finally {
+        renderer.setRenderTarget(previous);
+        material.dispose();
+        geometry.dispose();
+        target.dispose();
+      }
+    }
+  };
+  // The strict lane captures completed target pixels rather than relying on
+  // presentation timing of the GPU canvas. Keep ordinary browser screenshots
+  // unchanged. The capture target's row is 1280 bytes, aligned for WebGPU.
+  const frameTarget = strict ? new RenderTarget(320, 240) : null;
+  let captureContext = null, baseline = null;
+  if (frameTarget) {
+    const capture = document.createElement('canvas');
+    capture.width = 320; capture.height = 240; capture.id = 'daylight-capture';
+    document.body.append(capture);
+    captureContext = capture.getContext('2d');
+    if (!captureContext) throw Error('Missing daylight capture context');
+    resources.push(() => { renderer.setRenderTarget(null); frameTarget.dispose(); capture.remove(); });
+  }
+  let previousEnvironment = scene.environment, previousShadows = true;
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
   window.drawDaylight = async mode => {
     camera.lookAt(mode === 'sunward' ? sunwardLook : defaultLook);
@@ -112,7 +170,26 @@ async function initialize() {
     hazeStrength.value = mode === 'no-haze' ? 0 : 1;
     scene.environment = mode === 'direct-only' ? null : environment.texture;
     sun.intensity = mode === 'environment-only' ? 0 : DAYLIGHT.sun.intensity;
-    renderer.shadowMap.enabled = mode !== 'no-shadows';
+    const shadows = mode !== 'no-shadows';
+    renderer.shadowMap.enabled = shadows;
+    sun.castShadow = shadows;
+    // The node renderer caches lighting/material programs. Change actual
+    // caster/receiver state and invalidate affected materials when the
+    // environment or shadow topology changes, rather than relying on a
+    // renderer-wide flag alone to rebuild those programs.
+    if (previousEnvironment !== scene.environment || previousShadows !== shadows) {
+      scene.traverse(object => {
+        if (!object.isMesh || object === sky) return;
+        if (object === plane || object.geometry === sphere && object.material !== distantMaterial) {
+          object.receiveShadow = shadows;
+          if (object !== plane) object.castShadow = shadows;
+        }
+        object.material.needsUpdate = true;
+      });
+      previousEnvironment = scene.environment;
+      previousShadows = shadows;
+    }
+    if (frameTarget) renderer.setRenderTarget(frameTarget);
     const cpuSubmissionMs = [];
     for (let i = 0; i < 3; i++) {
       await nextFrame();
@@ -122,9 +199,72 @@ async function initialize() {
       cpuSubmissionMs.push(performance.now() - before);
     }
     await nextFrame();
-    const stats = renderer.info.render;
-    return { requested, actual, mode, triangles: stats.triangles, draws: stats.drawCalls,
+    const { triangles, drawCalls: draws } = renderer.info.render;
+    let readback = null;
+    if (frameTarget) {
+      const bytes = await renderer.readRenderTargetPixelsAsync(frameTarget, 0, 0, 320, 240);
+      if (device) await device.queue.onSubmittedWorkDone();
+      if (bytes.length !== 320 * 240 * 4) throw Error('Incomplete daylight readback');
+      const pixels = new Uint8ClampedArray(bytes);
+      if (mode === 'combined') baseline = pixels.slice();
+      const colors = new Set();
+      let changedPixels = 0, maxChannelDelta = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        colors.add(pixels[i] * 65536 + pixels[i + 1] * 256 + pixels[i + 2]);
+        if (baseline) {
+          const delta = Math.max(Math.abs(pixels[i] - baseline[i]), Math.abs(pixels[i + 1] - baseline[i + 1]), Math.abs(pixels[i + 2] - baseline[i + 2]));
+          if (delta > 0) changedPixels++;
+          maxChannelDelta = Math.max(maxChannelDelta, delta);
+        }
+      }
+      captureContext.putImageData(new ImageData(pixels, 320, 240), 0, 0);
+      readback = { distinctColors: colors.size, changedPixels, maxChannelDelta };
+    }
+    return { requested, actual, mode, triangles, draws, readback,
       bakeSubmissionMs, cpuSubmissionMs, cloudOctaves: cloudOctaves(QUALITY.medium.cloudDetail), transmissionReference, hazeReference, shadowTracking: { texel, subTexelShift, boundaryShift }, gpuTime: 'not measured', hardware: 'unqualified browser fixture' };
+  };
+  // Fixed camera and geometry. Measure actual completed images, not merely
+  // the arithmetic position of the shadow target. A moving caster is the
+  // positive control; an unchanged shadow map must not conceal movement.
+  // Compare the old one-texel radius against the calibrated filter with all
+  // other scene inputs fixed. Capture completed pixels; no new game pass.
+  window.sampleShadowFilter = async () => {
+    if (!frameTarget) throw Error('Shadow filter comparison requires strict readback');
+    tracking.follow(anchor, DAYLIGHT.sun.direction);
+    const radius = sun.shadow.radius;
+    const footprint = radius * texel;
+    try {
+      sun.shadow.radius = 1;
+      const narrow = await window.drawDaylight('combined');
+      sun.shadow.radius = radius;
+      const calibrated = await window.drawDaylight('shadow-calibrated-filter');
+      return { radius, footprint, narrow: narrow.readback, calibrated: calibrated.readback,
+        draws: [narrow.draws, calibrated.draws], triangles: [narrow.triangles, calibrated.triangles] };
+    } finally {
+      sun.shadow.radius = radius;
+    }
+  };
+  window.sampleShadowStability = async () => {
+    if (!frameTarget) throw Error('Shadow stability requires strict readback');
+    tracking.follow(anchor, DAYLIGHT.sun.direction);
+    const caster = scene.children.find(object => object.isMesh && object.castShadow);
+    if (!caster) throw Error('Missing fixture shadow caster');
+    const originalPosition = caster.position.clone();
+    try {
+      const initial = await window.drawDaylight('combined');
+      tracking.follow(right.clone().multiplyScalar(texel * 0.49), DAYLIGHT.sun.direction);
+      const subTexel = await window.drawDaylight('shadow-subtexel');
+      caster.position.x += 0.2;
+      const movingCaster = await window.drawDaylight('shadow-caster-motion');
+      caster.position.copy(originalPosition);
+      tracking.follow(anchor, DAYLIGHT.sun.direction);
+      const restored = await window.drawDaylight('shadow-restored');
+      return { initial: initial.readback, subTexel: subTexel.readback,
+        movingCaster: movingCaster.readback, restored: restored.readback };
+    } finally {
+      caster.position.copy(originalPosition);
+      tracking.follow(anchor, DAYLIGHT.sun.direction);
+    }
   };
   await window.drawDaylight('combined');
   window.daylightStatus = { status: 'ready', requested, actual };
