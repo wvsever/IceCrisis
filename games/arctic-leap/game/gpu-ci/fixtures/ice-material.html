@@ -6,6 +6,7 @@ import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Contact } from '../../src/rendering/contact.ts';
 import { SnowNodeMaterials } from '../../src/rendering/snow-node.ts';
+import { pastsOf } from '../../src/rendering/snow-pattern.ts';
 
 const requested = new URLSearchParams(location.search).get('backend');
 const resources = new Set();
@@ -96,6 +97,20 @@ async function initialize() {
   snowBox.position.y = box.position.y;
   pressureProxy.add(snowBox);
   resources.add(snowMap); resources.add(snowMaterial);
+  // A full-size uniform snow coupon exposes scoured lanes, dirt and the
+  // outer washed band at the same camera and seed for each paired control.
+  const historyProxy = new Group();
+  const historyGeometry = new BoxGeometry(5.2, 0.7, 5.2);
+  const historyBox = new Mesh(historyGeometry, snowMaterial);
+  historyBox.position.y = box.position.y;
+  historyProxy.add(historyBox);
+  resources.add(historyGeometry);
+  const historySeeds = {};
+  for (let seed = 0; seed < 1000 && Object.keys(historySeeds).length < 5; seed++) {
+    const past = pastsOf(seed, 1)[0];
+    historySeeds[past] ??= seed;
+  }
+  if (Object.keys(historySeeds).length !== 5) throw Error('Could not establish all five deterministic floe histories');
   const assetUrl = '/models/ice-floe-a.glb';
   const response = await fetch(assetUrl);
   if (!response.ok) throw Error('Owner-approved floe unavailable');
@@ -116,12 +131,12 @@ async function initialize() {
   const contact = new Contact(new Object3D());
   window.drawIce = async ({ kind, detail, distance, seeded, features = {}, pressure = 'none' }) => {
     owner?.dispose(); owner = undefined;
-    scene.remove(proxy, model, pressureProxy);
-    const object = kind === 'model' ? model : kind === 'pressure' ? pressureProxy : proxy;
+    scene.remove(proxy, model, pressureProxy, historyProxy);
+    const object = kind === 'model' ? model : kind === 'pressure' ? pressureProxy : kind === 'history' ? historyProxy : proxy;
     // Keep snow below output saturation for the compression comparison.
     // Preserve lighting for the existing optical controls.
-    scene.children.find(o => o.isAmbientLight).intensity = kind === 'pressure' ? 0.6 : 2;
-    sun.intensity = kind === 'pressure' ? 1.2 : 3;
+    scene.children.find(o => o.isAmbientLight).intensity = ['pressure', 'history'].includes(kind) ? 0.6 : 2;
+    sun.intensity = ['pressure', 'history'].includes(kind) ? 1.2 : 3;
     scene.add(object);
     camera.position.set(distance * 0.48, distance * 0.40, distance * 0.78);
     camera.lookAt(0, 0, 0);
@@ -137,7 +152,10 @@ async function initialize() {
       if (paw < 4) u.uContactSole.value[paw] = pressure === 'other-level' ? 1.33 : 0.33;
     }
     if (detail !== 'authored') {
-      owner = new SnowNodeMaterials([object], seeded, contact, detail, features);
+      // Keep established optical and pressure ablations independent of this
+      // new history variable. Canonical and history coupons use production defaults.
+      const options = ['proxy', 'pressure'].includes(kind) ? { floeHistory: false, ...features } : features;
+      owner = new SnowNodeMaterials([object], seeded, contact, detail, options);
       owner.updateContact();
     }
     let nodeCount = 0;
@@ -187,9 +205,9 @@ async function initialize() {
     }
     window.iceProgress.phase = 'rendered';
     return { requested, actual, kind, detail, distance, seeded, nodeCount, ...stats,
-      distinctColors, pixelHash, features, pressure, submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
+      distinctColors, pixelHash, features, pressure, history: pastsOf(seeded, 1)[0], submissions, assetHash, gpuTime: 'not measured', hardware: 'software CI' };
   };
-  window.iceStatus = { status: 'ready', requested, actual, assetHash, eligible };
+  window.iceStatus = { status: 'ready', requested, actual, assetHash, eligible, historySeeds };
 }
 initialize().catch(error => {
   release();
