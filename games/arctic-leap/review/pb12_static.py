@@ -115,6 +115,12 @@ def rig_svg(projected):
     return "\n".join(parts) + "\n"
 
 
+def valid_render_png(data, resolution):
+    """Check the binary PNG signature and expected square image dimensions."""
+    return (len(data) > 100 and data[:8] == b"\x89PNG\r\n\x1a\n"
+            and struct.unpack_from(">II", data, 16) == (resolution, resolution))
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -313,9 +319,7 @@ def render(path, identity, out):
             scene.render.filepath = str(target)
             require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Render failed")
             data = target.read_bytes()
-            require(len(data) > 100 and data[:8] == b"\x89PNG\r\n\x1a\n"
-                    and struct.unpack_from(">II", data, 16) == (RESOLUTION, RESOLUTION),
-                    "Missing or invalid render")
+            require(valid_render_png(data, RESOLUTION), "Missing or invalid render")
             results.append({"path": target.name, "sha256": digest(data), "bytes": len(data),
                             "case": "S01" if mode == "fur-on" else "S02",
                             "mode": mode, "view": name,
@@ -342,9 +346,7 @@ def render(path, identity, out):
         scene.render.filepath = str(target)
         require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Detail render failed")
         data = target.read_bytes()
-        require(len(data) > 100 and data[:8] == b"\x89PNG\r\n\x1a\n"
-                and struct.unpack_from(">II", data, 16) == (DETAIL_RESOLUTION, DETAIL_RESOLUTION),
-                "Missing or invalid detail render")
+        require(valid_render_png(data, DETAIL_RESOLUTION), "Missing or invalid detail render")
         results.append({"path": target.name, "sha256": digest(data), "bytes": len(data),
                         "case": case, "region": region, "mode": mode, "view": view,
                         "profile": DETAIL_PROFILE, "resolution": DETAIL_RESOLUTION,
@@ -429,9 +431,7 @@ def render(path, identity, out):
         scene.render.filepath = str(target)
         require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Wireframe render failed")
         data = target.read_bytes()
-        require(len(data) > 100 and data[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
-                and struct.unpack_from(">II", data, 16) == (RESOLUTION, RESOLUTION),
-                "Missing or invalid wireframe render")
+        require(valid_render_png(data, RESOLUTION), "Missing or invalid wireframe render")
         results.append({"path": target.name, "sha256": digest(data), "bytes": len(data),
                         "case": "S02", "mode": "wireframe", "view": name,
                         "profile": TOPOLOGY_PROFILE, "resolution": RESOLUTION,

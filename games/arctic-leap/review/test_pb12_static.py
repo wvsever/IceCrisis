@@ -124,6 +124,17 @@ class RegionTests(unittest.TestCase):
         self.assertLess(pb.DETAIL_RESOLUTION, pb.RESOLUTION)
 
 
+class RenderPngTests(unittest.TestCase):
+    def test_binary_signature_and_dimensions(self):
+        # Minimal header fixture; this tests the render header contract, not decoding.
+        header = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", pb.RESOLUTION, pb.RESOLUTION)
+        data = header + bytes(100)
+        self.assertTrue(pb.valid_render_png(data, pb.RESOLUTION))
+        self.assertFalse(pb.valid_render_png(data, pb.DETAIL_RESOLUTION))
+        self.assertFalse(pb.valid_render_png(data[:24], pb.RESOLUTION))
+        self.assertFalse(pb.valid_render_png(b"\\x89PNG\\r\\n\\x1a\\n" + data[8:], pb.RESOLUTION))
+
+
 class TopologyTests(unittest.TestCase):
     def test_indexed_boundary_and_shared_edge(self):
         edges = [(0,1),(1,2),(2,0),(1,3),(3,2),(4,5)]
