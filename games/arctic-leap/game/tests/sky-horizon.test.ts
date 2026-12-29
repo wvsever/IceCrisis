@@ -9,12 +9,14 @@ test('directional horizon radiance matches the clear sky at the reference ray', 
   for (let i = 0; i <= 360; i++) {
     const heading = i * Math.PI / 180;
     const x = Math.sin(heading) / length, y = HORIZON_RISE / length, z = Math.cos(heading) / length;
-    const s = Math.max(0, x * SUN_DIRECTION.x + y * SUN_DIRECTION.y + z * SUN_DIRECTION.z);
+    const mu = x * SUN_DIRECTION.x + y * SUN_DIRECTION.y + z * SUN_DIRECTION.z;
     const a = 1 - Math.exp(-y * 8), b = 1 - Math.exp(-y * 1.5);
-    const glow = 0.22 * s ** 6 * Math.exp(-y * 4) + 0.35 * s ** 60;
+    const hg = (g: number) => ((1 - g) ** 2 / (1 + g * g - 2 * g * mu)) ** 1.5;
+    const glow = 0.22 * hg(0.45) * Math.exp(-y * 4) + 0.35 * hg(0.88);
+    const molecular = 0.92 + 0.04 * (1 + mu * mu);
     const expected = [0.50, 0.70, 0.86].map((c, channel) =>
-      (c * (1 - a) + [0.17, 0.41, 0.76][channel]! * a) * (1 - b) +
-      [0.075, 0.20, 0.46][channel]! * b + [1, 0.88, 0.70][channel]! * glow);
+      ((c * (1 - a) + [0.17, 0.41, 0.76][channel]! * a) * (1 - b) +
+      [0.075, 0.20, 0.46][channel]! * b) * molecular + [1, 0.88, 0.70][channel]! * glow);
     const actual = horizonRadiance(heading);
     actual.forEach((v, channel) => {
       expect(v).toBeCloseTo(expected[channel]!, 8);

@@ -1,5 +1,6 @@
 import { BackSide, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3, type Texture, type WebGLRenderer } from 'three';
 import { AURORA_GLSL } from './aurora';
+import { atmosphericResponse, ATMOSPHERIC_SCATTERING_GLSL } from './atmospheric-scattering';
 import { DAYLIGHT, dimmed, type LightProfile, type Radiance } from './light';
 
 const vec = (v: Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(5)).join(', ')})`;
@@ -13,10 +14,10 @@ export const HORIZON_RISE = 0.012;
 /** Clear-air component of skyColor in linear radiance, for normalized direction inputs. */
 export function clearSkyRadiance(x: number, y: number, z: number, light: LightProfile = DAYLIGHT): [number, number, number] {
   const { direction } = light.sun, { horizon, middle, zenith, glow: solar } = light.sky;
-  const h = Math.max(y, 0), s = Math.max(x * direction.x + y * direction.y + z * direction.z, 0);
+  const h = Math.max(y, 0), mu = x * direction.x + y * direction.y + z * direction.z;
   const a = 1 - Math.exp(-h * 8), b = 1 - Math.exp(-h * 1.5);
-  const glow = 0.22 * s ** 6 * Math.exp(-h * 4) + 0.35 * s ** 60;
-  const channel = (i: 0 | 1 | 2) => (horizon[i] * (1 - a) + middle[i] * a) * (1 - b) + zenith[i] * b + solar[i] * glow;
+  const { molecular, aerosol } = atmosphericResponse(h, mu);
+  const channel = (i: 0 | 1 | 2) => ((horizon[i] * (1 - a) + middle[i] * a) * (1 - b) + zenith[i] * b) * molecular + solar[i] * aerosol;
   return [channel(0), channel(1), channel(2)];
 }
 
@@ -31,6 +32,7 @@ export function horizonRadiance(heading: number, light: LightProfile = DAYLIGHT)
  */
 export const skyGlsl = (light: LightProfile) => /* glsl */ `
 ${sunGlsl(light)}
+${ATMOSPHERIC_SCATTERING_GLSL}
 // Two fixed-cost noise samples for the broad cloud bank, independent of quality.
 float skyHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -45,11 +47,11 @@ float skyNoise(vec2 p) {
 }
 vec3 skyColor(vec3 d, out float transmission) {
   transmission = 1.0;
-  float h = max(d.y, 0.0), s = max(dot(d, SUN), 0.0);
+  float h = max(d.y, 0.0), mu = dot(d, SUN), s = max(mu, 0.0);
   vec3 c = mix(${glslColor(light.sky.horizon)}, ${glslColor(light.sky.middle)}, 1.0 - exp(-h * 8.0));
   c = mix(c, ${glslColor(light.sky.zenith)}, 1.0 - exp(-h * 1.5));
-  float low = exp(-h * 4.0);
-  c += ${glslColor(light.sky.glow)} * (0.22 * pow(s, 6.0) * low + 0.35 * pow(s, 60.0));
+  vec2 response = atmosphericResponse(h, mu);
+  c = c * response.x + ${glslColor(light.sky.glow)} * response.y;
   // Continuous around the entire horizon; avoid atan seams and undefined reversed smoothstep.
   if (h > ${HORIZON_RISE.toFixed(3)} && h < 0.19) {
     vec2 p = d.xz * 5.0 + vec2(0.0, h * 26.0);
