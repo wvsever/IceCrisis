@@ -1,5 +1,5 @@
 import {
-  Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, DirectionalLight, Fog, Group, HemisphereLight, 
+  Box3, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, 
   LineBasicMaterial, LineLoop, Material, Mesh, MeshBasicMaterial, Object3D, Quaternion, Scene, Texture,
   Vector3, type PerspectiveCamera,
 } from 'three';
@@ -38,7 +38,7 @@ import { AURORA_STEPS, auroraGlow } from './aurora';
 import { fishWaterLight } from './moonlit-fish';
 import { Sharpness } from './sharpness';
 import { createSky, skyLight } from './sky';
-import { DAYLIGHT, type LightProfile } from './light';
+import { snowLight, DAYLIGHT, type LightProfile } from './light';
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
@@ -82,6 +82,7 @@ export class SceneView {
   private readonly snow?: Snow;
   /** Light that snow throws up at the bear: 1 on ice, little over water. */
   private bounce = 1;
+  private readonly ground: Color;
   private readonly shake: Shake;
   private readonly weathering = new CoatHistory();
   private readonly floes: Object3D[];
@@ -206,6 +207,7 @@ export class SceneView {
     this.dodges = course.fish.map(() => new FishDodge());
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
+    this.ground = snowLight(profile);
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, nodes ? nodeHair : undefined);
     this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean?.reflection ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
@@ -317,7 +319,7 @@ export class SceneView {
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
     this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
     this.bounce += (BOUNCE[bear.mode] - this.bounce) * Math.min(1, seconds * 5);
-    this.fur?.lit(this.bounce * (this.profile.night?.bounce ?? 1));
+    this.fur?.lit(this.bounce * (this.profile.night?.bounce ?? 1), this.ground);
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
     const weather = this.weathering.sample(alpha);

@@ -1,6 +1,6 @@
 import {
   CustomBlending, DoubleSide, InstancedBufferGeometry, Material, MeshStandardMaterial, OneFactor, SkinnedMesh, Vector3, ZeroFactor,
-  type BufferGeometry, type Camera, type Data3DTexture, type Object3D,
+  type BufferGeometry, type Camera, type Color, type Data3DTexture, type Object3D,
 } from 'three';
 import type { Level } from './lod';
 import type { Quality } from './quality';
@@ -120,6 +120,8 @@ export class Fur {
         skin.customDepthMaterial = furShadow();
         this.made.push(skin.customDepthMaterial);
       }
+      // Almost black, as in the wild; the painted brown would glow in the sun.
+      else if (mesh.material.name === 'bear-eye') mesh.material.color.setRGB(0.32, 0.27, 0.25);
       else if (mesh.material.name === 'bear-fur') {
         measureLocks(mesh.geometry, skin.geometry);
         const soft = this.hair(mesh.material, 'lock', true, mesh), hard = this.hair(mesh.material, 'lock', false, mesh);
@@ -149,8 +151,11 @@ export class Fur {
     this.uniforms.uCoatSnow.value = coatSnow;
   }
 
-  /** Light that comes up from the snow, 0 to 1. */
-  lit(bounce: number) { this.uniforms.uBounce.value = bounce; }
+  /** Light that comes up from the snow, 0 to 1, and what the snow sends up at 1. */
+  lit(bounce: number, ground?: Color) {
+    this.uniforms.uBounce.value = bounce;
+    if (ground) this.uniforms.uGround.value.copy(ground);
+  }
 
   /** The water that the bear is in: `height` tells how high it stands at a place. */
   float(height: (x: number, z: number) => number, x: number, z: number, time: number) {
