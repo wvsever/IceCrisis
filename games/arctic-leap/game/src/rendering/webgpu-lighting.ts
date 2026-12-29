@@ -85,9 +85,11 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
   // The direct disc is behind all cloud layers; do not add unattenuated sunlight
   // on top of a cloud. The broad atmospheric glow remains part of sky radiance.
   const transmission = cloudTransmissionNode(bank.mul(0.60), cirrus, layer?.opacity ?? float(0));
-  const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(0.99955, 0.9998, s))
+  const [discOuter, discInner] = light.sky.discEdge ?? [0.99955, 0.9998];
+  const disc = solarDisc ? rgb(light.sky.disc).mul(smoothstep(discOuter, discInner, s))
     .mul(light.sky.discStrength).mul(transmission) : vec3(0, 0, 0);
-  return mix(upper.add(disc), vec3(0.006, 0.042, 0.066), smoothstep(-0.04, 0, d.y).oneMinus());
+  const lower = vec3(0.006, 0.042, 0.066).mul(light.night ? rgb(light.night.fill) : vec3(1, 1, 1));
+  return mix(upper.add(disc), lower, smoothstep(-0.04, 0, d.y).oneMinus());
 }
 
 /** Shared atmospheric extinction scale in metres, matching the legacy film curve. */
