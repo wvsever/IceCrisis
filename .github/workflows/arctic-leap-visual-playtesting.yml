@@ -38,6 +38,12 @@ on:
         description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
         type: string
         required: false
+  # A new registered DEV revision gets immediate review-only screenshots.
+  # Component-only changes, TST promotion and ordinary main merges do not trigger this route.
+  push:
+    branches: [main]
+    paths:
+      - 'games/arctic-leap/development/assets/polar-bear-cub/manifest.json'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -74,14 +80,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
-      REQUESTED_STAGE: ${{ inputs.model_stage || 'legacy' }}
+      HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha || github.sha }}
+      REQUESTED_STAGE: ${{ github.event_name == 'push' && 'DEV' || inputs.model_stage || 'legacy' }}
       REQUESTED_REVISION: ${{ inputs.model_revision }}
-      REQUESTED_SELECTION: ${{ inputs.model_selection_commit }}
+      REQUESTED_SELECTION: ${{ github.event_name == 'push' && github.sha || inputs.model_selection_commit }}
       REQUESTED_RUN: ${{ inputs.build_run }}
-      PROFILE: ${{ inputs.profile || 'targeted' }}
+      PROFILE: ${{ github.event_name == 'push' && 'comprehensive' || inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
-      CATALOGUE_SLICE: ${{ inputs.catalogue_slice || 'all' }}
+      CATALOGUE_SLICE: ${{ github.event_name == 'push' && 'adult-dev-initial' || inputs.catalogue_slice || 'all' }}
     outputs:
       head: ${{ steps.plan.outputs.head }}
       revision: ${{ steps.plan.outputs.revision }}
@@ -104,6 +110,15 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
           fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$REQUESTED_STAGE" == DEV &&
+               "$REQUESTED_SELECTION" == "$HEAD_SHA" && "$PROFILE" == comprehensive &&
+               "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
+               -z "$REQUESTED_RUN" && -z "$REQUESTED_REVISION" ]]
+          fi
+          [[ "$CATALOGUE_SLICE" != adult-dev-initial || "$REQUESTED_STAGE" == DEV ]] || {
+            echo "::error::Adult DEV initial capture requires DEV; no legacy or TST substitution"; exit 1;
+          }
           case "$PROFILE" in targeted|comprehensive|preflight) ;; *) exit 1 ;; esac
           case "$BACKENDS" in both|webgpu|webgl2) ;; *) exit 1 ;; esac
           [[ "$PROFILE" == comprehensive || "$CATALOGUE_SLICE" == all ]] || { echo "::error::Catalogue slice requires comprehensive profile"; exit 1; }
@@ -112,7 +127,8 @@ jobs:
               [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
               ;;
             DEV|TST)
-              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
+              [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || ( "$GITHUB_EVENT_NAME" == push && "$REQUESTED_STAGE" == DEV ) ) &&
+                 "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
                 echo "::error::Explicit immutable Factory selection commit required for DEV/TST"; exit 1;
               }
               [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || {
@@ -138,10 +154,69 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          # Run the pointer transition policy fixtures even on ordinary PRs.
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          def revision(pointer):
+              if (not isinstance(pointer, dict) or set(pointer) != {"schemaVersion", "id", "stage", "revision"}
+                  or type(pointer["schemaVersion"]) is not int or pointer["schemaVersion"] != 1
+                  or pointer["id"] != "polar-bear-cub" or pointer["stage"] != "DEV"):
+                  raise ValueError("Invalid DEV pointer identity")
+              value = pointer["revision"]
+              if value is not None and (not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value)):
+                  raise ValueError("Invalid DEV revision")
+              return value
+
+          def transition(before, after):
+              old, new = revision(before), revision(after)
+              return new if new is not None and new != old else None
+
+          empty = {"schemaVersion": 1, "id": "polar-bear-cub", "stage": "DEV", "revision": None}
+          first, second = dict(empty, revision="a"*64), dict(empty, revision="b"*64)
+          assert transition(empty, first) == "a"*64
+          assert transition(first, second) == "b"*64
+          assert transition(first, first) is None
+          assert transition(first, empty) is None
+          assert transition(empty, empty) is None
+          for invalid in [dict(first, stage="TST"), dict(first, revision="main"), dict(first, schemaVersion=True)]:
+              try:
+                  transition(empty, invalid)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Invalid DEV pointer accepted")
+
+          if os.environ["GITHUB_EVENT_NAME"] == "push":
+              before, after = os.environ["PUSH_BEFORE"], os.environ["HEAD_SHA"]
+              if not re.fullmatch(r"[a-f0-9]{40}", before) or before == "0"*40:
+                  raise ValueError("Missing immutable previous main commit")
+              subprocess.run(["git", "merge-base", "--is-ancestor", before, after], check=True)
+              path = "games/arctic-leap/development/assets/polar-bear-cub/manifest.json"
+              def pointer(commit):
+                  entry = subprocess.check_output(["git", "ls-tree", "--full-tree", commit, "--", path], text=True)
+                  if not re.fullmatch(r"100644 blob [a-f0-9]{40}\t" + re.escape(path) + r"\n", entry):
+                      raise ValueError("DEV pointer is not a regular committed file")
+                  return json.loads(subprocess.check_output(["git", "show", commit + ":" + path]))
+              selected = transition(pointer(before), pointer(after))
+              with open(os.path.join(os.environ["RUNNER_TEMP"], "vpt-dev-transition"), "w") as out:
+                  out.write(selected or "")
+          PY
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            REQUESTED_REVISION="$(cat "$RUNNER_TEMP/vpt-dev-transition")"
+            if [[ -z "$REQUESTED_REVISION" ]]; then
+              echo "::notice::DEV pointer empty or unchanged; no browser captures or legacy substitution."
+              printf 'proceed=false\n' >> "$GITHUB_OUTPUT"
+              printf 'DEV pointer empty or unchanged; no capture scheduled.\n' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Registered DEV transition at immutable main checkout $HEAD_SHA: $REQUESTED_REVISION"
+          fi
           stage="$REQUESTED_STAGE"
           selection="$REQUESTED_SELECTION"
           receipt_hash=""
@@ -208,7 +283,9 @@ jobs:
             fi
           fi
           if [[ "$PROFILE" == comprehensive ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$CATALOGUE_SLICE" == orchestration-qualification ]]
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ||
+               ( "$GITHUB_EVENT_NAME" == pull_request && "$CATALOGUE_SLICE" == orchestration-qualification ) ||
+               ( "$GITHUB_EVENT_NAME" == push && "$CATALOGUE_SLICE" == adult-dev-initial ) ]]
             [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
               test -f "games/arctic-leap/game/$file" || { echo "::error::Missing pinned catalogue entry: $file"; exit 1; }
@@ -300,7 +377,12 @@ jobs:
                                            for light in ("daylight", "aurora") for quality in ("low", "medium"))
                               lanes.extend(dict(backend=backend, suite="environment", case=x)
                                            for x in ("fish-leap-daylight-medium", "splash-daylight-medium", "wake-daylight-medium"))
-              if profile == "comprehensive" and selected == "orchestration-qualification":
+              if profile == "comprehensive" and selected == "adult-dev-initial":
+                  if "slice" not in anatomy_profiles:
+                      raise ValueError("Pinned anatomy slice is unavailable")
+                  lanes = [dict(backend=backend, suite=suite, case=case)
+                           for backend in backends for suite, case in (("engine", "witness"), ("anatomy", "slice"))]
+              elif profile == "comprehensive" and selected == "orchestration-qualification":
                   # Both engine witnesses plus one representative route per
                   # catalogue. Software WebGL2 is the cheaper execution witness
                   # for the extra routes; this is not full backend coverage.
@@ -338,6 +420,16 @@ jobs:
                   raise ValueError("Unknown or invalid catalogue slice")
               return lanes
 
+          assert plan("comprehensive", "both", "adult-dev-initial", side_on=True, camera_batch=True) == [
+              dict(backend=backend, suite=suite, case=case)
+              for backend in ("webgpu", "webgl2") for suite, case in (("engine", "witness"), ("anatomy", "slice"))]
+          assert len(plan("comprehensive", "webgpu", "adult-dev-initial")) == 2
+          try:
+              plan("comprehensive", "both", "adult-dev-initial", {"full"})
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Missing initial anatomy slice accepted")
           assert len(plan("targeted", "both")) == 2
           assert len(plan("preflight", "both")) == 1
           assert len(plan("comprehensive", "both")) == 40
