@@ -193,13 +193,18 @@ jobs:
                 -f games/arctic-leap/game/e2e/visual-provenance.mjs ]] &&
              grep -Fq ARCTIC_LEAP_VPT_CAMERA games/arctic-leap/game/vite.config.ts; then
             [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
-            workflow=.github/workflows/arctic-leap-visual-playtesting.yml
-            base_blob="$(gh api "repos/$GITHUB_REPOSITORY/contents/$workflow?ref=$BASE_SHA" --jq .sha)"
-            head_blob="$(git rev-parse "$HEAD_SHA:$workflow")"
-            if [[ "$base_blob" != "$head_blob" ]]; then
-              PROFILE=comprehensive
-              CATALOGUE_SLICE=orchestration-qualification
-              echo "::notice::Workflow-definition change: exercising bounded catalogue adapter qualification."
+            # Compare the exact PR head against its merge base, not simply
+            # current base bytes: an unrelated branch behind main must not
+            # accidentally trigger diagnostic catalogue execution.
+            if changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" \
+              --jq '[.files[] | select(.filename == ".github/workflows/arctic-leap-visual-playtesting.yml" and .status != "removed")] | length')"; then
+              if [[ "$changed" == 1 ]]; then
+                PROFILE=comprehensive
+                CATALOGUE_SLICE=orchestration-qualification
+                echo "::notice::Workflow-definition change: exercising bounded catalogue adapter qualification."
+              fi
+            else
+              echo "::notice::Could not establish exact workflow change; preserving ordinary targeted capture."
             fi
           fi
           if [[ "$PROFILE" == comprehensive ]]; then
