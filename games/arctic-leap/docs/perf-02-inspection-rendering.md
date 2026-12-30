@@ -65,3 +65,22 @@ Within-run time reductions 18.5% and 26.1% for four and two samples; two-thread 
 ## Parallel worker experiment
 
 The parallel-workers suite compares two sequential four-thread control processes with two concurrent two-thread candidate processes. Each process opens one immutable saved variant master once and renders all 12 original captures; no model generation or asset changes. Workers are pinned to disjoint CPU affinity sets, require four allocated CPU slots, preserve eight samples, and record individual peak RSS, scene settings, original PNG hashes and exact provenance. Compare 24 pairs per trial and run both execution orders; group wall time includes process startup, scene load, render, hashing and worker reports, not the sum of overlapping individual render times. Per-process RSS is not simultaneous aggregate peak memory. This measures parallel independent variant camera groups, not per-camera sharding within one model. No performance or visual-equivalence claim for the new suite until actual execution and original-image review.
+
+## Measured parallel rendering results (2026-12-30)
+
+[Successful run 52830037116](https://github.com/wvsever/IceCrisis/actions/runs/52830037116), benchmark head 690f4b57dd5cf5be6c20ce7a97cbd0a1a4399249, output [artifact 18273024828](https://github.com/wvsever/IceCrisis/actions/runs/52830037116/artifacts/18273024828), ZIP SHA-256 b2fa6ae826d6940204c17c58de55b873b19c136dba0172c36f6151c2093ad2bc. Downloaded exact ZIP, verified CRC and report comparison hashes, independently decoded all 96 original RGB PNGs with Pillow and confirmed 48/48 identical pairs at 512×512.
+
+| Trial | Sequential group seconds | Parallel group seconds | Identical pairs |
+| --- | ---: | ---: | ---: |
+| Forward | 67.206 | 63.329 | 24/24 |
+| Reverse | 65.953 | 63.109 | 24/24 |
+
+Mean duration reduction about 5.05% (3.36 seconds); candidate workers peak individually at 716312–719420 KiB, sequential control workers at 729364–763144 KiB. Concurrent aggregate peak RSS was not measured. Keep parallel mode optional: marginal gain and increased possible aggregate memory, not universal default. This is measured for two original saved variants on one runner, not current Frost or a general hardware guarantee. No additive speedup claim across different experiments.
+
+## Denoising and adaptive sampling
+
+Original control has eight samples, adaptive sampling enabled, threshold 0.01, automatic minimum (0), denoising enabled. The denoise-adaptive suite retains eight samples, matched cameras, lighting, seed and output dimensions, and explicitly tests three diagnostic-only configurations: denoising off, fast denoising prefilter, and relaxed noise threshold 0.1 with minimum two samples. Persistence is disabled in these candidates to reduce confounding; candidate mode grouping remains a small previously measured difference. The fast-prefilter and relaxed options are not approved quality settings; compare original PNGs, record timing and investigate any pixel changes, including facial/coat details. Eight-sample standard remains the qualification control. Parallel workers reject diagnostic overrides.
+
+EEVEE is not a native CPU renderer: the [Blender 4.5 manual](https://docs.blender.org/manual/en/4.5/render/eevee/limitations/limitations.html) explicitly identifies GPU rendering and no planned CPU software support. Do not introduce paid/GPU infrastructure or treat a software graphics shim as supported or qualified performance. An optional local EEVEE diagnostic evaluation on a supported graphics device could be useful for geometry, but is outside the current CPU-only runner lane; no EEVEE performance measurement or image comparison is claimed.
+
+The new denoising/adaptive trials have not yet been executed or qualified.
