@@ -1,0 +1,55 @@
+name: Arctic Leap PB-08 groom review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/development/assets/polar-bear-cub/pb-08/**'
+      - '.github/workflows/arctic-leap-pb08-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-pb08-review-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  BLENDER_VERSION: '4.5.14'
+  BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+  PB08_DIR: games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  review:
+    name: Generate exact-head DEV grooming evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Acquire checksum-pinned Blender
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d "$RUNNER_TEMP/pb08-blender.XXXXXXXX")"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Generate and verify DEV-only master, GLB and regional review
+        run: |
+          set -euo pipefail
+          python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
+          (cd "$PB08_DIR" && "$python" -m unittest -v test_groom_statistics)
+          "$BLENDER_DIR/blender" -b -t 4 --python-exit-code 1 -P "$PB08_DIR/build_review.py" -- --expected-head "$HEAD_SHA" --out "$RUNNER_TEMP/pb08-review"
+          python3 "$PB08_DIR/review_contract.py" --head "$HEAD_SHA" --root "$RUNNER_TEMP/pb08-review"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctic-pb08-review-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb08-review
+          if-no-files-found: error
+          retention-days: 30

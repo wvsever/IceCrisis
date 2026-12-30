@@ -34,3 +34,15 @@ describe('PB-10 character review profiles', () => {
     expect(bearReviewBounce(bearReviewLight('polar-night')).strength).toBe(AURORA.night!.bounce);
   });
 });
+
+test('snow-rich candidate changes only bounded daylight bounce; night and disabled control remain intact', () => {
+  const light = bearReviewLight('daylight');
+  const baseline = bearReviewBounce(light), candidate = bearReviewBounce(light,true,0.75);
+  expect(candidate.strength).toBe(1.5);
+  expect(candidate.ground.equals(baseline.ground)).toBe(true);
+  expect(bearReviewBounce(light,true,0).strength).toBe(0);
+  expect(bearReviewBounce(light,true,1).strength).toBe(2);
+  expect(bearReviewBounce(light,false,0.75).strength).toBe(0);
+  expect(bearReviewBounce(bearReviewLight('polar-night'),true,0.75).strength).toBe(AURORA.night!.bounce);
+  for (const invalid of [-0.01,1.01,NaN,Infinity]) expect(()=>bearReviewBounce(light,true,invalid)).toThrow('coverage');
+});

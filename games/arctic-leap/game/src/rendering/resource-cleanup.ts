@@ -9,13 +9,17 @@ export class SceneResourceCleanup {
   private readonly released = new Set<Disposable>();
   private readonly errors: unknown[] = [];
 
+  /** A borrower excludes source-owned objects from scene-local release.
+   * Keep the borrower active until all scene cleanup has completed. */
+  constructor(private readonly protectedResource: (resource: Disposable) => boolean = () => false) {}
+
   run(action: () => void): void {
     try { action(); } catch (error) { this.errors.push(error); }
   }
 
   /** Mark before releasing: a throwing listener must not cause another attempt. */
   readonly release = (resource: Disposable): void => {
-    if (this.released.has(resource)) return;
+    if (this.released.has(resource) || this.protectedResource(resource)) return;
     this.released.add(resource);
     this.run(() => resource.dispose());
   };

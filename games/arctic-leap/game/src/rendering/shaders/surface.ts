@@ -1,8 +1,9 @@
 import { Color, NoColorSpace, type Texture } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { float, mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
+import { mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
 import { packedOrm } from './orm';
 import type { MaterialBindingBudget } from './binding-budget';
+import { defineMaterialVariants } from './material-variant';
 
 /** Linear working-space colours; metres, Y-up, seconds; never gameplay state. */
 export interface SurfaceInputs {
@@ -57,6 +58,19 @@ export function surfaceBindings(input: SurfaceInputs): MaterialBindingBudget {
   return { sampledTextures: count, samplers: count };
 }
 
+/** Declared application-level graph branches; not a complete Three pipeline key. */
+export const SURFACE_VARIANTS = defineMaterialVariants('shared-surface', 1, [
+  { name: 'baseMap', values: [false, true] },
+  { name: 'normalMap', values: [false, true] },
+  { name: 'ormMap', values: [false, true] },
+], 8);
+
+export function surfaceVariant(input: SurfaceInputs) {
+  return SURFACE_VARIANTS.select({
+    baseMap: !!input.map, normalMap: !!input.normalMap, ormMap: !!input.ormMap,
+  });
+}
+
 /** Ascending edges only, including for GLSL generation. */
 // Accept any scalar graph node (including swizzles and uniforms), not only conversion nodes.
 type ScalarNode = typeof positionWorld.y;
@@ -64,9 +78,8 @@ type ScalarNode = typeof positionWorld.y;
 export const heightBlend = (height: ScalarNode, lower: ScalarNode, upper: ScalarNode) =>
   smoothstep(lower, upper, height);
 
-/** Distance haze matching the legacy film curve. Exposure/output conversion belongs to the renderer. */
-export const airAmount = (distance: ScalarNode) =>
-  float(1).sub(distance.max(0).div(430).pow(1.35).negate().exp());
+/** Compatibility entry point; the shared atmosphere contract owns the graph. */
+export { daylightHazeNode as airAmount } from './atmosphere';
 
 /**
  * A small shared PBR building block, not a domain material.
@@ -96,6 +109,7 @@ export function createSurface(input: SurfaceInputs) {
   }
   return {
     material,
+    variant: surfaceVariant(input),
     update(next: SurfaceInputs) {
       validateSurfaceInputs(next);
       if (next.map !== map || next.normalMap !== normalMap || next.ormMap !== ormMap) throw Error('Surface texture changes require a new material');

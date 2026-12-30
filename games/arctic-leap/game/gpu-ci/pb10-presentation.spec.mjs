@@ -3,7 +3,7 @@ import { createServer } from 'vite';
 import { reviewHead, reviewAssetSha256 } from '../e2e/pb10-node.mjs';
 import { sha256 } from '../e2e/runtime-evidence.mjs';
 import { BEAR_REVIEW_LIGHTS } from '../src/rendering/bear-presentation-light.ts';
-import { REVIEW_ABLATIONS, REVIEW_PATCHES, reviewComponents } from '../src/rendering/bear-presentation-diagnostics.ts';
+import { REVIEW_ABLATIONS, REVIEW_PATCHES, reviewComponents, reviewSnowCoverage, reviewWetCoat } from '../src/rendering/bear-presentation-diagnostics.ts';
 
 test('PB-10 authored bear lighting on actual requested node backend', async ({ page, browser }, info) => {
   test.setTimeout(240_000);
@@ -34,10 +34,14 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
     const status = await page.evaluate(() => window.pb10Status);
     expect(status.status, status.reason).toBe('ready');
     expect(status.actual).toBe(requested);
-    const cases = [...BEAR_REVIEW_LIGHTS.map(profile => ({ profile, variant: 'dry' })),
-      { profile: 'neutral', variant: 'hidden' }, { profile: 'daylight', variant: 'no-bounce' }, { profile: 'daylight', variant: 'wet' },
-      ...REVIEW_ABLATIONS.map(variant => ({ profile: 'daylight', variant }))];
-    const frames = [];
+    // Group by profile to reuse PMREM generation; preserve all baseline cases.
+    const cases = BEAR_REVIEW_LIGHTS.flatMap(profile => [
+      { profile, variant: 'dry' },
+      ...(profile === 'neutral' ? [{ profile, variant: 'hidden' }] : []),
+      ...(profile === 'daylight' ? ['no-bounce','wet',...REVIEW_ABLATIONS,'snow-rich','snow-rich-wet'].map(variant => ({profile,variant})) : []),
+      ...(profile === 'golden-hour' ? [{profile,variant:'snow-rich'}] : []),
+    ]);
+    const frames = [], snowComparisons = [];
     try {
       for (const item of cases) {
         const f = await page.evaluate(({ profile, variant }) => window.pb10Draw(profile, variant), item);
@@ -52,11 +56,20 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
         expect(f.readback.bytes).toBe(f.width * f.height * 4);
         expect(f.readback.distinctColors).toBeGreaterThan(1);
         expect(f.readback.sha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(f.readback.nativeSha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(f.readback.nativeOrigin).toBe(requested === 'webgl2' ? 'bottom-left' : 'top-left');
+        expect(f.readback.displayOrigin).toBe('top-left');
+        if (item.profile === 'neutral' && item.variant === 'hidden') {
+          const {top,bottom} = f.readback.orientationProbe;
+          expect(top.reduce((a,b)=>a+b,0), 'Dark background must be above the snow plane').toBeLessThan(bottom.reduce((a,b)=>a+b,0));
+        }
         const components = reviewComponents(item.variant);
         expect(f.components).toEqual(components);
         expect(f.environmentIntensity).toBe(components.sky ? 1 : 0);
         if (!components.direct) expect(f.sun.intensity).toBe(0);
         if (!components.bounce) expect(f.bounce.strength).toBe(0);
+        expect(f.bounce.snowCoverage).toBe(reviewSnowCoverage(item.variant));
+        expect(f.wetCoat).toBe(reviewWetCoat(item.variant));
         expect(f.readback.patches.map(p => [p.name,p.sampleCount])).toEqual(REVIEW_PATCHES.map(p => [p.name,p.width*p.height]));
         for (const patch of f.readback.patches) {
           expect(patch.rgbMean).toHaveLength(3);
@@ -77,13 +90,32 @@ test('PB-10 authored bear lighting on actual requested node backend', async ({ p
       for (const variant of REVIEW_ABLATIONS) expect(digest('daylight',variant)).not.toBe(digest('daylight','dry'));
       expect(new Set(['direct-only','sky-only','bounce-only'].map(v => digest('daylight',v))).size).toBe(3);
       expect(new Set(frames.filter(f => f.variant === 'dry').map(f => f.readback.sha256)).size).toBe(BEAR_REVIEW_LIGHTS.length);
+      for (const [profile, baseline, candidate] of [
+        ['daylight','dry','snow-rich'], ['daylight','wet','snow-rich-wet'], ['golden-hour','dry','snow-rich'],
+      ]) {
+        const a = frames.find(f => f.profile === profile && f.variant === baseline);
+        const b = frames.find(f => f.profile === profile && f.variant === candidate);
+        expect(a.bounce.strength).toBe(1);
+        expect(b.bounce.strength).toBe(1.5);
+        for (const key of ['sun','environmentIntensity','components','wetCoat','coat']) expect(b[key]).toEqual(a[key]);
+        expect(b.bounce.ground).toEqual(a.bounce.ground);
+        expect(b.readback.sha256).not.toBe(a.readback.sha256);
+        const patches = b.readback.patches.map((p,i) => ({
+          name:p.name, baseline:a.readback.patches[i], candidate:p,
+          lumaDelta:p.lumaMean-a.readback.patches[i].lumaMean,
+        }));
+        // A stronger reflected-snow input must visibly contribute to at least
+        // one of the reviewed regions. No minimum artistic brightness target.
+        expect(patches.some(p => p.lumaDelta > 0)).toBe(true);
+        snowComparisons.push({profile,baseline,candidate,patches});
+      }
     } finally { await page.evaluate(() => { window.pb10Dispose(); window.pb10Dispose(); }); }
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
     expect(failedResources).toEqual([]);
     await info.attach('pb10-node-presentation', { body: JSON.stringify({ head, requested, actual: status.actual,
-      status: 'rendered', browser: browser.version(), assets, frames, errors, external, failedResources,
+      status: 'rendered', browser: browser.version(), assets, frames, snowComparisons, errors, external, failedResources,
       scope: 'exact-source controlled authored model fixture; not production build or physical GPU qualification' }, null, 2), contentType: 'application/json' });
   } finally { await server.close(); }
 });

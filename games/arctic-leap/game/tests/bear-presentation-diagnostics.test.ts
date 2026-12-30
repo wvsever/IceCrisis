@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { reviewComponents, REVIEW_ABLATIONS, reviewPatchStatistics } from '../src/rendering/bear-presentation-diagnostics';
+import { reviewComponents, REVIEW_ABLATIONS, reviewPatchStatistics, reviewSnowCoverage, reviewWetCoat, normalizeReviewReadback } from '../src/rendering/bear-presentation-diagnostics';
 
 describe('PB-10 controlled lighting diagnostics', () => {
   test('isolates each light input', () => {
@@ -25,5 +25,26 @@ describe('PB-10 controlled lighting diagnostics', () => {
     pixels[(133*640+245)*4]=255;
     expect(reviewPatchStatistics(pixels,640,360).map(p=>p.whiteEndpoint)).toEqual([1,0]);
     expect(()=>reviewPatchStatistics(pixels.subarray(0,20),640,360)).toThrow('dimensions');
+  });
+});
+
+describe('PB-10 readback orientation and snow coverage', () => {
+  test('normalizes native WebGL2 rows without changing WebGPU or input bytes', () => {
+    const native = Uint8Array.from([1,2,3,255,4,5,6,255,7,8,9,255,10,11,12,255]);
+    const inverted = Uint8Array.from([7,8,9,255,10,11,12,255,1,2,3,255,4,5,6,255]);
+    expect(Array.from(normalizeReviewReadback(native,2,2,'webgl2'))).toEqual(Array.from(inverted));
+    expect(Array.from(normalizeReviewReadback(native,2,2,'webgpu'))).toEqual(Array.from(native));
+    expect(native[0]).toBe(1);
+    expect(()=>normalizeReviewReadback(native,2,3,'webgpu')).toThrow('dimensions');
+    expect(()=>normalizeReviewReadback(native,2,2,'unknown')).toThrow('backend');
+  });
+  test('retains the baseline and separates snow-rich wet and dry controls', () => {
+    expect(reviewSnowCoverage('dry')).toBe(0.5);
+    expect(reviewSnowCoverage('wet')).toBe(0.5);
+    expect(reviewSnowCoverage('snow-rich')).toBe(0.75);
+    expect(reviewSnowCoverage('snow-rich-wet')).toBe(0.75);
+    expect(reviewWetCoat('snow-rich')).toBe(false);
+    expect(reviewWetCoat('snow-rich-wet')).toBe(true);
+    expect(reviewComponents('snow-rich')).toEqual(reviewComponents('dry'));
   });
 });

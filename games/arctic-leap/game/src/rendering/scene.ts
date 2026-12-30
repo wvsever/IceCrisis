@@ -167,7 +167,12 @@ export class SceneView {
       container.append(this.graphics.canvas);
       if (nodes) {
         this.nodePresentation = new NodePresentation(nodes);
-        this.nodePresentation.onTime = (time) => { this.resizing = this.sharpness.measured(time, performance.now()) || this.resizing; };
+        this.nodePresentation.onResolutionChange = () => this.sharpness.resetMeasurements();
+        this.nodePresentation.onTime = (time) => {
+          const changed = this.sharpness.measured(time, performance.now());
+          this.resizing = changed || this.resizing;
+          return changed;
+        };
       }
     }
 
@@ -541,10 +546,9 @@ export class SceneView {
   private readonly point = new Vector3();
 
   /** Releases every GPU resource and the canvas. */
-  dispose() {
+  dispose(cleanup = new SceneResourceCleanup()) {
     if (this.disposed) return;
     this.disposed = true;
-    const cleanup = new SceneResourceCleanup();
     cleanup.run(() => this.stats?.dispose());
     cleanup.run(() => this.nodePresentation?.dispose());
     cleanup.run(() => this.detail.dispose(cleanup.release));

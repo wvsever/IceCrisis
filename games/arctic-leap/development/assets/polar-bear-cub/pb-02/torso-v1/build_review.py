@@ -15,11 +15,14 @@ sys.path.insert(0, str(REPO / "games/arctic-leap/factory/producer"))
 import bear
 import bear_rig
 import worker
+# Blender --python does not guarantee that the script directory is on sys.path.
+sys.path.insert(0, str(HERE))
 from body_profile import review_field
 
 
 def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def render(out):
@@ -28,11 +31,20 @@ def render(out):
     rig.data.pose_position = "REST"
     fur = bpy.data.objects["Bear fur cards"]
     bpy.context.view_layer.update()
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 24
+    scene.cycles.use_denoising = True
+    scene.cycles.seed = 7
+    scene.cycles.use_animated_seed = False
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 2
     scene.render.resolution_x = 1100
     scene.render.resolution_y = 900
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.color_depth = "8"
     scene.world = bpy.data.worlds.new("PB02 neutral world")
     scene.world.use_nodes = True
     scene.world.node_tree.nodes["Background"].inputs[0].default_value = (.45,.45,.45,1)
@@ -72,7 +84,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",required=True,type=Path)
     parser.add_argument("--expected-head",required=True)
-    parser.add_argument("--variant",choices=("baseline","pb02"),required=True)
+    parser.add_argument("--variant",choices=("baseline","pb02","pb02-v2"),required=True)
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     head = subprocess.check_output(["git","-C",str(REPO),"rev-parse","HEAD"],text=True).strip()
     if head != args.expected_head:
@@ -87,6 +99,10 @@ def main():
     out.mkdir(parents=True,exist_ok=False)
     if args.variant == "pb02":
         bear.field = review_field(bear.field,bear_rig.SHIFT)
+    elif args.variant == "pb02-v2":
+        sys.path.insert(0, str(HERE.parent / "torso-v2"))
+        from adult_body_profile import review_field as adult_field
+        bear.field = adult_field(bear.field, bear_rig.SHIFT)
     facts = worker.build("polar-bear-cub",out)
     render(out)
     report = {"head":head,"variant":args.variant,"facts":facts,

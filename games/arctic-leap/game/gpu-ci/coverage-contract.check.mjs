@@ -30,11 +30,11 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 19);
+  assert.equal(rows.length, 20);
   assert.equal(requiredProbes('capability', 'webgl2').length, 18);
   for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
-  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 19);
+  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 20);
 });
 
 test('ice and composition standalone receipts reject wrong head, backend and incomplete results', () => {
@@ -168,5 +168,68 @@ test('playable replay is mandatory on the WebGPU lane and rejects malformed or d
   ]) {
     const bad = structuredClone(good); mutate(bad);
     assert.equal(accepted(input(bad)), false, mutate.toString());
+  }
+});
+
+test('core receipts require actual functional and security observations, not green labels', () => {
+  const cases = {
+    capability: [
+      x => { delete x.checks; }, x => { x.secureContext=false; }, x => { x.error='failure'; },
+      x => { x.checks.pixel=[0,0,0,255]; }, x => { delete x.browser; },
+    ],
+    'game-startup': [x=>{x.secureContext=false;},x=>{x.external=['https://example.invalid'];},
+      x=>{x.errors=['page error'];},x=>{delete x.errors;}],
+    'negative-shader-paths': [x=>{x.invalidShaderRejected=false;},x=>{x.recovered=false;},x=>{delete x.recovered;}],
+    'csp-negative-paths': [x=>{x.fetchBlocked=false;},x=>{x.scriptBlocked=false;},x=>{x.localOK=false;},
+      x=>{x.externalExecuted=true;},x=>{x.attempts=['https://gpu-ci.invalid/connect'];},
+      x=>{x.violations.pop();},x=>{x.violations[0].disposition='report';},
+      x=>{x.violations[0].blocked='https://unrelated.invalid';}],
+    'insecure-context': [x=>{x.secure=true;},x=>{x.gpuExposed=true;},x=>{x.protocol='https:';}],
+  };
+  for (const api of ['webgpu','webgl2']) for (const row of requiredProbes('capability',api)) {
+    const w=row.witnesses.find(w=>w.core);
+    if(!w) continue;
+    const good=newDomainValue(w,head,api);
+    const accepted=value=>!inspectRequired({suite:'capability',backend:api,head,
+      tests:[{name:row.file+' > '+row.title,outcome:'expected',
+        attempts:[{status:'passed',witnesses:[record(w.name,value)]}]}]}).some(m=>m.title===row.title);
+    assert.ok(accepted(good),api+'/'+w.name);
+    assert.equal(accepted({head,requested:api,actual:api,status:'verified'}),false,w.name);
+    const extra=w.name==='capability'?(api==='webgpu'?[
+      x=>{x.adapter={isFallbackAdapter:false,vendor:'hardware'};},x=>{x.checks.compute=41;},
+      x=>{x.checks.compilation=[{type:'error',message:'WGSL failed'}];},x=>{x.checks.validation='invalid';},
+      x=>{x.checks.uncaptured=['GPU error'];},x=>{x.checks.deviceLoss='unknown';},x=>{x.checks.reinitialize=false;}
+    ]:[x=>{x.renderer='hardware';}]):w.name==='negative-shader-paths'?(api==='webgpu'?[
+      x=>{x.rejected=false;},x=>{x.messages=[];},x=>{x.validation=null;},x=>{x.subsequentError='error';}
+    ]:[x=>{x.log='';},x=>{x.error=1282;},x=>{x.pixel=[255,0,0,255];}]):[];
+    for(const mutate of [...cases[w.name],...extra]){
+      const bad=structuredClone(good);mutate(bad);
+      assert.equal(accepted(bad),false,api+'/'+w.name+' '+mutate.toString());
+    }
+  }
+});
+
+test('playable loss receipt requires the actual device, frozen authoritative state and clean new session', () => {
+  const row=requiredProbes('capability',backend).find(r=>r.file==='playable-device-loss.spec.mjs');
+  const w=row.witnesses[0], good=newDomainValue(w,head,backend);
+  const input=value=>({suite:'capability',backend,head,tests:[{name:row.file+' > '+row.title,
+    outcome:'expected',attempts:[{status:'passed',witnesses:[record(w.name,value)]}]}]});
+  const accepted=x=>!inspectRequired(x).some(m=>m.title===row.title);
+  assert.ok(accepted(input(good)));
+  assert.equal(accepted({...input(good),tests:[]}),false);
+  const skipped=input(good);skipped.tests[0].attempts[0].status='skipped';
+  assert.equal(accepted(skipped),false);
+  for(const mutate of [
+    x=>{x.head='b'.repeat(40);},x=>{x.before.actual='webgl2';},x=>{x.before.graphics.gpuFramesCompleted=0;},
+    x=>{x.lossReason='unknown';},x=>{x.frozen.graphics.phase='ready';},x=>{x.frozen.graphics.gpuFailure=null;},
+    x=>{x.afterResume.state.tick++;},x=>{x.afterRestart.state.bear.floe++;},x=>{x.afterInput.paused=false;},
+    x=>{x.disposed.phase='lost';},x=>{x.oldAfterFresh.state.tick++;},x=>{x.distinctDevice=false;},
+    x=>{x.distinctCanvas=false;},x=>{x.distinctView=false;},x=>{x.fresh.actual='webgl2';},
+    x=>{x.fresh.state.score.fish=1;},x=>{x.fresh.state.bear.floe=2;},x=>{x.freshFinal.graphics.gpuFramesCompleted=1;},
+    x=>{x.freshDisposed.phase='ready';},x=>{x.freshLossReason='unknown';},
+    x=>{x.errors.push('page error');},x=>{x.external.push('https://example.invalid');}
+  ]) {
+    const bad=structuredClone(good);mutate(bad);
+    assert.equal(accepted(input(bad)),false,mutate.toString());
   }
 });
