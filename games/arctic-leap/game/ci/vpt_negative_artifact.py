@@ -76,7 +76,8 @@ def run(archive, metadata, backend, out):
             raise ValueError("A current transport-indexed baseline is required")
         if not all(row["provenanceStatus"] in {
             "verified-served-build-decoded-instance-and-backend",
-            "verified-served-build-decoded-material-bindings-and-backend"
+            "verified-served-build-decoded-material-bindings-and-backend",
+            "verified-served-build-decoded-fur-pipeline-and-backend"
         } for row in baseline["cases"]):
             raise ValueError("A current served-build provenance baseline is required")
         with zipfile.ZipFile(archive) as z:
