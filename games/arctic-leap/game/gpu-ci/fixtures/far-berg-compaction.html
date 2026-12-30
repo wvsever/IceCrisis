@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>WG-06 iceberg compaction witness</title><link rel="icon" href="data:,"></head>
+<body style="margin:0"><script type="module">
+import { Frustum, Matrix4, Mesh, PerspectiveCamera, Scene } from 'three';
+import { RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { farBergGeometry } from '../../src/rendering/scenery.ts';
+import { createFarBergNodeMaterial } from '../../src/rendering/far-berg-node.ts';
+import { FarBergIndexCompaction } from '../../src/rendering/far-berg-index-compaction.ts';
+import { DAYLIGHT } from '../../src/rendering/light.ts';
+const requested = new URLSearchParams(location.search).get('backend');
+async function initialize() {
+  const renderer = new WebGPURenderer({ antialias: false, forceWebGL: requested === 'webgl2' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : renderer.backend.isWebGLBackend ? 'webgl2' : 'unknown';
+  if (actual !== requested) { renderer.dispose(); throw Error('Unexpected backend ' + actual); }
+  const device = actual === 'webgpu' ? renderer.backend.device : undefined;
+  if (actual === 'webgpu' && !device) throw Error('Missing device');
+  const errors = [];
+  let loss;
+  if (device) {
+    device.lost.then(info => { loss = info.reason; });
+    device.addEventListener('uncapturederror', event => errors.push(event.error.message));
+  }
+  const width = 320, height = 180, target = new RenderTarget(width, height);
+  renderer.setPixelRatio(1); renderer.setSize(width, height);
+  renderer.setClearColor(0x243b52); renderer.info.autoReset = false;
+  renderer.setRenderTarget(target);
+  const capture = document.createElement('canvas');
+  capture.width = width * 2; capture.height = height; document.body.append(capture);
+  const ctx = capture.getContext('2d');
+  if (!ctx) throw Error('Missing capture context');
+  const source = [
+    { x: -25, z: -180 }, { x: 30, z: -185 },
+    { x: 180, z: 0 }, { x: 185, z: 50 },
+  ].map((p, i) => farBergGeometry([{ ...p, kind: 'table', yaw: i * 0.3, width: 35, depth: 24, height: 18 + i * 2, seed: 145 + i * 78 }]));
+  const material = createFarBergNodeMaterial('high', DAYLIGHT);
+  const baseline = new Scene();
+  const originals = source.map(g => new Mesh(g, material));
+  baseline.add(...originals);
+  const makeView = () => {
+    const compactor = new FarBergIndexCompaction(source), scene = new Scene();
+    const mesh = new Mesh(compactor.geometry, material);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return { compactor, scene, mesh };
+  };
+  const views = { main: makeView(), reflection: makeView() };
+  const camera = new PerspectiveCamera(38, width / height, 0.15, 1300);
+  camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix();
+  function setCamera(heading) {
+    camera.position.set(0, 5, 0);
+    camera.lookAt(Math.sin(heading) * 180, 8, -Math.cos(heading) * 180);
+    camera.updateMatrixWorld(true);
+    return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+  }
+  async function render(scene) {
+    if (device) device.pushErrorScope('validation');
+    try {
+      await renderer.compileAsync(scene, camera);
+      renderer.info.reset();
+      renderer.render(scene, camera);
+      const { drawCalls: draws, triangles } = renderer.info.render;
+      const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      if (device) await device.queue.onSubmittedWorkDone();
+      if (bytes.length !== width * height * 4) throw Error('Invalid RGBA readback');
+      return { draws, triangles, bytes: new Uint8ClampedArray(bytes) };
+    } finally {
+      if (device) {
+        const validation = await device.popErrorScope();
+        if (validation) errors.push(validation.message);
+      }
+    }
+  }
+  const checksum = bytes => {
+    let h = 2166136261;
+    for (const byte of bytes) h = Math.imul(h ^ byte, 16777619);
+    return h >>> 0;
+  };
+  const snapshot = view => ({
+    version: view.compactor.geometry.index.version,
+    count: view.compactor.geometry.drawRange.count,
+    hash: checksum(new Uint8Array(view.compactor.geometry.index.array.buffer)),
+  });
+  window.compareBergs = async (name, heading) => {
+    const view = views[name], other = views[name === 'main' ? 'reflection' : 'main'];
+    const before = snapshot(other), frustum = setCamera(heading);
+    const work = { ...view.compactor.update(frustum) };
+    view.mesh.visible = work.draws > 0;
+    const a = await render(baseline), b = await render(view.scene);
+    if (loss || errors.length) throw Error(JSON.stringify({ loss, errors }));
+    let changed = 0, maxDelta = 0, sum = 0;
+    const colors = new Set();
+    for (let i = 0; i < a.bytes.length; i += 4) {
+      let pixel = 0;
+      for (let n = 0; n < 4; n++) {
+        const delta = Math.abs(a.bytes[i+n] - b.bytes[i+n]);
+        pixel = Math.max(pixel, delta); sum += delta; maxDelta = Math.max(maxDelta, delta);
+      }
+      if (pixel > 0) changed++;
+      colors.add((a.bytes[i] << 16) | (a.bytes[i+1] << 8) | a.bytes[i+2]);
+    }
+    ctx.putImageData(new ImageData(a.bytes, width, height), 0, 0);
+    ctx.putImageData(new ImageData(b.bytes, width, height), width, 0);
+    return { actual, name, heading, work, baseline: { draws: a.draws, triangles: a.triangles, hash: checksum(a.bytes) },
+      compacted: { draws: b.draws, triangles: b.triangles, hash: checksum(b.bytes) },
+      pixels: width * height, changed, maxDelta, meanDelta: sum / a.bytes.length, distinctColors: colors.size,
+      otherBefore: before, otherAfter: snapshot(other), current: snapshot(view) };
+  };
+  window.disposeCompaction = () => {
+    baseline.clear();
+    for (const view of Object.values(views)) { view.scene.clear(); view.compactor.dispose(); }
+    source.forEach(g => g.dispose()); material.dispose();
+    renderer.setRenderTarget(null); target.dispose(); renderer.dispose(); renderer.domElement.remove(); capture.remove();
+  };
+  window.compactionStatus = { status: 'ready', actual };
+}
+initialize().catch(error => { window.compactionStatus = { status: 'failed', reason: String(error) }; });
+</script></body></html>

@@ -50,6 +50,16 @@ export class Afloat {
   private since = -Infinity;
   private mode: Bear['mode'] = 'ice';
 
+  snapshot() {
+    return { height: this.height, back: this.back, pitch: this.pitch, falling: this.falling,
+      kept: this.kept, since: this.since, mode: this.mode };
+  }
+
+  restore(snapshot: ReturnType<Afloat['snapshot']>) {
+    const { height, back, pitch, falling, kept, since, mode } = snapshot;
+    Object.assign(this, { height, back, pitch, falling, kept, since, mode });
+  }
+
   reset() { this.height = this.back = this.pitch = this.falling = this.kept = 0; this.since = -Infinity; this.mode = 'ice'; }
 
   update(course: Course, bear: Bear, at: Vec3, yaw: number, time: number, seconds: number) {
