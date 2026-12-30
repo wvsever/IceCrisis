@@ -62,6 +62,15 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
         (mode === 'coat' ? presentation.shellLayers <= 0 : presentation.shellLayers !== 0 || presentation.furLocks !== 0) ||
         (mode === 'wireframe' && presentation.meshes.some(mesh => !mesh.wireframe)))
       throw Error('Presented diagnostic surface or lighting does not match requested mode');
+    if (settings.diagnosticCameraBatch && mode === 'coat') {
+      const inputs = presentation.coatInputs, coat = frame.bearProvenance.coat;
+      if (!inputs || !coat || !Number.isSafeInteger(inputs.layers) || inputs.layers <= 0 ||
+          inputs.layers !== presentation.shellLayers || inputs.layers !== coat.shellLayers || inputs.layers !== coat.shellBudget ||
+          inputs.pipeline !== (settings.backend === 'webgpu' ? 'webgpu-tsl' : 'webgl2-glsl') ||
+          ![inputs.wet, inputs.wetLine, inputs.snow, inputs.coatSnow, inputs.bounce, inputs.lap,
+            ...inputs.ground, ...inputs.sea].every(Number.isFinite))
+        throw Error('Missing or inconsistent fixed batch coat inputs');
+    }
     const isolation = diagnostic.isolation;
     if (isolation?.mode !== settings.diagnosticEnvironment || (isolation && (!isolation.fogDisabled ||
         !isolation.environmentLightingRetained || !isolation.visibleBearRoot || isolation.hiddenRootCount <= 0 ||
@@ -323,7 +332,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         requireFrame(before, caseSettings, tick);
         if (frozen) {
           const invariant = (frame: Snapshot) => ({ state: frame.state, animation: frame.animation,
-            aim: frame.aim, bearProvenance: frame.bearProvenance, viewport: frame.viewport, context: frame.context,
+            aim: frame.aim, bearProvenance: frame.bearProvenance, coatInputs: frame.camera?.diagnostic?.presentation?.coatInputs ?? null,
+            viewport: frame.viewport, context: frame.context,
             backend: frame.graphics.backend, desiredCamera: frame.desiredCamera });
           const changed = divergence(invariant(frozen), invariant(before), 'frozen-camera-batch', 0);
           if (changed) throw Error('Camera batch changed frozen pose or model: ' + changed);

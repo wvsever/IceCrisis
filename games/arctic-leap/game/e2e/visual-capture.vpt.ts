@@ -33,10 +33,12 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
   if (environment.VPT_CAMERA_BATCH === '1') {
     // Separate opt-in qualification; each fresh baseline uses the identical
     // fixed-detail batch configuration, but only one view and one context.
-    const views = ['front', 'left', 'rear'] as const;
+    const surface = environment.VPT_CAMERA_BATCH_SURFACE ?? 'geometry';
+    if (surface !== 'geometry' && surface !== 'coat') throw Error('Unsupported camera batch witness surface');
+    const views = surface === 'coat' ? ['front', 'face', 'front-left-paw', 'left', 'front'] as const : ['front', 'left', 'rear'] as const;
     const cases = views.map((view,i) => ({ id: 'batch-' + i, tick: 0, hud: false, diagnosticView: view }));
     const fixed: CaptureSettings = { ...settings, diagnosticView: views[0], diagnosticLight: 'neutral',
-      diagnosticSurface: 'geometry', diagnosticEnvironment: 'isolated', diagnosticPose: undefined, diagnosticCameraBatch: true };
+      diagnosticSurface: surface, diagnosticEnvironment: 'isolated', diagnosticPose: undefined, diagnosticCameraBatch: true };
     await mkdir(out, { recursive: true });
     const run = (directory: string, selection: typeof cases, config: CaptureSettings) =>
       runVisualCapture(browser, {settings:config, baseURL:baseURL!, outputDir:join(out,directory), cases:selection, tape:()=>[]});
@@ -54,10 +56,14 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
         sameModel:JSON.stringify(item.frame.bearProvenance)===JSON.stringify(other.frame.bearProvenance),
         reusedSha256:item.sha256,freshSha256:other.sha256};
     });
-    const report = {schema:1,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
+    const report = {schema:1,surface,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
     await writeFile(join(out,'camera-batch-comparison.json'),JSON.stringify(report,null,2),{flag:'wx'});
     await info.attach('camera-batch-comparison.json',{path:join(out,'camera-batch-comparison.json'),contentType:'application/json'});
     expect(reused.cameraBatch?.cameraRedraws).toBe(views.length-1);
+    if (surface === 'coat') {
+      expect(reused.captures[0]!.sha256).toBe(reused.captures.at(-1)!.sha256);
+      expect(reused.captures[0]!.frame.camera?.diagnostic?.presentation?.coatInputs).toBeDefined();
+    }
     for(const match of matches) expect(match).toMatchObject({samePixels:true,sameState:true,sameCamera:true,sameModel:true});
     return;
   }
