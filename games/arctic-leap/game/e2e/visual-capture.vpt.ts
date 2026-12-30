@@ -44,7 +44,7 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
     const reused = await run('reused', cases, fixed);
     const reusedMs = performance.now() - reusedStart;
     const freshStart = performance.now();
-    const fresh = [];
+    const fresh: Awaited<ReturnType<typeof run>>[] = [];
     for (const item of cases) fresh.push(await run('fresh-' + item.id, [item], {...fixed, diagnosticView:item.diagnosticView}));
     const freshMs = performance.now() - freshStart;
     const matches = reused.captures.map((item,i) => {
