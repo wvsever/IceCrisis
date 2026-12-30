@@ -1,11 +1,11 @@
-/** Cold, weathered riveted steel for the stranded steamer. The local-space pattern moves with the hull. */
+/** Cold, weathered plated steel for the stranded steamer. The local-space pattern moves with the hull. */
 import type { Texture } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, fract, max, mix, normalWorldGeometry, positionLocal, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 
 export function wreckSteel(noise: Texture) {
   const m = new MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0.08 });
-  m.name = 'weathered riveted hull';
+  m.name = 'weathered plated hull';
   const p = positionLocal.toVarying();
   const broad = texture(noise, p.zy.mul(vec2(0.055, 0.09))).r.toVar();
   const streak = texture(noise, p.zy.mul(vec2(0.37, 0.045))).r.toVar();
