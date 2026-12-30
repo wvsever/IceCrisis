@@ -1,4 +1,4 @@
-import { WebGLRenderer, type Camera, type Scene } from 'three';
+import { REVISION, WebGLRenderer, type Camera, type Scene } from 'three';
 
 /** The active gameplay backend, not a browser capability guess. */
 export type GraphicsBackend = 'webgl2' | 'webgpu';
@@ -6,6 +6,8 @@ export type GraphicsPhase = 'ready' | 'lost' | 'disposed';
 export interface GraphicsDiagnostics {
   backend: GraphicsBackend;
   phase: GraphicsPhase;
+  /** Identity of the live renderer; never a separate capability probe. */
+  rendererIdentity?: { threeRevision: string; adapter?: { vendor: string; architecture: string; device: string; description: string; isFallbackAdapter: boolean | null }; device?: { features: string[]; maxTextureDimension2D: number; maxBindGroups: number } };
 }
 export interface SceneRenderer {
   readonly canvas: HTMLCanvasElement;
@@ -39,7 +41,7 @@ export class LegacyGraphics implements SceneRenderer {
   }
 
   get canvas() { return this.legacy.domElement; }
-  get diagnostics(): GraphicsDiagnostics { return { backend: 'webgl2', phase: this.phase }; }
+  get diagnostics(): GraphicsDiagnostics { return { backend: 'webgl2', phase: this.phase, rendererIdentity: { threeRevision: REVISION } }; }
 
   private lost = (event: Event) => {
     event.preventDefault();
