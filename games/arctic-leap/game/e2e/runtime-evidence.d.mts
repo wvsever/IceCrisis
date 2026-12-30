@@ -7,3 +7,5 @@ export function verifyAssetReceipts(expectedPaths: readonly string[], receipts: 
 export function sha256(bytes: string | Uint8Array): string;
 export function requireExactHead(expected: string, actual: string): void;
 export function inventoryDigest(files: readonly { path: string; bytes: number; sha256: string }[]): string;
+
+export function captureBuildInventory(expected: string, staged?: 'DEV' | 'TST'): Promise<{ status: 'hashed-static-build'; commit: string; digest: string; files: AssetFile[] }>;

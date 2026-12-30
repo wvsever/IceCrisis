@@ -9,8 +9,10 @@ import { courseProfile } from '../src/world/generate';
 import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
 import { driveTape, startReplay } from './replay-harness';
 import { analyzeCapturedMotion } from './visual-capture-motion';
-import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, type AssetReceipt } from './runtime-evidence.mjs';
+import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, captureBuildInventory, type AssetReceipt } from './runtime-evidence.mjs';
 import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureManifest, type CaptureSettings, type CaptureCase } from './visual-capture-contract';
+
+import { servedPath, verifyServedFile, type ServedResponse } from './served-build.mjs';
 
 type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string };
 const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
@@ -116,7 +118,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       base.username || base.password || base.search || base.hash)
     throw new Error('Capture requires a local verified game preview origin');
   const actualHead = checkoutHead();
-  if (environment.CI || environment.HEAD_SHA) requireExactHead(environment.HEAD_SHA ?? '', actualHead);
+  requireExactHead(environment.HEAD_SHA ?? '', actualHead);
   await mkdir(run.outputDir, { recursive: false });
   const errors: string[] = [], receipts: Promise<AssetReceipt>[] = [];
   let context: Awaited<ReturnType<Browser['newContext']>> | undefined;
@@ -150,6 +152,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       if (legacy?.schemaVersion !== 1 || legacy.stage !== 'LEGACY' || legacy.releaseEligible !== false ||
           legacy.qualification !== 'UNVERIFIED') throw Error('Expected non-release legacy static build receipt');
     }
+    const frozenBuild = await captureBuildInventory(actualHead, staged);
+    const frozenFiles = new Map(frozenBuild.files.map(file => [file.path, file]));
+    const servedResponses: ServedResponse[] = [];
     stage = 'browser-startup';
     context = await browser.newContext({ baseURL: base.href, viewport: settings.viewport,
       deviceScaleFactor: settings.dpr, reducedMotion: 'no-preference', serviceWorkers: 'block' });
@@ -162,13 +167,30 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         errors.push('console: ' + message.text());
     });
     page.on('requestfailed', request => errors.push('request failed: ' + request.url() + ' ' + request.failure()?.errorText));
-    // Routing disables HTTP cache. Reject external runtime requests rather than
-    // using an external image, fallback CDN or asset service.
-    await page.route('**/*', route => {
-      const url = new URL(route.request().url());
-      if (url.origin === base.origin || ['data:', 'blob:'].includes(url.protocol)) return route.continue();
-      errors.push('external request: ' + url.href);
-      return route.abort();
+    // All HTTP responses, including dynamic modules, pass through this gate
+    // before Chromium can parse or decode them. Service workers are blocked.
+    await context.route('**/*', async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (['data:', 'blob:'].includes(url.protocol)) return route.continue();
+      try {
+        if (request.method() !== 'GET' || request.redirectedFrom()) throw Error('Unexpected method or redirect');
+        const type = request.resourceType(), path = servedPath(url.href, base.origin, type);
+        const file = frozenFiles.get(path);
+        if (!file) throw Error('Unexpected runtime resource: ' + path);
+        if (servedResponses.length >= 512) throw Error('Runtime response ledger limit');
+        const response = await route.fetch({ maxRedirects: 0, timeout: 30_000 });
+        try {
+          const body = await response.body();
+          verifyServedFile(file, path, response.status(), body);
+          const headers = response.headers();
+          delete headers['content-encoding']; delete headers['content-length']; delete headers['transfer-encoding'];
+          servedResponses.push({ path, type, status: response.status(), bytes: body.byteLength, sha256: sha256(body) });
+          await route.fulfill({ status: response.status(), headers, body });
+        } finally { await response.dispose(); }
+      } catch (error) {
+        errors.push('served build: ' + String(error));
+        await route.abort().catch(() => {});
+      }
     });
     page.on('response', response => {
       const url = new URL(response.url());
@@ -249,6 +271,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
       settings, stageManifest, stageManifestSha256: sha256(stageBytes), browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
       courseSha256, tapeSha256, assets, captures, ...(motionAnalysis ? { motionAnalysis } : {}),
+      servedBuild: { buildInventorySha256: frozenBuild.digest, responses: servedResponses },
       limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection and CPU-side presentation receipts do not prove pixel visibility or calibrated illumination',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
     await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, sessions: [assetReceipts] }, staged);
