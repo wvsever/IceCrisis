@@ -35,6 +35,8 @@ export class Sky {
   };
   /** The light of the sky. It stays the same picture when it is drawn again, so that no shader has to change. */
   private readonly light: RenderTarget;
+  /** Done when the pictures are there or have failed. */
+  readonly ready: Promise<void>;
   constructor(noise: Texture, sun: Vector3, night: number, renderer: WebGPURenderer, scene: Scene) {
     const { u } = this, around = Math.atan2(sun.z, sun.x) / (Math.PI * 2) + 0.5;
     u.noise.value = noise; u.sun.value.copy(sun); u.night.value = night; u.turnDay.value = SUN_AT - around; u.turnNight.value = MOON_AT - around;
@@ -43,7 +45,7 @@ export class Sky {
     scene.add(this.dome);
     // The light of the sky is worked out at once from the plain colours, and once more when the pictures are there or have failed.
     const pmrem = new PMREMGenerator(renderer); this.light = this.shine(pmrem); scene.environment = this.light.texture;
-    void Promise.allSettled([picture('day-b'), picture('night-b')]).then(([a, b]) => {
+    this.ready = Promise.allSettled([picture('day-b'), picture('night-b')]).then(([a, b]) => {
       if (a.status === 'fulfilled') { u.dayMap.value = a.value; u.hasDay.value = 1; }
       if (b.status === 'fulfilled') { u.nightMap.value = b.value; u.hasNight.value = 1; }
       this.shine(pmrem, this.light); pmrem.dispose();

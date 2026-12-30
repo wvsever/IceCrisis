@@ -97,6 +97,8 @@ export class RoomLight {
       uRoom: cubeTexture(DARK), uRoomPower: uniform(0), uLo: uniform(new Vector3(...lo)), uHi: uniform(new Vector3(...hi)), uMid: uniform(new Vector3(...middle)), ...mirror.uniforms,
     };
     this.plain = new RoomLights(u, false); this.wet = new RoomLights(u, true); mirror.rooms.push(this);
+    // The pictures from the time that things were still missing do not count.
+    stage.prepared.push(() => { this.taken = 0; this.asked = undefined; u.uRoomPower.value = 0; });
     stage.each(({ time, focus, seconds }) => {
       const p = u.uLampP.array as Vector4[], c = u.uLampC.array as Color[], a = u.uShadeA.array as Vector3[], b = u.uShadeB.array as Vector3[];
       this.lamps.forEach((l, n) => { const v = p[n]!, want = l.power * l.on(); v.set(l.at.x, l.at.y, l.at.z, v.w + (want - v.w) * (time < 1 ? 1 : Math.min(1, seconds * 7))); c[n]!.copy(l.color); });

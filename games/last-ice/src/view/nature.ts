@@ -38,7 +38,7 @@ export class Nature {
   readonly around = new HemisphereLight(0xbcd8ec, 0x64798a, 1);
   private readonly fog = new FogExp2(0xb9cfdd, 0.0085);
   private readonly water: Solid[] = [];
-  private readonly sky: Sky;
+  readonly sky: Sky;
   private readonly dust: Dust;
   private readonly mirrors: Mirrors;
   private readonly kinds: Partial<Record<Box['kind'], Material>>;

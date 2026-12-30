@@ -42,6 +42,10 @@ export class Stage {
   }
   /** Marks a place that gives light. Only the eight nearest shine at a time, and the strongest two of them throw shadows. `on` from 0 to 1; by default it dies with the power. */
   lamp(at: V3 | Vector3, color: number, power: number, on: () => number = () => (this.game.powerOff ? 0 : 1)) { this.lamps.push({ at: at instanceof Vector3 ? at : new Vector3(...at), color: new Color(color), power, on }); }
+  /** The level is being prepared: whatever is left out of a picture because she cannot see it from there is drawn all the same. */
+  whole = false;
+  /** Runs when the level is prepared, before it is shown. */
+  readonly prepared: (() => void)[] = [];
   /** Runs for every picture. */
   each(f: (frame: Frame) => void) { this.ticks.push(f); }
 }

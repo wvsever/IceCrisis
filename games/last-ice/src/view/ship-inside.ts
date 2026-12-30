@@ -30,7 +30,7 @@ function fittingsOf(stage: Stage): Fittings {
 export const drawInside = (stage: Stage): Draw => {
   const machines: Object3D[] = [];
   // No sunlight gets down to the engine room, so its machines throw no shadows, and from outside nobody sees them.
-  if (!stage.first) stage.each(({ eye }) => { const seen = eye.y < 21 && eye.z > 13 && eye.z < 69 && Math.abs(eye.x) < 9; for (const g of machines) for (const m of g.children) { m.visible = seen; m.castShadow = false; } });
+  if (!stage.first) stage.each(({ eye }) => { const seen = stage.whole || eye.y < 21 && eye.z > 13 && eye.z < 69 && Math.abs(eye.x) < 9; for (const g of machines) for (const m of g.children) { m.visible = seen; m.castShadow = false; } });
   return (b, size) => {
     if (stage.first) return undefined;
     const s = fittingsOf(stage);
@@ -48,10 +48,10 @@ export function shipInside(stage: Stage, walls: Record<Room, BufferGeometry>) {
   stage.each(({ eye }) => {
     // The fittings of a room are drawn only from where they can be seen; the steel around them always is.
     const { x, y, z } = eye, below = y < 9 && z > 13 && z < 69 && Math.abs(x) < 9, up = z > 60 && y > 5 && y < 21 && Math.abs(x) < 7;
-    rooms.hold.visible = below && z < 52 || y >= 9 && Math.abs(x) < 12 && z > 8 && z < 46;
-    rooms.engine.visible = below && z > 34 || up && y < 17.5;
-    rooms.shaft.visible = below && z > 44 || up || y > 16 && z > 46 && z < 69 && Math.abs(x) < 7;
-    rooms.bridge.visible = y > 9 && z > -20 && z < 69;
+    rooms.hold.visible = stage.whole || below && z < 52 || y >= 9 && Math.abs(x) < 12 && z > 8 && z < 46;
+    rooms.engine.visible = stage.whole || below && z > 34 || up && y < 17.5;
+    rooms.shaft.visible = stage.whole || below && z > 44 || up || y > 16 && z > 46 && z < 69 && Math.abs(x) < 7;
+    rooms.bridge.visible = stage.whole || y > 9 && z > -20 && z < 69;
     s.hold.still.room.mirror.draw();
   });
 }

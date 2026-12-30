@@ -10,6 +10,7 @@ import { Follow } from './view/camera';
 import { Effects } from './view/effects';
 import { Pipeline } from './view/light-pipeline';
 import { Prints } from './view/light-prints';
+import { Ready } from './view/light-ready';
 import { prepare, SHARE } from './view/light-shade';
 import { LITE } from './view/materials';
 import { openGraphics, type Graphics, type Requested } from './view/renderer';
@@ -50,7 +51,7 @@ function lost(why: string, again = false) {
 }
 // A page that closes also loses its graphics card.
 addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
-const opening = openGraphics(canvas, requested, losses().length > 1 ? 'repeated-loss' : '').then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); aim(canvas); void g.lost.then((why) => lost(why)); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what, true); }); return g; });
+const opening = openGraphics(canvas, requested, losses().length > 1 ? 'repeated-loss' : '').then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what, true); }); return g; });
 opening.catch((error: unknown) => {
   failure = String(error); console.error(error); start.textContent = 'This browser cannot draw 3D';
   $('pitch').textContent = 'Last Ice needs WebGPU or WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser.';
@@ -58,7 +59,9 @@ opening.catch((error: unknown) => {
 const follow = new Follow(), sound = new Sound();
 sound.muted = stored.muted ?? false;
 const heard = new Set<string>(), lines: { text: string; seconds: number }[] = [];
-let models: Models, game: Game, world: World, bear: BearView, effects: Effects, pipeline: Pipeline, prints: Prints;
+let models: Models, game: Game, world: World, bear: BearView, effects: Effects, pipeline: Pipeline, prints: Prints, ready: Ready;
+/** Counts the levels that were built, so that preparing one stops mattering when the next is built. */
+let built = 0, preparing = false;
 
 /** Drops when pictures come too slowly, so that a modest laptop keeps moving smoothly. */
 let eased = 1, slow = 0;
@@ -77,7 +80,7 @@ addEventListener('resize', resize);
 
 function build(save?: Save, level = save?.level ?? 1) {
   world?.scene.traverse((o) => { const g = (o as unknown as { geometry?: { dispose(): void } }).geometry; g?.dispose(); });
-  world?.dispose(); pipeline?.dispose(); prints?.dispose();
+  world?.dispose(); pipeline?.dispose(); prints?.dispose(); ready.release();
   game = new Game(save, level); heard.clear(); lines.length = 0;
   LITE.value = stored.low ? 1 : 0;
   world = new World(game, models, renderer);
@@ -88,6 +91,17 @@ function build(save?: Save, level = save?.level ?? 1) {
   resize();
   follow.behind(game.yaw); last.splice(0, 3, ...game.pos);
 }
+/** Builds a level and shows it when the graphics card has everything for it. Until then nothing is drawn, and the button says how far it is. True if nothing came in between. */
+async function open(save?: Save, level?: number): Promise<boolean> {
+  build(save, level); const mine = ++built, tell = (part: number) => { if (mine === built && !failure) start.textContent = `Preparing ${Math.round(part * 100)}%`; };
+  preparing = true; start.disabled = true; canvas.style.visibility = 'hidden'; tell(0);
+  try { await world.prepare(ready, () => draw(0.016), tell); }
+  catch (error) { console.error(error); /* Then the programs are made while it is drawn. */ }
+  if (mine !== built || failure) return false;
+  preparing = false; canvas.style.visibility = ''; start.disabled = false; return true;
+}
+/** Opens a level and starts it. The browser hands over the mouse and the sound only while it still remembers the click. */
+function begin(level: number) { lock(); sound.start(); sound.pause(true); void open(undefined, level).then((there) => { if (there) play(); }); }
 
 // ---- Buttons ----
 const down = new Set<string>();
@@ -132,18 +146,18 @@ function pause() {
   start.focus();
 }
 function play() {
-  menu.hidden = true; hud.hidden = false; playing = true; lockedOnce = false; down.clear();
+  menu.hidden = true; hud.hidden = false; playing = true; lockedOnce = document.pointerLockElement === canvas; down.clear();
   sound.start(); lock(); canvas.focus();
   if (game.time < 0.5) { tell(game.level.opening, 5); }
 }
-start.addEventListener('click', () => { if (ending >= 0) { const next = game.level.id % LEVELS.length + 1; ending = -1; build(undefined, next); } play(); });
+start.addEventListener('click', () => { if (ending >= 0) { const next = game.level.id % LEVELS.length + 1; ending = -1; begin(next); return; } play(); });
 /** The level that the player is asked about, because starting it erases a saved game. */
 let sure = 0;
 const levels = LEVELS.map((make, n) => {
   const b = document.createElement('button'); b.className = 'quiet'; b.id = `level-${n + 1}`; b.dataset.title = `Level ${n + 1}: ${make().title}`;
   b.addEventListener('click', () => {
     if (stored.save && sure !== n + 1) { sure = n + 1; labels(); return; }
-    sure = 0; ending = -1; store({ save: undefined }); build(undefined, n + 1); labels(); play();
+    sure = 0; ending = -1; store({ save: undefined }); begin(n + 1); labels();
   });
   $('levels').append(b);
   return b;
@@ -249,6 +263,7 @@ function frame(now: number) {
   if (failure) return;
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - then) / 1000 || 0.016); then = now;
+  if (preparing) return;
   if (scripted > 0) { for (let n = 0; n < scripted && script.length; n++) advance(script.shift()!); spare = DT; }
   else if (playing || ending >= 0) {
     const input = playing && ending < 0 ? read(dt) : REST;
@@ -311,17 +326,17 @@ function show() {
 
 // ---- Begin ----
 labels();
-Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading ${Math.round(part * 100)}%`; }), opening]).then(([loaded]) => {
+Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading ${Math.round(part * 100)}%`; }), opening]).then(async ([loaded]) => {
   if (failure) return;
   models = loaded;
-  build(stored.save);
-  start.disabled = false; start.textContent = stored.save ? 'Continue' : 'Start'; $('pitch').textContent = game.level.pitch; start.focus();
+  if (!await open(stored.save)) return;
+  start.textContent = stored.save ? 'Continue' : 'Start'; $('pitch').textContent = game.level.pitch; start.focus();
   if (debug) Object.assign(window, { lastIce: {
     get game() { return game; }, get world() { return world; }, get bear() { return bear; }, get prints() { return prints; }, follow, script, light: SHARE, get renderer() { return renderer; },
     get graphics() { return { backend: graphics.backend, requested, reason: graphics.reason, gpu: graphics.gpu, frames, failure, fault }; },
     /** Runs a recorded input at some steps per picture. */
     run(inputs: Input[], perFrame: number) { menu.hidden = true; hud.hidden = false; script.push(...inputs); scripted = perFrame; },
-    load(level: number) { build(undefined, level); },
+    load(level: number) { return open(undefined, level); },
     end(at: number) { ending = at; },
     stop() { scripted = 0; },
   } });
