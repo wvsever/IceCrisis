@@ -19,10 +19,17 @@ jobs:
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
+      # The guard comes from the base branch. The head is only read, and may be a game branch older than the Factory.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.sha }}
+          path: trusted
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
+          path: head
           persist-credentials: false
       - run: |
-          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          python3 arctic-factory/tests/release_guard.py
+          test "$(git -C head rev-parse HEAD)" = "$HEAD_SHA"
+          python3 -I trusted/arctic-factory/tests/release_guard.py --root head --games-only --clean-checkout

@@ -3,6 +3,8 @@
 import copy
 import json
 import math
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,7 +19,8 @@ from af_contracts.stages import resolve
 from af_scenes import clearance, compose as c
 from af_scenes.layout import check_layout, read_layout
 
-sys.path.insert(0, str(c.ROOT / "producer"))
+sys.path[:0] = [str(c.ROOT / "producer"), str(c.ROOT / "scenes")]
+import build_landscape  # noqa: E402
 from af_producer import build as producer, materials  # noqa: E402
 from af_producer.terrain import build_terrain, centreline  # noqa: E402
 
@@ -168,6 +171,92 @@ class Composition(unittest.TestCase):
         for circle in self.layout["floes"]["keepOut"]:
             for floe in drift:
                 self.assertGreater(math.hypot(floe["matrix"][12] - circle["x"], floe["matrix"][14] - circle["z"]), circle["radiusMetres"])
+
+
+    # Packaging
+    def package(self, factory, result, store, registry, name):
+        """Run the packaging tool of a Factory checkout and return the finished process and the package directory."""
+        path, out = self.root / f"{name}.json", self.root / name
+        path.write_bytes(canonical.serialize(registry))
+        return subprocess.run(
+            ["node", factory / "runtime/tools/package.mjs", "--store", store, "--registry", path, "--scene", SCENE,
+             "--revision", result[SCENE]["revision"], "--out", out],
+            capture_output=True, text=True, env={**os.environ, "AF_PYTHON": sys.executable}), out
+
+    def revocation(self, asset_id):
+        return {"type": "revision", "assetId": asset_id, "revision": self.result[asset_id]["revision"], "reason": "test defect",
+                "revokedOn": "2026-12-30"}
+
+    def test_package_holds_the_verified_closure(self):
+        registry = c.registry(self.result)
+        done, out = self.package(c.ROOT, self.result, self.store, registry, "package")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(canonical.read_json(out / "af-package.json")["scene"]["revision"], self.scene["revision"])
+        for member in closure.load_closure(self.store, SCENE, self.scene["revision"]):
+            closure.verify_files(out / member.asset_id / member.revision, member.descriptor)
+        done, _ = self.package(c.ROOT, self.result, self.store, registry, "package")
+        self.assertIn("not empty", done.stderr)
+
+    def test_no_revoked_member_is_packaged(self):
+        """Revoked in the build's registry, or only in the committed one of a changed copy of the Factory."""
+        factory, registry = self.root / "factory", c.registry(self.result)
+        for name in ("contracts", "sources/receipts", "runtime/src", "runtime/tools"):
+            shutil.copytree(c.ROOT / name, factory / name, ignore=shutil.ignore_patterns("__pycache__", "tests"))
+        done, _ = self.package(factory, self.result, self.store, registry, "unrevoked")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for asset_id in self.result:
+            revoked = {**registry, "revocations": [self.revocation(asset_id)]}
+            (factory / "contracts" / "registry.json").write_bytes(canonical.serialize(revoked))
+            for place, tool, given in (("committed", factory, registry), ("generated", c.ROOT, revoked)):
+                with self.subTest(f"{asset_id} {place}"):
+                    done, out = self.package(tool, self.result, self.store, given, f"{asset_id}-{place}")
+                    self.assertEqual(done.returncode, 1, done.stdout)
+                    self.assertIn("revoked: test defect", done.stderr)
+                    self.assertFalse(out.exists())
+
+    def test_captures_recognize_a_dirty_package(self):
+        tool = json.dumps((c.ROOT / "runtime" / "capture.mjs").as_uri())
+        script = (f"import {{ packageProducer }} from {tool}; import {{ readFileSync }} from 'node:fs';"
+                  "const [scene, ...rest] = JSON.parse(readFileSync(0)), assets = new Map(rest.map(d => [d.assetId, { descriptor: d }]));"
+                  "console.log(JSON.stringify(packageProducer({ scene, assets })))")
+        with tempfile.TemporaryDirectory() as other:
+            for dirty, result in ((False, self.result), (True, self.compose(self.layout, Path(other), dirty=True))):
+                descriptors = [result[SCENE], *(d for name, d in result.items() if name != SCENE)]
+                done = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(descriptors), capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(json.loads(done.stdout), {"commits": [COMMIT], "workingTreeDirty": dirty})
+
+
+class Interpreter(unittest.TestCase):
+    """Only Blender 4.5.14's own files count. Matching version numbers are not enough."""
+
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.python = Path(scratch.name).resolve() / "4.5" / "python"
+        self.executable, self.numpy = self.python / "bin" / "python3.11", self.python / build_landscape.CANONICAL_NUMPY
+        self.core = self.numpy / build_landscape.NUMPY_CORE
+        for path in (self.executable, self.core):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"another build of the same version")
+
+    def differences(self, executable=None, numpy=None):
+        return build_landscape.interpreter_differences(executable or self.executable, numpy or self.numpy)
+
+    def test_other_files_at_the_right_place(self):
+        self.assertEqual(len(self.differences()), 2)
+
+    def test_other_places(self):
+        plain = self.python / "bin" / "python3"
+        plain.write_bytes(b"")
+        self.assertIn("is not at 4.5/python/bin/python3.11", self.differences(executable=plain)[0])
+        self.assertIn("NumPy is loaded from", self.differences(numpy=self.python)[0])
+        self.assertIn("NumPy is loaded from None", build_landscape.interpreter_differences(self.executable, None)[0])
+
+    def test_this_interpreter(self):
+        path = Path(sys.executable).resolve()
+        bundled = path.parts[-4:] == build_landscape.CANONICAL_PATH and "blender-4.5.14-linux-x64" in path.parts
+        self.assertEqual(build_landscape.current_interpreter_differences() == [], bundled)
 
 
 class Layout(unittest.TestCase):

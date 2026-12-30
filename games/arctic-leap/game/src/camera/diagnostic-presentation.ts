@@ -15,8 +15,8 @@ export function diagnosticPresentation(view: DiagnosticView | undefined, light: 
   if (surface !== undefined && !isDiagnosticSurface(surface)) throw Error('Unsupported diagnostic surface');
   if (pose !== undefined && pose !== 'metrics' && pose !== 'skeleton') throw Error('Unsupported diagnostic pose');
   if (cameraBatch !== undefined && cameraBatch !== true) throw Error('Unsupported diagnostic camera batch flag');
-  if (cameraBatch && (!view || light !== 'neutral' || surface !== 'geometry' || environment !== 'isolated' || pose !== undefined))
-    throw Error('Camera batch requires isolated neutral geometry without pose diagnostics');
+  if (cameraBatch && (!view || light !== 'neutral' || (surface !== 'geometry' && surface !== 'coat') || environment !== 'isolated' || pose !== undefined))
+    throw Error('Camera batch requires isolated neutral geometry or coat without pose diagnostics');
   if (environment !== undefined && environment !== 'isolated') throw Error('Unsupported diagnostic environment');
   if ((light !== undefined || surface !== undefined || pose !== undefined || environment !== undefined) && !view) throw Error('Diagnostic presentation requires an authorized view');
   if (environment === 'isolated' && light !== 'neutral') throw Error('Isolated presentation requires neutral reference lighting');

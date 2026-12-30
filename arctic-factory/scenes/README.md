@@ -12,7 +12,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 
 ## Commands
 
-Run from this directory. The canonical interpreter is the Python bundled with Blender 4.5.14 (`4.5/python/bin/python3.11`). Exit status is 0 for success, 1 for invalid input or a failed check, 2 for wrong usage.
+Run from this directory. The canonical interpreter is the Python bundled with Blender 4.5.14 (`4.5/python/bin/python3.11`). `build_landscape.py` compares the interpreter's place and the SHA-256 of its executable and NumPy core with that release; the same version numbers from another build are reported as not canonical. Exit status is 0 for success, 1 for invalid input or a failed check, 2 for wrong usage.
 
 ```sh
 python build_landscape.py --out DIR [--profile fixture|full] [--allow-dirty]
@@ -22,7 +22,7 @@ python -m af_scenes compose --layout F --built DIR --materials DIR --commit SHA 
 python -m af_scenes check --scene STORE/AF-LANDSCAPE-001/REVISION/descriptor.json --layout F --built DIR
 ```
 
-`build_landscape.py` also needs `node`. It writes `built/`, `materials/`, `store/`, `registry.json`, `package/` and `build-report.json` with measured time per stage. It refuses a worktree with changes in arctic-factory/ unless `--allow-dirty` is given; the report and every descriptor then say so.
+`build_landscape.py` also needs `node`. It writes `built/`, `materials/`, `store/`, `registry.json`, `package/` and `build-report.json` with measured time per stage. It refuses a worktree with changes in arctic-factory/ unless `--allow-dirty` is given; the report and every descriptor then say so. The packaging step resolves the scene first and refuses any closure member that is revoked in `contracts/registry.json`.
 
 ## How a scene is composed
 

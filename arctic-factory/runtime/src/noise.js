@@ -62,3 +62,31 @@ export function createWaveTexture(size = 256, seed = 3) {
   }
   return texture(data, size);
 }
+
+/**
+ * Tileable broken solids seen from outside: angular stones or shallow conchoidal flakes.
+ * RG = lean of the normal / 4 + 0.5 (tangents of up to 2), B = 0 in the joints to 1 on the faces, A = one random value per piece.
+ * A negative `dish` hollows each piece, `edge` is the slope of its rim and `rim` the width of that rim in cells.
+ */
+export function createCellTexture({ size = 512, cells = 20, seed = 11, tilt = 0.8, dish = 0, edge = 1.2, rim = 0.22, stretch = 1 } = {}) {
+  const rnd = random(seed), rows = Math.max(1, Math.round(cells / stretch)), n = cells * rows;
+  const field = () => Float32Array.from({ length: n }, rnd);
+  const [px, py, weight, tx, ty, tone] = [field(), field(), field(), field(), field(), field()];
+  const data = new Uint8Array(size * size * 4), pack = v => Math.max(0, Math.min(255, Math.round((v / 4 + 0.5) * 255)));
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size * cells, v = y / size * rows, i = Math.floor(u), j = Math.floor(v);
+    let a = Infinity, b = Infinity, k = 0, ax = 0, ay = 0, bx = 0, by = 0;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const c = ((j + dj + rows) % rows) * cells + (i + di + cells) % cells;
+      const dx = u - i - di - px[c], dy = v - j - dj - py[c], d = dx * dx + dy * dy - 0.55 * weight[c]; // weights vary the size
+      if (d < a) { b = a; bx = ax; by = ay; a = d; ax = dx; ay = dy; k = c; } else if (d < b) { b = d; bx = dx; by = dy; }
+    }
+    // The bisector of two weighted centres is a straight joint; its distance and direction shape the rim.
+    const nx = ax - bx, ny = ay - by, span = Math.hypot(nx, ny) + 1e-6, gap = (b - a) / (2 * span);
+    const t = Math.min(1, gap / rim), fall = (1 - t) * edge, o = (y * size + x) * 4;
+    data[o] = pack((tx[k] - 0.5) * 2 * tilt + dish * ax + fall * nx / span);
+    data[o + 1] = pack((ty[k] - 0.5) * 2 * tilt + dish * ay + fall * ny / span);
+    data[o + 2] = 255 * t * (2 - t); data[o + 3] = 255 * tone[k];
+  }
+  return texture(data, size);
+}
