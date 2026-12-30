@@ -2,6 +2,7 @@ import { validPlayableParity } from './playable-parity-contract.mjs';
 import { validCoreWitness } from './core-witness-contract.mjs';
 import { validPlayableLoss } from './playable-loss-contract.mjs';
 import { validLiveRecovery } from './live-recovery-contract.mjs';
+import { PB09_TEST, PB09_WITNESS, validPb09Receipt } from './pb09-receipt-contract.mjs';
 
 // Explicit inventory of merged, mandatory witnesses. Additional tests may run,
 // but deleting, filtering or skipping an inventoried test cannot pass the lane.
@@ -60,6 +61,7 @@ export function requiredProbes(suite, backend) {
       { name: 'backend-status', actual: backend, status: 'ready' },
       { name: 'pack-node-evidence', bound: true, pack: true },
     ]),
+    requirement('pb09-registered.spec.mjs', PB09_TEST, [{ name: PB09_WITNESS, bound: true, actual: backend, pb09: true }]),
     requirement('brash-spatial.spec.mjs', 'spatial brash node material renders on actual requested backend', [
       { name: 'backend-status', actual: backend, status: 'ready' },
       { name: 'brash-evidence', bound: true, brash: true },
@@ -187,6 +189,7 @@ function matches(w, value, head, backend) {
       value.frames.every(f => f.submitted > 0 && f.submitted === f.selected?.triangles && f.triangles >= f.submitted) &&
       a.digest !== b.digest && a.digest === c.digest;
   }
+  if (w.pb09) return validPb09Receipt(value, head, backend);
   if (w.brash) return value.frames?.length > 0 && value.frames.every(m => m.actual === backend);
   return true;
 }

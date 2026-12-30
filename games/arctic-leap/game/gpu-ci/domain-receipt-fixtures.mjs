@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
+import { syntheticPb09 } from './pb09-receipt-fixtures.mjs';
 
 // Minimal valid synthetic receipts used only to regression-test the contract.
 export function newDomainValue(w, head, backend) {
   const base = { head, requested: backend, actual: backend, status: 'verified', errors: [], external: [] };
   const frame = { requested: backend, actual: backend, draws: 1, triangles: 2, distinctColors: 17 };
+  if (w.pb09) return syntheticPb09(head, backend);
   if (w.liveRecovery) {
     const snapshot=(tick,device,canvas,generation,paused,frames)=>({
       identity:{actual:backend,canvas,device:backend==='webgpu'?device:null,view:3,
