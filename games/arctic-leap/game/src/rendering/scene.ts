@@ -4,6 +4,7 @@ import {
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
+import { observeDecodedBear } from '../assets/bear-provenance';
 import { SceneResourceCleanup } from './resource-cleanup';
 import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
@@ -126,6 +127,13 @@ export class SceneView {
   private readonly cameraEvidence?: CameraEvidence;
   private cameraLanding: Vec3 | null = null;
   cameraReport() { return this.cameraEvidence?.snapshot() ?? null; }
+  bearProvenanceReport() {
+    if (!this.cameraEvidence || this.disposed || this.bear.parent !== this.scene) return null;
+    const presented = this.cameraEvidence.snapshot().latest;
+    if (!presented) return null;
+    const instance = observeDecodedBear(this.bear, this.fur?.shell);
+    return instance ? { tick: presented.tick, instance, coat: this.fur?.drawn() ?? null, surface: this.diagnosticSurface } : null;
+  }
   bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
   readonly effects: Effects;
   private readonly collision = new Group();

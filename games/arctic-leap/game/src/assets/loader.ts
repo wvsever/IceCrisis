@@ -9,9 +9,10 @@ import { createPlaceholder } from './placeholders';
 import { tuneFishSurface } from '../rendering/fish-surface';
 import { shareSkeletons } from './skeletons';
 import { refineBearAnatomyMaterials } from '../rendering/bear-anatomy-materials';
+import { decodedBytesSha256, registerDecodedBear, type DecodedBearSource } from './bear-provenance';
 
 /** The only place that decides where a model comes from: a factory file where the host has one, otherwise a temporary shape. */
-export async function loadAssets(host: HostAdapter, signal?: AbortSignal): Promise<OwnedAssetLibrary> {
+export async function loadAssets(host: HostAdapter, signal?: AbortSignal, observeBear = false): Promise<OwnedAssetLibrary> {
   signal?.throwIfAborted();
   const ids = MODEL_IDS.filter((id) => host.models?.includes(id));
   const stagedBear = import.meta.env.ARCTIC_LEAP_STAGED_BEAR as string | undefined;
@@ -26,13 +27,28 @@ export async function loadAssets(host: HostAdapter, signal?: AbortSignal): Promi
   const [{ GLTFLoader }, { clone }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
   signal?.throwIfAborted();
   const loader = new GLTFLoader(), originals = new Map<ModelId, { scene: Object3D; animations: AnimationClip[] }>();
+  let bearSource: DecodedBearSource | undefined;
   const roots = await loadAssetBatch(ids.map(id => async retain => {
     const staged = id === 'polar-bear-cub' && !!stagedBear;
     const levels = host.levels && !staged ? fetch(`${host.assetBaseUrl}${id}.levels`, signal ? { signal } : undefined).then((answer) => {
       if (!answer.ok) throw new Error(`${id}.levels: ${answer.status}`);
       return answer.arrayBuffer();
     }) : Promise.resolve(null);
-    const model = loader.loadAsync(`${host.assetBaseUrl}${staged ? stagedBear : `${id}.glb`}`).then(gltf => {
+    const path = `${host.assetBaseUrl}${staged ? stagedBear : `${id}.glb`}`;
+    // For local debug capture only, hash the exact ArrayBuffer handed to GLTFLoader.
+    // The usual non-diagnostic load path and resource ownership are unchanged.
+    const witness = observeBear && id === 'polar-bear-cub' && !!host.levels && !staged;
+    let glbSha256: string | undefined;
+    const decoded = witness ? (async () => {
+      const url = new URL(path, document.baseURI);
+      const response = await fetch(url, signal ? { signal } : undefined);
+      if (!response.ok) throw Error('Bear GLB: ' + response.status);
+      const bytes = await response.arrayBuffer();
+      glbSha256 = await decodedBytesSha256(bytes);
+      signal?.throwIfAborted();
+      return loader.parseAsync(bytes, new URL('.', url).href);
+    })() : loader.loadAsync(path);
+    const model = decoded.then(gltf => {
       // Retain every loaded scene even if the sibling derivative request fails.
       for (const scene of gltf.scenes) retain(scene);
       retain(gltf.scene);
@@ -43,7 +59,11 @@ export async function loadAssets(host: HostAdapter, signal?: AbortSignal): Promi
     if (loaded.status === 'rejected') throw loaded.reason;
     if (simpler.status === 'rejected') throw simpler.reason;
     const { scene, animations } = loaded.value;
-    if (simpler.value) unpackLevels(scene, simpler.value);
+    if (simpler.value) {
+      const levelsSha256 = witness ? await decodedBytesSha256(simpler.value) : undefined;
+      unpackLevels(scene, simpler.value);
+      if (glbSha256 && levelsSha256) bearSource = { glbSha256, levelsSha256 };
+    }
     if (id === 'arctic-fish') tuneFishSurface(scene);
     if (id === 'polar-bear-cub') refineBearAnatomyMaterials(new Set([...loaded.value.scenes, scene]));
     scene.traverse((o) => { o.receiveShadow = true; o.castShadow = id !== 'iceberg'; });
@@ -69,6 +89,7 @@ export async function loadAssets(host: HostAdapter, signal?: AbortSignal): Promi
     const model = clone(original.scene);
     shareSkeletons(model);
     model.animations = original.animations;
+    if (id === 'polar-bear-cub' && bearSource) registerDecodedBear(model, bearSource);
     return model;
   });
 }

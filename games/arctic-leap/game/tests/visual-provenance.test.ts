@@ -11,7 +11,7 @@ function fixture() {
     gpuStage: 'ready', gpuFramesCompleted: 1, nodePresentedFrames: 1, gpuFailure: null as string | null, lastDeviceLoss: null as object | null,
     rendererIdentity: { threeRevision: '188', adapter: { vendor: 'google', architecture: 'swiftshader', device: '', description: '' },
       device: { features: [], maxTextureDimension2D: 8192, maxBindGroups: 4 } } };
-  const frame = { graphics, context: 'webgpu', state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
+  const frame = { graphics, context: 'webgpu', bearProvenance: { tick: 0, surface: 'coat', coat: { shellLayers: 1 }, instance: { schemaVersion: 1, source: { glbSha256: hash, levelsSha256: hash }, animationClips: ['idle'], meshes: [{ index: 0, lod: 0, lodCount: 1, positions: 3, triangles: 1, visible: true, materials: [{ type: 'MeshStandardMaterial', textures: [] }] }], shell: { visible: true } } }, state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
   const evidence = { captureProtocol: 1, status: 'captured', checkout: head, settings: { backend: 'webgpu',
     model: { stage: 'legacy-approved', revision, sha256: hash } }, stageManifest: { schemaVersion: 1, stage: 'LEGACY', releaseEligible: false, qualification: 'UNVERIFIED' },
     stageManifestSha256: hash, assets: { digest: hash }, browser: 'Chromium', userAgent: 'test',
@@ -23,7 +23,7 @@ const verify = (f: ReturnType<typeof fixture>) => verifyCaptureProvenance(f.evid
 describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
   it('binds native WebGPU and the observed model bytes without claiming physical GPU performance', () => {
     const result = verify(fixture());
-    expect(result.status).toBe('verified-transport-and-backend');
+    expect(result.status).toBe('verified-decoded-instance-and-backend');
     expect(result.model.observedGlbSha256).toBe(hash);
     expect(result.frames[0]?.environment).toBe('software-observed');
   });
@@ -48,6 +48,13 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     f = fixture(); f.evidence.stageManifest.stage = 'DEV'; expect(() => verify(f)).toThrow('selection');
     f = fixture(); f.build.commit = 'd'.repeat(40); expect(() => verify(f)).toThrow('checkout');
     f = fixture(); f.evidence.stageManifestSha256 = 'd'.repeat(64); expect(() => verify(f)).toThrow('receipt');
+  });
+  it('rejects wrong decoded bytes, mismatched tick, invalid LOD and missing coat', () => {
+    let f = fixture(); f.frame.bearProvenance.instance.source.glbSha256 = 'd'.repeat(64); expect(() => verify(f)).toThrow('decoded bear instance');
+    f = fixture(); f.frame.bearProvenance.instance.source.levelsSha256 = 'd'.repeat(64); expect(() => verify(f)).toThrow('decoded bear instance');
+    f = fixture(); f.frame.bearProvenance.tick = 2; expect(() => verify(f)).toThrow('decoded bear instance');
+    f = fixture(); f.frame.bearProvenance.instance.meshes[0]!.lod = 2; expect(() => verify(f)).toThrow('mesh/LOD');
+    f = fixture(); f.frame.bearProvenance.instance.shell.visible = false; expect(() => verify(f)).toThrow('coat/surface');
   });
   it('does not infer software from a CI flag or a generic WebGPU label', () => {
     const f = fixture(); f.graphics.rendererIdentity.adapter.architecture = 'unknown';

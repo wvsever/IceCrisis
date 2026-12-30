@@ -34,3 +34,27 @@ catalogue and add real browser fault injections. Coordinate these with the
 active VPT-01B diagnostic camera work and VPT-01G; do not infer them from
 successful receipt validation. No renderer migration, asset promotion,
 evidence publication, acceptance, new required job, or hardware benchmark.
+
+
+## Increment 2 — decoded instance and live bindings
+
+Capture receipt provenance schema 2 requires SHA-256 from the very ArrayBuffer
+passed to GLTFLoader.parseAsync and the derivative buffer passed to unpackLevels.
+The normal non-debug loader path is unchanged. Only localhost debug sessions
+with packaged levels obtain the witness. The loader registers only clones of
+successfully decoded source models in a WeakMap, not by names or mutable
+userData. Each source mesh retains its admitted geometry references (base and
+LOD levels). At capture checkpoints the actual attached bear is inspected
+after the completed main pass. Unknown, removed or substituted mesh/geometry
+references, missing source evidence and wrong digests fail closed. The only
+additional mesh admitted is the scene's actual coat shell. Per-frame records
+include selected LOD, mesh visibility and triangle counts, material type/name
+and direct texture slots/dimensions, animation clip names and shell counts.
+Compare before and after each screenshot; no scene mutation is required.
+
+VPT-01G consumers must read schema 2 status
+`verified-decoded-instance-and-backend` without treating older schema 1
+transport-only evidence as equivalent. Material properties and direct texture
+bindings are observations, not a complete fingerprint of shader graphs or
+texture pixel bytes. Visibility flags are not proof of rasterized pixels.
+Executed-script byte binding and real browser fault injections remain open.
