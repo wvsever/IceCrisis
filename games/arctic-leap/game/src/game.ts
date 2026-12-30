@@ -4,7 +4,7 @@ import { Sound, type AudioAccess, type SoundLog } from './audio/sound';
 import { FollowCamera } from './camera/camera';
 import type { CameraEvidenceSnapshot } from './camera/evidence';
 import type { CameraProfile } from './camera/profiles';
-import { diagnosticCameraRequest, type DiagnosticView } from './camera/diagnostic-camera';
+import { diagnosticCameraRequest, type DiagnosticView } from './camera/diagnostic-view';
 import type { HostAdapter, RunningGame } from './host/host';
 import { Input } from './input/input';
 import { MomentTracker, type Moment } from './feedback/moments';

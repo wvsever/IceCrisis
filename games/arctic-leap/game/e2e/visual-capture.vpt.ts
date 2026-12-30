@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
-import { isDiagnosticView } from '../src/camera/diagnostic-camera';
+import { isDiagnosticView } from '../src/camera/diagnostic-view';
 
 /** Explicit opt-in; default Playwright testMatch does not include .vpt.ts. */
 test('repeat actual playable screenshot in fresh isolated browser contexts', async ({ browser, baseURL }, info) => {

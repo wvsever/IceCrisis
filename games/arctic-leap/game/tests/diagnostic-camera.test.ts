@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Group, Vector3 } from 'three';
-import { DIAGNOSTIC_VIEWS, diagnosticCamera, diagnosticCameraRequest } from '../src/camera/diagnostic-camera';
+import { diagnosticCamera } from '../src/camera/diagnostic-camera';
+import { DIAGNOSTIC_VIEWS, diagnosticCameraRequest } from '../src/camera/diagnostic-view';
 
 function rig() {
   const model = new Group();

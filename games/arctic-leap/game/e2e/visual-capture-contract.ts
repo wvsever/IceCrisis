@@ -3,7 +3,7 @@ import { isLight, type LightName } from '../src/rendering/light-names';
 import { QUALITY, isQuality, type QualityName } from '../src/rendering/quality';
 import { isCameraProfile, type CameraProfile } from '../src/camera/profiles';
 import { MAX_REPLAY_TICKS } from './replay-contract';
-import { isDiagnosticView, type DiagnosticView } from '../src/camera/diagnostic-camera';
+import { isDiagnosticView, type DiagnosticView } from '../src/camera/diagnostic-view';
 
 export const CAPTURE_PROTOCOL = 1;
 export interface CaptureSettings {

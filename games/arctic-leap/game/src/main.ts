@@ -1,7 +1,7 @@
 import { Mute, openAudio } from './audio/mute';
 import { MODEL_IDS } from './assets/ids';
 import { isCameraProfile } from './camera/profiles';
-import { diagnosticCameraRequest } from './camera/diagnostic-camera';
+import { diagnosticCameraRequest } from './camera/diagnostic-view';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isLight } from './rendering/light-names';
