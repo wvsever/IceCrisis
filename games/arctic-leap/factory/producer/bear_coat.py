@@ -5,7 +5,8 @@ import core
 from bear_face import LIP_CORNER, mouth, nostril, toes
 from bear_groom_cards import card_rows
 from bear_rig import ANKLE, EYE, FORE_OUT, HIND_OUT, SHIFT, WRIST
-from core import fbm, mix, noise, smoothstep
+from core import mix, smoothstep
+from bear_noise import fbm, noise
 from rig import rx, ry, rz
 
 
