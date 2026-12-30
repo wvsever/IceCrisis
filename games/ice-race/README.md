@@ -46,14 +46,17 @@ Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. U
 | W or arrow up | Gas |
 | A and D, or arrow left and right | Steer |
 | S or arrow down | Brake, then reverse |
+| Space, held while steering | Drift: the boat turns tighter |
+| Space, tapped | Use a fish for a boost |
 | M | Sound on or off |
 
 - The ice itself shows the way. Headlands narrow the channel, mostly on the inside of bends, and broken ice is piled up highest on them and on the outside of bends.
 - Each part of the lap has its landmark: the arch at the start, a village on a stony shore, a glacier front, basalt columns, dark cliffs with gulls, a tunnel through the ice, a ship stuck among towers of old blue ice, walruses, and a lighthouse. Seals lie along the banks. None of these can be hit.
-- Four icebergs have run aground in the middle: pass on either side. Lumps of clear ice and loose floes lie in the way too; the map shows only the icebergs.
+- Seven floes have been pushed up on one side: ramps. Two red flags mark each one, and the map shows them as arrows. Drive up the low end and the boat flies for 25 metres or more, over ice and other boats. In the air it keeps its speed but hardly turns. The sides and the high end stop a boat. There is a way past on both sides.
+- Nothing else lies in the middle; a few lumps of clear ice lie along the sides.
 - Ice breaks off the glacier and the cliffs, about every nine seconds at each. It cracks and shakes loose first. The splash sends out waves that lift, turn and push boats, and the ice that comes up again throws them aside.
 - In the second and the third lap a whole part of the glacier comes down as the leader gets near: ice pours out of the cracks, the front slumps into a cloud of ice dust, and two large waves follow. It leaves a blue scar, rubble and drifting ice. The rubble cannot be hit.
-- Fish leap out of the water at eight places. Rings in the water show where. Drive close enough and your bear catches one: 2.5 seconds of extra speed. The nearest bear gets the fish, which stays away for 6 seconds after that.
+- Fish leap out of the water at thirteen places. Rings in the water show where. Drive close enough and your bear catches one and keeps it, three at most. Each gives 3 seconds of extra power, building up over the first two, when you tap the space bar; held on a straight it does the same after a quarter of a second. The nearest bear gets the fish, which stays away for 4 seconds after that.
 - Slush along the banks slows a boat down.
 - Boats bump each other and all of this ice. Boats that have finished no longer touch anyone.
 - The first player is the host and starts the race; when the host leaves, the next one is. The places at the start are drawn by lot.
@@ -65,7 +68,7 @@ Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. U
 - `server` decides where the boats are. Browsers only send which keys are down, one per step, so a changed browser cannot drive faster. It keeps everything in memory, uses nothing but Node itself, and runs the TypeScript files as they are.
 - `src/net/pilot.ts` hides the delay: it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.
 - Where a fish is follows from the time in the race alone (`src/sim/fish.ts`); the server only passes on which ones were caught.
-- The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through.
+- The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through, and that every jump ends in the channel.
 - When and where ice falls follows from the time in the race and a number the server draws for each race (`src/sim/calving.ts`). The shader of the water uses the same waves as the rules; `src/view/calving.ts` draws the blocks.
 - The server passes on when the great collapses happen, as that depends on the boats. `src/view/collapse.ts` draws them; `src/view/land.ts` cuts the glacier into the parts that fall and the parts that stay.
 - `src/view/coast.ts` decides where the shore is stony or has old blue ice, and builds the village, the basalt, the ship and the lighthouse.

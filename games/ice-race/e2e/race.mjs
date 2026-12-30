@@ -27,7 +27,7 @@ const autopilot = (page, line) => page.evaluate((side) => {
   setInterval(async () => {
     const p = iceRace.pilot, b = p?.race?.boats[p.mine]; if (!b) return;
     const control = await window.bot({ ...b }, side);
-    key('KeyW', control > 5); key('KeyA', control % 3 === 0); key('KeyD', control % 3 === 2);
+    key('KeyW', control % 9 > 5); key('Space', control > 8); key('KeyA', control % 3 === 0); key('KeyD', control % 3 === 2);
   }, 30);
 }, line);
 
