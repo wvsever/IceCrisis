@@ -25,7 +25,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, anatomy:preview, animation:scenario, environment:slice, or engine
+        description: Comprehensive only - all, orchestration-qualification, anatomy:preview, animation:scenario, environment:slice, or engine
         type: string
         required: false
         default: all
@@ -184,8 +184,26 @@ jobs:
           proceed=true
           adapter=none
           diagnostic=false
+          # Only orchestration-definition changes exercise the new optional
+          # catalogue routes automatically. Never expand normal game PRs.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PROFILE" == targeted &&
+                -f games/arctic-leap/game/playwright.bear-anatomy.config.mjs &&
+                -f games/arctic-leap/game/playwright.visual-animation.config.mjs &&
+                -f games/arctic-leap/game/playwright.visual-capture-environment.config.mjs &&
+                -f games/arctic-leap/game/e2e/visual-provenance.mjs ]] &&
+             grep -Fq ARCTIC_LEAP_VPT_CAMERA games/arctic-leap/game/vite.config.ts; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            workflow=.github/workflows/arctic-leap-visual-playtesting.yml
+            base_blob="$(gh api "repos/$GITHUB_REPOSITORY/contents/$workflow?ref=$BASE_SHA" --jq .sha)"
+            head_blob="$(git rev-parse "$HEAD_SHA:$workflow")"
+            if [[ "$base_blob" != "$head_blob" ]]; then
+              PROFILE=comprehensive
+              CATALOGUE_SLICE=orchestration-qualification
+              echo "::notice::Workflow-definition change: exercising bounded catalogue adapter qualification."
+            fi
+          fi
           if [[ "$PROFILE" == comprehensive ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$CATALOGUE_SLICE" == orchestration-qualification ]]
             [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
               test -f "games/arctic-leap/game/$file" || { echo "::error::Missing pinned catalogue entry: $file"; exit 1; }
@@ -237,7 +255,17 @@ jobs:
                           lanes.extend(dict(backend=backend, suite="environment", case=x)
                                        for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
                                                  "gameplay-recovery-daylight-medium"))
-              if profile == "comprehensive" and selected in ("anatomy:preview", "anatomy:slice"):
+              if profile == "comprehensive" and selected == "orchestration-qualification":
+                  # Both engine witnesses plus one representative route per
+                  # catalogue. Software WebGL2 is the cheaper execution witness
+                  # for the extra routes; this is not full backend coverage.
+                  qualification_backend = "webgl2" if "webgl2" in backends else backends[0]
+                  lanes = [x for x in lanes if x["suite"] == "engine"] + [
+                      dict(backend=qualification_backend, suite="anatomy", case="slice"),
+                      dict(backend=qualification_backend, suite="animation", case="locomotion"),
+                      dict(backend=qualification_backend, suite="environment", case="landscape-daylight-low"),
+                  ]
+              elif profile == "comprehensive" and selected in ("anatomy:preview", "anatomy:slice"):
                   lanes = [dict(backend=backend, suite="anatomy", case=selected.split(":")[1]) for backend in backends]
               elif selected != "all":
                   lanes = [x for x in lanes if selected == x["suite"] or
@@ -249,6 +277,9 @@ jobs:
           assert len(plan("targeted", "both")) == 2
           assert len(plan("preflight", "both")) == 1
           assert len(plan("comprehensive", "both")) == 40
+          assert len(plan("comprehensive", "both", "orchestration-qualification")) == 5
+          assert len(plan("comprehensive", "webgpu", "orchestration-qualification")) == 4
+          assert all(x["backend"] == "webgl2" for x in plan("comprehensive", "both", "orchestration-qualification") if x["suite"] != "engine")
           assert len(plan("comprehensive", "webgpu")) == 20
           assert len(plan("comprehensive", "both", "anatomy")) == 2
           assert plan("comprehensive", "webgpu", "anatomy:slice") == [dict(backend="webgpu", suite="anatomy", case="slice")]
