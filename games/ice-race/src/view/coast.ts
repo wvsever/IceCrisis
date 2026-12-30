@@ -8,6 +8,7 @@ import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import { rough } from './calving.ts';
 import { surface } from './land.ts';
 import { iceMaterial } from './ice.ts';
+import { wreckSteel } from './wreck-steel.ts';
 import { cloud, inPoint, whole } from './particles.ts';
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -83,6 +84,24 @@ export function ship() {
   const plain = (w: number, h: number, d: number, x: number, y: number, z: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return g; }, tube = (r: number, h: number, x: number, y: number, z: number, lean = 0) => { const g = new CylinderGeometry(r * 0.94, r, h, 16); g.translate(0, h / 2, 0); g.rotateX(lean); g.translate(x, y, z); return g; };
   const pale = upper([plain(5, 2.4, 9, 0, H + 0.6, -6.5), plain(5.8, 0.16, 10, 0, H + 1.88, -6.5), plain(3.8, 2.1, 3.6, 0, H + 3, -3.9), plain(4.5, 0.16, 4.4, 0, H + 4.12, -3.9), plain(2.2, 0.9, 2.6, 0, H, 6)]);
   const dark: BufferGeometry[] = [];
+  // Follow the actual hull mesh for the rubbing strakes and accommodation portholes.
+  const hullPoint = (row: number, column: number) => { const i = (row * (M * 2 + 1) + column + M) * 3; return v(at[i]!, at[i + 1]!, at[i + 2]!); };
+  for (const k of [-1, 1]) {
+    for (let i = 3; i < N - 2; i++) {
+      const a = hullPoint(i, k * M), b = hullPoint(i + 1, k * M);
+      a.x += k * 0.035; b.x += k * 0.035;
+      dark.push(pole(0.055, a, b, 0x392c25));
+    }
+    for (const i of [6, 8, 10, 12, 14]) {
+      const a = hullPoint(i, k * (M - 1)); a.x += k * 0.035;
+      const b = a.clone().add(v(k * 0.055, 0, 0));
+      dark.push(pole(0.14, a, b, 0x5d493b), pole(0.095, b, b.clone().add(v(k * 0.025, 0, 0)), 0x161b1c));
+    }
+    // Empty lifeboat davits and a short ladder on the accommodation block.
+    for (const z of [-8.7, -5.8]) dark.push(pole(0.075, v(k * 2.8, H + 0.1, z), v(k * 2.8, H + 2.2, z), 0x58463a), pole(0.055, v(k * 2.8, H + 2.2, z), v(k * 3.4, H + 2.6, z), 0x58463a));
+    for (const z of [-10.2, -9.65]) dark.push(pole(0.035, v(k * 2.59, H - 0.25, z), v(k * 2.59, H + 1.65, z), 0x51483e));
+    for (let i = 0; i < 7; i++) dark.push(pole(0.026, v(k * 2.64, H - 0.12 + i * 0.26, -10.2), v(k * 2.64, H - 0.12 + i * 0.26, -9.65), 0x51483e));
+  }
   // Deck fittings, cargo hatches, paired bollards and weathered rail stanchions.
   for (const z of [1.5, 4.1, 10.4]) {
     dark.push(box(2.2, 0.24, 1.45, 0, H - 0.45, z, 0x4d4136), box(2.05, 0.08, 1.28, 0, H - 0.28, z, 0x746657));
@@ -142,6 +161,20 @@ export class Coast {
     for (const x of [-0.88, 0.88]) g.push(box(0.18, 0.23, 7.3, x, 0.81, -1.85, 0x51483b), pole(0.055, v(x, -0.1, -3.4), v(x, 0.77, -1), 0x6a5947), pole(0.055, v(x, 0.77, -1), v(x, -0.1, 1.5), 0x6a5947));
     put(rest, g, turned(p.x, 0, p.z, face(p), 1)); }
     for (const part of [0.1035, 0.1245, 0.1555]) { const p = place(part * LENGTH, -1, 4), g = new IcosahedronGeometry(1, 3), q = g.attributes.position!; for (let n = 0; n < q.count; n++) q.setXYZ(n, q.getX(n) * 0.75 * (1 - (q.getZ(n) * 0.55) ** 2 * 0.6), Math.max(0, q.getY(n)) * 0.55, q.getZ(n) * 2); g.computeVertexNormals(); put(rest, [paint(g, part < 0.11 ? 0xd8d3c4 : 0x8f3a28), box(0.08, 0.08, 3.8, 0, 0.54, 0, WOOD)], turned(p.x, ground(p.x, p.z), p.z, random() * 6, 1)); }
+    // Fixed fishing gear on land, independent of the scenery RNG and clear of the race channel.
+    for (const [part, offset] of [[0.109, 3.4], [0.127, 3.9], [0.145, 3.8]] as const) {
+      const p = place(part * LENGTH, -1, offset); if (!bankClear(p.x, p.z, 1.4)) continue;
+      const gear: BufferGeometry[] = [];
+      for (const x of [-0.8, 0.8]) gear.push(pole(0.085, v(x, 0, 0), v(x, 1.05, 0), WOOD));
+      gear.push(pole(0.055, v(-0.95, 0.95, 0), v(0.95, 0.95, 0), WOOD));
+      // Sagging lines and bundled net floats; fixed segments, not a physics simulation.
+      for (let i = 0; i < 8; i++) {
+        const x = -0.75 + i * 0.2, y = 0.78 - 0.24 * Math.sin(i / 8 * Math.PI);
+        gear.push(pole(0.026, v(x, y, 0.06), v(x + 0.19, 0.78 - 0.24 * Math.sin((i + 1) / 8 * Math.PI), 0.06), 0x91816a));
+        if (i % 2 === 0) gear.push(paint(new IcosahedronGeometry(0.095, 0).translate(x, y - 0.09, 0.06), 0xc39754));
+      }
+      put(rest, gear, turned(p.x, ground(p.x, p.z), p.z, face(p), 1));
+    }
     for (const list of [rest, panes]) list.forEach((g) => g.deleteAttribute('uv'));
     show(mergeGeometries(walls)!, wood); show(mergeGeometries(rest)!, plain); show(mergeGeometries(panes)!, glass);
     this.smoke(smoke);
@@ -173,7 +206,7 @@ export class Coast {
     }
 
     // The ship, leaning over with its bow towards those who come from the tunnel.
-    const s = ship(), hold = new Group(), at = place(SHIP.s, SHIP.side, SHIP.off), rust = iceMaterial(noise, { light: 0x6b4231, deep: 0x1c1b1e, glow: 0, rough: 0.7, snow: 0.8, scale: 1.7 }), white = iceMaterial(noise, { light: 0xc9c4b6, deep: 0x7b5139, glow: 0, rough: 0.7, snow: 1 }), black = iceMaterial(noise, { light: 0x7a3426, deep: 0x1d1918, glow: 0, rough: 0.6, snow: 0.8 });
+    const s = ship(), hold = new Group(), at = place(SHIP.s, SHIP.side, SHIP.off), rust = wreckSteel(noise), white = iceMaterial(noise, { light: 0xc9c4b6, deep: 0x7b5139, glow: 0, rough: 0.7, snow: 1 }), black = iceMaterial(noise, { light: 0x7a3426, deep: 0x1d1918, glow: 0, rough: 0.6, snow: 0.8 });
     rust.side = DoubleSide; show(s.hull, rust, hold); show(s.pale, white, hold); show(s.funnel, black, hold); s.dark.deleteAttribute('uv'); show(s.dark, plain, hold);
     hold.position.set(at.x, ground(at.x, at.z) - 1.9, at.z); hold.rotation.set(-0.07, Math.atan2(-at.tx, -at.tz) - 0.42, 0.2, 'YXZ'); this.root.add(hold);
 

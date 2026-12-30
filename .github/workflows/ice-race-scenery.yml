@@ -20,7 +20,7 @@ concurrency:
 jobs:
   capture:
     # Drawn in software (SwiftShader). A job fails when the game uses another backend than its own.
-    name: Capture fourteen full-HD views, ${{ matrix.backend }} in software
+    name: Capture fifteen full-HD views, ${{ matrix.backend }} in software
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
