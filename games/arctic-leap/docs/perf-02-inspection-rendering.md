@@ -49,3 +49,19 @@ Four CPU affinity slots and four configured scene threads for both profiles; who
 The manual workflow offers persistence and sampling-threads suites. The latter runs candidate samples 4 and 2 at bounded runner threads and an eight-sample candidate at up to two threads, always compared with the existing eight-sample control. It retains all 24 original pairs per trial and records actual sample count, engine, device, seed, adaptive settings, denoising, decoded-channel RMS/mean/max differences and changed-channel fraction. Reduced samples are labeled experimental-fast-inspection-only, never qualification; compare original images and investigate fur/face/paw detail changes before any diagnostic adoption. No silent reduction or approval threshold. The two-thread trial is a serial workload comparison, not a measured parallel-camera throughput result. EEVEE and denoising changes remain separate experiments.
 
 No production authority or artistic acceptance is implied.
+
+## Measured sampling and thread results (2026-12-30)
+
+[Successful run 52792275791](https://github.com/wvsever/IceCrisis/actions/runs/52792275791), benchmark head 768ea32f995731c913a61e7f9967d1afee0997ef, output [artifact 18259540570](https://github.com/wvsever/IceCrisis/actions/runs/52792275791/artifacts/18259540570), ZIP SHA-256 c7b997f55afb34090aa85f7650e6849677cdbcedd96b3aff7903821b3fad3e5c. Independently verified archive CRC, 144 original 512×512 RGB PNGs, report SHA-256 bindings and decoded RGB pixel comparisons using Pillow/NumPy.
+
+| Trial | Control seconds | Candidate seconds | Identical pairs | Mean image RGB MAE (8-bit channel units) | Maximum channel delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4 samples, 4 threads | 42.426 | 34.573 | 0/24 | 0.4163 | 74 |
+| 2 samples, 4 threads | 41.721 | 30.818 | 0/24 | 0.5425 | 98 |
+| 8 samples, 2 threads | 41.425 | 48.069 | 24/24 | 0 | 0 |
+
+Within-run time reductions 18.5% and 26.1% for four and two samples; two-thread sequential candidate 16.0% slower. Earlier persistence timings were collected on a different run and are not directly comparable. Whole-process CPU utilization 372%, 380%, 282%, respectively. Representative integrated side and hindpaw original renders inspected at native size: reduced samples alter fine coat shading and strand edges, despite broadly comparable silhouettes. Retain the eight-sample qualification configuration; lower samples are diagnostic experiments, not approved defaults.
+
+## Parallel worker experiment
+
+The parallel-workers suite compares two sequential four-thread control processes with two concurrent two-thread candidate processes. Each process opens one immutable saved variant master once and renders all 12 original captures; no model generation or asset changes. Workers are pinned to disjoint CPU affinity sets, require four allocated CPU slots, preserve eight samples, and record individual peak RSS, scene settings, original PNG hashes and exact provenance. Compare 24 pairs per trial and run both execution orders; group wall time includes process startup, scene load, render, hashing and worker reports, not the sum of overlapping individual render times. Per-process RSS is not simultaneous aggregate peak memory. This measures parallel independent variant camera groups, not per-camera sharding within one model. No performance or visual-equivalence claim for the new suite until actual execution and original-image review.

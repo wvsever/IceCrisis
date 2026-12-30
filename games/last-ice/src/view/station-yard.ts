@@ -1,5 +1,6 @@
-import { BoxGeometry, CylinderGeometry, Matrix4, Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, Matrix4, Mesh, SphereGeometry } from 'three';
 import type { Box, V3 } from '../sim/solid';
+import { Solid } from './solid';
 import { bulkhead, chain, emergency, fan, flange, gauge, litWindow, louvre, tag, tie, turned, warmAir } from './station-gear';
 import { freight, settled } from './station-container';
 import { cap, chance, drift, drips, icicles, saddle, stain } from './station-snow';
@@ -7,9 +8,9 @@ import { dusted, PAINT, sign, thing, type Kit } from './station-steel';
 import { handwheel, ring } from './station-tower';
 
 const P = PAINT, D = P.dark.under(1);
-let panes: MeshStandardMaterial | undefined;
+let panes: Solid | undefined;
 /** Window glass that one can look through, with a cold shine. */
-const pane = () => (panes ??= new MeshStandardMaterial({ color: 0x1a2a30, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.34, depthWrite: false }));
+const pane = () => (panes ??= new Solid({ color: 0x1a2a30, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.34, depthWrite: false }));
 
 /** What stands in the boxes `site-...`, if the level has them. */
 export function extra(kit: Kit, b: Box): boolean {

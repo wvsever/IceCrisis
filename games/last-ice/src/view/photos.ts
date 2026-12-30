@@ -1,4 +1,6 @@
-import { Color, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three';
+import { Color, DoubleSide, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3, Vector4, type Texture } from 'three';
+import { own as mine, Solid, type Skin, type Surface } from './solid';
+import { abs, clamp, dFdx, dFdy, dot, float, If, int, mix, normalGeometry, normalize, normalWorldGeometry, positionGeometry, pow, select, smoothstep, vec2, vec3, type N } from './tsl';
 
 /** Photographed surfaces, free of rights (CC0). See public/CREDITS.md. */
 export const PHOTOS = ['snow', 'snow-crust', 'ice', 'sea-ice', 'paint', 'panel', 'plates', 'peeling', 'rust', 'tread', 'grate', 'container', 'corrugated', 'diamond'] as const;
@@ -22,6 +24,18 @@ export async function loadPhotos(step: () => void): Promise<Record<Photo, Maps>>
   return Object.fromEntries(await Promise.all(PHOTOS.map(async (p) => { const [color, normal, arm] = await Promise.all([one(`${p}-color`, true), one(`${p}-normal`, false), one(`${p}-arm`, false)]); return [p, { mean: MEAN[p], color, normal, arm }] as const; }))) as Record<Photo, Maps>;
 }
 
+/** What an `extra` works with. */
+export interface Print extends Surface {
+  /** May be changed: the colour of the picture, shade in crevices. `rough`, `metal`, `lean` and `glow` are those of the picture too. */ albedo: N; shade: N;
+  /** The picture's own shade, roughness and metal, untouched. */ arm: N;
+  /** Position and normal in the space that the picture is fixed to; `W` and `N` are always in the world. `aN`: the size of each part of `Q`. */ P: N; Q: N; aN: N;
+  /** 0 to 1, slow noise. */ grain: N;
+  /** The scene's noise at a place, R, G, B and A. */ noise: (at: N) => N;
+  /** The colour that was asked for. */ tint: N; /** How much the roughness and metal are multiplied, and 1 over the picture's brightness. */ mul: N;
+}
+/** `place`: reads the picture at another place than where the surface is, such as along a skin that bends: it gives `P` and `Q`. */
+export type Extra = ((p: Print) => void) & { place?: () => [N, N] };
+
 export interface Look {
   /** Metres that one picture covers. */
   size?: number;
@@ -39,55 +53,50 @@ export interface Look {
   own?: boolean;
   /** Mixes the three directions, for round and rough shapes. The default picks one, which is three times cheaper and right for flat faces. */
   round?: boolean;
-  /** GLSL that runs after the picture is read. It may change `vec3 albedo; float rough, metal, shade; vec3 glow;` and read `vec3 P` (position the picture is fixed to), `vec3 W` (position in the world), `vec3 N` (normal in P's space) and `float grain` (0 to 1, slow noise). */
-  extra?: string;
+  /** Runs in the shader after the picture is read. Keep it a constant of the module: materials with the same function share a shader. */
+  extra?: Extra;
+}
+
+/** A slope along two directions of the picture, put in the space of the surface. */
+const leanOf = (t: N, axis: number): N => (axis === 0 ? vec3(0, t.y, t.x) : axis === 1 ? vec3(t.x, 0, t.y) : vec3(t.x, t.y, 0));
+
+const skins = new Map<unknown, Skin[]>(), nothing = {};
+/** The skin of one kind of photographed surface; the same kind gives the same skin. */
+function skinOf(fixed: boolean, round: boolean, extra?: Extra): Skin {
+  const key = extra ?? nothing, at = +fixed * 2 + +round; let list = skins.get(key); if (!list) skins.set(key, list = []);
+  return (list[at] ??= (s) => {
+    const look = mine('look', 'vec4'), mul = mine('mul', 'vec3'), tint = mine('tint', 'color'), noise = (p: N) => mine('noise', 'texture').sample(p), { rough, metal, lean } = s;
+    const [at0, out0] = extra?.place?.() ?? (fixed ? [positionGeometry, normalGeometry.toVarying()] : [s.W, normalWorldGeometry]), P = at0.toVar(), Q = normalize(out0).toVar(), aN = abs(Q).toVar(), q = P.mul(look.x).toVar(), qx = dFdx(q).toVar(), qy = dFdy(q).toVar(), albedo = vec3(0).toVar(), arm = vec3(0).toVar(), g = vec3(0).toVar();
+    const slope = (p: N) => p.xy.mul(2).sub(1), read = (name: string, u: N) => mine(name, 'texture').sample(u);
+    if (round) {
+      const w = pow(aN, vec3(5)).toVar(); w.divAssign(w.x.add(w.y).add(w.z));
+      const mixed = (name: string) => read(name, q.zy).rgb.mul(w.x).add(read(name, q.xz).rgb.mul(w.y)).add(read(name, q.xy).rgb.mul(w.z));
+      albedo.assign(mixed('color')); arm.assign(mixed('arm'));
+      g.assign(leanOf(slope(read('normal', q.zy)), 0).mul(w.x).add(leanOf(slope(read('normal', q.xz)), 1).mul(w.y)).add(leanOf(slope(read('normal', q.xy)), 2).mul(w.z)));
+    } else {
+      const axis = select(aN.y.greaterThan(0.6), int(1), select(aN.x.greaterThan(aN.z), int(0), int(2))).toVar(), pick = (v: N) => select(axis.equal(0), v.zy, select(axis.equal(1), v.xz, v.xy)), u = pick(q).toVar(), ux = pick(qx).toVar(), uy = pick(qy).toVar();
+      albedo.assign(read('color', u).grad(ux, uy).rgb); arm.assign(read('arm', u).grad(ux, uy).rgb); const t = slope(read('normal', u).grad(ux, uy)).toVar();
+      g.assign(select(axis.equal(0), leanOf(t, 0), select(axis.equal(1), leanOf(t, 1), leanOf(t, 2))));
+    }
+    albedo.assign(mix(albedo.mul(tint), tint.mul(dot(albedo, vec3(0.3333))).mul(mul.z), look.y));
+    // The material's own numbers still count, after the picture's.
+    const own = vec2(rough, metal).toVar(), shade = arm.r.toVar(); rough.assign(arm.g.mul(mul.x)); metal.assign(arm.b.mul(mul.y)); lean.assign(g);
+    const grain = noise(select(aN.y.greaterThan(0.6), P.xz, select(aN.x.greaterThan(aN.z), P.zy, P.xy)).mul(0.07)).r.toVar();
+    extra?.({ ...s, albedo, shade, arm, P, Q, aN, grain, noise, tint, mul });
+    If(look.w.greaterThan(0), () => {
+      const up = Q.y, lies = look.w.mul(smoothstep(0.55, 0.85, up)).mul(smoothstep(0.36, 0.56, grain.mul(0.75).add(noise(s.W.xz.mul(0.31)).r.mul(0.25)).add(up.mul(0.1)))).toVar();
+      albedo.assign(mix(albedo, vec3(0.72, 0.78, 0.85), lies)); rough.assign(mix(rough, 0.95, lies)); metal.mulAssign(lies.oneMinus()); lean.mulAssign(lies.mul(0.7).oneMinus()); shade.assign(mix(shade, 1, lies));
+    });
+    rough.assign(clamp(rough, 0.05, 1).mul(own.x)); metal.assign(clamp(metal, 0, 1).mul(own.y)); lean.mulAssign(look.z); s.color.rgb.mulAssign(albedo.mul(mix(float(0.55), 1, shade)));
+  });
 }
 
 /** A physically based material from photographs. It needs no texture coordinates: it is projected along the axes. */
-export function photo(maps: Maps, noise: Texture, look: Look = {}): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ roughness: 1, metalness: 1 });
-  m.shadowSide = DoubleSide;
-  const uniforms = {
-    pColor: { value: maps.color }, pNormal: { value: maps.normal }, pArm: { value: maps.arm }, pNoise: { value: noise },
-    pTint: { value: new Color(look.tint ?? 0xffffff) }, pLook: { value: [1 / (look.size ?? 2), look.paint ?? 0, look.relief ?? 1, look.snow ?? 0] }, pMul: { value: [look.rough ?? 1, look.metal ?? 1, 1 / maps.mean] },
-  };
-  m.userData.uniforms = uniforms;
-  const { own = false, round = false, extra = '' } = look;
-  m.customProgramCacheKey = () => `photo ${own} ${round} ${extra}`;
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vN0, vW;').replace('#include <project_vertex>', `#include <project_vertex>
-      { vec4 q = vec4(transformed, 1.0); vec3 nn = objectNormal;
-        #ifdef USE_INSTANCING
-          q = instanceMatrix * q; nn = mat3(instanceMatrix) * nn;
-        #endif
-        vW = (modelMatrix * q).xyz;
-        ${own ? 'vP = transformed; vN0 = objectNormal;' : 'vP = vW; vN0 = mat3(modelMatrix) * nn;'} }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vP, vN0, vW; ${own ? 'uniform mat3 normalMatrix;' : ''} uniform sampler2D pColor, pNormal, pArm, pNoise; uniform vec3 pTint; uniform vec4 pLook; uniform vec3 pMul;
-      vec3 pLean, pGlow; float pRough, pMetal, pShade;
-      vec3 leanOf(vec2 t, int axis) { return axis == 0 ? vec3(0.0, t.y, t.x) : axis == 1 ? vec3(t.x, 0.0, t.y) : vec3(t.x, t.y, 0.0); }`)
-      .replace('#include <map_fragment>', `
-      vec3 P = vP, W = vW, N = normalize(vN0), aN = abs(N); vec3 q3 = P * pLook.x; vec3 albedo, arm; vec3 glow = vec3(0.0);
-      vec3 qx = dFdx(q3), qy = dFdy(q3);
-      ${round ? `vec3 bw = pow(aN, vec3(5.0)); bw /= bw.x + bw.y + bw.z;
-      albedo = texture2D(pColor, q3.zy).rgb * bw.x + texture2D(pColor, q3.xz).rgb * bw.y + texture2D(pColor, q3.xy).rgb * bw.z;
-      arm = texture2D(pArm, q3.zy).rgb * bw.x + texture2D(pArm, q3.xz).rgb * bw.y + texture2D(pArm, q3.xy).rgb * bw.z;
-      pLean = leanOf(texture2D(pNormal, q3.zy).xy * 2.0 - 1.0, 0) * bw.x + leanOf(texture2D(pNormal, q3.xz).xy * 2.0 - 1.0, 1) * bw.y + leanOf(texture2D(pNormal, q3.xy).xy * 2.0 - 1.0, 2) * bw.z;`
-    : `int ax = aN.y > 0.6 ? 1 : aN.x > aN.z ? 0 : 2;
-      vec2 u2 = ax == 0 ? q3.zy : ax == 1 ? q3.xz : q3.xy, ux = ax == 0 ? qx.zy : ax == 1 ? qx.xz : qx.xy, uy = ax == 0 ? qy.zy : ax == 1 ? qy.xz : qy.xy;
-      albedo = textureGrad(pColor, u2, ux, uy).rgb; arm = textureGrad(pArm, u2, ux, uy).rgb;
-      pLean = leanOf(textureGrad(pNormal, u2, ux, uy).xy * 2.0 - 1.0, ax);`}
-      albedo = mix(albedo * pTint, pTint * dot(albedo, vec3(0.3333)) * pMul.z, pLook.y);
-      float shade = arm.r, rough = arm.g * pMul.x, metal = arm.b * pMul.y;
-      float grain = texture2D(pNoise, (aN.y > 0.6 ? P.xz : aN.x > aN.z ? P.zy : P.xy) * 0.07).r;
-      ${extra}
-      if (pLook.w > 0.0) { float up = normalize(vN0).y, lies = pLook.w * smoothstep(0.55, 0.85, up) * smoothstep(0.36, 0.56, grain * 0.75 + texture2D(pNoise, W.xz * 0.31).r * 0.25 + up * 0.1);
-        albedo = mix(albedo, vec3(0.72, 0.78, 0.85), lies); rough = mix(rough, 0.95, lies); metal *= 1.0 - lies; pLean *= 1.0 - lies * 0.7; shade = mix(shade, 1.0, lies); }
-      pRough = clamp(rough, 0.05, 1.0); pMetal = clamp(metal, 0.0, 1.0); pShade = shade; pGlow = glow; diffuseColor.rgb *= albedo * mix(0.55, 1.0, shade);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * pRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * pMetal;')
-      .replace('#include <normal_fragment_maps>', `{ vec3 g = pLean * pLook.z * (gl_FrontFacing ? 1.0 : -1.0); ${own ? 'vec3 v = normalMatrix * g;' : 'vec3 v = (viewMatrix * vec4(g, 0.0)).xyz;'} normal = normalize(normal + v - dot(v, normal) * normal); }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += pGlow;');
-  };
-  return m;
+export function photo(maps: Maps, noise: Texture, look: Look = {}): Solid {
+  const { own = false, round = false, extra } = look, m = new Solid({ roughness: 1, metalness: 1 });
+  m.shadowSide = DoubleSide; m.fixed = own;
+  return m.wear(skinOf(own, round, extra), {
+    color: maps.color, normal: maps.normal, arm: maps.arm, noise, tint: new Color(look.tint ?? 0xffffff),
+    /** 1 over the metres of the picture, paint, relief, snow. */ look: new Vector4(1 / (look.size ?? 2), look.paint ?? 0, look.relief ?? 1, look.snow ?? 0), mul: new Vector3(look.rough ?? 1, look.metal ?? 1, 1 / maps.mean),
+  });
 }

@@ -4,7 +4,7 @@
 import { MeshStandardMaterial, PlaneGeometry, Scene } from 'three';
 import { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { loadAssets } from '../../src/assets/loader.ts';
-import { MODEL_IDS } from '../../src/assets/ids.ts';
+import { modelsFor } from '../../src/assets/ids.ts';
 import { FollowCamera } from '../../src/camera/camera.ts';
 import { NodeEnvironment } from '../../src/rendering/node-environment.ts';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
@@ -56,7 +56,7 @@ async function run() {
   const course = generateCourse(123), state = createGame(course);
   // Same local owner-approved models and derivative loader as the standalone game.
   const assets = await loadAssets({ assetBaseUrl: new URL('/models/', location.href).href,
-    models: MODEL_IDS, levels: true, onExit() {} });
+    models: modelsFor(course), levels: true, onExit() {} });
   const floes = course.floes.map(f => assets.create(f.model));
   const fish = course.fish.map(() => assets.create('arctic-fish'));
   const bear = assets.create('polar-bear-cub');
@@ -166,7 +166,7 @@ async function run() {
   const first = await frame();
   for (let i = 0; i < 60; i++) stepGame(course, state, idleControls());
   const second = await frame();
-  window.compositionResult = { status: 'rendered', actual, seed: course.seed, models: MODEL_IDS,
+  window.compositionResult = { status: 'rendered', actual, seed: course.seed, models: modelsFor(course),
     bearClips: bear.animations.map(c => c.name), fishClips: fish[0].animations.map(c => c.name),
     snowMaterials, coatMaterials, first, second, errors };
 }

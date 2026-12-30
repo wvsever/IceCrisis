@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest';
-import { ICE_EDGE } from '../src/simulation/shapes';
+import { FLOE_MODELS, ICE_EDGE } from '../src/simulation/shapes';
 import { createOceanIceEdges, iceEdgeDistanceAt, iceEdgeProfileBytes, iceEdgeRadiusAt, ICE_EDGE_SLOTS } from '../src/rendering/ocean-ice-edge';
 import { createOceanWaveMaterial } from '../src/rendering/ocean-wave-material';
 
 test('encoded waterline matches measured profiles and closes the angular seam', () => {
   const bytes = iceEdgeProfileBytes();
-  expect(bytes.length).toBe(33 * 2 * 4);
-  for (const [row, model] of (['ice-floe-a', 'ice-floe-b'] as const).entries()) {
+  expect(bytes.length).toBe(33 * 5 * 4);
+  for (const [row, model] of FLOE_MODELS.entries()) {
     expect(bytes[row * 33 * 4]).toBe(bytes[(row * 33 + 32) * 4]);
     ICE_EDGE[model].forEach((radius, i) => {
       expect(Math.abs(iceEdgeRadiusAt(model, i * Math.PI / 16) - radius)).toBeLessThan(0.008);
@@ -15,8 +15,12 @@ test('encoded waterline matches measured profiles and closes the angular seam', 
   }
 });
 
+test('every measured waterline fits the range that the texture can hold', () => {
+  expect(Math.max(...Object.values(ICE_EDGE).flat())).toBeLessThan(4);
+});
+
 test('waterline remains locked to translating and rotating visual poses', () => {
-  for (const model of ['ice-floe-a', 'ice-floe-b'] as const) {
+  for (const model of FLOE_MODELS) {
     for (const yaw of [0, 0.9, -1.7]) {
       const pose = { model, x: 7, z: -3, yaw, strength: 1 };
       for (let i = 0; i < 32; i++) {

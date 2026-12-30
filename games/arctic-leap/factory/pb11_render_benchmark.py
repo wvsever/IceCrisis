@@ -175,6 +175,8 @@ def main():
     parser.add_argument("--threads", type=int, required=True)
     parser.add_argument("--candidate-samples", type=int, choices=(2, 4, 8), default=8,
                         help="2/4 are explicitly nonqualification diagnostic previews")
+    parser.add_argument("--worker-variant", choices=("integrated", "frost"))
+    parser.add_argument("--worker-profile", choices=("control", "candidate"))
     parser.add_argument("--disable-persistent", action="store_true")
     parser.add_argument("--candidate-first", action="store_true",
                         help="Reverse order on repeat trials to identify warm-cache bias")
@@ -216,6 +218,20 @@ def main():
         require(master.is_file() and master.stat().st_size == expected["bytes"]
                 and digest(master) == expected["sha256"], "Saved master identity mismatch")
         inputs[variant] = (master, expected["sha256"])
+    if args.worker_variant or args.worker_profile:
+        require(args.worker_variant and args.worker_profile, "Both worker arguments required")
+        require(args.candidate_samples == 8, "Parallel workers must use eight samples")
+        master, master_sha = inputs[args.worker_variant]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        record = capture(master, out, args.worker_profile == "candidate",
+                         args.threads, not args.disable_persistent, 8)
+        require(digest(master) == master_sha, "Input master changed")
+        record.update({"head": args.expected_head, "sourceHead": args.source_head,
+                       "variant": args.worker_variant, "profile": args.worker_profile,
+                       "masterSHA256": master_sha,
+                       "cpuAffinity": sorted(os.sched_getaffinity(0))})
+        (out / "capture.json").write_text(json.dumps(record, indent=2, allow_nan=False) + "\n")
+        return
     out.mkdir(parents=True)
     result = {"schemaVersion": 1, "head": args.expected_head, "sourceHead": args.source_head,
               "blender": bpy.app.version_string, "cpuAffinityCount": available,

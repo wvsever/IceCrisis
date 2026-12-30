@@ -1,3 +1,4 @@
+import { requireSupportedCapture } from './capture-eligibility';
 import type { GraphicsBackend } from '../src/rendering/graphics';
 import { isLight, type LightName } from '../src/rendering/light-names';
 import { QUALITY, isQuality, type QualityName } from '../src/rendering/quality';
@@ -31,6 +32,7 @@ export interface CaptureCase {
 }
 
 export function validateCapturePlan(settings: CaptureSettings, cases: readonly CaptureCase[]) {
+  requireSupportedCapture(settings);
   if (!Number.isSafeInteger(settings.seed) || settings.seed <= 0 ||
       !['webgpu', 'webgl2'].includes(settings.backend) ||
       !isQuality(settings.quality) || !Object.hasOwn(QUALITY, settings.quality) || !isLight(settings.light) || !isCameraProfile(settings.camera))

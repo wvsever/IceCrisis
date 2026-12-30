@@ -181,6 +181,15 @@ export class Fur {
     for (const look of this.looks) look.mesh.material = look[picture];
   }
 
+  /** Copy actual CPU-bound inputs; the renderer supplies view-dependent shading. */
+  presentationInputs() {
+    const u = this.uniforms;
+    return { pipeline: this.hairs.pipeline, layers: u.uLayers.value, wet: u.uWet.value,
+      wetLine: u.uWetLine.value, snow: u.uSnow.value, coatSnow: u.uCoatSnow.value,
+      bounce: u.uBounce.value, ground: u.uGround.value.toArray(), sea: u.uSea.value.toArray(),
+      lap: u.uLap.value };
+  }
+
   /** What the picture that was drawn last had, for the measurements. */
   drawn() { return { shellLayers: this.shell.visible ? this.shell.geometry.instanceCount : 0, shellBudget: this.layers.main, locks: this.looks.length - 1 }; }
 

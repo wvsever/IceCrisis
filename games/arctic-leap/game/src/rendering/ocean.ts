@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DataTexture, Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RepeatWrapping, ShaderMaterial, Sphere, Vector3, Vector4, WebGLRenderTarget, type Object3D, type Scene, type WebGLRenderer } from 'three';
 import type { Course, FloePose } from '../simulation/course';
 import { createRandom, type Vec3 } from '../simulation/math';
-import { ICE_EDGE } from '../simulation/shapes';
+import { FLOE_MODELS, ICE_EDGE } from '../simulation/shapes';
 import type { Quality } from './quality';
 import { AURORA_GLSL } from './aurora';
 import { DAYLIGHT, dimmed, type LightProfile, type Radiance } from './light';
@@ -42,7 +42,7 @@ uniform sampler2D uMirror;
 uniform mat4 uMirrorMatrix;
 uniform vec4 uFloes[FLOES];
 uniform float uModels[FLOES];
-uniform float uEdge[64];
+uniform vec4 uEdge[EDGES]; // four numbers together, or each would take the place of four
 uniform vec4 uSwimmer; // place, body heading, immersion blend
 uniform vec3 uWake; // normalized travel direction (xz), propulsion strength
 uniform vec3 uSunColor;
@@ -58,6 +58,7 @@ vec3 windRipples(vec2 p, vec2 turn, float scale, float speed) {
   return vec3(r.x * turn.x - r.y * turn.y, r.x * turn.y + r.y * turn.x, r.z);
 }
 
+float rim(int i) { return uEdge[i / 4][i % 4]; }
 /** Distance from the ice edge, large when no floe is near. */
 float shore(vec2 p) {
   // A more distant centre can have a closer edge. Use each nearby model's
@@ -72,7 +73,7 @@ float shore(vec2 p) {
     // atan(0, 0) is undefined on some GPUs.
     float turn = r2 > 1e-8 ? atan(local.y, local.x) / 6.2831853 * 32.0 + 32.0 : 32.0;
     int a = int(turn) % 32, b = (a + 1) % 32, first = int(uModels[i]) * 32;
-    closest = min(closest, sqrt(r2) - mix(uEdge[first + a], uEdge[first + b], fract(turn)));
+    closest = min(closest, sqrt(r2) - mix(rim(first + a), rim(first + b), fract(turn)));
   }
   return closest;
 }
@@ -333,15 +334,15 @@ export class Ocean {
     }) : null;
     const material = new ShaderMaterial({
       vertexShader, fragmentShader: fragmentShader(light), transparent: true, depthWrite: false,
-      defines: { FLOES: course.floes.length, ...(this.mirror ? { MIRROR: '', FINE: '' } : {}), ...nightDefines(light, 1) },
+      defines: { FLOES: course.floes.length, EDGES: FLOE_MODELS.length * 8, ...(this.mirror ? { MIRROR: '', FINE: '' } : {}), ...nightDefines(light, 1) },
       uniforms: {
         uTime: { value: 0 }, ...(light.night ? { uAurora: { value: 0 } } : {}),
         uRipples: { value: this.ripples },
         uMirror: { value: this.mirror?.texture ?? null },
         uMirrorMatrix: { value: this.mirrorMatrix },
         uFloes: { value: this.floes },
-        uModels: { value: course.floes.map((f) => (f.model === 'ice-floe-a' ? 0 : 1)) },
-        uEdge: { value: [...ICE_EDGE['ice-floe-a'], ...ICE_EDGE['ice-floe-b']] },
+        uModels: { value: course.floes.map((f) => FLOE_MODELS.indexOf(f.model)) },
+        uEdge: { value: FLOE_MODELS.flatMap((id) => Array.from({ length: 8 }, (_, i) => new Vector4(...ICE_EDGE[id].slice(i * 4, i * 4 + 4)))) },
         uSwimmer: { value: this.swimmer },
         uWake: { value: this.wake },
         uSunColor: { value: light.sun.color },

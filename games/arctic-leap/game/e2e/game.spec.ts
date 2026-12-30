@@ -253,7 +253,7 @@ test('the built page carries the content policy and uses relative paths', async 
   await page.click('#start');
   await expect(page.locator('.hud .hint')).not.toBeEmpty({ timeout: 60_000 });
   // The models that the owner approved come with the page, each with its simpler versions.
-  for (const id of ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']) for (const kind of ['glb', 'levels']) expect(asked).toContain(`/models/${id}.${kind}`);
+  for (const id of ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'ice-floe-c', 'ice-floe-d', 'ice-floe-e', 'iceberg']) for (const kind of ['glb', 'levels']) expect(asked).toContain(`/models/${id}.${kind}`);
   expect(asked.filter((path) => path.startsWith('/drafts/'))).toEqual([]);
 });
 

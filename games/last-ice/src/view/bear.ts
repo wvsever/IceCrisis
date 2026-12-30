@@ -1,8 +1,10 @@
-import { AnimationMixer, DoubleSide, Group, MathUtils, Mesh, MeshStandardMaterial, Vector3, type AnimationAction, type AnimationClip, type Object3D } from 'three';
+import { AnimationMixer, DoubleSide, Group, MathUtils, Mesh, Vector3, type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D } from 'three';
 import { raycast, type V3 } from '../sim/solid';
 import { TUNE, type Game } from '../sim/game';
 import type { Effects } from './effects';
 import type { Prints } from './light-prints';
+import { own, solid, Solid, type Skin } from './solid';
+import { dot, mix, vec3, type N } from './tsl';
 
 export const SCALE = 1.7;
 /** Metres covered by one cycle of the gaits at this size. */
@@ -28,25 +30,28 @@ export class Clips {
   }
 }
 
+/** Paler and warmer than the picture that was painted for her; wet, the fur is darker, greyer and shines. */
+const FUR: Skin = ({ color, rough }) => {
+  const wet = own('wet.value', 'float'), grey = (c: N) => dot(c, vec3(0.333)), c = color.rgb.toVar();
+  c.assign(mix(c, mix(vec3(grey(c)), c, 0.7).mul(grey(c)).mul(1.42), 0.5));
+  color.rgb.assign(mix(c, mix(vec3(grey(c)), c, 0.6).mul(vec3(0.7, 0.7, 0.67)).mul(mix(0.82, 1, c.g)), wet));
+  rough.assign(mix(rough, 0.42, wet.mul(0.8)));
+};
 /** Makes the model fit for this light: it was painted for a darker scene. The number that comes back is how wet the fur is, 0 to 1. */
 export function dress(model: Object3D): { value: number } {
-  const wet = { value: 0 }, own = new Map<string, MeshStandardMaterial>();
+  const wet = { value: 0 }, made = new Map<string, Solid>();
   model.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     o.castShadow = o.receiveShadow = true;
     // Each bear has its own materials, so that only the one that swam is wet.
-    const from = o.material as MeshStandardMaterial; let m = own.get(from.name); if (!m) own.set(from.name, m = from.clone()); o.material = m;
-    m.envMapIntensity = 0.7; m.shadowSide = DoubleSide; // Or light would leak in under her paws.
-    if (m.name === 'bear-fur') { o.castShadow = false; m.alphaTest = 0.4; m.alphaToCoverage = true; }
-    if (m.name !== 'bear-fur' && m.name !== 'bear-coat') return;
-    // FUR: lamps close by never drown its shading (see light-shade).
-    m.defines = { ...m.defines, FUR: '' };
-    m.onBeforeCompile = (s) => {
-      s.uniforms.uWet = wet;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.333))), diffuseColor.rgb, 0.7) * dot(diffuseColor.rgb, vec3(0.333)) * 1.42, 0.5); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.333))), diffuseColor.rgb, 0.6) * vec3(0.7, 0.7, 0.67) * mix(0.82, 1.0, diffuseColor.g), uWet);')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.42, uWet * 0.8);');
-    };
+    const from = o.material as MeshStandardMaterial; let m = made.get(from.name);
+    if (!m) {
+      made.set(from.name, m = solid(from.clone())); m.envMapIntensity = 0.7; m.shadowSide = DoubleSide; // Or light would leak in under her paws.
+      if (m.name === 'bear-fur') { m.alphaTest = 0.4; m.alphaToCoverage = true; }
+      // Lamps close by never drown the shading of fur (see light-shade).
+      if (m.name === 'bear-fur' || m.name === 'bear-coat') { m.fur = true; m.skins = []; m.wear(FUR, { wet }); }
+    }
+    o.material = m; if (m.name === 'bear-fur') o.castShadow = false;
   });
   return wet;
 }

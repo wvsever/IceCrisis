@@ -183,3 +183,38 @@ class ProvenanceTests(unittest.TestCase):
         p['frames'][0]['furPipelineIdentity'] = 'unverified'
         with self.assertRaises(ValueError):
             self.verify()
+
+    def test_scene_asset_schema_6(self):
+        p = self.receipt['provenance']
+        p.update(schemaVersion=6, status='verified-served-build-scene-assets-fur-and-backend')
+        files = self.receipt['runtimeAssets']['sessions'][0]['files']
+        files.extend(dict(path='models/' + path, sha256='b'*64) for path in
+                     ['polar-bear-cub.levels', 'ice-floe-a.glb', 'ice-floe-a.levels'])
+        assets = [dict(index=i, id=id, meshes=1, glbSha256='b'*64, levelsSha256='b'*64)
+                  for i, id in enumerate(['polar-bear-cub', 'ice-floe-a'])]
+        witness = dict(tick=0, instance=dict(schemaVersion=3, source=dict(glbSha256='b'*64)),
+                       sceneAssets=assets, readiness=dict(backend='webgpu', stage='presented', completedFrames=1))
+        p['frames'][0].update(bearInstance=witness,
+                             materialVariantIdentity='authorized-source-or-presentation-variant',
+                             textureVariantIdentity='decoded-source-pixel-digests-and-live-slot-identity',
+                             furPipelineIdentity='procedural-volume-digest-and-registered-shader-configuration',
+                             sceneAssetIdentity='decoded-attached-source-geometry-and-backend-readiness')
+        frame = self.receipt['captures'][0]['frame']
+        frame['bearProvenance'] = copy.deepcopy(witness)
+        frame['graphics']['nodePresentedFrames'] = 1
+        rows = [dict(path=path, type=kind, status=200, bytes=42, sha256='e'*64)
+                for path, kind in [('index.html', 'document'), ('assets/main.js', 'script'), ('assets/main.css', 'stylesheet')]]
+        self.receipt['build']['files'] = [{k: row[k] for k in ('path', 'bytes', 'sha256')} for row in rows]
+        p['servedBuild'] = dict(schemaVersion=1, status='verified-before-delivery', buildInventorySha256='d'*64,
+                                responseCount=len(rows), responses=rows,
+                                responseLedgerSha256=sha(json.dumps(rows, separators=(',', ':')).encode()))
+        self.assertEqual(self.verify()['schemaVersion'], 6)
+        witness['sceneAssets'][1]['glbSha256'] = 'f'*64
+        frame['bearProvenance'] = copy.deepcopy(witness)
+        with self.assertRaisesRegex(ValueError, 'scene asset witness'):
+            self.verify()
+        witness['sceneAssets'][1]['glbSha256'] = 'b'*64
+        witness['readiness']['completedFrames'] = 0
+        frame['bearProvenance'] = copy.deepcopy(witness)
+        with self.assertRaisesRegex(ValueError, 'native readiness'):
+            self.verify()

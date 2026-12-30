@@ -1,42 +1,75 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, ConeGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Points, PointsMaterial, ShaderMaterial, TorusGeometry, Matrix4 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, ConeGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, TorusGeometry, Matrix4 } from 'three';
+import { MeshBasicNodeMaterial, NodeMaterial } from 'three/webgpu';
 import type { Box, V3 } from '../sim/solid';
-import { caged, drips, emergency, glsl, lagged, needles, props, RoomBatch, Side, split, tray, type Shared } from './ship-inside-kit';
+import { caged, drips, emergency, lagged, needles, props, RoomBatch, Side, split, tray, type Shared } from './ship-inside-kit';
+import { blend, corners, edge, frost, less, onWall, ramp, steel as plates, stripes, worn, type Coat } from './ship-inside-tsl';
 import { glowTexture } from './effects';
+import type { Extra, Print } from './photos';
+import { Solid } from './solid';
 import type { Stage } from './stage';
+import { abs, attribute, cameraProjectionMatrix, cameraWorldMatrix, float, fract, fwidth, length, max, min, mix, positionGeometry, positionView, select, sign, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, type N } from './tsl';
+
+// ---- Looks of the steel ----
+const near = (p: Print) => corners(p, [-8, 1, 14], [8, 8.4, 40], 1.1, 0.5);
+const chill = (p: Print) => { const { W } = p; frost(p, float(0.95).sub(length(max(abs(W.xz.sub(vec2(0, 27))).sub(vec2(4, 5)), 0)).mul(0.55)).sub(max(0, W.y.negate().add(7.2)).mul(0.8))); };
+/** Dark paint below, light above, a worn line between them. */
+const two: Coat = (coat, { W, aN }) => {
+  const wall = step(aN.y, 0.6).toVar(), line = W.y.sub(2.62).add(worn(vec2(W.x.add(W.z), 0.3).mul(0.7)).sub(0.5).mul(0.02)).toVar();
+  coat.mulAssign(mix(vec3(1), mix(vec3(0.36, 0.44, 0.46), vec3(1), smoothstep(-0.006, 0.006, line)), wall)); blend(coat, vec3(0.3, 0.27, 0.2), ramp(0.035, 0.03, abs(line)).mul(step(0.45, worn(W.zy.mul(1.7).add(W.xx)))).mul(wall));
+};
+const sides: Extra = (p) => {
+  const { W, aN, albedo, rough, grain } = p; plates(p, { coat: two, wide: 6, high: 2.33, low: 1, gloss: 0.4 });
+  const low = ramp(1.9, 0.95, W.y.add(grain.sub(0.5).mul(1.4))).mul(step(aN.y, 0.6)).toVar(); less(albedo, low.mul(0.35)); blend(rough, 0.16, low.mul(0.7)); chill(p); near(p);
+};
+const roof: Extra = (p) => { plates(p, { wide: 4, high: 2, low: 14, rust: 0.6, gloss: 0.45 }); chill(p); };
+const passage: Extra = (p) => {
+  plates(p, { coat: (coat, { W, aN }) => { coat.mulAssign(select(W.y.lessThan(2.2).and(aN.y.lessThan(0.6)), vec3(0.4, 0.5, 0.46), vec3(1))); }, wide: 2, high: 1.7, low: 1, frame: 0.6, rust: 0.55, chips: 0.8, gloss: 0.3 });
+  const c = onWall(p); blend(p.rough, 0.08, smoothstep(0.6, 0.72, worn(c.mul(9))).mul(smoothstep(0.45, 0.6, worn(c.mul(0.7)))));
+};
+/** Diamond plate laid in sheets, oily and polished by boots. */
+export const plateFloor: Extra = ({ W, albedo, rough, metal, shade, lean }) => {
+  const a = worn(W.xz.mul(0.05).add(0.3)), b = worn(W.xz.mul(0.23)).toVar(), c = worn(W.xz.mul(1.7)).toVar(), d = worn(W.xz.mul(6).add(0.2)).toVar(), e = abs(fract(W.xz.div(2).add(0.5)).sub(0.5)).mul(2).oneMinus().toVar(), l = min(e.x, e.y).toVar(), wide = fwidth(W.x).add(fwidth(W.z)).toVar();
+  less(shade, smoothstep(0.004, wide.add(0.009), l).oneMinus().mul(0.85)); const bolt = smoothstep(0.02, wide.mul(0.5).add(0.022), length(e.sub(0.09))).oneMinus().toVar(); blend(albedo, vec3(0.2), bolt); less(lean, bolt);
+  albedo.mulAssign(c.mul(0.7).add(0.75)); const rust = smoothstep(0.55, 0.72, b.mul(0.45).add(c.mul(0.35)).add(d.mul(0.2)).add(ramp(0.1, 0, l).mul(0.12))).toVar(); blend(albedo, vec3(0.1, 0.045, 0.022).mul(d.add(0.5)), rust.mul(0.75)); less(metal, rust); blend(rough, 0.8, rust);
+  const level = a.mul(0.5).add(b.mul(0.34)).add(c.mul(0.14)).add(d.mul(0.02)).toVar(), slick = smoothstep(0.5, 0.56, level).toVar(), pool = smoothstep(0.575, wide.mul(0.02).add(0.582), level).toVar();
+  albedo.mulAssign(mix(vec3(1), vec3(0.42, 0.36, 0.3), slick)); blend(rough, 0.24, slick.mul(0.8)); blend(albedo, vec3(0.008, 0.006, 0.004), pool.mul(0.94)); less(metal, pool); blend(rough, 0.05, pool); less(lean, pool.mul(0.9)); blend(shade, 1, pool);
+};
+const passageFloor: Extra = (p) => { plateFloor(p); stripes(p, smoothstep(43.55, 43.6, p.W.z).add(ramp(40.35, 40.3, p.W.z))); };
+/** Water stands in the hollows of the plates, calm enough to mirror the lamps; the snow that fell through the hatch lies in the middle. */
+const floor: Extra = (p) => {
+  const { W, albedo, rough, metal, shade, lean } = p, at = W.xz, a = worn(at.mul(0.043).add(0.2)).toVar(), b = worn(at.mul(0.19)).toVar(), c = worn(at.mul(0.9)).toVar(), d = worn(at.mul(4.1)).toVar();
+  const s = vec2(2.4, 3), f = fract(at.div(s)).sub(0.5).mul(s).toVar(), e = s.mul(0.5).sub(abs(f)).toVar(), l = min(e.x, e.y).toVar(), wide = fwidth(W.x).add(fwidth(W.z)).toVar(); albedo.mulAssign(c.mul(0.5).add(0.95));
+  const bead = smoothstep(0.012, wide.add(0.02), l).oneMinus(); lean.addAssign(select(e.x.lessThan(e.y), vec3(sign(f.x).negate(), 0, 0), vec3(0, 0, sign(f.y).negate())).mul(bead).mul(0.7).mul(l.div(-0.02).add(0.5)));
+  const bare = smoothstep(0.5, 0.56, b.mul(0.3).add(c.mul(0.45)).add(d.mul(0.25))).toVar(); albedo.assign(mix(vec3(0.052, 0.066, 0.066).mul(d.mul(0.6).add(0.7)), albedo, bare)); metal.mulAssign(bare); rough.assign(mix(0.42, rough, bare)); lean.mulAssign(bare.mul(0.75).add(0.25));
+  const rust = smoothstep(0.56, 0.72, a.mul(0.3).add(b.mul(0.3)).add(c.mul(0.25)).add(d.mul(0.15)).add(ramp(0.2, 0, l).mul(0.1))).toVar(); blend(albedo, vec3(0.105, 0.048, 0.026).mul(c.mul(0.7).add(d.mul(0.5)).add(0.4)), rust.mul(0.75)); rough.assign(mix(rough.mul(0.9), 0.8, rust)); less(metal, rust);
+  // Old paint of the walkway.
+  const lane = ramp(0.05, 0.04, abs(abs(W.x.add(1)).sub(1.6))).mul(step(0.47, c.mul(0.5).add(d.mul(0.5)))).mul(step(W.z, 39)).toVar(); blend(albedo, vec3(0.34, 0.24, 0.05), lane.mul(0.8)); less(metal, lane);
+  const level = worn(at.mul(0.06).add(0.7)).mul(0.62).add(b.mul(0.32)).add(c.mul(0.055)).add(d.mul(0.005)).add(smoothstep(6, 8, abs(W.x)).mul(0.1)).sub(ramp(0.25, 0, l).mul(0.012)).toVar(), damp = smoothstep(0.42, 0.53, level).toVar(), pool = smoothstep(0.532, wide.mul(0.02).add(0.538), level).toVar();
+  less(albedo, damp.mul(0.45)); blend(rough, 0.3, damp.mul(0.7)); blend(albedo, albedo.mul(0.25).add(vec3(0.004, 0.005, 0.005)), pool); blend(rough, 0.035, pool); less(metal, pool); less(lean, pool); blend(shade, 1, pool);
+  const side = vec2(3.4, 4.4).sub(abs(at.sub(vec2(0.4, 27.4)))), heap = min(side.x, side.y).mul(0.5).add(a.sub(0.5).mul(2.4)).add(b.sub(0.5).mul(1.8)).add(c.sub(0.5).mul(1.3)).toVar(), lies = smoothstep(0, 0.5, heap.add(d.sub(0.5).mul(0.4))).toVar(), slush = smoothstep(-0.5, 0.05, heap).mul(lies.oneMinus()).toVar();
+  blend(albedo, vec3(0.2, 0.25, 0.28), slush.mul(0.5)); blend(rough, 0.12, slush.mul(0.7)); blend(albedo, vec3(0.6, 0.67, 0.74).mul(c.mul(0.35).add(d.mul(0.15)).add(0.72)), lies.mul(0.94)); blend(rough, 0.92, lies); less(metal, lies); blend(shade, 1, lies); less(lean, lies);
+  const soft = vec2(worn(at.mul(0.9).add(0.01)).sub(c), worn(W.zx.mul(0.7).add(0.4)).sub(0.5)).mul(1.1).add(vec2(d, worn(W.zx.mul(3.7))).sub(0.5).mul(0.4)).mul(lies).toVar(); lean.addAssign(vec3(soft.x, 0, soft.y)); near(p);
+};
+const ribs: Extra = (p) => {
+  const { W, albedo, rough, metal, lean, tint } = p, coat = vec3(tint).toVar(); two(coat, p);
+  const c = onWall(p), a = worn(c.mul(0.9).add(W.z.mul(0.1))).toVar(), d = worn(c.mul(6.1)).toVar(), run = worn(vec2(c.x.mul(2.7).add(W.z.mul(0.13)), c.y.mul(0.12))); albedo.assign(coat.mul(a.mul(0.4).add(0.75))); metal.assign(0); lean.mulAssign(0.2); rough.assign(d.mul(0.2).add(0.38));
+  const r = smoothstep(0.52, 0.7, run.mul(0.75).add(a.mul(0.35))).toVar(), mixed = a.mul(0.5).add(d.mul(0.5)).toVar(), chip = max(edge.mul(smoothstep(0.4, 0.48, mixed)), smoothstep(0.66, 0.68, mixed)).toVar(); blend(albedo, albedo.mul(vec3(0.7, 0.4, 0.22)), r.mul(0.7)); blend(albedo, vec3(0.13, 0.05, 0.024), chip); blend(rough, 0.85, max(chip, r.mul(0.6))); chill(p);
+};
 
 /** Cargo hold and the passage to the engine room: dark, cold, ribbed. */
 export function hold(stage: Stage, s: Shared, walls: BufferGeometry): Group {
   const { room, steel, dark, red, yellow } = s, photo = room.photo.bind(room), group = new Group(), seen = () => group.visible, box = (id: string) => stage.game.level.boxes.find((b) => b.id === id);
   // Freight and the gate stop the light of the lamps.
   room.shade(...[...stage.game.level.boxes.filter((b) => b.kind === 'container' && b.min[1] === 1), box('crate')].filter((b): b is Box => !!b));
-  const near = glsl.corners([-8, 1, 14], [8, 8.4, 40], 1.1, 0.5), chill = glsl.frost('0.95 - length(max(abs(W.xz - vec2(0.0, 27.0)) - vec2(4.0, 5.0), 0.0)) * 0.55 - max(0.0, 7.2 - W.y) * 0.8');
   const parts = split(walls, (n, p) => p.z > 40.05 ? (n.y > 0.5 ? 'passage-floor' : 'passage') : n.y > 0.5 ? 'floor' : n.y < -0.5 ? 'roof' : 'sides');
-  // Dark paint below, light above, a worn line between them.
-  const two = 'if (aN.y < 0.6) { float line = W.y - 2.62 + (texture2D(pWear, vec2(W.x + W.z, 0.3) * 0.7).r - 0.5) * 0.02; coat *= mix(vec3(0.36, 0.44, 0.46), vec3(1.0), smoothstep(-0.006, 0.006, line)); coat = mix(coat, vec3(0.3, 0.27, 0.2), smoothstep(0.035, 0.03, abs(line)) * step(0.45, texture2D(pWear, W.zy * 1.7 + W.xx).r)); }';
-  const damp = '{ float low = smoothstep(1.9, 0.95, W.y + (grain - 0.5) * 1.4) * step(aN.y, 0.6); albedo *= 1.0 - low * 0.35; rough = mix(rough, 0.16, low * 0.7); }', paint = { size: 2.6, tint: 0x748487, paint: 1, metal: 0 };
-  const materials: Record<string, MeshStandardMaterial> = {
-    sides: photo('paint', { ...paint, extra: `${glsl.steel({ coat: two, wide: 6, high: 2.33, low: 1, frame: 1, rust: 1, chips: 1, gloss: 0.4 })}${damp}${chill}${near}` }),
-    roof: photo('paint', { ...paint, tint: 0x77868a, extra: `${glsl.steel({ wide: 4, high: 2, low: 14, frame: 1, rust: 0.6, gloss: 0.45 })}${chill}` }),
-    passage: photo('paint', { ...paint, tint: 0xa9ada0, extra: `${glsl.steel({ coat: 'if (W.y < 2.2 && aN.y < 0.6) coat *= vec3(0.4, 0.5, 0.46);', wide: 2, high: 1.7, low: 1, frame: 0.6, rust: 0.55, chips: 0.8, gloss: 0.3 })}{ vec2 c = aN.x > aN.z ? W.zy : W.xy; float bead = smoothstep(0.6, 0.72, texture2D(pWear, c * 9.0).r) * smoothstep(0.45, 0.6, texture2D(pWear, c * 0.7).r); rough = mix(rough, 0.08, bead); }` }),
-    'passage-floor': photo('diamond', { size: 0.62, tint: 0x8b8a84, paint: 0.3, extra: `${plateFloor}${glsl.stripes('smoothstep(43.55, 43.6, W.z) + smoothstep(40.35, 40.3, W.z)')}` }, true),
-    // Water stands in the hollows of the plates, calm enough to mirror the lamps; the snow that fell through the hatch lies in the middle.
-    floor: photo('plates', { size: 2.3, tint: 0x9ba3a6, metal: 0.6, extra: `{
-        float a = texture2D(pWear, W.xz * 0.043 + 0.2).r, b = texture2D(pWear, W.xz * 0.19).r, c = texture2D(pWear, W.xz * 0.9).r, d = texture2D(pWear, W.xz * 4.1).r;
-        vec2 s = vec2(2.4, 3.0), f = (fract(W.xz / s) - 0.5) * s, e = s * 0.5 - abs(f); float l = min(e.x, e.y), wide = fwidth(W.x) + fwidth(W.z); albedo *= 0.95 + 0.5 * c;
-        float bead = 1.0 - smoothstep(0.012, 0.02 + wide, l); pLean += bead * 0.7 * (e.x < e.y ? vec3(-sign(f.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(f.y))) * (0.5 - l / 0.02);
-        albedo = mix(vec3(0.052, 0.066, 0.066) * (0.7 + 0.6 * d), albedo, smoothstep(0.5, 0.56, b * 0.3 + c * 0.45 + d * 0.25)); { float bare = smoothstep(0.5, 0.56, b * 0.3 + c * 0.45 + d * 0.25); metal *= bare; rough = mix(0.42, rough, bare); pLean *= 0.25 + 0.75 * bare; }
-        float rust = smoothstep(0.56, 0.72, a * 0.3 + b * 0.3 + c * 0.25 + d * 0.15 + smoothstep(0.2, 0.0, l) * 0.1); albedo = mix(albedo, vec3(0.105, 0.048, 0.026) * (0.4 + c * 0.7 + d * 0.5), rust * 0.75); rough = mix(rough * 0.9, 0.8, rust); metal *= 1.0 - rust;
-        /* old paint of the walkway */
-        float lane = smoothstep(0.05, 0.04, abs(abs(W.x + 1.0) - 1.6)) * step(0.47, c * 0.5 + d * 0.5) * step(W.z, 39.0); albedo = mix(albedo, vec3(0.34, 0.24, 0.05), lane * 0.8); metal *= 1.0 - lane;
-        float level = texture2D(pWear, W.xz * 0.06 + 0.7).r * 0.62 + b * 0.32 + c * 0.055 + d * 0.005 + smoothstep(6.0, 8.0, abs(W.x)) * 0.1 - smoothstep(0.25, 0.0, l) * 0.012, damp2 = smoothstep(0.42, 0.53, level), pool = smoothstep(0.532, 0.538 + wide * 0.02, level);
-        albedo *= 1.0 - damp2 * 0.45; rough = mix(rough, 0.3, damp2 * 0.7); albedo = mix(albedo, albedo * 0.25 + vec3(0.004, 0.005, 0.005), pool); rough = mix(rough, 0.035, pool); metal *= 1.0 - pool; pLean *= 1.0 - pool; shade = mix(shade, 1.0, pool);
-        vec2 edge = vec2(3.4, 4.4) - abs(W.xz - vec2(0.4, 27.4)); float lies = smoothstep(0.0, 0.5, min(edge.x, edge.y) * 0.5 + (a - 0.5) * 2.4 + (b - 0.5) * 1.8 + (c - 0.5) * 1.3 + (d - 0.5) * 0.4), slush = smoothstep(-0.5, 0.05, min(edge.x, edge.y) * 0.5 + (a - 0.5) * 2.4 + (b - 0.5) * 1.8 + (c - 0.5) * 1.3) * (1.0 - lies);
-        albedo = mix(albedo, vec3(0.2, 0.25, 0.28), slush * 0.5); rough = mix(rough, 0.12, slush * 0.7); albedo = mix(albedo, vec3(0.6, 0.67, 0.74) * (0.72 + c * 0.35 + d * 0.15), lies * 0.94); rough = mix(rough, 0.92, lies); metal *= 1.0 - lies; shade = mix(shade, 1.0, lies); pLean *= 1.0 - lies; pLean.xz += lies * (vec2(texture2D(pWear, W.xz * 0.9 + 0.01).r - c, texture2D(pWear, W.zx * 0.7 + 0.4).r - 0.5) * 1.1 + (vec2(d, texture2D(pWear, W.zx * 3.7).r) - 0.5) * 0.4); }${near}` }, true),
+  const paint = { size: 2.6, tint: 0x748487, paint: 1, metal: 0 };
+  const materials: Record<string, Solid> = {
+    sides: photo('paint', { ...paint, extra: sides }), roof: photo('paint', { ...paint, tint: 0x77868a, extra: roof }), passage: photo('paint', { ...paint, tint: 0xa9ada0, extra: passage }),
+    'passage-floor': photo('diamond', { size: 0.62, tint: 0x8b8a84, paint: 0.3, extra: passageFloor }, true), floor: photo('plates', { size: 2.3, tint: 0x9ba3a6, metal: 0.6, extra: floor }, true),
   };
   for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name.endsWith('floor') ? 1 : undefined); }
-  const b = new RoomBatch(), prop = props(s, b), rib = photo('paint', { ...paint, size: 1.3, tint: 0x788887, extra: `{ vec3 coat = pTint; ${two} vec2 c = aN.x > aN.z ? W.zy : W.xy; float a = texture2D(pWear, c * 0.9 + W.z * 0.1).r, d = texture2D(pWear, c * 6.1).r, run = texture2D(pWear, vec2(c.x * 2.7 + W.z * 0.13, c.y * 0.12)).r; albedo = coat * (0.75 + a * 0.4); metal = 0.0; pLean *= 0.2; rough = 0.38 + d * 0.2;
-      float r = smoothstep(0.52, 0.7, run * 0.75 + a * 0.35), chip = max(vEdge * smoothstep(0.4, 0.48, a * 0.5 + d * 0.5), smoothstep(0.66, 0.68, a * 0.5 + d * 0.5)); albedo = mix(albedo, albedo * vec3(0.7, 0.4, 0.22), r * 0.7); albedo = mix(albedo, vec3(0.13, 0.05, 0.024), chip); rough = mix(rough, 0.85, max(chip, r * 0.6)); }${chill}` });
-  const ice = room.dress(new MeshStandardMaterial({ color: 0xa8c4cc, roughness: 0.12, transparent: true, opacity: 0.72, emissive: 0x0c1a20 }));
+  const b = new RoomBatch(), prop = props(s, b), rib = photo('paint', { ...paint, size: 1.3, tint: 0x788887, extra: ribs });
+  const ice = room.dress(new Solid({ color: 0xa8c4cc, roughness: 0.12, transparent: true, opacity: 0.72, emissive: 0x0c1a20 }));
   for (const dir of [-1, 1] as const) {
     const w = new Side(b, s, 'x', dir * 8, dir > 0 ? -1 : 1), out: V3 = [-dir, 0, 0], up: V3 = [0, 1, 0];
     // Web frames every two metres, thin where she walks and with deep knees under the deck, with holes to save weight.
@@ -108,11 +141,6 @@ export function hold(stage: Stage, s: Shared, walls: BufferGeometry): Group {
   emergency(s, b, aft, -0.9, 4.95, 0x58d890, 6); emergency(s, b, fore, 3, 4.4, 0xff6a40, 18);
   group.add(b.build(), needles(s, seen), drips(s, [[4.1, 7.1, 25.3], [-4.1, 7.1, 30.2], [-7.4, 5.2, 21.4], [2.2, 7.1, 32.1], [7.3, 5.2, 30.1]], 1, seen), ...hatchLight(stage)); return group;
 }
-/** Diamond plate laid in sheets, oily and polished by boots. */
-export const plateFloor = `{ float a = texture2D(pWear, W.xz * 0.05 + 0.3).r, b = texture2D(pWear, W.xz * 0.23).r, c = texture2D(pWear, W.xz * 1.7).r, d = texture2D(pWear, W.xz * 6.0 + 0.2).r; vec2 s = vec2(2.0, 2.0), f = abs(fract(W.xz / s + 0.5) - 0.5) * s, e = s * 0.5 - f; float l = min(e.x, e.y), wide = fwidth(W.x) + fwidth(W.z);
-  float gap = 1.0 - smoothstep(0.004, 0.009 + wide, l); shade *= 1.0 - gap * 0.85; float r = length(e - 0.09), bolt = smoothstep(0.022 + wide * 0.5, 0.02, r); albedo = mix(albedo, vec3(0.2), bolt); pLean *= 1.0 - bolt;
-  albedo *= 0.75 + 0.7 * c; float rust = smoothstep(0.55, 0.72, b * 0.45 + c * 0.35 + d * 0.2 + smoothstep(0.1, 0.0, l) * 0.12); albedo = mix(albedo, vec3(0.1, 0.045, 0.022) * (0.5 + d), rust * 0.75); metal *= 1.0 - rust; rough = mix(rough, 0.8, rust);
-  float level = a * 0.5 + b * 0.34 + c * 0.14 + d * 0.02, slick = smoothstep(0.5, 0.56, level), pool = smoothstep(0.575, 0.582 + wide * 0.02, level); albedo *= mix(vec3(1.0), vec3(0.42, 0.36, 0.3), slick); rough = mix(rough, 0.24, slick * 0.8); albedo = mix(albedo, vec3(0.008, 0.006, 0.004), pool * 0.94); metal *= 1.0 - pool; rough = mix(rough, 0.05, pool); pLean *= 1.0 - pool * 0.9; shade = mix(shade, 1.0, pool); }`;
 /** Links between two points, hanging through by `sag`. */
 export function chain(b: RoomBatch, s: Shared, from: V3, to: V3, sag: number, size = 0.03) {
   const at = (t: number): V3 => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - sag * 4 * t * (1 - t), from[2] + (to[2] - from[2]) * t]; let long = 0; for (let k = 0; k < 20; k++) { const p = at(k / 20), q = at((k + 1) / 20); long += Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }
@@ -124,25 +152,25 @@ export function hook(b: RoomBatch, s: Shared, [x, y, z]: V3) { b.box(s.yellow, [
 /** Cold light and a few flakes that fall through the open hatch. */
 function hatchLight(stage: Stage) {
   // The sun of the scene stands for the moon: its rays lean by 0.58 to +X and 0.86 to +Z for each metre down.
-  const down = 7.6, dx = 0.58 * down, dz = 0.86 * down, points: number[] = [], uv: number[] = [], top = 8.6;
+  const down = 7.6, dx = 0.58 * down, dz = 0.86 * down, points: number[] = [], across: number[] = [], top = 8.6;
   for (let n = 0; n < 5; n++) {
-    const x0 = -3.6 + n * 1.8; points.push(x0, top, 22.4, x0, top, 31.6, x0 + dx, top - down, 31.6 + dz, x0, top, 22.4, x0 + dx, top - down, 31.6 + dz, x0 + dx, top - down, 22.4 + dz); uv.push(0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0);
+    const x0 = -3.6 + n * 1.8; points.push(x0, top, 22.4, x0, top, 31.6, x0 + dx, top - down, 31.6 + dz, x0, top, 22.4, x0 + dx, top - down, 31.6 + dz, x0 + dx, top - down, 22.4 + dz); across.push(0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0);
   }
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(points), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  const beam = new Mesh(g, new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { uNoise: { value: stage.noise }, uTime: { value: 0 }, uColor: { value: new Color(0x86b4d0) } },
-    vertexShader: 'varying vec2 u; varying vec3 v; void main(){ u = uv; vec4 p = modelViewMatrix * vec4(position, 1.); v = p.xyz; gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'varying vec2 u; varying vec3 v; uniform sampler2D uNoise; uniform float uTime; uniform vec3 uColor; void main(){ float n = texture2D(uNoise, vec2(u.x * .9, u.y * .12 + uTime * .004)).r; float e = smoothstep(0., .22, u.x) * smoothstep(1., .78, u.x) * smoothstep(0., .5, u.y) * smoothstep(2., 7., length(v)); gl_FragColor = vec4(uColor * e * smoothstep(.3, .7, n) * .05, 1.); }',
-  }));
-  const count = 170, at = new Float32Array(count * 3), flakes = new BufferGeometry(); let seed = 5; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(points), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(across), 2));
+  const time = uniform(0), u = uv(), n = texture(stage.noise).sample(vec2(u.x.mul(0.9), u.y.mul(0.12).add(time.mul(0.004)))).r, light = new NodeMaterial();
+  Object.assign(light, { transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, fog: false }); light.fragmentNode = vec4(uniform(new Color(0x86b4d0)).mul(smoothstep(0, 0.22, u.x).mul(ramp(1, 0.78, u.x)).mul(smoothstep(0, 0.5, u.y)).mul(smoothstep(2, 7, length(positionView)))).mul(smoothstep(0.3, 0.7, n)).mul(0.05), 1);
+  const beam = new Mesh(g, light);
+  const count = 170, at = new Float32Array(count * 3), flakes = new InstancedBufferGeometry(), square = new PlaneGeometry(1, 1), places = new InstancedBufferAttribute(at, 3); let seed = 5; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let n = 0; n < count; n++) at.set([(random() - 0.5) * 7.6, 1 + random() * 8, 22.3 + random() * 9.4], n * 3);
-  flakes.setAttribute('position', new BufferAttribute(at, 3));
-  const snow = new Points(flakes, new PointsMaterial({ color: 0xb9ccd8, size: 0.07, map: glowTexture(), transparent: true, opacity: 0.8, depthWrite: false }));
-  stage.each(({ time, seconds }) => {
+  places.setUsage(DynamicDrawUsage); flakes.index = square.index; flakes.setAttribute('position', square.attributes.position!); flakes.setAttribute('uv', square.attributes.uv!); flakes.setAttribute('at', places); flakes.instanceCount = count;
+  // Small squares that face the camera, as large as points of 0.07.
+  const look = new MeshBasicNodeMaterial({ color: 0xb9ccd8, map: glowTexture(), transparent: true, opacity: 0.8, depthWrite: false }); look.positionNode = attribute('at', 'vec3').add(cameraWorldMatrix.mul(vec4(positionGeometry.xy.mul(0.07).div(cameraProjectionMatrix.element(1).y), 0, 0)).xyz) as N;
+  const snow = new Mesh(flakes, look); snow.frustumCulled = false;
+  stage.each(({ time: now, seconds }) => {
     if (!snow.parent?.visible) return; // the room is out of sight
-    (beam.material as ShaderMaterial).uniforms.uTime!.value = time;
-    for (let n = 0; n < count; n++) { at[n * 3 + 1]! -= seconds * (0.5 + (n % 7) * 0.07); at[n * 3]! += Math.sin(time * 0.8 + n) * seconds * 0.14; if (at[n * 3 + 1]! < 1) at[n * 3 + 1] = 9; }
-    flakes.attributes.position!.needsUpdate = true;
+    time.value = now;
+    for (let n = 0; n < count; n++) { at[n * 3 + 1]! -= seconds * (0.5 + (n % 7) * 0.07); at[n * 3]! += Math.sin(now * 0.8 + n) * seconds * 0.14; if (at[n * 3 + 1]! < 1) at[n * 3 + 1] = 9; }
+    places.needsUpdate = true;
   });
   return [beam, snow];
 }

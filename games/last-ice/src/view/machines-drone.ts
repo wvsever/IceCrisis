@@ -1,60 +1,83 @@
-import { AddEquation, AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CustomBlending, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, Points, Quaternion, ShaderMaterial, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type Texture } from 'three';
+import { AddEquation, AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CustomBlending, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type BufferGeometry, type Texture } from 'three';
+import { NodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TUNE, type Game } from '../sim/game';
 import type { V3 } from '../sim/solid';
 import { glowTexture } from './effects';
+import { SHARE } from './light-shade';
+import { own, Solid } from './solid';
 import type { Stage } from './stage';
 import { turned } from './station-gear';
 import { PAINT, sign, thing, Tone, type Kit, type Parts } from './station-steel';
 import { ring } from './station-tower';
+import { atan, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, dFdx, dFdy, Discard, dot, exp, float, floor, Fn, fract, frontFacing, If, length, Loop, max, min, mix, positionGeometry, positionWorld, pow, screenCoordinate, select, sin, smoothstep, sqrt, uv, varying, varyingProperty, vec2, vec3, vec4, type N } from './tsl';
 
 const P = PAINT, ARM = 0.86, BLADE = 0.4;
 const rotors = [0, 1, 2, 3].map((n): [number, number] => [Math.cos(n * 1.571 + 0.785) * ARM, Math.sin(n * 1.571 + 0.785) * ARM]);
 /** Woven carbon, the scarred paint of the shell, and the company's colour. */
 const CARBON = new Tone(0x101214, 0.34, 0.25, 0), SHELL = new Tone(0x2f3532, 0.5, 0.12, 0.2), MARK = new Tone(0xa87a1e, 0.5, 0.05, 0.27);
 
+/** Light and drifting snow. What differs from one drone to the next stands in `own`, so all of them share their shaders. */
+type Glow = NodeMaterial & { own: Record<string, N> };
 /** Light lies over the picture and brightens it, so it shows on white snow as well as in the dark. */
-const OVER = { transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } as const;
+const OVER = { side: DoubleSide, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } as const;
+const glowing = (look: object, values: Record<string, N>): Glow => Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, forceSinglePass: true, fog: false, lights: false }, look, { own: { tone: new Color(), time: 0, power: 1, ...values } });
+const tone = own('tone', 'color'), time = own('time', 'float'), day = own('day', 'float'), power = own('power', 'float'), high = own('high', 'float'), wide = own('wide', 'float'), base = own('base', 'vec3'), noise = own('noise', 'texture');
+
 /** The beam as a volume: every line of sight is followed through the cone, past drifting ice dust. */
-const beam = (noise: Texture) => new ShaderMaterial({
-  ...OVER, side: DoubleSide, uniforms: { tone: { value: new Color() }, time: { value: 0 }, day: { value: 1 }, noise: { value: noise }, lamp: { value: new Vector3() }, high: { value: 1 }, wide: { value: TUNE.sight }, inside: { value: 0 }, power: { value: 1 } },
-  vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-  fragmentShader: `varying vec3 w; uniform vec3 tone, lamp; uniform float time, day, high, wide, inside, power; uniform sampler2D noise;
-    void main(){
-      if (gl_FrontFacing == (inside > .5)) discard;
-      vec3 d = w - cameraPosition; float here = length(d); d /= here; float k = wide / high; vec3 o = cameraPosition - lamp; float from = inside > .5 ? 0. : here, to = inside > .5 ? here : 99.;
-      if (inside < .5) { float a = dot(d.xz, d.xz) - k * k * d.y * d.y, b = dot(o.xz, d.xz) - k * k * o.y * d.y, c = dot(o.xz, o.xz) - k * k * o.y * o.y, q = b * b - a * c; if (q > 0.) { q = sqrt(q); for (float s = -1.; s < 2.; s += 2.) { float t = (-b + s * q) / a; if (t > from + .02 && o.y + d.y * t < 0.) to = min(to, t); } } if (d.y < -1e-3) to = min(to, (-high - o.y) / d.y); if (to > 98.) discard; }
-      float sum = 0., n = 16., step_ = (to - from) / n, jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5);
-      for (float s = 0.; s < 16.; s++) { vec3 p = o + d * (from + (s + jitter) * step_); float down = -p.y; if (down < 0. || down > high) continue; float r = length(p.xz) / (k * down + .05);
-        // Brightest in the middle and near the glass; its rim is soft.
-        float core = exp(-r * r * 1.7) * smoothstep(1.02, .5, r), fall = 1.5 * exp(-down * 1.25) + .3 * exp(-down * .13);
-        vec3 q = p + lamp; float dust = texture2D(noise, q.xy * vec2(.19, .12) + vec2(time * .02, time * .028)).r * texture2D(noise, q.zy * vec2(.27, .16) + vec2(-time * .024, time * .02)).r * 3.4;
-        sum += core * fall * (.35 + dust) * step_; }
-      float a = (1. - exp(-sum * .5)) * (inside > .5 ? .5 : smoothstep(.15, 1.6, here)) * power; gl_FragColor = vec4(tone * a * mix(.6, 1.25, day), a * mix(.2, .62, day));
-    }`,
-});
+const BEAM = Fn(() => {
+  const inside = own('inside', 'float').greaterThan(0.5).toVar(), lamp = own('lamp', 'vec3'); Discard(frontFacing.equal(inside));
+  const way = positionWorld.sub(cameraPosition).toVar(), here = length(way).toVar(), d = way.div(here).toVar(), k = wide.div(high).toVar(), o = cameraPosition.sub(lamp).toVar(), from = select(inside, 0, here).toVar(), to = select(inside, here, 99).toVar();
+  If(inside.not(), () => {
+    const kk = k.mul(k), a = dot(d.xz, d.xz).sub(kk.mul(d.y).mul(d.y)).toVar(), b = dot(o.xz, d.xz).sub(kk.mul(o.y).mul(d.y)).toVar(), c = dot(o.xz, o.xz).sub(kk.mul(o.y).mul(o.y)), q = b.mul(b).sub(a.mul(c)).toVar();
+    If(q.greaterThan(0), () => { for (const s of [-1, 1]) { const t = sqrt(q).mul(s).sub(b).div(a).toVar(); If(t.greaterThan(from.add(0.02)).and(o.y.add(d.y.mul(t)).lessThan(0)), () => { to.assign(min(to, t)); }); } });
+    If(d.y.lessThan(-1e-3), () => { to.assign(min(to, high.negate().sub(o.y).div(d.y))); });
+    Discard(to.greaterThan(98));
+  });
+  const sum = float(0).toVar(), stride = to.sub(from).div(16).toVar(), jitter = fract(sin(dot(screenCoordinate.xy, vec2(12.99, 78.23))).mul(43758.5)), first = d.mul(from.add(jitter.mul(stride))).toVar(), each = d.mul(stride).toVar();
+  // How far the dust moves from one point of the picture to the next: it has to be asked outside the loop, and grows evenly with each stride.
+  const x0 = dFdx(first).toVar(), y0 = dFdy(first).toVar(), x1 = dFdx(each).toVar(), y1 = dFdy(each).toVar();
+  Loop(16, ({ i }: N) => {
+    const s = float(i).toVar(), p = o.add(first).add(each.mul(s)).toVar(), down = p.y.negate().toVar();
+    If(down.greaterThanEqual(0).and(down.lessThanEqual(high)), () => {
+      const r = length(p.xz).div(k.mul(down).add(0.05)).toVar(), q = p.add(lamp).toVar(), dx = x0.add(x1.mul(s)).toVar(), dy = y0.add(y1.mul(s)).toVar();
+      // Brightest in the middle and near the glass; its rim is soft.
+      const core = exp(r.mul(r).mul(-1.7)).mul(smoothstep(0.5, 1.02, r).oneMinus()), fall = exp(down.mul(-1.25)).mul(1.5).add(exp(down.mul(-0.13)).mul(0.3));
+      const a = vec2(0.19, 0.12), b = vec2(0.27, 0.16), dust = noise.sample(q.xy.mul(a).add(vec2(time.mul(0.02), time.mul(0.028)))).grad(dx.xy.mul(a), dy.xy.mul(a)).r.mul(noise.sample(q.zy.mul(b).add(vec2(time.mul(-0.024), time.mul(0.02)))).grad(dx.zy.mul(b), dy.zy.mul(b)).r).mul(3.4);
+      sum.addAssign(core.mul(fall).mul(dust.add(0.35)).mul(stride));
+    });
+  });
+  const a = exp(sum.mul(-0.5)).oneMinus().mul(select(inside, 0.5, smoothstep(0.15, 1.6, here))).mul(power).toVar(); return vec4(tone.mul(a).mul(mix(0.6, 1.25, day)), a.mul(mix(0.2, 0.62, day)));
+})();
 /** The light where it falls: hot in the middle, uneven like all old lenses, with an edge that one can read. */
-const pool = (noise: Texture) => new ShaderMaterial({
-  ...OVER, side: DoubleSide, uniforms: { tone: { value: new Color() }, time: { value: 0 }, day: { value: 1 }, noise: { value: noise }, power: { value: 1 } },
-  vertexShader: 'varying vec2 q; varying vec3 w; void main(){ q = uv * 2. - 1.; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-  fragmentShader: `varying vec2 q; varying vec3 w; uniform vec3 tone; uniform float time, day, power; uniform sampler2D noise;
-    void main(){ float n = texture2D(noise, w.xz * .43).r, n2 = texture2D(noise, w.xz * 2.7).r, r = length(q) + (n - .5) * .035, ang = atan(q.y, q.x), glass = .93 + .07 * sin(ang * 3. + 1.) * sin(r * 9.);
-      float edge = smoothstep(1., .86, r), a = edge * (.17 + .4 * exp(-r * r * 3.6) + .4 * pow(smoothstep(.55, .93, r), 2.)) * glass * (.82 + .24 * n + .14 * n2);
-      a *= power; gl_FragColor = vec4(tone * a * mix(.75, 1.22, day), a * mix(.12, .95, day)); }`,
-});
+const POOL = Fn(() => {
+  const q = uv().mul(2).sub(1).toVar(), n = noise.sample(positionWorld.xz.mul(0.43)).r.toVar(), n2 = noise.sample(positionWorld.xz.mul(2.7)).r, r = length(q).add(n.sub(0.5).mul(0.035)).toVar(), glass = sin(atan(q.y, q.x).mul(3).add(1)).mul(sin(r.mul(9))).mul(0.07).add(0.93);
+  const a = smoothstep(0.86, 1, r).oneMinus().mul(exp(r.mul(r).mul(-3.6)).mul(0.4).add(pow(smoothstep(0.55, 0.93, r), 2).mul(0.4)).add(0.17)).mul(glass).mul(n.mul(0.24).add(n2.mul(0.14)).add(0.82)).mul(power).toVar();
+  return vec4(tone.mul(a).mul(mix(0.75, 1.22, day)), a.mul(mix(0.12, 0.95, day)));
+})();
+
+const seed = attribute('seed', 'vec4'), faint = varyingProperty('float', 'vFaint');
+/** One grain: a small picture that faces the camera, `size` metres wide but never fewer or more pixels than `least` and `most`. */
+const grain = (move: () => { p: N; size: N; a: N }, least: number, most: number) => Fn(() => {
+  const { p, size, a } = move(), e = cameraViewMatrix.mul(vec4(p, 1)).toVar(), at = cameraProjectionMatrix.mul(e).toVar(); faint.assign(a.mul(smoothstep(0.3, 1.6, e.z.negate())));
+  at.xy.addAssign(positionGeometry.xy.mul(clamp(size.mul(1100).div(max(0.2, e.z.negate())), least, most)).mul(2).div(SHARE.size).mul(at.w)); return at;
+})();
+const GRAIN = Fn(() => { const k = own('map', 'texture').sample(varying(positionGeometry.xy.add(0.5))).a.mul(faint).toVar(); Discard(k.lessThan(0.004)); return vec4(tone, k); })();
+const FLURRY = {
+  ground: { fragmentNode: GRAIN, vertexNode: grain(() => {
+    const age = time.div(seed.x.mul(1.3).add(1.1)).add(seed.y).toVar(), t = fract(age).toVar(), ang = seed.z.mul(6.283).add(t.mul(seed.w.add(0.7))).add(floor(age).mul(2.4)).toVar(), r = pow(t.oneMinus(), 2).oneMinus().mul(seed.w.mul(2.2).add(1.9)).add(0.35).toVar();
+    return { p: base.add(vec3(cos(ang).mul(r), t.mul(t).mul(seed.x.mul(1.1).add(0.25)).add(0.08), sin(ang).mul(r))), size: t.mul(seed.w.mul(0.5).add(0.22)).add(0.07), a: smoothstep(0, 0.12, t).mul(pow(t.oneMinus(), 1.4)).mul(0.42).mul(power).mul(smoothstep(3.5, 9.5, high).oneMinus()) };
+  }, 1, 240) },
+  beam: { blending: AdditiveBlending, fragmentNode: GRAIN, vertexNode: grain(() => {
+    const down = pow(fract(seed.x.add(time.mul(seed.w.mul(0.03).add(0.018)))), 0.8).mul(high).toVar(), rim = wide.mul(down).div(high).toVar(), r = sqrt(seed.y).mul(rim).toVar(), ang = seed.z.mul(6.283).add(time.mul(seed.w.mul(0.5).add(0.25))).toVar(), q = r.div(rim.add(0.01)).toVar();
+    return { p: base.add(vec3(cos(ang).mul(r).add(sin(time.mul(0.9).add(seed.w.mul(40))).mul(0.08)), high.sub(down), sin(ang).mul(r))), size: seed.w.mul(0.018).add(0.012), a: q.mul(q).oneMinus().mul(exp(down.mul(-0.6)).mul(1.4).add(0.35)).mul(pow(sin(time.mul(seed.w.mul(6).add(3)).add(seed.z.mul(50))).mul(0.5).add(0.5), 6).mul(0.75).add(0.25)).mul(power) };
+  }, 1.4, 9) },
+};
 /** Snow that the rotors blow outward over the ground, and ice dust that glints in the beam. All of it moves in the vertex shader. */
 function flurry(kind: 'ground' | 'beam', count: number, map: Texture) {
-  const g = new BufferGeometry(), seed = Array.from({ length: count * 4 }, (_, n) => { const v = Math.sin(n * 91.17 + 3.1) * 43758.5; return v - Math.floor(v); });
-  g.setAttribute('position', new Float32BufferAttribute(new Float32Array(count * 3), 3)); g.setAttribute('seed', new Float32BufferAttribute(seed, 4));
-  const m = new ShaderMaterial({ transparent: true, depthWrite: false, ...(kind === 'beam' ? { blending: AdditiveBlending } : {}), uniforms: { map: { value: map }, time: { value: 0 }, tone: { value: new Color() }, base: { value: new Vector3() }, high: { value: 1 }, wide: { value: TUNE.sight }, power: { value: 1 } },
-    vertexShader: `attribute vec4 seed; uniform float time, high, wide, power; uniform vec3 base; varying float a; void main(){ vec3 p; float size;
-      ${kind === 'ground' ? `float life = 1.1 + seed.x * 1.3, t = fract(time / life + seed.y), ang = seed.z * 6.283 + t * (.7 + seed.w) + floor(time / life + seed.y) * 2.4, r = .35 + (1. - pow(1. - t, 2.)) * (1.9 + 2.2 * seed.w);
-        p = base + vec3(cos(ang) * r, .05 + t * t * (.25 + 1.1 * seed.x) + .03, sin(ang) * r); size = .07 + t * (.22 + .5 * seed.w); a = smoothstep(0., .12, t) * pow(1. - t, 1.4) * .42 * power * smoothstep(9.5, 3.5, high);`
-      : `float down = pow(fract(seed.x + time * (.018 + .03 * seed.w)), .8) * high, r = sqrt(seed.y) * wide * down / high, ang = seed.z * 6.283 + time * (.25 + seed.w * .5); p = base + vec3(cos(ang) * r, high - down, sin(ang) * r); p.x += sin(time * .9 + seed.w * 40.) * .08;
-        size = .012 + .018 * seed.w; float q = r / (wide * down / high + .01); a = (1. - q * q) * (.35 + 1.4 * exp(-down * .6)) * (.25 + .75 * pow(.5 + .5 * sin(time * (3. + seed.w * 6.) + seed.z * 50.), 6.)) * power;`}
-      vec4 e = viewMatrix * vec4(p, 1.); a *= smoothstep(.3, 1.6, -e.z); gl_Position = projectionMatrix * e; gl_PointSize = clamp(size * 1100. / max(.2, -e.z), ${kind === 'beam' ? '1.4, 9.' : '1., 240.'}); }`,
-    fragmentShader: `uniform sampler2D map; uniform vec3 tone; varying float a; void main(){ float k = texture2D(map, gl_PointCoord).a * a; if (k < .004) discard; gl_FragColor = vec4(tone, k); }` });
-  const p = new Points(g, m); p.frustumCulled = false; p.renderOrder = 4; return { points: p, u: m.uniforms };
+  const g = new InstancedBufferGeometry(), plane = new PlaneGeometry(1, 1), seeds = Float32Array.from({ length: count * 4 }, (_, n) => { const v = Math.sin(n * 91.17 + 3.1) * 43758.5; return v - Math.floor(v); });
+  g.index = plane.index; g.setAttribute('position', plane.attributes.position!); g.setAttribute('seed', new InstancedBufferAttribute(seeds, 4)); g.instanceCount = count;
+  const m = glowing(FLURRY[kind], { map, base: new Vector3(), high: 1, wide: TUNE.sight }), grains = new Mesh(g, m); grains.frustumCulled = false; grains.renderOrder = 4; return { grains, own: m.own };
 }
 
 let smear: CanvasTexture | undefined;
@@ -110,10 +133,10 @@ function head(p: Parts) {
 
 /** The company's guard drones, each with its searchlight. */
 export function drones(stage: Stage, kit: Kit) {
-  const { game, scene } = stage, map = smeared(), glow = glowTexture(), blur = new MeshStandardMaterial({ map, transparent: true, depthWrite: false, side: DoubleSide, roughness: 0.5 });
+  const { game, scene } = stage, map = smeared(), glow = glowTexture(), blur = new Solid({ map, transparent: true, depthWrite: false, side: DoubleSide, roughness: 0.5 });
   const discs = mergeGeometries(rotors.flatMap(([x, z]): BufferGeometry[] => [0.178, 0.2].map((y, n) => new CircleGeometry(BLADE, 36).rotateX(-Math.PI / 2).rotateY(n * 1.1 + x).translate(x, y, z))));
   const all = game.level.drones.map(() => {
-    const body = new Group(), eye = new MeshStandardMaterial({ color: 0x100a04, emissive: 0xffd9a0, emissiveIntensity: 5 }), iris = new MeshStandardMaterial({ color: 0x080303, emissive: 0xffd9a0, emissiveIntensity: 2, roughness: 0.1 });
+    const body = new Group(), eye = new Solid({ color: 0x100a04, emissive: 0xffd9a0, emissiveIntensity: 5 }), iris = new Solid({ color: 0x080303, emissive: 0xffd9a0, emissiveIntensity: 2, roughness: 0.1 });
     body.add(thing(kit, (p) => frame(kit, p)));
     const lens = new Mesh(new SphereGeometry(0.104, 22, 8, 0, 7, 1.57, 1.6), eye), blades = new Mesh(discs, blur); lens.position.set(0, -0.343, -0.08); lens.scale.y = 0.4;
     const still = thing(kit, (p) => { for (const [n, [x, z]] of rotors.entries()) for (const k of [0, 1]) p.put(CARBON, new CircleGeometry(1, 3).rotateX(-Math.PI / 2).scale(BLADE * 0.92, 1, 0.035), new Matrix4().makeRotationY(n * 0.9 + k * Math.PI).setPosition(x, 0.185, z)); }, false);
@@ -123,9 +146,9 @@ export function drones(stage: Stage, kit: Kit) {
     body.add(lens, blades, still, yoke);
     // Its mood also runs along the edge of the hull.
     const strips = new Mesh(mergeGeometries([-1, 1].flatMap((x) => [new BoxGeometry(0.006, 0.01, 0.24).translate(x * 0.2715, -0.02, 0.02), new BoxGeometry(0.006, 0.01, 0.2).rotateY(-x * 0.375).translate(x * 0.213, -0.02, 0.3), new BoxGeometry(0.05, 0.004, 0.012).translate(x * 0.1, -0.077, 0.34)])), iris); body.add(strips);
-    const cone = new Mesh(new ConeGeometry(TUNE.sight, 1, 64, 1, true), beam(stage.noise)), spot = new Mesh(new CircleGeometry(TUNE.sight, 72), pool(stage.noise)); spot.rotation.x = -Math.PI / 2;
+    const cone = new Mesh(new ConeGeometry(TUNE.sight, 1, 64, 1, true), glowing({ ...OVER, fragmentNode: BEAM }, { day: 1, noise: stage.noise, lamp: new Vector3(), high: 1, wide: TUNE.sight, inside: 0 })), spot = new Mesh(new CircleGeometry(TUNE.sight, 72), glowing({ ...OVER, fragmentNode: POOL }, { day: 1, noise: stage.noise })); spot.rotation.x = -Math.PI / 2;
     const halo = new Sprite(new SpriteMaterial({ map: glow, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 })), gust = flurry('ground', 150, glow), dust = flurry('beam', 260, glow); halo.scale.setScalar(0.9);
-    cone.renderOrder = 3; spot.renderOrder = 2; scene.add(body, cone, spot, halo, gust.points, dust.points); const light = new Vector3(); stage.lamp(light, 0xffcf94, 5);
+    cone.renderOrder = 3; spot.renderOrder = 2; scene.add(body, cone, spot, halo, gust.grains, dust.grains); const light = new Vector3(); stage.lamp(light, 0xffcf94, 5);
     return { body, light, lamp: stage.lamps.at(-1)!, cone, spot, blades, still, eye, iris, yoke, ball, halo, gust, dust, power: 1, last: [0, 0] as [number, number], yaw: 0, lean: 0, tone: new Color(0xffb45a), look: [0, 0] as [number, number] };
   });
   const colors = { stun: new Color(0x5aa8e0), sees: new Color(0xff1c0a), watch: new Color(0xffa640) }, q = new Quaternion(), to = new Vector3(), SNOW = new Color(0.8, 0.87, 0.95), { damp } = MathUtils;
@@ -145,13 +168,13 @@ export function drones(stage: Stage, kit: Kit) {
       const live = off || stun ? 0 : 1; d.power = damp(d.power, live, live ? 6 : 12, seconds); const beat = sees ? 0.86 + 0.14 * Math.sin(time * 26) : 1, flicker = stun ? Math.random() * 0.5 : 1;
       d.light.set(s.at[0], s.at[1] - 1.3, s.at[2]); d.lamp.color.copy(d.tone); // Under it, or the lamp would burn out its own housing.
       d.blades.visible = !off; d.still.visible = off; d.eye.emissive.copy(d.tone); d.eye.emissiveIntensity = off ? 0 : 6.5 * Math.max(d.power * beat, 0.1 * flicker); d.iris.emissive.copy(d.tone); d.iris.emissiveIntensity = off ? 0 : (sees ? 7 : 2.4) * flicker;
-      const top = s.at[1] - 0.37, h = Math.max(0.1, top - ground), visible = d.power > 0.02 && h > 0.6; d.cone.visible = d.spot.visible = d.dust.points.visible = d.halo.visible = visible; d.gust.points.visible = !off && h < 9;
+      const top = s.at[1] - 0.37, h = Math.max(0.1, top - ground), visible = d.power > 0.02 && h > 0.6; d.cone.visible = d.spot.visible = d.dust.grains.visible = d.halo.visible = visible; d.gust.grains.visible = !off && h < 9;
       d.cone.scale.y = h; d.cone.position.set(s.at[0], ground + h / 2, s.at[2]); d.spot.position.set(s.at[0], ground + 0.075, s.at[2]); d.halo.position.set(s.at[0], top + 0.02, s.at[2]); d.halo.material.color.copy(d.tone); d.halo.material.opacity = 0.42 * d.power * beat;
-      const c = (d.cone.material as ShaderMaterial).uniforms, down = top - eye.y, r = Math.hypot(eye.x - s.at[0], eye.z - s.at[2]);
-      for (const m of [d.cone, d.spot]) { const u = (m.material as ShaderMaterial).uniforms; u.tone!.value.copy(d.tone).multiplyScalar(sees ? 1.35 : 1); u.time!.value = time + n * 9; u.day!.value = day; u.power!.value = d.power * beat; }
-      (c.lamp!.value as Vector3).set(s.at[0], top, s.at[2]); c.high!.value = h; c.inside!.value = down > -0.05 && down < h && r < (TUNE.sight * down) / h + 0.12 ? 1 : 0;
-      for (const f of [d.gust, d.dust]) { f.u.time!.value = time + n * 5; (f.u.base!.value as Vector3).set(s.at[0], ground, s.at[2]); f.u.high!.value = h; }
-      d.gust.u.tone!.value.copy(SNOW).multiplyScalar(0.25 + 0.75 * day).lerp(d.tone, 0.18); d.gust.u.power!.value = stun ? 0.4 : 1; d.dust.u.tone!.value.copy(d.tone).multiplyScalar(1.6); d.dust.u.power!.value = d.power;
+      const c = d.cone.material.own, down = top - eye.y, r = Math.hypot(eye.x - s.at[0], eye.z - s.at[2]);
+      for (const { material: { own } } of [d.cone, d.spot]) { own.tone.copy(d.tone).multiplyScalar(sees ? 1.35 : 1); own.time = time + n * 9; own.day = day; own.power = d.power * beat; }
+      c.lamp.set(s.at[0], top, s.at[2]); c.high = h; c.inside = down > -0.05 && down < h && r < (TUNE.sight * down) / h + 0.12 ? 1 : 0;
+      for (const f of [d.gust, d.dust]) { f.own.time = time + n * 5; f.own.base.set(s.at[0], ground, s.at[2]); f.own.high = h; }
+      d.gust.own.tone.copy(SNOW).multiplyScalar(0.25 + 0.75 * day).lerp(d.tone, 0.18); d.gust.own.power = stun ? 0.4 : 1; d.dust.own.tone.copy(d.tone).multiplyScalar(1.6); d.dust.own.power = d.power;
       if (stun && Math.random() < 0.4) effects.sparkle(s.at, new Color(0x80c8ff), 1);
     });
   });
