@@ -75,3 +75,14 @@ describe('diagnostic presentation', () => {
     expect(() => validateCapturePlan({ ...diagnostic, backend: 'webgpu' }, cases)).toThrow('WebGL 2');
   });
 });
+
+describe('pose capture plan', () => {
+  it('requires a diagnostic view and restricts skeleton overlay to WebGL 2', () => {
+    const cases = [{ ...spawn, hud: false }];
+    expect(() => validateCapturePlan({ ...settings, diagnosticPose: 'metrics' }, cases)).toThrow('authorized view');
+    const diagnostic = { ...settings, diagnosticView: 'front' as const, diagnosticPose: 'skeleton' as const };
+    expect(validateCapturePlan(diagnostic, cases)).toHaveLength(1);
+    expect(() => validateCapturePlan({ ...diagnostic, backend: 'webgpu' }, cases)).toThrow('WebGL 2');
+    expect(validateCapturePlan({ ...diagnostic, backend: 'webgpu', diagnosticPose: 'metrics' }, cases)).toHaveLength(1);
+  });
+});

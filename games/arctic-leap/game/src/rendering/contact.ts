@@ -65,6 +65,17 @@ float contactYield(vec2 place, float height) {
 `;
 
 /** Where the bear touches the snow: the soft dark edge that the shadow of the sun is too coarse to show, and the snow pushed up around the paws. Used by the snow's own shading, so it follows every bump and costs no draw call. */
+export interface PawContactDiagnostic {
+  joint: string;
+  supported: boolean;
+  x: number | null;
+  z: number | null;
+  soleY: number | null;
+  supportY: number | null;
+  clearanceMetres: number | null;
+  shade: number;
+}
+
 export class Contact {
   readonly uniforms = {
     uContact: { value: PARTS.map(({ size }) => new Vector4(0, 0, ...size)) },
@@ -85,6 +96,21 @@ export class Contact {
       if (joint) this.parts.push({ joint, rest: 'lies' in part ? part.lies : bear.worldToLocal(joint.getWorldPosition(new Vector3())).y });
     }
     if (this.parts.length !== PARTS.length) this.parts.length = 0;
+  }
+
+  /** Read the actual last contact uniforms, with the same supplied snow-height
+   * function. A rendering proxy, not a force/contact solver or measured mesh gap. */
+  pawDiagnostics(top: number | null, higher: ((x: number, z: number) => number) | null): PawContactDiagnostic[] {
+    if (this.parts.length !== PARTS.length) throw Error('Missing diagnostic paw contact joints');
+    return PARTS.slice(0, 4).map(({ joint }, i) => {
+      const sole = this.uniforms.uContactSole.value[i]!, shade = this.uniforms.uContactDepth.value[i]!;
+      const { x, y: z } = this.uniforms.uContact.value[i]!;
+      const supported = top !== null && sole !== NOWHERE;
+      if (!supported) return { joint, supported, x: null, z: null, soleY: null, supportY: null, clearanceMetres: null, shade };
+      const supportY = top! + (higher?.(x, z) ?? 0);
+      if (![x, z, sole, shade, supportY].every(Number.isFinite)) throw Error('Nonfinite diagnostic paw contact');
+      return { joint, supported, x, z, soleY: sole, supportY, clearanceMetres: sole - supportY, shade };
+    });
   }
 
   /** `top` is the height of the ice under the bear, or null when there is none. `over` tells how far a part is over the ice, from 0 to 1, for a bear that is only partly on it. */

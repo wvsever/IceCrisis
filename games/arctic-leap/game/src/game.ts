@@ -46,7 +46,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   if (diagnosticView && (!host.levels || !host.models?.includes('polar-bear-cub')))
     throw Error('Diagnostic camera requires packaged bear geometry');
   const presentation = diagnosticPresentation(diagnosticView, options.diagnosticPresentation?.light,
-    options.diagnosticPresentation?.surface, options.graphicsBackend);
+    options.diagnosticPresentation?.surface, options.graphicsBackend, options.diagnosticPresentation?.pose);
   const profile = presentation.light === 'neutral' ? VPT_NEUTRAL : LIGHTS[options.light ?? 'daylight'];
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
@@ -76,7 +76,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     // Read the active session anew so rejected native scenes rebuild in WebGL.
     const buildScene = () => {
       lease = leaseScene(assets.acquire());
-      return new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined, diagnosticView, presentation.surface);
+      return new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined, diagnosticView, presentation.surface, presentation.pose);
     };
     if (nodes) {
       // Bound the environment bake before input, simulation or game visibility.
@@ -220,7 +220,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         const parts = await import('./rendering/node-scene');
         signal.throwIfAborted();
         return ownRecoverySceneSource(activeAssets.acquire(), (staging, library, graphics) =>
-          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }, diagnosticView, presentation.surface));
+          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }, diagnosticView, presentation.surface, presentation.pose));
       },
     };
     const result = await recovery.recover(generation, signal => prepareRecoveryScene(request, signal), candidate => {
