@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
+import { lightPictures, nightPictures } from './live-scene-contract.mjs';
 import { syntheticPb09 } from './pb09-receipt-fixtures.mjs';
 
 // Minimal valid synthetic receipts used only to regression-test the contract.
@@ -12,6 +13,13 @@ export function newDomainValue(w, head, backend) {
     return { ...base, status: 'playable-night', light: 'aurora', quality: 'low', seed: 123,
       before: graphics, after: graphics, draws: 2, triangles: 10, airborneTick: 12, frozenTick: 15,
       pausedTick: 15, canvasRemoved: true };
+  }
+  if (w.liveScene) {
+    // Every light has a grey of its own; the two kinds of scene agree.
+    const grey = { aurora: 20, daylight: 160, overcast: 120, 'golden-hour': 90 };
+    return { ...base, frames: (w.liveScene === 'night' ? nightPictures : lightPictures).map(([kind, light, quality]) => ({
+      kind, light, quality, api: kind === 'nodes' ? backend : 'webgl2', phase: 'ready', pictures: kind === 'nodes' ? 2 : null, errors: [],
+      blocks: Array.from({ length: 144 }, () => Array(3).fill(grey[light])), marks: 100, around: [40, 50, 60] })) };
   }
   if (w.liveRecovery) {
     const snapshot=(tick,device,canvas,generation,paused,frames)=>({
