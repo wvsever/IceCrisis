@@ -24,7 +24,7 @@ async function snapshot(page: Page) {
     return {
       state: structuredClone(view.state()), camera: view.renderedCamera()?.latest ?? null,
       animation: view.bearAnimation?.() ?? null,
-      aim: view.aim(), desiredCamera: view.desiredCamera(), graphics,
+      aim: view.aim(), desiredCamera: view.desiredCamera(), graphics, bearProvenance: view.bearProvenance(),
       context: h.gpu10Context(),
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       drawn: { quality: drawn.quality, renderer: drawn.renderer, hair: drawn.hair ?? null,
@@ -36,6 +36,8 @@ type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 
 function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) {
   requireGameplayBackend(settings.backend, frame.graphics.backend, frame.context, frame.graphics.phase);
+  if (!frame.bearProvenance || frame.bearProvenance.tick !== tick || frame.bearProvenance.instance.source.glbSha256 !== settings.model.sha256)
+    throw Error('Missing or wrong decoded bear instance at capture checkpoint');
   if (frame.graphics.gpuFailure || frame.graphics.lastDeviceLoss ||
       (settings.backend === 'webgpu' && (frame.graphics.gpuStage !== 'ready' ||
         !(Number(frame.graphics.gpuFramesCompleted) > 0) || !(Number(frame.graphics.nodePresentedFrames) > 0))))
@@ -72,7 +74,7 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
  * receipt retains them. State and presented camera must not advance during capture. */
 function stableFrame(frame: Snapshot) {
   return { state: frame.state, camera: frame.camera, animation: frame.animation, desiredCamera: frame.desiredCamera,
-    aim: frame.aim, context: frame.context, viewport: frame.viewport, drawn: frame.drawn,
+    aim: frame.aim, context: frame.context, viewport: frame.viewport, drawn: frame.drawn, bearProvenance: frame.bearProvenance,
     backend: frame.graphics.backend, completed: frame.graphics.gpuFramesCompleted ?? null };
 }
 
