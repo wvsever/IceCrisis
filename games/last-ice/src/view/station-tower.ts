@@ -2,7 +2,9 @@ import { AdditiveBlending, BoxGeometry, CylinderGeometry, Matrix4, Sprite, Sprit
 import type { V3 } from '../sim/solid';
 import { glowTexture } from './effects';
 import { sheet } from './station-container';
-import { PAINT, sign, thing, type Kit, type Parts, type Tone } from './station-steel';
+import { chain, emergency, fan, flange, gauge, louvre, tag, tie, turned } from './station-gear';
+import { drift, icicles, stain } from './station-snow';
+import { dusted, PAINT, sign, thing, type Kit, type Parts, type Tone } from './station-steel';
 
 const Z = 59, FOOT = 3.2, HIGH = 22, BAYS = 7, BAY = HIGH / BAYS, LEAN = 0.095;
 /** Half the tower's width at a height over the drill floor. */
@@ -29,7 +31,7 @@ export function flood(kit: Kit, at: V3, out: V3, size = 0.42) {
 
 /** The steel base under the tower: beams with ribs, plates, valves and gauges. Fills x +-3.5, z 55.5 to 62.5, y 2 to 3.2. */
 export function base(kit: Kit) {
-  const { solid, fine, flat } = kit, tread = kit.stage.photo('tread', { size: 1.3, paint: 0.75, tint: 0x3d4347, snow: 0.45, rough: 1.1 });
+  const { solid, fine, flat } = kit, tread = kit.stage.photo('tread', { size: 1.3, paint: 0.75, tint: 0x3d4347, rough: 1.1, extra: dusted(0.04) });
   solid.at(0, 0, Z); fine.at(0, 0, Z); flat.at(0, 0, Z);
   // Deck with a square opening over the borehole, closed by bars.
   for (const [x0, x1, z0, z1] of [[-3.5, 3.5, -3.5, -1], [-3.5, 3.5, 1, 3.5], [-3.5, -1, -1, 1], [1, 3.5, -1, 1]] as const) solid.block(tread, [x0, 3.12, z0], [x1, 3.2, z1]);
@@ -46,11 +48,19 @@ export function base(kit: Kit) {
     sign(kit, flat, 'hazard', [-2.1, 3.07, 3.503], [0, 0, 1], 2.3, 0.095); sign(kit, flat, 'hazard', [2.1, 3.07, 3.503], [0, 0, 1], 2.3, 0.095);
     // Gauge board, hand wheels, a cabinet.
     const g = s % 2 ? 1.74 : -1.74;
-    solid.box(P.dark, [0.6, 0.42, 0.06], [g, 2.6, 3.46]); for (const k of [-0.15, 0.15]) { sign(kit, flat, 'gauge', [g + k, 2.64, 3.512], [0, 0, 1], 0.25); fine.rod(P.brass, [g + k, 2.4, 3.48], [g + k, 2.14, 3.48], 0.014, 6); ring(fine, P.zinc, [g + k, 2.64, 3.5], [0, 0, 1], 0.125, 0.012, 16); }
+    solid.box(P.dark, [0.6, 0.42, 0.06], [g, 2.6, 3.46]); for (const k of [-0.15, 0.15]) { gauge(kit, fine, flat, [g + k, 2.64, 3.53], [0, 0, 1], 0.125, 0.5 + 0.2 * Math.sin(s * 3 + k * 9)); fine.pipe(P.brass, [[g + k, 2.54, 3.5], [g + k, 2.3, 3.5], [g + k * 2.2, 2.3, 3.5], [g + k * 2.2, 2.08, 3.48]], 0.012, 0.04, 8); }
     for (const x of [-0.35 - g * 0.35, 0.2 - g * 0.45]) { handwheel(fine, [x, 2.5, 3.6], [0, 0, 1], 0.13); fine.rod(P.brass, [x, 2.5, 3.4], [x, 2.5, 3.5], 0.05, 8); }
-    solid.box(P.green, [0.62, 0.62, 0.13], [-g * 1.42, 2.52, 3.45]); fine.box(P.zinc, [0.03, 0.12, 0.03], [-g * 1.42 + 0.25, 2.52, 3.53]); sign(kit, flat, 'volts', [-g * 1.42 - 0.06, 2.55, 3.52], [0, 0, 1], 0.24);
+    // Cabinet with a door, a latch and lights; flanged pipes, a cooling fan, hoses in clips and what the cold has made of all this.
+    const q = -g * 1.42; solid.box(P.green, [0.62, 0.66, 0.13], [q, 2.52, 3.45]); fine.box(P.green, [0.54, 0.58, 0.02], [q, 2.52, 3.525]).box(P.zinc, [0.025, 0.11, 0.025], [q + 0.22, 2.52, 3.545]).bolts(P.zinc, [q - 0.24, 2.78, 3.53], [q + 0.24, 2.78, 3.53], 2, [0, 0, 1], 0.01); for (const y of [2.34, 2.7]) fine.rod(P.zinc, [q - 0.28, y - 0.04, 3.53], [q - 0.28, y + 0.04, 3.53], 0.012, 7); fine.box(P.white, [0.21, 0.26, 0.004], [q - 0.05, 2.5, 3.537]); sign(kit, flat, 'volts', [q - 0.05, 2.5, 3.541], [0, 0, 1], 0.19);
+    for (const [n, t] of [P.green.light(), P.orange.light(0.2 + s * 0.2), P.red.emergency()].entries()) fine.rod(t, [q - 0.12 + n * 0.09, 2.72, 3.53], [q - 0.12 + n * 0.09, 2.72, 3.549], 0.013, 10);
+    solid.pipe(P.jacket, [[-0.55, 2.02, 3.44], [-0.55, 2.24, 3.44], [0.62, 2.24, 3.44], [0.62, 2.02, 3.44]], 0.055, 0.12, 14); flange(fine, [0.05, 2.24, 3.44], [1, 0, 0], 0.095, P.red, 6, 0.022);
+    if (s === 1 || s === 3) fan(kit, fine, [0.05, 2.62, 3.47], [0, 0, 1], 0.21, s === 1 ? 11 : -9); if (s === 2) louvre(fine, P.steel, [1.35, 2.62, 3.43], [0, 0, 1], 0.6, 0.42);
+    for (let n = 0; n < 9; n++) tie(fine, [-3 + n * 0.72, 2.86, 3.45], 'x', 0.042, n + s); icicles(kit, fine, [-3.4, 3.02, 3.46], [3.4, 3.02, 3.46], 0.09, 0.26, s * 5 + 1); icicles(kit, fine, [-0.5, 2.19, 3.45], [0.6, 2.19, 3.45], 0.05, 0.12, s * 3);
+    chain(fine, P.zinc, [-g * 0.55 - 0.5, 3.0, 3.5], [-g * 0.55 + 0.5, 3.0, 3.5], 0.045, 0.22);
   }
   for (const p of [solid, fine, flat]) p.at();
+  drift(kit, -3.5, 3.5, 55.5, 62.5, 2, 0.2); stain(kit, 1, 1.5, 57, 2.6, 2.2, 0.4, 3.215); tag(kit, fine, [-1.3, 2.36, 55.36], 0); tag(kit, fine, [1.9, 2.36, 55.36], 2);
+  turned(fine, P.steel, [2.2, 3.2, 57], [0, 1, 0], [[0.11, 0], [0.13, 0.05], [0.12, 0.052], [0.1, 0.01], [0.001, 0.008]], 18);
   sign(kit, flat, 'keepout', [-0.35, 2.55, 55.592], [0, 0, -1], 0.62); sign(kit, flat, 'heart', [2.5, 2.3, 55.592], [0, 0, -1], 0.62); sign(kit, flat, 'hot', [3.41, 2.6, 58.2], [1, 0, 0], 0.32); sign(kit, flat, 'hot', [-3.41, 2.6, 59.6], [-1, 0, 0], 0.32);
 }
 
@@ -78,6 +88,7 @@ export function tower(kit: Kit) {
   }
   for (const p of [solid, fine, flat]) p.at();
   solid.box(P.blue.under(2), [2.5, 0.78, 0.05], [0, y(BAY) + 0.62, Z - half(BAY + 0.6) - 0.12]); sign(kit, flat, 'heart', [0, y(BAY) + 0.62, Z - half(BAY + 0.6) - 0.15], [0, 0, -1], 2.3);
+  for (const x of [-1.6, 1.6]) emergency(kit, fine, [x, y(BAY) + 0.62, Z - half(BAY + 0.6) - 0.13], [0, 0, -1], 7);
   // Ladder with a safety cage up the east side, its lowest part pulled up, and platforms on the way.
   const lean = new Matrix4().makeRotationZ(Math.atan(LEAN));
   solid.frame.makeTranslation(half(3.4) + 0.07, FOOT + 3.4, Z + 1.25).multiply(lean); solid.ladder(P.yellow.under(1), [0, 0, 0], HIGH - 3.4, Math.PI / 2, true); solid.at();

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:catalogue:1",
+  "title": "Arctic Factory planned catalogue, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "entries"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "catalogue"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "category",
+          "target",
+          "dependency",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/assetId"
+          },
+          "category": {
+            "type": "string",
+            "pattern": "^AF-(0[1-9]|1[0-3])$"
+          },
+          "target": {
+            "$ref": "#/$defs/text"
+          },
+          "dependency": {
+            "$ref": "#/$defs/text"
+          },
+          "status": {
+            "const": "planned"
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^ ]"
+    },
+    "assetId": {
+      "type": "string",
+      "pattern": "^AF-[A-Z]+-[0-9]{3}$"
+    }
+  }
+}

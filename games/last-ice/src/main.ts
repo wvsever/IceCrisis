@@ -1,9 +1,5 @@
 import './style.css';
-import { ACESFilmicToneMapping, Color, HalfFloatType, PCFShadowMap, Vector2, WebGLRenderer, WebGLRenderTarget } from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ACESFilmicToneMapping, BasicShadowMap, Color, WebGLRenderer } from 'three';
 import { Sound } from './audio';
 import { DT, Game, LEVELS, REST, type Event, type Input, type Save } from './sim/game';
 import type { V3 } from './sim/solid';
@@ -11,6 +7,8 @@ import { loadModels, type Models } from './view/assets';
 import { BearView } from './view/bear';
 import { Follow } from './view/camera';
 import { Effects } from './view/effects';
+import { Pipeline } from './view/light-pipeline';
+import { Prints } from './view/light-prints';
 import { LITE } from './view/materials';
 import { HEART_COLORS } from './view/things';
 import { World } from './view/world';
@@ -35,39 +33,36 @@ try { renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 
   throw error;
 }
 renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = BasicShadowMap; // The materials soften it themselves (see light-shade).
 const follow = new Follow(), sound = new Sound();
 sound.muted = stored.muted ?? false;
 const heard = new Set<string>(), lines: { text: string; seconds: number }[] = [];
-let models: Models, game: Game, world: World, bear: BearView, effects: Effects, composer: EffectComposer, bloom: UnrealBloomPass;
+let models: Models, game: Game, world: World, bear: BearView, effects: Effects, pipeline: Pipeline, prints: Prints;
 
 /** Drops when pictures come too slowly, so that a modest laptop keeps moving smoothly. */
 let eased = 1, slow = 0;
 function ease(seconds: number) {
-  slow = Math.max(0, slow + (seconds > 0.026 ? seconds : -seconds * 2));
+  slow = Math.max(0, slow + (seconds > 0.026 ? seconds : -seconds * 2)); // Faster than that is smooth enough to keep every detail.
   if (slow > 2.5 && eased > 0.5) { slow = 0; eased *= 0.84; resize(); }
 }
 function resize() {
   const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, stored.low ? 1 : 1.75) * (stored.low ? 0.8 : 1) * eased;
   renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
   follow.camera.aspect = w / h; follow.camera.updateProjectionMatrix();
-  composer?.setPixelRatio(ratio); composer?.setSize(w, h); effects?.resize(h * ratio * 0.95);
+  pipeline?.resize(canvas.width, canvas.height);
 }
 addEventListener('resize', resize);
 
 function build(save?: Save, level = save?.level ?? 1) {
   world?.scene.traverse((o) => { const g = (o as unknown as { geometry?: { dispose(): void } }).geometry; g?.dispose(); });
-  composer?.dispose();
+  pipeline?.dispose(); prints?.dispose();
   game = new Game(save, level); heard.clear(); lines.length = 0;
   LITE.value = stored.low ? 1 : 0;
   world = new World(game, models, renderer);
-  effects = new Effects(world.ice); world.scene.add(effects.group);
+  effects = new Effects(world.ice, renderer); world.scene.add(effects.group);
   bear ??= new BearView(models.bear.scene, models.bear.animations);
   world.scene.add(bear.root);
-  const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: stored.low ? 0 : 4 });
-  composer = new EffectComposer(renderer, target);
-  bloom = new UnrealBloomPass(new Vector2(4, 4), 0.3, 0.5, 1.05); bloom.enabled = !stored.low;
-  composer.addPass(new RenderPass(world.scene, follow.camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
+  prints = new Prints(); pipeline = new Pipeline(renderer, world.scene, follow.camera, stored.low ?? false, debug);
   resize();
   follow.behind(game.yaw); last.splice(0, 3, ...game.pos);
 }
@@ -137,7 +132,7 @@ function labels() {
   levels.forEach((b, n) => { b.textContent = sure === n + 1 ? 'Erase the saved game and start?' : b.dataset.title!; });
   $('sound').textContent = sound.muted ? 'Sound off' : 'Sound on'; $('quality').textContent = stored.low ? 'Low graphics' : 'High graphics'; }
 $('sound').addEventListener('click', mute);
-$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (composer) { composer.renderTarget1.samples = composer.renderTarget2.samples = stored.low ? 0 : 4; composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); bloom.enabled = !stored.low; resize(); } });
+$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (pipeline) { pipeline.set(stored.low ?? false); resize(); } });
 
 // ---- Words on the screen ----
 let lineLeft = 0;
@@ -249,7 +244,9 @@ function draw(dt: number) {
   for (const a of [0, 1, 2] as const) shown[a] = far ? game.pos[a] : last[a] + (game.pos[a] - last[a]) * k;
   if (live) {
     bear.update(game, shown, dt);
-    if (bear.stepped) { const metal = ['steel', 'hull', 'container', 'piston', 'belt'].includes(game.footing ?? ''); sound.play(metal ? 'metal' : 'step'); if (!metal) effects.puff(shown, 2, 0.6); }
+    const metal = ['steel', 'hull', 'container', 'piston', 'belt'].includes(game.footing ?? '');
+    if (bear.stepped) sound.play(metal ? 'metal' : 'step');
+    bear.marks(game, effects, prints, !metal, !['The Engine Room', 'The Shaft'].includes(game.zone), dt);
     if (game.under) effects.bubbles([shown[0] + Math.sin(game.yaw) * 0.9, shown[1] + 1, shown[2] + Math.cos(game.yaw) * 0.9]);
     speak(dt);
   } else bear.update(game, shown, game.time < 0.5 ? dt : 0);
@@ -263,13 +260,13 @@ function draw(dt: number) {
   const wet = game.level.water.some((w) => eye.x > w.min[0] && eye.x < w.max[0] && eye.z > w.min[2] && eye.z < w.max[2] && eye.y < w.max[1] && eye.y > w.min[1]) && ending < 0;
   if (wet) { const fog = world.scene.fog as unknown as { color: Color; density: number }; fog.color.set(0x0c4a58); fog.density = 0.085; }
   world.sink(wet);
-  effects.light = 0.3 + 0.7 * world.light;
   if (live && game.level.wind && game.zone === 'The Deck' && game.blowing() > 0) effects.gale(eye, game.level.wind.push, game.blowing());
   if (live) { effects.snowfall(eye, wet ? 0 : zone?.sky ?? 1, dt); effects.update(dt); }
   sound.place(zone?.sky ?? 1, game.powerOff ? 0 : ({ 'Pump Station Nine': 1, 'The Engine Room': 1.2, 'The Shaft': 0.7, 'The Cargo Hold': 0.5, 'The Bridge': 0.3, 'The Deck': 0.3 }[game.zone] ?? 0), wet, Math.abs(game.blowing()) * (game.zone === 'The Deck' ? 1 : 0));
   if (ending < 0) { fade.className = ''; fade.style.opacity = String(game.mode === 'dead' ? Math.min(1, Math.max(0, game.modeTime - 0.45) * 2) : Math.max(0, Number(fade.style.opacity || 0) - dt * 1.8)); }
   show();
-  composer.render(dt);
+  if (!stored.low) prints.draw(renderer, clock, shown);
+  pipeline.haze = world.haze; pipeline.render(dt, clock, () => world.sunMap);
 }
 
 let shownHint = '';
@@ -297,7 +294,7 @@ loadModels((part) => { start.textContent = `Loading ${Math.round(part * 100)}%`;
   build(stored.save);
   start.disabled = false; start.textContent = stored.save ? 'Continue' : 'Start'; $('pitch').textContent = game.level.pitch; start.focus();
   if (debug) Object.assign(window, { lastIce: {
-    get game() { return game; }, get world() { return world; }, follow, renderer, script,
+    get game() { return game; }, get world() { return world; }, get bear() { return bear; }, get prints() { return prints; }, follow, renderer, script,
     /** Runs a recorded input at some steps per picture. */
     run(inputs: Input[], perFrame: number) { menu.hidden = true; hud.hidden = false; script.push(...inputs); scripted = perFrame; },
     load(level: number) { build(undefined, level); },

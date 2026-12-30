@@ -3,6 +3,7 @@ import { idleControls } from '../src/simulation/simulation';
 import { startReplay, driveTape, restartAndExit } from '../e2e/replay-harness';
 import { compareReplays, REPLAY_CONTRACT_VERSION } from '../e2e/replay-contract';
 import { writeRuntimeEvidence, sha256 } from '../e2e/runtime-evidence.mjs';
+import { cleanScreenshot } from '../e2e/clean-screenshot';
 import { MODEL_IDS } from '../src/assets/ids';
 import { writeFile } from 'node:fs/promises';
 import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
@@ -85,7 +86,8 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
               expect(before.graphics.nodePresentedFrames).toBeGreaterThanOrEqual(tick + 1);
             }
             const name = backend + '-tick-' + tick + '.png', path = info.outputPath(name);
-            const png = await page.screenshot({ path, scale: 'css', timeout: 15_000, style: '#stats { visibility: hidden !important; }' });
+            const png = await cleanScreenshot(page, 'css');
+            await writeFile(path, png);
             expect(await page.evaluate(() => window.arcticLeap.state())).toEqual(before.state);
             await info.attach(name, { path, contentType: 'image/png' });
             shots.push({ tick, file: name, bytes: png.byteLength, sha256: sha256(png), aim: before.aim,

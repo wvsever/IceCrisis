@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-SYNTHETIC-GLACIER-001",
+  "title": "Original procedural synthetic glacier",
+  "sourceType": "original-procedural",
+  "provider": "IceCrisis Arctic Factory",
+  "product": "Glacier front, crevasses and tongue computed by the Arctic Factory producer from its own code, configuration, seed and synthetic terrain",
+  "edition": "1",
+  "itemId": null,
+  "url": null,
+  "retrievedOn": null,
+  "artisticSource": true,
+  "geographicClaim": false,
+  "spatial": null,
+  "bytes": null,
+  "sha256": null,
+  "licence": {
+    "name": "Original project work; no public licence has been granted",
+    "version": null,
+    "url": null,
+    "attribution": "IceCrisis Arctic Factory",
+    "modification": "permitted",
+    "redistribution": "unresolved",
+    "obligations": [
+      "Label the glacier as original and Greenland-inspired; never present it as a real or surveyed glacier."
+    ]
+  },
+  "accessRequirements": "None. There is no input data; the exact input is the producer commit, configuration and seed recorded in each asset descriptor.",
+  "transformations": [],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "AF-COMP workstream agent, not an owner decision",
+    "decidedOn": "2026-12-30",
+    "rationale": "Uses no third-party data, so no third-party rights apply. Covers isolated DEV and TST work only. The owner has not decided on distribution."
+  },
+  "limitations": [
+    "Valid only while the producer reads no external glacier geometry, imagery or other third-party input.",
+    "The shapes are artistic. Dimensions follow the scene contract, not measurements of a glacier.",
+    "Covers glacier geometry and masks only. Ice textures come from the material receipt."
+  ]
+}

@@ -67,7 +67,8 @@ def verify_provenance(receipt, backend, origin):
     if p is None:
         return {'status': 'historical-provenance-unavailable'}
     versions = {1: 'verified-transport-and-backend', 2: 'verified-decoded-instance-and-backend',
-                3: 'verified-served-build-decoded-instance-and-backend'}
+                3: 'verified-served-build-decoded-instance-and-backend',
+                4: 'verified-served-build-decoded-material-bindings-and-backend'}
     version = p.get('schemaVersion')
     require(version in versions and p.get('status') == versions[version] and
             p['checkout'] == origin['head'] and p['buildInventorySha256'] == receipt['build']['digest'] and
@@ -75,7 +76,7 @@ def verify_provenance(receipt, backend, origin):
             'provenance header mismatch')
     require(all(p['model'].get(k) == v for k, v in model.items()) and
             p['model']['observedGlbSha256'] == observed[0]['sha256'], 'provenance model mismatch')
-    if version == 3:
+    if version >= 3:
         served = p.get('servedBuild', {})
         rows = served.get('responses', [])
         files = {f['path']: f for f in receipt['build']['files']}
@@ -107,4 +108,8 @@ def verify_provenance(receipt, backend, origin):
                     witness.get('tick') == c['tick'] and
                     witness.get('instance', {}).get('source', {}).get('glbSha256') == observed[0]['sha256'],
                     'decoded bear witness mismatch')
+            if version == 4:
+                instance = witness['instance']
+                require(instance.get('schemaVersion') == 2 and f.get('materialVariantIdentity') == 'authorized-source-or-presentation-variant' and
+                        f.get('textureVariantIdentity') == 'decoded-source-pixel-digests-and-live-slot-identity', 'material provenance mismatch')
     return p

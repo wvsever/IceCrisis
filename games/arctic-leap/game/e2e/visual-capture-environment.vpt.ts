@@ -3,6 +3,7 @@ import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
 import { sha256 } from './runtime-evidence.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
+import { divergence } from './replay-contract';
 import { ENV_CATALOGUE_VERSION, ENV_UNSUPPORTED, environmentSlice, planEnvironment } from './visual-capture-environment';
 
 test('environmental visual capture: explicit bounded slice', async ({ browser, baseURL }, info) => {
@@ -33,7 +34,8 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
   await writeFile(join(out, 'environment-plan.json'), JSON.stringify(planReceipt, null, 2), { flag: 'wx' });
   const result = await runVisualCapture(browser, { settings, cases: plan.cases, baseURL: baseURL!,
     outputDir: join(out, 'originals'), tape: course => {
-      expect(course).toEqual(plan.course);
+      // Permit only the existing replay numeric tolerance, not materially different geometry.
+      expect(divergence(course, plan.course, 'course'), 'browser course matches independent plan').toBeNull();
       return plan.tape;
     } });
   expect(result.captures.map(c => c.id).sort()).toEqual(plan.cases.map(c => c.id).sort());

@@ -58,6 +58,11 @@ export class Sky {
             c += star * mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.86, 0.7), hash(cell + 5.0)) * (0.25 + 1.6 * fract(r * 977.0) * fract(r * 977.0)) * smoothstep(0.03, 0.3, h) * uNight;
             if (n.y > 0.02) c += aurora(n) * uNight * 5.0;
           }
+          // Clouds that drift, two layers deep, lit from the side of the sun.
+          if (n.y > 0.01) { vec2 p = n.xz / (n.y + 0.09), w = uTime * vec2(0.0011, 0.0006); float g = texture2D(uNoise, p * 0.021 + w).r, m = texture2D(uNoise, p * vec2(0.07, 0.11) + w * 2.3 + g * 0.12).r, f = texture2D(uNoise, p * 0.29 + w * 4.0 + m * 0.1).r, d = g * 0.62 + m * 0.3 + f * 0.13;
+            vec2 q = p + normalize(uSun.xz) * 0.35; float shade = texture2D(uNoise, q * 0.021 + w).r * 0.62 + texture2D(uNoise, q * vec2(0.07, 0.11) + w * 2.3 + g * 0.12).r * 0.3 + f * 0.13;
+            float thick = smoothstep(0.5, 0.68, d), rim = clamp((d - shade) * 5.0 + 0.5, 0.0, 1.0); vec3 lit = mix(mix(vec3(0.5, 0.57, 0.65), vec3(1.28, 1.2, 1.1), rim) + vec3(0.9, 0.7, 0.45) * pow(s, 8.0), mix(vec3(0.012, 0.02, 0.03), vec3(0.055, 0.075, 0.1), rim) + vec3(0.25, 0.3, 0.36) * pow(s, 24.0), smoothstep(0.0, 0.8, uNight));
+            c = mix(c, lit, thick * mix(0.72, 0.5, uNight) * smoothstep(0.02, 0.16, n.y)); }
           // The sky ends in the same haze that hides the far ice.
           c = mix(c, uHaze, (1.0 - uClear) * smoothstep(0.13, 0.0, n.y) * 0.92);
           gl_FragColor = vec4(c, 1.0);

@@ -68,4 +68,4 @@ The existing canonical-model WG-02 live-recovery test is now required in both so
 
 ## Live scene in both lanes
 
-`live-scene.spec.mjs` draws the game's own `SceneView` with canonical models and compares the node materials with the WebGL game at the same moment: polar night at every quality, then all four lights in fresh sessions. In the WebGL 2 lane the node materials run on Three's forced WebGL backend, which the game does not offer to players. The reporter fails the lane when it fails; it is not yet in the explicit inventory of `coverage-contract.mjs`.
+`live-scene.spec.mjs` draws the game's own `SceneView` with canonical models and compares the node materials with the WebGL game at the same moment: polar night at every quality, then all four lights in fresh sessions. In the WebGL 2 lane the node materials run on Three's forced WebGL backend, which the game does not offer to players. Both tests are mandatory in both lanes. `live-scene-contract.mjs` judges the measurements in their receipts again: the pictures drawn, their order and backend, how far the two scenes lie apart, the marks and the fish. No browser session was added for this.

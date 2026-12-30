@@ -10,6 +10,10 @@ const bear = 'models/polar-bear-cub';
 const modelPaths = ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']
   .flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
 const software = value => /swiftshader|llvmpipe|lavapipe|software rasterizer/i.test(value);
+const materialWitness = material => typeof material.type === 'string' &&
+  ['decoded-source', 'fur', 'diagnostic-wireframe'].includes(material.variant?.kind) &&
+  Array.isArray(material.textures) && material.textures.every(texture => hex(texture.sha256, 64) &&
+    ['rgba8-canvas', 'typed-array'].includes(texture.encoding) && texture.width > 0 && texture.height > 0);
 
 export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) {
   require(evidence.captureProtocol === 1 && evidence.status === 'captured', 'unsupported or incomplete capture protocol');
@@ -69,7 +73,7 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
     require(!policy.requireSoftware || observedSoftware, 'unsupported software environment: no explicit software renderer identity');
     require(hex(item.sha256, 64), 'missing screenshot digest');
     const witness = frame.bearProvenance, instance = witness?.instance;
-    require(witness?.tick === item.tick && instance?.schemaVersion === 1 &&
+    require(witness?.tick === item.tick && instance?.schemaVersion === 2 &&
       instance.source?.glbSha256 === model.sha256 && instance.source?.levelsSha256 === loaded.get(bear + '.levels').sha256,
       'missing or wrong decoded bear instance');
     require(Array.isArray(instance.animationClips) && instance.animationClips.length > 0 &&
@@ -78,26 +82,33 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
         Number.isInteger(mesh.lodCount) && mesh.lod >= 0 && mesh.lod < mesh.lodCount &&
         Number.isInteger(mesh.positions) && mesh.positions > 0 && Number.isInteger(mesh.triangles) && mesh.triangles > 0 &&
         Array.isArray(mesh.materials) && mesh.materials.length > 0 &&
-        mesh.materials.every(material => typeof material.type === 'string' && Array.isArray(material.textures))) &&
+        mesh.materials.every(materialWitness)) &&
       instance.meshes.some(mesh => mesh.visible), 'missing or invalid decoded mesh/LOD bindings');
     const surface = settings.diagnosticSurface ?? 'coat';
+    require(instance.meshes.every(mesh => mesh.materials.every(material => surface === 'wireframe' ?
+      (!mesh.visible || (material.variant.kind === 'diagnostic-wireframe' && material.wireframe === true)) :
+      material.variant.kind !== 'diagnostic-wireframe' && (surface === 'coat' || material.variant.kind !== 'fur'))),
+      'wrong material variant for requested diagnostic surface');
     require(witness.surface === surface && (surface === 'coat' ?
       witness.coat && instance.shell && Number.isInteger(witness.coat.shellLayers) && witness.coat.shellLayers >= 0 &&
-        instance.shell.visible === (witness.coat.shellLayers > 0) :
+        instance.shell.visible === (witness.coat.shellLayers > 0) &&
+        ['fur-derivative', 'lod'].includes(instance.shell.base?.kind) && Number.isInteger(instance.shell.base.index) &&
+        instance.shell.base.index >= 0 && instance.shell.materials?.length === 1 &&
+        materialWitness(instance.shell.materials[0]) && instance.shell.materials[0].variant.kind === 'fur' && instance.shell.materials[0].variant.part === 'shell' :
       witness.coat === null && instance.shell === null), 'wrong actual coat/surface binding');
     return { id: item.id, tick: item.tick, pngSha256: item.sha256, requestedBackend: backend,
       actualBackend: graphics.backend, context: frame.context, startup: graphics.startup,
       renderer, threeRevision: identity.threeRevision, adapter, device: identity.device ?? null,
       environment, groomingReport: frame.drawn.hair ?? null, quality: frame.drawn.quality,
-      bearInstance: witness, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'observed-direct-bindings', textureVariantIdentity: 'observed-direct-slots-not-content-hashes' };
+      bearInstance: witness, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'authorized-source-or-presentation-variant', textureVariantIdentity: 'decoded-source-pixel-digests-and-live-slot-identity' };
   });
   const servedBuild = verifyServedBuild(evidence.servedBuild, build);
-  return { schemaVersion: 3, status: 'verified-served-build-decoded-instance-and-backend', servedBuild, checkout: evidence.checkout,
+  return { schemaVersion: 4, status: 'verified-served-build-decoded-material-bindings-and-backend', servedBuild, checkout: evidence.checkout,
     buildInventorySha256: build.digest, stageReceiptSha256: evidence.stageManifestSha256,
     model: { ...model, observedGlbSha256: loaded.get(bear + '.glb').sha256,
       observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'decoded-buffer-and-live-instance-matched' },
     browser: evidence.browser, userAgent: evidence.userAgent, frames,
-    limitations: ['Live decoded source and geometry membership, direct material/texture slots and coat counts are observed; no per-pixel GPU visibility, full shader identity or procedural texture-content attestation.',
+    limitations: ['Decoded CPU source-image hashes are collected once and matched by live texture/image identity; no in-place pixel mutation detection, GPU storage hash, procedural texture-content hash, full shader graph identity or pixel visibility claim.',
       'HTTP response bodies were matched before delivery; this does not attest individual JavaScript execution paths, inline blob contents or GPU execution.',
       'Synthetic frame clock and software rendering do not qualify physical hardware performance.',
       'No independent visual acceptance or production authority.'] };

@@ -22,7 +22,7 @@ def build(asset, folder):
     elif asset == "arctic-fish":
         import fish
         make = fish.build
-    elif asset in ("ice-floe-a", "ice-floe-b"):
+    elif asset in ("ice-floe-a", "ice-floe-b", "ice-floe-c", "ice-floe-d", "ice-floe-e"):
         import ice
         def make():
             return ice.floe(asset)

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-FIXTURE-002",
+  "title": "Synthetic test fixture, not a real source",
+  "sourceType": "external-dataset",
+  "provider": "IceCrisis Arctic Factory",
+  "product": "Terrain computed by the Arctic Factory producer from its own code, configuration and seed",
+  "edition": "1",
+  "itemId": "tile-1",
+  "url": "https://example.org/tile-1",
+  "retrievedOn": "2026-01-31",
+  "artisticSource": false,
+  "geographicClaim": false,
+  "spatial": {
+    "crs": "EPSG:3413",
+    "extent": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "verticalReference": "WGS84 ellipsoid",
+    "resolutionMetres": 10,
+    "nodata": "-9999"
+  },
+  "bytes": 10,
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "licence": {
+    "name": "Original project work; no public licence has been granted",
+    "version": "1.0",
+    "url": "https://example.org/licence",
+    "attribution": "IceCrisis Arctic Factory",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Label the terrain as original and Greenland-inspired; never present it as surveyed geography."
+    ]
+  },
+  "accessRequirements": "None. There is no input data; the exact input is the producer commit, configuration and seed recorded in each asset descriptor.",
+  "transformations": [],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "AF-DATA workstream agent, not an owner decision",
+    "decidedOn": "2026-12-30",
+    "rationale": "Uses no third-party data, so no third-party rights apply. Covers isolated DEV and TST work only. The owner has not decided on distribution."
+  },
+  "limitations": [
+    "Valid only while the producer reads no external elevation data, imagery or other third-party input.",
+    "Covers terrain only. Glacier, sea ice, material and lighting sources need their own receipts."
+  ]
+}

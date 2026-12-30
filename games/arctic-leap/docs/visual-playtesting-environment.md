@@ -33,7 +33,7 @@ The pinned [environment registry](../game/e2e/visual-capture-environment-registr
 
 For a requested environment lane, select only a registered slice and backend, verify the expected original IDs from the pinned registry against the plan, index and engine receipt, then require exactly one original for each ID. Missing, unexpected or duplicate IDs fail. Do not treat agreement between a plan and index alone as completeness: both could omit the same case. The registry makes the seven newer motion/effect slices discoverable without a separate handwritten matrix in the workflow.
 
-At the time of this increment, the first orchestration qualification in [run 52760622325](https://github.com/wvsever/IceCrisis/actions/runs/52760622325) failed the environment lane on a material browser/Node course divergence. The observed fish centre x differed by approximately 0.02029 m. A separate workstream is addressing the underlying generator tie handling in #692; no environment-side tolerance relaxation or capture fallback is authorized by this registry. Recapture the affected lane on an exact compatible head.
+The first orchestration qualification in [run 52760622325](https://github.com/wvsever/IceCrisis/actions/runs/52760622325) failed on a material browser/Node course divergence (~0.02029 m in fish centre x). The final #692 qualification run [52779846436](https://github.com/wvsever/IceCrisis/actions/runs/52779846436) passed the representative daylight-low WebGL 2 environmental lane. No environment-side tolerance relaxation or capture fallback is authorized. The remaining 22-slice registry routing discrepancy is tracked in #687.
 
 ## Evidence and comparisons
 
@@ -61,4 +61,4 @@ The declared paths must exactly match the changed loaded non-bear assets; bear b
 
 ## Verification status
 
-Catalogue code and contract tests are distinct from executed browser evidence. Actual images, optional workflow integration, unsupported cases and independent before/after review remain open until verified on exact-head runs.
+The three original full-resolution PNGs from the successful representative lane have been retrieved, hash-verified, decoded and visually inspected. See [initial environmental visual review](visual-playtesting-environment-review.md) for precise evidence references, six actionable observations and next bounded captures. This is one legacy-approved daylight-low software WebGL 2 slice; the broader matrix, unsupported cases and independent before/after review remain open.

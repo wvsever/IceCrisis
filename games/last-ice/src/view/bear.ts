@@ -1,6 +1,8 @@
-import { AnimationMixer, Group, MathUtils, Mesh, MeshStandardMaterial, type AnimationAction, type AnimationClip, type Object3D } from 'three';
+import { AnimationMixer, DoubleSide, Group, MathUtils, Mesh, MeshStandardMaterial, Vector3, type AnimationAction, type AnimationClip, type Object3D } from 'three';
 import { raycast, type V3 } from '../sim/solid';
 import { TUNE, type Game } from '../sim/game';
+import type { Effects } from './effects';
+import type { Prints } from './light-prints';
 
 export const SCALE = 1.7;
 /** Metres covered by one cycle of the gaits at this size. */
@@ -26,15 +28,27 @@ export class Clips {
   }
 }
 
-/** Makes the model fit for this light: it was painted for a darker scene. */
-export function dress(model: Object3D) {
+/** Makes the model fit for this light: it was painted for a darker scene. The number that comes back is how wet the fur is, 0 to 1. */
+export function dress(model: Object3D): { value: number } {
+  const wet = { value: 0 }, own = new Map<string, MeshStandardMaterial>();
   model.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     o.castShadow = o.receiveShadow = true;
-    const m = o.material as MeshStandardMaterial;
-    m.envMapIntensity = 0.7;
-    if (m.name === 'bear-fur') { o.castShadow = false; m.alphaTest = 0.4; }
+    // Each bear has its own materials, so that only the one that swam is wet.
+    const from = o.material as MeshStandardMaterial; let m = own.get(from.name); if (!m) own.set(from.name, m = from.clone()); o.material = m;
+    m.envMapIntensity = 0.7; m.shadowSide = DoubleSide; // Or light would leak in under her paws.
+    if (m.name === 'bear-fur') { o.castShadow = false; m.alphaTest = 0.4; m.alphaToCoverage = true; }
+    if (m.name !== 'bear-fur' && m.name !== 'bear-coat') return;
+    // FUR: lamps close by never drown its shading (see light-shade).
+    m.defines = { ...m.defines, FUR: '' };
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uWet = wet;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.333))), diffuseColor.rgb, 0.7) * dot(diffuseColor.rgb, vec3(0.333)) * 1.42, 0.5); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.333))), diffuseColor.rgb, 0.6) * vec3(0.7, 0.7, 0.67) * mix(0.82, 1.0, diffuseColor.g), uWet);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.42, uWet * 0.8);');
+    };
   });
+  return wet;
 }
 
 /** Draws the bear from the state of the game. */
@@ -49,20 +63,58 @@ export class BearView {
   private back = 0;
   private pitch = 0;
   private landed = 9;
-  private yaw = 0;
+  private yaw = 0; private deep = 0;
   /** Set when a paw comes down, for prints and steps. */
   stepped = false;
+  private readonly wet: { value: number };
+  /** Each paw: where it is, how high it rests, whether it is up. Front paws first. */
+  private readonly paws: { bone: Object3D; toes: Object3D; side: number; front: boolean; up: boolean; at: Vector3 }[] = [];
+  private readonly wetParts: Object3D[] = [];
+  private breath = 1; private touched = false;
 
   constructor(model: Object3D, clips: AnimationClip[]) {
-    dress(model);
+    this.wet = dress(model);
     this.clips = new Clips(model, clips);
     this.head = model.getObjectByName('head'); this.neck = model.getObjectByName('neck1'); this.jaw = model.getObjectByName('jaw');
+    for (const [name, tip, side, front] of [['pawL', 'fingersL', -1, true], ['pawR', 'fingersR', 1, true], ['footL', 'toesL', -1, false], ['footR', 'toesR', 1, false]] as const) { const bone = model.getObjectByName(name), toes = model.getObjectByName(tip); if (bone && toes) this.paws.push({ bone, toes, side, front, up: false, at: new Vector3() }); }
+    for (const name of ['chest', 'belly', 'pelvis', 'neck1', 'forearmL', 'forearmR', 'shinL', 'shinR']) { const bone = model.getObjectByName(name); if (bone) this.wetParts.push(bone); }
     model.scale.setScalar(SCALE);
     this.tilt.add(model);
     this.root.add(this.tilt);
   }
 
-  land() { this.landed = 0; }
+  land() { this.landed = 0; this.touched = true; }
+
+  /** What she leaves behind: prints, kicked snow, breath, and water after a swim. `still`: ground that keeps a print. */
+  marks(game: Game, effects: Effects, prints: Prints, snowy: boolean, cold: boolean, seconds: number) {
+    const { mode } = game, speed = Math.hypot(game.vel[0], game.vel[2]), floor = game['floor'], ground = game.pos[1], keeps = !!floor && !floor.delta;
+    this.wet.value = mode === 'swim' ? Math.min(1, this.wet.value + seconds * 1.5) : Math.max(0, this.wet.value - seconds / 40);
+    this.root.updateMatrixWorld(true);
+    const wet = this.wet.value, at = new Vector3(), way = this.yaw;
+    for (const p of this.paws) {
+      at.setFromMatrixPosition(p.bone.matrixWorld); const high = at.y - ground, was = p.at.clone(); p.at.copy(at);
+      if (mode !== 'ground' && mode !== 'grip') { p.up = true; continue; }
+      if (high > 0.19) p.up = true;
+      const slow = Math.hypot(at.x - was.x, at.z - was.z) < Math.max(0.6, speed * 0.5) * seconds;
+      if (!p.up || !(high < 0.168) || !(slow || this.touched)) continue;
+      p.up = false; if (!keeps) continue;
+      const run = clamp((speed - 1.6) / 2.4, 0, 1), sole = new Vector3().setFromMatrixPosition(p.toes.matrixWorld), here: V3 = [(at.x + sole.x) / 2 + Math.sin(way) * 0.03, ground, (at.z + sole.z) / 2 + Math.cos(way) * 0.03], turn = way + p.side * 0.1 + (Math.random() - 0.5) * 0.12;
+      if (this.touched) prints.press('scuff', here, turn, 0.34, 0.05, wet, p.side);
+      if (snowy && speed > 0.4 && Math.random() < 0.4) prints.press('drag', [here[0] - Math.sin(way) * 0.2, ground, here[2] - Math.cos(way) * 0.2], way, 0.13 + run * 0.03, 0.012 + run * 0.008, 0, p.side);
+      if (run > 0.4 && Math.random() < 0.5) prints.press('scuff', [here[0] - Math.sin(way) * 0.12, ground, here[2] - Math.cos(way) * 0.12], turn, 0.25, 0.028, 0, p.side);
+      prints.press('paw', here, turn, p.front ? 0.225 : 0.21, 0.042 + run * 0.016, wet, p.side);
+      if (snowy && run > 0.3) effects.kick(here, way, speed);
+    }
+    if (mode === 'ground') this.touched = false;
+    if (wet > 0.05 && mode !== 'swim') for (let n = Math.random() < seconds * 46 * wet ** 1.5 ? 1 : 0; n > 0; n--) { at.setFromMatrixPosition(this.wetParts[Math.floor(Math.random() * this.wetParts.length)]!.matrixWorld); effects.drip([at.x + (Math.random() - 0.5) * 0.35, Math.max(ground + 0.1, at.y - 0.22), at.z + (Math.random() - 0.5) * 0.35]); }
+    this.breath -= seconds * (1 + clamp(speed / 4, 0, 1) * 1.6);
+    if (cold && this.root.visible && !game.under && mode !== 'dead' && this.head && (this.breath <= 0 || game.roaring > 0.35)) {
+      if (this.breath <= 0) this.breath = 2.3 + Math.random() * 0.5;
+      // Out of the nose, which lies ahead of the joint of the head.
+      const e = this.head.matrixWorld.elements, l = Math.hypot(e[4]!, e[5]!, e[6]!); at.setFromMatrixPosition(this.head.matrixWorld);
+      const nose: V3 = [at.x + (e[4]! / l) * 0.44, at.y + (e[5]! / l) * 0.44 - 0.04, at.z + (e[6]! / l) * 0.44]; effects.breath(nose, Math.atan2(e[4]!, e[6]!), game.roaring > 0.35 ? 2.4 : 1);
+    }
+  }
 
   update(game: Game, at: V3, seconds: number) {
     const { mode, modeTime, vel } = game, speed = Math.hypot(vel[0], vel[2]), clips = this.clips, wanted: Record<string, number> = {};
@@ -108,6 +160,8 @@ export class BearView {
     this.back = damp(this.back, clamp(1.12 - ahead, 0, 0.62), 14, seconds);
     this.pitch = damp(this.pitch, pitch, 12, seconds);
     this.yaw = game.yaw;
+    // She stands in the snow, not on it.
+    this.deep = damp(this.deep, mode === 'ground' && (game.footing === 'ice' || game.footing === 'floe') ? 0.03 : 0, 10, seconds); sink += this.deep;
     this.root.position.set(at[0] - fx * (this.back - reach), at[1] + dy - sink, at[2] - fz * (this.back - reach));
     this.root.rotation.y = this.yaw;
     this.tilt.rotation.x = this.pitch;

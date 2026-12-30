@@ -1,6 +1,6 @@
 # Asset producer
 
-`factory/produce.py` builds all 16 canonical assets from source code and puts each one through the canonical validator. The rest of the factory checks, publishes and accepts candidates; this is the part that makes them.
+`factory/produce.py` builds all 16 required assets and three optional floes from source code and puts each one through the canonical validator. The rest of the factory checks, publishes and accepts candidates; this is the part that makes them.
 
 ```sh
 npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
@@ -32,7 +32,7 @@ This runs the drafts through the existing publication core in a temporary local 
 | `bear.py`, `bear_coat.py`, `bear_face.py` | Anatomy and assembly; colours, hair data and locks; eyes, nose, mouth, pads and claws |
 | `bear_rig.py`, `bear_motion.py` | Joints and landmarks; ten clips |
 | `fish.py` | Body, fins, skin maps, swim and leap |
-| `ice.py` | Both floes and the iceberg |
+| `ice.py` | Five floes and the iceberg |
 | `flat.py` | Five materials, three effect atlases, HUD (`HUD_REGIONS` gives the sprite rectangles) |
 | `audio.py` | Ambience and five gameplay sounds |
 | `core.py`, `rig.py` | Noise, distance fields, meshing, baking, encoders; limb solving and skinning |
@@ -44,7 +44,8 @@ Conventions the engine needs:
 - No clip declares ground contacts, so visual QA reports foot contact as not measured. Blender's `NLA_TRACKS` export drops animation extras, and markers added to the GLB afterwards would break exact re-export.
 - Each point of the bear's skin carries its hair for the game's fur shader: `TEXCOORD_1` and the first half of `TEXCOORD_2` hold the vector from hair root to tip in metres, in model space at rest; the second half is how far hairs gather into locks (0 even, 1 separate).
 - `belly`, `ham.*`, `lid.*`, `lidlow.*` and `tongue` are extra joints of the bear for soft tissue and face.
-- Floes use the waterline as height zero. Their collision box is inset to 88% of the width so the bear cannot stand on the overhanging lip.
+- `FLOES` in `ice.py` describes each floe in numbers. A and B are the first two and must keep their exact bytes. C is a long slab with cracks across it, and one part lies 5 cm lower. D is small and thick, with a raised rim and broken blocks frozen to one side of it. E is wide, with straight sides and cracks that meet three by three. C, D and E use fewer triangles and stronger JPEG compression, for a smaller download.
+- Floes use the waterline as height zero. Their collision box is inset to 88% of the width so the bear cannot stand on the overhanging lip. The box of floe D ends at the snow, not at the blocks on its rim.
 - The bear's fur is single-sided and its jaw opens in `catch`. The fish has a `tail.tip` bone and swims two beats per loop.
 - The iceberg ends flat at height zero; sink it slightly where waves could expose the base.
 - The splash waterline is at 82% of the cell height, with rings below it. Its last frame is almost empty.

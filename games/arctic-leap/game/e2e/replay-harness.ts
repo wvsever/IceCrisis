@@ -6,11 +6,12 @@ import type { GraphicsBackend } from '../src/rendering/graphics';
 import type { QualityName } from '../src/rendering/quality';
 import type { LightName } from '../src/rendering/light-names';
 import { createGame, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
-import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
+import { canonicalTape, divergence, requireGameplayBackend, requireReplayCourse } from './replay-contract';
+import { generateCourse } from '../src/world/generate';
 import type { BearLightingFrame } from '../src/rendering/bear-snow-bounce';
 import { requireBearLightingFrame } from './bear-lighting-witness';
 
-type Harness = Window & { arcticLeap: DebugView; gpu10Frame: (delta: number) => void; gpu10Context: () => string };
+type Harness = Window & { arcticLeap: DebugView; gpu10Frame: (delta: number) => void; gpu10Context: () => string; gpu10Presentation: () => Promise<void> };
 export const tickMs = DT * 1000 + 0.0001; // One tick per frame; accumulated epsilon stays well below one tick.
 export const read = (page: Page) => page.evaluate(() => structuredClone((window as unknown as Harness).arcticLeap.state()));
 
@@ -21,6 +22,13 @@ export const read = (page: Page) => page.evaluate(() => structuredClone((window 
 export async function installFrameDriver(page: Page) {
   await page.evaluate(() => {
     let next = 0, now = performance.now();
+    const nativeFrame = window.requestAnimationFrame.bind(window);
+    // Yield real compositor opportunities without invoking any queued game RAF
+    // callbacks or advancing the deterministic simulation clock.
+    (window as unknown as Harness).gpu10Presentation = () => new Promise<void>((resolve, reject) => {
+      const deadline = window.setTimeout(() => reject(Error('Native compositor frame deadline exceeded')), 10_000);
+      nativeFrame(() => nativeFrame(() => { window.clearTimeout(deadline); resolve(); }));
+    });
     const pending = new Map<number, FrameRequestCallback>();
     window.requestAnimationFrame = callback => { pending.set(++next, callback); return next; };
     window.cancelAnimationFrame = id => { pending.delete(id); };
@@ -35,6 +43,16 @@ export async function installFrameDriver(page: Page) {
 }
 
 
+// Keep the Node-generated expectation separate from browser observations. A worker
+// may reuse an immutable course for multiple pages with the same requested seed.
+const plannedCourses = new Map<number, Course>();
+const expectedByPage = new WeakMap<Page, Course>();
+function independentCourse(seed: number): Course {
+  let course = plannedCourses.get(seed);
+  if (!course) { course = generateCourse(seed); plannedCourses.set(seed, course); }
+  return course;
+}
+
 export interface ReplayConfiguration {
   seed: number;
   quality: QualityName;
@@ -48,6 +66,8 @@ export interface ReplayConfiguration {
  * in order to satisfy the actual-gameplay backend check.
  */
 export async function startReplay(page: Page, config: ReplayConfiguration) {
+  const expected = independentCourse(config.seed);
+  expectedByPage.delete(page);
   const params = new URLSearchParams(config.backendParameters);
   params.set('debug', '');
   params.set('quality', config.quality);
@@ -90,12 +110,18 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
       viewport: { width: innerWidth, height: innerHeight, devicePixelRatio }, userAgent: navigator.userAgent };
   });
   expect(identity.course.seed).toBe(config.seed);
+  requireReplayCourse(identity.course, expected);
   requireGameplayBackend(config.expectedBackend, identity.graphics.backend, identity.canvasContext, identity.graphics.phase);
   const initial = await read(page);
   expect(initial.tick).toBe(0);
-  expect(divergence(initial, createGame(identity.course))).toBeNull();
+  expect(divergence(initial, createGame(expected)), 'independent tick-zero state').toBeNull();
+  expectedByPage.set(page, expected);
   return { identity: { ...identity, light }, initial };
 }
+
+const underWay = new WeakMap<Page, GameState>();
+/** The next `driveTape` goes on with this game instead of starting a new one, and moves `state` along. */
+export const continueFrom = (page: Page, state: GameState) => { underWay.set(page, state); };
 
 export async function restartAndExit(page: Page, initial: GameState, checkLightingReset = false) {
   await page.keyboard.press('Escape');
@@ -111,9 +137,12 @@ export async function restartAndExit(page: Page, initial: GameState, checkLighti
 }
 
 export async function driveTape(page: Page, course: Course, tape: readonly Controls[],
-  capture?: { ticks: readonly number[]; at(tick: number): Promise<void>; lighting?: LightName }) {
+  capture?: { ticks: readonly number[]; at(tick: number): Promise<void>; lighting?: LightName; paceSoftwarePresentation?: boolean }) {
   const canonical = canonicalTape(tape);
-  const oracle = createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
+  const expected = expectedByPage.get(page) ?? independentCourse(course.seed);
+  requireReplayCourse(course, expected);
+  const oracle = underWay.get(page) ?? createGame(expected), actualControls: Controls[] = [], trace: GameState[] = [];
+  underWay.delete(page);
   const lightingFrames: BearLightingFrame[] = [];
   if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(await page.evaluate(() => (window as unknown as Harness).arcticLeap.bearLighting()), oracle, course, capture.lighting));
   // The witness supplies world-space swimming directions. Translate them into W plus
@@ -127,7 +156,7 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
   for (let offset = 0; offset < canonical.length;) {
     // End batches exactly at the next checkpoint so the captured frame cannot be later than its label.
     const end = Math.min(offset + 8, canonical.length, ticks[0] ?? canonical.length);
-    const frames = await page.evaluate(async ({ chunk, delta, observeLighting }) => {
+    const frames = await page.evaluate(async ({ chunk, delta, observeLighting, paceSoftwarePresentation }) => {
       const h = window as unknown as Harness, canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
       const key = (code: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
       const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
@@ -171,16 +200,26 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
             await new Promise<void>(resolve => setTimeout(resolve, 10));
           }
         }
+        // Software capture must not flood the compositor with synthetic frames.
+        // Drain the submitted WebGL work and let the native compositor present;
+        // the game callbacks remain queued in the synthetic scheduler.
+        if (!native && paceSoftwarePresentation) {
+          const gl = canvas.getContext('webgl2');
+          if (!gl || gl.isContextLost()) throw Error('Software replay context unavailable');
+          gl.finish();
+          await h.gpu10Presentation();
+          if (gl.isContextLost()) throw Error('Software replay context lost during presentation');
+        }
         frames.push({ input, state: structuredClone(h.arcticLeap.state()), lighting: observeLighting ? h.arcticLeap.bearLighting() : null });
       }
       return frames;
-    }, { chunk: canonical.slice(offset, end), delta: tickMs, observeLighting: !!capture?.lighting });
+    }, { chunk: canonical.slice(offset, end), delta: tickMs, observeLighting: !!capture?.lighting, paceSoftwarePresentation: !!capture?.paceSoftwarePresentation });
     for (const frame of frames) {
       const planned = canonical[actualControls.length]!;
       expect(divergence(frame.input, planned, 'control'), 'input tick ' + (actualControls.length + 1)).toBeNull();
       actualControls.push(frame.input);
-      stepGame(course, oracle, frame.input);
-      expect(frame.state.tick).toBe(actualControls.length);
+      stepGame(expected, oracle, frame.input);
+      expect(frame.state.tick).toBe(oracle.tick);
       expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
       trace.push(frame.state);
       if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(frame.lighting, frame.state, course, capture.lighting, lightingFrames.at(-1)));

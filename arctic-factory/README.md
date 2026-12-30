@@ -1,0 +1,43 @@
+# Arctic Factory
+
+Shared environmental asset development and qualification for [Arctic Leap](../games/arctic-leap/README.md), [Ice Race](../games/ice-race/README.md) and [Last Ice](../games/last-ice/README.md). Separate from the existing [3D Factory](../games/arctic-leap/factory/), which retains its inventory, approvals and authority.
+
+**Status:** development pipeline (milestones M1 to M4, DEV only). Contracts, lifecycle guards, producers, scene composition and an isolated WebGPU runtime exist and build the first reference fjord from original synthetic terrain. No surveyed data, registered assets, production authority or game integration exists, and nothing has been independently accepted. Evidence so far comes from a software WebGPU adapter, not from physical graphics hardware. No production publication or release use is authorized by merging these files.
+
+## Start here
+
+- [Agent instructions](AGENTS.md)
+- [Factory plan](docs/arctic-factory.md)
+- [Architecture](docs/architecture.md)
+- [Catalogue](docs/catalogue.md)
+- [Source data and licensing](docs/source-data.md)
+- [Asset and scene contracts](docs/asset-contract.md)
+- [Production pipeline](docs/production.md)
+- [Lifecycle and authority](docs/lifecycle.md)
+- [Cinematic art direction](docs/art-direction.md)
+- [WebGPU integration](docs/runtime-integration.md)
+- [CI and performance](docs/ci-performance.md)
+- [Visual qualification](docs/acceptance.md)
+- [First reference landscape](docs/greenland-fjord.md)
+- [Implementation roadmap and agent assignments](docs/roadmap.md)
+- [Workstream briefs](workstreams/README.md)
+
+## Directory contract
+
+The README files in the reserved directories document their boundaries; they are not evidence of implemented tools or assets.
+
+| Directory | Purpose |
+| --- | --- |
+| docs/ | Specifications and acceptance requirements |
+| workstreams/ | Scoped parallel workstream briefs |
+| contracts/ | Machine-readable schemas, validators, stage guards and fixtures |
+| sources/ | Dataset provenance receipts, not bulk third-party data |
+| producer/ | Offline Blender and terrain tooling |
+| development/ | Isolated immutable DEV and TST revisions |
+| assets/ | Approved PRD revisions only; empty until authorized |
+| scenes/ | Scene composition definitions |
+| runtime/ | Shared portable runtime import contracts and adapters |
+| tests/ | Positive and negative fixtures |
+| evidence/ | Evidence indices and review receipts, not bulk artifact copies |
+
+Follow root [WebGPU policy](../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and lossless transfer rules. All plans are normative development requirements; implementation claims require exact-revision evidence.

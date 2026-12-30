@@ -93,6 +93,69 @@ class RuntimeScopeTests(unittest.TestCase):
         head = self.commit("rename")
         self.assertTrue(route(self.root, head, head, self.base, "pull_request")["runBrowser"])
 
+    def assert_last_ice_skip(self, report):
+        self.assertFalse(report["runBrowser"])
+        self.assertEqual(report["browserEvidence"], "not-run-unaffected")
+        self.assertEqual(report["reason"], "last-ice-or-isolated-development-both-comparisons")
+        self.assertTrue(report["scope"]["prChangedPaths"])
+        for key in ("runLifecycle", "reason", "lifecycleEvidence"):
+            self.assertNotIn(key, report["scope"])
+
+    def test_last_ice_with_or_without_isolated_arctic_leap(self):
+        self.put("games/last-ice/src/main.ts", "changed")
+        head = self.commit("last ice")
+        self.assert_last_ice_skip(route(self.root, head, head, self.base, "pull_request"))
+        for path in ("games/arctic-leap/game/index.ts", "games/arctic-leap/docs/notes.md",
+                     "games/arctic-leap/development/assets/bear/model.blend",
+                     ".github/workflows/arctic-leap-game.yml"):
+            self.put(path, "isolated")
+        head = self.commit("isolated arctic leap")
+        self.assert_last_ice_skip(route(self.root, head, head, self.base, "pull_request"))
+
+    def test_last_ice_mixed_with_other_paths_requires_browser(self):
+        for path in ("assets/character.png", "candidates/character.png", "manifest.json",
+                     "tools/runtime_review.py", ".github/workflows/runtime-review.yml",
+                     ".github/workflows/last-ice.yml", "games/ice-race/index.ts",
+                     "games/last-ice-something/index.ts", "games/arctic-leap/factory/build.py",
+                     "unknown.txt"):
+            with self.subTest(path=path):
+                self.git("reset", "--hard", self.base)
+                self.put("games/last-ice/src/main.ts", "game")
+                self.put(path, "not last ice")
+                head = self.commit("mixed")
+                report = route(self.root, head, head, self.base, "pull_request")
+                self.assertTrue(report["runBrowser"])
+                self.assertEqual(report["browserEvidence"], "required")
+                self.assertEqual(report["reason"], "non-game-or-ambiguous-change")
+
+    def test_last_ice_lookalikes_require_browser(self):
+        for path in ("games/last-ice", "games/last-ice-something/index.ts",
+                     "Games/last-ice/index.ts", "assets/games/last-ice/index.ts"):
+            with self.subTest(path=path):
+                self.git("reset", "--hard", self.base)
+                self.put(path, "lookalike")
+                head = self.commit("lookalike")
+                self.assertTrue(route(self.root, head, head, self.base, "pull_request")["runBrowser"])
+
+    def test_last_ice_base_drift(self):
+        self.git("switch", "-c", "last-ice")
+        self.put("games/last-ice/src/main.ts", "game")
+        head = self.commit("last ice")
+        self.git("switch", "main")
+        self.put("games/arctic-leap/game/index.ts", "drift")
+        arctic = self.commit("arctic leap base drift")
+        self.put("assets/character.png", "new artwork")
+        artwork = self.commit("artwork base drift")
+        self.git("switch", "last-ice")
+        self.assert_last_ice_skip(route(self.root, head, head, arctic, "pull_request"))
+        self.assertTrue(route(self.root, head, head, artwork, "pull_request")["runBrowser"])
+
+    def test_rename_from_artwork_into_last_ice_requires_browser(self):
+        self.put("games/last-ice/src/main.ts", "game")
+        self.git("mv", "assets/character.png", "games/last-ice/character.png")
+        head = self.commit("rename")
+        self.assertTrue(route(self.root, head, head, self.base, "pull_request")["runBrowser"])
+
 
 if __name__ == "__main__":
     unittest.main()

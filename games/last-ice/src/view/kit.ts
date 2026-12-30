@@ -28,7 +28,7 @@ export class Batch {
   block(material: Material, min: V3, max: V3): this { return this.box(material, [max[0] - min[0], max[1] - min[1], max[2] - min[2]], [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]); }
   /** A round bar or pipe between two points. */
   rod(material: Material, from: V3, to: V3, radius: number, sides = 10, radiusTo = radius): this {
-    const a = v(from), d = v(to).sub(a), l = d.length();
+    const a = v(from), d = v(to).sub(a), l = d.length(); if (l < 1e-6) return this;
     return this.put(material, new CylinderGeometry(radiusTo, radius, l, sides), new Matrix4().compose(a.addScaledVector(d, 0.5), new Quaternion().setFromUnitVectors(UP, d.normalize()), new Vector3(1, 1, 1)));
   }
   /** A square beam between two points. */

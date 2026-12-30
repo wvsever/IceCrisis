@@ -1,5 +1,4 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, InstancedMesh, Matrix4, Mesh, Points, Quaternion, ShaderMaterial, Vector3, type Material, type Texture } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { chance } from './nature-relief';
 import type { Stage } from './stage';
 import { chunk, icicle, rough, type Spot } from './terrain';
@@ -13,6 +12,14 @@ export function many(stage: Stage, shape: BufferGeometry, material: Material, pl
   places.forEach((p, n) => mesh.setMatrixAt(n, m.compose(p.at, p.turn, p.size)));
   mesh.castShadow = shadows; mesh.receiveShadow = true; mesh.computeBoundingSphere(); stage.scene.add(mesh); return mesh;
 }
+/** Things too small to be missed in a mirror. */
+export const SMALL: Mesh[] = [];
+/** Draws them per stretch of the level, so that what is out of view costs nothing. */
+export function spread(stage: Stage, shape: BufferGeometry, material: Material, places: Place[], shadows: boolean, size = 24, mirrored = false) {
+  const parts = new Map<string, Place[]>();
+  for (const p of places) { const key = `${Math.floor(p.at.x / size)},${Math.floor(p.at.z / size)}`, list = parts.get(key); if (list) list.push(p); else parts.set(key, [p]); }
+  for (const list of parts.values()) { const m = many(stage, shape, material, list, shadows); if (!mirrored) SMALL.push(m); }
+}
 const tumble = (random: () => number) => new Quaternion().set(random() - 0.5, random() - 0.5, random() - 0.5, random() - 0.5).normalize();
 
 /** Broken bits at the feet of the walls, mostly inside the hollow that the wall leaves, so that nothing stands in her way. */
@@ -21,9 +28,9 @@ export function rubble(stage: Stage, feet: Spot[], ice: Material, share: number,
   for (const f of feet) {
     // In heaps, not in a row.
     if (rough(f.at[0] * 1.3, 0, f.at[2] * 1.3) < 0.62 - share) continue;
-    for (let n = 0; n < 2; n++) {
+    for (let n = random() < 0.45 ? 1 : 0; n < 1; n++) {
       const s = 0.1 + random() ** 2.5 * 0.5, back = s * 0.42 - 0.1 + random() * 0.25, slide = (random() - 0.5) * 0.9, l = Math.hypot(...f.out);
-      places.push({ at: new Vector3(f.at[0] - (f.out[0] / l) * back + (f.out[1] / l) * slide, f.at[1] + s * 0.16, f.at[2] - (f.out[1] / l) * back + (f.out[0] / l) * slide), turn: tumble(random), size: new Vector3(s, s * (0.5 + random() * 0.4), s) });
+      places.push({ at: new Vector3(f.at[0] - (f.out[0] / l) * back + (f.out[1] / l) * slide, f.at[1] + s * 0.24, f.at[2] - (f.out[1] / l) * back + (f.out[0] / l) * slide), turn: tumble(random), size: new Vector3(s, s * (0.5 + random() * 0.4), s) });
     }
   }
   pieces(stage, ice, places);
@@ -31,7 +38,7 @@ export function rubble(stage: Stage, feet: Spot[], ice: Material, share: number,
 
 /** Lumps of ice; only the larger ones get the finer shape. */
 export function pieces(stage: Stage, ice: Material, places: Place[], shadows = true) {
-  for (const big of [true, false]) { const some = places.filter((p) => p.size.x > 0.3 === big); if (some.length) many(stage, chunk(big ? 3 : 6, big ? 1 : 0), ice, some, shadows); }
+  for (const big of [true, false]) { const some = places.filter((p) => p.size.x > 0.3 === big); if (some.length) many(stage, chunk(big ? 3 : 6, big ? 2 : 1), ice, some, shadows); }
 }
 
 /** Icicles along undersides, well above her head. */
@@ -39,12 +46,12 @@ export function fringe(stage: Stage, eaves: Spot[], ice: Material) {
   const random = chance(5), places: Place[] = [];
   for (const e of eaves) {
     if (e.high < 3.4 || rough(e.at[0] * 1.7, e.at[1], e.at[2] * 1.7) < 0.42) continue;
-    for (let n = 0; n < 3; n++) {
+    for (let n = random() < 0.35 ? 1 : 0; n < 1; n++) {
       const long = Math.min(e.high - 2.9, 0.15 + random() ** 2 * 1.3), w = 0.35 + long * 0.45, l = Math.hypot(...e.out), slide = (random() - 0.5) * 0.7;
       places.push({ at: new Vector3(e.at[0] - (e.out[0] / l) * (0.05 + random() * 0.2) + (e.out[1] / l) * slide, e.at[1] + 0.06, e.at[2] - (e.out[1] / l) * (0.05 + random() * 0.2) + (e.out[0] / l) * slide), turn: new Quaternion().setFromAxisAngle(UP, random() * 6.3), size: new Vector3(w, long, w) });
     }
   }
-  if (places.length) many(stage, icicle(5, 3), ice, places, false);
+  if (places.length) spread(stage, icicle(8, 9), ice, places, false);
 }
 
 /** A thin floe with an uneven outline, snow on top and a bevelled, broken edge. */
@@ -56,18 +63,6 @@ export function floe(sides = 13, seed = 1): BufferGeometry {
     p.setXYZ(n, x * q, p.getY(n), z * q * 0.82);
   }
   g.computeVertexNormals(); return g;
-}
-
-/** A cluster of clear crystals on its foot. */
-export function crystals(): BufferGeometry {
-  const random = chance(19), parts: BufferGeometry[] = [];
-  for (let n = 0; n < 9; n++) {
-    const s = n ? 0.35 + random() * 0.6 : 1.15, w = 0.09 + s * 0.08, g = new CylinderGeometry(w * 0.72, w, s, 6, 1).translate(0, s / 2, 0), tip = new CylinderGeometry(0.012, w * 0.72, w * 2.1, 6, 1).translate(0, s + w * 1.05, 0);
-    const a = n * 2.4 + random(), t = n ? 0.12 + random() * 0.24 : 0, m = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(UP, new Vector3(Math.sin(a) * t * 2.1, 1, Math.cos(a) * t * 2.1).normalize())).setPosition(Math.sin(a) * t, -0.12, Math.cos(a) * t);
-    for (const q of [g, tip]) { const f = q.toNonIndexed(); f.computeVertexNormals(); f.applyMatrix4(m); parts.push(f); }
-  }
-  const base = chunk(8, 1).scale(0.95, 0.3, 0.85); parts.push(base);
-  return mergeGeometries(parts.map((g) => { const c = g.index ? g.toNonIndexed() : g; return c; }));
 }
 
 /** Beams where the sky shines in, with slow streaks. */

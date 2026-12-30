@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { startupDimensions, nativeTextureLimit } from '../src/rendering/startup-requirements';
 import { startupMessage } from '../src/rendering/startup-message';
+import { loadAssets } from '../src/assets/loader';
 import { BackendStartupError } from '../src/rendering/backend-selection';
 import { QUALITY } from '../src/rendering/quality';
 
@@ -34,5 +35,15 @@ describe('actionable startup messages', () => {
       expect(startupMessage(new BackendStartupError(reason), false)).toContain(detail);
     }
     expect(startupMessage(Error('unknown'), false)).toContain('WebGPU or WebGL 2');
+  });
+  it('blames the connection and not the browser when a model does not arrive', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+    try {
+      const failed = await loadAssets({ assetBaseUrl: 'http://localhost/models/', models: ['arctic-fish'], levels: true, onExit() {} }).catch((error: unknown) => error);
+      for (const forced of [false, true]) {
+        expect(startupMessage(failed, forced)).toContain('press Start again');
+        expect(startupMessage(failed, forced)).not.toMatch(/WebG/);
+      }
+    } finally { vi.unstubAllGlobals(); }
   });
 });
