@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import numpy as np
 from opaque_optics import approximate, eye_mesh
 from optics import EYE_R, CAP_ANGLE, outer_point_normal, trace_iris
@@ -9,8 +10,11 @@ def cases():
         for az in np.linspace(0,2*np.pi,8,endpoint=False):
             _,n = outer_point_normal(theta,az)
             tangent = np.array([n[2]*np.cos(az),n[2]*np.sin(az),-np.hypot(n[0],n[1])])
-            for angle in np.radians([-60,-30,0,30,60]):
-                yield theta,az,-np.cos(angle)*n+np.sin(angle)*tangent
+            bitangent = np.cross(n,tangent)
+            yield theta,az,-n
+            for angle in np.radians([30,60]):
+                for phi in np.linspace(0,2*np.pi,4,endpoint=False):
+                    yield theta,az,-np.cos(angle)*n+np.sin(angle)*(np.cos(phi)*tangent+np.sin(phi)*bitangent)
 
 
 def compare():
@@ -38,7 +42,7 @@ class OpaqueEye(unittest.TestCase):
 
     def test_reference_comparison(self):
         e,f,missing = compare()
-        self.assertEqual(len(e)+missing,400)
+        self.assertEqual(len(e)+missing,720)
         self.assertEqual(missing,0)
         self.assertLess(e.max(),.002)
         self.assertLess(f.max(),1e-12)
@@ -58,6 +62,16 @@ class OpaqueEye(unittest.TestCase):
         after = approximate(CAP_ANGLE,0,-n,20.)
         self.assertLess(np.linalg.norm(before["uv"]-after["uv"]),.00001)
         self.assertEqual(after["detail_weight"],0)
+        self.assertAlmostEqual(before["reflection"],after["reflection"],places=7)
+
+    def test_inactive_detail_skips_intersection(self):
+        with patch("opaque_optics.sphere_hit",side_effect=AssertionError("inactive ray")):
+            tiny = approximate(0,0,[0,0,-1],6.)
+            outer = approximate(CAP_ANGLE+.01,0,[-np.sin(CAP_ANGLE+.01),0,-np.cos(CAP_ANGLE+.01)],20.)
+        for result in (tiny,outer):
+            self.assertFalse(result["hit"])
+            self.assertEqual(result["detail_weight"],0)
+            self.assertGreater(result["reflection"],0)
 
     def test_highlight_filter(self):
         values = [approximate(0,0,[0,0,-1],20.,a)["roughness"]
