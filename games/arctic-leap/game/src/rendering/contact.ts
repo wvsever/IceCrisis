@@ -137,6 +137,15 @@ export class Contact {
     uContactTurn.value.set(Math.sin(bear.rotation.y), Math.cos(bear.rotation.y));
     this.parts.forEach(({ joint, rest }, i) => {
       joint.getWorldPosition(this.at);
+      // Keep invalid coordinates out of the shader even when depth is zero:
+      // multiplication by zero does not neutralize NaN.
+      if (![this.at.x, this.at.y, this.at.z].every(Number.isFinite)) {
+        uContact.value[i]!.x = 0;
+        uContact.value[i]!.y = 0;
+        if (i < 4) uContactSole.value[i] = NOWHERE;
+        uContactDepth.value[i] = 0;
+        return;
+      }
       uContact.value[i]!.x = this.at.x;
       uContact.value[i]!.y = this.at.z;
       const rawShare = over ? over(this.at.x, this.at.z) : 1;
