@@ -9,8 +9,10 @@ import { iceMaterial } from './materials.ts';
 /** Parts of the lap with a landmark, all on the left, which is the outside. */
 const GLACIER = [0.262, 0.412] as const, CLIFFS = [0.492, 0.628] as const, TUNNEL = [0.694, 0.719] as const;
 /** Where seals rest: place on the lap, side, how many. The broken ice leaves these places free. */
-const SEALS = [[0.022, 1, 3], [0.185, -1, 4], [0.255, 1, 2], [0.437, 1, 4], [0.59, 1, 3], [0.76, 1, 3], [0.9, -1, 4], [0.968, -1, 3]] as const;
-export const sealsNear = (s: number, side: number) => SEALS.some(([part, way]) => way === side && Math.abs(part * LENGTH - s) < 5.5);
+const SEALS = [[0.022, 1, 3], [0.185, -1, 4], [0.255, 1, 2], [0.437, 1, 4], [0.59, 1, 3], [0.76, 1, 3], [0.985, -1, 3]] as const;
+/** Where walruses lie: place on the lap, side, how many. */
+const WALRUSES = [[0.888, -1, 7], [0.9, 1, 6]] as const;
+export const sealsNear = (s: number, side: number) => SEALS.some(([part, way]) => way === side && Math.abs(part * LENGTH - s) < 5.5) || WALRUSES.some(([part, way]) => way === side && Math.abs(part * LENGTH - s) < 9);
 /** Whether a landmark stands here, so no iceberg can be put in it. */
 export const isBuilt = (x: number, z: number) => { const p = nearest(x, z), part = p.s / LENGTH; return p.far < 95 && ((p.side < 0 && [GLACIER, CLIFFS].some(([a, b]) => part > a - 0.03 && part < b + 0.03)) || (p.far < 48 && part > TUNNEL[0] - 0.02 && part < TUNNEL[1] + 0.02)); };
 
@@ -19,7 +21,7 @@ const hash = (x: number, y: number, s = 0) => { const v = Math.sin(x * 127.1 + y
 const value = (x: number, y: number, s = 0) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j, s) * (1 - a) + hash(i + 1, j, s) * a) * (1 - b) + (hash(i, j + 1, s) * (1 - a) + hash(i + 1, j + 1, s) * a) * b; };
 
 /** Joins rows of points. The front is on the right of someone who walks along the rows, or on the left with `turned`. */
-function surface(at: number[], wide: number, long: number, flat: boolean, turned = false) {
+export function surface(at: number[], wide: number, long: number, flat: boolean, turned = false) {
   const index: number[] = [];
   for (let i = 0; i < long; i++) for (let j = 0; j < wide; j++) { const a = i * (wide + 1) + j, b = a + wide + 1; index.push(...(turned ? [a, a + 1, b, a + 1, b + 1, b] : [a, b, a + 1, a + 1, b, b + 1])); }
   let g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setIndex(index);
@@ -121,6 +123,43 @@ function seal() {
   all.setAttribute('color', new BufferAttribute(paint, 3)); return all;
 }
 
+/** A walrus with a heavy neck, paired muzzle pads, curved ivory tusks and mottled skin. */
+function walrus() {
+  const g = seal(), p = g.attributes.position!, c = g.attributes.color!, paint = new Color(), pale = new Color(0x9a7968);
+  for (let n = 0; n < p.count; n++) {
+    const x = p.getX(n), y = p.getY(n), z = p.getZ(n);
+    const bulk = 1 + 0.48 * smooth(-0.7, -0.05, z) * (1 - smooth(0.55, 0.75, z));
+    const neck = 1 + 0.25 * smooth(0.15, 0.44, z) * (1 - smooth(0.6, 0.77, z));
+    const fold = 1 + 0.025 * Math.sin(z * 38 + x * 7) * smooth(0.08, 0.3, z) * (1 - smooth(0.53, 0.69, z));
+    const head = smooth(0.42, 0.7, z), snout = 1 + 0.32 * smooth(0.66, 0.74, z) * (1 - smooth(0.8, 0.84, z));
+    p.setXYZ(n, x * bulk * neck * fold * snout, y * (1 + (bulk - 1) * 0.7) + head * 0.13, z - head * 0.05);
+    if (c.getX(n) > 0.002) {
+      paint.set(0x594137).lerp(pale, value(x * 13, z * 15, 5) * 0.65 + smooth(0.3, 0.05, y) * 0.25);
+      paint.multiplyScalar(0.94 + value(z * 38, x * 24, 8) * 0.1);
+      c.setXYZ(n, paint.r, paint.g, paint.b);
+    }
+  }
+  g.computeVertexNormals();
+  // Keep the same indexed position/normal/uv/color layout as the shared seal.
+  const coloured = (shape: BufferGeometry, colour: number) => {
+    const col = new Color(colour), a = new Float32Array(shape.attributes.position!.count * 3);
+    for (let n = 0; n < a.length; n += 3) a.set([col.r, col.g, col.b], n);
+    shape.setAttribute('color', new BufferAttribute(a, 3)); return shape;
+  };
+  const pad = (side: number) => coloured(new SphereGeometry(1, 16, 10).scale(0.083, 0.068, 0.074).translate(side * 0.065, 0.535, 0.765), 0x927969);
+  const nose = coloured(new SphereGeometry(1, 12, 8).scale(0.071, 0.032, 0.038).translate(0, 0.591, 0.805), 0x4c3b35);
+  const tusk = (side: number) => {
+    const t = new LatheGeometry([[0, -0.17], [0.008, -0.15], [0.015, -0.08], [0.021, 0.015], [0.024, 0.065], [0, 0.07]].map(([r, y]) => new Vector2(r, y)), 12);
+    const q = t.attributes.position!;
+    for (let n = 0; n < q.count; n++) {
+      const down = Math.max(0, 0.07 - q.getY(n));
+      q.setXYZ(n, q.getX(n) + side * (0.068 + down * 0.13), q.getY(n) + 0.482, q.getZ(n) + 0.788 - down * down * 1.15);
+    }
+    t.computeVertexNormals(); return coloured(t, 0xe2d4b8);
+  };
+  return mergeGeometries([g, pad(-1), pad(1), nose, tusk(-1), tusk(1)])!;
+}
+
 /** A gull seen from any side: a body and two bent wings. The shader beats the wings. */
 function gull() {
   const body = new SphereGeometry(1, 10, 8); body.scale(0.075, 0.07, 0.27);
@@ -156,6 +195,9 @@ export class Land {
       places.push(new Matrix4().compose(new Vector3(p.x, ground(p.x, p.z) - 0.2, p.z), new Quaternion().setFromAxisAngle(up, Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 1.9), new Vector3(size, size, size)));
     }
     const seals = new InstancedMesh(seal(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), places.length); places.forEach((m, n) => seals.setMatrixAt(n, m)); seals.castShadow = seals.receiveShadow = true; this.root.add(seals);
+    const herd: Matrix4[] = [];
+    for (const [part, side, count] of WALRUSES) for (let n = 0; n < count; n++) { const s = part * LENGTH + (n - (count - 1) / 2) * 2.1 + random() * 0.8, p = pointAt(s, side * (bank(s, side).edge + 2.8 + (n % 2) * 2.6 + random())), size = 1.75 + random() * 0.6; herd.push(new Matrix4().compose(new Vector3(p.x, ground(p.x, p.z) - 0.28, p.z), new Quaternion().setFromAxisAngle(up, Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 2.4), new Vector3(size, size, size))); }
+    const walruses = new InstancedMesh(walrus(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), herd.length); herd.forEach((m, n) => walruses.setMatrixAt(n, m)); walruses.castShadow = walruses.receiveShadow = true; this.root.add(walruses);
 
     // Gulls: most of them around the cliffs, where they nest.
     for (const [part, side, count, high] of [[0.53, -20, 11, 14], [0.59, -24, 12, 17], [0.33, -16, 5, 17], [0.08, 6, 4, 11], [0.86, -4, 5, 12]] as const) for (let n = 0; n < count; n++) { const p = pointAt(part * LENGTH, side); this.flights.push({ x: p.x + (random() - 0.5) * 22, z: p.z + (random() - 0.5) * 22, r: 7 + random() * 15, y: high + (random() - 0.5) * 9, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 }); }

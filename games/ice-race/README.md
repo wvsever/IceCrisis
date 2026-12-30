@@ -25,6 +25,20 @@ If the link does not open for others, the firewall of the computer is the usual 
 | `npm test` | Tests the rules, the server and play over a slow connection, in Node |
 | `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. `node e2e/race.mjs 2 15` is a short one with two. Pictures go to `test-results/` |
 
+## Visual scenery screenshots
+
+The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then uses headless Chromium and SwiftShader WebGL 2 to capture twelve fixed camera views at 1920 × 1080. The output artifact contains original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
+
+To reproduce locally with Chromium installed:
+
+```sh
+npm run build
+npx playwright install chromium
+node e2e/scenery.mjs
+```
+
+Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue.
+
 ## Play
 
 | Input | Action |
@@ -35,7 +49,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 | M | Sound on or off |
 
 - The ice itself shows the way. Headlands narrow the channel, mostly on the inside of bends, and broken ice is piled up highest on them and on the outside of bends.
-- Each part of the lap has its landmark: the arch at the start, a glacier front, dark cliffs with gulls, and a tunnel through the ice. Seals lie along the banks. None of these can be hit.
+- Each part of the lap has its landmark: the arch at the start, a village on a stony shore, a glacier front, basalt columns, dark cliffs with gulls, a tunnel through the ice, a ship stuck among towers of old blue ice, walruses, and a lighthouse. Seals lie along the banks. None of these can be hit.
 - Four icebergs have run aground in the middle: pass on either side. Lumps of clear ice and loose floes lie in the way too; the map shows only the icebergs.
 - Ice breaks off the glacier and the cliffs, about every nine seconds at each. It cracks and shakes loose first. The splash sends out waves that lift, turn and push boats, and the ice that comes up again throws them aside.
 - In the second and the third lap a whole part of the glacier comes down as the leader gets near: ice pours out of the cracks, the front slumps into a cloud of ice dust, and two large waves follow. It leaves a blue scar, rubble and drifting ice. The rubble cannot be hit.
@@ -54,6 +68,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 - The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through.
 - When and where ice falls follows from the time in the race and a number the server draws for each race (`src/sim/calving.ts`). The shader of the water uses the same waves as the rules; `src/view/calving.ts` draws the blocks.
 - The server passes on when the great collapses happen, as that depends on the boats. `src/view/collapse.ts` draws them; `src/view/land.ts` cuts the glacier into the parts that fall and the parts that stay.
+- `src/view/coast.ts` decides where the shore is stony or has old blue ice, and builds the village, the basalt, the ship and the lighthouse.
 - `src/view/land.ts` holds the mountains, landmarks, seals, gulls and snow in the air. It only draws; the rules know nothing of it.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.
 - `src/view` draws with Three.js on WebGL 2. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.

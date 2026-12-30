@@ -46,6 +46,25 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify()
 
+    def test_comprehensive_scope_binding(self):
+        self.index.update(profile='comprehensive', suite='anatomy', case='slice',
+                          catalogueSlice='orchestration-qualification')
+        self.files['ci-evidence-index.json'] = json.dumps(self.index).encode()
+        with self.assertRaises(ValueError):
+            verify_transport(self.files, self.origin, 'webgpu', 'owner/repo')
+        result = verify_transport(self.files, self.origin, 'webgpu', 'owner/repo',
+                                  'comprehensive', 'anatomy', 'slice')
+        self.assertEqual(result['catalogueSlice'], 'orchestration-qualification')
+        with self.assertRaises(ValueError):
+            verify_transport(self.files, self.origin, 'webgpu', 'owner/repo',
+                             'comprehensive', 'engine', 'witness')
+
+    def test_comprehensive_cannot_use_historical_fallback(self):
+        self.files.pop('ci-build.sha256')
+        with self.assertRaises(ValueError):
+            verify_transport(self.files, self.origin, 'webgpu', 'owner/repo',
+                             'comprehensive', 'engine', 'witness')
+
     def test_partial_index(self):
         with self.assertRaises(ValueError):
             verify_transport(self.files, self.origin, 'webgpu', 'owner/repo')

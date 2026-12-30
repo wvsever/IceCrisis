@@ -8,6 +8,7 @@ import type { Controls } from '../src/simulation/simulation';
 import { courseProfile } from '../src/world/generate';
 import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
 import { driveTape, startReplay } from './replay-harness';
+import { analyzeCapturedMotion } from './visual-capture-motion';
 import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, captureBuildInventory, type AssetReceipt } from './runtime-evidence.mjs';
 import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureManifest, type CaptureSettings, type CaptureCase } from './visual-capture-contract';
 
@@ -264,10 +265,12 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     if (captures.length !== cases.length || receipts.length !== assetReceipts.length)
       throw new Error('Incomplete capture or unexpected late asset request');
     assertHealthy();
+    stage = 'motion-analysis';
+    const motionAnalysis = settings.diagnosticPose ? analyzeCapturedMotion(captures, identity.course) : undefined;
     stage = 'evidence';
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
       settings, stageManifest, stageManifestSha256: sha256(stageBytes), browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
-      courseSha256, tapeSha256, assets, captures,
+      courseSha256, tapeSha256, assets, captures, ...(motionAnalysis ? { motionAnalysis } : {}),
       servedBuild: { buildInventorySha256: frozenBuild.digest, responses: servedResponses },
       limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection and CPU-side presentation receipts do not prove pixel visibility or calibrated illumination',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
