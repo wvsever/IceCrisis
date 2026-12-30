@@ -5,10 +5,10 @@ import type { CaptureSettings } from './visual-capture-contract';
 import { sha256 } from './runtime-evidence.mjs';
 import type { DebugView } from '../src/game';
 
-type Fault = 'wrong-checkout' | 'wrong-revision' | 'unauthorized-stage' | 'corrupt-glb' | 'missing-glb' | 'webgl-context-loss' | 'webgpu-device-loss' | 'webgpu-shader-error' | 'webgpu-adapter-unavailable' | 'screenshot-timeout';
+type Fault = 'wrong-checkout' | 'wrong-revision' | 'unauthorized-stage' | 'corrupt-glb' | 'missing-glb' | 'webgl-context-loss' | 'webgpu-device-loss' | 'webgpu-shader-error' | 'webgpu-adapter-unavailable' | 'unexpected-webgl-fallback' | 'screenshot-timeout';
 type Injection = { kind: string; [key: string]: unknown };
-type FaultWindow = Window & { arcticLeap: DebugView; vptNativeDevice: () => GPUDevice | undefined; vptRejectAdapter: () => Promise<void> };
-const gpuFaults: Fault[] = ['webgpu-device-loss', 'webgpu-shader-error', 'webgpu-adapter-unavailable'];
+type FaultWindow = Window & { arcticLeap: DebugView; vptNativeDevice: () => GPUDevice | undefined; vptRejectAdapter: () => Promise<void>; gpu10Context?: () => string };
+const gpuFaults: Fault[] = ['webgpu-device-loss', 'webgpu-shader-error', 'webgpu-adapter-unavailable', 'unexpected-webgl-fallback'];
 
 // Only the Playwright-side object is wrapped. No application or approved asset
 // is patched; all requests still travel through the real capture orchestration.
@@ -26,6 +26,7 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
   return override(browser, {
     newContext: async (...args: Parameters<Browser['newContext']>) => {
       const context = await browser.newContext(...args);
+      let trackedPage: Page | undefined;
       const intercept = (route: Route): Route => {
         if (!['corrupt-glb', 'missing-glb'].includes(fault) ||
             new URL(route.request().url()).pathname !== '/models/polar-bear-cub.glb') return route;
@@ -49,10 +50,24 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
       // Wrap the capture engine's actual HTTP response boundary. It must reject
       // modified bytes BEFORE delivery to Chromium, not just during a later audit.
       const methods: Partial<BrowserContext> = {
+        close: async (...closeArgs: Parameters<BrowserContext['close']>) => {
+          try {
+            // Observe the actual fallback before teardown, even if the VPT
+            // startup gate fails or times out before a screenshot can be taken.
+            if (fault === 'unexpected-webgl-fallback' && trackedPage) {
+              const witness = await trackedPage.evaluate(() => {
+                const h = window as unknown as FaultWindow;
+                return { graphics: h.arcticLeap?.graphics(), actualContext: h.gpu10Context?.() };
+              });
+              injections.push({ kind: fault, ...witness });
+            }
+          } finally { await context.close(...closeArgs); }
+        },
         route: async (url, handler, options) => context.route(url, route => handler(intercept(route), route.request()), options),
         newPage: async () => {
           const page = await context.newPage();
-          if (fault === 'webgpu-adapter-unavailable') {
+          trackedPage = page;
+          if (fault === 'webgpu-adapter-unavailable' || fault === 'unexpected-webgl-fallback') {
             await page.exposeFunction('vptRejectAdapter', () => { injections.push({ kind: fault, nativeAdapterUnavailable: true }); });
             await page.addInitScript(() => {
               const h = window as unknown as FaultWindow;
@@ -60,6 +75,18 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
                 await h.vptRejectAdapter();
                 return null;
               };
+            });
+            if (fault === 'unexpected-webgl-fallback') return override<Page>(page, {
+              goto: async (url, options) => {
+                const target = new URL(url, 'http://localhost:4173');
+                if (target.searchParams.get('backend') !== 'webgpu')
+                  throw Error('VPT-01J expected explicit WebGPU navigation');
+                target.searchParams.delete('backend');
+                injections.push({ kind: fault, requestedNavigation: 'webgpu', injectedNavigation: 'auto' });
+                // Actual application auto selection with a denied adapter;
+                // the capture settings still request WebGPU.
+                return page.goto(target.pathname + target.search, options);
+              },
             });
             return page;
           }
@@ -213,6 +240,7 @@ const faults: { id: string; fault: Fault; expected: RegExp; stage?: string }[] =
   { id: 'J-B07', fault: 'webgpu-device-loss', expected: /GPU frame not completed or device lost|Gameplay backend mismatch: expected webgpu, reported webgpu, canvas (?:webgpu|no-canvas|unknown), phase lost/i, stage: 'capture:engine-spawn' },
   { id: 'J-B08', fault: 'webgpu-shader-error', expected: /GPU frame not completed or device lost/i, stage: 'capture:engine-spawn' },
   { id: 'J-B09', fault: 'webgpu-adapter-unavailable', expected: /Explicit WebGPU startup failed: (adapter-unavailable|initialization-failed)/i, stage: 'browser-startup' },
+  { id: 'J-B11', fault: 'unexpected-webgl-fallback', expected: /Gameplay backend mismatch: expected webgpu, reported webgl2, canvas webgl2, phase ready/i, stage: 'browser-startup' },
   { id: 'J-B10', fault: 'screenshot-timeout', expected: /page\.screenshot: Timeout 1ms exceeded|screenshot.*Timeout 1ms exceeded/i, stage: 'capture:engine-spawn' },
 ];
 
@@ -272,7 +300,14 @@ for (const { id, fault, expected, stage } of faults) {
       expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault,
         after: expect.objectContaining({ gpuFailure: expect.stringMatching(/WebGPU:/) }) })]));
     }
-    if (fault === 'webgpu-adapter-unavailable') expect(injections).toContainEqual({ kind: fault, nativeAdapterUnavailable: true });
+    if (fault === 'webgpu-adapter-unavailable' || fault === 'unexpected-webgl-fallback')
+      expect(injections).toContainEqual({ kind: fault, nativeAdapterUnavailable: true });
+    if (fault === 'unexpected-webgl-fallback') {
+      expect(injections).toContainEqual({ kind: fault, requestedNavigation: 'webgpu', injectedNavigation: 'auto' });
+      expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault, actualContext: 'webgl2',
+        graphics: expect.objectContaining({ backend: 'webgl2', phase: 'ready',
+          startup: expect.objectContaining({ requested: 'auto', selected: 'webgl2' }) }) })]));
+    }
     if (fault === 'screenshot-timeout') expect(injections).toContainEqual({ kind: fault, nativeTimeoutMs: 1 });
   });
 }
