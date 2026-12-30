@@ -9,7 +9,7 @@ import { createPlaceholder } from './placeholders';
 import { tuneFishSurface } from '../rendering/fish-surface';
 import { shareSkeletons } from './skeletons';
 import { refineBearAnatomyMaterials } from '../rendering/bear-anatomy-materials';
-import { decodedBytesSha256, registerDecodedBear, type DecodedBearSource } from './bear-provenance';
+import { decodedBytesSha256, prepareDecodedBearTextures, registerDecodedBear, type DecodedBearSource } from './bear-provenance';
 
 /** The only place that decides where a model comes from: a factory file where the host has one, otherwise a temporary shape. */
 export async function loadAssets(host: HostAdapter, signal?: AbortSignal, observeBear = false): Promise<OwnedAssetLibrary> {
@@ -65,7 +65,10 @@ export async function loadAssets(host: HostAdapter, signal?: AbortSignal, observ
       if (glbSha256 && levelsSha256) bearSource = { glbSha256, levelsSha256 };
     }
     if (id === 'arctic-fish') tuneFishSurface(scene);
-    if (id === 'polar-bear-cub') refineBearAnatomyMaterials(new Set([...loaded.value.scenes, scene]));
+    if (id === 'polar-bear-cub') {
+      refineBearAnatomyMaterials(new Set([...loaded.value.scenes, scene]));
+      if (witness) await prepareDecodedBearTextures(scene);
+    }
     scene.traverse((o) => { o.receiveShadow = true; o.castShadow = id !== 'iceberg'; });
     originals.set(id, { scene, animations });
   }), async () => {
