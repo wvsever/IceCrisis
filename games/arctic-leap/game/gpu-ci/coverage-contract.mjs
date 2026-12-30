@@ -82,7 +82,8 @@ function matches(w, value, head, backend) {
     && Number.isInteger(value.airborneTick) && value.airborneTick > 0
     && Number.isInteger(value.frozenTick) && value.frozenTick >= value.airborneTick
     && value.pausedTick === value.frozenTick && value.canvasRemoved === true
-    && Array.isArray(value.errors) && value.errors.length === 0;
+    && Array.isArray(value.errors) && value.errors.length === 0
+    && Array.isArray(value.external) && value.external.length === 0;
   if (w.playableLoss) return validPlayableLoss(value, head);
   if (w.core && !validCoreWitness(w.name, value, backend)) return false;
   if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)
