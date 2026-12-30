@@ -52,5 +52,47 @@ class MotionTests(unittest.TestCase):
             motion.clip_durations({"animations":[]})
 
 
+class JumpTests(unittest.TestCase):
+    def test_jump_has_separate_wider_fixed_camera_profile(self):
+        self.assertNotEqual(motion.JUMP_PROFILE, motion.PROFILE)
+        self.assertGreater(motion.JUMP_ORTHO_SCALE, motion.static.SCALE)
+
+    def test_jump_suite_exact_inventory(self):
+        doc = {"animations": [{"name": n, "samplers": [{"input": i}]}
+                              for i, n in enumerate(motion.JUMP_CLIPS)],
+               "accessors": [{"type":"SCALAR", "min":[0], "max":[(i+2)/24]}
+                             for i in range(len(motion.JUMP_CLIPS))]}
+        self.assertEqual(list(motion.clip_durations(doc, motion.JUMP_CLIPS)), list(motion.JUMP_CLIPS))
+        self.assertEqual(len(motion.JUMP_TRANSITIONS), 5)
+
+    def test_endpoint_translation_removed_but_local_change_retained(self):
+        a = {"jointHeadsMetres":{"root":[0,0,0], "paw":[1,0,0]}}
+        b = {"jointHeadsMetres":{"root":[3,4,0], "paw":[5,4,0]}}
+        report = motion.endpoint_comparison(a, b)
+        self.assertEqual(report["rootDeltaMetres"], 5)
+        self.assertEqual(report["rootTranslationRelativeJointDeltaMetres"]["root"], 0)
+        self.assertEqual(report["rootTranslationRelativeJointDeltaMetres"]["paw"], 1)
+
+    def test_endpoint_mismatch_rejected(self):
+        with self.assertRaises(ValueError):
+            motion.endpoint_comparison({"jointHeadsMetres":{"root":[0,0,0]}},
+                                       {"jointHeadsMetres":{"paw":[0,0,0]}})
+
+    def test_vertical_geometry_reports_drop_not_force(self):
+        def sample(t, lo, hi, chest, pelvis):
+            return {"timeSeconds":t, "bodyBoundsMetres":[[0,0,lo],[1,1,hi]],
+                    "jointHeadsMetres":{"chest":[0,0,chest],"pelvis":[0,0,pelvis]}}
+        result = motion.vertical_summary([sample(0,0,2,1.5,1.25), sample(.1,0,1.5,1,.75)])
+        self.assertEqual(result["chestDropFromFirstMetres"], .5)
+        self.assertEqual(result["pelvisDropFromFirstMetres"], .5)
+        self.assertEqual(result["minimumBodyVerticalSpanMetres"], 1.5)
+
+    def test_invalid_vertical_geometry_rejected(self):
+        sample = {"timeSeconds":0,"bodyBoundsMetres":[[0,0,2],[1,1,1]],
+                  "jointHeadsMetres":{"chest":[0,0,1],"pelvis":[0,0,1]}}
+        with self.assertRaises(ValueError):
+            motion.vertical_summary([sample, sample])
+
+
 if __name__ == "__main__":
     unittest.main()

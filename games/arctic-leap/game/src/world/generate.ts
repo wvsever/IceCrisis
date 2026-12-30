@@ -23,26 +23,37 @@ const worldOutline = (floe: Floe, t: number): Point[] => {
   return FLOE_SHAPES[floe.model].outline.map((p) => toWorld(pose, p.x, p.z));
 };
 
+/** Spares the slow `Math.hypot` where it cannot matter. The margin is far above rounding, so close calls still get the exact measure. */
+const clearlyFarther = (dx: number, dz: number, distance: number) => dx * dx + dz * dz > distance * distance * (1 + 1e-9);
+
 function nearestOnEdge(outline: Point[], p: Point): Point {
   let best = outline[0]!, distance = Infinity;
-  outline.forEach((a, i) => {
-    const b = outline[(i + 1) % outline.length]!, ex = b.x - a.x, ez = b.z - a.z;
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!, ex = b.x - a.x, ez = b.z - a.z;
     const f = Math.min(1, Math.max(0, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez)));
-    const q = { x: a.x + ex * f, z: a.z + ez * f }, d = Math.hypot(q.x - p.x, q.z - p.z);
-    if (d < distance) { distance = d; best = q; }
-  });
+    const x = a.x + ex * f, z = a.z + ez * f, dx = x - p.x, dz = z - p.z;
+    if (clearlyFarther(dx, dz, distance)) continue;
+    const d = Math.hypot(dx, dz);
+    if (d < distance) { distance = d; best = { x, z }; }
+  }
   return best;
 }
 
 /** Convex collision outlines: overlap and containment have zero gap, even if no vertex touches an edge. */
 function overlaps(a: Point[], b: Point[]): boolean {
-  const separated = (polygon: Point[], other: Point[]) => polygon.some((p, i) => {
-    const q = polygon[(i + 1) % polygon.length]!, nx = q.z - p.z, nz = p.x - q.x;
-    const project = (v: Point) => v.x * nx + v.z * nz;
-    const x = polygon.map(project), y = other.map(project);
-    return Math.max(...x) < Math.min(...y) || Math.max(...y) < Math.min(...x);
-  });
   return !separated(a, b) && !separated(b, a);
+}
+
+/** Whether a line along one of the edges of `polygon` keeps the two apart. */
+function separated(polygon: Point[], other: Point[]): boolean {
+  for (let i = 0; i < polygon.length; i++) {
+    const p = polygon[i]!, q = polygon[(i + 1) % polygon.length]!, nx = q.z - p.z, nz = p.x - q.x;
+    let low = Infinity, high = -Infinity, otherLow = Infinity, otherHigh = -Infinity;
+    for (const v of polygon) { const d = v.x * nx + v.z * nz; if (d < low) low = d; if (d > high) high = d; }
+    for (const v of other) { const d = v.x * nx + v.z * nz; if (d < otherLow) otherLow = d; if (d > otherHigh) otherHigh = d; }
+    if (high < otherLow || otherHigh < low) return true;
+  }
+  return false;
 }
 
 /** Closest points of two separate floes at time `t`; intersecting outlines have zero gap. */
@@ -51,6 +62,7 @@ export function gapBetween(a: Floe, b: Floe, t: number): { distance: number; fro
   if (overlaps(pa, pb)) return { distance: 0, from: pa[0]!, to: pb[0]! };
   let best = { distance: Infinity, from: pa[0]!, to: pb[0]! };
   const consider = (from: Point, to: Point) => {
+    if (clearlyFarther(from.x - to.x, from.z - to.z, best.distance)) return;
     const distance = Math.hypot(from.x - to.x, from.z - to.z);
     if (distance < best.distance) best = { distance, from, to };
   };
@@ -109,11 +121,15 @@ export function courseProblem(course: Course): string | null {
       if (!findHop(course, floes[i + 1]!, floes[i]!, t)) return `no jump back from ${i + 1} to ${i}`;
     }
   }
-  for (const fish of course.fish) for (let t = 0; t <= CHECK.seconds; t += 6 * DT) {
-    const p = fishPose(fish, t);
-    for (const floe of floes) {
-      const local = toLocal(floePose(floe, t), p.x, p.z);
-      if (edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset > -FISH_CLEARANCE) return `fish ${fish.id} hits floe ${floe.id}`;
+  for (const fish of course.fish) {
+    // A metre beyond everything the ice can reach, the fish is clear of it at any time.
+    const near = floes.filter((f) => Math.hypot(f.anchor.x - fish.center.x, f.anchor.z - fish.center.z) <= sweptRadius(f) + fish.span / 2 + 1);
+    for (let t = 0; t <= CHECK.seconds; t += 6 * DT) {
+      const p = fishPose(fish, t);
+      for (const floe of near) {
+        const local = toLocal(floePose(floe, t), p.x, p.z);
+        if (edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset > -FISH_CLEARANCE) return `fish ${fish.id} hits floe ${floe.id}`;
+      }
     }
   }
   return null;

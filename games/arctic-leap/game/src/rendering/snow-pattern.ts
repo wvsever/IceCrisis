@@ -71,14 +71,21 @@ function grainField(cells: number, seed: number) {
  */
 export function reliefTexture(size = 256, granular = true): DataTexture {
   if (!Number.isInteger(size) || size < 8) throw new RangeError('Snow relief requires an integer size of at least 8');
-  const random = createRandom(77), height = new Float32Array(size * size);
+  const random = createRandom(77), height = new Float32Array(size * size), crest = new Float64Array(size);
   for (let n = 0; n < 60; n++) {
     const angle = random() * 2 * Math.PI, k = 1 + 26 * random() ** 1.8, a = Math.round(Math.cos(angle) * k), b = Math.round(Math.sin(angle) * k), phase = random() * 2 * Math.PI;
     // Keep the ridge spectrum resolvable even in reduced diagnostic textures.
     if ((!a && !b) || Math.max(Math.abs(a), Math.abs(b)) > size / 4) continue;
     const strength = Math.hypot(a, b) ** -1.15;
     // Pointed crests: snow is cut by the wind, not rolled.
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) height[y * size + x]! += strength * (1 - Math.abs(Math.sin(Math.PI * (a * x + b * y) / size + phase)) * 1.571);
+    // The wave repeats after `size` steps, so one crest serves the whole tile.
+    for (let step = 0; step < size; step++) crest[step] = strength * (1 - Math.abs(Math.sin(Math.PI * step / size + phase)) * 1.571);
+    const right = (a + size) % size, down = (b + size) % size;
+    for (let y = 0; y < size; y++) for (let x = 0, step = (down * y) % size; x < size; x++) {
+      height[y * size + x]! += crest[step]!;
+      step += right;
+      if (step >= size) step -= size;
+    }
   }
   const deviation = Math.sqrt(height.reduce((sum, v) => sum + v * v, 0) / height.length) || 1;
   const data = new Uint8Array(size * size * 4);
@@ -95,8 +102,13 @@ export function reliefTexture(size = 256, granular = true): DataTexture {
   }
   const at = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)]! / deviation;
   const pack = (v: number) => Math.min(255, Math.max(0, Math.round((v * 0.5 + 0.5) * 255)));
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++)
-    data.set([pack((at(x + 1, y) - at(x - 1, y)) * 1.6), pack((at(x, y + 1) - at(x, y - 1)) * 1.6), pack(at(x, y) / 2.6), 255], (y * size + x) * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = (y * size + x) * 4;
+    data[i] = pack((at(x + 1, y) - at(x - 1, y)) * 1.6);
+    data[i + 1] = pack((at(x, y + 1) - at(x, y - 1)) * 1.6);
+    data[i + 2] = pack(at(x, y) / 2.6);
+    data[i + 3] = 255;
+  }
   const texture = new DataTexture(data, size, size);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;

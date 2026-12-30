@@ -9,22 +9,10 @@ import { daylightHazeNode } from './shaders/atmosphere';
 export { DAYLIGHT_EXTINCTION, daylightHazeFactor, daylightHazeNode } from './shaders/atmosphere';
 import { nodeNightRadiance, type NodeNightOptions } from './node-night-sky';
 import { moonDiscNode } from './node-moon';
-import { SCATTERING } from './atmospheric-scattering';
+import { atmosphericResponseNode } from './shaders/scattering';
+export { atmosphericResponseNode } from './shaders/scattering';
 
 const rgb = (c: Radiance) => vec3(c[0], c[1], c[2]);
-
-/** TSL counterpart of the CPU/GLSL scattering reference. */
-export function atmosphericResponseNode(elevation: Node<'float'>, cosine: Node<'float'>) {
-  const c = SCATTERING, mu = cosine.clamp(-1, 1);
-  const phase = (g: number) => {
-    const peak = (1 - g) ** 2;
-    return float(peak).div(mu.oneMinus().mul(2 * g).add(peak)).pow(1.5);
-  };
-  const molecular = mu.mul(mu).add(1).mul(0.5 * c.rayleighStrength).add(c.rayleighBase);
-  const aerosol = phase(c.broadG).mul(c.broadStrength).mul(elevation.max(0).mul(-c.horizonFalloff).exp())
-    .add(phase(c.forwardG).mul(c.forwardStrength));
-  return { molecular, aerosol };
-}
 
 /** Profile-authored angular edges in cosine space, matching the legacy sky.
  * Keep the default for existing daylight and profiles without an override. */
