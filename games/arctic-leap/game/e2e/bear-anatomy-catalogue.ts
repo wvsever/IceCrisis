@@ -1,10 +1,11 @@
-/** VPT-01C case registry. IDs are immutable within catalogue version 1.
+/** VPT-01C case registry. IDs are immutable across catalogue versions.
  * Perspective/daylight previews are NOT PB-12 neutral anatomical evidence. */
-export const ANATOMY_CATALOGUE_VERSION = 1;
+import { EXTENDED_DIAGNOSTIC_VIEWS, type DiagnosticView } from '../src/camera/diagnostic-view';
+
+export const ANATOMY_CATALOGUE_VERSION = 2;
 export const ANATOMY_SEED = 20261227;
 export const ANATOMY_VIEWPORT = { width: 1920, height: 1080 } as const;
-export type NamedView = 'front' | 'rear' | 'left' | 'right' | 'three-quarter' | 'elevated' |
-  'face' | 'front-left-paw' | 'front-right-paw' | 'rear-left-paw' | 'rear-right-paw';
+export type NamedView = DiagnosticView;
 export type AnatomyCase = Readonly<{
   id: string; region: string; tick: 0; hud: boolean;
   kind: 'gameplay' | 'diagnostic-preview' | 'neutral-required';
@@ -20,6 +21,26 @@ const neutral = (id: string, region: string, blockedBy: string): AnatomyCase => 
 });
 const neutralStage = 'Fixed orthographic neutral-light presentation and verified common physical framing required';
 const detail = neutralStage + '; dedicated anatomical landmark/framing required';
+const extendedRegions: Record<typeof EXTENDED_DIAGNOSTIC_VIEWS[number], string> = {
+  'front-right-quarter': 'whole body front right three-quarter',
+  'rear-left-quarter': 'whole body rear left three-quarter',
+  'rear-right-quarter': 'whole body rear right three-quarter',
+  'elevated-rear': 'whole body elevated rear',
+  'head-front': 'head front',
+  'head-left': 'head left profile',
+  'head-right': 'head right profile',
+  'neck-shoulder-left': 'left neck and shoulder',
+  'neck-shoulder-right': 'right neck and shoulder',
+  'torso-left': 'left torso and flank',
+  'torso-right': 'right torso and flank',
+  'hindquarters': 'hindquarters',
+  'forelimb-left': 'left forelimb',
+  'forelimb-right': 'right forelimb',
+  'hindlimb-left': 'left hindlimb',
+  'hindlimb-right': 'right hindlimb',
+};
+const extendedCases = EXTENDED_DIAGNOSTIC_VIEWS.map(view => preview(view, extendedRegions[view]));
+const extendedIds = new Set(extendedCases.map(item => item.id));
 export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   preview('front', 'full body'), preview('rear', 'full body'),
   preview('left', 'full body'), preview('right', 'full body'),
@@ -29,6 +50,7 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   preview('rear-right-paw', 'right hindpaw'),
   { id: 'pb-gameplay-steady', region: 'gameplay readability', tick: 0, hud: true, kind: 'gameplay', profile: 'steady' },
   { id: 'pb-gameplay-wide', region: 'gameplay context', tick: 0, hud: true, kind: 'gameplay', profile: 'wide' },
+  ...extendedCases,
   ...['front', 'rear', 'left', 'right', 'front-left-quarter', 'front-right-quarter',
     'rear-left-quarter', 'rear-right-quarter', 'elevated-front', 'elevated-rear', 'full-body'].map(
     id => neutral(id, 'whole bear including all paws where visible', neutralStage + '; verified neutral idle pose required')),
@@ -45,11 +67,12 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   neutral('wireframe', 'topology', neutralStage + '; non-destructive actual mesh wireframe'),
   neutral('skeleton', 'rig', neutralStage + '; non-destructive actual skeleton overlay'),
 ] satisfies AnatomyCase[]).map(item => Object.freeze(item)));
-export type AnatomyProfile = 'slice' | 'preview' | 'full';
+export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'full';
 export function selectAnatomyCases(profile: string, requestedId?: string): readonly AnatomyCase[] {
-  if (!['slice', 'preview', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
+  if (!['slice', 'preview', 'extended', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
   const selected = profile === 'full' ? ANATOMY_CASES :
-    profile === 'preview' ? ANATOMY_CASES.filter(c => c.kind !== 'neutral-required') :
+    profile === 'extended' ? ANATOMY_CASES.filter(c => extendedIds.has(c.id)) :
+    profile === 'preview' ? ANATOMY_CASES.filter(c => c.kind !== 'neutral-required' && !extendedIds.has(c.id)) :
     ANATOMY_CASES.filter(c => ['pb-preview-left', 'pb-preview-face', 'pb-gameplay-steady'].includes(c.id));
   if (requestedId === undefined) return selected;
   const found = selected.find(c => c.id === requestedId);
@@ -57,8 +80,7 @@ export function selectAnatomyCases(profile: string, requestedId?: string): reado
   return [found];
 }
 /** The shared engine must supply a presented diagnostic receipt. Never label an
- * ordinary gameplay screenshot as an anatomical camera. Structural boundary
- * permits the catalogue to land independently of VPT-01B #665. */
+ * ordinary gameplay screenshot as an anatomical camera. VPT-01B owns the shared engine. */
 export function requireAnatomyCamera(item: AnatomyCase, frame: unknown) {
   if (item.blockedBy) throw Error('Unsupported: ' + item.blockedBy);
   if (!frame || typeof frame !== 'object') throw Error('Missing camera receipt');

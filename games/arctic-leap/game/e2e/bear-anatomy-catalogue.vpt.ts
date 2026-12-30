@@ -3,7 +3,7 @@ import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
 import { ANATOMY_CATALOGUE_VERSION, ANATOMY_SEED, ANATOMY_VIEWPORT,
-  selectAnatomyCases, requireAnatomyCamera, type NamedView } from './bear-anatomy-catalogue';
+  selectAnatomyCases, requireAnatomyCamera } from './bear-anatomy-catalogue';
 
 test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, info) => {
   const backend = environment.GPU_CI_BACKEND, stage = environment.VPT_MODEL_STAGE;
@@ -28,7 +28,7 @@ test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, in
       results.push({ id: item.id, status: 'unsupported', reason: item.blockedBy });
       continue;
     }
-    const settings: CaptureSettings & { diagnosticView?: NamedView } = {
+    const settings: CaptureSettings = {
       seed: ANATOMY_SEED, backend, quality: 'low', light: 'daylight',
       camera: item.profile, viewport, dpr: 1, model,
       ...(item.view ? { diagnosticView: item.view } : {}),

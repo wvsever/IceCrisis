@@ -6,7 +6,9 @@ import { DIAGNOSTIC_VIEWS, diagnosticCameraRequest } from '../src/camera/diagnos
 function rig() {
   const model = new Group();
   for (const [name, x, y, z] of [
-    ['head', 0, 0.65, 0.6], ['paw.L', 0.16, 0.08, 0.36], ['fingers.L', 0.16, 0.04, 0.46],
+    ['head', 0, 0.65, 0.6], ['neck1', 0, 0.68, 0.35], ['chest', 0, 0.52, 0.15], ['pelvis', 0, 0.5, -0.3],
+    ['upperarm.L', 0.15, 0.48, 0.25], ['upperarm.R', -0.15, 0.48, 0.25],
+    ['thigh.L', 0.17, 0.44, -0.3], ['thigh.R', -0.17, 0.44, -0.3], ['paw.L', 0.16, 0.08, 0.36], ['fingers.L', 0.16, 0.04, 0.46],
     ['paw.R', -0.16, 0.08, 0.36], ['fingers.R', -0.16, 0.04, 0.46],
     ['foot.L', 0.16, 0.08, -0.4], ['toes.L', 0.16, 0.04, -0.3],
     ['foot.R', -0.16, 0.08, -0.4], ['toes.R', -0.16, 0.04, -0.3],
@@ -37,6 +39,26 @@ describe('non-release anatomical camera', () => {
     }
     expect(model.position.toArray()).toEqual([1, 0.5, 2]);
     expect(model.children.map(part => part.position.toArray())).toEqual(before);
+  });
+  it('preserves fixed mirrored quarter views and joint-relative regional framing', () => {
+    const model = rig(), aspect = 16 / 9;
+    const rearL = diagnosticCamera('rear-left-quarter', model, 0, aspect);
+    const rearR = diagnosticCamera('rear-right-quarter', model, 0, aspect);
+    expect(rearL.camera.position.x).toBeGreaterThan(0);
+    expect(rearL.camera.position.z).toBeLessThan(0);
+    expect(rearL.camera.position.x).toBeCloseTo(-rearR.camera.position.x, 9);
+    expect(rearL.camera.position.z).toBeCloseTo(rearR.camera.position.z, 9);
+    const frontL = diagnosticCamera('three-quarter', model, 0, aspect);
+    const frontR = diagnosticCamera('front-right-quarter', model, 0, aspect);
+    expect(frontL.camera.position.x).toBeCloseTo(-frontR.camera.position.x, 9);
+    const regional = diagnosticCamera('forelimb-left', model, 0, aspect);
+    const arm = model.getObjectByName('upperarm.L')!;
+    expect(regional.evidence.landmark).toBe('upperarm.L+paw.L');
+    expect(regional.evidence.target).toEqual(arm.getWorldPosition(new Vector3()).lerp(
+      model.getObjectByName('paw.L')!.getWorldPosition(new Vector3()), 0.5).toArray());
+    expect(regional.camera.position.distanceTo(new Vector3(...regional.evidence.target))).toBeCloseTo(1.2, 9);
+    model.remove(arm);
+    expect(() => diagnosticCamera('forelimb-left', model, 0, aspect)).toThrow('landmark unavailable');
   });
   it('uses fixed opposite side angles and actual named joint targets, not bounds-fitting or fallback', () => {
     const model = rig();
