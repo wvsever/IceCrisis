@@ -1,4 +1,4 @@
-name: Arctic Leap PB-04 Frost eyelid review
+name: Arctic Leap FR2-05 Frost upper rim review
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
