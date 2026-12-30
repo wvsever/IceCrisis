@@ -34,6 +34,35 @@ export default class CoverageReporter {
       annotations: test.annotations,
     }));
     mkdirSync('gpu-ci-results', { recursive: true });
+    // Playwright's elapsed attempt times are CI wall-clock observations, not GPU timings.
+    // Keep diagnostics separate from the mandatory coverage and reconciliation contracts.
+    const timings = (this.suite?.allTests() ?? []).map(test => ({
+      name: test.titlePath().join(' > '),
+      attempts: test.results.map(attempt => ({
+        status: attempt.status,
+        durationMs: Number.isFinite(attempt.duration) && attempt.duration >= 0 ? attempt.duration : null,
+      })),
+    }));
+    const timingReport = {
+      schema: 1, head: process.env.HEAD_SHA ?? null, suite: this.kind,
+      requested: process.env.GPU_CI_BACKEND ?? null,
+      environment: 'software CPU runner',
+      runId: process.env.GITHUB_RUN_ID ?? null, runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      suiteStatus: result.status,
+      durationMs: Number.isFinite(result.duration) && result.duration >= 0 ? result.duration : null,
+      tests: timings,
+      note: 'Elapsed Playwright test/attempt time includes CPU, software rendering and test harness work; not GPU timing or physical performance.',
+    };
+    writeFileSync('gpu-ci-results/' + this.kind + '-timing.json', JSON.stringify(timingReport, null, 2) + '\n');
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      const completed = timings.flatMap(test => test.attempts.filter(a => a.status === 'passed' && a.durationMs !== null)
+        .map(a => ({ name: test.name, durationMs: a.durationMs })));
+      completed.sort((a, b) => b.durationMs - a.durationMs || a.name.localeCompare(b.name));
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+        '## Software graphics ' + this.kind + ' slowest successful attempts\n\n' +
+        completed.slice(0, 10).map(a => '- ' + (a.durationMs / 1000).toFixed(2) + ' s — ' + a.name.replace(/[\r\n]/g, ' ')).join('\n') +
+        '\n\nSoftware CPU elapsed time, not physical GPU performance. Failed and interrupted attempts remain in the timing artifact.\n');
+    }
     const artifacts = this.kind === 'capability' ? domainArtifacts('gpu-ci-results') : [];
     const missing = inspectRequired({ suite: this.kind, backend: process.env.GPU_CI_BACKEND,
       head: process.env.HEAD_SHA, tests, artifacts });

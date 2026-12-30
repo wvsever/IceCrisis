@@ -2,6 +2,8 @@
 
 Inspection: 29 December 2026. Branch base: `dda234184de01e7590cde83c5d629947e6a46ffb`. Follow-up to [PB-01 anatomical standard](pb-01-anatomical-standard.md), [landmark handoff](pb-01-landmark-handoff.md) and [measured registered baseline](pb-01-registered-baseline.md) (#553). This is an advisory character-art review of **original project renders**, not PB-12 independent acceptance, a photograph comparison, an inspection of the integrated DEV master or permission to replace the owner-registered model.
 
+The [regional anatomy and torso DEV reassessment](pb-01-regional-dev-reassessment.md) adds verified close-up findings, including five visible digital pad shapes on each sole, occluded dorsal views and a matched torso-v1 review. It supplements this historical record without altering its original evidence scope.
+
 ## 1. Evidence receipt
 
 | Field | Verified value |

@@ -20,9 +20,9 @@ import bear
 import bear_face
 import core
 from bear_rig import EYE, SHIFT
-DEV = Path(__file__).resolve().parents[2] / "development/assets/polar-bear-cub/pb-03/head-v2"
+DEV = Path(__file__).resolve().parents[2] / "development/assets/polar-bear-cub/pb-03/head-v3"
 sys.path.insert(0, str(DEV))
-from head_profile import sculpt
+from head_profile import sculpt, audited_sculpt
 
 
 def mesh_for(field, step):
@@ -81,6 +81,8 @@ def render(v, q, variant, out):
     scene.render.image_settings.color_mode = "RGB"
     scene.render.film_transparent = False
     scene.view_settings.view_transform = "AgX"
+    # V2 review was nearly white; retain a neutral clay with clearer form.
+    scene.view_settings.exposure = -1.0
     scene.world = bpy.data.worlds.new("PB03 neutral environment")
     scene.world.use_nodes = True
     bg = scene.world.node_tree.nodes.get("Background")
@@ -122,7 +124,7 @@ def render(v, q, variant, out):
         bpy.data.objects.remove(camera, do_unlink=True)
 
 
-def save_component(baseline, candidate, quads, out, head):
+def save_component(baseline, candidate, quads, out, head, audit):
     """Editable original skin-envelope mesh with a reversible PB03 shape key.
 
     This is not a recovered canonical master or an integration-ready rig.
@@ -133,7 +135,7 @@ def save_component(baseline, candidate, quads, out, head):
     obj = object_for(baseline, quads)
     obj.name = "PB03 DEV skin envelope"
     obj.shape_key_add(name="Basis")
-    key = obj.shape_key_add(name="PB03 head-v2")
+    key = obj.shape_key_add(name="PB03 head-v3")
     for item, xyz in zip(key.data, candidate):
         item.co = xyz
     key.value = 1.
@@ -141,16 +143,16 @@ def save_component(baseline, candidate, quads, out, head):
     obj["scope"] = "Review-only regenerated unrigged envelope; producer Y-up"
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
-    blend = out / "pb03-head-v2.blend"
+    blend = out / "pb03-head-v3.blend"
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=False)
     bpy.ops.wm.open_mainfile(filepath=str(blend))
     loaded = bpy.data.objects["PB03 DEV skin envelope"]
     keys = loaded.data.shape_keys.key_blocks
     if len(loaded.data.vertices) != len(baseline) or len(loaded.data.polygons) != len(quads):
         raise ValueError("Saved component topology counts changed")
-    if len(keys) != 2 or keys["PB03 head-v2"].value != 1.:
+    if len(keys) != 2 or keys["PB03 head-v3"].value != 1.:
         raise ValueError("Saved component shape key missing")
-    for name, expected in (("Basis", baseline), ("PB03 head-v2", candidate)):
+    for name, expected in (("Basis", baseline), ("PB03 head-v3", candidate)):
         actual = np.asarray([tuple(v.co) for v in keys[name].data])
         if not np.allclose(actual, expected, rtol=0, atol=1e-7):
             raise ValueError("Saved component coordinates changed: " + name)
@@ -158,11 +160,12 @@ def save_component(baseline, candidate, quads, out, head):
     if not np.array_equal(faces, quads):
         raise ValueError("Saved component face indices changed")
     (out / "component.json").write_text(json.dumps({
-        "head": head, "revision": "head-v2", "blender": bpy.app.version_string,
+        "head": head, "revision": "head-v3", "blender": bpy.app.version_string,
         "scope": "regenerated unrigged skin envelope; not approved or accepted",
         "vertices": len(baseline), "quads": len(quads),
         "bytes": blend.stat().st_size, "sha256": hashlib.sha256(blend.read_bytes()).hexdigest(),
         "max_displacement_m": float(np.linalg.norm(candidate-baseline,axis=1).max()),
+        "mesh_audit": audit,
         "reopened_and_verified": True,
     }, indent=2) + "\n")
 
@@ -195,17 +198,18 @@ def main():
              "blender": bpy.app.version_string, "engine": "CYCLES", "device": "CPU",
              "evidence_type": "procedural skin envelope; not runtime or editable-master evidence",
              "variants": {}}
-    stats["component_revision"] = "head-v2"
+    stats["component_revision"] = "head-v3"
     source, q = mesh_for(bear.field, args.step)
     altered = sculpt(source, SHIFT, EYE, bear_face.mouth)
-    baseline, candidate = bear.reach(source), bear.reach(altered)
+    baseline, target = bear.reach(source), bear.reach(altered)
+    candidate, stats["mesh_audit"] = audited_sculpt(baseline, target, q)
     for name, v in (("baseline", baseline), ("pb03", candidate)):
         if not np.isfinite(v).all() or len(q) == 0:
             raise ValueError(f"{name}: invalid mesh")
         stats["variants"][name] = {"vertices": len(v), "quads": len(q)}
         render(v, q, name, out)
     if component_out:
-        save_component(baseline, candidate, q, component_out, head)
+        save_component(baseline, candidate, q, component_out, head, stats["mesh_audit"])
     stats["images"] = {p.name: {"bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
                        for p in sorted(out.glob("*.png"))}
     (out / "report.json").write_text(json.dumps(stats, indent=2) + "\n")

@@ -30,11 +30,11 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 20);
+  assert.equal(rows.length, 21);
   assert.equal(requiredProbes('capability', 'webgl2').length, 18);
   for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
-  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 20);
+  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 21);
 });
 
 test('ice and composition standalone receipts reject wrong head, backend and incomplete results', () => {
@@ -209,6 +209,30 @@ test('core receipts require actual functional and security observations, not gre
   }
 });
 
+test('playable loss receipt requires the actual device, frozen authoritative state and clean new session', () => {
+  const row=requiredProbes('capability',backend).find(r=>r.file==='playable-device-loss.spec.mjs');
+  const w=row.witnesses[0], good=newDomainValue(w,head,backend);
+  const input=value=>({suite:'capability',backend,head,tests:[{name:row.file+' > '+row.title,
+    outcome:'expected',attempts:[{status:'passed',witnesses:[record(w.name,value)]}]}]});
+  const accepted=x=>!inspectRequired(x).some(m=>m.title===row.title);
+  assert.ok(accepted(input(good)));
+  assert.equal(accepted({...input(good),tests:[]}),false);
+  const skipped=input(good);skipped.tests[0].attempts[0].status='skipped';
+  assert.equal(accepted(skipped),false);
+  for(const mutate of [
+    x=>{x.head='b'.repeat(40);},x=>{x.before.actual='webgl2';},x=>{x.before.graphics.gpuFramesCompleted=0;},
+    x=>{x.lossReason='unknown';},x=>{x.frozen.graphics.phase='ready';},x=>{x.frozen.graphics.gpuFailure=null;},
+    x=>{x.afterResume.state.tick++;},x=>{x.afterRestart.state.bear.floe++;},x=>{x.afterInput.paused=false;},
+    x=>{x.disposed.phase='lost';},x=>{x.oldAfterFresh.state.tick++;},x=>{x.distinctDevice=false;},
+    x=>{x.distinctCanvas=false;},x=>{x.distinctView=false;},x=>{x.fresh.actual='webgl2';},
+    x=>{x.fresh.state.score.fish=1;},x=>{x.fresh.state.bear.floe=2;},x=>{x.freshFinal.graphics.gpuFramesCompleted=1;},
+    x=>{x.freshDisposed.phase='ready';},x=>{x.freshLossReason='unknown';},
+    x=>{x.errors.push('page error');},x=>{x.external.push('https://example.invalid');}
+  ]) {
+    const bad=structuredClone(good);mutate(bad);
+    assert.equal(accepted(input(bad)),false,mutate.toString());
+  }
+});
 
 test('native reflection witness is required only on WebGPU and rejects bad optical evidence', () => {
   const row = requiredProbes('capability', backend).find(r => r.witnesses.some(w => w.reflectionEdge));

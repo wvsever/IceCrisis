@@ -5,7 +5,39 @@ export const REVIEW_PATCHES = [
   { name: 'flank', x: 310, y: 145, width: 48, height: 30 },
 ] as const;
 export const REVIEW_ABLATIONS = ['no-direct', 'no-sky', 'direct-only', 'sky-only', 'bounce-only'] as const;
-export type ReviewVariant = typeof REVIEW_ABLATIONS[number] | 'dry' | 'wet' | 'no-bounce' | 'hidden';
+export const REVIEW_SNOW_VARIANTS = ['snow-rich', 'snow-rich-wet'] as const;
+export type ReviewVariant = typeof REVIEW_ABLATIONS[number] | typeof REVIEW_SNOW_VARIANTS[number] | 'dry' | 'wet' | 'no-bounce' | 'hidden';
+
+/** The baseline snowLight estimate assumes 50% effective visible snow.
+ * The review candidate assumes 75%; this is not measured floe coverage. */
+export function reviewSnowCoverage(variant: ReviewVariant): number {
+  return variant === 'snow-rich' || variant === 'snow-rich-wet' ? 0.75 : 0.5;
+}
+export function reviewWetCoat(variant: ReviewVariant): boolean {
+  return variant === 'wet' || variant === 'snow-rich-wet';
+}
+
+/** Three's node WebGL2 readback is bottom-up; native WebGPU is top-down.
+ * Normalize to the top-left display coordinate system before patch sampling. */
+export function normalizeReviewReadback(bytes: Uint8Array | Uint8ClampedArray, width: number, height: number, backend: string): Uint8ClampedArray {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 ||
+      bytes.length !== width * height * 4) throw Error('Invalid PB-10 readback dimensions');
+  if (backend !== 'webgpu' && backend !== 'webgl2') throw Error('Unknown PB-10 readback backend');
+  const pixels = new Uint8ClampedArray(bytes.length), stride = width * 4;
+  for (let y = 0; y < height; y++) {
+    const source = (backend === 'webgl2' ? height - 1 - y : y) * stride;
+    pixels.set(bytes.subarray(source, source + stride), y * stride);
+  }
+  return pixels;
+}
+
+/** Neutral hidden stage: upper border is the dark background, lower border is
+ * the illuminated snow plane. This is a stage orientation witness, not a bear metric. */
+export function reviewOrientationProbe(pixels: Uint8ClampedArray, width: number, height: number) {
+  const x = Math.floor(width / 2);
+  const rgb = (y: number) => Array.from(pixels.subarray((y*width+x)*4,(y*width+x)*4+3));
+  return { top: rgb(0), bottom: rgb(height-1) };
+}
 
 export function reviewComponents(variant: ReviewVariant) {
   return {

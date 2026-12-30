@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'games/arctic-leap/game/**'
+      - 'games/arctic-leap/factory/polar_bear_stages.cjs'
       - '.github/workflows/arctic-leap-game.yml'
   workflow_dispatch:
     inputs:
@@ -132,7 +133,10 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
-          sparse-checkout: games/arctic-leap/game
+          # Vite and staged-bear tests import the canonical Factory stage resolver.
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
