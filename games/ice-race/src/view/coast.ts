@@ -116,7 +116,7 @@ export class Coast {
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
     seed = 29; // Identical scenery when the view is reconstructed.
-    const rock = iceMaterial(noise, { light: 0x6b6762, deep: 0x26292b, glow: 0, rough: 0.6, snow: 0.95 }), basalt = iceMaterial(noise, { light: 0x5c5a58, deep: 0x232529, glow: 0, rough: 0.5, snow: 1 });
+    const rock = iceMaterial(noise, { light: 0x6b6762, deep: 0x26292b, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), basalt = iceMaterial(noise, { light: 0x535250, deep: 0x222528, glow: 0, rough: 0.69, snow: 0.92, geology: 'rock' });
     const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), wood = new MeshStandardMaterial({ vertexColors: true, map: boards(noise), roughness: 0.85 }), glass = new MeshStandardMaterial({ color: 0x3a2f22, emissive: 0xffb75e, emissiveIntensity: 0.75, roughness: 0.2 });
     const show = (g: BufferGeometry, m: Material, to = this.root) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     const spread = (g: BufferGeometry, m: Material, list: Matrix4[]) => { if (!list.length) return; const o = new InstancedMesh(g, m, list.length); list.forEach((q, n) => o.setMatrixAt(n, q)); o.castShadow = o.receiveShadow = true; this.root.add(o); };
