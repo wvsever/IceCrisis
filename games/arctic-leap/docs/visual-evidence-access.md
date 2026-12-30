@@ -55,3 +55,23 @@ The consumer now verifies the VPT-01A transport index, its complete retained fil
 Observed connector downloads: [WebGPU](https://github.com/wvsever/IceCrisis/actions/runs/52751832549/artifacts/18241087756), [WebGL 2](https://github.com/wvsever/IceCrisis/actions/runs/52751832549/artifacts/18241508529), [earlier WebGPU](https://github.com/wvsever/IceCrisis/actions/runs/52751239199/artifacts/18241486970). All three archives passed the transport/provenance validator and all twelve original PNGs decoded at 1920 x 1080 with matching receipt SHA-256. The two WebGPU archives have four matched configurations, state hashes and PNG hashes. The WebGL 2 first-session spawn original was visually opened. These are legacy targeted witnesses, not adult staged evidence or an independent correction review.
 
 Run the new unit fixtures from game/ci with python -m unittest -v test_vpt_transport. Twelve tests passed locally, including wrong backend, wrong observed model, wrong PNG digest, invalid attachment mapping, changed bytes and unexpected files. The full integrated consumer execution and exact-head GitHub Actions checks remain separate verification tasks.
+
+
+## Comprehensive slice consumption (30 December 2026)
+
+The consumer accepts two explicit comprehensive slices in addition to the historical targeted engine witness. For the engine repeatability witness, use `inspect --profile comprehensive --suite engine`. For the three-case VPT-01C anatomy slice, use:
+
+```sh
+python games/arctic-leap/game/ci/vpt_evidence.py inspect \
+  --archive /tmp/anatomy.zip --artifact-metadata /tmp/anatomy-artifact.json \
+  --backend webgl2 --profile comprehensive --suite anatomy --out /tmp/anatomy-review
+```
+
+The artifact name, exact transport index, build origin's diagnostic-camera flag, provenance and explicit case registry must agree. Comprehensive evidence cannot fall back to historical missing index or provenance. Anatomy catalogue versions 2 and 3 have a stable three-case slice; verify the exact index case/result sets, safe expected receipt and original paths, model identity, camera configuration and observed named diagnostic views. Missing or failed cases, unknown catalogue versions and other profiles/suites are rejected rather than being presented as complete. The exported manifest records the scope and catalogue limitations; preview views do not establish orthographic or neutral anatomical evidence. The full anatomy catalogue, animation and environment need separate adapters and qualification. Do not mix comparison scopes.
+
+Observed original downloads:
+- [WebGL 2 anatomy slice 18245218459](https://github.com/wvsever/IceCrisis/actions/runs/52760622325/artifacts/18245218459): archive SHA-256 `cbd1a2978f3fb298ad49e21a6c0dc6c4165336fd6c342c4a12ad81136c264417`, checkout `7b8f099c5aaa85ae4397d44a0c52f9256763cfe6`, expiry 2027-01-06 13:37:03 UTC. Three original PNGs decoded at 1920 x 1080; hashes matched capture receipts. The exact committed anatomy adapter was tested locally against this artifact and rejected four altered plans (missing case, failed case, incomplete index, unsafe PNG path). The actual left-side original was visually opened: `pb-preview-left/pb-preview-left.png` under the anatomy result directory, SHA-256 `4bdb8fe73f384b631fe5509f02b96ea3c1e559103986d8ff9825d4e7660ec7b7`. A full bear in daylight is visible with ice, water and mountain surroundings. This is the legacy approved model, not DEV/TST.
+- [WebGPU comprehensive engine witness 18245695503](https://github.com/wvsever/IceCrisis/actions/runs/52760622325/artifacts/18245695503): archive digest and CRC verified; four original 1920 x 1080 PNGs decoded with matching receipt hashes. Expiry 2027-01-06 13:35:22 UTC.
+- [Animation locomotion 18245700928](https://github.com/wvsever/IceCrisis/actions/runs/52760622325/artifacts/18245700928) and [environment daylight-low 18244882614](https://github.com/wvsever/IceCrisis/actions/runs/52756406180/artifacts/18244882614): archive digests and CRCs verified, but each contains zero successful originals and a browser-startup failure receipt relating to course mismatch. These are diagnostic artifacts, not valid review packages.
+
+All four archive digests match the authenticated GitHub metadata. The complete integrated CLI and newly submitted regression suites still require execution and exact-head CI qualification. No production authorization or visual acceptance is claimed.
