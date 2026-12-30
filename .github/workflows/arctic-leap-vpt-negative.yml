@@ -1,0 +1,164 @@
+name: Arctic Leap VPT negative qualification
+
+on:
+  pull_request:
+    paths:
+      - 'games/arctic-leap/game/e2e/visual-capture-negative.vpt.ts'
+      - 'games/arctic-leap/game/playwright.visual-capture-negative.config.mjs'
+      - 'games/arctic-leap/game/ci/vpt_negative_artifact.py'
+      - '.github/workflows/arctic-leap-vpt-negative.yml'
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: 'Optional immutable successful targeted VPT Actions artifact ID (otherwise discover a recent successful run)'
+        type: string
+        required: false
+      artifact_backend:
+        description: 'Backend of explicitly selected artifact'
+        type: choice
+        options: [webgpu, webgl2]
+        default: webgpu
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: vpt-negative-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Optional VPT negative browser probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    defaults:
+      run:
+        working-directory: games/arctic-leap/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
+            games/arctic-leap/docs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/game/package-lock.json
+      - name: Build exact non-release checkout once
+        id: build
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm ci --no-audit --no-fund
+          npm run build
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
+      - name: Install pinned Chromium
+        id: chromium
+        run: |
+          if npx playwright install-deps chromium --dry-run; then
+            npx playwright install chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: WebGPU negative browser qualification
+        env:
+          GPU_CI_BACKEND: webgpu
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' npx --no-install playwright test --config playwright.visual-capture-negative.config.mjs --forbid-only
+      - name: WebGL 2 negative browser qualification
+        if: always() && !cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'
+        env:
+          GPU_CI_BACKEND: webgl2
+        run: npx --no-install playwright test --config playwright.visual-capture-negative.config.mjs --forbid-only
+      - name: Retain original browser diagnostics
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vpt-negative-browser-${{ env.HEAD_SHA }}-${{ github.run_attempt }}
+          path: games/arctic-leap/game/test-results/visual-capture-negative-*
+          retention-days: 7
+          if-no-files-found: warn
+
+  archive:
+    name: Optional VPT negative archive probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      REQUESTED_ARTIFACT: ${{ inputs.artifact_id }}
+      REQUESTED_BACKEND: ${{ inputs.artifact_backend || 'webgpu' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: games/arctic-leap/game/ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PNG decoder
+        run: python -m pip install Pillow==12.1.1
+      - name: Resolve real successful VPT archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          root="repos/$GITHUB_REPOSITORY"
+          dir="$RUNNER_TEMP/vpt-negative-source"
+          mkdir -p "$dir"
+          if [[ -n "$REQUESTED_ARTIFACT" ]]; then
+            [[ "$REQUESTED_ARTIFACT" =~ ^[1-9][0-9]*$ ]]
+            gh api "$root/actions/artifacts/$REQUESTED_ARTIFACT" > "$dir/metadata.json"
+          else
+            gh api "$root/actions/workflows/arctic-leap-visual-playtesting.yml/runs?status=success&per_page=15" > "$dir/runs.json"
+            while read -r run; do
+              gh api "$root/actions/runs/$run/artifacts?per_page=100" > "$dir/list.json"
+              jq -e --arg b "$REQUESTED_BACKEND" '
+                [.artifacts[] | select(.expired == false and
+                  (.name | test("^vpt-[0-9a-f]{40}-targeted-" + $b + "-[1-9][0-9]*$")) and
+                  .size_in_bytes > 0 and .size_in_bytes <= 104857600)] | first // empty
+              ' "$dir/list.json" > "$dir/metadata.json" && break
+            done < <(jq -r '.workflow_runs[].id' "$dir/runs.json")
+          fi
+          test -s "$dir/metadata.json"
+          jq -e --arg b "$REQUESTED_BACKEND" '
+            .expired == false and .size_in_bytes > 0 and .size_in_bytes <= 104857600 and
+            (.name | test("^vpt-[0-9a-f]{40}-targeted-" + $b + "-[1-9][0-9]*$"))
+          ' "$dir/metadata.json"
+          id="$(jq -er .id "$dir/metadata.json")"
+          run="$(jq -er .workflow_run.id "$dir/metadata.json")"
+          gh api "$root/actions/runs/$run" > "$dir/run.json"
+          jq -e --arg head "$(jq -er .workflow_run.head_sha "$dir/metadata.json")" '
+            .conclusion == "success" and .head_sha == $head and
+            .path == ".github/workflows/arctic-leap-visual-playtesting.yml"
+          ' "$dir/run.json"
+          gh api "$root/actions/artifacts/$id/zip" > "$dir/source.zip"
+          printf 'Source run %s, immutable artifact %s, backend %s\n' "$run" "$id" "$REQUESTED_BACKEND" >> "$GITHUB_STEP_SUMMARY"
+      - name: Execute classified faults on isolated archive copies
+        run: |
+          python games/arctic-leap/game/ci/vpt_negative_artifact.py \
+            --archive "$RUNNER_TEMP/vpt-negative-source/source.zip" \
+            --artifact-metadata "$RUNNER_TEMP/vpt-negative-source/metadata.json" \
+            --backend "$REQUESTED_BACKEND" \
+            --out "$RUNNER_TEMP/vpt-negative-report"
+      - name: Retain actual negative-test results even on failures
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vpt-negative-archive-${{ env.HEAD_SHA }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/vpt-negative-report/
+            ${{ runner.temp }}/vpt-negative-source/metadata.json
+            ${{ runner.temp }}/vpt-negative-source/run.json
+          retention-days: 7
+          if-no-files-found: warn

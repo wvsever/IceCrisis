@@ -20,10 +20,20 @@ def fixture():
                model={"revision":"c"*64}, buildDigest="d"*64, stateSha256="e"*64,
                browser="153", provenanceFrame=dict(renderer="WebGPU",threeRevision="188",
                    adapter={"architecture":"swiftshader"}, device={}, environment="software-observed"))
+    rows = []
+    originals = {}
+    for session in ("first", "second"):
+        for case, tick in (("engine-spawn", 0), ("engine-tick-2", 2)):
+            entry = copy.deepcopy(row)
+            path = f"{session}/{case}.png"
+            entry.update(session=session, caseId=case, original=path)
+            entry["config"]["tick"] = tick
+            rows.append(entry)
+            originals[path] = data
     return dict(schemaVersion=1, repository="wvsever/IceCrisis", scope="targeted-engine-witness-v1",
                 backend="webgpu", checkout="a"*40, workflowRun=1, runAttempt=1, artifactId=2,
                 artifactUrl="https://github.com/wvsever/IceCrisis/actions/runs/1/artifacts/2",
-                artifactExpiresAt="2027-01-06T00:00:00Z", cases=[row]), {path:data}
+                artifactExpiresAt="2027-01-06T00:00:00Z", cases=rows), originals
 
 
 class ComparisonTests(unittest.TestCase):
@@ -73,6 +83,14 @@ class ComparisonTests(unittest.TestCase):
         self.before["cases"] = self.after["cases"] = []
         self.data = self.other = {}
         with self.assertRaises(ValueError):
+            self.compare()
+
+    def test_equally_incomplete_manifests_and_originals(self):
+        row = self.before["cases"].pop()
+        self.after["cases"].pop()
+        self.data.pop(row["original"])
+        self.other.pop(row["original"])
+        with self.assertRaisesRegex(ValueError, "incomplete catalogue"):
             self.compare()
 
     def test_unexpected_original(self):

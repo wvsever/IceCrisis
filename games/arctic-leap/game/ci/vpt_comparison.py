@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from PIL import Image, ImageChops
+from vpt_evidence import require_complete_comparison_cases
 
 ENV_KEYS = ("renderer", "threeRevision", "adapter", "device", "environment")
 CONFIG_KEYS = {"seed", "quality", "light", "camera", "viewport", "dpr", "tick",
@@ -39,6 +40,7 @@ def index(manifest, originals):
         result[key] = row
         paths.add(path)
     require(paths == set(originals), "unexpected original")
+    require_complete_comparison_cases(manifest["scope"], result)
     return result
 
 

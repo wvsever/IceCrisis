@@ -8,9 +8,11 @@ def fixture():
     return {
         "schemaVersion": 1, "scope": "targeted-engine-witness-v1",
         "backend": "webgpu", "artifactUrl": "https://github.com/wvsever/IceCrisis/actions/runs/1/artifacts/2",
-        "cases": [{"caseId": "engine-spawn", "session": "first",
-                   "config": {"seed": 1, "tick": 0, "light": "daylight"},
-                   "original": "first/engine-spawn.png", "sha256": "a" * 64}],
+        "cases": [{"caseId": case, "session": session,
+                   "config": {"seed": 1, "tick": tick, "light": "daylight"},
+                   "original": f"{session}/{case}.png", "sha256": "a" * 64}
+                  for session in ("first", "second")
+                  for case, tick in (("engine-spawn", 0), ("engine-tick-2", 2))],
     }
 
 
@@ -35,6 +37,20 @@ class ComparisonTests(unittest.TestCase):
         after["cases"] = []
         with self.assertRaises(ValueError):
             compare(before, after)
+
+    def test_equally_incomplete_cases(self):
+        for count in (0, 3):
+            with self.subTest(count=count):
+                manifest = fixture()
+                manifest["cases"] = manifest["cases"][:count]
+                with self.assertRaisesRegex(ValueError, "incomplete catalogue"):
+                    compare(manifest, copy.deepcopy(manifest))
+
+    def test_wrong_case_with_correct_count(self):
+        manifest = fixture()
+        manifest["cases"][0]["caseId"] = "unexpected"
+        with self.assertRaisesRegex(ValueError, "incomplete catalogue"):
+            compare(manifest, copy.deepcopy(manifest))
 
     def test_duplicate_case(self):
         before = fixture()
