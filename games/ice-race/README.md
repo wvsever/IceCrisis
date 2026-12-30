@@ -104,7 +104,7 @@ Open the run's **Artifacts** section and download `ice-race-scenery-webgpu-<comm
 - `src/view/coast.ts` decides where the shore is stony or has old blue ice, and builds the village, the basalt, the ship and the lighthouse.
 - `src/view/land.ts` holds the mountains, landmarks, seals, gulls and snow in the air. It only draws; the rules know nothing of it.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.
-- `src/view` draws with Three.js on WebGPU, or on WebGL 2 where that is not there; `src/view/renderer.ts` starts it. The materials are in `ice.ts`, `water.ts`, `sky.ts` and `particles.ts`, and `swell.ts` has the waves of the rules in TSL. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.
+- `src/view` draws with Three.js on WebGPU, or on WebGL 2 where that is not there; `src/view/renderer.ts` starts it. The materials are in `ice.ts`, `water.ts`, `sky.ts` and `particles.ts`; `film.ts` turns light into the finished colour at the end of each material, so that spray and dust mix in the finished picture. A new material that has `fog: false` has to give finished colours itself. `swell.ts` has the waves of the rules in TSL. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.
 - Add `?debug` to the address to reach the running game as `iceRace` in the console. `iceRace.graphics` tells which backend is used and why, the graphics card, the number of frames, and the first thing the graphics card refused (`fault`).
 
 ## Putting it on a server

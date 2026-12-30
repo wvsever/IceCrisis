@@ -8,7 +8,7 @@ import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { Coast, deepIce, isOpen, isTaken, level, stony } from './coast.ts';
 import { Collapse } from './collapse.ts';
-import { distanceFog } from './film.ts';
+import { finished } from './film.ts';
 import { Calving, roomAt, rough } from './calving.ts';
 import { isBuilt, Land, sealsNear } from './land.ts';
 import { iceMaterial } from './ice.ts';
@@ -44,11 +44,11 @@ export class World {
 
   constructor(renderer: WebGPURenderer, spray: Spray, sound: Sound) {
     const { scene } = this;
-    scene.fogNode = distanceFog(0xb4c8d6, 0.0021);
+    scene.fogNode = finished();
     this.sky = skyMaterial(this.noise, SUN);
     this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1;
-    const skies = new Scene(); skies.add(this.dome);
-    const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose();
+    const skies = new Scene(), light = new Mesh(this.dome.geometry, skyMaterial(this.noise, SUN, true).material); skies.add(light);
+    const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
     scene.add(this.dome);
 
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.05;

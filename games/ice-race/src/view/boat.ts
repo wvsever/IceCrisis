@@ -2,7 +2,7 @@ import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshStandardMaterial, SkinnedMesh, Sprite, Vector3, type AnimationMixer, type Material, type Texture, type PerspectiveCamera,
 } from 'three';
 import { MeshBasicNodeMaterial, SpriteNodeMaterial } from 'three/webgpu';
-import { attribute, texture, vec3 } from 'three/tsl';
+import { attribute, texture, vec3, vec4 } from 'three/tsl';
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
 import { swell, type Fall } from '../sim/calving.ts';
@@ -11,7 +11,7 @@ import { Driver } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
 import type { Models } from './models.ts';
-import { haze } from './particles.ts';
+import { hazed } from './film.ts';
 
 function label(name: string, color: string) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
@@ -21,7 +21,7 @@ function label(name: string, color: string) {
   x.fillStyle = color; x.beginPath(); x.roundRect(l + 16, 28, 14, 40, 5); x.fill();
   x.fillStyle = '#f2fafd'; x.textBaseline = 'middle'; x.fillText(name, l + 44, 50, w - 60);
   // Its colours are those of the finished picture, so they are read as they are.
-  const map = new CanvasTexture(c), m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, fog: false }), at = texture(map); m.colorNode = haze(at.rgb, at.a);
+  const map = new CanvasTexture(c), m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, fog: false }), at = texture(map); m.colorNode = at;
   const s = new Sprite(m); s.renderOrder = 5; m.addEventListener('dispose', () => map.dispose());
   return s;
 }
@@ -41,8 +41,8 @@ class Wake {
     for (let n = 0; n < TRAIL - 1; n++) { const k = n * 2; index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
     for (const [name, data, size] of [['position', this.at, 3], ['color', this.tint, 4], ['uv', this.uv, 2]] as const) { const a = new BufferAttribute(data, size); a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); }
     g.setIndex(index);
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: DoubleSide });
-    m.colorNode = haze(vec3(223 / 255, 224 / 255, 225 / 255), texture(foam).a.mul(attribute<'vec4'>('color', 'vec4').a));
+    const m = new MeshBasicNodeMaterial({ transparent: true, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: DoubleSide });
+    m.colorNode = vec4(hazed(vec3(223 / 255, 224 / 255, 225 / 255)), texture(foam).a.mul(attribute<'vec4'>('color', 'vec4').a));
     this.mesh = new Mesh(g, m);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }

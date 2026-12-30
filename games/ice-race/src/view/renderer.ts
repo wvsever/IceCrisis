@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, PCFShadowMap, setConsoleFunction } from 'three';
+import { LinearSRGBColorSpace, NoToneMapping, PCFShadowMap, setConsoleFunction } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 
 export type Backend = 'webgpu' | 'webgl2';
@@ -37,7 +37,8 @@ let refused: (what: string) => void = () => {};
 setConsoleFunction((type: 'log' | 'warn' | 'error', message: string, ...more: unknown[]) => { console[type](message, ...more); if (type === 'error' && /shader|pipeline|program/i.test(message)) refused(message); });
 
 function finish(renderer: WebGPURenderer, gpu: string, gone: Promise<string> | null, release: () => void): Opened {
-  renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+  // The materials give finished colours (see film.ts), so the renderer has nothing left to do to them.
+  renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
   let closed = false;
   const usual = renderer.onDeviceLost, lost = new Promise<string>((tell) => {
     const say = (why: string) => { if (!closed) tell(why); };
@@ -80,8 +81,7 @@ async function openWebGPU(canvas: HTMLCanvasElement, software: boolean): Promise
 }
 
 async function openWebGL(canvas: HTMLCanvasElement): Promise<Opened> {
-  // The renderer smooths edges in a target of its own, so the canvas itself needs neither samples nor alpha.
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
   if (!gl) throw new Refusal('webgl2-unavailable');
   const renderer = new WebGPURenderer({ canvas, context: gl, forceWebGL: true, antialias: true, alpha: false });
   await renderer.init();
