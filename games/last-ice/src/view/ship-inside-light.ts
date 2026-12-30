@@ -8,7 +8,7 @@ import { photo, type Look, type Photo } from './photos';
 import { wear } from './ship-inside-tsl';
 import { solid, type Solid } from './solid';
 import type { Stage } from './stage';
-import { abs, cameraViewMatrix, clamp, cos, cubeTexture, dot, float, If, length, Loop, max, min, mix, normalize, normalView, positionViewDirection, positionWorld, pow, reflect, roughness, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
+import { abs, cameraViewMatrix, clamp, cos, cubeTexture, dFdx, dFdy, dot, float, If, length, Loop, max, min, mix, normalize, normalView, positionViewDirection, positionWorld, pow, reflect, roughness, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
 
 const LAMPS = 18, SHADES = 6, /** The last level of the picture of a room, the roughest. */ ROUGHEST = 5;
 /** Something moving, unlit or see-through that must not be baked into the picture of a room. */
@@ -33,7 +33,7 @@ class RoomLights extends GameLights {
     If(t.greaterThan(0).and(t.lessThan(far)), () => { const k = length(h.sub(dir.mul(t))), soft = t.mul(0.22).div(far).add(0.12).toVar(); s.mulAssign(smoothstep(soft.oneMinus().sub(0.58), soft.add(0.55), k).oneMinus().mul(0.8).oneMinus()); });
     return s;
   }
-  protected override lamps({ light, irradiance }: Shining): Reflected {
+  protected override lamps({ light, irradiance, mirrored }: Shining): Reflected {
     const { uLampP, uLampC, uSpin, uSpinC, uHer } = this._u, own: Reflected = { directDiffuse: vec3(0).toVar(), directSpecular: vec3(0).toVar() }, W = positionWorld, N = normalWorldOf(normalView).toVar(), from = W.add(N.mul(0.03)).toVar(), soft = vec3(0).toVar();
     Loop(LAMPS, ({ i }: N) => {
       const lamp = uLampP.element(i).toVar();
@@ -50,6 +50,11 @@ class RoomLights extends GameLights {
     irradiance.addAssign(soft.mul(0.08));
     // She keeps the light from the ground under her.
     irradiance.mulAssign(smoothstep(0.3, 1.15, length(W.sub(uHer).mul(vec3(1, 0.7, 1)))).oneMinus().mul(0.6).oneMinus());
+    // What light from all around the scene has does not fall on a room, but smooth things still mirror it, as three.js does for a HemisphereLight.
+    mirrored((way, rough) => {
+      const a = rough.mul(rough).toVar(), t = a.mul(2).div(a.add(1)).toVar(), y = way.y.toVar(), pixel = length(vec2(dFdx(y), dFdy(y))).mul(0.5).toVar(), wide = t.mul(t).mul(y.mul(y).oneMinus()).toVar(), edge = (d: N) => { const v = d.toVar(); return sqrt(v.mul(v).add(wide)); };
+      return mix(SHARE.below, SHARE.above, clamp(y.div(max(edge(y.add(pixel)).add(edge(y.sub(pixel))), 2e-4)).add(0.5), 0, 1)).div(Math.PI);
+    });
     return own;
   }
   /** After the lamps and the sun: what the walls throw back, as if the picture of the room were painted on its walls. */
