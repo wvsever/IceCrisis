@@ -1,5 +1,9 @@
 # Ice Crisis 2.3 — asset repository
 
+## Arctic Factory
+
+The shared [Arctic Factory](arctic-factory/README.md) is a separate planned environment asset pipeline for all three 3D games, alongside the existing [3D Factory](games/arctic-leap/factory/). Follow its [agent instructions](arctic-factory/AGENTS.md), [master plan](arctic-factory/docs/arctic-factory.md) and [roadmap](arctic-factory/docs/roadmap.md). Planning does not authorize production publication or change existing approved assets.
+
 ## 3D rendering standard
 
 All 3D games (Arctic Leap, Ice Race and Last Ice) follow the [mandatory WebGPU-first policy](AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games). WebGPU is the required default target; existing WebGL 2 implementations are migration debt and compatibility paths, not the standard for new rendering work. See individual game documentation for actual implementation status.
