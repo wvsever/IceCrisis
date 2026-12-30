@@ -5,7 +5,8 @@ import { AmbientLight, Bone, BufferAttribute, Color, DataTexture, DirectionalLig
 import { float, uniform, vec3 } from 'three/tsl';
 import { airAmount } from '../../src/rendering/shaders/surface.ts';
 import { extinctionTransmission, fresnelSchlick } from '../../src/rendering/shaders/optics.ts';
-import { daylightHazeNode } from '../../src/rendering/webgpu-lighting.ts';
+import { daylightHazeNode, atmosphericResponseNode } from '../../src/rendering/webgpu-lighting.ts';
+import { atmosphericResponse, ATMOSPHERIC_SCATTERING_GLSL } from '../../src/rendering/atmospheric-scattering.ts';
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
 import { summarizeShaders } from '../../src/rendering/shaders/shader-baseline.ts';
 import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material.ts';
@@ -239,5 +240,74 @@ window.opticsConsolidationWitness = async requested => {
     }));
   }
   return cases;
+};
+
+const scatteringInputs = [[-0.2, 1.1], [0.35, 0.2]];
+
+// Execute the existing legacy GLSL snippet as actual fragment code, not as
+// a JavaScript approximation. This tiny context is fixture-owned.
+function legacyScatteringPixels(inputs) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: true });
+  if (!gl || gl.isContextLost()) throw Error('Legacy scattering WebGL2 unavailable');
+  let vertex, fragment, program, vao;
+  try {
+    const compile = (shader, source) => {
+      if (!shader) throw Error('Legacy scattering shader allocation failed');
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    };
+    vertex = gl.createShader(gl.VERTEX_SHADER);
+    fragment = gl.createShader(gl.FRAGMENT_SHADER);
+    compile(vertex, '#version 300 es\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }');
+    compile(fragment, '#version 300 es\nprecision highp float;\nuniform vec2 angles;\nout vec4 color;\n' +
+      ATMOSPHERIC_SCATTERING_GLSL + '\nvoid main() { color = vec4(atmosphericResponse(angles.x, angles.y), 0.0, 1.0); }');
+    program = gl.createProgram();
+    vao = gl.createVertexArray();
+    if (!program || !vao) throw Error('Legacy scattering program allocation failed');
+    gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    gl.bindVertexArray(vao);
+    gl.disable(gl.DITHER);
+    gl.viewport(0, 0, 1, 1);
+    const angles = gl.getUniformLocation(program, 'angles');
+    if (angles === null) throw Error('Legacy scattering uniform unavailable');
+    return inputs.map(([elevation, cosine]) => {
+      gl.uniform2f(angles, elevation, cosine);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const rgba = new Uint8Array(4);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error('Legacy scattering readback failed');
+      return Array.from(rgba);
+    });
+  } finally {
+    gl.bindVertexArray(null); gl.useProgram(null);
+    if (vao) gl.deleteVertexArray(vao);
+    if (program) gl.deleteProgram(program);
+    if (fragment) gl.deleteShader(fragment);
+    if (vertex) gl.deleteShader(vertex);
+  }
+}
+
+window.scatteringWitness = async requested => {
+  const graph = await scenario(requested, 'scattering-shared', camera => {
+    camera.position.set(0, 0, 3);
+    camera.lookAt(0, 0, 0);
+    const elevation = uniform(scatteringInputs[0][0]), cosine = uniform(scatteringInputs[0][1]);
+    const response = atmosphericResponseNode(elevation, cosine);
+    const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+    material.colorNode = vec3(response.molecular, response.aerosol, float(0));
+    return { mesh: new Mesh(new PlaneGeometry(4, 4), material),
+      update() { elevation.value = scatteringInputs[1][0]; cosine.value = scatteringInputs[1][1]; } };
+  });
+  const cpu = scatteringInputs.map(([elevation, cosine]) => atmosphericResponse(elevation, cosine));
+  // The actual WebGL2 lane executes the independent legacy program once;
+  // the WebGPU lane does not require an additional graphics backend.
+  const legacy = requested === 'webgl2' ? legacyScatteringPixels(scatteringInputs) : null;
+  return { graph, inputs: scatteringInputs, cpu, legacy };
 };
 </script></body></html>
