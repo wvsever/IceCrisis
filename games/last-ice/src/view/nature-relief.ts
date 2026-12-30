@@ -1,7 +1,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, type Texture } from 'three';
 
 /** Seamless shapes of ice. RG: which way the surface leans. B: height. A: cracks. */
-export interface Reliefs { /** Broken faces, as where a glacier calves. */ broken: Texture; /** Shallow cups that air and meltwater carve into the walls of an ice cave. */ cups: Texture }
+export interface Reliefs { /** Shallow cups that air and meltwater carve into the walls of an ice cave. */ cups: Texture }
 let made: Reliefs | undefined;
 
 const SIZE = 512;
@@ -40,12 +40,10 @@ function texture(high: Float32Array, crack: Float32Array, steep: number): Textur
 
 export function reliefs(): Reliefs {
   if (made) return made;
-  const n = SIZE * SIZE, a = new Float32Array(n), ac = new Float32Array(n), b = new Float32Array(n), bc = new Float32Array(n);
-  const flat = (dx: number, dy: number, _: number, t: readonly [number, number, number]) => t[2] * 0.55 + dx * t[0] * 1.3 + dy * t[1] * 1.3;
-  cells(7, 4, 11, flat, a, ac, 1); cells(17, 11, 23, flat, a, null, 0.36); cells(41, 37, 5, flat, a, null, 0.1);
+  const n = SIZE * SIZE, b = new Float32Array(n), bc = new Float32Array(n);
   const cup = (_dx: number, _dy: number, near: number) => near;
   cells(8, 6, 31, cup, b, null, 1); cells(17, 15, 47, cup, b, null, 0.28);
   // Few long cracks in the smooth ice.
   cells(3, 3, 91, () => 0, b, bc, 0);
-  return made = { broken: texture(a, ac, 3.2), cups: texture(b, bc, 9) };
+  return made = { cups: texture(b, bc, 9) };
 }

@@ -1,7 +1,6 @@
 import { CanvasTexture, Group, Matrix4, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three';
 import type { V3 } from '../sim/solid';
-import { Batch } from './kit';
-import { glsl, inRoom, Side, type Shared } from './ship-inside-kit';
+import { glsl, RoomBatch, Side, type Shared } from './ship-inside-kit';
 import type { Stage } from './stage';
 
 /** Boards of spruce, one above the other. */
@@ -17,15 +16,16 @@ function boards(): CanvasTexture {
 }
 
 /** Four walls around a drawing whose origin is the middle of a box. */
-const sides = (b: Batch, s: Shared, [w, , d]: V3, inset = 0) => [new Side(b, s, 'z', -d / 2 + inset, -1), new Side(b, s, 'z', d / 2 - inset, 1), new Side(b, s, 'x', -w / 2 + inset, -1), new Side(b, s, 'x', w / 2 - inset, 1)] as const;
+const sides = (b: RoomBatch, s: Shared, [w, , d]: V3, inset = 0) => [new Side(b, s, 'z', -d / 2 + inset, -1), new Side(b, s, 'z', d / 2 - inset, 1), new Side(b, s, 'x', -w / 2 + inset, -1), new Side(b, s, 'x', w / 2 - inset, 1)] as const;
 
 /** A heavy case for machine parts: boards in a frame, steel corners, runners below. It looks like something that slides. */
-export function crate(_stage: Stage, s: Shared, size: V3): Group {
+export function crate(s: Shared, size: V3): Group {
   const map = boards(), wood = new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.2, roughness: 0.82, emissive: 0x2a2f33, emissiveMap: map }), dark = new MeshStandardMaterial({ map, color: 0xc0ab90, emissive: 0x1c2023, emissiveMap: map, bumpMap: map, bumpScale: 1.2, roughness: 0.86 });
-  const b = new Batch(1e4), [w, h, d] = size, t = 0.07;
+  for (const m of [wood, dark]) { m.emissive.set(0); s.room.dress(m); }
+  const b = new RoomBatch(true), [w, h, d] = size, t = 0.07;
   const plank = (m: MeshStandardMaterial, sz: V3, at: V3, n: number, turn?: Matrix4) => {
     // Each board shows its own strip of the picture, along its grain.
-    const g = new Batch(1e4).box(m, sz, [0, 0, 0]).build(), geo = (g.children[0] as Mesh).geometry, uv = geo.attributes.uv!, p = geo.attributes.position!, long = sz.indexOf(Math.max(...sz)), off = (n * 0.37) % 1;
+    const g = new RoomBatch(true).box(m, sz, [0, 0, 0]).build(), geo = (g.children[0] as Mesh).geometry, uv = geo.attributes.uv!, p = geo.attributes.position!, long = sz.indexOf(Math.max(...sz)), off = (n * 0.37) % 1;
     for (let k = 0; k < uv.count; k++) { const across = [0, 1, 2].filter((a) => a !== long).map((a) => p.getComponent(k, a) / sz[a]!); uv.setXY(k, p.getComponent(k, long) / 2 + off, ((n % 4) + 0.5 + (across[0]! + across[1]!) * 0.45) / 4); }
     b.put(m, geo, new Matrix4().makeTranslation(...at).multiply(turn ?? new Matrix4()));
   };
@@ -51,23 +51,23 @@ export function belt(stage: Stage, s: Shared, size: V3): Group {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d')!;
   x.fillStyle = '#1d1e1e'; x.fillRect(0, 0, 512, 256);
   for (let n = 0; n < 900; n++) { const a = Math.abs(Math.sin(n * 12.9898) * 43758.5) % 1, b = Math.abs(Math.sin(n * 78.233) * 43758.5) % 1; x.fillStyle = n % 3 ? 'rgba(120,112,98,.08)' : 'rgba(0,0,0,.25)'; x.fillRect(a * 512, b * 256, 2 + (n % 5), 6 + (n % 40)); }
-  for (let k = 0; k < 2; k++) for (const [o, color, w] of [[5, '#0a0a0a', 20], [0, '#4b4a46', 15], [-2, '#6d6a60', 4]] as const) { x.strokeStyle = color; x.lineWidth = w; x.beginPath(); x.moveTo(0, k * 128 + 104 + o); x.lineTo(256, k * 128 + 24 + o); x.lineTo(512, k * 128 + 104 + o); x.stroke(); }
-  x.fillStyle = 'rgba(178,138,44,.55)'; x.fillRect(4, 0, 9, 256); x.fillRect(499, 0, 9, 256);
+  for (let k = 0; k < 2; k++) for (const [o, color, w] of [[5, '#0a0a0a', 20], [0, '#2b2b2a', 15], [-3, '#454440', 4]] as const) { x.strokeStyle = color; x.lineWidth = w; x.beginPath(); x.moveTo(0, k * 128 + 104 + o); x.lineTo(256, k * 128 + 24 + o); x.lineTo(512, k * 128 + 104 + o); x.stroke(); }
+  x.fillStyle = '#070707'; x.fillRect(0, 0, 5, 256); x.fillRect(507, 0, 5, 256);
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.wrapS = map.wrapT = RepeatWrapping; map.anisotropy = 4; map.repeat.set(4, size[2] / 2);
-  const rubber = new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 2.5, roughness: 0.72 }), b = new Batch(1e4), [w, h, d] = size;
+  const rubber = s.room.dress(new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 3, roughness: 0.55 })), b = new RoomBatch(true), [w, h, d] = size;
   b.box(rubber, [w, h, d - 0.24], [0, 0, 0]);
   // Rollers show at both ends between comb plates.
   for (const e of [-1, 1]) { b.rod(s.steel, [-w / 2, h / 2 - 0.075, e * (d / 2 - 0.1)], [w / 2, h / 2 - 0.075, e * (d / 2 - 0.1)], 0.07, 12); b.box(s.steel, [w, h - 0.02, 0.05], [0, 0, e * (d / 2 - 0.025)]); for (let n = -7.5; n < 8; n++) b.box(s.steel, [0.05, 0.02, 0.2], [n, h / 2 - 0.012, e * (d / 2 - 0.1)]); b.box(s.yellow, [0.09, h + 0.05, d], [e * (w / 2 - 0.045), 0.025, 0]); }
-  stage.each(({ time }) => { map.offset.y = -time * 1.5; });
+  stage.each(({ time }) => { if (!stage.game.powerOff) map.offset.y = -time * 1.5; });
   return b.build();
 }
 
 /** A hydraulic press table: a striped plate on polished rams, with a dark well behind them. */
-export function press(stage: Stage, s: Shared, size: V3): Group {
-  const photo = inRoom(stage, [0.13, 0.11, 0.08]), b = new Batch(1e4), [w, h, d] = size, top = h / 2;
-  const tread = photo('tread', { size: 1, tint: 0xa8a294, paint: 0.45, own: true, extra: '{ float a = texture2D(pNoise, P.xz * 0.21).r; albedo *= 0.6 + a * 0.8; vec2 e = abs(P.xz) - vec2(1.32, 1.47); float k = step(0.0, max(e.x, e.y)); ' + glsl.stripes('k').replaceAll('W.', 'P.') + ' }' });
+export function press(s: Shared, size: V3): Group {
+  const photo = s.room.photo.bind(s.room), b = new RoomBatch(true), [w, h, d] = size, top = h / 2;
+  const tread = photo('diamond', { size: 0.62, tint: 0xa39c8c, paint: 0.3, own: true, extra: '{ float a = texture2D(pWear, P.xz * 0.21).r; albedo *= 0.6 + a * 0.8; vec2 e = abs(P.xz) - vec2(1.32, 1.47); float k = step(0.0, max(e.x, e.y)); ' + glsl.stripes('k').replaceAll('W.', 'P.') + ' }' });
   const edge = photo('paint', { size: 1, tint: 0x6a6a62, paint: 1, own: true, extra: glsl.stripes('1.0').replaceAll('W.', 'P.') }), body = photo('paint', { size: 1.2, tint: 0x4e5752, paint: 1, own: true, round: true, extra: 'albedo *= 0.6 + grain * 0.6; rough *= 0.8;' });
-  const chrome = new MeshStandardMaterial({ color: 0x7c8082, metalness: 1, roughness: 0.16 });
+  const { chrome } = s;
   b.box(tread, [w, 0.05, d], [0, top - 0.025, 0]).box(edge, [w - 0.01, 0.34, d - 0.01], [0, top - 0.22, 0]).box(body, [w - 0.3, 0.16, d - 0.3], [0, top - 0.46, 0]);
   b.box(s.dark, [w - 0.62, h - 0.5, d - 0.62], [0, -0.25, 0]);
   for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || z) {
@@ -81,9 +81,10 @@ export function press(stage: Stage, s: Shared, size: V3): Group {
 }
 
 /** The gate to the engine room: a watertight door that sinks into the floor. */
-export function gate(stage: Stage, s: Shared, size: V3): Group {
-  const photo = inRoom(stage, [0.08, 0.09, 0.1]), b = new Batch(1e4), [w, h, d] = size;
-  const plate = photo('paint', { size: 1.6, tint: 0x6f7a78, paint: 1, own: true, metal: 0.4, extra: '{ float r1 = texture2D(pNoise, vec2(P.x * 0.9, P.y * 0.06)).r, r2 = texture2D(pNoise, P.xy * 0.24).r, k = smoothstep(0.52, 0.68, r1 * 0.55 + r2 * 0.45); albedo = mix(albedo, vec3(0.15, 0.06, 0.028), k * 0.85); rough = mix(rough, 0.9, k); }' });
+export function gate(s: Shared, size: V3): Group {
+  const photo = s.room.photo.bind(s.room), b = new RoomBatch(true), [w, h, d] = size;
+  // Its paint is made like that of the walls, but fixed to the door. The level's height of its middle keeps the marks of hands where hands are.
+  const plate = photo('paint', { size: 1.6, tint: 0x5f7572, paint: 1, own: true, metal: 0, extra: `{ vec3 W = P + vec3(0.0, ${(1 + h / 2).toFixed(2)}, 0.0); ${glsl.steel({ wide: 3.6, high: 3.6, low: 0.9, frame: 0.95, rust: 1, chips: 1.2, gloss: 0.3, deck: 1 })} vec2 c = P.xy; float edge2 = vEdge * smoothstep(0.4, 0.5, texture2D(pWear, c * 1.7).r); albedo = mix(albedo, vec3(0.13, 0.055, 0.028), edge2); }` });
   const stripe = photo('paint', { size: 1, tint: 0x6a6a62, paint: 1, own: true, extra: glsl.stripes('1.0').replaceAll('W.', 'P.') });
   b.box(plate, [w, h, d - 0.16], [0, 0, 0]);
   for (const sd of sides(b, s, size, 0.08).slice(0, 2)) {

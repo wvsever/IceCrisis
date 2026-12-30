@@ -28,7 +28,7 @@ npm run dev
 |---|---|
 | `npm test` | Tests the rules in Node. An automated player finishes both levels with the buttons a player has |
 | `npm run build` | Checks types and writes the static site to `dist/` |
-| `npm run test:browser` | Plays the built game in Chromium with Playwright, which has to be installed; pictures go to `test-results/`. Slow without a graphics card: pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2 |
+| `npm run test:browser` | Plays the built game in Chromium with Playwright, which has to be installed; pictures go to `test-results/`. About an hour a level without a graphics card: pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2 |
 
 ## Play
 
@@ -48,8 +48,9 @@ The game saves at every checkpoint in the browser. Nothing found or solved is lo
 - `src/sim/level.ts` says what a level is made of; `glacier.ts` and `ship.ts` are the two levels. A level is mostly one list: ice or steel that is added and rooms that are carved out of it. `solid.ts` turns the list into boxes to collide with, and `src/view/terrain.ts` turns the same list into the glacier you see. The visible surface only moves into the ice, never out of it.
 - `src/view` draws the state of the game with Three.js on WebGL 2. WebGPU is being developed in Arctic Leap and is not used here yet.
 - `src/view/world.ts` puts the scene together from parts that do not know each other: `nature` (ice, snow, water, sky, light), `station`, `ship-outside`, `ship-inside`, `things` (what she finds) and `machines` (levers, valves, drones). `stage.ts` holds what they share, `photos.ts` makes materials from photographs without texture coordinates, and `kit.ts` builds steel parts and merges them, so that thousands of parts cost a few draw calls.
+- `src/view/light-*.ts` draw the light: `light-pipeline` runs the steps of one picture (contact shadows, the scene, light in the air, glow, the eye, the film), `light-shade` gives every material the soft shadows, `light-smoke` draws steam, breath and snow, and `light-prints` keeps the paw prints.
 - What is drawn may not look solid where nothing collides: new solid things go in the level's list of boxes first.
 - `src/audio.ts` makes all sound.
 - Add `?debug` to the address to reach the running game as `lastIce` in the console.
 
-Not measured yet: frame rates on real laptops. When pictures come too slowly the game lowers its own resolution step by step. "Low graphics" on the title page draws fewer pixels and leaves out the glow.
+Not measured yet: frame rates on real laptops. When pictures come too slowly the game lowers its own resolution step by step. "Low graphics" on the title page draws fewer pixels and leaves out the glow, contact shadows and light beams. The second round of visual work was done without a limit on cost, at the owner's wish; a round for speed comes later.
