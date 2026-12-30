@@ -92,6 +92,8 @@ jobs:
           model=games/arctic-leap/game/public/models/polar-bear-cub.glb
           test -f "$model"
           revision="$(sha256sum "$model" | cut -d' ' -f1)"
+          registered="$(git show "$HEAD_SHA:games/arctic-leap/docs/owner-approved-models.md" | awk -F'`' '$2 == "polar-bear-cub.glb" {print $4}')"
+          [[ "$registered" =~ ^[0-9a-f]{64}$ && "$revision" == "$registered" ]]
           [[ -z "$REQUESTED_REVISION" || "$revision" == "$REQUESTED_REVISION" ]]
           proceed=true
           if [[ "$PROFILE" != preflight && ! -f games/arctic-leap/game/ci/visual-playtesting/capture.mjs ]]; then
@@ -114,6 +116,8 @@ jobs:
     if: needs.plan.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
       MODEL_REVISION: ${{ needs.plan.outputs.revision }}
@@ -140,6 +144,7 @@ jobs:
           name="arctic-leap-game-$HEAD_SHA"
           endpoint="repos/$GITHUB_REPOSITORY/actions"
           run="$REQUESTED_RUN"
+          id=""
           if [[ -z "$run" ]]; then
             run="$(gh api --method GET "$endpoint/workflows/arctic-leap-game.yml/runs" \
               -f head_sha="$HEAD_SHA" -f status=success -f per_page=20 \
@@ -161,12 +166,13 @@ jobs:
               run=""
             fi
           fi
-          printf 'run=%s\n' "$run" >> "$GITHUB_OUTPUT"
+          printf 'run=%s\nartifact_id=%s\n' "$run" "$id" >> "$GITHUB_OUTPUT"
       - name: Retrieve verified Game QA build
         if: steps.source.outputs.run != ''
         uses: actions/download-artifact@v4
         with:
-          name: arctic-leap-game-${{ env.HEAD_SHA }}
+          artifact-ids: ${{ steps.source.outputs.artifact_id }}
+          merge-multiple: true
           run-id: ${{ steps.source.outputs.run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/vpt-source
@@ -191,6 +197,7 @@ jobs:
       - name: Bind and inventory exact build bytes
         env:
           SOURCE_RUN: ${{ steps.source.outputs.run }}
+          SOURCE_ARTIFACT: ${{ steps.source.outputs.artifact_id }}
         shell: bash
         run: |
           set -euo pipefail
@@ -202,13 +209,14 @@ jobs:
           mv dist "$RUNNER_TEMP/vpt-build/"
           cd "$RUNNER_TEMP/vpt-build"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
-          jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" \
+          jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,sourceArtifactId:$artifact,inventoryDigest:$digest}' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
       - uses: actions/upload-artifact@v4
+        id: bundle
         with:
           name: vpt-build-${{ github.run_attempt }}-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/vpt-build
@@ -234,6 +242,7 @@ jobs:
       GPU_CI_BACKEND: ${{ matrix.backend }}
       VPT_OUTPUT: ${{ runner.temp }}/vpt-output
       VPT_BUILD_ORIGIN: ${{ runner.temp }}/vpt-build/build-origin.json
+      VPT_BUILD_INVENTORY: ${{ runner.temp }}/vpt-build/build.sha256
     defaults:
       run:
         working-directory: games/arctic-leap/game
@@ -257,7 +266,8 @@ jobs:
           npm ci --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with:
-          name: vpt-build-${{ github.run_attempt }}-${{ env.HEAD_SHA }}
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/vpt-build
       - name: Verify build before use
         shell: bash
@@ -267,7 +277,10 @@ jobs:
           jq -e --arg head "$HEAD_SHA" --arg rev "$VPT_MODEL_REVISION" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
             '.head == $head and .revision == $rev and .stage == "legacy" and .inventoryDigest == $digest' build-origin.json
-          sha256sum --strict --check build.sha256
+          test -z "$(find dist -type l -print -quit)"
+          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256
+          cmp build.sha256 actual.sha256
+          test "$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" = "$VPT_MODEL_REVISION"
           mv dist "$GITHUB_WORKSPACE/games/arctic-leap/game/dist"
       - uses: actions/cache@v4
         with:
@@ -288,11 +301,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$VPT_OUTPUT"
+          cp "$VPT_BUILD_ORIGIN" "$VPT_OUTPUT/ci-build-origin.json"
           date +%s > "$RUNNER_TEMP/vpt-start"
           if [[ "$GPU_CI_BACKEND" == webgpu ]]; then
-            xvfb-run -a -s '-screen 0 1920x1080x24' node ci/visual-playtesting/capture.mjs
+            xvfb-run -a -s '-screen 0 1920x1080x24' node ci/visual-playtesting/capture.mjs 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
           else
-            node ci/visual-playtesting/capture.mjs
+            node ci/visual-playtesting/capture.mjs 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
           fi
           test -s "$VPT_OUTPUT/manifest.json"
           test -n "$(find "$VPT_OUTPUT" -type f -name '*.png' -print -quit)"
@@ -314,9 +328,20 @@ jobs:
       - name: Keep original captures and diagnostics, including failed cases
         if: always() && !cancelled() && steps.budget.outputs.safe == 'true'
         uses: actions/upload-artifact@v4
+        id: evidence
         with:
           name: vpt-${{ env.HEAD_SHA }}-${{ env.VPT_PROFILE }}-${{ matrix.backend }}-${{ github.run_attempt }}
           path: ${{ env.VPT_OUTPUT }}
           if-no-files-found: warn
           retention-days: 7
           compression-level: 0
+      - name: Report actual compressed artifact size
+        if: always() && !cancelled() && steps.evidence.outcome == 'success' && steps.evidence.outputs.artifact-id != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" \
+            --jq '"Artifact ID: \(.id); stored bytes: \(.size_in_bytes); expires: \(.expires_at)"' >> "$GITHUB_STEP_SUMMARY"
