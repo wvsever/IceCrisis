@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "baseSha256": "9a1efd5be8ca476e1d83631ed00fe98b675f549122d5714dd64ee06cc0c8f0e5",
+  "nextSha256": "c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711",
+  "status": "review-required",
+  "blockers": [],
+  "review": [
+    "Geometry/UV correspondence changed: Bear body/bear-coat; verify seam, skin and groom remapping",
+    "Groom data changed: Bear body/bear-coat",
+    "Skin binding changed: Bear body/bear-coat",
+    "Geometry/UV correspondence changed: Bear eyes and claws/bear-mouth; verify seam, skin and groom remapping",
+    "Skin binding changed: Bear eyes and claws/bear-mouth",
+    "Geometry/UV correspondence changed: Bear fur cards/bear-fur; verify seam, skin and groom remapping",
+    "Skin binding changed: Bear fur cards/bear-fur"
+  ],
+  "editableInspection": false,
+  "structuralAcceptance": false,
+  "artisticAcceptance": false,
+  "runtimeAcceptance": false,
+  "publicationAuthorized": false
+}
