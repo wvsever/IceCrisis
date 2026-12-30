@@ -43,6 +43,7 @@ on:
       - 'games/arctic-leap/game/package*.json'
       - 'games/arctic-leap/game/vite.config.ts'
       - 'games/arctic-leap/game/staged-bear.mjs'
+      - 'games/arctic-leap/game/static-bear.mjs'
       - 'games/arctic-leap/factory/polar_bear_stages.cjs'
       - '.github/workflows/arctic-leap-visual-playtesting.yml'
 permissions:
@@ -124,11 +125,15 @@ jobs:
               proceed=false
             fi
           fi
-          case "$BACKENDS" in
-            both) matrix='["webgpu","webgl2"]' ;;
-            webgpu) matrix='["webgpu"]' ;;
-            webgl2) matrix='["webgl2"]' ;;
-          esac
+          if [[ "$PROFILE" == preflight ]]; then
+            matrix='["preflight"]'
+          else
+            case "$BACKENDS" in
+              both) matrix='["webgpu","webgl2"]' ;;
+              webgpu) matrix='["webgpu"]' ;;
+              webgl2) matrix='["webgl2"]' ;;
+            esac
+          fi
           printf 'head=%s\nrevision=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\n' \
             "$HEAD_SHA" "$revision" "$PROFILE" "$matrix" "$proceed" "$adapter" >> "$GITHUB_OUTPUT"
           printf '## Optional visual playtest\n\nCommit: %s\n\nModel: legacy / %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
@@ -229,14 +234,15 @@ jobs:
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           test -f dist/index.html
           test "$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" = "$MODEL_REVISION"
-          test -z "$(find dist -type l -print -quit)"
+          test -z "$(find dist ! -type d ! -type f -print -quit)"
           mkdir -p "$RUNNER_TEMP/vpt-build"
           mv dist "$RUNNER_TEMP/vpt-build/"
           cd "$RUNNER_TEMP/vpt-build"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
           jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
+            --arg producerRun "$GITHUB_RUN_ID" --arg producerAttempt "$GITHUB_RUN_ATTEMPT" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,sourceArtifactId:$artifact,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,sourceArtifactId:$artifact,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
@@ -249,9 +255,9 @@ jobs:
           retention-days: 1
           compression-level: 1
   capture:
-    name: Optional capture (${{ matrix.backend }})
+    name: Build transfer / capture (${{ matrix.backend }})
     needs: [plan, build]
-    if: needs.plan.outputs.profile != 'preflight'
+    if: needs.plan.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -278,6 +284,7 @@ jobs:
           printf 'VPT_OUTPUT=%s\nVPT_BUILD_ORIGIN=%s\nVPT_BUILD_INVENTORY=%s\n' \
             "$RUNNER_TEMP/vpt-output" "$RUNNER_TEMP/vpt-build/build-origin.json" "$RUNNER_TEMP/vpt-build/build.sha256" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+        if: matrix.backend != 'preflight'
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
@@ -286,11 +293,13 @@ jobs:
             games/arctic-leap/factory
             games/arctic-leap/docs
       - uses: actions/setup-node@v4
+        if: matrix.backend != 'preflight'
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: games/arctic-leap/game/package-lock.json
       - name: Install locked capture dependencies
+        if: matrix.backend != 'preflight'
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
@@ -300,24 +309,70 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/vpt-build
-      - name: Verify build before use
+      - name: Verify immutable build transfer before use
         shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          BUILD_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/vpt-build"
-          jq -e --arg head "$HEAD_SHA" --arg rev "$VPT_MODEL_REVISION" \
-            --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '.head == $head and .revision == $rev and .stage == "legacy" and .inventoryDigest == $digest' build-origin.json
-          test -z "$(find dist -type l -print -quit)"
-          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256
-          cmp build.sha256 actual.sha256
-          test "$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" = "$VPT_MODEL_REVISION"
-          mv dist "$GITHUB_WORKSPACE/games/arctic-leap/game/dist"
+          verify_bundle() {
+            local expected_head="$1" expected_rev="$2" digest model_hash
+            [[ -f build-origin.json && ! -L build-origin.json && -f build.sha256 && ! -L build.sha256 && -d dist && ! -L dist ]] || return 1
+            [[ -f dist/index.html && -f dist/models/polar-bear-cub.glb ]] || return 1
+            [[ -z "$(find dist ! -type d ! -type f -print -quit)" ]] || return 1
+            digest="$(sha256sum build.sha256 | cut -d' ' -f1)" || return 1
+            jq -e --arg head "$expected_head" --arg rev "$expected_rev" \
+              --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
+              '.head == $head and .revision == $rev and .stage == "legacy" and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceRun == "" and .sourceArtifactId == "") or ((.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$"))))' \
+              build-origin.json >/dev/null || return 1
+            find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256 || return 1
+            cmp -s build.sha256 actual.sha256 || return 1
+            model_hash="$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" || return 1
+            [[ "$model_hash" == "$expected_rev" ]]
+          }
+          [[ "$BUILD_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          verify_bundle "$HEAD_SHA" "$VPT_MODEL_REVISION"
+          if [[ "$VPT_PROFILE" == preflight ]]; then
+            # Exercise the same consumer guard on the real downloaded artifact.
+            # No browser, synthetic screenshots or changes to the published artifact.
+            expect_rejection() {
+              if verify_bundle "$1" "$2"; then
+                echo "::error::Transfer verifier accepted invalid bundle: $3"
+                exit 1
+              fi
+              echo "Rejected $3" >> "$GITHUB_STEP_SUMMARY"
+            }
+            expect_rejection invalid "$VPT_MODEL_REVISION" wrong-head
+            expect_rejection "$HEAD_SHA" invalid wrong-model
+            test ! -e dist/.vpt-extra
+            printf extra > dist/.vpt-extra
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" extra-file
+            rm dist/.vpt-extra
+            mv dist/index.html "$RUNNER_TEMP/vpt-index.backup"
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" missing-file
+            cp "$RUNNER_TEMP/vpt-index.backup" dist/index.html
+            printf '\n<!-- vpt-tamper-fixture -->\n' >> dist/index.html
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" modified-file
+            mv "$RUNNER_TEMP/vpt-index.backup" dist/index.html
+            cp build.sha256 "$RUNNER_TEMP/vpt-inventory.backup"
+            printf '\n' >> build.sha256
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" altered-inventory
+            mv "$RUNNER_TEMP/vpt-inventory.backup" build.sha256
+            verify_bundle "$HEAD_SHA" "$VPT_MODEL_REVISION"
+            echo "Build transfer preflight passed; no browser capture or visual evidence." >> "$GITHUB_STEP_SUMMARY"
+          else
+            mv dist "$GITHUB_WORKSPACE/games/arctic-leap/game/dist"
+          fi
+          printf 'Verified build artifact ID: %s\nInventory digest: %s\n' "$BUILD_ARTIFACT_ID" "$(jq -r .inventoryDigest build-origin.json)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache@v4
+        if: matrix.backend != 'preflight'
         with:
           path: ~/.cache/ms-playwright
           key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install pinned Chromium and Linux dependencies
+        if: matrix.backend != 'preflight'
         shell: bash
         run: |
           set -euo pipefail
@@ -327,6 +382,7 @@ jobs:
             npx playwright install --with-deps chromium
           fi
       - name: Execute capture adapter
+        if: matrix.backend != 'preflight'
         timeout-minutes: 15
         shell: bash
         run: |
@@ -356,7 +412,7 @@ jobs:
           test -n "$(find "$VPT_OUTPUT" -type f -name '*.png' -print -quit)"
           echo "Targeted engine witness only; full catalogue and independent review remain outstanding." >> "$GITHUB_STEP_SUMMARY"
       - name: Recover partial Playwright evidence after failure
-        if: always() && !cancelled()
+        if: always() && !cancelled() && matrix.backend != 'preflight'
         shell: bash
         run: |
           set -euo pipefail
@@ -365,7 +421,7 @@ jobs:
             cp -a test-results/visual-capture "$VPT_OUTPUT/"
           fi
       - name: Bound and report diagnostic and capture payload
-        if: always() && !cancelled()
+        if: always() && !cancelled() && matrix.backend != 'preflight'
         id: budget
         shell: bash
         run: |
@@ -380,7 +436,7 @@ jobs:
           test -z "$(find "$VPT_OUTPUT" ! -type d ! -type f -print -quit)"
           printf 'safe=true\n' >> "$GITHUB_OUTPUT"
       - name: Keep original captures and diagnostics, including failed cases
-        if: always() && !cancelled() && steps.budget.outputs.safe == 'true'
+        if: always() && !cancelled() && matrix.backend != 'preflight' && steps.budget.outputs.safe == 'true'
         uses: actions/upload-artifact@v4
         id: evidence
         with:
@@ -390,7 +446,7 @@ jobs:
           retention-days: 7
           compression-level: 0
       - name: Report actual compressed artifact size
-        if: always() && !cancelled() && steps.evidence.outcome == 'success' && steps.evidence.outputs.artifact-id != ''
+        if: always() && !cancelled() && matrix.backend != 'preflight' && steps.evidence.outcome == 'success' && steps.evidence.outputs.artifact-id != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
