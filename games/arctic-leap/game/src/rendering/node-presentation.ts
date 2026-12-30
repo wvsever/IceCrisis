@@ -5,6 +5,7 @@ import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
 import type { Stats } from './stats';
 import { ResolutionTiming } from './resolution-timing';
+import { StartupTiming } from './startup-timing';
 
 /**
  * A playable frame has two explicitly ordered passes. Keep linear HDR scene
@@ -29,7 +30,7 @@ export class NodePresentation {
   private disposed = false;
   private compiled = false;
   private presented = 0;
-  private readonly timer: GPUTimer;
+  private timer?: GPUTimer;
   private readonly resolutionTiming = new ResolutionTiming();
   /** Return true if the sample selected a new resolution, immediately fencing old queries. */
   onTime?: (milliseconds: number) => boolean | void;
@@ -38,7 +39,7 @@ export class NodePresentation {
   get completedFrames() { return this.presented; }
   stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
-  constructor(private readonly graphics: WebGPUGraphics) { this.timer = new GPUTimer(graphics.nodes); }
+  constructor(private readonly graphics: WebGPUGraphics) {}
 
   /** Returns the size of the picture of the scene. */
   resize(share = 1) {
@@ -59,28 +60,38 @@ export class NodePresentation {
     if (!this.live()) return false;
     const { nodes: renderer, device } = this.graphics;
     const first = !this.compiled, { matrixWorldAutoUpdate } = scene;
-    const timing = stats && 'timingForFrame' in stats ? stats.timingForFrame(device.features.has('timestamp-query')) : undefined;
+    const nodeStats = stats && 'timingForFrame' in stats ? stats : undefined;
+    const supported = device.features.has('timestamp-query');
+    const timing = nodeStats?.timingForFrame(supported);
+    const startup = first && nodeStats ? new StartupTiming(performance.now()) : undefined;
+    // Warm-up and unsupported devices do not need a timestamp query at all.
+    const timer = !first && supported ? this.timer ??= new GPUTimer(renderer) : undefined;
     const began = timing && !first ? performance.now() : undefined;
     renderer.setRenderTarget(this.target);
     try {
       if (first) {
         this.stage = 'compile';
         await mirror?.prepare();
+        startup?.mark('mirrorPreparation', performance.now());
         if (!this.live()) return false;
         await renderer.compileAsync(scene, camera);
+        startup?.mark('sceneCompilation', performance.now());
         await device.queue.onSubmittedWorkDone();
+        startup?.mark('compileFence', performance.now());
         if (!this.live()) return false;
         this.compiled = true;
       }
       this.stage = 'scene';
       stats?.begin();
-      this.timer.begin();
+      timer?.begin();
       // Nothing moves between the mirror image and the view, so the places of all objects are worked out once.
       if (matrixWorldAutoUpdate) scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
       mirror?.draw();
       renderer.render(scene, camera);
+      startup?.mark('sceneSubmission', performance.now());
       if (first) await device.queue.onSubmittedWorkDone();
+      startup?.mark('sceneFence', performance.now());
       if (!this.live()) return false;
       stats?.drew('main');
       stats?.end();
@@ -92,14 +103,15 @@ export class NodePresentation {
     this.stage = 'present';
     this.show(renderer);
     const generation = this.resolutionTiming.generation;
-    const time = this.timer.end();
+    startup?.mark('presentationSubmission', performance.now());
+    const time = timer?.end();
     const submitted = began === undefined ? undefined : performance.now();
     if (submitted !== undefined) timing?.cpuSubmission(submitted - began!);
     // The first picture also waits for its pipelines. Never count that warm-up
     // or a missing/failed query as a steady-state GPU measurement.
-    const tracked = !first && timing && device.features.has('timestamp-query') ? timing : undefined;
+    const tracked = time ? timing : undefined;
     tracked?.queryStarted();
-    void time.then(measured => {
+    void time?.then(measured => {
       const live = this.live();
       tracked?.queryFinished(live ? measured?.delta : undefined);
       if (!first && measured && live) {
@@ -109,6 +121,10 @@ export class NodePresentation {
     await device.queue.onSubmittedWorkDone();
     if (!this.live()) return false;
     if (submitted !== undefined) timing?.queueFence(performance.now() - submitted);
+    if (startup) {
+      startup.mark('presentationFence', performance.now());
+      nodeStats?.recordStartup(startup.report());
+    }
     this.stage = 'presented';
     this.presented++;
     return true;

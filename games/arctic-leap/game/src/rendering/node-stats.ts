@@ -1,6 +1,7 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { Recent, type Report } from './stats';
 import { WebGPUFrameTiming } from './webgpu-frame-timing';
+import type { StartupTimingReport } from './startup-timing';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 
 export interface NodeCoatReport { shellLayers: number; shellBudget: number; locks: number }
@@ -13,6 +14,8 @@ export class NodeStats {
   private readonly frames = new Recent(600);
   private readonly cpu = new Recent(600);
   private readonly timing = new WebGPUFrameTiming();
+  private startup?: StartupTimingReport;
+  recordStartup(value: StartupTimingReport) { this.startup = value; }
   private last = -1;
   private started = 0;
   private playing = false;
@@ -51,6 +54,7 @@ export class NodeStats {
     return structuredClone({ renderer: 'WebGPU (combined draw counters; no shadow split)',
       nodeCoat: this.coatReport(), nodeReflection: this.reflectionReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
       frame: this.frames.spread(), cpu: this.cpu.spread(), webgpuTiming: this.timing.report(),
+      ...(this.startup ? { webgpuStartup: this.startup } : {}),
       passes: { shadow: none, mirror: none, main: this.current, total: this.current },
       peak: { main: this.peak, total: this.peak } });
   }
