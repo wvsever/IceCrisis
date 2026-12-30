@@ -1,0 +1,141 @@
+name: Arctic Leap PERF-02 matched render qualification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - perf/02-qualification-runner
+    paths:
+      - '.github/workflows/arctic-perf02-render-qualification.yml'
+      - 'games/arctic-leap/factory/pb11_render_benchmark.py'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: arctic-perf02-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+      SOURCE_HEAD: '5fed6fa04f7a75893c827d785e270477f853a407'
+      SOURCE_ARTIFACT: '18250150747'
+      SOURCE_ARCHIVE_SHA256: '6d19add739ce3254de299fa31eb43603e86cbf1e6f09bf11bfea7b9403cde3bd'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Restore pinned Blender archive
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-4.5.14-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-4.5.14-9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3
+      - name: Acquire verified Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$archive"
+          tar -xf "$archive" -C "$RUNNER_TEMP"
+          echo "BLENDER_BIN=$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" >> "$GITHUB_ENV"
+      - name: Retrieve immutable PB-11 assembly evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT/zip" > "$RUNNER_TEMP/pb11.zip"
+          echo "$SOURCE_ARCHIVE_SHA256  $RUNNER_TEMP/pb11.zip" | sha256sum --check
+          python3 - <<'PY'
+          import os
+          from pathlib import Path, PurePosixPath
+          import stat
+          import zipfile
+          root = Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root / "pb11.zip") as archive:
+              entries = archive.infolist()
+              if sum(x.file_size for x in entries) > 1024**3:
+                  raise ValueError("Unexpected expanded artifact size")
+              if len({x.filename for x in entries}) != len(entries):
+                  raise ValueError("Duplicate archive entry")
+              for x in entries:
+                  path = PurePosixPath(x.filename)
+                  if path.is_absolute() or ".." in path.parts or stat.S_ISLNK(x.external_attr >> 16):
+                      raise ValueError("Unsafe archive entry")
+              if archive.testzip() is not None:
+                  raise ValueError("Artifact CRC mismatch")
+              archive.extractall(root / "pb11-input")
+          candidates = list((root / "pb11-input").rglob("assembly.json"))
+          integrated = [p.parent.parent for p in candidates if p.parent.name == "integrated"]
+          frost = [p.parent.parent for p in candidates if p.parent.name == "frost"]
+          if len(integrated) != 1 or integrated != frost:
+              raise ValueError("Missing or ambiguous paired assembly roots")
+          with open(os.environ["GITHUB_ENV"], "a") as stream:
+              stream.write(f"ASSEMBLY_ROOT={integrated[0]}\n")
+          PY
+      - name: Execute counterbalanced matched render trials
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/perf02"
+          mkdir -p "$evidence"
+          lscpu > "$evidence/cpu.txt"
+          cat /sys/fs/cgroup/cpu.max > "$evidence/cpu-quota.txt" || true
+          threads="$(python3 - <<'PY'
+          import os
+          from pathlib import Path
+          n = len(os.sched_getaffinity(0))
+          path = Path("/sys/fs/cgroup/cpu.max")
+          if path.exists():
+              quota, period = path.read_text().split()
+              if quota != "max":
+                  n = min(n, max(1, int(quota) // int(period)))
+          print(min(4, n))
+          PY
+          )"
+          for trial in forward reverse no-persistence; do
+            args=()
+            if [[ "$trial" == reverse ]]; then args+=(--candidate-first); fi
+            if [[ "$trial" == no-persistence ]]; then args+=(--disable-persistent); fi
+            /usr/bin/time -v -o "$evidence/$trial-resource.txt" \
+              "$BLENDER_BIN" -b --factory-startup --disable-autoexec --python-exit-code 1 \
+              -P games/arctic-leap/factory/pb11_render_benchmark.py -- \
+              --expected-head "$GITHUB_SHA" --source-head "$SOURCE_HEAD" \
+              --assembly-root "$ASSEMBLY_ROOT" --out "$evidence/$trial" \
+              --threads "$threads" "${args[@]}" 2>&1 | tee "$evidence/$trial.log"
+          done
+      - name: Summarize measured trials
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "perf02"
+          print("## PERF-02 — experimental evidence (not artistic acceptance)")
+          print("| Trial | Control seconds | Candidate seconds | Speedup | Identical decoded pairs |")
+          print("|---|---:|---:|---:|---:|")
+          for name in ("forward", "reverse", "no-persistence"):
+              r = json.loads((root / name / "performance.json").read_text())
+              a, b = r["controlInspectionSeconds"], r["candidateInspectionSeconds"]
+              pairs = [p for v in r["variants"].values() for p in v["comparison"].values()]
+              if len(pairs) != 24 or min(a, b) <= 0:
+                  raise ValueError("Incomplete trial")
+              identical = sum(p["decodedPixelsIdentical"] for p in pairs)
+              print(f"| {name} | {a:.2f} | {b:.2f} | {a/b:.3f}x | {identical}/24 |")
+          print("\nReview original images and investigate every nonidentical pair before adoption.")
+          PY
+      - name: Upload original matched PNGs and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arctic-perf02-${{ github.sha }}
+          path: ${{ runner.temp }}/perf02/
+          if-no-files-found: warn
+          retention-days: 14
