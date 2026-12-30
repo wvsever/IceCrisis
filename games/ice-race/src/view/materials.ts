@@ -2,12 +2,12 @@
 import { Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, Vector4, type Texture } from 'three';
 import { LASTS, WAVE } from '../sim/calving.ts';
 
-/** The waves of falling ice, as in the rules: `uFalls` holds place, seconds since the impact and height of up to four. */
-export const SWELL = { uFalls: { value: Array.from({ length: 4 }, () => new Vector4(0, 0, -1, 0)) } };
-const SWELL_CODE = `uniform vec4 uFalls[4];
+/** The waves of falling ice, as in the rules: `uFalls` holds place, seconds since the impact and height of up to six. */
+export const SWELL = { uFalls: { value: Array.from({ length: 6 }, () => new Vector4(0, 0, -1, 0)) } };
+const SWELL_CODE = `uniform vec4 uFalls[6];
   vec3 swell(vec2 p, float room) {
     vec3 w = vec3(0.0);
-    for (int n = 0; n < 4; n++) {
+    for (int n = 0; n < 6; n++) {
       vec4 f = uFalls[n]; if (f.z <= 0.0) continue;
       vec2 d = p - f.xy; float r = length(d), u = r - ${WAVE.speed.toFixed(1)} * f.z; if (abs(u) > ${(WAVE.wide * 2.6).toFixed(1)}) continue;
       float size = f.w * exp(-f.z / ${WAVE.fade.toFixed(1)}) * min(1.0, (${LASTS.toFixed(1)} - f.z) / 1.5) * min(1.0, f.z * 1.8) * exp(-u * u / ${(WAVE.wide ** 2).toFixed(1)}) / sqrt(1.0 + r / ${WAVE.spread.toFixed(1)});
@@ -138,7 +138,7 @@ export function waterMaterial(noise: Texture, shore: Shore): MeshStandardMateria
         // Falling ice: green light through the crests, white tops, and churned water where it went in.
         wave = swell(p, roomAt(p)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.34, 0.4), clamp(wave.x * 0.55, 0.0, 0.7));
         foam = max(foam, smoothstep(0.25, 0.6, fine + 0.4 * (smoothstep(0.35, 1.5, wave.x) - 0.75)) * smoothstep(0.35, 1.1, wave.x));
-        for (int n = 0; n < 4; n++) { vec4 f = uFalls[n]; if (f.z <= 0.0) continue; float d = length(p - f.xy) / (3.0 + 7.0 * (1.0 - exp(-f.z * 0.9))); foam = max(foam, smoothstep(0.22, 0.6, fine + 0.55 * (1.0 - d) - f.z * 0.055) * (1.0 - smoothstep(0.8, 1.15, d)) * (1.0 - smoothstep(4.5, 7.5, f.z))); }
+        for (int n = 0; n < 6; n++) { vec4 f = uFalls[n]; if (f.z <= 0.0) continue; float d = length(p - f.xy) / (3.0 + 7.0 * (1.0 - exp(-f.z * 0.9))); foam = max(foam, smoothstep(0.22, 0.6, fine + 0.55 * (1.0 - d) - f.z * 0.055) * (1.0 - smoothstep(0.8, 1.15, d)) * (1.0 - smoothstep(4.5, 7.5, f.z))); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.93, 0.96), foam * 0.85);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.9, foam);')
       .replace('#include <normal_fragment_maps>', `

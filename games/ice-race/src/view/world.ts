@@ -5,6 +5,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, BERGS, between, distanceToLine, FLOES, GROWLERS, LENGTH, nearest, OBSTACLES, pointAt, SHORE, slushFrom } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
+import { Collapse } from './collapse.ts';
 import { Calving, roomAt, rough } from './calving.ts';
 import { isBuilt, Land, sealsNear } from './land.ts';
 import { iceMaterial, noiseTexture, SWELL, waterMaterial, type Shore } from './materials.ts';
@@ -26,6 +27,7 @@ export class World {
   private readonly water: MeshStandardMaterial;
   private readonly land: Land;
   private readonly calving: Calving;
+  private readonly collapse: Collapse;
   private readonly afloat: { x: number; z: number; room: number }[] = [];
   private readonly sky: ShaderMaterial;
   private readonly dome: Mesh;
@@ -64,6 +66,7 @@ export class World {
     this.slush(); this.ridges(); this.growlers(); this.gate();
     this.land = new Land(this.noise, (x, z) => this.ground(x, z)); scene.add(this.land.root);
     this.calving = new Calving(this.land.walls, iceMaterial(this.noise, { snow: 0.55, light: 0x5fb2da, deep: 0x0c4a80, glow: 0.12 }), spray, sound); scene.add(this.calving.root);
+    this.collapse = new Collapse(this.land.slabs, this.land.old, iceMaterial(this.noise, { snow: 0.4, light: 0xa0e0e8, deep: 0x1b8dae, glow: 0.14, rough: 0.35, scale: 0.7 }), iceMaterial(this.noise, { snow: 1, light: 0xd3e8ef, deep: 0x4aa0c4, glow: 0.08, floats: true }), (x, z) => this.ground(x, z), spray, sound); scene.add(this.collapse.root);
   }
 
   private random() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
@@ -195,9 +198,9 @@ export class World {
     for (let n = 0; n < 12; n++) { const a = (n / 12) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90; put(Math.cos(a) * r, Math.sin(a) * r, 1.8 + this.random() * 1.8, -2); }
   }
 
-  update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], seconds: number) {
-    SWELL.uFalls.value.forEach((v, n) => { const f = falls[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
-    this.calving.update(falls, seconds, eye);
+  update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
+    const waves = falls.filter((f) => f.t > 0); SWELL.uFalls.value.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
+    this.calving.update(falls, seconds, eye); this.collapse.update(collapses, seconds, eye, height);
     this.land.update(time, eye, height);
     this.sky.uniforms.uTime!.value = time; (this.water.userData.uniforms as { uTime: { value: number } }).uTime.value = time;
     this.dome.position.copy(eye);

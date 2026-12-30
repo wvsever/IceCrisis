@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOOST, encode, IDLE, isControl, LAPS, newRace, pack, ranking, RATE, speedOf, step, unpack, type Race } from '../src/sim/race.ts';
-import { fallsAt, LASTS, SPOTS, swell, WARNING } from '../src/sim/calving.ts';
+import { COLLAPSES, collapsesAt, CRUMBLES, fallsAt, LASTS, NEVER, SPOTS, swell, WARNING } from '../src/sim/calving.ts';
 import { FISH, FISH_AWAY, leapAt } from '../src/sim/fish.ts';
 import { bank, BERGS, between, distanceToLine, LENGTH, LINE, locate, OBSTACLES, pointAt, SAMPLES, SHORE, slushFrom } from '../src/sim/track.ts';
 import { bot } from './bot.ts';
@@ -111,7 +111,7 @@ describe('race', () => {
   it('goes on the same from a snapshot', () => {
     const race = newRace(3); go(race);
     for (let n = 0; n < 600; n++) step(race, race.boats.map((b) => bot(b)));
-    const copy: Race = { tick: race.tick, boats: race.boats.map((b) => unpack(pack(b))), fish: [...race.fish], seed: race.seed };
+    const copy: Race = { tick: race.tick, boats: race.boats.map((b) => unpack(pack(b))), fish: [...race.fish], seed: race.seed, great: [...race.great] };
     for (let n = 0; n < 20; n++) { const keys = race.boats.map((b) => bot(b)); step(race, keys); step(copy, keys); }
     race.boats.forEach((b, n) => { expect(Math.hypot(b.x - copy.boats[n]!.x, b.z - copy.boats[n]!.z)).toBeLessThan(0.01); });
   });
@@ -127,7 +127,7 @@ describe('race', () => {
     let tick = 1; while (!leapAt(0, tick + 1) || leapAt(0, tick + 1)!.part < 0.3) tick++;
     const race = newRace(1); race.tick = tick; const f = leapAt(0, tick + 1)!, p = locate(f.x, f.z, FISH[0]!.s);
     Object.assign(race.boats[0]!, { x: f.x, z: f.z, yaw: Math.atan2(p.tx, p.tz), progress: p.s, side: p.side });
-    const quick = race.boats[0]!, slow: Race = { tick, boats: [{ ...quick }], fish: race.fish.map(() => Infinity), seed: 1 };
+    const quick = race.boats[0]!, slow: Race = { tick, boats: [{ ...quick }], fish: race.fish.map(() => Infinity), seed: 1, great: [] };
     for (let n = 0; n < 100; n++) { step(race, [encode(1, 0)]); step(slow, [encode(1, 0)]); }
     expect(quick.boost).toBe(BOOST - 99);
     expect(speedOf(quick)).toBeGreaterThan(speedOf(slow.boats[0]!) + 4);
@@ -154,6 +154,29 @@ describe('race', () => {
     }
     expect(JSON.stringify(fallsAt(5, 900))).toBe(JSON.stringify(fallsAt(5, 900)));
     expect([1, 2, 3, 4, 5, 6].map((seed) => JSON.stringify(fallsAt(seed, 900).map((f) => f.t))).filter((v, n, all) => all.indexOf(v) === n).length).toBeGreaterThan(3);
+  });
+  it('brings down a part of the glacier in the second and the third lap, just before the leader gets there', () => {
+    const race = newRace(3); race.tick = 1; expect(race.great).toEqual([NEVER, NEVER]);
+    for (const [n, c] of COLLAPSES.entries()) {
+      const b = race.boats[1]!, p = pointAt(c.at * LENGTH - 2, 0); Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), vx: p.tx * 28, vz: p.tz * 28, progress: c.at * LENGTH - 2, side: 0 });
+      step(race, []); expect(race.great[n]).toBe(NEVER);
+      for (let k = 0; k < 10; k++) step(race, []);
+      const hit = race.great[n]!; expect(hit).toBeGreaterThan(race.tick + (CRUMBLES - 0.2) * RATE);
+      const to = (c.part[0] + n + 1) * LENGTH - b.progress; expect(to / 28).toBeGreaterThan(CRUMBLES); expect(to / 28).toBeLessThan(CRUMBLES + 2.5);
+      step(race, []); expect(race.great[n]).toBe(hit);
+    }
+  });
+  it('lets nothing small fall where the front is gone, and lets loose blocks finish', () => {
+    for (let seed = 1; seed < 80; seed++) {
+      const great = [38 * RATE + seed * 5, 69 * RATE + seed * 7], last = new Map<number, number>();
+      for (let tick = 0; tick < 110 * RATE; tick += 2) {
+        // As in a race, nobody knows of a collapse before it begins to crumble.
+        const known = great.map((g) => tick >= g - CRUMBLES * RATE ? g : NEVER), falls = fallsAt(seed, tick, known), now = new Set(falls.map((f) => f.id));
+        expect(falls.filter((f) => f.t > 0).length).toBeLessThanOrEqual(6); // The shader of the water knows six.
+        for (const [id, t] of last) if (!now.has(id)) { expect(t).toBeGreaterThan(LASTS - 0.1); last.delete(id); }
+        for (const f of falls) { last.set(f.id, f.t); if (!f.big && f.spot.wall === 0) collapsesAt(known, tick).forEach((t, n) => { if (t > 0 && f.t < 0) expect(f.spot.s < COLLAPSES[n]!.part[0] * LENGTH || f.spot.s > COLLAPSES[n]!.part[1] * LENGTH).toBe(true); }); }
+      }
+    }
   });
   it('has waves that run outwards, die down and slope as their height says', () => {
     const spot = SPOTS[0]![1]!, high = (t: number, r: number) => swell([{ id: 0, spot, t }], spot.x + r, spot.z, 9).h;

@@ -2,7 +2,7 @@ import { ACESFilmicToneMapping, MathUtils, PCFShadowMap, PerspectiveCamera, Vect
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
-import { fallsAt, swell, type Fall } from './sim/calving.ts';
+import { collapsesAt, fallsAt, swell, type Fall } from './sim/calving.ts';
 import { FISH, leapAt } from './sim/fish.ts';
 import { DT, lapOf, LAPS, newRace, ranking, RATE, speedOf, type Race } from './sim/race.ts';
 import { pointAt } from './sim/track.ts';
@@ -86,7 +86,7 @@ const down = (what: string) => [...held].some((k) => KEYS[k] === what), gas = ()
 
 // ---- Drawing ----
 const { damp, clamp } = MathUtils, eye = new Vector3(), aim = new Vector3(), focus = new Vector3();
-let watched = 0, falls: Fall[] = [], heave = 0;
+let watched = 0, falls: Fall[] = [], collapses: number[] = [], heave = 0;
 let heading = 0, lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, shake = 0, calm = 0;
 const big = (s: string, seconds = 0, words = false) => { const e = get('big'); if (e.textContent !== s) e.textContent = s; e.classList.toggle('text', words); bigUntil = seconds ? now + seconds : 0; };
 
@@ -151,9 +151,9 @@ function frame(stamp: number) {
     pilot.settle(seconds);
   }
   const race = pilot?.race ?? null, part = due / DT;
-  falls = race ? fallsAt(race.seed, race.tick - 1 + part) : [];
+  falls = race ? fallsAt(race.seed, race.tick - 1 + part, race.great) : []; collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
   // The ground shakes when ice hits the water near by.
-  for (const f of falls) if (f.t > 0 && f.t < 0.12) shake = Math.max(shake, 1.1 - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
+  for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {
     draw(race, room!.grid, part, seconds);
     const leader = ranking(race.boats).find((n) => !race.boats[n]!.finish) ?? 0, watch = mine >= 0 ? mine : leader, b = race.boats[watch]!; watched = watch; const p = pilot.pose(watch, part), speed = speedOf(b);
@@ -179,11 +179,11 @@ function frame(stamp: number) {
   if (bigUntil && now > bigUntil) big('');
   if (!racing && get('big').textContent) big('');
   const menu = !racing || mine < 0; get('menu').hidden = !menu; get('hud').hidden = menu;
-  spray.update(seconds); world.update(now, camera.position, focus, renderer.domElement.height, falls, seconds);
+  spray.update(seconds); world.update(now, camera.position, focus, renderer.domElement.height, falls, collapses, seconds);
   renderer.render(world.scene, camera);
   if (models && !drawn) { drawn = true; ready(); }
 }
 requestAnimationFrame(frame);
 
 loadModels(() => {}).then((m) => { world.furnish(m); shoal = new Shoal(m, spray); world.scene.add(shoal.root); models = m; }, (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera, falls: () => falls, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };

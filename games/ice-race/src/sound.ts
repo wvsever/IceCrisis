@@ -27,13 +27,15 @@ export class Sound {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(loud, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds); o.connect(g).connect(this.out); o.start(t); o.stop(t + seconds + 0.05);
   }
   /** Something heavy at a distance; `loud` is 0 to 1. */
-  far(name: 'crack' | 'calve', loud: number) {
+  far(name: 'crack' | 'calve' | 'pour' | 'roar', loud: number) {
     if (!this.ctx || loud <= 0) return;
     const c = this.ctx, noise = (at: number, seconds: number, type: BiquadFilterType, from: number, to: number, level: number) => {
       const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at; s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + seconds);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, level * loud), t + Math.min(0.12, seconds * 0.1)); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + seconds + 0.05);
     };
     if (name === 'crack') { for (const at of [0, 0.05, 0.13, 0.31]) noise(at, 0.09, 'highpass', 2600, 900, 0.5); noise(0, 0.9, 'lowpass', 300, 70, 0.6); }
+    else if (name === 'pour') { noise(0, 4.6, 'highpass', 1400, 3200, 0.16); noise(0, 4.6, 'bandpass', 500, 240, 0.3); }
+    else if (name === 'roar') { noise(0, 6.5, 'lowpass', 260, 45, 1.1); noise(0.2, 5, 'bandpass', 900, 300, 0.4); for (const at of [0.4, 0.9, 1.3, 1.9]) noise(at, 0.5, 'lowpass', 520, 90, 0.6); }
     else { noise(0, 3.4, 'lowpass', 420, 50, 1); noise(0.03, 2.2, 'bandpass', 1500, 420, 0.55); noise(0.5, 3, 'bandpass', 700, 260, 0.25); this.tone(0, 1.1, 62, 28, 0.5 * loud); }
   }
   play(name: 'ready' | 'go' | 'lap' | 'finish' | 'bump' | 'fish', power = 1) {

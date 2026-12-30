@@ -1,4 +1,4 @@
-import { BLOCK, fallsAt, swell, type Fall } from './calving.ts';
+import { BLOCK, COLLAPSES, CRUMBLES, fallsAt, NEVER, swell, type Fall } from './calving.ts';
 import { FISH, FISH_AWAY, isThere, leapAt, REACH } from './fish.ts';
 import { bank, LENGTH, locate, OBSTACLES, pointAt, slushFrom, wrap } from './track.ts';
 
@@ -25,14 +25,14 @@ export const encode = (gas: number, wheel: number) => (gas + 1) * 3 + wheel + 1;
 export const IDLE = encode(0, 0);
 export const isControl = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 8;
 
-export interface Race { tick: number; boats: Boat[]; /** For each fish the tick until which it stays away. */ fish: number[]; /** Decides when and where ice falls. */ seed: number }
+export interface Race { tick: number; boats: Boat[]; /** For each fish the tick until which it stays away. */ fish: number[]; /** Decides when and where ice falls. */ seed: number; /** The ticks at which the great collapses hit the water. */ great: number[] }
 export interface Bump { boat: number; power: number }
 
 export function gridBoat(place: number): Boat {
   const s = -5 - Math.floor(place / 2) * 7 - (place % 2) * 2.5, side = place % 2 ? 4 : -4, p = pointAt(s, side);
   return { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), vx: 0, vz: 0, spin: 0, helm: 0, progress: s, side, finish: 0, boost: 0 };
 }
-export const newRace = (boats: number, seed = 1): Race => ({ tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => gridBoat(n)), fish: FISH.map(() => -COUNTDOWN - 1e4), seed });
+export const newRace = (boats: number, seed = 1): Race => ({ tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => gridBoat(n)), fish: FISH.map(() => -COUNTDOWN - 1e4), seed, great: COLLAPSES.map(() => NEVER) });
 
 function drive(b: Boat, control: number) {
   const gas = Math.floor(control / 3) - 1, wheel = (control % 3) - 1, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
@@ -133,7 +133,7 @@ export function step(race: Race, controls: readonly number[]): Bump[] {
   race.tick++;
   if (race.tick <= 0) return bumps;
   const before = boats.map((b) => b.progress);
-  const falls = fallsAt(race.seed, race.tick);
+  const falls = fallsAt(race.seed, race.tick, race.great);
   boats.forEach((b, n) => { drive(b, b.finish ? IDLE : controls[n] ?? IDLE); if (falls.length) ride(b, falls); });
   for (let i = 0; i < boats.length; i++) for (let j = i + 1; j < boats.length; j++) {
     if (boats[i]!.finish || boats[j]!.finish) continue;
@@ -146,6 +146,7 @@ export function step(race: Race, controls: readonly number[]): Bump[] {
     const goal = LAPS * LENGTH;
     if (!b.finish && b.progress >= goal) b.finish = race.tick - (b.progress - goal) / Math.max(1e-6, b.progress - before[n]!);
   });
+  COLLAPSES.forEach((c, n) => { if (race.great[n] === NEVER && boats.some((b) => b.progress >= c.at * LENGTH)) race.great[n] = race.tick + CRUMBLES * RATE; });
   catchFish(race);
   return bumps;
 }
