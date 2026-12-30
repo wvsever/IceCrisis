@@ -57,3 +57,43 @@ test('GPU-01 composes canonical models, node ocean, snow and daylight on actual 
     await server.close();
   }
 });
+
+
+// A native-only probe is registered only in its owning lane, never skipped.
+if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-05 native reflection coverage fades smoothly to sky outside the captured image', async ({ browser }, info) => {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  // Use a separate page/context in the configured browser and no external assets.
+  const page = await browser.newPage();
+  const errors = [];
+  let result;
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('No fixture TCP address');
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('http://127.0.0.1:' + address.port + '/gpu-ci/fixtures/reflection-edge.html');
+    await page.waitForFunction(() => window.reflectionEdgeResult !== undefined, undefined, { timeout: 90000 });
+    result = await page.evaluate(() => window.reflectionEdgeResult);
+    expect(result.status, JSON.stringify(result)).toBe('rendered');
+    expect(result.actual).toBe('webgpu');
+    expect(result.widths).toEqual([0.01, 0.02]);
+    expect(result.errors).toEqual([]);
+    const value = name => result.samples[name][0];
+    for (const name of ['outsideLeft', 'leftEdge', 'outsideRight', 'outsideTop', 'outsideBottom', 'behind', 'atEye'])
+      expect(value(name), name).toBeLessThanOrEqual(2);
+    for (const name of ['leftInside', 'center']) expect(value(name), name).toBeGreaterThanOrEqual(250);
+    for (const name of ['leftHalf', 'rightHalf', 'bottomHalf', 'topHalf']) {
+      expect(value(name), name).toBeGreaterThan(30);
+      expect(value(name), name).toBeLessThan(230);
+      expect(Math.abs(value(name) - value('leftHalf')), name).toBeLessThanOrEqual(2);
+    }
+    expect(value('cornerHalf')).toBeGreaterThan(0);
+    expect(value('cornerHalf')).toBeLessThan(value('leftHalf'));
+    expect(errors).toEqual([]);
+  } finally {
+    await info.attach('wg05-reflection-edge', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null,
+      requested: 'webgpu', result, errors }), contentType: 'application/json' });
+    await page.close();
+    await server.close();
+  }
+});

@@ -39,6 +39,25 @@ export function climbLead({ mode, local, climb: { time, from, to } }: Bear): num
   return path > CLIMB_PATH ? (path - CLIMB_PATH) * (left / path) * lunge * lunge * (3 - 2 * lunge) : 0;
 }
 
+/** CPU-only clip state. No mixer, action, skeleton or renderer is shared. */
+export interface ClipBlendSnapshot {
+  clips: { name: string; duration: number; time: number; weight: number }[];
+}
+
+export interface BearAnimationSnapshot {
+  clips: ClipBlendSnapshot;
+  mode: Bear['mode'];
+  flight: number;
+  landed: number;
+  snap: number;
+  bitten: boolean;
+  bites: boolean;
+  stride: number;
+  catchTime: number;
+  sampledTime: number | undefined;
+  arrival: number;
+}
+
 /** Plays factory clips at chosen times and weights. The game state decides both, so nothing can drift out of step. */
 class ClipBlender {
   private readonly mixer: AnimationMixer;
@@ -57,6 +76,31 @@ class ClipBlender {
   }
 
   length(name: string) { return this.actions.get(name)?.getClip().duration ?? 1; }
+
+  snapshot(): ClipBlendSnapshot {
+    return { clips: Array.from(this.actions, ([name, action]) => ({
+      name, duration: this.length(name), time: action.time, weight: this.weights.get(name)!,
+    })) };
+  }
+
+  /** Refuse mismatched asset clips rather than apply a plausible but wrong pose. */
+  restore(snapshot: ClipBlendSnapshot): void {
+    const byName = new Map(snapshot.clips.map(clip => [clip.name, clip]));
+    if (byName.size !== snapshot.clips.length || byName.size !== this.actions.size ||
+        [...this.actions].some(([name]) => {
+          const clip = byName.get(name);
+          return !clip || clip.duration !== this.length(name) || !Number.isFinite(clip.time) ||
+            clip.time < 0 || clip.time > clip.duration || !Number.isFinite(clip.weight) ||
+            clip.weight < 0 || clip.weight > 1;
+        })) throw Error('recovery animation clip mismatch');
+    for (const [name, action] of this.actions) {
+      const clip = byName.get(name)!;
+      action.time = clip.time;
+      action.setEffectiveWeight(clip.weight);
+      this.weights.set(name, clip.weight);
+    }
+    this.mixer.update(0);
+  }
 
   /** Sets a clip's time; loops wrap around, other clips stop on their last pose. */
   at(name: string, time: number, loop = false) {
@@ -114,6 +158,18 @@ export class BearAnimation {
     this.jaw = model.getObjectByName('jaw');
     // The skeleton moves the bear far outside the box of its resting pose.
     model.traverse((o) => { o.frustumCulled = false; });
+  }
+
+  snapshot(): BearAnimationSnapshot {
+    return { clips: this.clips.snapshot(), mode: this.mode, flight: this.flight,
+      landed: this.landed, snap: this.snap, bitten: this.bitten, bites: this.bites,
+      stride: this.stride, catchTime: this.catchTime, sampledTime: this.sampledTime, arrival: this.arrival };
+  }
+
+  restore(snapshot: BearAnimationSnapshot): void {
+    this.clips.restore(snapshot.clips);
+    const { mode, flight, landed, snap, bitten, bites, stride, catchTime, sampledTime, arrival } = snapshot;
+    Object.assign(this, { mode, flight, landed, snap, bitten, bites, stride, catchTime, sampledTime, arrival });
   }
 
   /** The bear jumps and will touch down after this many seconds; Infinity for a jump into the water. */

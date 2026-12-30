@@ -28,6 +28,7 @@ function value(w, backend) {
     frames: ['prints','foam','air','snowfall','all'].map(pass => ({ actual: backend, pass, time: 1.55, draws: 1, changed: 1, hash: 123, alive: { prints: 1, foam: 1, air: 1 } })) };
   if (w.farBerg) return { ...base, frames: ['low','medium','high','high','high'].map(quality => ({ requested: backend, actual: backend, quality, expectedTriangles: 2, submitted: 2, triangles: 2, draws: 1, distinctColors: 2 })) };
   if (w.brash) return { ...base, frames: [{ actual: backend }] };
+  if (w.reflectionEdge) return { ...base, errors: [], result: { actual: backend, status: 'rendered', widths: [0.01,0.02], errors: [], samples: { outsideLeft:[0], leftEdge:[0], outsideRight:[0], outsideTop:[0], outsideBottom:[0], behind:[0], atEye:[0], leftInside:[255], center:[255], leftHalf:[128], rightHalf:[128], bottomHalf:[128], topHalf:[128], cornerHalf:[64] } } };
   if (w.composition) return { ...base, result: { status: 'rendered', actual: backend, seed: 123, models: ['bear'], bearClips: ['walk'], fishClips: ['swim'], first: frame(0), second: frame(60), errors: [] }, errors: [], external: [] };
   return base;
 }
