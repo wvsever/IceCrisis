@@ -997,10 +997,29 @@ jobs:
                   require(model["stage"] == "legacy-approved", "Wrong legacy capture identity")
               if os.environ["VPT_PROFILE"] == "comprehensive":
                   provenance = receipt.get("provenance", {})
-                  require(provenance.get("status") == "verified-transport-and-backend"
+                  # VPT-01F schema 3 verifies every served response before delivery,
+                  # plus live decoded model identity and actual backend per frame.
+                  served = provenance.get("servedBuild", {})
+                  require(provenance.get("schemaVersion") == 3
+                          and provenance.get("status") == "verified-served-build-decoded-instance-and-backend"
                           and provenance.get("checkout") == origin["head"]
-                          and provenance.get("model", {}).get("observedGlbSha256") == origin["modelSha256"],
-                          "Missing comprehensive VPT-01F provenance")
+                          and provenance.get("buildInventorySha256") == receipt["build"]["digest"]
+                          and provenance.get("stageReceiptSha256") == receipt["stageManifestSha256"]
+                          and provenance.get("model", {}).get("observedGlbSha256") == origin["modelSha256"]
+                          and provenance.get("model", {}).get("observation") == "decoded-buffer-and-live-instance-matched"
+                          and served.get("status") == "verified-before-delivery"
+                          and served.get("buildInventorySha256") == receipt["build"]["digest"]
+                          and isinstance(served.get("responseCount"), int)
+                          and served["responseCount"] == len(served.get("responses", [])) > 0,
+                          "Missing or inconsistent schema-3 comprehensive VPT-01F provenance")
+                  witnesses = provenance.get("frames", [])
+                  require(len(witnesses) == len(receipt["captures"])
+                          and all(w.get("id") == c["id"] and w.get("tick") == c["tick"]
+                                  and w.get("pngSha256") == c["sha256"]
+                                  and w.get("requestedBackend") == w.get("actualBackend") == w.get("context") == backend
+                                  and w.get("bearInstance", {}).get("instance", {}).get("source", {}).get("glbSha256") == origin["modelSha256"]
+                                  for w, c in zip(witnesses, receipt["captures"])),
+                          "Inconsistent per-frame VPT-01F provenance")
               cases = receipt["captures"]
               ids = {c["id"] for c in cases}
               require(cases and len(ids) == len(cases), "Duplicate or empty receipt case set")
