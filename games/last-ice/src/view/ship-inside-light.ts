@@ -1,4 +1,4 @@
-import { Color, CubeTexture, DataTexture, DataUtils, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RenderTarget, RepeatWrapping, RGBAFormat, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type InstancedBufferGeometry, type MeshStandardMaterial, type Object3D, type Scene, type Texture } from 'three';
+import { Box3, Color, CubeTexture, DataTexture, DataUtils, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RenderTarget, RepeatWrapping, RGBAFormat, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type InstancedBufferGeometry, type MeshStandardMaterial, type Object3D, type Scene, type Texture } from 'three';
 import type { CubeRenderTarget, WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { place, toPicture } from './light-screen';
@@ -132,7 +132,7 @@ export class RoomLight {
       if (this.mirror.busy || (scene as Scene).overrideMaterial || !(camera as PerspectiveCamera).isPerspectiveCamera) return;
       const drawn = { renderer: renderer as unknown as WebGPURenderer, scene: scene as Scene };
       if (this.taken < 2) this.asked = { ...drawn, group };
-      if (floor !== undefined) this.mirror.asked ??= { ...drawn, camera: camera as PerspectiveCamera, y: floor };
+      if (floor !== undefined && this.mirror.near(mesh, camera.position)) this.mirror.asked ??= { ...drawn, camera: camera as PerspectiveCamera, y: floor };
     };
   }
   /** Takes the picture if it is time for it; the second one also has the light that the walls threw back in the first. */
@@ -170,7 +170,13 @@ export class Mirror {
   busy = false;
   /** The floor that was seen first in the last picture. */
   asked?: { renderer: WebGPURenderer; scene: Scene; camera: PerspectiveCamera; y: number };
+  private readonly reach = new Map<Mesh, Box3>();
   private readonly camera = new PerspectiveCamera(); private target?: RenderTarget; private readonly size = new Vector2();
+  /** From far away a floor may be drawn, behind the walls of the ship, but nobody sees what it mirrors. */
+  near(floor: Mesh, eye: Vector3): boolean {
+    let box = this.reach.get(floor); if (!box) this.reach.set(floor, box = new Box3().setFromObject(floor).expandByVector(new Vector3(8, 60, 8)));
+    return box.containsPoint(eye);
+  }
   /** Draws what the last picture asked for. Call it once before every picture, when everything has its place. */
   draw() {
     this.rooms.some((r) => r.capture()); // One at a time.
