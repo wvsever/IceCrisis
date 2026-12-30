@@ -3,6 +3,7 @@ import { isLight, type LightName } from '../src/rendering/light-names';
 import { QUALITY, isQuality, type QualityName } from '../src/rendering/quality';
 import { isCameraProfile, type CameraProfile } from '../src/camera/profiles';
 import { MAX_REPLAY_TICKS } from './replay-contract';
+import { isDiagnosticView, type DiagnosticView } from '../src/camera/diagnostic-camera';
 
 export const CAPTURE_PROTOCOL = 1;
 export interface CaptureSettings {
@@ -11,6 +12,7 @@ export interface CaptureSettings {
   quality: QualityName;
   light: LightName;
   camera: CameraProfile;
+  diagnosticView?: DiagnosticView;
   viewport: { width: number; height: number };
   dpr: number;
   model: { stage: 'legacy-approved' | 'DEV' | 'TST'; revision: string; sha256: string; selectionCommit?: string };
@@ -39,6 +41,8 @@ export function validateCapturePlan(settings: CaptureSettings, cases: readonly C
       ![width * dpr, height * dpr].every(Number.isSafeInteger) ||
       width * height * dpr * dpr > 3840 * 2160)
     throw new Error('Invalid or unsupported capture viewport/DPR');
+  if (settings.diagnosticView !== undefined && !isDiagnosticView(settings.diagnosticView)) throw Error('Invalid diagnostic view');
+  if (settings.diagnosticView && cases.some(item => item.hud)) throw Error('Diagnostic captures must be HUD-free');
   if (!cases.length || cases.length > 64) throw new Error('Invalid capture case count');
   const ids = new Set<string>();
   for (const item of cases) {

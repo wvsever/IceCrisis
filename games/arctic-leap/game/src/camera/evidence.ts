@@ -1,6 +1,7 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import type { Vec3 } from '../simulation/math';
 import type { BearMode } from '../simulation/simulation';
+import type { DiagnosticCameraFrame } from './diagnostic-camera';
 
 export interface ScreenPoint {
   ndc: [number, number, number] | null;
@@ -40,6 +41,7 @@ export interface CameraFrame {
   correctionRadians: number;
   bear: ScreenPoint;
   landing: ScreenPoint | null;
+  diagnostic?: DiagnosticCameraFrame;
 }
 
 export function measureCamera(tick: number, mode: BearMode, desired: PerspectiveCamera, resolved: PerspectiveCamera,

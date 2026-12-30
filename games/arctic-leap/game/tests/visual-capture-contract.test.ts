@@ -55,3 +55,12 @@ describe('staged capture identity', () => {
     expect(() => validateCapturePlan({ ...settings, quality: 'constructor' as CaptureSettings['quality'] }, [spawn])).toThrow('Invalid');
   });
 });
+
+describe('diagnostic capture plan', () => {
+  it('requires a named view and HUD-free capture', () => {
+    const diagnostic = { ...settings, diagnosticView: 'front' as const };
+    expect(() => validateCapturePlan(diagnostic, [spawn])).toThrow('HUD-free');
+    expect(validateCapturePlan(diagnostic, [{ ...spawn, hud: false }])).toHaveLength(1);
+    expect(() => validateCapturePlan({ ...diagnostic, diagnosticView: 'invalid' as typeof diagnostic.diagnosticView }, [{ ...spawn, hud: false }])).toThrow('Invalid diagnostic');
+  });
+});

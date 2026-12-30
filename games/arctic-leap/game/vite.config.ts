@@ -36,12 +36,17 @@ const drafts = MODEL_IDS.filter((id) => found(`${id}.glb`)), sounds = SOUND_IDS.
 
 export default defineConfig(({ command, mode, isPreview }) => {
   const stage = staticBuildStage({ command, mode, isPreview });
+  // Explicit review builds only; ordinary preview, dev server and default
+  // build cannot enable diagnostic camera selection through a URL parameter.
+  const diagnosticCamera = command === 'build' && (mode === 'vpt-camera' ||
+    (!!stage && process.env.ARCTIC_LEAP_VPT_CAMERA === '1'));
   const staticSelection = stage ? configuredStaticBear({ stage, drafts, sounds }) : null;
   const staged = staticSelection ? null : configuredBear({ command, isPreview, drafts, sounds });
   return ({
   base: './',
   ...(staticSelection ? { publicDir: false as const } : {}),
   define: {
+    'import.meta.env.ARCTIC_LEAP_VPT_CAMERA': JSON.stringify(diagnosticCamera ? '1' : ''),
     'import.meta.env.ARCTIC_LEAP_STATIC_STAGE': JSON.stringify(staticSelection?.stage ?? ''),
     'import.meta.env.ARCTIC_LEAP_STAGED_BEAR': JSON.stringify(staged?.file ?? ''),
     DRAFT_MODELS: JSON.stringify(command === 'serve' && !isPreview ? drafts : []),

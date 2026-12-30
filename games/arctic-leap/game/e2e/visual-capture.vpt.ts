@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
+import { isDiagnosticView } from '../src/camera/diagnostic-camera';
 
 /** Explicit opt-in; default Playwright testMatch does not include .vpt.ts. */
 test('repeat actual playable screenshot in fresh isolated browser contexts', async ({ browser, baseURL }, info) => {
@@ -17,13 +18,15 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
     sha256: 'd86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a' };
   if (!staged && environment.VPT_MODEL_REVISION && environment.VPT_MODEL_REVISION !== model.sha256)
     throw Error('Requested legacy workflow digest does not match engine model');
+  const diagnostic = environment.VPT_DIAGNOSTIC_VIEW;
+  if (diagnostic !== undefined && !isDiagnosticView(diagnostic)) throw Error('Unknown diagnostic camera view');
   const settings: CaptureSettings = { seed: 20261227, backend, quality: 'low', light: 'daylight',
     camera: 'steady', viewport: environment.VPT_SMOKE === '1' ? { width: 640, height: 360 } : { width: 1920, height: 1080 }, dpr: 1,
-    model };
+    model, ...(diagnostic ? { diagnosticView: diagnostic } : {}) };
   const out = info.outputPath('vpt');
   await mkdir(out, { recursive: true });
   const run = (directory: string) => runVisualCapture(browser, { settings, baseURL: baseURL!,
-    outputDir: join(out, directory), cases: [{ id: 'engine-spawn', tick: 0, hud: true }, { id: 'engine-tick-2', tick: 2, hud: false }],
+    outputDir: join(out, directory), cases: [{ id: 'engine-spawn', tick: 0, hud: !diagnostic }, { id: 'engine-tick-2', tick: 2, hud: false }],
     tape: () => Array.from({ length: 2 }, () => ({ moveX: 0, moveZ: 0, aimYaw: 0, aimPitch: Math.PI / 4,
       walk: false, charge: false, cancel: false, catch: false, climb: false })) });
   const a = await run('first'), b = await run('second');

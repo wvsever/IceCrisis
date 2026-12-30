@@ -42,6 +42,11 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
   if (frame.state.tick !== tick || frame.camera?.tick !== tick || frame.camera.mode !== frame.state.bear.mode ||
       frame.drawn.main.calls <= 0 || frame.drawn.main.triangles <= 0)
     throw new Error('Missing matching rendered frame at tick ' + tick);
+  const diagnostic = frame.camera.diagnostic;
+  if (settings.diagnosticView !== diagnostic?.view ||
+      (diagnostic && (!diagnostic.targetProjection.inFrustum ||
+        !diagnostic.targetProjection.ndc || diagnostic.targetProjection.ndc.slice(0, 2).some(v => Math.abs(v) > 1e-6))))
+    throw Error('Missing or mismatched presented diagnostic camera');
   if (frame.desiredCamera.profile !== settings.camera || frame.drawn.quality !== settings.quality ||
       frame.viewport.width !== settings.viewport.width || frame.viewport.height !== settings.viewport.height ||
       frame.viewport.dpr !== settings.dpr ||
@@ -167,7 +172,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       throw Error('Preview stage receipt differs from selected static build');
     const { identity } = await startReplay(page, { seed: settings.seed, quality: settings.quality,
       light: settings.light, expectedBackend: settings.backend,
-      backendParameters: { backend: settings.backend, camera: settings.camera } });
+      backendParameters: { backend: settings.backend, camera: settings.camera,
+        ...(settings.diagnosticView ? { vptCamera: settings.diagnosticView } : {}) } });
     const assetReceipts = await Promise.all(receipts);
     const assets = verifyAssetReceipts(expectedPaths, assetReceipts, files);
     if (assets.files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)
@@ -222,7 +228,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
       settings, stageManifest, stageManifestSha256: sha256(stageBytes), browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
       courseSha256, tapeSha256, assets, captures,
-      limitations: ['Synthetic frame clock; not a performance benchmark', 'Camera control uses normal gameplay profiles; diagnostic anatomical transforms require a separately qualified presentation interface',
+      limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection does not prove pixel visibility or neutral lighting',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
     await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, sessions: [assetReceipts] }, staged);
     return result;
