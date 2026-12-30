@@ -1,0 +1,34 @@
+# VPT-01E — Environmental screenshot catalogue (protocol 1)
+
+Scope: original game screenshots only, using the VPT-01B shared browser capture engine. No shader, asset, weather, lighting, character, gameplay or CI-routing changes. See [visual playtesting](visual-playtesting.md) and [shared capture interface](../game/e2e/visual-capture.md).
+
+## Explicit bounded sessions
+
+From `games/arctic-leap/game/`, use the existing exact-checkout verified static build, installed locked dependencies and software Chromium configuration:
+
+```sh
+HEAD_SHA="$(git rev-parse HEAD)" GPU_CI_BACKEND=webgl2 VPT_ENV_SLICE=landscape-daylight-low npx --no-install playwright test --config playwright.visual-capture-environment.config.mjs --forbid-only
+```
+
+The same command works with the explicit `webgpu` backend selection, subject to actual startup success. For DEV/TST supply the shared stage environment and verified isolated build. No fallback is allowed. Set VPT_SMOKE=1 only for explicitly smaller smoke evidence. Full captures are 1920 × 1080 DPR 1.
+
+Each slice is independently bounded: one session, at most three originals, 600-second test timeout, one worker, no retries. VPT-01A owns routing the selected slices through the existing optional workflow, exact build inventory, artifact byte bounds and retention; the current targeted workflow still runs its engine witness, not this catalogue. Do not execute every slice as a required PR check. The full requested matrix is 15 slices × 2 explicit backends, at most 90 originals; dispatch selective slices, not an unmeasured full run.
+
+| Slice | Seed | Camera | Checkpoints / purpose |
+| --- | --- | --- | --- |
+| landscape-{daylight,overcast,golden-hour,aurora}-{low,medium,high} | 20261227 | wide | spawn clean, spawn HUD, tick 2 clean; matched lighting, ice, water, distant scenery, atmosphere and readability |
+| gameplay-daylight-medium | 20261227 | steady | same spawn and tick 2 with ordinary gameplay composition |
+| gameplay-catch-daylight-medium | 20261227 | steady | deterministic witness airborne, catch and landing for fish and readability |
+| gameplay-recovery-daylight-medium | 2 | steady | deterministic witness water entry, swimming and climbing for splash/wake review |
+
+Both backends request the same slice IDs. Aurora is the available polar-night profile; independent night without aurora is unsupported. WebGPU aurora must succeed on the actual backend before it is considered captured (WG-04.5 remains separate). Medium/high reflect different quality choices; low intentionally uses sky-only reflections. A panorama or gameplay view is an inspection opportunity, not proof that every effect or feature is visible. Environmental free-camera and isolated weather/material/effect controls remain unsupported; do not fake a close-up or claim coverage from an intended target. Tick 2 is a short motion sample, not drift or wave continuity evidence. Further bounded sequences and close-ups depend on qualified presentation controls and observed visibility.
+
+## Evidence and comparisons
+
+Retain environment-plan.json even for failed runs. On success retain environment-index.json, index.md, originals/capture-run.json and all original PNGs. The shared engine verifies loaded model bytes, exact checkout, actual backend and frame readiness; the index labels all images UNREVIEWED. Failures are not captures. VPT-01F/G must link the exact artifact and verify retrieval and decode before review. No PNG attachment duplication or thumbnails in lieu of originals.
+
+Compare matching slice ID, case ID, backend, quality, viewport/DPR, lighting, seed, tape/course digest, HUD and recorded camera between revisions. Record explicit changes to model and scene dependencies. Camera/tick/seed drift invalidates a matched comparison unless specifically documented as the subject of change. Different quality, lighting or backend is a controlled comparison axis, not exact pixel equivalence. If a changed simulation alters the witness tick or tape, report that comparison as unmatched. Do not edit the images. Report observed defects with case ID, original digest/link, region, severity, expected appearance and suspected owner (GPU-04 water, GPU-05 ice, GPU-06/PB-10 light, GPU-07 effects, GPU-08/VP-06 scenery, VP-07 fish, WG-05–07 backend). Mark absent/occluded targets and request a new qualified case. No independent review or release/physical GPU qualification is implied.
+
+## Verification status
+
+Catalogue code and contract tests are distinct from executed browser evidence. Actual images, optional workflow integration, unsupported cases and independent before/after review remain open until verified on exact-head runs.
