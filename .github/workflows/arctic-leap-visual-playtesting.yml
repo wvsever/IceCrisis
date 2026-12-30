@@ -48,7 +48,6 @@ on:
 permissions:
   contents: read
   actions: read
-  pull-requests: read
 concurrency:
   group: arctic-vpt-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -94,7 +93,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -114,8 +113,11 @@ jobs:
             if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then exit 1; fi
             # Verify infrastructure edits even before the capture engine lands.
             # Unrelated visual edits still avoid an unnecessary build.
-            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[].filename' > "$RUNNER_TEMP/vpt-changed-paths"
-            if grep -Fxq '.github/workflows/arctic-leap-visual-playtesting.yml' "$RUNNER_TEMP/vpt-changed-paths"; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            workflow=.github/workflows/arctic-leap-visual-playtesting.yml
+            base_blob="$(gh api "repos/$GITHUB_REPOSITORY/contents/$workflow?ref=$BASE_SHA" --jq .sha)"
+            head_blob="$(git rev-parse "$HEAD_SHA:$workflow")"
+            if [[ "$base_blob" != "$head_blob" ]]; then
               PROFILE=preflight
               echo "::notice::Infrastructure change: verifying build only."
             else
@@ -282,8 +284,7 @@ jobs:
           sparse-checkout: |
             games/arctic-leap/game
             games/arctic-leap/factory
-            games/arctic-leap/docs/owner-approved-models.md
-          sparse-checkout-cone-mode: false
+            games/arctic-leap/docs
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
