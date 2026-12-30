@@ -5,6 +5,12 @@ import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
 export function newDomainValue(w, head, backend) {
   const base = { head, requested: backend, actual: backend, status: 'verified', errors: [], external: [] };
   const frame = { requested: backend, actual: backend, draws: 1, triangles: 2, distinctColors: 17 };
+  if (w.playableNight) {
+    const graphics = { backend, phase: 'ready', gpuFailure: null, gpuFramesCompleted: 2 };
+    return { ...base, status: 'playable-night', light: 'aurora', quality: 'low', seed: 123,
+      before: graphics, after: graphics, draws: 2, triangles: 10, airborneTick: 12, frozenTick: 15,
+      pausedTick: 15, canvasRemoved: true };
+  }
   if (w.playableLoss) {
     const snap=(tick,frames,phase='ready')=>({actual:'webgpu',paused:phase==='lost',
       graphics:{backend:'webgpu',phase,gpuFailure:phase==='lost'?'Device lost':null,gpuFramesCompleted:frames,nodePresentedFrames:frames,
