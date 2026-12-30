@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { reliefTexture } from '../src/rendering/snow-pattern';
 import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';
-import { DEFAULT_SEED, generateCourse } from '../src/world/generate';
+import { DEFAULT_SEED, LAUNCH_SEED, generateCourse } from '../src/world/generate';
 
 const digest = async (data: string | Uint8Array<ArrayBuffer>) => {
   const hash = await crypto.subtle.digest('SHA-256', typeof data === 'string' ? new TextEncoder().encode(data) : data);
@@ -66,6 +66,6 @@ test('courses and snow relief stay as they are, to the last bit', async () => {
   // Course fingerprints intentionally refreshed after stable closest-point tie handling (0d245afe).
   // Node/Chromium rounding must not select different equal-distance fish-path endpoints.
   // Preserve exact generated-course and snow-relief regression coverage.
-  expect(await Promise.all([DEFAULT_SEED, 1, 7].map((seed) => digest(JSON.stringify(generateCourse(seed)))))).toEqual(['669903f1d7baaf4c', '014a4ee2d900da6a', '5ca9895f1c1df7d6']);
+  expect(await Promise.all([DEFAULT_SEED, 1, 7, LAUNCH_SEED].map((seed) => digest(JSON.stringify(generateCourse(seed)))))).toEqual(['669903f1d7baaf4c', '014a4ee2d900da6a', '5ca9895f1c1df7d6', '3a81f2ffdedff1a6']);
   expect(await digest(reliefTexture().image.data as Uint8Array<ArrayBuffer>)).toBe('c726c17361cb39c5');
 });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { DebugView } from '../src/game';
-import { MODEL_IDS } from '../src/assets/ids';
+import { modelsFor } from '../src/assets/ids';
+import { generateCourse } from '../src/world/generate';
 import { sha256, writeRuntimeEvidence, type AssetReceipt } from './runtime-evidence.mjs';
 
 type Harness = Window & {
@@ -34,7 +35,7 @@ test('playable WebGL 2 context loss freezes simulation, restores drawing and rel
   // Disable HTTP caching only in this functional witness so every startup produces
   // observable response bodies. This test is not a cache or performance benchmark.
   await page.route('**/models/**', route => route.continue());
-  const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+  const expectedPaths = modelsFor(generateCourse(seed)).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
   const assetReads: Promise<AssetReceipt>[] = [], assetSessions: AssetReceipt[][] = [];
   let cursor = 0;
   page.on('response', response => {

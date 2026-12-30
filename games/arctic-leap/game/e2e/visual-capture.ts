@@ -1,8 +1,9 @@
 /** Browser-only test orchestration. Never imported by the game bundle. */
 import type { Browser, Page } from '@playwright/test';
-import { mkdir, readFile, writeFile, join, checkoutHead, environment, resolveCaptureStage } from './visual-capture-io.mjs';
+import { mkdir, readFile, writeFile, join, checkoutHead, environment, resolveCaptureStage, captureWorkerResources } from './visual-capture-io.mjs';
 import type { DebugView } from '../src/game';
-import { MODEL_IDS } from '../src/assets/ids';
+import { modelsFor } from '../src/assets/ids';
+import { generateCourse } from '../src/world/generate';
 import type { Course } from '../src/simulation/course';
 import type { Controls } from '../src/simulation/simulation';
 import { courseProfile } from '../src/world/generate';
@@ -16,7 +17,6 @@ import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureM
 import { servedPath, verifyServedFile, type ServedResponse } from './served-build.mjs';
 
 type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string; gpu10Presentation(): Promise<void> };
-const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
 const bearPath = 'models/polar-bear-cub.glb';
 
 async function snapshot(page: Page) {
@@ -125,6 +125,7 @@ export interface CaptureRun {
  * deadline; capture files never overwrite an earlier run. */
 export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   const cases = validateCapturePlan(run.settings, run.cases), settings = structuredClone(run.settings);
+  const expectedPaths = modelsFor(generateCourse(settings.seed)).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
   const base = new URL(run.baseURL);
   if (base.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(base.hostname) || base.pathname !== '/' ||
       base.username || base.password || base.search || base.hash)
@@ -135,6 +136,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   const errors: string[] = [], receipts: Promise<AssetReceipt>[] = [];
   let context: Awaited<ReturnType<Browser['newContext']>> | undefined;
   const started = performance.now();
+  const resourcesAtStart = captureWorkerResources();
   let phaseStarted = started;
   const phases: { name: string; elapsedMs: number }[] = [];
   const images: { id: string; screenshotMs: number; verificationAndWriteMs: number; bytes: number }[] = [];
@@ -375,19 +377,37 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     throw error;
   } finally {
     enter('browser-close');
-    try { await context?.close(); } finally {
+    try { await context?.close(); } catch (error) {
+      completed = false;
+      throw error;
+    } finally {
       enter('finished');
       // Diagnostic timing is deliberately outside deterministic/provenance receipts.
       // Browser startup includes context, routes and stage request; game startup
       // includes decode/compilation/readiness. Screenshot time is not GPU-only.
       try {
-        await writeFile(join(run.outputDir, 'capture-performance.json'), JSON.stringify({
-          schemaVersion: 1, checkout: actualHead, settings, status: completed ? 'captured' : 'failed',
-          elapsedMs: performance.now() - started, phases, images,
+        const resourcesAtEnd = captureWorkerResources();
+        const worker = { scope: 'node-playwright-worker', startRssBytes: resourcesAtStart.rssBytes,
+          endRssBytes: resourcesAtEnd.rssBytes, lifetimePeakRssBytes: resourcesAtEnd.lifetimePeakRssBytes,
+          userCpuMicros: resourcesAtEnd.userCpuMicros - resourcesAtStart.userCpuMicros,
+          systemCpuMicros: resourcesAtEnd.systemCpuMicros - resourcesAtStart.systemCpuMicros };
+        const report = { schemaVersion: 1, checkout: actualHead, settings, status: completed ? 'captured' : 'failed',
+          elapsedMs: performance.now() - started, phases, images, worker,
           limitations: ['Node monotonic wall time; screenshot includes CSS, compositor readback and PNG encoding',
             'Game startup combines model decoding, pipeline compilation and readiness; not isolated GPU timing',
-            'No speedup or visual equivalence claim']
-        }, null, 2), { flag: 'wx' });
+            'Worker memory and CPU exclude Chromium, preview server and GPU; peak is process-lifetime, not session-specific',
+            'No speedup or visual equivalence claim'] };
+        await writeFile(join(run.outputDir, 'capture-performance.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
+        // Bounded machine-readable summary is visible in Actions logs even when
+        // the reviewing agent cannot retrieve binary evidence artifacts.
+        const phaseMs: Record<string, number> = Object.create(null);
+        for (const phase of phases) {
+          const name = phase.name.split(':')[0]!;
+          phaseMs[name] = (phaseMs[name] ?? 0) + phase.elapsedMs;
+        }
+        console.log('[vpt-performance] ' + JSON.stringify({ schemaVersion: 1, checkout: actualHead,
+          backend: settings.backend, model: settings.model, status: report.status,
+          elapsedMs: report.elapsedMs, phaseMs, images, worker }));
       } catch (error) { console.error('VPT performance report unavailable: ' + String(error)); }
     }
   }

@@ -1,5 +1,6 @@
 /** VPT-01E strict environmental comparison. Local files only; artifact origin
  * and full image decoding are VPT-01G responsibilities. No artistic judgement. */
+import { readFileSync } from 'node:fs';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,6 +18,18 @@ const byId = rows => {
   return map;
 };
 
+const registry = JSON.parse(readFileSync(new URL('./visual-capture-environment-registry.json', import.meta.url), 'utf8'));
+function requireRegisteredPlan(plan) {
+  require(registry.schemaVersion === 1 && registry.catalogueVersion === plan.version, 'unsupported catalogue registry');
+  const entry = registry.slices.find(s => s.id === plan.slice?.id);
+  require(entry, 'unknown environmental slice');
+  const {caseIds,...slice} = entry;
+  require(same(slice,plan.slice), 'unregistered slice configuration');
+  const cases = byId(plan.cases);
+  require(cases.size === caseIds.length && caseIds.every(id=>cases.has(id)), 'incomplete registered case inventory');
+  return cases;
+}
+
 export function validateEnvironmentReceipts(plan,index,run) {
   require(plan.version === 1 && index.version === 1 && run.captureProtocol === 1 &&
     index.planSha256 === sha256(JSON.stringify(plan)), 'plan digest or protocol mismatch');
@@ -32,7 +45,7 @@ export function validateEnvironmentReceipts(plan,index,run) {
   require(hex(run.courseSha256,64) && hex(run.tapeSha256,64) &&
     index.courseSha256 === run.courseSha256 && index.tapeSha256 === run.tapeSha256 &&
     hex(index.assetsDigest,64) && index.assetsDigest === run.assets.digest, 'replay or asset identity mismatch');
-  const planned = byId(plan.cases), indexed = byId(index.cases), observed = byId(run.captures);
+  const planned = requireRegisteredPlan(plan), indexed = byId(index.cases), observed = byId(run.captures);
   require(planned.size === indexed.size && planned.size === observed.size, 'case inventory mismatch');
   for (const [id,p] of planned) {
     const i = indexed.get(id), c = observed.get(id);
@@ -86,6 +99,8 @@ export async function readEnvironment(directory) {
 /** Strict comparisons permit intended shader/build changes, not silent changes
  * in camera, simulation, model, environment or loaded asset dependencies. */
 export function compareEnvironment(before,after,allowedAssetChanges = []) {
+  requireRegisteredPlan(before.plan);
+  requireRegisteredPlan(after.plan);
   const a=before.run,b=after.run;
   const {model:modelA,...settingsA}=a.settings, {model:modelB,...settingsB}=b.settings;
   const {selectionCommit:selectionA,...bearA}=modelA, {selectionCommit:selectionB,...bearB}=modelB;
@@ -103,7 +118,8 @@ export function compareEnvironment(before,after,allowedAssetChanges = []) {
     new Set(allowedAssetChanges).size === allowedAssetChanges.length &&
     same(changes,[...allowedAssetChanges].sort()), 'undeclared or unsupported asset changes: ' + changes.join(', '));
   const left=byId(a.captures),right=byId(b.captures);
-  require(left.size===right.size, 'case count mismatch');
+  require(left.size===right.size && left.size===before.plan.cases.length &&
+    before.plan.cases.every(c=>left.has(c.id)&&right.has(c.id)), 'case count mismatch');
   const pa=byId(a.provenance.frames),pb=byId(b.provenance.frames);
   const frames=[...left].sort(([x],[y])=>x.localeCompare(y)).map(([id,c])=>{
     const d=right.get(id),p=pa.get(id),q=pb.get(id);
@@ -124,12 +140,60 @@ export function compareEnvironment(before,after,allowedAssetChanges = []) {
       'A matched pair is not proof of improved or equivalent visual quality.']};
 }
 
+/** Controlled profile comparison is NOT a revision comparison. Both originals
+ * must be from the same immutable checkout/model, with a single named axis.
+ * Caller must pass independently verified local evidence (readEnvironment).
+ * Camera and simulation remain fixed, even for backend comparisons. */
+export function compareEnvironmentAxis(before,after,axis) {
+  require(['quality','light','backend'].includes(axis), 'unknown comparison axis');
+  requireRegisteredPlan(before.plan);
+  requireRegisteredPlan(after.plan);
+  const a=before.run,b=after.run;
+  const { [axis]:valueA, ...settingsA }=a.settings;
+  const { [axis]:valueB, ...settingsB }=b.settings;
+  const { id:idA, [axis]:sliceValueA, ...sliceA }=before.plan.slice;
+  const { id:idB, [axis]:sliceValueB, ...sliceB }=after.plan.slice;
+  require(valueA !== valueB && same(settingsA,settingsB) &&
+    same(sliceA,sliceB) && (axis==='backend' ? idA===idB : valueA===sliceValueA && valueB===sliceValueB),
+    'comparison must vary only the declared axis');
+  require(a.checkout===b.checkout && a.build.digest===b.build.digest &&
+    a.assets.digest===b.assets.digest && a.courseSha256===b.courseSha256 &&
+    a.tapeSha256===b.tapeSha256 && same(before.plan.cases,after.plan.cases) &&
+    a.browser===b.browser && a.userAgent===b.userAgent && same(a.host,b.host),
+    'controlled comparison requires the same build, asset inventory and replay');
+  const left=byId(a.captures),right=byId(b.captures);
+  const pa=byId(a.provenance.frames),pb=byId(b.provenance.frames);
+  require(left.size===right.size && left.size===before.plan.cases.length &&
+    before.plan.cases.every(c=>left.has(c.id)&&right.has(c.id)), 'case count mismatch');
+  const frames=[...left].sort(([x],[y])=>x.localeCompare(y)).map(([id,c])=>{
+    const d=right.get(id),p=pa.get(id),q=pb.get(id);
+    require(d && p && q && c.tick===d.tick && c.hud===d.hud && c.stateSha256===d.stateSha256 &&
+      same(c.frame.camera,d.frame.camera) && same(c.frame.desiredCamera,d.frame.desiredCamera) &&
+      same(c.frame.aim,d.frame.aim) && p.actualBackend===a.settings.backend && q.actualBackend===b.settings.backend &&
+      p.threeRevision===q.threeRevision && p.environment===q.environment &&
+      (axis==='backend' || (p.renderer===q.renderer && same(p.adapter,q.adapter) && same(p.device,q.device))),
+      'state, camera or uncontrolled renderer mismatch ' + id);
+    return {id,tick:c.tick,before:{file:'originals/'+c.file,sha256:c.sha256},
+      after:{file:'originals/'+d.file,sha256:d.sha256},identicalPng:c.sha256===d.sha256,
+      beforeRenderer:{backend:p.actualBackend,renderer:p.renderer,adapter:p.adapter,device:p.device},
+      afterRenderer:{backend:q.actualBackend,renderer:q.renderer,adapter:q.adapter,device:q.device}};
+  });
+  return {status:'controlled-axis-review',axis,checkout:a.checkout,buildDigest:a.build.digest,
+    resolution:a.settings.viewport.width===1920?'full-review':'smoke-only',
+    before:{slice:idA,value:valueA},after:{slice:idB,value:valueB},frames,
+    visualInspection:'NOT_ATTESTED',limitations:['PNG headers and hashes verified, not decoded pixels or artifact origin.',
+      'Different profiles are deliberately not pixel-equivalence or revision-improvement evidence.',
+      'Backend comparisons include renderer/adapter/device differences; software captures do not qualify physical hardware.']};
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   try {
-    require(process.argv.length===4 || process.argv.length===5,
-      'usage: node e2e/visual-capture-environment-compare.mjs BEFORE AFTER [JSON changed asset paths]');
-    const allowed=process.argv[4]===undefined?[]:JSON.parse(process.argv[4]);
-    console.log(JSON.stringify(compareEnvironment(await readEnvironment(process.argv[2]),
-      await readEnvironment(process.argv[3]),allowed),null,2));
+    require(process.argv.length===4 || process.argv.length===5 || (process.argv.length===6 && process.argv[4]==='--axis'),
+      'usage: node e2e/visual-capture-environment-compare.mjs BEFORE AFTER [JSON changed asset paths | --axis quality|light|backend]');
+    const before=await readEnvironment(process.argv[2]),after=await readEnvironment(process.argv[3]);
+    const report=process.argv[4]==='--axis'
+      ? compareEnvironmentAxis(before,after,process.argv[5])
+      : compareEnvironment(before,after,process.argv[4]===undefined?[]:JSON.parse(process.argv[4]));
+    console.log(JSON.stringify(report,null,2));
   } catch(error) { console.error(String(error)); process.exitCode=1; }
 }

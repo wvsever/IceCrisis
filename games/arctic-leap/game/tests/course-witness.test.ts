@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { JUMP, RECOVERY } from '../src/simulation/constants';
-import { generateCourse, DEFAULT_SEED } from '../src/world/generate';
+import { generateCourse, DEFAULT_SEED, LAUNCH_SEED } from '../src/world/generate';
 import { buildCourseWitness, replayCourseWitness } from '../src/world/course-witness';
 import { makeCourse, makeFloe } from './helpers';
 
 describe('VP-04 uninterrupted course witnesses', () => {
-  test.each([DEFAULT_SEED, 1, 2, 3])('seed %i reaches the finish with actual discrete controls', seed => {
+  test.each([DEFAULT_SEED, LAUNCH_SEED, 1, 2, 3])('seed %i reaches the finish with actual discrete controls', seed => {
     const course = generateCourse(seed);
     const witness = buildCourseWitness(course, seed === 2);
     expect(witness.problem).toBeNull();

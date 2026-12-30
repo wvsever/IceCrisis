@@ -9,7 +9,9 @@ import type { BearPoseFrame } from '../src/rendering/diagnostic-bear-pose';
 import { ISOLATED_BACKGROUND } from '../src/rendering/diagnostic-isolation';
 import type { DiagnosticIsolationFrame } from '../src/rendering/diagnostic-isolation';
 
-export const ANATOMY_CATALOGUE_VERSION = 6;
+import type { CaptureCase, CaptureSettings } from './visual-capture-contract';
+
+export const ANATOMY_CATALOGUE_VERSION = 7;
 export const ANATOMY_SEED = 20261227;
 export const ANATOMY_VIEWPORT = { width: 1920, height: 1080 } as const;
 export type NamedView = DiagnosticView;
@@ -253,4 +255,59 @@ export function requireAnatomyIsolation(item: AnatomyCase, frame: unknown) {
       !Array.isArray(isolation.backgroundLinearRGB) || isolation.backgroundLinearRGB.length !== 3 ||
       isolation.backgroundLinearRGB.some(value => value !== ISOLATED_BACKGROUND))
     throw Error('Missing or inconsistent isolated anatomical scene: ' + item.id);
+}
+
+/** Camera-only reuse is experimental and explicitly selected. Never group
+ * cases merely because they share a view or stage; the current engine only
+ * supports isolated neutral bare geometry at spawn, without pose diagnostics. */
+export function planAnatomyBatch(profile: string, selected: readonly AnatomyCase[], optIn: string | undefined) {
+  if (optIn === undefined || optIn === '0') return undefined;
+  if (optIn !== '1') throw Error('VPT_ANATOMY_CAMERA_BATCH must be 0 or 1');
+  const expected = selectAnatomyCases('isolated-geometry');
+  if (profile !== 'isolated-geometry' || selected.length !== expected.length ||
+      selected.length < 2 || selected.length > 16 ||
+      new Set(selected.map(item => item.id)).size !== selected.length ||
+      new Set(selected.map(item => item.view)).size !== selected.length ||
+      selected.some(item => !expected.some(spec => spec === item) || item.blockedBy || item.requiredBackend ||
+        item.tick !== 0 || item.hud || !item.view || item.profile !== 'steady' ||
+        item.diagnosticLight !== 'neutral' || item.diagnosticSurface !== 'geometry' ||
+        item.diagnosticEnvironment !== 'isolated' || item.diagnosticPose !== undefined))
+    throw Error('Camera batching requires the complete isolated-geometry profile without a targeted case');
+  const items = [...selected].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const cases: CaptureCase[] = items.map(item => ({ id: item.id, tick: item.tick, hud: item.hud, diagnosticView: item.view! }));
+  return { items, cases, firstView: items[0]!.view!, directory: 'camera-batch' } as const;
+}
+
+type AnatomyBatchPlan = NonNullable<ReturnType<typeof planAnatomyBatch>>;
+type AnatomyBatchResult = {
+  settings: CaptureSettings;
+  cameraBatch?: { schema: number; contexts: number; cameraRedraws: number; startupMs: number; captureMs: number };
+  captures: readonly { id: string; tick: number; hud: boolean; diagnosticView?: DiagnosticView;
+    file: string; sha256: string; stateSha256: string; frame: { camera: unknown } }[];
+};
+/** A batch is atomic at the catalogue boundary: no entries become captured
+ * until every case and the shared engine ledger have been checked. */
+export function requireAnatomyBatch(plan: AnatomyBatchPlan, result: AnatomyBatchResult) {
+  const ledger = result.cameraBatch, settings = result.settings;
+  if (!ledger || ledger.schema !== 1 || ledger.contexts !== 1 || ledger.cameraRedraws !== plan.items.length - 1 ||
+      ![ledger.startupMs, ledger.captureMs].every(value => Number.isFinite(value) && value >= 0) ||
+      settings.diagnosticCameraBatch !== true || settings.diagnosticView !== plan.firstView ||
+      settings.diagnosticLight !== 'neutral' || settings.diagnosticSurface !== 'geometry' ||
+      settings.diagnosticEnvironment !== 'isolated' || settings.diagnosticPose !== undefined || settings.camera !== 'steady' ||
+      result.captures.length !== plan.items.length)
+    throw Error('Incomplete or inconsistent anatomy camera batch ledger');
+  const stateHash = result.captures[0]?.stateSha256;
+  if (!stateHash || !/^[0-9a-f]{64}$/.test(stateHash)) throw Error('Missing frozen anatomy batch state identity');
+  for (const [i, item] of plan.items.entries()) {
+    const capture = result.captures[i]!;
+    if (capture.id !== item.id || capture.tick !== item.tick || capture.hud !== item.hud ||
+        capture.diagnosticView !== item.view || capture.file !== item.id + '.png' ||
+        !/^[0-9a-f]{64}$/.test(capture.sha256) || capture.stateSha256 !== stateHash)
+      throw Error('Unexpected case, PNG or frozen state in anatomy camera batch: ' + item.id);
+    requireAnatomyCamera(item, capture.frame.camera);
+    requireAnatomyPresentation(item, capture.frame.camera);
+    requireAnatomyPose(item, capture.frame.camera);
+    requireAnatomyIsolation(item, capture.frame.camera);
+  }
+  return ledger;
 }

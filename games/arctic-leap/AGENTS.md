@@ -7,7 +7,7 @@ Follow the [repository-wide WebGPU-first policy](../../AGENTS.md#mandatory-webgp
 ## Scope and reconciliation
 Read the root AGENTS.md for connector-first lossless transfer and exact-head verification; its 2D sprite rules do not apply here. Do not edit root 2D assets, workflows or manifests, Nightrunner or private Keystone implementation. Inspect the latest main commit, open PRs, issue claims and candidate refs before work; pin exact revision and reconcile overlapping changes. Own one canonical asset ID per candidate PR. Factory tooling PRs must be independently scoped and must not submit or promote artwork.
 
-The game itself is implemented in `games/arctic-leap/game/` (see [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md)). Keep game PRs separate from factory and artwork PRs. Review-only development assets follow the development asset lane below. Game code must not import factory code, commit draft or placeholder binaries to `candidates/` or `assets/`, or ship unaccepted assets in a release. The only exception is the [five models approved by the owner](docs/owner-approved-models.md).
+The game itself is implemented in `games/arctic-leap/game/` (see [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md)). Keep game PRs separate from factory and artwork PRs. Review-only development assets follow the development asset lane below. Game code must not import factory code, commit draft or placeholder binaries to `candidates/` or `assets/`, or ship unaccepted assets in a release. The only exception is the [models listed as approved by the owner](docs/owner-approved-models.md).
 
 ## Engineering coordination
 The isolated [engineering allocation ledger](engineering/README.md) is separate from production asset leases. It is not a deployed shared service. A session ID, issue assignee or GitHub comment is not an authenticated exclusive claim. Never provision a personal replacement ledger to simulate shared exclusivity. Before implementation, inspect open issues, exact PR heads and changed paths; avoid overlapping scopes, report unresolved collisions, and reconcile merged implementations against actual acceptance criteria. Register and verify exact-head CI evidence before declaring work verified. Do not equate merged implementation with verified closure or release readiness.
@@ -34,7 +34,7 @@ Follow the [stage lifecycle](docs/polar-bear-lifecycle.md). PB specialists own s
 
 Merging the authority implementation or its documentation does not activate production authority or remove the production stop above. Factory tooling and synthetic QA can proceed without production authority.
 
-**Exception by the owner (28 December 2026):** the [five models approved by the owner](docs/owner-approved-models.md) may be committed under `game/public/models/` and ship with the game. This covers exactly the files listed there. It gives no agent permission to publish, promote or replace any other asset, or a new version of these.
+**Exception by the owner (28 December 2026, widened on 30 December 2026 for three more ice floes):** the [models listed as approved by the owner](docs/owner-approved-models.md) may be committed under `game/public/models/` and ship with the game. This covers exactly the files listed there. It gives no agent permission to publish, promote or replace any other asset, or a new version of these.
 
 ## Discover, produce, publish and review
 - Build drafts with [the producer](docs/producer.md). It writes validated candidate folders outside the repository and never publishes them.

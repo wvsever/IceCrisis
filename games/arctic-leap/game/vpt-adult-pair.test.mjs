@@ -18,17 +18,19 @@ const modify = mutate => input => { const result = stub(input); mutate(result.re
 test('paired plan freezes both revisions and identical checkout, backend and profiles', () => {
   const result = plan();
   assert.equal(result.status, 'PLAN_ONLY');
-  assert.equal(result.phases.length, 3);
+  assert.equal(result.phases.length, 17);
   for (const phase of result.phases) {
     assert.equal(phase.baseline.commit, gameCommit);
     assert.equal(phase.correction.commit, gameCommit);
     assert.equal(phase.baseline.model_revision, baseline.revision);
     assert.equal(phase.correction.model_revision, correction.revision);
-    assert.equal(phase.baseline.backend, 'both');
+    assert.equal(phase.baseline.backend, phase.correction.backend);
+    assert.equal(phase.baseline.profile, phase.correction.profile);
     assert.equal(phase.baseline.build_run, 'off');
     assert.equal(phase.baseline.catalogue_slice, phase.correction.catalogue_slice);
   }
-  assert.equal(result.phases[2].baseline.catalogue_slice, 'anatomy:preview');
+  assert.equal(result.phases[2].baseline.catalogue_slice, 'anatomy:slice');
+  assert.equal(result.phases[3].baseline.catalogue_slice, 'anatomy:preview');
 });
 test('rejects legacy, mixed stages, moving refs and revision mismatch', () => {
   assert.throws(() => plan({ baseline: {...baseline, stage: 'legacy'} }), /matched DEV/);
@@ -49,4 +51,19 @@ test('rejects incorrect checkout, production eligibility and TST checkout mismat
 });
 test('propagates unavailable selection without legacy substitution', () => {
   assert.throws(() => plan({select: () => { throw Error('EMPTY'); }}), /EMPTY/);
+});
+
+test('plans bounded waves and never substitutes WebGPU for WebGL2 topology', () => {
+  const { phases } = plan();
+  const names = phases.map(p => p.name);
+  assert.equal(new Set(names).size, names.length);
+  assert.deepEqual(phases.map(p => p.wave), [0,1,1,2,2,2,3,3,3,3,3,4,4,4,5,5,5]);
+  assert.deepEqual(phases.filter(p => p.baseline.backend === 'webgl2').map(p => p.name),
+    ['anatomy-isolated-topology', 'anatomy-wireframe', 'anatomy-skeleton']);
+  assert.deepEqual(phases.filter(p => p.evidenceImport === 'vpt-evidence').map(p => p.name),
+    ['gameplay', 'anatomy-slice']);
+  assert.ok(phases.filter(p => p.wave >= 2).every(p => p.evidenceImport === 'archive-review-required'));
+  assert.ok(phases.every(p => p.baseline.catalogue_slice !== 'all' || p.baseline.profile !== 'comprehensive'));
+  assert.deepEqual(phases.filter(p => p.wave === 5).map(p => p.baseline.catalogue_slice),
+    ['animation:locomotion', 'animation:catch', 'animation:recovery']);
 });
