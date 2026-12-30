@@ -46,12 +46,11 @@ import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
 import { drawnIn, shadersReady, startShaders, texturesOf } from './prepare';
 import type { WebGPUGraphics } from './webgpu-graphics';
-import { NodeEnvironment } from './node-environment';
-import { NodeOcean } from './ocean-node';
+import type { NodeEnvironment } from './node-environment';
+import type { NodeOcean } from './ocean-node';
 import { NodeStats } from './node-stats';
-import { NodePresentation } from './node-presentation';
-import { nodeHair } from './fur-node';
-import { createNodeEffectMaterials } from './effects/node-factory';
+import type { NodePresentation } from './node-presentation';
+import type { NodeScene } from './node-scene';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
@@ -67,7 +66,7 @@ export interface SceneRecoveryHistory {
   coat: CoatHistorySnapshot;
   bearAnimation: BearAnimationSnapshot | null;
   afloat: number; afloatCues: number; sunk: number; raised: number;
-  stride: number; lean: number; bounce: number;
+  stride: number; lean: number; bounce: number | undefined;
   cameraLanding: Vec3 | null;
   obstruction: number;
   water: ReturnType<Afloat['snapshot']>;
@@ -145,8 +144,9 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, nodes?: WebGPUGraphics) {
-    this.graphics = nodes ?? new LegacyGraphics(container);
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }) {
+    const nodes = native?.graphics, parts = native?.parts;
+    this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
     const renderer = this.graphics instanceof LegacyGraphics ? this.graphics.legacy : null;
     if (renderer) {
@@ -176,8 +176,8 @@ export class SceneView {
       this.scene.add(this.ocean.mesh, this.sky);
     } else {
       container.append(this.graphics.canvas);
-      if (nodes) {
-        this.nodePresentation = new NodePresentation(nodes);
+      if (nodes && parts) {
+        this.nodePresentation = new parts.NodePresentation(nodes);
         this.nodePresentation.onResolutionChange = () => this.sharpness.resetMeasurements();
         this.nodePresentation.onTime = (time) => {
           const changed = this.sharpness.measured(time, performance.now());
@@ -197,7 +197,7 @@ export class SceneView {
     if (renderer && this.ocean) fishWaterLight(this.fish, this.ocean.floes, profile.night?.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
-    this.scenery = new Scenery(course, quality, assets, profile, !!nodes);
+    this.scenery = new Scenery(course, quality, assets, profile, parts);
     this.scene.add(this.scenery.group);
     // Static iceberg bounds are computed once; floe proxies follow the exact interpolated render pose.
     this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));
@@ -209,10 +209,10 @@ export class SceneView {
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
     this.contact = new Contact(this.bear);
-    if (nodes) {
+    if (nodes && parts) {
       this.nodeWater = surface(...quality.ocean, 1100);
-      this.nodeOcean = new NodeOcean(course, quality, this.nodeWater, profile);
-      this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
+      this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile);
+      this.nodeEnvironment = new parts.NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile, undefined, this.nodeOcean);
     } else {
       this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
@@ -225,12 +225,12 @@ export class SceneView {
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
     this.ground = snowLight(profile);
-    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, nodes ? nodeHair : undefined);
+    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, parts?.nodeHair);
     this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean?.reflection ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
-    this.cues = new Cues(course, profile.night?.marks, !!nodes);
+    this.cues = new Cues(course, profile.night?.marks, parts);
     this.scene.add(this.cues.group);
-    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, nodes ? createNodeEffectMaterials() : undefined);
+    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createNodeEffectMaterials());
     this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });

@@ -2,6 +2,7 @@ import { Vector4 } from 'three';
 import type { Node } from 'three/webgpu';
 import { float, fwidth, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { absorptionTransmission } from './shaders/optics';
+import { WATER_EXTINCTION } from './water-extinction';
 
 /** Explicit approximation: one horizontal elliptical submerged ice section.
  * It is a visual input, not a measured mesh, terrain depth or collision shape.
@@ -13,7 +14,6 @@ export interface SubmergedIceSection {
 }
 
 export const WATER_IOR = 1.333;
-export const WATER_EXTINCTION = [0.85, 0.26, 0.12] as const;
 const MAX_DEPTH = 12;
 const MIN_DOWNWARD = 0.05;
 const MAX_VIEW_PATH = MAX_DEPTH * 4;
