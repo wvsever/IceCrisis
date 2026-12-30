@@ -65,21 +65,23 @@ export function slopeTexture(noise: Texture): Texture {
 const slopes = new WeakMap<Texture, Texture>();
 const slopeOf = (noise: Texture) => { let t = slopes.get(noise); if (!t) slopes.set(noise, t = slopeTexture(noise)); return t; };
 
+// Three's transformedNormal already applies the inverse-scale instance and model normal transforms.
+// Rotate it from view space to world space so tall instanced cliffs do not collect snow on vertical faces.
 const WORLD_VERTEX = `#include <worldpos_vertex>
 #ifdef USE_INSTANCING
- vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+ vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(transformedNormal * mat3(viewMatrix));
 #else
- vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(mat3(modelMatrix) * objectNormal);
+ vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(transformedNormal * mat3(viewMatrix));
 #endif`;
 /** Tilts a normal in view space against a slope given in the world. */
 const TILT = 'vec3 tilted(vec3 n, vec3 g) { vec3 v = (viewMatrix * vec4(g, 0.0)).xyz; return normalize(n - (v - dot(v, n) * n)); }';
 
 /** Ice where it is steep, snow where it is flat, from the position in the world; needs no texture coordinates. */
-export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number; light?: number; glow?: number; /** Least roughness where there is no snow. */ rough?: number; /** Below 1 for things far away and large. */ scale?: number; /** Loose ice that the waves lift. */ floats?: boolean; /** Ground without snow where the attribute `bare` is above zero. */ bare?: boolean } = {}): MeshStandardMaterial {
+export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number; light?: number; glow?: number; /** Least roughness where there is no snow. */ rough?: number; /** Below 1 for things far away and large. */ scale?: number; /** Loose ice that the waves lift. */ floats?: boolean; /** Ground without snow where the attribute `bare` is above zero. */ bare?: boolean; /** Distinct surface character for rock and glacial ice; other ice keeps its existing look. */ geology?: 'rock' | 'glacier' } = {}): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   m.shadowSide = DoubleSide;
   // Without this, three.js takes all kinds of ice for the same program.
-  m.customProgramCacheKey = () => `ice ${look.floats ?? false} ${look.bare ?? false}`;
+  m.customProgramCacheKey = () => `ice ${look.floats ?? false} ${look.bare ?? false} ${look.geology ?? 'ice'}`;
   const uniforms = {
     uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uSnow: { value: look.snow ?? 1 }, uGlow: { value: look.glow ?? 0.05 }, uRough: { value: look.rough ?? 0.24 }, uScale: { value: look.scale ?? 1 },
     uDeep: { value: new Color(look.deep ?? 0x1c5f86) }, uLight: { value: new Color(look.light ?? 0xa9d8e6) },
@@ -106,13 +108,31 @@ export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number
         iceTone = mix(iceTone, uLight * 1.15, max(big.g * 0.7, mid.g * 0.22) * 0.6);
         iceSnow = uSnow * smoothstep(0.42, 0.78, wn.y + (mid.r - 0.5) * 0.7);
         vec3 snow = mix(vec3(0.56, 0.68, 0.8), vec3(0.8, 0.85, 0.9), 0.2 + mid.r);
+        ${look.geology === 'glacier' ? `
+        // Stretched vertical ice grain, darker narrow crevasses, and pale compressed layers.
+        vec4 flow = tri(vWorld * vec3(0.19, 0.025, 0.19) * uScale, w);
+        vec4 layers = tri(vWorld * vec3(0.018, 0.22, 0.018) * uScale, w);
+        float veins = smoothstep(0.55, 0.82, flow.g) * (0.25 + 0.75 * mid.r);
+        float bands = smoothstep(0.37, 0.7, layers.r + (big.r - 0.5) * 0.22);
+        iceTone = mix(uDeep, uLight, clamp(0.28 + 0.43 * flow.r + 0.27 * bands, 0.0, 1.0));
+        iceTone *= 1.0 - 0.32 * veins;
+        iceTone = mix(iceTone, uLight * 1.06, 0.15 * layers.g);
+        iceSnow = uSnow * smoothstep(0.48, 0.83, wn.y + (mid.r - 0.5) * 0.35);
+        ` : look.geology === 'rock' ? `
+        // Low-chroma weathered rock with horizontal mineral bands and snow on actual ledges.
+        vec4 beds = tri(vWorld * vec3(0.055, 0.22, 0.055) * uScale, w);
+        float mineral = smoothstep(0.25, 0.8, 0.65 * big.r + 0.35 * beds.r);
+        iceTone = mix(uDeep, uLight, mineral) * (0.88 + 0.24 * mid.r);
+        iceTone *= 1.0 - 0.18 * smoothstep(0.65, 0.95, beds.g);
+        iceSnow = uSnow * smoothstep(0.48, 0.78, wn.y + (mid.r - 0.5) * 0.3);
+        ` : ''}
         ${look.bare ? `// Gravel with ochre and rust-red plants, and snow left in the hollows.
         iceBare = smoothstep(0.0, 0.16, vBare - 0.24 - mid.r * 0.6 - big.r * 0.35); vec4 grit = texture2D(uNoise, vWorld.xz * 0.6);
         vec3 earth = mix(vec3(0.075, 0.07, 0.066), vec3(0.2, 0.185, 0.17), grit.r); earth = mix(earth, mix(vec3(0.3, 0.17, 0.045), vec3(0.24, 0.075, 0.035), smoothstep(0.4, 0.65, big.g + (grit.g - 0.5) * 0.4)) * (0.5 + grit.r * 0.9), smoothstep(0.45, 0.62, mid.g * 0.5 + big.r * 0.6) * smoothstep(0.5, 1.1, vWorld.y));
         snow = mix(snow, earth, iceBare); iceTone = mix(iceTone, earth, iceBare); iceSnow = max(iceSnow, iceBare);` : ''}
         diffuseColor.rgb *= mix(iceTone, snow, iceSnow);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(uRough + mid.r * 0.4, 0.92, iceSnow);')
-      .replace('#include <normal_fragment_maps>', 'normal = tilted(normal, (slope(vWorld * 0.13 * uScale, iceW) * mix(1.0, 0.6, iceSnow) + slope(vWorld * 0.71 * uScale, iceW) * mix(0.42, 0.34, iceSnow)) * exp(-length(vViewPosition) * 0.016 * uScale * uScale));')
+      .replace('#include <normal_fragment_maps>', `normal = tilted(normal, (slope(vWorld * 0.13 * uScale, iceW) * mix(${look.geology === 'glacier' ? '0.48' : look.geology === 'rock' ? '0.72' : '1.0'}, 0.6, iceSnow) + slope(vWorld * 0.71 * uScale, iceW) * mix(0.42, 0.34, iceSnow)) * exp(-length(vViewPosition) * 0.016 * uScale * uScale));`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += iceTone * uGlow * (1.0 - iceSnow) * (0.6 + pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0));');
   };
   return m;
