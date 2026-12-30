@@ -2,6 +2,8 @@
 
 Follow-up to merged #582 and [registered static review](pb-01-static-anatomy-review.md), 29 December 2026. Branch base: `4f540f89085fdcc3829e12e3cddc46ab2e76fccb`. This is PB-01 advisory character-art evidence, not PB-12 independent acceptance or a review of a composed adult DEV master. No asset, runtime, rig, shader, animation, workflow or approval changes.
 
+The [torso-v2 and head-v3 reassessment](pb-01-torso-v2-head-v3-review.md) records the subsequent exact-head matched evidence, recommends retaining the v2 torso direction and holding head-v3 from direct integration pending its corrected successor.
+
 ## 1. Evidence identity and inspection
 
 Retrieved three existing original-project GitHub Actions artifacts. Independently computed each archive SHA-256, matched GitHub artifact metadata, checked exact file inventories and all manifest/report payload SHA-256 values. For the PB-12 archive, also verified every PNG byte count, decoded dimensions (18 full-body 768² and 18 regional 640²), and PNG integrity. For PB-02 both archives, checked the ten listed payload digests per report (eight images, master, GLB), and decoded the eight original images per variant for matched contact-sheet inspection. These are read-only inspections; neither editable master was opened in Blender.
