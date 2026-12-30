@@ -5,7 +5,8 @@ import { createRandom } from '../simulation/math';
 import { admit, AMBIENCE_LEVEL, CUES, cueFor, GENERATED, type Cue, type CueName, type Ears, type Playing, type SoundName } from './mapping';
 import { normalizeVolume, type Mute } from './mute';
 import { SoundMaker } from './maker';
-import { loudness, RATE } from './synth';
+import { loudness, RATE, TAKES } from './synth';
+import { Life, type Seen } from './life';
 
 interface Clip { buffer: AudioBuffer; /** Brings the clip to its level. */ gain: number }
 export type Clips = Record<SoundName, Clip>;
@@ -45,6 +46,8 @@ export class Mixer {
   private readonly bed: GainNode;
   private readonly duck: GainNode;
   private readonly cues: GainNode;
+  /** Which version of a sound comes next. */
+  private readonly turns = new Map<CueName, number>();
   private voices: (Playing & { source: AudioBufferSourceNode; gain: GainNode })[] = [];
   private loop: AudioBufferSourceNode | null = null;
 
@@ -83,6 +86,8 @@ export class Mixer {
     const { play, replaces } = admit(this.voices, cue.name, now);
     if (!play) return false;
     if (replaces >= 0) this.cut(replaces);
+    const takes = TAKES[cue.name] ?? 1, turn = this.turns.get(cue.name) ?? 0, length = clip.buffer.duration / takes;
+    this.turns.set(cue.name, (turn + 1) % takes);
     const source = context.createBufferSource(), gain = context.createGain(), pan = context.createStereoPanner();
     source.buffer = clip.buffer;
     source.playbackRate.value = cue.rate;
@@ -91,14 +96,19 @@ export class Mixer {
     pan.pan.value = cue.pan;
     source.connect(gain).connect(pan).connect(this.cues);
     source.onended = () => { source.disconnect(); gain.disconnect(); pan.disconnect(); };
-    source.start();
-    this.voices.push({ name: cue.name, start: now, end: now + clip.buffer.duration / cue.rate, source, gain });
+    source.start(now, turn * length, length);
+    this.voices.push({ name: cue.name, start: now, end: now + length / cue.rate, source, gain });
     if (CUES[cue.name].ducks) {
       this.duck.gain.cancelScheduledValues(now);
       this.duck.gain.setTargetAtTime(0.6, now, 0.03);
       this.duck.gain.setTargetAtTime(1, now + 0.3, 0.35);
     }
     return true;
+  }
+
+  /** Fades one sound away. */
+  stop(name: CueName) {
+    for (let i = this.voices.length; i--;) if (this.voices[i]!.name === name) this.cut(i);
   }
 
   /** Fades every cue away quickly enough to seem immediate, without a click. */
@@ -126,6 +136,7 @@ export interface SoundLog { state: AudioContextState; muted: boolean; volume: nu
 /** Turns moments into sound. Without an audio context every call does nothing. */
 export class Sound {
   private readonly random = createRandom(977);
+  private readonly life = new Life();
   private readonly played: CueName[] = [];
   private stopListening: () => void = () => {};
   private sleep: ReturnType<typeof setTimeout> | undefined;
@@ -181,11 +192,23 @@ export class Sound {
     if (!this.running || this.disposed) return;
     for (const moment of moments) {
       const cue = cueFor(moment, ears, this.random);
-      // While the context is not running, sounds would pile up and play all at once later.
-      if (!cue || !this.mixer || this.access!.context.state !== 'running' || !this.mixer.play(cue) || !this.log) continue;
-      this.played.push(cue.name);
-      if (this.played.length > 200) this.played.shift();
+      if (cue) this.play(cue);
     }
+  }
+
+  /** Call once per picture, with what it shows. */
+  follow(seen: Seen) {
+    if (!this.running || this.disposed) return;
+    const { cues, still } = this.life.follow(seen);
+    if (still) this.mixer?.stop('shake');
+    for (const cue of cues) this.play(cue);
+  }
+
+  private play(cue: Cue) {
+    // While the context is not running, sounds would pile up and play all at once later.
+    if (!this.mixer || this.access!.context.state !== 'running' || !this.mixer.play(cue) || !this.log) return;
+    this.played.push(cue.name);
+    if (this.played.length > 200) this.played.shift();
   }
 
   /** For tests, through `?debug`. */

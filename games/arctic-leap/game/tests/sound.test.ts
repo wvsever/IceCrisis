@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { SOUND_IDS } from '../src/assets/ids';
 import { admit, AMBIENCE_LEVEL, cueFor, CUES, GENERATED, MAX_VOICES, placeSound, type CueName, type Playing } from '../src/audio/mapping';
-import { loudness, RATE, synthesize } from '../src/audio/synth';
+import { CLIMB_GRIPS, loudness, RATE, SHAKING, synthesize, TAKES } from '../src/audio/synth';
 import type { Moment } from '../src/feedback/moments';
+import { SHAKE_LENGTH, SHAKE_RATE } from '../src/rendering/bear-shake';
+import { GRIPS } from '../src/rendering/effects';
 import { createRandom } from '../src/simulation/math';
 
 const ears = { x: 0, z: 0, yaw: 0 }, at = (x: number, z: number) => ({ x, y: 0, z }), middle = () => 0.5;
@@ -74,7 +76,7 @@ describe('generated sounds', () => {
     const [data, ...others] = synthesize(name);
     expect(others).toHaveLength(0);
     expect(data!.every(Number.isFinite)).toBe(true);
-    expect(data!.length / RATE).toBeLessThan(name === 'arrive' || name === 'tired' || name === 'splash' ? 2.2 : 1.6);
+    expect(data!.length / RATE).toBeLessThan(name === 'arrive' || name === 'tired' || name === 'splash' ? 2.2 : name === 'ice-crack' || name === 'ice-groan' ? 3.2 : 1.6);
     expect(loudness([data!], RATE)).toBeGreaterThan(0.005);
     // Starts and ends in silence.
     const peak = data!.reduce((a, b) => Math.max(a, Math.abs(b)), 0);
@@ -94,6 +96,31 @@ describe('generated sounds', () => {
       // As loud just after the seam as just before it.
       const half = RATE / 2, ratio = loudness([data.slice(0, half)], RATE, true) / loudness([data.slice(-half)], RATE, true);
       expect(Math.abs(20 * Math.log10(ratio))).toBeLessThan(4);
+    }
+  });
+
+  test('footsteps come in versions that differ in grain, each silent at both ends and about as loud', () => {
+    const [data] = synthesize('step'), length = data!.length / TAKES.step!, takes = Array.from({ length: TAKES.step! }, (_, i) => data!.slice(i * length, (i + 1) * length));
+    expect(Number.isInteger(length)).toBe(true);
+    const peak = data!.reduce((a, b) => Math.max(a, Math.abs(b)), 0), levels = takes.map((t) => 20 * Math.log10(loudness([t], RATE)));
+    for (const take of takes) { expect(Math.abs(take[0]!)).toBeLessThan(peak * 0.1); expect(Math.abs(take.at(-1)!)).toBeLessThan(peak * 0.001); }
+    expect(Math.max(...levels) - Math.min(...levels)).toBeLessThan(4);
+    for (let i = 1; i < takes.length; i++) expect(takes[i]).not.toEqual(takes[0]);
+  });
+
+  test('climbing out and shaking dry keep time with the picture', () => {
+    expect(SHAKING).toEqual({ rate: SHAKE_RATE, seconds: SHAKE_LENGTH });
+    const down = GRIPS.map(([at]) => at);
+    for (const [at] of CLIMB_GRIPS) expect(down).toContain(at);
+    const [climb] = synthesize('climb'), part = (from: number, to: number) => loudness([climb!.slice(from * RATE, to * RATE)], RATE);
+    // The first paw is heard when it is seen.
+    expect(part(CLIMB_GRIPS[0][0], CLIMB_GRIPS[0][0] + 0.06)).toBeGreaterThan(2 * part(CLIMB_GRIPS[0][0] - 0.1, CLIMB_GRIPS[0][0] - 0.02));
+  });
+
+  test('ice far away stays below everything that tells the player something', () => {
+    for (const ice of ['ice-crack', 'ice-groan'] as const) {
+      expect(CUES[ice].ducks).toBeUndefined();
+      for (const name of ['landing-safe', 'charge-full', 'energy-low', 'fish-cue', 'fish-out'] as const) { expect(CUES[ice].level).toBeLessThan(CUES[name].level); expect(CUES[ice].rank).toBeLessThan(CUES[name].rank); }
     }
   });
 

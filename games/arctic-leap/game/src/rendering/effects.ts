@@ -41,7 +41,7 @@ const HAULED = 0.16;
 /** The water heaves as it throws itself onto the edge, and where its hind legs kick: seconds from the start of the climb, metres behind its place and to the side, share of a full splash, force and width. */
 const HEAVES = [[0.10, 0.10, 0, 0.8, 0.8, 0.46], [0.32, 0.40, 0.14, 0.4, 0.75, 0.16], [0.54, 0.34, -0.14, 0.4, 0.75, 0.16]] as const;
 /** Where the paws come down in the `climb` clip: seconds from its start to touching and leaving the snow, metres inside the edge and to the left, share of the snow of a landing. */
-const GRIPS = [
+export const GRIPS = [
   [0.29, 0.88, 'FL', 0.23, 0.18, 0.4], [0.38, 1.00, 'FR', 0.22, -0.18, 0.4], [1.00, 1.50, 'FL', 0.50, 0.13, 0.25], [1.00, 1.33, 'HL', 0.02, 0.25, 0.35],
   [1.17, 2, 'FR', 0.62, -0.10, 0.25], [1.21, 1.54, 'HR', 0.05, -0.19, 0.25], [1.46, 2, 'HL', 0.21, 0.14, 0.12], [1.58, 2, 'FL', 0.63, 0.10, 0.12],
 ] as const;
@@ -78,8 +78,10 @@ export class Effects {
   private slid = SLIDE.goes;
   private lastDrip = 0;
   private nextBreath = 1;
+  /** Breaths so far, for the sound. */
+  breaths = 0;
   /** Rises to 1 while running and settles again. */
-  private effort = 0;
+  effort = 0;
   private last = 0;
 
   constructor(private readonly course: Course, quality: QualityName, private readonly snowAt?: (floe: number, x: number, z: number) => number | null, light: LightProfile = DAYLIGHT, materials: EffectMaterialFactory = legacyEffectMaterials) {
@@ -128,6 +130,7 @@ export class Effects {
     this.shakePulse = 0;
     this.wetUntil = this.lastDrip = this.effort = this.last = 0;
     this.nextBreath = 1;
+    this.breaths = 0;
     this.heaved = HEAVES.length;
     this.gripped = GRIPS.length;
     this.slid = SLIDE.goes;
@@ -412,10 +415,13 @@ export class Effects {
   }
 
   private breathe(time: number, yaw: number, mouth: Vec3, bear: Bear) {
-    if (!this.level.breath || time < this.nextBreath) return;
+    if (time < this.nextBreath) return;
     this.nextBreath = time + (3.1 - 1.9 * this.effort) * this.between(0.9, 1.1);
+    // The bear holds its breath to jump and in the air.
+    if (bear.mode === 'air' || bear.mode === 'climb' || bear.charge >= 0) return;
+    this.breaths++;
     // Not in front of the landing marker or the fish while the player aims or flies, nor in the water.
-    if (bear.mode !== 'ice' || bear.charge >= 0) return;
+    if (bear.mode !== 'ice') return;
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     for (let i = 0; i < this.level.breath; i++) {
       const push = this.between(0.7, 1.1), along = bear.velocity;

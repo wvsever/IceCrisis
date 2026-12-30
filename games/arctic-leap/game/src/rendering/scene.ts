@@ -329,6 +329,9 @@ export class SceneView {
     this.cues.restore(history.cues);
   }
 
+  /** What the last picture shows, for the sound. */
+  get seen() { return { breaths: this.effects.breaths, effort: this.effects.effort, shake: this.shake.sprayPhase }; }
+
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
 

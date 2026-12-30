@@ -3,7 +3,7 @@ import type { Moment } from '../feedback/moments';
 import { clamp } from '../simulation/math';
 
 /** Sounds that exist only as generated ones. */
-export const GENERATED = ['step', 'stroke', 'charge-full', 'landing-safe', 'snap', 'fish-cue', 'fish-out', 'fish-in', 'streak-lost', 'energy-low', 'arrive', 'tired'] as const;
+export const GENERATED = ['step', 'stroke', 'charge-full', 'landing-safe', 'snap', 'fish-cue', 'fish-out', 'fish-in', 'streak-lost', 'energy-low', 'arrive', 'tired', 'breath', 'shake', 'ice-crack', 'ice-groan'] as const;
 export type SoundName = (typeof SOUND_IDS)[number] | (typeof GENERATED)[number];
 /** Everything except the ambience, which loops by itself. */
 export type CueName = Exclude<SoundName, 'ambience'>;
@@ -33,14 +33,19 @@ export const CUES: Record<CueName, CueRule> = {
   splash: { level: -15, copies: 1, pause: 0.3, rank: 7, ducks: true, vary: 0.05 },
   land: { level: -16, copies: 1, pause: 0.1, rank: 7, ducks: true, vary: 0.06 },
   jump: { level: -19, copies: 1, pause: 0.1, rank: 6, ducks: true, vary: 0.05 },
-  climb: { level: -21, copies: 1, pause: 0.3, rank: 5, vary: 0.04 },
+  climb: { level: -19, copies: 1, pause: 0.3, rank: 5, vary: 0.04 },
   'streak-lost': { level: -25, copies: 1, pause: 0.5, rank: 5, vary: 0 },
   snap: { level: -23, copies: 1, pause: 0.1, rank: 5, vary: 0.05 },
   'fish-out': { level: -22, copies: 2, pause: 0.05, rank: 4, vary: 0.08 },
-  'fish-in': { level: -23, copies: 2, pause: 0.05, rank: 3, vary: 0.08 },
+  'fish-in': { level: -21, copies: 2, pause: 0.05, rank: 3, vary: 0.08 },
   'fish-cue': { level: -26, copies: 2, pause: 0.05, rank: 4, vary: 0.05 },
   stroke: { level: -29, copies: 2, pause: 0.2, rank: 2, vary: 0.1 },
-  step: { level: -32, copies: 3, pause: 0.04, rank: 1, vary: 0.12 },
+  step: { level: -29, copies: 3, pause: 0.04, rank: 1, vary: 0.12 },
+  shake: { level: -20, copies: 1, pause: 1, rank: 3, vary: 0.02 },
+  breath: { level: -31, copies: 2, pause: 0.5, rank: 1, vary: 0.05 },
+  // Far away and without meaning for the player, so never loud enough to startle.
+  'ice-crack': { level: -27, copies: 1, pause: 5, rank: 0, vary: 0.2 },
+  'ice-groan': { level: -31, copies: 1, pause: 5, rank: 0, vary: 0.15 },
 };
 
 /** Where the player listens from: at the bear, facing the way the camera looks. */
@@ -78,6 +83,11 @@ export function cueFor(moment: Moment, ears: Ears, random: () => number): Cue | 
     // A cancelled or starting charge, a missed snap and standing up again are shown, not heard.
     default: return null;
   }
+  return varied(name, gain, pan, random);
+}
+
+/** No two alike: up to 1.5 dB louder or softer, and a little faster or slower. */
+export function varied(name: CueName, gain: number, pan: number, random: () => number): Cue {
   const { vary } = CUES[name];
   return { name, gain: gain * (vary ? 10 ** (((random() * 2 - 1) * 1.5) / 20) : 1), pan, rate: 1 + (random() * 2 - 1) * vary };
 }
