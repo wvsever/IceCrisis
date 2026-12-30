@@ -1,231 +1,83 @@
-name: FR2-01 recover and register original Frost DEV pair
+name: FR2-01 validate published Frost DEV pair
 on:
   push:
     branches: ['fr2-01/recover-frost-727-runner']
     paths: ['.github/workflows/fr2-01-recover-frost-727.yml']
   workflow_dispatch:
 permissions:
-  contents: write
-  actions: read
+  contents: read
 concurrency:
-  group: fr2-01-frost-727
-  cancel-in-progress: true
+  group: fr2-01-validate-published-727
+  cancel-in-progress: false
 jobs:
-  recover:
+  verify:
     if: github.ref == 'refs/heads/fr2-01/recover-frost-727-runner'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
-      GITHUB_TOKEN: ${{ github.token }}
-      BASE: 58e83e04b453603c9f70f34dc1bb27e0ca7abcb1
-      SOURCE: 5fed6fa04f7a75893c827d785e270477f853a407
-      ARCHIVE_SHA: 6d19add739ce3254de299fa31eb43603e86cbf1e6f09bf11bfea7b9403cde3bd
-      TARGET: fr2-01/frost-dev-pair-727
+      GAME_SHA: c8bdf2e26c285190f280a2d653c3a8221e1142d3
+      SNAPSHOT: 636e2168cd38ab215b4174bbeadc12f6d318fea4
+      BASE_SELECTION: 2e43a99cc0e387e6ce86aeea8786e547edb80121
+      BASE_REVISION: 4af7d06f4fa18c1ca75cf15b9adf00dfae74fd0992ba7d024be0d1e21f327682
+      BASE_GLB: 9a1efd5be8ca476e1d83631ed00fe98b675f549122d5714dd64ee06cc0c8f0e5
+      BASE_LEVELS: 5c1f15d3c43942cdd414604fbc1d1359c7f51d2cf359ddad17b38744b1c2752d
+      FROST_SELECTION: 5fd2f275a2cc4d26b00f5947756de7ddf5f0a9de
+      FROST_REVISION: 51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d
+      FROST_GLB: c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711
+      FROST_LEVELS: 30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c6c5b13f4fe4a32f522d990
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 58e83e04b453603c9f70f34dc1bb27e0ca7abcb1
+          ref: ${{ env.GAME_SHA }}
           fetch-depth: 0
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Recover original archive and verify exact digest
+      - name: Fetch already published selections and verify ancestry
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$BASE"
-          git cat-file -e "$SOURCE^{commit}"
-          printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" | curl --config - --fail --silent --show-error --location \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/wvsever/IceCrisis/actions/artifacts/18250150747/zip" \
-            -o "$RUNNER_TEMP/fr2-original.zip"
-          echo "$ARCHIVE_SHA  $RUNNER_TEMP/fr2-original.zip" | sha256sum --check
-          unzip -q "$RUNNER_TEMP/fr2-original.zip" -d "$RUNNER_TEMP/fr2-original"
-      - name: Install pinned derivative tooling
+          test "$(git rev-parse HEAD)" = "$GAME_SHA"
+          git fetch --no-tags origin refs/heads/fr2-01/frost-dev-pair-727
+          git merge-base --is-ancestor "$FROST_SELECTION" FETCH_HEAD
+          git merge-base --is-ancestor "$BASE_SELECTION" "$FROST_SELECTION"
+          git merge-base --is-ancestor "$SNAPSHOT" "$BASE_SELECTION"
+      - name: Install only locked game dependencies and check clean build boundary
         run: |
+          set -euo pipefail
           npm ci --prefix games/arctic-leap/game --ignore-scripts --no-audit --no-fund
-          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - name: Verify originals, derive exact levels and register both immutable DEV selections
+          dirty="$(git status --porcelain --untracked-files=normal -- games/arctic-leap/game games/arctic-leap/factory)"
+          if [[ -n "$dirty" ]]; then
+            printf '%s\n' "$dirty"
+            exit 1
+          fi
+      - name: Verify both exact DEV selections and isolated builds
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import base64, hashlib, json, os, pathlib, subprocess, urllib.request, urllib.error, re
-          P = pathlib.Path
-          tmp = P(os.environ["RUNNER_TEMP"])
-          archive = tmp / "fr2-original"
-          base, source, target = (os.environ[k] for k in ("BASE", "SOURCE", "TARGET"))
-          root = "games/arctic-leap/development/assets/polar-bear-cub/"
-          factory = "games/arctic-leap/factory/"
-          api_root = "https://api.github.com/repos/wvsever/IceCrisis"
-          token = os.environ["GITHUB_TOKEN"]
-          def require(ok, msg):
-              if not ok: raise RuntimeError(msg)
-          def sha(b): return hashlib.sha256(b).hexdigest()
-          def git(*args): return subprocess.check_output(["git", *args])
-          def parse(p): return json.loads(p.read_bytes())
-          def packed(obj): return (json.dumps(obj, indent=2, ensure_ascii=True) + "\n").encode()
-          def revision(obj): return sha(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode())
-          def api(method, path, body=None):
-              req = urllib.request.Request(api_root + path,
-                  data=json.dumps(body).encode() if body is not None else None, method=method,
-                  headers={"Authorization":"Bearer "+token, "Accept":"application/vnd.github+json",
-                           "Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"})
-              with urllib.request.urlopen(req, timeout=180) as resp:
-                  return json.load(resp)
-          require(git("rev-parse","HEAD").decode().strip()==base,"wrong registration checkout")
-          manifest = json.loads(git("show",base+":"+root+"manifest.json"))
-          require(manifest == {"schemaVersion":1,"id":"polar-bear-cub","stage":"DEV","revision":None},
-                  "DEV pointer no longer empty")
-          try:
-              api("GET","/git/ref/heads/"+target)
-          except urllib.error.HTTPError as e:
-              require(e.code==404,"unexpected target ref lookup failure")
-          else:
-              raise RuntimeError("target branch already exists; reconcile instead of overwriting")
-          compatibility = parse(archive/"compatibility.json")
-          require(compatibility["status"] in ("review-required","compatible") and not compatibility["blockers"],
-                  "incompatible original pair")
-          expected = {
-            "integrated": ("214a7324c8bf619ba1a8756595e1a65628107a67afb3129d93947e7ecb2f42ab",
-                            "6ac5f9e8a56a23922c1748ed56a5207283da77f32e87a325a67212caebb37de1",
-                            "9a1efd5be8ca476e1d83631ed00fe98b675f549122d5714dd64ee06cc0c8f0e5"),
-            "frost": ("85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f",
-                      "470f1158fc6d375af50756197567a4a06c84b2b9b2dcb9d93980d9b78d47557e",
-                      "c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711")
-          }
-          require(compatibility["baseSha256"]==expected["integrated"][2] and
-                  compatibility["nextSha256"]==expected["frost"][2], "pair receipt mismatch")
-          snapshot = {}
-          inputs = {}
-          for variant,(candidate_id,master_hash,glb_hash) in expected.items():
-              folder = archive/variant
-              candidate = folder/candidate_id
-              assembly, qualification, descriptor = parse(folder/"assembly.json"),parse(folder/"qualification.json"),parse(candidate/"candidate.json")
-              require(assembly["head"]==qualification["head"]==source and
-                      assembly["variant"]==qualification["variant"]==variant,"assembly identity mismatch")
-              require(qualification["revision"]==descriptor["revision"]==candidate_id and qualification["freshReexport"] is True
-                      and qualification["visualReviewVerified"] is True,"missing actual qualification evidence")
-              require(not qualification["published"] and not qualification["artisticAcceptance"] and not qualification["runtimeAcceptance"],
-                      "unexpected qualification classification")
-              require(not descriptor["dependencies"], "unexpected canonical dependency closure")
-              for name,digest,key in (("master.blend",master_hash,"source"),("model.glb",glb_hash,"runtime")):
-                  b = (candidate/name).read_bytes()
-                  require(sha(b)==digest==descriptor[key]["sha256"]==assembly["files"][name]["sha256"]
-                          and len(b)==assembly["files"][name]["bytes"],"original bytes mismatch: "+name)
-              for item in assembly["componentInputs"]+assembly["producerInputs"]:
-                  require(sha(git("show",source+":"+item["path"]))==item["sha256"],
-                          "historical component mismatch: "+item["path"])
-              for name,meta in assembly["visualReview"]["files"].items():
-                  b=(folder/"renders"/name).read_bytes()
-                  require(len(b)==meta["bytes"] and sha(b)==meta["sha256"],"original render mismatch")
-              out = tmp/("fr2-levels-"+variant)
-              subprocess.run(["node",factory+"derive_lods.cjs",str(candidate),str(out)],check=True)
-              subprocess.run(["node",factory+"derive_lods.cjs","verify",str(candidate),str(out)],check=True)
-              levels = parse(out/"levels.json")
-              ident = levels["identity"]
-              require(ident["sourceRevision"]==candidate_id and ident["sourceMasterSHA256"]==master_hash
-                      and ident["sourceRuntimeSHA256"]==glb_hash,"LOD receipt identity mismatch")
-              level_bytes = (out/(ident["derivedLevelsSHA256"]+".levels")).read_bytes()
-              require(sha(level_bytes)==ident["derivedLevelsSHA256"],"LOD bytes mismatch")
-              prefix = root+"integration/"+candidate_id+"/"
-              files = {name:(candidate/name).read_bytes() for name in ("master.blend","model.glb","candidate.json")}
-              files.update({name:(folder/name).read_bytes() for name in ("assembly.json","qualification.json")})
-              files["model.levels"] = level_bytes
-              files["levels.json"] = (out/"levels.json").read_bytes()
-              files["compatibility.json"] = (archive/"compatibility.json").read_bytes()
-              files["registration-inputs.json"] = packed({
-                  "schemaVersion":1,"variant":variant,"assemblyCommit":source,"registrationBase":base,
-                  "assemblyRun":52770737396,"artifactId":18250150747,"archiveSHA256":os.environ["ARCHIVE_SHA"],
-                  "assemblyTools":[{"path":factory+n,"sha256":sha(git("show",source+":"+factory+n))}
-                                   for n in ("pb11_assemble.py","pb11_qualify_assembly.py","produce.py","pb11_compatibility.cjs")],
-                  "derivativeTools":[{"path":n,"sha256":sha(git("show",base+":"+n))}
-                                     for n in (factory+"derive_lods.cjs",factory+"optimize_glb.cjs",factory+"validate.cjs",
-                                               "games/arctic-leap/game/package-lock.json")],
-                  "componentInputs":assembly["componentInputs"],"producerInputs":assembly["producerInputs"],
-                  "technicalState":"original fresh-export and structural evidence; matched offline images; runtime and independent artistic checks pending"
-              })
-              for name,b in files.items(): snapshot[prefix+name]=b
-              inputs[variant]=(prefix,files,assembly,descriptor)
-          # Only after both complete derivations have succeeded, publish verified Git blobs.
-          # The Git tree contains only DEV assets, never the temporary workflow.
-          def blob(b):
-              expected_sha=hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()
-              reply=api("POST","/git/blobs",{"encoding":"base64","content":base64.b64encode(b).decode()})
-              require(reply["sha"]==expected_sha,"uploaded blob identity mismatch")
-              readback=api("GET","/git/blobs/"+expected_sha)
-              require(readback["encoding"]=="base64" and base64.b64decode(readback["content"])==b,
-                      "uploaded blob byte readback mismatch")
-              return expected_sha
-          def commit(parent, files, message):
-              parent_tree=api("GET","/git/commits/"+parent)["tree"]["sha"]
-              entries=[{"path":p,"mode":"100644","type":"blob","sha":blob(b)} for p,b in sorted(files.items())]
-              tree=api("POST","/git/trees",{"base_tree":parent_tree,"tree":entries})["sha"]
-              made=api("POST","/git/commits",{"message":message,"tree":tree,"parents":[parent]})["sha"]
-              observed=api("GET","/git/commits/"+made)
-              require(observed["tree"]["sha"]==tree and observed["parents"][0]["sha"]==parent,"commit identity mismatch")
-              observed_tree=api("GET","/git/trees/"+tree+"?recursive=1")
-              require(not observed_tree["truncated"],"committed tree listing truncated")
-              paths={e["path"]:e for e in observed_tree["tree"]}
-              for e in entries:
-                  actual=paths[e["path"]]
-                  require(actual["sha"]==e["sha"] and actual["type"]=="blob" and actual["mode"]=="100644","committed path mismatch")
-              return made
-          snapshot_commit=commit(base,snapshot,"FR2-01: preserve exact original adult DEV pair and derived levels (#727)")
-          parent=snapshot_commit
-          selections={}
-          for variant,(prefix,files,assembly,descriptor) in inputs.items():
-              def ref(name): return {"commit":snapshot_commit,"path":prefix+name,"sha256":sha(files[name])}
-              deps=[ref(n) for n in sorted(files) if n not in ("master.blend","model.glb")]
-              deps += [{"commit":source,"path":i["path"],"sha256":i["sha256"]} for i in assembly["componentInputs"]]
-              record={"schemaVersion":1,"id":"polar-bear-cub","stage":"DEV","source":ref("master.blend"),
-                      "runtime":ref("model.glb"),"dependencies":deps,"rigVersion":"PB-06 1.0.0; 37 joints",
-                      "animationVersion":"PB-06 canonical ten clips; bear_motion.py at "+source,
-                      "exporter":descriptor["exporter"],"author":descriptor["author"],"license":descriptor["license"],
-                      "provenance":descriptor["provenance"]+" Exact original run 52770737396, artifact 18250150747; verified archive. Full applied/unapplied component and producer hashes in registration-inputs.json. DEV only; compatibility review required.",
-                      "commands":["Original assembly: checkout "+source+"; blender -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P "+factory+"pb11_assemble.py -- --expected-head "+source+" --variant "+variant+" --out /tmp/pb11/"+variant,
-                                  "Original qualification: python3 "+factory+"pb11_qualify_assembly.py --head "+source+" --root /tmp/pb11 --blender /verified/blender --comparison frost",
-                                  "Derivative checkout "+base+": node "+factory+"derive_lods.cjs CANDIDATE_DIR OUTPUT_DIR; node "+factory+"derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR"],
-                      "changedRegions":(["torso-v2","shoulder-weights-v1"] if variant=="integrated" else
-                                        ["torso-v2","shoulder-weights-v1","head-v4 (0.5 strength)","limb-v1","finer-cards-v2","compact-regions-v3"])}
-              record["revision"]=revision(record)
-              pointer={**manifest,"revision":record["revision"]}
-              parent=commit(parent,{root+"integration/"+record["revision"]+"/stage.json":packed(record),
-                                    root+"manifest.json":packed(pointer)},
-                            "FR2-01: register "+variant+" immutable DEV selection (#727)")
-              selections[variant]={"selectionCommit":parent,"stageRevision":record["revision"],"runtimeSHA256":record["runtime"]["sha256"],
-                                   "levelsSHA256":next(x["sha256"] for x in deps if x["path"]==prefix+"model.levels")}
-          # Create only the dedicated review ref, never main; no force update.
-          api("POST","/git/refs",{"ref":"refs/heads/"+target,"sha":parent})
-          require(api("GET","/git/ref/heads/"+target)["object"]["sha"]==parent,"branch readback mismatch")
-          (tmp/"fr2-registration.json").write_bytes(packed({"snapshotCommit":snapshot_commit,"branch":target,"selections":selections,
-                                                             "status":"REGISTERED_DEV_BYTES_PENDING_BUILD_AND_BROWSER_QUALIFICATION"}))
-          print(json.dumps(selections,indent=2))
-          PY
-      - name: Verify published selection commits and isolated DEV builds
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Fetch published review branch using the runner's existing scoped token.
-          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git fetch origin "$TARGET"
-          unset auth
-          for variant in integrated frost; do
-            selection="$(jq -er ".selections.$variant.selectionCommit" "$RUNNER_TEMP/fr2-registration.json")"
-            revision="$(jq -er ".selections.$variant.stageRevision" "$RUNNER_TEMP/fr2-registration.json")"
-            node games/arctic-leap/factory/polar_bear_stages.cjs DEV "$selection" | tee "$RUNNER_TEMP/fr2-$variant-stage.json"
-            jq -e --arg rev "$revision" '.status=="VERIFIED_BYTES_ONLY" and .revision==$rev' "$RUNNER_TEMP/fr2-$variant-stage.json"
+          mkdir -p "$RUNNER_TEMP/fr2-validation"
+          for variant in BASE FROST; do
+            sel_var="${variant}_SELECTION"; rev_var="${variant}_REVISION"; glb_var="${variant}_GLB"; levels_var="${variant}_LEVELS"
+            selection="${!sel_var}"; revision="${!rev_var}"; glb="${!glb_var}"; levels="${!levels_var}"
+            node games/arctic-leap/factory/polar_bear_stages.cjs DEV "$selection" | tee "$RUNNER_TEMP/fr2-validation/$variant-stage.json"
+            jq -e --arg rev "$revision" '.status=="VERIFIED_BYTES_ONLY" and .revision==$rev' "$RUNNER_TEMP/fr2-validation/$variant-stage.json"
             ARCTIC_LEAP_BEAR_COMMIT="$selection" npm --prefix games/arctic-leap/game run build:dev
-            cp games/arctic-leap/game/dist-staged/dev/build-stage.json "$RUNNER_TEMP/fr2-$variant-build.json"
-            jq -e --arg rev "$revision" '.revision==$rev and .stage=="DEV" and .releaseEligible==false' "$RUNNER_TEMP/fr2-$variant-build.json"
+            out=games/arctic-leap/game/dist-staged/dev
+            cp "$out/build-stage.json" "$RUNNER_TEMP/fr2-validation/$variant-build.json"
+            jq -e --arg rev "$revision" --arg sel "$selection" --arg game "$GAME_SHA" --arg glb "$glb" --arg levels "$levels" \
+              '.revision==$rev and .selectionCommit==$sel and .gameCheckoutCommit==$game and .stage=="DEV" and .releaseEligible==false and .assets["models/polar-bear-cub.glb"]==$glb and .assets["models/polar-bear-cub.levels"]==$levels' "$out/build-stage.json"
+            echo "$glb  $out/models/polar-bear-cub.glb" | sha256sum --check
+            echo "$levels  $out/models/polar-bear-cub.levels" | sha256sum --check
           done
+      - name: Run existing paired VPT preflight planner
+        run: |
+          set -euo pipefail
+          cd games/arctic-leap/game
+          node --test vpt-adult-pair.test.mjs
+          node vpt-adult-pair.mjs "$GAME_SHA" DEV "$BASE_SELECTION" "$BASE_REVISION" "$FROST_SELECTION" "$FROST_REVISION" > "$RUNNER_TEMP/fr2-validation/adult-pair-plan.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fr2-01-registration-evidence
-          path: |
-            ${{ runner.temp }}/fr2-registration.json
-            ${{ runner.temp }}/fr2-*-stage.json
-            ${{ runner.temp }}/fr2-*-build.json
+          name: fr2-01-verified-dev-pair
+          path: ${{ runner.temp }}/fr2-validation
           if-no-files-found: warn
           retention-days: 30
