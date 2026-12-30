@@ -1,5 +1,18 @@
 # AGENTS.md — Ice Crisis artwork repository
 
+## Mandatory WebGPU-first policy for all 3D games
+
+Owner direction (30 December 2026): WebGPU is the mandatory default rendering target for Arctic Leap, Ice Race, Last Ice and every future 3D game in this repository. This policy applies to all agents, including visual, gameplay, asset, CI and maintenance workstreams. It does not change the separate 2D artwork contracts.
+
+- Use Three.js `WebGPURenderer` and TSL/node materials for new rendering work. Attempt actual native WebGPU automatically on normal startup, without a debug flag, on a secure context with a qualified adapter/device. Classify initialization failures and recover or fall back safely.
+- WebGL 2 is compatibility-only, never the default development target. Prefer the shared WebGL backend of WebGPURenderer where qualified. Existing legacy renderers may remain temporarily to preserve playability during migration; inventory and port them rather than expanding them. New legacy `WebGLRenderer`, `ShaderMaterial`, `RawShaderMaterial` and `onBeforeCompile` implementations are prohibited unless explicitly approved by the owner for a bounded migration exception.
+- Share renderer lifecycle, TSL materials and visual components between games where appropriate; keep authoritative simulation, gameplay and networking independent of backend. Reuse the Arctic Leap [rendering strategy](games/arctic-leap/docs/rendering-strategy.md) as the technical reference without importing game-specific state or unapproved assets.
+- Verify actual initialized backend and rendered frames, shader/pipeline readiness, device loss, disposal and fallback. Forced WebGPU qualification must fail if WebGPU is unavailable or falls back. Software WebGL screenshots, an API probe or requested backend flags are not WebGPU evidence. Record exact commit, actual backend and original screenshot evidence.
+- Add scoped automated architecture checks against new legacy implementations and backend-specific browser tests; keep existing mandatory CI and exact-head verification intact. Use GitHub Free CPU runners where supported; explicitly report unavailable native coverage and obtain separate physical-device evidence. Do not equate software rendering with hardware performance.
+- Agents must reconcile active migration PRs, document remaining legacy debt, and prioritize migration before adding new renderer-dependent features. No silent downgrade, parallel legacy feature development or undocumented exceptions. Preserve gameplay, asset approvals, security, and release gates.
+
+This is a binding development policy, not a claim that all existing games have already migrated or qualified WebGPU.
+
 ## Arctic Leap development exception
 
 For Arctic Leap 3D assets, the [development asset lane](games/arctic-leap/AGENTS.md#development-asset-lane-owner-directed) authorizes isolated review-only development PRs without production authority. Root 2D asset rules are unchanged. Lossless binary transfer remains mandatory.
