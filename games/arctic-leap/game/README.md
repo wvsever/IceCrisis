@@ -70,6 +70,19 @@ The existing WebGL renderer requests a high-performance GPU; actual adapter sele
 
 Add `?shapes` to the address to play with temporary shapes instead.
 
+## Staged polar bear preview (ENV-02)
+
+After PB-11 registers a byte-verified integrated DEV revision or immutable TST nomination, preview it explicitly on the local development server:
+
+```sh
+ARCTIC_LEAP_BEAR_STAGE=DEV npm run dev
+ARCTIC_LEAP_BEAR_STAGE=TST npm run dev
+```
+
+On PowerShell, set `$env:ARCTIC_LEAP_BEAR_STAGE = 'DEV'` before running `npm run dev` and remove it afterward with `Remove-Item Env:ARCTIC_LEAP_BEAR_STAGE`. Optional `ARCTIC_LEAP_BEAR_COMMIT` selects a full 40-character selection commit; otherwise HEAD is pinned at server startup. Restart the server to select another revision. An empty or invalid pointer, unavailable Git object, incompatible GLB framing, draft conflict or PRD request is an error, never a fallback. The selected bear alone uses generated local geometry derivatives; the fish and ice retain their existing approved models and derivatives. No editable source or evidence is served by the stage endpoint.
+
+The title identifies the non-release stage and exact record revision; TST also shows its recorded game commit. A preview is not exact-build qualification: the running checkout/settings/backend may differ from the TST record, and these must be verified separately. Local staged selection does not yet support static builds, hosted demos, or production. Unconfigured legacy development and builds remain unchanged until ENV-03. Do not mix with factory drafts or `?shapes`. Run `npm run test:staged-bear` for synthetic selector and middleware regression tests.
+
 ## Factory drafts
 Drafts on this computer replace the models of the game, for trying out new versions.
 

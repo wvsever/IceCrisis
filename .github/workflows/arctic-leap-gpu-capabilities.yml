@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'games/arctic-leap/game/**'
+      - 'games/arctic-leap/factory/polar_bear_stages.cjs'
       - '.github/workflows/arctic-leap-gpu-capabilities.yml'
   workflow_dispatch:
 permissions:

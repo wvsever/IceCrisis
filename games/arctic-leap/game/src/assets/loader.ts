@@ -14,16 +14,21 @@ import { refineBearAnatomyMaterials } from '../rendering/bear-anatomy-materials'
 export async function loadAssets(host: HostAdapter, signal?: AbortSignal): Promise<OwnedAssetLibrary> {
   signal?.throwIfAborted();
   const ids = MODEL_IDS.filter((id) => host.models?.includes(id));
+  const stagedBear = import.meta.env.ARCTIC_LEAP_STAGED_BEAR as string | undefined;
+  if (stagedBear && (!import.meta.env.DEV || !host.levels || !ids.includes('polar-bear-cub'))) {
+    throw new Error('Staged bear preview requires the normal model host, not drafts or shapes');
+  }
   if (!ids.length) return ownAssetLibrary([], createPlaceholder);
   const [{ GLTFLoader }, { clone }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
   signal?.throwIfAborted();
   const loader = new GLTFLoader(), originals = new Map<ModelId, { scene: Object3D; animations: AnimationClip[] }>();
   const roots = await loadAssetBatch(ids.map(id => async retain => {
-    const levels = host.levels ? fetch(`${host.assetBaseUrl}${id}.levels`, signal ? { signal } : undefined).then((answer) => {
+    const staged = id === 'polar-bear-cub' && !!stagedBear;
+    const levels = host.levels && !staged ? fetch(`${host.assetBaseUrl}${id}.levels`, signal ? { signal } : undefined).then((answer) => {
       if (!answer.ok) throw new Error(`${id}.levels: ${answer.status}`);
       return answer.arrayBuffer();
     }) : Promise.resolve(null);
-    const model = loader.loadAsync(`${host.assetBaseUrl}${id}.glb`).then(gltf => {
+    const model = loader.loadAsync(`${host.assetBaseUrl}${staged ? stagedBear : `${id}.glb`}`).then(gltf => {
       // Retain every loaded scene even if the sibling derivative request fails.
       for (const scene of gltf.scenes) retain(scene);
       retain(gltf.scene);
@@ -42,9 +47,10 @@ export async function loadAssets(host: HostAdapter, signal?: AbortSignal): Promi
   }), async () => {
     // The drafts come without simpler versions for use at a distance. The simplifier is WebAssembly, which the content policy of a build refuses,
     // so the models of the game bring their own.
-    if (import.meta.env.DEV && !host.levels) {
+    if (import.meta.env.DEV && (!host.levels || stagedBear)) {
       const [{ addLevels }, { addFurBase }] = await Promise.all([import('./simplify'), import('../rendering/fur-base')]);
-      for (const { scene } of originals.values()) {
+      for (const [id, { scene }] of originals) {
+        if (host.levels && id !== 'polar-bear-cub') continue;
         signal?.throwIfAborted();
         await addLevels(scene);
         signal?.throwIfAborted();
