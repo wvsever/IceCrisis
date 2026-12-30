@@ -37,6 +37,7 @@ The README files in the reserved directories document their boundaries; they are
 | assets/ | Approved PRD revisions only; empty until authorized |
 | scenes/ | Scene composition definitions |
 | runtime/ | Shared portable runtime import contracts and adapters |
+| preview/ | Local-only game builds that show Factory content for review |
 | tests/ | Positive and negative fixtures |
 | evidence/ | Evidence indices and review receipts, not bulk artifact copies |
 

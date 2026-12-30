@@ -19,6 +19,8 @@ xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package PACKAGE --out
 
 `capture.mjs` takes `--cameras a,b`, `--profiles a,b` or `--cases camera:profile,...` (default: every pair), `--backend webgpu|webgl2`, `--threshold PIXELS` (only for instances whose descriptor has no LOD policy), `--timeout SECONDS`, `--no-build` and `--hardware` (visible browser, no software flags). Each case gives `<camera>--<profile>.png` and `.json`; `captures.json` lists them. The exit code is 1 for a wrong backend, any page or GPU error, an external request, a missing or duplicate case, a wrong size, a corrupt or blank image, or a page built from another commit. The output directory must be empty. `AF_COMMIT` overrides `git rev-parse HEAD`; `workingTreeDirty` in the receipt says whether runtime/ had uncommitted changes. `packageProducer` lists the commits that produced the package's revisions and whether any came from a modified worktree. `--no-build` reuses `dist/` and refuses at once if `dist/af-build.json` names another commit.
 
+`panorama.mjs` draws the scene in every direction from one point: `colour.png` (light without haze, sRGB-encoded after division by `range`), `data.png` (red: horizontal distance, green: share of land), a lossy `colour.webp` and a receipt. `--ring N` surrounds the eye with N turned copies of the scene. The [game preview](../preview/README.md) uses it.
+
 `node tests/from-producer.mjs --geometry DIR --materials DIR --out DIR` wraps raw producer output in provisional descriptors for an interface check. Its output is not an asset revision.
 
 ## Package layout
