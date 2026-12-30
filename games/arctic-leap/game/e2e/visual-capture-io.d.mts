@@ -7,3 +7,5 @@ export function join(...parts: string[]): string;
 export const environment: Readonly<Record<string, string | undefined>>;
 export function checkoutHead(): string;
 export function resolveCaptureStage(stage: 'DEV' | 'TST', selectionCommit: string, gameCommit: string): Promise<unknown>;
+
+export function captureWorkerResources(): { rssBytes: number; lifetimePeakRssBytes: number; userCpuMicros: number; systemCpuMicros: number };

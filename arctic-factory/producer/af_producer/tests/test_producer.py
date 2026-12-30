@@ -13,7 +13,7 @@ import unittest
 
 import numpy as np
 
-from af_producer import __main__ as cli, build as b, glacier, lod
+from af_producer import __main__ as cli, build as b, glacier, lod, shore
 from af_producer.fields import facets
 from af_producer.glb import GlbError, read_glb, validate, write_glb
 from af_producer.mesh import Mesh, edge_use, signed_volume, unit
@@ -138,6 +138,28 @@ class Lods(Fixture):
         e = g.tile_errors(1)
         self.assertAlmostEqual(e[0, 0], .75, places=5); self.assertEqual(e[1, 1], 0)
 
+    def test_surface_distance_is_exact(self):
+        rng = np.random.default_rng(5)
+        tri = rng.uniform(-60, 60, (150, 1, 3)) + rng.uniform(-9, 9, (150, 3, 3)); p = rng.uniform(-70, 70, (200, 3))
+        got = lod.surface_distance(p, tri)
+        # dense samples of every triangle can only be farther away, and hardly are
+        u, v = np.meshgrid(np.linspace(0, 1, 60), np.linspace(0, 1, 60)); k = u + v <= 1; u, v = u[k][:, None], v[k][:, None]
+        for i in range(0, 200, 9):
+            near = min(np.linalg.norm(t[0] + u * (t[1] - t[0]) + v * (t[2] - t[0]) - p[i], axis=1).min() for t in tri)
+            self.assertLessEqual(got[i], near + 1e-6); self.assertGreater(got[i], near - .35)
+        bound = got * 1.7 + .5
+        self.assertAlmostEqual(lod.measured_error(p, tri, bound), got.max(), places=9)
+
+    def test_tile_errors_match_the_emitted_meshes(self):
+        """The recorded error is the exact distance from the LOD0 vertices, blocks included, to the coarser mesh."""
+        for asset in (b.TERRAIN, b.GLACIER):
+            fine = {m.name.split("/")[1]: m for m in self.meshes[asset][0]}
+            for level in self.meshes[asset][1:]:
+                q = np.concatenate([m.positions[m.indices] for m in level])
+                for m in sorted(level, key=lambda m: -m.extras["geometricErrorMetres"])[:6]:
+                    p, e = fine[m.name.split("/")[1]].positions, m.extras["geometricErrorMetres"]
+                    self.assertAlmostEqual(lod.measured_error(p, q), e, delta=.06 * e + .01, msg=m.name)
+
     def test_grid_requires_whole_tiles(self):
         with self.assertRaises(ValueError):
             lod.GridLod(np.zeros((20, 33, 3), np.float32), 16)
@@ -215,6 +237,39 @@ class Landscape(Fixture):
             e = p[nf:, col]
             buried = e[:, 1] < self.terrain.height_at(e[:, 0], e[:, 2]) + 1
             self.assertTrue((buried | (e[:, 1] < -20)).all())
+
+
+class Foreshore(Fixture):
+    def test_refinement_happens_near_the_landings_only(self):
+        detail = self.info[b.TERRAIN]["shoreDetail"]
+        self.assertTrue(detail["refinedParts"]); self.assertGreater(detail["boulders"], 5)
+        at = np.array([a["position"] for a in self.info[b.TERRAIN]["anchors"] if a["id"].startswith("shore-landing")])
+        s = shore.Shore(at, 10.0, 1)
+        far = (at[0] + [shore.REACH + 1, 0, 0]).astype(np.float32)[None]
+        self.assertTrue((s.weight(far) == 0).all() or s.distance(far)[0] < shore.REACH)
+        self.assertGreater(s.weight(at[:1].astype(np.float32) * [1, 0, 1] + np.float32([0, 5, 0]))[0], .9)
+
+    def test_blocks_are_closed_and_wound_outwards(self):
+        for _, _, p, tri in shore.boulders(self.terrain, shore.Shore([[500, 3, -3000]], 9.0, 1), (4, 30), 2):
+            self.assertEqual(edge_use(tri), (0, 0, 0)); self.assertGreater(signed_volume(p, tri), 0)
+
+    def test_split_shares_new_border_vertices_between_levels(self):
+        y, x = np.mgrid[0:3, 0:3].astype(np.float32) * 20
+        p = np.stack([x.ravel(), np.full(9, 4, np.float32), y.ravel()], 1)
+        tri = np.array([[a, a + 3, a + 4] for a in (0, 1, 3, 4)] + [[a, a + 4, a + 1] for a in (0, 1, 3, 4)])
+        s = shore.Shore([[20, 4, 20]], 4.0, 1)
+        rim = lambda v: {tuple(q) for q in v.tolist() if q[0] in (0, 40) or q[2] in (0, 40)}
+        fine, t, _ = s.split(p, tri, False, []); coarse, u, _ = s.split(p, tri, True, [])
+        self.assertEqual(rim(fine), rim(coarse)); self.assertGreater(len(t), 8 * len(tri)); self.assertLess(len(u), len(t))
+        for q, k in ((fine, t), (coarse, u)):
+            self.assertEqual(edge_use(k)[1:], (0, 0))
+            area = np.cross(q[k[:, 1]] - q[k[:, 0]], q[k[:, 2]] - q[k[:, 0]])[:, 1]
+            self.assertTrue((area > 0).all()); self.assertAlmostEqual(float(area.sum()) / 2, 1600, places=2)
+
+    def test_mask_a_of_terrain_is_a_light_path(self):
+        a = self.terrain.masks[..., 3] / 255
+        self.assertLess(a.max(), .41); self.assertGreater(a.max(), .35)               # crusted ice cap at most
+        self.assertEqual(a[self.terrain.h < 100].max(), 0)                             # rock and scree are opaque
 
 
 class SeaIce(Fixture):

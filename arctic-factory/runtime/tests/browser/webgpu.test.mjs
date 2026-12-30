@@ -4,19 +4,18 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { buildPage, capture, parseArguments } from '../../capture.mjs';
 import { launch } from '../../tools/browser.mjs';
 import { serve } from '../../tools/serve.mjs';
 import { writeFixture } from '../fixture.mjs';
 
-const COMMIT = 'a'.repeat(40), dist = fileURLToPath(new URL('../../dist', import.meta.url));
-let work, packageDir, scene, server;
+const COMMIT = 'a'.repeat(40);
+let dist, work, packageDir, scene, server;
 before(async () => {
   process.env.AF_COMMIT = COMMIT;
-  work = await mkdtemp(join(tmpdir(), 'af-browser-')); packageDir = join(work, 'package');
+  work = await mkdtemp(join(tmpdir(), 'af-browser-')); packageDir = join(work, 'package'); dist = join(work, 'dist'); // never runtime/dist: this page carries a false commit
   scene = await writeFixture(packageDir, { cells: 16, textureSize: 32 });
-  await buildPage(COMMIT);
+  await buildPage(COMMIT, dist);
   server = await serve({ dist, packageDir });
 });
 after(async () => { await server?.close(); await rm(work, { recursive: true, force: true }); });
@@ -34,13 +33,14 @@ const open = async (kind, query, use) => {
 
 test('native WebGPU renders the verified package and writes a complete receipt', { timeout: 300000 }, async () => {
   const out = join(work, 'webgpu');
-  const summary = await capture(parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-waterline:clear-daylight', '--size', '320x180', '--no-build']));
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-waterline:clear-daylight', '--size', '320x180', '--no-build']), dist });
   assert.deepEqual(summary.cases.map(c => c.problems), [[]]);
   const record = JSON.parse(await readFile(join(out, 'fjord-waterline--clear-daylight.json'))), { receipt } = record;
   assert.equal(receipt.backend.actual, 'webgpu'); assert.equal(receipt.backend.reversedDepth, true); assert.equal(receipt.backend.rendererRevision, '188');
   assert.equal(receipt.package.scene.revision, scene.revision); assert.equal(receipt.package.assets.length, 4);
   assert.ok(receipt.frame.triangles > 0 && receipt.lod.instances.length === scene.instances.length);
   assert.deepEqual([record.image.width, record.image.height, record.commit], [320, 180, COMMIT]);
+  assert.deepEqual([record.packageProducer, summary.packageProducer], Array(2).fill({ commits: ['0'.repeat(40)], workingTreeDirty: false }));
 });
 
 test('forced WebGPU fails, and draws nothing, when WebGPU is disabled', { timeout: 300000 }, () =>

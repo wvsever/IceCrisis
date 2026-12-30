@@ -6,7 +6,7 @@ from pathlib import Path
 from af_contracts import build, canonical
 from af_contracts.closure import load_closure
 from af_contracts.errors import ContractError
-from af_contracts.stages import resolve
+from af_contracts.stages import merge_registries, resolve
 
 from .support import StoreCase
 
@@ -197,6 +197,43 @@ class Guard(StoreCase):
         self.refuse("AF-MATERIAL-001 .*found 0", stage="TST", descriptor=self.terrain)
         self.nominate(self.material, [])
         self.resolve(self.terrain, stage="TST")
+
+    def nested(self, terrain_closure, terrain_stage="DEV"):
+        """A scene nomination that lists the terrain as TST, on a terrain receipt with the given closure."""
+        self.nominate(self.terrain, terrain_closure, terrain_stage)
+        self.registry["stageReceipts"].append(build.build_test_receipt(
+            descriptor=self.scene, qualification_reference="fixture report", qualification_sha256="b" * 64,
+            issued_by="fixture", issued_on="2026-12-30",
+            closure=[{**build.registry_entry(self.material), "stage": "DEV"}, {**build.registry_entry(self.terrain), "stage": "TST"}]))
+
+    def test_nested_nomination_with_a_wrong_closure(self):
+        self.nested([])
+        self.refuse(r"AF-TERRAIN-001 .*closure is not exact; missing \['AF-MATERIAL-001'\]", stage="TST")
+
+    def test_nested_nomination_is_checked_at_every_depth(self):
+        self.nested([self.material], "TST")  # only the terrain receipt says that the material is TST
+        self.refuse("AF-MATERIAL-001 .*found 0", stage="TST")
+        self.nominate(self.material, [])
+        self.assertEqual(self.resolve(self.scene, stage="TST").stage, "TST")
+
+    def test_nominations_that_name_each_other_do_not_loop(self):
+        self.nominate(self.material, [self.terrain], "TST")
+        self.nested([self.material], "TST")
+        self.refuse(r"AF-MATERIAL-001 .*unexpected \['AF-TERRAIN-001'\]", stage="TST")
+
+    def test_committed_revocations_apply_to_a_generated_registry(self):
+        committed = {**self.registry, "entries": [build.registry_entry(self.material)], "revocations": [{
+            "type": "revision", "assetId": "AF-MATERIAL-001", "revision": self.material["revision"],
+            "reason": "fixture defect", "revokedOn": "2026-12-30"}]}
+        self.resolve(self.scene)
+        merged = merge_registries(committed, self.registry)
+        self.assertEqual(len(merged["entries"]), 3)
+        self.refuse("AF-MATERIAL-001 .*revoked: fixture defect", registry=merged)
+        self.refuse("AF-MATERIAL-001 .*revoked: fixture defect", registry=merge_registries(self.registry, committed))
+        empty = {**self.registry, "entries": []}
+        self.assertEqual(merge_registries(empty, self.registry), self.registry)
+        with self.assertRaisesRegex(ContractError, "names an unknown revision"):
+            merge_registries({**committed, "entries": []}, empty)
 
     def test_tampered_receipt(self):
         self.nominate(self.scene, [self.material, self.terrain])

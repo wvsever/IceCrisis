@@ -3,7 +3,7 @@ import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
 import { ANATOMY_CATALOGUE_VERSION, ANATOMY_SEED, ANATOMY_VIEWPORT,
-  selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose, requireAnatomyIsolation } from './bear-anatomy-catalogue';
+  selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose, requireAnatomyIsolation, planAnatomyBatch, requireAnatomyBatch } from './bear-anatomy-catalogue';
 
 test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, info) => {
   const backend = environment.GPU_CI_BACKEND, stage = environment.VPT_MODEL_STAGE;
@@ -17,13 +17,30 @@ test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, in
       (stage !== 'legacy-approved' && !/^[0-9a-f]{40}$/.test(model.selectionCommit ?? '')))
     throw Error('Explicit immutable model identity required');
   const profile = environment.VPT_ANATOMY_PROFILE ?? 'slice';
-  const cases = selectAnatomyCases(profile, environment.VPT_ANATOMY_CASE);
+  const selection = selectAnatomyCases(profile, environment.VPT_ANATOMY_CASE);
+  const batch = planAnatomyBatch(profile, selection, environment.VPT_ANATOMY_CAMERA_BATCH);
+  const cases = batch?.items ?? selection;
   const viewport = environment.VPT_SMOKE === '1' ? { width: 640, height: 360 } : ANATOMY_VIEWPORT;
   const out = info.outputPath('anatomy');
   await mkdir(out, { recursive: true });
   const results: { id: string; status: 'captured' | 'unsupported' | 'failed'; reason?: string;
     receipt?: string; png?: string; sha256?: string; checkout?: string }[] = [];
-  for (const item of cases) {
+  let batchLedger: ReturnType<typeof requireAnatomyBatch> | undefined;
+  if (batch) {
+    const settings: CaptureSettings = { seed: ANATOMY_SEED, backend, quality: 'low', light: 'daylight',
+      camera: 'steady', viewport, dpr: 1, model, diagnosticView: batch.firstView,
+      diagnosticLight: 'neutral', diagnosticSurface: 'geometry', diagnosticEnvironment: 'isolated', diagnosticCameraBatch: true };
+    try {
+      const result = await runVisualCapture(browser, { settings, baseURL: baseURL!,
+        outputDir: join(out, batch.directory), cases: batch.cases, tape: () => [] });
+      batchLedger = requireAnatomyBatch(batch, result);
+      for (const frame of result.captures) results.push({ id: frame.id, status: 'captured', checkout: result.checkout,
+        receipt: batch.directory + '/capture-run.json', png: batch.directory + '/' + frame.file, sha256: frame.sha256 });
+    } catch (error) {
+      // Preserve engine failure and original partial files, but accept no partial batch.
+      for (const item of cases) results.push({ id: item.id, status: 'failed', reason: String(error) });
+    }
+  } else for (const item of cases) {
     const blocker = anatomyBlocker(item, backend);
     if (blocker) {
       results.push({ id: item.id, status: 'unsupported', reason: blocker });
@@ -55,7 +72,9 @@ test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, in
   }
   const index = { catalogueVersion: ANATOMY_CATALOGUE_VERSION, profile, model, backend,
     seed: ANATOMY_SEED, viewport, dpr: 1, baseLight: 'daylight', quality: 'low',
-    complete: results.every(r => r.status === 'captured'),
+    ...(batch ? { execution: { mode: 'experimental-camera-batch', directory: batch.directory,
+      receipt: batch.directory + '/capture-run.json', ...(batchLedger ? { ledger: batchLedger } : {}) } } : {}),
+    complete: results.length === cases.length && results.every(r => r.status === 'captured'),
     limitations: ['Preview is perspective/daylight; reference cases use vpt-neutral-v1 perspective, not neutral orthographic evidence',
       'Isolated cases suppress scenery with a fixed linear background, not calibrated studio color',
       'Spawn checkpoint is not a verified neutral anatomical pose; pose contacts are CPU shading/sole proxies', 'Frustum inclusion is not mesh visibility',

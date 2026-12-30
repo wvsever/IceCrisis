@@ -1,6 +1,6 @@
 # Offline production pipeline
 
-AF-PROD owns the terrain and Blender producer, AF-DATA inputs, AF-MAT material recipes, AF-COMP scene assembly. Each operation has a pinned toolchain, deterministic input manifest and bounded resource profile. No actual producer exists yet.
+AF-PROD owns the terrain and Blender producer, AF-DATA inputs, AF-MAT material recipes, AF-COMP scene assembly. Each operation has a pinned toolchain, deterministic input manifest and bounded resource profile. Status: the [producer](../producer/README.md), materials, [composer](../scenes/README.md) and packaging exist for original synthetic sources and build AF-LANDSCAPE-001 as review-only DEV output. No external input, Blender master or production output exists.
 
 1. Resolve exact licensed input receipts and dependency hashes. Normalize elevation to meters and local coordinates; preserve nodata masks and tile borders.
 2. Build terrain meshes with documented resampling and adaptive detail; apply controlled erosion/rock strata, slope/aspect snow masks, glacier flow forms and shoreline transitions. Preserve real source and explicitly record artistic edits.

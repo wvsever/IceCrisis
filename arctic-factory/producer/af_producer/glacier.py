@@ -132,7 +132,11 @@ def build_glacier(terrain, profile, seed=SEED):
         path = c0 * (1 - .25 * l / 4000) + .035 * perlin(l / 900, np.full_like(l, c0 + 2), seed + 16)
         off = (s - path) * .5 * (ext[0] + ext[1])[:, None].astype(F)
         width = wd * (1 + .5 * perlin(u / 60, l / 45, seed + 17)) + l * .004
-        mor = np.maximum(mor, amp * smoothstep(1.7, .3, np.abs(off) / width + .5 * perlin(u / 17, l / 23, seed + 62)))
+        # debris melts out as separate ribbons along the flow, densest in the middle, with fraying ends
+        ribbon = perlin(off / 11 + 1.2 * perlin(l / 70, u / 70, seed + 63), l / 260, seed + 64) + .6 * perlin(off / 6.3, l / 120, seed + 65)
+        reach = np.abs(off) / width
+        core = smoothstep(2.3, .2, reach + .55 * perlin(u / 17, l / 23, seed + 62) + .5 * perlin(u / 41, l / 90, seed + 66))
+        mor = np.maximum(mor, amp * smoothstep(.18, .72, core * (1 + .9 * ribbon)))
     edge = np.minimum(1 - np.abs(s), 1) * .5 * (ext[0] + ext[1])[:, None].astype(F)
     lateral = smoothstep(95, 45, edge + 22 * perlin(u / 50, l / 70, seed + 18))
     y = y + 3.2 * mor * smoothstep(20, 200, l)
