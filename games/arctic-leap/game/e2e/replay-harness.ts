@@ -97,6 +97,10 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
   return { identity: { ...identity, light }, initial };
 }
 
+const underWay = new WeakMap<Page, GameState>();
+/** The next `driveTape` goes on with this game instead of starting a new one, and moves `state` along. */
+export const continueFrom = (page: Page, state: GameState) => { underWay.set(page, state); };
+
 export async function restartAndExit(page: Page, initial: GameState, checkLightingReset = false) {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
@@ -113,7 +117,8 @@ export async function restartAndExit(page: Page, initial: GameState, checkLighti
 export async function driveTape(page: Page, course: Course, tape: readonly Controls[],
   capture?: { ticks: readonly number[]; at(tick: number): Promise<void>; lighting?: LightName }) {
   const canonical = canonicalTape(tape);
-  const oracle = createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
+  const oracle = underWay.get(page) ?? createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
+  underWay.delete(page);
   const lightingFrames: BearLightingFrame[] = [];
   if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(await page.evaluate(() => (window as unknown as Harness).arcticLeap.bearLighting()), oracle, course, capture.lighting));
   // The witness supplies world-space swimming directions. Translate them into W plus
@@ -180,7 +185,7 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
       expect(divergence(frame.input, planned, 'control'), 'input tick ' + (actualControls.length + 1)).toBeNull();
       actualControls.push(frame.input);
       stepGame(course, oracle, frame.input);
-      expect(frame.state.tick).toBe(actualControls.length);
+      expect(frame.state.tick).toBe(oracle.tick);
       expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
       trace.push(frame.state);
       if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(frame.lighting, frame.state, course, capture.lighting, lightingFrames.at(-1)));
