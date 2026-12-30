@@ -267,7 +267,7 @@ jobs:
                   qualification_backend = "webgl2" if "webgl2" in backends else backends[0]
                   lanes = [x for x in lanes if x["suite"] == "engine"] + [
                       dict(backend=qualification_backend, suite="anatomy", case="slice"),
-                      dict(backend=qualification_backend, suite="animation", case="locomotion"),
+                      dict(backend=qualification_backend, suite="animation", case="locomotion-qualification"),
                       dict(backend=qualification_backend, suite="environment", case="landscape-daylight-low"),
                   ]
               elif profile == "comprehensive" and selected in ("anatomy:preview", "anatomy:slice"):
@@ -284,6 +284,8 @@ jobs:
           assert len(plan("comprehensive", "both")) == 40
           assert len(plan("comprehensive", "both", "orchestration-qualification")) == 5
           assert len(plan("comprehensive", "webgpu", "orchestration-qualification")) == 4
+          assert [x["case"] for x in plan("comprehensive", "both", "orchestration-qualification") if x["suite"] == "animation"] == ["locomotion-qualification"]
+          assert [x["case"] for x in plan("comprehensive", "webgpu") if x["suite"] == "animation"] == ["locomotion", "catch", "recovery"]
           assert all(x["backend"] == "webgl2" for x in plan("comprehensive", "both", "orchestration-qualification") if x["suite"] != "engine")
           assert len(plan("comprehensive", "webgpu")) == 20
           assert len(plan("comprehensive", "both", "anatomy")) == 2
@@ -806,8 +808,19 @@ jobs:
               config=playwright.visual-animation.config.mjs
               results=test-results/visual-animation
               expected=animation-index.json
-              case "$VPT_CASE" in locomotion|catch|recovery) ;; *) exit 1 ;; esac
-              args+=(--grep "VPT-01D animation: $VPT_CASE$")
+              case "$VPT_CASE" in
+                locomotion|catch|recovery)
+                  export VPT_ANIMATION_PROFILE=full
+                  scenario="$VPT_CASE"
+                  ;;
+                locomotion-qualification)
+                  [[ "$VPT_CATALOGUE_SLICE" == orchestration-qualification ]]
+                  export VPT_ANIMATION_PROFILE=locomotion-qualification
+                  scenario=locomotion
+                  ;;
+                *) exit 1 ;;
+              esac
+              args+=(--grep "VPT-01D animation: $scenario$")
               ;;
             environment)
               config=playwright.visual-capture-environment.config.mjs
@@ -1029,8 +1042,16 @@ jobs:
               _, index = single("animation-index.json")
               _, plan = single("animation-plan.json")
               expected = {c["id"] for c in plan["cases"]}
-              require(index["scenario"] == case and index["backend"] == backend
-                      and plan["scenario"] == case and len(expected) == len(plan["cases"])
+              profile = "locomotion-qualification" if case == "locomotion-qualification" else "full"
+              scenario = "locomotion" if profile == "locomotion-qualification" else case
+              require(index["profile"] == plan["profile"] == profile, "Wrong animation profile")
+              if profile == "locomotion-qualification":
+                  require(os.environ["VPT_CATALOGUE_SLICE"] == "orchestration-qualification"
+                          and expected == {f"animation-locomotion-{tick:05d}" for tick in (0, 59, 60, 61, 62, 63, 64)}
+                          and [c["tick"] for c in plan["cases"]] == [0, 59, 60, 61, 62, 63, 64],
+                          "Incomplete locomotion qualification checkpoints")
+              require(index["scenario"] == scenario and index["backend"] == backend
+                      and plan["scenario"] == scenario and len(expected) == len(plan["cases"])
                       and len(receipts) == 1 and next(iter(receipts.values())) == expected,
                       "Incomplete animation scenario")
           elif suite == "environment":
