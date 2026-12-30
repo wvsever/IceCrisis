@@ -2,8 +2,11 @@ import { Matrix4, NoBlending, Texture, type RenderTarget } from 'three';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { Fn, texture, uniform, uv, type N } from './tsl';
 
-/** Stands in for a picture that is not there yet. */
-export const NOTHING = new Texture();
+/**
+ * A place for a picture that comes later. Until then it holds its own empty picture, `none`: three.js makes one texture of places that hold the same
+ * picture while a shader is built, and they would stay one after that.
+ */
+export function place(): N { const node = texture(new Texture()); node.none = node.value; return node; }
 
 /**
  * A step that works on the whole picture. `at` runs from 0 to 1, from the top left corner, on both backends: what is painted at `at` is read back at `at`.
@@ -13,14 +16,14 @@ export class Step {
   readonly u: Record<string, N>;
   private readonly quad: QuadMesh; private readonly material = new NodeMaterial();
   constructor(inputs: Record<string, unknown>, paint: (u: Record<string, N>, at: N) => N) {
-    this.u = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v === null || (v as Texture).isTexture ? texture(v ?? NOTHING) : (v as N).isNode ? v : uniform(v)]));
+    this.u = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v === null ? place() : (v as Texture).isTexture ? texture(v) : (v as N).isNode ? v : uniform(v)]));
     Object.assign(this.material, { depthTest: false, depthWrite: false, blending: NoBlending, fog: false, lights: false });
     this.material.fragmentNode = Fn(() => paint(this.u, uv()))();
     this.quad = new QuadMesh(this.material);
   }
   /** `to`: null for the page itself. */
   draw(renderer: WebGPURenderer, to: RenderTarget | null, values: Record<string, unknown> = {}) {
-    for (const [k, v] of Object.entries(values)) this.u[k].value = v ?? NOTHING;
+    for (const [k, v] of Object.entries(values)) this.u[k].value = v ?? this.u[k].none;
     renderer.setRenderTarget(to); this.quad.render(renderer);
   }
   dispose() { this.material.dispose(); }

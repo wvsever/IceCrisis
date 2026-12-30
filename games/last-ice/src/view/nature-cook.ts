@@ -1,16 +1,16 @@
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RenderTarget, RepeatWrapping, RGBAFormat, UnsignedByteType, type Texture } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { NOTHING, Step } from './light-screen';
-import { abs, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, mod, pow, sin, smoothstep, sqrt, step, texture, vec2, vec3, vec4, type N } from './tsl';
+import { place, Step } from './light-screen';
+import { abs, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, mod, pow, sin, smoothstep, sqrt, step, vec2, vec3, vec4, type N } from './tsl';
 
 /** Shapes that the graphics card works out once at the start, seamless and finer than a photograph. Shared by all ice and snow. */
 export const COOKED: { readonly snow: N; readonly cliff: N; readonly inside: N } = {
   /** Wind-packed snow. RG: the way it leans, B: height, A: how much a hollow is hidden. */
-  snow: texture(NOTHING),
+  snow: place(),
   /** Faces of broken ice, as if split with a chisel. RG: lean, from 0 to 1, B: height, A: crevices. */
-  cliff: texture(NOTHING),
+  cliff: place(),
   /** What one sees inside ice. R: planes of old fractures, G: bubbles, B: milky veils, A: fine lumps and frost. */
-  inside: texture(NOTHING),
+  inside: place(),
 };
 /** Metres that the snow covers before it repeats, and how high it is. */
 export const SNOW_TILE = 7.5, SNOW_HIGH = 0.075;
@@ -71,7 +71,7 @@ const inside = (u: N): N => {
 
 /** Works the pictures out; they stay for the next level. */
 export function cook(renderer: WebGPURenderer) {
-  if (COOKED.snow.value !== NOTHING) return;
+  if (COOKED.snow.value !== COOKED.snow.none) return;
   const before = renderer.getRenderTarget();
   const paint = (size: number, type: typeof HalfFloatType | typeof UnsignedByteType, inputs: Record<string, unknown>, how: (u: Record<string, N>, at: N) => N): RenderTarget => {
     const t = new RenderTarget(size, size, { type, format: RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 }), s = new Step(inputs, how);

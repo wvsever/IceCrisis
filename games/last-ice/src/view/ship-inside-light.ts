@@ -1,14 +1,14 @@
 import { Color, CubeTexture, DataTexture, DataUtils, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RenderTarget, RepeatWrapping, RGBAFormat, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type InstancedBufferGeometry, type MeshStandardMaterial, type Object3D, type Scene, type Texture } from 'three';
 import type { CubeRenderTarget, WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
-import { NOTHING, toPicture } from './light-screen';
+import { place, toPicture } from './light-screen';
 import { GameLights, normalWorldOf, SHARE, type Reflected, type Shining } from './light-shade';
 import { LITE } from './materials';
 import { photo, type Look, type Photo } from './photos';
 import { wear } from './ship-inside-tsl';
 import { solid, type Solid } from './solid';
 import type { Stage } from './stage';
-import { abs, cameraViewMatrix, clamp, cos, cubeTexture, dFdx, dFdy, dot, float, If, length, Loop, max, min, mix, normalize, normalView, positionViewDirection, positionWorld, pow, reflect, roughness, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
+import { abs, cameraViewMatrix, clamp, cos, cubeTexture, dFdx, dFdy, dot, float, If, length, Loop, max, min, mix, normalize, normalView, positionViewDirection, positionWorld, pow, reflect, roughness, sin, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
 
 const LAMPS = 18, SHADES = 6, /** The last level of the picture of a room, the roughest. */ ROUGHEST = 5;
 /** Something moving, unlit or see-through that must not be baked into the picture of a room. */
@@ -163,7 +163,7 @@ export function wearTexture(like: Texture): DataTexture {
 export class Mirror {
   readonly floors: { mesh: Mesh; y: number }[] = [];
   readonly rooms: RoomLight[] = [];
-  readonly uniforms: Record<string, N> = { uMirror: texture(NOTHING), uMirrorM: uniform(new Matrix4()), uMirrorOn: uniform(0), uMirrorY: uniform(0) };
+  readonly uniforms: Record<string, N> = { uMirror: place(), uMirrorM: uniform(new Matrix4()), uMirrorOn: uniform(0), uMirrorY: uniform(0) };
   /** A picture of its own is being drawn. */
   busy = false;
   /** The floor that was seen first in the last picture. */
@@ -176,7 +176,7 @@ export class Mirror {
   }
   /** Draws another picture of the scene than the main one: without its openness, and without a mirror in it. */
   aside(renderer: WebGPURenderer, scene: Scene, draw: () => void) {
-    const { uMirror, uMirrorOn } = this.uniforms, target = renderer.getRenderTarget(), open = SHARE.ao.value as Texture; this.busy = true; uMirror.value = NOTHING; uMirrorOn.value = 0; SHARE.ao.value = OPEN;
+    const { uMirror, uMirrorOn } = this.uniforms, target = renderer.getRenderTarget(), open = SHARE.ao.value as Texture; this.busy = true; uMirror.value = uMirror.none; uMirrorOn.value = 0; SHARE.ao.value = OPEN;
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; draw(); scene.matrixWorldAutoUpdate = true;
     SHARE.ao.value = open; renderer.setRenderTarget(target); this.busy = false;
   }

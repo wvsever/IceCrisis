@@ -1,7 +1,7 @@
 import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
-import { NOTHING, Step } from './light-screen';
+import { Step } from './light-screen';
 import { AIR } from './light-smoke';
 import { abs, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, mat3, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, vec2, vec3, vec4, type N } from './tsl';
 
@@ -159,6 +159,6 @@ export class Pipeline {
   }
   dispose() {
     for (const t of [this.solid, this.picture, this.film, ...this.ao, ...this.beams, ...this.glow, ...this.glowUp, ...this.eye]) t.dispose(); for (const s of [this.openness, ...this.smooth, this.air, ...this.airSmooth, ...this.shrink, ...this.spread, this.meter, this.develop, this.edges]) s.dispose();
-    this.flat.dispose(); SHARE.ao.value = NOTHING;
+    this.flat.dispose(); SHARE.ao.value = SHARE.ao.none;
   }
 }

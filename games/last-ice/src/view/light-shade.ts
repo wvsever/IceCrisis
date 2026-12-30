@@ -1,6 +1,6 @@
 import { Color, DepthTexture, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Object3D, type Scene } from 'three';
 import { LightsNode, NodeMaterial, type WebGPURenderer } from 'three/webgpu';
-import { NOTHING, toPicture } from './light-screen';
+import { place, toPicture } from './light-screen';
 import { abs, bool, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, diffuseColor, dot, float, floor, Fn, fract, If, int, ivec2, length, Loop, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, property, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
 
 /** How many lamps shine at a time, and how many of them, the first ones, throw shadows. */
@@ -17,7 +17,7 @@ const sunSheet = sheet(TILE * 2, TILE * 2), lampSheet = sheet(FACE * 3, FACE * 2
 /** What the light of the whole picture shares: every solid material and all particles read it. These are nodes; change their `value`. */
 export const SHARE = {
   /** R: how open to the sky's light each point of the picture is; G: its distance in metres along the line of sight. */
-  ao: texture(NOTHING), size: uniform(new Vector2(1, 1)),
+  ao: place(), size: uniform(new Vector2(1, 1)),
   /** 1 with low graphics. */
   lite: uniform(0),
   /** From the world to each part of the sun's shadow: x and y from 0 to 1 from its top left corner, z the depth. */
@@ -30,7 +30,7 @@ export const SHARE = {
   lampAt: uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'), lampColor: uniformArray(Array.from({ length: LAMPS }, () => new Color(0, 0, 0)), 'color'),
   /** How strong the shadows of the first lamps are. */
   lampShade: uniform(new Vector2()),
-  prints: texture(NOTHING),
+  prints: place(),
   /** Middle x and z, width of the map of prints in metres. */
   printAt: uniform(new Vector3(0, 0, 1)),
 };

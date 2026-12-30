@@ -1,7 +1,6 @@
 import { AddEquation, CustomBlending, DoubleSide, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RenderTarget } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
-import { NOTHING } from './light-screen';
 import { SHARE } from './light-shade';
 import { abs, attribute, clamp, cos, Discard, dot, float, floor, Fn, fract, If, length, max, min, mix, positionGeometry, select, sin, smoothstep, step, uniform, varyingProperty, vec2, vec4, type N } from './tsl';
 
@@ -64,5 +63,5 @@ export class Prints {
     const before = renderer.getClearAlpha(), count = renderer.info.calls; renderer.setClearAlpha(0); renderer.setRenderTarget(this.target); renderer.render(this.mesh, this.view); renderer.setRenderTarget(null); renderer.setClearAlpha(before); SHARE.prints.value = this.target.texture;
     if (renderer.info.calls === count) this.fresh = true; // The picture was left out.
   }
-  dispose() { this.target.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); if (SHARE.prints.value === this.target.texture) SHARE.prints.value = NOTHING; SHARE.printAt.value.z = 1; }
+  dispose() { this.target.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); if (SHARE.prints.value === this.target.texture) SHARE.prints.value = SHARE.prints.none; SHARE.printAt.value.z = 1; }
 }

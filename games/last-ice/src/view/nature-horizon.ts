@@ -1,12 +1,12 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, Vector3, type Scene, type Texture } from 'three';
 import { NodeMaterial } from 'three/webgpu';
-import { NOTHING } from './light-screen';
+import { place } from './light-screen';
 import { rough } from './terrain';
-import { atan, clamp, dot, exp, float, Fn, max, mix, normalGeometry, normalize, positionGeometry, select, smoothstep, texture, uniform, vec2, vec3, vec4, type N } from './tsl';
+import { atan, clamp, dot, exp, float, Fn, max, mix, normalGeometry, normalize, positionGeometry, select, smoothstep, uniform, vec2, vec3, vec4, type N } from './tsl';
 
 /** Snow mountains far behind the ice, in three layers that pale in the haze. They stay as far away as the sky. */
 export class Horizon {
-  private readonly u = { noise: texture(NOTHING), sun: uniform(new Vector3()), haze: uniform(new Color()), night: uniform(0) };
+  private readonly u = { noise: place(), sun: uniform(new Vector3()), haze: uniform(new Color()), night: uniform(0) };
   private readonly ranges: Mesh[] = [];
   constructor(scene: Scene, noise: Texture, high: number) {
     this.u.noise.value = noise;
