@@ -102,6 +102,8 @@ export class SceneView {
   private readonly hiddenDiagnosticLocks: readonly Mesh[];
   private readonly poseDiagnostics: BearPoseDiagnostics | null;
   private readonly isolation: DiagnosticIsolation | null;
+  private readonly bearDetailIndex: number;
+  private batchPose: { yaw: number; aspect: number; landing: Vec3 | null } | null = null;
   private readonly springs: Springs;
   private readonly contact: Contact;
   private readonly snow?: Snow;
@@ -169,7 +171,7 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment, private readonly cameraBatch = false) {
     const nodes = native?.graphics, parts = native?.parts;
     this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
@@ -205,6 +207,7 @@ export class SceneView {
         this.nodePresentation = new parts.NodePresentation(nodes);
         this.nodePresentation.onResolutionChange = () => this.sharpness.resetMeasurements();
         this.nodePresentation.onTime = (time) => {
+          if (this.cameraBatch) return false;
           const changed = this.sharpness.measured(time, performance.now());
           this.resizing = changed || this.resizing;
           return changed;
@@ -231,6 +234,7 @@ export class SceneView {
     // Static iceberg bounds are computed once; floe proxies follow the exact interpolated render pose.
     this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));
     this.floes.at(-1)!.add(this.scenery.flag);
+    this.bearDetailIndex = this.floes.length + this.scenery.icebergs.length + this.fish.length;
     this.detail = new Detail(renderer, [
       ...this.floes.map((model) => ({ model, radius: 2.8, tolerance: 3 })),
       ...this.scenery.icebergs.map((model) => ({ model, radius: 10, tolerance: 3 })),
@@ -285,6 +289,8 @@ export class SceneView {
     if (diagnosticEnvironment && (!diagnosticView || profile.name !== 'vpt-neutral-v1'))
       throw Error('Isolated scene requires authorized neutral diagnostic view');
     this.isolation = diagnosticEnvironment === 'isolated' ? new DiagnosticIsolation(this.scene, this.bear, this.poseDiagnostics?.overlay ?? null) : null;
+    if (cameraBatch && (!this.isolation || !diagnosticView || diagnosticSurface !== 'geometry' || diagnosticPose || !debug))
+      throw Error('Invalid isolated camera batch scene');
   }
 
   get canvas() { return this.graphics.canvas; }
@@ -337,7 +343,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.batchPose = null; this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Capture before old-device teardown, independently of native resources. */
   recoveryHistory(): SceneRecoveryHistory {
@@ -449,6 +455,10 @@ export class SceneView {
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z },
       bear.mode === 'air' ? this.cameraLanding : preview && preview.verdict !== 'water' ? preview.end : null) : null;
     if (evidence && diagnostic) evidence.diagnostic = diagnostic.evidence;
+    if (this.cameraBatch) {
+      if (state.tick !== 0) throw Error('Camera batch cannot advance gameplay');
+      this.batchPose = { yaw, aspect: camera.aspect, landing: preview && preview.verdict !== 'water' ? { ...preview.end } : null };
+    }
     const observePresentation = () => {
       if (evidence?.diagnostic) evidence.diagnostic.presentation = observeDiagnosticSurface(this.bear,
         this.diagnosticSurface, this.profile, this.fur, this.hiddenDiagnosticLocks);
@@ -466,7 +476,7 @@ export class SceneView {
       hideFish(this.fish, camera);
       const hidden = [this.nodeEnvironment.sky, ...this.unreflected(), ...this.fish.filter((f) => f.position.y < SUBMERGED)];
       const picture = (which: Picture) => {
-        this.detail.use(which, camera, bear.floe);
+        this.detail.use(which, camera, this.cameraBatch ? this.bearDetailIndex : bear.floe);
         this.fur?.use(which, camera);
       };
       picture('main');
@@ -512,7 +522,7 @@ export class SceneView {
           ...this.fish.filter((f) => f.position.y < SUBMERGED)]);
         this.stats?.drew('mirror');
       }, () => {
-        this.detail.use('main', camera, bear.floe);
+        this.detail.use('main', camera, this.cameraBatch ? this.bearDetailIndex : bear.floe);
         this.fur?.use('main', camera);
         this.isolation?.apply();
         this.graphics.render(this.scene, camera);
@@ -524,6 +534,41 @@ export class SceneView {
     if (evidence) this.cameraEvidence?.record(evidence);
     if (lighting) this.presentedBearLighting = lighting;
     this.presentedAnimation = animation;
+  }
+
+  /** Reuse the already presented spawn pose. No animation, IK, environment,
+   * simulation or replay clock updates. All submitted work uses the original
+   * actual renderer; the caller owns exclusive GPU admission and fencing. */
+  redrawDiagnosticCamera(view: DiagnosticView): void | Promise<void> {
+    const prior = this.cameraReport()?.latest, posed = this.batchPose;
+    if (!this.cameraBatch || !this.isolation || !posed || !prior || prior.tick !== 0 || !this.presentedAnimation ||
+        this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Missing frozen diagnostic spawn pose');
+    const { camera, evidence: diagnostic } = diagnosticCamera(view, this.bear, posed.yaw, posed.aspect);
+    const evidence = measureCamera(0, prior.mode, camera, camera,
+      { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z }, posed.landing);
+    evidence.diagnostic = diagnostic;
+    this.detail.use('main', camera, this.bearDetailIndex);
+    this.isolation.apply();
+    const publish = () => {
+      if (this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Diagnostic redraw lost its renderer');
+      diagnostic.presentation = observeDiagnosticSurface(this.bear, this.diagnosticSurface, this.profile, this.fur, this.hiddenDiagnosticLocks);
+      diagnostic.isolation = this.isolation!.observe();
+      this.cameraEvidence!.record(evidence);
+    };
+    if (this.nodePresentation) {
+      if (this.resizing) throw Error('Unexpected adaptive resolution change during camera batch');
+      return this.nodePresentation.render(this.scene, camera, this.stats ?? undefined).then(shown => {
+        if (!shown) throw Error('Diagnostic redraw was not presented');
+        publish();
+      });
+    }
+    const renderer = (this.graphics as LegacyGraphics).legacy;
+    renderer.shadowMap.needsUpdate = true;
+    this.stats?.begin();
+    this.graphics.render(this.scene, camera);
+    this.stats?.drew('main');
+    this.stats?.end();
+    publish();
   }
 
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
