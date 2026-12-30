@@ -33,10 +33,22 @@ def build(asset, folder):
         make = None
     if make:
         import blender_io
+        profile = None
+        if asset == "polar-bear-cub":
+            from bear_perf import StageProfile
+            profile = StageProfile("bear-worker")
         facts = make()
+        if profile:
+            profile.mark("model-build")
         report = blender_io.report()
+        if profile:
+            profile.mark("scene-report")
         blender_io.save(folder / "master.blend")
+        if profile:
+            profile.mark("master-save")
         blender_io.reexport(folder / "master.blend", folder / "model.glb")
+        if profile:
+            profile.mark("runtime-reexport")
         return {**facts, "report": report}
     if asset in ("arctic-ambience", "gameplay-effects"):
         import audio
