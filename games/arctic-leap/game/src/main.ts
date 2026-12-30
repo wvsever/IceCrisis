@@ -1,6 +1,7 @@
 import { Mute, openAudio } from './audio/mute';
 import { MODEL_IDS } from './assets/ids';
 import { isCameraProfile } from './camera/profiles';
+import { diagnosticCameraRequest } from './camera/diagnostic-view';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isLight } from './rendering/light-names';
@@ -57,7 +58,11 @@ start.addEventListener('click', async () => {
   problem.hidden = true;
   try {
     const { startGame } = await import('./game');
+    const diagnosticView = diagnosticCameraRequest(parameters.get('vptCamera'),
+      import.meta.env.ARCTIC_LEAP_VPT_CAMERA === '1', parameters.has('debug'), location.hostname);
+    if (diagnosticView && (shapes || drafts)) throw Error('Diagnostic camera requires packaged model geometry');
     await startGame(container, host, {
+      ...(diagnosticView ? { diagnosticView } : {}),
       onReady() {
         title.hidden = true;
         container.hidden = false;

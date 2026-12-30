@@ -8,6 +8,8 @@ import { SceneResourceCleanup } from './resource-cleanup';
 import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CameraEvidence, measureCamera } from '../camera/evidence';
+import { diagnosticCamera } from '../camera/diagnostic-camera';
+import type { DiagnosticView } from '../camera/diagnostic-view';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
@@ -149,7 +151,7 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView) {
     const nodes = native?.graphics, parts = native?.parts;
     this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
@@ -356,15 +358,20 @@ export class SceneView {
     });
     // Resolve once, before any camera-dependent LOD, reflections or main rendering.
     // Never feed the corrected pose back into the desired follow camera or simulation.
-    this.cameraObstacles.update(poses);
-    const desiredCamera = camera;
-    camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
+    let desiredCamera = camera;
+    if (!this.diagnosticView) {
+      this.cameraObstacles.update(poses);
+      camera = this.cameraObstruction.resolve(camera, at, this.cameraObstacles.boxes, seconds);
+    }
     this.followSnow(bear, at, yaw, poses, seconds);
     this.afloatCues = clamp(this.afloatCues + (bear.mode === 'swim' || bear.mode === 'climb' ? seconds : -seconds) / REST, 0, 1);
     const iceSpeed = groundSpeed(previous, bear);
     const own = bear.mode === 'ice' ? iceSpeed : Math.hypot(bear.position.x - previous.position.x, bear.position.z - previous.position.z) / DT;
     const phase = stride === undefined ? undefined : sampleGroundStride(stride, iceSpeed, alpha);
     this.poseBear(state, at, yaw, lerp(climbLead(previous), climbLead(bear), alpha), own, seconds, time, phase);
+    // Pose the existing bear first so head/paw landmarks are from this exact frame.
+    const diagnostic = this.diagnosticView ? diagnosticCamera(this.diagnosticView, this.bear, yaw, camera.aspect) : null;
+    if (diagnostic) desiredCamera = camera = diagnostic.camera;
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
     this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
@@ -397,6 +404,7 @@ export class SceneView {
     const evidence = this.cameraEvidence ? measureCamera(state.tick, bear.mode, desiredCamera, camera,
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z },
       bear.mode === 'air' ? this.cameraLanding : preview && preview.verdict !== 'water' ? preview.end : null) : null;
+    if (evidence && diagnostic) evidence.diagnostic = diagnostic.evidence;
     this.scenery.update(time, at, camera);
     if (this.nodeEnvironment) {
       if (this.resizing) this.sharpen();
