@@ -24,8 +24,8 @@ function normalized(value: unknown): unknown {
 }
 
 async function replay(page: Page, quality: 'low' | 'medium') {
-  const { identity, initial } = await startReplay(page, { seed, quality, expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
-  const oracle = createGame(identity.course);
+  const { identity, initial, expectedCourse } = await startReplay(page, { seed, quality, expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
+  const oracle = createGame(expectedCourse);
   const trace: GameState[] = [], controls: Controls[] = [];
   const advance = async (count: number, overrides: Partial<Controls> = {}) => {
     for (let i = 0; i < count; i++) {
@@ -36,7 +36,7 @@ async function replay(page: Page, quality: 'low' | 'medium') {
         return structuredClone(harness.arcticLeap.state());
       }, tickMs);
       controls.push(control);
-      stepGame(identity.course, oracle, control);
+      stepGame(expectedCourse, oracle, control);
       expect(state.tick, quality + ' tick ' + controls.length).toBe(controls.length);
       expect(normalized(state), quality + ' authoritative tick ' + state.tick).toEqual(normalized(oracle));
       trace.push(state);
@@ -97,16 +97,16 @@ test('the playable game consumes identical tick inputs across low and medium qua
 test('the playable game replays a deliberate miss, swim and climb from its original spawn', async ({ page, browser }, info) => {
   test.setTimeout(360_000);
   const recoverySeed = 2;
-  const { identity, initial } = await startReplay(page, { seed: recoverySeed, quality: 'low', expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
+  const { identity, initial, expectedCourse } = await startReplay(page, { seed: recoverySeed, quality: 'low', expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
 
   // Reuse the already-tested VP-04 uninterrupted course witness. Select only its first
   // deliberate water entry and complete return to spawn, not the whole ten-floe crossing.
-  const witness = buildCourseWitness(identity.course, true);
+  const witness = buildCourseWitness(expectedCourse, true);
   expect(witness.problem).toBeNull();
-  const planned = createGame(identity.course), tape: Controls[] = [];
+  const planned = createGame(expectedCourse), tape: Controls[] = [];
   let climbed = false;
   for (const control of witness.controls) {
-    stepGame(identity.course, planned, control);
+    stepGame(expectedCourse, planned, control);
     tape.push(control);
     if (planned.bear.mode === 'climb') climbed = true;
     if (climbed && planned.bear.mode === 'ice') break;
@@ -118,9 +118,9 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
   expect(tape.every(c => !c.catch && !c.cancel && !c.walk
     && (Math.hypot(c.moveX, c.moveZ) === 0 || Math.abs(Math.hypot(c.moveX, c.moveZ) - 1) < 1e-8))).toBe(true);
 
-  const checkpoints = planVisualCheckpoints(identity.course, tape, 'recovery');
+  const checkpoints = planVisualCheckpoints(expectedCourse, tape, 'recovery');
   const visuals: Awaited<ReturnType<typeof captureVisualCheckpoint>>[] = [];
-  const { actualControls, trace, lightingFrames } = await driveTape(page, identity.course, tape, {
+  const { actualControls, trace, lightingFrames } = await driveTape(page, expectedCourse, tape, {
     ticks: checkpoints.map(c => c.tick), lighting: 'daylight',
     async at(tick) { visuals.push(await captureVisualCheckpoint(page, info, 'recovery', checkpoints.find(c => c.tick === tick)!)); },
   });
@@ -160,22 +160,22 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
 
 test('the playable game catches one fish, scores once and ignores repeated snaps', async ({ page, browser }, info) => {
   test.setTimeout(360_000);
-  const { identity, initial } = await startReplay(page, { seed: seed, quality: 'low', expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
+  const { identity, initial, expectedCourse } = await startReplay(page, { seed: seed, quality: 'low', expectedBackend: 'webgl2', backendParameters: { backend: 'webgl2' } });
 
-  const tape = buildCatchWitness(identity.course);
+  const tape = buildCatchWitness(expectedCourse);
   expect(tape.length).toBeLessThan(1400);
   expect(tape.filter(c => c.catch).length).toBeGreaterThan(1);
   // Negative control: identical locomotion and flight, but no catch button. This
   // independently checks that the generated trajectory cannot score a fish by itself.
-  const noSnap = createGame(identity.course);
-  for (const control of tape) stepGame(identity.course, noSnap, { ...control, catch: false });
+  const noSnap = createGame(expectedCourse);
+  for (const control of tape) stepGame(expectedCourse, noSnap, { ...control, catch: false });
   expect(noSnap.bear.floe).toBe(1);
   expect(noSnap.score.fish).toBe(0);
   expect(noSnap.caught.some(Boolean)).toBe(false);
 
-  const checkpoints = planVisualCheckpoints(identity.course, tape, 'catch');
+  const checkpoints = planVisualCheckpoints(expectedCourse, tape, 'catch');
   const visuals: Awaited<ReturnType<typeof captureVisualCheckpoint>>[] = [];
-  const { actualControls, trace } = await driveTape(page, identity.course, tape, {
+  const { actualControls, trace } = await driveTape(page, expectedCourse, tape, {
     ticks: checkpoints.map(c => c.tick),
     async at(tick) { visuals.push(await captureVisualCheckpoint(page, info, 'catch', checkpoints.find(c => c.tick === tick)!)); },
   });

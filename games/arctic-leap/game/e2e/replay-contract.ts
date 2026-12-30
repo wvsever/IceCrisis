@@ -1,7 +1,7 @@
 import type { Course } from '../src/simulation/course';
 import { JUMP } from '../src/simulation/constants';
 import { wrapAngle } from '../src/simulation/math';
-import type { Controls, GameState } from '../src/simulation/simulation';
+import { stepGame, type Controls, type GameState } from '../src/simulation/simulation';
 import type { GraphicsBackend } from '../src/rendering/graphics';
 
 export const REPLAY_CONTRACT_VERSION = 1;
@@ -33,9 +33,10 @@ export function divergence(a: unknown, b: unknown, path = 'state', tolerance = C
     return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tolerance
       ? null : path + ': ' + a + ' != ' + b;
   }
-  if (a === b) return null;
+  if (a === b && (a === null || typeof a !== 'object')) return null;
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object'
     || Array.isArray(a) !== Array.isArray(b)) return path + ': different value or type';
+  if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) return path + ': different array length';
   const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
   if (Object.keys(left).length !== Object.keys(right).length) return path + ': different field count';
   for (const key of Object.keys(left)) {
@@ -54,6 +55,33 @@ export function requireReplayCourse(actual: Course, expected: Course): void {
   if (actual.seed !== expected.seed) throw new Error('Replay course seed mismatch: ' + actual.seed + ' != ' + expected.seed);
   const mismatch = divergence(actual, expected, 'course');
   if (mismatch) throw new Error('Replay course mismatch: ' + mismatch);
+  // Identifiers and gap assignments are discrete; the continuous numerical
+  // tolerance must not permit fractional identifiers or altered array order.
+  for (const [i, floe] of actual.floes.entries()) {
+    if (floe.id !== expected.floes[i]!.id)
+      throw new Error('Replay course mismatch: course.floes.' + i + '.id');
+  }
+  for (const [i, fish] of actual.fish.entries()) {
+    if (fish.id !== expected.fish[i]!.id)
+      throw new Error('Replay course mismatch: course.fish.' + i + '.id');
+    if (fish.gap !== expected.fish[i]!.gap)
+      throw new Error('Replay course mismatch: course.fish.' + i + '.gap');
+  }
+}
+
+/** Advance solely from the independent plan. A reconstructed browser control
+ * is evidence to compare, not a substitute input to the oracle.
+ */
+export function advanceReplayOracle(course: Course, oracle: GameState, planned: Controls,
+    observedControl: Controls, observedState: GameState): void {
+  const next = oracle.tick + 1;
+  const inputMismatch = divergence(observedControl, planned, 'control');
+  if (inputMismatch) throw new Error('Replay input tick ' + next + ': ' + inputMismatch);
+  if (observedState.tick !== next) throw new Error('Invalid observed replay tick: expected ' + next + ', got ' + observedState.tick);
+  stepGame(course, oracle, planned);
+  if (oracle.tick !== next) throw new Error('Replay oracle did not advance to tick ' + next);
+  const mismatch = divergence(observedState, oracle);
+  if (mismatch) throw new Error('Replay state tick ' + next + ': ' + mismatch);
 }
 
 /** A probe or fallback cannot substitute for the actual gameplay canvas. This
