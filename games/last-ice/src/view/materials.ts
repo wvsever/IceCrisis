@@ -1,4 +1,6 @@
-import { Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, type Texture } from 'three';
+import { Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, Vector3, Vector4, type Texture } from 'three';
+import { reliefs } from './nature-relief';
+import type { Maps, Photo } from './photos';
 
 /** A seamless picture of noise: R soft clouds, G cracks, B grain. Everything icy is coloured and roughened from it. */
 export function noiseTexture(size = 256): Texture {
@@ -50,62 +52,183 @@ const slopes = new WeakMap<Texture, Texture>();
 const slopeOf = (noise: Texture) => { let t = slopes.get(noise); if (!t) slopes.set(noise, t = slopeTexture(noise)); return t; };
 
 const WORLD_VERTEX = '#include <worldpos_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(mat3(modelMatrix) * objectNormal);';
-/** Tilts a normal in view space against a slope given in the world. */
-const TILT = 'vec3 tilted(vec3 n, vec3 g) { vec3 v = (viewMatrix * vec4(g, 0.0)).xyz; return normalize(n - (v - dot(v, n) * n)); }';
+/** Tilts a normal in view space the way that a vector in the world points. */
+const LEAN = 'vec3 leaning(vec3 n, vec3 g) { vec3 v = (viewMatrix * vec4(g, 0.0)).xyz; return normalize(n + v - dot(v, n) * n); }';
+/** Where the light comes from, shared by all ice, snow and water. */
+export const SUNWARD = { value: new Vector3(0, 1, 0) };
+/** 1 with low graphics: ice and snow leave out their finest shapes. */
+export const LITE = { value: 0 };
+/** The time, for everything that water moves or lights. */
+export const TIDE = { value: 0 };
 
-/** Ice where it is steep, snow where it is flat, from the position in the world; needs no texture coordinates. */
-export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number; light?: number; glow?: number; frost?: number } = {}): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
+export interface IceLook {
+  /** 0 to 1: snow on what faces up. */
+  snow?: number;
+  /** Colour of dense and of bubbly ice. */
+  deep?: number; light?: number;
+  /** Light from inside. */
+  glow?: number;
+  /** 0 to 1: melted smooth and wet, as in the caves. */
+  wet?: number;
+  /** The frozen sea: bare patches, cracks and refrozen leads. */
+  sea?: boolean;
+  /** Things that move or are drawn many times keep the ice fixed to themselves. */
+  own?: boolean;
+  /** Size of the shapes; smaller for small things. */
+  size?: number;
+  /** Dirt in the layers. */
+  dust?: number;
+}
+
+/**
+ * Ice where it is steep, snow where it is flat, from the position in the world; needs no texture coordinates. With the photographs it has their cracks and grain.
+ * Geometry may carry `air` (see `surface`): x hidden from light (above 0) or a thin edge (below 0), y 1 in a cave and 2 under water, z drift at the foot of a wall.
+ */
+export function iceMaterial(noise: Texture, look: IceLook = {}, photos?: Record<Photo, Maps>): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ roughness: 1, metalness: 0 }), { broken, cups } = reliefs(), { own = false, sea = false } = look;
   m.shadowSide = DoubleSide;
   const uniforms = {
-    uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uSnow: { value: look.snow ?? 1 }, uGlow: { value: look.glow ?? 0.05 },
-    uDeep: { value: new Color(look.deep ?? 0x1c5f86) }, uLight: { value: new Color(look.light ?? 0xa9d8e6) },
+    uNoise: { value: noise }, uBroken: { value: broken }, uCups: { value: cups }, uSun: SUNWARD, uTime: TIDE, uLite: LITE,
+    uVeins: { value: photos?.ice.color ?? noise }, uDrift: { value: photos?.snow.normal ?? broken }, uGrain: { value: photos?.['sea-ice'].normal ?? broken }, uBare: { value: photos?.['sea-ice'].color ?? noise },
+    uDeep: { value: new Color(look.deep ?? 0x4f88a3) }, uLight: { value: new Color(look.light ?? 0xccdade) },
+    uLook: { value: new Vector4(look.snow ?? 1, look.glow ?? 0.02, look.wet ?? 0, look.dust ?? 0.55) }, uSize: { value: 1 / (look.size ?? 1) },
   };
   m.userData.uniforms = uniforms;
+  m.customProgramCacheKey = () => `ice ${own} ${sea}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;').replace('#include <worldpos_vertex>', WORLD_VERTEX);
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN; uniform sampler2D uNoise, uSlope; uniform float uSnow, uGlow; uniform vec3 uDeep, uLight; float iceSnow; vec3 iceTone, iceW;
-        vec4 tri(vec3 p, vec3 w) { return texture2D(uNoise, p.zy) * w.x + texture2D(uNoise, p.xz) * w.y + texture2D(uNoise, p.xy) * w.z; }
-        vec3 slope(vec3 p, vec3 w) { vec2 a = texture2D(uSlope, p.zy).rg * 2.0 - 1.004, b = texture2D(uSlope, p.xz).rg * 2.0 - 1.004, c = texture2D(uSlope, p.xy).rg * 2.0 - 1.004; return vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z; }${TILT}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 air; varying vec3 vP, vPn, vAir;').replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 q = vec4(transformed, 1.0); vec3 nn = objectNormal; vAir = air;
+        #ifdef USE_INSTANCING
+          ${own ? 'q.xyz += instanceMatrix[3].xyz * 3.7;' : 'q = instanceMatrix * q; nn = mat3(instanceMatrix) * nn;'}
+        #endif
+        ${own ? 'vP = q.xyz; vPn = nn;' : 'vP = (modelMatrix * q).xyz; vPn = mat3(modelMatrix) * nn;'} }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vP, vPn, vAir; uniform sampler2D uNoise, uBroken, uCups, uVeins, uDrift, uGrain, uBare; uniform vec3 uDeep, uLight, uSun; uniform vec4 uLook; uniform float uSize, uTime, uLite;
+      vec3 side, iceG, iceTone, iceWave; float iceSnow, iceRough, iceAo, iceThin, iceNear, iceSpark; ${LEAN}
+      vec2 turn(vec2 v, vec2 r) { return vec2(v.x * r.x - v.y * r.y, v.x * r.y + v.y * r.x); }
+      vec2 back(vec2 v, vec2 r) { return vec2(v.x * r.x + v.y * r.y, v.y * r.x - v.x * r.y); }
+      // Reads a picture along the axes that the surface faces. r: cosine and sine of its turn. out g: the way it leans.
+      vec4 read(sampler2D t, vec3 p, vec3 dx, vec3 dy, vec2 r, out vec3 g) {
+        vec4 c = vec4(0.0), k; vec2 l; g = vec3(0.0);
+        if (side.x > 0.0) { k = textureGrad(t, turn(p.zy, r), turn(dx.zy, r), turn(dy.zy, r)); l = back(k.xy * 2.0 - 1.004, r); c += k * side.x; g += vec3(0.0, l.y, l.x) * side.x; }
+        if (side.y > 0.0) { k = textureGrad(t, turn(p.xz, r), turn(dx.xz, r), turn(dy.xz, r)); l = back(k.xy * 2.0 - 1.004, r); c += k * side.y; g += vec3(l.x, 0.0, l.y) * side.y; }
+        if (side.z > 0.0) { k = textureGrad(t, turn(p.xy, r), turn(dx.xy, r), turn(dy.xy, r)); l = back(k.xy * 2.0 - 1.004, r); c += k * side.z; g += vec3(l.x, l.y, 0.0) * side.z; }
+        return c; }`)
       .replace('#include <map_fragment>', `
-        vec3 wn = normalize(vWorldN), w = pow(abs(wn), vec3(4.0)); w /= w.x + w.y + w.z; iceW = w;
-        vec4 big = tri(vWorld * vec3(0.045, 0.07, 0.045), w), mid = tri(vWorld * 0.13, w);
-        float strata = 0.5 + 0.5 * sin(vWorld.y * 2.6 + big.r * 16.0 + mid.r * 3.0);
-        float tone = smoothstep(0.28, 0.78, big.r * 0.68 + mid.r * 0.2 + strata * 0.14);
-        iceTone = mix(uDeep, uLight, tone);
-        iceTone = mix(iceTone, uLight * 1.15, max(big.g * 0.7, mid.g * 0.22) * 0.6);
-        iceSnow = uSnow * smoothstep(0.42, 0.78, wn.y + (mid.r - 0.5) * 0.7);
-        vec3 snow = mix(vec3(0.56, 0.68, 0.8), vec3(0.8, 0.85, 0.9), 0.2 + mid.r);
-        diffuseColor.rgb *= mix(iceTone, snow, iceSnow);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.24 + mid.r * 0.4, 0.92, iceSnow);')
-      .replace('#include <normal_fragment_maps>', 'normal = tilted(normal, (slope(vWorld * 0.13, iceW) * mix(1.0, 0.6, iceSnow) + slope(vWorld * 0.71, iceW) * mix(0.42, 0.34, iceSnow)) * exp(-length(vViewPosition) * 0.016));')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += iceTone * uGlow * (1.0 - iceSnow) * (0.6 + pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0));');
+        vec3 P = vP, N = normalize(vPn), g1, g2; float far = length(vViewPosition);
+        side = max(pow(abs(N), vec3(5.0)) - 0.03, 0.0); side /= side.x + side.y + side.z;
+        vec4 wide = texture2D(uNoise, (P.xz + P.y * vec2(0.37, 0.61)) * 0.0173), mid = texture2D(uNoise, (P.zx + P.y * vec2(0.71, -0.43)) * 0.083);
+        float cave = clamp(vAir.y, 0.0, 1.0), drowned = clamp(vAir.y - 1.0, 0.0, 1.0), wet = max(cave, uLook.z);
+        iceAo = 1.0 - clamp(vAir.x, 0.0, 1.0) * 0.78; iceThin = clamp(-vAir.x * 1.6, 0.0, 1.0); iceNear = exp(-far * 0.035); float fine = smoothstep(60.0, 40.0, far) * (1.0 - uLite); // Far away nobody sees the smaller shapes.
+        // Shapes in two sizes, bent by slow noise so that the eye finds no repeat.
+        vec2 slow = textureLod(uNoise, (P.xz + P.y * vec2(0.37, 0.61)) * 0.0173, 4.5).rb - 0.5, slow2 = textureLod(uNoise, (P.zx + P.y * vec2(0.71, -0.43)) * 0.041, 4.5).rr - 0.5;
+        vec3 q = (P + vec3(slow.x * 5.0 + slow2.x, slow2.x * 1.5, slow2.x - slow.x * 5.0)) * uSize, qx = dFdx(q), qy = dFdy(q); vec4 one = vec4(0.0), two = one; vec3 G = vec3(0.0); float high = 0.0, crack = 0.0;
+        if (wet < 0.99) { one = read(uBroken, q * 0.092, qx * 0.092, qy * 0.092, vec2(0.985, 0.174), g1); two = one; g2 = vec3(0.0); if (fine > 0.0) { two = mix(one, read(uBroken, q * 0.337, qx * 0.337, qy * 0.337, vec2(0.62, 0.785), g2), fine); g2 *= fine; } G += (g1 * 0.85 + g2 * 0.42) * (1.0 - wet); high += (one.b * 0.65 + two.b * 0.35) * (1.0 - wet); crack += max(one.a, two.a * 0.4) * (1.0 - wet); }
+        if (wet > 0.01) { one = read(uCups, q * 0.118, qx * 0.118, qy * 0.118, vec2(0.94, 0.342), g1); two = one; g2 = vec3(0.0); if (fine > 0.0) { two = mix(one, read(uCups, q * 0.41, qx * 0.41, qy * 0.41, vec2(0.5, 0.866), g2), fine); g2 *= fine; } G += (g1 * 0.7 + g2 * 0.22) * wet; high += (one.b * 0.7 + two.b * 0.3) * wet; crack += one.a * 0.5 * wet; }
+        float up = N.y + G.y * 0.45 * (1.0 - wet * 0.6);
+        iceSnow = smoothstep(0.03, 0.97, uLook.x * (smoothstep(0.5, 0.74, up + (mid.r - 0.5) * 0.5) + smoothstep(0.25, 0.6, vAir.z + (mid.r - 0.5) * 0.7 + G.y * 0.2))) * (1.0 - drowned);
+        vec3 color = vec3(0.0); iceG = vec3(0.0); iceRough = 0.0; iceTone = vec3(0.0); iceSpark = 0.0;
+        if (iceSnow < 0.97) {
+          // Layers of many winters: white with bubbles, clear and blue, and now and then a dirty summer.
+          float d = P.y + slow.x * 11.0 + slow2.x * 2.6 + (mid.r - 0.5) * 0.5 + G.y * 0.25 + dot(P.xz, vec2(0.11, 0.067)), layer = texture2D(uNoise, vec2(d * 0.047, 0.31)).r, thin = texture2D(uNoise, vec2(d * 0.23, 0.77)).r;
+          float dense = clamp(mix(smoothstep(0.3, 0.72, layer * 0.62 + thin * 0.34 + wide.r * 0.12), smoothstep(0.3, 0.7, wide.r * 0.5 + mid.r * 0.3 + layer * 0.25), smoothstep(-0.12, 0.14, slow2.x + slow.x * 0.6) * 0.75) + wet * 0.35 - max(P.y - 6.0, 0.0) * 0.012 * (1.0 - wet) + drowned * 0.4, 0.0, 1.0) * mix(0.62, 0.8, wet);
+          // Deep in a hollow light has come a long way through the ice, and only blue is left.
+          dense = clamp(dense + (0.5 - high) * mix(0.55, 0.5, wet), 0.0, 1.0);
+          iceTone = mix(uLight, uDeep, dense);
+          vec3 V = normalize(inverseTransformDirection(vViewPosition, viewMatrix)), under = V - N * dot(V, N), g; under *= 0.55 / max(0.35, dot(V, N));
+          vec3 v1 = (P - under) * 0.31 * uSize, v1x = dFdx(P) * 0.31 * uSize, v1y = dFdy(P) * 0.31 * uSize;
+          vec3 veins = read(uVeins, v1, v1x, v1y, vec2(0.82, 0.572), g).rgb;
+          float white = smoothstep(0.06, 0.55, veins.g) * mix(0.25, 1.0, dense);
+          iceTone = mix(iceTone, uLight * 1.05, white * mix(0.35, 0.62, wet));
+          iceTone *= 1.0 - crack * mix(vec3(0.4, 0.25, 0.19), vec3(-0.12), wet) * (0.4 + dense * 0.6);
+          float dirt = smoothstep(0.5, 0.68, thin) * smoothstep(0.84, 0.7, thin) * smoothstep(0.5, 0.7, layer + mid.r * 0.25) * uLook.w * (0.45 + 0.55 * iceNear) * (1.0 - drowned);
+          iceTone = mix(iceTone, iceTone * vec3(0.42, 0.4, 0.38) + vec3(0.012, 0.01, 0.007), dirt * 0.8);
+          color = iceTone; iceG = G * mix(0.55, 0.42, wet);
+          iceRough = mix(mix(0.42, 0.78, mid.r * 0.6 + white * 0.4), mix(0.1, 0.34, mid.r) + white * 0.12, wet);
+          if (iceNear > 0.4 && uLite < 0.5) { read(uGrain, P * 0.9, dFdx(P) * 0.9, dFdy(P) * 0.9, vec2(1.0, 0.0), g); iceG += g * (iceNear - 0.4) * mix(0.55, 0.06, wet); }
+        }
+        if (iceSnow > 0.03) {
+          // Packed by the wind, with low ridges along it.
+          vec2 r = vec2(0.86, 0.51); vec3 s1 = P * vec3(1.0, 1.0, 1.0), sx = dFdx(P), sy = dFdy(P), g, h, k;
+          read(uDrift, s1 * 0.075, sx * 0.075, sy * 0.075, r, g); h = vec3(0.0); if (fine > 0.0) { read(uDrift, s1 * 0.31, sx * 0.31, sy * 0.31, vec2(0.97, 0.24), h); h *= fine; }
+          float rip = smoothstep(0.35, 0.65, wide.r) * 0.7 + 0.3; vec3 lie = g * 0.85 + h * 0.75 * rip * mix(0.5, 1.0, iceNear);
+          if (iceNear > 0.3 && uLite < 0.5) { read(uGrain, P * 0.55, sx * 0.55, sy * 0.55, vec2(0.6, 0.8), k); lie += k * (iceNear - 0.3) * 0.9; }
+          vec3 snow = mix(vec3(0.66, 0.745, 0.83), vec3(0.83, 0.86, 0.885), smoothstep(0.25, 0.7, mid.r * 0.5 + wide.r * 0.3 + dot(lie.xz, vec2(0.86, 0.51)) * 0.5 + 0.1));
+          float rs = 0.88;
+          ${sea ? `// The frozen sea: the wind has swept it bare in places, and old cracks have frozen over.
+          vec2 bend = vec2(slow2.x, textureLod(uNoise, P.xz * 0.05, 3.0).r - 0.5) * 6.0 + (vec2(mid.r, wide.r) - 0.5) * 0.7, e = P.xz + bend; float low = smoothstep(1.2, 0.2, P.y);
+          float bare = smoothstep(0.5, 0.64, texture2D(uNoise, turn(P.xz, r) * vec2(0.011, 0.034)).r * 0.7 + mid.r * 0.32) * low, lead = smoothstep(0.62, 0.86, texture2D(uNoise, e * 0.0115 + 0.21).g) * low, split = smoothstep(0.6, 1.0, texture2D(uNoise, e * 0.037).g) * smoothstep(0.4, 0.55, wide.r) * low;
+          vec3 photo = textureGrad(uBare, P.xz * 0.21, sx.xz * 0.21, sy.xz * 0.21).rgb; float speck = photo.g * 1.9;
+          snow = mix(snow, mix(vec3(0.3, 0.4, 0.46), vec3(0.74, 0.79, 0.83), clamp(speck, 0.0, 1.0)), bare * 0.6);
+          float flowers = smoothstep(0.3, 0.75, speck * 0.6 + mid.r * 0.5);
+          snow = mix(snow, mix(vec3(0.075, 0.14, 0.185), vec3(0.55, 0.64, 0.7), flowers * 0.6), max(lead * 0.85, split * 0.45)); rs = mix(rs, 0.3 + flowers * 0.5, max(lead, bare * 0.6)); lie *= 1.0 - max(lead, bare * 0.5) * 0.75;` : ''}
+          // Single crystals that catch the sun.
+          if (far < 14.0 && uLite < 0.5) { vec3 c = floor(P * 140.0), f = fract(sin(vec3(dot(c, vec3(12.9, 78.2, 37.7)), dot(c, vec3(39.3, 11.1, 83.2)), dot(c, vec3(73.2, 52.2, 9.1)))) * 43758.5); vec3 V = normalize(inverseTransformDirection(vViewPosition, viewMatrix));
+            iceSpark = smoothstep(0.993, 1.0, dot(normalize(f - 0.5 + vec3(0.0, 0.35, 0.0)), normalize(V + uSun))) * smoothstep(12.0, 4.0, far) * iceSnow; }
+          color = mix(color, snow, iceSnow); iceG = mix(iceG, lie * 1.5, iceSnow); iceRough = mix(iceRough, rs, iceSnow);
+        }
+        iceWave = vec3(0.0);
+        // Light that the surface of the water bends into moving nets.
+        if (drowned > 0.0) { vec2 l = P.xz * 0.16 + P.y * vec2(0.05, 0.08); float a = texture2D(uCups, l + uTime * vec2(0.012, 0.009)).b, b = texture2D(uCups, l.yx * 1.3 - uTime * vec2(0.01, 0.014)).b; iceWave = vec3(0.22, 0.5, 0.48) * pow(max(a, b) * 0.5 + a * b * 0.6, 2.5) * drowned * 0.5; }
+        iceThin *= 1.0 - iceSnow * 0.7;
+        diffuseColor.rgb *= color * mix(0.72, 1.0, iceAo);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(iceRough + (1.0 - iceNear) * 0.12, 0.06, 1.0);')
+      .replace('#include <normal_fragment_maps>', 'normal = leaning(normal, iceG * mix(0.55, 1.0, iceNear));')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (iceTone * uLook.y * (0.5 + 1.6 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5)) + vec3(0.1, 0.24, 0.31) * iceThin * 0.16) * (1.0 - iceSnow) + iceWave;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse *= iceAo * (1.0 - 0.38 * clamp(vAir.y, 0.0, 1.0)); reflectedLight.indirectSpecular *= iceAo * iceAo; reflectedLight.directDiffuse *= mix(1.0, iceAo, 0.4); reflectedLight.directSpecular *= iceAo;
+        reflectedLight.directSpecular += iceSpark * reflectedLight.directDiffuse * 5.0;`);
   };
   return m;
 }
 
-/** Water that ripples; `uFreeze` turns it into snow-covered ice. */
-export function waterMaterial(noise: Texture, opacity = 1): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ color: 0x0b3346, roughness: 0.08, metalness: 0, transparent: opacity < 1, opacity, side: DoubleSide });
-  const uniforms = { uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uTime: { value: 0 }, uFreeze: { value: 0 } };
+/** Up to eight pieces of ice whose edges the water touches: middle x and z, half width and half depth. */
+export type Shores = Vector4[];
+/** A flat wall that the water mirrors: z, left, right, top. */
+export interface WaterLook { opacity?: number; color?: number; shores?: Shores; mirror?: Vector4; mirrorColor?: number; calm?: number }
+
+/** Cold water that ripples and mirrors; `uFreeze` turns it into snow-covered ice. */
+export function waterMaterial(noise: Texture, opacity = 1, look: WaterLook = {}): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color: look.color ?? 0x0a2c38, roughness: 0.07, metalness: 0, transparent: opacity < 1, opacity, side: DoubleSide, forceSinglePass: true }), shores = [...look.shores ?? []];
+  while (shores.length < 8) shores.push(new Vector4(9999, 0, 0, 0));
+  const uniforms = { uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uCups: { value: reliefs().cups }, uTime: TIDE, uFreeze: { value: 0 }, uShores: { value: shores }, uMirror: { value: look.mirror ?? new Vector4(9999, 0, 0, 0) }, uMirrorColor: { value: new Color(look.mirrorColor ?? 0x5b7f92) }, uCalm: { value: look.calm ?? 1 }, uDay: { value: 1 } };
   m.userData.uniforms = uniforms;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <project_vertex>', '#include <project_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; uniform sampler2D uNoise, uSlope; uniform float uTime, uFreeze; float froze; vec2 seaG;
-        vec2 lean(vec2 p) { return texture2D(uSlope, p).rg * 2.0 - 1.004; }${TILT}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; uniform sampler2D uNoise, uSlope, uCups; uniform float uTime, uFreeze, uCalm, uDay; uniform vec4 uShores[8], uMirror; uniform vec3 uMirrorColor; float froze, foam, seaFar; vec2 seaG;
+        vec2 tip(vec2 p) { return 1.004 - texture2D(uSlope, p).rg * 2.0; }${LEAN}`)
       .replace('#include <map_fragment>', `
-        vec2 p = vWorld.xz;
-        float a = texture2D(uNoise, p * 0.021 + uTime * vec2(0.006, 0.004)).r, b = texture2D(uNoise, p * 0.067 - uTime * vec2(0.011, 0.015)).r;
-        vec4 still = texture2D(uNoise, p * 0.03), crack = texture2D(uNoise, p * 0.012);
-        froze = smoothstep(0.0, 0.25, uFreeze * 1.25 - still.r * 0.9 + 0.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.6 + a * 0.6 + b * 0.4), mix(vec3(0.78, 0.88, 0.95), vec3(0.3, 0.6, 0.72), max(crack.g, still.g * 0.5) * 0.8), froze);
-        seaG = mix(lean(p * 0.021 + uTime * vec2(0.006, 0.004)) * 0.16 + lean(p * 0.067 - uTime * vec2(0.011, 0.015)) * 0.2 + lean(p * 0.23 + uTime * vec2(-0.03, 0.02)) * 0.16, lean(p * 0.06) * 0.3, froze);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.7, froze);')
-      .replace('#include <normal_fragment_maps>', 'normal = tilted(normal, vec3(seaG.x, 0.0, seaG.y));');
+        vec2 p = vWorld.xz; float t = uTime; seaFar = length(vViewPosition);
+        float swell = texture2D(uNoise, p * 0.021 + t * vec2(0.006, 0.004)).r, patchy = texture2D(uNoise, p * 0.009 - t * 0.0012).r;
+        vec4 still = texture2D(uNoise, p * 0.03), crack = texture2D(uNoise, p * 0.012 + (textureLod(uNoise, p * 0.03, 4.0).r - 0.5) * 0.12), fine = texture2D(uNoise, p * 0.31 + t * vec2(0.01, -0.007));
+        froze = smoothstep(0.0, 0.25, uFreeze * 1.25 - still.r * 0.9);
+        float shore = 99.0; for (int n = 0; n < 8; n++) { vec2 d = abs(p - uShores[n].xy) - uShores[n].zw; shore = min(shore, length(max(d, 0.0)) + min(max(d.x, d.y), 0.0)); }
+        shore += (still.r - 0.5) * 1.4 + (fine.r - 0.5) * 0.9;
+        // The foot of the ice shines green through the water; slush and small bits gather along the edge.
+        float foot = exp(-max(shore, 0.0) * 1.3);
+        foam = smoothstep(0.6, 0.05, shore + sin(t * 0.8 + p.x * 0.7 + p.y) * 0.12) * smoothstep(0.38, 0.62, fine.r + fine.g * 0.35) + smoothstep(0.6, 0.75, patchy) * smoothstep(0.55, 0.85, fine.r + fine.g * 0.2) * 0.25;
+        foam *= 1.0 - smoothstep(18.0, 60.0, seaFar);
+        vec3 deep = diffuseColor.rgb * (0.75 + swell * 0.5) + vec3(0.022, 0.095, 0.1) * foot;
+        deep = mix(deep, vec3(0.6, 0.7, 0.76), clamp(foam, 0.0, 1.0) * 0.8);
+        vec3 ice = mix(vec3(0.74, 0.8, 0.86), vec3(0.13, 0.24, 0.31), smoothstep(0.4, 0.95, max(crack.g, still.g * 0.5)) * 0.8); ice *= 0.86 + still.r * 0.25;
+        diffuseColor.rgb = mix(deep, ice, froze); diffuseColor.a = mix(max(diffuseColor.a, foam), 1.0, froze);
+        // Smaller waves drown in the distance, or they would flicker.
+        float gust = smoothstep(0.35, 0.65, patchy), n1 = exp(-seaFar * 0.012), n2 = exp(-seaFar * 0.045);
+        seaG = (tip(p * vec2(0.021, 0.027) + t * vec2(0.006, 0.004)) * 0.13 + tip(p.yx * vec2(0.071, 0.052) - t * vec2(0.012, 0.016)) * 0.16 * n1 + tip(p * 0.19 + t * vec2(-0.028, 0.021)) * (0.08 + 0.13 * gust) * n1 + tip(p.yx * 0.62 + t * vec2(0.05, 0.06)) * 0.14 * gust * n2) * uCalm;
+        seaG = mix(seaG, tip(p * 0.06) * 0.2 + tip(p * 0.31) * 0.12, froze);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness + foam * 0.7 + min(seaFar * 0.0016, 0.16), 0.8, froze);')
+      .replace('#include <emissivemap_fragment>', `// From below the whole sky fits in one bright window; outside it the surface mirrors the deep.
+        if (!gl_FrontFacing) totalEmissiveRadiance += mix(vec3(0.01, 0.06, 0.07), vec3(0.5, 0.95, 1.0), smoothstep(0.5, 0.74, abs(dot(normal, normalize(vViewPosition))))) * (0.5 + 0.5 * uDay);`)
+      .replace('#include <normal_fragment_maps>', 'normal = leaning(normal, vec3(seaG.x, 0.0, seaG.y) * (gl_FrontFacing ? 1.0 : -1.0));')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { // The ice cliff in the water: what the mirrored line of sight meets.
+          vec3 eye = normalize(vViewPosition), back = inverseTransformDirection(reflect(-eye, normal), viewMatrix); float way = (uMirror.x - vWorld.z) / back.z, top = vWorld.y + back.y * way, x = vWorld.x + back.x * way;
+          float hit = step(0.0, way) * smoothstep(uMirror.w + 1.5, uMirror.w - 1.5, top) * smoothstep(uMirror.y - 2.0, uMirror.y + 1.0, x) * smoothstep(uMirror.z + 2.0, uMirror.z - 1.0, x) * (1.0 - froze);
+          float shine = 0.02 + 0.98 * pow(1.0 - max(dot(normal, eye), 0.0), 5.0); vec4 rock = texture2D(uNoise, vec2(x * 0.05, top * 0.03));
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, uMirrorColor * (0.55 + rock.r * 0.9) * shine * uDay, hit * 0.9); }`);
   };
   return m;
 }

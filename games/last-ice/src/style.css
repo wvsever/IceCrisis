@@ -24,9 +24,9 @@ button:disabled { background: #48606c; color: var(--ink); cursor: progress; }
 #keys div { display: grid; grid-template-columns: 142px minmax(0, 1fr); align-items: center; }
 #keys dd { margin: 0; }
 
-#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 6px rgb(3 18 27 / .8); }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px rgb(3 18 27 / .9), 0 1px 12px rgb(3 18 27 / .8); background: linear-gradient(rgb(3 18 27 / .42), transparent 150px); }
 #goal { position: absolute; left: 28px; top: 24px; display: grid; }
-#place { font-size: 14px; opacity: .85; }
+#place { font-size: 14px; }
 #objective { font: 800 26px/1.15 'Big Shoulders Display', 'Arial Narrow', sans-serif; }
 #found { position: absolute; right: 28px; top: 24px; display: grid; justify-items: end; gap: 8px; }
 #hearts { display: flex; gap: 10px; }
