@@ -1,0 +1,159 @@
+// Calm fjord water: planar reflection, Fresnel, depth tint, restrained shore and floe foam.
+//
+// three's reflector() builds its oblique near plane for a conventional depth range and does not handle
+// reversedDepthBuffer, which this runtime needs for the 14 km view. The mirror pass below is therefore
+// done here, with the oblique plane expressed for both depth conventions.
+import {
+  Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, OrthographicCamera,
+  PerspectiveCamera, Plane, PlaneGeometry, RenderTarget, Vector2, Vector3, Vector4, WebGPUCoordinateSystem,
+} from 'three/webgpu';
+import {
+  Fn, cameraPosition, cameraViewMatrix, float, max, mix, normalize, positionWorld, pow, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4,
+} from 'three/tsl';
+
+// Red carries metres: where nothing was drawn the sea is deep and open.
+const SEABED_CLEAR = new Color(-200, 0, 0);
+
+/** Third row of a projection whose near plane is replaced by a view-space plane (Lengyel). */
+export function obliqueProjection(projection, plane, { reversedDepth = false, zeroToOne = true } = {}) {
+  const m = projection.elements;
+  const q = new Vector4((Math.sign(plane.x) + m[8]) / m[0], (Math.sign(plane.y) + m[9]) / m[5], -1, 0);
+  // Far corner opposite the plane, taken at infinity: independent of the depth convention.
+  const c = plane.clone().multiplyScalar(1 / (plane.x * q.x + plane.y * q.y + plane.z * q.z));
+  const out = projection.clone(), o = out.elements;
+  if (reversedDepth) { o[2] = -c.x; o[6] = -c.y; o[10] = -1 - c.z; o[14] = -c.w; }
+  else if (zeroToOne) { o[2] = c.x; o[6] = c.y; o[10] = c.z; o[14] = c.w; }
+  else { o[2] = 2 * c.x; o[6] = 2 * c.y; o[10] = 2 * c.z + 1; o[14] = 2 * c.w; }
+  return out;
+}
+
+export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000 } = {}) {
+  const reflection = new RenderTarget(16, 16, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
+  // Top-down height of everything solid: a wide map for depth tint, a fine one around the camera for contact.
+  const bake = () => new RenderTarget(2048, 2048, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
+  const wide = { target: bake(), window: uniform(new Vector4(0, 0, 16000, 0)) }, fine = { target: bake(), window: uniform(new Vector4(0, 0, 900, 0)) };
+  const projectionScale = uniform(1), phase = uniform(0);
+  const u = atmosphere.uniforms;
+
+  const material = new MeshStandardNodeMaterial({ name: 'af-water', metalness: 0 });
+  material.envNode = vec3(0); // sky light is added explicitly below, reflections come from the mirror pass
+  const mapUv = m => positionWorld.xz.sub(m.window.xy).div(m.window.z).add(0.5);
+  const inside = uv => { const d = uv.sub(0.5).abs(); return smoothstep(0.5, 0.46, max(d.x, d.y)); };
+
+  const distance = positionWorld.sub(cameraPosition).length().toVar();
+  const view = normalize(cameraPosition.sub(positionWorld)).toVar();
+  // Three wave scales; mip mapping averages out what a pixel cannot resolve.
+  const layer = (metres, sx, sy, weight) => texture(waves, positionWorld.xz.div(metres).add(vec2(sx, sy).mul(phase))).rg.mul(2).sub(1).mul(weight);
+  const calm = smoothstep(0.25, 0.75, texture(noise, positionWorld.xz.div(1900).add(0.13)).r).toVar(); // wind lanes
+  const wind = mix(0.30, 1, calm);
+  const slope = layer(2.3, 0.05, 0.09, 0.034).add(layer(7.3, 0.021, 0.034, 0.055)).add(layer(29, -0.008, 0.017, 0.05)).add(layer(131, 0.003, 0.006, 0.035)).mul(wind).toVar();
+  const lost = smoothstep(80, 3500, distance).mul(wind).toVar(); // slope variance hidden below the pixel scale
+  const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
+
+  const nearUv = mapUv(fine), wideUv = mapUv(wide), useNear = inside(nearUv).toVar();
+  const seabed = mix(mix(float(-60), texture(wide.target.texture, wideUv).r, inside(wideUv)), texture(fine.target.texture, nearUv).r, useNear);
+  const depth = max(seabed.negate(), 0);
+  // Blurred solidity gives a proximity value next to shores and floes.
+  const contact = texture(fine.target.texture, nearUv).level(2.4).g.mul(0.6).add(texture(fine.target.texture, nearUv).level(4.2).g.mul(0.4)).mul(useNear);
+
+  const facing = max(view.dot(normal), 0);
+  const grazing = max(facing, lost.mul(0.05).add(0.012));
+  const fresnel = float(0.02).add(float(0.98).mul(pow(grazing.oneMinus(), 5))).toVar();
+
+  const reflected = Fn(() => {
+    // An angular ripple of 2 * slope, expressed in screen units of the mirrored view.
+    const tilt = cameraViewMatrix.transformDirection(vec3(normal.x, 0, normal.z).add(vec3(0, 1e-5, 0))).mul(vec3(normal.x, 0, normal.z).length());
+    // Far away only facets leaning towards the viewer are seen, and nothing may sample across the waterline.
+    const down = mix(tilt.y.negate(), tilt.y.abs(), smoothstep(40, 400, distance));
+    const uv = vec2(screenUV.x.oneMinus(), screenUV.y).add(vec2(tilt.x.negate(), down).mul(projectionScale)).toVar();
+    const level = lost.mul(2.2);
+    // Blurred samples also reach past the waterline into empty mirror sky: step away by their footprint.
+    uv.y.addAssign(level.mul(0.0055).add(0.0035));
+    // Unresolved waves stretch reflections towards the viewer, not sideways.
+    const smear = lost.mul(0.02);
+    const s = o => texture(reflection.texture, vec2(uv.x, uv.y.add(smear.mul(o))).clamp(0.002, 0.998)).level(level).rgb;
+    return s(0.1).mul(0.36).add(s(0.8).mul(0.27)).add(s(1.7).mul(0.19)).add(s(2.8).mul(0.11)).add(s(4.2).mul(0.07));
+  })();
+
+  const deep = vec3(0.0065, 0.021, 0.027), shallow = vec3(0.030, 0.066, 0.066);
+  const body = mix(deep, shallow, float(depth).div(-7).exp()).toVar();
+  // Broken slush next to ice and rock: contact only sets how likely it is, two noises decide where.
+  const froth = texture(noise, positionWorld.xz.div(17).add(slope.mul(0.4))).b.mul(0.55).add(texture(noise, positionWorld.xz.div(3.1).add(slope)).g.mul(0.45));
+  const foam = smoothstep(0, 0.16, froth.add(contact.mul(0.42)).sub(0.80)).mul(smoothstep(0.04, 0.4, contact)).mul(0.5).toVar();
+
+  const albedo = mix(body, vec3(0.62, 0.66, 0.68), foam);
+  // Light entering water spreads sideways before it returns: a cast shadow dims the body only in part.
+  material.colorNode = mix(body.mul(0.45), albedo, foam);
+  material.roughnessNode = mix(lost.mul(0.17).add(0.09), 0.7, foam);
+  material.normalNode = normalize(cameraViewMatrix.transformDirection(normal));
+  material.emissiveNode = reflected.mul(fresnel).mul(foam.oneMinus()).add(albedo.mul(vec3(u.ambient)).div(Math.PI));
+
+  // Multisampled shoreline pixels are shaded at their centre, which can lie under the mountain. Terrain is an open
+  // sheet, so such a point may see the sun; test the shadow on the ground above it instead.
+  material.receivedShadowPositionNode = positionWorld.add(vec3(0, 1, 0).mul(max(seabed, 0).mul(1.02)));
+
+  const surface = new Mesh(new PlaneGeometry(extent, extent, 1, 1).rotateX(-Math.PI / 2), material);
+  surface.name = 'water'; surface.receiveShadow = true; surface.frustumCulled = false;
+
+  const heightMaterial = new MeshBasicNodeMaterial({ name: 'af-water-bake', fog: false });
+  heightMaterial.fragmentNode = vec4(positionWorld.y, smoothstep(-0.25, 0.05, positionWorld.y), 0, 1);
+
+  const mirror = new PerspectiveCamera();
+  const hidden = (scene, renderer, target, camera, clear, changes) => {
+    const saved = { background: scene.backgroundNode, override: scene.overrideMaterial, target: renderer.getRenderTarget(), alpha: renderer.getClearAlpha(), visible: surface.visible, shadow: renderer.shadowMap.enabled };
+    const color = renderer.getClearColor(new Color());
+    surface.visible = false;
+    Object.assign(scene, changes);
+    try {
+      if (clear) renderer.setClearColor(clear.color, clear.alpha);
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+    } finally {
+      renderer.setRenderTarget(saved.target); renderer.setClearColor(color, saved.alpha);
+      scene.backgroundNode = saved.background; scene.overrideMaterial = saved.override; surface.visible = saved.visible;
+    }
+  };
+
+  return {
+    surface, reflectionTarget: reflection,
+    setTime(seconds) { phase.value = seconds; },
+    /** Bakes solid heights: once for the landscape, and again near each new camera. */
+    bakeHeights(renderer, scene, camera, bounds) {
+      const size = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z, 100) * 1.02;
+      wide.window.value.set((bounds.min.x + bounds.max.x) / 2, (bounds.min.z + bounds.max.z) / 2, size, 0);
+      const ahead = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize();
+      const span = 260 + 6 * Math.min(140, Math.max(0, camera.position.y));
+      fine.window.value.set(camera.position.x + ahead.x * span * 0.42, camera.position.z + ahead.z * span * 0.42, span, 0);
+      for (const { target, window } of [wide, fine]) {
+        const w = window.value, half = w.z / 2, top = bounds.max.y + 10;
+        const ortho = new OrthographicCamera(-half, half, half, -half, 1, top - bounds.min.y + 20);
+        ortho.position.set(w.x, top, w.y); ortho.up.set(0, 0, -1); ortho.lookAt(w.x, 0, w.y); ortho.updateMatrixWorld();
+        const fog = scene.fogNode; scene.fogNode = null;
+        hidden(scene, renderer, target, ortho, { color: SEABED_CLEAR, alpha: 1 }, { backgroundNode: null, overrideMaterial: heightMaterial });
+        scene.fogNode = fog;
+      }
+    },
+    /** Renders the scene mirrored at sea level, clipped to what lies above the water. */
+    renderReflection(renderer, scene, camera) {
+      const size = renderer.getDrawingBufferSize(new Vector2());
+      reflection.setSize(Math.max(16, Math.round(size.x * reflectionScale)), Math.max(16, Math.round(size.y * reflectionScale)));
+      projectionScale.value = 1 / Math.tan(camera.fov * Math.PI / 360);
+      if (camera.position.y <= 0) throw new Error('Water needs the camera above sea level');
+      camera.updateMatrixWorld();
+      const eye = camera.position, forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion), up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      mirror.position.set(eye.x, -eye.y, eye.z);
+      // Negated mirrored up keeps the winding; the image comes out flipped left to right only.
+      mirror.up.set(up.x, -up.y, up.z);
+      mirror.lookAt(eye.x + forward.x, -eye.y - forward.y, eye.z + forward.z);
+      mirror.coordinateSystem = camera.coordinateSystem; mirror._reversedDepth = camera.reversedDepth;
+      mirror.fov = camera.fov; mirror.aspect = camera.aspect; mirror.near = camera.near; mirror.far = camera.far;
+      mirror.updateProjectionMatrix(); mirror.updateMatrixWorld();
+      const plane = new Plane(new Vector3(0, 1, 0), -0.02).applyMatrix4(mirror.matrixWorldInverse);
+      // The inverse stays that of the plain frustum: shadow cascades are fitted from it.
+      mirror.projectionMatrix.copy(obliqueProjection(mirror.projectionMatrix, new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant),
+        { reversedDepth: camera.reversedDepth, zeroToOne: camera.coordinateSystem === WebGPUCoordinateSystem }));
+      hidden(scene, renderer, reflection, mirror, null, {});
+    },
+    dispose() { surface.geometry.dispose(); material.dispose(); heightMaterial.dispose(); for (const t of [reflection, wide.target, fine.target]) t.dispose(); },
+  };
+}
