@@ -7,8 +7,7 @@ import { verifyServedBuild } from './served-build.mjs';
 const hex = (value, length) => typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value);
 const require = (condition, message) => { if (!condition) throw Error('VPT provenance: ' + message); };
 const bear = 'models/polar-bear-cub';
-const modelPaths = ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']
-  .flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+const requiredModelIds = ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg'];
 const software = value => /swiftshader|llvmpipe|lavapipe|software rasterizer/i.test(value);
 const materialWitness = material => typeof material.type === 'string' &&
   ['decoded-source', 'fur', 'diagnostic-wireframe'].includes(material.variant?.kind) &&
@@ -47,6 +46,14 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       (model.stage === 'TST' ? stage.recordedGameCommit === evidence.checkout : stage.recordedGameCommit === null),
     'wrong stage or model selection');
   const bundled = new Map(build.files?.map(file => [file.path, file]));
+  // Derive the paired inventory from the immutable build rather than assume
+  // the original two floe types forever. The capture engine independently
+  // checks its canonical MODEL_IDS against these same response bytes.
+  const modelPaths = [...bundled.keys()].filter(path => /^models\/[a-z0-9-]+\.(?:glb|levels)$/.test(path));
+  const modelIds = new Set(modelPaths.map(path => path.slice(7, path.lastIndexOf('.'))));
+  require(requiredModelIds.every(id => modelIds.has(id)) && modelPaths.length === modelIds.size * 2 &&
+    [...modelIds].every(id => bundled.has('models/' + id + '.glb') && bundled.has('models/' + id + '.levels')),
+    'incomplete paired model inventory');
   require(hex(evidence.stageManifestSha256, 64) &&
     bundled.get('build-stage.json')?.sha256 === evidence.stageManifestSha256, 'stage receipt differs from hashed build');
   require(runtimeAssets?.status === 'response-bytes-matched' && runtimeAssets.sessions?.length === 1,
@@ -97,6 +104,21 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
         Array.isArray(mesh.materials) && mesh.materials.length > 0 &&
         mesh.materials.every(materialWitness)) &&
       instance.meshes.some(mesh => mesh.visible), 'missing or invalid decoded mesh/LOD bindings');
+    const assets = witness.sceneAssets, ready = witness.readiness;
+    require(Array.isArray(assets) && assets.length > 1 && assets[0]?.id === 'polar-bear-cub' &&
+      assets.filter(asset => asset.id === 'polar-bear-cub').length === 1 &&
+      assets.every((asset, index) => asset.index === index && modelIds.has(asset.id) &&
+        Number.isSafeInteger(asset.meshes) && asset.meshes > 0 &&
+        asset.glbSha256 === loaded.get('models/' + asset.id + '.glb')?.sha256 &&
+        asset.levelsSha256 === loaded.get('models/' + asset.id + '.levels')?.sha256),
+      'missing or wrong decoded scene asset identity');
+    require(ready?.backend === backend && (backend === 'webgpu' ?
+      ready.stage === 'presented' && ready.completedFrames === graphics.nodePresentedFrames && ready.completedFrames > 0 :
+      ready.texturePreparation?.interrupted === false &&
+      Number.isSafeInteger(ready.texturePreparation.distinctTextures) && ready.texturePreparation.distinctTextures > 0 &&
+      ready.texturePreparation.initialized === ready.texturePreparation.distinctTextures &&
+      Number.isSafeInteger(ready.programs?.count) && ready.programs.count > 0 && ready.programs.ready === ready.programs.count),
+      'incomplete actual backend asset or pipeline readiness');
     const surface = settings.diagnosticSurface ?? 'coat';
     require(instance.meshes.every(mesh => mesh.materials.every(material => surface === 'wireframe' ?
       (!mesh.visible || (material.variant.kind === 'diagnostic-wireframe' && material.wireframe === true)) :
@@ -120,16 +142,18 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       renderer, threeRevision: identity.threeRevision, adapter, device: identity.device ?? null,
       environment, groomingReport: frame.drawn.hair ?? null, quality: frame.drawn.quality,
       bearInstance: witness, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'authorized-source-or-presentation-variant', textureVariantIdentity: 'decoded-source-pixel-digests-and-live-slot-identity',
-      furPipelineIdentity: 'procedural-volume-digest-and-registered-shader-configuration' };
+      furPipelineIdentity: 'procedural-volume-digest-and-registered-shader-configuration',
+      sceneAssetIdentity: 'decoded-attached-source-geometry-and-backend-readiness' };
   });
   const servedBuild = verifyServedBuild(evidence.servedBuild, build);
-  return { schemaVersion: 5, status: 'verified-served-build-decoded-fur-pipeline-and-backend', servedBuild, checkout: evidence.checkout,
+  return { schemaVersion: 6, status: 'verified-served-build-scene-assets-fur-and-backend', servedBuild, checkout: evidence.checkout,
     buildInventorySha256: build.digest, stageReceiptSha256: evidence.stageManifestSha256,
     model: { ...model, observedGlbSha256: loaded.get(bear + '.glb').sha256,
       observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'decoded-buffer-and-live-instance-matched' },
     browser: evidence.browser, userAgent: evidence.userAgent, frames,
     limitations: ['Decoded CPU source-image hashes are collected once and matched by live texture/image identity; procedural strand volume bytes are hashed once with shader callback/node-slot identity and pipeline configuration. No in-place pixel mutation detection, GPU storage hash, full shader graph or compiled shader binary identity, or pixel visibility claim.',
       'HTTP response bodies were matched before delivery; this does not attest individual JavaScript execution paths, inline blob contents or GPU execution.',
+      'Scene asset roots and source geometry membership are observed; readiness is completed native presentation or WebGL texture-init/program readiness, not GPU storage or per-object rasterization.',
       'Synthetic frame clock and software rendering do not qualify physical hardware performance.',
       'No independent visual acceptance or production authority.'] };
 }

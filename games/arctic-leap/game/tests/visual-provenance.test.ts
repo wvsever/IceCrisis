@@ -11,7 +11,7 @@ function fixture() {
     gpuStage: 'ready', gpuFramesCompleted: 1, nodePresentedFrames: 1, gpuFailure: null as string | null, lastDeviceLoss: null as object | null,
     rendererIdentity: { threeRevision: '188', adapter: { vendor: 'google', architecture: 'swiftshader', device: '', description: '' },
       device: { features: [], maxTextureDimension2D: 8192, maxBindGroups: 4 } } };
-  const frame = { graphics, context: 'webgpu', bearProvenance: { tick: 0, surface: 'coat', coat: { shellLayers: 1 }, instance: { schemaVersion: 3, source: { glbSha256: hash, levelsSha256: hash }, animationClips: ['idle'], meshes: [{ index: 0, lod: 0, lodCount: 1, positions: 3, triangles: 1, visible: true, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'decoded-source' }, textures: [] }] }], shell: { visible: true, base: { kind: 'lod', index: 0 }, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'fur', part: 'shell', soft: true, steps: 4, strandTexture: { sha256: hash, bytes: 4, encoding: 'rgba8-volume', dimensions: [1,1,1] }, shader: { pipeline: 'webgpu-tsl', programKey: null as string | null, nodeSlots: ['positionNode', 'colorNode', 'roughnessNode', 'outputNode'] } }, textures: [] }] } } }, state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
+  const frame = { graphics, context: 'webgpu', bearProvenance: { tick: 0, surface: 'coat', sceneAssets: ['polar-bear-cub', 'ice-floe-a'].map((id, index) => ({ index, id, meshes: 1, glbSha256: hash, levelsSha256: hash })), readiness: { backend: 'webgpu', stage: 'presented', completedFrames: 1, texturePreparation: null as null | { distinctTextures: number; initialized: number; interrupted: boolean }, programs: null as null | { count: number; ready: number } }, coat: { shellLayers: 1 }, instance: { schemaVersion: 3, source: { glbSha256: hash, levelsSha256: hash }, animationClips: ['idle'], meshes: [{ index: 0, lod: 0, lodCount: 1, positions: 3, triangles: 1, visible: true, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'decoded-source' }, textures: [] }] }], shell: { visible: true, base: { kind: 'lod', index: 0 }, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'fur', part: 'shell', soft: true, steps: 4, strandTexture: { sha256: hash, bytes: 4, encoding: 'rgba8-volume', dimensions: [1,1,1] }, shader: { pipeline: 'webgpu-tsl', programKey: null as string | null, nodeSlots: ['positionNode', 'colorNode', 'roughnessNode', 'outputNode'] } }, textures: [] }] } } }, state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
   const evidence = { captureProtocol: 1, status: 'captured', checkout: head, settings: { backend: 'webgpu',
     model: { stage: 'legacy-approved', revision, sha256: hash } }, stageManifest: { schemaVersion: 1, stage: 'LEGACY', releaseEligible: false, qualification: 'UNVERIFIED' },
     stageManifestSha256: hash, servedBuild: { buildInventorySha256: hash, responses: ['document', 'script', 'stylesheet'].map((type, i) => ({ type, path: ['index.html', 'assets/main.js', 'assets/main.css'][i]!, status: 200, bytes: 42, sha256: hash })) }, assets: { digest: hash }, browser: 'Chromium', userAgent: 'test',
@@ -23,7 +23,7 @@ const verify = (f: ReturnType<typeof fixture>) => verifyCaptureProvenance(f.evid
 describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
   it('binds native WebGPU and the observed model bytes without claiming physical GPU performance', () => {
     const result = verify(fixture());
-    expect(result.status).toBe('verified-served-build-decoded-fur-pipeline-and-backend');
+    expect(result.status).toBe('verified-served-build-scene-assets-fur-and-backend');
     expect(result.model.observedGlbSha256).toBe(hash);
     expect(result.frames[0]?.environment).toBe('software-observed');
   });
@@ -32,6 +32,7 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     f.evidence.settings.backend = f.policy.expectedBackend = f.frame.context = f.graphics.backend = 'webgl2';
     f.graphics.startup = { requested: 'webgl2', selected: 'webgl2', reason: 'explicit-webgl2' };
     f.frame.drawn.renderer = 'ANGLE (SwiftShader)';
+    f.frame.bearProvenance.readiness = { backend: 'webgl2', stage: '', completedFrames: 0, texturePreparation: { distinctTextures: 2, initialized: 2, interrupted: false }, programs: { count: 3, ready: 3 } };
     f.frame.bearProvenance.instance.shell.materials[0]!.variant.shader = { pipeline: 'webgl2-glsl', programKey: 'fur-pb09-shell-4', nodeSlots: [] };
     expect(verify(f).frames[0]?.environment).toBe('software-observed');
   });
@@ -70,6 +71,24 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     expect(() => verify(f)).toThrow('procedural strand');
     f = fixture(); f.frame.bearProvenance.instance.shell.materials[0]!.variant.shader.nodeSlots = [];
     expect(() => verify(f)).toThrow('shader provenance');
+  });
+  it('rejects wrong environmental model bytes and incomplete actual presentation readiness', () => {
+    let f = fixture(); f.frame.bearProvenance.sceneAssets[1]!.glbSha256 = 'f'.repeat(64);
+    expect(() => verify(f)).toThrow('scene asset identity');
+    f = fixture(); f.frame.bearProvenance.readiness.stage = 'compile';
+    expect(() => verify(f)).toThrow('pipeline readiness');
+    f = fixture(); f.frame.bearProvenance.readiness.completedFrames = 0;
+    expect(() => verify(f)).toThrow('pipeline readiness');
+  });
+  it('admits additional paired floe types only with exact response inventory', () => {
+    const f = fixture();
+    const extra = ['glb', 'levels'].map(ext => ({ path: 'models/ice-floe-c.' + ext, bytes: 42, sha256: hash }));
+    f.build.files.push(...extra);
+    f.runtime.sessions[0]!.files.push(...extra);
+    f.runtime.sessions[0]!.count += extra.length;
+    expect(verify(f).schemaVersion).toBe(6);
+    f.runtime.sessions[0]!.files.pop();
+    expect(() => verify(f)).toThrow('inventory');
   });
   it('does not infer software from a CI flag or a generic WebGPU label', () => {
     const f = fixture(); f.graphics.rendererIdentity.adapter.architecture = 'unknown';

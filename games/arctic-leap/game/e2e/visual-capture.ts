@@ -15,6 +15,8 @@ import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureM
 
 import { servedPath, verifyServedFile, type ServedResponse } from './served-build.mjs';
 
+import { UnsupportedCaptureError } from './capture-eligibility';
+
 type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string; gpu10Presentation(): Promise<void> };
 const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
 const bearPath = 'models/polar-bear-cub.glb';
@@ -124,7 +126,7 @@ export interface CaptureRun {
 /** One isolated browser context per run. Caller owns browser launch and outer
  * deadline; capture files never overwrite an earlier run. */
 export async function runVisualCapture(browser: Browser, run: CaptureRun) {
-  const cases = validateCapturePlan(run.settings, run.cases), settings = structuredClone(run.settings);
+  const settings = structuredClone(run.settings);
   const base = new URL(run.baseURL);
   if (base.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(base.hostname) || base.pathname !== '/' ||
       base.username || base.password || base.search || base.hash)
@@ -138,7 +140,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   let phaseStarted = started;
   const phases: { name: string; elapsedMs: number }[] = [];
   const images: { id: string; screenshotMs: number; verificationAndWriteMs: number; bytes: number }[] = [];
-  let stage = 'static-assets';
+  let stage = 'preflight';
   const enter = (next: string) => {
     const now = performance.now();
     phases.push({ name: stage, elapsedMs: now - phaseStarted });
@@ -148,6 +150,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   let completed = false;
   const assertHealthy = () => { if (errors.length) throw new Error(errors.join('\n')); };
   try {
+    const cases = validateCapturePlan(settings, run.cases);
+    enter('static-assets');
     // The requested immutable revision must match the owner register, not
     // merely be a syntactically valid but unrelated digest.
     const staged = settings.model.stage === 'DEV' || settings.model.stage === 'TST' ? settings.model.stage : undefined;
@@ -370,7 +374,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     completed = true;
     return result;
   } catch (error) {
-    await writeFile(join(run.outputDir, 'capture-failure.json'), JSON.stringify({ status: 'failed',
+    await writeFile(join(run.outputDir, 'capture-failure.json'), JSON.stringify({ status: error instanceof UnsupportedCaptureError && stage === 'preflight' ? 'unsupported' : 'failed',
+      ...(error instanceof UnsupportedCaptureError && stage === 'preflight' ? { reasonCode: error.code } : {}),
       captureProtocol: CAPTURE_PROTOCOL, checkout: actualHead, settings, stage, error: String(error), errors }, null, 2), { flag: 'wx' });
     throw error;
   } finally {

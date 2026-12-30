@@ -69,7 +69,8 @@ def verify_provenance(receipt, backend, origin):
     versions = {1: 'verified-transport-and-backend', 2: 'verified-decoded-instance-and-backend',
                 3: 'verified-served-build-decoded-instance-and-backend',
                 4: 'verified-served-build-decoded-material-bindings-and-backend',
-                5: 'verified-served-build-decoded-fur-pipeline-and-backend'}
+                5: 'verified-served-build-decoded-fur-pipeline-and-backend',
+                6: 'verified-served-build-scene-assets-fur-and-backend'}
     version = p.get('schemaVersion')
     require(version in versions and p.get('status') == versions[version] and
             p['checkout'] == origin['head'] and p['buildInventorySha256'] == receipt['build']['digest'] and
@@ -111,8 +112,28 @@ def verify_provenance(receipt, backend, origin):
                     'decoded bear witness mismatch')
             if version >= 4:
                 instance = witness['instance']
-                require(instance.get('schemaVersion') == (3 if version == 5 else 2) and f.get('materialVariantIdentity') == 'authorized-source-or-presentation-variant' and
+                require(instance.get('schemaVersion') == (3 if version >= 5 else 2) and f.get('materialVariantIdentity') == 'authorized-source-or-presentation-variant' and
                         f.get('textureVariantIdentity') == 'decoded-source-pixel-digests-and-live-slot-identity', 'material provenance mismatch')
-                if version == 5:
+                if version >= 5:
                     require(f.get('furPipelineIdentity') == 'procedural-volume-digest-and-registered-shader-configuration', 'fur pipeline provenance mismatch')
+                if version == 6:
+                    require(f.get('sceneAssetIdentity') == 'decoded-attached-source-geometry-and-backend-readiness', 'scene asset provenance mismatch')
+                    assets = witness.get('sceneAssets', [])
+                    loaded = {row['path']: row['sha256'] for row in sessions[0]['files']}
+                    require(len(assets) > 1 and assets[0].get('id') == 'polar-bear-cub' and
+                            sum(a.get('id') == 'polar-bear-cub' for a in assets) == 1 and
+                            all(a.get('index') == i and isinstance(a.get('meshes'), int) and a['meshes'] > 0 and
+                                a.get('glbSha256') == loaded.get('models/' + a['id'] + '.glb') and
+                                a.get('levelsSha256') == loaded.get('models/' + a['id'] + '.levels') and
+                                a.get('glbSha256') and a.get('levelsSha256') for i, a in enumerate(assets)), 'scene asset witness mismatch')
+                    ready = witness.get('readiness', {})
+                    require(ready.get('backend') == backend, 'backend readiness mismatch')
+                    if backend == 'webgpu':
+                        require(ready.get('stage') == 'presented' and ready.get('completedFrames', 0) > 0 and
+                                ready['completedFrames'] == c['frame']['graphics'].get('nodePresentedFrames'), 'native readiness mismatch')
+                    else:
+                        textures, programs = ready.get('texturePreparation') or {}, ready.get('programs') or {}
+                        require(textures.get('interrupted') is False and textures.get('distinctTextures', 0) > 0 and
+                                textures['distinctTextures'] == textures.get('initialized') and programs.get('count', 0) > 0 and
+                                programs['count'] == programs.get('ready'), 'legacy readiness mismatch')
     return p
