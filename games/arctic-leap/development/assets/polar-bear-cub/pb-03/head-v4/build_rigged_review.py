@@ -18,6 +18,8 @@ import bear_face
 import bear_rig
 import blender_io
 import worker
+# Blender's -P launcher does not add the script directory to sys.path.
+sys.path.insert(0, str(HERE))
 from head_profile_v4 import inverse_field
 
 
