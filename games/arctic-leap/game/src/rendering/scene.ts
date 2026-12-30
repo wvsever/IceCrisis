@@ -40,7 +40,7 @@ import { fishWaterLight } from './moonlit-fish';
 import { Sharpness } from './sharpness';
 import { createSky, skyLight } from './sky';
 import { snowLight, DAYLIGHT, type LightProfile } from './light';
-import { bearSnowBounceTarget, estimateBearSnowCoverage, smoothBearSnowBounce } from './bear-snow-bounce';
+import { bearSnowBounceTarget, estimateBearSnowCoverage, smoothBearSnowBounce, type BearLightingFrame } from './bear-snow-bounce';
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
@@ -82,6 +82,7 @@ export class SceneView {
   private readonly snow?: Snow;
   /** Smoothed cosmetic lower-hemisphere snow contribution. */
   private bounce: number | undefined;
+  private presentedBearLighting: BearLightingFrame | null = null;
   private readonly ground: Color;
   private readonly shake: Shake;
   private readonly weathering = new CoatHistory();
@@ -106,6 +107,7 @@ export class SceneView {
   private readonly cameraEvidence?: CameraEvidence;
   private cameraLanding: Vec3 | null = null;
   cameraReport() { return this.cameraEvidence?.snapshot() ?? null; }
+  bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -280,7 +282,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.bounce = undefined; this.presentedBearLighting = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Consume the authoritative tick even when no picture is drawn. */
   advanceWeather(state: GameState) { this.weathering.advance(state); }
@@ -323,16 +325,20 @@ export class SceneView {
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
     this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
+    let lighting: BearLightingFrame | null = null;
     if (this.fur) {
       // Evaluate the same interpolated moving floes already drawn this frame.
       // The fixed capsule centre offset is a presentation proxy, not an
       // authoritative position or a per-fragment ray trace.
       const night = this.profile.night;
-      const coverage = night ? undefined : estimateBearSnowCoverage({
-        x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z,
-      }, this.course.floes, poses);
-      this.bounce = smoothBearSnowBounce(this.bounce, bearSnowBounceTarget(bear.mode, coverage), seconds, !!night);
+      const origin = { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z };
+      const coverage = night ? undefined : estimateBearSnowCoverage(origin, this.course.floes, poses);
+      const prior = this.bounce, target = bearSnowBounceTarget(bear.mode, coverage);
+      this.bounce = smoothBearSnowBounce(prior, target, seconds, !!night);
       this.fur.lit(this.bounce * (night?.bounce ?? 1), this.ground);
+      if (this.cameraEvidence) lighting = { tick: state.tick, mode: bear.mode, profile: this.profile.name, time, seconds, origin,
+        coverage: coverage ?? null, previous: prior ?? null, target, smoothed: this.bounce,
+        nightMultiplier: night?.bounce ?? null, applied: this.fur.lightingInput() };
     }
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
@@ -375,7 +381,11 @@ export class SceneView {
           ocean.reflect(nodes, this.scene, camera, hidden);
           picture('main');
         },
-      }).then((shown) => { if (evidence && shown && !this.disposed) this.cameraEvidence?.record(evidence); });
+      }).then((shown) => {
+        if (!shown || this.disposed) return;
+        if (evidence) this.cameraEvidence?.record(evidence);
+        if (lighting) this.presentedBearLighting = lighting;
+      });
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
@@ -405,6 +415,7 @@ export class SceneView {
     }
     this.stats?.end();
     if (evidence) this.cameraEvidence?.record(evidence);
+    if (lighting) this.presentedBearLighting = lighting;
   }
 
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
