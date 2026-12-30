@@ -2,7 +2,7 @@
 
 Shared environmental asset development and qualification for [Arctic Leap](../games/arctic-leap/README.md), [Ice Race](../games/ice-race/README.md) and [Last Ice](../games/last-ice/README.md). Separate from the existing [3D Factory](../games/arctic-leap/factory/), which retains its inventory, approvals and authority.
 
-**Status:** planning foundation only. No producer, downloaded datasets, registered assets, production authority, runtime integration or verified visual output exists under this plan. No production publication or release use is authorized by merging these documents.
+**Status:** development pipeline (milestones M1 to M4, DEV only). Contracts, lifecycle guards, producers, scene composition and an isolated WebGPU runtime exist and build the first reference fjord from original synthetic terrain. No surveyed data, registered assets, production authority or game integration exists, and nothing has been independently accepted. Evidence so far comes from a software WebGPU adapter, not from physical graphics hardware. No production publication or release use is authorized by merging these files.
 
 ## Start here
 
@@ -30,7 +30,7 @@ The README files in the reserved directories document their boundaries; they are
 | --- | --- |
 | docs/ | Specifications and acceptance requirements |
 | workstreams/ | Scoped parallel workstream briefs |
-| contracts/ | Future machine-readable schemas and fixtures |
+| contracts/ | Machine-readable schemas, validators, stage guards and fixtures |
 | sources/ | Dataset provenance receipts, not bulk third-party data |
 | producer/ | Offline Blender and terrain tooling |
 | development/ | Isolated immutable DEV and TST revisions |

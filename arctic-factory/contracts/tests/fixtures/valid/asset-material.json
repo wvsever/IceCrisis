@@ -1,0 +1,60 @@
+{
+  "anchors": [],
+  "assetId": "AF-MATERIAL-001",
+  "bounds": null,
+  "build": {
+    "configuration": {},
+    "seed": null,
+    "toolchain": [
+      {
+        "name": "python",
+        "version": "3"
+      }
+    ]
+  },
+  "category": "AF-11",
+  "defects": [],
+  "dependencies": [],
+  "files": [
+    {
+      "bytes": 2,
+      "mediaType": "application/json",
+      "path": "materials.json",
+      "role": "material-table",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    }
+  ],
+  "geographicTransform": null,
+  "geometry": null,
+  "kind": "asset",
+  "licence": {
+    "attribution": "Fixture, see https://example.org/licence",
+    "name": "Fixture licence"
+  },
+  "limitations": [
+    "Synthetic test fixture, not an asset"
+  ],
+  "localOrigin": [
+    0,
+    0,
+    0
+  ],
+  "measurements": [],
+  "producer": {
+    "command": "fixture",
+    "commit": "0000000000000000000000000000000000000000"
+  },
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "receiptId": "SRC-FIXTURE-001",
+      "sha256": "7030d0138a2a4ae17f91050c638920fec06f546784342c1126dc2ccdc26debac"
+    }
+  ],
+  "title": "Fixture material",
+  "units": "metre",
+  "upAxis": "+Y",
+  "revision": "r-d3f5659297edb29d107c3eede056883c",
+  "stage": "DEV",
+  "stageReceipt": null
+}

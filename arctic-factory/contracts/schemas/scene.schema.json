@@ -1,0 +1,541 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:scene:1",
+  "title": "Arctic Factory scene descriptor, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "sceneId",
+    "title",
+    "revision",
+    "stage",
+    "stageReceipt",
+    "producer",
+    "sources",
+    "licence",
+    "units",
+    "upAxis",
+    "origin",
+    "extent",
+    "dependencies",
+    "instances",
+    "cameras",
+    "lightingProfiles",
+    "adapters",
+    "clearanceAnchors",
+    "visualCollisionHints",
+    "limitations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "scene"
+    },
+    "sceneId": {
+      "$ref": "#/$defs/assetId"
+    },
+    "title": {
+      "$ref": "#/$defs/text"
+    },
+    "revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "stage": {
+      "description": "Anything but DEV is rejected unless a matching stage receipt is supplied; PRD always is.",
+      "enum": [
+        "DEV",
+        "TST",
+        "PRD"
+      ]
+    },
+    "stageReceipt": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/stageReceiptId"
+        }
+      ]
+    },
+    "producer": {
+      "$ref": "#/$defs/producer"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/sourceReference"
+      },
+      "minItems": 1
+    },
+    "licence": {
+      "$ref": "#/$defs/licence"
+    },
+    "units": {
+      "const": "metre"
+    },
+    "upAxis": {
+      "const": "+Y"
+    },
+    "origin": {
+      "$ref": "#/$defs/text"
+    },
+    "extent": {
+      "$ref": "#/$defs/bounds"
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dependency"
+      },
+      "minItems": 1
+    },
+    "instances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "assetId",
+          "revision",
+          "contentSha256",
+          "node",
+          "lodPolicy",
+          "materialVariant",
+          "matrix"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "assetId": {
+            "$ref": "#/$defs/assetId"
+          },
+          "revision": {
+            "$ref": "#/$defs/revision"
+          },
+          "contentSha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "node": {
+            "description": "<assetId>/<part>; the LOD policy selects the lod<N> child name.",
+            "$ref": "#/$defs/text"
+          },
+          "lodPolicy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "level"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "fixed"
+                  },
+                  "level": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "switchDistancesMetres"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "distance"
+                  },
+                  "switchDistancesMetres": {
+                    "description": "Strictly increasing; entry i is where lod<i> gives way to lod<i+1>.",
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "minItems": 1
+                  }
+                }
+              }
+            ]
+          },
+          "materialVariant": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/slug"
+              }
+            ]
+          },
+          "matrix": {
+            "description": "Column-major.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 16,
+            "maxItems": 16
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "cameras": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "position",
+          "target",
+          "verticalFovDegrees",
+          "near",
+          "far"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "position": {
+            "$ref": "#/$defs/vec3"
+          },
+          "target": {
+            "$ref": "#/$defs/vec3"
+          },
+          "verticalFovDegrees": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 180
+          },
+          "near": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "far": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "lightingProfiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sunAzimuthDegrees",
+          "sunElevationDegrees",
+          "sunColour",
+          "sunIlluminanceLux",
+          "sky",
+          "haze",
+          "weather",
+          "exposureEv100"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "sunAzimuthDegrees": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 360
+          },
+          "sunElevationDegrees": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "sunColour": {
+            "$ref": "#/$defs/rgb"
+          },
+          "sunIlluminanceLux": {
+            "type": "number",
+            "minimum": 0
+          },
+          "sky": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "recipe",
+              "parameters"
+            ],
+            "properties": {
+              "recipe": {
+                "$ref": "#/$defs/slug"
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "haze": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "colour",
+              "densityPerMetre",
+              "heightFalloffMetres"
+            ],
+            "properties": {
+              "colour": {
+                "$ref": "#/$defs/rgb"
+              },
+              "densityPerMetre": {
+                "type": "number",
+                "minimum": 0
+              },
+              "heightFalloffMetres": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                ]
+              }
+            }
+          },
+          "weather": {
+            "$ref": "#/$defs/slug"
+          },
+          "exposureEv100": {
+            "type": "number"
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "adapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "game",
+          "status"
+        ],
+        "properties": {
+          "game": {
+            "$ref": "#/$defs/slug"
+          },
+          "status": {
+            "enum": [
+              "untested",
+              "compatible",
+              "incompatible"
+            ]
+          }
+        }
+      }
+    },
+    "clearanceAnchors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "position",
+          "radiusMetres"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "position": {
+            "$ref": "#/$defs/vec3"
+          },
+          "radiusMetres": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      }
+    },
+    "visualCollisionHints": {
+      "description": "Hints only. Collision geometry is owned by the game.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "instanceId",
+          "note"
+        ],
+        "properties": {
+          "instanceId": {
+            "$ref": "#/$defs/slug"
+          },
+          "note": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^ ]"
+    },
+    "assetId": {
+      "type": "string",
+      "pattern": "^AF-[A-Z]+-[0-9]{3}$"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^r-[0-9a-f]{32}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([_-]+[a-z0-9]+)*$"
+    },
+    "sourceReceiptId": {
+      "type": "string",
+      "pattern": "^SRC-[A-Z0-9]+(-[A-Z0-9]+)*$"
+    },
+    "stageReceiptId": {
+      "type": "string",
+      "pattern": "^sr-[0-9a-f]{32}$"
+    },
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "rgb": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "$ref": "#/$defs/vec3"
+        },
+        "max": {
+          "$ref": "#/$defs/vec3"
+        }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit",
+        "command"
+      ],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "command": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "sourceReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "receiptId",
+        "sha256"
+      ],
+      "properties": {
+        "receiptId": {
+          "$ref": "#/$defs/sourceReceiptId"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "licence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "attribution"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "attribution": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assetId",
+        "revision",
+        "contentSha256",
+        "role"
+      ],
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/assetId"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "contentSha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "role": {
+          "$ref": "#/$defs/slug"
+        }
+      }
+    }
+  }
+}
