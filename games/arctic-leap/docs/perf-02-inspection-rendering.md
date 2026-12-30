@@ -1,0 +1,35 @@
+# PERF-02 — offline anatomical inspection rendering
+
+Review-only, experimental. No production asset, canonical model, PB-08 historical revision, existing PB-11 assembly or mandatory workflow is changed.
+
+## Observed baseline
+
+[PB-11 run 52770737396](https://github.com/wvsever/IceCrisis/actions/runs/52770737396), job 163334553027, source 5fed6fa04f7a75893c827d785e270477f853a407, Blender 4.5.14: 24 completed 512×512 RGB PNGs, 8 Cycles CPU samples, seed 0, denoising enabled. Sum of Blender-reported render durations: 106.84 s; individual 3.19–6.55 s; saving 0.02–0.06 s. Command line passed -t 1; legacy renderer sets FIXED 4 scene threads. Do not equate either with measured effective CPU utilization. Logs show repeated scene BVH construction, but the first capture reaches sample 0 in about 0.06 s, so sampling and denoising deserve more attention than PNG encoding or BVH alone.
+
+## Experiment
+
+Use the original matched PB-11 output artifact, extracted outside the repository. The directory must contain integrated/ and frost/, each with assembly.json and candidate/master.blend. Retain the original evidence. Run from a clean exact checkout with pinned Blender on a Linux CPU runner:
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P games/arctic-leap/factory/pb11_render_benchmark.py -- \
+  --expected-head "$(git rev-parse HEAD)" \
+  --source-head 5fed6fa04f7a75893c827d785e270477f853a407 \
+  --assembly-root /tmp/pb11-assembly \
+  --out /tmp/perf02-trial-1 --threads 2
+```
+
+Choose threads within measured runner affinity and CPU quota; two is an experimental example, not a recommended universal value. Do not pass -t unless evaluating that command-line override explicitly. Repeat with --candidate-first and a fresh output directory to expose cache/order effects. Repeat with --disable-persistent and different thread counts to isolate effects. Record actual runner configuration and job timing. Peak RSS recorded in performance.json is cumulative across the Blender process; collect independent process peak RSS for authoritative per-profile memory comparison.
+
+The control invokes the existing PB-11 renderer. The candidate uses one scene per variant/profile, groups six camera positions by material/visibility mode, enables Cycles persistent data by default and configures bounded scene threads. Both reopen the identical saved master; neither calls model generation, changes the input, nor saves a diagnostic scene. Both preserve the original sample count, denoising, seed, camera transforms, lights, exposure, resolution, PNG and output filenames. The candidate renderer mirrors the pinned baseline setup; comparison rejects discrepancies in camera/light/resolution metadata. Each trial retains 48 original images (24 per profile) and measures elapsed time and decoded image differences for every case.
+
+## Acceptance and follow-up
+
+- Keep the existing renderer as the qualification control until repeated paired benchmark evidence and original-image review establish equivalence.
+- Require all 24 cases in each profile, matched camera/light/resolution metadata, correct lossless PNG dimensions/format, unchanged master SHA-256 and exact provenance.
+- Exact decoded pixel equality is a conservative signal, not independent artistic acceptance. Investigate every nonidentical image at full resolution; do not silently approve any differences. If a candidate introduces differences, review them and establish an explicit criterion before adoption.
+- Record render-only wall time, process CPU usage, per-profile peak RSS and full job time; account for warm/cold order and runner variability. Do not claim a speedup from this implementation alone.
+- Evaluate EEVEE only as a separate explicitly labeled nonqualification experiment on supported software rendering; do not substitute it for Cycles. Evaluate adaptive sampling, changed denoising/sample settings and parallel camera workers separately after lossless-equivalent optimizations are measured. Avoid oversubscription and duplicate model generation. Do not prioritize changing PNG compression without evidence.
+- Coordinate optional runner execution and evidence retrieval with the other PERF workstreams. No changes to unrelated mandatory PR checks and no paid/GPU infrastructure.
+
+No optimized render or visual equivalence has yet been observed in this PR. No production authority or artistic acceptance is implied.
