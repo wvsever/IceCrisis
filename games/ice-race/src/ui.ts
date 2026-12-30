@@ -1,0 +1,51 @@
+import { COLORS, type FromServer, type Player } from './net/protocol.ts';
+import { lapOf, LAPS, MAX_PLAYERS, MIN_PLAYERS, ranking, RATE, speedOf, type Race } from './sim/race.ts';
+import { LINE } from './sim/track.ts';
+
+type Room = Extract<FromServer, { t: 'room' }>;
+export const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const hex = (color: number) => `#${(COLORS[color] ?? 0xffffff).toString(16).padStart(6, '0')}`;
+export const time = (seconds: number) => { const t = Math.max(0, Math.round(seconds * 100)); return `${Math.floor(t / 6000)}:${String(Math.floor(t / 100) % 60).padStart(2, '0')}.${String(t % 100).padStart(2, '0')}`; };
+export const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
+const text = (e: Element, value: string) => { if (e.textContent !== value) e.textContent = value; };
+
+function row(first: string, color: number, name: string, last?: string) {
+  const li = document.createElement('li'), a = document.createElement('span'), i = document.createElement('i'), b = document.createElement('b');
+  a.textContent = first; i.style.setProperty('--c', hex(color)); b.textContent = name; li.append(a, i, b);
+  if (last !== undefined) { const s = document.createElement('span'); s.textContent = last; li.append(s); }
+  return li;
+}
+
+/** The people in the room, or the result of the last race. */
+export function showRoom(room: Room, me: number) {
+  const { results, players, host } = room, results_ = room.phase === 'results', watching = room.phase === 'race';
+  const online = players.filter((p) => p.online), loaded = online.filter((p) => p.ready).length, boss = players.find((p) => p.id === host);
+  text(get('title'), results_ ? 'Result' : watching ? 'A race is under way' : `Bears in this race: ${online.length} of ${MAX_PLAYERS}`);
+  const state = (p: Player) => (!p.online ? 'Connection lost' : !p.ready ? 'Loading' : p.id === host ? 'Host' : 'Ready'), mark = (id: number, name: string) => (id === me ? `${name} (you)` : name);
+  get('players').replaceChildren(
+    ...(results_ ? results.map((r, n) => row(`${n + 1}`, r.color, mark(r.id, r.name), r.time === null ? 'Not finished' : time(r.time))) : []),
+    ...players.filter((p) => !results_ || !results.some((r) => r.id === p.id)).map((p) => row('', p.color, mark(p.id, p.name), state(p))),
+  );
+  const start = get<HTMLButtonElement>('start'); start.hidden = host !== me || watching; start.disabled = loaded < MIN_PLAYERS;
+  text(start, results_ ? 'Race again' : 'Start race');
+  text(get('wait'), watching ? 'You can join the next one. It opens here when this race is over.' : host !== me ? `Waiting for ${boss?.name ?? 'the host'} to start the race.`
+    : online.length < MIN_PLAYERS ? 'You can start once a second player has joined.' : loaded < online.length ? 'Players who are still loading miss the race if you start now.' : '');
+}
+
+const box = LINE.reduce((b, p) => ({ l: Math.min(b.l, p.x), r: Math.max(b.r, p.x), t: Math.min(b.t, p.z), b: Math.max(b.b, p.z) }), { l: 1e9, r: -1e9, t: 1e9, b: -1e9 });
+/** Seen from above, with the same turning direction as in the race. */
+const spot = (x: number, z: number): [number, number] => { const k = Math.min(360 / (box.r - box.l), 290 / (box.b - box.t)); return [200 + (x - (box.l + box.r) / 2) * k, 165 + (z - (box.t + box.b) / 2) * k]; };
+
+export function showRace(race: Race, mine: number, watch: number, players: (Player | undefined)[]) {
+  const order = ranking(race.boats), b = race.boats[watch]!;
+  text(get('place').children[0]!, mine < 0 ? '' : ordinal(order.indexOf(mine) + 1)); text(get('place').children[1]!, mine < 0 ? 'Watching' : `of ${race.boats.length}`);
+  const list = get('order'), key = order.map((n) => `${n}${race.boats[n]!.finish ? 'f' : ''}${players[n]?.name}`).join();
+  if (list.dataset.key !== key) { list.dataset.key = key; list.replaceChildren(...order.map((n, k) => { const li = row(`${k + 1}`, players[n]?.color ?? 5, players[n]?.name ?? 'Left the race'); if (n === mine) li.className = 'me'; return li; })); }
+  text(get('clock').children[0]!, time((b.finish || Math.max(0, race.tick)) / RATE)); text(get('clock').children[1]!, `Lap ${lapOf(b)} of ${LAPS}`);
+  text(get('speed').children[0]!, String(Math.round(speedOf(b) * 3.6)));
+  const c = get<HTMLCanvasElement>('map').getContext('2d')!; c.clearRect(0, 0, 400, 330); c.lineJoin = 'round';
+  const line = new Path2D(); LINE.forEach((p, n) => { if (n % 4 === 0) line.lineTo(...spot(p.x, p.z)); }); line.closePath();
+  c.lineWidth = 22; c.strokeStyle = 'rgba(4,22,33,.7)'; c.stroke(line); c.lineWidth = 13; c.strokeStyle = 'rgba(242,250,253,.85)'; c.stroke(line);
+  const [sx, sy] = spot(LINE[0]!.x, LINE[0]!.z); c.fillStyle = '#071c28'; c.fillRect(sx - 9, sy - 2, 18, 5);
+  for (const n of [...order].reverse().sort((i) => (i === mine ? 1 : 0))) { const [x, y] = spot(race.boats[n]!.x, race.boats[n]!.z); c.beginPath(); c.arc(x, y, n === mine ? 13 : 10, 0, 7); c.fillStyle = hex(players[n]?.color ?? 5); c.fill(); c.lineWidth = n === mine ? 5 : 3; c.strokeStyle = n === mine ? '#fff' : '#071c28'; c.stroke(); }
+}

@@ -1,0 +1,148 @@
+import { createServer, type Server } from 'node:http';
+import { connect, type AddressInfo } from 'node:net';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runGame } from '../server/game.ts';
+import { Room, type Line } from '../server/room.ts';
+import type { FromClient, FromServer } from '../src/net/protocol.ts';
+import { encode, LAPS, RATE, speedOf, unpack } from '../src/sim/race.ts';
+import { bot } from './bot.ts';
+
+type Of<T extends FromServer['t']> = Extract<FromServer, { t: T }>;
+
+class Fake implements Line {
+  heard = Date.now(); closed = 0; all: FromServer[] = [];
+  send(text: string) { this.all.push(JSON.parse(text) as FromServer); }
+  close(code = 1000) { this.closed = code; }
+  last<T extends FromServer['t']>(t: T) { return this.all.findLast((m) => m.t === t) as Of<T>; }
+}
+function party(count: number) {
+  const room = new Room('ABCDE'), lines = Array.from({ length: count }, () => new Fake()), ids = lines.map((l, n) => room.join(l, `P${n}`, null, [])!);
+  ids.forEach((id) => room.hear(id, { t: 'ready' }));
+  return { room, lines, ids };
+}
+
+describe('room', () => {
+  it('takes eight players with their own colours and refuses the ninth', () => {
+    const { room, lines } = party(8);
+    expect(new Set(lines[0]!.last('room').players.map((p) => p.color)).size).toBe(8);
+    expect(room.join(new Fake(), 'late', null, [])).toBeNull();
+  });
+  it('starts only for the host and only with two who have loaded', () => {
+    const { room, ids } = party(1), other = new Fake(), id = room.join(other, 'B', null, [])!;
+    room.hear(ids[0]!, { t: 'start' }); expect(room.phase).toBe('lobby');
+    room.hear(id, { t: 'ready' });
+    room.hear(id, { t: 'start' }); expect(room.phase).toBe('lobby');
+    room.hear(ids[0]!, { t: 'start' }); expect(room.phase).toBe('race');
+  });
+  it('runs a whole race for eight and gives the results, then another race', () => {
+    const { room, lines, ids } = party(8), seq = ids.map(() => 0);
+    room.hear(ids[0]!, { t: 'start' });
+    const grid = lines[0]!.last('room').grid;
+    for (let n = 0; n < 200 * RATE && room.phase === 'race'; n++) {
+      grid.forEach((id, boat) => room.hear(id, { t: 'keys', seq: ++seq[boat]!, keys: [bot(room.race!.boats[boat]!, (boat - 3.5) * 2)] }));
+      room.tick();
+      for (const l of lines) l.all.splice(0, l.all.length - 5);
+    }
+    expect(room.phase).toBe('results');
+    const { results } = lines[3]!.last('room'), times = results.map((r) => r.time!);
+    expect(results).toHaveLength(8);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(times[0]).toBeGreaterThan(LAPS * 20);
+    room.hear(ids[0]!, { t: 'start' });
+    expect(room.phase).toBe('race'); expect(room.race!.tick).toBeLessThan(0);
+  });
+  it('gives no advantage to someone who sends keys faster than time passes', () => {
+    const { room, lines, ids } = party(2);
+    room.hear(ids[0]!, { t: 'start' });
+    const cheat = lines[0]!.last('room').grid.indexOf(ids[0]!), honest = 1 - cheat;
+    for (let n = 1; n <= 7 * RATE; n++) {
+      room.hear(ids[0]!, { t: 'keys', seq: n * 5, keys: Array(5).fill(encode(1, 0)) as number[] });
+      room.hear(ids[1]!, { t: 'keys', seq: n, keys: [encode(1, 0)] });
+      room.tick();
+    }
+    expect(speedOf(room.race!.boats[cheat]!)).toBeLessThan(speedOf(room.race!.boats[honest]!) + 1);
+  });
+  it('ignores nonsense', () => {
+    const { room, ids } = party(2);
+    room.hear(ids[0]!, { t: 'start' });
+    for (const m of [{ t: 'keys' }, { t: 'keys', seq: 1, keys: [99] }, { t: 'keys', seq: 'x', keys: [1] }, { t: 'keys', seq: 1, keys: Array(500).fill(1) }, { t: 'what' }, []]) room.hear(ids[0]!, m as unknown as FromClient);
+    for (let n = 0; n < 300; n++) room.tick();
+    expect(room.race!.boats.every((b) => speedOf(b) < 0.01)).toBe(true);
+  });
+  it('lets someone come back to their own boat, stops their boat meanwhile, and passes the host on', () => {
+    const { room, lines, ids } = party(2), token = lines[0]!.last('you').token;
+    room.hear(ids[0]!, { t: 'start' });
+    room.leave(ids[0]!, lines[0]!);
+    expect(lines[1]!.last('room').host).toBe(ids[1]);
+    const back = new Fake();
+    expect(room.join(back, 'P0', token, [])).toBe(ids[0]);
+    expect(back.last('room').grid).toContain(ids[0]);
+    expect(back.last('room').host).toBe(ids[0]);
+  });
+  it('treats a copied tab as another player', () => {
+    const { room, lines, ids } = party(1);
+    expect(room.join(new Fake(), 'copy', lines[0]!.last('you').token, [])).not.toBe(ids[0]);
+  });
+  it('ends the race when the others have left for good', () => {
+    const { room, lines, ids } = party(3);
+    room.hear(ids[0]!, { t: 'start' });
+    ids.forEach((id, n) => { if (n) room.leave(id, lines[n]!, 0); });
+    room.tidy(60_000);
+    room.leave(ids[0]!, lines[0]!, 0); room.tidy(60_000);
+    for (let n = 0; n < 6 * RATE; n++) room.tick();
+    expect(room.phase).toBe('results');
+  });
+});
+
+describe('server', () => {
+  let server: Server, stop: () => void, url: string;
+  const open: WebSocket[] = [];
+  beforeEach(async () => { server = createServer(); stop = runGame(server); await new Promise<void>((r) => server.listen(0, '127.0.0.1', r)); url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws`; });
+  afterEach(async () => { open.splice(0).forEach((s) => s.close()); stop(); server.closeAllConnections(); await new Promise((r) => server.close(r)); });
+
+  const client = async (race: string | null, name: string) => {
+    const socket = new WebSocket(url), all: FromServer[] = [], say = (m: FromClient) => socket.send(JSON.stringify(m));
+    open.push(socket);
+    socket.onmessage = (e) => all.push(JSON.parse(e.data as string) as FromServer);
+    await new Promise((r, no) => { socket.onopen = r; socket.onerror = no; });
+    say({ t: 'join', race, name, token: null });
+    const wait = async <T extends FromServer['t']>(t: T, test: (m: Of<T>) => boolean = () => true) => {
+      for (let n = 0; n < 800; n++) { const m = all.findLast((o) => o.t === t && test(o as Of<T>)); if (m) return m as Of<T>; await new Promise((r) => setTimeout(r, 10)); }
+      throw new Error(`no ${t}`);
+    };
+    return { socket, say, wait, all };
+  };
+
+  it('runs a race between two real connections that use the same link', async () => {
+    const a = await client(null, 'Åsa 🐻'), { race, id } = await a.wait('you'), b = await client(race, 'Bo'), { id: other } = await b.wait('you');
+    expect(other).not.toBe(id);
+    a.say({ t: 'ready' }); b.say({ t: 'ready' });
+    const room = await a.wait('room', (m) => m.players.length === 2 && m.players.every((p) => p.ready));
+    expect(room.players.map((p) => p.name)).toEqual(['Åsa 🐻', 'Bo']);
+    a.say({ t: 'start' });
+    const { grid } = await b.wait('room', (m) => m.phase === 'race'), begin = Date.now(), first = await b.wait('state');
+    let seq = 0;
+    const keys = setInterval(() => { seq += 3; a.say({ t: 'keys', seq, keys: Array(3).fill(encode(1, 0)) as number[] }); }, 50);
+    const later = await b.wait('state', (m) => m.tick > 90);
+    clearInterval(keys);
+    // The race runs in real time.
+    expect((later.tick - first.tick) / RATE).toBeCloseTo((Date.now() - begin) / 1000, 0);
+    const boats = later.boats.map(unpack);
+    expect(boats[grid.indexOf(id)]!.progress).toBeGreaterThan(boats[grid.indexOf(other)]!.progress + 5);
+    expect((await a.wait('state', (m) => m.ack > 0)).ack).toBeGreaterThan(100);
+  }, 12_000);
+
+  it('hangs up on broken, unmasked and oversized messages and goes on for others', async () => {
+    const port = Number(new URL(url).port), hello = 'GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n';
+    for (const bytes of [[0x81, 0x02, 0x7b, 0x7d], [0x81, 0xff, 0, 0, 0, 0, 0, 0, 0, 9], [0x81, 0xfe, 0xff, 0xff, 0, 0, 0, 0], [0x81, 0x81, 0, 0, 0, 0, 0x7b], [0x80, 0x80, 0, 0, 0, 0]]) {
+      const answer = await new Promise<string>((done) => {
+        let text = ''; const s = connect(port, '127.0.0.1', () => s.write(hello));
+        s.on('data', (d) => { const fresh = !text; text += d.toString('latin1'); if (fresh) s.write(Buffer.from(bytes)); });
+        s.on('close', () => done(text)); s.on('error', () => {});
+      });
+      expect(answer).toContain('s3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
+      expect(answer).toContain('\x88\x02');
+    }
+    expect((await (await client(null, 'ok')).wait('you')).race).toHaveLength(5);
+  });
+});
