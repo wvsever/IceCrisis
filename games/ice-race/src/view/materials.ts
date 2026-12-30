@@ -75,9 +75,11 @@ const WORLD_VERTEX = `#include <worldpos_vertex>
 const TILT = 'vec3 tilted(vec3 n, vec3 g) { vec3 v = (viewMatrix * vec4(g, 0.0)).xyz; return normalize(n - (v - dot(v, n) * n)); }';
 
 /** Ice where it is steep, snow where it is flat, from the position in the world; needs no texture coordinates. */
-export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number; light?: number; glow?: number; /** Least roughness where there is no snow. */ rough?: number; /** Below 1 for things far away and large. */ scale?: number; /** Loose ice that the waves lift. */ floats?: boolean } = {}): MeshStandardMaterial {
+export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number; light?: number; glow?: number; /** Least roughness where there is no snow. */ rough?: number; /** Below 1 for things far away and large. */ scale?: number; /** Loose ice that the waves lift. */ floats?: boolean; /** Ground without snow where the attribute `bare` is above zero. */ bare?: boolean } = {}): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   m.shadowSide = DoubleSide;
+  // Without this, three.js takes all kinds of ice for the same program.
+  m.customProgramCacheKey = () => `ice ${look.floats ?? false} ${look.bare ?? false}`;
   const uniforms = {
     uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uSnow: { value: look.snow ?? 1 }, uGlow: { value: look.glow ?? 0.05 }, uRough: { value: look.rough ?? 0.24 }, uScale: { value: look.scale ?? 1 },
     uDeep: { value: new Color(look.deep ?? 0x1c5f86) }, uLight: { value: new Color(look.light ?? 0xa9d8e6) },
@@ -90,8 +92,9 @@ export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number
       s.uniforms.uFalls = SWELL.uFalls;
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SWELL_CODE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.y += swell((instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz, 1.2).x / length(instanceMatrix[1].xyz);');
     }
+    if (look.bare) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float bare; varying float vBare;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vBare = bare;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN; uniform sampler2D uNoise, uSlope; uniform float uSnow, uGlow, uRough, uScale; uniform vec3 uDeep, uLight; float iceSnow; vec3 iceTone, iceW;
+      .replace('#include <common>', `#include <common>\n${look.bare ? 'varying float vBare;' : ''} float iceBare = 0.0; varying vec3 vWorld; varying vec3 vWorldN; uniform sampler2D uNoise, uSlope; uniform float uSnow, uGlow, uRough, uScale; uniform vec3 uDeep, uLight; float iceSnow; vec3 iceTone, iceW;
         vec4 tri(vec3 p, vec3 w) { return texture2D(uNoise, p.zy) * w.x + texture2D(uNoise, p.xz) * w.y + texture2D(uNoise, p.xy) * w.z; }
         vec3 slope(vec3 p, vec3 w) { vec2 a = texture2D(uSlope, p.zy).rg * 2.0 - 1.004, b = texture2D(uSlope, p.xz).rg * 2.0 - 1.004, c = texture2D(uSlope, p.xy).rg * 2.0 - 1.004; return vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z; }${TILT}`)
       .replace('#include <map_fragment>', `
@@ -103,6 +106,10 @@ export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number
         iceTone = mix(iceTone, uLight * 1.15, max(big.g * 0.7, mid.g * 0.22) * 0.6);
         iceSnow = uSnow * smoothstep(0.42, 0.78, wn.y + (mid.r - 0.5) * 0.7);
         vec3 snow = mix(vec3(0.56, 0.68, 0.8), vec3(0.8, 0.85, 0.9), 0.2 + mid.r);
+        ${look.bare ? `// Gravel with ochre and rust-red plants, and snow left in the hollows.
+        iceBare = smoothstep(0.0, 0.16, vBare - 0.24 - mid.r * 0.6 - big.r * 0.35); vec4 grit = texture2D(uNoise, vWorld.xz * 0.6);
+        vec3 earth = mix(vec3(0.075, 0.07, 0.066), vec3(0.2, 0.185, 0.17), grit.r); earth = mix(earth, mix(vec3(0.3, 0.17, 0.045), vec3(0.24, 0.075, 0.035), smoothstep(0.4, 0.65, big.g + (grit.g - 0.5) * 0.4)) * (0.5 + grit.r * 0.9), smoothstep(0.45, 0.62, mid.g * 0.5 + big.r * 0.6) * smoothstep(0.5, 1.1, vWorld.y));
+        snow = mix(snow, earth, iceBare); iceTone = mix(iceTone, earth, iceBare); iceSnow = max(iceSnow, iceBare);` : ''}
         diffuseColor.rgb *= mix(iceTone, snow, iceSnow);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(uRough + mid.r * 0.4, 0.92, iceSnow);')
       .replace('#include <normal_fragment_maps>', 'normal = tilted(normal, (slope(vWorld * 0.13 * uScale, iceW) * mix(1.0, 0.6, iceSnow) + slope(vWorld * 0.71 * uScale, iceW) * mix(0.42, 0.34, iceSnow)) * exp(-length(vViewPosition) * 0.016 * uScale * uScale));')
