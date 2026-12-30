@@ -12,7 +12,8 @@ from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HI
                       at, side_of, skeleton, reach, NECK_STRETCH, HEAD_SCALE, NAPE, export_skeleton)
 from bear_rig_contract import skin_diagnostics
 from bear_groom_rest import export_normals, export_tips
-from core import capsule, ellipsoid, fbm, loft, smax, smin, smoothstep
+from core import capsule, ellipsoid, loft, smax, smin, smoothstep
+from bear_perf import body_relief, StageProfile
 from rig import limit, skin_weights
 from bear_weights import isolate_distal_weights
 
@@ -152,7 +153,7 @@ def field(p):
             * smoothstep(.72, .66, q[..., 1]))
     # The rump carries the thickest fat, which evens it out.
     even = 1 - .75 * smoothstep(-.10, -.24, q[..., 2]) * smoothstep(.34, .44, q[..., 1])
-    d = d - (.0060 * fbm(p * 5, 2, 5) + .0030 * fbm(p * 14, 2, 6)) * body * even
+    d = d - body_relief(p, body, even)
     return smax(d, .0065 - q[..., 1], .006)
 
 
@@ -230,16 +231,21 @@ def weigh(verts, tri, kind, bones):
 
 
 def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
+    profile = StageProfile("bear-build")
+    evaluate = profile.wrap_field(field)
     verify_heel_pad_embedding()
     bio.reset()
-    verts, quads = core.surface_nets(field, (-.27, -.02, -.72), (.27, .82, .62), step)
+    profile.mark("preflight")
+    verts, quads = core.surface_nets(evaluate, (-.27, -.02, -.72), (.27, .82, .62), step)
+    profile.mark("implicit-surface-nets")
     verts, quads = core.largest_component(verts, quads)
     verts, tri = bio.decimate(verts, bio.triangles(quads, verts), skin_triangles)
     verts, tri = bear_face.cut_mouth(verts.astype(np.float64), tri)
     # The cut can leave points that no triangle uses any more; they would have no joint to follow.
     used, tri = np.unique(tri, return_inverse=True)
     verts, tri = verts[used], tri.reshape(-1, 3)
-    n = core.gradient(field, verts.astype(np.float32), .002).astype(np.float64)
+    profile.mark("component-decimation-mouth-cut")
+    n = core.gradient(evaluate, verts.astype(np.float32), .002).astype(np.float64)
     parts = [(verts, tri, n / np.linalg.norm(n, axis=1, keepdims=True))]
     parts += [(v.astype(np.float64), t, bear_face.smooth_normals(v, t)) for v, t in (bear_face.nose(), bear_face.pads())]
     kinds = np.repeat([FUR, NOSE, PAD], [len(v) for v, _, _ in parts])
@@ -260,10 +266,12 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     export_verts, tri, uv, export_n = bio.surface(
         exported, np.concatenate([t + s for (_, t, _), s in zip(parts, start)]),
         lambda v: exported_normals[source(v)], spread=lambda v: enlarge(joined[source(v)]))
+    profile.mark("normals-and-uv")
     indices = source(export_verts)
     verts, kind, normals = joined[indices], kinds[indices], normals[indices]
     bones = skeleton()
     names, weights = weigh(verts, tri, kind, bones)
+    profile.mark("skinning-weights")
 
     # Texture: everything is authored in space and baked, so no seam can show.
     baked, mask = core.rasterize(uv, np.arange(len(uv)).reshape(-1, 3),
@@ -286,6 +294,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     # positions. Keep the original author-space tip for sampling the locks.
     export_tip = export_tips(verts, tip, reach)
     bio.extra(body, tri, np.concatenate([export_tip, bear_coat.clumping(verts)[:, None]], 1))
+    profile.mark("texture-bake-and-groom-payload")
     # Grooming channels are payloads, not the normal map's tangent UV set.
     body.data.uv_layers.active = body.data.uv_layers["UVMap"]
     body.data.uv_layers["UVMap"].active_render = True
@@ -300,6 +309,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     fur = bio.mesh_object("Bear fur cards", reach(cv), ct, cuv, export_normals(cv, cn, reach))
     fur.data.materials.append(bio.material("bear-fur", bear_coat.lock_texture(), roughness=.85, cutout=True))
 
+    profile.mark("fur-cards")
     detail, material, weight = [], [], []
 
     def add(part, index, joint, jaw=None):
@@ -319,11 +329,11 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
         add(part, 1, joint)
     for part, joint in bear_face.jaws():
         add(part, 2, joint)
-    upper, lower = bear_face.lips(bear_face.lip_path(field))
+    upper, lower = bear_face.lips(bear_face.lip_path(evaluate))
     add(upper, 2, "head")
     add(lower, 2, "head", bear_face.jaw_share(lower[0][:, 2] - SHIFT[2]))
     skin = tri[(kind[tri] == FUR).all(1)]
-    part, jaw = bear_face.lining(verts, skin, field)
+    part, jaw = bear_face.lining(verts, skin, evaluate)
     add(part, 2, "head", jaw)
     start = np.cumsum([0] + [len(d[0]) for d in detail])
     face = bio.mesh_object("Bear eyes and claws", reach(np.concatenate([d[0] for d in detail])),
@@ -334,6 +344,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     face.data.materials.append(bio.material("bear-claw", bear_face.claw_texture(), roughness=.42))
     face.data.materials.append(bio.material("bear-mouth", wet, wet_orm))
 
+    profile.mark("facial-details")
     bones = export_skeleton(bones)
     # Verify the exact matrices passed to Blender, including detail and groom
     # influences, rather than only testing the pre-export body weighting.
@@ -352,6 +363,7 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     bio.bind(fur, rig, names, fur_weights)
     bio.bind(face, rig, names, detail_weights)
     bio.animate(rig, clips(bones))
+    profile.mark("rig-bind-animation")
     print("triangles: skin", len(tri), "locks", len(ct), "details", sum(len(d[1]) for d in detail))
     lo, hi = reach(verts).min(0), reach(verts).max(0)
     return {"origin": "ground-center",
