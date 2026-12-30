@@ -223,7 +223,7 @@ test('playable loss receipt requires the actual device, frozen authoritative sta
   for(const mutate of [
     x=>{x.head='b'.repeat(40);},x=>{x.before.actual='webgl2';},x=>{x.before.graphics.gpuFramesCompleted=0;},
     x=>{x.lossReason='unknown';},x=>{x.frozen.graphics.phase='ready';},x=>{x.frozen.graphics.gpuFailure=null;},
-    x=>{x.afterResume.state.tick++;},x=>{x.afterRestart.state.bear.floe++;},x=>{x.afterInput.paused=false;},
+    x=>{x.afterInput.state.tick++;},x=>{x.replacementRejections=0;},x=>{x.controls.resume=1;},x=>{x.controls.restart=1;},x=>{x.controls.exit=0;},x=>{x.frozen.graphics.recovery.phase='recovering';},x=>{x.afterInput.graphics.recovery.phase='ready';},x=>{x.afterInput.paused=false;},
     x=>{x.disposed.phase='lost';},x=>{x.oldAfterFresh.state.tick++;},x=>{x.distinctDevice=false;},
     x=>{x.distinctCanvas=false;},x=>{x.distinctView=false;},x=>{x.fresh.actual='webgl2';},
     x=>{x.fresh.state.score.fish=1;},x=>{x.fresh.state.bear.floe=2;},x=>{x.freshFinal.graphics.gpuFramesCompleted=1;},

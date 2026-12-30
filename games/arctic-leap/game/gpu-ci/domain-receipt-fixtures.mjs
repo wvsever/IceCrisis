@@ -9,12 +9,12 @@ export function newDomainValue(w, head, backend) {
   if (w.pb09) return syntheticPb09(head, backend);
   if (w.playableLoss) {
     const snap=(tick,frames,phase='ready')=>({actual:'webgpu',paused:phase==='lost',
-      graphics:{backend:'webgpu',phase,gpuFailure:phase==='lost'?'Device lost':null,gpuFramesCompleted:frames,nodePresentedFrames:frames,
+      graphics:{backend:'webgpu',phase,gpuFailure:phase==='lost'?'Device lost':null,recovery:{phase:phase==='lost'?'failed':'idle'},gpuFramesCompleted:frames,nodePresentedFrames:frames,
         startup:{requested:'webgpu',selected:'webgpu',reason:'native-webgpu'}},
       state:{tick,bear:{floe:0},score:{fish:0}},drawn:{passes:{main:{calls:1,triangles:1}}},seed:123});
     const frozen=snap(12,3,'lost'),fresh=snap(2,1);
-    return {...base,status:'terminal-loss-fresh-session',fixture:'diagnostic-shapes',lossReason:'destroyed',
-      before:snap(10,2),frozen,afterInput:structuredClone(frozen),afterResume:structuredClone(frozen),afterRestart:structuredClone(frozen),
+    return {...base,status:'replacement-rejected-fresh-session',fixture:'diagnostic-shapes',lossReason:'destroyed',
+      before:snap(10,2),frozen,afterInput:structuredClone(frozen),replacementRejections:1,controls:{resume:0,restart:0,exit:1},
       disposed:{phase:'disposed',canvasDetached:true,state:structuredClone(frozen.state)},
       oldAfterFresh:{phase:'disposed',state:structuredClone(frozen.state)},
       fresh,freshFinal:snap(6,4),distinctDevice:true,distinctCanvas:true,distinctView:true,
