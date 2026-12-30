@@ -7,14 +7,18 @@ on:
         required: true
         type: string
       model_stage:
-        description: Bear stage (staged static capture pending qualification)
+        description: Non-release model stage (no implicit fallback)
         type: choice
         options: [legacy, DEV, TST]
         default: legacy
       model_revision:
-        description: Exact SHA-256 revision (legacy = GLB SHA-256)
+        description: Exact SHA-256 revision (legacy = GLB hash; DEV/TST = Factory revision)
         required: true
         type: string
+      model_selection_commit:
+        description: Full Factory selection commit (required for DEV/TST; omit for legacy)
+        type: string
+        required: false
       profile:
         description: Scope (preflight does not capture)
         type: choice
@@ -61,11 +65,17 @@ jobs:
       HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
       REQUESTED_STAGE: ${{ inputs.model_stage || 'legacy' }}
       REQUESTED_REVISION: ${{ inputs.model_revision }}
+      REQUESTED_SELECTION: ${{ inputs.model_selection_commit }}
+      REQUESTED_RUN: ${{ inputs.build_run }}
       PROFILE: ${{ inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
     outputs:
       head: ${{ steps.plan.outputs.head }}
       revision: ${{ steps.plan.outputs.revision }}
+      stage: ${{ steps.plan.outputs.stage }}
+      model_sha256: ${{ steps.plan.outputs.model_sha256 }}
+      selection_commit: ${{ steps.plan.outputs.selection_commit }}
+      stage_manifest_sha256: ${{ steps.plan.outputs.stage_manifest_sha256 }}
       profile: ${{ steps.plan.outputs.profile }}
       matrix: ${{ steps.plan.outputs.matrix }}
       proceed: ${{ steps.plan.outputs.proceed }}
@@ -81,15 +91,32 @@ jobs:
           fi
           case "$PROFILE" in targeted|comprehensive|preflight) ;; *) exit 1 ;; esac
           case "$BACKENDS" in both|webgpu|webgl2) ;; *) exit 1 ;; esac
-          if [[ "$REQUESTED_STAGE" != legacy ]]; then
-            echo "::error::Requested staged static capture unavailable; no legacy substitution."
-            exit 1
-          fi
+          case "$REQUESTED_STAGE" in
+            legacy)
+              [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
+              ;;
+            DEV|TST)
+              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
+                echo "::error::Explicit immutable Factory selection commit required for DEV/TST"; exit 1;
+              }
+              [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || {
+                echo "::error::Legacy Game QA artifacts cannot satisfy DEV/TST"; exit 1;
+              }
+              ;;
+            *) echo "::error::Unsupported non-release stage"; exit 1 ;;
+          esac
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
-          sparse-checkout: games/arctic-leap/game
+          fetch-depth: ${{ env.REQUESTED_STAGE == 'legacy' && 1 || 0 }}
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
+      - uses: actions/setup-node@v4
+        if: env.REQUESTED_STAGE != 'legacy'
+        with:
+          node-version: '22'
       - name: Freeze exact checkout, model and capture scope
         id: plan
         env:
@@ -99,11 +126,44 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          model=games/arctic-leap/game/public/models/polar-bear-cub.glb
-          test -f "$model"
-          revision="$(sha256sum "$model" | cut -d' ' -f1)"
-          registered="$(git show "$HEAD_SHA:games/arctic-leap/docs/owner-approved-models.md" | awk -F'`' '$2 == "polar-bear-cub.glb" {print $4}')"
-          [[ "$registered" =~ ^[0-9a-f]{64}$ && "$revision" == "$registered" ]]
+          stage="$REQUESTED_STAGE"
+          selection="$REQUESTED_SELECTION"
+          receipt_hash=""
+          if [[ "$stage" == legacy ]]; then
+            model=games/arctic-leap/game/public/models/polar-bear-cub.glb
+            test -f "$model"
+            revision="$(sha256sum "$model" | cut -d' ' -f1)"
+            registered="$(git show "$HEAD_SHA:games/arctic-leap/docs/owner-approved-models.md" | awk -F'\x60' '$2 == "polar-bear-cub.glb" {print $4}')"
+            [[ "$registered" =~ ^[0-9a-f]{64}$ && "$revision" == "$registered" ]]
+            model_sha="$revision"
+          else
+            # Full history is fetched only for explicit staged requests; the
+            # Factory reader fails closed if any referenced Git object is absent.
+            test "$(git cat-file -t "$selection")" = commit
+            test -f games/arctic-leap/game/static-bear.mjs
+            node --input-type=module > "$RUNNER_TEMP/vpt-stage-selection.json" <<'JS'
+            import { selectStaticBear } from './games/arctic-leap/game/static-bear.mjs';
+            import factory from './games/arctic-leap/factory/polar_bear_stages.cjs';
+            const { REQUESTED_STAGE: stage, REQUESTED_SELECTION: commit, HEAD_SHA: gameCommit } = process.env;
+            const { receipt } = selectStaticBear({stage, commit, gameCommit, read: factory.gitReader(process.cwd())});
+            if (receipt.stage !== stage || receipt.selectionCommit !== commit || receipt.gameCheckoutCommit !== gameCommit ||
+                receipt.releaseEligible !== false || receipt.qualification !== 'UNVERIFIED' ||
+                (stage === 'TST' && receipt.recordedGameCommit !== gameCommit))
+              throw Error('Stage receipt or TST recorded game checkout mismatch');
+            console.log(JSON.stringify({ revision: receipt.revision, modelSha: receipt.assets['models/polar-bear-cub.glb'],
+              receiptHash: factory.sha256(Buffer.from(JSON.stringify(receipt, null, 2) + '\n')) }));
+            JS
+            revision="$(jq -er .revision "$RUNNER_TEMP/vpt-stage-selection.json")"
+            model_sha="$(jq -er .modelSha "$RUNNER_TEMP/vpt-stage-selection.json")"
+            receipt_hash="$(jq -er .receiptHash "$RUNNER_TEMP/vpt-stage-selection.json")"
+            [[ "$receipt_hash" =~ ^[0-9a-f]{64}$ ]]
+            if [[ "$PROFILE" == targeted ]] &&
+               ! grep -Fq 'VPT_MODEL_SELECTION_COMMIT' games/arctic-leap/game/playwright.visual-capture.config.mjs; then
+              echo "::error::Pinned game lacks staged capture adapter; use preflight or a compatible exact game commit"
+              exit 1
+            fi
+          fi
+          [[ "$revision" =~ ^[0-9a-f]{64}$ && "$model_sha" =~ ^[0-9a-f]{64}$ ]]
           [[ -z "$REQUESTED_REVISION" || "$revision" == "$REQUESTED_REVISION" ]]
           proceed=true
           adapter=none
@@ -134,10 +194,10 @@ jobs:
               webgl2) matrix='["webgl2"]' ;;
             esac
           fi
-          printf 'head=%s\nrevision=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\n' \
-            "$HEAD_SHA" "$revision" "$PROFILE" "$matrix" "$proceed" "$adapter" >> "$GITHUB_OUTPUT"
-          printf '## Optional visual playtest\n\nCommit: %s\n\nModel: legacy / %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
-            "$HEAD_SHA" "$revision" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
+          printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\n' \
+            "$HEAD_SHA" "$revision" "$stage" "$model_sha" "$selection" "$receipt_hash" "$PROFILE" "$matrix" "$proceed" "$adapter" >> "$GITHUB_OUTPUT"
+          printf '## Optional visual playtest\n\nCommit: %s\n\nModel: %s / %s\n\nRuntime GLB SHA-256: %s\n\nFactory selection commit: %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
+            "$HEAD_SHA" "$stage" "$revision" "$model_sha" "${selection:-not applicable}" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
   build:
     name: Prepare one exact-head build
     needs: plan
@@ -149,6 +209,10 @@ jobs:
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
       MODEL_REVISION: ${{ needs.plan.outputs.revision }}
+      MODEL_STAGE: ${{ needs.plan.outputs.stage }}
+      MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
+      MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
+      STAGE_MANIFEST_SHA256: ${{ needs.plan.outputs.stage_manifest_sha256 }}
       REQUESTED_RUN: ${{ inputs.build_run }}
     defaults:
       run:
@@ -158,6 +222,7 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+          fetch-depth: ${{ env.MODEL_STAGE == 'legacy' && 1 || 0 }}
           sparse-checkout: |
             games/arctic-leap/game
             games/arctic-leap/factory
@@ -171,7 +236,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           endpoint="repos/$GITHUB_REPOSITORY/actions"
           run="$REQUESTED_RUN"
-          if [[ "$run" == off ]]; then
+          if [[ "$MODEL_STAGE" != legacy || "$run" == off ]]; then
             run=""
           elif [[ -z "$run" ]]; then
             run="$(gh api --method GET "$endpoint/workflows/arctic-leap-game.yml/runs" \
@@ -368,7 +433,12 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
-          npm run build
+          if [[ "$MODEL_STAGE" == legacy ]]; then
+            npm run build
+          else
+            test "$(git cat-file -t "$MODEL_SELECTION_COMMIT")" = commit
+            ARCTIC_LEAP_BEAR_COMMIT="$MODEL_SELECTION_COMMIT" npm run "build:${MODEL_STAGE,,}"
+          fi
       - name: Bind and inventory exact build bytes
         env:
           SOURCE_RUN: ${{ steps.source.outputs.run }}
@@ -381,18 +451,29 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          test -f dist/index.html
-          test "$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" = "$MODEL_REVISION"
-          test -z "$(find dist ! -type d ! -type f -print -quit)"
+          output=dist
+          if [[ "$MODEL_STAGE" != legacy ]]; then
+            output="dist-staged/${MODEL_STAGE,,}"
+            test "$SOURCE_KIND" = fresh
+            test "$(sha256sum "$output/build-stage.json" | cut -d' ' -f1)" = "$STAGE_MANIFEST_SHA256"
+            test ! -e dist
+          fi
+          test -d "$output" && test ! -L "$output"
+          test -f "$output/index.html"
+          test "$(sha256sum "$output/models/polar-bear-cub.glb" | cut -d' ' -f1)" = "$MODEL_SHA256"
+          test -z "$(find "$output" ! -type d ! -type f -print -quit)"
           mkdir -p "$RUNNER_TEMP/vpt-build"
-          mv dist "$RUNNER_TEMP/vpt-build/"
+          # Canonical transport name is outside the game checkout. Staged
+          # outputs are restored only to their isolated directory.
+          mv "$output" "$RUNNER_TEMP/vpt-build/dist"
           cd "$RUNNER_TEMP/vpt-build"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
           jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
+            --arg stage "$MODEL_STAGE" --arg modelSha "$MODEL_SHA256" --arg selection "$MODEL_SELECTION_COMMIT" --arg stageReceipt "$STAGE_MANIFEST_SHA256" \
             --arg producerRun "$GITHUB_RUN_ID" --arg producerAttempt "$GITHUB_RUN_ATTEMPT" \
             --arg sourceKind "$SOURCE_KIND" --arg sourceName "$SOURCE_NAME" --argjson sourceBytes "$SOURCE_BYTES" --arg sourceGate "$SOURCE_GATE" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
@@ -417,8 +498,11 @@ jobs:
         backend: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
-      VPT_MODEL_STAGE: legacy
+      VPT_MODEL_STAGE: ${{ needs.plan.outputs.stage }}
       VPT_MODEL_REVISION: ${{ needs.plan.outputs.revision }}
+      VPT_MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
+      VPT_MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
+      VPT_STAGE_MANIFEST_SHA256: ${{ needs.plan.outputs.stage_manifest_sha256 }}
       VPT_PROFILE: ${{ needs.plan.outputs.profile }}
       VPT_ADAPTER: ${{ needs.plan.outputs.adapter }}
       GPU_CI_BACKEND: ${{ matrix.backend }}
@@ -438,6 +522,7 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+          fetch-depth: ${{ env.VPT_MODEL_STAGE == 'legacy' && 1 || 0 }}
           sparse-checkout: |
             games/arctic-leap/game
             games/arctic-leap/factory
@@ -474,13 +559,37 @@ jobs:
             [[ -z "$(find dist ! -type d ! -type f -print -quit)" ]] || return 1
             digest="$(sha256sum build.sha256 | cut -d' ' -f1)" || return 1
             jq -e --arg head "$expected_head" --arg rev "$expected_rev" \
+              --arg stage "$VPT_MODEL_STAGE" --arg sha "$VPT_MODEL_SHA256" --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg receipt "$VPT_STAGE_MANIFEST_SHA256" \
               --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
-              '.head == $head and .revision == $rev and .stage == "legacy" and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
+              '.head == $head and .revision == $rev and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh") and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
               build-origin.json >/dev/null || return 1
             find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256 || return 1
             cmp -s build.sha256 actual.sha256 || return 1
             model_hash="$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" || return 1
-            [[ "$model_hash" == "$expected_rev" ]]
+            [[ "$model_hash" == "$VPT_MODEL_SHA256" ]] || return 1
+            if [[ "$VPT_MODEL_STAGE" == legacy ]]; then
+              [[ "$expected_rev" == "$VPT_MODEL_SHA256" && -z "$VPT_MODEL_SELECTION_COMMIT" && -z "$VPT_STAGE_MANIFEST_SHA256" ]] || return 1
+            else
+              [[ -f dist/build-stage.json && "$(sha256sum dist/build-stage.json | cut -d' ' -f1)" == "$VPT_STAGE_MANIFEST_SHA256" ]] || return 1
+              jq -e --arg stage "$VPT_MODEL_STAGE" --arg rev "$expected_rev" --arg head "$expected_head" \
+                --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg sha "$VPT_MODEL_SHA256" \
+                '.schemaVersion == 1 and .stage == $stage and .revision == $rev and .gameCheckoutCommit == $head and .selectionCommit == $selection and .releaseEligible == false and .qualification == "UNVERIFIED" and ($stage != "TST" or .recordedGameCommit == $head) and .assets["models/polar-bear-cub.glb"] == $sha' \
+                dist/build-stage.json >/dev/null || return 1
+              python3 - <<'PY' || return 1
+          import hashlib, json
+          from pathlib import Path
+          root = Path("dist")
+          receipt = json.loads((root / "build-stage.json").read_text())
+          assets = receipt["assets"]
+          actual = {p.relative_to(root).as_posix() for p in (root / "models").rglob("*") if p.is_file()}
+          if set(assets) != actual or not actual:
+              raise SystemExit("Packaged runtime inventory differs from stage manifest")
+          for path, digest in assets.items():
+              if hashlib.sha256((root / path).read_bytes()).hexdigest() != digest:
+                  raise SystemExit("Stage asset digest mismatch: " + path)
+          PY
+            fi
+            return 0
           }
           [[ "$BUILD_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
           verify_bundle "$HEAD_SHA" "$VPT_MODEL_REVISION"
@@ -496,6 +605,11 @@ jobs:
             }
             expect_rejection invalid "$VPT_MODEL_REVISION" wrong-head
             expect_rejection "$HEAD_SHA" invalid wrong-model
+            cp build-origin.json "$RUNNER_TEMP/vpt-origin.backup"
+            jq '.stage = "wrong-stage"' build-origin.json > "$RUNNER_TEMP/vpt-wrong-origin"
+            mv "$RUNNER_TEMP/vpt-wrong-origin" build-origin.json
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" wrong-stage
+            mv "$RUNNER_TEMP/vpt-origin.backup" build-origin.json
             test ! -e dist/.vpt-extra
             printf extra > dist/.vpt-extra
             expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" extra-file
@@ -513,7 +627,17 @@ jobs:
             verify_bundle "$HEAD_SHA" "$VPT_MODEL_REVISION"
             echo "Build transfer preflight passed; no browser capture or visual evidence." >> "$GITHUB_STEP_SUMMARY"
           else
-            mv dist "$GITHUB_WORKSPACE/games/arctic-leap/game/dist"
+            game="$GITHUB_WORKSPACE/games/arctic-leap/game"
+            if [[ "$VPT_MODEL_STAGE" == legacy ]]; then
+              test ! -e "$game/dist"
+              mv dist "$game/dist"
+            else
+              test ! -e "$game/dist"
+              mkdir -p "$game/dist-staged"
+              destination="$game/dist-staged/${VPT_MODEL_STAGE,,}"
+              test ! -e "$destination"
+              mv dist "$destination"
+            fi
           fi
           printf 'Verified build artifact ID: %s\nInventory digest: %s\n' "$BUILD_ARTIFACT_ID" "$(jq -r .inventoryDigest build-origin.json)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache@v4
