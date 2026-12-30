@@ -30,6 +30,7 @@ button:disabled { background: #48606c; color: var(--ink); cursor: default; }
 #players span:last-child { font-size: 15px; }
 #keys { margin: 0; display: flex; flex-wrap: wrap; gap: 8px 32px; font-size: 15px; }
 #keys div { display: flex; align-items: center; gap: 8px; }
+#keys dt { font-weight: 600; }
 #keys dd { margin: 0; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 6px rgb(3 18 27 / .9), 0 0 2px rgb(3 18 27 / .7); font-variant-numeric: tabular-nums; }
@@ -43,6 +44,8 @@ button:disabled { background: #48606c; color: var(--ink); cursor: default; }
 #clock { position: absolute; right: 28px; top: 24px; display: grid; justify-items: end; gap: 6px; }
 #clock strong { font-size: 40px; } #clock span { font-size: 20px; }
 #map { position: absolute; right: 24px; bottom: 20px; width: 200px; height: 165px; }
+#boost { position: absolute; left: 28px; bottom: 98px; width: 190px; font-size: 18px; font-weight: 700; }
+#boost i { display: block; height: 10px; margin-top: 4px; border-radius: 3px; background: linear-gradient(90deg, var(--rust) var(--left), rgb(4 22 33 / .6) var(--left)); box-shadow: 0 0 0 1px rgb(242 250 253 / .5); }
 #speed { position: absolute; left: 28px; bottom: 24px; display: flex; align-items: baseline; gap: 8px; }
 #speed strong { font-size: 60px; } #speed span { font-size: 18px; }
 #big { position: fixed; left: 0; right: 0; top: 22vh; margin: 0; padding: 0 20px; text-align: center; font: 700 clamp(48px, 10vw, 128px)/1 var(--display); text-shadow: 0 3px 24px rgb(3 18 27 / .75); pointer-events: none; text-wrap: balance; }

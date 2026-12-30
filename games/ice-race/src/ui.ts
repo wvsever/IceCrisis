@@ -1,5 +1,5 @@
 import { COLORS, type FromServer, type Player } from './net/protocol.ts';
-import { lapOf, LAPS, MAX_PLAYERS, MIN_PLAYERS, ranking, RATE, speedOf, type Race } from './sim/race.ts';
+import { BOOST, lapOf, LAPS, MAX_PLAYERS, MIN_PLAYERS, ranking, RATE, speedOf, type Race } from './sim/race.ts';
 import { BERGS, LINE } from './sim/track.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
@@ -43,6 +43,7 @@ export function showRace(race: Race, mine: number, watch: number, players: (Play
   if (list.dataset.key !== key) { list.dataset.key = key; list.replaceChildren(...order.map((n, k) => { const li = row(`${k + 1}`, players[n]?.color ?? 5, players[n]?.name ?? 'Left the race'); if (n === mine) li.className = 'me'; return li; })); }
   text(get('clock').children[0]!, time((b.finish || Math.max(0, race.tick)) / RATE)); text(get('clock').children[1]!, `Lap ${lapOf(b)} of ${LAPS}`);
   text(get('speed').children[0]!, String(Math.round(speedOf(b) * 3.6)));
+  get('boost').hidden = b.boost <= 0; (get('boost').children[1] as HTMLElement).style.setProperty('--left', `${(b.boost / BOOST) * 100}%`);
   const c = get<HTMLCanvasElement>('map').getContext('2d')!; c.clearRect(0, 0, 400, 330); c.lineJoin = 'round';
   const line = new Path2D(); LINE.forEach((p, n) => { if (n % 4 === 0) line.lineTo(...spot(p.x, p.z)); }); line.closePath();
   c.lineWidth = 22; c.strokeStyle = 'rgba(4,22,33,.7)'; c.stroke(line); c.lineWidth = 13; c.strokeStyle = 'rgba(242,250,253,.85)'; c.stroke(line);

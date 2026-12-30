@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 import { runGame } from './server/game.ts';
 
 /** The approved models live with Arctic Leap. They are read from there, unchanged, so there is one copy in the repository. */
-const MODELS = ['polar-bear-cub.glb', 'ice-floe-a.glb', 'iceberg.glb'];
+const MODELS = ['polar-bear-cub.glb', 'ice-floe-a.glb', 'iceberg.glb', 'arctic-fish.glb'];
 const source = (file: string) => new URL(`../arctic-leap/game/public/models/${file}`, import.meta.url);
 const models: Plugin = {
   name: 'approved-models',

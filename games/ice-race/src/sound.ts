@@ -26,12 +26,13 @@ export class Sound {
     const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + seconds);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(loud, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds); o.connect(g).connect(this.out); o.start(t); o.stop(t + seconds + 0.05);
   }
-  play(name: 'ready' | 'go' | 'lap' | 'finish' | 'bump', power = 1) {
+  play(name: 'ready' | 'go' | 'lap' | 'finish' | 'bump' | 'fish', power = 1) {
     if (!this.ctx) return;
     if (name === 'ready') this.tone(0, 0.22, 440, 440, 0.22, 'triangle');
     else if (name === 'go') this.tone(0, 0.7, 880, 880, 0.26, 'triangle');
     else if (name === 'lap') [659, 988].forEach((f, n) => this.tone(n * 0.1, 0.4, f, f, 0.16));
     else if (name === 'finish') [523, 659, 784, 1047].forEach((f, n) => this.tone(n * 0.13, 0.9, f, f, 0.18));
+    else if (name === 'fish') { this.tone(0, 0.12, 520, 180, 0.24); this.tone(0.09, 0.5, 260, 1050, 0.17, 'triangle'); this.tone(0.17, 0.5, 390, 1575, 0.09); }
     else {
       const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime, loud = Math.min(0.6, power * 0.05);
       s.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(140, t + 0.3); g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + 0.4);

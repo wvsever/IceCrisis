@@ -1,10 +1,11 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Sprite, SpriteMaterial, SRGBColorSpace, type Material, type Texture, type Vector3,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type AnimationMixer, type Material, type Texture,
 } from 'three';
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
 import type { Boat } from '../sim/race.ts';
 import { Driver } from './driver.ts';
+import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
 import type { Models } from './models.ts';
 
@@ -63,6 +64,10 @@ export class BoatView {
   private readonly driver: Driver;
   private readonly wheel = new Group();
   private readonly propeller = new Group();
+  /** The fish that gives the boost, in the bear's mouth. */
+  private readonly prey: { root: Group; mixer: AnimationMixer };
+  private readonly mouth = new Vector3();
+  private boost = 0; private caught = -9;
   /** What only this boat has and has to be cleaned up with it. */
   private readonly own: MeshStandardMaterial[];
   private readonly engine = new Group();
@@ -80,12 +85,14 @@ export class BoatView {
     add(COWL, paint, this.engine); add(COWL_NUMBER, badge, this.engine); add(ENGINE_DARK, MATERIALS.dark, this.engine); add(ENGINE_WHITE, color === 5 ? MATERIALS.dark : MATERIALS.white, this.engine);
     this.propeller.position.set(0, -0.62, -0.44); this.engine.add(this.propeller); add(PROPELLER, MATERIALS.steel, this.propeller);
     this.driver = new Driver(models.bear, mine); this.driver.root.position.set(0, FLOOR, 0); body.add(this.driver.root);
+    this.prey = swimmer(models, 1.7); this.prey.root.visible = false; body.add(this.prey.root);
     this.tag = mine ? null : label(name, `#${new Color(COLORS[color]).getHexString()}`);
     if (this.tag) this.root.add(this.tag);
     this.root.add(body); this.wake = new Wake(foam);
   }
 
-  update(pose: Pose, boat: Boat, time: number, seconds: number, eye: Vector3) {
+  /** Returns true when the bear has just caught a fish. */
+  update(pose: Pose, boat: Boat, time: number, seconds: number, eye: Vector3): boolean {
     const { damp, clamp } = MathUtils, fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw), ahead = boat.vx * fx + boat.vz * fz, gain = (ahead - this.speed) / Math.max(seconds, 1e-3), t = time + this.phase;
     this.speed = ahead; this.helm = damp(this.helm, boat.helm, 14, seconds);
     const fast = clamp(Math.abs(ahead) / 28, 0, 1);
@@ -100,6 +107,16 @@ export class BoatView {
     this.driver.look(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
     this.wake.update(pose, Math.abs(ahead), seconds);
     if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s; this.tag.visible = far > 9 && far < 170; }
+    // A correction from the server can take a fish away and give it back: that is still one catch.
+    const fresh = boat.boost > this.boost + 9 && time - this.caught > 0.6;
+    this.boost = boat.boost; if (fresh) this.caught = time;
+    this.prey.root.visible = boat.boost > 0;
+    if (boat.boost > 0) {
+      // Across the mouth, struggling. It is swallowed at the end.
+      this.prey.root.position.copy(this.body.worldToLocal(this.driver.mouth(this.mouth))); this.prey.root.rotation.set(Math.sin(time * 13) * 0.12, Math.PI / 2 + Math.sin(time * 9) * 0.16, 0);
+      this.prey.root.scale.setScalar(clamp(boat.boost / 14, 0.01, 1)); this.prey.mixer.update(seconds * 3);
+    }
+    return fresh;
   }
   dispose() { this.root.removeFromParent(); this.wake.mesh.removeFromParent(); this.wake.mesh.geometry.dispose(); for (const m of this.own) { m.map?.dispose(); m.dispose(); } this.tag?.material.map?.dispose(); this.tag?.material.dispose(); }
 }

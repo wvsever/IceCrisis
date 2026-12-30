@@ -2,12 +2,14 @@ import { ACESFilmicToneMapping, MathUtils, PCFShadowMap, PerspectiveCamera, Vect
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
+import { FISH, leapAt } from './sim/fish.ts';
 import { DT, lapOf, LAPS, newRace, ranking, RATE, speedOf, type Race } from './sim/race.ts';
 import { pointAt } from './sim/track.ts';
 import { Sound } from './sound.ts';
 import './style.css';
 import { get, ordinal, showRace, showRoom, time as clock } from './ui.ts';
 import { BoatView } from './view/boat.ts';
+import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
 import { foamTexture, Spray } from './view/spray.ts';
 import { World } from './view/world.ts';
@@ -25,7 +27,7 @@ const world = new World(renderer), spray = new Spray(), foam = foamTexture(world
 world.scene.add(spray.points);
 
 // ---- The room ----
-let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, models: Models | null = null, drawn = false;
+let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, shoal: Shoal | null = null, models: Models | null = null, drawn = false;
 const views = new Map<number, BoatView>(), looks = new Map<number, string>();
 
 function hear(m: FromServer) {
@@ -86,14 +88,14 @@ const { damp, clamp } = MathUtils, eye = new Vector3(), aim = new Vector3(), foc
 let heading = 0, lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, shake = 0, calm = 0;
 const big = (s: string, seconds = 0, words = false) => { const e = get('big'); if (e.textContent !== s) e.textContent = s; e.classList.toggle('text', words); bigUntil = seconds ? now + seconds : 0; };
 
-function follow(p: Pose, speed: number, seconds: number) {
+function follow(p: Pose, speed: number, boost: boolean, seconds: number) {
   if (camera.userData.fresh) { heading = p.yaw; camera.userData.fresh = false; }
   heading += Math.atan2(Math.sin(p.yaw - heading), Math.cos(p.yaw - heading)) * (1 - Math.exp(-5.5 * seconds));
   const s = Math.sin(heading), c = Math.cos(heading), back = 7.4 + speed * 0.045;
   eye.set(p.x - s * back, 3.5, p.z - c * back); aim.set(p.x + s * 5, 1.15, p.z + c * 5);
   shake = Math.max(0, shake - seconds * 1.6); eye.y += Math.sin(now * 61) * shake * 0.12; eye.x += Math.sin(now * 47) * shake * 0.12;
   camera.position.copy(eye); camera.lookAt(aim);
-  const fov = damp(camera.fov, 58 + clamp(speed / 30, 0, 1) * 13, 4, seconds); if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  const fov = damp(camera.fov, 58 + clamp(speed / 30, 0, 1) * 13 + (boost ? 9 : 0), 4, seconds); if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }
 function around(time: number) {
   const p = pointAt(8 + Math.sin(time * 0.05), Math.sin(time * 0.07) * 1.5);
@@ -111,7 +113,9 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     // Someone who has left keeps the look they had.
     if (!views.has(id) || (player && looks.get(id) !== look)) { views.get(id)?.dispose(); const v = new BoatView(models!, foam, player?.name ?? 'Left the race', player?.color ?? 5, id === me); views.set(id, v); looks.set(id, look); world.scene.add(v.root, v.wake.mesh); }
     const pose = pilot?.race ? pilot.pose(n, part) : boat, v = views.get(id)!, speed = speedOf(boat);
-    v.update(pose, boat, now, seconds, camera.position);
+    if (v.update(pose, boat, now, seconds, camera.position)) { spray.burst(pose.x, pose.z, 6); if (n === (pilot?.mine ?? -1)) sound.play('fish'); }
+    // A high tail of water behind a boat with a boost.
+    if (boat.boost > 0 && speed > 6) for (let k = 0; k < seconds * 260; k++) { const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = (Math.random() - 0.5) * 2.4; spray.emit(pose.x - s * 2.7, 0.15, pose.z - c * 2.7, boat.vx * 0.35 + c * out, 2.2 + Math.random() * 3.2, boat.vz * 0.35 - s * out, 0.12 + Math.random() * 0.2, 0.5 + Math.random() * 0.5); }
     if (speed > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < speed * seconds * 5; k++) {
       const side = Math.random() < 0.5 ? 1 : -1, s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), along = 0.9 - Math.random() * 2.2, out = 1.2 + Math.random() * speed * 0.13;
       spray.emit(pose.x + s * along - c * side * 0.95, 0.15, pose.z + c * along + s * side * 0.95, boat.vx * 0.55 - c * side * out, 0.7 + Math.random() * speed * 0.085, boat.vz * 0.55 + s * side * out, 0.07 + Math.random() * 0.13, 0.35 + Math.random() * 0.4);
@@ -146,7 +150,7 @@ function frame(stamp: number) {
   if (race && pilot) {
     draw(race, room!.grid, part, seconds);
     const leader = ranking(race.boats).find((n) => !race.boats[n]!.finish) ?? 0, watch = mine >= 0 ? mine : leader, b = race.boats[watch]!, p = pilot.pose(watch, part), speed = speedOf(b);
-    follow(p, speed, seconds); focus.set(p.x + Math.sin(heading) * 14, 0, p.z + Math.cos(heading) * 14);
+    follow(p, speed, b.boost > 0, seconds); focus.set(p.x + Math.sin(heading) * 14, 0, p.z + Math.cos(heading) * 14);
     sound.drive(racing && mine >= 0, gas(), speed);
     hudDue -= seconds; if (hudDue <= 0) { hudDue = 0.08; showRace(race, mine, watch, room!.grid.map((id) => room!.players.find((q) => q.id === id))); }
     if (racing) {
@@ -164,6 +168,7 @@ function frame(stamp: number) {
     const ids = room?.players.filter((p) => p.online).map((p) => p.id) ?? [];
     draw(ids.length ? newRace(ids.length) : null, ids, 0, seconds); around(now); focus.copy(camera.position); const p = pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
   }
+  shoal?.update(race, part, seconds, camera.position);
   if (bigUntil && now > bigUntil) big('');
   if (!racing && get('big').textContent) big('');
   const menu = !racing || mine < 0; get('menu').hidden = !menu; get('hud').hidden = menu;
@@ -173,5 +178,5 @@ function frame(stamp: number) {
 }
 requestAnimationFrame(frame);
 
-loadModels(() => {}).then((m) => { world.furnish(m); models = m; }, (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera };
+loadModels(() => {}).then((m) => { world.furnish(m); shoal = new Shoal(m, spray); world.scene.add(shoal.root); models = m; }, (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };

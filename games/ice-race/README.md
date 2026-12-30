@@ -2,7 +2,7 @@
 
 A multiplayer race for two to eight players in the browser. Everyone is a polar bear in a race boat; three laps through a channel in the pack ice. One player creates a race and sends the link; whoever opens it is in.
 
-It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads three of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, one floe and the iceberg. The boats, the banks, the ice arch over the start, the water and the sound are made in code.
+It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. The boats, the banks, the ice arch over the start, the water and the sound are made in code.
 
 ## Run it
 With [Node.js](https://nodejs.org) 22.18 or newer, on one computer:
@@ -36,6 +36,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 
 - The ice itself shows the way. Headlands narrow the channel, mostly on the inside of bends, and broken ice is piled up highest on them and on the outside of bends.
 - Four icebergs have run aground in the middle: pass on either side. Lumps of clear ice and loose floes lie in the way too; the map shows only the icebergs.
+- Fish leap out of the water at eight places. Rings in the water show where. Drive close enough and your bear catches one: 2.5 seconds of extra speed. The nearest bear gets the fish, which stays away for 6 seconds after that.
 - Slush along the banks slows a boat down.
 - Boats bump each other and all of this ice. Boats that have finished no longer touch anyone.
 - The first player is the host and starts the race; when the host leaves, the next one is. The places at the start are drawn by lot.
@@ -46,6 +47,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 - `src/sim` holds the rules and the track and uses no browser or drawing code. It runs in fixed steps of 1/60 second, on the server and in every browser.
 - `server` decides where the boats are. Browsers only send which keys are down, one per step, so a changed browser cannot drive faster. It keeps everything in memory, uses nothing but Node itself, and runs the TypeScript files as they are.
 - `src/net/pilot.ts` hides the delay: it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.
+- Where a fish is follows from the time in the race alone (`src/sim/fish.ts`); the server only passes on which ones were caught.
 - The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.
 - `src/view` draws with Three.js on WebGL 2. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.
