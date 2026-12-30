@@ -28,7 +28,8 @@ for (const scenario of ANIMATION_SCENARIOS) {
     await mkdir(out, { recursive: true });
     const run = await runVisualCapture(browser, { settings, baseURL: baseURL!, outputDir: join(out, 'frames'),
       cases: plan.cases, tape: actual => {
-        if (divergence(actual, course, 'course')) throw Error('Unexpected browser course');
+        const mismatch = divergence(actual, course, 'course');
+        if (mismatch) throw Error('Unexpected browser course: ' + mismatch);
         return plan.tape;
       } });
     expect(run.captures.map(c => ({ id: c.id, tick: c.tick, mode: c.frame.state.bear.mode,
