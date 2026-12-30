@@ -49,7 +49,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   try {
     let assets = assetOwner = await loadAssets(host);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
-      !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => WebGPUGraphics.openForGame());
+      true, QUALITY[options.quality ?? 'medium'].shadowSize, () => WebGPUGraphics.openForGame());
     startup = admission.selection;
     nodes = admission.session;
     const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes);
