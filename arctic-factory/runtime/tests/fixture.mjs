@@ -1,5 +1,5 @@
 // SYNTHETIC test package: generated terrain, glacier, floes and flat-ish textures. Not an asset, never commit its output.
-// Usage: node tests/fixture.mjs --out DIR [--cells 32] [--materials DIR_WITH_materials.json]
+// Usage: node tests/fixture.mjs --out DIR [--cells 32] [--materials DIR_WITH_materials.json] [--commit SHA]
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -133,12 +133,13 @@ const CAMERAS = [
 const unite = list => ({ min: [0, 1, 2].map(i => Math.min(...list.map(b => b.min[i]))), max: [0, 1, 2].map(i => Math.max(...list.map(b => b.max[i]))) });
 
 /** Descriptor and package writing, shared with tests/from-producer.mjs. */
-export function packageWriter(out) {
+export function packageWriter(out, commit = common.producer.commit) {
+  const identity = { ...common, producer: { ...common.producer, commit } };
   const put = async (path, bytes) => { await mkdir(dirname(join(out, path)), { recursive: true }); await writeFile(join(out, path), bytes); };
   const writeAsset = async (assetId, files, geometry, title) => {
     const list = [...files].sort(([a], [b]) => a < b ? -1 : 1).map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha(bytes),
       role: path.endsWith('.glb') ? 'runtime-glb' : path === 'materials.json' ? 'material-table' : 'texture', mediaType: path.endsWith('.glb') ? 'model/gltf-binary' : path.endsWith('.png') ? 'image/png' : 'application/json' }));
-    const descriptor = { schemaVersion: 1, kind: 'asset', assetId, category: geometry ? 'AF-01' : 'AF-11', title, ...common, build: { seed: 1, configuration: {}, toolchain: [{ name: 'node', version: process.versions.node }] },
+    const descriptor = { schemaVersion: 1, kind: 'asset', assetId, category: geometry ? 'AF-01' : 'AF-11', title, ...identity, build: { seed: 1, configuration: {}, toolchain: [{ name: 'node', version: process.versions.node }] },
       geographicTransform: null, localOrigin: [0, 0, 0], bounds: geometry && unite(geometry.parts.flatMap(p => p.lods.map(l => l.bounds))), anchors: [], dependencies: [], files: list, geometry, measurements: [], defects: [], limitations: ['Synthetic test fixture'] };
     const id = await descriptorIdentity(descriptor); descriptor.revision = id.revision;
     for (const [path, bytes] of files) await put(`${assetId}/${id.revision}/${path}`, bytes);
@@ -146,7 +147,7 @@ export function packageWriter(out) {
     return { assetId, ...id };
   };
   const writeScene = async body => {
-    const scene = { schemaVersion: 1, kind: 'scene', sceneId: 'AF-LANDSCAPE-001', ...common, adapters: [], clearanceAnchors: [], visualCollisionHints: [], limitations: ['Synthetic test fixture'], ...body };
+    const scene = { schemaVersion: 1, kind: 'scene', sceneId: 'AF-LANDSCAPE-001', ...identity, adapters: [], clearanceAnchors: [], visualCollisionHints: [], limitations: ['Synthetic test fixture'], ...body };
     const id = await descriptorIdentity(scene); scene.revision = id.revision;
     await put(`${scene.sceneId}/${id.revision}/descriptor.json`, canonicalJson(scene));
     await put('af-package.json', JSON.stringify({ packageVersion: 1, buildKind: 'isolated', scene: { assetId: scene.sceneId, ...id } }, null, 2));
@@ -156,9 +157,9 @@ export function packageWriter(out) {
 }
 
 /** Writes a complete package and returns its scene descriptor. `cells` is the LOD0 grid of each 3 km tile. */
-export async function writeFixture(out, { cells = 32, textureSize = 32, materials, mutateScene } = {}) {
+export async function writeFixture(out, { cells = 32, textureSize = 32, materials, mutateScene, commit } = {}) {
   await rm(out, { recursive: true, force: true });
-  const { writeAsset, writeScene } = packageWriter(out);
+  const { writeAsset, writeScene } = packageWriter(out, commit);
   const part = (assetId, name, levels, file) => ({ part: name, lods: levels.map(({ mesh, error }, level) => ({ level, node: `${assetId}/${name}/lod${level}`, file, vertexCount: mesh.positions.length / 3, triangleCount: mesh.indices.length / 3, geometricErrorMetres: error, bounds: boundsOf([mesh]), viewDistanceMetres: { min: 0, max: null } })) });
   const geometry = (names, parts) => ({ materials: names, parts, tileEdges: null });
 
@@ -199,6 +200,6 @@ export async function writeFixture(out, { cells = 32, textureSize = 32, material
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const arg = name => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
   if (!arg('out')) throw new Error('--out DIR is required');
-  const scene = await writeFixture(arg('out'), { cells: Number(arg('cells') ?? 32), materials: arg('materials') });
+  const scene = await writeFixture(arg('out'), { cells: Number(arg('cells') ?? 32), materials: arg('materials'), commit: arg('commit') });
   console.log(`${scene.sceneId} ${scene.revision}`);
 }

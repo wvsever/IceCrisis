@@ -4,7 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'arctic-factory/**'
-      - '.github/workflows/arctic-factory.yml'
+      - '.github/workflows/arctic-factory*.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,7 +56,7 @@ jobs:
         working-directory: arctic-factory/tests
         run: python -m unittest
       - name: Refuse release leaks
-        run: python arctic-factory/tests/release_guard.py
+        run: python arctic-factory/tests/release_guard.py --clean-checkout
 
   producer:
     name: Producer with canonical Blender Python
@@ -178,7 +178,7 @@ jobs:
       - name: Capture the synthetic fixture package
         working-directory: arctic-factory/runtime
         run: |
-          node tests/fixture.mjs --out "$RUNNER_TEMP/package" --cells 64
+          node tests/fixture.mjs --out "$RUNNER_TEMP/package" --cells 64 --commit "$HEAD_SHA"
           python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'fixture captures' -- \
             xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$RUNNER_TEMP/package" --out "$RUNNER_TEMP/evidence/captures" --cases "$CASES" --size "$SIZE" --timeout 180
       - name: Verify capture evidence

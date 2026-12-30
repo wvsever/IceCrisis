@@ -18,7 +18,7 @@ from .descriptor import check_descriptor, descriptor_id
 from .errors import ContractError
 from .package import verify_package
 from .receipts import check_source_receipt, check_stage_receipt, load_source_receipts, source_receipt_sha256
-from .stages import BUILD_KINDS, STAGES, check_registry, resolve
+from .stages import BUILD_KINDS, STAGES, check_registry, merge_registries, resolve
 
 CONTRACTS = Path(__file__).resolve().parent.parent
 CHECKS = {
@@ -61,8 +61,12 @@ def _hash(arguments: argparse.Namespace) -> None:
 
 
 def _resolve(arguments: argparse.Namespace) -> None:
+    # A registry written by a build knows no revocations, so the committed one always applies.
+    registry = canonical.read_json(CONTRACTS / "registry.json")
+    if arguments.registry:
+        registry = merge_registries(registry, canonical.read_json(arguments.registry))
     resolution = resolve(
-        registry=canonical.read_json(arguments.registry),
+        registry=registry,
         catalogue=canonical.read_json(arguments.catalogue),
         source_receipts=load_source_receipts(arguments.source_receipts),
         store=arguments.store,
@@ -113,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("--stage", required=True, help="|".join(STAGES))
     command.add_argument("--build", required=True, help="|".join(BUILD_KINDS))
     command.add_argument("--store", required=True, type=Path)
-    command.add_argument("--registry", type=Path, default=CONTRACTS / "registry.json")
+    command.add_argument("--registry", type=Path, help="registry of a build, added to the committed registry, whose revocations always apply")
     command.add_argument("--catalogue", type=Path, default=CONTRACTS / "catalogue.json")
     command.add_argument("--source-receipts", type=Path, default=CONTRACTS.parent / "sources" / "receipts")
     command.set_defaults(run=_resolve)
