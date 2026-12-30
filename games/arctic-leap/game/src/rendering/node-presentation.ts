@@ -108,6 +108,7 @@ export class NodePresentation {
     const generation = this.resolutionTiming.generation;
     startup?.mark('presentationSubmission', performance.now());
     const time = timer?.end();
+    if (time) this.graphics.readings.add(time);
     const submitted = began === undefined ? undefined : performance.now();
     if (submitted !== undefined) timing?.cpuSubmission(submitted - began!);
     // The first picture also waits for its pipelines. Never count that warm-up

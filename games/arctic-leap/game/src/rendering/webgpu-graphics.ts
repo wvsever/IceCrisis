@@ -1,6 +1,7 @@
 import type { Camera, Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
+import { PendingReadings } from './pending-readings';
 import { observedBackend } from './shaders/capabilities';
 import { nativeTextureLimit } from './startup-requirements';
 import { classifyDeviceLoss, type DeviceLoss } from './recovery-lifecycle';
@@ -12,6 +13,8 @@ export type WebGPUOpen = { status: 'ready'; session: WebGPUGraphics } | { status
 export class WebGPUGraphics implements SceneRenderer {
   private phase: GraphicsPhase = 'ready';
   private lostDevice: DeviceLoss | null = null;
+  /** What the device still has to hand over before it may be destroyed. */
+  readonly readings = new PendingReadings();
   get loss(): DeviceLoss | null { return this.lostDevice && { ...this.lostDevice }; }
   onChange?: (phase: GraphicsPhase) => void;
 
@@ -120,7 +123,7 @@ export class WebGPUGraphics implements SceneRenderer {
     if (this.phase === 'disposed') return;
     this.phase = 'disposed';
     this.onChange = undefined;
-    try { release(this.nodes, true); }
+    try { release(this.nodes, true, this.readings); }
     finally { if (this.native) this.native = null; }
   }
 }
@@ -129,14 +132,15 @@ function deviceOf(renderer: WebGPURenderer): GPUDevice | undefined {
   return (renderer.backend as unknown as { device?: GPUDevice }).device;
 }
 
-function release(renderer: WebGPURenderer, initialized: boolean) {
+function release(renderer: WebGPURenderer, initialized: boolean, readings?: PendingReadings) {
   const device = deviceOf(renderer);
   const gl = initialized && observedBackend(renderer.backend) === 'webgl2'
     ? renderer.domElement.getContext('webgl2') : null;
   try { renderer.dispose(); }
   finally {
     try {
-      device?.destroy();
+      if (readings) readings.settle(() => device?.destroy());
+      else device?.destroy();
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
     } finally { renderer.domElement.remove(); }
   }
