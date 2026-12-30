@@ -137,7 +137,12 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-09 actual gameplay device 
     await page.keyboard.press('Escape');
     const dialog=page.getByRole('dialog',{name:'Paused'});
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button',{name:'Exit'}).click();
+    // An error without a loss ends the pictures too: no button may promise more than the way out.
+    await last.evaluate(({device})=>{device.createBuffer({size:4,usage:0xffff});});
+    const stopped=page.getByRole('dialog',{name:'Graphics stopped'});
+    await expect(stopped).toBeVisible();
+    await expect(stopped.getByRole('button')).toHaveText(['Exit']);
+    await stopped.getByRole('button',{name:'Exit'}).click();
     await expect(page.locator('#game canvas')).toHaveCount(0);
     const freshDisposed=await last.evaluate(({canvas,view})=>({phase:view.graphics().phase,canvasDetached:!canvas.isConnected}));
     const freshLossReason=await last.evaluate(async ({device})=>(await device.lost).reason);

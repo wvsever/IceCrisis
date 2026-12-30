@@ -1,3 +1,4 @@
+import { AssetLoadError } from '../assets/load-error';
 import { BackendStartupError, type SelectionReason } from './backend-selection';
 
 const advice: Partial<Record<SelectionReason, string>> = {
@@ -24,6 +25,7 @@ export function startupMessage(error: unknown, forcedWebGPU: boolean): string {
   if (error instanceof BackendStartupError) {
     return (advice[error.reason] ?? 'Graphics initialization failed.') + ' ' + diagnostic;
   }
+  if (error instanceof AssetLoadError) return 'The models of the game could not be loaded. Check your connection and press Start again.';
   if (forcedWebGPU) return 'WebGPU startup failed. ' + diagnostic;
   return 'The game could not start. Use a current desktop browser with hardware acceleration enabled and WebGPU or WebGL 2 support.';
 }
