@@ -93,7 +93,7 @@ export const HARBOUR_SETTING: Setting = {
     const air = new Air(flights); root.add(air.root);
 
     return { root, update(time, eye, tall, falls) {
-      air.update(time, eye, tall); lamp.emissiveIntensity = 0.5 + 5 * Math.max(0, Math.sin(time * 1.5)) ** 16;
+      air.update(time, eye, tall); objects!.update?.(eye, tall); lamp.emissiveIntensity = 0.5 + 5 * Math.max(0, Math.sin(time * 1.5)) ** 16;
       buoys.forEach(({ root, x, z, turn }, n) => { root.position.y = Math.sin(time * 1.1 + n * 2) * 0.07 + swell(falls, x, z, 6).h; root.rotation.set(Math.sin(time * 0.9 + n) * 0.06, turn, Math.sin(time * 1.2 + n * 1.7) * 0.07); });
     } };
   },

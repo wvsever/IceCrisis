@@ -4,7 +4,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { boards, box, house, paint, pole, ship } from './coast.ts';
 import type { Thing } from './harbour-plan.ts';
 
-export interface Objects { /** The same thing at many places. */ place(thing: Thing, at: readonly Matrix4[]): Object3D }
+export interface Objects {
+  /** The same thing at many places. */
+  place(thing: Thing, at: readonly Matrix4[]): Object3D;
+  /** Called for every picture, with the place of the camera and the height of the picture in pixels. */
+  update?(eye: Vector3, tall: number): void;
+}
 
 interface Parts { /** With boards. */ walls?: BufferGeometry[]; rest?: BufferGeometry[]; glass?: BufferGeometry[] }
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);

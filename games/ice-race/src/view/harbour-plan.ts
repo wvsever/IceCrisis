@@ -35,7 +35,7 @@ export const SPOTS: readonly Spot[] = [
   shore('crates', 0.05, 1, 2.6), shore('skiff', 0.923, 1, 3.6, 1.3), shore('crates', 0.069, 1, 3.4), shore('flag', 0.004, 1, 4),
   // The freight quay to the left of the start.
   shore('containers', 0.03, -1, 5.5, Math.PI / 2), shore('containers', 0.045, -1, 5.5, Math.PI / 2), shore('container', 0.058, -1, 4.2, Math.PI / 2), shore('containers', 0.0375, -1, 12, Math.PI / 2), shore('tank', 0.096, -1, 12), shore('tanks', 0.119, -1, 6.5), shore('containers', 0.142, -1, 5.5), shore('container', 0.15, -1, 6),
-  shore('boathouse', 0.978, -1, 9), shore('boathouse', 0.965, -1, 9), shore('rack', 0.94, -1, 8), shore('mast', 0.005, -1, 17),
+  shore('boathouse', 0.978, -1, 15), shore('boathouse', 0.965, -1, 15), shore('rack', 0.94, -1, 8), shore('mast', 0.005, -1, 17),
   // Behind the first corner.
   shore('cabin', 0.225, 1, 9.5), shore('cabin', 0.243, 1, 9.5, 0.1), shore('house-yellow', 0.275, 1, 14), shore('crates', 0.288, 1, 3), land('rack', 84, -35, 0.2),
   // Between the quays in the middle.
@@ -43,5 +43,5 @@ export const SPOTS: readonly Spot[] = [
   shore('house-blue', 0.405, -1, 11), shore('house-green', 0.432, -1, 10.5, 0.1), shore('snowmobile', 0.418, -1, 2.4, 1.5), shore('farmhouse', 0.62, -1, 10.5), shore('hut', 0.645, -1, 9),
   // The quiet side, with fish drying in the wind.
   shore('rack', 0.732, 1, 5.5), shore('house-red', 0.73, 1, 18), shore('cabin', 0.775, 1, 10), shore('house-yellow', 0.784, 1, 12), shore('boathouse', 0.828, 1, 9), shore('house-blue', 0.86, 1, 15),
-  land('house-large', -82, 29, 0.05), land('house-green', -50, 19, -0.4), shore('skiff', 0.68, -1, 4, 1),
+  land('house-large', -82, 29, 0.05), land('house-green', -51, 13, -0.4), shore('skiff', 0.66, -1, 4, 1),
 ];
