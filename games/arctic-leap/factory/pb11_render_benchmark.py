@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import resource
@@ -26,7 +27,8 @@ from build_review import bear_rig, blender_io, point_at, require
 # The unmodified PB-11 / PB-08 path remains the control.
 # Preserve camera, lighting, seed, denoising and PNG settings.
 # Reduced samples are explicit diagnostic experiments, never qualification.
-def render_candidate(out, rig, fur, review, threads, persistent, timings, samples):
+def render_candidate(out, rig, fur, review, threads, persistent, timings, samples,
+                     denoise="standard", adaptive="standard"):
     scene = bpy.context.scene
     rig.data.pose_position = "REST"
     scene.frame_set(0)
@@ -34,7 +36,13 @@ def render_candidate(out, rig, fur, review, threads, persistent, timings, sample
     scene.cycles.device = "CPU"
     scene.cycles.samples = samples
     scene.cycles.seed = 0
-    scene.cycles.use_denoising = True
+    scene.cycles.use_denoising = denoise != "off"
+    if denoise == "fast-prefilter":
+        scene.cycles.denoising_prefilter = "FAST"
+    if adaptive == "relaxed":
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.adaptive_threshold = 0.1
+        scene.cycles.adaptive_min_samples = 2
     scene.render.threads_mode = "FIXED"
     scene.render.threads = threads
     scene.render.use_persistent_data = persistent
@@ -129,7 +137,8 @@ def compare(control, candidate):
             "changedDecodedChannels": int(np.count_nonzero(delta))}
 
 
-def capture(master, output, candidate, threads, persistent, samples):
+def capture(master, output, candidate, threads, persistent, samples,
+            denoise="standard", adaptive="standard"):
     # Reopen the identical saved master before EACH profile. Scene changes
     # never reach disk and no producer/build/mesh generation is called.
     started = time.perf_counter()
@@ -141,7 +150,7 @@ def capture(master, output, candidate, threads, persistent, samples):
     timings = {}
     if candidate:
         review.render = lambda out, rig, fur: render_candidate(
-            out, rig, fur, review, threads, persistent, timings, samples)
+            out, rig, fur, review, threads, persistent, timings, samples, denoise, adaptive)
     try:
         started = time.perf_counter()
         facts = assembly.render_matched(output)
@@ -160,6 +169,7 @@ def capture(master, output, candidate, threads, persistent, samples):
             "adaptiveThreshold": scene.cycles.adaptive_threshold,
             "adaptiveMinSamples": scene.cycles.adaptive_min_samples,
             "denoising": scene.cycles.use_denoising,
+            "denoisingPrefilter": scene.cycles.denoising_prefilter,
             "threadsMode": scene.render.threads_mode,
             "persistentData": scene.render.use_persistent_data,
             "processLifetimePeakRssKiB": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -175,6 +185,10 @@ def main():
     parser.add_argument("--threads", type=int, required=True)
     parser.add_argument("--candidate-samples", type=int, choices=(2, 4, 8), default=8,
                         help="2/4 are explicitly nonqualification diagnostic previews")
+    parser.add_argument("--candidate-denoise", choices=("standard", "off", "fast-prefilter"),
+                        default="standard", help="Nonstandard denoising is diagnostic only")
+    parser.add_argument("--candidate-adaptive", choices=("standard", "relaxed"),
+                        default="standard", help="Relaxed adaptive sampling is diagnostic only")
     parser.add_argument("--worker-variant", choices=("integrated", "frost"))
     parser.add_argument("--worker-profile", choices=("control", "candidate"))
     parser.add_argument("--disable-persistent", action="store_true")
@@ -220,7 +234,9 @@ def main():
         inputs[variant] = (master, expected["sha256"])
     if args.worker_variant or args.worker_profile:
         require(args.worker_variant and args.worker_profile, "Both worker arguments required")
-        require(args.candidate_samples == 8, "Parallel workers must use eight samples")
+        require(args.candidate_samples == 8 and args.candidate_denoise == "standard"
+                and args.candidate_adaptive == "standard",
+                "Parallel workers require unchanged qualification settings")
         master, master_sha = inputs[args.worker_variant]
         out.parent.mkdir(parents=True, exist_ok=True)
         record = capture(master, out, args.worker_profile == "candidate",
@@ -237,7 +253,11 @@ def main():
               "blender": bpy.app.version_string, "cpuAffinityCount": available,
               "requestedCandidateThreads": args.threads,
               "requestedCandidateSamples": args.candidate_samples,
+              "requestedCandidateDenoise": args.candidate_denoise,
+              "requestedCandidateAdaptive": args.candidate_adaptive,
               "candidateProfile": ("matched-eight-sample" if args.candidate_samples == 8
+                                   and args.candidate_denoise == "standard"
+                                   and args.candidate_adaptive == "standard"
                                    else "experimental-fast-inspection-only"),
               "commandLine": sys.argv,
               "candidatePersistentData": not args.disable_persistent,
@@ -253,12 +273,26 @@ def main():
         record = {"masterSHA256": sha}
         for profile in order:
             record[profile] = capture(master, dest / profile, profile == "candidate",
-                                      args.threads, not args.disable_persistent, args.candidate_samples)
+                                      args.threads, not args.disable_persistent, args.candidate_samples,
+                                      args.candidate_denoise, args.candidate_adaptive)
         control, candidate = record["control"], record["candidate"]
         require(control["samples"] == 8 and candidate["samples"] == args.candidate_samples,
                 "Unexpected sampling configuration")
-        for key in ("engine", "device", "seed", "adaptiveSampling", "adaptiveThreshold",
-                    "adaptiveMinSamples", "denoising"):
+        keys = ["engine", "device", "seed"]
+        if args.candidate_adaptive == "standard":
+            keys.extend(("adaptiveSampling", "adaptiveThreshold", "adaptiveMinSamples"))
+        else:
+            require(candidate["adaptiveSampling"] and candidate["adaptiveMinSamples"] == 2
+                    and math.isclose(candidate["adaptiveThreshold"], 0.1, rel_tol=1e-6),
+                    "Unexpected adaptive sampling configuration")
+        require(control["denoising"] and
+                candidate["denoising"] == (args.candidate_denoise != "off"),
+                "Unexpected denoising configuration")
+        if args.candidate_denoise == "fast-prefilter":
+            require(candidate["denoisingPrefilter"] == "FAST", "Unexpected denoising prefilter")
+        else:
+            keys.append("denoisingPrefilter")
+        for key in keys:
             require(control[key] == candidate[key], f"Unexpected configuration change: {key}")
         for key in ("views", "lights", "resolution"):
             require(control["facts"][key] == candidate["facts"][key], f"Changed {key}")
