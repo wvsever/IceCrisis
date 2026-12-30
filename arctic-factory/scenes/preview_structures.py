@@ -122,7 +122,7 @@ def main() -> int:
         parser.error(f"unknown parts {missing}; choose from {', '.join(owner)}")
     cached, code = {}, ROOT / "producer" / "af_producer"
     for name, module, sources in (("materials", "af_producer.materials", ["materials*.py"]),
-                                  ("surfaces", "af_producer.structures.textures", ["materials_[np]*.py", "structures/textures*.py", "structures/surfaces.py"])):
+                                  ("surfaces", "af_producer.structures.textures", ["materials.py", "materials_[np]*.py", "structures/textures*.py", "structures/surfaces.py"])):
         digest = hashlib.sha256(b"".join(f.read_bytes() for pattern in sources for f in sorted(code.glob(pattern)))).hexdigest()[:12]
         target = cached[name] = a.cache / a.profile / f"{name}-{digest}"
         if not (target / "materials.json").exists():

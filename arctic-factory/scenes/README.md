@@ -32,9 +32,9 @@ python -m af_scenes check --scene STORE/AF-LANDSCAPE-001/REVISION/descriptor.jso
 - **Revisions:** the same layout, build output, commit and interpreter give the same revisions. The commit is part of a revision, so a new commit gives new revisions even for identical geometry.
 - **LOD:** a policy sets the error allowed in pixels and minimum distances. Switch distances are computed per part from its measured error.
 - **Floes:** the explicit floes are placed first. Drift floes come from the producer, minus those that touch an explicit floe or a keep-out circle. A floe within 85 m of the channel centre stops the build.
-- **Structures:** `y` is metres above the sea, `ground` for the highest ground under the part, or `beside` for the level of an earlier placement. Ground that rises more than `maxGroundRangeMetres` under a part stops the build. `fill` lays rock fill under a part on rough ground.
+- **Structures:** `y` is metres above the sea, `ground` for the highest ground under the part, or `beside` for the level of an earlier placement. Ground that rises more than `maxGroundRangeMetres` under a part stops the build. `fill` lays rock fill, 12 m deep, under a part on rough ground.
 - **Clearance anchors:** each names a producer anchor; the composer writes its built position. The landings follow the terrain if it changes. The cameras do not.
-- **Checks:** `check` tests cameras, channel, floe depth and the waterline view of the glacier against the LOD0 triangles. A ship must float clear of the ground and a platform must stand in water.
+- **Checks:** `check` tests cameras, channel, floe depth and the waterline view of the glacier against the LOD0 triangles. A ship must float clear of the ground, a platform must stand in water and neither may reach into the channel. Every foot of a land part must reach the ground or rock fill, which must not rise into it.
 
 ## Lighting
 

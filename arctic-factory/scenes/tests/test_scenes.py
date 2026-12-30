@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 import af_scenes  # noqa: F401  puts contracts/ on the path
 from af_contracts import canonical, closure, descriptor as contract
 from af_contracts.errors import ContractError
@@ -324,7 +326,7 @@ class Structures(unittest.TestCase):
             "tileSets": [{"assetId": c.YARD, "idPrefix": "ground", "lodPolicy": "all"}],
             "structures": {"lodPolicy": "all", "maxGroundRangeMetres": 1, "placements": [
                 {"id": "hut", "assetId": c.HOUSES, "part": "hut", "x": 10, "y": "ground", "z": 5, "yawDegrees": 90, "fill": "ground_yard"},
-                {"id": "box", "assetId": c.PROPS, "part": "container_red", "x": 20, "y": "beside", "beside": "hut", "lift": 0.5, "z": 5, "yawDegrees": 0}]},
+                {"id": "box", "assetId": c.PROPS, "part": "container_red", "x": 20, "y": "beside", "beside": "hut", "lift": 0.02, "z": 5, "yawDegrees": 0}]},
             "cameras": [{"id": "view", "purpose": "Test", "position": [0, 8, 30], "target": [10, 3, 5], "verticalFovDegrees": 40, "near": 0.2, "far": 9000}],
             "clearanceAnchors": [{"id": "yard", "terrainAnchor": "yard", "radiusMetres": 1}],
         }
@@ -346,7 +348,7 @@ class Structures(unittest.TestCase):
         at = {item["id"]: item["matrix"] for item in scene["instances"]}
         self.assertEqual(at["hut"], at["hut-fill"])
         self.assertAlmostEqual(at["hut"][13], 2.5, delta=0.3)  # the yard's level
-        self.assertAlmostEqual(at["box"][13] - at["hut"][13], 0.5)
+        self.assertAlmostEqual(at["box"][13] - at["hut"][13], 0.02)
         self.assertEqual([round(at["hut"][i], 6) for i in (0, 2, 8, 10)], [0, -1, 1, 0])
         needs = {name: [item["assetId"] for item in result[name]["dependencies"]] for name in (c.HOUSES, c.PROPS, c.YARD)}
         self.assertEqual(needs, {c.HOUSES: [c.SURFACES], c.PROPS: [c.MATERIAL, c.SURFACES], c.YARD: [c.MATERIAL]})
@@ -364,6 +366,28 @@ class Structures(unittest.TestCase):
                     clearance.check_clearance(scene, layout, self.built)
             else:
                 clearance.check_clearance(scene, layout, self.built)
+
+    def test_land_parts_need_support(self):
+        def problems(layout, index=0, height=0.0):
+            scene = self.compose(layout)["AF-LANDSCAPE-003"]
+            item = next(i for i in scene["instances"] if i["id"] == layout["structures"]["placements"][index]["id"])
+            item["matrix"][13] += height
+            try:
+                clearance.check_clearance(scene, layout, self.built)
+            except ContractError as error:
+                return str(error)
+            return ""
+        flush = self.changed(1, lift=0)
+        self.assertEqual(problems(flush), "")
+        self.assertRegex(problems(self.changed(1, lift=2)), "box: hangs")
+        self.assertRegex(problems(flush, 1, -1.5), "box: the ground rises")
+        self.assertRegex(problems(self.changed(1, lift=0, z=2000)), "box: hangs inf")
+
+    def test_channel_is_kept_clear(self):
+        item = {"id": "ship", "world": np.array([[40.0, 0, -500], [50.0, 0, -520]])}
+        table = [[0, 0], [20, -1000]]
+        self.assertRegex(clearance._in_channel(item, table, 85.0)[0], "ship: reaches 55.0 m into the clear channel")
+        self.assertEqual(clearance._in_channel(item, table, 25.0), [])
 
     def test_refusals(self):
         steep = self.changed(x=88)
