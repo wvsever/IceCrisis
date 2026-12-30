@@ -7,6 +7,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), REPOSITORY = resolve(HERE, '../../..'), GAME = join(REPOSITORY, 'games/arctic-leap/game');
+const SHARPNESS = join(GAME, 'src/rendering/sharpness.ts'), MEASURED = /measured\(time: number, now: number\): boolean \{/;
 const BACKDROP = join(HERE, 'backdrop.js'), SCENERY = join(GAME, 'src/rendering/scenery.ts'), VIRTUAL = '\0backdrop-settings';
 const posix = path => path.split(sep).join('/');
 
@@ -38,7 +39,7 @@ export async function readPanorama(folder) {
 
 /** Puts backdrop.js in the place of the module that paints the land, for scenery.ts only. */
 export function backdropPlugin({ receipt, files }) {
-  let replaced = 0;
+  let replaced = 0, pinned = 0;
   return {
     name: 'backdrop-preview', enforce: 'pre',
     async resolveId(source, importer) {
@@ -53,8 +54,15 @@ export function backdropPlugin({ receipt, files }) {
       const { reach, range, distanceMetresAt255, sunAzimuthDegrees } = receipt;
       return `export default { ...${JSON.stringify({ reach, range, distanceMetresAt255, sunAzimuthDegrees })}, colour: import.meta.ROLLUP_FILE_URL_${names['colour.webp']}, data: import.meta.ROLLUP_FILE_URL_${names['data.png']} };`;
     },
+    /** ?fullsize holds the drawn size at 100%: otherwise a slower picture is only drawn smaller, and its time says nothing. */
+    transform(code, id) {
+      if (posix(id).split('?')[0] !== posix(SHARPNESS)) return;
+      if (!MEASURED.test(code)) this.error('sharpness.ts has changed; the preview needs an update');
+      pinned++;
+      return { code: code.replace(MEASURED, "$& if (new URLSearchParams(location.search).has('fullsize')) return false;"), map: null };
+    },
     transformIndexHtml: html => html.replace(/<title>[^<]*/, '$& - backdrop test, not a release'),
-    generateBundle() { if (!replaced) this.error('scenery.ts no longer imports ./panorama; the preview needs an update'); },
+    generateBundle() { if (!replaced) this.error('scenery.ts no longer imports ./panorama; the preview needs an update'); if (!pinned) this.error('sharpness.ts was not found; the preview needs an update'); },
   };
 }
 

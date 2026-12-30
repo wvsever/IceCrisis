@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -37,4 +37,11 @@ test('only the import in scenery.ts is replaced, and a build without it fails', 
   assert.equal(await plugin.resolveId('./panorama', scenery.replace('scenery', 'scene')), undefined);
   assert.throws(() => plugin.generateBundle.call({ error: m => { throw new Error(m); } }), /no longer imports/);
   assert.match(await plugin.resolveId('./panorama', scenery), /backdrop\.js$/);
+});
+
+test('the drawn size can be pinned, and a changed game is noticed', async () => {
+  const plugin = backdropPlugin({ receipt: {}, files: {} }), file = fileURLToPath(new URL('../../../games/arctic-leap/game/src/rendering/sharpness.ts', import.meta.url));
+  assert.match(plugin.transform(await readFile(file, 'utf8'), file).code, /boolean \{ if \(new URLSearchParams\(location\.search\)\.has\('fullsize'\)\) return false;/);
+  assert.equal(plugin.transform('x', 'other.ts'), undefined);
+  assert.throws(() => plugin.transform.call({ error: m => { throw new Error(m); } }, 'x', file), /has changed/);
 });

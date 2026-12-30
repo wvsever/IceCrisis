@@ -1,6 +1,7 @@
 // Frame times of a preview build on the graphics card of this computer, alternating between the two backdrops in one session.
 // Usage: node measure.mjs --build DIR --out FILE [--size 1920x1080] [--rounds 3] [--quality high] [--channel msedge|chrome]
-// Opens a visible browser window with its frame limit off. Keep it in front, and stop other heavy work first.
+// Opens a visible browser window with its frame limit off. Keep it in front with the screen unlocked, and stop other heavy work first.
+// The drawn size is held at 100%, so both backdrops do the same amount of work.
 import { writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -24,7 +25,7 @@ try {
   page.setDefaultTimeout(180000);
   page.on('pageerror', e => result.errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') result.errors.push(m.text()); });
-  await page.goto(`${server.origin}/?debug&backend=webgpu&quality=${o.quality}&light=daylight`);
+  await page.goto(`${server.origin}/?debug&backend=webgpu&quality=${o.quality}&light=daylight&fullsize`);
   result.adapter = await page.evaluate(async () => { const i = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.info; return i && { vendor: i.vendor, architecture: i.architecture, description: i.description, isFallbackAdapter: i.isFallbackAdapter }; });
   await page.check('#drag'); await page.click('#start');
   const frames = n => page.evaluate(count => new Promise(done => { const next = () => count-- > 0 ? requestAnimationFrame(next) : done(); next(); }), n);
@@ -34,7 +35,8 @@ try {
     if (await page.evaluate(() => document.documentElement.dataset.backdrop) !== which) await page.keyboard.press('KeyL');
     await frames(FRAMES);
     const r = await page.evaluate(() => window.arcticLeap.drawn());
-    result.runs.push({ round, which, share: r.share, frame: r.frame, cpu: r.cpu, gpu: r.webgpuTiming?.timestamp, fence: r.webgpuTiming?.queueFence, passes: r.passes, width: r.width, height: r.height });
+    if (r.share !== 1) throw new Error(`Drawn at ${r.share} of the full size`);
+    result.runs.push({ round, which, focused: await page.evaluate(() => document.hasFocus() && document.visibilityState === 'visible'), share: r.share, frame: r.frame, cpu: r.cpu, gpu: r.webgpuTiming?.timestamp, fence: r.webgpuTiming?.queueFence, passes: r.passes, width: r.width, height: r.height });
     console.log(round, which, `frame p50 ${r.frame.p50?.toFixed(2)} p95 ${r.frame.p95?.toFixed(2)} ms, GPU p50 ${r.webgpuTiming?.timestamp?.elapsed?.p50?.toFixed(2)} ms, drawn at ${Math.round(r.share * 100)}% size`);
   }
 } finally { await browser.close(); await server.close(); }
