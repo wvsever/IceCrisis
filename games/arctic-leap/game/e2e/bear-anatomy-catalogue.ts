@@ -20,7 +20,7 @@ const neutral = (id: string, region: string, blockedBy: string): AnatomyCase => 
 });
 const neutralStage = 'Fixed orthographic neutral-light presentation and verified common physical framing required';
 const detail = neutralStage + '; dedicated anatomical landmark/framing required';
-export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze([
+export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   preview('front', 'full body'), preview('rear', 'full body'),
   preview('left', 'full body'), preview('right', 'full body'),
   preview('three-quarter', 'full body front three-quarter'), preview('elevated', 'full body elevated'),
@@ -44,7 +44,7 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze([
   neutral('fur-off-rear', 'bare geometry', neutralStage + '; actual fur geometry hidden, not just shading'),
   neutral('wireframe', 'topology', neutralStage + '; non-destructive actual mesh wireframe'),
   neutral('skeleton', 'rig', neutralStage + '; non-destructive actual skeleton overlay'),
-].map(item => Object.freeze(item)));
+] satisfies AnatomyCase[]).map(item => Object.freeze(item)));
 export type AnatomyProfile = 'slice' | 'preview' | 'full';
 export function selectAnatomyCases(profile: string, requestedId?: string): readonly AnatomyCase[] {
   if (!['slice', 'preview', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
