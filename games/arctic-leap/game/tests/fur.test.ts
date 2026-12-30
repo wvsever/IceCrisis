@@ -80,7 +80,7 @@ describe('layers', () => {
   test('fixed main-pass reuse preserves bound coat inputs after distance-adaptive rendering', () => {
     const { model } = bear(), fur = Fur.grow(model, { layers: 16, mirror: 4, triangles: 4000 })!;
     const camera = new PerspectiveCamera();
-    fur.weather({ wet: 0.3, line: 0.2, snow: 0.1, coatSnow: 0.4 });
+    fur.weather({ time: 3, mode: 'ice', wet: 0.3, line: 0.2, snow: 0.1, coatSnow: 0.4 });
     fur.lit(0.7);
     fur.float(() => 0.2, 1, 2, 3);
     fur.use('main');
