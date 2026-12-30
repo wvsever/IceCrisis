@@ -19,15 +19,15 @@ Authoritative production candidates use ../candidates/; final assets under ../as
 ## Canonical asset inventory
 - characters/polar-bear-cub.glb — rig and core clips.
 - wildlife/arctic-fish.glb — swim/leap motion.
-- environment/ice-floe-a.glb and ice-floe-b.glb — visual geometry plus collision metadata.
+- environment/ice-floe-a.glb to ice-floe-e.glb — visual geometry plus collision metadata.
 - environment/iceberg.glb — distant scenery.
 - textures/ — approved PBR maps; effects/ — splash/foam assets; audio/ — approved ambience and effects.
-The authoritative [manifest](../factory/manifest.json) defines all 16 required IDs, including HUD. These are logical asset names; immutable candidate paths and revisions follow the applicable schema. Use the exact-head readiness inventory to determine actual presence and acceptance. No binary placeholders.
+The authoritative [manifest](../factory/manifest.json) defines all 16 required IDs, including HUD, and three optional ones, `ice-floe-c`, `ice-floe-d` and `ice-floe-e`. These are logical asset names; immutable candidate paths and revisions follow the applicable schema. Use the exact-head readiness inventory to determine actual presence and acceptance. No binary placeholders.
 
 ## CI
 The existing 2D Artwork QA remains unchanged. Dedicated read-only exact-head Arctic Leap structural, visual, publication, acceptance, claims, distribution and readiness workflows exist. Use the supported 3D publication flow and verified binary transfer; see [agent instructions](../AGENTS.md). No automatic promotion. CI generates review artifacts rather than silently replacing masters.
 
 ## Scenery expansion
-The [scenery plan](scenery.md) specifies proposed variant families for floes, icebergs, glacial backdrops, brash ice, materials, wildlife and effects. The 16-ID manifest remains authoritative; a proposed variant is not a canonical requirement, production claim or accepted asset. Introduce new IDs, category contracts, placement metadata and validation only through separately reviewed changes. Require exact dependency closure, immutable revisions, rights-cleared editable masters, bounded optimization and independently verified runtime exports. Preserve canonical masters; do not publish procedural test geometry or placeholders as artwork.
+The [scenery plan](scenery.md) specifies proposed variant families for floes, icebergs, glacial backdrops, brash ice, materials, wildlife and effects. The manifest remains authoritative; a proposed variant is not a canonical requirement, production claim or accepted asset. Introduce new IDs, category contracts, placement metadata and validation only through separately reviewed changes. Require exact dependency closure, immutable revisions, rights-cleared editable masters, bounded optimization and independently verified runtime exports. Preserve canonical masters; do not publish procedural test geometry or placeholders as artwork.
 
 Playable floe metadata must retain a tested collision footprint, waterline, top support height and scale; decorative assets require an explicit non-playable classification and placement constraints. Scenery review packages should bind the composition seed, profile, exact dependency revisions, camera and lighting, and provide both isolated asset evidence and integrated scene evidence. Respect the production stop and separate promotion authority in the agent instructions.
