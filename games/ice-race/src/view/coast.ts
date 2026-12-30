@@ -34,7 +34,7 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, c
 const pole = (r: number, a: Vector3, b: Vector3, colour: number, r2 = r) => { const d = b.clone().sub(a), g = new CylinderGeometry(r2, r, d.length(), 7); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z); return paint(g, colour); };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
-const TRIM = 0xe9e6dc, WOOD = 0x6d5a45, SNOW = 0xe4ecf2;
+const TRIM = 0xd8d6ca, WOOD = 0x6d5a45, SNOW = 0xe4ecf2;
 /** A wooden house with its long side along x and its front towards +z. Returns the walls, and what is not made of boards. */
 function house(w: number, d: number, h: number, colour: number) {
   const top = h + d * 0.48, walls: BufferGeometry[] = [], rest: BufferGeometry[] = [], shell = new BoxGeometry(w, h, d); shell.translate(0, h / 2, 0);
@@ -45,11 +45,27 @@ function house(w: number, d: number, h: number, colour: number) {
     const x = (w / 2) * k, g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(k > 0 ? [x, h, d / 2, x, h, -d / 2, x, top, 0] : [x, h, -d / 2, x, h, d / 2, x, top, 0]), 3)); g.computeVertexNormals(); g.setAttribute('uv', new BufferAttribute(new Float32Array(6), 2)); walls.push(uv(g));
     // Roof with snow on it, and boards along the gable.
     const run = Math.hypot(d / 2, top - h) + 0.45, slope = Math.atan2(top - h, d / 2), side = (thick: number, long: number, lift: number, colour: number) => { const r = new BoxGeometry(long, thick, run); r.translate(0, lift, run / 2 - 0.02); r.rotateX(slope); if (k < 0) r.rotateY(Math.PI); r.translate(0, top, 0); return paint(r, colour); };
-    rest.push(side(0.12, w + 0.7, 0.02, 0x3b3a3c), side(0.2, w + 0.5, 0.16, SNOW));
+    rest.push(side(0.12, w + 0.7, 0.02, 0x3b3a3c), side(0.15, w + 0.25, 0.14, SNOW));
+    // Visible eaves, snow lips and irregular wind-scoured patches, all following the roof slope.
+    for (let i = 0; i < 5; i++) {
+      const x = ((i + 0.5) / 5 - 0.5) * w, length = 0.48 + 0.32 * Math.sin(i * 2.7 + w);
+      const lip = new BoxGeometry(w / 5 * 0.94, 0.12 + 0.06 * (i % 3), length);
+      lip.translate(x, 0.19, run - length / 2 - 0.15); lip.rotateX(slope); if (k < 0) lip.rotateY(Math.PI); lip.translate(0, top, 0);
+      rest.push(paint(lip, i % 2 ? 0xd5e1e9 : SNOW));
+    }
+    rest.push(box(w + 0.52, 0.14, 0.12, 0, h - 0.05, k * (d / 2 + 0.18), 0x45464a));
     for (const e of [1, -1]) rest.push(box(0.14, h, 0.14, (w / 2) * k, h / 2, (d / 2) * e, TRIM));
   }
   rest.push(box(w + 0.15, 2.2, d + 0.15, 0, -1.05, 0, 0x5b5a58));
-  const glass: BufferGeometry[] = [], window = (x: number, y: number, z: number, turned: boolean) => { const a = turned ? [0.08, 0.95, 0.85] : [0.85, 0.95, 0.08], b = turned ? [0.12, 0.72, 0.62] : [0.62, 0.72, 0.12]; rest.push(box(a[0]!, a[1]!, a[2]!, x, y, z, TRIM)); glass.push(box(b[0]!, b[1]!, b[2]!, x, y, z, 0xffffff)); rest.push(box(turned ? 0.14 : 0.05, 0.72, turned ? 0.05 : 0.14, x, y, z, TRIM)); };
+  // Timber sill and individually coloured foundation stones break up the concrete-looking plinth.
+  for (const k of [-1, 1]) {
+    rest.push(box(w + 0.18, 0.18, 0.11, 0, 0.08, k * (d / 2 + 0.05), WOOD));
+    for (let i = 0; i < Math.ceil(w / 0.65); i++) {
+      const n = Math.ceil(w / 0.65), x = ((i + 0.5) / n - 0.5) * w;
+      rest.push(box(w / n * 0.91, 0.29, 0.13, x, -0.15 - (i % 2) * 0.12, k * (d / 2 + 0.08), [0x585a59, 0x686660, 0x44494a][i % 3]!));
+    }
+  }
+  const glass: BufferGeometry[] = [], window = (x: number, y: number, z: number, turned: boolean) => { const a = turned ? [0.08, 0.95, 0.85] : [0.85, 0.95, 0.08], b = turned ? [0.12, 0.72, 0.62] : [0.62, 0.72, 0.12]; rest.push(box(a[0]!, a[1]!, a[2]!, x, y, z, TRIM)); glass.push(box(b[0]!, b[1]!, b[2]!, x, y, z, 0xffffff)); rest.push(box(turned ? 0.14 : 0.05, 0.72, turned ? 0.05 : 0.14, x, y, z, TRIM), box(turned ? 0.15 : 0.72, 0.045, turned ? 0.72 : 0.15, x, y + 0.12, z, TRIM), box(turned ? 0.22 : 0.98, 0.09, turned ? 0.98 : 0.22, x, y - 0.48, z, TRIM)); };
   const many = Math.max(2, Math.floor(w / 1.7)); for (let n = 0; n < many; n++) { const x = ((n + 0.5) / many - 0.5) * w; if (n === 1) rest.push(box(0.95, 1.95, 0.1, x, 1, d / 2, TRIM), box(0.75, 1.8, 0.14, x, 0.95, d / 2, 0x3f4a4d), box(1.5, 0.3, 1, x, -0.1, d / 2 + 0.5, WOOD)); else window(x, 1.45, d / 2, false); window(x, 1.45, -d / 2, false); }
   for (const k of [1, -1]) { window((w / 2) * k, 1.45, 0, true); if (top > 4) window((w / 2) * k, h + 0.55, 0, true); }
   rest.push(box(0.55, 1.5, 0.55, w * 0.24, top + 0.15, -0.3, 0x6e4a3f), box(0.65, 0.12, 0.65, w * 0.24, top + 0.92, -0.3, SNOW));
@@ -65,6 +81,11 @@ function ship() {
   const plain = (w: number, h: number, d: number, x: number, y: number, z: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return g; }, tube = (r: number, h: number, x: number, y: number, z: number, lean = 0) => { const g = new CylinderGeometry(r * 0.94, r, h, 16); g.translate(0, h / 2, 0); g.rotateX(lean); g.translate(x, y, z); return g; };
   const pale = upper([plain(5, 2.4, 9, 0, H + 0.6, -6.5), plain(5.8, 0.16, 10, 0, H + 1.88, -6.5), plain(3.8, 2.1, 3.6, 0, H + 3, -3.9), plain(4.5, 0.16, 4.4, 0, H + 4.12, -3.9), plain(2.2, 0.9, 2.6, 0, H, 6)]);
   const dark: BufferGeometry[] = [];
+  // Deck fittings, cargo hatches, paired bollards and weathered rail stanchions.
+  for (const z of [1.5, 4.1, 10.4]) {
+    dark.push(box(2.2, 0.24, 1.45, 0, H - 0.45, z, 0x4d4136), box(2.05, 0.08, 1.28, 0, H - 0.28, z, 0x746657));
+    for (const k of [-1, 1]) dark.push(pole(0.11, v(k * 1.6, H - 0.65, z), v(k * 1.6, H - 0.08, z), 0x302a25, 0.15));
+  }
   for (const k of [1, -1]) { for (let n = 0; n < 6; n++) dark.push(box(0.1, 0.62, 0.62, 2.5 * k, H + 0.95, -10 + n * 1.45, 0x11161a)); for (let n = 0; n < 2; n++) dark.push(box(0.1, 0.8, 1.1, 1.9 * k, H + 3.3, -4.7 + n * 1.6, 0x11161a)); for (let n = 0; n < 11; n++) dark.push(pole(0.035, v(3.45 * k, H - 0.1, -9 + n * 1.7), v(3.45 * k, H + 0.75, -9 + n * 1.7), 0x3c2a22)); dark.push(pole(0.035, v(3.45 * k, H + 0.75, -9), v(3.45 * k, H + 0.75, 8), 0x3c2a22), pole(0.02, v(3.3 * k, H, 5), v(0, H + 9, 7.5), 0x22201f), pole(0.02, v(3.3 * k, H, 9), v(0, H + 9, 7.5), 0x22201f)); }
   for (let n = 0; n < 3; n++) dark.push(box(0.95, 0.8, 0.1, -1.2 + n * 1.2, H + 3.3, -2.08, 0x11161a));
   dark.push(pole(0.19, v(0, H - 0.7, 7.5), v(0, H + 10, 7.5), 0x4a3a2e, 0.09), pole(0.16, v(0, H + 1.5, -12.2), v(0, H + 8, -12.2), 0x4a3a2e, 0.08), pole(0.1, v(0, H + 1.2, 7.4), v(1.4, H + 5.5, 1.5), 0x4a3a2e, 0.07), pole(0.02, v(0, H + 9.6, 7.5), v(0, H + 7.8, -12.2), 0x22201f), pole(0.02, v(0, H + 9.6, 7.5), v(0, H + 1.4, 17.5), 0x22201f));
@@ -94,6 +115,7 @@ export class Coast {
   private readonly lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
+    seed = 29; // Identical scenery when the view is reconstructed.
     const rock = iceMaterial(noise, { light: 0x6b6762, deep: 0x26292b, glow: 0, rough: 0.6, snow: 0.95 }), basalt = iceMaterial(noise, { light: 0x5c5a58, deep: 0x232529, glow: 0, rough: 0.5, snow: 1 });
     const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), wood = new MeshStandardMaterial({ vertexColors: true, map: boards(noise), roughness: 0.85 }), glass = new MeshStandardMaterial({ color: 0x3a2f22, emissive: 0xffb75e, emissiveIntensity: 0.75, roughness: 0.2 });
     const show = (g: BufferGeometry, m: Material, to = this.root) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
@@ -125,13 +147,22 @@ export class Coast {
     stones.forEach((g, n) => spread(g, rock, lists[n]!));
 
     // Basalt columns: six-sided, in steps, highest in the middle.
-    const columns: Matrix4[] = [], mid = place(COLUMNS.s, COLUMNS.side, 9);
+    const columns: Matrix4[][] = [[], [], []], mid = place(COLUMNS.s, COLUMNS.side, 9);
     for (let i = -17; i <= 17; i++) for (let j = -7; j <= 7; j++) {
       const x = (i + (j % 2 ? 0.5 : 0)) * 1.2, z = j * 1.04, far = Math.hypot(x / 19, z / 7.4) + (random() - 0.5) * 0.16; if (far > 1) continue;
       const wx = mid.x + mid.tx * x - mid.tz * z, wz = mid.z + mid.tz * x + mid.tx * z; if (!bankClear(wx, wz, 0.4)) continue; const high = Math.max(0.6, Math.round((1 - far ** 1.7) * 9.5 * (0.72 + 0.28 * Math.sin(x * 0.23 + z * 0.3 + 2.4)) * 2.2) / 2.2 + random() * 0.55);
-      columns.push(turned(wx, ground(wx, wz) - 0.5, wz, -Math.atan2(mid.tz, mid.tx) + Math.PI / 6, 0.685, high + 0.5, 0.685));
+      const width = 0.64 + random() * 0.085, variant = Math.floor(random() * 3);
+      columns[variant]!.push(turned(wx, ground(wx, wz) - 0.5, wz, -Math.atan2(mid.tz, mid.tx) + Math.PI / 6 + (random() - 0.5) * 0.11, width, high + 0.5, width));
     }
-    spread(flat(new CylinderGeometry(0.985, 1, 1, 6).translate(0, 0.5, 0)), basalt, columns);
+    // Three shared irregular column profiles retain instancing while breaking identical silhouettes.
+    for (let n = 0; n < columns.length; n++) {
+      const g = new CylinderGeometry(0.94 + n * 0.018, 1, 1, 6, 3).translate(0, 0.5, 0), p = g.attributes.position!;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), radial = 1 + 0.035 * Math.cos(a * 2 + n * 2.1 + y * 5);
+        p.setXYZ(i, x * radial, y + (y > 0.98 ? 0.025 * Math.sin(a * 2 + n) * Math.min(1, Math.hypot(x, z)) : 0), z * radial);
+      }
+      spread(flat(g), basalt, columns[n]!);
+    }
 
     // The ship, leaning over with its bow towards those who come from the tunnel.
     const s = ship(), hold = new Group(), at = place(SHIP.s, SHIP.side, SHIP.off), rust = iceMaterial(noise, { light: 0x6b4231, deep: 0x1c1b1e, glow: 0, rough: 0.7, snow: 0.8, scale: 1.7 }), white = iceMaterial(noise, { light: 0xc9c4b6, deep: 0x7b5139, glow: 0, rough: 0.7, snow: 1 }), black = iceMaterial(noise, { light: 0x7a3426, deep: 0x1d1918, glow: 0, rough: 0.6, snow: 0.8 });
