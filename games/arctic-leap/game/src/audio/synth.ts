@@ -22,14 +22,16 @@ const pluck = (t: number, attack: number, decay: number) => (t < 0 ? 0 : Math.mi
 function filter(input: Signal, kind: 'low' | 'band' | 'high', frequency: (t: number) => number, q = 0.7): Signal {
   let band = 0, low = 0, g = 0, scale = 0;
   const k = 1 / q;
-  return input.map((x, i) => {
+  const out = new Float32Array(input.length);
+  for (let i = 0; i < input.length; i++) {
     // The frequency moves in steps of 0.4 ms: too short to hear, and much faster to make.
     if (i % 16 === 0) { g = Math.tan((Math.PI * Math.min(frequency(i / RATE), RATE * 0.45)) / RATE); scale = 1 / (1 + g * (g + k)); }
-    const high = (x - (g + k) * band - low) * scale, b = g * high + band, l = g * b + low;
+    const high = (input[i]! - (g + k) * band - low) * scale, b = g * high + band, l = g * b + low;
     band = g * high + b;
     low = g * b + l;
-    return kind === 'low' ? l : kind === 'band' ? b * k : high;
-  });
+    out[i] = kind === 'low' ? l : kind === 'band' ? b * k : high;
+  }
+  return out;
 }
 
 function mix(into: Signal, from: Signal, at = 0, gain = 1): Signal {
@@ -40,10 +42,11 @@ function mix(into: Signal, from: Signal, at = 0, gain = 1): Signal {
 
 function noise(seconds: number, random: () => number): Signal { return silence(seconds).map(() => random() * 2 - 1); }
 
-/** Noise with more low than high in it, like wind and spray. */
-function softNoise(seconds: number, random: () => number): Signal {
+/** Noise with more low than high in it, like wind and spray. `every` is 2 for a signal at half the rate. */
+function softNoise(seconds: number, random: () => number, every = 1): Signal {
   let a = 0, b = 0, c = 0;
-  return noise(seconds, random).map((w) => { a = 0.997 * a + 0.03 * w; b = 0.96 * b + 0.08 * w; c = 0.7 * c + 0.2 * w; return a + b + c + 0.05 * w; });
+  const p = 0.997 ** every, q = 0.96 ** every, r = 0.7 ** every;
+  return noise(seconds, random).map((w) => { a = p * a + 10 * (1 - p) * w; b = q * b + 2 * (1 - q) * w; c = r * c + (1 - r) * w * 2 / 3; return a + b + c + 0.05 * w; });
 }
 
 const shaped = (input: Signal, shape: (t: number) => number) => input.map((x, i) => x * shape(i / RATE));
@@ -75,12 +78,22 @@ function wander(random: () => number, every: number, seconds: number): (t: numbe
   return (t) => { const i = Math.floor(t / every), u = t / every - i, w = u * u * (3 - 2 * u); return goals[i]! * (1 - w) + goals[i + 1]! * w; };
 }
 
+/** The same line, worked out only every 5 ms and straight in between: for slow changes in long sounds. Ask it in order of time. */
+function smooth(line: (t: number) => number): (t: number) => number {
+  let step = -1, from = 0, to = 0;
+  return (t) => {
+    const now = Math.floor(t * 200);
+    if (now !== step) { from = now === step + 1 && step >= 0 ? to : line(now / 200); to = line((now + 1) / 200); step = now; }
+    return from + (to - from) * (t * 200 - now);
+  };
+}
+
 /** Sound coming back late and dull from far ice. */
 function echo(sound: Signal, random: () => number, seconds: number, brightness: number, gain: number): Signal {
-  const out = mix(silence(sound.length / RATE + seconds), sound);
+  const out = mix(silence(sound.length / RATE + seconds), sound), dull = [1, 0.8, 0.6, 0.45].map((part) => filter(sound, 'low', () => brightness * part));
   for (let i = 0; i < 26; i++) {
     const at = 0.06 + seconds * 0.8 * random() ** 1.4;
-    mix(out, filter(sound, 'low', () => brightness * (1 - (0.7 * at) / seconds)), at, gain * (random() * 2 - 1) * Math.exp((-2.6 * at) / seconds));
+    mix(out, dull[Math.min(3, Math.floor((4 * at) / seconds))]!, at, gain * (random() * 2 - 1) * Math.exp((-2.6 * at) / seconds));
   }
   return out;
 }
@@ -109,11 +122,15 @@ function snow(seconds: number, grains: number, weight: number, random: () => num
 function bed(random: () => number): Signal[] {
   const fade = 2, long = BED + fade, gust = wander(random, 2.3, long), flutter = wander(random, 0.35, long);
   const sides = [0, 1].map(() => {
-    const air = filter(filter(softNoise(long, random), 'high', () => 130), 'high', () => 130), own = wander(random, 1.1, long);
-    const out = shaped(filter(air, 'low', (t) => 260 + 420 * gust(t)), (t) => (0.25 + 0.75 * gust(t)) * (0.8 + 0.2 * flutter(t)));
+    // Wind has nothing above some 3 kHz, so it is made at half the rate, where time runs twice as fast and every pitch counts double.
+    const air = filter(filter(softNoise(long / 2, random, 2), 'high', () => 260), 'high', () => 260), own = wander(random, 1.1, long);
+    const blow = (kind: 'low' | 'band', pitch: (t: number) => number, loud: (t: number) => number, q?: number) => shaped(filter(air, kind, (t) => 2 * pitch(2 * t), q), smooth((t) => loud(2 * t)));
+    const wind = blow('low', (t) => 260 + 420 * gust(t), (t) => (0.25 + 0.75 * gust(t)) * (0.8 + 0.2 * flutter(t)));
     // A gust whistles a little and hisses over the snow.
-    mix(out, shaped(filter(air, 'band', (t) => 520 + 380 * gust(t) + 90 * own(t), 5), (t) => 0.35 * gust(t) ** 2));
-    mix(out, shaped(filter(air, 'band', (t) => 1900 + 900 * gust(t), 1.2), (t) => 0.22 * gust(t) ** 2));
+    mix(wind, blow('band', (t) => 520 + 380 * gust(t) + 90 * own(t), (t) => 0.35 * gust(t) ** 2, 5));
+    mix(wind, blow('band', (t) => 1900 + 900 * gust(t), (t) => 0.22 * gust(t) ** 2, 1.2));
+    const out = silence(long);
+    for (let i = 0; i < wind.length; i++) { out[2 * i] = wind[i]!; out[2 * i + 1] = (wind[i]! + (wind[i + 1] ?? 0)) / 2; }
     const loop = out.slice(0, BED * RATE);
     for (let i = 0; i < fade * RATE; i++) { const u = (i / (fade * RATE)) * (Math.PI / 2); loop[i] = out[i]! * Math.sin(u) + out[BED * RATE + i]! * Math.cos(u); }
     return loop;
