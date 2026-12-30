@@ -29,7 +29,7 @@ test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, in
   if (batch) {
     const settings: CaptureSettings = { seed: ANATOMY_SEED, backend, quality: 'low', light: 'daylight',
       camera: 'steady', viewport, dpr: 1, model, diagnosticView: batch.firstView,
-      diagnosticLight: 'neutral', diagnosticSurface: 'geometry', diagnosticEnvironment: 'isolated', diagnosticCameraBatch: true };
+      diagnosticLight: 'neutral', diagnosticSurface: batch.surface, diagnosticEnvironment: 'isolated', diagnosticCameraBatch: true };
     try {
       const result = await runVisualCapture(browser, { settings, baseURL: baseURL!,
         outputDir: join(out, batch.directory), cases: batch.cases, tape: () => [] });
@@ -72,7 +72,7 @@ test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, in
   }
   const index = { catalogueVersion: ANATOMY_CATALOGUE_VERSION, profile, model, backend,
     seed: ANATOMY_SEED, viewport, dpr: 1, baseLight: 'daylight', quality: 'low',
-    ...(batch ? { execution: { mode: 'experimental-camera-batch', directory: batch.directory,
+    ...(batch ? { execution: { mode: 'experimental-camera-batch', surface: batch.surface, directory: batch.directory,
       receipt: batch.directory + '/capture-run.json', ...(batchLedger ? { ledger: batchLedger } : {}) } } : {}),
     complete: results.length === cases.length && results.every(r => r.status === 'captured'),
     limitations: ['Preview is perspective/daylight; reference cases use vpt-neutral-v1 perspective, not neutral orthographic evidence',

@@ -1,4 +1,4 @@
-"""Explicit VPT-01C slice catalogue bindings (compatible versions 2–7)."""
+"""Explicit VPT-01C slice catalogue bindings (compatible versions 2–8)."""
 import json
 from pathlib import PurePosixPath
 
@@ -20,7 +20,7 @@ def anatomy_plan(files, origin, backend):
     require(len(indexes) == 1, "missing or ambiguous anatomy index")
     path = indexes[0]
     index = json.loads(files[path])
-    require(type(index["catalogueVersion"]) is int and index["catalogueVersion"] in (2, 3, 4, 5, 6, 7)
+    require(type(index["catalogueVersion"]) is int and index["catalogueVersion"] in (2, 3, 4, 5, 6, 7, 8)
             and index["profile"] == "slice" and index["complete"] is True and "execution" not in index,
             "unsupported or incomplete anatomy slice")
     require(index["backend"] == backend and index["seed"] == 20261227
