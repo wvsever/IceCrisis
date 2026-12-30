@@ -180,7 +180,7 @@ jobs:
           npx playwright test --list --forbid-only --reporter=./ci/browser-inventory.mjs
           node ci/browser-shards.mjs plan "$ARCTIC_TEST_INVENTORY" "ci-evidence/sharding/plan-${{ matrix.shard }}.json" ${{ matrix.shard }} "$RUNNER_TEMP/arctic-regular-tests.txt" "$PROFILE" "${CALIBRATION_RUN:+$RUNNER_TEMP/arctic-calibration/calibration.json}"
       - name: Verify the generated test list with Playwright before running browsers
-        if: ${{ matrix.shard <= 2 || (env.PROFILE == '5' && matrix.shard == 3) }}
+        if: ${{ matrix.shard <= 2 || ((env.PROFILE == '4' || env.PROFILE == '5') && matrix.shard == 3) }}
         env:
           ARCTIC_TEST_INVENTORY: ci-evidence/sharding/preflight-${{ matrix.shard }}.json
         run: |
@@ -205,7 +205,7 @@ jobs:
             time npx playwright install --with-deps chromium
           fi
       - name: Play the regular browser suite
-        if: ${{ matrix.shard <= 2 || (env.PROFILE == '5' && matrix.shard == 3) }}
+        if: ${{ matrix.shard <= 2 || ((env.PROFILE == '4' || env.PROFILE == '5') && matrix.shard == 3) }}
         id: regular
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ci-evidence/timing/regular-${{ matrix.shard }}.json
@@ -226,7 +226,7 @@ jobs:
           case "$PROFILE" in
             2) crossing="$LANE" ;;
             3) case "$LANE" in 2) crossing=2 ;; 3) crossing=1 ;; *) exit 1 ;; esac ;;
-            4) crossing=$((LANE-2)) ;;
+            4) case "$LANE" in 3) crossing=2 ;; 4) crossing=1 ;; *) exit 1 ;; esac ;;
             5) crossing=$((LANE-3)) ;;
             *) exit 1 ;;
           esac
@@ -382,7 +382,7 @@ jobs:
               walk(suite.suites, labels);
             }
           }
-          for (const name of [...Array.from({length: process.env.PROFILE === '5' ? 3 : 2}, (_, i) => 'regular-' + (i+1)), 'playthrough-1', 'playthrough-2']) {
+          for (const name of [...Array.from({length: ['4', '5'].includes(process.env.PROFILE) ? 3 : 2}, (_, i) => 'regular-' + (i+1)), 'playthrough-1', 'playthrough-2']) {
             const file = dir + '/' + name + '.json';
             if (!fs.existsSync(file)) { timings.push([name, 'unavailable']); continue; }
             const report = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -410,7 +410,7 @@ jobs:
           fi
           node games/arctic-leap/game/ci/browser-shards.mjs verify-run ci-evidence/sharding "$PROFILE" "$calibration"
           count=2
-          if [[ "$PROFILE" == 5 ]]; then count=3; fi
+          if [[ "$PROFILE" == 4 || "$PROFILE" == 5 ]]; then count=3; fi
           for ((i=1;i<=count;i++)); do test -s "ci-evidence/timing/regular-$i.json"; done
           test -s ci-evidence/timing/playthrough-1.json
           test -s ci-evidence/timing/playthrough-2.json
