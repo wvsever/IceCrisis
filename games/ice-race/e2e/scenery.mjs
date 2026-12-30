@@ -35,6 +35,7 @@ const cases = [
   // The original village camera remains a matched historical view. The extra view avoids the ramp at .07.
   ['13-village-clear', .088, 3, 4.2, .125, shore(.125,-1,8), 3, 65],
   ['14-walrus-detail', .888, -8, 2.8, .888, shore(.888,-1,4), 1.5, 43],
+  ['15-shipwreck-detail', .79, -4, 4.1, .79, shore(.79,-1,11), 4.8, 52],
 ];
 const manifest = { schema: 2, backend: { requested: backend, actual: null }, graphics: gpu ? 'graphics card' : 'software', commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, expectedCases: cases.map(([id]) => id), captures, issues };
 try {
