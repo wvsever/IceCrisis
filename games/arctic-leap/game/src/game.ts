@@ -184,6 +184,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     pause();
     const oldScene = scene, oldInput = input, disposeOld = disposeActive;
     const yaw = input.aimYaw, pitch = input.aimPitch;
+    const history = oldScene.recoveryHistory();
     hud.showPanel('Graphics recovery', 'Rebuilding the graphics session. Your game is paused.', [{ label: 'Exit', run: exit }]);
     // Do not share source objects: the old SceneView still disposes its source
     // geometry/materials. A fresh library gives every attempt its own owner.
@@ -196,6 +197,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         width: Math.max(1, container.clientWidth || window.innerWidth),
         height: Math.max(1, container.clientHeight || window.innerHeight), density: devicePixelRatio,
       },
+      restore: (candidate: SceneView) => candidate.restoreRecoveryHistory(history),
       acquire: async (signal: AbortSignal) => {
         const assets = await loadAssets(host, signal);
         return ownRecoverySceneSource(assets, (staging, library, graphics) =>

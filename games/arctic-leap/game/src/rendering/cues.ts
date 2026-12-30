@@ -158,6 +158,13 @@ export class Cues {
     this.reset();
   }
 
+  snapshot() { return { released: structuredClone(this.released), left: this.left }; }
+
+  restore(snapshot: ReturnType<Cues['snapshot']>) {
+    this.released = structuredClone(snapshot.released);
+    this.left = snapshot.left;
+  }
+
   reset() {
     this.released = null;
     this.left = 0;

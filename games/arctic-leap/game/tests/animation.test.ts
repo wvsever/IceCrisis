@@ -319,3 +319,34 @@ test('gait clips advance within a fixed simulation tick across a loop boundary',
     expect(markers.run.position.x).toBeCloseTo(phase % 1, 6);
   }
 });
+
+test('recovery transfers an interrupted airborne blend and continues the same clock', () => {
+  const old = setup(), replacement = setup();
+  old.frame(0.2, {}, BEAR.runSpeed);
+  old.animation.release(1.2);
+  old.frame(0.05, { mode: 'air', charge: -1 });
+  const snapshot = old.animation.snapshot();
+  replacement.animation.restore(snapshot);
+  expect(replacement.animation.snapshot()).toEqual(snapshot);
+  for (const name of Object.keys(LENGTHS) as Clip[]) {
+    expect(replacement.markers[name].position.toArray()).toEqual(old.markers[name].position.toArray());
+  }
+  // setup() has independent test clocks: advance the new mixer at the exact
+  // same absolute simulation time, not the elapsed reconstruction wall time.
+  const next = createGame(defaultCourse()).bear;
+  next.mode = 'air'; next.charge = -1;
+  for (let i = 1; i <= 20; i++) {
+    const time = 0.25 + i * DT;
+    old.animation.update(next, 0, DT, time);
+    replacement.animation.update(next, 0, DT, time);
+    expect(replacement.animation.snapshot()).toEqual(old.animation.snapshot());
+    expect(replacement.animation.reaching).toBe(old.animation.reaching);
+  }
+  expect(replacement.animation.reaching).toBe(old.animation.reaching);
+});
+
+test('restore rejects an incompatible authored animation inventory', () => {
+  const { animation } = setup(), snapshot = animation.snapshot();
+  snapshot.clips.clips[0]!.duration += 1;
+  expect(() => animation.restore(snapshot)).toThrow('clip mismatch');
+});
