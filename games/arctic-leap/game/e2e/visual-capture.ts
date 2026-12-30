@@ -47,6 +47,14 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
       (diagnostic && (!diagnostic.targetProjection.inFrustum ||
         !diagnostic.targetProjection.ndc || diagnostic.targetProjection.ndc.slice(0, 2).some(v => Math.abs(v) > 1e-6))))
     throw Error('Missing or mismatched presented diagnostic camera');
+  if (diagnostic) {
+    const presentation = diagnostic.presentation, mode = settings.diagnosticSurface ?? 'coat';
+    if (!presentation || presentation.surface !== mode ||
+        presentation.light.profile !== (settings.diagnosticLight === 'neutral' ? 'vpt-neutral-v1' : settings.light) ||
+        (mode === 'coat' ? presentation.shellLayers <= 0 : presentation.shellLayers !== 0 || presentation.furLocks !== 0) ||
+        (mode === 'wireframe' && presentation.meshes.some(mesh => !mesh.wireframe)))
+      throw Error('Presented diagnostic surface or lighting does not match requested mode');
+  }
   if (frame.desiredCamera.profile !== settings.camera || frame.drawn.quality !== settings.quality ||
       frame.viewport.width !== settings.viewport.width || frame.viewport.height !== settings.viewport.height ||
       frame.viewport.dpr !== settings.dpr ||
@@ -173,7 +181,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     const { identity } = await startReplay(page, { seed: settings.seed, quality: settings.quality,
       light: settings.light, expectedBackend: settings.backend,
       backendParameters: { backend: settings.backend, camera: settings.camera,
-        ...(settings.diagnosticView ? { vptCamera: settings.diagnosticView } : {}) } });
+        ...(settings.diagnosticView ? { vptCamera: settings.diagnosticView } : {}),
+        ...(settings.diagnosticLight ? { vptLight: settings.diagnosticLight } : {}),
+        ...(settings.diagnosticSurface ? { vptSurface: settings.diagnosticSurface } : {}) } });
     const assetReceipts = await Promise.all(receipts);
     const assets = verifyAssetReceipts(expectedPaths, assetReceipts, files);
     if (assets.files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)
@@ -228,7 +238,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
       settings, stageManifest, stageManifestSha256: sha256(stageBytes), browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
       courseSha256, tapeSha256, assets, captures,
-      limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection does not prove pixel visibility or neutral lighting',
+      limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection and CPU-side presentation receipts do not prove pixel visibility or calibrated illumination',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
     await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, sessions: [assetReceipts] }, staged);
     return result;

@@ -2,6 +2,7 @@ import { Mute, openAudio } from './audio/mute';
 import { MODEL_IDS } from './assets/ids';
 import { isCameraProfile } from './camera/profiles';
 import { diagnosticCameraRequest } from './camera/diagnostic-view';
+import { diagnosticPresentation } from './camera/diagnostic-presentation';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isLight } from './rendering/light-names';
@@ -60,9 +61,12 @@ start.addEventListener('click', async () => {
     const { startGame } = await import('./game');
     const diagnosticView = diagnosticCameraRequest(parameters.get('vptCamera'),
       import.meta.env.ARCTIC_LEAP_VPT_CAMERA === '1', parameters.has('debug'), location.hostname);
+    const presentation = diagnosticPresentation(diagnosticView, parameters.get('vptLight') ?? undefined,
+      parameters.get('vptSurface') ?? undefined, backendRequest(parameters.has('debug'), parameters.get('backend')));
+    if (diagnosticView && parameters.has('fur')) throw Error('Diagnostic presentation disallows unlabelled fur overrides');
     if (diagnosticView && (shapes || drafts)) throw Error('Diagnostic camera requires packaged model geometry');
     await startGame(container, host, {
-      ...(diagnosticView ? { diagnosticView } : {}),
+      ...(diagnosticView ? { diagnosticView, diagnosticPresentation: presentation } : {}),
       onReady() {
         title.hidden = true;
         container.hidden = false;
