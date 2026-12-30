@@ -56,7 +56,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     const dimensions = startupDimensions(container, { width: window.innerWidth, height: window.innerHeight,
       density: devicePixelRatio }, QUALITY[options.quality ?? 'medium']);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
-      !profile.night, dimensions.textureDimension, () => {
+      true, dimensions.textureDimension, () => {
         parts = import('./rendering/node-scene');
         parts.catch(() => {});
         return WebGPUGraphics.openForGame(undefined, dimensions.textureDimension);

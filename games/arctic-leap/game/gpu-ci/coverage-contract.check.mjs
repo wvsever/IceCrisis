@@ -31,9 +31,9 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 23);
-  assert.equal(requiredProbes('capability', 'webgl2').length, 20);
-  for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs', 'pb09-registered.spec.mjs'])
+  assert.equal(rows.length, 24);
+  assert.equal(requiredProbes('capability', 'webgl2').length, 21);
+  for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'wg04-playable-night.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs', 'pb09-registered.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
   assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === rows.length);
 });
@@ -290,5 +290,25 @@ test('live recovery receipt is mandatory on both lanes and rejects inconsistent 
       const bad=structuredClone(good);mutate(bad);
       assert.equal(accepted(input(bad)),false,api+' '+mutate.toString());
     }
+  }
+});
+
+test('playable polar-night receipts require exact backend, actual frames and frozen gameplay', () => {
+  for (const api of ['webgpu', 'webgl2']) {
+    const row = requiredProbes('capability', api).find(r => r.file === 'wg04-playable-night.spec.mjs');
+    const graphics = { backend: api, phase: 'ready', gpuFailure: null, gpuFramesCompleted: 2 };
+    const good = { head, requested: api, actual: api, status: 'playable-night', light: 'aurora', quality: 'low',
+      seed: 123, before: graphics, after: graphics, draws: 2, triangles: 10, airborneTick: 12, frozenTick: 15,
+      pausedTick: 15, canvasRemoved: true, errors: [], external: [] };
+    const accepted = value => !inspectRequired({ suite: 'capability', backend: api, head,
+      tests: [{ name: row.file + ' > ' + row.title, outcome: 'expected',
+        attempts: [{ status: 'passed', witnesses: [record('wg04-playable-night', value)] }] }] }).some(m => m.title === row.title);
+    assert.ok(accepted(good));
+    for (const bad of [{ ...good, head: 'b'.repeat(40) }, { ...good, actual: api === 'webgpu' ? 'webgl2' : 'webgpu' },
+      { ...good, light: 'daylight' }, { ...good, draws: 0 }, { ...good, pausedTick: 16 },
+      { ...good, canvasRemoved: false }, { ...good, after: { ...graphics, phase: 'lost' } },
+      { ...good, errors: ['GPU error'] }, { ...good, external: ['https://example.invalid'] }])
+      assert.equal(accepted(bad), false);
+    if (api === 'webgpu') assert.equal(accepted({ ...good, after: { ...graphics, gpuFramesCompleted: 0 } }), false);
   }
 });
