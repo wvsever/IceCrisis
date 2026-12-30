@@ -7,6 +7,22 @@ export function newDomainValue(w, head, backend) {
   const base = { head, requested: backend, actual: backend, status: 'verified', errors: [], external: [] };
   const frame = { requested: backend, actual: backend, draws: 1, triangles: 2, distinctColors: 17 };
   if (w.pb09) return syntheticPb09(head, backend);
+  if (w.liveRecovery) {
+    const snapshot=(tick,device,canvas,generation,paused,frames)=>({
+      identity:{actual:backend,canvas,device:backend==='webgpu'?device:null,view:3,
+        requestedDevice:backend==='webgpu',requestedDeviceCount:backend==='webgpu'?generation+1:0},
+      graphics:{backend,phase:'ready',startup:{requested:backend,selected:backend},
+        ...(backend==='webgpu'?{gpuFailure:null,gpuFramesCompleted:frames,nodePresentedFrames:frames+1,
+          recovery:{phase:generation?'recovered':'idle',generation,attempts:generation,failure:null},
+          lastDeviceLoss:generation?{reason:'destroyed'}:null,recoveryCleanupFailure:null}:{})},
+      state:{tick,score:{fish:0}},aim:{yaw:0},camera:{position:[0,1,2]},
+      drawn:{passes:{main:{calls:1,triangles:1}}},seed:123,paused,canvasCount:1});
+    const before=snapshot(10,2,1,0,true,2);
+    const disposed={phase:'disposed',detached:true,canvasCount:0,deviceLoss:backend==='webgpu'?'destroyed':null};
+    if(backend==='webgl2') return {...base,status:'webgl2-control-no-native-recovery',before,disposed};
+    return {...base,status:'native-game-device-destroyed-and-replaced',before,after:snapshot(10,5,4,1,true,0),
+      resumed:snapshot(17,5,4,1,false,3),loss:'destroyed',oldDetached:true,disposed};
+  }
   if (w.playableLoss) {
     const snap=(tick,frames,phase='ready')=>({actual:'webgpu',paused:phase==='lost',
       graphics:{backend:'webgpu',phase,gpuFailure:phase==='lost'?'Device lost':null,recovery:{phase:phase==='lost'?'failed':'idle'},gpuFramesCompleted:frames,nodePresentedFrames:frames,
