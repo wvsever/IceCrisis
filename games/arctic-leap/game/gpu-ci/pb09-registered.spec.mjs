@@ -3,10 +3,11 @@ import { createServer } from 'vite';
 import { execFileSync } from 'node:child_process';
 import { reviewHead, reviewAssetSha256 } from '../e2e/pb10-node.mjs';
 import { sha256 } from '../e2e/runtime-evidence.mjs';
+import { PB09_TEST, PB09_WITNESS, PB09_SCOPE, pb09Cases, validPb09Receipt } from './pb09-receipt-contract.mjs';
 
 // An independent live Fur witness, not the older NodeBearCoat or PB-10
 // environment-lighting ablations. Native software lanes must never skip.
-test('PB-09 registered live fur optics and animated lighting on actual requested backend', async ({ page, browser }, info) => {
+test(PB09_TEST, async ({ page, browser }, info) => {
   test.setTimeout(240_000);
   const requested = process.env.GPU_CI_BACKEND, head = reviewHead();
   expect(['webgpu', 'webgl2']).toContain(requested);
@@ -31,23 +32,13 @@ test('PB-09 registered live fur optics and animated lighting on actual requested
     expect(status.status, status.reason).toBe('ready');
     expect(status.actual).toBe(requested);
     expect(status.glbSha256).toBe(approved);
-    expect(status.glbSha256).toBe(await reviewAssetSha256('polar-bear-cub.glb'));
-    expect(status.levelsSha256).toBe(await reviewAssetSha256('polar-bear-cub.levels'));
+    const identity = { approvedGlbSha256: approved, localGlbSha256: await reviewAssetSha256('polar-bear-cub.glb'),
+      localLevelsSha256: await reviewAssetSha256('polar-bear-cub.levels') };
+    expect(status.glbSha256).toBe(identity.localGlbSha256);
+    expect(status.levelsSha256).toBe(identity.localLevelsSha256);
     expect(status.locks).toBeGreaterThan(0);
     expect(status.clips).toContain('walk');
-    const baseline = { distance: 'close', phase: 0.25, angle: 0.8, wet: 0, snow: 0 };
-    const cases = [
-      { ...baseline, name: 'close-dry' },
-      { ...baseline, name: 'close-grazing', angle: 2.2, compare: 'close-dry' },
-      { ...baseline, name: 'close-wet', wet: 1, compare: 'close-dry' },
-      { ...baseline, name: 'close-snow', snow: 1, compare: 'close-dry' },
-      { ...baseline, name: 'game-dry', distance: 'game' },
-      { ...baseline, name: 'game-walk', distance: 'game', phase: 0.5, compare: 'game-dry' },
-      { ...baseline, name: 'game-light', distance: 'game', phase: 0.5, angle: 2.2, compare: 'game-walk' },
-      { ...baseline, name: 'far-dry', distance: 'far' },
-      { ...baseline, name: 'far-grazing', distance: 'far', angle: 2.2, compare: 'far-dry' },
-      { ...baseline, name: 'close-repeat', compare: 'close-dry' },
-    ];
+    const cases = pb09Cases;
     const frames = [];
     try {
       for (const item of cases) {
@@ -89,8 +80,9 @@ test('PB-09 registered live fur optics and animated lighting on actual requested
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
     expect(failedResources).toEqual([]);
-    await info.attach('pb09-registered-live-optics', { body: JSON.stringify({ head, requested, actual: status.actual,
-      status: 'rendered', browser: browser.version(), asset: status, frames, errors, external, failedResources,
-      scope: 'registered DEV baseline; live node coat; controlled software GPU fixture; not production or physical GPU qualification' }, null, 2), contentType: 'application/json' });
+    const receipt = { head, requested, actual: status.actual, status: 'rendered', browser: browser.version(),
+      asset: status, identity, frames, errors, external, failedResources, scope: PB09_SCOPE };
+    expect(validPb09Receipt(receipt, head, requested), 'complete PB-09 receipt').toBe(true);
+    await info.attach(PB09_WITNESS, { body: JSON.stringify(receipt, null, 2), contentType: 'application/json' });
   } finally { await server.close(); }
 });

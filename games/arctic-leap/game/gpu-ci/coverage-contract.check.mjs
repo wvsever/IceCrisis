@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { requiredProbes, inspectRequired } from './coverage-contract.mjs';
 import { newDomainValue } from './domain-receipt-fixtures.mjs';
+import './pb09-receipt-contract.check.mjs';
 
 const head = 'a'.repeat(40), backend = 'webgpu';
 const record = (name, value) => ({ name, body: JSON.stringify(value) });
@@ -30,11 +31,11 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 20);
-  assert.equal(requiredProbes('capability', 'webgl2').length, 18);
+  assert.equal(rows.length, 21);
+  assert.equal(requiredProbes('capability', 'webgl2').length, 19);
   for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
-  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 20);
+  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === rows.length);
 });
 
 test('ice and composition standalone receipts reject wrong head, backend and incomplete results', () => {
