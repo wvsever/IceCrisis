@@ -114,10 +114,10 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).toVar();
 
   // Paint. The cover map is ranked: a threshold t bares the share t of the area. The edge is a few texels wide near by; far
-  // away it widens until the average of a pixel gives that same share, so a wall keeps its colour at any distance.
+  // away every pixel shows that share, so a wall neither changes colour nor turns blotchy with distance.
   const bared = varying(tint.a.mul(tint.a)).mul(patchy.mul(1.5).add(0.25)).saturate().toVar();
   const crisp = mix(45, 1, pow(spread.mul(1.7).saturate(), 0.6)).toVar();
-  const over = c.a.sub(bared), covered = over.mul(crisp).add(0.5).add(bared.sub(0.5).negate().mul(crisp.reciprocal().oneMinus())).saturate().toVar();
+  const over = c.a.sub(bared), covered = mix(bared.oneMinus(), over.mul(45).add(0.5).saturate(), crisp.sub(1).div(44)).toVar();
   const shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).div(stats.x).toVar();
   const chalk = smoothstep(0.35, 0.8, patchy.mul(0.5).add(large.mul(0.5))).mul(0.16);
   const coat = mix(paint, paint.dot(vec3(0.3, 0.6, 0.1)).mul(0.8).add(0.12).mul(vec3(1, 0.99, 0.96)), chalk).mul(mix(float(1), shade, piece.w)).toVar();
