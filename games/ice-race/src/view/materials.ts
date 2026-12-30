@@ -50,7 +50,12 @@ export function slopeTexture(noise: Texture): Texture {
 const slopes = new WeakMap<Texture, Texture>();
 const slopeOf = (noise: Texture) => { let t = slopes.get(noise); if (!t) slopes.set(noise, t = slopeTexture(noise)); return t; };
 
-const WORLD_VERTEX = '#include <worldpos_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(mat3(modelMatrix) * objectNormal);';
+const WORLD_VERTEX = `#include <worldpos_vertex>
+#ifdef USE_INSTANCING
+ vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+#else
+ vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(mat3(modelMatrix) * objectNormal);
+#endif`;
 /** Tilts a normal in view space against a slope given in the world. */
 const TILT = 'vec3 tilted(vec3 n, vec3 g) { vec3 v = (viewMatrix * vec4(g, 0.0)).xyz; return normalize(n - (v - dot(v, n) * n)); }';
 

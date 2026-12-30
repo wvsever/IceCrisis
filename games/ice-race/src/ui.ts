@@ -1,6 +1,6 @@
 import { COLORS, type FromServer, type Player } from './net/protocol.ts';
 import { lapOf, LAPS, MAX_PLAYERS, MIN_PLAYERS, ranking, RATE, speedOf, type Race } from './sim/race.ts';
-import { LINE } from './sim/track.ts';
+import { BERGS, LINE } from './sim/track.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
 export const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -46,6 +46,8 @@ export function showRace(race: Race, mine: number, watch: number, players: (Play
   const c = get<HTMLCanvasElement>('map').getContext('2d')!; c.clearRect(0, 0, 400, 330); c.lineJoin = 'round';
   const line = new Path2D(); LINE.forEach((p, n) => { if (n % 4 === 0) line.lineTo(...spot(p.x, p.z)); }); line.closePath();
   c.lineWidth = 22; c.strokeStyle = 'rgba(4,22,33,.7)'; c.stroke(line); c.lineWidth = 13; c.strokeStyle = 'rgba(242,250,253,.85)'; c.stroke(line);
+  // The icebergs in the channel.
+  c.fillStyle = '#4fa3c4'; for (const o of BERGS) { const [x, y] = spot(o.x, o.z); c.beginPath(); c.ellipse(x, y, 7, 3.5, Math.atan2(o.tz, o.tx), 0, 7); c.fill(); }
   const [sx, sy] = spot(LINE[0]!.x, LINE[0]!.z); c.fillStyle = '#071c28'; c.fillRect(sx - 9, sy - 2, 18, 5);
   for (const n of [...order].reverse().sort((i) => (i === mine ? 1 : 0))) { const [x, y] = spot(race.boats[n]!.x, race.boats[n]!.z); c.beginPath(); c.arc(x, y, n === mine ? 13 : 10, 0, 7); c.fillStyle = hex(players[n]?.color ?? 5); c.fill(); c.lineWidth = n === mine ? 5 : 3; c.strokeStyle = n === mine ? '#fff' : '#071c28'; c.stroke(); }
 }

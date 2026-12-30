@@ -4,6 +4,7 @@ import { REFUSED, TAKEN_OVER, type FromClient, type FromServer } from './protoco
 export class Connection {
   race: string | null;
   private socket: WebSocket | null = null;
+  private tries = 0;
   private readonly name: string;
   private readonly hear: (m: FromServer) => void;
   private readonly status: (s: 'open' | 'lost' | 'elsewhere' | 'refused') => void;
@@ -16,7 +17,7 @@ export class Connection {
   private open() {
     const url = new URL('ws', location.href.split(/[?#]/)[0]); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = this.socket = new WebSocket(url);
-    socket.onopen = () => { this.status('open'); this.send({ t: 'join', race: this.race, name: this.name, token: this.race && ticket(this.race) }); };
+    socket.onopen = () => { this.tries = 0; this.status('open'); this.send({ t: 'join', race: this.race, name: this.name, token: this.race && ticket(this.race) }); };
     socket.onmessage = (e) => {
       const m = JSON.parse(e.data as string) as FromServer;
       if (m.t === 'you') { this.race = m.race; try { sessionStorage.setItem(`ice-race:${m.race}`, m.token); } catch { /* Private windows may refuse: then a reload makes a new player. */ } }
@@ -25,7 +26,8 @@ export class Connection {
     socket.onclose = (e) => {
       if (e.code === TAKEN_OVER) return this.status('elsewhere');
       if (e.code === REFUSED) return this.status('refused');
-      this.status('lost'); setTimeout(() => this.open(), 1000);
+      this.status('lost'); // The boat waits only two seconds, so the first attempts follow quickly.
+      setTimeout(() => this.open(), this.tries++ < 8 ? 200 : 1000);
     };
   }
 }

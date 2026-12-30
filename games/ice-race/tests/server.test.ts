@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runGame } from '../server/game.ts';
-import { Room, type Line } from '../server/room.ts';
+import { AWAY, Room, type Line } from '../server/room.ts';
 import type { FromClient, FromServer } from '../src/net/protocol.ts';
 import { encode, LAPS, RATE, speedOf, unpack } from '../src/sim/race.ts';
 import { bot } from './bot.ts';
@@ -78,6 +78,17 @@ describe('room', () => {
     expect(room.join(back, 'P0', token, [])).toBe(ids[0]);
     expect(back.last('room').grid).toContain(ids[0]);
     expect(back.last('room').host).toBe(ids[0]);
+  });
+  it('keeps a boat for two seconds, counted from the last sign of life', () => {
+    expect(AWAY).toBe(2000);
+    for (const [away, same] of [[1900, true], [2100, false]] as const) {
+      const { room, lines, ids } = party(3), token = lines[1]!.last('you').token, now = Date.now();
+      room.hear(ids[0]!, { t: 'start' });
+      lines[1]!.heard = now - 1500; room.leave(ids[1]!, lines[1]!, now);
+      room.tidy(now - 1500 + away);
+      expect(room.join(new Fake(), 'P1', token, []) === ids[1]).toBe(same);
+      expect(room.phase).toBe('race');
+    }
   });
   it('treats a copied tab as another player', () => {
     const { room, lines, ids } = party(1);
