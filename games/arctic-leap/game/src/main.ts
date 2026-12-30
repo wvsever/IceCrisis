@@ -63,7 +63,8 @@ start.addEventListener('click', async () => {
       import.meta.env.ARCTIC_LEAP_VPT_CAMERA === '1', parameters.has('debug'), location.hostname);
     const presentation = diagnosticPresentation(diagnosticView, parameters.get('vptLight') ?? undefined,
       parameters.get('vptSurface') ?? undefined, backendRequest(parameters.has('debug'), parameters.get('backend')), parameters.get('vptPose') ?? undefined, parameters.get('vptEnvironment') ?? undefined,
-      parameters.has('vptCameraBatch') ? parameters.get('vptCameraBatch') === '1' : undefined);
+      parameters.has('vptCameraBatch') ? parameters.get('vptCameraBatch') === '1' : undefined,
+      parameters.has('vptCameraSequence') ? parameters.get('vptCameraSequence') === '1' : undefined);
     if (diagnosticView && parameters.has('fur')) throw Error('Diagnostic presentation disallows unlabelled fur overrides');
     if (diagnosticView && (shapes || drafts)) throw Error('Diagnostic camera requires packaged model geometry');
     await startGame(container, host, {
