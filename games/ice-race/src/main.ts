@@ -18,6 +18,9 @@ import { World } from './view/world.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
 const note = (s: string) => { get('note').textContent = s; }, query = new URLSearchParams(location.search);
+// Local-only, opt-in scenery capture. Never enables controls on a hosted game.
+const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+let capturePaused = false;
 const store = { read: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* The name is then asked again. */ } } };
 
 let renderer: WebGLRenderer;
@@ -147,15 +150,16 @@ if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(do
 const world = new World(renderer, spray, sound), foam = foamTexture(world.noise);
 world.scene.add(spray.points);
 
-let now = 0, last = performance.now(), due = 0, hudDue = 0, slow = 0, ratio = Math.min(devicePixelRatio, 1.5);
+let now = 0, last = performance.now(), due = 0, hudDue = 0, slow = 0, ratio = captureMode ? 1 : Math.min(devicePixelRatio, 1.5);
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); spray.height = renderer.domElement.height; }
 addEventListener('resize', resize); resize();
 
 function frame(stamp: number) {
   requestAnimationFrame(frame);
+  if (capturePaused) return;
   const seconds = Math.min(0.25, Math.max(0, (stamp - last) / 1000)); last = stamp; now += seconds;
   // A graphics card that cannot keep up draws fewer pixels.
-  if (document.hasFocus() && drawn) { slow = seconds > 0.024 ? slow + seconds : Math.max(0, slow - seconds * 2); if (slow > 3 && ratio > 0.6) { ratio = Math.max(0.6, ratio * 0.8); slow = 0; resize(); } }
+  if (!captureMode && document.hasFocus() && drawn) { slow = seconds > 0.024 ? slow + seconds : Math.max(0, slow - seconds * 2); if (slow > 3 && ratio > 0.6) { ratio = Math.max(0.6, ratio * 0.8); slow = 0; resize(); } }
 
   const racing = !!pilot && room?.phase === 'race', mine = pilot?.mine ?? -1;
   if (pilot) {
@@ -214,3 +218,31 @@ loadModels(() => {}).then(async (m) => {
   world.furnish(m); shoal = fish; world.scene.add(shoal.root); models = m;
 }).catch( (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
 if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };
+
+/** Fixed-camera, fixed-time evidence from the actual game renderer, with no menus or HUD. */
+if (captureMode) {
+  (window as unknown as { iceRaceCapture: unknown }).iceRaceCapture = {
+    get ready() { return drawn && !!models; },
+    capture(position: [number, number, number], target: [number, number, number], fov: number, time: number) {
+      if (!drawn || !models || connection) throw new Error('Capture requires loaded models and an offline menu scene');
+      if (![...position, ...target, fov, time].every(Number.isFinite) || fov < 25 || fov > 100 || time < 0) throw new Error('Invalid capture camera');
+      capturePaused = true;
+      camera.position.set(...position); camera.lookAt(...target);
+      camera.fov = fov; camera.updateProjectionMatrix();
+      focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
+      world.update(time, camera.position, focus, renderer.domElement.height, [], [], 0);
+      renderer.render(world.scene, camera);
+      const gl = renderer.getContext();
+      if (gl.isContextLost() || !(gl instanceof WebGL2RenderingContext)) throw new Error('WebGL 2 capture unavailable');
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      // Read the real framebuffer immediately after rendering, before the browser clears it.
+      return {
+        png: renderer.domElement.toDataURL('image/png'),
+        width: renderer.domElement.width, height: renderer.domElement.height,
+        backend: 'webgl2', version: gl.getParameter(gl.VERSION),
+        gpu: gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+        draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+      };
+    },
+  };
+}

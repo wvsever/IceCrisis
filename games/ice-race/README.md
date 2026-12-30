@@ -25,6 +25,20 @@ If the link does not open for others, the firewall of the computer is the usual 
 | `npm test` | Tests the rules, the server and play over a slow connection, in Node |
 | `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. `node e2e/race.mjs 2 15` is a short one with two. Pictures go to `test-results/` |
 
+## Visual scenery screenshots
+
+The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then uses headless Chromium and SwiftShader WebGL 2 to capture twelve fixed camera views at 1920 × 1080. The output artifact contains original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
+
+To reproduce locally with Chromium installed:
+
+```sh
+npm run build
+npx playwright install chromium
+node e2e/scenery.mjs
+```
+
+Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue.
+
 ## Play
 
 | Input | Action |

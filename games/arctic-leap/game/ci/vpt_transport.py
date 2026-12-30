@@ -13,9 +13,10 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def verify_transport(files, origin, backend, repository):
+def verify_transport(files, origin, backend, repository, profile='targeted', suite='engine', case='witness'):
     if 'ci-evidence-index.json' not in files:
-        require('ci-build.sha256' not in files, 'partial transport index')
+        require(profile == 'targeted' and suite == 'engine' and case == 'witness' and
+                'ci-build.sha256' not in files, 'missing or partial transport index')
         return {'status': 'historical-index-unavailable'}
     index = json.loads(files['ci-evidence-index.json'])
     expected = dict(schemaVersion=1, type='VPT_CI_TRANSPORT_INDEX',
@@ -23,11 +24,12 @@ def verify_transport(files, origin, backend, repository):
                     head=origin['head'], stage=origin['stage'], revision=origin['revision'],
                     modelSha256=origin['modelSha256'], requestedBackend=backend,
                     runId=origin['producerRun'], runAttempt=origin['producerAttempt'],
-                    buildInventorySha256=origin['inventoryDigest'], profile='targeted')
+                    buildInventorySha256=origin['inventoryDigest'], profile=profile)
     require(all(index.get(k) == v for k, v in expected.items()), 'transport index identity mismatch')
     require(sha(files['ci-build.sha256']) == origin['inventoryDigest'], 'build inventory digest mismatch')
-    require(index.get('suite', 'engine') == 'engine' and index.get('case', 'witness') == 'witness',
-            'unsupported targeted catalogue scope')
+    require(index.get('suite', 'engine' if profile == 'targeted' else None) == suite and
+            index.get('case', 'witness' if profile == 'targeted' else None) == case,
+            'transport catalogue scope mismatch')
     rows = index['files']
     paths = [r['path'] for r in rows]
     require(len(paths) == len(set(paths)) and set(paths) == set(files) - {'ci-evidence-index.json'},
@@ -50,7 +52,8 @@ def verify_transport(files, origin, backend, repository):
                     len(files[original]) == r['bytes'] and sha(files[original]) == r['sha256'],
                     'omitted attachment does not match retained original')
     return {'status': 'verified', 'indexSha256': sha(files['ci-evidence-index.json']),
-            'omittedAttachments': len(removed), 'limitations': index['limitations']}
+            'omittedAttachments': len(removed), 'limitations': index['limitations'],
+            'profile': profile, 'suite': suite, 'case': case, 'catalogueSlice': index.get('catalogueSlice')}
 
 
 def verify_provenance(receipt, backend, origin):
