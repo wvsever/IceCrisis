@@ -25,7 +25,7 @@ class CompactRegions(unittest.TestCase):
                       [.12,.10,.2],[0.,.30,0.],[.12,.30,.15]])
         n = np.array([[0.,-1.,0.],[1.,0.,0.],[0.,1.,0.],
                       [1.,0.,0.],[1.,0.,0.],[0.,-1.,0.]])
-        regions = masks(neck=1, limb=1, head=[0,1,0,0,0,0],
+        regions = masks(neck=[1,1,1,0,0,1], limb=1, head=[0,1,0,0,0,0],
                         ear=[0,0,1,0,0,0], paw=[0,0,0,1,0,0])
         np.testing.assert_array_equal(length_factor(q,n,regions),np.ones(len(q)))
 
