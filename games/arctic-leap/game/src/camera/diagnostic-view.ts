@@ -18,8 +18,11 @@ export const EXTENDED_DIAGNOSTIC_VIEWS = [
   'hindlimb-left',
   'hindlimb-right',
 ] as const;
+export const FEATURE_DIAGNOSTIC_VIEWS = [
+  'eye-left', 'eye-right', 'eyelids-left', 'eyelids-right', 'ear-left', 'ear-right', 'fore-toes-claws-left', 'fore-toes-claws-right', 'hind-toes-claws-left', 'hind-toes-claws-right'
+] as const;
 export const DIAGNOSTIC_VIEWS = ['front', 'rear', 'left', 'right', 'three-quarter', 'elevated',
-  'face', 'front-left-paw', 'front-right-paw', 'rear-left-paw', 'rear-right-paw', ...EXTENDED_DIAGNOSTIC_VIEWS] as const;
+  'face', 'front-left-paw', 'front-right-paw', 'rear-left-paw', 'rear-right-paw', ...EXTENDED_DIAGNOSTIC_VIEWS, ...FEATURE_DIAGNOSTIC_VIEWS] as const;
 export type DiagnosticView = typeof DIAGNOSTIC_VIEWS[number];
 export const isDiagnosticView = (value: unknown): value is DiagnosticView =>
   typeof value === 'string' && DIAGNOSTIC_VIEWS.some(view => view === value);

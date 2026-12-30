@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIAGNOSTIC_VIEWS, EXTENDED_DIAGNOSTIC_VIEWS } from '../src/camera/diagnostic-view';
+import { DIAGNOSTIC_VIEWS, EXTENDED_DIAGNOSTIC_VIEWS, FEATURE_DIAGNOSTIC_VIEWS } from '../src/camera/diagnostic-view';
 import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose } from '../e2e/bear-anatomy-catalogue';
 
 describe('VPT-01C anatomical case registry', () => {
@@ -16,8 +16,10 @@ describe('VPT-01C anatomical case registry', () => {
     expect(selectAnatomyCases('full')).toBe(ANATOMY_CASES);
     expect(selectAnatomyCases('extended')).toHaveLength(16);
     expect(selectAnatomyCases('extended').map(c => c.view)).toEqual([...EXTENDED_DIAGNOSTIC_VIEWS]);
-    expect(ANATOMY_CASES.filter(c => c.kind === 'diagnostic-preview').map(c => c.view)).toEqual([...DIAGNOSTIC_VIEWS]);
-    expect(selectAnatomyCases('full')).toHaveLength(107);
+    expect(ANATOMY_CASES.filter(c => c.kind === 'diagnostic-preview').map(c => c.view)).toEqual(DIAGNOSTIC_VIEWS.filter(view => !FEATURE_DIAGNOSTIC_VIEWS.some(feature => feature === view)));
+    expect(selectAnatomyCases('full')).toHaveLength(117);
+    expect(selectAnatomyCases('features').map(c => c.view)).toEqual([...FEATURE_DIAGNOSTIC_VIEWS]);
+    expect(selectAnatomyCases('features').every(c => c.diagnosticLight === 'neutral' && c.diagnosticSurface === 'coat')).toBe(true);
     expect(selectAnatomyCases('metrics')).toHaveLength(4);
     expect(selectAnatomyCases('skeleton')).toHaveLength(4);
     expect(selectAnatomyCases('reference')).toHaveLength(17);
