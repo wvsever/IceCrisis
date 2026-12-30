@@ -81,7 +81,10 @@ async function screenshot(page: Page, css: string) {
     return added;
   }, css);
   try {
-    return await page.screenshot({ type: 'png', scale: 'device', timeout: 30_000 });
+    // Full-resolution software compositor readback can exceed the normal page
+    // operation budget. Keep a finite per-image deadline and the caller's
+    // existing test/job deadlines; never retry or skip a failed checkpoint.
+    return await page.screenshot({ type: 'png', scale: 'device', timeout: 90_000 });
   } finally {
     await sheet.evaluate(added => {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(other => other !== added);
