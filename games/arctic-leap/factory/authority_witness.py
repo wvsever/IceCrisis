@@ -4,9 +4,21 @@ The adapter must implement linearizable, durable read(epoch) and
 advance(epoch, expected, successor) (compare-and-swap, no reset or rewind).
 A timeout is ambiguous, not evidence that an advance failed. No adapter or
 credentials are provisioned by this module.
+
+Adapter calls run while SQLite's sole writer slot is held. The guard stops
+waiting after a deadline, on a separate thread, so adapters must be thread safe.
+It cannot cancel the adapter call: a late advance may still take effect, which
+the exact checkpoint comparison then fences.
 """
+import queue
 import re
 import secrets
+import threading
+import time
+
+WITNESS_DEADLINE_SECONDS=5
+# Bounds threads left behind by a hung adapter.
+MAX_OUTSTANDING_CALLS=8
 
 class WitnessError(ValueError):
     pass
@@ -28,10 +40,38 @@ class WitnessGuard:
         require(valid_token(epoch),"WITNESS_INVALID_EPOCH")
         self.adapter=adapter
         self.epoch=epoch
+        self.slots=threading.BoundedSemaphore(MAX_OUTSTANDING_CALLS)
+
+    def call(self,operation,*args):
+        """One adapter call, never retried; TimeoutError leaves its effect unknown."""
+        end=time.monotonic()+WITNESS_DEADLINE_SECONDS
+        if not self.slots.acquire(timeout=WITNESS_DEADLINE_SECONDS):
+            raise TimeoutError
+        outcome=queue.SimpleQueue()
+        def run():
+            try:
+                result=(operation(*args),None)
+            except BaseException as exc:
+                result=(None,exc)
+            finally:
+                self.slots.release()
+            outcome.put(result)
+        try:
+            threading.Thread(target=run,daemon=True).start()
+        except BaseException:
+            self.slots.release()
+            raise
+        try:
+            value,error=outcome.get(timeout=max(0,end-time.monotonic()))
+        except queue.Empty:
+            raise TimeoutError from None
+        if error is not None:
+            raise error
+        return value
 
     def remote(self):
         try:
-            return checkpoint(self.adapter.read(self.epoch))
+            return checkpoint(self.call(self.adapter.read,self.epoch))
         except WitnessError:
             raise
         except Exception:
@@ -60,7 +100,7 @@ class WitnessGuard:
                           (*successor,self.epoch,*previous))
         require(result.rowcount==1,"WITNESS_STATE_DIVERGED")
         try:
-            confirmed=checkpoint(self.adapter.advance(self.epoch,previous,successor))
+            confirmed=checkpoint(self.call(self.adapter.advance,self.epoch,previous,successor))
         except WitnessError:
             raise
         except Exception:

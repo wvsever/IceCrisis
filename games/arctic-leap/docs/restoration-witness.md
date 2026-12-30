@@ -94,7 +94,8 @@ receipt authorization or permission to resume service. The original full
 restoration verifier and guarded authority reads/writes remain unchanged.
 
 No state repair, witness advance, retry, reset, epoch retirement, restore,
-live adapter, production readiness or activation is authorized. The witness
+live adapter, production readiness or activation is authorized. The guard
+bounds its wait for each witness call (#79) but cannot cancel it, so the witness
 transport must still supply its own independently bounded deadlines. The
 synthetic tests cover actual before/after-CAS failures, local-ahead and token
 conflict, invalid/unstable observations and transient source substitution.
