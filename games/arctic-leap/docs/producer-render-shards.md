@@ -8,17 +8,16 @@ No routing filters are broadened. No image cache, skipped required evidence or r
 
 ## Controlled sequential comparison
 
-A pull request always uses two shards and the `pr-regression` profile. A manual dispatch keeps the sequential `full-review` default, and can instead select `render_profile` and `scene_layout`. To compare layouts, dispatch the workflow twice at one commit with the same profile: once `sequential`, once `sharded`. Asset generation uses one runner in both.
+A pull request always uses two shards and the `pr-regression` profile. A manual dispatch keeps the sequential `full-review` default, and can instead select `render_profile` and `scene_layout`. Two runs cannot be compared, even at one commit: each run generates its assets again, and the Blender masters and the bear GLB are not byte-identical between runs. `scene_layout=compare` therefore renders one generated package in both layouts in the same run; the reconstructed sharded scene is the retained one.
 
-Save the API answers and the final artifact of each run, then summarize and compare them offline:
+Save the API answers, the `arctic-leap-producer-scene-HEAD` artifact (sequential) and the final `arctic-leap-producer-HEAD` artifact (sharded), then compare offline:
 
 ```sh
 gh api repos/wvsever/IceCrisis/actions/runs/RUN > run.json
 gh api 'repos/wvsever/IceCrisis/actions/runs/RUN/jobs?per_page=100' > jobs.json
-python3 games/arctic-leap/factory/producer_ci_timing.py observe --run run.json --jobs jobs.json --scene ARTIFACT/review/scene --out sharded.json
+python3 games/arctic-leap/factory/producer_ci_timing.py observe --run run.json --jobs jobs.json --scene SEQUENTIAL/scene --out sequential.json
+python3 games/arctic-leap/factory/producer_ci_timing.py observe --run run.json --jobs jobs.json --scene FINAL/review/scene --out sharded.json
 python3 games/arctic-leap/factory/producer_ci_timing.py compare --sequential sequential.json --sharded sharded.json
 ```
 
-`observe` records the exact head, queue and wall time per job and stage, total runner minutes, render time per view and peak RSS. It refuses incomplete, failed, mixed-attempt or wrong-head evidence. `compare` refuses different commits, scene inputs, profiles or views. Each layout is one observation on shared runners, not a distribution.
-
-First sharded observation, run [52680309325](https://github.com/wvsever/IceCrisis/actions/runs/52680309325) at `88cc28dd2304e5e9b6861c3a8c78c4c323476b0c` (`pr-regression`): 916 s from first job start to last job end, 17.2 runner minutes, longest queue 657 s, scene workers 84.5 s and 109.6 s for 172.8 s of rendering, peak RSS 955,514,880 bytes. No sequential run at that commit exists, so no speedup is claimed.
+`observe` records the exact head, queue and wall time per job and stage, runner time, render time per view and peak RSS. It refuses incomplete, failed, mixed-attempt or wrong-head evidence. `compare` covers the scene jobs only and refuses different runs, scene inputs, profiles or views. Each layout is one observation on shared runners, not a distribution.

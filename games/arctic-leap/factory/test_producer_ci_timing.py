@@ -14,7 +14,7 @@ HEAD = "a" * 40
 WORKFLOW = Path(__file__).resolve().parents[3] / ".github/workflows/arctic-leap-producer.yml"
 
 
-def fixture(sharded, run_id=1, name="pr-regression"):
+def fixture(sharded, run_id=1, name="pr-regression", both=False):
     def row(view):
         return {"file": view + ".png", "sha256": "c" * 64, "renderSeconds": 2.0}
     frames = [dict(s, **row(s["name"])) for s in plan(4, 2, 1)]
@@ -29,12 +29,12 @@ def fixture(sharded, run_id=1, name="pr-regression"):
         render["renderShardMetrics"] = []
     review = {"head": HEAD, "synthetic": False, "artisticAcceptance": False,
               "runtimeAcceptance": False, "render": render}
-    scenes = ["scene-0", "scene-1"] if sharded else ["scene"]
+    scenes = ["scene", "scene-0", "scene-1"] if both else ["scene-0", "scene-1"] if sharded else ["scene"]
     # (name, created, started, completed) in seconds after the hour.
     times = [("Generate canonical assets (all)", 0, 30, 90),
              ("Assemble exact-head canonical assets", 90, 100, 110),
              ("Producer review (source)", 110, 120, 150)]
-    times += [(f"Producer review ({s})", 110, 125, 185 if sharded else 245) for s in scenes]
+    times += [(f"Producer review ({s})", 110, 125, 245 if s == "scene" else 185) for s in scenes]
     end = max(t[3] for t in times)
     times.append(("produce", end, end + 5, end + 25))
     def stamp(value):
@@ -59,24 +59,27 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(result["scene"]["renderSecondsTotal"], 88.0)
 
     def test_controlled_comparison(self):
-        result = compare(observe(*fixture(False, 1)), observe(*fixture(True, 2)))
-        self.assertEqual(result["runs"], {"sequential": 1, "sharded": 2})
-        self.assertEqual(result["measures"]["reviewStageSeconds"],
-                         {"sequential": 125.0, "sharded": 65.0, "shardedMinusSequential": -60.0})
-        self.assertEqual(result["measures"]["totalRunnerMinutes"]["shardedMinusSequential"], 0.0)
+        result = compare(observe(*fixture(False, both=True)), observe(*fixture(True, both=True)))
+        self.assertEqual(result["runId"], 1)
+        self.assertEqual(result["measures"]["sceneStageSeconds"],
+                         {"sequential": 120.0, "sharded": 60.0, "shardedMinusSequential": -60.0})
+        self.assertEqual(result["measures"]["sceneRunnerSeconds"]["shardedMinusSequential"], 0.0)
 
     def test_uncontrolled_comparisons_refused(self):
-        a, b = observe(*fixture(False, 1)), observe(*fixture(True, 2))
+        a, b = observe(*fixture(False, both=True)), observe(*fixture(True, both=True))
         with self.assertRaisesRegex(ValueError, "One sequential and one sharded"):
             compare(b, b)
         with self.assertRaisesRegex(ValueError, "different revisions"):
             compare(dict(a, head="d" * 40), b)
+        # Every run generates its own package, so two runs never share an input.
+        with self.assertRaisesRegex(ValueError, "different revisions or runs"):
+            compare(observe(*fixture(False, 2)), b)
         other = copy.deepcopy(a)
         other["scene"]["sceneInputSHA256"] = "d" * 64
         with self.assertRaisesRegex(ValueError, "different assets or profiles"):
             compare(other, b)
         with self.assertRaisesRegex(ValueError, "different assets or profiles"):
-            compare(observe(*fixture(False, 1, "full-review")), b)
+            compare(observe(*fixture(False, 1, "full-review", both=True)), b)
 
     def test_incomplete_failed_or_mixed_evidence_refused(self):
         def change(target, **values):
@@ -106,7 +109,7 @@ class TimingTests(unittest.TestCase):
         text = WORKFLOW.read_text()
         inputs = text.split("  workflow_dispatch:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertEqual(re.findall(r"^        (?:options|default): (.+)$", inputs, re.M),
-                         ["[full-review, pr-regression]", "full-review", "[sequential, sharded]", "sequential"])
+                         ["[full-review, pr-regression]", "full-review", "[sequential, sharded, compare]", "sequential"])
         final = text.split("\n  produce:\n", 1)[1]
         # Scene evidence selection follows the layout, never the event name.
         steps = final.split("    steps:\n", 1)[1]

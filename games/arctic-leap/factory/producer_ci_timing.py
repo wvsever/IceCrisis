@@ -7,6 +7,9 @@ starts a run. Observations only: no required-check verdict and no acceptance.
     gh api 'repos/OWNER/REPO/actions/runs/RUN/jobs?per_page=100' > jobs.json
     producer_ci_timing.py observe --run run.json --jobs jobs.json --scene review/scene --out a.json
     producer_ci_timing.py compare --sequential a.json --sharded b.json
+
+Both observations of a comparison come from one run with scene_layout=compare:
+generated masters and the bear are not byte-reproducible between runs.
 """
 import argparse
 from datetime import datetime
@@ -80,16 +83,23 @@ def observe(run, listing, review):
             "Invalid per-view render time")
     names = {row["name"] for row in rows}
     shards = {f"Producer review (scene-{i})" for i in range(SHARD_COUNT)}
-    sequential = "Producer review (scene)" in names
-    require(sequential != (shards <= names) and not (sequential and shards & names)
-            and ("renderShardMetrics" in render) is not sequential, "Jobs and scene evidence disagree on layout")
+    # A comparison run has the jobs of both layouts; the evidence says which one this is.
+    sequential = "renderShardMetrics" not in render
+    own = {"Producer review (scene)"} if sequential else shards
+    known = shards | {"Producer review (scene)", "Producer review (source)"}
+    require(own <= names and {n for n in names if n.startswith("Producer review (")} <= known
+            and (not shards & names or shards <= names), "Jobs and scene evidence disagree on layout")
+    scene_jobs = [(j, r) for j, r in zip(jobs, rows) if r["name"] in own]
     return {"version": 1, "head": head, "runId": run["id"], "runAttempt": run["run_attempt"],
             "event": run["event"], "sceneLayout": "sequential" if sequential else "sharded",
             "firstJobStartToLastJobEndSeconds": seconds(min(j["started_at"] for j in jobs),
                                                         max(j["completed_at"] for j in jobs)),
             "totalRunnerMinutes": round(sum(r["wallSeconds"] for r in rows) / 60, 3),
             "stages": stages, "jobs": sorted(rows, key=lambda r: r["name"]),
-            "scene": {"sceneInputSHA256": render["sceneInputSHA256"], "renderProfile": render["renderProfile"],
+            "scene": {"wallSeconds": seconds(min(j["started_at"] for j, _ in scene_jobs),
+                                             max(j["completed_at"] for j, _ in scene_jobs)),
+                      "runnerSeconds": sum(r["wallSeconds"] for _, r in scene_jobs),
+                      "sceneInputSHA256": render["sceneInputSHA256"], "renderProfile": render["renderProfile"],
                       "workerElapsedSeconds": render["elapsedSeconds"],
                       "peakProcessRSSBytes": render["peakProcessRSSBytes"],
                       "renderSecondsTotal": sum(views.values()), "viewRenderSeconds": dict(sorted(views.items()))},
@@ -97,28 +107,29 @@ def observe(run, listing, review):
 
 
 def compare(sequential, sharded):
-    """Difference between two runs of identical input; one sample each, not a distribution."""
+    """Difference between both layouts of one run's package; one sample each, not a distribution."""
     require(sequential["sceneLayout"] == "sequential" and sharded["sceneLayout"] == "sharded",
             "One sequential and one sharded observation are required")
-    require(sequential["head"] == sharded["head"], "Runs are from different revisions")
+    require(all(sequential[k] == sharded[k] for k in ("head", "runId", "runAttempt")),
+            "Observations are from different revisions or runs")
     a, b = sequential["scene"], sharded["scene"]
     require(a["sceneInputSHA256"] == b["sceneInputSHA256"] and a["renderProfile"] == b["renderProfile"],
-            "Runs rendered different assets or profiles")
+            "Layouts rendered different assets or profiles")
     require(set(a["viewRenderSeconds"]) == set(b["viewRenderSeconds"]) == {n + ".png" for n in NAMES},
-            "Runs rendered different views")
-    measures = {"firstJobStartToLastJobEndSeconds": lambda r: r["firstJobStartToLastJobEndSeconds"],
-                "reviewStageSeconds": lambda r: r["stages"]["review"]["wallSeconds"],
-                "sceneWorkerElapsedSeconds": lambda r: r["scene"]["workerElapsedSeconds"],
-                "totalRunnerMinutes": lambda r: r["totalRunnerMinutes"],
-                "peakProcessRSSBytes": lambda r: r["scene"]["peakProcessRSSBytes"]}
+            "Layouts rendered different views")
+    # Scene jobs only: build, source review and the final job are shared by both layouts.
+    measures = {name: lambda r, key=key: r["scene"][key] for name, key in (
+        ("sceneStageSeconds", "wallSeconds"), ("sceneRunnerSeconds", "runnerSeconds"),
+        ("sceneWorkerElapsedSeconds", "workerElapsedSeconds"), ("renderSecondsTotal", "renderSecondsTotal"),
+        ("peakProcessRSSBytes", "peakProcessRSSBytes"))}
     return {"version": 1, "head": sequential["head"], "sceneInputSHA256": a["sceneInputSHA256"],
             "renderProfile": a["renderProfile"]["name"],
-            "runs": {"sequential": sequential["runId"], "sharded": sharded["runId"]},
+            "runId": sequential["runId"], "runAttempt": sequential["runAttempt"],
             "measures": {name: {"sequential": get(sequential), "sharded": get(sharded),
                                 "shardedMinusSequential": get(sharded) - get(sequential)}
                          for name, get in measures.items()},
-            "interpretation": "One observation per layout on shared hosted runners; includes queue-independent "
-                              "job variation and is not a performance guarantee."}
+            "interpretation": "One observation per layout on shared hosted runners; includes "
+                              "runner differences and queueing between shards, and is not a performance guarantee."}
 
 
 def main():

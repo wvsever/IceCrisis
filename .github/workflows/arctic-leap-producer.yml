@@ -41,8 +41,9 @@ on:
       - 'tools/artwork_scope.py'
       - '.github/workflows/arctic-leap-producer.yml'
   workflow_dispatch:
-    # Defaults keep the sequential full-resolution review. Dispatch both layouts
-    # at one commit and profile for a controlled comparison (producer_ci_timing.py).
+    # Defaults keep the sequential full-resolution review. "compare" renders one
+    # generated package in both layouts for producer_ci_timing.py. Two runs cannot
+    # be compared: generation is not byte-reproducible.
     inputs:
       render_profile:
         description: 'Scene image profile'
@@ -50,9 +51,9 @@ on:
         options: [full-review, pr-regression]
         default: full-review
       scene_layout:
-        description: 'Scene rendering on one runner or on the two PR shards'
+        description: 'Scene rendering on one runner, on the two PR shards, or both ways'
         type: choice
-        options: [sequential, sharded]
+        options: [sequential, sharded, compare]
         default: sequential
 permissions:
   contents: read
@@ -191,7 +192,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        stage: ${{ fromJSON((github.event_name == 'pull_request' || inputs.scene_layout == 'sharded') && '["source","scene-0","scene-1"]' || '["source","scene"]') }}
+        stage: ${{ fromJSON(inputs.scene_layout == 'compare' && '["source","scene","scene-0","scene-1"]' || (github.event_name == 'pull_request' || inputs.scene_layout == 'sharded') && '["source","scene-0","scene-1"]' || '["source","scene"]') }}
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BLENDER_VERSION: '4.5.14'
@@ -270,7 +271,7 @@ jobs:
       BUILD_RESULT: ${{ needs.build.result }}
       ASSEMBLE_RESULT: ${{ needs.assemble.result }}
       REVIEW_RESULT: ${{ needs.review.result }}
-      SCENE_LAYOUT: ${{ github.event_name == 'pull_request' && 'sharded' || inputs.scene_layout || 'sequential' }}
+      SCENE_LAYOUT: ${{ (github.event_name == 'pull_request' || inputs.scene_layout == 'compare') && 'sharded' || inputs.scene_layout || 'sequential' }}
       RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || inputs.render_profile || 'full-review' }}
     steps:
       - uses: actions/checkout@v4
