@@ -1,0 +1,322 @@
+name: Arctic Leap visual playtesting (optional)
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full game commit SHA
+        required: true
+        type: string
+      model_stage:
+        description: Bear stage (staged static capture pending qualification)
+        type: choice
+        options: [legacy, DEV, TST]
+        default: legacy
+      model_revision:
+        description: Exact SHA-256 revision (legacy = GLB SHA-256)
+        required: true
+        type: string
+      profile:
+        description: Scope (preflight does not capture)
+        type: choice
+        options: [targeted, comprehensive, preflight]
+        default: targeted
+      backend:
+        description: Software graphics backend
+        type: choice
+        options: [both, webgpu, webgl2]
+        default: both
+      build_run:
+        description: Successful exact-head Game QA run ID (blank = discover or rebuild)
+        type: string
+        required: false
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/game/src/**'
+      - 'games/arctic-leap/game/public/**'
+      - 'games/arctic-leap/game/ci/visual-playtesting/**'
+      - 'games/arctic-leap/game/package*.json'
+      - 'games/arctic-leap/game/vite.config.ts'
+      - 'games/arctic-leap/game/staged-bear.mjs'
+      - 'games/arctic-leap/factory/polar_bear_stages.cjs'
+      - '.github/workflows/arctic-leap-visual-playtesting.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: arctic-vpt-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  plan:
+    name: Resolve optional visual capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
+      REQUESTED_STAGE: ${{ inputs.model_stage || 'legacy' }}
+      REQUESTED_REVISION: ${{ inputs.model_revision }}
+      PROFILE: ${{ inputs.profile || 'targeted' }}
+      BACKENDS: ${{ inputs.backend || 'both' }}
+    outputs:
+      head: ${{ steps.plan.outputs.head }}
+      revision: ${{ steps.plan.outputs.revision }}
+      profile: ${{ steps.plan.outputs.profile }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      proceed: ${{ steps.plan.outputs.proceed }}
+    steps:
+      - name: Validate selection before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
+          fi
+          case "$PROFILE" in targeted|comprehensive|preflight) ;; *) exit 1 ;; esac
+          case "$BACKENDS" in both|webgpu|webgl2) ;; *) exit 1 ;; esac
+          if [[ "$REQUESTED_STAGE" != legacy ]]; then
+            echo "::error::Requested staged static capture unavailable; no legacy substitution."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: games/arctic-leap/game
+      - name: Freeze exact checkout, model and capture scope
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          model=games/arctic-leap/game/public/models/polar-bear-cub.glb
+          test -f "$model"
+          revision="$(sha256sum "$model" | cut -d' ' -f1)"
+          [[ -z "$REQUESTED_REVISION" || "$revision" == "$REQUESTED_REVISION" ]]
+          proceed=true
+          if [[ "$PROFILE" != preflight && ! -f games/arctic-leap/game/ci/visual-playtesting/capture.mjs ]]; then
+            echo "::notice::Capture entry point not integrated; no new visual evidence."
+            proceed=false
+            [[ "$GITHUB_EVENT_NAME" == pull_request ]] || exit 1
+          fi
+          case "$BACKENDS" in
+            both) matrix='["webgpu","webgl2"]' ;;
+            webgpu) matrix='["webgpu"]' ;;
+            webgl2) matrix='["webgl2"]' ;;
+          esac
+          printf 'head=%s\nrevision=%s\nprofile=%s\nmatrix=%s\nproceed=%s\n' \
+            "$HEAD_SHA" "$revision" "$PROFILE" "$matrix" "$proceed" >> "$GITHUB_OUTPUT"
+          printf '## Optional visual playtest\n\nCommit: %s\n\nModel: legacy / %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
+            "$HEAD_SHA" "$revision" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
+  build:
+    name: Prepare one exact-head build
+    needs: plan
+    if: needs.plan.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HEAD_SHA: ${{ needs.plan.outputs.head }}
+      MODEL_REVISION: ${{ needs.plan.outputs.revision }}
+      REQUESTED_RUN: ${{ inputs.build_run }}
+    defaults:
+      run:
+        working-directory: games/arctic-leap/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
+      - name: Select successful exact-head Game QA artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          name="arctic-leap-game-$HEAD_SHA"
+          endpoint="repos/$GITHUB_REPOSITORY/actions"
+          run="$REQUESTED_RUN"
+          if [[ -z "$run" ]]; then
+            run="$(gh api --method GET "$endpoint/workflows/arctic-leap-game.yml/runs" \
+              -f head_sha="$HEAD_SHA" -f status=success -f per_page=20 \
+              --jq '.workflow_runs | map(select(.conclusion == "success")) | first | .id // empty')"
+          else
+            [[ "$run" =~ ^[1-9][0-9]*$ ]]
+          fi
+          if [[ -n "$run" ]]; then
+            gh api "$endpoint/runs/$run" > "$RUNNER_TEMP/vpt-source.json"
+            jq -e --arg head "$HEAD_SHA" \
+              '.head_sha == $head and .status == "completed" and .conclusion == "success" and (.path | split("@")[0]) == ".github/workflows/arctic-leap-game.yml"' \
+              "$RUNNER_TEMP/vpt-source.json" >/dev/null
+            gh api "$endpoint/runs/$run/jobs?filter=latest&per_page=100" \
+              --jq '.jobs | map(select(.name == "game" and .conclusion == "success")) | length' | grep -qx 1
+            id="$(gh api "$endpoint/runs/$run/artifacts?per_page=100" \
+              --jq ".artifacts | map(select(.name == \"$name\" and .expired == false)) | if length == 1 then .[0].id else empty end")"
+            if [[ -z "$id" ]]; then
+              [[ -z "$REQUESTED_RUN" ]] || { echo "::error::Requested artifact missing or expired"; exit 1; }
+              run=""
+            fi
+          fi
+          printf 'run=%s\n' "$run" >> "$GITHUB_OUTPUT"
+      - name: Retrieve verified Game QA build
+        if: steps.source.outputs.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: arctic-leap-game-${{ env.HEAD_SHA }}
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/vpt-source
+      - name: Reuse the build only
+        if: steps.source.outputs.run != ''
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/vpt-source/dist/index.html"
+          cp -a "$RUNNER_TEMP/vpt-source/dist" dist
+      - uses: actions/setup-node@v4
+        if: steps.source.outputs.run == ''
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/game/package-lock.json
+      - name: Build once if no verified build exists
+        if: steps.source.outputs.run == ''
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Bind and inventory exact build bytes
+        env:
+          SOURCE_RUN: ${{ steps.source.outputs.run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test -f dist/index.html
+          test "$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" = "$MODEL_REVISION"
+          test -z "$(find dist -type l -print -quit)"
+          mkdir -p "$RUNNER_TEMP/vpt-build"
+          mv dist "$RUNNER_TEMP/vpt-build/"
+          cd "$RUNNER_TEMP/vpt-build"
+          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
+          jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" \
+            --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
+            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,inventoryDigest:$digest}' > build-origin.json
+          bytes="$(du -sb dist | cut -f1)"
+          echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$bytes" -le 524288000 ]]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vpt-build-${{ github.run_attempt }}-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/vpt-build
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+  capture:
+    name: Optional capture (${{ matrix.backend }})
+    needs: [plan, build]
+    if: needs.plan.outputs.profile != 'preflight'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        backend: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      HEAD_SHA: ${{ needs.plan.outputs.head }}
+      VPT_MODEL_STAGE: legacy
+      VPT_MODEL_REVISION: ${{ needs.plan.outputs.revision }}
+      VPT_PROFILE: ${{ needs.plan.outputs.profile }}
+      GPU_CI_BACKEND: ${{ matrix.backend }}
+      VPT_OUTPUT: ${{ runner.temp }}/vpt-output
+      VPT_BUILD_ORIGIN: ${{ runner.temp }}/vpt-build/build-origin.json
+    defaults:
+      run:
+        working-directory: games/arctic-leap/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/arctic-leap/game/package-lock.json
+      - name: Install locked capture dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: vpt-build-${{ github.run_attempt }}-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/vpt-build
+      - name: Verify build before use
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/vpt-build"
+          jq -e --arg head "$HEAD_SHA" --arg rev "$VPT_MODEL_REVISION" \
+            --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
+            '.head == $head and .revision == $rev and .stage == "legacy" and .inventoryDigest == $digest' build-origin.json
+          sha256sum --strict --check build.sha256
+          mv dist "$GITHUB_WORKSPACE/games/arctic-leap/game/dist"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
+      - name: Install pinned Chromium and Linux dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if npx playwright install-deps chromium --dry-run; then
+            npx playwright install chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Execute capture adapter
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$VPT_OUTPUT"
+          date +%s > "$RUNNER_TEMP/vpt-start"
+          if [[ "$GPU_CI_BACKEND" == webgpu ]]; then
+            xvfb-run -a -s '-screen 0 1920x1080x24' node ci/visual-playtesting/capture.mjs
+          else
+            node ci/visual-playtesting/capture.mjs
+          fi
+          test -s "$VPT_OUTPUT/manifest.json"
+          test -n "$(find "$VPT_OUTPUT" -type f -name '*.png' -print -quit)"
+      - name: Bound and report diagnostic and capture payload
+        if: always() && !cancelled()
+        id: budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$VPT_OUTPUT"
+          files="$(find "$VPT_OUTPUT" -type f | wc -l)"
+          bytes="$(du -sb "$VPT_OUTPUT" | cut -f1)"
+          elapsed=unavailable
+          if [[ -f "$RUNNER_TEMP/vpt-start" ]]; then elapsed="$(( $(date +%s) - $(cat "$RUNNER_TEMP/vpt-start") ))"; fi
+          printf 'Capture elapsed seconds: %s; payload bytes: %s; files: %s\n' "$elapsed" "$bytes" "$files" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$files" -le 200 && "$bytes" -le 104857600 ]]
+          test -z "$(find "$VPT_OUTPUT" ! -type d ! -type f -print -quit)"
+          printf 'safe=true\n' >> "$GITHUB_OUTPUT"
+      - name: Keep original captures and diagnostics, including failed cases
+        if: always() && !cancelled() && steps.budget.outputs.safe == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vpt-${{ env.HEAD_SHA }}-${{ env.VPT_PROFILE }}-${{ matrix.backend }}-${{ github.run_attempt }}
+          path: ${{ env.VPT_OUTPUT }}
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 0
