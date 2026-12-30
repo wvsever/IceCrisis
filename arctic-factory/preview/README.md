@@ -20,6 +20,7 @@ xvfb-run -a node ../preview/arctic-leap/shots.mjs --build BUILD --out SHOTS  # m
 - The eye is on the open sea 3.5 km outside the fjord mouth. Three copies of the landscape, each turned by 120 degrees, surround it; all are lit from the same sun, whose bearing is matched to that of the game.
 - The picture holds light without haze plus the distance of every texel. The game's own haze formula is applied when it starts.
 - `?backdrop=painted` starts with the painted land.
+- `node arctic-leap/measure.mjs --build BUILD --out FILE` measures frame times with both backdrops on the graphics card of the computer it runs on. It refuses a software adapter.
 
 ### Limits
 
