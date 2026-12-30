@@ -13,7 +13,7 @@ from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HI
 from bear_rig_contract import skin_diagnostics
 from bear_groom_rest import export_normals, export_tips
 from core import capsule, ellipsoid, loft, smax, smin, smoothstep
-from bear_perf import body_relief, StageProfile
+from bear_perf import body_relief, nearest_surface, sparse_dilate, StageProfile
 from rig import limit, skin_weights
 from bear_weights import isolate_distal_weights
 
@@ -195,7 +195,7 @@ def soften(tri, values, fixed, passes):
 
 
 def nearest(points, among):
-    return np.concatenate([((among[None] - x[:, None]) ** 2).sum(2).argmin(1) for x in np.array_split(points, len(points) // 200 + 1)])
+    return nearest_surface(points, among)
 
 
 def weigh(verts, tri, kind, bones):
@@ -276,25 +276,30 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
     # Texture: everything is authored in space and baked, so no seam can show.
     baked, mask = core.rasterize(uv, np.arange(len(uv)).reshape(-1, 3),
                                  np.concatenate([verts, normals, kind[:, None]], 1).astype(np.float32), tri, texture)
+    profile.mark("texture-rasterize")
     points = baked[mask].astype(np.float64)
     points[:, 3:6] /= np.maximum(np.linalg.norm(points[:, 3:6], axis=1, keepdims=True), 1e-6)
     made = [bear_coat.coat(x[:, :3], x[:, 3:6], np.rint(x[:, 6])) for x in np.array_split(points, len(points) // 400_000 + 1)]
     color, rough, occ, relief = (np.concatenate(x) for x in zip(*made))
+    profile.mark("texture-coat-evaluation")
     height = np.zeros(mask.shape, np.float32)
     height[mask] = relief
     normal = core.normal_from_height(height, mask, baked[..., :3], .8)
     maps = np.zeros((*mask.shape, 6), np.float32)
     maps[mask] = np.concatenate([color, occ[:, None], rough[:, None], np.zeros((len(occ), 1))], 1)
-    maps = core.dilate(maps, mask)
+    profile.mark("texture-normal-and-map-assembly")
+    maps = sparse_dilate(maps, mask)
+    profile.mark("texture-atlas-padding")
     body = bio.mesh_object("Bear body", export_verts, tri, uv, export_n)
     body.data.materials.append(bio.material("bear-coat", core.to8(maps[..., :3]), core.to8(maps[..., 3:]), core.encode_normal(normal)))
+    profile.mark("texture-encode-and-material")
     tip = hair(verts, normals) * (kind == FUR)[:, None]
     tip = soften(tri, tip, np.linalg.norm(tip, axis=1) < 1e-6, 3)
     # UV payload is a displacement in export rest space, just like card
     # positions. Keep the original author-space tip for sampling the locks.
     export_tip = export_tips(verts, tip, reach)
     bio.extra(body, tri, np.concatenate([export_tip, bear_coat.clumping(verts)[:, None]], 1))
-    profile.mark("texture-bake-and-groom-payload")
+    profile.mark("groom-payload")
     # Grooming channels are payloads, not the normal map's tangent UV set.
     body.data.uv_layers.active = body.data.uv_layers["UVMap"]
     body.data.uv_layers["UVMap"].active_render = True

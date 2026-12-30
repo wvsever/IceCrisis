@@ -1,0 +1,21 @@
+# Planned canonical catalogue
+
+Planning inventory, not a registry of existing assets. AF-01–13 are categories; concrete assets get stable IDs such as AF-TERRAIN-001. AF-ARCH implements the machine-readable inventory and validates uniqueness before production.
+
+| Category | Target | Example first ID | Dependency |
+| --- | --- | --- | --- |
+| AF-01 | Terrain tiles | AF-TERRAIN-001 | Original synthetic source; a DEM needs a licence and approval |
+| AF-02 | Mountain ranges | AF-MOUNTAIN-001 | Terrain |
+| AF-03 | Fjords and valleys | AF-FJORD-001 | Terrain |
+| AF-04 | Glaciers and crevasses | AF-GLACIER-001 | Terrain, ice materials |
+| AF-05 | Icebergs | AF-ICEBERG-001 | Ice materials; coordinate existing approved model |
+| AF-06 | Sea ice and pressure ridges | AF-SEAICE-001 | Snow/ice materials; coordinate existing floe |
+| AF-07 | Snow-covered landscapes | AF-SNOWFIELD-001 | Terrain and masks |
+| AF-08 | Rocky coastlines and cliffs | AF-COAST-001 | Terrain, rock materials |
+| AF-09 | Ice caves and tunnels | AF-CAVE-001 | Ice materials; game clearance |
+| AF-10 | Settlements and landmarks | AF-LANDMARK-001 | Terrain, licensed source or original design |
+| AF-11 | Environmental PBR | AF-MATERIAL-001 | Original or licensed maps |
+| AF-12 | Sky and HDR lighting inputs | AF-LIGHT-001 | Licensed HDRI or original recipe |
+| AF-13 | Cinematic compositions | AF-LANDSCAPE-001 | Exact accepted component revisions |
+
+First milestone: a small dependency-complete reference fjord, not all categories. Select terrain, coastal cliffs, glacier, rock/snow/ice materials and lighting recipe; reuse only existing explicitly authorized models when permitted. No requirement to generate every catalogue entry before initial visual qualification. All entries start planned; register concrete revisions with source and stage receipts rather than inventing approved assets.

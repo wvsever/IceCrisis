@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createPlaceholder } from '../src/assets/placeholders';
 import { pawAbove, SnowLevel, snowUnder, weightOnIce } from '../src/rendering/snow-level';
 import { DT, RECOVERY } from '../src/simulation/constants';
-import { FLOE_SHAPES } from '../src/simulation/shapes';
+import { FLOE_MODELS, FLOE_SHAPES } from '../src/simulation/shapes';
 
 /** A sloping top, 2 m wide, that rises 0.05 m for every metre along x and is 0.3 m high in the middle. */
 function slope() {
@@ -61,7 +61,7 @@ describe('height of the visible snow', () => {
   });
 
   it('leaves the temporary floes alone, which are as flat as the rules', () => {
-    for (const model of ['ice-floe-a', 'ice-floe-b'] as const) {
+    for (const model of FLOE_MODELS) {
       expect(snowUnder(new SnowLevel(createPlaceholder(model)), 0.3, -0.2, 1, FLOE_SHAPES[model].top)).toBeCloseTo(0, 5);
     }
   });

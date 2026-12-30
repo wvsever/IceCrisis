@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AnimationClip, BoxGeometry, DataTexture, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, Data3DTexture } from 'three';
-import { observeDecodedBear, prepareDecodedBearTextures, registerDecodedBear, registerBearFurMaterial, registerBearWireMaterial } from '../src/assets/bear-provenance';
+import { observeDecodedBear, prepareBearFurEvidence, prepareDecodedBearTextures, registerDecodedBear, registerBearFurMaterial, registerBearWireMaterial } from '../src/assets/bear-provenance';
 
 function model() {
   const root = new Group(), base = new BoxGeometry(), lower = new BoxGeometry(1, 1, 1);
@@ -47,7 +47,22 @@ describe('decoded bear instance provenance', () => {
     const shell = new Mesh(mesh.geometry, coat); root.add(shell);
     expect(() => observeDecodedBear(root)).toThrow('Unexpected mesh');
     expect(() => observeDecodedBear(root, shell)).toThrow('coat source');
-    registerBearFurMaterial(coat, { source: original, mesh, part: 'shell', soft: true, steps: 4, strands });
+    coat.customProgramCacheKey = () => 'fur-pb09-shell-4';
+    let bound = strands;
+    registerBearFurMaterial(coat, { source: original, mesh, part: 'shell', soft: true, steps: 4, strands,
+      pipeline: 'webgl2-glsl', boundStrands: () => bound });
+    await prepareBearFurEvidence(root);
+    expect(observeDecodedBear(root, shell)?.shell?.materials[0]?.variant).toMatchObject({ strandTexture: { bytes: 4, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }, shader: { pipeline: 'webgl2-glsl', programKey: 'fur-pb09-shell-4' } });
+    bound = new Data3DTexture(new Uint8Array(4), 1, 1, 1);
+    expect(() => observeDecodedBear(root, shell)).toThrow('strand texture');
+    bound = strands;
+    strands.generateMipmaps = !strands.generateMipmaps;
+    expect(() => observeDecodedBear(root, shell)).toThrow('strand texture');
+    strands.generateMipmaps = !strands.generateMipmaps;
+    const compile = coat.onBeforeCompile;
+    coat.onBeforeCompile = () => {};
+    expect(() => observeDecodedBear(root, shell)).toThrow('shader configuration');
+    coat.onBeforeCompile = compile;
     expect(observeDecodedBear(root, shell)?.shell?.base).toEqual({ kind: 'lod', index: 0 });
     shell.geometry = new BoxGeometry();
     expect(() => observeDecodedBear(root, shell)).toThrow('coat base');

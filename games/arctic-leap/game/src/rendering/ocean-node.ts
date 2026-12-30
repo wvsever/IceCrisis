@@ -6,7 +6,7 @@ import {
 } from 'three/tsl';
 import type { Course, FloePose } from '../simulation/course';
 import type { Vec3 } from '../simulation/math';
-import { ICE_EDGE } from '../simulation/shapes';
+import { FLOE_MODELS, ICE_EDGE } from '../simulation/shapes';
 import { auroraSoftNode } from './aurora-node';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import { clipAt } from './mirror-clip';
@@ -108,10 +108,10 @@ export class NodeOcean {
 
   /** Distance from the ice edge, large when no floe is near. */
   private shore(course: Course) {
-    const floes = uniformArray([...this.floes], 'vec4'), models = uniformArray(course.floes.map((f) => (f.model === 'ice-floe-a' ? 0 : 1)), 'float');
+    const floes = uniformArray([...this.floes], 'vec4'), models = uniformArray(course.floes.map((f) => FLOE_MODELS.indexOf(f.model)), 'float');
     // The types of Three do not know what an element of an array is.
     const place = (i: Node<'int'>) => floes.element(i) as unknown as Node<'vec4'>, model = (i: Node<'int'>) => models.element(i) as unknown as Float, rim = (i: Node<'int'>) => edges.element(i) as unknown as Float;
-    const edges = uniformArray([...ICE_EDGE['ice-floe-a'], ...ICE_EDGE['ice-floe-b']], 'float');
+    const edges = uniformArray(FLOE_MODELS.flatMap((id) => ICE_EDGE[id]), 'float');
     return Fn(([p]: [Vec2]) => {
       const closest = float(9).toVar();
       Loop(course.floes.length, ({ i }) => {

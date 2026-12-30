@@ -6,7 +6,15 @@ It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../la
 
 ## Rendering direction
 
-Ice Race follows the [mandatory WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and [game agent instructions](AGENTS.md). WebGPU is the required automatic default target, with WebGL 2 reserved for compatibility. The existing WebGL 2 renderer is migration debt, not a completed WebGPU implementation. New rendering work must use WebGPURenderer and TSL/node materials; preserve the working legacy path only during the qualified migration. Actual WebGPU startup, rendered frames and screenshot evidence are required before claiming support.
+Ice Race follows the [mandatory WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and [game agent instructions](AGENTS.md). The game draws with one renderer, `WebGPURenderer` of Three.js, and all its own shaders are written in TSL. The same code runs on both backends:
+
+- **WebGPU** is tried first, for every player. Browsers offer it only on https and on localhost, so someone who opens a plain http link to another computer gets WebGL 2.
+- **WebGL 2** is used when WebGPU is not there, does not start within five seconds or is only software, and after WebGPU has been lost twice within ten minutes in the same tab, or refused something, such as a shader, before the first picture. The page then says why in `data-backend-reason` on the canvas; `data-backend` is what is really used and `data-backend-requested` what was asked for.
+- When the graphics card is lost during play, the page reloads itself. The race goes on without the picture, and the server keeps the boat for two seconds. If WebGL 2 keeps failing as well, the page stops and says so. A page that has never been able to draw leaves the race.
+
+For tests, `?debug&backend=webgpu` or `?debug&backend=webgl2` asks for one of them. That one is used or the game does not draw; it never takes the other. Without `debug` the address does not choose.
+
+`npm test` fails when the old way of drawing comes back in `src/`: `WebGLRenderer`, `ShaderMaterial`, `onBeforeCompile`, or shaders in GLSL or WGSL.
 
 ## Run it
 With [Node.js](https://nodejs.org) 22.18 or newer, on one computer:
@@ -26,22 +34,30 @@ If the link does not open for others, the firewall of the computer is the usual 
 | `npm start` | Builds the game and runs the server |
 | `npm run serve` | Runs the server with the last build |
 | `npm run dev` | Runs both while you change the code, at http://localhost:5173 |
-| `npm test` | Tests the rules, the server and play over a slow connection, in Node |
-| `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. `node e2e/race.mjs 2 15` is a short one with two. Pictures go to `test-results/` |
+| `npm test` | Tests the rules, the server and play over a slow connection, in Node, and that no old rendering is in `src/` |
+| `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. The game has to choose WebGPU by itself; `--backend=webgl2` or `--backend=webgpu` asks for one. `node e2e/race.mjs 2 15` is a short one with two. Pictures go to `test-results/` |
+| `node e2e/backend.mjs --gpu` | Checks on the graphics card, in Chrome, that the game chooses WebGPU, that asking for WebGPU never gives WebGL 2, that WebGL 2 takes over with the right reason when WebGPU is taken away, what happens when the graphics card is lost, that real pictures are drawn, and that the waves on the graphics card are those of the rules. Needs a build |
+| `node e2e/scenery.mjs` | Fourteen fixed views, see below. Needs a build |
 
 ## Visual scenery screenshots
 
-The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then uses headless Chromium and SwiftShader WebGL 2 to capture twelve fixed camera views at 1920 × 1080. The output artifact contains original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
+The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and pushes to main, and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then captures fourteen fixed camera views at 1920 × 1080 in headless Chromium, in one job for WebGPU and one for WebGL 2. The twelve original views remain unchanged for matched comparisons; two supplemental views isolate the village and walrus details. Both draw in software (SwiftShader). A job fails when the game uses another backend than the one of that job, so WebGL 2 never counts as WebGPU. The output artifacts contain original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, the backend that was asked for and the one that was used, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
 
 To reproduce locally with Chromium installed:
 
 ```sh
 npm run build
 npx playwright install chromium
-node e2e/scenery.mjs
+node e2e/scenery.mjs                          # WebGPU in software
+node e2e/scenery.mjs --backend=webgl2         # WebGL 2 in software
+node e2e/scenery.mjs --gpu                    # WebGPU on the graphics card, in the installed Chrome
 ```
 
-Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue.
+The last one needs no Chromium of Playwright, and fails when Chrome draws in software. Give a folder as the first word to put the pictures somewhere else.
+
+The [Ice Race workflow](../../.github/workflows/ice-race.yml) also runs `node e2e/backend.mjs` in software. The game does not choose software WebGPU by itself, so there it only shows that WebGPU works when asked for, and that the fallback works. That the game chooses WebGPU for a player, and how fast it is, has to be checked on a real graphics card.
+
+Open the run's **Artifacts** section and download `ice-race-scenery-webgpu-<commit>` or `ice-race-scenery-webgl2-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue. A separate `ice-race-review-<backend>-<commit>` artifact contains the labelled contact sheet generated only after independently decoding and verifying the original PNGs; use the original images for full-resolution review.
 
 ## Play
 
@@ -88,8 +104,8 @@ Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. U
 - `src/view/coast.ts` decides where the shore is stony or has old blue ice, and builds the village, the basalt, the ship and the lighthouse.
 - `src/view/land.ts` holds the mountains, landmarks, seals, gulls and snow in the air. It only draws; the rules know nothing of it.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.
-- `src/view` draws with Three.js on WebGL 2. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.
-- Add `?debug` to the address to reach the running game as `iceRace` in the console.
+- `src/view` draws with Three.js on WebGPU, or on WebGL 2 where that is not there; `src/view/renderer.ts` starts it. The materials are in `ice.ts`, `water.ts`, `sky.ts` and `particles.ts`; `film.ts` turns light into the finished colour at the end of each material, so that spray and dust mix in the finished picture. A new material that has `fog: false` has to give finished colours itself. `swell.ts` has the waves of the rules in TSL. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.
+- Add `?debug` to the address to reach the running game as `iceRace` in the console. `iceRace.graphics` tells which backend is used and why, the graphics card, the number of frames, and the first thing the graphics card refused (`fault`).
 
 ## Putting it on a server
 One Node process serves the page and the races on one port. A proxy in front has to pass WebSockets on (`/ws`) and gives https; the server has none itself. If the proxy puts the game under a path such as `/ice-race/`, it has to take that path off again before it passes a request on. All players of a race have to reach the same process. There are no accounts: whoever has the link can join.

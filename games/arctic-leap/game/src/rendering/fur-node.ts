@@ -396,5 +396,5 @@ export function nodeHair(): Hair {
     })();
     return m;
   };
-  return { uniforms, strands, material };
+  return { pipeline: 'webgpu-tsl', uniforms, strands, material };
 }

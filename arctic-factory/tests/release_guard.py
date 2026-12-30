@@ -1,0 +1,202 @@
+"""Release leak guard for the repository tree. Standard library only.
+
+Usage: python release_guard.py [--root DIR] [--store DIR] [--games-only] [--clean-checkout]
+
+The tree at --root is only read, never imported or run, so a trusted copy of this file can check an untrusted tree.
+Exit status: 0 clean, 1 at least one problem.
+
+The built-package counterpart is `python -m af_contracts verify-package DIR`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any, Iterator, Mapping
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "contracts"))
+
+from af_contracts import canonical  # noqa: E402
+from af_contracts.errors import ContractError  # noqa: E402
+from af_contracts.package import find_marker, store_hashes  # noqa: E402
+from af_contracts.stages import check_registry  # noqa: E402
+
+INSTALLED = frozenset({"node_modules", ".git", "__pycache__"})  # not part of a commit
+CODE = {".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".html", ".css"}
+FACTORY_REFERENCE = re.compile(rb"arctic[-_]factory", re.IGNORECASE)
+# '../../**' or publicDir: '../..' would pull the Factory in without naming it.
+CLIMBING_GLOB = re.compile(r"""['"`]((?:\.\./)+[^'"`*\n]*)\*""")
+PUBLIC_DIRECTORY = re.compile(r"""\bpublicDir\s*:\s*['"`]([^'"`\n]+)['"`]""")
+LEGACY_WEBGL = re.compile(
+    r"\bWebGL1?Renderer\b|\bWebGL(?:Cube|3D|Array)?RenderTarget\b|\b(?:Raw)?ShaderMaterial\b|\bonBeforeCompile\b"
+    r"|\bShaderChunk\b|\bEffectComposer\b|\bgetContext\(\s*['\"`](?:experimental-)?webgl"
+    r"|(?:from|import|import\()\s*['\"]three['\"]"
+)
+
+
+def unreadable(error: OSError) -> None:
+    raise error
+
+
+def walk(root: Path, skipped: frozenset[str] = INSTALLED) -> Iterator[Path]:
+    """Every file and every symbolic link below root; links are never followed, whatever their name."""
+    for folder, directories, files in os.walk(root, onerror=unreadable):
+        links = [d for d in directories if (Path(folder) / d).is_symlink()]
+        directories[:] = sorted(d for d in directories if d not in skipped)
+        for name in sorted(files + links):
+            yield Path(folder) / name
+
+
+def reaches(target: Path, factory: Path) -> bool:
+    """True if target lies inside the Factory or contains it."""
+    target = Path(os.path.normpath(target))
+    return target == factory or factory in target.parents or target in factory.parents
+
+
+def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: frozenset[str] = INSTALLED) -> list[str]:
+    """Nothing in games/ may name, import, link to or carry Arctic Factory content.
+
+    `known` maps the SHA-256 of Factory files to their names. Markdown is not packaged, so only its bytes are compared.
+    """
+    problems, factory, games = [], root / "arctic-factory", root / "games"
+    if games.is_symlink() or not games.is_dir():
+        return ["games/: no directory, nothing was checked"]
+    scanned = {entry.name: 0 for entry in sorted(games.iterdir()) if entry.is_dir() and not entry.is_symlink()}
+    if not scanned:
+        problems.append("games/: no game package found, nothing was checked")
+    for path in walk(games, skipped):
+        name, relative = path.relative_to(root).as_posix(), path.relative_to(games)
+        if path.is_symlink():
+            target = Path(os.path.realpath(path))
+            if reaches(target, factory):
+                problems.append(f"{name}: symbolic link reaches arctic-factory/")
+            elif root not in target.parents:
+                problems.append(f"{name}: symbolic link leaves the repository")
+            continue
+        if not path.is_file():
+            problems.append(f"{name}: not a regular file")
+            continue
+        data = path.read_bytes()
+        if len(relative.parts) > 1:
+            scanned[relative.parts[0]] += 1
+        if known and (origin := known.get(hashlib.sha256(data).hexdigest())):
+            problems.append(f"{name}: has the same bytes as Factory file {origin}")
+        if path.suffix.lower() == ".md":
+            continue
+        # Wide text encodings only put zero bytes between ASCII characters.
+        for text in (data, data.replace(b"\0", b"")) if b"\0" in data else (data,):
+            if found := FACTORY_REFERENCE.search(text):
+                problems.append(f"{name}:{line(text, found.start())}: refers to {found.group().decode()}")
+                break
+        if found := find_marker(name.encode("utf-8", "surrogateescape") + b"\n" + data):
+            problems.append(f"{name}: carries Arctic Factory marker {found}")
+        if path.suffix.lower() in CODE:
+            text = data.replace(b"\0", b"").decode("utf-8", "replace")
+            for pattern in (CLIMBING_GLOB, PUBLIC_DIRECTORY):
+                for found in pattern.finditer(text):
+                    if reaches(path.parent / found[1], factory):
+                        problems.append(f"{name}: {found.group()} includes arctic-factory/")
+    return problems + [f"games/{package}: empty, nothing was checked" for package, count in scanned.items() if not count]
+
+
+def check_lanes(repo: Path) -> list[str]:
+    """development/ and assets/ hold their README and nothing else."""
+    problems = []
+    for lane in ("development", "assets"):
+        root = repo / "arctic-factory" / lane
+        readme = root / "README.md"
+        if not readme.is_file() or readme.is_symlink():
+            problems.append(f"arctic-factory/{lane}/README.md: missing")
+        problems += [f"{p.relative_to(repo).as_posix()}: only README.md is allowed here"
+                     for p in sorted(root.rglob("*")) if p != readme]
+    return problems
+
+
+def check_no_production(repo: Path) -> list[str]:
+    """The registry is valid and holds no PRD anywhere."""
+    name = "arctic-factory/contracts/registry.json"
+    try:
+        registry = canonical.read_json(repo / name)
+    except (ContractError, OSError) as error:
+        return [f"{name}: {error}"]
+    problems = [f"{name}: {where} is PRD, and no PRD authority exists" for where in production(registry, "$")]
+    try:
+        check_registry(registry)
+    except ContractError as error:
+        problems.append(f"{name}: {error}")
+    return problems
+
+
+def production(value: Any, where: str) -> Iterator[str]:
+    if isinstance(value, str) and value.strip().upper() == "PRD":
+        yield where
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from production(item, f"{where}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from production(item, f"{where}[{index}]")
+
+
+def check_runtime(repo: Path) -> list[str]:
+    """No legacy WebGL API in runtime/. Its tests/ are skipped: they name the banned APIs to test for them."""
+    root = repo / "arctic-factory" / "runtime"
+    problems, scanned = [], 0
+    for path in walk(root) if root.is_dir() else ():
+        relative = path.relative_to(root)
+        if path.suffix.lower() not in CODE or relative.parts[0] in ("dist", "tests"):
+            continue
+        scanned += 1
+        text = path.read_text(encoding="utf-8")
+        problems += [f"{path.relative_to(repo).as_posix()}:{text.count(chr(10), 0, m.start()) + 1}: legacy API {m.group()}"
+                     for m in LEGACY_WEBGL.finditer(text)]
+    return problems if scanned else ["arctic-factory/runtime/: no source found, nothing was checked"]
+
+
+def line(data: bytes, offset: int) -> int:
+    return data.count(b"\n", 0, offset) + 1
+
+
+GAMES = "games are free of Arctic Factory content"
+CHECKS = {
+    GAMES: check_games,
+    "development/ and assets/ hold only README.md": check_lanes,
+    "registry holds no PRD": check_no_production,
+    "runtime/ uses no legacy WebGL API": check_runtime,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
+    parser.add_argument("--root", type=Path, default=HERE.parent.parent, help="repository tree to check; default: this one")
+    parser.add_argument("--store", type=Path, help="Factory store or package whose files must not appear in games/ under any name")
+    parser.add_argument("--games-only", action="store_true", help="check games/ only, for a tree without a complete Factory")
+    parser.add_argument("--clean-checkout", action="store_true", help="nothing is installed in the tree, so check node_modules too")
+    arguments = parser.parse_args(argv)
+    root, skipped = arguments.root.resolve(), frozenset() if arguments.clean_checkout else INSTALLED
+    try:
+        known = store_hashes(arguments.store) if arguments.store else {}
+    except ContractError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    failed = False
+    for title, check in CHECKS.items():
+        if arguments.games_only and title != GAMES:
+            continue
+        problems = check(root, known, skipped) if title == GAMES else check(root)
+        failed |= bool(problems)
+        print(f"{'FAIL' if problems else 'ok  '} {title}")
+        for problem in problems:
+            print(f"     {problem}")
+    if not known:
+        print("note: no --store given, so binaries copied under another name were not compared")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

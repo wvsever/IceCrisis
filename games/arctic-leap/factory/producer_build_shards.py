@@ -20,8 +20,8 @@ from produce import MANIFEST, SPECS, REPOSITORY
 # Long jobs first. Group 0 also runs the producer unit tests. Based on
 # observed per-asset durations in run 52172670970, not a performance promise.
 GROUPS = {
-    "0": ("snow", "wet-surface", "polar-bear-cub", "arctic-fish", "game-hud"),
-    "1": ("ice", "ice-floe-a", "ice-floe-b", "fur", "water", "foam",
+    "0": ("snow", "wet-surface", "polar-bear-cub", "arctic-fish", "game-hud", "ice-floe-c"),
+    "1": ("ice", "ice-floe-a", "ice-floe-b", "ice-floe-d", "ice-floe-e", "fur", "water", "foam",
           "iceberg", "arctic-ambience", "splash", "gameplay-effects", "snow-particles"),
 }
 FLAGS = ("published", "artisticAcceptance", "runtimeAcceptance", "releaseReady")

@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "kind": "catalogue",
+  "entries": [
+    {
+      "id": "AF-TERRAIN-001",
+      "category": "AF-01",
+      "target": "Terrain tiles",
+      "dependency": "Original synthetic source; a DEM needs a licence and approval",
+      "status": "planned"
+    },
+    {
+      "id": "AF-MOUNTAIN-001",
+      "category": "AF-02",
+      "target": "Mountain ranges",
+      "dependency": "Terrain",
+      "status": "planned"
+    },
+    {
+      "id": "AF-FJORD-001",
+      "category": "AF-03",
+      "target": "Fjords and valleys",
+      "dependency": "Terrain",
+      "status": "planned"
+    },
+    {
+      "id": "AF-GLACIER-001",
+      "category": "AF-04",
+      "target": "Glaciers and crevasses",
+      "dependency": "Terrain, ice materials",
+      "status": "planned"
+    },
+    {
+      "id": "AF-ICEBERG-001",
+      "category": "AF-05",
+      "target": "Icebergs",
+      "dependency": "Ice materials; coordinate existing approved model",
+      "status": "planned"
+    },
+    {
+      "id": "AF-SEAICE-001",
+      "category": "AF-06",
+      "target": "Sea ice and pressure ridges",
+      "dependency": "Snow/ice materials; coordinate existing floe",
+      "status": "planned"
+    },
+    {
+      "id": "AF-SNOWFIELD-001",
+      "category": "AF-07",
+      "target": "Snow-covered landscapes",
+      "dependency": "Terrain and masks",
+      "status": "planned"
+    },
+    {
+      "id": "AF-COAST-001",
+      "category": "AF-08",
+      "target": "Rocky coastlines and cliffs",
+      "dependency": "Terrain, rock materials",
+      "status": "planned"
+    },
+    {
+      "id": "AF-CAVE-001",
+      "category": "AF-09",
+      "target": "Ice caves and tunnels",
+      "dependency": "Ice materials; game clearance",
+      "status": "planned"
+    },
+    {
+      "id": "AF-LANDMARK-001",
+      "category": "AF-10",
+      "target": "Settlements and landmarks",
+      "dependency": "Terrain, licensed source or original design",
+      "status": "planned"
+    },
+    {
+      "id": "AF-MATERIAL-001",
+      "category": "AF-11",
+      "target": "Environmental PBR",
+      "dependency": "Original or licensed maps",
+      "status": "planned"
+    },
+    {
+      "id": "AF-LIGHT-001",
+      "category": "AF-12",
+      "target": "Sky and HDR lighting inputs",
+      "dependency": "Licensed HDRI or original recipe",
+      "status": "planned"
+    },
+    {
+      "id": "AF-LANDSCAPE-001",
+      "category": "AF-13",
+      "target": "Cinematic compositions",
+      "dependency": "Exact accepted component revisions",
+      "status": "planned"
+    }
+  ]
+}

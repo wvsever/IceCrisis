@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from PIL import Image, ImageDraw
 
 from vpt_transport import verify_transport, verify_provenance
-from vpt_anatomy_slice import anatomy_plan, verify_anatomy_case
+from vpt_anatomy_slice import SLICE, anatomy_plan, verify_anatomy_case
 
 MAX_FILES = 200
 MAX_BYTES = 100 * 1024 * 1024
@@ -125,7 +125,7 @@ def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='
         require(len(captures) == len(required_cases) and {c['id'] for c in captures} == required_cases,
                 'missing, duplicate or unexpected capture case')
         if profile == 'comprehensive':
-            require(provenance.get('schemaVersion') in (3, 4), 'missing comprehensive served-build provenance')
+            require(provenance.get('schemaVersion') in (3, 4, 5), 'missing comprehensive served-build provenance')
         for c in captures:
             case = c["id"]
             require(c["file"] == case + ".png", "unexpected screenshot filename")
@@ -206,6 +206,17 @@ def write_review(out, manifest, originals):
     (out / "index.html").write_text("\n".join(page), encoding="utf-8")
 
 
+def require_complete_comparison_cases(scope, keys):
+    """Match the authoritative catalogue, not merely two mutually equal subsets."""
+    if scope in {"targeted-engine-witness-v1", "comprehensive-engine-witness-v1"}:
+        expected = {(session, case) for session in ("first", "second") for case in CASE_IDS}
+    elif re.fullmatch(r"comprehensive-anatomy-slice-v[2-6]", scope):
+        expected = {("anatomy", case) for case in SLICE}
+    else:
+        raise ValueError("unsupported comparison scope")
+    require(set(keys) == expected, "missing or unexpected comparison cases: incomplete catalogue")
+
+
 def compare(before, after):
     """No pixel acceptance claim; only match equivalent capture configurations."""
     require(before["schemaVersion"] == after["schemaVersion"] == 1, "unsupported manifest")
@@ -213,6 +224,7 @@ def compare(before, after):
     def indexed(m):
         result = {(r["session"], r["caseId"]): r for r in m["cases"]}
         require(len(result) == len(m["cases"]), "duplicate case")
+        require_complete_comparison_cases(m["scope"], result)
         return result
     a, b = indexed(before), indexed(after)
     require(a.keys() == b.keys(), "missing or unexpected comparison cases")

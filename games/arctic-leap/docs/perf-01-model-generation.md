@@ -50,3 +50,78 @@ Run exact clean checkouts of the baseline and PERF-01 candidate with the same pi
 - Parallelism: Blender bpy access remains on its main thread; never share live Blender objects between processes. Pure numerical workers need deterministic chunk/reassembly order, fixed seeds and bounded aggregate RSS. Do not enable more Blender threads for tangent export; producer.md documents nondeterminism.
 
 No full after-generation time, full-process before/after RSS, or independent visual result is yet available. Do not extrapolate kernel savings to total workflow speedup. PB-11 retains integrated assembly and PB-12 independent artistic acceptance.
+
+
+## Second increment: exact pad lookup and log visibility
+
+PR #712 merged; exact-head [Producer QA 52774562334](https://github.com/wvsever/IceCrisis/actions/runs/52774562334) succeeded, including independent source re-export and integrated scene review. Job 163347647580 logged `ok polar-bear-cub 80.0s`. This is a canonical asset production duration, including extra validation and potential runner contention, not the integrated Frost DEV build time. The wrapper was capturing and discarding successful Blender stdout, so the detailed measurements were absent. Forward only `BEAR_PERF` records after successful worker execution; no workflow or candidate facts change.
+
+The paw-pad nearest-surface lookup previously allocated a batch × candidates × 3 difference array before squaring and reducing. The revised lookup uses two batch × candidates matrices, in-place square/add, unchanged XYZ summation order, and original batch partition and first-index tie behavior. It does not approximate distances or change vertex weights intentionally.
+
+Local isolated synthetic benchmark: 2,000 queries, 17,000 candidates, float64, NumPy 2.3.5, OPENBLAS_NUM_THREADS=1, fresh Python process per trial. All checksums 17,016,994; complete index-array comparisons passed for float32 and float64 and duplicate/equidistant ties, empty queries and single candidates.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Individual wall times (s) | 1.629, 3.361, 2.323 | 0.392, 0.422, 0.356 |
+| Median wall time (s) | 2.323 | 0.392 |
+| Median process peak RSS (KiB) | 193208 | 144744 |
+
+Approximately 83.1% lower median kernel time and 25.1% lower process peak RSS on this fixture. Not a complete producer or actual pad-geometry measurement; the original timings varied substantially. Full exact-head GLB and integrated DEV comparison remain necessary.
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode verify
+for i in 1 2 3; do
+  python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode before
+  python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode after
+done
+```
+
+Future producer QA logs should now make the actual bottleneck observable. Do not select more speculative changes to shared geometry or texture code until stage telemetry is reviewed.
+
+
+## Third increment: measured baking bottleneck and exact sparse atlas padding
+
+Merged #741 passed [Producer QA 52792508747](https://github.com/wvsever/IceCrisis/actions/runs/52792508747), job 163409126627, exact head `631780921f3c517360dc7d5a026826f3e5af8f16`. Canonical bear production reported 69.9s versus 80.0s in the preceding run. This is an observed CI difference, not a controlled causal comparison.
+
+Actual Blender stage telemetry:
+
+| Stage | Wall seconds | Process peak RSS (KiB) |
+|---|---:|---:|
+| Preflight | 0.117 | 265352 |
+| Implicit surface nets | 18.799 | 356008 |
+| Component/decimation/mouth cut | 1.377 | 410020 |
+| Normals and UV | 0.711 | 410020 |
+| Skinning weights | 1.454 | 410020 |
+| Texture bake and groom payload | 29.503 | 1294588 |
+| Fur cards | 1.222 | 1294588 |
+| Facial details | 0.578 | 1294588 |
+| Rig and animation | 2.995 | 1294588 |
+| Complete model build | 56.764 | 1294588 |
+| Runtime re-export | 3.010 | 1294588 |
+
+Implicit field: 121 calls and 5,383,952 points in surface nets; 18.612s inside the field. Baking and implicit geometry account for ~85% of build time. This profile is canonical, not PB-11 Frost DEV.
+
+Replace only bear coat atlas dilation with a sparse frontier implementation. Keep the 12 synchronous passes, wraparound neighbours, exact accumulation order and original covered mean. Only newly reached texels need colour accumulation. Shared core.dilate remains unchanged for other assets. No texture resolution, filtering, quality, geometry, groom or export settings change. Split timing into rasterize, coat evaluation, normal/map assembly, atlas padding, encode/material and groom payload.
+
+Local NumPy 2.3.5 experiment, one OpenBLAS thread, separate processes, 2048 × 2048 × 6 float32 synthetic island atlas, twelve passes. Exact bitwise equality verified across full-size, small, rectangular, single-covered, all-covered and wraparound cases.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Individual wall times (s) | 3.365, 3.424, 3.369 | 0.498, 0.563, 0.503 |
+| Median wall time (s) | 3.369 | 0.503 |
+| Median process peak RSS (KiB) | 640192 | 401816 |
+| Float64 sum of result (all runs) | 12580076.313980639 | 12580076.313980639 |
+
+85.1% lower median kernel time (~6.7×) and 37.2% lower isolated process peak RSS. These are synthetic atlas measurements, not full Blender results.
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+python3 games/arctic-leap/factory/benchmark_bear_padding.py --mode verify
+for i in 1 2 3; do
+  python3 games/arctic-leap/factory/benchmark_bear_padding.py --mode before
+  python3 games/arctic-leap/factory/benchmark_bear_padding.py --mode after
+done
+```
+
+Next inspect actual substage telemetry, particularly coat evaluation and encoding, before further changes. Exact-head full producer QA and integrated Frost matched qualification remain outstanding for this increment. No changes to rendering workflows or approved assets.

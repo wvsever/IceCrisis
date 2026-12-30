@@ -1,4 +1,4 @@
-"""Explicit VPT-01C slice catalogue bindings (compatible versions 2–5)."""
+"""Explicit VPT-01C slice catalogue bindings (compatible versions 2–7)."""
 import json
 from pathlib import PurePosixPath
 
@@ -20,8 +20,8 @@ def anatomy_plan(files, origin, backend):
     require(len(indexes) == 1, "missing or ambiguous anatomy index")
     path = indexes[0]
     index = json.loads(files[path])
-    require(type(index["catalogueVersion"]) is int and index["catalogueVersion"] in (2, 3, 4, 5)
-            and index["profile"] == "slice" and index["complete"] is True,
+    require(type(index["catalogueVersion"]) is int and index["catalogueVersion"] in (2, 3, 4, 5, 6, 7)
+            and index["profile"] == "slice" and index["complete"] is True and "execution" not in index,
             "unsupported or incomplete anatomy slice")
     require(index["backend"] == backend and index["seed"] == 20261227
             and index["viewport"] == {"width": 1920, "height": 1080}
@@ -39,7 +39,7 @@ def anatomy_plan(files, origin, backend):
         spec, result = cases[case], results[case]
         require(spec["region"] == region and spec["kind"] == kind and spec.get("view") == view
                 and spec["hud"] is hud and spec["tick"] == 0 and spec["profile"] == "steady"
-                and not any(k in spec for k in ("blockedBy", "diagnosticSurface", "diagnosticLight", "diagnosticPose", "requiredBackend")),
+                and not any(k in spec for k in ("blockedBy", "diagnosticSurface", "diagnosticLight", "diagnosticPose", "diagnosticEnvironment", "diagnosticCameraBatch", "requiredBackend")),
                 "anatomy case specification mismatch")
         receipt = case + "/capture-run.json"
         png = case + "/" + case + ".png"
@@ -66,13 +66,15 @@ def verify_anatomy_case(receipt, capture, spec, result, index):
     view = spec.get("view")
     diagnostic = camera.get("diagnostic")
     require(settings.get("diagnosticView") == view and not settings.get("diagnosticLight")
-            and not settings.get("diagnosticSurface") and not settings.get("diagnosticPose"),
+            and not settings.get("diagnosticSurface") and not settings.get("diagnosticPose")
+            and not settings.get("diagnosticEnvironment") and "diagnosticCameraBatch" not in settings
+            and "cameraBatch" not in receipt and "diagnosticView" not in capture,
             "anatomy requested presentation mismatch")
     if view is None:
         require(diagnostic is None, "unexpected gameplay diagnostic view")
     else:
         require(isinstance(diagnostic, dict) and diagnostic["view"] == view
-                and "pose" not in diagnostic
+                and "pose" not in diagnostic and "isolation" not in diagnostic
                 and diagnostic["landmark"] and diagnostic["targetProjection"]["inFrustum"] is True
                 and camera["resolved"]["fov"] == 40, "anatomy observed view mismatch")
     return {"anatomyKind": spec["kind"], "anatomyRegion": spec["region"], "diagnosticView": view}

@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-PROCEDURAL-MATERIALS-001",
+  "title": "Original procedural environment materials",
+  "sourceType": "original-procedural",
+  "provider": "IceCrisis Arctic Factory",
+  "product": "Rock, snow, sea-ice and glacial-ice PBR maps computed by the Arctic Factory producer from its own code, configuration and seed",
+  "edition": "1",
+  "itemId": null,
+  "url": null,
+  "retrievedOn": null,
+  "artisticSource": true,
+  "geographicClaim": false,
+  "spatial": null,
+  "bytes": null,
+  "sha256": null,
+  "licence": {
+    "name": "Original project work; no public licence has been granted",
+    "version": null,
+    "url": null,
+    "attribution": "IceCrisis Arctic Factory",
+    "modification": "permitted",
+    "redistribution": "unresolved",
+    "obligations": [
+      "Do not present the maps as photographed, scanned or measured surfaces."
+    ]
+  },
+  "accessRequirements": "None. No image or dataset is read. Publications listed in materials.json informed numeric ranges such as the refractive index and absorption of ice; their figures, tables and images are not copied into the maps.",
+  "transformations": [],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "AF-COMP workstream agent, not an owner decision",
+    "decidedOn": "2026-12-30",
+    "rationale": "All pixels are computed by project code. Cited publications supplied facts and value ranges, not content. Covers isolated DEV and TST work only. The owner has not decided on distribution."
+  },
+  "limitations": [
+    "Valid only while the generator reads no external texture, photograph or other third-party input.",
+    "Values marked as artistic estimates in materials.json are not measurements.",
+    "Covers the four af-* material sets only."
+  ]
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGNOSTIC_VIEWS, EXTENDED_DIAGNOSTIC_VIEWS, FEATURE_DIAGNOSTIC_VIEWS } from '../src/camera/diagnostic-view';
-import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose } from '../e2e/bear-anatomy-catalogue';
+import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose, requireAnatomyIsolation, planAnatomyBatch, requireAnatomyBatch } from '../e2e/bear-anatomy-catalogue';
 
 describe('VPT-01C anatomical case registry', () => {
   it('uses stable unique path-safe IDs, fixed checkpoint and explicit HUD', () => {
@@ -17,7 +17,10 @@ describe('VPT-01C anatomical case registry', () => {
     expect(selectAnatomyCases('extended')).toHaveLength(16);
     expect(selectAnatomyCases('extended').map(c => c.view)).toEqual([...EXTENDED_DIAGNOSTIC_VIEWS]);
     expect(ANATOMY_CASES.filter(c => c.kind === 'diagnostic-preview').map(c => c.view)).toEqual(DIAGNOSTIC_VIEWS.filter(view => !FEATURE_DIAGNOSTIC_VIEWS.some(feature => feature === view)));
-    expect(selectAnatomyCases('full')).toHaveLength(117);
+    expect(selectAnatomyCases('full')).toHaveLength(134);
+    expect(selectAnatomyCases('isolated')).toHaveLength(11);
+    expect(selectAnatomyCases('isolated-geometry')).toHaveLength(4);
+    expect(selectAnatomyCases('isolated-topology')).toHaveLength(2);
     expect(selectAnatomyCases('features').map(c => c.view)).toEqual([...FEATURE_DIAGNOSTIC_VIEWS]);
     expect(selectAnatomyCases('features').every(c => c.diagnosticLight === 'neutral' && c.diagnosticSurface === 'coat')).toBe(true);
     expect(selectAnatomyCases('metrics')).toHaveLength(4);
@@ -118,5 +121,87 @@ describe('VPT-01C matched actual pose diagnostics', () => {
     expect(() => requireAnatomyPose(metrics, frame({ ...evidence, clips: [] }))).toThrow('pose diagnostic');
     expect(() => requireAnatomyPose(metrics, frame({ ...evidence, pawContacts: evidence.pawContacts.slice(1) }))).toThrow('pose diagnostic');
     expect(() => requireAnatomyPose(selectAnatomyCases('geometry')[0]!, frame(evidence))).toThrow('Unexpected');
+  });
+});
+
+describe('VPT-01C isolated neutral background', () => {
+  const coat = selectAnatomyCases('isolated', 'pb-isolated-coat-left')[0]!;
+  const skeleton = selectAnatomyCases('isolated-topology', 'pb-isolated-skeleton-left')[0]!;
+  const evidence = { mode: 'isolated', fogDisabled: true, environmentLightingRetained: true,
+    visibleBearRoot: true, visibleOverlay: false, hiddenRootCount: 6, backgroundLinearRGB: [0.18, 0.18, 0.18] };
+  const frame = (isolation: unknown) => ({ diagnostic: { isolation } });
+  it('uses matched coat/bare views, fixed lighting and explicit topology backend', () => {
+    for (const item of selectAnatomyCases('isolated-geometry')) {
+      const match = selectAnatomyCases('isolated').find(c => c.view === item.view);
+      expect(match).toMatchObject({ tick: item.tick, hud: item.hud, profile: item.profile,
+        diagnosticLight: item.diagnosticLight, diagnosticEnvironment: 'isolated' });
+      expect(anatomyBlocker(item, 'webgpu')).toBeUndefined();
+    }
+    for (const item of selectAnatomyCases('isolated-topology')) {
+      expect(item.view).toBe('left');
+      expect(anatomyBlocker(item, 'webgpu')).toContain('WebGL 2');
+      expect(anatomyBlocker(item, 'webgl2')).toBeUndefined();
+    }
+  });
+  it('rejects ordinary scene, wrong background, fog, hidden bear, absent overlay and unexpected isolation', () => {
+    expect(() => requireAnatomyIsolation(coat, frame(evidence))).not.toThrow();
+    expect(() => requireAnatomyIsolation(skeleton, frame({ ...evidence, visibleOverlay: true }))).not.toThrow();
+    expect(() => requireAnatomyIsolation(coat, null)).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, backgroundLinearRGB: [0.18, 0.18, 0.2] }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, fogDisabled: false }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, environmentLightingRetained: false }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, hiddenRootCount: 0 }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, visibleBearRoot: false }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(skeleton, frame(evidence))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(selectAnatomyCases('reference')[0]!, frame(evidence))).toThrow('Unexpected');
+  });
+});
+
+describe('VPT-01C experimental camera reuse', () => {
+  const selected = selectAnatomyCases('isolated-geometry');
+  const plan = planAnatomyBatch('isolated-geometry', selected, '1')!;
+  const settings = { seed: 20261227, backend: 'webgl2' as const, quality: 'low' as const, light: 'daylight' as const,
+    camera: 'steady' as const, viewport: { width: 1920, height: 1080 }, dpr: 1,
+    model: { stage: 'legacy-approved' as const, revision: 'a'.repeat(64), sha256: 'b'.repeat(64) },
+    diagnosticView: plan.firstView, diagnosticLight: 'neutral' as const, diagnosticSurface: 'geometry' as const,
+    diagnosticEnvironment: 'isolated' as const, diagnosticCameraBatch: true as const };
+  const make = () => ({ settings: { ...settings },
+    cameraBatch: { schema: 1, contexts: 1, cameraRedraws: 3, startupMs: 42, captureMs: 10 },
+    captures: plan.items.map(item => ({
+      id: item.id, tick: 0, hud: false, diagnosticView: item.view,
+      file: item.id + '.png', sha256: 'c'.repeat(64), stateSha256: 'd'.repeat(64),
+      frame: { camera: { tick: 0, resolved: { position: [1,2,3], quaternion: [0,0,0,1], fov: 40, aspect: 16/9 },
+        diagnostic: { view: item.view, landmark: 'root-centre-proxy', targetProjection: { inFrustum: true },
+          presentation: { surface: 'geometry', light: { profile: 'vpt-neutral-v1' }, shellLayers: 0, furLocks: 0,
+            hiddenLocks: 1, meshes: [{ vertices: 100, triangles: 80, wireframe: false }] },
+          isolation: { mode: 'isolated', fogDisabled: true, environmentLightingRetained: true,
+            visibleBearRoot: true, visibleOverlay: false, hiddenRootCount: 6, backgroundLinearRGB: [0.18,0.18,0.18] },
+        } } },
+    })) });
+  it('requires explicit compatible full profile and canonical order', () => {
+    expect(planAnatomyBatch('isolated-geometry', selected, undefined)).toBeUndefined();
+    expect(planAnatomyBatch('isolated-geometry', selected, '0')).toBeUndefined();
+    expect(plan.items.map(item => item.view)).toEqual(['front', 'left', 'rear', 'right']);
+    expect(plan.firstView).toBe('front');
+    expect(plan.cases.every(item => item.tick === 0 && !item.hud && !!item.diagnosticView)).toBe(true);
+    expect(() => planAnatomyBatch('isolated', selectAnatomyCases('isolated'), '1')).toThrow('complete isolated-geometry');
+    expect(() => planAnatomyBatch('isolated-geometry', selected.slice(0,1), '1')).toThrow('complete isolated-geometry');
+    expect(() => planAnatomyBatch('isolated-geometry', [...selected.slice(0,3), selected[0]!], '1')).toThrow();
+    expect(() => planAnatomyBatch('isolated-geometry', selected, 'yes')).toThrow('0 or 1');
+  });
+  it('rejects invalid ledger, missing or substituted cases, altered state and wrong presentation', () => {
+    expect(() => requireAnatomyBatch(plan, make())).not.toThrow();
+    const wrongContext = make(); wrongContext.cameraBatch.contexts = 2;
+    expect(() => requireAnatomyBatch(plan, wrongContext)).toThrow('ledger');
+    const missing = make(); missing.captures.pop();
+    expect(() => requireAnatomyBatch(plan, missing)).toThrow('ledger');
+    const wrongView = make(); wrongView.captures[1]!.diagnosticView = 'right';
+    expect(() => requireAnatomyBatch(plan, wrongView)).toThrow('Unexpected case');
+    const wrongFile = make(); wrongFile.captures[1]!.file = wrongFile.captures[0]!.file;
+    expect(() => requireAnatomyBatch(plan, wrongFile)).toThrow('Unexpected case');
+    const changed = make(); changed.captures[1]!.stateSha256 = 'e'.repeat(64);
+    expect(() => requireAnatomyBatch(plan, changed)).toThrow('frozen state');
+    const wrongSurface = make(); wrongSurface.captures[1]!.frame.camera.diagnostic.presentation.surface = 'coat';
+    expect(() => requireAnatomyBatch(plan, wrongSurface)).toThrow('reference presentation');
   });
 });

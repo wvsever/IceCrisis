@@ -25,7 +25,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, orchestration-qualification, anatomy:preview, animation:scenario, environment:slice, or engine
+        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, or engine
         type: string
         required: false
         default: all
@@ -236,9 +236,41 @@ jobs:
             fi
           fi
           matrix="$(python3 - "$PROFILE" "$BACKENDS" "$CATALOGUE_SLICE" <<'PY'
-          import json, sys
+          import json, re, sys
+          from pathlib import Path
 
-          def plan(profile, requested, selected="all"):
+          game = Path("games/arctic-leap/game")
+          # The manual dispatcher may deliberately target historical game commits.
+          # Recognize the pinned producer's literal catalogue contract, not main.
+          def contracts():
+              anatomy = (game / "e2e/bear-anatomy-catalogue.ts")
+              environment = (game / "e2e/visual-capture-environment.ts")
+              profiles = {"full", "preview", "slice"}
+              if anatomy.is_file():
+                  match = re.search(r"export type AnatomyProfile\s*=\s*([^;]+);", anatomy.read_text())
+                  if match:
+                      profiles = set(re.findall(r"'([a-z-]+)'", match[1]))
+              # Additional environmental cases were introduced without changing
+              # the catalogue version. Require all registered markers together.
+              extra = False
+              if environment.is_file():
+                  source = environment.read_text()
+                  markers = ("'drift-' + light + '-' + quality", "'fish-leap-daylight-medium'",
+                             "'splash-daylight-medium'", "'wake-daylight-medium'")
+                  presence = [marker in source for marker in markers]
+                  if any(presence) and not all(presence):
+                      raise ValueError("Unrecognized partial extended environment registry")
+                  extra = all(presence)
+              animation = game / "e2e/visual-capture-animation-profile.ts"
+              side_on = animation.is_file() and all(marker in animation.read_text() for marker in
+                  ("'locomotion-side-left'", "'locomotion-side-right'"))
+              return profiles, extra, side_on
+
+          known_profiles = {"full", "preview", "slice", "extended", "reference", "geometry",
+                            "wireframe", "metrics", "skeleton", "features",
+                            "isolated", "isolated-geometry", "isolated-topology"}
+          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False):
+              anatomy_profiles = anatomy_profiles if anatomy_profiles is not None else {"full", "preview", "slice"}
               if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
                   raise ValueError("Unknown capture profile/backend")
               if profile != "comprehensive" and selected != "all":
@@ -260,6 +292,11 @@ jobs:
                           lanes.extend(dict(backend=backend, suite="environment", case=x)
                                        for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
                                                  "gameplay-recovery-daylight-medium"))
+                          if extended_environment:
+                              lanes.extend(dict(backend=backend, suite="environment", case=f"drift-{light}-{quality}")
+                                           for light in ("daylight", "aurora") for quality in ("low", "medium"))
+                              lanes.extend(dict(backend=backend, suite="environment", case=x)
+                                           for x in ("fish-leap-daylight-medium", "splash-daylight-medium", "wake-daylight-medium"))
               if profile == "comprehensive" and selected == "orchestration-qualification":
                   # Both engine witnesses plus one representative route per
                   # catalogue. Software WebGL2 is the cheaper execution witness
@@ -270,12 +307,25 @@ jobs:
                       dict(backend=qualification_backend, suite="animation", case="locomotion-qualification"),
                       dict(backend=qualification_backend, suite="environment", case="landscape-daylight-low"),
                   ]
-              elif profile == "comprehensive" and selected in ("anatomy:preview", "anatomy:slice"):
-                  lanes = [dict(backend=backend, suite="anatomy", case=selected.split(":")[1]) for backend in backends]
+                  if side_on:
+                      # Qualify the new camera on the primary backend when requested.
+                      lanes.append(dict(backend="webgpu" if "webgpu" in backends else backends[0],
+                                        suite="animation", case="locomotion-side-left"))
+              elif profile == "comprehensive" and selected in ("animation:locomotion-side-left", "animation:locomotion-side-right"):
+                  if not side_on:
+                      raise ValueError("Pinned game does not support side-on animation")
+                  lanes = [dict(backend=backend, suite="animation", case=selected.split(":", 1)[1]) for backend in backends]
+              elif profile == "comprehensive" and selected.startswith("anatomy:"):
+                  case = selected.split(":", 1)[1]
+                  if case not in anatomy_profiles or case not in known_profiles:
+                      raise ValueError("Anatomy profile absent from pinned catalogue or unaudited")
+                  if case in ("wireframe", "skeleton", "isolated-topology") and requested != "webgl2":
+                      raise ValueError("This topology profile requires explicit WebGL 2; no substitute")
+                  lanes = [dict(backend=backend, suite="anatomy", case=case) for backend in backends]
               elif selected != "all":
                   lanes = [x for x in lanes if selected == x["suite"] or
                            selected == x["suite"] + ":" + x["case"]]
-              if not lanes or len(lanes) > 40 or len({(x["backend"], x["suite"], x["case"]) for x in lanes}) != len(lanes):
+              if not lanes or len(lanes) > 54 or len({(x["backend"], x["suite"], x["case"]) for x in lanes}) != len(lanes):
                   raise ValueError("Unknown or invalid catalogue slice")
               return lanes
 
@@ -299,7 +349,37 @@ jobs:
                   pass
               else:
                   raise AssertionError("Invalid catalogue selection was accepted")
-          print(json.dumps({"include": plan(*sys.argv[1:])}, separators=(",", ":")))
+          assert len(plan("comprehensive", "both", extended_environment=True)) == 54
+          assert len(plan("comprehensive", "webgl2", "environment", extended_environment=True)) == 22
+          assert len(plan("comprehensive", "both", "orchestration-qualification", extended_environment=True)) == 5
+          assert plan("comprehensive", "webgl2", "anatomy:geometry", {"geometry"}) == [dict(backend="webgl2", suite="anatomy", case="geometry")]
+          assert plan("comprehensive", "webgl2", "anatomy:isolated-topology", {"isolated-topology"}) == [dict(backend="webgl2", suite="anatomy", case="isolated-topology")]
+          for args in [
+              ("comprehensive", "webgpu", "anatomy:wireframe", {"wireframe"}),
+              ("comprehensive", "both", "anatomy:isolated", {"slice"}),
+              ("comprehensive", "webgl2", "environment:fish-leap-daylight-medium"),
+          ]:
+              try:
+                  plan(*args)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Unavailable pinned profile was accepted")
+          assert len(plan("comprehensive", "both", "orchestration-qualification", side_on=True)) == 6
+          assert len(plan("comprehensive", "webgpu", "orchestration-qualification", side_on=True)) == 5
+          assert plan("comprehensive", "both", "animation:locomotion-side-right", side_on=True) == [
+              dict(backend="webgpu", suite="animation", case="locomotion-side-right"),
+              dict(backend="webgl2", suite="animation", case="locomotion-side-right")]
+          assert next(x for x in plan("comprehensive", "both", "orchestration-qualification", side_on=True)
+                      if x["case"] == "locomotion-side-left")["backend"] == "webgpu"
+          try:
+              plan("comprehensive", "both", "animation:locomotion-side-left")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Unavailable pinned animation profile was accepted")
+          profiles, extended, side_on = contracts() if sys.argv[1] == "comprehensive" else (None, False, False)
+          print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended, side_on=side_on)}, separators=(",", ":")))
           PY
           )"
           printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
@@ -793,7 +873,7 @@ jobs:
               config=playwright.bear-anatomy.config.mjs
               results=test-results/bear-anatomy
               expected=anatomy-index.json
-              case "$VPT_CASE" in full|preview|slice) ;; *) exit 1 ;; esac
+              case "$VPT_CASE" in full|preview|slice|extended|reference|geometry|wireframe|metrics|skeleton|features|isolated|isolated-geometry|isolated-topology) ;; *) exit 1 ;; esac
               export VPT_ANATOMY_PROFILE="$VPT_CASE"
               if [[ "$VPT_MODEL_STAGE" == legacy ]]; then
                 export VPT_MODEL_STAGE=legacy-approved
@@ -816,6 +896,11 @@ jobs:
                 locomotion-qualification)
                   [[ "$VPT_CATALOGUE_SLICE" == orchestration-qualification ]]
                   export VPT_ANIMATION_PROFILE=locomotion-qualification
+                  scenario=locomotion
+                  ;;
+                locomotion-side-left|locomotion-side-right)
+                  [[ "$VPT_CATALOGUE_SLICE" == "animation:$VPT_CASE" || "$VPT_CATALOGUE_SLICE" == orchestration-qualification ]]
+                  export VPT_ANIMATION_PROFILE="$VPT_CASE"
                   scenario=locomotion
                   ;;
                 *) exit 1 ;;
@@ -977,6 +1062,26 @@ jobs:
               paths = list(root.rglob(name))
               require(len(paths) == 1, "Missing or ambiguous " + name)
               return paths[0], load(paths[0])
+          # Select the reviewed schema/status pair from the exact game checkout,
+          # not from a receipt's self-declared version. Never accept a downgrade.
+          schemas = {
+              3: ("verified-served-build-decoded-instance-and-backend", 1),
+              4: ("verified-served-build-decoded-material-bindings-and-backend", 2),
+              5: ("verified-served-build-decoded-fur-pipeline-and-backend", 3),
+          }
+          def pinned_provenance_schema(source):
+              matches = re.findall(r"return\s*\{\s*schemaVersion:\s*([0-9]+),\s*status:\s*'([^']+)'", source)
+              recognized = [(int(version), status) for version, status in matches
+                            if int(version) in schemas and schemas[int(version)][0] == status]
+              require(len(matches) == len(recognized) == 1, "Unknown or ambiguous pinned VPT-01F provenance contract")
+              return recognized[0][0]
+          for version, (status, _) in schemas.items():
+              require(pinned_provenance_schema(f"return {{ schemaVersion: {version}, status: '{status}'") == version,
+                      "Provenance contract selector self-test failed")
+          expected_schema = None
+          if os.environ["VPT_PROFILE"] == "comprehensive":
+              source = Path("e2e/visual-provenance.mjs").read_text()
+              expected_schema = pinned_provenance_schema(source)
           receipts = {}
           originals = set()
           for path in sorted(root.rglob("capture-run.json")):
@@ -997,11 +1102,12 @@ jobs:
                   require(model["stage"] == "legacy-approved", "Wrong legacy capture identity")
               if os.environ["VPT_PROFILE"] == "comprehensive":
                   provenance = receipt.get("provenance", {})
-                  # VPT-01F schema 3 verifies every served response before delivery,
-                  # plus live decoded model identity and actual backend per frame.
+                  # The pinned F implementation verifies served responses and
+                  # decoded live instances, with stronger material/fur checks
+                  # for versions 4/5. Require its exact contract, not an older one.
                   served = provenance.get("servedBuild", {})
-                  require(provenance.get("schemaVersion") == 3
-                          and provenance.get("status") == "verified-served-build-decoded-instance-and-backend"
+                  require(provenance.get("schemaVersion") == expected_schema
+                          and provenance.get("status") == schemas[expected_schema][0]
                           and provenance.get("checkout") == origin["head"]
                           and provenance.get("buildInventorySha256") == receipt["build"]["digest"]
                           and provenance.get("stageReceiptSha256") == receipt["stageManifestSha256"]
@@ -1011,13 +1117,18 @@ jobs:
                           and served.get("buildInventorySha256") == receipt["build"]["digest"]
                           and isinstance(served.get("responseCount"), int)
                           and served["responseCount"] == len(served.get("responses", [])) > 0,
-                          "Missing or inconsistent schema-3 comprehensive VPT-01F provenance")
+                          "Missing or inconsistent pinned comprehensive VPT-01F provenance")
                   witnesses = provenance.get("frames", [])
                   require(len(witnesses) == len(receipt["captures"])
                           and all(w.get("id") == c["id"] and w.get("tick") == c["tick"]
                                   and w.get("pngSha256") == c["sha256"]
                                   and w.get("requestedBackend") == w.get("actualBackend") == w.get("context") == backend
+                                  and w.get("bearInstance", {}).get("instance", {}).get("schemaVersion") == schemas[expected_schema][1]
                                   and w.get("bearInstance", {}).get("instance", {}).get("source", {}).get("glbSha256") == origin["modelSha256"]
+                                  and (expected_schema < 4 or (
+                                      w.get("materialVariantIdentity") == "authorized-source-or-presentation-variant"
+                                      and w.get("textureVariantIdentity") == "decoded-source-pixel-digests-and-live-slot-identity"))
+                                  and (expected_schema < 5 or w.get("furPipelineIdentity") == "procedural-volume-digest-and-registered-shader-configuration")
                                   for w, c in zip(witnesses, receipt["captures"])),
                           "Inconsistent per-frame VPT-01F provenance")
               cases = receipt["captures"]
@@ -1061,14 +1172,30 @@ jobs:
               _, index = single("animation-index.json")
               _, plan = single("animation-plan.json")
               expected = {c["id"] for c in plan["cases"]}
-              profile = "locomotion-qualification" if case == "locomotion-qualification" else "full"
-              scenario = "locomotion" if profile == "locomotion-qualification" else case
+              bounded = ("locomotion-qualification", "locomotion-side-left", "locomotion-side-right")
+              profile = case if case in bounded else "full"
+              scenario = "locomotion" if profile in bounded else case
               require(index["profile"] == plan["profile"] == profile, "Wrong animation profile")
-              if profile == "locomotion-qualification":
-                  require(os.environ["VPT_CATALOGUE_SLICE"] == "orchestration-qualification"
-                          and expected == {f"animation-locomotion-{tick:05d}" for tick in (0, 59, 60, 61, 62, 63, 64)}
+              if profile in bounded:
+                  require(expected == {f"animation-locomotion-{tick:05d}" for tick in (0, 59, 60, 61, 62, 63, 64)}
                           and [c["tick"] for c in plan["cases"]] == [0, 59, 60, 61, 62, 63, 64],
                           "Incomplete locomotion qualification checkpoints")
+                  if profile == "locomotion-qualification":
+                      require(os.environ["VPT_CATALOGUE_SLICE"] == "orchestration-qualification", "Wrong qualification route")
+                  else:
+                      view = "left" if profile == "locomotion-side-left" else "right"
+                      require(os.environ["VPT_CATALOGUE_SLICE"] in ("orchestration-qualification", "animation:" + profile)
+                              and index.get("diagnosticView") == plan.get("diagnosticView") == view
+                              and len(receipts) == 1, "Wrong side-on profile")
+                      side_receipt = load(next(iter(receipts)))
+                      require(side_receipt["settings"].get("diagnosticView") == view
+                              and side_receipt["settings"].get("diagnosticPose") == "metrics"
+                              and all(c["frame"]["camera"]["diagnostic"]["view"] == view
+                                      and c["frame"]["camera"]["diagnostic"]["pose"]["mode"] == "metrics"
+                                      for c in side_receipt["captures"])
+                              and side_receipt.get("motionAnalysis", {}).get("status") == "screened-for-review"
+                              and side_receipt["motionAnalysis"] == index.get("motionAnalysis"),
+                              "Missing matching side-on motion evidence")
               require(index["scenario"] == scenario and index["backend"] == backend
                       and plan["scenario"] == scenario and len(expected) == len(plan["cases"])
                       and len(receipts) == 1 and next(iter(receipts.values())) == expected,

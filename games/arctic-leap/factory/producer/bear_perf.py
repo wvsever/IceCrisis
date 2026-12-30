@@ -70,3 +70,57 @@ class StageProfile:
         self.last = time.perf_counter()
         self.calls = self.points = 0
         self.field_seconds = 0.
+
+
+def nearest_surface(points, among):
+    """Exact nearest XYZ index, retaining the first index on distance ties.
+
+    Avoid the batch-by-candidate-by-3 broadcast temporary. The producer
+    uses finite float64 author-space coordinates; float32 is also supported.
+    Keep the original batch partition and the XYZ sum order.
+    """
+    points, among = np.asarray(points), np.asarray(among)
+    results = []
+    for batch in np.array_split(points, len(points) // 200 + 1):
+        distance = among[None, :, 0] - batch[:, None, 0]
+        np.square(distance, out=distance)
+        scratch = np.empty_like(distance)
+        for axis in (1, 2):
+            np.subtract(among[None, :, axis], batch[:, None, axis], out=scratch)
+            np.square(scratch, out=scratch)
+            np.add(distance, scratch, out=distance)
+        results.append(distance.argmin(axis=1))
+        # Release both matrices before allocating the next batch.
+        del distance, scratch
+    return np.concatenate(results)
+
+
+def sparse_dilate(image, mask, passes=12):
+    """Exact finite float32 atlas padding, restricted to the new frontier.
+
+    Preserve core.dilate's toroidal neighbours, synchronous passes,
+    accumulation order and original covered-texel mean. Only compute
+    neighbour colours for pixels that will actually change.
+    """
+    image, mask = image.copy(), mask.copy()
+    fill = image[mask].mean(0)
+    h, w = mask.shape
+    for _ in range(passes):
+        near = np.roll(mask, 1, 1)
+        near |= np.roll(mask, -1, 1)
+        near |= np.roll(mask, 1, 0)
+        near |= np.roll(mask, -1, 0)
+        y, x = np.nonzero(near & ~mask)
+        if not len(y):
+            break
+        acc = np.zeros((len(y), image.shape[2]), dtype=image.dtype)
+        count = np.zeros(len(y), np.float32)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            yy, xx = (y - dy) % h, (x - dx) % w
+            m = mask[yy, xx]
+            acc += image[yy, xx] * m[:, None]
+            count += m
+        image[y, x] = acc / count[:, None]
+        mask[y, x] = True
+    image[~mask] = fill
+    return image

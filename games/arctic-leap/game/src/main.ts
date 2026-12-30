@@ -62,7 +62,8 @@ start.addEventListener('click', async () => {
     const diagnosticView = diagnosticCameraRequest(parameters.get('vptCamera'),
       import.meta.env.ARCTIC_LEAP_VPT_CAMERA === '1', parameters.has('debug'), location.hostname);
     const presentation = diagnosticPresentation(diagnosticView, parameters.get('vptLight') ?? undefined,
-      parameters.get('vptSurface') ?? undefined, backendRequest(parameters.has('debug'), parameters.get('backend')), parameters.get('vptPose') ?? undefined, parameters.get('vptEnvironment') ?? undefined);
+      parameters.get('vptSurface') ?? undefined, backendRequest(parameters.has('debug'), parameters.get('backend')), parameters.get('vptPose') ?? undefined, parameters.get('vptEnvironment') ?? undefined,
+      parameters.has('vptCameraBatch') ? parameters.get('vptCameraBatch') === '1' : undefined);
     if (diagnosticView && parameters.has('fur')) throw Error('Diagnostic presentation disallows unlabelled fur overrides');
     if (diagnosticView && (shapes || drafts)) throw Error('Diagnostic camera requires packaged model geometry');
     await startGame(container, host, {
@@ -80,6 +81,7 @@ start.addEventListener('click', async () => {
       ...(isLight(light.value) ? { light: light.value } : {}),
       ...(isCameraProfile(camera.value) ? { camera: camera.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
+      ...(parameters.has('course') ? { course: parameters.get('course')! } : {}),
       // Read by the browser test and by playtest scripts; the game itself never uses it.
       ...(parameters.has('debug') ? { onDebug: (view: DebugView) => Object.assign(window, { arcticLeap: view }) } : {}),
     });

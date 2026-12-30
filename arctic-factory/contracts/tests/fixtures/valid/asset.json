@@ -1,0 +1,180 @@
+{
+  "anchors": [
+    {
+      "id": "shore",
+      "position": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "assetId": "AF-TERRAIN-001",
+  "bounds": {
+    "max": [
+      1,
+      2,
+      1
+    ],
+    "min": [
+      -1,
+      0,
+      -1
+    ]
+  },
+  "build": {
+    "configuration": {
+      "note": "fixture",
+      "size": 2
+    },
+    "seed": 7,
+    "toolchain": [
+      {
+        "name": "numpy",
+        "version": "2"
+      },
+      {
+        "name": "python",
+        "version": "3"
+      }
+    ]
+  },
+  "category": "AF-01",
+  "defects": [
+    {
+      "description": "fixture",
+      "id": "d1",
+      "severity": "minor",
+      "status": "open"
+    }
+  ],
+  "dependencies": [
+    {
+      "assetId": "AF-MATERIAL-001",
+      "contentSha256": "d3f5659297edb29d107c3eede056883c82fa4d93d83e405c248dd13f8aa2989e",
+      "revision": "r-d3f5659297edb29d107c3eede056883c",
+      "role": "material"
+    }
+  ],
+  "files": [
+    {
+      "bytes": 11,
+      "mediaType": "image/png",
+      "path": "maps/mask.png",
+      "role": "mask",
+      "sha256": "d5057fbbb9b08de9e05cbef10bcf6d8cee42f33995d9ea2e7245d6b75c3988d1"
+    },
+    {
+      "bytes": 12,
+      "mediaType": "model/gltf-binary",
+      "path": "terrain.glb",
+      "role": "runtime-glb",
+      "sha256": "2b6fab5f52a1304b370fe2226d73e631e0e0eb22b0dbc16d90ab41a9b1a8bdd7"
+    }
+  ],
+  "geographicTransform": null,
+  "geometry": {
+    "materials": [
+      "af-rock"
+    ],
+    "parts": [
+      {
+        "lods": [
+          {
+            "bounds": {
+              "max": [
+                1,
+                2,
+                1
+              ],
+              "min": [
+                -1,
+                0,
+                -1
+              ]
+            },
+            "file": "terrain.glb",
+            "geometricErrorMetres": 0,
+            "level": 0,
+            "node": "AF-TERRAIN-001/tile_-1_0/lod0",
+            "triangleCount": 8,
+            "vertexCount": 9,
+            "viewDistanceMetres": {
+              "max": 100,
+              "min": 0
+            }
+          },
+          {
+            "bounds": {
+              "max": [
+                1,
+                2,
+                1
+              ],
+              "min": [
+                -1,
+                0,
+                -1
+              ]
+            },
+            "file": "terrain.glb",
+            "geometricErrorMetres": 0.5,
+            "level": 1,
+            "node": "AF-TERRAIN-001/tile_-1_0/lod1",
+            "triangleCount": 2,
+            "vertexCount": 9,
+            "viewDistanceMetres": {
+              "max": null,
+              "min": 100
+            }
+          }
+        ],
+        "part": "tile_-1_0"
+      }
+    ],
+    "tileEdges": {
+      "borderVertices": 3,
+      "lockedAcrossLods": true,
+      "tileSizeMetres": 2
+    }
+  },
+  "kind": "asset",
+  "licence": {
+    "attribution": "Fixture, see https://example.org/licence",
+    "name": "Fixture licence"
+  },
+  "limitations": [
+    "Synthetic test fixture, not an asset"
+  ],
+  "localOrigin": [
+    0,
+    0,
+    0
+  ],
+  "measurements": [
+    {
+      "basis": "measured",
+      "method": "sum of file sizes",
+      "name": "storage",
+      "unit": "bytes",
+      "value": 23
+    }
+  ],
+  "producer": {
+    "command": "fixture",
+    "commit": "0000000000000000000000000000000000000000"
+  },
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "receiptId": "SRC-FIXTURE-001",
+      "sha256": "7030d0138a2a4ae17f91050c638920fec06f546784342c1126dc2ccdc26debac"
+    }
+  ],
+  "title": "Fixture terrain",
+  "units": "metre",
+  "upAxis": "+Y",
+  "revision": "r-4caab09aa0fc0c5904a465d877393e03",
+  "stage": "DEV",
+  "stageReceipt": null
+}

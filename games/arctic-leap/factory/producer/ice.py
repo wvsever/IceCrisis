@@ -8,13 +8,39 @@ from core import fbm, mix, noise, smax, smin, smoothstep
 SNOW, FIRN = (.925, .945, .965), (.80, .87, .915)
 ICE, DEEP = (.52, .72, .81), (.13, .36, .49)
 
+
+def star(center, *arms):
+    """Cracks that meet in one place, as rows for FLOES. Each arm has a plan direction from +X towards +Z, a length and a width."""
+    x, z = center
+    rows = []
+    for heading, length, width in arms:
+        c, s = float(np.cos(heading)), float(np.sin(heading))
+        start = x * c + z * s
+        rows.append((float(np.arctan2(c, -s)), z * c - x * s, start - .45, start + length, width))
+    return tuple(rows)
+
+
 FLOES = {
-    # Half-plane outline (metres), waterline at y = 0, walkable top at about +0.3.
+    # Half-plane outline (metres), waterline at y = 0, walkable top at about +0.3. The climb clip of the bear fits collision tops from 0.24 to 0.27 m only.
     "ice-floe-a": dict(seed=11, radius=(2.95, 2.55), sides=9, spin=.2,
                         # Heading, offset, start and end along the line, width: one lead crosses, the rest die out.
                         cracks=((.55, .62, -9, 9, 1.05), (2.05, -.75, .30, 9, .95), (1.25, 1.35, -9, -.45, 1.0))),
     "ice-floe-b": dict(seed=43, radius=(2.35, 2.90), sides=8, spin=1.1,
                         cracks=((2.35, -.35, -9, .75, 1.05), (.95, 1.25, -.4, 9, .95))),
+    # A long slab that broke along a lead. Cracks cross it, and past one of them it lies a little lower.
+    "ice-floe-c": dict(seed=71, radius=(1.75, 3.35), bevel=.14, budget=18000, quality=77,
+                        planes=((.09, 1.58), (.98, 2.66), (1.88, 2.98), (3.20, 1.60), (4.02, 2.70), (4.96, 3.02), (5.62, 2.58)),
+                        cracks=((1.36, 1.02, -9, 9, 1.05), (1.78, -1.18, -9, 9, 1.1), (.22, .30, -.95, 1.1, .85), (1.62, 2.25, -9, .25, .8)),
+                        top=.26, step=(1.78, -1.18, .05)),
+    # A small, thick floe that was pressed against others: a raised rim, with broken blocks frozen to it on one side.
+    "ice-floe-d": dict(seed=97, radius=(2.50, 2.35), sides=7, spin=.5, bevel=.42, budget=19000, quality=77,
+                        cracks=((1.05, .60, -9, 9, .95), (2.50, -.80, -.35, 9, .8)),
+                        top=.275, keel=.94, rim=.075, rubble=(2.0, 1.25, 26)),
+    # A wide plate with straight sides, sharp corners and cracks that meet three by three, as in ice that shrank.
+    "ice-floe-e": dict(seed=59, radius=(3.20, 3.00), bevel=.05, budget=18000, quality=77, wander=.45, ragged=.55,
+                        planes=((-.18, 2.74), (.98, 2.56), (1.62, 2.80), (2.42, 2.68), (3.62, 2.60), (4.78, 2.50)),
+                        cracks=star((.62, -.42), (.38, 9, 1.0), (4.62, 9, 1.05), (2.62, 1.75, 1.0))
+                        + star((-.86, .44), (1.62, 9, 1.05), (3.55, 9, .9)) + star((-.80, 1.62), (2.60, 9, .7))),
 }
 
 
@@ -23,14 +49,17 @@ def outline(p, spec):
     rng = np.random.default_rng(spec["seed"])
     rx, rz = spec["radius"]
     d = None
-    for i in range(spec["sides"]):
+    for a, reach in spec.get("planes", ()):
+        plane = p[..., 0] * np.cos(a) + p[..., 2] * np.sin(a) - reach
+        d = plane if d is None else smax(d, plane, spec["bevel"])
+    for i in range(spec.get("sides", 0)):
         a = spec["spin"] + 2 * np.pi * (i + rng.uniform(-.25, .25)) / spec["sides"]
         n = np.array([np.cos(a), np.sin(a)])
         reach = np.hypot(rx * n[0], rz * n[1]) * rng.uniform(.90, 1.0)
         plane = p[..., 0] * n[0] + p[..., 2] * n[1] - reach
-        d = plane if d is None else smax(d, plane, .22)
+        d = plane if d is None else smax(d, plane, spec.get("bevel", .22))
     flat = p * np.array([1, 0, 1], np.float32)
-    return d + .16 * fbm(flat * 1.1, 3, spec["seed"]) + .05 * noise(flat * 4.2, spec["seed"] + 5)
+    return d + .16 * spec.get("ragged", 1) * fbm(flat * 1.1, 3, spec["seed"]) + .05 * noise(flat * 4.2, spec["seed"] + 5)
 
 
 def crack(p, spec, hairlines=False):
@@ -46,14 +75,37 @@ def crack(p, spec, hairlines=False):
         along = p[..., 0] * n[2] - p[..., 2] * n[0]
         row = np.stack([along, np.full_like(along, 7.3 * i + 31 * hairlines), 0 * along], -1)
         wander = .30 * noise(row * [.9, 1, 1], 3) + .09 * noise(row * [3.1, 1, 1], 4) + .025 * noise(row * [11, 1, 1], 5)
+        wander = wander * spec.get("wander", 1)
         ends = smoothstep(start + .5, start, along) + smoothstep(end - .5, end, along)
         gap = np.abs(flat @ n - offset - wander) / (width * (1 + .45 * noise(row * [1.7, 1, 1], 6)))
         best = np.minimum(best, gap + .09 * ends)
     return best
 
 
+def rubble(spec):
+    """Tilted blocks along one side of the rim: centre, size and axes of each. They stay outside the place where the bear walks."""
+    middle, spread, count = spec["rubble"]
+    rng = np.random.default_rng(spec["seed"] + 300)
+    blocks = []
+    for i in range(count):
+        # Large slabs in the middle of the ridge, crumbs towards its ends.
+        aside = rng.uniform(-1, 1)
+        heading, large = middle + spread * aside, (1 - .65 * aside ** 2) * rng.uniform(.45, 1.15)
+        way = np.array([np.cos(heading), 0, np.sin(heading)])
+        reach = np.linspace(.5, 4, 351)
+        edge = outline(way * reach[:, None], spec)
+        at = way * reach[np.argmax(edge > -rng.uniform(.06, .18))]
+        size = np.array([rng.uniform(.18, .33), rng.uniform(.04, .065), rng.uniform(.13, .25)]) * [large, large ** .5, large]
+        turn, lean = rng.uniform(0, 2 * np.pi), rng.uniform(-.42, .42)
+        flat = np.array([[np.cos(turn), 0, np.sin(turn)], [0, 1, 0], [-np.sin(turn), 0, np.cos(turn)]])
+        tilt = np.array([[np.cos(lean), np.sin(lean), 0], [-np.sin(lean), np.cos(lean), 0], [0, 0, 1]])
+        blocks.append((at + [0, spec["top"] + rng.uniform(-.01, .045) * large, 0], size, tilt @ flat))
+    return blocks
+
+
 def floe_field(spec):
     seed = spec["seed"]
+    blocks = rubble(spec) if "rubble" in spec else ()
 
     def f(p):
         y = p[..., 1]
@@ -66,12 +118,23 @@ def floe_field(spec):
         side = edge + wave + keel + rough * smoothstep(.30, .10, y)
         drift = .035 * fbm(flat * .75, 3, seed + 61) - .05 * smoothstep(-.55, -.05, edge)
         groove = .085 * smoothstep(.060, .012, crack(p, spec))
-        top = y - (.285 + drift - groove)
+        if "rim" in spec:
+            drift = drift + (.05 + spec["rim"] * (1 + .5 * noise(flat * 1.9, seed + 62))) * smoothstep(-.40, -.12, edge)
+        if "step" in spec:
+            angle, offset, drop = spec["step"]
+            across = p[..., 0] * np.cos(angle) + p[..., 2] * np.sin(angle) - offset
+            drift = drift + drop * (smoothstep(-.12, .12, across) - .5)
+        top = y - (spec.get("top", .285) + drift - groove)
         # Melt-carved underside: a sagging keel with ridges and shallow cups instead of a flat plate.
         ridge = 1 - 2 * np.abs(fbm(flat * .8, 3, seed + 72))
         cups = np.abs(noise(flat * 2.6, seed + 73))
-        bottom = -(y + .86 + .22 * smoothstep(-.3, -2.0, edge) + .17 * ridge + .10 * fbm(flat * 1.3, 3, seed + 71) - .10 * cups)
-        return smax(smax(side, top, .07), bottom, .25)
+        bottom = -(y + spec.get("keel", .86) + .22 * smoothstep(-.3, -2.0, edge) + .17 * ridge + .10 * fbm(flat * 1.3, 3, seed + 71) - .10 * cups)
+        body = smax(smax(side, top, .07), bottom, .25)
+        for at, size, axes in blocks:
+            q = np.abs((p - at) @ axes.T) - size
+            block = np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - .012
+            body = smin(body, block + .022 * noise(p * 5.3, seed + 63), .02)
+        return body
     return f
 
 
@@ -186,10 +249,13 @@ def floe(name, texture=2048):
     spec = FLOES[name]
     rx, rz = spec["radius"]
     lo, hi = assemble(name, floe_field(spec), lambda p, n: floe_shade(p, n, spec),
-                      (-rx - .5, -1.45, -rz - .5), (rx + .5, .55, rz + .5), .046, 24000, texture, 84)
+                      (-rx - .5, -1.75 if "keel" in spec else -1.45, -rz - .5), (rx + .5, .75 if "rubble" in spec else .55, rz + .5),
+                      .046, spec.get("budget", 24000), texture, spec.get("quality", 84))
     center = (lo + hi) / 2
+    # Blocks on the rim stand above the snow that carries the bear.
+    walk = spec["top"] - .02 if "rubble" in spec else float(hi[1]) - .05
     return {"origin": "center", "dimensions": (hi - lo).round(3).tolist(),
-            "collision": {"type": "box", "center": [round(float(center[0]), 3), round(float(hi[1]) - .55, 3), round(float(center[2]), 3)],
+            "collision": {"type": "box", "center": [round(float(center[0]), 3), round(walk - .5, 3), round(float(center[2]), 3)],
                           "size": [round(float(x), 3) for x in ((hi - lo)[0] * .88, 1.0, (hi - lo)[2] * .88)]}}
 
 

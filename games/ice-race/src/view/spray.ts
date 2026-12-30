@@ -1,24 +1,25 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, NormalBlending, Points, ShaderMaterial, type Texture } from 'three';
+import { CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, type Texture } from 'three';
+import { attribute, float, max, min, modelViewMatrix, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { cloud, inPoint, solid, whole, type Cloud } from './particles.ts';
 
 const COUNT = 5000;
 /** Drops of water, as soft points. */
 export class Spray {
-  readonly points: Points;
+  readonly points: Cloud;
   private readonly at = new Float32Array(COUNT * 3); private readonly look = new Float32Array(COUNT * 2);
   private readonly v = new Float32Array(COUNT * 3); private readonly life = new Float32Array(COUNT * 2);
+  private readonly tall = uniform(800);
   private next = 0;
   constructor() {
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const x = c.getContext('2d')!, r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(0.4, 'rgba(255,255,255,.4)'); r.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(this.at, 3)); g.setAttribute('look', new BufferAttribute(this.look, 2));
-    this.points = new Points(g, new ShaderMaterial({
-      uniforms: { map: { value: new CanvasTexture(c) }, height: { value: 800 } }, transparent: true, depthWrite: false, blending: NormalBlending,
-      vertexShader: 'attribute vec2 look; varying float a; uniform float height; void main(){ vec4 p = modelViewMatrix * vec4(position,1.); a = look.y * smoothstep(1., 3., -p.z); gl_Position = projectionMatrix * p; gl_PointSize = min(240., look.x * height / max(.1,-p.z)); }',
-      fragmentShader: 'uniform sampler2D map; varying float a; void main(){ float k = texture2D(map, gl_PointCoord).a * a; if (k < .004) discard; gl_FragColor = vec4(.95, .98, 1., k); }',
-    }));
-    this.points.frustumCulled = false; this.points.renderOrder = 3;
+    const at = attribute<'vec3'>('at', 'vec3'), look = attribute<'vec2'>('look', 'vec2'), view = modelViewMatrix.mul(vec4(at, 1)), away = view.z.negate();
+    const alpha = solid(new CanvasTexture(c), inPoint).mul(whole(look.y.mul(smoothstep(1, 3, away))));
+    this.points = cloud({ at: new InstancedBufferAttribute(this.at, 3).setUsage(DynamicDrawUsage), look: new InstancedBufferAttribute(this.look, 2).setUsage(DynamicDrawUsage) }, 3, {
+      view, size: min(240, look.x.mul(this.tall).div(max(float(0.1), away))), colour: vec3(0.95, 0.98, 1), alpha, least: 0.004,
+    });
   }
-  set height(v: number) { (this.points.material as ShaderMaterial).uniforms.height!.value = v; }
+  set height(v: number) { this.tall.value = v; }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, seconds: number) {
     const n = this.next; this.next = (n + 1) % COUNT;
     this.at.set([x, y, z], n * 3); this.v.set([vx, vy, vz], n * 3); this.life[n * 2] = this.life[n * 2 + 1] = seconds; this.look[n * 2] = size;

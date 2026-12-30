@@ -1,0 +1,607 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:asset:1",
+  "title": "Arctic Factory asset descriptor, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "assetId",
+    "category",
+    "title",
+    "revision",
+    "stage",
+    "stageReceipt",
+    "producer",
+    "build",
+    "sources",
+    "licence",
+    "geographicTransform",
+    "units",
+    "upAxis",
+    "localOrigin",
+    "bounds",
+    "anchors",
+    "dependencies",
+    "files",
+    "geometry",
+    "measurements",
+    "defects",
+    "limitations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "asset"
+    },
+    "assetId": {
+      "$ref": "#/$defs/assetId"
+    },
+    "category": {
+      "type": "string",
+      "pattern": "^AF-(0[1-9]|1[0-3])$"
+    },
+    "title": {
+      "$ref": "#/$defs/text"
+    },
+    "revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "stage": {
+      "description": "Anything but DEV is rejected unless a matching stage receipt is supplied; PRD always is.",
+      "enum": [
+        "DEV",
+        "TST",
+        "PRD"
+      ]
+    },
+    "stageReceipt": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/stageReceiptId"
+        }
+      ]
+    },
+    "producer": {
+      "$ref": "#/$defs/producer"
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seed",
+        "configuration",
+        "toolchain"
+      ],
+      "properties": {
+        "seed": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "configuration": {
+          "type": "object",
+          "description": "Producer-defined immutable build configuration. Free-form JSON."
+        },
+        "toolchain": {
+          "$ref": "#/$defs/toolchain"
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/sourceReference"
+      },
+      "minItems": 1
+    },
+    "licence": {
+      "$ref": "#/$defs/licence"
+    },
+    "geographicTransform": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "crs",
+            "verticalReference",
+            "origin",
+            "rotationDegrees",
+            "verticalExaggeration"
+          ],
+          "properties": {
+            "crs": {
+              "$ref": "#/$defs/text"
+            },
+            "verticalReference": {
+              "$ref": "#/$defs/text"
+            },
+            "origin": {
+              "$ref": "#/$defs/vec3"
+            },
+            "rotationDegrees": {
+              "type": "number"
+            },
+            "verticalExaggeration": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "units": {
+      "const": "metre"
+    },
+    "upAxis": {
+      "const": "+Y"
+    },
+    "localOrigin": {
+      "$ref": "#/$defs/vec3"
+    },
+    "bounds": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/bounds"
+        }
+      ]
+    },
+    "anchors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/anchor"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dependency"
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "role",
+          "bytes",
+          "sha256",
+          "mediaType"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/text"
+          },
+          "role": {
+            "enum": [
+              "editable-master",
+              "runtime-glb",
+              "material-table",
+              "texture",
+              "heightfield",
+              "mask",
+              "lighting-recipe",
+              "metadata",
+              "inspection-render",
+              "validation-report",
+              "licence-text"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "mediaType": {
+            "type": "string",
+            "pattern": "^[a-z]+/[a-z0-9][a-z0-9.+-]*$"
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "geometry": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "materials",
+            "parts",
+            "tileEdges"
+          ],
+          "properties": {
+            "materials": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/slug"
+              },
+              "uniqueItems": true
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "part",
+                  "lods"
+                ],
+                "properties": {
+                  "part": {
+                    "$ref": "#/$defs/slug"
+                  },
+                  "lods": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "level",
+                        "node",
+                        "file",
+                        "vertexCount",
+                        "triangleCount",
+                        "geometricErrorMetres",
+                        "bounds",
+                        "viewDistanceMetres"
+                      ],
+                      "properties": {
+                        "level": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "node": {
+                          "$ref": "#/$defs/text"
+                        },
+                        "file": {
+                          "$ref": "#/$defs/text"
+                        },
+                        "vertexCount": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "triangleCount": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "geometricErrorMetres": {
+                          "description": "Measured maximum deviation from LOD0.",
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "bounds": {
+                          "$ref": "#/$defs/bounds"
+                        },
+                        "viewDistanceMetres": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "min",
+                            "max"
+                          ],
+                          "properties": {
+                            "min": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "max": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "minItems": 1
+                  }
+                }
+              },
+              "minItems": 1
+            },
+            "tileEdges": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "tileSizeMetres",
+                    "borderVertices",
+                    "lockedAcrossLods"
+                  ],
+                  "properties": {
+                    "tileSizeMetres": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "borderVertices": {
+                      "type": "integer",
+                      "minimum": 2
+                    },
+                    "lockedAcrossLods": {
+                      "const": true
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "measurements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "value",
+          "unit",
+          "basis",
+          "method"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/slug"
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/$defs/text"
+          },
+          "basis": {
+            "enum": [
+              "measured",
+              "estimated"
+            ]
+          },
+          "method": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "severity",
+          "status",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "major",
+              "minor"
+            ]
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          },
+          "description": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^ ]"
+    },
+    "assetId": {
+      "type": "string",
+      "pattern": "^AF-[A-Z]+-[0-9]{3}$"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^r-[0-9a-f]{32}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([_-]+[a-z0-9]+)*$"
+    },
+    "sourceReceiptId": {
+      "type": "string",
+      "pattern": "^SRC-[A-Z0-9]+(-[A-Z0-9]+)*$"
+    },
+    "stageReceiptId": {
+      "type": "string",
+      "pattern": "^sr-[0-9a-f]{32}$"
+    },
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "$ref": "#/$defs/vec3"
+        },
+        "max": {
+          "$ref": "#/$defs/vec3"
+        }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit",
+        "command"
+      ],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "command": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "toolchain": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/text"
+          },
+          "version": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "sourceReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "receiptId",
+        "sha256"
+      ],
+      "properties": {
+        "receiptId": {
+          "$ref": "#/$defs/sourceReceiptId"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "licence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "attribution"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "attribution": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assetId",
+        "revision",
+        "contentSha256",
+        "role"
+      ],
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/assetId"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "contentSha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "role": {
+          "$ref": "#/$defs/slug"
+        }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "position"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]+([_-][A-Za-z0-9]+)*$"
+        },
+        "position": {
+          "$ref": "#/$defs/vec3"
+        }
+      }
+    }
+  }
+}

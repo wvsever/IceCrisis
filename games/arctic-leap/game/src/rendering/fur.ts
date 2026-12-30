@@ -43,6 +43,7 @@ export function waterPlane(height: (x: number, z: number) => number, x: number, 
 
 /** Makes the materials of a coat, for one kind of renderer. */
 export interface Hair {
+  readonly pipeline: 'webgl2-glsl' | 'webgpu-tsl';
   readonly uniforms: FurUniforms;
   readonly strands: Data3DTexture;
   /** `soft` for a picture with smoothed edges. `mesh` is what the material will be used on. */
@@ -52,7 +53,7 @@ export interface Hair {
 /** The coat for WebGL. */
 function shaderHair(): Hair {
   const strands = strandTexture(), uniforms = furUniforms(strands);
-  return { strands, uniforms, material(source, part, soft, steps) {
+  return { pipeline: 'webgl2-glsl', strands, uniforms, material(source, part, soft, steps) {
     const material = source.clone();
     material.alphaTest = 0;
     // The skin's authored roughness participates in the bare-region PBR blend.
@@ -141,7 +142,8 @@ export class Fur {
 
   private hair(source: MeshStandardMaterial, part: FurPart, soft: boolean, mesh: SkinnedMesh, steps = 4): Material {
     const material = this.hairs.material(source, part, soft, steps, mesh);
-    registerBearFurMaterial(material, { source, mesh, part, soft, steps, strands: this.hairs.strands });
+    registerBearFurMaterial(material, { source, mesh, part, soft, steps, strands: this.hairs.strands,
+      pipeline: this.hairs.pipeline, boundStrands: () => this.hairs.uniforms.uStrands.value });
     this.made.push(material);
     return material;
   }
@@ -177,6 +179,15 @@ export class Fur {
     this.shell.geometry.instanceCount = layers;
     this.uniforms.uLayers.value = layers;
     for (const look of this.looks) look.mesh.material = look[picture];
+  }
+
+  /** Copy actual CPU-bound inputs; the renderer supplies view-dependent shading. */
+  presentationInputs() {
+    const u = this.uniforms;
+    return { pipeline: this.hairs.pipeline, layers: u.uLayers.value, wet: u.uWet.value,
+      wetLine: u.uWetLine.value, snow: u.uSnow.value, coatSnow: u.uCoatSnow.value,
+      bounce: u.uBounce.value, ground: u.uGround.value.toArray(), sea: u.uSea.value.toArray(),
+      lap: u.uLap.value };
   }
 
   /** What the picture that was drawn last had, for the measurements. */

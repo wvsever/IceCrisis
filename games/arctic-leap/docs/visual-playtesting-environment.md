@@ -33,7 +33,7 @@ The pinned [environment registry](../game/e2e/visual-capture-environment-registr
 
 For a requested environment lane, select only a registered slice and backend, verify the expected original IDs from the pinned registry against the plan, index and engine receipt, then require exactly one original for each ID. Missing, unexpected or duplicate IDs fail. Do not treat agreement between a plan and index alone as completeness: both could omit the same case. The registry makes the seven newer motion/effect slices discoverable without a separate handwritten matrix in the workflow.
 
-At the time of this increment, the first orchestration qualification in [run 52760622325](https://github.com/wvsever/IceCrisis/actions/runs/52760622325) failed the environment lane on a material browser/Node course divergence. The observed fish centre x differed by approximately 0.02029 m. A separate workstream is addressing the underlying generator tie handling in #692; no environment-side tolerance relaxation or capture fallback is authorized by this registry. Recapture the affected lane on an exact compatible head.
+The first orchestration qualification in [run 52760622325](https://github.com/wvsever/IceCrisis/actions/runs/52760622325) failed on a material browser/Node course divergence (~0.02029 m in fish centre x). The final #692 qualification run [52779846436](https://github.com/wvsever/IceCrisis/actions/runs/52779846436) passed the representative daylight-low WebGL 2 environmental lane. No environment-side tolerance relaxation or capture fallback is authorized. The remaining 22-slice registry routing discrepancy is tracked in #687.
 
 ## Evidence and comparisons
 
@@ -57,8 +57,18 @@ Environmental asset changes are rejected by default. For an intentionally change
 node e2e/visual-capture-environment-compare.mjs BEFORE AFTER '["models/iceberg.glb"]'
 ```
 
-The declared paths must exactly match the changed loaded non-bear assets; bear bytes/revision and level inventory remain fixed unless a separately scoped bear review is performed. Shader/source changes can legitimately change the static build digest, which is reported, not required to match. The report lists each pair's original path, PNG SHA-256, checkout and asset differences; identical hashes are not a visual pass. Deliberately different quality/lighting/backend configurations require separate controlled-axis review, not this strict before/after comparator.
+The declared paths must exactly match the changed loaded non-bear assets; bear bytes/revision and level inventory remain fixed unless a separately scoped bear review is performed. Shader/source changes can legitimately change the static build digest, which is reported, not required to match. The report lists each pair's original path, PNG SHA-256, checkout and asset differences; identical hashes are not a visual pass. Deliberately different quality/lighting/backend configurations require explicit controlled-axis review, not strict before/after revision comparison. Both paths enforce the independent pinned registry's complete case inventory; two equally incomplete receipts cannot pass. Older provenance schemas require their original verifier or recapture; do not silently upgrade them.
+
+### Controlled quality, light or backend comparison
+
+Capture both profiles at the **same immutable checkout**, exact model, build, seed, replay, viewport and camera. For example, collect daylight-low and daylight-high on WebGL 2 and run:
+
+```sh
+node e2e/visual-capture-environment-compare.mjs LOW HIGH --axis quality
+```
+
+Use `--axis light` for two lighting profiles at the same quality/backend, or `--axis backend` for the same slice on the two backends. Only one axis may differ. The report is explicitly `controlled-axis-review`, not revision acceptance or pixel equivalence. Actual renderer and device identities are retained; changing the backend necessarily permits renderer/adapter/device differences. If the camera/state or build differs, recapture rather than weaken the gate. This is especially important when evaluating ENV-R01–R06 against the low-profile baseline.
 
 ## Verification status
 
-Catalogue code and contract tests are distinct from executed browser evidence. Actual images, optional workflow integration, unsupported cases and independent before/after review remain open until verified on exact-head runs.
+The three original full-resolution PNGs from the successful representative lane have been retrieved, hash-verified, decoded and visually inspected. See [initial environmental visual review](visual-playtesting-environment-review.md) for precise evidence references, six actionable observations and next bounded captures. This is one legacy-approved daylight-low software WebGL 2 slice; the broader matrix, unsupported cases and independent before/after review remain open.

@@ -1,6 +1,6 @@
 # Arctic Leap: the game
 
-A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. The bear, fish and ice are [five factory models approved by the owner](../docs/owner-approved-models.md); the sounds are made in code. Local play can also use [factory drafts](#factory-drafts).
+A playable prototype (milestones M0 and M1) with most of M2: lighting, sky, ocean, effects, sound and scenery. The bear, fish and ice are [eight factory models listed under the owner's exception](../docs/owner-approved-models.md); the sounds are made in code. Local play can also use [factory drafts](#factory-drafts).
 
 ## Run it
 You need a desktop computer or laptop, a current browser with hardware acceleration, and [Node.js](https://nodejs.org) 22.12 or newer.
@@ -23,7 +23,7 @@ Open http://localhost:5173 and press Start. Stop the server with Ctrl+C.
 | `npm run test:browser` | Plays the built game in Chromium (first time: `npx playwright install chromium`) |
 
 ## Play
-Cross ten drifting floes and catch fish in mid-air on the way.
+Cross ten drifting floes and catch fish in mid-air on the way. There are five kinds of floe. Add `?seed=3` to the address for another course with two of them, or `?seed=3&course=varied-v3` for one with all five; see [courses](../docs/course-generation.md).
 
 | Input | Action |
 |---|---|
@@ -66,7 +66,7 @@ Add `?debug` to the address for a panel with frame times (p50, p95 and p99: half
 WebGPU is the mandatory default rendering target ([repository policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games)); normal development startup attempts native WebGPU on admitted devices, with classified WebGL 2 compatibility fallback. Verify the actual backend and rendered frames; the preference is not a qualification receipt. Adapter selection is controlled by the browser and operating system. GPU acceleration takes place on the player's device, not Keystone. Consult the current [rendering strategy](../docs/rendering-strategy.md) for implementation and measurement status. Software-rendered CI does not establish hardware performance. Collect comparable measurements on physical laptops before defining numerical performance targets. See [client GPU architecture](../docs/architecture.md#client-gpu-and-evidence-led-performance).
 
 ## Models
-`public/models/` holds the five models and, for each, a `.levels` file with its simpler versions for use at a distance and under the fur. They are calculated beforehand by `npm run models`, because the content policy of a build refuses the WebAssembly that makes them. `npm test` fails if they do not fit their model. Together the models take 15.5 MiB.
+`public/models/` holds the eight models and, for each, a `.levels` file with its simpler versions for use at a distance and under the fur. They are calculated beforehand by `npm run models`, because the content policy of a build refuses the WebAssembly that makes them. `npm test` fails if they do not fit their model. Together the models take 22.8 MiB. The game loads only the floes that its course uses: all five in the course of a launch without a seed, two (15.8 MiB in all) in the older ones.
 
 Add `?shapes` to the address to play with temporary shapes instead.
 
@@ -95,14 +95,14 @@ The title identifies the non-release stage and exact record revision; TST also s
 
 DEV/TST builds require a populated valid stage pointer, available exact Git objects, a clean game/Factory checkout, and no local drafts. Optionally set `ARCTIC_LEAP_BEAR_COMMIT` to an exact selection commit. Do not set a conflicting stage environment. Unlike local Vite selection, the static build needs the integrated GLB's sibling `.levels` file from the same immutable Git snapshot, included as an exact hash-bound dependency in its DEV stage record. PB-11 must produce it with the game’s existing derivative generator (`addLevels`, `addFurBase`, `packLevels`); do not reuse legacy bear derivatives. The loader still verifies geometry compatibility at startup.
 
-The staged output contains only the chosen bear runtime pair and the four companion model pairs from the game checkout, along with compiled game code. The normal public directory is not copied. Output cannot be redirected to `dist/` or the other stage. Each build has a visible NON-RELEASE title and `build-stage.json` containing stage, selection revision/commit, game checkout commit, recorded TST game commit, asset hashes and `releaseEligible: false`. Emitted asset hashes are checked after writing. For local review, clear stage environment variables and run `npm run preview -- --outDir dist-staged/dev` (or `dist-staged/tst`). Do not deploy either output as production.
+The staged output contains only the chosen bear runtime pair and the seven companion model pairs from the game checkout, along with compiled game code. The normal public directory is not copied. Output cannot be redirected to `dist/` or the other stage. Each build has a visible NON-RELEASE title and `build-stage.json` containing stage, selection revision/commit, game checkout commit, recorded TST game commit, asset hashes and `releaseEligible: false`. Emitted asset hashes are checked after writing. For local review, clear stage environment variables and run `npm run preview -- --outDir dist-staged/dev` (or `dist-staged/tst`). Do not deploy either output as production.
 
 A TST artifact is not qualified merely because it was packaged: the recorded and running game/backend/settings must still be independently reconciled, and the marker deliberately says UNVERIFIED. Existing `dist/` builds are labeled LEGACY/non-release without changing their model files. The explicit PRD build and release check reject all inputs until trusted production verification is implemented. No external deployment pipeline is activated or enforced by this increment.
 
 ## Factory drafts
 Drafts on this computer replace the models of the game, for trying out new versions.
 
-Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb`, `ice-floe-b.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing are drawn as temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
+Put factory models in `drafts/` as `polar-bear-cub.glb`, `arctic-fish.glb`, `ice-floe-a.glb` to `ice-floe-e.glb` and `iceberg.glb`, then start `npm run dev`. Any that are missing are drawn as temporary shapes. Factory sounds go there too: `ambience.wav`, `jump.wav`, `land.wav`, `splash.wav`, `climb.wav` and `catch.wav`; missing ones are made in code. To make both, run [the producer](../docs/producer.md) and copy each `model.glb` and sound.
 
 The drafts have no simpler versions for use at a distance, so the development server makes them while loading, with the simplifier that comes with Three.js. A build cannot do that.
 
@@ -144,10 +144,14 @@ Metres, Y up, +Z forward, water at height zero, as in the factory.
 |---|---|
 | Bear | Factory capsule 0.36 × 0.60 × 1.05 m, origin between the paws; walk 0.39 and run 1.85 m/s |
 | Fish | 0.445 m long, origin at the centre |
-| Floe A, floe B | 5.65 × 5.23 m and 4.75 × 5.91 m overall; collision box 4.97 × 4.60 m and 4.18 × 5.20 m |
+| Floe A | 5.65 × 5.23 m overall; collision box 4.97 × 4.60 m |
+| Floe B | 4.75 × 5.91 m overall; collision box 4.18 × 5.20 m |
+| Floe C, long and narrow | 3.54 × 6.23 m overall; collision box 3.12 × 5.48 m |
+| Floe D, small and thick, broken blocks along the rim | 5.12 × 5.12 m overall; collision box 4.50 × 4.51 m |
+| Floe E, wide and angular | 6.06 × 5.50 m overall; collision box 5.33 × 4.84 m |
 
 - The floe boxes and the bear capsule match the exported draft models to the millimetre. The foam follows their measured waterline.
-- The factory's collision box is a rectangle, but the floes are rounded: 12% (A) and 16% (B) of the box is over open water, up to 0.9 m past the ice. The game keeps the box's size and height and cuts its corners to the ice.
+- The factory's collision box is a rectangle, but the floes are rounded: 12% (A) and 16% (B) of the box is over open water, up to 0.9 m past the ice. The game keeps the box's size and height and cuts its corners to the ice. On floe D the outline also leaves out the broken blocks along the rim, so nothing lands on them.
 - The bear is supported at its origin, so its paws can reach over the edge. The capsule is shown for scale; it does not collide by itself yet.
 
 ## Dependencies
