@@ -16,6 +16,18 @@ const PARTS = [
 /** A paw stands this deep in the snow, in metres; and a height that no snow reaches. */
 const DEEP = 0.018, NOWHERE = 100;
 
+/** Review candidate: reuse the existing snow-compression height envelope, in
+ * metres, for ambient contact visibility. This is not a measured penumbra. */
+export const CONTACT_AO_HEIGHT = { inner: 0.06, outer: 0.14 } as const;
+
+/** CPU witness of the TSL support-plane gate; no gameplay or physics input. */
+export function contactAOHeightWeight(surfaceY: number, supportY: number): number {
+  if (!Number.isFinite(surfaceY) || !Number.isFinite(supportY)) return 0;
+  const { inner, outer } = CONTACT_AO_HEIGHT;
+  const t = clamp((Math.abs(surfaceY - supportY) - inner) / (outer - inner), 0, 1);
+  return 1 - t * t * (3 - 2 * t);
+}
+
 /** How dark the snow is under a part that is lifted by this height. */
 export const shadeAt = (lift: number, depth: number, reach: number) => depth * clamp(1 - Math.max(lift, 0) / reach, 0, 1) ** 2;
 
@@ -83,6 +95,9 @@ export class Contact {
     uContactTurn: { value: new Vector2(0, 1) },
     uContactSole: { value: [NOWHERE, NOWHERE, NOWHERE, NOWHERE] },
   };
+  /** Current supporting snow height for each part (including belly/chest).
+   * Consumers must also use the corresponding depth; zero means inactive. */
+  readonly supportHeights = PARTS.map(() => NOWHERE);
   private readonly parts: { joint: Object3D; rest: number }[] = [];
   private readonly at = new Vector3();
 
@@ -116,16 +131,22 @@ export class Contact {
   /** `top` is the height of the ice under the bear, or null when there is none. `over` tells how far a part is over the ice, from 0 to 1, for a bear that is only partly on it. */
   update(bear: Object3D, top: number | null, higher?: ((x: number, z: number) => number) | null, over?: ((x: number, z: number) => number) | null) {
     const { uContact, uContactDepth, uContactTurn, uContactSole } = this.uniforms;
-    if (top === null || !this.parts.length) { uContactDepth.value.fill(0); uContactSole.value.fill(NOWHERE); return; }
+    this.supportHeights.fill(NOWHERE);
+    if (top === null || !Number.isFinite(top) || !this.parts.length) { uContactDepth.value.fill(0); uContactSole.value.fill(NOWHERE); return; }
     bear.updateMatrixWorld(true);
     uContactTurn.value.set(Math.sin(bear.rotation.y), Math.cos(bear.rotation.y));
     this.parts.forEach(({ joint, rest }, i) => {
       joint.getWorldPosition(this.at);
       uContact.value[i]!.x = this.at.x;
       uContact.value[i]!.y = this.at.z;
-      const share = over ? over(this.at.x, this.at.z) : 1;
-      if (i < 4) uContactSole.value[i] = share > 0 ? this.at.y - rest : NOWHERE;
-      uContactDepth.value[i] = share * shadeAt(this.at.y - rest - top - (higher?.(this.at.x, this.at.z) ?? 0), PARTS[i]!.depth, PARTS[i]!.reach);
+      const rawShare = over ? over(this.at.x, this.at.z) : 1;
+      const support = top + (higher?.(this.at.x, this.at.z) ?? 0);
+      const sole = this.at.y - rest;
+      const share = [rawShare, support, sole, this.at.x, this.at.z].every(Number.isFinite) ? clamp(rawShare, 0, 1) : 0;
+      if (i < 4) uContactSole.value[i] = share > 0 ? sole : NOWHERE;
+      if (share <= 0) { uContactDepth.value[i] = 0; return; }
+      this.supportHeights[i] = support;
+      uContactDepth.value[i] = share * shadeAt(sole - support, PARTS[i]!.depth, PARTS[i]!.reach);
     });
   }
 }
