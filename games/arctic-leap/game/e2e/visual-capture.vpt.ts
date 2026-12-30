@@ -83,8 +83,14 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
   const report = join(out, 'repeatability.json');
   await writeFile(report, JSON.stringify(comparison, null, 2));
   await info.attach('repeatability.json', { path: report, contentType: 'application/json' });
-  for (const name of ['first', 'second']) {
-    for (const item of a.captures) await info.attach(name + '-' + item.file, { path: join(out, name, item.file), contentType: 'image/png' });
+  // Playwright copies file attachments. CI already publishes and verifies the
+  // canonical originals below each capture-run.json; duplicating them in the
+  // attachment directory costs disk I/O, hashing and cleanup. Keep local
+  // reporter convenience and both independent CI witness directories.
+  if (!environment.CI) {
+    for (const name of ['first', 'second']) {
+      for (const item of a.captures) await info.attach(name + '-' + item.file, { path: join(out, name, item.file), contentType: 'image/png' });
+    }
   }
   expect(comparison).toMatchObject({ sameCheckout: true, sameModel: true, sameCourse: true,
     sameTape: true });
