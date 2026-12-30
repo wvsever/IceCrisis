@@ -236,14 +236,14 @@ const faults: { id: string; fault: Fault; expected: RegExp; stage?: string }[] =
   { id: 'J-B01', fault: 'wrong-checkout', expected: /Runtime evidence checkout does not match HEAD_SHA/ },
   { id: 'J-B02', fault: 'wrong-revision', expected: /Requested legacy model identity does not match owner register/, stage: 'static-assets' },
   { id: 'J-B03', fault: 'unauthorized-stage', expected: /Explicit immutable staged selection commit required/ },
-  { id: 'J-B04', fault: 'corrupt-glb', expected: /VPT served build: wrong or missing response bytes: models\/polar-bear-cub\.glb/, stage: 'browser-startup' },
-  { id: 'J-B05', fault: 'missing-glb', expected: /VPT served build: wrong or missing response bytes: models\/polar-bear-cub\.glb/, stage: 'browser-startup' },
+  { id: 'J-B04', fault: 'corrupt-glb', expected: /VPT served build: wrong or missing response bytes: models\/polar-bear-cub\.glb/, stage: 'game-startup' },
+  { id: 'J-B05', fault: 'missing-glb', expected: /VPT served build: wrong or missing response bytes: models\/polar-bear-cub\.glb/, stage: 'game-startup' },
   { id: 'J-B06', fault: 'webgl-context-loss', expected: /WebGL context lost|WebGL context unavailable|visual capture: WebGL context lost/i, stage: 'capture:engine-spawn' },
   { id: 'J-B07', fault: 'webgpu-device-loss', expected: /GPU frame not completed or device lost|Gameplay backend mismatch: expected webgpu, reported webgpu, canvas (?:webgpu|no-canvas|unknown), phase lost/i, stage: 'capture:engine-spawn' },
   { id: 'J-B08', fault: 'webgpu-shader-error', expected: /GPU frame not completed or device lost/i, stage: 'capture:engine-spawn' },
-  { id: 'J-B09', fault: 'webgpu-adapter-unavailable', expected: /Explicit WebGPU startup failed: (adapter-unavailable|initialization-failed)/i, stage: 'browser-startup' },
+  { id: 'J-B09', fault: 'webgpu-adapter-unavailable', expected: /Explicit WebGPU startup failed: (adapter-unavailable|initialization-failed)/i, stage: 'game-startup' },
   { id: 'J-B10', fault: 'screenshot-timeout', expected: /page\.screenshot: Timeout 1ms exceeded|screenshot.*Timeout 1ms exceeded/i, stage: 'capture:engine-spawn' },
-  { id: 'J-B11', fault: 'unexpected-webgl-fallback', expected: /Gameplay backend mismatch: expected webgpu, reported webgl2, canvas webgl2, phase ready/i, stage: 'browser-startup' },
+  { id: 'J-B11', fault: 'unexpected-webgl-fallback', expected: /Gameplay backend mismatch: expected webgpu, reported webgl2, canvas webgl2, phase ready/i, stage: 'game-startup' },
 ];
 
 for (const { id, fault, expected, stage } of faults) {
