@@ -240,13 +240,17 @@ jobs:
       VPT_MODEL_REVISION: ${{ needs.plan.outputs.revision }}
       VPT_PROFILE: ${{ needs.plan.outputs.profile }}
       GPU_CI_BACKEND: ${{ matrix.backend }}
-      VPT_OUTPUT: ${{ runner.temp }}/vpt-output
-      VPT_BUILD_ORIGIN: ${{ runner.temp }}/vpt-build/build-origin.json
-      VPT_BUILD_INVENTORY: ${{ runner.temp }}/vpt-build/build.sha256
     defaults:
       run:
         working-directory: games/arctic-leap/game
     steps:
+      - name: Initialize runner-local evidence paths
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          printf 'VPT_OUTPUT=%s\nVPT_BUILD_ORIGIN=%s\nVPT_BUILD_INVENTORY=%s\n' \
+            "$RUNNER_TEMP/vpt-output" "$RUNNER_TEMP/vpt-build/build-origin.json" "$RUNNER_TEMP/vpt-build/build.sha256" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
