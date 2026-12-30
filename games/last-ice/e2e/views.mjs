@@ -1,16 +1,14 @@
 // Draws the moments of the walkthrough on the real graphics card, the same way each time, so that two versions of the game can be compared.
-// node e2e/views.mjs <folder of a built game> <folder for the pictures> [level] [names,with,commas] [extra address, such as renderer=webgl2]
-import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+// node e2e/views.mjs <folder of a built game> <folder for the pictures> [level] [names,with,commas] [extra address, such as backend=webgl2]
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { extname } from 'node:path';
+import { serve } from './browser.mjs';
 import { recording } from './record.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const dist = process.argv[2] ?? 'dist', out = process.argv[3] ?? 'test-results/views', level = Number(process.argv[4] ?? 1), only = process.argv[5]?.split(',').filter(Boolean) ?? [], extra = process.argv[6] ? `&${process.argv[6]}` : '';
 mkdirSync(out, { recursive: true });
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
-const server = createServer((q, r) => { const f = `${dist}${q.url.split('?')[0].replace(/\/$/, '/index.html')}`; if (!existsSync(f)) { r.writeHead(404).end(); return; } r.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream' }); createReadStream(f).pipe(r); }).listen(0);
+const server = await serve(dist);
 // With PROFILE=<folder> the browser keeps its compiled shaders for the next time. SPEED=1 also measures; run nothing else then.
 const options = { channel: process.env.CHANNEL ?? 'chrome', viewport: { width: 1280, height: 720 } }, browser = process.env.PROFILE ? await chromium.launchPersistentContext(process.env.PROFILE, options) : await chromium.launch(options);
 const page = await browser.newPage(process.env.PROFILE ? undefined : { viewport: options.viewport }), errors = []; page.setDefaultTimeout(240000);
@@ -22,7 +20,7 @@ await page.addInitScript(() => {
   let t = 0; window.pace = 1000 / 60; const real = window.requestAnimationFrame.bind(window), wait = []; let asked = false;
   window.requestAnimationFrame = (f) => { wait.push(f); if (!asked) { asked = true; real(() => { asked = false; t += window.pace; for (const g of wait.splice(0)) g(t); }); } return 0; };
 });
-await page.goto(`http://127.0.0.1:${server.address().port}/?debug${extra}`);
+await page.goto(`${server.url}/?debug${extra}`);
 await page.waitForFunction(() => window.lastIce, null, { timeout: 240000 });
 await page.addStyleTag({ content: 'body > :not(canvas):not(script) { visibility: hidden !important; } body > :not(canvas) * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
 await page.evaluate((n) => { if (n > 1) window.lastIce.load(n); }, level);
@@ -52,4 +50,4 @@ if (!only.length || only.includes('ending')) for (const t of (level === 2 ? [4, 
 const info = await page.evaluate(() => ({ backend: document.getElementById('view').dataset.backend ?? 'webgl (old)', gpu: document.getElementById('view').dataset.gpu, calls: window.lastIce.renderer.info.render }));
 writeFileSync(`${out}/report.json`, JSON.stringify({ info, milliseconds: speed, errors }, null, 1));
 console.log(JSON.stringify(info), JSON.stringify(speed), errors.length ? errors.slice(0, 6) : 'no errors');
-await browser.close(); server.close(); process.exit(errors.length ? 1 : 0);
+await browser.close(); server.stop(); process.exit(errors.length ? 1 : 0);

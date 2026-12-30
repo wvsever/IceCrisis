@@ -52,7 +52,7 @@ function lost(why: string, again = false) {
 addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
 const opening = openGraphics(canvas, requested, losses().length > 1 ? 'repeated-loss' : '').then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); aim(canvas); void g.lost.then((why) => lost(why)); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what, true); }); return g; });
 opening.catch((error: unknown) => {
-  console.error(error); start.textContent = 'This browser cannot draw 3D';
+  failure = String(error); console.error(error); start.textContent = 'This browser cannot draw 3D';
   $('pitch').textContent = 'Last Ice needs WebGPU or WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser.';
 });
 const follow = new Follow(), sound = new Sound();
