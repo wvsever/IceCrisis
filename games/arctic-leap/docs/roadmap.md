@@ -39,3 +39,7 @@ Acceptance for each increment: reproducible seed and profile, exact game and ass
 
 ## M2/M3 — character-led visual and gameplay polish
 Use the [visual and gameplay polish specification](visual-polish.md) for ten independently scoped workstreams and their acceptance evidence. First reconcile M2 PRs #197–201 (open at the 27 December inspected baseline), then prioritize quadruped animation, gameplay camera, organic but reachable course layout, synchronized bear/fish/ice interactions and real-browser performance. M3 adds optional route diversity, environmental progression and richer feedback; gameplay-changing hazards remain separate design decisions. Preserve M4/M5 gates and the production authority stop. These are planned increments, not claims that assets or runtime features are accepted.
+
+## M2/M3 — VPT-01 screenshot-driven visual development
+
+Implement the [visual playtesting protocol](visual-playtesting.md) as a shared iterative feedback loop, starting with polar bear neutral full-body, facial and daylight gameplay captures. Expand to animation, weather/lighting and scenery after validating agent access to the actual original screenshots. Demonstrate exact-head, actual-backend, actual-model evidence and a matched independently reviewed before/after correction. This is development infrastructure, not release readiness or a replacement for physical GPU qualification.
