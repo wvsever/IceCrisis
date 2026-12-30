@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "catalogueVersion": 1,
+  "backends": [
+    "webgpu",
+    "webgl2"
+  ],
+  "maxOriginalsPerSlice": 3,
+  "slices": [
+    {
+      "id": "landscape-daylight-low",
+      "seed": 20261227,
+      "light": "daylight",
+      "quality": "low",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-daylight-medium",
+      "seed": 20261227,
+      "light": "daylight",
+      "quality": "medium",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-daylight-high",
+      "seed": 20261227,
+      "light": "daylight",
+      "quality": "high",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-overcast-low",
+      "seed": 20261227,
+      "light": "overcast",
+      "quality": "low",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-overcast-medium",
+      "seed": 20261227,
+      "light": "overcast",
+      "quality": "medium",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-overcast-high",
+      "seed": 20261227,
+      "light": "overcast",
+      "quality": "high",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-golden-hour-low",
+      "seed": 20261227,
+      "light": "golden-hour",
+      "quality": "low",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-golden-hour-medium",
+      "seed": 20261227,
+      "light": "golden-hour",
+      "quality": "medium",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-golden-hour-high",
+      "seed": 20261227,
+      "light": "golden-hour",
+      "quality": "high",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-aurora-low",
+      "seed": 20261227,
+      "light": "aurora",
+      "quality": "low",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-aurora-medium",
+      "seed": 20261227,
+      "light": "aurora",
+      "quality": "medium",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "landscape-aurora-high",
+      "seed": 20261227,
+      "light": "aurora",
+      "quality": "high",
+      "camera": "wide",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "gameplay-daylight-medium",
+      "seed": 20261227,
+      "light": "daylight",
+      "quality": "medium",
+      "camera": "steady",
+      "scenario": "landscape",
+      "caseIds": [
+        "env-spawn-clean",
+        "env-spawn-gameplay",
+        "env-tick-2-clean"
+      ]
+    },
+    {
+      "id": "gameplay-catch-daylight-medium",
+      "seed": 20261227,
+      "light": "daylight",
+      "quality": "medium",
+      "camera": "steady",
+      "scenario": "catch",
+      "caseIds": [
+        "env-airborne",
+        "env-catch",
+        "env-landing"
+      ]
+    },
+    {
+      "id": "gameplay-recovery-daylight-medium",
+      "seed": 2,
+      "light": "daylight",
+      "quality": "medium",
+      "camera": "steady",
+      "scenario": "recovery",
+      "caseIds": [
+        "env-water-entry",
+        "env-swimming",
+        "env-climbing"
+      ]
+    },
+    {
+      "id": "drift-daylight-low",
+      "seed": 20261227,
+      "light": "daylight",
+      "quality": "low",
+      "camera": "wide",
+      "scenario": "drift",
+      "caseIds": [
+        "env-drift-0",
+        "env-drift-1",
+        "env-drift-2"
+      ]
+    },
+    {
+      "id": "drift-daylight-medium",
+      "seed": 20261227,
+      "light": "daylight",
+      "quality": "medium",
+      "camera": "wide",
+      "scenario": "drift",
+      "caseIds": [
+        "env-drift-0",
+        "env-drift-1",
+        "env-drift-2"
+      ]
+    },
+    {
+      "id": "drift-aurora-low",
+      "seed": 20261227,
+      "light": "aurora",
+      "quality": "low",
+      "camera": "wide",
+      "scenario": "drift",
+      "caseIds": [
+        "env-drift-0",
+        "env-drift-1",
+        "env-drift-2"
+      ]
+    },
+    {
+      "id": "drift-aurora-medium",
+      "seed": 20261227,
+      "light": "aurora",
+      "quality": "medium",
+      "camera": "wide",
+      "scenario": "drift",
+      "caseIds": [
+        "env-drift-0",
+        "env-drift-1",
+        "env-drift-2"
+      ]
+    },
+    {
+      "id": "fish-leap-daylight-medium",
+      "seed": 20261227,
+      "light": "daylight",
+      "quality": "medium",
+      "camera": "wide",
+      "scenario": "fish-leap",
+      "caseIds": [
+        "env-fish-rise",
+        "env-fish-apex",
+        "env-fish-fall"
+      ]
+    },
+    {
+      "id": "splash-daylight-medium",
+      "seed": 2,
+      "light": "daylight",
+      "quality": "medium",
+      "camera": "steady",
+      "scenario": "splash",
+      "caseIds": [
+        "env-splash-0",
+        "env-splash-1",
+        "env-splash-2"
+      ]
+    },
+    {
+      "id": "wake-daylight-medium",
+      "seed": 2,
+      "light": "daylight",
+      "quality": "medium",
+      "camera": "steady",
+      "scenario": "wake",
+      "caseIds": [
+        "env-wake-0",
+        "env-wake-1",
+        "env-wake-2"
+      ]
+    }
+  ]
+}
