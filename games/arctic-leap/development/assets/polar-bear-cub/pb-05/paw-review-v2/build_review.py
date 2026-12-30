@@ -18,6 +18,8 @@ sys.path.insert(0,str(REPO/"games/arctic-leap/factory/producer"))
 import bear
 import bear_rig
 import blender_io
+# Blender's -P launcher does not add the script directory to sys.path.
+sys.path.insert(0, str(HERE))
 from review_metrics import claw_groups, strain
 sys.path.insert(0,str(HERE.parent/"paw-load-v1"))
 from paw_load import deform, rigid_attachment
