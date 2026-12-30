@@ -67,7 +67,8 @@ export interface SceneRecoveryHistory {
   coat: CoatHistorySnapshot;
   bearAnimation: BearAnimationSnapshot | null;
   afloat: number; afloatCues: number; sunk: number; raised: number;
-  stride: number; lean: number; bounce: number;
+  // Preserve the uninitialized snow-bounce state until the first rendered pose.
+  stride: number; lean: number; bounce: number | undefined;
   cameraLanding: Vec3 | null;
   obstruction: number;
   water: ReturnType<Afloat['snapshot']>;
