@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 from PIL import Image, ImageDraw
 
 from vpt_transport import verify_transport, verify_provenance
+from vpt_anatomy_slice import anatomy_plan, verify_anatomy_case
 
 MAX_FILES = 200
 MAX_BYTES = 100 * 1024 * 1024
@@ -32,7 +33,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_bundle(archive, artifact, expected_backend):
+def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='engine'):
     """Metadata must originate from the authenticated Actions run artifact listing."""
     run = artifact["workflow_run"]
     head = run["head_sha"]
@@ -44,7 +45,12 @@ def read_bundle(archive, artifact, expected_backend):
     require(expiry.tzinfo is not None, "missing expiry timezone")
     require(expiry > datetime.now(expiry.tzinfo), "artifact expiry passed")
     require(expected_backend in {"webgpu", "webgl2"}, "unsupported backend")
-    match = re.fullmatch(r"vpt-" + head + r"-targeted-" + expected_backend + r"-([1-9][0-9]*)", artifact["name"])
+    require((profile, suite) in {('targeted', 'engine'), ('comprehensive', 'engine'),
+                                 ('comprehensive', 'anatomy')}, 'unsupported evidence profile/suite')
+    case_scope = 'slice' if suite == 'anatomy' else 'witness'
+    suffix = f'-{suite}-{case_scope}' if profile == 'comprehensive' else ''
+    match = re.fullmatch(r'vpt-' + head + '-' + profile + '-' + expected_backend + suffix +
+                         r'-([1-9][0-9]*)', artifact['name'])
     require(match, "artifact name mismatch")
     attempt = int(match.group(1))
     require(0 < archive.stat().st_size <= MAX_BYTES, "ZIP size budget")
@@ -70,15 +76,27 @@ def read_bundle(archive, artifact, expected_backend):
             and int(origin["producerAttempt"]) == attempt, "build origin mismatch")
     for field in ("revision", "modelSha256", "inventoryDigest"):
         require(HEX64.fullmatch(origin[field]), "invalid origin " + field)
-    transport = verify_transport(files, origin, expected_backend, REPO)
+    transport = verify_transport(files, origin, expected_backend, REPO, profile, suite, case_scope)
+    if profile == 'comprehensive':
+        require(origin.get('diagnosticCamera') is True, 'missing diagnostic build identity')
+    require(not any(p.endswith('/capture-failure.json') for p in files), 'capture failure evidence present')
+    anatomy_index, anatomy_cases = anatomy_plan(files, origin, expected_backend) if suite == 'anatomy' else (None, {})
     rows, originals, receipts, hashes = [], {}, {}, set()
     for path in sorted(files):
         if not path.endswith("/capture-run.json"):
             continue
         receipt = json.loads(files[path])
-        session = PurePosixPath(path).parent.name
-        require(session in {"first", "second"} and session not in receipts, "unexpected or duplicate session")
-        receipts[session] = path
+        receipt_key = PurePosixPath(path).parent.name
+        if suite == 'anatomy':
+            require(path in anatomy_cases, 'unexpected anatomy receipt')
+            spec, result = anatomy_cases[path]
+            session = 'anatomy'
+            require(receipt_key == spec['id'], 'anatomy receipt directory mismatch')
+        else:
+            session = receipt_key
+            require(session in {'first', 'second'}, 'unexpected engine session')
+        require(receipt_key not in receipts, 'duplicate receipt')
+        receipts[receipt_key] = path
         require(receipt["captureProtocol"] == 1 and receipt["status"] == "captured"
                 and receipt["checkout"] == head and receipt["commit"] == head
                 and receipt["build"]["commit"] == head, "capture checkout or status mismatch")
@@ -103,8 +121,11 @@ def read_bundle(archive, artifact, expected_backend):
         require(HEX64.fullmatch(receipt["build"]["digest"]), "missing capture build digest")
         provenance = verify_provenance(receipt, expected_backend, origin)
         captures = receipt["captures"]
-        require(len(captures) == len(CASE_IDS) and {c["id"] for c in captures} == CASE_IDS,
-                "missing, duplicate or unexpected targeted case")
+        required_cases = {spec['id']} if suite == 'anatomy' else CASE_IDS
+        require(len(captures) == len(required_cases) and {c['id'] for c in captures} == required_cases,
+                'missing, duplicate or unexpected capture case')
+        if profile == 'comprehensive':
+            require(provenance['status'] == 'verified-transport-and-backend', 'missing comprehensive provenance')
         for c in captures:
             case = c["id"]
             require(c["file"] == case + ".png", "unexpected screenshot filename")
@@ -125,6 +146,8 @@ def read_bundle(archive, artifact, expected_backend):
             config = {k: settings[k] for k in ("seed", "quality", "light", "camera", "viewport", "dpr")}
             config.update(tick=c["tick"], hud=c["hud"], course=receipt["courseSha256"],
                           tape=receipt["tapeSha256"], cameraTransform=frame["camera"]["resolved"])
+            if suite == 'anatomy':
+                config.update(verify_anatomy_case(receipt, c, spec, result, anatomy_index))
             rows.append(dict(caseId=case, session=session, original=png, sha256=c["sha256"],
                              bytes=len(data), width=c["width"], height=c["height"],
                              config=config, captureReceipt=path, model=model,
@@ -134,13 +157,17 @@ def read_bundle(archive, artifact, expected_backend):
                              provenanceFrame=next((f for f in provenance.get("frames", []) if f["id"] == case), None),
                              provenanceLimitations=provenance.get("limitations", []),
                              stateSha256=c["stateSha256"], limitations=receipt.get("limitations", [])))
-    require(set(receipts) == {"first", "second"}, "missing targeted repeat session")
+    expected_receipts = {s['id'] for s, _ in anatomy_cases.values()} if suite == 'anatomy' else {'first', 'second'}
+    require(set(receipts) == expected_receipts, 'missing required capture receipt')
     copies = []
     for path, data in files.items():
         if path.lower().endswith(".png") and path not in originals:
             require("/attachments/" in path and sha(data) in hashes, "unexpected original or diagnostic PNG: " + path)
             copies.append({"path": path, "sha256": sha(data)})
-    manifest = dict(schemaVersion=1, scope="targeted-engine-witness-v1", repository=REPO,
+    scope = f'{profile}-{suite}-{case_scope}-v{anatomy_index["catalogueVersion"] if anatomy_index else 1}'
+    manifest = dict(schemaVersion=1, scope=scope, repository=REPO,
+                    captureProfile=profile, suite=suite, catalogueCase=case_scope,
+                    catalogueLimitations=anatomy_index['limitations'] if anatomy_index else [],
                     checkout=head, workflowRun=run["id"], runAttempt=attempt,
                     artifactId=artifact["id"], artifactName=artifact["name"],
                     artifactExpiresAt=artifact["expires_at"], artifactDigest=artifact.get("digest"),
@@ -160,7 +187,7 @@ def write_review(out, manifest, originals):
         require(sha(dest.read_bytes()) == sha(data), "output readback mismatch")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     page = ["<!doctype html><meta charset=utf-8><title>VPT evidence</title>",
-            "<h1>Targeted review evidence (not artistic acceptance)</h1>",
+            f"<h1>{html.escape(manifest['scope'])} (not artistic acceptance)</h1>",
             f"<p>Checkout: {manifest['checkout']} | {manifest['backend']} | expiry {html.escape(manifest['artifactExpiresAt'])}</p>",
             f'<p><a href="{manifest["artifactUrl"]}">Original Actions artifact</a></p>']
     sheet = Image.new("RGB", (960, 304 * len(manifest["cases"])), "white")
@@ -202,13 +229,16 @@ def main():
     inspect.add_argument("--archive", required=True, type=Path)
     inspect.add_argument("--artifact-metadata", required=True, type=Path)
     inspect.add_argument("--backend", required=True, choices=["webgpu", "webgl2"])
+    inspect.add_argument('--profile', choices=['targeted', 'comprehensive'], default='targeted')
+    inspect.add_argument('--suite', choices=['engine', 'anatomy'], default='engine')
     inspect.add_argument("--out", required=True, type=Path)
     comparison = sub.add_parser("compare")
     comparison.add_argument("before", type=Path)
     comparison.add_argument("after", type=Path)
     args = parser.parse_args()
     if args.command == "inspect":
-        manifest, originals = read_bundle(args.archive, json.loads(args.artifact_metadata.read_text()), args.backend)
+        manifest, originals = read_bundle(args.archive, json.loads(args.artifact_metadata.read_text()),
+                                          args.backend, args.profile, args.suite)
         write_review(args.out, manifest, originals)
         print("Originals verified and decoded; visual inspection still requires an agent.")
     else:
