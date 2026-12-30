@@ -1,4 +1,4 @@
-import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
+import { BackSide, DepthTexture, DoubleSide, FrontSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
 import { without } from './light-cull';
@@ -25,6 +25,8 @@ export class Pipeline {
   private readonly glowUp = Array.from({ length: LEVELS - 1 }, () => new RenderTarget(4, 4, this.half));
   private readonly eye = [0, 1].map(() => new RenderTarget(1, 1, { ...this.half, minFilter: NearestFilter, magFilter: NearestFilter }));
   private readonly film = new RenderTarget(4, 4, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
+  /** Only depth, a hair further away than the thing itself, so that the picture itself always wins. */
+  private readonly behind = Object.assign(new NodeMaterial(), { fog: false, lights: false, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4, fragmentNode: vec4(0, 0, 0, 1) });
   private readonly flat = Object.assign(new NodeMaterial(), { side: DoubleSide, fog: false, lights: false, fragmentNode: vec4(normalView.mul(0.5).add(0.5), 1) });
   private seen = 0; private turn = 0; private used = false; private count = 0;
   haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.62 };
@@ -144,7 +146,13 @@ export class Pipeline {
       this.openness.draw(renderer, this.ao[0]!, { lens, near: camera.near, far: camera.far });
       this.smooth[0]!.draw(renderer, this.ao[1]!, { way: new Vector2(1 / size.value.x, 0) }); this.smooth[1]!.draw(renderer, this.ao[0]!, { way: new Vector2(0, 1 / size.value.y) }); SHARE.ao.value = this.ao[0]!.texture;
     }
-    renderer.setRenderTarget(this.picture); without(renderer, 0.0012, () => renderer.render(scene, camera));
+    renderer.setRenderTarget(this.picture);
+    if (!low) { // The big things in front go first, as depth alone: light is dear, and is then worked out only for what can be seen.
+      const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.behind; camera.layers.set(SOLID);
+      without(renderer, 0.06, () => renderer.render(scene, camera), (o) => ((o as Mesh).material as Material).side === FrontSide);
+      scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask; renderer.autoClear = false;
+    }
+    without(renderer, 0.0012, () => renderer.render(scene, camera)); renderer.autoClear = true;
     if (!low) {
       const [a, b] = this.beams as [RenderTarget, RenderTarget], e = texel(a);
       this.air.draw(renderer, a, { lens, world: camera.matrixWorld, eyeAt: camera.position, sunTone: this.haze.sun, dust: this.haze.dust, clock: time });
@@ -160,6 +168,6 @@ export class Pipeline {
   }
   dispose() {
     for (const t of [this.solid, this.picture, this.film, ...this.ao, ...this.beams, ...this.glow, ...this.glowUp, ...this.eye]) t.dispose(); for (const s of [this.openness, ...this.smooth, this.air, ...this.airSmooth, ...this.shrink, ...this.spread, this.meter, this.develop, this.edges]) s.dispose();
-    this.flat.dispose(); SHARE.ao.value = SHARE.ao.none;
+    this.flat.dispose(); this.behind.dispose(); SHARE.ao.value = SHARE.ao.none;
   }
 }
