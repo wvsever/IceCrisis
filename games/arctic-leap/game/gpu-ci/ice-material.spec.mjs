@@ -115,6 +115,8 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       expect(receipts.get('pressure-high-4-' + variant).pixelHash, variant + ' must not compress snow')
         .toBe(receipts.get('pressure-high-4-' + variant + '-no-compression').pixelHash);
     }
+    expect(receipts.get('pressure-high-4-other-level').pixelHash, 'contact on another level must not shade snow').toBe(untouched.pixelHash);
+    expect(receipts.get('pressure-high-4-body').pixelHash, 'supported body contact must shade without compression').not.toBe(untouched.pixelHash);
     expect(receipts.get('pressure-high-4-released').pixelHash, 'released paw must restore untouched snow').toBe(untouched.pixelHash);
     // Each history is compared to the same seed, view, geometry and quality.
     for (const history of ['drifted', 'swept', 'soiled', 'washed']) {
