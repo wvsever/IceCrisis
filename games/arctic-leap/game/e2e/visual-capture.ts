@@ -85,6 +85,13 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   let stage = 'static-assets';
   const assertHealthy = () => { if (errors.length) throw new Error(errors.join('\n')); };
   try {
+    // The requested immutable revision must match the owner register, not
+    // merely be a syntactically valid but unrelated digest.
+    const register = await readFile(new URL('../../docs/owner-approved-models.md', import.meta.url), 'utf8');
+    const bearRows = register.split('\n').filter(line => /^\|\s*`polar-bear-cub\.glb`\s*\|/.test(line));
+    const row = bearRows[0]?.split('|').slice(1, -1).map(cell => cell.trim().replace(/^`|`$/g, ''));
+    if (bearRows.length !== 1 || row?.[1] !== settings.model.sha256 || row?.[2] !== settings.model.revision)
+      throw new Error('Requested legacy model identity does not match owner register');
     const files = await Promise.all(expectedPaths.map(async path => {
       const body = await readFile(new URL('../dist/' + path, import.meta.url));
       return { path, bytes: body.byteLength, sha256: sha256(body) };

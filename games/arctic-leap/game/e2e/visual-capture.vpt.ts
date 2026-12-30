@@ -15,20 +15,27 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
   const out = info.outputPath('vpt');
   await mkdir(out, { recursive: true });
   const run = (directory: string) => runVisualCapture(browser, { settings, baseURL: baseURL!,
-    outputDir: join(out, directory), cases: [{ id: 'engine-spawn', tick: 0, hud: true }], tape: () => [] });
+    outputDir: join(out, directory), cases: [{ id: 'engine-spawn', tick: 0, hud: true }, { id: 'engine-tick-2', tick: 2, hud: false }],
+    tape: () => Array.from({ length: 2 }, () => ({ moveX: 0, moveZ: 0, aimYaw: 0, aimPitch: Math.PI / 4,
+      walk: false, charge: false, cancel: false, catch: false, climb: false })) });
   const a = await run('first'), b = await run('second');
-  const left = a.captures[0]!, right = b.captures[0]!;
+  const checkpoints = a.captures.map((left, i) => {
+    const right = b.captures[i]!;
+    return { id: left.id, sameCase: left.id === right.id && left.tick === right.tick && left.hud === right.hud,
+      sameState: left.stateSha256 === right.stateSha256,
+      sameCamera: JSON.stringify(left.frame.camera) === JSON.stringify(right.frame.camera),
+      samePixels: left.sha256 === right.sha256, firstSha256: left.sha256, secondSha256: right.sha256 };
+  });
   const comparison = { sameCheckout: a.checkout === b.checkout, sameModel: a.assets.digest === b.assets.digest,
-    sameCourse: a.courseSha256 === b.courseSha256, sameTape: a.tapeSha256 === b.tapeSha256,
-    sameState: left.stateSha256 === right.stateSha256,
-    sameCamera: JSON.stringify(left.frame.camera) === JSON.stringify(right.frame.camera),
-    samePixels: left.sha256 === right.sha256, firstSha256: left.sha256, secondSha256: right.sha256 };
+    sameCourse: a.courseSha256 === b.courseSha256, sameTape: a.tapeSha256 === b.tapeSha256, checkpoints };
   const report = join(out, 'repeatability.json');
   await writeFile(report, JSON.stringify(comparison, null, 2));
   await info.attach('repeatability.json', { path: report, contentType: 'application/json' });
   for (const name of ['first', 'second']) {
-    await info.attach(name + '-engine-spawn.png', { path: join(out, name, 'engine-spawn.png'), contentType: 'image/png' });
+    for (const item of a.captures) await info.attach(name + '-' + item.file, { path: join(out, name, item.file), contentType: 'image/png' });
   }
   expect(comparison).toMatchObject({ sameCheckout: true, sameModel: true, sameCourse: true,
-    sameTape: true, sameState: true, sameCamera: true, samePixels: true });
+    sameTape: true });
+  expect(checkpoints).toHaveLength(2);
+  for (const checkpoint of checkpoints) expect(checkpoint).toMatchObject({ sameCase: true, sameState: true, sameCamera: true, samePixels: true });
 });

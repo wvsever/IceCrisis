@@ -6,7 +6,7 @@ export default defineConfig({
   ...gpu,
   testDir: './e2e',
   testMatch: '**/visual-capture.vpt.ts',
-  outputDir: './visual-capture-results',
+  outputDir: './test-results/visual-capture',
   timeout: 300_000,
   workers: 1,
   retries: 0,
