@@ -8,7 +8,7 @@ import { normalizeLighting } from './lighting.js';
 import { distanceToBox, parseLodNode, selectLod } from './lod.js';
 import { MATERIAL_NAMES, createMaterials, createTexture, normalizeMaterials } from './materials.js';
 import { createNoiseTexture, createWaveTexture } from './noise.js';
-import { createSun } from './shadows.js';
+import { createSun, shadowReceiver } from './shadows.js';
 import { createAtmosphere } from './sky.js';
 import { createWater } from './water.js';
 
@@ -66,6 +66,8 @@ export async function createRuntime(pkg, options) {
       return found;
     };
 
+    const sun = owned.sun = createSun({ mapSize: shadowMapSize });
+
     // Materials
     const tables = file('material-table');
     if (tables.length !== 1) throw new Error(`Expected one material table, found ${tables.length}`);
@@ -88,7 +90,7 @@ export async function createRuntime(pkg, options) {
         }
         maps.set(name, set);
       }
-      owned.materials = createMaterials(specs, maps, noise);
+      owned.materials = createMaterials(specs, maps, noise, { shadowPosition: shadowReceiver(sun.shadow) });
     });
 
     // Geometry: <assetId>/<part> -> level -> { mesh, error, box }
@@ -145,7 +147,6 @@ export async function createRuntime(pkg, options) {
     const atmosphere = owned.atmosphere = createAtmosphere(noise);
     scene.backgroundNode = atmosphere.background;
     scene.fogNode = atmosphere.haze;
-    const sun = owned.sun = createSun({ mapSize: shadowMapSize });
     sun.shadow.casters = bounds;
     scene.add(sun);
     const water = owned.water = createWater(atmosphere, noise, waves, { reflectionScale });

@@ -73,6 +73,7 @@ def _terrain_weight(t, ice_x):
     ax = np.abs(x - centreline(z)).astype(F)
     w = 1 + 3.2 * smoothstep(900, 3600, ax) + .8 * smoothstep(-5000, -9500, z)
     w = w * (1 + 3 * (1 - smoothstep(.02, .5, _visibility(t))))
+    w = w * (1 + .8 * smoothstep(260, 750, t.h))              # detail goes where a boat or a bear gets close
     w = w * np.where(np.abs(t.h) < 45, .8, 1)
     w = np.where(t.h < -10, 9, w)
     under = (z < TERMINUS_Z - 150) & (t.h < gl.surface_height(TERMINUS_Z - z) - 60)
@@ -185,7 +186,7 @@ def make_glacier(t, profile, seed):
     tile = 128 if profile.n > 1000 else 32
     g = GridLod(p.copy(), tile)
     scale = profile.lod_errors[0]
-    g.build((.42 * scale, 1.7 * scale, 4.5 * scale), gl.local_weight(p, masks, info["faceRows"]),
+    g.build((.5 * scale, 2 * scale, 5.5 * scale), gl.local_weight(p, masks, info["faceRows"]),
             masks[..., :3].astype(F) * np.array([1.2, 1.2, .8], F) / 255)
     return g, masks, uv, info
 
@@ -235,7 +236,7 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS):
         files = _emit(out, GLACIER, "glacier", levels)
         info = {**base, "assetId": GLACIER, "files": files, "bounds": _bounds(levels), "tiles": _tile_table(levels), **gi,
                 "maskChannels": {"R": "snow cover; 0 on crevasse walls, face and moraine debris", "G": "ambient occlusion; also darkened on moraines",
-                                 "B": "wetness/shore", "A": "ice thickness, 0-100 m; reduced on debris"}}
+                                 "B": "wetness/shore", "A": "ice thickness seen by light, relative: about 0.4 weathered crust, up to 1 in fresh breaks and deep crevasses, below 0.3 debris"}}
         _write_json(os.path.join(out, GLACIER, "glacier.json"), info); result[GLACIER] = info
         clock("glacier.write")
 

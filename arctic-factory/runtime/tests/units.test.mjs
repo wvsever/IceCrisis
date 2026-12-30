@@ -6,7 +6,7 @@ import { canonicalJson, descriptorIdentity, parseStrictJson, sha256Hex } from '.
 import { exposureFromEv100, normalizeLighting, skyIlluminance, sunDirection } from '../src/lighting.js';
 import { distanceToBox, parseLodNode, projectedErrorPixels, selectLod } from '../src/lod.js';
 import { MATERIAL_NAMES, normalizeMaterials } from '../src/materials.js';
-import { cascadeSplits } from '../src/shadows.js';
+import { cascadeSplits, createSun } from '../src/shadows.js';
 import { obliqueProjection } from '../src/water.js';
 import { parseArguments, planCases, verifyCase } from '../capture.mjs';
 import { decodePng, encodePng, pixelStatistics } from '../tools/png.mjs';
@@ -75,6 +75,18 @@ test('shadow cascades cover near to far without gaps', () => {
   const s = cascadeSplits(4, 12000);
   assert.equal(s.length, 5); near(s[0], 4, 1e-9); near(s[4], 12000, 1e-6);
   assert.ok(s.every((v, i) => !i || v > s[i - 1]));
+  // A wide first cascade has coarse texels, which show as stripes on flat floes near the camera.
+  assert.ok(s[1] < 80, `first cascade reaches ${s[1]} m`);
+});
+
+test('the shadow receiver offset is measured in texels of the fitted cascades', () => {
+  const sun = createSun({ mapSize: 2048 }), view = new PerspectiveCamera(50, 16 / 9, 0.1, 14000);
+  view.position.set(0, 6, 0); view.updateMatrixWorld();
+  sun.position.set(-0.7, 0.45, 0.5); sun.updateMatrixWorld();
+  sun.shadow.updateMatrices(sun, view);
+  const texels = sun.shadow.texelMetres.value.toArray(), ends = sun.shadow.handover.value.toArray();
+  sun.shadow._cameras.forEach((c, i) => near(texels[i], (c.right - c.left) / 2042, texels[i] * 0.01));
+  assert.ok(texels[0] < 0.12, `${texels[0]} m`); assert.ok(ends.every((v, i) => !i || v > ends[i - 1]));
 });
 
 test('material table: defaults, unknown, duplicate and missing entries', () => {

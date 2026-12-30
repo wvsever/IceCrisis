@@ -29,7 +29,10 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 - **Terrain:** 12 x 12 tiles of 1 km, cut from a 3.9 m working grid. Triangles concentrate on cliffs near the channel; ground that cannot be seen from the water is coarser. Ledges are shifted sideways, so `heightAt` undoes that shift and is approximate under overhangs. The outer edges are open.
 - **Borders:** all levels of a tile share its LOD0 border vertices, normals and masks. Any mix of levels closes without skirts.
 - **LOD error:** `geometricErrorMetres` is the largest measured distance from an LOD0 vertex to the coarser surface, per tile. Floe errors compare equal surface parameters, which can only overstate them.
-- **Glacier masks:** moraine debris has low snow (R), darkened occlusion (G) and reduced ice thickness (A).
+- **Rock structure:** bed thickness, dip, faults and lateral pinch-out all vary, and chutes cut through the ledges. `fields.facets` breaks faces into blocks with sharp joints and drops stones of 15 to 34 m spacing on the aprons. The 3.9 m grid cannot hold smaller blocks; the runtime material adds them.
+- **LOD0 budget:** detail is weighted towards ground below about 260 m beside the channel. The full profile's GLBs total 39.9 MB.
+- **Glacier:** fracture spacing is uneven and rows are staggered; seracs tilt, lean or have collapsed, and the face carries flutes and fracture facets.
+- **Glacier masks:** A is the relative path of light in the ice: about 0.4 on weathered crust, up to 1 in fresh breaks and deep crevasses, below 0.3 on debris. Moraines also have low snow (R) and darkened occlusion (G).
 - **Floe placement:** rotate by yaw about +Y, scale uniformly, then translate to (x, 0, z). No floe enters the 85 m either side of the centreline.
 - **Reproducibility:** repeated runs give identical bytes with the same NumPy build on the same machine. NumPy 2.5.3 and Blender's 1.26.4 do not match each other, so pin the interpreter that makes a revision.
 

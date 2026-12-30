@@ -8,7 +8,7 @@ gullies, ledges and debris cones.  Artistic source, not surveyed geography.
 """
 from dataclasses import dataclass
 import numpy as np
-from .fields import (F, smoothstep, smin, smax, perlin, fbm, upsample, refine, blur, grad,
+from .fields import (F, smoothstep, smin, smax, perlin, fbm, facets, upsample, refine, blur, grad,
                      shifted, sample)
 from . import erosion as er
 
@@ -30,7 +30,7 @@ class Profile:
 
 
 PROFILES = {
-    "full": Profile("full", 3072, (50, 14, 5), (1.9, 7.0, 16.0), (384, 768), 3),
+    "full": Profile("full", 3072, (50, 14, 5), (1.64, 7.2, 17.0), (384, 768), 3),
     "fixture": Profile("fixture", 384, (12, 5, 2), (8.0, 20.0, 50.0), (96, 192), 1),
 }
 
@@ -89,7 +89,8 @@ def _bed_table(seed, lo, hi, tmin, tmax, contrast):
     s, g, hard = [lo], [lo], []
     while s[-1] < hi:
         a, b = rng.uniform(tmin, tmax, 2)
-        a *= rng.choice([.45, .8, 1.3, 2.8]); lohi = contrast * rng.uniform(.6, 1.15)
+        a *= rng.choice([.25, .5, 1, 1.9, 4.2]); b *= rng.choice([.4, .8, 1.7])   # never an even layer cake
+        lohi = contrast * rng.uniform(.4, 1.25)
         lohi = min(lohi, .88)
         slope_soft = 1 - lohi
         slope_hard = (a + b * (1 - slope_soft)) / a     # each couplet preserves thickness
@@ -275,15 +276,19 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     above = smoothstep(-25, 12, h)
     h = h + g * (24 * rockm * var + 4.5 * talus * bare + 7 * bare * smoothstep(.2, .55, slope) * (1 - rockm)) * above
     del g
+    # a few chutes cut right through the ledges and feed the debris cones
+    chute = er.gullies(x, z, gx, gz, seed + 140, 430, 2 if n > 400 else 1, .45)
+    chute = smoothstep(.30, .85, -chute) * smoothstep(-.25, .3, perlin(x / 700, z / 700, seed + 141))
+    h = h - 34 * chute * rockm * above
     tick("terrain.gullies")
-    h, talus, ice, west, slope = (refine(a.astype(F), n) for a in (h, talus, ice, west, slope))
+    h, talus, ice, west, slope, chute = (refine(a.astype(F), n) for a in (h, talus, ice, west, slope, chute))
     talus = np.clip(talus, 0, 1); ice = np.maximum(ice, 0)
     d = SIZE / n; x, z = _axes(n)
     bare = 1 - smoothstep(4, 25, ice)
     rockm = smoothstep(.6, 1.3, slope) * (1 - talus) * bare * smoothstep(-20, 6, h)
-    # strata dip gently and undulate; they fade laterally where jointing dominates
-    s = (h + .035 * x + .02 * z + refine(18 * fbm(*[a / 1700 for a in _axes(s3)], seed + 50, 2), n)).astype(F)
-    lat = refine(np.clip(.8 + .75 * fbm(*[a / 420 for a in _axes(s3)], seed + 51, 3), .22, 1), n)
+    # strata dip gently, fold broadly and fade laterally where jointing dominates
+    s = (h + .06 * x + .035 * z + refine(75 * fbm(*[a / 2600 for a in _axes(s3)], seed + 50, 3), n)).astype(F)
+    lat = refine(np.clip(.74 + 1.25 * fbm(*[a / 420 for a in _axes(s3)], seed + 51, 3), .10, 1), n)
     t1, g1 = _bed_table(seed + 52, -900, 2600, 24, 74, .84)
     t2, g2 = _bed_table(seed + 53, -900, 2600, 7, 17, .6)
     j = refine(perlin(*[a / 46 for a in _axes(s4)], seed + 54), n)
@@ -291,27 +296,40 @@ def build_terrain(profile="full", seed=SEED, clock=None):
     k = np.flatnonzero(rockm > .02)
     X, Z = np.broadcast_to(x, h.shape).ravel()[k], np.broadcast_to(z, h.shape).ravel()[k]
     sk, rk, lk, wk = s.ravel()[k], rockm.ravel()[k], lat.ravel()[k], west.ravel()[k]
-    off = (np.interp(sk, t1, g1).astype(F) - sk) * (1 - .3 * (1 - wk))
+    # small faults throw the beds up or down by a few metres to tens of metres, so no ledge runs the whole wall
+    throw, _, _ = facets(X / 520 + F(.35) * perlin(X / 210, Z / 210, seed + 59), Z / 330, seed + 60)
+    sk = sk + 26 * throw
+    lk = lk * (1 - F(.85) * np.clip(chute.ravel()[k], 0, 1))
+    off = (np.interp(sk, t1, g1).astype(F) - sk) * F(1.25)
     phase = np.interp(sk, t2, g2 - t2).astype(F)
     off += phase * F(.7)
     # each bed swells, thins and pinches out along strike
     unit_ = np.searchsorted(t1[::2], sk).astype(F)
     own = perlin(X / 640 + unit_ * F(1.73), Z / 640 + unit_ * F(4.31), seed + 58)
-    dh = off * lk * np.clip(F(.78) + own * F(1.9), .1, 1.1)
+    dh = off * (1 - F(.3) * (1 - wk)) * lk * np.clip(F(.74) + own * F(2.4), 0, 1.15)
     block = np.zeros_like(sk)
     if n > 400:
         # masonry: every bed breaks along its own joints, so blocks step at bedding planes
         b1, b2 = (np.searchsorted(t, sk).astype(F) for t in (t1[::2], t2[::2]))
-        c1 = perlin(X / 58 + b1 * F(3.37), Z / 58 + b1 * F(5.71), seed + 55)
-        c2 = perlin(X / 23 + b2 * F(2.93), Z / 23 + b2 * F(7.13), seed + 56)
-        crisp = lambda v, w: np.clip(v * F(w), -1, 1)
-        block = 9.0 * crisp(c1, 3.6) + 3.0 * crisp(c2, 2.6)
+        o1, t1_, g1_ = facets(X / 46 + b1 * F(3.37), Z / 46 + b1 * F(5.71), seed + 55)
+        o2, t2_, g2_ = facets(X / 19 + b2 * F(2.93), Z / 19 + b2 * F(7.13), seed + 56)
+        block = 6.5 * o1 + 11 * t1_ + 3.0 * o2 + 5 * t2_ \
+            - 4.0 * smoothstep(.16, 0, g1_) * smoothstep(-.3, .5, o2) - 1.6 * smoothstep(.22, 0, g2_)
         dh = dh + (4.5 * j.ravel()[k]) * (F(.5) + F(.5) * lk)
     h.ravel()[k] += dh * rk
     if n > 400:
         j2 = refine(perlin(*[a / 19 for a in _axes(s4)], seed + 57), n)
         g3 = above_n(h)
-        h = h + ((1.3 * j2 + 1.4 * j) * talus + .5 * j * (1 - rockm)) * bare * g3
+        h = h + ((.7 * j2 + 1.4 * j) * talus + .5 * j * (1 - rockm)) * bare * g3
+        # fallen blocks: many stones of a few metres, some of house size, thickest at the foot of the slope
+        apron = np.maximum(talus, .8 * smoothstep(150, 12, h) * smoothstep(1.7, .9, slope)) * bare * g3
+        k2 = np.flatnonzero((apron > .05) & (np.abs(refine(q, n)) < 1500))
+        X2, Z2 = np.broadcast_to(x, h.shape).ravel()[k2], np.broadcast_to(z, h.shape).ravel()[k2]
+        add = np.zeros_like(X2)
+        for size, high, few, sd in ((34, 8.5, .35, 62), (15, 4.2, -.1, 63)):
+            o, t_, gap = facets(X2 / size, Z2 / size, seed + sd, 1.0)
+            add += high * np.maximum((o - F(few)) / F(1 - few), 0) * smoothstep(0, .30, gap) * (1 + F(1.6) * t_)
+        h.ravel()[k2] += add * apron.ravel()[k2]
     h = h.astype(F)
     tick("terrain.strata")
 

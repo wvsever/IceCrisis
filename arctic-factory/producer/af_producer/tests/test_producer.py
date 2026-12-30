@@ -14,6 +14,7 @@ import unittest
 import numpy as np
 
 from af_producer import __main__ as cli, build as b, glacier, lod
+from af_producer.fields import facets
 from af_producer.glb import GlbError, read_glb, validate, write_glb
 from af_producer.mesh import Mesh, edge_use, signed_volume, unit
 from af_producer.terrain import PROFILES, TERMINUS_Z, build_terrain, centreline
@@ -188,6 +189,24 @@ class Landscape(Fixture):
         self.assertGreaterEqual(c["min"], 30); self.assertLessEqual(c["max"], 90)
         self.assertLess(abs(g["frontZ"]["max"] - TERMINUS_Z), 160)
         self.assertGreater(g["maxCrevasseDepthMetres"], 15)
+
+    def test_seracs_differ_in_size(self):
+        _, size = glacier._uneven(np.arange(-40, 40, .01), 3)
+        i = np.flatnonzero(np.diff(size)); widths = np.diff(i)
+        self.assertGreater(widths.max() / widths.min(), 3); self.assertGreater(widths.std() / widths.mean(), .35)
+
+    def test_glacier_mask_a_separates_debris_from_ice(self):
+        m = glacier.build_glacier(self.terrain, self.profile)[1] / 255
+        debris = (m[..., 3] < .2).mean()
+        self.assertGreater(debris, .01); self.assertLess(debris, .4)       # moraines, not a dirty glacier
+        self.assertGreater((m[..., 3] > .3).mean(), .5); self.assertLess((m[..., 3] > .7).mean(), .35)
+
+    def test_fracture_blocks_have_sharp_joints(self):
+        x = np.linspace(0, 20, 4001, dtype=np.float32)
+        offset, tilt, gap = facets(x, np.full_like(x, .4), 1)
+        jump = np.abs(np.diff(offset)) > 0
+        self.assertGreater(jump.sum(), 10); self.assertLess(gap[:-1][jump].max(), .02)
+        self.assertLess(np.abs(np.diff(tilt))[~jump].max(), .02)
 
     def test_glacier_margins_are_buried(self):
         p = glacier.build_glacier(self.terrain, self.profile)[0]

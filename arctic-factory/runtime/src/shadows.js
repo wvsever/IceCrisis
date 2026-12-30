@@ -1,12 +1,13 @@
 // Four fitted cascades for a 14 km view. Extends three's own cascaded sun light; three ships two cascades.
 import { Frustum, Matrix4, OrthographicCamera, Vector3, Vector4, WebGPUCoordinateSystem } from 'three/webgpu';
+import { normalWorldGeometry, positionView, positionWorld, uniform } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
 
 const CASCADES = 4, FADE = 0.12, UP = new Vector3(0, 1, 0), ORIGIN = new Vector3();
 
-/** Logarithmic splits blended with a few percent uniform so the last cascades are not wasted. */
-export function cascadeSplits(near, far, count = CASCADES, uniformShare = 0.08) {
+/** Logarithmic splits with a trace of uniform. More uniform share widens the first cascade and coarsens contact shadows. */
+export function cascadeSplits(near, far, count = CASCADES, uniformShare = 0.012) {
   return Array.from({ length: count + 1 }, (_, i) =>
     (1 - uniformShare) * near * (far / near) ** (i / count) + uniformShare * (near + (far - near) * i / count));
 }
@@ -23,6 +24,8 @@ class FjordSunShadow extends SunLightShadow {
       this._cameras.push(new OrthographicCamera()); this._matrices.push(new Matrix4());
       this._frustums.push(new Frustum()); this._cascadeData.push(new Vector4()); this._viewports.push(new Vector4());
     }
+    // World size of one texel, and where each cascade hands over: the receiver offset below is measured in texels.
+    this.texelMetres = uniform(new Vector4(0.1, 0.4, 1.6, 6)); this.handover = uniform(new Vector4(30, 200, 1500, 12000));
     this.nearestSplit = 4; // the first cascade starts here at the latest; closer fragments still use it
     this.casters = null;   // Box3 of everything that can cast
     this.fitTo = null;     // camera the cascades follow; the mirror pass shares the main view's maps
@@ -58,6 +61,7 @@ class FjordSunShadow extends SunLightShadow {
       const low = Math.min(...corners.map(c => c.z)), high = Math.max(ceiling, ...corners.map(c => c.z));
       radius /= 1 - 1 / usable;
       const texel = 2 * radius / usable;
+      this.texelMetres.value.setComponent(i, texel); this.handover.value.setComponent(i, fade);
       centre.x = Math.round(centre.x / texel) * texel; centre.y = Math.round(centre.y / texel) * texel;
       centre.z = high + 1;
       const camera = this._cameras[i];
@@ -72,6 +76,16 @@ class FjordSunShadow extends SunLightShadow {
       this._updateMatrix(camera, this._matrices[i], this._frustums[i], this._viewports[i]);
     }
   }
+}
+
+/**
+ * Where a surface looks itself up in the shadow map: pushed out along its normal by the filter's reach in texels
+ * of the cascade in use. A smaller offset lets flat ground shade itself in stair steps, one stripe per texel row.
+ */
+export function shadowReceiver(shadow, texels = 2.2) {
+  const depth = positionView.z.negate(), t = shadow.texelMetres, h = shadow.handover;
+  const texel = depth.lessThan(h.x).select(t.x, depth.lessThan(h.y).select(t.y, depth.lessThan(h.z).select(t.z, t.w)));
+  return positionWorld.add(normalWorldGeometry.mul(texel.mul(texels).add(0.01)));
 }
 
 export function createSun({ mapSize = 2048, shadowDistance = 12000 } = {}) {

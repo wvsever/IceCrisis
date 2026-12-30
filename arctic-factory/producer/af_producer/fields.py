@@ -51,6 +51,34 @@ def perlin(x, z, seed):
     return ((lo + v * (hi - lo)) * F(1.5)).astype(F)
 
 
+def facets(x, z, seed, jitter=0.8):
+    """Fracture blocks: (offset, tilt, gap) of the nearest jittered cell.
+
+    ``offset`` is one value per block in [-1, 1], ``tilt`` a random plane across
+    it and ``gap`` the distance to the joint, 0 on it.  All jump at the joints,
+    which is what makes faces read as broken rather than eroded.
+    """
+    rng = np.random.Generator(np.random.PCG64(int(seed) & 0xFFFFFFFF))
+    r = rng.random((5, 4096)).astype(F)
+    fx, fz = np.floor(x), np.floor(z)
+    ix, iz = fx.astype(np.int32), fz.astype(np.int32)
+    ux, uz = (x - fx).astype(F), (z - fz).astype(F)
+    best = np.full(ux.shape, 9, F); second = best.copy()
+    offset, tilt = np.zeros_like(best), np.zeros_like(best)
+    for dj in (-1, 0, 1):
+        for di in (-1, 0, 1):
+            k = ((ix + di) * 73 + (iz + dj) * 1571) & 4095
+            dx = ux - di - F(.5) - (r[0][k] - F(.5)) * F(jitter)
+            dz = uz - dj - F(.5) - (r[1][k] - F(.5)) * F(jitter)
+            d = dx * dx + dz * dz
+            near = d < best
+            second = np.where(near, best, np.minimum(second, d))
+            offset = np.where(near, 2 * r[2][k] - 1, offset)
+            tilt = np.where(near, (r[3][k] - F(.5)) * dx + (r[4][k] - F(.5)) * dz, tilt)
+            best = np.where(near, d, best)
+    return offset, 2 * tilt, np.sqrt(second) - np.sqrt(best)
+
+
 def fbm(x, z, seed, octaves=4, gain=0.5):
     out, amp, f, tot = 0, 1.0, 1.0, 0.0
     for o in range(octaves):

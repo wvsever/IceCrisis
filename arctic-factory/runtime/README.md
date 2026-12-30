@@ -54,8 +54,11 @@ runtime.dispose();
 - Depth is reversed 32-bit float, so near 0.1 m and far 14 km share one view.
 - Light is physical (lux, cd/m²) and pre-exposed by EV100: 1.2 · 2^EV100 cd/m² maps to 1. Tone mapping is AgX, without bloom or grading.
 - Sky recipes: slugs containing `overcast`, `clear` or `daylight`, `golden`. Optional numeric parameters: `luminanceScale`, `zenithScale`, `horizonScale`, `sunwardScale`, `cloudCover`, `cloudLuminance` (cd/m²), `glow`. Others are listed in the receipt as `ignored`. Haze colour is a tint; the sky sets its brightness. The PMREM environment is rendered from the same sky.
-- Shadows: four cascades fitted to the view, up to 12 km, sharing one atlas.
-- Water: planar mirror pass at half resolution. three's `reflector()` is not used because its clip plane does not support reversed depth.
+- Shadows: four cascades fitted to the view, up to 12 km, sharing one atlas. Lookups are offset along the normal by 2.2 texels of the cascade in use (`shadowReceiver`); less makes flat floes shade themselves in parallel stripes.
+- Rock: one tile set at 1, 5.3 and 23 times its size, added rather than cross-faded, with separate talus and bedrock looks. Part of the triangles' own face normal is mixed into the vertex normal so breaks stay sharp. The larger octaves are shading only: they cast no shadows and do not change silhouettes.
+- Snow edges: mask R is thresholded against world-space noise, so edges do not depend on vertex spacing.
+- Glacial ice: mask A drives colour. Below about 0.3 it is debris, near 0.4 grey-white crust, towards 1 blue ice.
+- Water: planar mirror pass at half resolution, filtered over the spread of wave slopes with eight taps. three's `reflector()` is not used because its clip plane does not support reversed depth.
 - LOD: coarsest level whose geometric error projects to at most `threshold` pixels (default 1). A `fixed` policy is obeyed; for a `distance` policy the receipt also records the level the descriptor's distances would give (`descriptorLod`).
 - Texture anisotropy is 8, or 1 on a software adapter; the receipt records it.
 

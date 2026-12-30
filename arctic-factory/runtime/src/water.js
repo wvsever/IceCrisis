@@ -46,7 +46,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   const layer = (metres, sx, sy, weight) => texture(waves, positionWorld.xz.div(metres).add(vec2(sx, sy).mul(phase))).rg.mul(2).sub(1).mul(weight);
   const calm = smoothstep(0.25, 0.75, texture(noise, positionWorld.xz.div(1900).add(0.13)).r).toVar(); // wind lanes
   const wind = mix(0.30, 1, calm);
-  const slope = layer(2.3, 0.05, 0.09, 0.034).add(layer(7.3, 0.021, 0.034, 0.055)).add(layer(29, -0.008, 0.017, 0.05)).add(layer(131, 0.003, 0.006, 0.035)).mul(wind).toVar();
+  const slope = layer(2.3, 0.05, 0.09, 0.024).add(layer(7.3, 0.021, 0.034, 0.055)).add(layer(29, -0.008, 0.017, 0.05)).add(layer(131, 0.003, 0.006, 0.035)).mul(wind).toVar();
   const lost = smoothstep(80, 3500, distance).mul(wind).toVar(); // slope variance hidden below the pixel scale
   const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
@@ -64,15 +64,21 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     // An angular ripple of 2 * slope, expressed in screen units of the mirrored view.
     const tilt = cameraViewMatrix.transformDirection(vec3(normal.x, 0, normal.z).add(vec3(0, 1e-5, 0))).mul(vec3(normal.x, 0, normal.z).length());
     // Far away only facets leaning towards the viewer are seen, and nothing may sample across the waterline.
-    const down = mix(tilt.y.negate(), tilt.y.abs(), smoothstep(40, 400, distance));
+    const down = mix(tilt.y.negate(), tilt.y.mul(tilt.y).add(2.5e-5).sqrt(), /* rounded: a crease here would draw contours */ smoothstep(40, 400, distance));
     const uv = vec2(screenUV.x.oneMinus(), screenUV.y).add(vec2(tilt.x.negate(), down).mul(projectionScale)).toVar();
-    const level = lost.mul(2.2);
+    // A ripple steep enough to fold the mirror image over itself draws a bright contour around every dark shape. Real
+    // eyes and pixels average across such folds, so the image is filtered over the spread of the slopes themselves.
+    const spread = projectionScale.mul(wind).mul(0.022).mul(smoothstep(0, 60, distance).mul(0.65).add(0.35)).toVar();
+    const level = lost.mul(1.4).add(1.5);
     // Blurred samples also reach past the waterline into empty mirror sky: step away by their footprint.
     uv.y.addAssign(level.mul(0.0055).add(0.0035));
     // Unresolved waves stretch reflections towards the viewer, not sideways.
-    const smear = lost.mul(0.02);
-    const s = o => texture(reflection.texture, vec2(uv.x, uv.y.add(smear.mul(o))).clamp(0.002, 0.998)).level(level).rgb;
-    return s(0.1).mul(0.36).add(s(0.8).mul(0.27)).add(s(1.7).mul(0.19)).add(s(2.8).mul(0.11)).add(s(4.2).mul(0.07));
+    const smear = lost.mul(0.02).add(spread.mul(0.5));
+    // The taps slide with the finest ripples, which hides their spacing.
+    const slide = tilt.x.mul(projectionScale).mul(0.15), jitter = texture(noise, positionWorld.xz.div(vec2(5.3, 2.1))).a.mul(0.7);
+    const TAPS = [[0, 0.16], [0.6, 0.19], [1.2, 0.18], [1.9, 0.15], [2.7, 0.12], [3.5, 0.09], [4.4, 0.07], [5.4, 0.04]];
+    const s = ([o, w], i) => texture(reflection.texture, vec2(uv.x.add(slide.mul(i % 2 ? 1 : -1)), uv.y.add(smear.mul(jitter.add(o)))).clamp(0.002, 0.998)).level(level).rgb.mul(w);
+    return TAPS.map(s).reduce((x, y) => x.add(y));
   })();
 
   const deep = vec3(0.0065, 0.021, 0.027), shallow = vec3(0.030, 0.066, 0.066);
@@ -92,7 +98,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   // sheet, so such a point may see the sun; test the shadow on the ground above it instead.
   material.receivedShadowPositionNode = positionWorld.add(vec3(0, 1, 0).mul(max(seabed, 0).mul(1.02)));
 
-  const surface = new Mesh(new PlaneGeometry(extent, extent, 1, 1).rotateX(-Math.PI / 2), material);
+  const surface = new Mesh(waterGrid(extent), material);
   surface.name = 'water'; surface.receiveShadow = true; surface.frustumCulled = false;
 
   const heightMaterial = new MeshBasicNodeMaterial({ name: 'af-water-bake', fog: false });
@@ -135,6 +141,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     },
     /** Renders the scene mirrored at sea level, clipped to what lies above the water. */
     renderReflection(renderer, scene, camera) {
+      surface.position.set(camera.position.x, 0, camera.position.z); surface.updateMatrixWorld();
       const size = renderer.getDrawingBufferSize(new Vector2());
       reflection.setSize(Math.max(16, Math.round(size.x * reflectionScale)), Math.max(16, Math.round(size.y * reflectionScale)));
       projectionScale.value = 1 / Math.tan(camera.fov * Math.PI / 360);
@@ -156,4 +163,12 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     },
     dispose() { surface.geometry.dispose(); material.dispose(); heightMaterial.dispose(); for (const t of [reflection, wide.target, fine.target]) t.dispose(); },
   };
+}
+
+/** Cells grow with distance from the centre, so no triangle near the viewer is kilometres long. */
+function waterGrid(extent, n = 64, first = 8) {
+  const g = new PlaneGeometry(2, 2, 2 * n, 2 * n).rotateX(-Math.PI / 2), p = g.attributes.position, k = Math.log(extent / 2 / first + 1);
+  const map = t => Math.sign(t) * first * (Math.exp(Math.abs(t) * k) - 1);
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, map(p.getX(i)), 0, map(p.getZ(i)));
+  return g;
 }
