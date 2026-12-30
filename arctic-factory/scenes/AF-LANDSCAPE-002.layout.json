@@ -24,15 +24,15 @@
       {"id": "harbour", "x": 475, "z": -3010, "radiusMetres": 75},
       {"id": "supply-ship", "x": 330, "z": -2890, "radiusMetres": 50},
       {"id": "icebreaker", "x": 205, "z": -3330, "radiusMetres": 70},
-      {"id": "platform-gravity", "x": -330, "z": -1500, "radiusMetres": 75},
-      {"id": "platform-jackup", "x": 250, "z": -1180, "radiusMetres": 55},
-      {"id": "platform-wellhead", "x": -265, "z": -1880, "radiusMetres": 35},
+      {"id": "platform-gravity", "x": 20, "z": -1500, "radiusMetres": 110},
+      {"id": "platform-jackup", "x": 440, "z": -1180, "radiusMetres": 55},
+      {"id": "platform-wellhead", "x": 400, "z": -1950, "radiusMetres": 35},
       {"id": "boat-2", "x": 440, "z": -3085, "radiusMetres": 16},
       {"id": "buoy-north", "x": 395, "z": -3150, "radiusMetres": 8},
       {"id": "buoy-south", "x": 385, "z": -2790, "radiusMetres": 8},
-      {"id": "settlement-harbour-camera", "x": 425, "z": -3035, "radiusMetres": 16},
+      {"id": "settlement-harbour-camera", "x": 448, "z": -3068, "radiusMetres": 16},
       {"id": "settlement-icebreaker-camera", "x": 120, "z": -3440, "radiusMetres": 16},
-      {"id": "offshore-platform-camera", "x": -130, "z": -1360, "radiusMetres": 16}
+      {"id": "offshore-platform-camera", "x": 215, "z": -1280, "radiusMetres": 16}
     ],
     "explicit": []
   },
@@ -76,21 +76,21 @@
       {"id": "trawler", "assetId": "AF-SHIP-001", "part": "trawler", "x": 467, "y": 0, "z": -2973.0, "yawDegrees": 90},
       {"id": "supply-ship", "assetId": "AF-SHIP-001", "part": "supply_ship", "x": 330, "y": 0, "z": -2890, "yawDegrees": 165},
       {"id": "icebreaker", "assetId": "AF-SHIP-001", "part": "icebreaker", "x": 205, "y": 0, "z": -3330, "yawDegrees": 20},
-      {"id": "platform-gravity", "assetId": "AF-PLATFORM-001", "part": "platform_gravity", "x": -330, "y": 0, "z": -1500, "yawDegrees": 30},
-      {"id": "platform-jackup", "assetId": "AF-PLATFORM-001", "part": "platform_jackup", "x": 250, "y": 0, "z": -1180, "yawDegrees": 200},
-      {"id": "platform-wellhead", "assetId": "AF-PLATFORM-001", "part": "platform_wellhead", "x": -265, "y": 0, "z": -1880, "yawDegrees": 75},
+      {"id": "platform-gravity", "assetId": "AF-PLATFORM-001", "part": "platform_gravity", "x": 20, "y": 0, "z": -1500, "yawDegrees": 30},
+      {"id": "platform-jackup", "assetId": "AF-PLATFORM-001", "part": "platform_jackup", "x": 440, "y": 0, "z": -1180, "yawDegrees": 200},
+      {"id": "platform-wellhead", "assetId": "AF-PLATFORM-001", "part": "platform_wellhead", "x": 400, "y": 0, "z": -1950, "yawDegrees": 75},
       {"id": "buoy-north", "assetId": "AF-PROP-001", "part": "buoy_navigation", "x": 395, "y": 0, "z": -3150, "yawDegrees": 0},
       {"id": "buoy-south", "assetId": "AF-PROP-001", "part": "buoy_navigation", "x": 385, "y": 0, "z": -2790, "yawDegrees": 40}
     ]
   },
   "cameras": [
     {"id": "settlement-overview", "purpose": "Village, harbour and anchored ships from above the fjord", "position": [330, 75, -3130], "target": [545, 8, -2995], "verticalFovDegrees": 42, "near": 0.5, "far": 14000},
-    {"id": "settlement-harbour", "purpose": "Low boat view of the quay, the jetty and the village", "position": [425, 3.2, -3035], "target": [530, 9, -3005], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
+    {"id": "settlement-harbour", "purpose": "Low boat view of the quay, the jetty and the village", "position": [448, 3.2, -3068], "target": [545, 11, -3006], "verticalFovDegrees": 44, "near": 0.2, "far": 14000},
     {"id": "settlement-village", "purpose": "Between the houses, looking out over the harbour", "position": [618, 24, -3018], "target": [500, 5, -3010], "verticalFovDegrees": 50, "near": 0.15, "far": 14000},
-    {"id": "settlement-church", "purpose": "Church and houses against the mountain", "position": [513, 9, -3022], "target": [590, 18, -3005], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
+    {"id": "settlement-church", "purpose": "Church and houses against the mountain", "position": [557, 15, -2999], "target": [589, 18, -3007], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "settlement-icebreaker", "purpose": "Icebreaker at anchor with the fjord wall behind", "position": [120, 4, -3440], "target": [215, 16, -3320], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
-    {"id": "offshore-platform", "purpose": "Concrete platform from a boat", "position": [-130, 4, -1360], "target": [-300, 48, -1500], "verticalFovDegrees": 50, "near": 0.3, "far": 14000},
-    {"id": "offshore-field", "purpose": "The three platforms in the fjord mouth", "position": [60, 60, -700], "target": [-60, 45, -1600], "verticalFovDegrees": 45, "near": 0.5, "far": 14000}
+    {"id": "offshore-platform", "purpose": "Concrete platform from a boat", "position": [215, 4, -1280], "target": [25, 46, -1500], "verticalFovDegrees": 50, "near": 0.3, "far": 14000},
+    {"id": "offshore-field", "purpose": "The three platforms in the fjord mouth", "position": [180, 60, -700], "target": [205, 40, -1600], "verticalFovDegrees": 45, "near": 0.5, "far": 14000}
   ],
   "lighting": {
     "assetId": "AF-LIGHT-001",
@@ -119,6 +119,7 @@
     "Greenland-inspired artistic composition with generic buildings, ships and platforms; not a real place.",
     "No game adapter has been tested. Collision and navigation belong to the games.",
     "Lighting has only been reviewed on a software renderer.",
-    "An oil field, a drilling rig and a village would not lie this close together; the scene shows the objects side by side."
+    "An oil field, a drilling rig and a village would not lie this close together; the scene shows the objects side by side.",
+    "Platform legs end out of sight under water; they do not reach the fjord bed."
   ]
 }

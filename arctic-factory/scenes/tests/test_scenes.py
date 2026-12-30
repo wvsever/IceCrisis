@@ -303,6 +303,83 @@ class Layout(unittest.TestCase):
             check_layout(layout)
 
 
+class Structures(unittest.TestCase):
+    """Objects on the review islet: two land parts and one that shares a level, with rock fill under one of them."""
+
+    @classmethod
+    def setUpClass(cls):
+        from af_producer.structures import build as structures, textures
+        scratch = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(scratch.cleanup)
+        cls.root = Path(scratch.name)
+        cls.built, cls.materials, cls.surfaces = (cls.root / name for name in ("built", "materials", "surfaces"))
+        structures.build("fixture", out=str(cls.built), assets=(c.HOUSES, c.PROPS, c.SHIPS, c.YARD), parts=["hut", "container_red", "fishing_boat", "ground_yard"])
+        materials.write_library(cls.materials, "fixture")
+        textures.write_library(cls.surfaces, "fixture")
+        base = read_layout(LAYOUT)
+        cls.layout = {key: base[key] for key in ("schemaVersion", "kind", "extent", "lighting", "adapters", "limitations")} | {
+            "sceneId": "AF-LANDSCAPE-003", "title": "Test", "origin": "Islet",
+            "lodPolicies": [{"id": "all", "maxErrorPixels": 2, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50,
+                             "minSwitchDistancesMetres": [60, 250]}],
+            "tileSets": [{"assetId": c.YARD, "idPrefix": "ground", "lodPolicy": "all"}],
+            "structures": {"lodPolicy": "all", "maxGroundRangeMetres": 1, "placements": [
+                {"id": "hut", "assetId": c.HOUSES, "part": "hut", "x": 10, "y": "ground", "z": 5, "yawDegrees": 90, "fill": "ground_yard"},
+                {"id": "box", "assetId": c.PROPS, "part": "container_red", "x": 20, "y": "beside", "beside": "hut", "lift": 0.5, "z": 5, "yawDegrees": 0}]},
+            "cameras": [{"id": "view", "purpose": "Test", "position": [0, 8, 30], "target": [10, 3, 5], "verticalFovDegrees": 40, "near": 0.2, "far": 9000}],
+            "clearanceAnchors": [{"id": "yard", "terrainAnchor": "yard", "radiusMetres": 1}],
+        }
+
+    def compose(self, layout, **changes):
+        with tempfile.TemporaryDirectory() as store:
+            return c.compose(layout, **{"built": self.built, "materials": self.materials, "surfaces": self.surfaces, "commit": COMMIT,
+                                        "store": Path(store), "profile": "fixture", **changes})
+
+    def changed(self, index=0, **values):
+        layout = copy.deepcopy(self.layout)
+        layout["structures"]["placements"][index].update(values)
+        return layout
+
+    def test_heights_fill_and_dependencies(self):
+        check_layout(self.layout)
+        result = self.compose(self.layout)
+        scene = result["AF-LANDSCAPE-003"]
+        at = {item["id"]: item["matrix"] for item in scene["instances"]}
+        self.assertEqual(at["hut"], at["hut-fill"])
+        self.assertAlmostEqual(at["hut"][13], 2.5, delta=0.3)  # the yard's level
+        self.assertAlmostEqual(at["box"][13] - at["hut"][13], 0.5)
+        self.assertEqual([round(at["hut"][i], 6) for i in (0, 2, 8, 10)], [0, -1, 1, 0])
+        needs = {name: [item["assetId"] for item in result[name]["dependencies"]] for name in (c.HOUSES, c.PROPS, c.YARD)}
+        self.assertEqual(needs, {c.HOUSES: [c.SURFACES], c.PROPS: [c.MATERIAL, c.SURFACES], c.YARD: [c.MATERIAL]})
+        report = clearance.check_clearance(scene, self.layout, self.built)
+        self.assertGreater(report["cameras"]["view"]["aboveGroundMetres"], 1.5)
+
+    def test_ships_must_float(self):
+        for z, aground in ((5, True), (2000, False)):
+            layout = self.changed(1, assetId=c.SHIPS, part="fishing_boat", y=0, z=z)
+            for key in ("beside", "lift"):
+                del layout["structures"]["placements"][1][key]
+            scene = self.compose(layout)["AF-LANDSCAPE-003"]
+            if aground:
+                with self.assertRaisesRegex(ContractError, "box: the ground under it reaches"):
+                    clearance.check_clearance(scene, layout, self.built)
+            else:
+                clearance.check_clearance(scene, layout, self.built)
+
+    def test_refusals(self):
+        steep = self.changed(x=88)
+        for pattern, layout, changes in (
+            ("was not built", self.changed(part="church"), {}), ("ground under it varies", steep, {}),
+            ("beside must name an earlier", self.changed(1, beside="later"), {}), ("lift is only for", self.changed(1, y=3), {}),
+            ("needs a ground height", self.changed(y=2.5), {}), ("fill nothing needs", self.changed(fill="nothing"), {}),
+            ("unknown structure assets", self.changed(assetId=c.SEAICE), {}), ("structures need the output", self.layout, {"surfaces": None}),
+        ):
+            with self.subTest(pattern), self.assertRaisesRegex(ContractError, pattern):
+                self.compose(layout, **changes)
+        doubled = self.changed(1, id="hut")
+        with self.assertRaises(ContractError):
+            check_layout(doubled)
+
+
 class Commands(unittest.TestCase):
     def test_exit_codes(self):
         def run(*arguments):

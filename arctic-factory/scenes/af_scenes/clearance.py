@@ -11,7 +11,7 @@ import numpy as np
 from af_contracts import canonical
 from af_contracts.errors import ContractError
 
-from .compose import ROOT, TERRAIN, centreline
+from .compose import PLATFORMS, ROOT, SHIPS, TERRAIN, YARD, centreline
 
 sys.path.insert(0, str(ROOT / "producer"))
 from af_producer.glb import read_glb  # noqa: E402
@@ -103,10 +103,28 @@ def scene_surfaces(scene: dict[str, Any], built: Path) -> dict[str, Surface]:
     return result
 
 
+def _aground(scene: dict[str, Any], built: Path, terrain: Surface) -> list[str]:
+    """Ships must float clear of the ground, and platforms must stand in water."""
+    problems = []
+    for asset_id, deepest in ((SHIPS, None), (PLATFORMS, -3.0)):
+        items = [instance for instance in scene["instances"] if instance["assetId"] == asset_id]
+        nodes = _triangles(built, asset_id) if items else {}
+        for item in items:
+            points = nodes[item["node"]].reshape(-1, 3)
+            low, high = points.min(0), points.max(0)
+            m = np.array(item["matrix"], np.float64).reshape(4, 4).T
+            local = np.array([(x, low[1], z) for x in np.linspace(low[0], high[0], 7) for z in np.linspace(low[2], high[2], 7)], np.float64)
+            world = local @ m[:3, :3].T + m[:3, 3]
+            ground = max(terrain.top(x, z) for x, _, z in world)
+            if ground > (world[0, 1] if deepest is None else deepest):
+                problems.append(f"{item['id']}: the ground under it reaches {ground:.1f} m")
+    return problems
+
+
 def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) -> dict[str, Any]:
     """Raise ContractError listing every violation, or return the measured clearances."""
     surfaces, problems, report = scene_surfaces(scene, built), [], {"cameras": {}}
-    terrain = surfaces[TERRAIN]
+    terrain = surfaces[next(asset_id for asset_id in (TERRAIN, YARD) if asset_id in surfaces)]
     for camera in scene["cameras"]:
         p = np.array(camera["position"], np.float64)
         ground = max(surface.top(p[0], p[2]) for surface in surfaces.values())
@@ -117,6 +135,7 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
             problems.append(f"{camera['id']}: is {p[1] - ground:.2f} m above the surface at its position")
         if nearest < max(CAMERA_CLEARANCE, 2 * camera["near"]):
             problems.append(f"{camera['id']}: a surface is only {nearest:.2f} m away")
+    problems += _aground(scene, built, terrain)
 
     if not layout.get("floes"):
         if problems:

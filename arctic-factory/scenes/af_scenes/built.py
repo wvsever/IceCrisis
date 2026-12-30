@@ -72,8 +72,8 @@ class BuiltAsset:
             nodes[item["lod"]] = read_nodes(self.directory / name)
         if sorted(self.glb) != list(range(len(self.glb))) or not self.glb:
             raise ContractError(f"{self.directory}: LOD files must cover levels 0 to n without gaps")
-        self.parts = self._parts(nodes)
         self.materials = sorted({node["material"] for level in nodes.values() for node in level.values()})
+        self.parts = self._parts(nodes)
         self.bounds = union([part["lods"][0]["bounds"] for part in self.parts])
 
     def _parts(self, nodes: dict[int, dict[str, dict[str, Any]]]) -> list[dict[str, Any]]:
