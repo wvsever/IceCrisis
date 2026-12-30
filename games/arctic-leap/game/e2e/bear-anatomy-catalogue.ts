@@ -1,12 +1,12 @@
 /** VPT-01C case registry. IDs are immutable across catalogue versions.
  * Perspective/daylight previews are NOT PB-12 neutral anatomical evidence. */
-import { EXTENDED_DIAGNOSTIC_VIEWS, type DiagnosticView } from '../src/camera/diagnostic-view';
+import { EXTENDED_DIAGNOSTIC_VIEWS, FEATURE_DIAGNOSTIC_VIEWS, type DiagnosticView } from '../src/camera/diagnostic-view';
 
 import type { DiagnosticSurface, DiagnosticPose } from '../src/camera/diagnostic-presentation';
 
 import type { BearPoseFrame } from '../src/rendering/diagnostic-bear-pose';
 
-export const ANATOMY_CATALOGUE_VERSION = 4;
+export const ANATOMY_CATALOGUE_VERSION = 5;
 export const ANATOMY_SEED = 20261227;
 export const ANATOMY_VIEWPORT = { width: 1920, height: 1080 } as const;
 export type NamedView = DiagnosticView;
@@ -72,6 +72,13 @@ const poseCases = (['metrics', 'skeleton'] as const).flatMap(mode => poseViews.m
   diagnosticPose: mode,
   ...(mode === 'skeleton' ? { requiredBackend: 'webgl2' as const } : {}),
 } satisfies AnatomyCase)));
+const featureCases = FEATURE_DIAGNOSTIC_VIEWS.map(view => ({
+  ...reference('coat', view),
+  id: 'pb-reference-feature-' + view,
+  region: view.startsWith('ear') ? 'ear base and pinna region' :
+    view.includes('toes-claws') ? 'aggregate toe and claw region' : 'eye centre and lid region',
+} satisfies AnatomyCase));
+const featureIds = new Set(featureCases.map(item => item.id));
 export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   preview('front', 'full body'), preview('rear', 'full body'),
   preview('left', 'full body'), preview('right', 'full body'),
@@ -84,6 +91,7 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   ...extendedCases,
   ...referenceCases,
   ...poseCases,
+  ...featureCases,
   ...['front', 'rear', 'left', 'right', 'front-left-quarter', 'front-right-quarter',
     'rear-left-quarter', 'rear-right-quarter', 'elevated-front', 'elevated-rear', 'full-body'].map(
     id => neutral(id, 'whole bear including all paws where visible', neutralStage + '; verified neutral idle pose required')),
@@ -100,11 +108,12 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   neutral('wireframe', 'topology', neutralStage + '; non-destructive actual mesh wireframe'),
   neutral('skeleton', 'rig', neutralStage + '; non-destructive actual skeleton overlay'),
 ] satisfies AnatomyCase[]).map(item => Object.freeze(item)));
-export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'reference' | 'geometry' | 'wireframe' | 'metrics' | 'skeleton' | 'full';
+export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'reference' | 'geometry' | 'wireframe' | 'metrics' | 'skeleton' | 'features' | 'full';
 export function selectAnatomyCases(profile: string, requestedId?: string): readonly AnatomyCase[] {
-  if (!['slice', 'preview', 'extended', 'reference', 'geometry', 'wireframe', 'metrics', 'skeleton', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
+  if (!['slice', 'preview', 'extended', 'reference', 'geometry', 'wireframe', 'metrics', 'skeleton', 'features', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
   const selected = profile === 'full' ? ANATOMY_CASES :
-    profile === 'reference' ? ANATOMY_CASES.filter(c => c.kind === 'diagnostic-reference' && c.diagnosticSurface === 'coat') :
+    profile === 'features' ? ANATOMY_CASES.filter(c => featureIds.has(c.id)) :
+    profile === 'reference' ? ANATOMY_CASES.filter(c => c.kind === 'diagnostic-reference' && c.diagnosticSurface === 'coat' && !featureIds.has(c.id)) :
     profile === 'metrics' || profile === 'skeleton' ? ANATOMY_CASES.filter(c => c.diagnosticPose === profile) :
     profile === 'geometry' ? ANATOMY_CASES.filter(c => c.diagnosticSurface === 'geometry' && !c.diagnosticPose) :
     profile === 'wireframe' ? ANATOMY_CASES.filter(c => c.diagnosticSurface === 'wireframe') :

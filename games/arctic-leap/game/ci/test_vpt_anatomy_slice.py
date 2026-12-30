@@ -34,9 +34,18 @@ class AnatomySliceTests(unittest.TestCase):
     def test_exact_slice(self):
         index, plan = self.plan()
         self.assertEqual(len(plan), 3)
-        self.index["catalogueVersion"] = 3
         self.index["baseLight"] = self.index.pop("light")
-        self.assertEqual(len(self.plan()[1]), 3)
+        for version in (3, 4, 5):
+            self.index["catalogueVersion"] = version
+            self.assertEqual(len(self.plan()[1]), 3)
+        self.index["catalogueVersion"] = 6
+        with self.assertRaises(ValueError):
+            self.plan()
+
+    def test_pose_spec_substitution(self):
+        self.index["cases"][0]["diagnosticPose"] = "metrics"
+        with self.assertRaises(ValueError):
+            self.plan()
 
     def test_missing_case(self):
         self.index["cases"].pop()
@@ -68,6 +77,14 @@ class AnatomySliceTests(unittest.TestCase):
                        "diagnostic":{"view":"left","landmark":"root","targetProjection":{"inFrustum":True}}}})
         receipt = {"settings": settings}
         self.assertEqual(verify_anatomy_case(receipt,capture,spec,result,index)["diagnosticView"],"left")
+        wrong = copy.deepcopy(capture)
+        wrong["frame"]["camera"]["diagnostic"]["pose"] = {"mode": "metrics"}
+        with self.assertRaises(ValueError):
+            verify_anatomy_case(receipt,wrong,spec,result,index)
+        wrong_receipt = copy.deepcopy(receipt)
+        wrong_receipt["settings"]["diagnosticPose"] = "metrics"
+        with self.assertRaises(ValueError):
+            verify_anatomy_case(wrong_receipt,capture,spec,result,index)
         wrong = copy.deepcopy(capture)
         wrong["frame"]["camera"]["diagnostic"]["view"] = "right"
         with self.assertRaises(ValueError):

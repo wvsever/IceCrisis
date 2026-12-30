@@ -6,7 +6,9 @@ import { DIAGNOSTIC_VIEWS, diagnosticCameraRequest } from '../src/camera/diagnos
 function rig() {
   const model = new Group();
   for (const [name, x, y, z] of [
-    ['head', 0, 0.65, 0.6], ['neck1', 0, 0.68, 0.35], ['chest', 0, 0.52, 0.15], ['pelvis', 0, 0.5, -0.3],
+    ['head', 0, 0.65, 0.6], ['lid.L', 0.05, 0.69, 0.66], ['lid.R', -0.05, 0.69, 0.66],
+    ['lidlow.L', 0.05, 0.69, 0.66], ['lidlow.R', -0.05, 0.69, 0.66],
+    ['ear.L', 0.08, 0.74, 0.55], ['ear.R', -0.08, 0.74, 0.55], ['neck1', 0, 0.68, 0.35], ['chest', 0, 0.52, 0.15], ['pelvis', 0, 0.5, -0.3],
     ['upperarm.L', 0.15, 0.48, 0.25], ['upperarm.R', -0.15, 0.48, 0.25],
     ['thigh.L', 0.17, 0.44, -0.3], ['thigh.R', -0.17, 0.44, -0.3], ['paw.L', 0.16, 0.08, 0.36], ['fingers.L', 0.16, 0.04, 0.46],
     ['paw.R', -0.16, 0.08, 0.36], ['fingers.R', -0.16, 0.04, 0.46],
@@ -59,6 +61,21 @@ describe('non-release anatomical camera', () => {
     expect(regional.camera.position.distanceTo(new Vector3(...regional.evidence.target))).toBeCloseTo(1.2, 9);
     model.remove(arm);
     expect(() => diagnosticCamera('forelimb-left', model, 0, aspect)).toThrow('landmark unavailable');
+  });
+  it('anchors closeups at actual rig landmarks and rejects missing ones', () => {
+    const model = rig(), aspect = 16 / 9;
+    const left = diagnosticCamera('eye-left', model, 0, aspect);
+    const right = diagnosticCamera('eye-right', model, 0, aspect);
+    expect(left.evidence.landmark).toBe('lid.L');
+    expect(left.evidence.target).toEqual(model.getObjectByName('lid.L')!.getWorldPosition(new Vector3()).toArray());
+    expect(left.camera.position.x).toBeCloseTo(-right.camera.position.x, 9);
+    expect(left.camera.position.distanceTo(new Vector3(...left.evidence.target))).toBeCloseTo(0.36, 9);
+    const toe = diagnosticCamera('hind-toes-claws-right', model, 0, aspect);
+    expect(toe.evidence.landmark).toBe('toes.R');
+    expect(toe.evidence.target).toEqual(model.getObjectByName('toes.R')!.getWorldPosition(new Vector3()).toArray());
+    const lid = model.getObjectByName('lidlow.L')!;
+    model.remove(lid);
+    expect(() => diagnosticCamera('eyelids-left', model, 0, aspect)).toThrow('landmark unavailable');
   });
   it('uses fixed opposite side angles and actual named joint targets, not bounds-fitting or fallback', () => {
     const model = rig();
