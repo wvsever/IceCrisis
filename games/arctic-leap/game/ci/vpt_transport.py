@@ -68,7 +68,8 @@ def verify_provenance(receipt, backend, origin):
         return {'status': 'historical-provenance-unavailable'}
     versions = {1: 'verified-transport-and-backend', 2: 'verified-decoded-instance-and-backend',
                 3: 'verified-served-build-decoded-instance-and-backend',
-                4: 'verified-served-build-decoded-material-bindings-and-backend'}
+                4: 'verified-served-build-decoded-material-bindings-and-backend',
+                5: 'verified-served-build-decoded-fur-pipeline-and-backend'}
     version = p.get('schemaVersion')
     require(version in versions and p.get('status') == versions[version] and
             p['checkout'] == origin['head'] and p['buildInventorySha256'] == receipt['build']['digest'] and
@@ -108,8 +109,10 @@ def verify_provenance(receipt, backend, origin):
                     witness.get('tick') == c['tick'] and
                     witness.get('instance', {}).get('source', {}).get('glbSha256') == observed[0]['sha256'],
                     'decoded bear witness mismatch')
-            if version == 4:
+            if version >= 4:
                 instance = witness['instance']
-                require(instance.get('schemaVersion') == 2 and f.get('materialVariantIdentity') == 'authorized-source-or-presentation-variant' and
+                require(instance.get('schemaVersion') == (3 if version == 5 else 2) and f.get('materialVariantIdentity') == 'authorized-source-or-presentation-variant' and
                         f.get('textureVariantIdentity') == 'decoded-source-pixel-digests-and-live-slot-identity', 'material provenance mismatch')
+                if version == 5:
+                    require(f.get('furPipelineIdentity') == 'procedural-volume-digest-and-registered-shader-configuration', 'fur pipeline provenance mismatch')
     return p

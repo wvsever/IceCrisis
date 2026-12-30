@@ -7,14 +7,27 @@ interface PreparedTexture { image: object; pixels: PixelWitness }
 interface SourceMaterial { material: Material; slots: Map<string, { texture: Texture; prepared: PreparedTexture }> }
 interface RegisteredMesh { mesh: Mesh; levels: readonly BufferGeometry[]; furBases: readonly BufferGeometry[]; materials: SourceMaterial[] }
 interface RegisteredBear { source: DecodedBearSource; meshes: RegisteredMesh[] }
-interface FurVariant { source: Material; mesh: Mesh; part: 'shell' | 'skin' | 'lock'; soft: boolean; steps: number; strands: Texture }
+interface FurVariant { source: Material; mesh: Mesh; part: 'shell' | 'skin' | 'lock'; soft: boolean; steps: number; strands: Texture;
+  pipeline: 'webgl2-glsl' | 'webgpu-tsl'; boundStrands(): Texture }
+interface RegisteredFur extends FurVariant {
+  compile: Material['onBeforeCompile']; cacheKey: Material['customProgramCacheKey'];
+  nodes: ReadonlyMap<string, unknown>; programKey: string | null;
+}
+interface StrandImage { width: number; height: number; depth: number; data: Uint8Array }
+interface StrandFingerprint { image: StrandImage; data: Uint8Array; version: number; dimensions: number[];
+  bytes: number; sha256: string }
+const nodeSlots = ['positionNode', 'colorNode', 'roughnessNode', 'normalNode', 'outputNode',
+  'castShadowPositionNode', 'receivedShadowPositionNode'] as const;
+const nodeValues = (material: Material) => material as unknown as Record<string, unknown>;
+const strandImages = new WeakMap<Texture, Promise<StrandFingerprint>>();
+const readyStrands = new WeakMap<Texture, StrandFingerprint>();
 
 // Object identity, not names or mutable userData. Weak ownership allows
 // ordinary scene disposal and recovery without a global resource cache.
 const instances = new WeakMap<Object3D, RegisteredBear>();
 const preparedTextures = new WeakMap<Texture, PreparedTexture>();
 const observedSources = new WeakSet<Material>();
-const furVariants = new WeakMap<Material, FurVariant>();
+const furVariants = new WeakMap<Material, RegisteredFur>();
 const wireVariants = new WeakSet<Material>();
 const materialsOf = (mesh: Mesh) => Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 const slotsOf = (material: Material) => Object.entries(material)
@@ -95,8 +108,82 @@ export function registerDecodedBear(model: Object3D, source: DecodedBearSource):
 
 /** Called only at the actual fur material factory, not inferred from a shader
  * name or a lookalike material. No texture readback on the production path. */
+function strandFingerprint(texture: Texture): Promise<StrandFingerprint> {
+  const cached = strandImages.get(texture);
+  if (cached) return cached;
+  const image = texture.image as StrandImage | undefined;
+  if (!image || !(image.data instanceof Uint8Array) ||
+      ![image.width, image.height, image.depth].every(v => Number.isSafeInteger(v) && v > 0) ||
+      image.data.byteLength !== image.width * image.height * image.depth * 4 ||
+      image.data.byteLength > 32 * 1024 * 1024)
+    throw Error('Unsupported procedural strand texture');
+  const data = image.data, version = texture.version, dimensions = [image.width, image.height, image.depth];
+  // Snapshot exactly the CPU RGBA8 volume once; never hash in the render loop.
+  const bytes = data.slice();
+  const promise = decodedBytesSha256(bytes.buffer).then(sha256 => {
+    const result = { image, data, version, dimensions, bytes: bytes.byteLength, sha256 };
+    readyStrands.set(texture, result);
+    return result;
+  });
+  // A cancelled startup may never request evidence; avoid an unhandled rejection.
+  void promise.catch(() => {});
+  strandImages.set(texture, promise);
+  return promise;
+}
+
 export function registerBearFurMaterial(material: Material, variant: FurVariant): void {
-  if (observedSources.has(variant.source)) furVariants.set(material, { ...variant });
+  if (!observedSources.has(variant.source)) return;
+  if (variant.boundStrands() !== variant.strands) throw Error('Wrong initial procedural strand binding');
+  const nodes = new Map<string, unknown>();
+  if (variant.pipeline === 'webgpu-tsl') {
+    for (const slot of nodeSlots) {
+      const node = nodeValues(material)[slot];
+      if (node != null) nodes.set(slot, node);
+    }
+    if (!['positionNode', 'colorNode', 'roughnessNode', 'outputNode'].every(slot => nodes.has(slot)))
+      throw Error('Incomplete fur TSL configuration');
+  }
+  const programKey = variant.pipeline === 'webgl2-glsl' ? material.customProgramCacheKey() : null;
+  if (variant.pipeline === 'webgl2-glsl' && programKey !== `fur-pb09-${variant.part}-${variant.steps}`)
+    throw Error('Wrong fur GLSL program key');
+  furVariants.set(material, { ...variant, compile: material.onBeforeCompile,
+    cacheKey: material.customProgramCacheKey, nodes, programKey });
+  void strandFingerprint(variant.strands);
+}
+
+/** Wait explicitly for the shared one-time digest before a stopped capture.
+ * No global synchronization, production hashing or repeated pixel readback. */
+export async function prepareBearFurEvidence(model: Object3D): Promise<void> {
+  if (!instances.has(model)) return;
+  const promises = new Set<Promise<StrandFingerprint>>();
+  model.traverse(o => {
+    const mesh = o as Mesh;
+    if (mesh.isMesh) for (const material of materialsOf(mesh)) {
+      const variant = furVariants.get(material);
+      if (variant) promises.add(strandFingerprint(variant.strands));
+    }
+  });
+  await Promise.all(promises);
+}
+
+function observeFur(material: Material, fur: RegisteredFur) {
+  const fingerprint = readyStrands.get(fur.strands), image = fur.strands.image as StrandImage;
+  if (!fingerprint || fur.boundStrands() !== fur.strands || image !== fingerprint.image ||
+      image.data !== fingerprint.data || fur.strands.version !== fingerprint.version ||
+      [image.width, image.height, image.depth].some((v, i) => v !== fingerprint.dimensions[i]) ||
+      image.data.byteLength !== fingerprint.bytes)
+    throw Error('Unverified or substituted procedural strand texture');
+  if (material.onBeforeCompile !== fur.compile || material.customProgramCacheKey !== fur.cacheKey ||
+      (fur.programKey !== null && material.customProgramCacheKey() !== fur.programKey) ||
+      (fur.pipeline === 'webgpu-tsl' && nodeSlots.some(slot => (nodeValues(material)[slot] ?? null) !== (fur.nodes.get(slot) ?? null))))
+    throw Error('Substituted fur shader configuration');
+  return { kind: 'fur' as const, part: fur.part, soft: fur.soft, steps: fur.steps,
+    strandDimensions: [...fingerprint.dimensions],
+    strandTexture: { sha256: fingerprint.sha256, bytes: fingerprint.bytes, encoding: 'rgba8-volume',
+      dimensions: [...fingerprint.dimensions], format: fur.strands.format, type: fur.strands.type,
+      wrapS: fur.strands.wrapS, wrapT: fur.strands.wrapT, wrapR: (fur.strands as Texture & { wrapR?: number }).wrapR ?? null,
+      minFilter: fur.strands.minFilter, magFilter: fur.strands.magFilter, generateMipmaps: fur.strands.generateMipmaps },
+    shader: { pipeline: fur.pipeline, programKey: fur.programKey, nodeSlots: [...fur.nodes.keys()].sort() } };
 }
 export function registerBearWireMaterial(material: Material): void { wireVariants.add(material); }
 
@@ -127,13 +214,11 @@ function materialBinding(material: Material, source: SourceMaterial, origin: Mes
   const properties = material as Material & { roughness?: number; metalness?: number; wireframe?: boolean;
     color?: Color; clearcoat?: number; clearcoatRoughness?: number; ior?: number };
   if (wire && properties.wireframe !== true) throw Error('Wrong diagnostic wireframe material');
-  const strand = fur?.strands.image as { width?: number; height?: number; depth?: number } | undefined;
   return { name: material.name, type: material.type, visible: material.visible, wireframe: properties.wireframe === true,
     color: properties.color?.toArray() ?? null, opacity: material.opacity, transparent: material.transparent,
     alphaTest: material.alphaTest, side: material.side, roughness: properties.roughness ?? null, metalness: properties.metalness ?? null,
     clearcoat: properties.clearcoat ?? null, clearcoatRoughness: properties.clearcoatRoughness ?? null, ior: properties.ior ?? null,
-    variant: fur ? { kind: 'fur', part: fur.part, soft: fur.soft, steps: fur.steps,
-      strandDimensions: [strand?.width ?? null, strand?.height ?? null, strand?.depth ?? null] } :
+    variant: fur ? observeFur(material, fur) :
       { kind: wire ? 'diagnostic-wireframe' : 'decoded-source' }, textures };
 }
 
@@ -177,6 +262,6 @@ export function observeDecodedBear(model: Object3D, shell?: Mesh) {
   if (actual.size) throw Error('Unexpected mesh in decoded bear instance');
   if (!meshes.some(mesh => mesh.visible && mesh.positions > 0 && mesh.triangles > 0))
     throw Error('No visible decoded bear mesh bindings');
-  return { schemaVersion: 2, source: { ...registered.source }, meshes,
+  return { schemaVersion: 3, source: { ...registered.source }, meshes,
     shell: coat, animationClips: model.animations.map(clip => clip.name) };
 }

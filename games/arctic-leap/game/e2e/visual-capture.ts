@@ -20,15 +20,16 @@ const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/
 const bearPath = 'models/polar-bear-cub.glb';
 
 async function snapshot(page: Page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
     const h = window as unknown as CaptureWindow, view = h.arcticLeap;
     const canvas = document.querySelector<HTMLCanvasElement>('#game canvas');
     if (!canvas) throw new Error('Missing actual gameplay canvas');
+    const bearProvenance = await view.bearProvenance();
     const graphics = view.graphics(), drawn = view.drawn();
     return {
       state: structuredClone(view.state()), camera: view.renderedCamera()?.latest ?? null,
       animation: view.bearAnimation?.() ?? null,
-      aim: view.aim(), desiredCamera: view.desiredCamera(), graphics, bearProvenance: view.bearProvenance(),
+      aim: view.aim(), desiredCamera: view.desiredCamera(), graphics, bearProvenance,
       context: h.gpu10Context(),
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       drawn: { quality: drawn.quality, renderer: drawn.renderer, hair: drawn.hair ?? null,
