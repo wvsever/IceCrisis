@@ -41,7 +41,7 @@ export function rubble(stage: Stage, feet: Spot[], ice: Material, share: number,
 
 /** Lumps of ice; only the larger ones get the finer shape. */
 export function pieces(stage: Stage, ice: Material, places: Place[], shadows = true) {
-  for (const big of [true, false]) { const some = places.filter((p) => p.size.x > 0.3 === big); if (some.length) many(stage, chunk(big ? 3 : 6, big ? 2 : 1), ice, some, shadows); }
+  for (const big of [true, false]) { const some = places.filter((p) => p.size.x > 0.3 === big); if (some.length) spread(stage, chunk(big ? 3 : 6, big ? 2 : 1), ice, some, shadows, 16, true); }
 }
 
 /** Icicles along undersides, well above her head. */

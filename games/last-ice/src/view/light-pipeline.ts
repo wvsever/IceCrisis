@@ -1,6 +1,7 @@
 import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, SHARE, sunReaches } from './light-shade';
+import { without } from './light-cull';
 import { Step } from './light-screen';
 import { AIR } from './light-smoke';
 import { abs, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, mat3, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, vec2, vec3, vec4, type N } from './tsl';
@@ -138,12 +139,12 @@ export class Pipeline {
     if (!low) {
       if (this.seen++ % 60 === 0) this.mark();
       const { background } = scene, mask = camera.layers.mask; scene.background = null; scene.overrideMaterial = this.flat; camera.layers.set(SOLID);
-      renderer.setRenderTarget(this.solid); renderer.render(scene, camera);
+      renderer.setRenderTarget(this.solid); without(renderer, 0.004, () => renderer.render(scene, camera));
       scene.background = background; scene.overrideMaterial = null; camera.layers.mask = mask;
       this.openness.draw(renderer, this.ao[0]!, { lens, near: camera.near, far: camera.far });
       this.smooth[0]!.draw(renderer, this.ao[1]!, { way: new Vector2(1 / size.value.x, 0) }); this.smooth[1]!.draw(renderer, this.ao[0]!, { way: new Vector2(0, 1 / size.value.y) }); SHARE.ao.value = this.ao[0]!.texture;
     }
-    renderer.setRenderTarget(this.picture); renderer.render(scene, camera);
+    renderer.setRenderTarget(this.picture); without(renderer, 0.0012, () => renderer.render(scene, camera));
     if (!low) {
       const [a, b] = this.beams as [RenderTarget, RenderTarget], e = texel(a);
       this.air.draw(renderer, a, { lens, world: camera.matrixWorld, eyeAt: camera.position, sunTone: this.haze.sun, dust: this.haze.dust, clock: time });
