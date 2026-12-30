@@ -3,6 +3,7 @@ import { DT, FISH, JUMP } from '../src/simulation/constants';
 import { catchable, fishPose, floeTop } from '../src/simulation/course';
 import { courseProblem, DEFAULT_SEED, findHop, FLOE_COUNT, gapBetween, generateCourse } from '../src/world/generate';
 import { createGame, idleControls, predictJump, stepGame } from '../src/simulation/simulation';
+import { edgeInfo, FLOE_SHAPES } from '../src/simulation/shapes';
 import { defaultCourse, makeCourse, makeFloe, standAt } from './helpers';
 
 describe('course', () => {
@@ -34,6 +35,26 @@ describe('course', () => {
         expect(actual.to.z).toBeCloseTo(expected.to.z, 8);
       });
     } finally { spy.mockRestore(); }
+  });
+
+  test('incident edge normal is stable at a corner under local/world rounding', () => {
+    for (const shape of Object.values(FLOE_SHAPES)) {
+      for (const point of shape.outline) {
+        const expected = edgeInfo(shape.outline, point.x, point.z);
+        expect(expected.inset).toBeCloseTo(0, 10);
+        for (const dx of [-1e-13, 1e-13]) for (const dz of [-1e-13, 1e-13]) {
+          const actual = edgeInfo(shape.outline, point.x + dx, point.z + dz);
+          expect(actual.nx).toBe(expected.nx);
+          expect(actual.nz).toBe(expected.nz);
+          expect(actual.inset).toBeCloseTo(0, 10);
+        }
+      }
+    }
+    const square = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 1 }];
+    const point = edgeInfo(square, -1e-12, 0);
+    expect(point.inset).toBe(-1e-12);
+    expect(point.nx).toBe(0);
+    expect(point.nz).toBe(1);
   });
 
   test('the whole default course stays separate and jumpable in both directions for four minutes', () => {
