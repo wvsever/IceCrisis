@@ -1,17 +1,23 @@
 import {
-  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, FogExp2, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Quaternion, RGFormat, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type Texture, type WebGLRenderer,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type Texture,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { bank, between, distanceToLine, GROWLERS, LENGTH, nearest, OBSTACLES, onRamp, pointAt, RAMP, RAMPS, SHORE, slushFrom } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { Coast, deepIce, isOpen, isTaken, level, stony } from './coast.ts';
 import { Collapse } from './collapse.ts';
+import { distanceFog } from './film.ts';
 import { Calving, roomAt, rough } from './calving.ts';
 import { isBuilt, Land, sealsNear } from './land.ts';
-import { iceMaterial, noiseTexture, SWELL, waterMaterial, type Shore } from './materials.ts';
+import { iceMaterial } from './ice.ts';
 import type { Models } from './models.ts';
+import { noiseTexture } from './noise.ts';
+import { skyMaterial } from './sky.ts';
 import type { Spray } from './spray.ts';
+import { FALLS } from './swell.ts';
+import { waterMaterial, type Shore } from './water.ts';
 
 const SUN = new Vector3(-0.55, 0.42, -0.5).normalize(), UP = new Vector3(0, 1, 0);
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -25,35 +31,22 @@ export class World {
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0x9fdcec, deep: 0x1d6f9c, glow: 0.16 });
   private readonly arch = iceMaterial(this.noise, { snow: 0.9, light: 0xb4e4f1, deep: 0x2f86b0, glow: 0.12 });
-  private readonly water: MeshStandardMaterial;
+  private readonly water: ReturnType<typeof waterMaterial>;
   private readonly land: Land;
   private readonly coast: Coast;
   private readonly calving: Calving;
   private readonly collapse: Collapse;
   private readonly afloat: { x: number; z: number; room: number }[] = [];
-  private readonly sky: ShaderMaterial;
+  private readonly sky: ReturnType<typeof skyMaterial>;
   private readonly dome: Mesh;
   private readonly floes: Object3D[] = [];
   private seed = 5;
 
-  constructor(renderer: WebGLRenderer, spray: Spray, sound: Sound) {
+  constructor(renderer: WebGPURenderer, spray: Spray, sound: Sound) {
     const { scene } = this;
-    scene.fog = new FogExp2(0xb4c8d6, 0.0021);
-    this.sky = new ShaderMaterial({
-      side: BackSide, depthWrite: false, fog: false, uniforms: { uNoise: { value: this.noise }, uTime: { value: 0 }, uSun: { value: SUN } },
-      vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 d; uniform sampler2D uNoise; uniform float uTime; uniform vec3 uSun;
-        void main(){ vec3 n = normalize(d); float h = max(n.y, 0.0), s = max(dot(n, uSun), 0.0);
-          vec3 c = mix(vec3(.72,.76,.79), vec3(.34,.56,.74), smoothstep(0.,.22,h)); c = mix(c, vec3(.09,.25,.48), smoothstep(.2,.9,h));
-          c += vec3(1.,.66,.36) * (pow(s, 7.) * .24 + pow(s, 60.) * .5) + vec3(1.,.9,.75) * smoothstep(.9994,.9998,s) * 4.;
-          vec2 p = n.xz / (h + .16); float k = texture2D(uNoise, p * .055 + uTime * .0006).r * .7 + texture2D(uNoise, p * .16 - uTime * .0009).r * .3;
-          c = mix(c, mix(vec3(.66,.72,.79), vec3(1.,.95,.89), k), smoothstep(.52,.8,k) * .7 * smoothstep(.02,.2,h));
-          gl_FragColor = vec4(c, 1.);
-#include <tonemapping_fragment>
-#include <colorspace_fragment>
-        }`,
-    });
-    this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky); this.dome.renderOrder = -1;
+    scene.fogNode = distanceFog(0xb4c8d6, 0.0021);
+    this.sky = skyMaterial(this.noise, SUN);
+    this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1;
     const skies = new Scene(); skies.add(this.dome);
     const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose();
     scene.add(this.dome);
@@ -63,7 +56,7 @@ export class World {
     scene.add(this.sun, this.sun.target, new HemisphereLight(0xc8e4f5, 0x5d8296, 0.7));
 
     this.water = waterMaterial(this.noise, this.shore());
-    for (const g of this.sea()) { const sea = new Mesh(g, this.water); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
+    for (const g of this.sea()) { const sea = new Mesh(g, this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = new Mesh(this.packIce(), iceMaterial(this.noise, { light: 0xbfe6f0, deep: 0x2a7da6, glow: 0.07, bare: true })); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
     this.slush(); this.ridges(); this.growlers(); this.gate();
     this.land = new Land(this.noise, (x, z) => this.ground(x, z)); scene.add(this.land.root);
@@ -218,10 +211,10 @@ export class World {
   }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
-    const waves = falls.filter((f) => f.t > 0); SWELL.uFalls.value.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
+    const waves = falls.filter((f) => f.t > 0); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
     this.calving.update(falls, seconds, eye); this.collapse.update(collapses, seconds, eye, height);
     this.land.update(time, eye, height); this.coast.update(time, height);
-    this.sky.uniforms.uTime!.value = time; (this.water.userData.uniforms as { uTime: { value: number } }).uTime.value = time;
+    this.sky.time.value = time; this.water.time.value = time;
     this.dome.position.copy(eye);
     this.floes.forEach((f, n) => {
       const at = this.afloat[n]!, w = swell(falls, at.x, at.z, at.room), s = Math.sin(f.rotation.y), c = Math.cos(f.rotation.y);

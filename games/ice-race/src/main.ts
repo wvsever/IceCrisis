@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Group, MathUtils, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { Group, MathUtils, PerspectiveCamera, Vector3, type Texture } from 'three';
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
@@ -14,27 +14,27 @@ import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
 import { prepare } from './view/prepare.ts';
+import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
 import { foamTexture, Spray } from './view/spray.ts';
 import { World } from './view/world.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
-const note = (s: string) => { get('note').textContent = s; }, query = new URLSearchParams(location.search);
+/** What is wrong with the graphics. It stays on the page, whatever else there is to say. */
+let trouble = '';
+const note = (s: string) => { get('note').textContent = trouble || s; }, query = new URLSearchParams(location.search);
 // Local-only, opt-in scenery capture. Never enables controls on a hosted game.
 const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 let capturePaused = false;
 const store = { read: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* The name is then asked again. */ } } };
 
-let renderer: WebGLRenderer;
-try { renderer = new WebGLRenderer({ canvas: get<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' }); }
-catch (e) { note('This browser cannot draw the race. Turn on hardware acceleration, or use a current version of Edge, Chrome or Firefox.'); throw e; }
-renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
-
 const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500);
 
 // ---- The room ----
 let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, shoal: Shoal | null = null, models: Models | null = null, drawn = false;
+/** The race goes on without these: they come later, and may never come. */
+let graphics: Graphics | null = null, world: World | null = null, foam: Texture;
 /** Whether the landscape can be drawn without a long wait. */
-let open = false;
+let open = false, frames = 0, failure = '', fault = '', leaving = false, missed: [string, boolean] | null = null, ended = false;
 const views = new Map<number, BoatView>(), looks = new Map<number, string>();
 
 let greeted = () => {};
@@ -60,6 +60,7 @@ function hear(m: FromServer) {
   else note(m.reason === 'full' ? 'This race already has eight players.' : 'There are too many races right now. Try again later.');
 }
 function status(s: 'open' | 'lost' | 'elsewhere' | 'refused') {
+  ended = s === 'elsewhere' || s === 'refused';
   if (s === 'open') note('');
   else if (s === 'lost') note(room ? 'Connection lost. Trying to get back to your boat.' : 'The race server does not answer. Trying again.');
   else if (s === 'elsewhere') note('This race is open in another tab. Reload this page to play here.');
@@ -84,6 +85,39 @@ get('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(link.value); } catch { link.select(); if (!document.execCommand('copy')) return; }
   button.textContent = 'Copied'; setTimeout(() => { button.textContent = 'Copy link'; }, 1800);
 });
+
+// ---- Graphics ----
+// Only for tests: players always get the best that their computer has.
+const wish = query.get('backend'), requested: Requested = (query.has('debug') || captureMode) && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
+const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
+/** When the graphics card was lost in this tab, as far as that still matters. */
+function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
+/**
+ * Drawing has stopped, the race has not. A reload brings everything back, and also the boat, as the server keeps it for two seconds.
+ * The second time WebGPU is passed over; when WebGL 2 does not last either, the page stays as it is. `again`: a new attempt would go wrong in the same way.
+ */
+function lost(why: string, again = false) {
+  if (failure) return;
+  if (leaving) { missed ??= [why, again]; return; }
+  failure = why; console.error(`Drawing has stopped. ${why}`);
+  const before = losses(), all = [...before, ...Array<number>(again ? 2 : 1).fill(Date.now())];
+  try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
+  const counted = losses().length === all.length, other = requested === 'auto' && graphics?.backend === 'webgpu', hopeless = !other && (all.length > 2 || (all.length > 1 && (requested === 'webgpu' || again)));
+  // A reload would take the boat away from another tab, or spoil a test picture.
+  if (counted && !hopeless && !ended && !captureMode) {
+    if (!connection && name.value) store.write('ice-race:name', cleanName(name.value));
+    // Joining a race took these off the address.
+    if (requested !== 'auto') { const url = new URL(location.href); url.searchParams.set('debug', ''); url.searchParams.set('backend', requested); history.replaceState(null, '', url); }
+    return location.reload();
+  }
+  trouble = 'The graphics card has stopped drawing the race. Reload the page to try again.'; note(''); if (!drawn) quit();
+}
+/** Someone who cannot see the race must not keep a place in it, least of all as the host. */
+function quit() { join.disabled = true; connection?.close(); }
+// A page that closes also loses its graphics card.
+addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
+const opening = openGraphics(get<HTMLCanvasElement>('view'), requested, losses().length > 1 ? 'repeated-loss' : '');
+opening.catch(() => { /* Handled where it is awaited. */ });
 
 // ---- Keys ----
 const held = new Set<string>(), KEYS: Record<string, string> = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'space', KeyE: 'boost', KeyR: 'back' };
@@ -138,14 +172,14 @@ function around(time: number) {
 }
 
 function draw(race: Race | null, ids: number[], part: number, seconds: number) {
-  if (!models) return;
+  if (!models || !world) return;
   for (const [id, v] of views) if (!ids.includes(id)) { v.dispose(); views.delete(id); }
   ids.forEach((id, n) => {
     const player = room?.players.find((p) => p.id === id), boat = race!.boats[n];
     if (!boat) return;
     const look = `${player?.name}/${player?.color}`;
     // Someone who has left keeps the look they had.
-    if (!views.has(id) || (player && looks.get(id) !== look)) { views.get(id)?.dispose(); const v = new BoatView(models!, foam, player?.name ?? 'Left the race', player?.color ?? 5, id === me); views.set(id, v); looks.set(id, look); world.scene.add(v.root, v.wake.mesh); }
+    if (!views.has(id) || (player && looks.get(id) !== look)) { views.get(id)?.dispose(); const v = new BoatView(models!, foam, player?.name ?? 'Left the race', player?.color ?? 5, id === me); views.set(id, v); looks.set(id, look); world!.scene.add(v.root, v.wake.mesh); }
     const pose = pilot?.race ? pilot.pose(n, part) : boat, v = views.get(id)!, speed = speedOf(boat);
     const own = n === (pilot?.mine ?? -1), is = v.update(pose, boat, now, seconds, camera.position, falls), slip = Math.abs(boat.vz * Math.sin(pose.yaw) - boat.vx * Math.cos(pose.yaw)), wet = pose.y < 0.3;
     if (is.caught) { spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, true); } } }
@@ -165,13 +199,8 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
   });
 }
 
-// Building the landscape holds up the page. Someone who comes back in a race first gets their boat again, as it is kept for only two seconds.
-if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
-const world = new World(renderer, spray, sound), foam = foamTexture(world.noise);
-world.scene.add(spray.points);
-
 let now = 0, last = performance.now(), due = 0, hudDue = 0, slow = 0, ratio = captureMode ? 1 : Math.min(devicePixelRatio, 1.5);
-function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); spray.height = renderer.domElement.height; }
+function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio); graphics.renderer.setSize(innerWidth, innerHeight, false); spray.height = graphics.canvas.height; } }
 addEventListener('resize', resize); resize();
 
 function frame(stamp: number) {
@@ -237,46 +266,67 @@ function frame(stamp: number) {
   if (bigUntil && now > bigUntil) big('');
   if (!racing && get('big').textContent) big('');
   const menu = !racing; get('menu').hidden = !menu; get('hud').hidden = menu;
-  spray.update(seconds); world.update(now, camera.position, focus, renderer.domElement.height, falls, collapses, seconds);
-  if (open) renderer.render(world.scene, camera);
-  if (open && models && !drawn) { drawn = true; ready(); }
+  spray.update(seconds);
+  if (!world || !graphics || failure) return;
+  try {
+    world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds);
+    if (!open) return;
+    graphics.renderer.render(world.scene, camera); frames++;
+  } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
+  if (models && !drawn) { drawn = true; ready(); }
 }
 requestAnimationFrame(frame);
 
-void prepare(renderer, world.scene, camera, world.scene).then(() => { open = true; });
-loadModels(() => {}).then(async (m) => {
-  // One boat of each kind stays behind the scenes, so the programs for boats are kept.
-  const stage = new Group(), fish = new Shoal(m, spray); stage.add(m.floe, m.berg, fish.root);
-  for (const mine of [true, false]) { const v = new BoatView(m, foam, 'Ice Race', 0, mine); stage.add(v.root, v.wake.mesh); }
-  await prepare(renderer, stage, camera, world.scene);
-  world.furnish(m); shoal = fish; world.scene.add(shoal.root); models = m;
-}).catch( (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };
+/** Builds everything there is to see, while the race already runs. */
+async function show(loading: Promise<Models | null>) {
+  // Building the landscape holds up the page. Someone who comes back in a race first gets their boat again, as it is kept for only two seconds.
+  if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
+  const g = graphics = await opening; void g.lost.then((why) => lost(why)); resize();
+  // Before the first picture there is still time for another way to draw.
+  void g.fault.then((what) => { fault = what; if (!drawn) lost(what, true); });
+  const w = world = new World(g.renderer, spray, sound); foam = foamTexture(w.noise); w.scene.add(spray.points);
+  const landscape = prepare(g.renderer, w.scene, camera, w.scene).then(() => { open = true; }), furniture = loading.then(async (m) => {
+    if (!m) return;
+    // Whether ice gets shadows is part of its program, so here it is as it will stand in the landscape.
+    for (const ice of [m.floe, m.berg]) ice.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    // One boat of each kind stays behind the scenes, so the programs for boats are kept.
+    const stage = new Group(), fish = new Shoal(m, spray); stage.add(m.floe, m.berg, fish.root);
+    for (const mine of [true, false]) { const v = new BoatView(m, foam, 'Ice Race', 0, mine); stage.add(v.root, v.wake.mesh); }
+    await prepare(g.renderer, stage, camera, w.scene);
+    w.furnish(m); shoal = fish; w.scene.add(shoal.root); models = m;
+  });
+  await Promise.all([landscape, furniture]);
+}
+show(loadModels(() => {}).catch((e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); return null; })).catch((e: unknown) => {
+  if (failure) return; // It went wrong because the graphics card is gone, and that is being dealt with.
+  console.error(e);
+  if (graphics) return lost('The landscape could not be built.', true);
+  failure = e instanceof Error ? e.message : String(e); quit();
+  trouble = 'This browser cannot draw the race. Turn on hardware acceleration, or use a current version of Edge, Chrome or Firefox.'; note('');
+});
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; }, pointAt, views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };
 
 /** Fixed-camera, fixed-time evidence from the actual game renderer, with no menus or HUD. */
 if (captureMode) {
   (window as unknown as { iceRaceCapture: unknown }).iceRaceCapture = {
     get ready() { return drawn && !!models; },
-    capture(position: [number, number, number], target: [number, number, number], fov: number, time: number) {
-      if (!drawn || !models || connection) throw new Error('Capture requires loaded models and an offline menu scene');
+    async capture(position: [number, number, number], target: [number, number, number], fov: number, time: number) {
+      if (failure) throw new Error(failure);
+      if (!drawn || !models || !world || !graphics || connection) throw new Error('Capture requires loaded models and an offline menu scene');
       if (![...position, ...target, fov, time].every(Number.isFinite) || fov < 25 || fov > 100 || time < 0) throw new Error('Invalid capture camera');
       capturePaused = true;
+      // The renderer makes shadows once for each frame, so a picture needs a frame of its own.
+      for (let n = 0; n < 2; n++) await new Promise(requestAnimationFrame);
+      if (failure) throw new Error(failure);
       camera.position.set(...position); camera.lookAt(...target);
       camera.fov = fov; camera.updateProjectionMatrix();
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
-      world.update(time, camera.position, focus, renderer.domElement.height, [], [], 0);
-      renderer.render(world.scene, camera);
-      const gl = renderer.getContext();
-      if (gl.isContextLost() || !(gl instanceof WebGL2RenderingContext)) throw new Error('WebGL 2 capture unavailable');
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      // Read the real framebuffer immediately after rendering, before the browser clears it.
-      return {
-        png: renderer.domElement.toDataURL('image/png'),
-        width: renderer.domElement.width, height: renderer.domElement.height,
-        backend: 'webgl2', version: gl.getParameter(gl.VERSION),
-        gpu: gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
-        draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
-      };
+      const { renderer, canvas, backend, reason, gpu } = graphics;
+      world.update(time, camera.position, focus, canvas.height, [], [], 0);
+      renderer.info.reset(); renderer.render(world.scene, camera); frames++;
+      // The picture has to be read in the same task, before the browser clears it.
+      const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;
+      return { png, width: canvas.width, height: canvas.height, backend, requested, reason, gpu, draws, triangles };
     },
   };
 }

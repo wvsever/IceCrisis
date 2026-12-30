@@ -1,8 +1,10 @@
-import { BufferAttribute, CanvasTexture, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, Mesh, Points, Quaternion, ShaderMaterial, BoxGeometry, BufferGeometry, Vector3, type Material } from 'three';
+import { BufferAttribute, CanvasTexture, DynamicDrawUsage, Euler, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, BoxGeometry, Vector3, type BufferGeometry, type Material } from 'three';
+import { attribute, clamp, cos, float, max, min, mix, modelViewMatrix, select, sin, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { COLLAPSES } from '../sim/calving.ts';
 import { bank, LENGTH, pointAt } from '../sim/track.ts';
 import type { Sound } from '../sound.ts';
 import { rough } from './calving.ts';
+import { cloud, inPoint, solid, whole, type Cloud } from './particles.ts';
 import type { Spray } from './spray.ts';
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -11,23 +13,25 @@ const hash = (x: number, y: number) => { const v = Math.sin(x * 127.1 + y * 311.
 const PUFFS = 420;
 /** Ice dust: large soft clouds that spread over the water, thin out and drift away. */
 class Dust {
-  readonly points: Points<BufferGeometry, ShaderMaterial>;
+  readonly points: Cloud;
   private readonly at = new Float32Array(PUFFS * 3); private readonly look = new Float32Array(PUFFS * 3);
   private readonly v = new Float32Array(PUFFS * 3); private readonly life = new Float32Array(PUFFS * 3);
+  private readonly tall = uniform(800);
   private next = 0; private busy = false;
   constructor() {
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const x = c.getContext('2d')!; let seed = 5; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     // A billow of many small puffs; the edge is uneven, so turned copies do not look alike.
     for (let n = 0; n < 90; n++) { const a = random() * 6.283, r = Math.sqrt(random()) * 38, s = 10 + random() * 17, px = 64 + Math.cos(a) * r, py = 64 + Math.sin(a) * r, g = x.createRadialGradient(px, py, 0, px, py, s), k = 0.1 + random() * 0.1; g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(this.at, 3).setUsage(DynamicDrawUsage)); g.setAttribute('look', new BufferAttribute(this.look, 3).setUsage(DynamicDrawUsage));
-    this.points = new Points(g, new ShaderMaterial({
-      uniforms: { map: { value: new CanvasTexture(c) }, height: { value: 800 } }, transparent: true, depthWrite: false,
-      // Clouds close to the camera fade, so nobody has to steer blind.
-      vertexShader: 'attribute vec3 look; varying float a, turn, high; uniform float height; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); a = look.y * smoothstep(3., 16., -p.z); turn = look.z; high = position.y; gl_Position = projectionMatrix * p; gl_PointSize = a < .004 ? 0. : min(height * .55, look.x * height / max(.1, -p.z)); }',
-      fragmentShader: 'uniform sampler2D map; varying float a, turn, high; void main(){ vec2 q = gl_PointCoord - .5; float s = sin(turn), c = cos(turn); vec4 t = texture2D(map, clamp(mat2(c, s, -s, c) * q * 1.2 + .5, 0., 1.)); float k = t.a * a; if (k < .004) discard; gl_FragColor = vec4(mix(vec3(.5, .57, .64), vec3(.93, .935, .92), clamp(high * .055 + .3 - q.y * 1.1 + sin(turn * 5.) * .16 + (t.a - .6) * .5, 0., 1.)), k); }',
-    }));
-    this.points.frustumCulled = false; this.points.renderOrder = 4; this.points.visible = false;
+    // Clouds close to the camera fade, so nobody has to steer blind.
+    const at = attribute<'vec3'>('at', 'vec3'), look = attribute<'vec3'>('look', 'vec3'), view = modelViewMatrix.mul(vec4(at, 1)), away = view.z.negate(), seen = look.y.mul(smoothstep(3, 16, away));
+    const turn = whole(look.z), s = sin(turn), k = cos(turn), q = inPoint.sub(0.5), thick = solid(new CanvasTexture(c), clamp(vec2(k.mul(q.x).sub(s.mul(q.y)), s.mul(q.x).add(k.mul(q.y))).mul(1.2).add(0.5), 0, 1)).toVar();
+    // Lit from above: grey below, white on top.
+    const lit = whole(at.y).mul(0.055).add(0.3).sub(q.y.mul(1.1)).add(sin(turn.mul(5)).mul(0.16)).add(thick.sub(0.6).mul(0.5)).clamp(0, 1);
+    this.points = cloud({ at: new InstancedBufferAttribute(this.at, 3).setUsage(DynamicDrawUsage), look: new InstancedBufferAttribute(this.look, 3).setUsage(DynamicDrawUsage) }, 4, {
+      view, size: select(seen.lessThan(0.004), 0, min(this.tall.mul(0.55), look.x.mul(this.tall).div(max(float(0.1), away)))), colour: mix(vec3(0.5, 0.57, 0.64), vec3(0.93, 0.935, 0.92), lit), alpha: thick.mul(whole(seen)), least: 0.004,
+    });
+    this.points.visible = false;
   }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, seconds: number, thick: number) {
     const n = this.next; this.next = (n + 1) % PUFFS; this.busy = true;
@@ -35,7 +39,7 @@ class Dust {
   }
   update(dt: number, height: number) {
     this.points.visible = this.busy; if (!this.busy) return;
-    this.busy = false; this.points.material.uniforms.height!.value = height; const drag = Math.exp(-dt * 0.75);
+    this.busy = false; this.tall.value = height; const drag = Math.exp(-dt * 0.75);
     for (let n = 0; n < PUFFS; n++) {
       const left = this.life[n * 3]!; if (left <= 0) { this.look[n * 3 + 1] = 0; continue; }
       this.busy = true; const all = this.life[n * 3 + 1]!, age = all - left; this.life[n * 3] = left - dt;

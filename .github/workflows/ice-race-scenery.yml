@@ -19,32 +19,42 @@ concurrency:
   cancel-in-progress: true
 jobs:
   capture:
-    name: Capture twelve full-HD WebGL 2 views
+    # Drawn in software (SwiftShader). A job fails when the game uses another backend than its own.
+    name: Capture twelve full-HD views, ${{ matrix.backend }} in software
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [webgpu, webgl2]
+    env:
+      BACKEND: ${{ matrix.backend }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
       run:
         working-directory: games/ice-race
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: games/ice-race/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Render scenery
-        run: node e2e/scenery.mjs test-results/scenery
+        # Chromium needs a display to find a graphics card on Linux, also one in software.
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' node e2e/scenery.mjs test-results/scenery "--backend=$BACKEND"
       - name: Upload original screenshots and manifest
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ice-race-scenery-${{ github.event.pull_request.head.sha || github.sha }}
+          name: ice-race-scenery-${{ matrix.backend }}-${{ env.HEAD_SHA }}
           path: games/ice-race/test-results/scenery/
           retention-days: 14
           if-no-files-found: warn
