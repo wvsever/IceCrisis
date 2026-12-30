@@ -2,7 +2,7 @@
  * Render fixed scenery viewpoints from the built game, using actual WebGL 2.
  * Run after npm run build: node e2e/scenery.mjs [output-directory]
  */
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -33,7 +33,7 @@ const cases = [
   ['11-lighthouse', .923, 3, 3.5, .945, shore(.945,-1,11), 7, 64],
   ['12-open-channel', .835, 0, 3.5, .87, 0, 1, 68],
 ];
-const manifest = { schema: 1, commit: process.env.GITHUB_SHA ?? null, run: process.env.GITHUB_RUN_ID ?? null, width, height, time, captures, issues };
+const manifest = { schema: 1, commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, captures, issues };
 try {
   const deadline = Date.now() + 60_000;
   while (true) {
