@@ -47,7 +47,7 @@ Original synthetic terrain, labelled as artistic source; never presented as surv
 ## Mesh and GLB contract
 
 - `af_producer.mesh.Mesh`: `positions` float32 (N,3) runtime space, `normals` float32 (N,3) unit length, `uvs` float32 (N,2) in metres divided by the material's `tileMetres`, `colors` optional uint8 (N,4), `indices` uint32 (M,3) counter-clockwise, `material` name.
-- Vertex colour channels are surface masks, not albedo: R snow cover, G ambient occlusion, B wetness/shore, A ice thickness. Linear.
+- Vertex colour channels are surface masks, not albedo: R snow cover, G ambient occlusion, B wetness/shore, A relative light path in ice (0 opaque debris or bare rock, about 0.4 weathered crust, 1 fresh or deep ice). Linear.
 - Material names: `af-rock`, `af-snow`, `af-sea-ice`, `af-glacial-ice`. Terrain is one `af-rock` primitive, snow being blended at runtime through mask R.
 - GLB: core glTF 2.0, one buffer, no extensions, no external URIs, byte-identical for identical input. Mask colours are exported as custom attribute `_AFMASK` (UNSIGNED_BYTE normalized VEC4) so generic viewers do not tint the surface.
 - Node names `<assetId>/<part>/lod<N>`; tile parts are `tile_<ix>_<iz>`. Border vertices are locked across LODs. Every LOD records `geometricErrorMetres` as a measured maximum deviation from LOD0.
