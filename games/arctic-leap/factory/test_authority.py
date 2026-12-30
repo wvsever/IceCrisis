@@ -707,6 +707,49 @@ class RestorationWitnessTests(unittest.TestCase):
             release.set()
         self.assertEqual(self.claim(self.store)["fence"],1)
 
+    def test_process_crash_on_either_side_of_commit_fences_or_replays(self):
+        import json
+        import subprocess
+        import sys
+        # A real child exits abruptly after the external CAS, either before or
+        # after the local commit. The parent retains only the external value.
+        script=("import json,os,sys; from pathlib import Path; import authority as a\n"
+                "path,manifest,saved,mode=sys.argv[1:]\n"
+                "class Witness:\n"
+                "    value=(0,'a'*64)\n"
+                "    def read(self,epoch): return self.value\n"
+                "    def advance(self,epoch,expected,successor):\n"
+                "        self.value=successor; Path(saved).write_text(json.dumps(successor))\n"
+                "        if mode=='before-commit': os._exit(17)\n"
+                "        return successor\n"
+                "store=a.Authority(path,manifest.encode(),[1,2],None,lambda:1000000,"
+                "witness=Witness(),witness_epoch='e'*64)\n"
+                "store.change(1,'iceberg','1'*32,b'a'*32,'claim',ttl=60); os._exit(17)\n")
+        for mode in ("before-commit","after-commit"):
+            with self.subTest(mode=mode):
+                path=self.copy(mode+".db")
+                saved=path.with_suffix(".json")
+                child=subprocess.run([sys.executable,"-c",script,str(path),MANIFEST.decode(),
+                                      str(saved),mode],cwd=Path(__file__).parent,
+                                     capture_output=True,timeout=30)
+                self.assertEqual(child.returncode,17,child.stderr)
+                self.witness.value=tuple(json.loads(saved.read_text()))
+                self.assertEqual(self.witness.value[0],1)
+                store=self.open(path)
+                if mode=="before-commit":
+                    for operation in (lambda: self.claim(store),store.audit_state,
+                                      lambda: store.status(1,"1"*32)):
+                        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+                            operation()
+                    continue
+                # Equal checkpoints return the original decision, never a second one.
+                receipt=store.status(1,"1"*32)
+                self.assertEqual(self.claim(store),receipt)
+                self.assertEqual(receipt["fence"],1)
+                self.assertEqual(store.audit_state()["leaseEvents"],1)
+                with self.assertRaisesRegex(a.Refused,"REQUEST_CONFLICT"):
+                    store.change(2,"iceberg","1"*32,b"b"*32,"claim",ttl=60)
+
     def test_competing_copies_cannot_both_commit(self):
         other=self.open(self.copy("other.db"))
         barrier=threading.Barrier(2)
