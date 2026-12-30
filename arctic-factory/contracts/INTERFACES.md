@@ -10,7 +10,7 @@ Technical freeze for M1–M3, so workstreams can proceed in parallel. AF-ARCH ow
 | contracts/af_contracts/ | Python 3.11+ standard library only. Validation, canonical hashing, registry, stage guard, CLI (`python -m af_contracts`) |
 | sources/receipts/*.json | Source receipts |
 | producer/af_producer/ | Python + NumPy, runs under Blender 4.5.14's bundled Python and plain CPython. `bpy` is imported only by modules named `blender_*.py` |
-| scenes/*.scene.json | Scene descriptors |
+| scenes/*.layout.json, scenes/af_scenes/ | Scene layouts and the composer (Python) |
 | runtime/ | Self-contained ESM package pinned to three 0.188.0; no imports from games/ |
 | tests/ | Cross-component and negative fixtures. Unit tests live beside their component in a `tests/` directory (Python unittest, node --test) |
 
@@ -21,7 +21,11 @@ Generated output goes to a caller-supplied `--out` directory outside the reposit
 - Canonical JSON: UTF-8, no BOM, object keys sorted by Unicode code point, separators `,` and `:`, no trailing newline, non-ASCII emitted literally, strings must be NFC. NaN, infinities, duplicate keys and integers beyond ±(2^53−1) are rejected. Finite floats use the ECMAScript shortest round-trip form; −0 and integral floats serialize as integers (`1.0` → `1`).
 - `revision` = `r-` + the first 32 lowercase hex characters of SHA-256 over the canonical descriptor with `revision`, `stage` and `stageReceipt` removed. `contentSha256` in a dependency is the full 64-character digest of the same bytes.
 - Array order is significant. `files` are sorted by `path`, `dependencies` by `assetId`; unsorted input is rejected, not repaired.
-- IDs match `^AF-[A-Z]+-[0-9]{3}$`. Paths are relative POSIX, with no `..`, `.`, empty segment, backslash, drive, leading `/`, URI scheme or control character.
+- Integral floats beyond ±(2^53−1), such as `1e21`, are rejected as unsafe integers.
+- IDs match `^AF-[A-Z]+-[0-9]{3}$`. Paths are relative POSIX, with no `..`, `.`, empty segment, backslash, drive, leading `/`, URI scheme or control character. `: % ? #`, invisible characters, reserved device names and segments that end in a dot or have edge whitespace are refused too.
+
+- Build time and peak memory are measurements, not content: they live in the build report (`timings.json`) keyed by revision, never in the descriptor, because they would change the revision on every run.
+- The canonical build interpreter is the Python and NumPy bundled with Blender 4.5.14. NumPy versions differ in the last bits, so revisions are only comparable between builds by that interpreter. Reproducibility across CPU models is not yet established.
 
 ## Coordinates and units
 
@@ -53,6 +57,8 @@ Original synthetic terrain, labelled as artistic source; never presented as surv
 `materials.json` lists for every material `name`, `tileMetres`, `resolution`, `texelsPerMetre`, `maps` and `scalars`. Maps are 8-bit PNG: `baseColor` (sRGB), `normal` (linear, OpenGL +Y), `orm` (linear; R occlusion, G roughness, B metalness), `height` (16-bit grayscale, linear, with `heightMetres`). All tile seamlessly. Albedo and roughness ranges are recorded with a citation or marked as an artistic estimate.
 
 ## Scene descriptor
+
+`scenes/<sceneId>.layout.json` is the reviewed source: instances, cameras, lighting and LOD policy naming assets by ID only. The composer resolves it against exact built revisions into the immutable scene descriptor, which is generated output. An instance `node` is `<assetId>/<part>`; the LOD policy selects `lod<N>`.
 
 Instances reference assetId, revision, contentSha256, node and LOD policy with a column-major 4×4 matrix. Cameras carry `id`, `position`, `target`, `verticalFovDegrees`, `near`, `far`. The eight camera IDs are those in [greenland-fjord](../docs/greenland-fjord.md). Lighting profiles carry sun azimuth/elevation (degrees; azimuth clockwise from −Z, seen from above), sun colour (linear RGB) and illuminance (lux), sky recipe, haze and exposure (EV100).
 
