@@ -37,23 +37,44 @@ export function planAdultPair({ gameCommit, baseline, correction, read, select =
   require(JSON.stringify(keys) === JSON.stringify(Object.keys(after.assets).sort()), 'asset inventory differs');
   require(keys.every(key => key === bear || key === levels || before.assets[key] === after.assets[key]),
     'companion asset bytes differ');
-  function inputs(receipt, profile, catalogue_slice) {
+  function inputs(receipt, profile, catalogue_slice, backend) {
     return { commit: gameCommit, model_stage: receipt.stage, model_revision: receipt.revision,
-      model_selection_commit: receipt.selectionCommit, profile, catalogue_slice, backend: 'both', build_run: 'off' };
+      model_selection_commit: receipt.selectionCommit, profile, catalogue_slice, backend, build_run: 'off' };
   }
+  // Ordered, opt-in waves. Do not dispatch the entire catalogue as one job.
+  // VPT-01G's current importer supports engine witnesses and anatomy:slice only.
+  const routes = [
+    ['preflight', 'preflight', 'all', 'both', 0, 'build-only'],
+    ['gameplay', 'targeted', 'all', 'both', 1, 'vpt-evidence'],
+    ['anatomy-slice', 'comprehensive', 'anatomy:slice', 'both', 1, 'vpt-evidence'],
+    ['anatomy-preview', 'comprehensive', 'anatomy:preview', 'both', 2, 'archive-review-required'],
+    ['anatomy-isolated', 'comprehensive', 'anatomy:isolated', 'both', 2, 'archive-review-required'],
+    ['anatomy-isolated-geometry', 'comprehensive', 'anatomy:isolated-geometry', 'both', 2, 'archive-review-required'],
+    ['anatomy-reference', 'comprehensive', 'anatomy:reference', 'both', 3, 'archive-review-required'],
+    ['anatomy-features', 'comprehensive', 'anatomy:features', 'both', 3, 'archive-review-required'],
+    ['anatomy-extended', 'comprehensive', 'anatomy:extended', 'both', 3, 'archive-review-required'],
+    ['anatomy-geometry', 'comprehensive', 'anatomy:geometry', 'both', 3, 'archive-review-required'],
+    ['anatomy-metrics', 'comprehensive', 'anatomy:metrics', 'both', 3, 'archive-review-required'],
+    ['anatomy-isolated-topology', 'comprehensive', 'anatomy:isolated-topology', 'webgl2', 4, 'archive-review-required'],
+    ['anatomy-wireframe', 'comprehensive', 'anatomy:wireframe', 'webgl2', 4, 'archive-review-required'],
+    ['anatomy-skeleton', 'comprehensive', 'anatomy:skeleton', 'webgl2', 4, 'archive-review-required'],
+    ['locomotion', 'comprehensive', 'animation:locomotion', 'both', 5, 'archive-review-required'],
+    ['catch', 'comprehensive', 'animation:catch', 'both', 5, 'archive-review-required'],
+    ['recovery', 'comprehensive', 'animation:recovery', 'both', 5, 'archive-review-required'],
+  ];
   return {
     schemaVersion: 1, status: 'PLAN_ONLY', gameCommit, workflow: 'arctic-leap-visual-playtesting.yml',
     baseline: before, correction: after,
-    // These are supported slices of the inspected VPT-01A interface.
-    // Preview includes rear, all paws and gameplay; it is not neutral orthographic evidence.
-    phases: [
-      { name: 'preflight', baseline: inputs(before, 'preflight', 'all'), correction: inputs(after, 'preflight', 'all') },
-      { name: 'gameplay', baseline: inputs(before, 'targeted', 'all'), correction: inputs(after, 'targeted', 'all') },
-      { name: 'anatomy-preview', baseline: inputs(before, 'comprehensive', 'anatomy:preview'), correction: inputs(after, 'comprehensive', 'anatomy:preview') },
-    ],
+    phases: routes.map(([name, profile, slice, backend, wave, evidenceImport]) => ({
+      name, wave, evidenceImport,
+      baseline: inputs(before, profile, slice, backend),
+      correction: inputs(after, profile, slice, backend),
+    })),
     limitations: ['No Actions dispatch, render, screenshot retrieval or acceptance performed.',
-      'Neutral, fur-disabled and skeleton diagnostics require their supported explicit catalogue routes.',
-      'Anatomy preview is perspective, not neutral orthographic evidence.',
+      'Run waves selectively; both preflights must pass before browser capture. Later waves are not automatic.',
+      'Archive-review-required routes are not supported by the current VPT-01G manifest importer; do not claim imported comparison coverage.',
+      'Topology overlays require explicit WebGL2; no substitute WebGPU evidence.',
+      'Isolated neutral-light views are perspective, not neutral orthographic evidence.',
       'Verify every original PNG and actual backend before comparing; no artistic or release qualification.'],
   };
 }
