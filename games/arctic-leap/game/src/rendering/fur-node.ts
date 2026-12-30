@@ -8,6 +8,7 @@ import {
 import type { Hair } from './fur';
 import { FUR_DIRECT_OPTICS, SNOW_LIGHT, type FurPart, type FurUniforms } from './fur-shader';
 import { STRAND_TEXELS, STRAND_TILE, strandField } from './fur-strands';
+import { FIBER_OPTICS, fiberAzimuthNode } from './shaders/fiber-optics';
 
 type Float = Node<'float'>;
 type Vec3 = Node<'vec3'>;
@@ -101,9 +102,17 @@ class FurLight extends PhysicalLightingModel {
     const grazing = nl.clamp(0, 1).oneMinus().toVar();
     const directOpen = seen.light.mul(float(1).sub(seen.depth.oneMinus().mul(seen.light.oneMinus())
       .mul(grazing.mul(grazing)).mul(mix(FUR_DIRECT_OPTICS.grazingNear, FUR_DIRECT_OPTICS.grazingFar, seen.far)))).toVar();
+    // Radial agreement about the fiber axis distinguishes surface reflection
+    // from forward transmission, independently of longitudinal inclination.
+    const azimuth = fiberAzimuthNode(tl, t.dot(v), l.dot(v), seen.far);
     const against = pow(v.negate().dot(l).clamp(0, 1), 5), rim = pow(n.dot(v).clamp(0, 1).oneMinus(), 2);
-    const transmitted = seen.thin.mul(0.38).mul(mix(0.35, 1, guard)).mul(wet.mul(0.6).oneMinus()).mul(seen.powder.mul(0.8).oneMinus()).mul(against).mul(rim);
-    directDiffuse.addAssign(color.mul(share).mul(mix(scattered(directOpen).mul(diffuse), vec3(1), transmitted)).mul(lambert()));
+    const transmitted = seen.thin.mul(0.38).mul(mix(0.35, 1, guard)).mul(wet.mul(0.6).oneMinus()).mul(seen.powder.mul(0.8).oneMinus()).mul(against).mul(rim).mul(azimuth.transmission);
+    // Reserve a bounded share of the diffuse response for direct fiber glints.
+    // These are artistic amplitude budgets, not a normalized cylinder BSDF.
+    const primaryWeight = mix(mix(FIBER_OPTICS.dryUnder, FIBER_OPTICS.dryGuard, guard),
+      seen.mass.clamp(0, 1).mul(mix(FIBER_OPTICS.wetMinimum, FIBER_OPTICS.wetMaximum, seen.soaked.clamp(0, 1))), wet).toVar();
+    const reserve = primaryWeight.add(FIBER_OPTICS.secondary).mul(seen.powder.mul(0.75).oneMinus());
+    directDiffuse.addAssign(color.mul(share).mul(mix(scattered(directOpen).mul(diffuse), vec3(1), transmitted)).mul(reserve.oneMinus()).mul(lambert()));
     // Two directional lobes: broader underfur, more defined guard hair.
     const half = l.add(v).toVar(), reach = half.dot(half).toVar(), h = half.div(reach.max(1e-6).sqrt()).toVar(), shift = seen.shift.mul(0.20);
     const lobe = (tangent: Vec3, power: Float) => {
@@ -116,7 +125,8 @@ class FurLight extends PhysicalLightingModel {
     const primaryPower = mix(nearPower, mix(FUR_DIRECT_OPTICS.farDryPower, FUR_DIRECT_OPTICS.farWetPower, wet), seen.far).toVar();
     const primaryScale = primaryPower.div(nearPower).sqrt();
     const first = lobe(normalize(t.sub(n.mul(shift.add(0.10)))), primaryPower), second = lobe(normalize(t.add(n.mul(shift.add(0.16)))), float(10));
-    const shine = vec3(mix(mix(0.024, 0.045, guard), seen.mass.mul(mix(3, 6, seen.soaked)).mul(0.075), wet)).mul(first).mul(primaryScale).add(diffuseColor.rgb.mul(0.025).mul(second));
+    const shine = vec3(primaryWeight).mul(first).mul(primaryScale).mul(azimuth.reflection)
+      .add(diffuseColor.rgb.mul(FIBER_OPTICS.secondary).mul(second).mul(azimuth.internal));
     directSpecular.addAssign(color.mul(share).mul(nl.mul(1.4).add(0.25).clamp(0, 1)).mul(directOpen).mul(step(1e-6, reach)).mul(shine).mul(seen.powder.mul(0.75).oneMinus()));
   }
 
