@@ -32,7 +32,7 @@ class RimTest(unittest.TestCase):
         out = refine(v,t,c,.013,n)
         delta = np.linalg.norm(v-out,axis=1).reshape(7,n+1)
         np.testing.assert_array_equal(out.reshape(7,n+1,3)[[0,1,5,6]],
-                                      v.reshape(7,n+1,3)[[0,1,6]])
+                                      v.reshape(7,n+1,3)[[0,1,5,6]])
         np.testing.assert_allclose(delta,RELIEF_M[:,None]*upper_mask(n)[None,:],atol=1e-12)
         r = np.linalg.norm(out-c,axis=1).reshape(7,n+1)
         self.assertTrue(np.all(r[2:5] >= .013*1.045+.000115-1e-12))
