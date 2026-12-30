@@ -455,3 +455,69 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" \
             --jq '"Artifact ID: \(.id); stored bytes: \(.size_in_bytes); expires: \(.expires_at)"' >> "$GITHUB_STEP_SUMMARY"
+  report:
+    name: Optional visual playtest resource report
+    needs: [plan, build, capture]
+    if: always() && !cancelled() && needs.plan.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Summarize actual completed jobs and retained artifacts
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh api "$root/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/vpt-jobs.json"
+          gh api "$root/artifacts?per_page=100" > "$RUNNER_TEMP/vpt-artifacts.json"
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime
+          from pathlib import Path
+          temp = Path(os.environ["RUNNER_TEMP"])
+          jobs = json.loads((temp / "vpt-jobs.json").read_text())
+          artifacts = json.loads((temp / "vpt-artifacts.json").read_text())
+          def duration(start, end):
+              if not start or not end:
+                  return None
+              seconds = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+              return round(seconds) if seconds >= 0 else None
+          def show(value):
+              return str(value) if value is not None else "unavailable"
+          def cell(value):
+              return str(value if value is not None else "unavailable").replace("|", "/").replace("\n", " ")
+          rows = ["## Observed workflow resource consumption", "",
+                  "| Completed job | Attempt | Conclusion | Execution (s) | Queue (s) |",
+                  "| --- | ---: | --- | ---: | ---: |"]
+          times = []
+          complete = jobs.get("total_count") == len(jobs["jobs"])
+          for job in jobs["jobs"]:
+              if job["name"] == "Optional visual playtest resource report":
+                  continue
+              if job["status"] != "completed":
+                  complete = False
+                  continue
+              elapsed = duration(job.get("started_at"), job.get("completed_at"))
+              if job["conclusion"] != "skipped":
+                  times.append(elapsed)
+              rows.append("| " + " | ".join(map(cell, [job["name"], job.get("run_attempt"), job["conclusion"],
+                          show(elapsed), show(duration(job.get("created_at"), job.get("started_at")))])) + " |")
+          total = sum(times) if complete and times and all(t is not None for t in times) else None
+          rows.extend(["", f"Summed completed runner execution seconds: {show(total)}.",
+                       "Excludes this reporting job; latest job observations may include earlier rerun attempts. These are elapsed seconds, not billable minutes or hardware GPU performance.",
+                       "", "| Artifact | ID | Stored bytes | Expiration |",
+                       "| --- | ---: | ---: | --- |"])
+          sizes = []
+          for item in artifacts["artifacts"]:
+              if not item["name"].startswith("vpt-") or item.get("expired"):
+                  continue
+              sizes.append(item.get("size_in_bytes"))
+              rows.append("| " + " | ".join(map(cell, [item["name"], item["id"], item.get("size_in_bytes"), item.get("expires_at")])) + " |")
+          stored = sum(sizes) if artifacts.get("total_count") == len(artifacts["artifacts"]) and all(isinstance(s, int) for s in sizes) else None
+          rows.extend(["", f"Current unexpired VPT artifact bytes: {show(stored)}.",
+                       "Artifact sizes are GitHub-reported compressed storage at observation time, not cumulative billing. Skipped and failed jobs never establish capture completeness.", ""])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("\n".join(rows))
+          PY
