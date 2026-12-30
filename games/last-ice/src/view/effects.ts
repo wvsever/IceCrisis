@@ -104,7 +104,7 @@ export class Effects {
       p.left -= dt; p.v.y -= 14 * dt; p.p.addScaledVector(p.v, dt);
       p.q.multiply(q.set(p.w.x * dt * 0.5, p.w.y * dt * 0.5, p.w.z * dt * 0.5, 1).normalize());
       if (p.left <= 0) p.s = 0;
-      this.shards.setMatrixAt(n, m.compose(p.p, p.q, s.setScalar(p.s * Math.min(1, p.left * 2))));
+      this.shards.setMatrixAt(n, m.compose(p.p, p.q, s.set(0.8, 1.5, 0.35).multiplyScalar(p.s * Math.min(1, p.left * 2))));
     });
     this.shards.instanceMatrix.needsUpdate = true;
   }

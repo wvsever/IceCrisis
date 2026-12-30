@@ -71,3 +71,44 @@ test('a viewport change clears partial samples and restarts settling without cha
   sharpness.resetMeasurements();
   expect(sharpness.share).toBe(selected);
 });
+
+test('missing timestamp intervals cannot combine stale measurements or spend recovery cooldown', () => {
+  const s = new Sharpness();
+  for (let i = 0; i < 21; i++) expect(s.measured(25, i * 17)).toBe(false);
+  expect(s.measured(25, 5000)).toBe(false);
+  expect(s.diagnostics()).toMatchObject({ share: 1, settlingSamples: 5, windowSamples: 0 });
+  for (let i = 1; i <= 21; i++) s.measured(25, 5000 + i * 17);
+  const reduced = s.share;
+  expect(reduced).toBeLessThan(1);
+  for (let i = 0; i < 60; i++) s.measured(5, 20000 + i * 17);
+  expect(s.share).toBe(reduced);
+});
+
+test('one failed recovery probe doubles patience only once across consecutive reductions', () => {
+  const s = new Sharpness();
+  let now = 0;
+  const samples = (ms: number, count: number) => {
+    for (let i = 0; i < count; i++) s.measured(ms, now += 17);
+  };
+  samples(22, 22);
+  expect(s.share).toBeCloseTo(0.75);
+  while (s.share < 0.8 && now < 10000) samples(8, 1);
+  expect(s.share).toBeCloseTo(0.85);
+  samples(18, 22);
+  expect(s.diagnostics().recoveryDelay).toBe(6000);
+  samples(40, 22);
+  expect(s.share).toBeCloseTo(0.6);
+  expect(s.diagnostics().recoveryDelay).toBe(6000);
+  // A long period of continuous healthy full-quality evidence clears the penalty.
+  samples(5, 10000);
+  expect(s.share).toBeCloseTo(1);
+  expect(s.diagnostics().recoveryDelay).toBe(3000);
+});
+
+test('invalid and backwards clocks do not consume settling samples', () => {
+  const s = new Sharpness();
+  s.measured(20, 100);
+  const before = s.diagnostics();
+  for (const now of [NaN, Infinity, 99]) expect(s.measured(20, now)).toBe(false);
+  expect(s.diagnostics()).toEqual(before);
+});

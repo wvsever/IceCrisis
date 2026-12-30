@@ -6,7 +6,7 @@ import {
   positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { oceanSurfaceHeightNode } from './ocean-surface-node';
-import { absorptionTransmission, fresnelSchlick } from './shaders/optics';
+import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from './shaders/optics';
 import type { Contact } from './contact';
 import { reliefTexture, snowPatterns, type SnowPattern } from './snow-pattern';
 
@@ -188,7 +188,7 @@ export class SnowNodeMaterials {
     // Bounded in-scattering tint for internal frost/bubbles. The standard
     // BRDF still owns direct specular reflection; do not add a second lobe.
     const fresnel = fresnelSchlick(facing, float(0.018));
-    const scatter = opticalPath.mul(-0.52).exp().oneMinus()
+    const scatter = extinctionTransmission(float(0.52), opticalPath).oneMinus()
       .mul(fresnel.oneMinus()).mul(broad.mul(0.4).add(0.6));
     const interiorIce = optics ? mix(absorbed, vec3(0.46, 0.67, 0.77), wall.mul(scatter).mul(0.38)) : absorbed;
     // Irregular horizontal strata suggest refrozen layers and trapped frost.

@@ -32,7 +32,7 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
-          # Vite imports the canonical Factory stage resolver even in ordinary builds.
+          # Match Game QA: include the game and its imported Factory stage resolver.
           sparse-checkout: |
             games/arctic-leap/game
             games/arctic-leap/factory

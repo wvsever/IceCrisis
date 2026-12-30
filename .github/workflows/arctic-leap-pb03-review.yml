@@ -52,6 +52,7 @@ jobs:
           python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
           (cd games/arctic-leap/factory && "$python" -m unittest -v test_pb03_head)
           (cd games/arctic-leap/development/assets/polar-bear-cub/pb-03/head-v2 && "$python" -m unittest -v test_head_profile)
+          (cd games/arctic-leap/development/assets/polar-bear-cub/pb-03/head-v3 && "$python" -m unittest -v test_head_profile)
           "$BLENDER_DIR/blender" -b -t 2 --python-exit-code 1 -P games/arctic-leap/factory/producer/pb03_review.py -- --revision "$HEAD_SHA" --out "$RUNNER_TEMP/pb03-review" --component-out "$RUNNER_TEMP/pb03-component"
       - name: Verify complete exact-head evidence
         run: python3 games/arctic-leap/factory/pb03_verify_review.py --root "$RUNNER_TEMP/pb03-review" --head "$HEAD_SHA"

@@ -105,6 +105,32 @@ describe('the rules', () => {
     for (let n = 0; n < 90; n++) deep.step(REST);
     expect(deep.mode).toBe('ground');
   });
+  test('letting go of a block while it slides is not forgotten', () => {
+    const g = at(-23.45, 2.01, 3); g.yaw = -Math.PI / 2;
+    g.step({ ...REST, act: true }); expect(g.mode).toBe('grip');
+    run(g, 0.5, { x: -1 }); expect(g.shove).not.toBeNull();
+    g.step({ ...REST, act: true }); run(g, 1, {});
+    expect(g.mode).toBe('ground');
+    g.step({ ...REST, act: true }); run(g, 0.2, {}); expect(g.mode).toBe('grip');
+  });
+  test('drifting ice does not push a swimming bear under', () => {
+    for (let start = 0; start < 9; start += 0.5) {
+      const g = new Game(); g.time = start; g.step(REST);
+      g.pos.splice(0, 3, g.box('floe-2').min[0] - 0.52, -1.4, -37.5); g.mode = 'swim';
+      run(g, 3, {});
+      expect(g.pos[1], `from ${start} s`).toBeGreaterThan(-1.2);
+    }
+  });
+  test('standing still on a load of the crane she rides along', () => {
+    const g = at(0, 16.25, 38, 2); run(g, 11, {}); expect(g.pos[1]).toBeGreaterThan(16);
+  });
+  test('running into a wall she can climb shows how', () => {
+    const g = at(-6, 1.01, -21); run(g, 0.5, { z: 1 }); expect(g.hint()?.id).toBe('ledge');
+  });
+  test('she shuffles aside to climb past something that stands next to the edge', () => {
+    const g = at(-4, 9.01, 38.65, 2); g.time = 4; g.vel[0] = 0; g.pos[0] = -4.1; run(g, 0.4, { z: 1, jump: true }); run(g, 1, { z: 1 });
+    expect(g.pos[1]).toBeGreaterThan(11.5);
+  });
   test('a roar stuns a drone', () => {
     const g = at(-18, 2.01, 58); g.step({ ...REST, roar: true }); run(g, 4, {});
     expect(g.drones[0]!.stun).toBeGreaterThan(0);

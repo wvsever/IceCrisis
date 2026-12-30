@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>VQ-07 night sky witness</title><link rel="icon" href="data:,"></head>
 <body style="margin:0"><script type="module">
-import { Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SphereGeometry } from 'three';
-import { RenderTarget, WebGPURenderer } from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { Mesh, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry } from 'three';
+import { MeshBasicNodeMaterial, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { uniform, uv, vec3 } from 'three/tsl';
 import { AURORA } from '../../src/rendering/light.ts';
+import { moonBasis, moonDiscNode, moonRadius } from '../../src/rendering/node-moon.ts';
 import { NightIllumination } from '../../src/rendering/night-illumination.ts';
 import { createNodeSky, useNodeFilm } from '../../src/rendering/webgpu-lighting.ts';
 const requested = new URLSearchParams(location.search).get('backend');
@@ -115,6 +116,44 @@ async function initialize() {
     }
     if (gpuErrors.length) throw Error(gpuErrors.join('; '));
     return { actual, samples, castsShadow: lighting.behind.castShadow };
+  };
+  // Magnified angular disc witness: sample the same production graph without
+  // sky/cloud/exposure confounders. The existing renderer and target are reused.
+  window.sampleMoon = async () => {
+    const probeScene = new Scene(), probeCamera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+    probeCamera.position.z = 2;
+    const geometry = new PlaneGeometry(2, 2);
+    const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+    const [rim, core] = AURORA.sky.discEdge;
+    const { normal, right, up } = moonBasis(AURORA.sun.direction);
+    const axis = v => vec3(v.x, v.y, v.z);
+    const p = uv().sub(0.5).mul(2.6 * moonRadius(rim));
+    const direction = axis(normal).add(axis(right).mul(p.x)).add(axis(up).mul(p.y)).normalize();
+    const value = moonDiscNode(direction, direction.dot(axis(normal)), AURORA.sun.direction, rim, core);
+    material.colorNode = vec3(value, value, value);
+    probeScene.add(new Mesh(geometry, material));
+    if (device) device.pushErrorScope('validation');
+    try {
+      await renderer.compileAsync(probeScene, probeCamera);
+      renderer.render(probeScene, probeCamera);
+      const bytes = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      if (device) await device.queue.onSubmittedWorkDone();
+      if (bytes.length !== width * height * 4) throw Error('Invalid lunar disc readback');
+      const coreValues = [], outside = [];
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        const radius = Math.hypot((x + 0.5) / width - 0.5, (y + 0.5) / height - 0.5) * 2.6;
+        const value = bytes[(y * width + x) * 4];
+        if (radius < 0.8) coreValues.push(value);
+        if (radius > 1.1) outside.push(value);
+      }
+      context.putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
+      return { actual, coreMin: Math.min(...coreValues), coreMax: Math.max(...coreValues), outsideMax: Math.max(...outside) };
+    } finally {
+      try {
+        if (device) { const error = await device.popErrorScope(); if (error) gpuErrors.push(error.message); }
+        if (gpuErrors.length) throw Error(gpuErrors.join('; '));
+      } finally { geometry.dispose(); material.dispose(); }
+    }
   };
   window.disposeNight = () => { sky.geometry.dispose(); sky.material.dispose(); renderer.setRenderTarget(null); target.dispose(); renderer.dispose(); capture.remove(); };
   await window.drawNight(0, 1);
