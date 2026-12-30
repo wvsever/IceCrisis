@@ -142,17 +142,17 @@ jobs:
             test "$(git cat-file -t "$selection")" = commit
             test -f games/arctic-leap/game/static-bear.mjs
             node --input-type=module > "$RUNNER_TEMP/vpt-stage-selection.json" <<'JS'
-            import { selectStaticBear } from './games/arctic-leap/game/static-bear.mjs';
-            import factory from './games/arctic-leap/factory/polar_bear_stages.cjs';
-            const { REQUESTED_STAGE: stage, REQUESTED_SELECTION: commit, HEAD_SHA: gameCommit } = process.env;
-            const { receipt } = selectStaticBear({stage, commit, gameCommit, read: factory.gitReader(process.cwd())});
-            if (receipt.stage !== stage || receipt.selectionCommit !== commit || receipt.gameCheckoutCommit !== gameCommit ||
-                receipt.releaseEligible !== false || receipt.qualification !== 'UNVERIFIED' ||
-                (stage === 'TST' && receipt.recordedGameCommit !== gameCommit))
-              throw Error('Stage receipt or TST recorded game checkout mismatch');
-            console.log(JSON.stringify({ revision: receipt.revision, modelSha: receipt.assets['models/polar-bear-cub.glb'],
-              receiptHash: factory.sha256(Buffer.from(JSON.stringify(receipt, null, 2) + '\n')) }));
-            JS
+          import { selectStaticBear } from './games/arctic-leap/game/static-bear.mjs';
+          import factory from './games/arctic-leap/factory/polar_bear_stages.cjs';
+          const { REQUESTED_STAGE: stage, REQUESTED_SELECTION: commit, HEAD_SHA: gameCommit } = process.env;
+          const { receipt } = selectStaticBear({stage, commit, gameCommit, read: factory.gitReader(process.cwd())});
+          if (receipt.stage !== stage || receipt.selectionCommit !== commit || receipt.gameCheckoutCommit !== gameCommit ||
+              receipt.releaseEligible !== false || receipt.qualification !== 'UNVERIFIED' ||
+              (stage === 'TST' && receipt.recordedGameCommit !== gameCommit))
+            throw Error('Stage receipt or TST recorded game checkout mismatch');
+          console.log(JSON.stringify({ revision: receipt.revision, modelSha: receipt.assets['models/polar-bear-cub.glb'],
+            receiptHash: factory.sha256(Buffer.from(JSON.stringify(receipt, null, 2) + '\n')) }));
+          JS
             revision="$(jq -er .revision "$RUNNER_TEMP/vpt-stage-selection.json")"
             model_sha="$(jq -er .modelSha "$RUNNER_TEMP/vpt-stage-selection.json")"
             receipt_hash="$(jq -er .receiptHash "$RUNNER_TEMP/vpt-stage-selection.json")"
