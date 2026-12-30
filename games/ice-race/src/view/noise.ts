@@ -49,3 +49,6 @@ export function slopeTexture(noise: Texture): Texture {
 const slopes = new WeakMap<Texture, Texture>();
 /** The slopes of a noise picture, made once. */
 export const slopeOf = (noise: Texture) => { let t = slopes.get(noise); if (!t) slopes.set(noise, t = slopeTexture(noise)); return t; };
+
+/** The one that all landscapes share. */
+export const NOISE: Texture = noiseTexture();

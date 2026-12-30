@@ -1,17 +1,17 @@
 /**
  * Render fixed scenery viewpoints from the built game, on the graphics that is asked for and no other.
- * Run after npm run build: node e2e/scenery.mjs [output-directory] [--backend=webgpu|webgl2] [--gpu]
+ * Run after npm run build: node e2e/scenery.mjs [output-directory] [--backend=webgpu|webgl2] [--course=pack-ice|harbour] [--gpu]
  * In software (SwiftShader) with Playwright's Chromium, or with --gpu on the graphics card in the installed Chrome (or CHANNEL=msedge).
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
-import { LENGTH, pointAt, bank } from '../src/sim/track.ts';
+import { courseOf } from '../src/sim/courses.ts';
 import { launch, listen, options, seen, serve, SOFTWARE, witness } from './browser.mjs';
 
-const { words, backend = 'webgpu', gpu = false } = options({ backend: ['webgpu', 'webgl2'], gpu: true });
-const folder = resolve(words[0] ?? 'test-results/scenery-' + backend);
+const { words, backend = 'webgpu', course = 'pack-ice', gpu = false } = options({ course: ['pack-ice', 'harbour'], backend: ['webgpu', 'webgl2'], gpu: true });
+const folder = resolve(words[0] ?? 'test-results/scenery-' + (course === 'pack-ice' ? '' : course + '-') + backend), { LENGTH, pointAt, bank } = courseOf(course);
 await mkdir(folder, { recursive: true });
 const issues = [], captures = [];
 let browser, server;
@@ -19,7 +19,22 @@ const width = 1920, height = 1080, time = 12;
 const point = (fraction, offset, y) => { const p = pointAt(fraction * LENGTH, offset); return [p.x, y, p.z]; };
 const shore = (fraction, side, inland) => side * (bank(fraction * LENGTH, side).edge + inland);
 // Camera locations are in track fractions and offsets, not dependent on frame rate or driving.
-const cases = [
+const cases = course === 'harbour' ? [
+  ['01-start', .955, 0, 3.5, .02, 0, 4, 64],
+  ['02-village', .985, -9, 5, .03, shore(.03,1,20), 4, 66],
+  ['03-freight-quay', .015, 8, 4, .05, shore(.05,-1,6), 3, 60],
+  ['04-trawler', .06, -2, 3.5, .106, 14, 5, 62],
+  ['05-first-corner', .15, 0, 3.5, .21, 2, 2, 68],
+  ['06-cabins', .2, -4, 3.5, .235, shore(.235,1,8), 3, 58],
+  ['07-jetty', .275, 0, 3.5, .313, 10, 1.5, 64],
+  ['08-middle-quays', .37, 0, 3.5, .43, 0, 2, 68],
+  ['09-open-side', .46, -3, 4, .52, 4, 3, 68],
+  ['10-lighthouse', .455, -8, 3.5, .49, shore(.49,1,18), 7, 58],
+  ['11-pier', .585, 0, 3.5, .62, 8, 2, 66],
+  ['12-fish-racks', .7, 2, 3.5, .732, shore(.732,1,5), 3, 58],
+  ['13-last-jetty', .775, 0, 3.5, .82, 4, 2, 68],
+  ['14-above', .93, -4, 34, .06, 4, 0, 62],
+] : [
   ['01-village-wide', .073, 0, 3.5, .115, shore(.115,-1,8), 3, 64],
   ['02-village-harbour', .118, 5, 3.5, .118, shore(.118,-1,4), 2.5, 58],
   ['03-village-houses', .136, -4, 4, .136, shore(.136,-1,11), 4, 52],
@@ -36,14 +51,14 @@ const cases = [
   ['13-village-clear', .088, 3, 4.2, .125, shore(.125,-1,8), 3, 65],
   ['14-walrus-detail', .888, -8, 2.8, .888, shore(.888,-1,4), 1.5, 43],
 ];
-const manifest = { schema: 2, backend: { requested: backend, actual: null }, graphics: gpu ? 'graphics card' : 'software', commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, expectedCases: cases.map(([id]) => id), captures, issues };
+const manifest = { schema: 2, backend: { requested: backend, actual: null }, course, graphics: gpu ? 'graphics card' : 'software', commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, expectedCases: cases.map(([id]) => id), captures, issues };
 try {
   server = await serve();
   browser = await launch({ gpu, backend });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   await witness(page); listen(page, p => issues.push(p));
   page.on('requestfailed', r => issues.push('request failed: ' + r.url() + ' ' + r.failure()?.errorText));
-  await page.goto(server.url + '/?capture=1&backend=' + backend, { timeout: 120_000 });
+  await page.goto(server.url + '/?capture=1&course=' + course + '&backend=' + backend, { timeout: 120_000 });
   await page.waitForFunction(() => window.iceRaceCapture?.ready, null, { timeout: 180_000 });
   manifest.browser = browser.version();
   // What the canvas of the game really is, seen from outside the game.

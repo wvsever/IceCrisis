@@ -2,10 +2,11 @@ import { Group, MathUtils, PerspectiveCamera, Vector3, type Texture } from 'thre
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
-import { collapsesAt, fallsAt, swell, type Fall } from './sim/calving.ts';
-import { FISH, leapAt } from './sim/fish.ts';
-import { boostPower, drifts, DT, encode, lapOf, LAST_CALL, LAPS, MAX_PLAYERS, newRace, ranking, RATE, slipstream, speedOf, type Race } from './sim/race.ts';
-import { pointAt } from './sim/track.ts';
+import { collapsesAt, swell, type Fall } from './sim/calving.ts';
+import { COURSES, courseOf } from './sim/courses.ts';
+import { leapAt } from './sim/fish.ts';
+import { boostPower, drifts, DT, encode, fallsOf, lapOf, LAST_CALL, LAPS, MAX_PLAYERS, newRace, ranking, RATE, slipstream, speedOf, type Race } from './sim/race.ts';
+import type { Course } from './sim/track.ts';
 import { Sound } from './sound.ts';
 import './style.css';
 import { gamepad } from './pad.ts';
@@ -15,13 +16,14 @@ import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
 import { prepare } from './view/prepare.ts';
 import { openGraphics, type Graphics, type Requested } from './view/renderer.ts';
+import { settingOf } from './view/settings.ts';
 import { foamTexture, Spray } from './view/spray.ts';
 import { World } from './view/world.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
 /** What is wrong with the graphics. It stays on the page, whatever else there is to say. */
 let trouble = '';
-const note = (s: string) => { get('note').textContent = trouble || s; }, query = new URLSearchParams(location.search);
+const note = Object.assign((s: string) => { get('note').textContent = trouble || s; }, { /** It says that a course is loading. */ waits: false }), query = new URLSearchParams(location.search);
 // Local-only, opt-in scenery capture. Never enables controls on a hosted game.
 const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 let capturePaused = false;
@@ -30,11 +32,13 @@ const store = { read: (k: string) => { try { return localStorage.getItem(k); } c
 const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500);
 
 // ---- The room ----
-let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, shoal: Shoal | null = null, models: Models | null = null, drawn = false;
+let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, models: Models | null = null, drawn = false;
 /** The race goes on without these: they come later, and may never come. */
-let graphics: Graphics | null = null, world: World | null = null, foam: Texture;
-/** Whether the landscape can be drawn without a long wait. */
-let open = false, frames = 0, failure = '', fault = '', leaving = false, missed: [string, boolean] | null = null, ended = false;
+let graphics: Graphics | null = null, foam: Texture;
+/** A course with everything on it. Those that were built stay, so going back to one takes no time. */
+interface Stage { course: Course; world: World; shoal: Shoal | null; /** Whether the landscape can be drawn without a long wait. */ open: boolean; /** Whether all of it has been drawn. */ drawn: boolean }
+const stages = new Map<string, Stage>();
+let course: Course = COURSES[0]!, stage: Stage | null = null, frames = 0, failure = '', fault = '', leaving = false, missed: [string, boolean] | null = null, ended = false;
 const views = new Map<number, BoatView>(), looks = new Map<number, string>();
 
 let greeted = () => {};
@@ -53,9 +57,9 @@ function hear(m: FromServer) {
   } else if (m.t === 'room') {
     const fresh = m.phase === 'race' && room?.phase !== 'race';
     room = m;
-    if (fresh) { pilot = new Pilot(m.grid.indexOf(me)); for (const v of views.values()) v.wake.clear(); lap = 0; laps.last = laps.best = 0; showLaps(laps); done = false; shown = 9; watched = -1; camera.userData.fresh = true; (document.activeElement as HTMLElement | null)?.blur(); }
+    if (fresh) { pilot = new Pilot(courseOf(m.course)!, m.grid.indexOf(me)); for (const v of views.values()) v.wake.clear(); lap = 0; laps.last = laps.best = 0; laps.record = record(); showLaps(laps); done = false; shown = 9; watched = -1; camera.userData.fresh = true; (document.activeElement as HTMLElement | null)?.blur(); }
     if (m.phase === 'lobby') pilot = null;
-    showRoom(m, me); greeted();
+    showRoom(m, me); greeted(); go(courseOf(m.course)!);
   } else if (m.t === 'state') pilot?.hear(m);
   else note(m.reason === 'full' ? 'This race already has eight players.' : 'There are too many races right now. Try again later.');
 }
@@ -65,8 +69,8 @@ function status(s: 'open' | 'lost' | 'elsewhere' | 'refused') {
   else if (s === 'lost') note(room ? 'Connection lost. Trying to get back to your boat.' : 'The race server does not answer. Trying again.');
   else if (s === 'elsewhere') note('This race is open in another tab. Reload this page to play here.');
 }
-/** Tells the server once everything is loaded and has been drawn. */
-function ready() { if (drawn && me) connection?.send({ t: 'ready' }); }
+/** Tells the server which courses are loaded and have been drawn. */
+function ready() { if (me) for (const s of stages.values()) if (s.drawn) connection?.send({ t: 'ready', course: s.course.id }); }
 
 const code = isCode(query.get('race')?.toUpperCase()) ? query.get('race')!.toUpperCase() : null, name = get<HTMLInputElement>('name'), join = get<HTMLButtonElement>('join');
 name.value = store.read('ice-race:name') ?? '';
@@ -78,6 +82,7 @@ for (const [id, step] of [['fewer', -1], ['more', 1]] as const) get(id).addEvent
 get<HTMLInputElement>('volume').value = store.read('ice-race:volume') ?? '80';
 const loud = () => { const v = get<HTMLInputElement>('volume').value; store.write('ice-race:volume', v); sound.level = Number(v) / 100; };
 get('volume').addEventListener('input', () => { sound.start(); loud(); }); loud();
+get('courses').addEventListener('click', (e) => { const id = (e.target as HTMLElement).closest('button')?.dataset.course; if (id) connection?.send({ t: 'course', course: id }); });
 get('start').addEventListener('click', () => { sound.start(); connection?.send({ t: 'start' }); });
 get('copy').addEventListener('click', async () => {
   const link = get<HTMLInputElement>('link'), button = get('copy');
@@ -137,7 +142,9 @@ const keys = () => encode(gas(), wheel(), space(), down('boost') || pad.boost, d
 const { damp, clamp } = MathUtils, eye = new Vector3(), aim = new Vector3(), focus = new Vector3();
 let watched = -1, falls: Fall[] = [], collapses: number[] = [], heave = 0;
 let heading = 0, lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, shake = 0, calm = 0, taught = false, soar = 0, stuck = 0, lapFrom = 0;
-const laps = { last: 0, best: 0, record: Number(store.read('ice-race:lap')) || 0 };
+/** Each course has its own best lap; the first one keeps the name from before there were more. */
+const recordKey = () => (course === COURSES[0] ? 'ice-race:lap' : `ice-race:lap:${course.id}`), record = () => Number(store.read(recordKey())) || 0;
+const laps = { last: 0, best: 0, record: 0 };
 const big = (s: string, seconds = 0, words = false) => { const e = get('big'); if (e.textContent !== s) e.textContent = s; e.classList.toggle('text', words); bigUntil = seconds ? now + seconds : 0; };
 
 function follow(p: Pose, slip: number, speed: number, boost: number, seconds: number) {
@@ -166,12 +173,13 @@ function telling(race: Race, mine: number, watch: number) {
   return `${mine < 0 ? 'You are in the next race. ' : ''}Watching ${who}.${left < 60 ? ` The race ends in ${Math.max(0, left)} seconds at the latest.` : ''}`;
 }
 function around(time: number) {
-  const p = pointAt(8 + Math.sin(time * 0.05), Math.sin(time * 0.07) * 1.5);
+  const { pointAt } = course, p = pointAt(8 + Math.sin(time * 0.05), Math.sin(time * 0.07) * 1.5);
   // The boats lie to the right of the menu.
   camera.position.set(p.x, 2.7 + Math.sin(time * 0.09) * 0.4, p.z); const q = pointAt(-8, 6); camera.lookAt(q.x, 0.4, q.z);
 }
 
 function draw(race: Race | null, ids: number[], part: number, seconds: number) {
+  const world = stage?.world;
   if (!models || !world) return;
   for (const [id, v] of views) if (!ids.includes(id)) { v.dispose(); views.delete(id); }
   ids.forEach((id, n) => {
@@ -179,9 +187,9 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     if (!boat) return;
     const look = `${player?.name}/${player?.color}`;
     // Someone who has left keeps the look they had.
-    if (!views.has(id) || (player && looks.get(id) !== look)) { views.get(id)?.dispose(); const v = new BoatView(models!, foam, player?.name ?? 'Left the race', player?.color ?? 5, id === me); views.set(id, v); looks.set(id, look); world!.scene.add(v.root, v.wake.mesh); }
+    if (!views.has(id) || (player && looks.get(id) !== look)) { views.get(id)?.dispose(); const v = new BoatView(models!, foam, player?.name ?? 'Left the race', player?.color ?? 5, id === me); views.set(id, v); looks.set(id, look); world.scene.add(v.root, v.wake.mesh); }
     const pose = pilot?.race ? pilot.pose(n, part) : boat, v = views.get(id)!, speed = speedOf(boat);
-    const own = n === (pilot?.mine ?? -1), is = v.update(pose, boat, now, seconds, camera.position, falls), slip = Math.abs(boat.vz * Math.sin(pose.yaw) - boat.vx * Math.cos(pose.yaw)), wet = pose.y < 0.3;
+    const own = n === (pilot?.mine ?? -1), is = v.update(course, pose, boat, now, seconds, camera.position, falls), slip = Math.abs(boat.vz * Math.sin(pose.yaw) - boat.vx * Math.cos(pose.yaw)), wet = pose.y < 0.3;
     if (is.caught) { spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, true); } } }
     if (is.fired && own) sound.play('boost');
     if (is.landed) { spray.burst(pose.x, pose.z, 8 + is.landed * 7); if (own) { sound.play('splash', is.landed); shake = Math.min(1, is.landed * 0.35); } }
@@ -225,7 +233,7 @@ function frame(stamp: number) {
     pilot.settle(seconds);
   }
   const race = pilot?.race ?? null, part = due / DT;
-  falls = race ? fallsAt(race.seed, race.tick - 1 + part, race.great) : []; collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
+  falls = race ? fallsOf(race, race.tick - 1 + part) : []; collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
   // The ground shakes when ice hits the water near by.
   for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {
@@ -233,7 +241,7 @@ function frame(stamp: number) {
     const watch = watchedBoat(race, mine), b = race.boats[watch]!, own = race.boats[mine]; if (watch !== watched) { watched = watch; camera.userData.fresh = true; } const p = pilot.pose(watch, part), speed = speedOf(b);
     follow(p, speed > 6 && b.vx * Math.sin(p.yaw) + b.vz * Math.cos(p.yaw) > 0 ? Math.atan2(Math.sin(p.yaw - Math.atan2(b.vx, b.vz)), Math.cos(p.yaw - Math.atan2(b.vx, b.vz))) : 0, speed, boostPower(b), seconds); focus.set(p.x + Math.sin(heading) * 14, 0, p.z + Math.cos(heading) * 14);
     const tow = racing && own === b ? slipstream(race, watch) : 0;
-    sound.drive(racing && own === b && !b.finish, gas(), speed, p.y > 0.3, own === b && drifts(b, keys()));
+    sound.drive(racing && own === b && !b.finish, gas(), speed, p.y > 0.3, own === b && drifts(course, b, keys()));
     // Wind along the boat in the slipstream of another one.
     if (tow > 0.25) for (let k = 0; k < tow * seconds * 70; k++) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw), out = (Math.random() < 0.5 ? -1 : 1) * (1.3 + Math.random() * 0.9), on = 5 + Math.random() * 3; spray.emit(p.x + s * on - c * out, 0.7 + Math.random() * 1.5, p.z + c * on + s * out, b.vx * 0.45, 1.6, b.vz * 0.45, 0.05 + Math.random() * 0.05, 0.4); }
     hudDue -= seconds; if (hudDue <= 0) { hudDue = 0.08; get('watch').textContent = telling(race, mine, watch); showRace(race, mine, watch, room!.grid.map((id) => room!.players.find((q) => q.id === id))); }
@@ -244,75 +252,105 @@ function frame(stamp: number) {
       if (own) {
         const b = own;
         if (b.finish && !done) { done = true; sound.play('finish'); big(`${ordinal(ranking(race.boats).indexOf(mine) + 1)} in ${clock(b.finish / RATE)}`, 5, true); }
-        if (!lap) { lap = lapOf(b); lapFrom = race.tick > RATE ? -1 : 0; }
-        const l = b.finish ? LAPS + 1 : lapOf(b);
+        if (!lap) { lap = lapOf(course, b); lapFrom = race.tick > RATE ? -1 : 0; }
+        const l = b.finish ? LAPS + 1 : lapOf(course, b);
         if (l > lap) {
           // Someone who came back in the middle of a lap has no time for it.
           const at = b.finish || race.tick, took = lapFrom < 0 ? 0 : (at - lapFrom) / RATE; lap = l; lapFrom = at;
-          if (took > 10) { laps.last = took; laps.best = Math.min(laps.best || Infinity, took); if (!laps.record || took < laps.record) { laps.record = took; store.write('ice-race:lap', String(took)); } showLaps(laps); }
+          if (took > 10) { laps.last = took; laps.best = Math.min(laps.best || Infinity, took); if (!laps.record || took < laps.record) { laps.record = took; store.write(recordKey(), String(took)); } showLaps(laps); }
           if (!b.finish) { sound.play('lap'); big(`${l === LAPS ? 'Last lap' : `Lap ${l}`}${took > 10 ? ` · ${clock(took)}` : ''}`, 1.8, true); }
         }
-        const way = pointAt(b.progress); wrong = !b.finish && race.tick > 0 && b.vx * way.tx + b.vz * way.tz < -2 && Math.sin(b.yaw) * way.tx + Math.cos(b.yaw) * way.tz < -0.3 ? wrong + seconds : 0;
+        const way = course.pointAt(b.progress); wrong = !b.finish && race.tick > 0 && b.vx * way.tx + b.vz * way.tz < -2 && Math.sin(b.yaw) * way.tx + Math.cos(b.yaw) * way.tz < -0.3 ? wrong + seconds : 0;
         stuck = !b.finish && race.tick > 2 * RATE && gas() > 0 && speedOf(b) < 3 ? stuck + seconds : 0;
         if (wrong > 0.8) big('Wrong way. R puts you back', 0.3, true); else if (stuck > 1.5) big('Stuck? R puts you back', 0.3, true);
       }
     }
   } else {
     const ids = room?.players.filter((p) => p.online).map((p) => p.id) ?? [];
-    draw(ids.length ? newRace(ids.length) : null, ids, 0, seconds); around(now); focus.copy(camera.position); const p = pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
+    draw(ids.length ? newRace(course, ids.length) : null, ids, 0, seconds); around(now); focus.copy(camera.position); const p = course.pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
   }
   spreadNames(views.values(), camera, seconds);
-  shoal?.update(race, part, seconds, camera.position, falls);
+  stage?.shoal?.update(race, part, seconds, camera.position, falls);
   if (bigUntil && now > bigUntil) big('');
   if (!racing && get('big').textContent) big('');
   const menu = !racing; get('menu').hidden = !menu; get('hud').hidden = menu;
   spray.update(seconds);
-  if (!world || !graphics || failure) return;
+  if (!stage || !graphics || failure) return;
+  const { world } = stage;
   try {
     world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds);
-    if (!open) return;
+    if (!stage.open) return;
     graphics.renderer.render(world.scene, camera); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
-  if (models && !drawn) { drawn = true; ready(); }
+  if (stage.shoal && !stage.drawn) { stage.drawn = drawn = true; ready(); }
 }
 requestAnimationFrame(frame);
 
+/** The programs for boats and ice are kept once they are made. */
+let furnishing: Promise<Models | null> = Promise.resolve(null), building: Promise<unknown> = Promise.resolve();
+/** Goes to a course: at once when it is there, and otherwise as soon as it has been built. */
+function go(to: Course) {
+  if (to === course && (stage || stages.size === 0)) return;
+  course = to; clear(); stage = stages.get(to.id) ?? null;
+  if (stage) enterStage(stage); else if (graphics) void build(to);
+}
+/** The boats belong to one landscape; they are made again in the next. */
+function clear() { for (const v of views.values()) v.dispose(); views.clear(); looks.clear(); }
+function enterStage(s: Stage) { stage = s; s.world.scene.add(spray.points); if (note.waits) { note.waits = false; note(''); } }
+/** One course after the other. Someone who has chosen another one meanwhile does not wait for this one. */
+function build(to: Course) {
+  note.waits = true; if (room) note(`Loading ${to.name}…`);
+  return building = building.then(async () => {
+    if (course !== to || stages.has(to.id) || failure) return;
+    await make(to);
+  }).catch(broken);
+}
+async function make(to: Course) {
+  const g = graphics!, setting = await settingOf(to);
+  // Lets the page show what it is doing, as building holds it up.
+  await new Promise((done) => setTimeout(done, 30));
+  const w = new World(g.renderer, setting, spray, sound), s: Stage = { course: to, world: w, shoal: null, open: false, drawn: false };
+  foam ??= foamTexture(w.noise); stages.set(to.id, s); if (course === to) enterStage(s);
+  const landscape = prepare(g.renderer, w.scene, camera, w.scene).then(() => { s.open = true; }), furniture = furnishing.then(async (m) => {
+    if (!m) return;
+    // Whether ice gets shadows is part of its program, so here it is as it will stand in the landscape.
+    for (const ice of [m.floe, m.berg]) ice.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    // One boat of each kind stays behind the scenes, so the programs for boats are kept.
+    const props = new Group(), fish = new Shoal(to, m, spray); props.add(m.floe, m.berg, fish.root);
+    for (const mine of [true, false]) { const v = new BoatView(m, foam, 'Ice Race', 0, mine); props.add(v.root, v.wake.mesh); }
+    await prepare(g.renderer, props, camera, w.scene);
+    w.furnish(m); w.scene.add(fish.root); s.shoal = fish; models = m;
+  });
+  await Promise.all([landscape, furniture]);
+}
 /** Builds everything there is to see, while the race already runs. */
 async function show(loading: Promise<Models | null>) {
+  furnishing = loading;
   // Building the landscape holds up the page. Someone who comes back in a race first gets their boat again, as it is kept for only two seconds.
   if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
   const g = graphics = await opening; void g.lost.then((why) => lost(why)); resize();
   // Before the first picture there is still time for another way to draw.
   void g.fault.then((what) => { fault = what; if (!drawn) lost(what, true); });
-  const w = world = new World(g.renderer, spray, sound); foam = foamTexture(w.noise); w.scene.add(spray.points);
-  const landscape = prepare(g.renderer, w.scene, camera, w.scene).then(() => { open = true; }), furniture = loading.then(async (m) => {
-    if (!m) return;
-    // Whether ice gets shadows is part of its program, so here it is as it will stand in the landscape.
-    for (const ice of [m.floe, m.berg]) ice.traverse((o) => { o.castShadow = o.receiveShadow = true; });
-    // One boat of each kind stays behind the scenes, so the programs for boats are kept.
-    const stage = new Group(), fish = new Shoal(m, spray); stage.add(m.floe, m.berg, fish.root);
-    for (const mine of [true, false]) { const v = new BoatView(m, foam, 'Ice Race', 0, mine); stage.add(v.root, v.wake.mesh); }
-    await prepare(g.renderer, stage, camera, w.scene);
-    w.furnish(m); shoal = fish; w.scene.add(shoal.root); models = m;
-  });
-  await Promise.all([landscape, furniture]);
+  await build(course);
 }
-show(loadModels(() => {}).catch((e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); return null; })).catch((e: unknown) => {
+function broken(e: unknown) {
   if (failure) return; // It went wrong because the graphics card is gone, and that is being dealt with.
   console.error(e);
   if (graphics) return lost('The landscape could not be built.', true);
   failure = e instanceof Error ? e.message : String(e); quit();
   trouble = 'This browser cannot draw the race. Turn on hardware acceleration, or use a current version of Edge, Chrome or Firefox.'; note('');
-});
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; }, pointAt, views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };
+}
+if (captureMode) course = courseOf(query.get('course')) ?? course;
+show(loadModels(() => {}).catch((e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); return null; })).catch(broken);
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, get renderer() { return graphics?.renderer; }, get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault }; }, get course() { return course; }, courses: COURSES, pointAt: (s: number, side = 0) => course.pointAt(s, side), views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => course.FISH.map((_, n) => leapAt(course, n, tick)) };
 
 /** Fixed-camera, fixed-time evidence from the actual game renderer, with no menus or HUD. */
 if (captureMode) {
   (window as unknown as { iceRaceCapture: unknown }).iceRaceCapture = {
-    get ready() { return drawn && !!models; },
+    get ready() { return !!stage?.drawn; },
     async capture(position: [number, number, number], target: [number, number, number], fov: number, time: number) {
       if (failure) throw new Error(failure);
-      if (!drawn || !models || !world || !graphics || connection) throw new Error('Capture requires loaded models and an offline menu scene');
+      if (!stage?.drawn || !graphics || connection) throw new Error('Capture requires loaded models and an offline menu scene');
       if (![...position, ...target, fov, time].every(Number.isFinite) || fov < 25 || fov > 100 || time < 0) throw new Error('Invalid capture camera');
       capturePaused = true;
       // The renderer makes shadows once for each frame, so a picture needs a frame of its own.
@@ -321,7 +359,7 @@ if (captureMode) {
       camera.position.set(...position); camera.lookAt(...target);
       camera.fov = fov; camera.updateProjectionMatrix();
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
-      const { renderer, canvas, backend, reason, gpu } = graphics;
+      const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
       world.update(time, camera.position, focus, canvas.height, [], [], 0);
       renderer.info.reset(); renderer.render(world.scene, camera); frames++;
       // The picture has to be read in the same task, before the browser clears it.
