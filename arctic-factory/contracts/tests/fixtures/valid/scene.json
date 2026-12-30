@@ -1,0 +1,272 @@
+{
+  "adapters": [
+    {
+      "game": "arctic-leap",
+      "status": "untested"
+    }
+  ],
+  "cameras": [
+    {
+      "far": 20000,
+      "id": "fjord-overview",
+      "near": 0.1,
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "target": [
+        0,
+        10,
+        -100
+      ],
+      "verticalFovDegrees": 45
+    },
+    {
+      "far": 20000,
+      "id": "fjord-waterline",
+      "near": 0.1,
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "target": [
+        0,
+        10,
+        -100
+      ],
+      "verticalFovDegrees": 45
+    },
+    {
+      "far": 20000,
+      "id": "fjord-bear",
+      "near": 0.1,
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "target": [
+        0,
+        10,
+        -100
+      ],
+      "verticalFovDegrees": 45
+    },
+    {
+      "far": 20000,
+      "id": "fjord-glacier",
+      "near": 0.1,
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "target": [
+        0,
+        10,
+        -100
+      ],
+      "verticalFovDegrees": 45
+    },
+    {
+      "far": 20000,
+      "id": "fjord-crevasse",
+      "near": 0.1,
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "target": [
+        0,
+        10,
+        -100
+      ],
+      "verticalFovDegrees": 45
+    },
+    {
+      "far": 20000,
+      "id": "fjord-coast",
+      "near": 0.1,
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "target": [
+        0,
+        10,
+        -100
+      ],
+      "verticalFovDegrees": 45
+    },
+    {
+      "far": 20000,
+      "id": "fjord-ridge",
+      "near": 0.1,
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "target": [
+        0,
+        10,
+        -100
+      ],
+      "verticalFovDegrees": 45
+    },
+    {
+      "far": 20000,
+      "id": "fjord-seam",
+      "near": 0.1,
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "target": [
+        0,
+        10,
+        -100
+      ],
+      "verticalFovDegrees": 45
+    }
+  ],
+  "clearanceAnchors": [
+    {
+      "id": "channel",
+      "position": [
+        0,
+        0,
+        -500
+      ],
+      "radiusMetres": 100
+    }
+  ],
+  "dependencies": [
+    {
+      "assetId": "AF-MATERIAL-001",
+      "contentSha256": "d3f5659297edb29d107c3eede056883c82fa4d93d83e405c248dd13f8aa2989e",
+      "revision": "r-d3f5659297edb29d107c3eede056883c",
+      "role": "material"
+    },
+    {
+      "assetId": "AF-TERRAIN-001",
+      "contentSha256": "4caab09aa0fc0c5904a465d877393e031d6efe4c9edab1a0e7f9a8f6280e045f",
+      "revision": "r-4caab09aa0fc0c5904a465d877393e03",
+      "role": "terrain"
+    }
+  ],
+  "extent": {
+    "max": [
+      6000,
+      1500,
+      1000
+    ],
+    "min": [
+      -6000,
+      -100,
+      -11000
+    ]
+  },
+  "instances": [
+    {
+      "assetId": "AF-TERRAIN-001",
+      "contentSha256": "4caab09aa0fc0c5904a465d877393e031d6efe4c9edab1a0e7f9a8f6280e045f",
+      "id": "terrain",
+      "lodPolicy": {
+        "switchDistancesMetres": [
+          100
+        ],
+        "type": "distance"
+      },
+      "materialVariant": null,
+      "matrix": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        5,
+        0,
+        0,
+        1
+      ],
+      "node": "AF-TERRAIN-001/tile_-1_0",
+      "revision": "r-4caab09aa0fc0c5904a465d877393e03"
+    }
+  ],
+  "kind": "scene",
+  "licence": {
+    "attribution": "Fixture, see https://example.org/licence",
+    "name": "Fixture licence"
+  },
+  "lightingProfiles": [
+    {
+      "exposureEv100": 14,
+      "haze": {
+        "colour": [
+          0.5,
+          0.6,
+          0.7
+        ],
+        "densityPerMetre": 1e-05,
+        "heightFalloffMetres": 1200
+      },
+      "id": "clear-daylight",
+      "sky": {
+        "parameters": {
+          "turbidity": 2.5
+        },
+        "recipe": "gradient"
+      },
+      "sunAzimuthDegrees": 210,
+      "sunColour": [
+        1,
+        0.9,
+        0.8
+      ],
+      "sunElevationDegrees": 25,
+      "sunIlluminanceLux": 80000,
+      "weather": "clear"
+    }
+  ],
+  "limitations": [
+    "Synthetic test fixture, not an asset"
+  ],
+  "origin": "On the water in the fjord mouth",
+  "producer": {
+    "command": "fixture",
+    "commit": "0000000000000000000000000000000000000000"
+  },
+  "sceneId": "AF-LANDSCAPE-001",
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "receiptId": "SRC-FIXTURE-001",
+      "sha256": "7030d0138a2a4ae17f91050c638920fec06f546784342c1126dc2ccdc26debac"
+    }
+  ],
+  "title": "Fixture scene",
+  "units": "metre",
+  "upAxis": "+Y",
+  "visualCollisionHints": [
+    {
+      "instanceId": "terrain",
+      "note": "fixture"
+    }
+  ],
+  "revision": "r-ac2630d2bc9c762f9fb701ac3d6a4d6c",
+  "stage": "DEV",
+  "stageReceipt": null
+}

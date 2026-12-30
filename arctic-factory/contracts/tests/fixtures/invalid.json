@@ -1,0 +1,3702 @@
+{
+ "description": "Changes applied to valid/<base>.json. 'schema' says whether the JSON Schema alone rejects the result; the code always must.",
+ "cases": [
+  {
+   "name": "asset: unknown schema version",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: boolean schema version",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: string schema version",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": "1"
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing schema version",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: unknown field",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "extra"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": "unknown field",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: wrong kind",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "kind"
+     ],
+     "value": "other"
+    }
+   ],
+   "expect": "kind",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: unknown schema version",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: boolean schema version",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: string schema version",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": "1"
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: missing schema version",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: unknown field",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "extra"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": "unknown field",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: wrong kind",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "kind"
+     ],
+     "value": "other"
+    }
+   ],
+   "expect": "kind",
+   "schema": "rejects"
+  },
+  {
+   "name": "source-receipt: unknown schema version",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "source-receipt: boolean schema version",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "source-receipt: string schema version",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": "1"
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "source-receipt: missing schema version",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "source-receipt: unknown field",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "extra"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": "unknown field",
+   "schema": "rejects"
+  },
+  {
+   "name": "source-receipt: wrong kind",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "kind"
+     ],
+     "value": "other"
+    }
+   ],
+   "expect": "kind",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage-receipt: unknown schema version",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage-receipt: boolean schema version",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage-receipt: string schema version",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": "1"
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage-receipt: missing schema version",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage-receipt: unknown field",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "extra"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": "unknown field",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage-receipt: wrong kind",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "kind"
+     ],
+     "value": "other"
+    }
+   ],
+   "expect": "kind",
+   "schema": "rejects"
+  },
+  {
+   "name": "registry: unknown schema version",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "registry: boolean schema version",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "registry: string schema version",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": "1"
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "registry: missing schema version",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "registry: unknown field",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "extra"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": "unknown field",
+   "schema": "rejects"
+  },
+  {
+   "name": "registry: wrong kind",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "kind"
+     ],
+     "value": "other"
+    }
+   ],
+   "expect": "kind",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: unknown schema version",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: boolean schema version",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: string schema version",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "value": "1"
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: missing schema version",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "schemaVersion"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "unknown version",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: unknown field",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "extra"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": "unknown field",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: wrong kind",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "kind"
+     ],
+     "value": "other"
+    }
+   ],
+   "expect": "kind",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing assetId",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing category",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "category"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing producer",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "producer"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing build",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "build"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing sources",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "sources"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing licence",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "licence"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing geographicTransform",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geographicTransform"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing units",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "units"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing bounds",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "bounds"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing files",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing dependencies",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "dependencies"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing stageReceipt",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "stageReceipt"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing geometry",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: missing limitations",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "limitations"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with trailing newline",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "AF-TERRAIN-001\n"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with trailing newline",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": "AF-TERRAIN-001\n"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with Cyrillic lookalike",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "\u0410F-TERRAIN-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with Cyrillic lookalike",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": "\u0410F-TERRAIN-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with full-width digit",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "AF-TERRAIN-00\uff11"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with full-width digit",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": "AF-TERRAIN-00\uff11"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with Arabic digit",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "AF-TERRAIN-00\u0661"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with Arabic digit",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": "AF-TERRAIN-00\u0661"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with lowercase",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "af-terrain-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with lowercase",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": "af-terrain-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with four digits",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "AF-TERRAIN-0001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with four digits",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": "AF-TERRAIN-0001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with leading space",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": " AF-TERRAIN-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with leading space",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": " AF-TERRAIN-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with zero-width space",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "AF-TERRAIN\u200b-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with zero-width space",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": "AF-TERRAIN\u200b-001"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: ID with latest alias",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "assetId"
+     ],
+     "value": "latest"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: ID with latest alias",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "id"
+     ],
+     "value": "latest"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: revision not derived from content",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "revision"
+     ],
+     "value": "r-ffffffffffffffffffffffffffffffff"
+    }
+   ],
+   "expect": "does not match the content",
+   "schema": "accepts",
+   "keepIdentity": true
+  },
+  {
+   "name": "asset: content changed after hashing",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "title"
+     ],
+     "value": "Changed"
+    }
+   ],
+   "expect": "does not match the content",
+   "schema": "accepts",
+   "keepIdentity": true
+  },
+  {
+   "name": "asset: latest revision",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "revision"
+     ],
+     "value": "latest"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects",
+   "keepIdentity": true
+  },
+  {
+   "name": "asset: uppercase revision",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "revision"
+     ],
+     "value": "r-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects",
+   "keepIdentity": true
+  },
+  {
+   "name": "asset: unknown stage",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "QA"
+    }
+   ],
+   "expect": "is not one of",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: TST without receipt",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "TST"
+    },
+    {
+     "path": [
+      "stageReceipt"
+     ],
+     "value": "sr-00000000000000000000000000000000"
+    }
+   ],
+   "expect": "without a matching stage receipt",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: PRD",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "PRD"
+    }
+   ],
+   "expect": "no production authority",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: DEV with receipt",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "stageReceipt"
+     ],
+     "value": "sr-00000000000000000000000000000000"
+    }
+   ],
+   "expect": "must be null for DEV",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: TST without receipt",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "TST"
+    }
+   ],
+   "expect": "without a matching stage receipt",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: PRD",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "PRD"
+    }
+   ],
+   "expect": "no production authority",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: short producer commit",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "producer",
+      "commit"
+     ],
+     "value": "abc"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: empty toolchain",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "build",
+      "toolchain"
+     ],
+     "value": []
+    }
+   ],
+   "expect": "at least 1",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: boolean seed",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "build",
+      "seed"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "matches no allowed form",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: fractional seed",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "build",
+      "seed"
+     ],
+     "value": 1.5
+    }
+   ],
+   "expect": "matches no allowed form",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: no source",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "sources"
+     ],
+     "value": []
+    }
+   ],
+   "expect": "at least 1",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: blank attribution",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "licence",
+      "attribution"
+     ],
+     "value": "  "
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: wrong units",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "units"
+     ],
+     "value": "foot"
+    }
+   ],
+   "expect": "must be 'metre'",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: wrong up axis",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "upAxis"
+     ],
+     "value": "+Z"
+    }
+   ],
+   "expect": "must be '+Y'",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: bounds reversed",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "bounds",
+      "min"
+     ],
+     "value": [
+      5,
+      0,
+      0
+     ]
+    }
+   ],
+   "expect": "min exceeds max",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: bounds with two components",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "bounds",
+      "min"
+     ],
+     "value": [
+      0,
+      0
+     ]
+    }
+   ],
+   "expect": "at least 3",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: bounds with four components",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "bounds",
+      "min"
+     ],
+     "value": [
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   ],
+   "expect": "at most 3",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: boolean coordinate",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "localOrigin"
+     ],
+     "value": [
+      0,
+      false,
+      0
+     ]
+    }
+   ],
+   "expect": "must be of type number",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: no bounds on terrain",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "bounds"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "must not be null",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: no geometry on terrain",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "must not be null",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: duplicate anchor",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "anchors"
+     ],
+     "value": [
+      {
+       "id": "a",
+       "position": [
+        0,
+        0,
+        0
+       ]
+      },
+      {
+       "id": "a",
+       "position": [
+        0,
+        0,
+        0
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": "duplicate id",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: duplicate source",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "sources"
+     ],
+     "value": [
+      {
+       "receiptId": "SRC-A",
+       "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      {
+       "receiptId": "SRC-A",
+       "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     ]
+    }
+   ],
+   "expect": "duplicate receiptId",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: duplicate defect",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "defects",
+      1
+     ],
+     "value": {
+      "id": "d1",
+      "severity": "minor",
+      "status": "open",
+      "description": "x"
+     }
+    }
+   ],
+   "expect": "duplicate id",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: depends on itself",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "dependencies",
+      0,
+      "assetId"
+     ],
+     "value": "AF-TERRAIN-001"
+    }
+   ],
+   "expect": "depends on itself",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: dependency revision and hash disagree",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "dependencies",
+      0,
+      "contentSha256"
+     ],
+     "value": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+   ],
+   "expect": "disagree",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: short dependency hash",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "dependencies",
+      0,
+      "contentSha256"
+     ],
+     "value": "ff"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: unsorted dependencies",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "dependencies"
+     ],
+     "value": [
+      {
+       "assetId": "AF-ZED-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "role": "x"
+      },
+      {
+       "assetId": "AF-ROCK-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "role": "x"
+      }
+     ]
+    }
+   ],
+   "expect": "must be sorted",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: duplicate dependency",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "dependencies"
+     ],
+     "value": [
+      {
+       "assetId": "AF-ROCK-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "role": "x"
+      },
+      {
+       "assetId": "AF-ROCK-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "role": "x"
+      }
+     ]
+    }
+   ],
+   "expect": "duplicate assetId",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with parent traversal",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "../x.png"
+    }
+   ],
+   "expect": "'..' segment",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with inner traversal",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a/../x.png"
+    }
+   ],
+   "expect": "'..' segment",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with dot segment",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "./x.png"
+    }
+   ],
+   "expect": "'.' segment",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with absolute",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "/x.png"
+    }
+   ],
+   "expect": "absolute",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with empty segment",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a//x.png"
+    }
+   ],
+   "expect": "empty segment",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with trailing slash",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a/"
+    }
+   ],
+   "expect": "empty segment",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with backslash",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a\\x.png"
+    }
+   ],
+   "expect": "forbidden character",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with drive",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "C:/x.png"
+    }
+   ],
+   "expect": "forbidden character",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with URI",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "https://example.org/x.png"
+    }
+   ],
+   "expect": "external URI",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with scheme without slashes",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "urn:x.png"
+    }
+   ],
+   "expect": "forbidden character",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with percent-encoded traversal",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "%2e%2e/x.png"
+    }
+   ],
+   "expect": "forbidden character",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with query",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "x.png?y"
+    }
+   ],
+   "expect": "forbidden character",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with control character",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a\u0001.png"
+    }
+   ],
+   "expect": "control",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with newline",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "x.png\n"
+    }
+   ],
+   "expect": "control",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with bidirectional override",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a\u202egnp.x"
+    }
+   ],
+   "expect": "invisible",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with trailing dot",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a./x.png"
+    }
+   ],
+   "expect": "ambiguous",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with device name",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a/NUL.png"
+    }
+   ],
+   "expect": "reserved device",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: path with descriptor name",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "Descriptor.json"
+    }
+   ],
+   "expect": "reserved for the descriptor",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: empty path",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": ""
+    }
+   ],
+   "expect": "must not be empty",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: decomposed path",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "path"
+     ],
+     "value": "a\u030a.png"
+    }
+   ],
+   "expect": "NFC",
+   "schema": "accepts",
+   "keepIdentity": true
+  },
+  {
+   "name": "asset: unsorted files",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      0,
+      "file"
+     ],
+     "value": "terrain.glb"
+    },
+    {
+     "path": [
+      "files",
+      2
+     ],
+     "value": {
+      "path": "a.png",
+      "role": "mask",
+      "bytes": 1,
+      "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "mediaType": "image/png"
+     }
+    }
+   ],
+   "expect": "must be sorted",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: duplicate file",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      2
+     ],
+     "value": {
+      "path": "terrain.glb",
+      "role": "mask",
+      "bytes": 1,
+      "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "mediaType": "image/png"
+     }
+    }
+   ],
+   "expect": "duplicate path",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: files differing in case only",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files"
+     ],
+     "value": [
+      {
+       "path": "A.png",
+       "role": "mask",
+       "bytes": 1,
+       "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "mediaType": "image/png"
+      },
+      {
+       "path": "a.png",
+       "role": "mask",
+       "bytes": 1,
+       "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "mediaType": "image/png"
+      }
+     ]
+    }
+   ],
+   "expect": "ignoring case",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: no files",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files"
+     ],
+     "value": []
+    }
+   ],
+   "expect": "at least 1",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: boolean byte count",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "bytes"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "must be of type integer",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: empty file",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "bytes"
+     ],
+     "value": 0
+    }
+   ],
+   "expect": "less than 1",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: uppercase file hash",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "sha256"
+     ],
+     "value": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: unknown file role",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      0,
+      "role"
+     ],
+     "value": "script"
+    }
+   ],
+   "expect": "is not one of",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: GLB with wrong media type",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "files",
+      1,
+      "mediaType"
+     ],
+     "value": "image/png"
+    }
+   ],
+   "expect": "belong together",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: wrong node name",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      0,
+      "node"
+     ],
+     "value": "AF-TERRAIN-001/x/lod0"
+    }
+   ],
+   "expect": "node: expected",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: LOD level gap",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      1,
+      "level"
+     ],
+     "value": 2
+    }
+   ],
+   "expect": "level: expected 1",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: LOD file not inventoried",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      0,
+      "file"
+     ],
+     "value": "none.glb"
+    }
+   ],
+   "expect": "not a runtime-glb",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: LOD0 with error",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      0,
+      "geometricErrorMetres"
+     ],
+     "value": 0.1
+    }
+   ],
+   "expect": "must be 0",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: negative LOD error",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      1,
+      "geometricErrorMetres"
+     ],
+     "value": -0.1
+    }
+   ],
+   "expect": "less than 0",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: coarser LOD has more triangles",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      1,
+      "triangleCount"
+     ],
+     "value": 99
+    }
+   ],
+   "expect": "exceeds the finer level",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: LOD bounds reversed",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      0,
+      "bounds",
+      "min"
+     ],
+     "value": [
+      9,
+      9,
+      9
+     ]
+    }
+   ],
+   "expect": "min exceeds max",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: LOD distances reversed",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts",
+      0,
+      "lods",
+      0,
+      "viewDistanceMetres",
+      "min"
+     ],
+     "value": 200
+    }
+   ],
+   "expect": "min must be less",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: duplicate part",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "parts"
+     ],
+     "value": [
+      {
+       "part": "p",
+       "lods": [
+        {
+         "level": 0,
+         "node": "AF-TERRAIN-001/p/lod0",
+         "file": "terrain.glb",
+         "vertexCount": 3,
+         "triangleCount": 1,
+         "geometricErrorMetres": 0,
+         "bounds": {
+          "min": [
+           0,
+           0,
+           0
+          ],
+          "max": [
+           1,
+           1,
+           1
+          ]
+         },
+         "viewDistanceMetres": {
+          "min": 0,
+          "max": null
+         }
+        }
+       ]
+      },
+      {
+       "part": "p",
+       "lods": [
+        {
+         "level": 0,
+         "node": "AF-TERRAIN-001/p/lod0",
+         "file": "terrain.glb",
+         "vertexCount": 3,
+         "triangleCount": 1,
+         "geometricErrorMetres": 0,
+         "bounds": {
+          "min": [
+           0,
+           0,
+           0
+          ],
+          "max": [
+           1,
+           1,
+           1
+          ]
+         },
+         "viewDistanceMetres": {
+          "min": 0,
+          "max": null
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": "duplicate part",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: duplicate material",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "materials"
+     ],
+     "value": [
+      "af-rock",
+      "af-rock"
+     ]
+    }
+   ],
+   "expect": "must be unique",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: unlocked tile borders",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "tileEdges",
+      "lockedAcrossLods"
+     ],
+     "value": false
+    }
+   ],
+   "expect": "must be True",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: truthy integer for boolean constant",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "geometry",
+      "tileEdges",
+      "lockedAcrossLods"
+     ],
+     "value": 1
+    }
+   ],
+   "expect": "must be True",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: measurement without basis",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "measurements",
+      0,
+      "basis"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "asset: external URI (https)",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "build",
+      "configuration",
+      "note"
+     ],
+     "value": "see https://example.org"
+    }
+   ],
+   "expect": "external URI",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: external URI (protocol-relative)",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "build",
+      "configuration",
+      "note"
+     ],
+     "value": "//example.org/x"
+    }
+   ],
+   "expect": "external URI",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: external URI (data)",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "build",
+      "configuration",
+      "note"
+     ],
+     "value": "data:text/plain,x"
+    }
+   ],
+   "expect": "external URI",
+   "schema": "accepts"
+  },
+  {
+   "name": "asset: external URI (mixed case)",
+   "base": "asset",
+   "changes": [
+    {
+     "path": [
+      "build",
+      "configuration",
+      "note"
+     ],
+     "value": "HtTpS://example.org"
+    }
+   ],
+   "expect": "external URI",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: external URI",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "origin"
+     ],
+     "value": "wss://example.org"
+    }
+   ],
+   "expect": "external URI",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: script field",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "script"
+     ],
+     "value": "run()"
+    }
+   ],
+   "expect": "unknown field",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: extent reversed",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "extent",
+      "min"
+     ],
+     "value": [
+      9000000.0,
+      0,
+      0
+     ]
+    }
+   ],
+   "expect": "min exceeds max",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: missing reference camera",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "cameras",
+      7
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing ['fjord-seam']",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: unexpected camera",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "cameras",
+      7,
+      "id"
+     ],
+     "value": "other"
+    }
+   ],
+   "expect": "unexpected ['other']",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: duplicate camera",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "cameras",
+      7,
+      "id"
+     ],
+     "value": "fjord-ridge"
+    }
+   ],
+   "expect": "duplicate id",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: near beyond far",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "cameras",
+      0,
+      "near"
+     ],
+     "value": 30000
+    }
+   ],
+   "expect": "near must be less",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: camera looks at itself",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "cameras",
+      0,
+      "target"
+     ],
+     "value": [
+      0,
+      10,
+      0
+     ]
+    }
+   ],
+   "expect": "coincide",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: field of view 180",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "cameras",
+      0,
+      "verticalFovDegrees"
+     ],
+     "value": 180
+    }
+   ],
+   "expect": "must be less than 180",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: zero near plane",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "cameras",
+      0,
+      "near"
+     ],
+     "value": 0
+    }
+   ],
+   "expect": "greater than 0",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: azimuth 360",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "lightingProfiles",
+      0,
+      "sunAzimuthDegrees"
+     ],
+     "value": 360
+    }
+   ],
+   "expect": "must be less than 360",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: elevation 91",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "lightingProfiles",
+      0,
+      "sunElevationDegrees"
+     ],
+     "value": 91
+    }
+   ],
+   "expect": "greater than 90",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: negative sun colour",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "lightingProfiles",
+      0,
+      "sunColour"
+     ],
+     "value": [
+      -1,
+      0,
+      0
+     ]
+    }
+   ],
+   "expect": "less than 0",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: sky parameter is text",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "lightingProfiles",
+      0,
+      "sky",
+      "parameters",
+      "turbidity"
+     ],
+     "value": "2"
+    }
+   ],
+   "expect": "must be of type number",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: no lighting",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "lightingProfiles"
+     ],
+     "value": []
+    }
+   ],
+   "expect": "at least 1",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: duplicate lighting profile",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "lightingProfiles"
+     ],
+     "value": [
+      {
+       "id": "x",
+       "sunAzimuthDegrees": 0,
+       "sunElevationDegrees": 0,
+       "sunColour": [
+        1,
+        1,
+        1
+       ],
+       "sunIlluminanceLux": 0,
+       "sky": {
+        "recipe": "x",
+        "parameters": {}
+       },
+       "haze": {
+        "colour": [
+         0,
+         0,
+         0
+        ],
+        "densityPerMetre": 0,
+        "heightFalloffMetres": null
+       },
+       "weather": "x",
+       "exposureEv100": 0
+      },
+      {
+       "id": "x",
+       "sunAzimuthDegrees": 0,
+       "sunElevationDegrees": 0,
+       "sunColour": [
+        1,
+        1,
+        1
+       ],
+       "sunIlluminanceLux": 0,
+       "sky": {
+        "recipe": "x",
+        "parameters": {}
+       },
+       "haze": {
+        "colour": [
+         0,
+         0,
+         0
+        ],
+        "densityPerMetre": 0,
+        "heightFalloffMetres": null
+       },
+       "weather": "x",
+       "exposureEv100": 0
+      }
+     ]
+    }
+   ],
+   "expect": "duplicate id",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: instance outside dependencies",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "assetId"
+     ],
+     "value": "AF-ROCK-001"
+    }
+   ],
+   "expect": "not in $.dependencies",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: instance revision differs",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "revision"
+     ],
+     "value": "r-ffffffffffffffffffffffffffffffff"
+    }
+   ],
+   "expect": "differs from the entry",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: instance hash differs",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "contentSha256"
+     ],
+     "value": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+   ],
+   "expect": "differs from the entry",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: instance node of another asset",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "node"
+     ],
+     "value": "AF-ROCK-001/tile"
+    }
+   ],
+   "expect": "node: expected",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: instance node with LOD suffix",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "node"
+     ],
+     "value": "AF-TERRAIN-001/tile/lod0"
+    }
+   ],
+   "expect": "node: expected",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: matrix with 15 numbers",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "matrix"
+     ],
+     "value": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    }
+   ],
+   "expect": "at least 16",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: row-major translation",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "matrix"
+     ],
+     "value": [
+      1,
+      0,
+      0,
+      5,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "expect": "not an affine",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: singular matrix",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "matrix"
+     ],
+     "value": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "expect": "singular",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: mirroring matrix",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "matrix"
+     ],
+     "value": [
+      -1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "expect": "mirrors",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: unknown LOD policy",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "lodPolicy"
+     ],
+     "value": {
+      "type": "auto"
+     }
+    }
+   ],
+   "expect": "no allowed form",
+   "schema": "rejects"
+  },
+  {
+   "name": "scene: LOD distances not increasing",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "instances",
+      0,
+      "lodPolicy",
+      "switchDistancesMetres"
+     ],
+     "value": [
+      5,
+      5
+     ]
+    }
+   ],
+   "expect": "increase strictly",
+   "schema": "accepts"
+  },
+  {
+   "name": "scene: hint for unknown instance",
+   "base": "scene",
+   "changes": [
+    {
+     "path": [
+      "visualCollisionHints",
+      0,
+      "instanceId"
+     ],
+     "value": "x"
+    }
+   ],
+   "expect": "unknown instance",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: unknown type",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "sourceType"
+     ],
+     "value": "web"
+    }
+   ],
+   "expect": "is not one of",
+   "schema": "rejects"
+  },
+  {
+   "name": "source: impossible date",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "decision",
+      "decidedOn"
+     ],
+     "value": "2026-02-30"
+    }
+   ],
+   "expect": "not a calendar date",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: impossible retrieval date",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "retrievedOn"
+     ],
+     "value": "2026-13-01"
+    }
+   ],
+   "expect": "not a calendar date",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved without scope",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "decision",
+      "scope"
+     ],
+     "value": "none"
+    }
+   ],
+   "expect": "scope must be 'none'",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: pending with scope",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "decision",
+      "status"
+     ],
+     "value": "pending"
+    }
+   ],
+   "expect": "scope must be 'none'",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: procedural with URL",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "url"
+     ],
+     "value": "https://example.org"
+    }
+   ],
+   "expect": "must be null",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: procedural with geographic claim",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "geographicClaim"
+     ],
+     "value": true
+    }
+   ],
+   "expect": "no geographic claim",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: modification prohibited",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "licence",
+      "modification"
+     ],
+     "value": "prohibited"
+    }
+   ],
+   "expect": "permitted modification",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: release scope with unresolved redistribution",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "decision",
+      "scope"
+     ],
+     "value": "release"
+    }
+   ],
+   "expect": "permitted redistribution",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved dataset without itemId",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "itemId"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "cannot be approved without",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved dataset without url",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "url"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "cannot be approved without",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved dataset without retrievedOn",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "retrievedOn"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "cannot be approved without",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved dataset without spatial",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "spatial"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "cannot be approved without",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved dataset without bytes",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "bytes"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "cannot be approved without",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved dataset without sha256",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "sha256"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "cannot be approved without",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved dataset without licence/version",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "licence",
+      "version"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "cannot be approved without",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: approved dataset without licence/url",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "licence",
+      "url"
+     ],
+     "value": null
+    }
+   ],
+   "expect": "cannot be approved without",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: dataset with unresolved redistribution",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "licence",
+      "redistribution"
+     ],
+     "value": "unresolved"
+    }
+   ],
+   "expect": "permitted redistribution",
+   "schema": "accepts"
+  },
+  {
+   "name": "source: http URL",
+   "base": "source-receipt-external",
+   "changes": [
+    {
+     "path": [
+      "url"
+     ],
+     "value": "http://example.org"
+    }
+   ],
+   "expect": "no allowed form",
+   "schema": "rejects"
+  },
+  {
+   "name": "source: lowercase receipt ID",
+   "base": "source-receipt",
+   "changes": [
+    {
+     "path": [
+      "receiptId"
+     ],
+     "value": "src-x"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage: PRD receipt",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "PRD"
+    }
+   ],
+   "expect": "no production authority",
+   "schema": "accepts"
+  },
+  {
+   "name": "stage: DEV receipt",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "stage"
+     ],
+     "value": "DEV"
+    }
+   ],
+   "expect": "is not one of",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage: content changed after issue",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "issuedBy"
+     ],
+     "value": "someone else"
+    }
+   ],
+   "expect": "does not match the receipt content",
+   "schema": "accepts",
+   "keepIdentity": true
+  },
+  {
+   "name": "stage: no technical qualification",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "technicalQualification"
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "missing required fields",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage: empty qualification reference",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "technicalQualification",
+      "reference"
+     ],
+     "value": ""
+    }
+   ],
+   "expect": "must not be empty",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage: impossible date",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "issuedOn"
+     ],
+     "value": "2026-00-01"
+    }
+   ],
+   "expect": "not a calendar date",
+   "schema": "accepts"
+  },
+  {
+   "name": "stage: subject hash differs",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "subject",
+      "contentSha256"
+     ],
+     "value": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+   ],
+   "expect": "disagree",
+   "schema": "accepts"
+  },
+  {
+   "name": "stage: member hash differs",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "closure",
+      0,
+      "contentSha256"
+     ],
+     "value": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+   ],
+   "expect": "disagree",
+   "schema": "accepts"
+  },
+  {
+   "name": "stage: PRD member",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "closure",
+      0,
+      "stage"
+     ],
+     "value": "PRD"
+    }
+   ],
+   "expect": "is not one of",
+   "schema": "rejects"
+  },
+  {
+   "name": "stage: closure holds the subject",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "closure"
+     ],
+     "value": [
+      {
+       "assetId": "AF-LANDSCAPE-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "stage": "DEV"
+      }
+     ]
+    }
+   ],
+   "expect": "subject itself",
+   "schema": "accepts"
+  },
+  {
+   "name": "stage: duplicate member",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "closure"
+     ],
+     "value": [
+      {
+       "assetId": "AF-ROCK-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "stage": "DEV"
+      },
+      {
+       "assetId": "AF-ROCK-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "stage": "DEV"
+      }
+     ]
+    }
+   ],
+   "expect": "duplicate assetId",
+   "schema": "accepts"
+  },
+  {
+   "name": "stage: unsorted closure",
+   "base": "stage-receipt",
+   "changes": [
+    {
+     "path": [
+      "closure"
+     ],
+     "value": [
+      {
+       "assetId": "AF-ZED-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "stage": "DEV"
+      },
+      {
+       "assetId": "AF-ROCK-001",
+       "revision": "r-ffffffffffffffffffffffffffffffff",
+       "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "stage": "DEV"
+      }
+     ]
+    }
+   ],
+   "expect": "must be sorted",
+   "schema": "accepts"
+  },
+  {
+   "name": "registry: revision and hash disagree",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "contentSha256"
+     ],
+     "value": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+   ],
+   "expect": "disagree",
+   "schema": "accepts"
+  },
+  {
+   "name": "registry: duplicate entry",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      3
+     ],
+     "value": null
+    }
+   ],
+   "expect": "must be of type object",
+   "schema": "rejects"
+  },
+  {
+   "name": "registry: duplicate revision",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      3
+     ],
+     "value": {
+      "assetId": "AF-ROCK-001",
+      "revision": "r-ffffffffffffffffffffffffffffffff",
+      "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     }
+    },
+    {
+     "path": [
+      "entries",
+      4
+     ],
+     "value": {
+      "assetId": "AF-ROCK-001",
+      "revision": "r-ffffffffffffffffffffffffffffffff",
+      "contentSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     }
+    }
+   ],
+   "expect": "duplicate revision",
+   "schema": "accepts"
+  },
+  {
+   "name": "registry: entry with a stage",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "stage"
+     ],
+     "value": "PRD"
+    }
+   ],
+   "expect": "unknown field",
+   "schema": "rejects"
+  },
+  {
+   "name": "registry: receipt for an unregistered revision",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      2
+     ],
+     "remove": true
+    }
+   ],
+   "expect": "not a registered revision",
+   "schema": "accepts"
+  },
+  {
+   "name": "registry: tampered receipt",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "stageReceipts",
+      0,
+      "issuedBy"
+     ],
+     "value": "x"
+    }
+   ],
+   "expect": "does not match the receipt content",
+   "schema": "accepts"
+  },
+  {
+   "name": "registry: PRD receipt",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "stageReceipts",
+      0,
+      "stage"
+     ],
+     "value": "PRD"
+    }
+   ],
+   "expect": "no production authority",
+   "schema": "accepts"
+  },
+  {
+   "name": "registry: revocation of an unknown revision",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "revocations",
+      0
+     ],
+     "value": {
+      "type": "revision",
+      "assetId": "AF-ROCK-001",
+      "revision": "r-ffffffffffffffffffffffffffffffff",
+      "reason": "x",
+      "revokedOn": "2026-12-30"
+     }
+    }
+   ],
+   "expect": "unknown revision",
+   "schema": "accepts"
+  },
+  {
+   "name": "registry: revocation of an unknown receipt",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "revocations",
+      0
+     ],
+     "value": {
+      "type": "stage-receipt",
+      "receiptId": "sr-00000000000000000000000000000000",
+      "reason": "x",
+      "revokedOn": "2026-12-30"
+     }
+    }
+   ],
+   "expect": "unknown stage-receipt",
+   "schema": "accepts"
+  },
+  {
+   "name": "registry: revocation without reason",
+   "base": "registry",
+   "changes": [
+    {
+     "path": [
+      "revocations",
+      0
+     ],
+     "value": {
+      "type": "stage-receipt",
+      "receiptId": "sr-00000000000000000000000000000000",
+      "revokedOn": "2026-12-30"
+     }
+    }
+   ],
+   "expect": "no allowed form",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: duplicate ID",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      1,
+      "id"
+     ],
+     "value": "AF-MATERIAL-001"
+    }
+   ],
+   "expect": "duplicate id",
+   "schema": "accepts"
+  },
+  {
+   "name": "catalogue: unknown category",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "category"
+     ],
+     "value": "AF-14"
+    }
+   ],
+   "expect": "does not match",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: invented status",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries",
+      0,
+      "status"
+     ],
+     "value": "approved"
+    }
+   ],
+   "expect": "must be 'planned'",
+   "schema": "rejects"
+  },
+  {
+   "name": "catalogue: empty",
+   "base": "catalogue",
+   "changes": [
+    {
+     "path": [
+      "entries"
+     ],
+     "value": []
+    }
+   ],
+   "expect": "at least 1",
+   "schema": "rejects"
+  }
+ ]
+}
