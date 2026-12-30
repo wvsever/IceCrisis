@@ -122,6 +122,25 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     f = fixture(); f.build.digest = f.evidence.servedBuild.buildInventorySha256 = 'f'.repeat(64);
     expect(() => verify(f)).toThrow('static build inventory digest');
   });
+  it('checks unused staged companions and the complete DEV/TST stage inventory', () => {
+    const f = fixture();
+    const extra = ['glb', 'levels'].map(ext => ({ path: 'models/ice-floe-c.' + ext, bytes: 42, sha256: hash }));
+    f.build.files.push(...extra);
+    bindInventories(f);
+    const selectionCommit = 'd'.repeat(40);
+    Object.assign(f.evidence.settings.model, { stage: 'DEV', selectionCommit });
+    const assets = Object.fromEntries(f.build.files.filter(file => file.path.startsWith('models/')).map(file => [file.path, file.sha256]));
+    Object.assign(f.evidence.stageManifest, { stage: 'DEV', selectionCommit, revision, gameCheckoutCommit: head, recordedGameCommit: null, assets });
+    expect(verify(f).schemaVersion).toBe(7);
+    assets['models/ice-floe-c.glb'] = 'f'.repeat(64);
+    expect(() => verify(f)).toThrow('stage inventory');
+    assets['models/ice-floe-c.glb'] = hash;
+    Object.assign(f.evidence.settings.model, { stage: 'TST' });
+    Object.assign(f.evidence.stageManifest, { stage: 'TST', recordedGameCommit: head });
+    expect(verify(f).schemaVersion).toBe(7);
+    Object.assign(f.evidence.stageManifest, { recordedGameCommit: selectionCommit });
+    expect(() => verify(f)).toThrow('stage or model selection');
+  });
   it('does not infer software from a CI flag or a generic WebGPU label', () => {
     const f = fixture(); f.graphics.rendererIdentity.adapter.architecture = 'unknown';
     expect(() => verify(f)).toThrow('unsupported software environment');
