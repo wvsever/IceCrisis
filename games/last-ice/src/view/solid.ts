@@ -67,10 +67,12 @@ export class Solid extends MeshStandardNodeMaterial {
   fur = false;
   /** The skins' `lean` is in the space of the mesh. */
   fixed = false;
+  /** Stands in a room that has its own `lightsNode`, which also brings the light from all around: the sky's is left out. */
+  indoors = false;
   constructor(settings: ConstructorParameters<typeof MeshStandardNodeMaterial>[0] = {}) { super(settings); this.lightsNode = LIGHTS as N; }
   /** Adds a layer on top. */
   wear(skin: Skin, values: Record<string, N> = {}): this { this.skins = [...this.skins, skin]; Object.assign(this.own, values); this.needsUpdate = true; return this; }
-  override customProgramCacheKey() { return `solid ${this.skins.map(idOf).join()} ${this.fur} ${this.fixed} ${idOf(this.lightsNode as object)} ${super.customProgramCacheKey()}`; }
+  override customProgramCacheKey() { return `solid ${this.skins.map(idOf).join()} ${this.fur} ${this.fixed} ${this.indoors} ${idOf(this.lightsNode as object)} ${super.customProgramCacheKey()}`; }
   override copy(from: Material): this {
     super.copy(from as MeshStandardNodeMaterial); if (!(from instanceof Solid)) return this;
     this.own = Object.fromEntries(Object.entries(from.own).map(([k, v]) => [k, v && !v.isTexture && typeof v.clone === 'function' ? v.clone() : v])); return this;
@@ -96,6 +98,7 @@ export class Solid extends MeshStandardNodeMaterial {
     })();
   }
   setupLighting(builder: N): N { return (MeshStandardNodeMaterial.prototype as N).setupLighting.call(this, builder).add(glow); }
+  setupEnvironment(builder: N): N { return this.indoors ? null : (MeshStandardNodeMaterial.prototype as N).setupEnvironment.call(this, builder); }
   setupLightingModel(): N { return new Shading(); }
 }
 
