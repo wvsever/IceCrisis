@@ -84,8 +84,10 @@
             "properties": {
               "id": {"$ref": "#/$defs/slug"}, "assetId": {"$ref": "#/$defs/assetId"}, "part": {"$ref": "#/$defs/slug"},
               "x": {"type": "number"}, "z": {"type": "number"},
-              "y": {"description": "Metres above the sea, or ground: on the highest ground under the part.", "anyOf": [{"type": "number"}, {"const": "ground"}]},
-              "lift": {"description": "Metres above that ground.", "type": "number"},
+              "y": {"description": "Metres above the sea; ground: the highest ground under the part; beside: the level of the part named by beside.", "anyOf": [{"type": "number"}, {"enum": ["ground", "beside"]}]},
+              "lift": {"description": "Metres above that level.", "type": "number"},
+              "beside": {"$ref": "#/$defs/slug"},
+              "fill": {"description": "Ground part of AF-PROP-001 laid under this one, for rough or sloping rock.", "$ref": "#/$defs/slug"},
               "yawDegrees": {"type": "number", "minimum": 0, "exclusiveMaximum": 360}
             }
           }

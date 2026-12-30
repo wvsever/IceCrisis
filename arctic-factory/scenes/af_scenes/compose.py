@@ -120,7 +120,7 @@ def place_floes(layout: dict[str, Any], seaice: BuiltAsset, terrain_meta: dict[s
 
 
 def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], built: Path, ground: str) -> list[dict[str, Any]]:
-    """Fixed heights as given; "ground" puts the part on the highest LOD0 ground under its footprint."""
+    """Fixed heights as given; "ground" is the highest LOD0 ground under the footprint, "beside" the level of another part."""
     spec, surface, placed = layout["structures"], None, []
     for item in spec["placements"]:
         asset = assets.get(item["assetId"])
@@ -139,9 +139,18 @@ def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], buil
             if max(heights) - min(heights) > spec["maxGroundRangeMetres"]:
                 raise ContractError(f"structure {item['id']}: the ground under it varies by {max(heights) - min(heights):.1f} m")
             y = round(max(heights) + item.get("lift", 0), 3)
+        elif y == "beside":
+            host = next((other for other in placed if other["id"] == item.get("beside")), None)
+            if host is None:
+                raise ContractError(f"structure {item['id']}: beside must name an earlier structure")
+            y = round(host["y"] + item.get("lift", 0), 3)
         elif "lift" in item:
-            raise ContractError(f"structure {item['id']}: lift is only for a part on the ground")
+            raise ContractError(f"structure {item['id']}: lift is only for a part on the ground or beside another")
         placed.append({**item, "yaw": yaw, "scale": 1, "y": y})
+        if "fill" in item:
+            if item["y"] != "ground" or not any(part["part"] == item["fill"] for part in assets[PROPS].meta["parts"]):
+                raise ContractError(f"structure {item['id']}: fill {item['fill']} needs a ground height and that part of {PROPS}")
+            placed.append({**placed[-1], "id": f"{item['id']}-fill", "assetId": PROPS, "part": item["fill"]})
     return placed
 
 
@@ -162,7 +171,8 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
         raise ContractError(f"this composer builds {TERRAIN} with {GLACIER}, or {YARD}, plus {SEAICE} and {LIGHT} only")
     if floes and TERRAIN not in tile_sets:
         raise ContractError(f"floes need the channel of {TERRAIN}")
-    placed_assets = sorted({item["assetId"] for item in structures["placements"]}) if structures else []
+    placements = structures["placements"] if structures else []
+    placed_assets = sorted({item["assetId"] for item in placements} | {PROPS for item in placements if "fill" in item})
     if not set(placed_assets) <= set(STRUCTURES):
         raise ContractError(f"unknown structure assets {sorted(set(placed_assets) - set(STRUCTURES))}")
     if structures and surfaces is None:
@@ -203,11 +213,11 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
     if len(seeds) > 1:
         raise ContractError(f"{built}: assets were built with different seeds {sorted(seeds)}")
     for asset_id, asset in assets.items():
-        source = SURFACES if asset_id in STRUCTURES else MATERIAL
-        known = [STRUCTURE_MATERIAL] if source == SURFACES else libraries[MATERIAL].names
-        missing = sorted(set(asset.materials) - set(known))
-        if missing or (source == SURFACES and asset.meta["surfaces"][:len(libraries[SURFACES].names)] != libraries[SURFACES].order):
-            raise ContractError(f"{asset_id}: materials {missing or 'or their order'} are not in {source}")
+        structure = asset_id in STRUCTURES
+        missing = sorted(set(asset.materials) - set(libraries[MATERIAL].names) - ({STRUCTURE_MATERIAL} if structure else set()))
+        if missing or (structure and asset.meta["surfaces"][:len(libraries[SURFACES].order)] != libraries[SURFACES].order):
+            raise ContractError(f"{asset_id}: materials {missing or 'or their order'} are not in {SURFACES if structure else MATERIAL}")
+        needed = ([references[MATERIAL]] if set(asset.materials) - {STRUCTURE_MATERIAL} else []) + ([references[SURFACES]] if structure else [])
         edges = None
         if asset_id == TERRAIN:
             grid = asset.meta["tileGrid"]
@@ -217,7 +227,7 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
         result[asset_id] = finish(
             asset_id, asset.directory, seed=seed, configuration={"profile": profile}, toolchain=toolchain, file_roles=asset.roles,
             command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, YARD) else ' build'} --profile {profile} --seed {seed} --out OUT", bounds=asset.bounds,
-            geometry={"materials": asset.materials, "parts": asset.parts, "tileEdges": edges}, dependencies=[references[source]],
+            geometry={"materials": asset.materials, "parts": asset.parts, "tileEdges": edges}, dependencies=needed,
             anchors=[{"id": a["id"], "position": a["position"]} for a in asset.meta.get("anchors", [])],
             limitations=[VIEW_DISTANCES])
 

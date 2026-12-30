@@ -1,6 +1,7 @@
 """AF-PROP-001: harbour, storage and settlement objects."""
 from contextlib import contextmanager
 import numpy as np
+from .ground import PARTS as GROUND
 from .kit import Part
 from .surfaces import INDEX, TILE
 
@@ -1558,7 +1559,7 @@ def buoy_navigation(k):
                         _letters(k, ch, -.08, .0, .19, black, 1.312)
 
 
-PARTS = (
+PARTS = (*GROUND,
     Part("boathouse", "Boathouse with slipway", "land", boathouse),
     Part("container_red", "Shipping container, red", "land", container_red),
     Part("container_blue", "Shipping container, blue", "land", container_blue),

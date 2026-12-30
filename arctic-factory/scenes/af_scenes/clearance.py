@@ -11,7 +11,7 @@ import numpy as np
 from af_contracts import canonical
 from af_contracts.errors import ContractError
 
-from .compose import ROOT, STRUCTURES, TERRAIN, centreline
+from .compose import ROOT, TERRAIN, centreline
 
 sys.path.insert(0, str(ROOT / "producer"))
 from af_producer.glb import read_glb  # noqa: E402
@@ -118,6 +118,10 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
         if nearest < max(CAMERA_CLEARANCE, 2 * camera["near"]):
             problems.append(f"{camera['id']}: a surface is only {nearest:.2f} m away")
 
+    if not layout.get("floes"):
+        if problems:
+            raise ContractError("clearance check failed:\n  " + "\n  ".join(problems))
+        return report
     axis = centreline(canonical.read_json(Path(built) / TERRAIN / "terrain.json"))
     half = layout["floes"]["clearChannelHalfWidthMetres"]
     line = [np.array([axis(z), EYE, z]) for z in range(950, -6851, -100)]
@@ -129,9 +133,9 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
         for name, surface in surfaces.items():
             if surface.first_hit(a, b) is not None:
                 problems.append(f"{name} blocks the channel between z {a[2]:.0f} and {b[2]:.0f}")
-    eye = np.array(next(c["position"] for c in scene["cameras"] if c["id"] == "fjord-waterline"), np.float64)
+    eye = next((np.array(c["position"], np.float64) for c in scene["cameras"] if c["id"] == "fjord-waterline"), None)
     front = np.array([axis(-6850), 20.0, -6850.0])
-    for name, surface in surfaces.items():
+    for name, surface in surfaces.items() if eye is not None else ():
         if surface.first_hit(eye, front) is not None:
             problems.append(f"{name} blocks the view from fjord-waterline to the glacier front")
 

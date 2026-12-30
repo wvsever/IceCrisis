@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene-layout",
+  "sceneId": "AF-LANDSCAPE-002",
+  "title": "Greenland fjord with settlement, harbour and platforms",
+  "origin": "On the water in the fjord mouth; -Z is up-fjord, +X is right, sea level is Y = 0",
+  "extent": {"min": [-6000, -300, -11000], "max": [6000, 2000, 1000]},
+  "lodPolicies": [
+    {"id": "landform", "maxErrorPixels": 4, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [800, 2500]},
+    {"id": "glacier-ice", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [600, 2000]},
+    {"id": "floe", "maxErrorPixels": 1.5, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]},
+    {"id": "structure", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]}
+  ],
+  "tileSets": [
+    {"assetId": "AF-TERRAIN-001", "idPrefix": "terrain", "lodPolicy": "landform"},
+    {"assetId": "AF-GLACIER-001", "idPrefix": "glacier", "lodPolicy": "glacier-ice"}
+  ],
+  "floes": {
+    "assetId": "AF-SEAICE-001",
+    "lodPolicy": "floe",
+    "clearChannelHalfWidthMetres": 85,
+    "drift": "producer",
+    "keepOut": [
+      {"id": "harbour", "x": 475, "z": -3010, "radiusMetres": 75},
+      {"id": "supply-ship", "x": 330, "z": -2890, "radiusMetres": 50},
+      {"id": "icebreaker", "x": 205, "z": -3330, "radiusMetres": 70},
+      {"id": "platform-gravity", "x": -330, "z": -1500, "radiusMetres": 75},
+      {"id": "platform-jackup", "x": 250, "z": -1180, "radiusMetres": 55},
+      {"id": "platform-wellhead", "x": -265, "z": -1880, "radiusMetres": 35},
+      {"id": "boat-2", "x": 440, "z": -3085, "radiusMetres": 16},
+      {"id": "buoy-north", "x": 395, "z": -3150, "radiusMetres": 8},
+      {"id": "buoy-south", "x": 385, "z": -2790, "radiusMetres": 8},
+      {"id": "settlement-harbour-camera", "x": 425, "z": -3035, "radiusMetres": 16},
+      {"id": "settlement-icebreaker-camera", "x": 120, "z": -3440, "radiusMetres": 16},
+      {"id": "offshore-platform-camera", "x": -130, "z": -1360, "radiusMetres": 16}
+    ],
+    "explicit": []
+  },
+  "structures": {
+    "lodPolicy": "structure",
+    "maxGroundRangeMetres": 5.8,
+    "placements": [
+      {"id": "jetty-timber", "assetId": "AF-PROP-001", "part": "jetty_timber", "x": 491, "y": 0, "z": -3036, "yawDegrees": 90},
+      {"id": "quay", "assetId": "AF-PROP-001", "part": "jetty_concrete", "x": 487, "y": 0, "z": -2984, "yawDegrees": 90},
+      {"id": "church", "assetId": "AF-HOUSE-001", "part": "church", "x": 588.7, "y": "ground", "z": -3006.2, "yawDegrees": 98, "fill": "ground_large"},
+      {"id": "community-house", "assetId": "AF-HOUSE-001", "part": "greenland_large", "x": 547.1, "y": "ground", "z": -2966.1, "yawDegrees": 91, "fill": "ground_large"},
+      {"id": "house-red-1", "assetId": "AF-HOUSE-001", "part": "greenland_small_red", "x": 528.4, "y": "ground", "z": -3034.2, "yawDegrees": 86, "fill": "ground_small"},
+      {"id": "house-blue-1", "assetId": "AF-HOUSE-001", "part": "greenland_small_blue", "x": 542.4, "y": "ground", "z": -3054.9, "yawDegrees": 82, "fill": "ground_small"},
+      {"id": "house-yellow-1", "assetId": "AF-HOUSE-001", "part": "greenland_small_yellow", "x": 549.8, "y": "ground", "z": -3013.8, "yawDegrees": 92, "fill": "ground_small"},
+      {"id": "house-green-1", "assetId": "AF-HOUSE-001", "part": "greenland_small_green", "x": 534.9, "y": "ground", "z": -2992.8, "yawDegrees": 108, "fill": "ground_small"},
+      {"id": "house-blue-2", "assetId": "AF-HOUSE-001", "part": "greenland_small_blue", "x": 553.5, "y": "ground", "z": -2946.9, "yawDegrees": 101, "fill": "ground_small"},
+      {"id": "house-red-2", "assetId": "AF-HOUSE-001", "part": "greenland_small_red", "x": 597.8, "y": "ground", "z": -2964.3, "yawDegrees": 94, "fill": "ground_small"},
+      {"id": "house-yellow-2", "assetId": "AF-HOUSE-001", "part": "greenland_small_yellow", "x": 578.5, "y": "ground", "z": -3052.6, "yawDegrees": 89, "fill": "ground_small"},
+      {"id": "house-green-2", "assetId": "AF-HOUSE-001", "part": "greenland_small_green", "x": 572.0, "y": "ground", "z": -3033.9, "yawDegrees": 63, "fill": "ground_small"},
+      {"id": "house-red-3", "assetId": "AF-HOUSE-001", "part": "greenland_small_red", "x": 603.0, "y": "ground", "z": -3041.6, "yawDegrees": 77, "fill": "ground_small"},
+      {"id": "farmhouse", "assetId": "AF-HOUSE-001", "part": "norway_farmhouse", "x": 562.9, "y": "ground", "z": -2926.2, "yawDegrees": 118, "fill": "ground_large"},
+      {"id": "house-yellow-3", "assetId": "AF-HOUSE-001", "part": "greenland_small_yellow", "x": 609.5, "y": "ground", "z": -2983.4, "yawDegrees": 95, "fill": "ground_small"},
+      {"id": "hut", "assetId": "AF-HOUSE-001", "part": "hut", "x": 598.6, "y": "ground", "z": -2927.8, "yawDegrees": 138, "fill": "ground_small"},
+      {"id": "boathouse", "assetId": "AF-PROP-001", "part": "boathouse", "x": 528.0, "y": "ground", "z": -3044.2, "yawDegrees": 90},
+      {"id": "tanks", "assetId": "AF-PROP-001", "part": "fuel_tanks_small", "x": 527.6, "y": "ground", "z": -2962.1, "yawDegrees": 93, "fill": "ground_yard"},
+      {"id": "tank-large", "assetId": "AF-PROP-001", "part": "fuel_tank_large", "x": 593.5, "y": "ground", "z": -3027.8, "yawDegrees": 58, "fill": "ground_yard"},
+      {"id": "containers", "assetId": "AF-PROP-001", "part": "container_stack", "x": 514.5, "y": "ground", "z": -2976.4, "yawDegrees": 96, "fill": "ground_large"},
+      {"id": "rack-1", "assetId": "AF-PROP-001", "part": "drying_rack", "x": 530.4, "y": "ground", "z": -3072.1, "yawDegrees": 85},
+      {"id": "rack-2", "assetId": "AF-PROP-001", "part": "drying_rack", "x": 556.9, "y": "ground", "z": -3071.2, "yawDegrees": 90},
+      {"id": "radio-mast", "assetId": "AF-PROP-001", "part": "radio_mast", "x": 631.4, "y": "ground", "z": -2980.6, "yawDegrees": 24},
+      {"id": "lamp-1", "assetId": "AF-PROP-001", "part": "lamp_post", "x": 524.4, "y": "ground", "z": -3012.0, "yawDegrees": 78},
+      {"id": "lamp-2", "assetId": "AF-PROP-001", "part": "lamp_post", "x": 564.1, "y": "ground", "z": -3014.9, "yawDegrees": 101},
+      {"id": "flagpole", "assetId": "AF-PROP-001", "part": "flagpole", "x": 547.9, "y": "ground", "z": -2991.0, "yawDegrees": 351},
+      {"id": "container-red", "assetId": "AF-PROP-001", "part": "container_red", "x": 518.2, "y": "beside", "beside": "containers", "z": -2969.8, "yawDegrees": 104},
+      {"id": "crates-1", "assetId": "AF-PROP-001", "part": "crates_pile", "x": 508.1, "y": "beside", "beside": "containers", "z": -2970.7, "yawDegrees": 116},
+      {"id": "crates-2", "assetId": "AF-PROP-001", "part": "crates_pile", "x": 505.5, "y": "beside", "beside": "containers", "z": -2981.0, "yawDegrees": 176},
+      {"id": "boat-ashore", "assetId": "AF-PROP-001", "part": "boat_ashore", "x": 524.2, "y": "beside", "beside": "containers", "z": -2977.9, "yawDegrees": 181},
+      {"id": "snowmobile", "assetId": "AF-PROP-001", "part": "snowmobile_sled", "x": 505.7, "y": "beside", "beside": "containers", "z": -2974.5, "yawDegrees": 196},
+      {"id": "fishing-boat-1", "assetId": "AF-SHIP-001", "part": "fishing_boat", "x": 488, "y": 0, "z": -3046.4, "yawDegrees": 95},
+      {"id": "fishing-boat-2", "assetId": "AF-SHIP-001", "part": "fishing_boat", "x": 440, "y": 0, "z": -3085, "yawDegrees": 200},
+      {"id": "trawler", "assetId": "AF-SHIP-001", "part": "trawler", "x": 467, "y": 0, "z": -2973.0, "yawDegrees": 90},
+      {"id": "supply-ship", "assetId": "AF-SHIP-001", "part": "supply_ship", "x": 330, "y": 0, "z": -2890, "yawDegrees": 165},
+      {"id": "icebreaker", "assetId": "AF-SHIP-001", "part": "icebreaker", "x": 205, "y": 0, "z": -3330, "yawDegrees": 20},
+      {"id": "platform-gravity", "assetId": "AF-PLATFORM-001", "part": "platform_gravity", "x": -330, "y": 0, "z": -1500, "yawDegrees": 30},
+      {"id": "platform-jackup", "assetId": "AF-PLATFORM-001", "part": "platform_jackup", "x": 250, "y": 0, "z": -1180, "yawDegrees": 200},
+      {"id": "platform-wellhead", "assetId": "AF-PLATFORM-001", "part": "platform_wellhead", "x": -265, "y": 0, "z": -1880, "yawDegrees": 75},
+      {"id": "buoy-north", "assetId": "AF-PROP-001", "part": "buoy_navigation", "x": 395, "y": 0, "z": -3150, "yawDegrees": 0},
+      {"id": "buoy-south", "assetId": "AF-PROP-001", "part": "buoy_navigation", "x": 385, "y": 0, "z": -2790, "yawDegrees": 40}
+    ]
+  },
+  "cameras": [
+    {"id": "settlement-overview", "purpose": "Village, harbour and anchored ships from above the fjord", "position": [330, 75, -3130], "target": [545, 8, -2995], "verticalFovDegrees": 42, "near": 0.5, "far": 14000},
+    {"id": "settlement-harbour", "purpose": "Low boat view of the quay, the jetty and the village", "position": [425, 3.2, -3035], "target": [530, 9, -3005], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
+    {"id": "settlement-village", "purpose": "Between the houses, looking out over the harbour", "position": [618, 24, -3018], "target": [500, 5, -3010], "verticalFovDegrees": 50, "near": 0.15, "far": 14000},
+    {"id": "settlement-church", "purpose": "Church and houses against the mountain", "position": [513, 9, -3022], "target": [590, 18, -3005], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
+    {"id": "settlement-icebreaker", "purpose": "Icebreaker at anchor with the fjord wall behind", "position": [120, 4, -3440], "target": [215, 16, -3320], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
+    {"id": "offshore-platform", "purpose": "Concrete platform from a boat", "position": [-130, 4, -1360], "target": [-300, 48, -1500], "verticalFovDegrees": 50, "near": 0.3, "far": 14000},
+    {"id": "offshore-field", "purpose": "The three platforms in the fjord mouth", "position": [60, 60, -700], "target": [-60, 45, -1600], "verticalFovDegrees": 45, "near": 0.5, "far": 14000}
+  ],
+  "lighting": {
+    "assetId": "AF-LIGHT-001",
+    "profiles": [
+      {"id": "neutral-overcast", "sunAzimuthDegrees": 215, "sunElevationDegrees": 32, "sunColour": [1, 0.98, 0.95], "sunIlluminanceLux": 12000, "sky": {"recipe": "overcast", "parameters": {"zenithScale": 1.15, "horizonScale": 0.9, "cloudCover": 0.7, "cloudLuminance": 4300}}, "haze": {"colour": [0.94, 0.97, 1], "densityPerMetre": 4e-05, "heightFalloffMetres": 900}, "weather": "overcast", "exposureEv100": 12.4},
+      {"id": "clear-daylight", "sunAzimuthDegrees": 155, "sunElevationDegrees": 28, "sunColour": [1, 0.94, 0.86], "sunIlluminanceLux": 82000, "sky": {"recipe": "clear", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 4e-05, "heightFalloffMetres": 1100}, "weather": "clear", "exposureEv100": 13.7},
+      {"id": "golden-hour", "sunAzimuthDegrees": 318, "sunElevationDegrees": 9, "sunColour": [1, 0.63, 0.34], "sunIlluminanceLux": 26000, "sky": {"recipe": "golden-hour", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 3.2e-05, "heightFalloffMetres": 900}, "weather": "clear", "exposureEv100": 11.7},
+      {"id": "afternoon-daylight", "sunAzimuthDegrees": 228, "sunElevationDegrees": 30, "sunColour": [1, 0.94, 0.86], "sunIlluminanceLux": 82000, "sky": {"recipe": "clear", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 4e-05, "heightFalloffMetres": 1100}, "weather": "clear", "exposureEv100": 13.7}
+    ]
+  },
+  "clearanceAnchors": [
+    {"id": "channel-mouth", "terrainAnchor": "channel-mouth", "radiusMetres": 85},
+    {"id": "channel-start", "terrainAnchor": "channel-start", "radiusMetres": 85},
+    {"id": "channel-middle", "terrainAnchor": "channel-middle", "radiusMetres": 85},
+    {"id": "glacier-viewpoint", "terrainAnchor": "glacier-viewpoint", "radiusMetres": 85},
+    {"id": "landing-1", "terrainAnchor": "shore-landing-1", "radiusMetres": 20},
+    {"id": "landing-2", "terrainAnchor": "shore-landing-2", "radiusMetres": 20},
+    {"id": "landing-3", "terrainAnchor": "shore-landing-3", "radiusMetres": 20}
+  ],
+  "adapters": [
+    {"game": "arctic-leap", "status": "untested"},
+    {"game": "ice-race", "status": "untested"},
+    {"game": "last-ice", "status": "untested"}
+  ],
+  "limitations": [
+    "Greenland-inspired artistic composition with generic buildings, ships and platforms; not a real place.",
+    "No game adapter has been tested. Collision and navigation belong to the games.",
+    "Lighting has only been reviewed on a software renderer.",
+    "An oil field, a drilling rig and a village would not lie this close together; the scene shows the objects side by side."
+  ]
+}

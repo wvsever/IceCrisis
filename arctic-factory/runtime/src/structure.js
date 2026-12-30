@@ -151,13 +151,14 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, macro
   const gloss = mix(r.z, stats.z.add(r.z.sub(0.8).mul(0.5)).add(chalk), painted.mul(covered)).add(dirt.mul(0.2)).toVar();
   const filtered = pow(pow(gloss, 4).add(stats.y.mul(2).mul(spread.mul(1.6).saturate())).min(1), 0.25);
 
-  const snow = snowSurface(), lifted = normalize(N.add(bump)).y.sub(N.y);
+  // The snow relief is projected from above, so on a steep roof it would stretch into streaks; it fades out there.
+  const snow = snowSurface(), lie = smoothstep(0.6, 0.95, N.y).toVar(), lifted = normalize(N.add(bump)).y.sub(N.y);
   const cover = snowCover(0.5, { edge: r.w.sub(0.9).mul(-0.5).mul(solid), relief: lifted.mul(0.5) }).max(snowy).toVar();
   const wet = mask.b.mul(glass.oneMinus());
   const rough = mix(mix(filtered, float(0.07), glass), snow.roughness, cover);
   const material = finish(new StructureMaterial({ name: STRUCTURE_MATERIAL }), {
     color: mix(mix(weathered, paint.mul(inside), glass).mul(mix(float(1), float(0.6), wet)), snow.color, cover),
-    roughness: mix(rough, float(0.25), wet), bump: mix(bump, snow.bump, cover), ao: mask.g.mul(mix(r.w, float(1), cover.max(glass))), normal: normalize(N),
+    roughness: mix(rough, float(0.25), wet), bump: mix(bump, snow.bump.mul(lie), cover), ao: mask.g.mul(mix(r.w, float(1), cover.max(glass))), normal: normalize(N),
   });
   material.metalnessNode = is('metal').mul(cover.oneMinus()).mul(dirt.mul(0.6).oneMinus()).mul(0.8);
   material.glazed = glass.mul(cover.oneMinus());
