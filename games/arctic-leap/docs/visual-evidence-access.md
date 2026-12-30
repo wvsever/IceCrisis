@@ -46,3 +46,12 @@ Use the original artifact while it is unexpired. Keep durable text defect refere
 ## Outstanding qualification
 
 Full catalogue schema, cross-agent capability checks, actual positive staged adult DEV/TST captures, integration with the final F/G manifest interfaces and independent matched correction review remain outstanding. The recorded connector handoff and original visual inspection are observed; CI for this tooling change and execution of the new consumer script remain to be verified separately. This does not close #646 or confer release authority.
+
+
+## Transport and provenance cross-check (30 December 2026)
+
+The consumer now verifies the VPT-01A transport index, its complete retained file set, build inventory digest and omitted attachment-to-original mappings. It checks VPT-01F provenance against the capture receipt, observed GLB response, requested and actual backend and original PNG digest. Historical archives lacking these new records remain explicitly labelled historical-index-unavailable or historical-provenance-unavailable; these labels are not full provenance qualification.
+
+Observed connector downloads: [WebGPU](https://github.com/wvsever/IceCrisis/actions/runs/52751832549/artifacts/18241087756), [WebGL 2](https://github.com/wvsever/IceCrisis/actions/runs/52751832549/artifacts/18241508529), [earlier WebGPU](https://github.com/wvsever/IceCrisis/actions/runs/52751239199/artifacts/18241486970). All three archives passed the transport/provenance validator and all twelve original PNGs decoded at 1920 x 1080 with matching receipt SHA-256. The two WebGPU archives have four matched configurations, state hashes and PNG hashes. The WebGL 2 first-session spawn original was visually opened. These are legacy targeted witnesses, not adult staged evidence or an independent correction review.
+
+Run the new unit fixtures from game/ci with python -m unittest -v test_vpt_transport. Twelve tests passed locally, including wrong backend, wrong observed model, wrong PNG digest, invalid attachment mapping, changed bytes and unexpected files. The full integrated consumer execution and exact-head GitHub Actions checks remain separate verification tasks.
