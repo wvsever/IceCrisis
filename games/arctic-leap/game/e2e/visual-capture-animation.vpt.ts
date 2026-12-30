@@ -6,6 +6,7 @@ import { ANIMATION_SCENARIOS, animationSeed, buildAnimationPlan } from './visual
 import { sha256 } from './runtime-evidence.mjs';
 import { generateCourse } from '../src/world/generate';
 import { divergence } from './replay-contract';
+import { requireAnimationFrame, summarizeAnimationFrames } from './visual-capture-animation-observations';
 
 for (const scenario of ANIMATION_SCENARIOS) {
   test('VPT-01D animation: ' + scenario, async ({ browser, baseURL }, info) => {
@@ -36,13 +37,15 @@ for (const scenario of ANIMATION_SCENARIOS) {
       .toEqual(plan.checkpoints.map(({ catchCooldown: _, ...checkpoint }) => checkpoint));
     for (const [i, capture] of run.captures.entries())
       expect(capture.frame.state.bear.catchCooldown).toBeCloseTo(plan.checkpoints[i]!.catchCooldown, 8);
+    const observations = run.captures.map(c => requireAnimationFrame(c.frame.animation,c.tick,c.frame.state.bear.mode));
+    const coverage = summarizeAnimationFrames(observations);
     const planSha256 = sha256(JSON.stringify(plan));
     const report = { protocol: plan.protocol, scenario, planSha256, checkout: run.checkout,
       courseSha256: run.courseSha256, tapeSha256: run.tapeSha256, model: settings.model, backend,
-      groups: plan.groups, checkpoints: plan.checkpoints,
-      limitations: ['Screenshots are not proof of continuous motion; no clip, bone or shake phase telemetry exposed by DebugView.',
+      groups: plan.groups, checkpoints: plan.checkpoints, animationObservationSchema: 1, coverage,
+      limitations: ['Observed clip weights and posed rig joint origins are CPU presentation telemetry, not proof of visible pixels, actual paw sole contact or continuous motion.',
         'Acceleration/deceleration labels describe input transitions, not measured physical acceleration.',
-        'Wet-fur shake window is scheduled after recovery; independent image inspection must confirm visible shake.',
+        'Shake controller spray phase is observed; independent image inspection must confirm visible shake.',
         'Steady gameplay camera and low quality; not an anatomical or artistic acceptance.'] };
     await writeFile(join(out, 'animation-plan.json'), JSON.stringify(plan, null, 2), { flag: 'wx' });
     await writeFile(join(out, 'animation-index.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
@@ -60,5 +63,10 @@ for (const scenario of ANIMATION_SCENARIOS) {
       '<h1>' + scenario + ' · ' + backend + '</h1><p>Plan SHA-256: ' + planSha256 + '</p><p><a href="frames/capture-run.json">Original capture manifest</a></p>' +
       groups, { flag: 'wx' });
     await info.attach('animation-index.json', { path: join(out, 'animation-index.json'), contentType: 'application/json' });
+    // Preserve originals and diagnostic report even if the required phase is absent.
+    if (scenario === 'recovery') {
+      expect(coverage.maxObservedWetness,'observed wet recovery').toBeGreaterThan(0);
+      expect(coverage.shakeTicks.length,'observed shake phase').toBeGreaterThan(0);
+    }
   });
 }

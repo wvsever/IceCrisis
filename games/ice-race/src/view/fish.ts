@@ -1,5 +1,6 @@
 import { AnimationMixer, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, type Vector3 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { swell, type Fall } from '../sim/calving.ts';
 import { FISH, isThere, leapAt, nextLeap } from '../sim/fish.ts';
 import type { Race } from '../sim/race.ts';
 import type { Models } from './models.ts';
@@ -31,7 +32,7 @@ export class Shoal {
       return { ...f, ring, up: false, x: 0, z: 0 };
     });
   }
-  update(race: Race | null, part: number, seconds: number, eye: Vector3) {
+  update(race: Race | null, part: number, seconds: number, eye: Vector3, falls: readonly Fall[]) {
     this.root.visible = !!race;
     if (!race) return;
     const tick = race.tick - 1 + part;
@@ -39,14 +40,14 @@ export class Shoal {
       const spot = FISH[n]!, near = Math.hypot(spot.a.x - eye.x, spot.a.z - eye.z) < FAR, away = race.fish[n]!, leap = near ? leapAt(n, tick) : null, here = !!leap && isThere(leap.from, away);
       f.root.visible = here;
       if (here) {
-        f.root.position.set(leap.x, leap.y, leap.z); f.root.rotation.set(-leap.pitch, leap.yaw, 0); f.mixer.update(seconds * 2.2);
+        f.root.position.set(leap.x, leap.y + swell(falls, leap.x, leap.z, 6).h, leap.z); f.root.rotation.set(-leap.pitch, leap.yaw, 0); f.mixer.update(seconds * 2.2);
         if (!f.up) this.spray.burst(leap.x, leap.z, 2.5);
         f.x = leap.x; f.z = leap.z;
       } else if (f.up && near && !leap) this.spray.burst(f.x, f.z, 4);
       f.up = here;
       const next = nextLeap(n, tick), sign = 1 - next.wait / 66;
       f.ring.visible = near && !here && sign > 0 && isThere(tick + next.wait, away);
-      if (f.ring.visible) { const k = (sign * 2.5) % 1; f.ring.position.set(next.at.x, 0.06, next.at.z); f.ring.scale.setScalar(0.3 + k * 2); f.ring.material.opacity = (1 - k) * 0.75; }
+      if (f.ring.visible) { const k = (sign * 2.5) % 1; f.ring.position.set(next.at.x, 0.06 + swell(falls, next.at.x, next.at.z, 6).h, next.at.z); f.ring.scale.setScalar(0.3 + k * 2); f.ring.material.opacity = (1 - k) * 0.75; }
     });
   }
 }

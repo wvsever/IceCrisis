@@ -1,3 +1,4 @@
+import { BLOCK, fallsAt, swell, type Fall } from './calving.ts';
 import { FISH, FISH_AWAY, isThere, leapAt, REACH } from './fish.ts';
 import { bank, LENGTH, locate, OBSTACLES, pointAt, slushFrom, wrap } from './track.ts';
 
@@ -7,7 +8,7 @@ export const RATE = 60, DT = 1 / RATE, LAPS = 3, MIN_PLAYERS = 2, MAX_PLAYERS = 
 export const COUNTDOWN = 4 * RATE;
 /** How long a fish makes a boat faster, in ticks. */
 export const BOOST = 2.5 * RATE;
-const TUNE = { thrust: 15, boost: 9, brake: 13, reverse: 7, drag: 0.0127, resist: 0.12, slush: 1.5, grip: 3.1, turn: 1.45, bounce: 0.45 };
+const TUNE = { thrust: 15, boost: 9, brake: 13, reverse: 7, drag: 0.0127, resist: 0.12, slush: 1.5, grip: 3.1, turn: 1.45, bounce: 0.45, wave: 13, shove: 26 };
 /** A boat is two circles, one towards the bow and one towards the stern. */
 const HULL = { radius: 1.05, apart: 1.25 };
 
@@ -24,14 +25,14 @@ export const encode = (gas: number, wheel: number) => (gas + 1) * 3 + wheel + 1;
 export const IDLE = encode(0, 0);
 export const isControl = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 8;
 
-export interface Race { tick: number; boats: Boat[]; /** For each fish the tick until which it stays away. */ fish: number[] }
+export interface Race { tick: number; boats: Boat[]; /** For each fish the tick until which it stays away. */ fish: number[]; /** Decides when and where ice falls. */ seed: number }
 export interface Bump { boat: number; power: number }
 
 export function gridBoat(place: number): Boat {
   const s = -5 - Math.floor(place / 2) * 7 - (place % 2) * 2.5, side = place % 2 ? 4 : -4, p = pointAt(s, side);
   return { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), vx: 0, vz: 0, spin: 0, helm: 0, progress: s, side, finish: 0, boost: 0 };
 }
-export const newRace = (boats: number): Race => ({ tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => gridBoat(n)), fish: FISH.map(() => -COUNTDOWN - 1e4) });
+export const newRace = (boats: number, seed = 1): Race => ({ tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => gridBoat(n)), fish: FISH.map(() => -COUNTDOWN - 1e4), seed });
 
 function drive(b: Boat, control: number) {
   const gas = Math.floor(control / 3) - 1, wheel = (control % 3) - 1, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
@@ -46,6 +47,20 @@ function drive(b: Boat, control: number) {
   b.yaw += b.spin * DT;
   b.x += b.vx * DT; b.z += b.vz * DT;
   if (b.boost > 0) b.boost--;
+}
+
+/** Metres between a boat and the ice beside it. */
+export const roomOf = (b: Boat) => bank(b.progress, b.side < 0 ? -1 : 1).edge - Math.abs(b.side);
+/** Waves push boats down their slope, and turn those they catch from the side. Ice that comes up again throws them aside. */
+function ride(b: Boat, falls: readonly Fall[]) {
+  const w = swell(falls, b.x, b.z, roomOf(b)), steep = Math.hypot(w.sx, w.sz), push = (TUNE.wave * DT) / Math.max(1, steep);
+  b.vx -= w.sx * push; b.vz -= w.sz * push;
+  b.spin += (Math.cos(b.yaw) * w.sx - Math.sin(b.yaw) * w.sz) * -0.5 * push;
+  for (const { spot, t } of falls) {
+    if (t < 0 || t > BLOCK.seconds) continue;
+    const dx = b.x - spot.x, dz = b.z - spot.z, d = Math.hypot(dx, dz) || 1;
+    if (d < BLOCK.radius) { const kick = TUNE.shove * (1 - d / BLOCK.radius) * DT; b.vx += (dx / d) * kick; b.vz += (dz / d) * kick; }
+  }
 }
 
 /** A bear catches a fish that leaps past it. The nearest bear gets it. */
@@ -118,7 +133,8 @@ export function step(race: Race, controls: readonly number[]): Bump[] {
   race.tick++;
   if (race.tick <= 0) return bumps;
   const before = boats.map((b) => b.progress);
-  boats.forEach((b, n) => drive(b, b.finish ? IDLE : controls[n] ?? IDLE));
+  const falls = fallsAt(race.seed, race.tick);
+  boats.forEach((b, n) => { drive(b, b.finish ? IDLE : controls[n] ?? IDLE); if (falls.length) ride(b, falls); });
   for (let i = 0; i < boats.length; i++) for (let j = i + 1; j < boats.length; j++) {
     if (boats[i]!.finish || boats[j]!.finish) continue;
     const power = hitBoats(boats[i]!, boats[j]!);

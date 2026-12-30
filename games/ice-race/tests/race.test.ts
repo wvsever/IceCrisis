@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOOST, encode, IDLE, isControl, LAPS, newRace, pack, ranking, RATE, speedOf, step, unpack, type Race } from '../src/sim/race.ts';
+import { fallsAt, LASTS, SPOTS, swell, WARNING } from '../src/sim/calving.ts';
 import { FISH, FISH_AWAY, leapAt } from '../src/sim/fish.ts';
 import { bank, BERGS, between, distanceToLine, LENGTH, LINE, locate, OBSTACLES, pointAt, SAMPLES, SHORE, slushFrom } from '../src/sim/track.ts';
 import { bot } from './bot.ts';
@@ -110,7 +111,7 @@ describe('race', () => {
   it('goes on the same from a snapshot', () => {
     const race = newRace(3); go(race);
     for (let n = 0; n < 600; n++) step(race, race.boats.map((b) => bot(b)));
-    const copy: Race = { tick: race.tick, boats: race.boats.map((b) => unpack(pack(b))), fish: [...race.fish] };
+    const copy: Race = { tick: race.tick, boats: race.boats.map((b) => unpack(pack(b))), fish: [...race.fish], seed: race.seed };
     for (let n = 0; n < 20; n++) { const keys = race.boats.map((b) => bot(b)); step(race, keys); step(copy, keys); }
     race.boats.forEach((b, n) => { expect(Math.hypot(b.x - copy.boats[n]!.x, b.z - copy.boats[n]!.z)).toBeLessThan(0.01); });
   });
@@ -126,7 +127,7 @@ describe('race', () => {
     let tick = 1; while (!leapAt(0, tick + 1) || leapAt(0, tick + 1)!.part < 0.3) tick++;
     const race = newRace(1); race.tick = tick; const f = leapAt(0, tick + 1)!, p = locate(f.x, f.z, FISH[0]!.s);
     Object.assign(race.boats[0]!, { x: f.x, z: f.z, yaw: Math.atan2(p.tx, p.tz), progress: p.s, side: p.side });
-    const quick = race.boats[0]!, slow: Race = { tick, boats: [{ ...quick }], fish: race.fish.map(() => Infinity) };
+    const quick = race.boats[0]!, slow: Race = { tick, boats: [{ ...quick }], fish: race.fish.map(() => Infinity), seed: 1 };
     for (let n = 0; n < 100; n++) { step(race, [encode(1, 0)]); step(slow, [encode(1, 0)]); }
     expect(quick.boost).toBe(BOOST - 99);
     expect(speedOf(quick)).toBeGreaterThan(speedOf(slow.boats[0]!) + 4);
@@ -142,6 +143,37 @@ describe('race', () => {
     step(race, []);
     expect(race.boats.filter((b) => b.boost).length).toBe(1);
     expect(race.boats[2]!.boost).toBe(0);
+  });
+  it('drops ice into the channel beside both walls, again and again, with a warning', () => {
+    for (const s of SPOTS.flat()) { const p = locate(s.x, s.z, s.s), { edge } = bank(p.s, -1); expect(-p.side).toBeLessThan(edge - 2.5); expect(edge + p.side + 6).toBeGreaterThan(8); }
+    for (const seed of [1, 77, 123456]) {
+      const seen = new Map<number, { from: number; to: number; wall: number }>();
+      for (let tick = 0; tick < 100 * RATE; tick++) for (const f of fallsAt(seed, tick)) { const o = seen.get(f.id); if (o) o.to = f.t; else seen.set(f.id, { from: f.t, to: f.t, wall: f.spot.wall }); }
+      for (const wall of [0, 1]) expect([...seen.values()].filter((f) => f.wall === wall).length).toBeGreaterThan(8);
+      for (const f of seen.values()) expect(f.from).toBeLessThan(-WARNING);
+    }
+    expect(JSON.stringify(fallsAt(5, 900))).toBe(JSON.stringify(fallsAt(5, 900)));
+    expect([1, 2, 3, 4, 5, 6].map((seed) => JSON.stringify(fallsAt(seed, 900).map((f) => f.t))).filter((v, n, all) => all.indexOf(v) === n).length).toBeGreaterThan(3);
+  });
+  it('has waves that run outwards, die down and slope as their height says', () => {
+    const spot = SPOTS[0]![1]!, high = (t: number, r: number) => swell([{ id: 0, spot, t }], spot.x + r, spot.z, 9).h;
+    expect(high(1, 10)).toBeGreaterThan(1.5); expect(Math.abs(high(1, 45))).toBeLessThan(0.01); expect(high(4, 40)).toBeGreaterThan(0.4); expect(high(4, 40)).toBeLessThan(high(1, 10));
+    expect(Math.abs(high(LASTS - 0.01, 75))).toBeLessThan(0.02);
+    for (const [x, z] of [[8, 3], [-6, 9], [14, -5]] as const) {
+      const f = [{ id: 0, spot, t: 1.3 }], a = swell(f, spot.x + x, spot.z + z, 9), b = swell(f, spot.x + x + 1e-4, spot.z + z, 9), c = swell(f, spot.x + x, spot.z + z + 1e-4, 9);
+      const fall = Math.abs(a.h) * 0.06; // The slope leaves out that the wave gets lower further out.
+      expect(Math.abs((b.h - a.h) / 1e-4 - a.sx)).toBeLessThan(fall + 0.01); expect(Math.abs((c.h - a.h) / 1e-4 - a.sz)).toBeLessThan(fall + 0.01);
+    }
+  });
+  it('moves boats with the waves, and never leaves one under the ice', () => {
+    let tick = 0; while (!fallsAt(1, tick).some((f) => f.t >= 0)) tick++;
+    const { spot } = fallsAt(1, tick).find((f) => f.t >= 0)!, race = newRace(2); race.tick = tick - 1;
+    [0.4, 9].forEach((off, n) => { const x = spot.x + spot.dx * off, z = spot.z + spot.dz * off, p = locate(x, z, spot.s); Object.assign(race.boats[n]!, { x, z, yaw: Math.atan2(p.tx, p.tz), progress: p.s, side: p.side }); });
+    const from = race.boats.map((b) => ({ x: b.x, z: b.z })); let fastest = 0;
+    for (let n = 0; n < 4 * RATE; n++) { step(race, []); fastest = Math.max(fastest, speedOf(race.boats[1]!)); }
+    expect(fastest).toBeGreaterThan(1.5);
+    expect(Math.hypot(race.boats[0]!.x - spot.x, race.boats[0]!.z - spot.z)).toBeGreaterThan(3);
+    for (const [n, b] of race.boats.entries()) expect(Math.hypot(b.x - from[n]!.x, b.z - from[n]!.z)).toBeLessThan(20);
   });
   it('only knows nine controls', () => {
     expect([0, 8].every(isControl)).toBe(true);

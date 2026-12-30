@@ -18,6 +18,7 @@ import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simu
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
+import { sampleAnimationFrame, type AnimationFrame } from './animation-evidence';
 import { BearAnimation, climbLead, FishAnimation, flightPitch, smoothFlightPitch, type BearAnimationSnapshot } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
@@ -103,6 +104,7 @@ export class SceneView {
   /** Smoothed cosmetic lower-hemisphere snow contribution. */
   private bounce: number | undefined;
   private presentedBearLighting: BearLightingFrame | null = null;
+  private presentedAnimation: AnimationFrame | null = null;
   private readonly ground: Color;
   private readonly shake: Shake;
   private readonly weathering = new CoatHistory();
@@ -135,6 +137,7 @@ export class SceneView {
     return instance ? { tick: presented.tick, instance, coat: this.fur?.drawn() ?? null, surface: this.diagnosticSurface } : null;
   }
   bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
+  animationReport() { return this.presentedAnimation ? structuredClone(this.presentedAnimation) : null; }
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -322,7 +325,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.bounce = undefined; this.presentedBearLighting = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Capture before old-device teardown, independently of native resources. */
   recoveryHistory(): SceneRecoveryHistory {
@@ -414,6 +417,11 @@ export class SceneView {
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
     const weather = this.weathering.sample(alpha);
     this.fur?.weather(weather);
+    // Existing debug-only observation lane. Sample the posed rig once and
+    // publish only after the actual backend completes this picture.
+    const animation = this.cameraEvidence && this.bearClips ? sampleAnimationFrame(this.bear,
+      this.bearClips.snapshot(), state.tick, time, this.shake.sprayPhase, weather,
+      (bear.mode === 'ice' || bear.mode === 'climb') && poses[bear.floe] ? { id: bear.floe, pose: poses[bear.floe]! } : null) : null;
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear, this.shake.sprayPhase);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
@@ -462,6 +470,7 @@ export class SceneView {
         observePresentation();
         if (evidence) this.cameraEvidence?.record(evidence);
         if (lighting) this.presentedBearLighting = lighting;
+        this.presentedAnimation = animation;
       });
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
@@ -494,6 +503,7 @@ export class SceneView {
     observePresentation();
     if (evidence) this.cameraEvidence?.record(evidence);
     if (lighting) this.presentedBearLighting = lighting;
+    this.presentedAnimation = animation;
   }
 
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */

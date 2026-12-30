@@ -23,6 +23,7 @@ async function snapshot(page: Page) {
     const graphics = view.graphics(), drawn = view.drawn();
     return {
       state: structuredClone(view.state()), camera: view.renderedCamera()?.latest ?? null,
+      animation: view.bearAnimation?.() ?? null,
       aim: view.aim(), desiredCamera: view.desiredCamera(), graphics, bearProvenance: view.bearProvenance(),
       context: h.gpu10Context(),
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
@@ -68,7 +69,7 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
 /** Keep timing counters out of reproducibility comparisons; the original diagnostic
  * receipt retains them. State and presented camera must not advance during capture. */
 function stableFrame(frame: Snapshot) {
-  return { state: frame.state, camera: frame.camera, desiredCamera: frame.desiredCamera,
+  return { state: frame.state, camera: frame.camera, animation: frame.animation, desiredCamera: frame.desiredCamera,
     aim: frame.aim, context: frame.context, viewport: frame.viewport, drawn: frame.drawn, bearProvenance: frame.bearProvenance,
     backend: frame.graphics.backend, completed: frame.graphics.gpuFramesCompleted ?? null };
 }
