@@ -14,16 +14,19 @@ if manifest["issues"] or len(cases) != len(set(cases)) or [c["id"] for c in capt
     raise ValueError("Incomplete or inconsistent capture catalogue")
 if {p.name for p in source.glob("*.png")} != {c + ".png" for c in cases}:
     raise ValueError("Missing or unexpected PNG evidence")
+backend = manifest["backend"]["actual"]
+if backend not in ("webgpu", "webgl2") or backend != manifest["backend"]["requested"]:
+    raise ValueError("Wrong backend")
 width, height = manifest["width"], manifest["height"]
 if (width, height) != (1920, 1080):
     raise ValueError("Expected full-HD evidence")
 thumb_w, thumb_h, row_h = 480, 270, 294
 sheet = Image.new("RGB", (3 * thumb_w, 36 + ((len(cases) + 2) // 3) * row_h), "#171717")
 draw = ImageDraw.Draw(sheet)
-draw.text((10, 10), f"Ice Race | {manifest['commit']} | {len(cases)} views | WebGL 2 compatibility", fill="white")
+draw.text((10, 10), f"Ice Race | {manifest['commit']} | {len(cases)} views | {backend} | {manifest['graphics']}", fill="white")
 hashes = set()
 for i, capture in enumerate(captures):
-    if capture["file"] != capture["id"] + ".png" or capture["backend"] != "webgl2":
+    if capture["file"] != capture["id"] + ".png" or capture["backend"] != backend:
         raise ValueError("Wrong screenshot identity/backend")
     data = (source / capture["file"]).read_bytes()
     digest = hashlib.sha256(data).hexdigest()

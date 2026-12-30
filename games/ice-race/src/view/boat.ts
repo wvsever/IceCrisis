@@ -1,6 +1,8 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type AnimationMixer, type Material, type Texture, type PerspectiveCamera,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshStandardMaterial, SkinnedMesh, Sprite, Vector3, type AnimationMixer, type Material, type Texture, type PerspectiveCamera,
 } from 'three';
+import { MeshBasicNodeMaterial, SpriteNodeMaterial } from 'three/webgpu';
+import { attribute, texture, vec3, vec4 } from 'three/tsl';
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
 import { swell, type Fall } from '../sim/calving.ts';
@@ -9,6 +11,7 @@ import { Driver } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
 import type { Models } from './models.ts';
+import { hazed } from './film.ts';
 
 function label(name: string, color: string) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
@@ -17,8 +20,9 @@ function label(name: string, color: string) {
   x.fillStyle = 'rgba(5,26,38,.78)'; x.beginPath(); x.roundRect(l, 8, w, 80, 16); x.fill();
   x.fillStyle = color; x.beginPath(); x.roundRect(l + 16, 28, 14, 40, 5); x.fill();
   x.fillStyle = '#f2fafd'; x.textBaseline = 'middle'; x.fillText(name, l + 44, 50, w - 60);
-  const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace;
-  const s = new Sprite(new SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false, toneMapped: false })); s.renderOrder = 5;
+  // Its colours are those of the finished picture, so they are read as they are.
+  const map = new CanvasTexture(c), m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, fog: false }), at = texture(map); m.colorNode = at;
+  const s = new Sprite(m); s.renderOrder = 5; m.addEventListener('dispose', () => map.dispose());
   return s;
 }
 
@@ -37,7 +41,9 @@ class Wake {
     for (let n = 0; n < TRAIL - 1; n++) { const k = n * 2; index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
     for (const [name, data, size] of [['position', this.at, 3], ['color', this.tint, 4], ['uv', this.uv, 2]] as const) { const a = new BufferAttribute(data, size); a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); }
     g.setIndex(index);
-    this.mesh = new Mesh(g, new MeshBasicMaterial({ map: foam, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: DoubleSide }));
+    const m = new MeshBasicNodeMaterial({ transparent: true, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: DoubleSide });
+    m.colorNode = vec4(hazed(vec3(223 / 255, 224 / 255, 225 / 255)), texture(foam).a.mul(attribute<'vec4'>('color', 'vec4').a));
+    this.mesh = new Mesh(g, m);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
   clear() { this.points.length = 0; }
@@ -142,5 +148,9 @@ export class BoatView {
     }
     return { caught, fired, landed };
   }
-  dispose() { this.root.removeFromParent(); this.wake.mesh.removeFromParent(); this.wake.mesh.geometry.dispose(); for (const m of this.own) { m.map?.dispose(); m.dispose(); } this.tag?.material.map?.dispose(); this.tag?.material.dispose(); }
+  dispose() {
+    // The renderer remembers everything that it has drawn until it is told; shapes and materials that boats share stay.
+    for (const top of [this.root, this.wake.mesh]) top.traverse((o) => { o.dispose(); if (o instanceof SkinnedMesh) o.skeleton.dispose(); });
+    (this.wake.mesh.material as Material).dispose(); this.root.removeFromParent(); this.wake.mesh.removeFromParent(); this.wake.mesh.geometry.dispose(); for (const m of this.own) { m.map?.dispose(); m.dispose(); } this.tag?.material.dispose();
+  }
 }

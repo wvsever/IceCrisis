@@ -4,7 +4,7 @@ import { REFUSED, TAKEN_OVER, type FromClient, type FromServer } from './protoco
 export class Connection {
   race: string | null;
   private socket: WebSocket | null = null;
-  private tries = 0;
+  private tries = 0; private closed = false;
   private readonly name: string;
   private readonly hear: (m: FromServer) => void;
   private readonly status: (s: 'open' | 'lost' | 'elsewhere' | 'refused') => void;
@@ -13,8 +13,11 @@ export class Connection {
     this.open();
   }
   send(m: FromClient) { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(m)); }
+  /** Leaves the race for good. */
+  close() { this.closed = true; this.socket?.close(); }
 
   private open() {
+    if (this.closed) return;
     const url = new URL('ws', location.href.split(/[?#]/)[0]); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = this.socket = new WebSocket(url);
     socket.onopen = () => { this.tries = 0; this.status('open'); this.send({ t: 'join', race: this.race, name: this.name, token: this.race && ticket(this.race) }); };
@@ -24,6 +27,7 @@ export class Connection {
       this.hear(m);
     };
     socket.onclose = (e) => {
+      if (this.closed) return;
       if (e.code === TAKEN_OVER) return this.status('elsewhere');
       if (e.code === REFUSED) return this.status('refused');
       this.status('lost'); // The boat waits only two seconds, so the first attempts follow quickly.
