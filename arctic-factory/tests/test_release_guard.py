@@ -151,6 +151,8 @@ class ReleaseGuard(unittest.TestCase):
                 self.write(self.repo / name, data)
                 self.rejects(guard.check_games, f"{name}: not a file that the owner approved")
                 (self.repo / name).unlink()
+        self.write(self.repo / "games/arctic-leap/game/dist/backdrops/fjord-land.png", (REPO / guard.BACKDROPS / "fjord-land.png").read_bytes())
+        self.assertEqual(self.main(), 0, self.output)  # a local build of the game
         self.write(self.game / "public/land.png", data)
         self.rejects(guard.check_games, "games/ice-race/public/land.png: an approved picture in another place")
 

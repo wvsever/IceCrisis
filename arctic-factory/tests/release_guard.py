@@ -35,6 +35,7 @@ PUBLIC_DIRECTORY = re.compile(r"""\bpublicDir\s*:\s*['"`]([^'"`\n]+)['"`]""")
 # Pictures made by runtime/panorama.mjs that the owner allows in a game. Exactly these bytes, at exactly these places.
 # The decision is recorded in games/arctic-leap/docs/owner-approved-models.md. Only the owner may add to this list.
 BACKDROPS = "games/arctic-leap/game/public/backdrops/"
+BUILT = re.compile(r"^games/arctic-leap/game/(?:dist|dist-staged/(?:dev|tst))/backdrops/")  # builds of that game, never committed
 APPROVED = {
     BACKDROPS + "fjord-daylight.webp": "2a7424ef7f65aebe6bc2c2190c65d03c117b19b5ccecb61a9d044c1582dca65c",
     BACKDROPS + "fjord-overcast.webp": "7f3b89da1ffc1a00816af7eb2e9a60811f9d8a01ec84b2c71540054f604fb277",
@@ -95,7 +96,7 @@ def check_games(root: Path, known: Mapping[str, str] | None = None, skipped: fro
         digest = hashlib.sha256(data).hexdigest()
         if name.startswith(BACKDROPS) and APPROVED.get(name) != digest:
             problems.append(f"{name}: not a file that the owner approved")
-        elif digest in APPROVED.values() and APPROVED.get(name) != digest:
+        elif digest in APPROVED.values() and APPROVED.get(BUILT.sub(BACKDROPS, name)) != digest:
             problems.append(f"{name}: an approved picture in another place")
         if len(relative.parts) > 1:
             scanned[relative.parts[0]] += 1
