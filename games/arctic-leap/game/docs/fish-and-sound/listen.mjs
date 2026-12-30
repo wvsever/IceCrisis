@@ -1,0 +1,34 @@
+// Writes today's sounds and the sketches as WAV files, to compare them by ear: node docs/fish-and-sound/listen.mjs FOLDER
+import fs from 'node:fs';
+import { createServer } from 'vite';
+const out = process.argv[2];
+if (!out) throw new Error('Give a folder outside the repository for the WAV files.');
+const v = await createServer({ configFile: false, root: new URL('../..', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom' });
+const P = await v.ssrLoadModule('/docs/fish-and-sound/sketches.ts'), Y = await v.ssrLoadModule('/src/audio/synth.ts'), M = await v.ssrLoadModule('/src/audio/mapping.ts');
+const R = 44100, dB = (d) => 10 ** (d / 20); fs.mkdirSync(out, { recursive: true });
+const level = (ch, l, avg) => { const g = dB(l) / Y.loudness(ch, R, avg); return ch.map((c) => c.map((x) => x * g)); };
+const save = (n, ch, gain = 1) => { const c = ch.length === 1 ? [ch[0], ch[0]] : ch, N = c[0].length; let pk = 0; for (const a of c) for (const x of a) pk = Math.max(pk, Math.abs(x)); gain = Math.min(gain, .9 / pk); const b = Buffer.alloc(44 + N * 4); b.write('RIFF', 0); b.writeUInt32LE(36 + N * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(R, 24); b.writeUInt32LE(R * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(N * 4, 40); for (let i = 0; i < N; i++) for (let k = 0; k < 2; k++) b.writeInt16LE(Math.round(c[k][i] * gain * 32767), 44 + i * 4 + k * 2);
+  fs.writeFileSync(`${out}/${n}.wav`, b); return pk; };
+const put = (o, ch, at, g = 1) => { const s = Math.round(at * R), n = o[0].length; for (let k = 0; k < 2; k++) { const c = ch[k] ?? ch[0]; for (let i = 0; i < c.length && s + i < n; i++) o[k][s + i] += c[i] * g; } };
+const T = 26, now = [0, 1].map(() => new Float32Array(T * R)), next = [0, 1].map(() => new Float32Array(T * R));
+const old = (n) => level(Y.synthesize(n), M.CUES[n].level), bed = level(Y.synthesize('ambience'), M.AMBIENCE_LEVEL, true); for (let t = 0; t < T; t += bed[0].length / R) put(now, bed, t);
+const LV = { step: -29, breath: -31, splash: -15, climb: -19, shake: -20, 'fish out': -22, 'fish in': -21, catch: -16, 'ice crack': -25, 'ice groan': -31 };
+const neu = (n, k = 0) => level(P.make(n, k), LV[n]);
+const w = level(P.make('wind'), -35, true), l = level(P.make('lap'), -35, true), F = 2;
+const loop = (c) => c.map((a) => { const n = a.length - F * R, o = a.slice(0, n); for (let i = 0; i < F * R; i++) { const u = i / (F * R) * Math.PI / 2; o[i] = a[i] * Math.sin(u) + a[n + i] * Math.cos(u); } return o; });
+for (const b of [loop(w), loop(l)]) for (let t = 0; t < T; t += b[0].length / R) put(next, b, t);
+// The same 26 seconds of play: walk, jump, catch, land, fall in, swim, climb, shake.
+const steps = []; for (let i = 0; i < 10; i++) steps.push(2 + i * .28); for (let i = 0; i < 5; i++) steps.push(9.2 + i * .28);
+steps.forEach((t, i) => { put(now, old('step'), t); put(next, neu('step', i % 5), t, .8 + .4 * ((i * 7 % 5) / 5)); });
+const same = (n, t) => { put(now, old(n), t); put(next, old(n), t); };
+same('jump', 5.9); same('land', 7.6); same('jump', 11);
+put(now, old('fish-out'), 5.6); put(next, neu('fish out'), 5.6); put(now, old('catch'), 6.6); put(next, neu('catch'), 6.6);
+put(now, old('fish-in'), 1); put(next, neu('fish in'), 1);
+put(now, old('splash'), 12.1); put(next, neu('splash'), 12.1); for (let t = 14; t < 17; t += .67) same('stroke', t);
+put(now, old('climb'), 17.4); put(next, neu('climb'), 17.4); put(next, neu('shake'), 20.6);
+[.2, 8.3, 19.6, 22.6, 24].forEach((t, i) => put(next, neu('breath', i), t)); put(next, neu('ice crack'), 3.6); put(next, neu('ice groan'), 23.1);
+const up = dB(8), rep = {}; rep.now = save('scene-now', now, up); rep.next = save('scene-proposed', next, up);
+const g = dB(10); for (const [a, b] of [['step', 'step'], ['splash', 'splash'], ['climb', 'climb'], ['fish-out', 'fish out'], ['fish-in', 'fish in'], ['catch', 'catch']]) save(`now-${a}`, level(Y.synthesize(a), -16)), save(`new-${a}`, level(P.make(b), -16));
+for (const n of ['ice crack', 'ice groan', 'breath', 'shake']) save(`new-${n.replace(' ', '-')}`, level(P.make(n), -16));
+save('now-ambience', level(Y.synthesize('ambience'), -24, true)); save('new-wind', level(loop(P.make('wind')), -24, true)); save('new-lap', level(loop(P.make('lap')), -24, true));
+let t0 = performance.now(); for (const n of [...Object.keys(M.CUES), 'ambience']) Y.synthesize(n); const told = performance.now() - t0; t0 = performance.now(); for (const n of Object.keys(P.recipes)) P.make(n); console.log(rep, 'synth ms now', told | 0, 'sketches', performance.now() - t0 | 0); await v.close();
