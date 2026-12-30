@@ -1,12 +1,12 @@
 import { DataTexture, DataUtils, DepthTexture, HalfFloatType, LinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, RGBAFormat, Vector2, Vector3, Vector4, type Camera, type Object3D, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import { Held, without } from './light-cull';
+import { CULL, dips, Held, without } from './light-cull';
 import { toPicture } from './light-screen';
 import { SHARE } from './light-shade';
 import { texture, uniform } from './tsl';
 
 /** The scene as the nearest water (or wet floor) mirrors it, and as it looks below that water. There is only ever one of each, whatever level is drawn. */
-const over = new RenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearFilter }), under = new RenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearFilter, depthTexture: new DepthTexture(4, 4) });
+const over = new RenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearFilter, samples: 4 }), under = new RenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearFilter, depthTexture: new DepthTexture(4, 4) });
 /** What ice reads while the mirror itself is drawn: a picture cannot be read and drawn at once. */
 const blank = new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType); blank.minFilter = blank.magFilter = LinearFilter; blank.needsUpdate = true;
 /** Stands in for how open everything is, which is only known for the main picture: all open, and nothing near for particles to touch. */
@@ -39,7 +39,7 @@ export class Mirrors {
     const w = Math.ceil(size.x * 0.6), h = Math.ceil(size.y * 0.6); over.setSize(w, h); under.setSize(w, h); MIRROR.size.value.set(w, h);
     const half = toPicture(renderer), target = renderer.getRenderTarget(), ao = SHARE.ao.value, hide = [...this.water, ...this.small], shown = hide.map((o) => o.visible);
     this.busy = true; SHARE.quick.value = 1; for (const o of hide) o.visible = false; SHARE.ao.value = open; MIRROR.map.value = blank; eye.coordinateSystem = renderer.coordinateSystem;
-    const show = (to: RenderTarget) => { renderer.setRenderTarget(to); without(renderer, 0.012, () => renderer.render(this.scene, eye)); };
+    const show = (to: RenderTarget, only?: (o: Object3D) => boolean) => { renderer.setRenderTarget(to); without(renderer, 0.012, () => renderer.render(this.scene, eye), only); };
     // From below the mirror, looking up the same way.
     const at = camera.position, ahead = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion).add(at); eye.up.set(0, 1, 0).applyQuaternion(camera.quaternion); eye.up.y *= -1;
     eye.position.set(at.x, 2 * high - at.y, at.z); eye.lookAt(ahead.x, 2 * high - ahead.y, ahead.z); eye.near = camera.near; eye.far = camera.far; eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
@@ -48,7 +48,7 @@ export class Mirrors {
     if (below) {
       eye.position.copy(at); eye.quaternion.copy(camera.quaternion); eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
       clip(eye, new Plane(new Vector3(0, -1, 0), high + 0.04));
-      MIRROR.screen.value.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse); MIRROR.back.value.copy(MIRROR.screen.value).invert(); show(under);
+      MIRROR.screen.value.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse); MIRROR.back.value.copy(MIRROR.screen.value).invert(); CULL.later = true; show(under, (o) => dips(o, high)); CULL.later = false;
     }
     hide.forEach((o, n) => { o.visible = shown[n]!; }); renderer.setRenderTarget(target); SHARE.ao.value = ao; SHARE.quick.value = 0; this.busy = false;
     MIRROR.map.value = over.texture; MIRROR.high.value = high; MIRROR.on.value = 1; MIRROR.sees.value = below ? 1 : 0;

@@ -1,5 +1,5 @@
-import { Box3, Color, CubeTexture, DataTexture, DataUtils, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RenderTarget, RepeatWrapping, RGBAFormat, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type InstancedBufferGeometry, type MeshStandardMaterial, type Object3D, type Scene, type Texture } from 'three';
-import type { CubeRenderTarget, WebGPURenderer } from 'three/webgpu';
+import { CubeCamera, Box3, Color, CubeTexture, DataTexture, DataUtils, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RenderTarget, RepeatWrapping, RGBAFormat, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type InstancedBufferGeometry, type MeshStandardMaterial, type Object3D, type Scene, type Texture } from 'three';
+import { CubeRenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { Held, without } from './light-cull';
 import { place, toPicture } from './light-screen';
@@ -143,7 +143,12 @@ export class RoomLight {
     this.asked = undefined; this.taken++;
     const { renderer, scene } = asked, group = asked.group(), hidden: Object3D[] = [], seen = group?.visible; if (group) group.visible = true;
     scene.traverse((o) => { if (fleeting(o) && o.visible) { o.visible = false; hidden.push(o); } });
-    mirror.aside(renderer, scene, () => { this.shot = renderer.getPMREMGenerator().fromScene(scene, 0, 0.15, 90, { position: u.uMid.value, size: 256, renderTarget: this.shot }); });
+    mirror.aside(renderer, scene, () => {
+      // With smoothed edges, like the main picture: without them every material would need a second program.
+      const raw = new CubeRenderTarget(256, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: LITE.value ? 0 : 4 }), eye = new CubeCamera(0.15, 90, raw), back = scene.background;
+      if (!back) scene.background = new Color(0); eye.position.copy(u.uMid.value); eye.update(renderer as N, scene); scene.background = back;
+      this.shot = renderer.getPMREMGenerator().fromCubemap(raw.texture, this.shot); raw.dispose();
+    });
     u.uRoom.value = this.shot!.texture; u.uRoomPower.value = 1;
     for (const o of hidden) o.visible = true; if (group) group.visible = seen!;
     return true;

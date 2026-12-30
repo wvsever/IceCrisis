@@ -3,7 +3,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 import type { N } from './tsl';
 
 /** While a level is prepared nothing is left out, so that everything has its programs. */
-export const CULL = { off: false };
+export const CULL = { off: false, /** What has no program yet is left out of this picture instead of holding up the game. */ later: false };
 const ball = new Sphere();
 /** Counts the pictures. Mirrors are drawn in the odd ones and wide shadows in the even ones, so that no picture carries both. */
 export const TURN = { n: 0 };
@@ -27,6 +27,11 @@ function share(object: Object3D, camera: Camera): number {
   if ((camera as OrthographicCamera).isOrthographicCamera) return ball.radius / (camera as OrthographicCamera).top;
   const e = camera.matrixWorld.elements, away = Math.hypot(ball.center.x - e[12]!, ball.center.y - e[13]!, ball.center.z - e[14]!) - ball.radius;
   return away <= 0 ? Infinity : (ball.radius / away) * (camera as PerspectiveCamera).projectionMatrix.elements[5]!;
+}
+/** Whether something reaches below a height. What moves by its bones may. */
+export function dips(object: Object3D, high: number): boolean {
+  const own = (object as InstancedMesh).boundingSphere ?? (object as Mesh).geometry?.boundingSphere; if ((object as { isSkinnedMesh?: boolean }).isSkinnedMesh || !own || !Number.isFinite(own.radius)) return true;
+  ball.copy(own).applyMatrix4(object.matrixWorld); return ball.center.y - ball.radius < high + 0.1;
 }
 /** Draws something without what would be smaller than `least` in it, as a part of half its height. `only`: what may be drawn at all. */
 export function without(renderer: WebGPURenderer, least: number, draw: () => void, only?: (o: Object3D) => boolean) {
