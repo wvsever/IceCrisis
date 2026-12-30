@@ -14,6 +14,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pb11_assemble as assembly
 
 sys.path.insert(0, str(assembly.GROOM_REVIEW))
@@ -150,7 +151,7 @@ def capture(master, output, candidate, threads, persistent):
             "sceneThreads": scene.render.threads,
             "threadsMode": scene.render.threads_mode,
             "persistentData": scene.render.use_persistent_data,
-            "processPeakRssKiB": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+            "processLifetimePeakRssKiB": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
             "facts": facts}
 
 
