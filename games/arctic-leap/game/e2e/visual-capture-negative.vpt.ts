@@ -90,7 +90,6 @@ function settings(): CaptureSettings {
 }
 
 const cases = [{ id: 'engine-spawn', tick: 0, hud: true }];
-test.describe.configure({ mode: 'serial' });
 test('J-B00 positive control uses the real browser and capture engine', async ({ browser, baseURL }, info) => {
   expect(environment.HEAD_SHA).toBe(checkoutHead());
   const parent = info.outputPath('positive');
