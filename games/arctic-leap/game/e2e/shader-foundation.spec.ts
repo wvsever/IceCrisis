@@ -217,6 +217,80 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         modules: h.generated.modules, totalCharacters: h.generated.totalCharacters,
         fragmentCharacters: h.generated.shaders.filter(s => s.stage.includes('fragment')).reduce((n, s) => n + s.metrics.characters, 0),
         steadyModules: h.steadyModules }))));
+      const opticalParity = await page.evaluate(async requested => {
+        const fixture = window as unknown as { opticsConsolidationWitness(backend: string): Promise<{
+          name: string; actual: string; first: number[]; second: number[]; steadyModules: number;
+          generated: { modules: number; totalCharacters: number; shaders: { stage: string; metrics: { characters: number } }[] };
+        }[]> };
+        return fixture.opticsConsolidationWitness(requested);
+      }, backend);
+      expect(opticalParity.map(h => h.name)).toEqual(['optics-reference', 'optics-shared']);
+      for (const h of opticalParity) {
+        expect(h.actual).toBe(backend);
+        expect(h.steadyModules).toBe(0);
+        expect(h.generated.modules).toBeGreaterThan(0);
+        expect(h.generated.totalCharacters).toBeGreaterThan(0);
+        expect(h.generated.shaders.some(s => s.stage.includes('fragment'))).toBe(true);
+        expect(h.first[3]).toBe(255);
+        expect(h.second[3]).toBe(255);
+        // The negative cosine clamps to grazing reflectance; increasing the
+        // cosine reduces Fresnel while increasing the path raises attenuation.
+        expect(h.first[0]).toBeGreaterThan(240);
+        expect(h.first[0]).toBeGreaterThan(h.first[1]!);
+        expect(h.second[0]).toBeLessThan(h.first[0]!);
+        expect(h.second[1]).toBeLessThan(h.first[1]!);
+        expect(h.second[2]).toBeGreaterThan(h.first[2]!);
+      }
+      const [oldOptics, sharedOptics] = opticalParity;
+      for (const phase of ['first', 'second'] as const) {
+        for (let channel = 0; channel < 4; channel++) {
+          expect(Math.abs(sharedOptics![phase][channel]! - oldOptics![phase][channel]!)).toBeLessThanOrEqual(1);
+        }
+      }
+      await info.attach('wg03-optics-consolidation', { body: JSON.stringify(opticalParity, null, 2), contentType: 'application/json' });
+      console.log('WG-03 optics consolidation ' + JSON.stringify(opticalParity.map(h => ({ backend: h.actual, name: h.name,
+        modules: h.generated.modules, totalCharacters: h.generated.totalCharacters,
+        fragmentCharacters: h.generated.shaders.filter(s => s.stage.includes('fragment')).reduce((n, s) => n + s.metrics.characters, 0),
+        steadyModules: h.steadyModules }))));
+      const scattering = await page.evaluate(async requested => {
+        const fixture = window as unknown as { scatteringWitness(backend: string): Promise<{
+          graph: { actual: string; first: number[]; second: number[]; steadyModules: number;
+            generated: { modules: number; totalCharacters: number; shaders: { stage: string }[] } };
+          inputs: [number, number][]; cpu: { molecular: number; aerosol: number }[]; legacy: number[][] | null;
+        }> };
+        return fixture.scatteringWitness(requested);
+      }, backend);
+      expect(scattering.graph.actual).toBe(backend);
+      expect(scattering.graph.steadyModules).toBe(0);
+      expect(scattering.graph.generated.modules).toBeGreaterThan(0);
+      expect(scattering.graph.generated.totalCharacters).toBeGreaterThan(0);
+      expect(scattering.graph.generated.shaders.some(s => s.stage.includes('fragment'))).toBe(true);
+      expect(scattering.inputs).toEqual([[-0.2, 1.1], [0.35, 0.2]]);
+      expect(scattering.cpu).toHaveLength(2);
+      if (backend === 'webgl2') expect(scattering.legacy).toHaveLength(2);
+      else expect(scattering.legacy).toBeNull();
+      for (let i = 0; i < scattering.inputs.length; i++) {
+        const [h, cosine] = scattering.inputs[i]!;
+        // Frozen independent pre-consolidation mathematical oracle.
+        const mu = Math.max(-1, Math.min(1, cosine));
+        const phase = (g: number) => ((1 - g) ** 2 / ((1 - g) ** 2 + 2 * g * (1 - mu))) ** 1.5;
+        const molecular = 0.92 + 0.08 * 0.5 * (1 + mu * mu);
+        const aerosol = 0.22 * phase(0.45) * Math.exp(-Math.max(0, h) * 4) + 0.35 * phase(0.88);
+        expect(scattering.cpu[i]!.molecular).toBeCloseTo(molecular, 12);
+        expect(scattering.cpu[i]!.aerosol).toBeCloseTo(aerosol, 12);
+        const pixel = i === 0 ? scattering.graph.first : scattering.graph.second;
+        const expected = [molecular * 255, aerosol * 255, 0, 255];
+        for (let channel = 0; channel < 4; channel++) {
+          expect(Math.abs(pixel[channel]! - expected[channel]!)).toBeLessThanOrEqual(2);
+          if (scattering.legacy) {
+            const legacy = scattering.legacy[i]![channel]!;
+            expect(Math.abs(legacy - expected[channel]!)).toBeLessThanOrEqual(2);
+            expect(Math.abs(legacy - pixel[channel]!)).toBeLessThanOrEqual(2);
+          }
+        }
+      }
+      expect(scattering.graph.first[1]).toBeGreaterThan(scattering.graph.second[1]! + 50);
+      await info.attach('wg03-scattering-parity', { body: JSON.stringify(scattering, null, 2), contentType: 'application/json' });
       expect(errors).toEqual([]);
     } finally { await server.close(); }
   });

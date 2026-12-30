@@ -11,6 +11,7 @@ A realistic, desktop-only, third-person 3D arcade game, built in this repository
 - [Art direction](docs/art-direction.md)
 - [Adult polar bear — improvement plan and Frost reference links](docs/adult-polar-bear.md)
 - [Polar bear DEV, TST and PRD lifecycle](docs/polar-bear-lifecycle.md)
+- [VPT-01 — Screenshot-driven visual playtesting](docs/visual-playtesting.md)
 - [Asset pipeline and acceptance](docs/asset-pipeline.md)
 - [Asset producer](docs/producer.md)
 - [Roadmap and acceptance criteria](docs/roadmap.md)

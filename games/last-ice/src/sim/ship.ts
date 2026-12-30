@@ -24,7 +24,7 @@ const HULL: Op[] = [
   carve(-8, 8, 1, 8, 44, 68),
   add(-8, 8, 1, 5.6, 61.5, 68),
   // Shaft up to the bridge.
-  carve(-2, 6, 8, 20.4, 64, 68),
+  carve(-6.5, 6.5, 8, 16.4, 60.5, 68), carve(-2, 6, 16.4, 20.4, 64, 68),
   add(2, 6, 8, 8.6, 66.4, 68), add(2, 3.6, 8.6, 11.6, 66.4, 68), add(4.4, 6, 13.9, 14.3, 65, 68),
   // The bridge, its door and its windows.
   carve(-6, 6, 17, 20.4, 49, 64),
@@ -65,7 +65,7 @@ export function ship(): Level {
     id: 2, title: 'The Iron Ship', opening: 'The floe is empty. Drag marks lead to the lights.',
     pitch: 'The sea has frozen, and the company has sent an icebreaker to open it again. Its drones have taken the cub. Siku follows the lights across the ice.',
     mass, hull, boxes,
-    opens: {}, platesOpen: 'gate-engine',
+    opens: {}, platesOpen: 'gate-engine', gateLines: { 'gate-engine': 'The gate to the engine room is open.' },
     power: { levers: BREAKERS, cage: 'cage-cub', line: 'The whole ship goes dark. On deck, a lock falls open.' },
     cub: { at: [0, 9, 35.5], exit: region(-25, 25, -1, 2, -22, -1) },
     wind: { ...region(-9, 9, 8.9, 12.5, 0, 46), push: [4.4, 0, 0], period: 9, blow: 2.8 },
@@ -115,6 +115,7 @@ export function ship(): Level {
     zones: [
       { name: 'The Cargo Hold', sky: 0.1, line: 'It smells of oil and fear. The engine room is behind that gate.', ...region(-8.5, 8.5, 0.5, 8.2, 13, 40.5) },
       { name: 'The Engine Room', sky: 0.05, line: 'This is what breaks the ice.', ...region(-8.5, 8.5, 0.5, 8.2, 40.5, 69) },
+      { name: 'The Shaft', sky: 0.05, ...region(-7, 7, 8.2, 16.4, 60, 69) },
       { name: 'The Bridge', sky: 0.12, line: 'From up here, all that ice looks like nothing.', ...region(-7, 7, 8.2, 21, 46, 70) },
       { name: 'The Deck', sky: 0.8, line: 'The wind takes hold of everything up here. Stay behind the steel when it blows.', ...region(-9.5, 9.5, 8.2, 40, -9.5, 77) },
       { name: 'The Frozen Sea', sky: 1, ...region(-80, 80, -12, 40, -80, 110) },
@@ -123,14 +124,14 @@ export function ship(): Level {
       if (g.cub) return 'Jump from the bow and take the cub home';
       if (g.powerOff) return 'Go to the cage on deck';
       const left = BREAKERS.filter((b) => !g.levers.has(b));
-      if (g.zone === 'The Frozen Sea' || !g.zone) return g.pos[2] < -24 ? 'Cross the thin ice to the ship' : 'Climb the ridge beside the ship';
-      if (g.zone === 'The Cargo Hold' && !g.opened.has('gate-engine')) return 'Push the crate onto the plate';
+      if (g.zone === 'The Frozen Sea' || !g.zone) return g.pos[2] < -24 ? 'Cross the thin ice to the ship' : 'Climb the ice blocks on the left of the ship';
+      if (g.zone === 'The Cargo Hold') return !left.includes('breaker-engine') ? 'Climb the containers back to the deck' : g.opened.has('gate-engine') ? 'Go through the gate to the engine room' : 'Move the crate onto the plate';
       if (g.zone === 'The Engine Room' && left.includes('breaker-engine')) return 'Ride a piston up to the breaker';
-      if (g.zone === 'The Engine Room') return 'Climb the shaft to the bridge';
+      if (g.zone === 'The Engine Room' || g.zone === 'The Shaft') return 'Climb the shaft to the bridge';
       if (g.zone === 'The Bridge' && left.includes('breaker-bridge')) return 'Pull the breaker on the bridge';
       if (left.includes('breaker-engine')) return `Cut the power: ${3 - left.length} of 3. Drop through the hatch`;
       if (left.includes('breaker-bridge')) return `Cut the power: ${3 - left.length} of 3. Reach the bridge`;
-      return `Cut the power: ${3 - left.length} of 3. Ride the crane to the foremast`;
+      return `Cut the power: ${3 - left.length} of 3. ${g.pos[1] < 13 ? 'Climb the containers behind the cage to the balcony' : 'Ride the crane to the foremast'}`;
     },
   };
 }

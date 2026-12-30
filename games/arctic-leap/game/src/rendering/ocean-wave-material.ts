@@ -79,7 +79,7 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
   const a2 = distance.mul(-0.03).exp().oneMinus().mix(0.0025, 0.025);
   const spread = nh.mul(nh).mul(a2.sub(1)).add(1).toVar();
   const highlight = a2.div(spread.mul(spread).mul(Math.PI)).min(30)
-    .mul(float(0.02).add(view.dot(halfway).clamp(0, 1).oneMinus().pow(5).mul(0.98)))
+    .mul(fresnelSchlick(view.dot(halfway), float(0.02)))
     .mul(normal.dot(sun).max(0)).mul(light.sun.intensity / 5.2);
   const transmitted = optics ? optics.shade(positionWorld, view, normal, body) : body;
   const water = fresnel.mix(transmitted, reflectedRadiance).add(sunColor.mul(highlight));

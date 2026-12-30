@@ -1,0 +1,80 @@
+name: Arctic Leap PB-05 paw review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/arctic-leap/development/assets/polar-bear-cub/pb-05/**'
+      - '.github/workflows/arctic-leap-pb05-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-pb05-review-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  BLENDER_VERSION: '4.5.14'
+  BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+  PB05_DIR: games/arctic-leap/development/assets/polar-bear-cub/pb-05
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  review:
+    name: Generate PB-05 load ${{ matrix.load }} evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        load: ['0','1']
+    env:
+      LOAD: ${{ matrix.load }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Acquire checksum-pinned Blender
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          install_root="$(mktemp -d "$RUNNER_TEMP/pb05-blender.XXXXXXXX")"
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
+          echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
+      - name: Test and generate exact-head paw review
+        run: |
+          set -euo pipefail
+          python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
+          if [[ "$LOAD" == 0 ]]; then
+            (cd "$PB05_DIR/limb-v1" && "$python" -m unittest -v test_limb_profile)
+            (cd "$PB05_DIR/paw-load-v1" && "$python" -m unittest -v test_paw_load)
+            (cd "$PB05_DIR/paw-review-v2" && "$python" -m unittest -v test_review_metrics)
+            (cd "$PB05_DIR/pad-attachment-v1" && "$python" -m unittest -v test_attachment_metrics)
+          fi
+          "$BLENDER_DIR/blender" -b -t 2 --python-exit-code 1 -P "$PB05_DIR/paw-review-v2/build_review.py" -- --expected-head "$HEAD_SHA" --load "$LOAD" --out "$RUNNER_TEMP/pb05-$LOAD"
+          python3 "$PB05_DIR/paw-review-v2/verify_review.py" --head "$HEAD_SHA" --load "$LOAD" --root "$RUNNER_TEMP/pb05-$LOAD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctic-pb05-load-${{ matrix.load }}-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb05-${{ matrix.load }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Audit pad attachment in evaluated rest and jump poses
+        if: ${{ matrix.load == '0' }}
+        run: |
+          set -euo pipefail
+          "$BLENDER_DIR/blender" -b -t 2 --python-exit-code 1 -P "$PB05_DIR/pad-attachment-v1/audit_pads.py" -- --expected-head "$HEAD_SHA" --review "$RUNNER_TEMP/pb05-0" --out "$RUNNER_TEMP/pb05-attachment/report.json"
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.load == '0' }}
+        with:
+          name: arctic-pb05-pad-attachment-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb05-attachment
+          if-no-files-found: error
+          retention-days: 30

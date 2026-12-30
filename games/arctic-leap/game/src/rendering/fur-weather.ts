@@ -55,6 +55,12 @@ export function weather(before: Weathering, time: number, mode: BearMode, height
   return { time, mode, wet, line, snow, coatSnow };
 }
 
+export interface CoatHistorySnapshot {
+  tick: number;
+  previous: Weathering;
+  current: Weathering;
+}
+
 /** Fixed-tick cosmetic history. Consume each completed simulation tick before its events
  * are overwritten. Rendering only interpolates between the two committed samples. */
 export class CoatHistory {
@@ -65,6 +71,20 @@ export class CoatHistory {
   reset(): void {
     this.tick = 0;
     this.previous = this.current = dryCoat();
+  }
+
+  snapshot(): CoatHistorySnapshot {
+    return { tick: this.tick, previous: { ...this.previous }, current: { ...this.current } };
+  }
+
+  /** Restore both interpolation endpoints and the exact fixed-tick cursor. */
+  restore(snapshot: CoatHistorySnapshot): void {
+    const { tick, previous, current } = snapshot;
+    if (!Number.isSafeInteger(tick) || tick < 0 || current.time !== tick * DT ||
+        previous.time !== Math.max(0, tick - 1) * DT) throw Error('invalid coat history cursor');
+    this.tick = tick;
+    this.previous = { ...previous };
+    this.current = { ...current };
   }
 
   /** False for duplicate, stale or missing ticks: never fabricate intervening contacts. */

@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import { farBergGeometry } from '../src/rendering/scenery';
+import { FAR_BERG, farBergGeometry } from '../src/rendering/scenery';
 import { decorate, type FarBerg } from '../src/world/decoration';
 import { generateCourse } from '../src/world/generate';
 
-const RINGS = 7, SPOKES = 60, VERTICES = RINGS * (SPOKES + 1) + 1;
+const { rings: RINGS, spokes: SPOKES } = FAR_BERG, VERTICES = RINGS * (SPOKES + 1) + 1;
 const TRIANGLES = (RINGS - 1) * SPOKES * 2 + SPOKES;
 
 test.each([1, 3, 7])('distant iceberg geometry is deterministic, bounded and seam-continuous for seed %i', seed => {
@@ -57,7 +57,7 @@ test('equal-sized berg families have distinct silhouettes within the same mesh b
       }
       return sum / SPOKES;
     };
-    const shoulder = (mesh: typeof meshes[number]) => radial(mesh, 4) / radial(mesh, 2);
+    const shoulder = (mesh: typeof meshes[number]) => radial(mesh, 5) / radial(mesh, 2);
     expect(shoulder(meshes[0]!)).toBeGreaterThan(shoulder(meshes[1]!) + 0.1);
     expect(shoulder(meshes[0]!)).toBeGreaterThan(shoulder(meshes[3]!) + 0.1);
     for (const mesh of meshes) {

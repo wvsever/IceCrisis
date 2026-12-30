@@ -7,6 +7,8 @@ import type { QualityName } from '../src/rendering/quality';
 import type { LightName } from '../src/rendering/light-names';
 import { createGame, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
 import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
+import type { BearLightingFrame } from '../src/rendering/bear-snow-bounce';
+import { requireBearLightingFrame } from './bear-lighting-witness';
 
 type Harness = Window & { arcticLeap: DebugView; gpu10Frame: (delta: number) => void; gpu10Context: () => string };
 export const tickMs = DT * 1000 + 0.0001; // One tick per frame; accumulated epsilon stays well below one tick.
@@ -95,12 +97,13 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
   return { identity: { ...identity, light }, initial };
 }
 
-export async function restartAndExit(page: Page, initial: GameState) {
+export async function restartAndExit(page: Page, initial: GameState, checkLightingReset = false) {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   await page.getByRole('button', { name: 'Restart' }).click();
   const restarted = await read(page);
   expect(restarted).toEqual(initial);
+  if (checkLightingReset) expect(await page.evaluate(() => (window as unknown as Harness).arcticLeap.bearLighting())).toBeNull();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Exit' }).click();
   await expect(page.locator('#game > *')).toHaveCount(0);
@@ -108,9 +111,11 @@ export async function restartAndExit(page: Page, initial: GameState) {
 }
 
 export async function driveTape(page: Page, course: Course, tape: readonly Controls[],
-  capture?: { ticks: readonly number[]; at(tick: number): Promise<void> }) {
+  capture?: { ticks: readonly number[]; at(tick: number): Promise<void>; lighting?: LightName }) {
   const canonical = canonicalTape(tape);
   const oracle = createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
+  const lightingFrames: BearLightingFrame[] = [];
+  if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(await page.evaluate(() => (window as unknown as Harness).arcticLeap.bearLighting()), oracle, course, capture.lighting));
   // The witness supplies world-space swimming directions. Translate them into W plus
   // drag-to-aim DOM input, preserving the fixed tick schedule. Fractional mouse deltas
   // are test-only synthetic inputs; they do not represent physical mouse precision.
@@ -122,11 +127,11 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
   for (let offset = 0; offset < canonical.length;) {
     // End batches exactly at the next checkpoint so the captured frame cannot be later than its label.
     const end = Math.min(offset + 8, canonical.length, ticks[0] ?? canonical.length);
-    const frames = await page.evaluate(async ({ chunk, delta }) => {
+    const frames = await page.evaluate(async ({ chunk, delta, observeLighting }) => {
       const h = window as unknown as Harness, canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
       const key = (code: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
       const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
-      const frames: { input: Controls; state: GameState }[] = [];
+      const frames: { input: Controls; state: GameState; lighting: BearLightingFrame | null }[] = [];
       const native = h.arcticLeap.graphics().backend === 'webgpu';
       for (const control of chunk) {
         const moving = Math.hypot(control.moveX, control.moveZ) > 0;
@@ -166,10 +171,10 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
             await new Promise<void>(resolve => setTimeout(resolve, 10));
           }
         }
-        frames.push({ input, state: structuredClone(h.arcticLeap.state()) });
+        frames.push({ input, state: structuredClone(h.arcticLeap.state()), lighting: observeLighting ? h.arcticLeap.bearLighting() : null });
       }
       return frames;
-    }, { chunk: canonical.slice(offset, end), delta: tickMs });
+    }, { chunk: canonical.slice(offset, end), delta: tickMs, observeLighting: !!capture?.lighting });
     for (const frame of frames) {
       const planned = canonical[actualControls.length]!;
       expect(divergence(frame.input, planned, 'control'), 'input tick ' + (actualControls.length + 1)).toBeNull();
@@ -178,12 +183,13 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
       expect(frame.state.tick).toBe(actualControls.length);
       expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
       trace.push(frame.state);
+      if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(frame.lighting, frame.state, course, capture.lighting, lightingFrames.at(-1)));
     }
     offset = end;
     if (ticks[0] === offset) { await capture!.at(offset); ticks.shift(); }
   }
   expect(ticks).toEqual([]);
 
-  return { actualControls, trace };
+  return { actualControls, trace, lightingFrames };
 }
 

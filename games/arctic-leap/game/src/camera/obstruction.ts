@@ -64,6 +64,9 @@ export class CameraObstruction {
 
   reset() { this.fraction = 1; }
 
+  snapshot(): number { return this.fraction; }
+  restore(fraction: number) { this.fraction = clamp(fraction, 0, 1); }
+
   resolve(source: PerspectiveCamera, hero: Vec3, boxes: readonly Box3[], seconds: number): PerspectiveCamera {
     // Bound a sphere enclosing the near-plane corners, including wide viewports.
     const halfHeight = source.near * Math.tan(source.getEffectiveFOV() * Math.PI / 360);

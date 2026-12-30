@@ -55,6 +55,18 @@ jobs:
           (cd "$PB02_DIR/../torso-v2" && "$python" -m unittest -v test_adult_body_profile)
           "$BLENDER_DIR/blender" -b -t 2 --python-exit-code 1 -P "$PB02_DIR/build_review.py" -- --expected-head "$HEAD_SHA" --variant "$VARIANT" --out "$RUNNER_TEMP/pb02-$VARIANT"
           python3 "$PB02_DIR/verify_review.py" --head "$HEAD_SHA" --variant "$VARIANT" --root "$RUNNER_TEMP/pb02-$VARIANT"
+      - name: Evaluate regional torso deformation on exported model
+        run: |
+          set -euo pipefail
+          python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
+          (cd "$PB02_DIR/../torso-v2" && "$python" -m unittest -v test_review_deformation)
+          "$BLENDER_DIR/blender" -b -t 2 --python-exit-code 1 -P "$PB02_DIR/../torso-v2/review_deformation.py" -- --root "$RUNNER_TEMP/pb02-$VARIANT" --head "$HEAD_SHA" --variant "$VARIANT" --out "$RUNNER_TEMP/pb02-deformation.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arctic-pb02-deformation-${{ matrix.variant }}-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb02-deformation.json
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: arctic-pb02-${{ matrix.variant }}-${{ env.HEAD_SHA }}
@@ -83,3 +95,16 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           python3 "$PB02_DIR/verify_review.py" --head "$HEAD_SHA" --root "$RUNNER_TEMP/matched" --candidate pb02-v2
+      - name: Measure exported V2 rest-surface contours
+        run: |
+          set -euo pipefail
+          cd "$PB02_DIR/../torso-v2"
+          python3 -m unittest -v test_measure_contours
+          python3 measure_contours.py --baseline "$RUNNER_TEMP/matched/baseline/model.glb" --candidate "$RUNNER_TEMP/matched/pb02-v2/model.glb" --head "$HEAD_SHA" --out "$RUNNER_TEMP/pb02-contours.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-pb02-contours-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb02-contours.json
+          if-no-files-found: warn
+          retention-days: 30

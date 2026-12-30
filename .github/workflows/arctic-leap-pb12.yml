@@ -5,6 +5,8 @@ on:
     paths:
       - 'games/arctic-leap/review/pb12_static.py'
       - 'games/arctic-leap/review/test_pb12_static.py'
+      - 'games/arctic-leap/review/pb12_motion.py'
+      - 'games/arctic-leap/review/test_pb12_motion.py'
       - '.github/workflows/arctic-leap-pb12.yml'
   workflow_dispatch:
 permissions:
@@ -28,7 +30,7 @@ jobs:
       - name: Validate review input and negative fixtures before expensive work
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s games/arctic-leap/review -p test_pb12_static.py -v
+          python3 -m unittest discover -s games/arctic-leap/review -p 'test_pb12_*.py' -v
           python3 games/arctic-leap/review/pb12_static.py --head "$HEAD_SHA" --preflight
       - uses: actions/cache@v4
         with:
@@ -46,10 +48,32 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --background --factory-startup --disable-autoexec --python-exit-code 1 --threads 4 --python games/arctic-leap/review/pb12_static.py -- --head "$HEAD_SHA" --out "$RUNNER_TEMP/pb12-static"
+      - name: Capture evaluated walk and run
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --background --factory-startup --disable-autoexec --python-exit-code 1 --threads 4 --python games/arctic-leap/review/pb12_motion.py -- --head "$HEAD_SHA" --out "$RUNNER_TEMP/pb12-motion"
+      - name: Capture evaluated jump phases
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" --background --factory-startup --disable-autoexec --python-exit-code 1 --threads 4 --python games/arctic-leap/review/pb12_motion.py -- --head "$HEAD_SHA" --suite jump --out "$RUNNER_TEMP/pb12-jump"
       - name: Upload complete exact-head evidence
         uses: actions/upload-artifact@v4
         with:
           name: pb12-static-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/pb12-static
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload exact-head locomotion evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: pb12-motion-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb12-motion
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload exact-head jump evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: pb12-jump-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb12-jump
           if-no-files-found: error
           retention-days: 30

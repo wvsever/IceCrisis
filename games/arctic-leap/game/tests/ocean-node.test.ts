@@ -2,7 +2,7 @@ import { Color, PerspectiveCamera, Object3D, Scene, Vector3, WebGLCoordinateSyst
 import type { RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { surface } from '../src/rendering/ocean';
-import { NodeOcean, waterMayBeVisible } from '../src/rendering/ocean-node';
+import { NodeOcean, reflectionEdgeWidth, waterMayBeVisible } from '../src/rendering/ocean-node';
 import { QUALITY } from '../src/rendering/quality';
 import { generateCourse } from '../src/world/generate';
 
@@ -139,4 +139,18 @@ test('offscreen water skips the whole mirror pass and the next visible frame dra
   expect(s.pictures).toHaveLength(2);
   expect(s.ocean.reflection).toMatchObject({ valid: true, passes: 2, skipped: 1, offscreen: 1 });
   s.ocean.dispose();
+});
+
+
+test('reflection edge fade follows the physical target size with bounded limits', () => {
+  expect(reflectionEdgeWidth(1)).toBe(0.05);
+  expect(reflectionEdgeWidth(80)).toBe(0.05);
+  expect(reflectionEdgeWidth(200)).toBe(0.02);
+  expect(reflectionEdgeWidth(400)).toBe(0.01);
+  expect(reflectionEdgeWidth(1920)).toBe(0.01);
+  for (let size = 1; size < 4096; size *= 2) {
+    expect(reflectionEdgeWidth(size)).toBeGreaterThanOrEqual(0.01);
+    expect(reflectionEdgeWidth(size)).toBeLessThanOrEqual(0.05);
+    expect(reflectionEdgeWidth(size * 2)).toBeLessThanOrEqual(reflectionEdgeWidth(size));
+  }
 });
