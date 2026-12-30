@@ -64,3 +64,14 @@ describe('diagnostic capture plan', () => {
     expect(() => validateCapturePlan({ ...diagnostic, diagnosticView: 'invalid' as typeof diagnostic.diagnosticView }, [{ ...spawn, hud: false }])).toThrow('Invalid diagnostic');
   });
 });
+
+describe('diagnostic presentation', () => {
+  it('requires an authorized diagnostic view and explicit WebGL 2 for wireframe', () => {
+    const cases = [{ ...spawn, hud: false }];
+    expect(() => validateCapturePlan({ ...settings, diagnosticLight: 'neutral' }, cases)).toThrow('authorized view');
+    const diagnostic = { ...settings, diagnosticView: 'front' as const, diagnosticLight: 'neutral' as const,
+      diagnosticSurface: 'wireframe' as const };
+    expect(validateCapturePlan(diagnostic, cases)).toHaveLength(1);
+    expect(() => validateCapturePlan({ ...diagnostic, backend: 'webgpu' }, cases)).toThrow('WebGL 2');
+  });
+});

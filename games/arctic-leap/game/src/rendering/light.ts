@@ -104,6 +104,17 @@ export const AURORA: LightProfile = {
   exposure: 5.5,
 };
 
+/** VPT reference illumination: achromatic source and environment, fixed exposure.
+ * Still the real Arctic scene, not a calibrated studio or photometric measurement.
+ * Never appears in the normal player's light selector. */
+export const VPT_NEUTRAL: LightProfile = {
+  name: 'vpt-neutral-v1',
+  sun: { direction: towards(0.85, -0.75), color: new Color(1, 1, 1), intensity: 2 },
+  sky: { horizon: [0.45, 0.45, 0.45], middle: [0.45, 0.45, 0.45], zenith: [0.45, 0.45, 0.45],
+    glow: [0, 0, 0], cloud: [0.45, 0.45, 0.45], cloudAtSun: [0.45, 0.45, 0.45], disc: [0, 0, 0], discStrength: 0 },
+  haze: new Color(0.45, 0.45, 0.45), exposure: 2.2,
+};
+
 export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, overcast: OVERCAST, 'golden-hour': GOLDEN_HOUR, aurora: AURORA };
 
 /** Share of the daylight sky that is left for colours that a shader chose by daylight: all of it, except at night. */

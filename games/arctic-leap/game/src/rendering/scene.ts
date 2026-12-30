@@ -10,6 +10,8 @@ import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CameraEvidence, measureCamera } from '../camera/evidence';
 import { diagnosticCamera } from '../camera/diagnostic-camera';
 import type { DiagnosticView } from '../camera/diagnostic-view';
+import type { DiagnosticSurface } from '../camera/diagnostic-presentation';
+import { inspectBareBear, observeDiagnosticSurface } from './diagnostic-bear-surface';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
@@ -93,6 +95,7 @@ export class SceneView {
   private readonly parts: Record<string, Object3D> = {};
   /** Null for a bear without hair data. */
   private readonly fur: Fur | null;
+  private readonly hiddenDiagnosticLocks: readonly Mesh[];
   private readonly springs: Springs;
   private readonly contact: Contact;
   private readonly snow?: Snow;
@@ -151,7 +154,7 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat') {
     const nodes = native?.graphics, parts = native?.parts;
     this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
@@ -233,7 +236,13 @@ export class SceneView {
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
     this.ground = snowLight(profile);
-    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, parts?.nodeHair);
+    // Do not construct shell or skin/lock shaders in geometry modes.
+    if (diagnosticView && diagnosticSurface === 'wireframe' && !renderer)
+      throw Error('Wireframe requires actual WebGL 2');
+    this.hiddenDiagnosticLocks = diagnosticView && diagnosticSurface !== 'coat' ?
+      inspectBareBear(this.bear, diagnosticSurface) : [];
+    this.fur = diagnosticView && diagnosticSurface !== 'coat' ? null :
+      Fur.grow(this.bear, quality.fur, debug && !diagnosticView ? layersAsked(location.search) : null, parts?.nodeHair);
     this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean?.reflection ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, parts, parts ? markShare(profile) : 1);
@@ -408,6 +417,10 @@ export class SceneView {
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z },
       bear.mode === 'air' ? this.cameraLanding : preview && preview.verdict !== 'water' ? preview.end : null) : null;
     if (evidence && diagnostic) evidence.diagnostic = diagnostic.evidence;
+    const observePresentation = () => {
+      if (evidence?.diagnostic) evidence.diagnostic.presentation = observeDiagnosticSurface(this.bear,
+        this.diagnosticSurface, this.profile, this.fur, this.hiddenDiagnosticLocks);
+    };
     this.scenery.update(time, at, camera);
     if (this.nodeEnvironment) {
       if (this.resizing) this.sharpen();
@@ -438,6 +451,7 @@ export class SceneView {
         },
       }).then((shown) => {
         if (!shown || this.disposed) return;
+        observePresentation();
         if (evidence) this.cameraEvidence?.record(evidence);
         if (lighting) this.presentedBearLighting = lighting;
       });
@@ -469,6 +483,7 @@ export class SceneView {
       });
     }
     this.stats?.end();
+    observePresentation();
     if (evidence) this.cameraEvidence?.record(evidence);
     if (lighting) this.presentedBearLighting = lighting;
   }
