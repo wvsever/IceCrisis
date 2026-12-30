@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "id": "polar-bear-cub",
+  "stage": "DEV",
+  "source": {
+    "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+    "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/master.blend",
+    "sha256": "470f1158fc6d375af50756197567a4a06c84b2b9b2dcb9d93980d9b78d47557e"
+  },
+  "runtime": {
+    "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+    "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/model.glb",
+    "sha256": "c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711"
+  },
+  "dependencies": [
+    {
+      "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/assembly.json",
+      "sha256": "ad4226de27412acf2cd396648f3e1264b9a477547c145e2b12de7968b5289284"
+    },
+    {
+      "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/candidate.json",
+      "sha256": "6b868bd32206ac5eb12f4da72bf34c3110f8ccca142deeb16a9da6437e416d5e"
+    },
+    {
+      "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/compatibility.json",
+      "sha256": "983dcfc327a1cb435d07dcf64914860b9ff1eab8db226a88bcc40a010ca2d756"
+    },
+    {
+      "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/levels.json",
+      "sha256": "44a2f59e92360e3a2ead2261296b7b962a572f50d7b4d22756aa8b83b4768394"
+    },
+    {
+      "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/model.levels",
+      "sha256": "30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c6c5b13f4fe4a32f522d990"
+    },
+    {
+      "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/qualification.json",
+      "sha256": "e2eb656f876829d91d90faf059f4c2a15efb05f0d24b38e397946b7ff2a98340"
+    },
+    {
+      "commit": "636e2168cd38ab215b4174bbeadc12f6d318fea4",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/registration-inputs.json",
+      "sha256": "0686ffdd3e653dc06f6e89c31eedf74b778944b6c23c5727e254f8135a66bc6e"
+    },
+    {
+      "commit": "5fed6fa04f7a75893c827d785e270477f853a407",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-02/torso-v2/adult_body_profile.py",
+      "sha256": "d662a28db03cf937e579fd2c6e44d65bc5e7407eb6269ac095745c2c5eb08801"
+    },
+    {
+      "commit": "5fed6fa04f7a75893c827d785e270477f853a407",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-06/shoulder-weights-v1/shoulder_weights.py",
+      "sha256": "9beac53f08605bc36509d779488e565b343450c2a78af84e39d8a5811885c743"
+    },
+    {
+      "commit": "5fed6fa04f7a75893c827d785e270477f853a407",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-03/head-v4/head_profile_v4.py",
+      "sha256": "11e506c5ec7736dc6fd971c38d0089e559ab0b41dfa5f0241ab195e187807cc1"
+    },
+    {
+      "commit": "5fed6fa04f7a75893c827d785e270477f853a407",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-05/limb-v1/limb_profile.py",
+      "sha256": "07ff96eaa2075bcbbf8400b6dcadf179f1488bdc31fd36a0c44f38e6f4def949"
+    },
+    {
+      "commit": "5fed6fa04f7a75893c827d785e270477f853a407",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/finer-cards-v2/card_profile.py",
+      "sha256": "5d58ae4de7864638e9f529786efe47d94797d4b76efa34eb181ef3fb78d224f9"
+    },
+    {
+      "commit": "5fed6fa04f7a75893c827d785e270477f853a407",
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/compact-regions-v3/length_profile.py",
+      "sha256": "93d340dd8c3d5f0a55c914a5836ccddf8e999ccbb9a34818ffb8451754334487"
+    }
+  ],
+  "rigVersion": "PB-06 1.0.0; 37 joints",
+  "animationVersion": "PB-06 canonical ten clips; bear_motion.py at 5fed6fa04f7a75893c827d785e270477f853a407",
+  "exporter": "Blender 4.5.14 glTF exporter",
+  "author": "IceCrisis Arctic Leap Factory",
+  "license": "Proprietary - IceCrisis project",
+  "provenance": "Authored procedurally by games/arctic-leap/factory/producer; no third-party geometry, textures, recordings or generative-model output. Draft for independent artistic review. Exact original run 52770737396, artifact 18250150747; verified archive. Full applied/unapplied component and producer hashes in registration-inputs.json. DEV only; compatibility review required.",
+  "commands": [
+    "Original assembly: checkout 5fed6fa04f7a75893c827d785e270477f853a407; blender -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/factory/pb11_assemble.py -- --expected-head 5fed6fa04f7a75893c827d785e270477f853a407 --variant frost --out /tmp/pb11/frost",
+    "Original qualification: python3 games/arctic-leap/factory/pb11_qualify_assembly.py --head 5fed6fa04f7a75893c827d785e270477f853a407 --root /tmp/pb11 --blender /verified/blender --comparison frost",
+    "Derivative checkout 58e83e04b453603c9f70f34dc1bb27e0ca7abcb1: node games/arctic-leap/factory/derive_lods.cjs CANDIDATE_DIR OUTPUT_DIR; node games/arctic-leap/factory/derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR"
+  ],
+  "changedRegions": [
+    "torso-v2",
+    "shoulder-weights-v1",
+    "head-v4 (0.5 strength)",
+    "limb-v1",
+    "finer-cards-v2",
+    "compact-regions-v3"
+  ],
+  "revision": "51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d"
+}
