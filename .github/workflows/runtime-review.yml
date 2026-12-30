@@ -21,6 +21,7 @@ jobs:
       HARNESS_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       ARTWORK_SHA: ${{ inputs.artwork_sha || github.event.pull_request.head.sha || github.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+      BROWSER_IMAGE: mcr.microsoft.com/playwright/python:v1.51.0-noble@sha256:885e4d785085ec83d4dbfcd36c0870e076d926fc76bd52c7e424545782e98e73
     steps:
       - name: Validate revision
         shell: bash
@@ -61,18 +62,32 @@ jobs:
         run: |
           set -euo pipefail
           python tools/runtime_ci_scope.py --head "$HARNESS_SHA" --artwork "$ARTWORK_SHA" --base "$BASE_SHA" --event "$GITHUB_EVENT_NAME" --out "$RUNNER_TEMP/runtime-review/browser-routing.json" >> "$GITHUB_OUTPUT"
-      - name: Restore pinned artwork browser binaries
+      # The image holds both browsers and all their system packages, so this check
+      # never waits on the Ubuntu package mirror. Keep its version equal to Playwright's.
+      - name: Download pinned artwork browser image
         if: steps.scope.outputs.run_browser != 'false'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: artwork-browser-${{ runner.os }}-${{ runner.arch }}-playwright-1.51.0
-      - name: Install artwork browsers and system dependencies
-        if: steps.scope.outputs.run_browser != 'false'
-        run: python -m playwright install --with-deps chromium webkit
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if time timeout 180 docker pull --quiet "$BROWSER_IMAGE"; then exit 0; fi
+            echo "::warning::Browser image download attempt $attempt failed or exceeded 3 minutes"
+          done
+          exit 1
       - name: Browser regression
         if: steps.scope.outputs.run_browser != 'false'
-        run: python tools/runtime_browser_test.py --out "$RUNNER_TEMP/runtime-review"
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --target "$RUNNER_TEMP/browser-python" playwright==1.51.0
+          docker run --rm --init --ipc=host --network none --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp --env PYTHONPATH=/browser-python --env PYTHONDONTWRITEBYTECODE=1 \
+            --volume "$GITHUB_WORKSPACE:/work:ro" --workdir /work \
+            --volume "$RUNNER_TEMP/browser-python:/browser-python:ro" \
+            --volume "$RUNNER_TEMP/runtime-review:/out" \
+            "$BROWSER_IMAGE" python3 tools/runtime_browser_test.py --out /out
       - name: Hash generated evidence
         if: always()
         shell: bash
