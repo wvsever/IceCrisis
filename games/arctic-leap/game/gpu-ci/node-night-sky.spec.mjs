@@ -37,6 +37,14 @@ test('VQ-07 node night sky responds to explicit time and celestial visibility', 
       expect(changed(frames[0], frames[1])).toBeGreaterThan(0);
       expect(changed(frames[0], frames[2])).toBeGreaterThan(0);
       expect(changed(frames[0], frames[3])).toBe(0);
+      const moon = await page.evaluate(() => window.sampleMoon());
+      expect(moon.actual).toBe(requested);
+      expect(moon.coreMin).toBeGreaterThan(0);
+      expect(moon.coreMax - moon.coreMin, 'visible lunar surface variation').toBeGreaterThan(5);
+      expect(moon.outsideMax, 'no disc radiance outside angular rim').toBeLessThanOrEqual(2);
+      await page.locator('canvas').screenshot({ path: info.outputPath('night-moon-disc.png') });
+      await info.attach('wg04-moon-evidence', { body: JSON.stringify({ head: process.env.HEAD_SHA, requested,
+        ...moon, environment: 'magnified synthetic angular-disc readback; not playable qualification' }), contentType: 'application/json' });
       const fill = await page.evaluate(() => window.sampleNightFill());
       expect(fill.actual).toBe(requested);
       expect(fill.castsShadow).toBe(false);
