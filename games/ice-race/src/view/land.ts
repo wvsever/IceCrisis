@@ -130,8 +130,8 @@ function seal() {
 }
 
 /** A walrus with a heavy neck, paired muzzle pads, curved ivory tusks and mottled skin. */
-function walrus() {
-  const g = seal(), p = g.attributes.position!, c = g.attributes.color!, paint = new Color(), pale = new Color(0x9a7968);
+function walrus(variant: number) {
+  const g = seal(), p = g.attributes.position!, c = g.attributes.color!, paint = new Color(), pale = new Color([0x9a7968, 0x856958, 0xa58474][variant]!);
   for (let n = 0; n < p.count; n++) {
     const x = p.getX(n), y = p.getY(n), z = p.getZ(n);
     const bulk = 1 + 0.48 * smooth(-0.7, -0.05, z) * (1 - smooth(0.55, 0.75, z));
@@ -163,7 +163,16 @@ function walrus() {
     }
     t.computeVertexNormals(); return coloured(t, 0xe2d4b8);
   };
-  return mergeGeometries([g, pad(-1), pad(1), nose, tusk(-1), tusk(1)])!;
+  // Deform the assembled geometry, including the tusks and muzzle, so the facial features
+  // follow the head instead of floating when the animal rests lower or turns its neck.
+  const result = mergeGeometries([g, pad(-1), pad(1), nose, tusk(-1), tusk(1)])!, pos = result.attributes.position!;
+  const lift = [0, -0.15, 0.065][variant]!, yaw = [0, -0.12, 0.29][variant]!;
+  for (let n = 0; n < pos.count; n++) {
+    const x = pos.getX(n), y = pos.getY(n), z = pos.getZ(n), neckBlend = smooth(0.25, 0.65, z);
+    const a = yaw * neckBlend, forward = z - 0.32;
+    pos.setXYZ(n, x * Math.cos(a) + forward * Math.sin(a), y + lift * neckBlend, 0.32 + forward * Math.cos(a) - x * Math.sin(a));
+  }
+  result.computeVertexNormals(); return result;
 }
 
 /** A gull seen from any side: a body and two bent wings. The shader beats the wings. */
@@ -201,9 +210,14 @@ export class Land {
       places.push(new Matrix4().compose(new Vector3(p.x, ground(p.x, p.z) - 0.2, p.z), new Quaternion().setFromAxisAngle(up, Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 1.9), new Vector3(size, size, size)));
     }
     const seals = new InstancedMesh(seal(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), places.length); places.forEach((m, n) => seals.setMatrixAt(n, m)); seals.castShadow = seals.receiveShadow = true; this.root.add(seals);
-    const herd: Matrix4[] = [];
-    for (const [part, side, count] of WALRUSES) for (let n = 0; n < count; n++) { const s = part * LENGTH + (n - (count - 1) / 2) * 2.1 + random() * 0.8, p = pointAt(s, side * (bank(s, side).edge + 2.8 + (n % 2) * 2.6 + random())), size = 1.75 + random() * 0.6; herd.push(new Matrix4().compose(new Vector3(p.x, ground(p.x, p.z) - 0.28, p.z), new Quaternion().setFromAxisAngle(up, Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 2.4), new Vector3(size, size, size))); }
-    const walruses = new InstancedMesh(walrus(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), herd.length); herd.forEach((m, n) => walruses.setMatrixAt(n, m)); walruses.castShadow = walruses.receiveShadow = true; this.root.add(walruses);
+    const herd: Matrix4[][] = [[], [], []];
+    for (const [part, side, count] of WALRUSES) for (let n = 0; n < count; n++) { const s = part * LENGTH + (n - (count - 1) / 2) * 2.1 + random() * 0.8, p = pointAt(s, side * (bank(s, side).edge + 2.8 + (n % 2) * 2.6 + random())), size = 1.75 + random() * 0.6; const variant = (n + (side > 0 ? 1 : 0)) % 3; herd[variant]!.push(new Matrix4().compose(new Vector3(p.x, ground(p.x, p.z) - 0.28, p.z), new Quaternion().setFromAxisAngle(up, Math.atan2(p.tz * side, -p.tx * side) + (random() - 0.5) * 2.4), new Vector3(size * (variant === 2 ? 1.12 : 1), size, size * (variant === 1 ? 1.12 : 1)))); }
+    // Three bounded instanced morphologies; reuse the existing material and preserve placement RNG consumption.
+    const walrusSkin = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+    herd.forEach((poses, variant) => {
+      const walruses = new InstancedMesh(walrus(variant), walrusSkin, poses.length);
+      poses.forEach((m, n) => walruses.setMatrixAt(n, m)); walruses.castShadow = walruses.receiveShadow = true; this.root.add(walruses);
+    });
 
     // Gulls: most of them around the cliffs, where they nest.
     for (const [part, side, count, high] of [[0.53, -20, 11, 14], [0.59, -24, 12, 17], [0.33, -16, 5, 17], [0.08, 6, 4, 11], [0.86, -4, 5, 12]] as const) for (let n = 0; n < count; n++) { const p = pointAt(part * LENGTH, side); this.flights.push({ x: p.x + (random() - 0.5) * 22, z: p.z + (random() - 0.5) * 22, r: 7 + random() * 15, y: high + (random() - 0.5) * 9, speed: (random() < 0.5 ? -1 : 1) * (6 + random() * 3), phase: random() * 6.3 }); }
