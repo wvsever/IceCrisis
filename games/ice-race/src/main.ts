@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, MathUtils, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Group, MathUtils, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
@@ -12,6 +12,7 @@ import { get, ordinal, showRace, showRoom, time as clock } from './ui.ts';
 import { BoatView } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
+import { prepare } from './view/prepare.ts';
 import { foamTexture, Spray } from './view/spray.ts';
 import { World } from './view/world.ts';
 
@@ -24,13 +25,17 @@ try { renderer = new WebGLRenderer({ canvas: get<HTMLCanvasElement>('view'), ant
 catch (e) { note('This browser cannot draw the race. Turn on hardware acceleration, or use a current version of Edge, Chrome or Firefox.'); throw e; }
 renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
 
-const spray = new Spray(), sound = new Sound(), world = new World(renderer, spray, sound), foam = foamTexture(world.noise), camera = new PerspectiveCamera(58, 1, 0.3, 1500);
-world.scene.add(spray.points);
+const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500);
 
 // ---- The room ----
 let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, shoal: Shoal | null = null, models: Models | null = null, drawn = false;
+/** Whether the landscape can be drawn without a long wait. */
+let open = false;
 const views = new Map<number, BoatView>(), looks = new Map<number, string>();
 
+let greeted = () => {};
+/** The server has given this player a place in a room. */
+const welcome = new Promise<void>((done) => { greeted = done; });
 function hear(m: FromServer) {
   if (m.t === 'you') {
     me = m.id; pilot = null; room = null;
@@ -46,7 +51,7 @@ function hear(m: FromServer) {
     room = m;
     if (fresh) { pilot = new Pilot(m.grid.indexOf(me)); for (const v of views.values()) v.wake.clear(); lap = 1; done = false; shown = 9; camera.userData.fresh = true; (document.activeElement as HTMLElement | null)?.blur(); }
     if (m.phase === 'lobby') pilot = null;
-    showRoom(m, me);
+    showRoom(m, me); greeted();
   } else if (m.t === 'state') pilot?.hear(m);
   else note(m.reason === 'full' ? 'This race already has eight players.' : 'There are too many races right now. Try again later.');
 }
@@ -127,6 +132,11 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
   });
 }
 
+// Building the landscape holds up the page. Someone who comes back in a race first gets their boat again, as it is kept for only two seconds.
+if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
+const world = new World(renderer, spray, sound), foam = foamTexture(world.noise);
+world.scene.add(spray.points);
+
 let now = 0, last = performance.now(), due = 0, hudDue = 0, slow = 0, ratio = Math.min(devicePixelRatio, 1.5);
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); spray.height = renderer.domElement.height; }
 addEventListener('resize', resize); resize();
@@ -180,10 +190,17 @@ function frame(stamp: number) {
   if (!racing && get('big').textContent) big('');
   const menu = !racing || mine < 0; get('menu').hidden = !menu; get('hud').hidden = menu;
   spray.update(seconds); world.update(now, camera.position, focus, renderer.domElement.height, falls, collapses, seconds);
-  renderer.render(world.scene, camera);
-  if (models && !drawn) { drawn = true; ready(); }
+  if (open) renderer.render(world.scene, camera);
+  if (open && models && !drawn) { drawn = true; ready(); }
 }
 requestAnimationFrame(frame);
 
-loadModels(() => {}).then((m) => { world.furnish(m); shoal = new Shoal(m, spray); world.scene.add(shoal.root); models = m; }, (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
+void prepare(renderer, world.scene, camera, world.scene).then(() => { open = true; });
+loadModels(() => {}).then(async (m) => {
+  // One boat of each kind stays behind the scenes, so the programs for boats are kept.
+  const stage = new Group(), fish = new Shoal(m, spray); stage.add(m.floe, m.berg, fish.root);
+  for (const mine of [true, false]) { const v = new BoatView(m, foam, 'Ice Race', 0, mine); stage.add(v.root, v.wake.mesh); }
+  await prepare(renderer, stage, camera, world.scene);
+  world.furnish(m); shoal = fish; world.scene.add(shoal.root); models = m;
+}).catch( (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
 if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };
