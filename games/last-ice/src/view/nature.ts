@@ -1,7 +1,8 @@
-import { Color, DirectionalLight, FogExp2, Group, HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SkinnedMesh, Vector3, Vector4, type Material } from 'three';
+import { Color, DirectionalLight, FogExp2, Group, HemisphereLight, MathUtils, Mesh, PlaneGeometry, Quaternion, SkinnedMesh, Vector3, Vector4, type Material } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { add, build, type Box, type V3 } from '../sim/solid';
+import type { Solid } from './solid';
 import { type Draw, type Frame, type Stage } from './stage';
 import { iceMaterial, LITE, SUNWARD, TIDE, waterMaterial } from './materials';
 import { carved, shards } from './nature-carve';
@@ -31,12 +32,12 @@ const RIDGES: { min: V3; max: V3 }[] = [[-9, -5, 1.6, -18, -16], [4, 9, 1.8, -13
 export class Nature {
   readonly sun = new DirectionalLight(0xffe2bf, 2.7);
   /** Clear splinters and loose blocks. */
-  readonly ice: MeshStandardMaterial;
-  private readonly ground: MeshStandardMaterial;
+  readonly ice: Solid;
+  private readonly ground: Solid;
   /** Light from all around. */
   readonly around = new HemisphereLight(0xbcd8ec, 0x64798a, 1);
   private readonly fog = new FogExp2(0xb9cfdd, 0.0085);
-  private readonly water: MeshStandardMaterial[] = [];
+  private readonly water: Solid[] = [];
   private readonly sky: Sky;
   private readonly dust: Dust;
   private readonly mirrors: Mirrors;
@@ -58,7 +59,7 @@ export class Nature {
 
   constructor(private readonly stage: Stage, renderer: WebGPURenderer) {
     const { noise, scene, first, models: { photos } } = stage, { level } = stage.game;
-    scene.fogNode = mist(this.fog); this.night = first ? 0 : 0.82; this.toSun = (first ? SUN : MOON).clone(); SUNWARD.value = this.toSun;
+    scene.fog = this.fog; scene.fogNode = mist(this.fog); this.night = first ? 0 : 0.82; this.toSun = (first ? SUN : MOON).clone(); SUNWARD.value = this.toSun;
     cook(renderer); SMALL.length = 0;
     this.sky = new Sky(noise, this.toSun, this.night, renderer, scene); this.dust = new Dust(stage); this.horizon = new Horizon(scene, noise, first ? 62 : 74);
 
@@ -141,8 +142,8 @@ export class Nature {
     if (stage.first) this.toSun.lerp(zone.name === 'Pump Station Nine' ? CRATER_SUN : zone.sky < 0.5 ? HALL_SUN : SUN, k).normalize();
     TIDE.value = f.time;
     this.mirror(f.eye, zone.name);
-    for (const w of this.water) { w.userData.uniforms.uDay.value = (1 - night * 0.8) * (w === this.water[0] ? 1 : 0.35); }
-    this.water[0]!.userData.uniforms.uFreeze.value = this.freeze;
+    for (const w of this.water) w.own.day = (1 - night * 0.8) * (w === this.water[0] ? 1 : 0.35);
+    this.water[0]!.own.freeze = this.freeze;
     const moving = game.level.boxes.find((b) => b.id === 'floe-2'); if (moving) { this.shores.moving.x = (moving.min[0] + moving.max[0]) / 2; this.shores.moving.y = (moving.min[2] + moving.max[2]) / 2; }
   }
 }
