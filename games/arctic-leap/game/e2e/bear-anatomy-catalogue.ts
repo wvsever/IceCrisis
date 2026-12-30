@@ -2,9 +2,11 @@
  * Perspective/daylight previews are NOT PB-12 neutral anatomical evidence. */
 import { EXTENDED_DIAGNOSTIC_VIEWS, type DiagnosticView } from '../src/camera/diagnostic-view';
 
-import type { DiagnosticSurface } from '../src/camera/diagnostic-presentation';
+import type { DiagnosticSurface, DiagnosticPose } from '../src/camera/diagnostic-presentation';
 
-export const ANATOMY_CATALOGUE_VERSION = 3;
+import type { BearPoseFrame } from '../src/rendering/diagnostic-bear-pose';
+
+export const ANATOMY_CATALOGUE_VERSION = 4;
 export const ANATOMY_SEED = 20261227;
 export const ANATOMY_VIEWPORT = { width: 1920, height: 1080 } as const;
 export type NamedView = DiagnosticView;
@@ -12,7 +14,7 @@ export type AnatomyCase = Readonly<{
   id: string; region: string; tick: 0; hud: boolean;
   kind: 'gameplay' | 'diagnostic-preview' | 'diagnostic-reference' | 'neutral-required';
   view?: NamedView; profile: 'steady' | 'wide'; blockedBy?: string;
-  diagnosticLight?: 'neutral'; diagnosticSurface?: DiagnosticSurface;
+  diagnosticLight?: 'neutral'; diagnosticSurface?: DiagnosticSurface; diagnosticPose?: DiagnosticPose;
   requiredBackend?: 'webgl2';
 }>;
 const preview = (view: NamedView, region: string): AnatomyCase => ({
@@ -62,6 +64,14 @@ const referenceCases = [
   ...(['front', 'rear', 'left'] as const).map(view => reference('geometry', view)),
   reference('wireframe', 'left'),
 ];
+const poseViews = ['front', 'rear', 'left', 'right'] as const;
+const poseCases = (['metrics', 'skeleton'] as const).flatMap(mode => poseViews.map(view => ({
+  ...reference('geometry', view),
+  id: 'pb-reference-' + mode + '-' + view,
+  region: mode + ' / ' + view,
+  diagnosticPose: mode,
+  ...(mode === 'skeleton' ? { requiredBackend: 'webgl2' as const } : {}),
+} satisfies AnatomyCase)));
 export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   preview('front', 'full body'), preview('rear', 'full body'),
   preview('left', 'full body'), preview('right', 'full body'),
@@ -73,6 +83,7 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   { id: 'pb-gameplay-wide', region: 'gameplay context', tick: 0, hud: true, kind: 'gameplay', profile: 'wide' },
   ...extendedCases,
   ...referenceCases,
+  ...poseCases,
   ...['front', 'rear', 'left', 'right', 'front-left-quarter', 'front-right-quarter',
     'rear-left-quarter', 'rear-right-quarter', 'elevated-front', 'elevated-rear', 'full-body'].map(
     id => neutral(id, 'whole bear including all paws where visible', neutralStage + '; verified neutral idle pose required')),
@@ -89,12 +100,13 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   neutral('wireframe', 'topology', neutralStage + '; non-destructive actual mesh wireframe'),
   neutral('skeleton', 'rig', neutralStage + '; non-destructive actual skeleton overlay'),
 ] satisfies AnatomyCase[]).map(item => Object.freeze(item)));
-export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'reference' | 'geometry' | 'wireframe' | 'full';
+export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'reference' | 'geometry' | 'wireframe' | 'metrics' | 'skeleton' | 'full';
 export function selectAnatomyCases(profile: string, requestedId?: string): readonly AnatomyCase[] {
-  if (!['slice', 'preview', 'extended', 'reference', 'geometry', 'wireframe', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
+  if (!['slice', 'preview', 'extended', 'reference', 'geometry', 'wireframe', 'metrics', 'skeleton', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
   const selected = profile === 'full' ? ANATOMY_CASES :
     profile === 'reference' ? ANATOMY_CASES.filter(c => c.kind === 'diagnostic-reference' && c.diagnosticSurface === 'coat') :
-    profile === 'geometry' ? ANATOMY_CASES.filter(c => c.diagnosticSurface === 'geometry') :
+    profile === 'metrics' || profile === 'skeleton' ? ANATOMY_CASES.filter(c => c.diagnosticPose === profile) :
+    profile === 'geometry' ? ANATOMY_CASES.filter(c => c.diagnosticSurface === 'geometry' && !c.diagnosticPose) :
     profile === 'wireframe' ? ANATOMY_CASES.filter(c => c.diagnosticSurface === 'wireframe') :
     profile === 'extended' ? ANATOMY_CASES.filter(c => extendedIds.has(c.id)) :
     profile === 'preview' ? ANATOMY_CASES.filter(c => (c.kind === 'gameplay' || c.kind === 'diagnostic-preview') && !extendedIds.has(c.id)) :
@@ -125,7 +137,7 @@ export function requireAnatomyCamera(item: AnatomyCase, frame: unknown) {
 /** A plan is unsupported rather than silently switching backend or surface. */
 export function anatomyBlocker(item: AnatomyCase, backend: 'webgpu' | 'webgl2'): string | undefined {
   return item.blockedBy ?? (item.requiredBackend && item.requiredBackend !== backend
-    ? 'Requested wireframe requires explicit WebGL 2; no substitute' : undefined);
+    ? 'Requested ' + (item.diagnosticPose === 'skeleton' ? 'skeleton overlay' : 'wireframe') + ' requires explicit WebGL 2; no substitute' : undefined);
 }
 
 /** Check the independently observed runtime presentation, not merely the requested
@@ -150,4 +162,46 @@ export function requireAnatomyPresentation(item: AnatomyCase, frame: unknown) {
     throw Error('Unexpected fur visibility receipt: ' + item.id);
   if (item.diagnosticSurface === 'wireframe' && presentation.meshes.some(mesh => mesh.wireframe !== true))
     throw Error('Incomplete wireframe receipt: ' + item.id);
+}
+
+/** Validate the observed skin-bound pose record; no anatomical pass thresholds.
+ * A metrics frame must have no overlay; skeleton must report every hierarchy edge.
+ * Contact values are shading/sole proxies, not ground-force measurements. */
+export function requireAnatomyPose(item: AnatomyCase, frame: unknown) {
+  const pose = (frame as { diagnostic?: { pose?: BearPoseFrame } } | null)?.diagnostic?.pose;
+  if (!item.diagnosticPose) {
+    if (pose !== undefined) throw Error('Unexpected pose diagnostic');
+    return;
+  }
+  const fail = () => { throw Error('Incomplete or mismatched pose diagnostic: ' + item.id); };
+  const finite = (values: unknown[], length: number) => values.length === length && values.every(Number.isFinite);
+  const vector = (value: unknown, length: number) => Array.isArray(value) && finite(value, length);
+  if (!pose || pose.mode !== item.diagnosticPose || !Array.isArray(pose.joints) ||
+      !pose.joints.length || pose.joints.length > 256 || !Array.isArray(pose.limbs) ||
+      pose.limbs.length !== 4 || !Array.isArray(pose.clips) || !pose.clips.length ||
+      !Array.isArray(pose.pawContacts) || pose.pawContacts.length !== 4) return fail();
+  const names = new Set(pose.joints.map(joint => joint.name));
+  if (names.size !== pose.joints.length || pose.joints.some(joint =>
+      typeof joint.name !== 'string' || !joint.name ||
+      (joint.parent !== null && (!names.has(joint.parent) || joint.parent === joint.name)) ||
+      !vector(joint.world, 3) || !vector(joint.local, 3) || !vector(joint.rotation, 4) ||
+      !joint.projection || typeof joint.projection.inFrustum !== 'boolean' ||
+      !Number.isFinite(joint.projection.depth) ||
+      (joint.projection.ndc !== null && !vector(joint.projection.ndc, 3)) ||
+      (joint.projection.inFrustum && joint.projection.ndc === null))) return fail();
+  const edges = pose.joints.filter(joint => joint.parent !== null).length;
+  if (!edges || pose.overlaySegments !== (item.diagnosticPose === 'skeleton' ? edges : 0)) return fail();
+  const ids = new Set(pose.limbs.map(limb => limb.id));
+  if (!['fore-L', 'fore-R', 'hind-L', 'hind-R'].every(id => ids.has(id)) ||
+      pose.limbs.some(limb => !Array.isArray(limb.jointNames) || limb.jointNames.length !== 4 ||
+        new Set(limb.jointNames).size !== 4 || limb.jointNames.some(name => !names.has(name)) ||
+        !finite([limb.upperMetres, limb.lowerMetres, limb.flexionDegrees, limb.pawDegrees], 4) ||
+        limb.upperMetres <= 0 || limb.lowerMetres <= 0)) return fail();
+  if (pose.clips.some(clip => typeof clip.name !== 'string' || !clip.name ||
+      !finite([clip.time, clip.duration, clip.weight], 3)) ||
+      new Set(pose.pawContacts.map(paw => paw.joint)).size !== 4 ||
+      pose.pawContacts.some(paw => typeof paw.joint !== 'string' || !paw.joint ||
+        typeof paw.supported !== 'boolean' || !Number.isFinite(paw.shade) ||
+        [paw.x, paw.z, paw.soleY, paw.supportY, paw.clearanceMetres].some(value =>
+          value !== null && !Number.isFinite(value)))) return fail();
 }
