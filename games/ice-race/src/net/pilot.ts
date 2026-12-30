@@ -1,5 +1,5 @@
 import type { FromServer } from './protocol.ts';
-import { encode, step, unpack, type Bump, type Race } from '../sim/race.ts';
+import { step, unpack, type Bump, type Race } from '../sim/race.ts';
 
 type State = Extract<FromServer, { t: 'state' }>;
 export interface Pose { x: number; y: number; z: number; yaw: number }
@@ -43,10 +43,9 @@ export class Pilot {
   }
 
   /** One tick with these keys. Returns the bumps in it. */
-  tick(gas: number, wheel: number, space = false): Bump[] {
+  tick(key: number): Bump[] {
     if (!this.race || this.pending.length >= MOST) return [];
     this.before = this.race.boats.map(({ x, y, z, yaw }) => ({ x, y, z, yaw }));
-    const key = encode(gas, wheel, space);
     if (this.mine >= 0) { this.pending.push({ seq: ++this.seq, key }); this.outbox.push(key); }
     return this.play(this.race, key);
   }

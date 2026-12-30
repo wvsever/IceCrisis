@@ -6,6 +6,8 @@ const LEAP = 84, PERIOD = 112, HEIGHT = 2.4;
 export const FISH_AWAY = 240;
 /** How near the bear a fish has to pass, seen from above. */
 export const REACH = 1.9;
+/** How much further the bear in the last place reaches than the one in front. */
+export const SPREAD = 1.4;
 /** Two fish at each of these places on the lap, one left and one right of the middle. */
 export const FISH = [0.035, 0.095, 0.145, 0.225, 0.305, 0.385, 0.47, 0.54, 0.62, 0.675, 0.78, 0.83, 0.95].flatMap((part, n) => [-4.5, 4.5].map((side, k) => {
   const s = part * LENGTH, a = pointAt(s - 1.5, side - 2.6), b = pointAt(s + 1.5, side + 2.6);

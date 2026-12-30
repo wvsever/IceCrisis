@@ -101,7 +101,7 @@ export const GROWLERS = ([[0.12, -10, 1.4], [0.127, -11.8, 1], [0.35, 10.3, 1.4]
 /** Half the length, half the width and the height of a floe that was pushed up on one side: a ramp. */
 export const RAMP = { half: 3.6, wide: 2.5, high: 1.15 };
 /** Where they lie. The bends carry a boat to the outside while it is in the air, so most lie on the inside. */
-export const RAMPS = ([[0.07, 3], [0.165, 2.5], [0.265, 0], [0.415, 3.5], [0.57, 3], [0.74, -1], [0.91, 3]] as const)
+export const RAMPS = ([[0.07, 3], [0.165, 2.5], [0.265, 3], [0.415, 3.5], [0.6, 4], [0.74, 2.5], [0.91, 3]] as const)
   .map(([part, side]) => ({ ...pointAt(part * LENGTH, side), s: part * LENGTH, side }));
 /** A place as seen from a ramp: metres along it and to the right of its middle. */
 export const onRamp = (r: { x: number; z: number; tx: number; tz: number }, x: number, z: number) => ({ along: (x - r.x) * r.tx + (z - r.z) * r.tz, across: (z - r.z) * r.tx - (x - r.x) * r.tz });

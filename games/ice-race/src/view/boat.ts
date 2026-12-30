@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type AnimationMixer, type Material, type Texture,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type AnimationMixer, type Material, type Texture, type PerspectiveCamera,
 } from 'three';
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
@@ -62,6 +62,17 @@ class Wake {
 /** What happened to a boat since the last picture; `landed` is how high it had been. */
 export interface Moments { caught: boolean; fired: boolean; landed: number }
 
+/** Lifts names that would cover one another, seen from the camera; the nearest boat keeps its place. */
+export function spreadNames(views: Iterable<BoatView>, camera: PerspectiveCamera, seconds: number) {
+  const taken: { x: number; y: number; w: number; h: number }[] = [], at = new Vector3(), tags = [...views].flatMap((v) => (v.tag?.visible ? [{ v, tag: v.tag, far: camera.position.distanceTo(v.root.position) }] : [])).sort((a, b) => a.far - b.far);
+  for (const { v, tag, far } of tags) {
+    const k = 1 / (far * Math.tan((camera.fov * Math.PI) / 360)), w = (tag.scale.x * k) / camera.aspect, h = tag.scale.y * k; tag.getWorldPosition(at).project(camera); if (at.z > 1) continue;
+    const base = at.y - v.lifted * k; let y = base;
+    for (let n = 0; n < 8; n++) { const hit = taken.find((o) => Math.abs(o.x - at.x) < (o.w + w) * 0.42 && Math.abs(o.y - y) < (o.h + h) * 0.42); if (!hit) break; y = hit.y + (hit.h + h) * 0.43; }
+    taken.push({ x: at.x, y, w, h }); v.lifted = MathUtils.damp(v.lifted, (y - base) / k, 8, seconds);
+  }
+}
+
 export class BoatView {
   readonly root = new Group();
   readonly wake: Wake;
@@ -79,7 +90,7 @@ export class BoatView {
   /** What only this boat has and has to be cleaned up with it. */
   private readonly own: MeshStandardMaterial[];
   private readonly engine = new Group();
-  private readonly tag: Sprite | null;
+  readonly tag: Sprite | null; /** How far its name was lifted to stay readable. */ lifted = 0;
   private roll = 0; private pitch = 0; private helm = 0; private speed = 0; private readonly phase = Math.random() * 9;
 
   constructor(models: Models, foam: Texture, name: string, color: number, mine: boolean) {
@@ -118,7 +129,7 @@ export class BoatView {
     this.wheel.rotation.z = this.helm * 1.3; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
     this.driver.look(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
     this.wake.update(pose, flying ? 0 : Math.abs(ahead), seconds, falls, room);
-    if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s; this.tag.visible = far > 9 && far < 170; }
+    if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
     const caught = boat.fish > this.fish && time - this.last.caught > 0.4, fired = boat.boost > this.boost + 9 && time - this.last.fired > 0.6;
     this.boost = boat.boost; this.fish = boat.fish; if (caught) this.last.caught = time; if (fired) this.last.fired = time;
