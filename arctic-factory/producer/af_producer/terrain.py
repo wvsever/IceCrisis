@@ -27,11 +27,12 @@ class Profile:
     lod_errors: tuple  # near-channel vertex error thresholds, metres
     glacier: tuple    # glacier parameter grid (rows, cols) cells
     floe_detail: int
+    shore: tuple      # edge length near landings (m), boulders per landing, boulders along the channel
 
 
 PROFILES = {
-    "full": Profile("full", 3072, (50, 14, 5), (1.64, 7.2, 17.0), (384, 768), 3),
-    "fixture": Profile("fixture", 384, (12, 5, 2), (8.0, 20.0, 50.0), (96, 192), 1),
+    "full": Profile("full", 3072, (50, 14, 5), (1.95, 9.0, 17.0), (384, 768), 3, (1.9, 700, 900)),
+    "fixture": Profile("fixture", 384, (12, 5, 2), (8.0, 20.0, 50.0), (96, 192), 1, (24.0, 6, 20)),
 }
 
 
@@ -371,7 +372,7 @@ def _occlusion(h, d):
 
 
 def _masks(t, x, z, sl, talus, ice, coarse, seed):
-    """R snow, G ambient occlusion, B wetness, A ice thickness (0..1 = 0..100 m)."""
+    """R snow, G ambient occlusion, B wetness, A relative light path in ice: 0 rock, 0.4 the crusted ice cap."""
     h, d, n = t.h, t.d, t.n
     step = n // coarse
     ao = refine(_occlusion(h[::step, ::step], d * step), n)
@@ -391,5 +392,5 @@ def _masks(t, x, z, sl, talus, ice, coarse, seed):
     snow = snow * smoothstep(3.0, 11, h + 5 * nse)
     snow = np.maximum(snow, smoothstep(2, 12, ice))
     wet = smoothstep(7.5, 1.0, h + 2.5 * nse)
-    m = np.stack([snow, ao, wet, np.clip(ice / 100, 0, 1)], -1)
+    m = np.stack([snow, ao, wet, F(.4) * smoothstep(1, 8, ice)], -1)
     return (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)

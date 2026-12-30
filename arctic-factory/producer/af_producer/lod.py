@@ -71,11 +71,13 @@ class GridLod:
             s *= 2
         return e
 
-    def build(self, thresholds, weight=None, attributes=None, relax=.5, passes=2):
+    def build(self, thresholds, weight=None, attributes=None, relax=.5, passes=2, coarse=None):
         """Active-vertex masks per level.
 
         ``weight`` scales local thresholds; ``attributes`` (rows, cols, k),
-        scaled to metres, adds sensitivity to surface masks.
+        scaled to metres, adds sensitivity to surface masks.  ``coarse`` holds one
+        more such array per coarser level: a lost snow patch shows long before
+        the shape does.
         """
         nrm = self.grid_normals()
         e = self._midpoint_error(self.p, nrm)
@@ -94,11 +96,12 @@ class GridLod:
         cw = np.float32(1) if weight is None else weight ** np.float32(relax)
         cw = np.minimum(cw, 2.5)
         e = e * w / cw if weight is not None else e
-        e[::self.s, ::self.s] = np.inf
-        e = self._propagate(e)
         for i, t in enumerate(thresholds[1:], 1):
-            self.active.append(((e > t) & self.active[0]) | locked)
+            f = e.copy() if coarse is None else np.maximum(e, self._midpoint_error(coarse[i - 1]) / cw)
+            f[::self.s, ::self.s] = np.inf
+            self.active.append(((self._propagate(f) > t) & self.active[0]) | locked)
             self._refine_level(i, t * cw * 1.5, nrm, self.active[0], passes)
+            self.active[i] &= self.active[i - 1]             # both sets are closed, so the overlap is conforming too
         return self
 
     def _refine_level(self, level, tolerance, nrm, within, passes):
@@ -142,9 +145,9 @@ class GridLod:
     def tile_errors(self, level):
         """Measured maximum distance from LOD0 vertices to the level's surface, metres.
 
-        For each vertex a pattern search over the level surface (sampled on the
-        working grid) starts at equal parameters and walks to nearer points, so
-        the result is a true distance to points on the surface, never too small.
+        A pattern search over the level surface, sampled on the working grid,
+        gives an upper bound per vertex; the vertices that could be the worst of
+        their tile are then measured exactly against the level's triangles.
         """
         s, out = self.s, np.zeros((self.R, self.C))
         if level == 0:
@@ -166,9 +169,15 @@ class GridLod:
                         k = d < best[todo]; t = todo[k]
                         best[t] = d[k]; rr[t] = q[k]; cc[t] = w[k]
         d = np.sqrt(best)
-        for er in (r // s, np.maximum((r - 1) // s, 0)):       # border samples count for both tiles
-            for ec in (c // s, np.maximum((c - 1) // s, 0)):
-                np.maximum.at(out, (np.minimum(er, self.R - 1), np.minimum(ec, self.C - 1)), d)
+        tri = self.p.reshape(-1, 3)[self.triangles(level)[1]]
+        lo, hi = tri.min(1), tri.max(1)
+        tile = r // s * self.C + c // s                        # border samples are locked, so none lies between tiles
+        order = np.argsort(tile, kind="stable")
+        for k in np.split(order, np.flatnonzero(np.diff(tile[order])) + 1):
+            if len(k):
+                q, reach = p[k], d[k].max() + 1e-3
+                near = ((lo <= q.max(0) + reach) & (hi >= q.min(0) - reach)).all(1)
+                out[tile[k[0]] // self.C, tile[k[0]] % self.C] = measured_error(q, tri[near], d[k])
         return out
 
     def triangles(self, level):
@@ -213,3 +222,55 @@ class GridLod:
         _, tri = self.triangles(0)
         n = self.p.shape[0] * self.p.shape[1]
         return vertex_normals(self.p.reshape(-1, 3), tri, n)
+
+
+def point_triangle_distance(p, t):
+    """Distances (P, T) from points (P, 3) to triangles (T, 3, 3)."""
+    p = p[:, None].astype(np.float64); a, b, c = (t[None, :, i].astype(np.float64) for i in range(3))
+    dot = lambda u, v: (u * v).sum(-1)
+    best = np.full((p.shape[0], t.shape[0]), np.inf)
+    for u, v in ((a, b), (b, c), (c, a)):
+        e = v - u; w = p - u
+        s = np.clip(dot(w, e) / np.maximum(dot(e, e), 1e-18), 0, 1)
+        g = w - s[..., None] * e
+        best = np.minimum(best, dot(g, g))
+    n = np.cross(b - a, c - a); area = dot(n, n)
+    inside = np.ones(best.shape, bool)
+    for u, v in ((a, b), (b, c), (c, a)):
+        inside &= dot(np.cross(v - u, p - u), n) >= 0
+    plane = dot(p - a, n) ** 2 / np.maximum(area, 1e-18)
+    return np.sqrt(np.where(inside & (area > 1e-18), np.minimum(plane, best), best))
+
+
+def surface_distance(p, tri, bound=None, cell=40.0):
+    """Exact distance from each point to the nearest triangle; ``bound`` are known upper limits."""
+    out = np.zeros(len(p))
+    if not len(p):
+        return out
+    lo, hi = tri.min(1), tri.max(1)
+    key = np.floor(p[:, [0, 2]] / cell).astype(np.int64)
+    _, group = np.unique(key, axis=0, return_inverse=True); group = group.reshape(-1)
+    order = np.argsort(group, kind="stable"); cuts = np.flatnonzero(np.diff(group[order])) + 1
+    for g in np.split(order, cuts):
+        for part in np.split(g, range(256, len(g), 256)):
+            q = p[part]; a, b = q.min(0), q.max(0)
+            reach = 12.0 if bound is None else float(bound[part].max()) + 1e-3
+            while True:
+                k = ((lo <= b + reach) & (hi >= a - reach)).all(1)
+                if k.any():
+                    d = point_triangle_distance(q, tri[k]).min(1)
+                    if bound is not None or d.max() <= reach:
+                        break
+                reach *= 3
+            out[part] = d
+    return out
+
+
+def measured_error(p, tri, bound=None):
+    """Largest exact distance from the points to the surface.  Points whose bound cannot win are skipped."""
+    if bound is None:
+        return float(surface_distance(p, tri).max())
+    o = np.argsort(-bound, kind="stable")[:48]
+    top = float(surface_distance(p[o], tri, bound[o]).max()) if len(o) else 0.0
+    k = np.flatnonzero(bound > top)
+    return max(top, float(surface_distance(p[k], tri, bound[k]).max())) if len(k) else top

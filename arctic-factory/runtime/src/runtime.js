@@ -5,9 +5,9 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { BackendError, gpuIdle, startRenderer } from './backend.js';
 import { normalizeLighting } from './lighting.js';
-import { distanceToBox, parseLodNode, selectLod } from './lod.js';
+import { chooseLevel, distanceToBox, parseLodNode, summarizeLods } from './lod.js';
 import { MATERIAL_NAMES, createMaterials, createTexture, normalizeMaterials } from './materials.js';
-import { createNoiseTexture, createWaveTexture } from './noise.js';
+import { createCellTexture, createNoiseTexture, createWaveTexture } from './noise.js';
 import { createSun, shadowReceiver } from './shadows.js';
 import { createAtmosphere } from './sky.js';
 import { createWater } from './water.js';
@@ -30,7 +30,7 @@ const parseGlb = bytes => {
 
 /**
  * Creates the runtime for a package returned by loadScenePackage().
- * options: canvas, width, height, dpr, mode, pixelThreshold, anisotropy (default 8, or 1 on a software adapter), shadowMapSize, reflectionScale, onLost, onError.
+ * options: canvas, width, height, dpr, mode, pixelThreshold, anisotropy (default 8, or 4 on a software adapter), shadowMapSize, reflectionScale, onLost, onError.
  */
 export async function createRuntime(pkg, options) {
   const { width, height, pixelThreshold = 1, shadowMapSize = 2048, reflectionScale = 0.5 } = options;
@@ -74,10 +74,12 @@ export async function createRuntime(pkg, options) {
     const [materialAsset, table] = tables[0], folder = table.path.includes('/') ? table.path.slice(0, table.path.lastIndexOf('/') + 1) : '';
     const specs = normalizeMaterials(pkg.json(table.bytes));
     const noise = createNoiseTexture(), waves = createWaveTexture();
-    owned.textures.push(noise, waves);
+    const stones = createCellTexture(), flakes = createCellTexture({ cells: 9, seed: 23, tilt: 0.45, dish: -0.55, edge: 0.7, rim: 0.12 });
+    owned.textures.push(noise, waves, stones, flakes);
     await lap('texturesMs', async () => {
       // CPU rasterisers pay for every anisotropic tap; hardware barely does.
-      const anisotropy = options.anisotropy ?? (software ? 1 : 8);
+      const anisotropy = options.anisotropy ?? (software ? 4 : 8);
+      stones.anisotropy = flakes.anisotropy = anisotropy;
       sampling = { anisotropy };
       const maps = new Map();
       for (const [name, spec] of specs) {
@@ -90,7 +92,7 @@ export async function createRuntime(pkg, options) {
         }
         maps.set(name, set);
       }
-      owned.materials = createMaterials(specs, maps, noise, { shadowPosition: shadowReceiver(sun.shadow) });
+      owned.materials = createMaterials(specs, maps, { noise, stones, flakes }, { shadowPosition: shadowReceiver(sun.shadow) });
     });
 
     // Geometry: <assetId>/<part> -> level -> { mesh, error, box }
@@ -181,16 +183,13 @@ export async function createRuntime(pkg, options) {
       scene.add(drawn);
     };
 
-    /** Picks every instance's level for a camera. Same camera and viewport, same answer. */
+    /** Picks every instance's level for a camera by its descriptor policy. Same camera and viewport, same answer. */
     const chooseLods = spec => instances.map(({ instance, levels, box, scale }) => {
       const distance = distanceToBox(spec.position, box.min.toArray(), box.max.toArray());
-      const policy = instance.lodPolicy;
-      const byError = selectLod([...levels].map(([lod, l]) => ({ lod, geometricErrorMetres: l.error * scale })),
+      const choice = chooseLevel(instance.lodPolicy, [...levels].map(([lod, l]) => ({ lod, geometricErrorMetres: l.error * scale })),
         { distance, verticalFovDegrees: spec.verticalFovDegrees, viewportHeight: height * (options.dpr ?? 1), pixelThreshold });
-      const lod = policy?.type === 'fixed' ? policy.level : byError;
-      if (!levels.has(lod)) throw new Error(`Instance ${instance.id}: no lod${lod}`);
-      const advised = policy?.type === 'distance' ? Math.min(policy.switchDistancesMetres.filter(d => distance >= d).length, levels.size - 1) : lod;
-      return { id: instance.id, lod, descriptorLod: advised, distanceMetres: Math.round(distance * 100) / 100 };
+      if (!levels.has(choice.lod)) throw new Error(`Instance ${instance.id}: no lod${choice.lod}`);
+      return { id: instance.id, node: instance.node, ...choice, distanceMetres: Math.round(distance * 100) / 100 };
     });
 
     const runtime = {
@@ -249,7 +248,7 @@ export async function createRuntime(pkg, options) {
       report() {
         return {
           state, backend, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, skyHorizontalLux: current.light.skyHorizontalLux.map(Math.round) },
-          lod: { method: 'projected geometric error', pixelThreshold, instances: current.lods },
+          lod: { method: 'scene descriptor policy per instance; projected error only where there is none', pixelThreshold, summary: summarizeLods(current.lods), instances: current.lods },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
           shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize },
           sampling, software, viewport: { width, height, dpr: options.dpr ?? 1 }, timingsMs: { ...timings }, frame,

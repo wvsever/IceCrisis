@@ -11,11 +11,13 @@ npm ci
 npm test                                                   # unit, negative and architecture tests, no browser
 xvfb-run -a -s '-screen 0 1280x720x24' npm run test:browser # software WebGPU, forced-WebGPU refusal, WebGL 2, device loss
 node tests/fixture.mjs --out /tmp/af-fixture --cells 128    # synthetic package, never committed
-node tools/package.mjs --store STORE --scene AF-LANDSCAPE-001 --revision r-... --out PACKAGE
+node tools/package.mjs --store STORE --registry REGISTRY --scene AF-LANDSCAPE-001 --revision r-... --out PACKAGE
 xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package PACKAGE --out RESULTS --size 1920x1080
 ```
 
-`capture.mjs` takes `--cameras a,b`, `--profiles a,b` or `--cases camera:profile,...` (default: every pair), `--backend webgpu|webgl2`, `--threshold PIXELS`, `--timeout SECONDS`, `--no-build` and `--hardware` (visible browser, no software flags). Each case gives `<camera>--<profile>.png` and `.json`; `captures.json` lists them. The exit code is 1 for a wrong backend, any page or GPU error, an external request, a missing or duplicate case, a wrong size, a corrupt or blank image, or a page built from another commit. The output directory must be empty. `AF_COMMIT` overrides `git rev-parse HEAD`; `workingTreeDirty` in the receipt says whether runtime/ had uncommitted changes.
+`package.mjs` packages only what `af_contracts resolve` accepts, so a revocation in the committed `contracts/registry.json` or in REGISTRY stops it. `AF_PYTHON` names the Python 3.11+ to use, default `python3`.
+
+`capture.mjs` takes `--cameras a,b`, `--profiles a,b` or `--cases camera:profile,...` (default: every pair), `--backend webgpu|webgl2`, `--threshold PIXELS` (only for instances whose descriptor has no LOD policy), `--timeout SECONDS`, `--no-build` and `--hardware` (visible browser, no software flags). Each case gives `<camera>--<profile>.png` and `.json`; `captures.json` lists them. The exit code is 1 for a wrong backend, any page or GPU error, an external request, a missing or duplicate case, a wrong size, a corrupt or blank image, or a page built from another commit. The output directory must be empty. `AF_COMMIT` overrides `git rev-parse HEAD`; `workingTreeDirty` in the receipt says whether runtime/ had uncommitted changes. `packageProducer` lists the commits that produced the package's revisions and whether any came from a modified worktree. `--no-build` reuses `dist/` and refuses at once if `dist/af-build.json` names another commit.
 
 `node tests/from-producer.mjs --geometry DIR --materials DIR --out DIR` wraps raw producer output in provisional descriptors for an interface check. Its output is not an asset revision.
 
@@ -55,12 +57,13 @@ runtime.dispose();
 - Light is physical (lux, cd/m²) and pre-exposed by EV100: 1.2 · 2^EV100 cd/m² maps to 1. Tone mapping is AgX, without bloom or grading.
 - Sky recipes: slugs containing `overcast`, `clear` or `daylight`, `golden`. Optional numeric parameters: `luminanceScale`, `zenithScale`, `horizonScale`, `sunwardScale`, `cloudCover`, `cloudLuminance` (cd/m²), `glow`. Others are listed in the receipt as `ignored`. Haze colour is a tint; the sky sets its brightness. The PMREM environment is rendered from the same sky.
 - Shadows: four cascades fitted to the view, up to 12 km, sharing one atlas. Lookups are offset along the normal by 2.2 texels of the cascade in use (`shadowReceiver`); less makes flat floes shade themselves in parallel stripes.
-- Rock: one tile set at 1, 5.3 and 23 times its size, added rather than cross-faded, with separate talus and bedrock looks. Part of the triangles' own face normal is mixed into the vertex normal so breaks stay sharp. The larger octaves are shading only: they cast no shadows and do not change silhouettes.
+- Rock: one tile set at 0.21, 1, 5.3 and 23 times its size, added rather than cross-faded. The small octave fades in below 55 m; the two large ones fade in with distance, because enlarged bands on near ground look like motion blur. Talus shows angular stones at three sizes instead of strata. The triangles' own face normal is mixed in, fully where it leans away from the vertex normal, so breaks stay sharp. All of this is shading only: it casts no shadows and does not change silhouettes.
 - Snow edges: mask R is thresholded against world-space noise, so edges do not depend on vertex spacing.
-- Glacial ice: mask A drives colour. Below about 0.3 it is debris, near 0.4 grey-white crust, towards 1 blue ice.
-- Water: planar mirror pass at half resolution, filtered over the spread of wave slopes with eight taps. three's `reflector()` is not used because its clip plane does not support reversed depth.
-- LOD: coarsest level whose geometric error projects to at most `threshold` pixels (default 1). A `fixed` policy is obeyed; for a `distance` policy the receipt also records the level the descriptor's distances would give (`descriptorLod`).
-- Texture anisotropy is 8, or 1 on a software adapter; the receipt records it.
+- Glacial ice: mask A drives colour. Below about 0.3 it is debris, near 0.4 grey-white crust, towards 1 blue ice. Dark mask G (clefts) and thin veins lengthen the light path, which is what turns ice blue. Conchoidal flakes at three sizes, melt scallops, flutes and layers are procedural normals and tones. Debris is thresholded against streaks and single stones, so moraines fray at the edge.
+- `createCellTexture` in `noise.js` makes the stone and flake maps on the CPU at start-up.
+- Water: planar mirror pass at half resolution, filtered over the spread of wave slopes with eight taps. Only waves longer than about a metre bend the image; shorter ones blur it, because folding it over and over drew rings round every shape. three's `reflector()` is not used because its clip plane does not support reversed depth.
+- LOD: the descriptor's policy is obeyed. `distance` compares its switch distances with the distance to the instance's bounding box; `fixed` names the level. `threshold` pixels (default 1) of projected error decide only for an instance without a policy. The receipt lists level, policy, distance and projected error per instance and a count per asset (`lod.summary`). The distances are metres, so a narrow lens or a taller image than the composer's reference (1080 lines, 50°) sees more error than the policy's budget.
+- Texture anisotropy is 8, or 4 on a software adapter; the receipt records it.
 
 ## Limits
 
