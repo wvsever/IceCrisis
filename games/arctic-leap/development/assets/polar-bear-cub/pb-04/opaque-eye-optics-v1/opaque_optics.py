@@ -42,14 +42,19 @@ def approximate(theta, azimuth, incident, diameter_px, angular_footprint=0.):
     weight = smoothstep(DETAIL_START_PX,DETAIL_FULL_PX,diameter_px)
     rim = 1.-smoothstep(RIM_FADE_START,CAP_ANGLE,theta)
     roughness = float(np.sqrt(.10**2 + min(.24,angular_footprint)**2))
-    if theta >= CAP_ANGLE:
-        return dict(uv=base,raw_uv=base,detail_weight=0.,reflection=None,
-                    roughness=roughness,hit=False)
-    p,n = outer_point_normal(theta,azimuth)
+    if theta < CAP_ANGLE:
+        p,n = outer_point_normal(theta,azimuth)
+    else:
+        p,n = radial * EYE_R,radial
     if np.dot(incident,n)>=0:
         raise ValueError("back-facing incident ray")
-    ray,reflection = dielectric(incident,n,1.,EFFECTIVE_IOR)
     _,front_f = dielectric(incident,n,1.,CORNEAL_IOR)
+    if weight*rim == 0.:
+        # Keep the wet dielectric reflection while omitting iris ray work
+        # on tiny eyes or outside the corneal cap.
+        return dict(uv=base,raw_uv=base,detail_weight=0.,reflection=front_f,
+                    roughness=roughness,hit=False)
+    ray,_ = dielectric(incident,n,1.,EFFECTIVE_IOR)
     hit = None if ray is None else sphere_hit(p,ray,IRIS_R)
     if hit is None or hit[2] < IRIS_R*np.cos(np.radians(112)):
         return dict(uv=base,raw_uv=base,detail_weight=0.,reflection=front_f,
