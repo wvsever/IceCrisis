@@ -1181,11 +1181,8 @@ function outputDirectory(source,out,repository=path.resolve(__dirname,'../../..'
   requireThat(!within(source)&&!within(repository),'Output must be outside the repository and source candidate');
   return destination;
 }
-async function main(){
-  const [dir,out,flag,profile]=process.argv.slice(2);
-  requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
-    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1|core-glb-exact-quaternion-plateaus-v1|core-glb-combined-lossless-v1|core-glb-contiguous-shared-primitive-consolidation-v1|core-glb-disjoint-primitive-consolidation-v1|core-glb-identical-animation-timelines-v1]');
-  const destination=outputDirectory(dir,out);
+// A complete validated candidate, read only.
+async function loadCandidate(dir){
   const descriptorPath=path.join(dir,'candidate.json');
   requireThat(fs.lstatSync(descriptorPath).isFile()&&fs.statSync(descriptorPath).size<=65536,'Invalid descriptor file');
   const m=JSON.parse(fs.readFileSync(descriptorPath,'utf8'));
@@ -1194,11 +1191,19 @@ async function main(){
   await validateCandidate(dir,spec);
   const runtime=path.join(dir,m.runtime.path);
   requireThat(fs.lstatSync(runtime).isFile()&&fs.statSync(runtime).size<=LIMIT,'Invalid runtime file');
-  const result=await optimize(fs.readFileSync(runtime),spec,m,profile);
+  return {bytes:fs.readFileSync(runtime),spec,descriptor:m};
+}
+async function main(){
+  const [dir,out,flag,profile]=process.argv.slice(2);
+  requireThat(dir&&out&&(process.argv.length===4||(process.argv.length===6&&flag==='--profile'&&PROFILES.includes(profile))),
+    'Usage: node optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR [--profile core-glb-gap-repack-v1|core-glb-u16-indices-v1|core-glb-identical-image-views-v1|core-glb-exact-vertex-tuples-v1|core-glb-exact-step-keys-v1|core-glb-exact-linear-trs-keys-v1|core-glb-exact-quaternion-plateaus-v1|core-glb-combined-lossless-v1|core-glb-contiguous-shared-primitive-consolidation-v1|core-glb-disjoint-primitive-consolidation-v1|core-glb-identical-animation-timelines-v1]');
+  const destination=outputDirectory(dir,out);
+  const {bytes,spec,descriptor}=await loadCandidate(dir);
+  const result=await optimize(bytes,spec,descriptor,profile);
   fs.mkdirSync(destination); // exclusive; do not overwrite any artifact
   fs.writeFileSync(path.join(destination,result.report.identity.derivedRuntimeSHA256+'.glb'),result.bytes,{flag:'wx'});
   fs.writeFileSync(path.join(destination,'optimization.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(result.report,null,2));
 }
-module.exports={repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,reduceQuaternionKeys,verifyQuaternionEquivalence,verifyCombinedEquivalence,consolidatePrimitives,verifyPrimitiveEquivalence,consolidateDisjointPrimitives,verifyDisjointEquivalence,deduplicateTimelines,verifyTimelineEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
+module.exports={loadCandidate,repack,verifyEquivalent,optimize,encode,outputDirectory,narrowIndices,verifyIndexEquivalence,deduplicateImages,verifyImageEquivalence,embeddedImageBytes,deduplicateVertices,verifyVertexEquivalence,reduceStepKeys,verifyStepEquivalence,reduceLinearKeys,verifyLinearEquivalence,reduceQuaternionKeys,verifyQuaternionEquivalence,verifyCombinedEquivalence,consolidatePrimitives,verifyPrimitiveEquivalence,consolidateDisjointPrimitives,verifyDisjointEquivalence,deduplicateTimelines,verifyTimelineEquivalence,geometryPayload:(bytes)=>geometryPayload(decode(bytes))};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

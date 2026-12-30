@@ -9,7 +9,7 @@ A third-person action-adventure for a laptop or desktop, in the spirit of the cl
 
 The title page starts either level.
 
-It is separate from [Arctic Leap](../arctic-leap/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. When a new bear is approved there under the same file name, this game gets it too. Everything else, including the sound, is made in code.
+It is separate from [Arctic Leap](../arctic-leap/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. When a new bear is approved there under the same file name, this game gets it too. The surfaces, the sky and small props such as drums and crates come from photographs that are free of rights (CC0); [public/CREDITS.md](public/CREDITS.md) names each source. The rest, including the ship, the drilling station and the sound, is made in code.
 
 ## Run it
 With [Node.js](https://nodejs.org) 22.12 or newer:
@@ -43,7 +43,9 @@ The game saves at every checkpoint in the browser. Nothing found or solved is lo
 - `src/sim` holds the rules and the level and uses no browser or drawing code. It runs in fixed steps of 1/60 second, so the same input gives the same run.
 - `src/sim/level.ts` says what a level is made of; `glacier.ts` and `ship.ts` are the two levels. A level is mostly one list: ice or steel that is added and rooms that are carved out of it. `solid.ts` turns the list into boxes to collide with, and `src/view/terrain.ts` turns the same list into the glacier you see. The visible surface only moves into the ice, never out of it.
 - `src/view` draws the state of the game with Three.js on WebGL 2. WebGPU is being developed in Arctic Leap and is not used here yet.
+- `src/view/world.ts` puts the scene together from parts that do not know each other: `nature` (ice, snow, water, sky, light), `station`, `ship-outside`, `ship-inside`, `things` (what she finds) and `machines` (levers, valves, drones). `stage.ts` holds what they share, `photos.ts` makes materials from photographs without texture coordinates, and `kit.ts` builds steel parts and merges them, so that thousands of parts cost a few draw calls.
+- What is drawn may not look solid where nothing collides: new solid things go in the level's list of boxes first.
 - `src/audio.ts` makes all sound.
 - Add `?debug` to the address to reach the running game as `lastIce` in the console.
 
-Not measured yet: frame rates on real laptops. "Low graphics" on the title page draws fewer pixels and leaves out the glow.
+Not measured yet: frame rates on real laptops. When pictures come too slowly the game lowers its own resolution step by step. "Low graphics" on the title page draws fewer pixels and leaves out the glow.

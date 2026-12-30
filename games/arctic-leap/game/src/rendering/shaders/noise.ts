@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu';
-import { float, mix, vec2, vec4 } from 'three/tsl';
+import { Fn, float, mix, vec2, vec3, vec4 } from 'three/tsl';
 
 /** Lattice period, in cells. Rebase large world coordinates before sampling.
  * This is deterministic cosmetic value noise, not random gameplay state.
@@ -53,3 +53,25 @@ export function fractalNoise2D(p: Node<'vec2'>, octaves: number) {
   }
   return sum.div(total);
 }
+
+/** The hash and noise of `skyGlsl` and of the icebergs in GLSL, so that what both renderers draw with it lies in the same
+ * place: curtains of the northern lights, cracks and slabs. New work takes `valueNoise2D`. */
+export const skyHash2D = Fn(([p]: [Node<'vec2'>]) => {
+  const q = vec3(p.x, p.y, p.x).mul(0.1031).fract().toVar();
+  q.addAssign(q.dot(q.yzx.add(33.33)));
+  return q.x.add(q.y).mul(q.z).fract();
+});
+export const skyNoise2D = Fn(([p]: [Node<'vec2'>]) => {
+  const i = p.floor().toVar(), f = p.fract().toVar(), u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2))).toVar();
+  return mix(mix(skyHash2D(i), skyHash2D(i.add(vec2(1, 0))), u.x),
+    mix(skyHash2D(i.add(vec2(0, 1))), skyHash2D(i.add(vec2(1, 1))), u.x), u.y);
+});
+
+/** The sine noise of the pack ice and the slush around icebergs. */
+const sineHash2D = (p: Node<'vec2'>) => p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract();
+export const sineNoise2D = (p: Node<'vec2'>) => {
+  const i = p.floor(), f = p.fract();
+  const u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2)));
+  return mix(mix(sineHash2D(i), sineHash2D(i.add(vec2(1, 0))), u.x),
+    mix(sineHash2D(i.add(vec2(0, 1))), sineHash2D(i.add(vec2(1, 1))), u.x), u.y);
+};

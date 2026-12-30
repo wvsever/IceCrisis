@@ -15,6 +15,10 @@ export async function loadAssets(host: HostAdapter, signal?: AbortSignal): Promi
   signal?.throwIfAborted();
   const ids = MODEL_IDS.filter((id) => host.models?.includes(id));
   const stagedBear = import.meta.env.ARCTIC_LEAP_STAGED_BEAR as string | undefined;
+  const staticStage = import.meta.env.ARCTIC_LEAP_STATIC_STAGE as string | undefined;
+  if (staticStage && (!host.levels || !ids.includes('polar-bear-cub'))) {
+    throw new Error('Staged static build requires its packaged bear and geometry derivatives');
+  }
   if (stagedBear && (!import.meta.env.DEV || !host.levels || !ids.includes('polar-bear-cub'))) {
     throw new Error('Staged bear preview requires the normal model host, not drafts or shapes');
   }

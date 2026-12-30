@@ -1,4 +1,5 @@
-import { loadAssets, type OwnedAssetLibrary } from './assets/loader';
+import { loadAssets } from './assets/loader';
+import { ownSessionAssets, type SessionAssets } from './assets/asset-library';
 import { Sound, type AudioAccess, type SoundLog } from './audio/sound';
 import { FollowCamera } from './camera/camera';
 import type { CameraEvidenceSnapshot } from './camera/evidence';
@@ -19,7 +20,7 @@ import { qualifyFirstFrame } from './rendering/first-frame-startup';
 import { GpuFrames } from './rendering/gpu-frames';
 import { RecoveryLifecycle, type DeviceLoss } from './rendering/recovery-lifecycle';
 import { prepareRecoveryScene, type PreparedRecoveryScene } from './rendering/recovery-scene';
-import { disposeSceneOwner, ownRecoverySceneSource } from './rendering/recovery-scene-owner';
+import { leaseScene, ownRecoverySceneSource, type SceneLease } from './rendering/recovery-scene-owner';
 import { FrameClock } from './rendering/frame-clock';
 import { LIGHTS } from './rendering/light';
 import type { LightName } from './rendering/light-names';
@@ -48,9 +49,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let scene: SceneView;
   let startup: StartupSelection;
   let constructed: SceneView | undefined;
-  let assetOwner: OwnedAssetLibrary | undefined;
+  // One library for the whole session; every scene borrows it for its lifetime.
+  let sessionAssets: SessionAssets | undefined, lease: SceneLease | undefined;
   try {
-    let assets = assetOwner = await loadAssets(host);
+    const assets = sessionAssets = ownSessionAssets(await loadAssets(host));
     const dimensions = startupDimensions(container, { width: window.innerWidth, height: window.innerHeight,
       density: devicePixelRatio }, QUALITY[options.quality ?? 'medium']);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
@@ -64,7 +66,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     const loaded = nodes && await parts;
     if (nodes && !loaded) throw Error('Native scene materials were not loaded');
     // Read the active session anew so rejected native scenes rebuild in WebGL.
-    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined);
+    const buildScene = () => {
+      lease = leaseScene(assets.acquire());
+      return new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined);
+    };
     if (nodes) {
       // Bound the environment bake before input, simulation or game visibility.
       const native = nodes;
@@ -93,11 +98,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         constructed = undefined;
         nodes = undefined;
         startup = environmentFallback(startup, error, () => {
-          try { disposeSceneOwner(failed, assets); } finally { native.dispose(); }
+          try { lease!.dispose(failed); } finally { native.dispose(); }
         });
-        // The rejected scene disposed shared model materials/geometries.
-        // Never reuse its library for the compatibility attempt.
-        assets = assetOwner = await loadAssets(host);
         constructed = buildScene();
       }
       if (!constructed) throw Error('Scene initialization did not transfer ownership');
@@ -111,8 +113,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     scene.canvas.dataset.backendReason = startup.reason;
   } catch (error) {
     try {
-      try { disposeSceneOwner(constructed, assetOwner); }
-      finally { nodes?.dispose(); }
+      try { lease?.dispose(constructed); }
+      finally { try { sessionAssets?.close(); } finally { nodes?.dispose(); } }
     } finally { (await opening).dispose(); }
     throw error;
   }
@@ -142,8 +144,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
 
   const makeInput = (canvas: HTMLCanvasElement) => new Input(canvas, { pause, toggleCollision: () => scene.toggleCollision() }, options.dragOnly ?? false);
   let input = makeInput(scene.canvas);
-  const initialScene = scene, initialAssets = assetOwner;
-  let disposeActive = () => disposeSceneOwner(initialScene, initialAssets);
+  const initialScene = scene, initialLease = lease!, activeAssets = sessionAssets;
+  let disposeActive = () => initialLease.dispose(initialScene);
   let size = '', drawn = false;
   let gpuFailure: string | null = null;
   const failGPU = (message: string) => {
@@ -195,8 +197,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     const yaw = input.aimYaw, pitch = input.aimPitch;
     const history = oldScene.recoveryHistory();
     hud.showPanel('Graphics recovery', 'Rebuilding the graphics session. Your game is paused.', [{ label: 'Exit', run: exit }]);
-    // Do not share source objects: the old SceneView still disposes its source
-    // geometry/materials. A fresh library gives every attempt its own owner.
+    // The replacement borrows the same library while the old scene still does.
     const quality = QUALITY[options.quality ?? 'medium'];
     const request = {
       oldDevice: lost.device, oldCanvas: lost.canvas, shadowSize: quality.shadowSize,
@@ -210,8 +211,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       acquire: async (signal: AbortSignal) => {
         const parts = await import('./rendering/node-scene');
         signal.throwIfAborted();
-        const assets = await loadAssets(host, signal);
-        return ownRecoverySceneSource(assets, (staging, library, graphics) =>
+        return ownRecoverySceneSource(activeAssets.acquire(), (staging, library, graphics) =>
           new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }));
       },
     };
@@ -325,7 +325,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     scene.graphics.onChange = undefined;
     cancelAnimationFrame(frame);
     // Continue shutdown even if one domain resource reports a cleanup failure.
-    for (const release of [() => input.dispose(), () => sound.dispose(), () => removeMute?.(), () => hud.dispose(), disposeActive]) {
+    for (const release of [() => input.dispose(), () => sound.dispose(), () => removeMute?.(), () => hud.dispose(), disposeActive, () => activeAssets.close()]) {
       try { release(); } catch (error) { recoveryCleanupFailure = String(error); }
     }
   }

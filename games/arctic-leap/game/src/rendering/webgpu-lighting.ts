@@ -2,7 +2,7 @@ import { BackSide, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeome
 import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
 import { agxToneMapping, cameraProjectionMatrix, float, Fn, fog, If, max, mix, modelViewMatrix, positionLocal, positionView, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
 import { FILM_SHOULDER } from './film';
-import { DAYLIGHT, type LightProfile, type Radiance } from './light';
+import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
 import { daylightHazeNode } from './shaders/atmosphere';
@@ -24,8 +24,7 @@ export function lightDiscEdges(light: LightProfile): readonly [number, number] {
  * Match the legacy sky's night attenuation before exposure or tone mapping.
  * Used by the display dome, environment bake and analytic ocean reflections. */
 export function lowerSkyRadiance(light: LightProfile): Radiance {
-  const fill = light.night?.fill ?? [1, 1, 1];
-  return [0.006 * fill[0], 0.042 * fill[1], 0.066 * fill[2]];
+  return underSky(light, 0.006, 0.042, 0.066);
 }
 
 /** Bounded quality-dependent cloud work, shared by dome and environment. */

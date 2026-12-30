@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'games/arctic-leap/factory/**'
+      - 'games/arctic-leap/game/package-lock.json'
       - '.github/workflows/arctic-leap-optimization.yml'
 permissions:
   contents: read
@@ -30,6 +31,9 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Install the mesh simplifier that the game pins
+        working-directory: games/arctic-leap/game
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run optimization regressions
         working-directory: games/arctic-leap/factory
         env:
@@ -46,6 +50,12 @@ jobs:
           ARCTIC_DISJOINT_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-disjoint-optimization.json
           ARCTIC_TIMELINE_OPTIMIZATION_REPORT: ${{ runner.temp }}/arctic-timeline-optimization.json
         run: node --max-old-space-size=768 --test optimize_glb.test.cjs
+      - name: Run level of detail regressions
+        working-directory: games/arctic-leap/factory
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARCTIC_LEVELS_REPORT: ${{ runner.temp }}/arctic-levels.json
+        run: node --max-old-space-size=768 --test derive_lods.test.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: arctic-leap-optimization-${{ github.event.pull_request.head.sha }}
@@ -61,4 +71,5 @@ jobs:
             ${{ runner.temp }}/arctic-primitive-optimization.json
             ${{ runner.temp }}/arctic-disjoint-optimization.json
             ${{ runner.temp }}/arctic-timeline-optimization.json
+            ${{ runner.temp }}/arctic-levels.json
           if-no-files-found: error

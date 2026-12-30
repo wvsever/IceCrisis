@@ -679,6 +679,80 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"STATE_CORRUPT"):
                 store.audit_state()
 
+    def test_successor_revalidation_refuses_rewrite_collision_and_drift(self):
+        from authority import Authority, initialize
+        from successor_revalidation import prepare,record
+        from verify_acceptance import REPO,GATES
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo"
+            root.mkdir()
+            api=LocalGitAPI(root)
+            dep,dep_files=fixture("ice")
+            api.install(dep_files)
+            _,_,dep_path=pub.describe(dep_files,SPECS)
+            path=Path(tmp)/"private.db"
+            initialize(path,MANIFEST,[1])
+            store=Authority(path,MANIFEST,[1],api,lambda:1000000)
+            old=api.main()
+            revision,files=fixture("game-hud",[("ice",dep)])
+            claim=store.change(1,"game-hud","1"*32,b"a"*32,"claim")
+            original=store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],old,files)
+            projected=store.project("2"*32,api)
+            head=projected["git"]["commit"]
+            policy=json.dumps({"version":2,"repository":REPO,"producerIds":[1],
+                  "revalidatorIds":[5],"gates":{g:{"reviewerIds":[i],
+                  "criteriaSHA256":"a"*64,"requiredEvidence":["qa.json"]}
+                  for i,g in enumerate(GATES,2)}}).encode()
+            old_get=api.get
+            def get(path):
+                if path=="pulls/1":
+                    return {"state":"open","head":{"sha":head,"repo":{"full_name":REPO}},
+                            "base":{"sha":api.main(),"ref":"main","repo":{"full_name":REPO}},
+                            "user":{"id":1}}
+                if path=="pulls/1/reviews?per_page=100":
+                    raise AssertionError("Refused successor must not reach review selection")
+                return old_get(path)
+            def commit_change(relative,data):
+                (root/relative).write_bytes(data)
+                api.git("add",relative)
+                api.git("commit","-m","Synthetic main change")
+            def rewrite():
+                # Same tree as the original base, but history no longer contains it.
+                orphan=api.git("commit-tree",old+"^{tree}","-m","Rewritten main").decode().strip()
+                api.git("reset","--hard",orphan)
+            def remove_dependency():
+                api.git("rm","-r",dep_path)
+                api.git("commit","-m","Synthetic dependency removal")
+            asset_file=next(k for k in dep_files if k!="candidate.json")
+            scenarios=(
+                ("rewritten history",rewrite,"SUCCESSOR_ANCESTRY_UNPROVEN"),
+                ("inventory",lambda:commit_change(pub.MANIFEST,MANIFEST+b"\n"),"STALE_INVENTORY"),
+                ("collision",lambda:api.git("merge","--ff-only",head),"SUCCESSOR_CANDIDATE_COLLISION"),
+                # Still a valid descriptor for the same revision, but different bytes.
+                ("dependency descriptor",lambda:commit_change(dep_path+"/candidate.json",
+                    dep_files["candidate.json"]+b"\n"),"SUCCESSOR_DEPENDENCY_CHANGED"),
+                ("dependency bytes",lambda:commit_change(dep_path+"/"+asset_file,b"changed"),
+                    "File checksum mismatch"),
+                ("dependency absent",remove_dependency,"Dependency absent from pinned main"),
+            )
+            with patch.object(api,"get",side_effect=get):
+                for name,advance,error in scenarios:
+                    with self.subTest(name):
+                        api.git("reset","--hard",old)
+                        advance()
+                        args=(store,api,1,"game-hud",revision,api.main(),head,1,policy)
+                        with self.assertRaisesRegex(ValueError,error):
+                            record(*args)
+                # Control: the same candidate stays eligible after a harmless advance.
+                api.git("reset","--hard",old)
+                api.git("commit","--allow-empty","-m","Unrelated main advance")
+                payload,_=prepare(store,api,1,"game-hud",revision,api.main(),head,1,policy)
+                self.assertEqual(set(payload["dependencyClosure"]),{"ice","game-hud"})
+            self.assertEqual(store.audit_state()["successorAttestations"],0)
+            self.assertEqual(store.publication_bytes("2"*32)[0],original)
+            self.assertEqual(store.projection("2"*32),projected)
+
     def test_unrecorded_identical_branch_is_not_adopted(self):
         from authority import Authority, initialize, Refused
         with tempfile.TemporaryDirectory() as tmp:
@@ -720,6 +794,31 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(api.ref_writes, count)
             with self.assertRaisesRegex(ValueError, "Conflicting dependency revisions"):
                 preview.build(preview.GitSource(api.main(), Path(tmp)), {"ice":left,"water":right})
+
+    def test_dependency_on_older_root_revision_refused_everywhere(self):
+        # The two root revisions are distinct (ID, revision) pairs, so only a
+        # one-revision-per-ID closure rule can detect this selection.
+        with tempfile.TemporaryDirectory() as tmp:
+            api = LocalGitAPI(Path(tmp))
+            older, old_files = fixture("game-hud", label="Older synthetic root")
+            api.install(old_files)
+            ice, ice_files = fixture("ice", [("game-hud",older)])
+            api.install(ice_files)
+            newer, files = fixture("game-hud", [("ice",ice)], label="Newer synthetic root")
+            count = api.ref_writes
+            with self.assertRaisesRegex(ValueError, "Conflicting dependency revisions: game-hud"):
+                pub.publish(api, api.main(), files, MANIFEST)
+            self.assertEqual(api.ref_writes, count)
+            # Distribution refuses it even if such bytes reached the tree.
+            _, _, path = pub.describe(files, SPECS)
+            (Path(tmp)/path).mkdir(parents=True)
+            for name, data in files.items():
+                (Path(tmp)/path/name).write_bytes(data)
+            api.git("add", path)
+            api.git("commit", "-m", "Synthetic unpublished candidate")
+            # Its traversal is keyed by asset ID, so the same defect reads as a cycle.
+            with self.assertRaisesRegex(ValueError, "Dependency cycle"):
+                preview.build(preview.GitSource(api.main(), Path(tmp)), {"game-hud":newer})
 
 if __name__ == "__main__":
     unittest.main()

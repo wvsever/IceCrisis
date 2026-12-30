@@ -7,6 +7,7 @@ export { NodeOcean } from './ocean-node';
 export { NodePresentation } from './node-presentation';
 export { nodeHair } from './fur-node';
 export { createNodeEffectMaterials } from './effects/node-factory';
+export { moonlitFishNodes } from './fish-node';
 export { createNodeMark } from './cue-node';
 export { createPanoramaNodeMaterial } from './panorama-node';
 export { createFarBergNodeMaterial } from './far-berg-node';

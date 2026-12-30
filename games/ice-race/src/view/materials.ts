@@ -1,0 +1,110 @@
+/** Ice and noise as in Last Ice. */
+import { Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, type Texture } from 'three';
+
+/** A seamless picture of noise: R soft clouds, G cracks, B grain. Everything icy is coloured and roughened from it. */
+export function noiseTexture(size = 256): Texture {
+  const hash = (x: number, y: number, s: number) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const value = (x: number, y: number, period: number, s: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const at = (a: number, b: number) => hash(((a % period) + period) % period, ((b % period) + period) % period, s);
+    return (at(xi, yi) * (1 - u) + at(xi + 1, yi) * u) * (1 - v) + (at(xi, yi + 1) * (1 - u) + at(xi + 1, yi + 1) * u) * v;
+  };
+  const cells = 7, data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size;
+    let cloud = 0, weight = 0;
+    for (let o = 0, p = 4, a = 1; o < 5; o++, p *= 2, a *= 0.55) { cloud += a * value(u * p, v * p, p, o); weight += a; }
+    const wu = u * cells + (value(u * 8, v * 8, 8, 9) - 0.5) * 0.7, wv = v * cells + (value(u * 8, v * 8, 8, 11) - 0.5) * 0.7;
+    let near = 9, next = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const cx = Math.floor(wu) + i, cy = Math.floor(wv) + j, mx = ((cx % cells) + cells) % cells, my = ((cy % cells) + cells) % cells;
+      const d = Math.hypot(cx + hash(mx, my, 21) - wu, cy + hash(mx, my, 22) - wv);
+      if (d < near) { next = near; near = d; } else if (d < next) next = d;
+    }
+    const n = (y * size + x) * 4;
+    data[n] = (cloud / weight) * 255;
+    data[n + 1] = Math.max(0, 1 - (next - near) * 9) * 255;
+    data[n + 2] = hash(x, y, 5) * 255;
+    data[n + 3] = 255;
+  }
+  const t = new DataTexture(data, size, size, RGBAFormat);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+
+/** How the noise slopes: RG for a rolling surface with fine cracks. Reading slopes keeps the relief smooth from close by. */
+export function slopeTexture(noise: Texture): Texture {
+  const { data, width: size } = noise.image as { data: Uint8Array; width: number }, out = new Uint8Array(size * size * 4);
+  const height = (x: number, y: number) => { const n = (((y + size) % size) * size + ((x + size) % size)) * 4; return data[n]! / 255 + (data[n + 1]! / 255) * 0.05; };
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const n = (y * size + x) * 4, k = size / 16;
+    out[n] = 128 + Math.max(-1, Math.min(1, (height(x + 1, y) - height(x - 1, y)) * k)) * 127;
+    out[n + 1] = 128 + Math.max(-1, Math.min(1, (height(x, y + 1) - height(x, y - 1)) * k)) * 127;
+    out[n + 3] = 255;
+  }
+  const t = noise.clone(); t.image = { data: out, width: size, height: size }; t.needsUpdate = true;
+  return t;
+}
+const slopes = new WeakMap<Texture, Texture>();
+const slopeOf = (noise: Texture) => { let t = slopes.get(noise); if (!t) slopes.set(noise, t = slopeTexture(noise)); return t; };
+
+const WORLD_VERTEX = '#include <worldpos_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vWorldN = normalize(mat3(modelMatrix) * objectNormal);';
+/** Tilts a normal in view space against a slope given in the world. */
+const TILT = 'vec3 tilted(vec3 n, vec3 g) { vec3 v = (viewMatrix * vec4(g, 0.0)).xyz; return normalize(n - (v - dot(v, n) * n)); }';
+
+/** Ice where it is steep, snow where it is flat, from the position in the world; needs no texture coordinates. */
+export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number; light?: number; glow?: number; frost?: number } = {}): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
+  m.shadowSide = DoubleSide;
+  const uniforms = {
+    uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uSnow: { value: look.snow ?? 1 }, uGlow: { value: look.glow ?? 0.05 },
+    uDeep: { value: new Color(look.deep ?? 0x1c5f86) }, uLight: { value: new Color(look.light ?? 0xa9d8e6) },
+  };
+  m.userData.uniforms = uniforms;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;').replace('#include <worldpos_vertex>', WORLD_VERTEX);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN; uniform sampler2D uNoise, uSlope; uniform float uSnow, uGlow; uniform vec3 uDeep, uLight; float iceSnow; vec3 iceTone, iceW;
+        vec4 tri(vec3 p, vec3 w) { return texture2D(uNoise, p.zy) * w.x + texture2D(uNoise, p.xz) * w.y + texture2D(uNoise, p.xy) * w.z; }
+        vec3 slope(vec3 p, vec3 w) { vec2 a = texture2D(uSlope, p.zy).rg * 2.0 - 1.004, b = texture2D(uSlope, p.xz).rg * 2.0 - 1.004, c = texture2D(uSlope, p.xy).rg * 2.0 - 1.004; return vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z; }${TILT}`)
+      .replace('#include <map_fragment>', `
+        vec3 wn = normalize(vWorldN), w = pow(abs(wn), vec3(4.0)); w /= w.x + w.y + w.z; iceW = w;
+        vec4 big = tri(vWorld * vec3(0.045, 0.07, 0.045), w), mid = tri(vWorld * 0.13, w);
+        float strata = 0.5 + 0.5 * sin(vWorld.y * 2.6 + big.r * 16.0 + mid.r * 3.0);
+        float tone = smoothstep(0.28, 0.78, big.r * 0.68 + mid.r * 0.2 + strata * 0.14);
+        iceTone = mix(uDeep, uLight, tone);
+        iceTone = mix(iceTone, uLight * 1.15, max(big.g * 0.7, mid.g * 0.22) * 0.6);
+        iceSnow = uSnow * smoothstep(0.42, 0.78, wn.y + (mid.r - 0.5) * 0.7);
+        vec3 snow = mix(vec3(0.56, 0.68, 0.8), vec3(0.8, 0.85, 0.9), 0.2 + mid.r);
+        diffuseColor.rgb *= mix(iceTone, snow, iceSnow);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.24 + mid.r * 0.4, 0.92, iceSnow);')
+      .replace('#include <normal_fragment_maps>', 'normal = tilted(normal, (slope(vWorld * 0.13, iceW) * mix(1.0, 0.6, iceSnow) + slope(vWorld * 0.71, iceW) * mix(0.42, 0.34, iceSnow)) * exp(-length(vViewPosition) * 0.016));')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += iceTone * uGlow * (1.0 - iceSnow) * (0.6 + pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0));');
+  };
+  return m;
+}
+
+/** Open water that ripples and mirrors the sky. */
+export function waterMaterial(noise: Texture): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color: 0x0d3f56, roughness: 0.12, metalness: 0 });
+  const uniforms = { uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uTime: { value: 0 } };
+  m.userData.uniforms = uniforms;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; uniform sampler2D uNoise, uSlope; uniform float uTime;
+        vec2 lean(vec2 p) { return texture2D(uSlope, p).rg * 2.0 - 1.004; }${TILT}`)
+      .replace('#include <map_fragment>', `
+        vec2 p = vWorld.xz; float a = texture2D(uNoise, p * 0.021 + uTime * vec2(0.006, 0.004)).r, b = texture2D(uNoise, p * 0.067 - uTime * vec2(0.011, 0.015)).r;
+        diffuseColor.rgb *= 0.6 + a * 0.6 + b * 0.4;`)
+      .replace('#include <normal_fragment_maps>', `
+        vec2 g = lean(p * 0.021 + uTime * vec2(0.006, 0.004)) * 0.2 + lean(p * 0.067 - uTime * vec2(0.011, 0.015)) * 0.26 + lean(p * 0.23 + uTime * vec2(-0.03, 0.02)) * 0.2;
+        g *= 1.0 / (1.0 + length(vViewPosition) * 0.012);
+        normal = tilted(normal, vec3(g.x, 0.0, g.y));`);
+  };
+  return m;
+}

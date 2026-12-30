@@ -1,0 +1,32 @@
+name: Ice Race
+on:
+  pull_request:
+    paths:
+      - 'games/ice-race/**'
+      - 'games/arctic-leap/game/public/models/**'
+      - '.github/workflows/ice-race.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ice-race-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Rules, server and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: games/ice-race
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/ice-race/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

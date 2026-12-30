@@ -11,10 +11,13 @@ import { loadModels, type Models } from './view/assets';
 import { BearView } from './view/bear';
 import { Follow } from './view/camera';
 import { Effects } from './view/effects';
-import { HEART_COLORS, World } from './view/world';
+import { LITE } from './view/materials';
+import { HEART_COLORS } from './view/things';
+import { World } from './view/world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view'), menu = $('menu'), hud = $('hud'), fade = $('fade'), story = $('story'), start = $<HTMLButtonElement>('start');
+const debug = location.search.includes('debug');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- What the browser remembers ----
@@ -38,8 +41,14 @@ sound.muted = stored.muted ?? false;
 const heard = new Set<string>(), lines: { text: string; seconds: number }[] = [];
 let models: Models, game: Game, world: World, bear: BearView, effects: Effects, composer: EffectComposer, bloom: UnrealBloomPass;
 
+/** Drops when pictures come too slowly, so that a modest laptop keeps moving smoothly. */
+let eased = 1, slow = 0;
+function ease(seconds: number) {
+  slow = Math.max(0, slow + (seconds > 0.026 ? seconds : -seconds * 2));
+  if (slow > 2.5 && eased > 0.5) { slow = 0; eased *= 0.84; resize(); }
+}
 function resize() {
-  const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, stored.low ? 1 : 1.75) * (stored.low ? 0.8 : 1);
+  const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, stored.low ? 1 : 1.75) * (stored.low ? 0.8 : 1) * eased;
   renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
   follow.camera.aspect = w / h; follow.camera.updateProjectionMatrix();
   composer?.setPixelRatio(ratio); composer?.setSize(w, h); effects?.resize(h * ratio * 0.95);
@@ -50,6 +59,7 @@ function build(save?: Save, level = save?.level ?? 1) {
   world?.scene.traverse((o) => { const g = (o as unknown as { geometry?: { dispose(): void } }).geometry; g?.dispose(); });
   composer?.dispose();
   game = new Game(save, level); heard.clear(); lines.length = 0;
+  LITE.value = stored.low ? 1 : 0;
   world = new World(game, models, renderer);
   effects = new Effects(world.ice); world.scene.add(effects.group);
   bear ??= new BearView(models.bear.scene, models.bear.animations);
@@ -127,7 +137,7 @@ function labels() {
   levels.forEach((b, n) => { b.textContent = sure === n + 1 ? 'Erase the saved game and start?' : b.dataset.title!; });
   $('sound').textContent = sound.muted ? 'Sound off' : 'Sound on'; $('quality').textContent = stored.low ? 'Low graphics' : 'High graphics'; }
 $('sound').addEventListener('click', mute);
-$('quality').addEventListener('click', () => { store({ low: !stored.low }); labels(); if (composer) { composer.renderTarget1.samples = composer.renderTarget2.samples = stored.low ? 0 : 4; composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); bloom.enabled = !stored.low; resize(); } });
+$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (composer) { composer.renderTarget1.samples = composer.renderTarget2.samples = stored.low ? 0 : 4; composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); bloom.enabled = !stored.low; resize(); } });
 
 // ---- Words on the screen ----
 let lineLeft = 0;
@@ -227,6 +237,7 @@ function frame(now: number) {
     const input = playing && ending < 0 ? read(dt) : REST;
     for (spare += dt; spare >= DT; spare -= DT) { advance(input); if (input.roar) { roarClick = false; input.roar = false; } }
   }
+  if (playing && scripted === 0 && !debug) ease(dt);
   draw(dt);
 }
 function draw(dt: number) {
@@ -285,7 +296,7 @@ loadModels((part) => { start.textContent = `Loading ${Math.round(part * 100)}%`;
   models = loaded;
   build(stored.save);
   start.disabled = false; start.textContent = stored.save ? 'Continue' : 'Start'; $('pitch').textContent = game.level.pitch; start.focus();
-  if (location.search.includes('debug')) Object.assign(window, { lastIce: {
+  if (debug) Object.assign(window, { lastIce: {
     get game() { return game; }, get world() { return world; }, follow, renderer, script,
     /** Runs a recorded input at some steps per picture. */
     run(inputs: Input[], perFrame: number) { menu.hidden = true; hud.hidden = false; script.push(...inputs); scripted = perFrame; },

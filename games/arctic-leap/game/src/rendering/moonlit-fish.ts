@@ -2,11 +2,13 @@ import { MeshStandardMaterial, type Mesh, type Object3D, type Vector4 } from 'th
 import { WATER_EXTINCTION } from './water-extinction';
 
 /** How far from its middle a floe is still surely snow, and where it has surely ended, in metres. */
-const SNOW: readonly [inside: number, outside: number] = [2.0, 2.6];
+export const SNOW: readonly [inside: number, outside: number] = [2.0, 2.6];
 /** Height of the snow above the water. */
-const SNOW_HEIGHT = 0.25;
+export const SNOW_HEIGHT = 0.25;
 /** Share of its light that a fish keeps in front of snow, where it shows as a dark shape. */
-const SILHOUETTE = 0.38;
+export const SILHOUETTE = 0.38;
+/** Colour of the light that wet scales throw back. */
+export const SCALES = [0.78, 0.95, 1.0] as const;
 
 /** Everything that makes a fish stand out at night. `floes` holds the place of every floe in x and y. */
 export const moonlitFishGlsl = (floes: number, strength: number) => ({
@@ -25,7 +27,7 @@ float snowBehind() {
   light: /* glsl */ `
   float fishSnow = snowBehind();
   // Wet scales throw the light of the sky back, most along the edge. Before snow that would only make the fish vanish.
-  totalEmissiveRadiance += vec3(0.78, 0.95, 1.0) * ${strength.toFixed(3)} * (0.02 + 0.75 * diffuseColor.rgb + 0.75 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0)) * (1.0 - fishSnow);`,
+  totalEmissiveRadiance += vec3(${SCALES.map((c) => c.toFixed(2)).join(', ')}) * ${strength.toFixed(3)} * (0.02 + 0.75 * diffuseColor.rgb + 0.75 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0)) * (1.0 - fishSnow);`,
   shade: /* glsl */ `
   outgoingLight *= mix(1.0, ${SILHOUETTE.toFixed(2)}, fishSnow);`,
 });
@@ -52,8 +54,8 @@ const waterLightGlsl = /* glsl */ `
 /** Apply per-fragment incident attenuation to the legacy fish materials.
  * Use all roots, including unshared diagnostic shapes; shared GLB materials
  * are patched once. The existing night contrast effect remains optional.
- * The node ocean is currently opaque; it must gain underwater compositing
- * before this legacy lighting approximation is ported to that path.
+ * `moonlitFishNodes` is the counterpart for WebGPU, by night only: by day the
+ * node path does not attenuate fish in the water yet.
  */
 export function fishWaterLight(fish: readonly Object3D[], floes: readonly Vector4[], strength = 0): void {
   const night = strength > 0 && floes.length > 0 ? moonlitFishGlsl(floes.length, strength) : null;

@@ -47,7 +47,7 @@ export class NodeEnvironment {
     quality: Quality, private readonly profile: LightProfile = DAYLIGHT,
     floeModels?: readonly FloeModel[],
     /** Water of the game, instead of the plain waves. It is moved and disposed here, its mirror image and floes are up to the caller. */
-    ocean?: NodeOcean,
+    private readonly ocean?: NodeOcean,
   ) {
     if (floeModels && floeModels.length !== floes.length) throw Error('Ocean floe identity count mismatch');
     this.quality = quality;
@@ -125,6 +125,7 @@ export class NodeEnvironment {
     this.sky.position.copy(camera.position);
     if (this.profile.night) {
       this.skyTime.value = atmosphereTime(time, reducedMotion);
+      this.ocean?.moveAurora(this.skyTime.value);
       this.nightIllumination?.update(this.skyTime.value, camera);
     }
     this.tracking.follow(anchor, this.profile.sun.direction);
@@ -144,6 +145,8 @@ export class NodeEnvironment {
     this.reflectionScene.update(camera, this.sun);
     return this.reflection.render(this.renderer, this.reflectionScene.scene, camera);
   }
+
+  get shadowTracking() { return this.tracking.diagnostics(); }
 
   get reflectionDiagnostics() {
     return this.reflection && this.reflectionScene ? {

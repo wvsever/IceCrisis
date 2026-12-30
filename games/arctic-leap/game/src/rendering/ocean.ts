@@ -4,13 +4,16 @@ import { createRandom, type Vec3 } from '../simulation/math';
 import { ICE_EDGE } from '../simulation/shapes';
 import type { Quality } from './quality';
 import { AURORA_GLSL } from './aurora';
-import { DAYLIGHT, dimmed, type LightProfile } from './light';
+import { DAYLIGHT, dimmed, type LightProfile, type Radiance } from './light';
 import { clipAt } from './mirror-clip';
+import { GLITTER, MOON_PATH, OCEAN } from './ocean-palette';
 import { nightDefines, skyGlsl } from './sky';
 
 import { SWELL_FADE, WAVES_GLSL } from './water-surface';
 import type { SwimWake } from './swim-wake';
 export { swellAt } from './water-surface';
+
+const color = (c: Radiance) => `vec3(${c.map((n) => n.toFixed(3)).join(', ')})`;
 
 /** Direction at this angle from the wind, which blows along the swell. */
 const along = (angle: number) => `vec2(${Math.sin(1.1 + angle).toFixed(4)}, ${Math.cos(1.1 + angle).toFixed(4)})`;
@@ -131,19 +134,19 @@ void main() {
   float edge = distance < 60.0 ? shore(p) : 9.0;
   float nearIce = exp(-max(edge, 0.0) * 1.5);
   // Light scattered back out of the water, stronger in the crests and beside the ice.
-  vec3 body = vec3(0.006, 0.040, 0.076) + vec3(0.008, 0.050, 0.070) * clamp(0.45 + vHeight * 5.0, 0.0, 1.0) + vec3(0.020, 0.150, 0.165) * nearIce;
+  vec3 body = ${color(OCEAN.deep)} + ${color(OCEAN.crest)} * clamp(0.45 + vHeight * 5.0, 0.0, 1.0) + ${color(OCEAN.shore)} * nearIce;
 ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` : ''}  // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
   body *= clamp(1.0 + mix(2.0, 1.5, nearIce) * (dot(normal, SUN) - SUN.y), 0.55, 2.2);
   // Steeper ripples catch more light; this keeps the sea as dark as it was, so ice and bear stand out as before.
   body *= 0.80;
-  vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${light.night ? `(0.9 * mix(${light.night.path.near.toFixed(3)}, ${light.night.path.far.toFixed(3)}, smoothstep(9.0, 26.0, distance)))` : 0.9};
+  vec3 color = mix(body, reflected, fresnel) + uSunColor * glitter * ${light.night ? `(${GLITTER} * mix(${light.night.path.near.toFixed(3)}, ${light.night.path.far.toFixed(3)}, smoothstep(${MOON_PATH[0].toFixed(1)}, ${MOON_PATH[1].toFixed(1)}, distance)))` : GLITTER};
   // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
   float cover = mix(0.985, 0.42, (1.0 - smoothstep(0.0, 0.62, edge + (r1.z - 0.5) * 0.18)));
   float closed = max(fresnel, 1.0 - exp(-distance * 0.03));
   cover = mix(cover, 1.0, closed);
 
   // Small waves and slush blur the line where the water meets the ice.
-  color = mix(color, vec3(0.20, 0.42, 0.50)${dimmed(light)}, 0.42 * exp(-max(edge, 0.0) * 16.0) * smoothstep(0.25, 0.65, r2.z));
+  color = mix(color, ${color(OCEAN.slush)}${dimmed(light)}, 0.42 * exp(-max(edge, 0.0) * 16.0) * smoothstep(0.25, 0.65, r2.z));
 
   // Foam washes against the ice and around a swimming bear.
   float wash = edge - 0.05 - 0.05 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) - vHeight * 0.5;
@@ -172,7 +175,7 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
     // Paddling clouds the water with bubbles: the legs still show just under the surface, and the body sinks out of sight below them.
     float churned = uSwimmer.w * (1.0 - smoothstep(0.08, 0.35, skin));
     cover = mix(cover, mix(0.58, 1.0, closed), churned);
-    color = mix(color, vec3(0.030, 0.150, 0.190)${dimmed(light)}, 0.35 * churned);
+    color = mix(color, ${color(OCEAN.churned)}${dimmed(light)}, 0.35 * churned);
   }
   // Thin foam lets the water through; it is white and closed only where it piles up.
   float foam = 0.0, froth = 0.0;
@@ -182,7 +185,7 @@ ${light.night ? `  body *= ${light.night.depth.toFixed(3)}${dimmed(light)};\n` :
   foam = smoothstep(0.0, 0.16, thick) * smoothstep(0.03, 0.3, band);
   froth = smoothstep(0.02, 0.34, thick + (bubbles - 0.5) * 0.30);
   }
-  color = mix(color, mix(vec3(0.42, 0.66, 0.78), vec3(1.02, 1.18, 1.28), froth)${dimmed(light)}, foam * (0.45 + 0.45 * froth));
+  color = mix(color, mix(${color(OCEAN.foam)}, ${color(OCEAN.froth)}, froth)${dimmed(light)}, foam * (0.45 + 0.45 * froth));
   cover = max(cover, foam * (0.6 + 0.4 * froth));
 
   if (distance > 25.0) {

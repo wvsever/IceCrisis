@@ -7,10 +7,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:dev": "tsc --noEmit && vite build --mode bear-dev",
+    "build:tst": "tsc --noEmit && vite build --mode bear-tst",
+    "build:prd": "vite build --mode bear-prd",
+    "verify:release": "node static-bear.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test staged-bear.test.mjs && vitest run",
-    "test:staged-bear": "node --test staged-bear.test.mjs",
+    "test": "node --test staged-bear.test.mjs static-bear.test.mjs && vitest run",
+    "test:staged-bear": "node --test staged-bear.test.mjs static-bear.test.mjs",
     "models": "vitest run tests/models.test.ts --mode write",
     "test:browser": "playwright test",
     "test:drafts": "playwright test --config playwright.drafts.config.ts"

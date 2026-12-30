@@ -87,7 +87,10 @@ export class NodePresentation {
       // Nothing moves between the mirror image and the view, so the places of all objects are worked out once.
       if (matrixWorldAutoUpdate) scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
-      mirror?.draw();
+      if (mirror) {
+        mirror.draw();
+        stats?.drew('mirror');
+      }
       renderer.render(scene, camera);
       startup?.mark('sceneSubmission', performance.now());
       if (first) await device.queue.onSubmittedWorkDone();
@@ -105,6 +108,7 @@ export class NodePresentation {
     const generation = this.resolutionTiming.generation;
     startup?.mark('presentationSubmission', performance.now());
     const time = timer?.end();
+    if (time) this.graphics.readings.add(time);
     const submitted = began === undefined ? undefined : performance.now();
     if (submitted !== undefined) timing?.cpuSubmission(submitted - began!);
     // The first picture also waits for its pipelines. Never count that warm-up

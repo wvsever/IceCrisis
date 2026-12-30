@@ -1,16 +1,17 @@
 import { expect, test } from 'vitest';
 import { uniform } from 'three/tsl';
 import { AURORA } from '../src/rendering/light';
-import { nightCurtainLayers } from '../src/rendering/node-night-sky';
+import { AURORA_STEPS } from '../src/rendering/aurora';
+import { auroraSteps } from '../src/rendering/aurora-node';
 import { createNodeSky } from '../src/rendering/webgpu-lighting';
-import { QUALITY } from '../src/rendering/quality';
+import { QUALITY, type QualityName } from '../src/rendering/quality';
 
-test('night sky complexity stays bounded and the environment bake uses one broad layer', () => {
-  expect(Object.values(QUALITY).map(q => nightCurtainLayers(q.cloudDetail, true))).toEqual([1, 2, 3]);
+test('the northern lights take as many steps as in WebGL, and the light on the ice always the fewest', () => {
+  for (const [name, q] of Object.entries(QUALITY)) expect(auroraSteps(q.cloudDetail, true)).toBe(AURORA_STEPS[name as QualityName]);
   for (const n of [-10, 0, 3, 6, 1000, NaN, Infinity]) {
-    expect(nightCurtainLayers(n, false)).toBe(1);
-    expect(nightCurtainLayers(n, true)).toBeGreaterThanOrEqual(1);
-    expect(nightCurtainLayers(n, true)).toBeLessThanOrEqual(3);
+    expect(auroraSteps(n, false)).toBe(AURORA_STEPS.low);
+    expect(auroraSteps(n, true)).toBeGreaterThanOrEqual(AURORA_STEPS.low);
+    expect(auroraSteps(n, true)).toBeLessThanOrEqual(AURORA_STEPS.high);
   }
 });
 

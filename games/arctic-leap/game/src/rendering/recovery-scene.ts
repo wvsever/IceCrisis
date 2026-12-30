@@ -22,8 +22,8 @@ export type RecoveryView = Pick<SceneView, 'canvas' | 'nodePresentedFrames' | 'r
 
 /** A separate asset/scene owner for a single attempt. The caller must implement
  * rollback for a throwing constructor, unpublished assets and completed scenes.
- * Do not borrow disposable source resources from the live scene until the
- * WG-08 ownership contract explicitly permits that. */
+ * Source resources may be shared with the live scene only through a lease of
+ * the session's asset library (see ownRecoverySceneSource). */
 export interface RecoverySceneSource<S extends RecoveryView> {
   construct(container: HTMLElement, graphics: WebGPUGraphics): S;
   dispose(scene?: S): void;

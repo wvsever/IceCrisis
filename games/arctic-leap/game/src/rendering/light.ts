@@ -106,6 +106,26 @@ export const AURORA: LightProfile = {
 
 export const LIGHTS: Record<LightName, LightProfile> = { daylight: DAYLIGHT, overcast: OVERCAST, 'golden-hour': GOLDEN_HOUR, aurora: AURORA };
 
+/** Share of the daylight sky that is left for colours that a shader chose by daylight: all of it, except at night. */
+export const nightFill = ({ night }: LightProfile): Radiance => night?.fill ?? [1, 1, 1];
+
+/** Such a colour under this light, for the node materials. `dimmed` is the same for GLSL. */
+export const underSky = (light: LightProfile, r: number, g: number, b: number): Radiance => {
+  const fill = nightFill(light);
+  return [r * fill[0], g * fill[1], b * fill[2]];
+};
+
+/** What a white, evenly scattering speck returns under this sun and sky: half the sun, and the shade of the sky. */
+export function speckLight(light: LightProfile): Radiance {
+  const { r, g, b } = light.sun.color, shade = underSky(light, 0.20, 0.28, 0.38);
+  return [r * 0.5 + shade[0], g * 0.5 + shade[1], b * 0.5 + shade[2]];
+}
+
+/** The marks that help the player are no part of the world, and their colours were chosen by daylight. WebGPU shows them
+ * through the film of the scene like all the rest, so what a longer exposure adds has to be taken away again: at night a
+ * safe, a doubtful and a wet landing would all come out nearly white. WebGL paints them after the film. */
+export const markShare = ({ exposure }: LightProfile): number => DAYLIGHT.exposure / exposure;
+
 /** For a colour in a shader that was chosen by daylight: dims it at night, and by day adds nothing at all. */
 export const dimmed = ({ night }: LightProfile) => night ? ` * vec3(${night.fill.map((n) => n.toFixed(4)).join(', ')})` : '';
 

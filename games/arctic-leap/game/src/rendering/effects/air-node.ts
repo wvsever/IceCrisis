@@ -4,7 +4,7 @@ import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, positionGeometry,
   smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { DAYLIGHT, type LightProfile } from '../light';
+import { DAYLIGHT, speckLight, underSky, type LightProfile } from '../light';
 import type { FoamSurfaceNode } from './foam-node';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
@@ -68,10 +68,10 @@ export function airNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSur
 
   const vKind = varying(kind), vProgress = varying(u), vTurn = varying(more.z);
   const lit = varying(positionGeometry.x.mul(more.z.sin()).add(positionGeometry.y.mul(more.z.cos())).add(0.5));
-  const white = vec3(light.sun.color.r, light.sun.color.g, light.sun.color.b).mul(0.5).add(vec3(0.20, 0.28, 0.38));
+  const white = vec3(...speckLight(light));
   const dropColor = white.mul(0.95).mul(vec3(0.92, 0.98, 1)).mul(uv().y.mul(0.25).add(0.85));
-  const snowColor = mix(vec3(0.42, 0.60, 0.86), white, smoothstep(0.35, 0.85, lit));
-  const powderColor = mix(vec3(0.62, 0.80, 1.02), white, smoothstep(0.35, 0.95, lit).mul(0.7));
+  const snowColor = mix(vec3(...underSky(light, 0.42, 0.60, 0.86)), white, smoothstep(0.35, 0.85, lit));
+  const powderColor = mix(vec3(...underSky(light, 0.62, 0.80, 1.02)), white, smoothstep(0.35, 0.95, lit).mul(0.7));
   const sprayColor = white.mul(0.95).mul(vec3(0.90, 1, 1.06)).mul(lit.mul(0.18).add(0.92));
   const color = mix(mix(mix(mix(dropColor, snowColor, step(0.5, vKind)),
     powderColor, step(1.5, vKind)), sprayColor, step(2.5, vKind)), white.mul(0.95), step(3.5, vKind));
