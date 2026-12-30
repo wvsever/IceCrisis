@@ -32,6 +32,10 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+          # Vite imports the canonical Factory stage resolver even in ordinary builds.
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
