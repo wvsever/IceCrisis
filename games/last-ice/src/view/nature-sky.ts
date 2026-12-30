@@ -1,13 +1,13 @@
-import { BackSide, CircleGeometry, Color, LinearFilter, Mesh, MeshBasicMaterial, PMREMGenerator, RepeatWrapping, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { BackSide, CircleGeometry, Color, LinearFilter, Mesh, MeshBasicMaterial, PMREMGenerator, RepeatWrapping, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { loadPicture } from './photos';
 
 /** Where the sun and the moon stand in the pictures of the sky, from 0 to 1 around. */
 const SUN_AT = 0.611, MOON_AT = 0.6;
 /** Loaded once and kept for the next level. */
 const kept = new Map<string, Promise<Texture>>();
-/** Through <img>, because a page with a strict policy may not fetch pictures. */
 function picture(name: string): Promise<Texture> {
   let t = kept.get(name);
-  if (!t) { kept.set(name, t = new TextureLoader().loadAsync(`sky/${name}.webp`).then((p) => { p.colorSpace = SRGBColorSpace; p.wrapS = RepeatWrapping; p.generateMipmaps = false; p.minFilter = LinearFilter; return p; })); t.catch(() => kept.delete(name)); }
+  if (!t) { kept.set(name, t = loadPicture(`sky/${name}.webp`).then((p) => { p.colorSpace = SRGBColorSpace; p.wrapS = RepeatWrapping; p.generateMipmaps = false; p.minFilter = LinearFilter; return p; })); t.catch(() => kept.delete(name)); }
   return t;
 }
 

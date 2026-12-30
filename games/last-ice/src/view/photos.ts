@@ -7,10 +7,18 @@ export type Photo = (typeof PHOTOS)[number];
 const MEAN: Record<Photo, number> = { 'snow': 0.858, 'snow-crust': 0.383, 'ice': 0.099, 'sea-ice': 0.278, 'paint': 0.053, 'panel': 0.049, 'plates': 0.068, 'rust': 0.063, 'tread': 0.032, 'grate': 0.117, 'container': 0.146, 'corrugated': 0.128 };
 export interface Maps { mean: number; color: Texture; normal: Texture; /** R shade in crevices, G roughness, B metal. */ arm: Texture }
 
-/** Loads through <img>, because a page with a strict policy may not fetch pictures. */
+const loader = new TextureLoader();
+/** Fetches a picture like the models and shows it through <img>, which also works in a sandboxed frame; asks for it directly if that fails. */
+export async function loadPicture(url: string): Promise<Texture> {
+  try {
+    const answer = await fetch(url); if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
+    const local = URL.createObjectURL(new Blob([await answer.arrayBuffer()], { type: 'image/webp' }));
+    try { return await loader.loadAsync(local); } finally { URL.revokeObjectURL(local); }
+  } catch { return loader.loadAsync(url); }
+}
+
 export async function loadPhotos(step: () => void): Promise<Record<Photo, Maps>> {
-  const loader = new TextureLoader();
-  const one = async (name: string, color: boolean) => { const t = await loader.loadAsync(`photos/${name}.webp`); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 4; if (color) t.colorSpace = SRGBColorSpace; step(); return t; };
+  const one = async (name: string, color: boolean) => { const t = await loadPicture(`photos/${name}.webp`); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 4; if (color) t.colorSpace = SRGBColorSpace; step(); return t; };
   return Object.fromEntries(await Promise.all(PHOTOS.map(async (p) => { const [color, normal, arm] = await Promise.all([one(`${p}-color`, true), one(`${p}-normal`, false), one(`${p}-arm`, false)]); return [p, { mean: MEAN[p], color, normal, arm }] as const; }))) as Record<Photo, Maps>;
 }
 
