@@ -1,0 +1,16 @@
+# Arctic Factory agent instructions
+
+Read the root [AGENTS.md](../AGENTS.md), [factory plan](docs/arctic-factory.md), [roadmap](docs/roadmap.md) and relevant workstream brief. Root 2D artwork rules apply to their original scope; do not modify that inventory or the existing 3D Factory, its accepted assets or authority. The root WebGPU-first rule is mandatory.
+
+## Scope and coordination
+
+- Pin latest main; inspect open issues, PR heads, changed paths and dependency contracts. Own a scoped workstream and one asset ID/revision per asset PR. Labels, comments and agent sessions are not exclusive leases. Coordinate shared interfaces before editing; no personal replacement authority or ledger.
+- Keep source acquisition, producer tooling, asset revisions, runtime integration and independent acceptance separate. Do not mix unrelated game changes into Factory PRs. Preserve existing required CI gates and use dedicated bounded Arctic Factory workflows.
+- Work only in the isolated review-only DEV lane until explicit owner authorization of production publication and trusted acceptance. TST nominations require implemented technical validation; no automatic stage promotion. Follow [lifecycle](docs/lifecycle.md).
+- Record original source lineage, exact dependencies, build configuration, units, transforms, licence obligations and SHA-256. No placeholder binary assets, unlicensed imagery, synthetic fixtures in asset directories, manual base64 copying or silently changed accepted bytes.
+- Verify reproducible commands, actual output and exact-head CI. Inspect original full-resolution screenshots, matched before/after views and visual defect evidence. Missing evidence is a blocker; a merge or structural pass is not approval.
+- All new runtime shaders use Three.js WebGPURenderer and TSL; actual native WebGPU is the default target, WebGL 2 compatibility only. Forced WebGPU qualification must fail on fallback. No external runtime data requests or paid GPU/AI API dependencies.
+- Keep authoritative simulation, collision and networking game-owned. Rendering-only changes must not silently change courses, collisions or gameplay. Do not import game-specific state into the Factory.
+- No production credentials, authority activation, licence assumptions, asset promotion or release packaging without separate approval. Use the root lossless binary transfer procedure; preserve original PNG evidence and source masters.
+
+Report measured vs estimated performance, unsupported coverage and unresolved dependencies. Do not claim independent acceptance by another agent operating under the same identity.

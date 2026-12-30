@@ -75,3 +75,25 @@ Observed original downloads:
 - [Animation locomotion 18245700928](https://github.com/wvsever/IceCrisis/actions/runs/52760622325/artifacts/18245700928) and [environment daylight-low 18244882614](https://github.com/wvsever/IceCrisis/actions/runs/52756406180/artifacts/18244882614): archive digests and CRCs verified, but each contains zero successful originals and a browser-startup failure receipt relating to course mismatch. These are diagnostic artifacts, not valid review packages.
 
 All four archive digests match the authenticated GitHub metadata. The complete integrated CLI and newly submitted regression suites still require execution and exact-head CI qualification. No production authorization or visual acceptance is claimed.
+
+
+## Original-backed matched comparisons (30 December 2026)
+
+For review or a durable defect reference use the original-archive comparison, rather than the earlier manifest-only convenience command. Both artifacts are independently validated by the existing evidence consumer before matching:
+
+```sh
+python games/arctic-leap/game/ci/vpt_comparison.py \
+  --before-archive /tmp/before.zip --before-metadata /tmp/before.json \
+  --after-archive /tmp/after.zip --after-metadata /tmp/after.json \
+  --backend webgpu --out /tmp/verified-comparison
+```
+
+The report and local HTML index identify both immutable artifact IDs, expiry dates, exact checkouts, builds, model revisions, original PNG paths and SHA-256. Original PNGs are preserved without transcoding in separate before/after directories. Comparison requires matching case sets, scope, backend, complete recorded configuration, state hash, browser version and observed renderer environment. Every mismatch field is reported. A changed model is identified separately because it may be the intended variable. Decoded RGBA changed-pixel count and bounding box are descriptive, not acceptance thresholds. Unmatched comparisons still produce a report but exit nonzero; empty or invalid evidence fails. The older manifest-only command does not establish original availability, complete state agreement or renderer equivalence.
+
+### Observed comparison witness
+
+Downloaded [before 18253412984](https://github.com/wvsever/IceCrisis/actions/runs/52782676058/artifacts/18253412984), checkout `7d8ef2e403d1e0e1b54b67784557d89f3c3e9a29`, expiry 2027-01-06 15:40:45 UTC, archive SHA-256 `931c0d9bb7cd9a2942f01a43783ed179fc17e94c177f7eaa6312c8aca37a4779`, and [after 18256601729](https://github.com/wvsever/IceCrisis/actions/runs/52788582746/artifacts/18256601729), checkout `69c5d69e7a43102cc9688df9e56d1587e614b50c`, expiry 2027-01-06 16:13:38 UTC, archive SHA-256 `8681e094306a90547e6a9b6a0ca0afd2cbb3c8dbc8bcd1993c0e2159d5a06583`. Both archive digests matched GitHub metadata and CRC validation passed. All eight original 1920 x 1080 PNGs decoded and matched their receipt hashes. Both first-session spawn originals were visually opened.
+
+Both runs used software WebGPU, the same legacy bear GLB, browser, settings, replay tape, resolved camera transforms and per-case state SHA-256. But the course SHA-256 changed from `eb924ab6665051c05edad0787f0e5fe35679a8a9331168b53a91d769a661a29d` to `c64577594677099e2e33b4427693d810878ffd962fddd737ba98df07187fac37`. All four matched case identities have different pixels; the first spawn difference bounding box in decoded RGB is (588, 222, 1029, 400), using zero-based, exclusive right/bottom coordinates. A course identity change must be investigated or explicitly treated as an experimental variable; it cannot establish a controlled artistic comparison. The observations do not attribute the cause of the course change or qualify a renderer regression. The new comparison module and fixtures are submitted; integrated CLI execution and exact-head CI are not yet verified.
+
+No screenshot binaries, external hosting, production authorization or independent artistic acceptance.

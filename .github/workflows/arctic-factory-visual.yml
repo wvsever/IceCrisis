@@ -1,0 +1,191 @@
+name: Arctic Factory visual capture
+# Manual review evidence. Not a required check and not visual acceptance.
+on:
+  workflow_dispatch:
+    inputs:
+      lighting:
+        description: 'Lighting profile'
+        type: choice
+        options: [all, neutral-overcast, clear-daylight, golden-hour]
+        default: all
+      size:
+        description: 'Capture size'
+        type: choice
+        options: [1920x1080, 1280x720]
+        default: 1920x1080
+permissions:
+  contents: read
+concurrency:
+  group: arctic-factory-visual-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  HEAD_SHA: ${{ github.sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+  SIZE: ${{ inputs.size }}
+  CAMERAS: fjord-overview fjord-waterline fjord-bear fjord-glacier fjord-crevasse fjord-coast fjord-ridge fjord-seam
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: Build the full landscape
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Restore checksum-addressed Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Verify exact checkout and unpack the canonical Python
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          release="blender-$BLENDER_VERSION-linux-x64"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$release.tar.xz"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender" "$release/${BLENDER_VERSION%.*}/python"
+          echo "BLENDER_PYTHON=$RUNNER_TEMP/blender/$release/${BLENDER_VERSION%.*}/python/bin/python3.11" >> "$GITHUB_ENV"
+      - name: Build AF-LANDSCAPE-001
+        run: |
+          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile full --out "$RUNNER_TEMP/landscape"
+          python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/landscape/build-report.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-factory-landscape-${{ env.HEAD_SHA }}
+          path: |
+            ${{ runner.temp }}/landscape/package
+            ${{ runner.temp }}/landscape/registry.json
+            ${{ runner.temp }}/landscape/build-report.json
+            ${{ runner.temp }}/landscape/built/timings.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  capture:
+    name: Capture eight cameras (${{ matrix.lighting }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        lighting: ${{ fromJSON(inputs.lighting == 'all' && '["neutral-overcast","clear-daylight","golden-hour"]' || format('["{0}"]', inputs.lighting)) }}
+    env:
+      LIGHTING: ${{ matrix.lighting }}
+      PLAYWRIGHT_VERSION: '1.63.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: arctic-factory/runtime/package-lock.json
+      - name: Verify exact checkout and install locked dependencies
+        working-directory: arctic-factory/runtime
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+      - name: Restore pinned Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-factory-chromium-${{ runner.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Chromium and system packages
+        run: |
+          # The dry run lists missing system packages without the slow apt-get update.
+          if playwright install-deps chromium --dry-run; then
+            playwright install chromium
+          else
+            playwright install --with-deps chromium
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: arctic-factory-landscape-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/landscape
+      - name: Capture and verify
+        working-directory: arctic-factory/runtime
+        run: |
+          read -ra cameras <<< "$CAMERAS"
+          cases="$(printf "%s:$LIGHTING," "${cameras[@]}")"
+          python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/$LIGHTING/stages.jsonl" --name "captures, $LIGHTING" -- \
+            xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$RUNNER_TEMP/landscape/package" \
+            --out "$RUNNER_TEMP/evidence/$LIGHTING/captures" --cases "${cases%,}" --size "$SIZE" --timeout 480
+          python3 ../tests/check_captures.py "$RUNNER_TEMP/evidence/$LIGHTING/captures" --commit "$HEAD_SHA" --cases "${cases%,}" --size "$SIZE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-factory-captures-${{ matrix.lighting }}-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  report:
+    name: Verify and report all captures
+    needs: [build, capture]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CAPTURE_RESULT: ${{ needs.capture.result }}
+      LIGHTING: ${{ inputs.lighting == 'all' && 'neutral-overcast clear-daylight golden-hour' || inputs.lighting }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: arctic-factory-landscape-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/landscape
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: arctic-factory-captures-*-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/evidence
+          merge-multiple: true
+      - name: Report measurements
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          inputs=()
+          for profile in $LIGHTING; do
+            inputs+=(--log "$RUNNER_TEMP/evidence/$profile/stages.jsonl" --captures "$RUNNER_TEMP/evidence/$profile/captures")
+          done
+          mkdir "$RUNNER_TEMP/report"
+          python3 arctic-factory/tests/ci_report.py summary --title 'Arctic Factory landscape, full profile' \
+            --timings "$RUNNER_TEMP/landscape/build-report.json" --timings "$RUNNER_TEMP/landscape/built/timings.json" \
+            --assets "package=$RUNNER_TEMP/landscape/package" "${inputs[@]}" \
+            --json "$RUNNER_TEMP/report/report.json" --markdown "$RUNNER_TEMP/report/report.md"
+          cat "$RUNNER_TEMP/report/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Require complete evidence for every profile
+        run: |
+          test "$CAPTURE_RESULT" = success
+          read -ra cameras <<< "$CAMERAS"
+          for profile in $LIGHTING; do
+            cases="$(printf "%s:$profile," "${cameras[@]}")"
+            python3 arctic-factory/tests/check_captures.py "$RUNNER_TEMP/evidence/$profile/captures" --commit "$HEAD_SHA" --cases "${cases%,}" --size "$SIZE"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-factory-report-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14

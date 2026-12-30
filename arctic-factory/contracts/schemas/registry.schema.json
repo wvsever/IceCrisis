@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:registry:1",
+  "title": "Arctic Factory stage registry, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "entries",
+    "stageReceipts",
+    "revocations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "registry"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assetId",
+          "revision",
+          "contentSha256"
+        ],
+        "properties": {
+          "assetId": {
+            "$ref": "#/$defs/assetId"
+          },
+          "revision": {
+            "$ref": "#/$defs/revision"
+          },
+          "contentSha256": {
+            "$ref": "#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "stageReceipts": {
+      "description": "Each item is validated against stage-receipt.schema.json.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "revocations": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "assetId",
+              "revision",
+              "reason",
+              "revokedOn"
+            ],
+            "properties": {
+              "type": {
+                "const": "revision"
+              },
+              "assetId": {
+                "$ref": "#/$defs/assetId"
+              },
+              "revision": {
+                "$ref": "#/$defs/revision"
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              },
+              "revokedOn": {
+                "$ref": "#/$defs/date"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "receiptId",
+              "reason",
+              "revokedOn"
+            ],
+            "properties": {
+              "type": {
+                "const": "stage-receipt"
+              },
+              "receiptId": {
+                "$ref": "#/$defs/stageReceiptId"
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              },
+              "revokedOn": {
+                "$ref": "#/$defs/date"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^ ]"
+    },
+    "assetId": {
+      "type": "string",
+      "pattern": "^AF-[A-Z]+-[0-9]{3}$"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^r-[0-9a-f]{32}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "stageReceiptId": {
+      "type": "string",
+      "pattern": "^sr-[0-9a-f]{32}$"
+    }
+  }
+}

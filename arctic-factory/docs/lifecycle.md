@@ -1,0 +1,13 @@
+# DEV / TST / PRD lifecycle
+
+Planning status: no stage registry, trusted production authority or promotion mechanism has been implemented for the Arctic Factory. Existing 3D Factory authority and production stop are unchanged. Do not reuse its receipts, credentials, claims or approval status to authorize Arctic Factory assets.
+
+| Stage | Permitted action | Required gate |
+| --- | --- | --- |
+| DEV | Isolated review-only development and technical validation | Scoped ownership, licensed source, immutable source/output hashes, structural checks once implemented |
+| TST | Explicit isolated test nomination of a complete immutable dependency closure | Implemented stage selector, technical qualification and packaging isolation; nomination is not visual acceptance |
+| PRD | Approved runtime distribution | Separate owner authorization, trusted publication authority, independently verified technical/artistic/runtime acceptance, exact dependency closure and release guard |
+
+Proposed paths: development/assets/<asset-id>/<revision>/ for immutable development content; TST is a receipt naming a revision, not a copied mutable asset; assets/<asset-id>/<revision>/ reserved for authorized production. Stage receipts and registry format are implemented by AF-ARCH; no placeholders in these paths. Development binaries use root verified lossless transfer. Never resolve a stage by directory modification time, latest tag, missing-file fallback or user-supplied path. Explicit DEV/TST selection is permitted only in isolated non-release builds once guards exist; no default game package inclusion or automatic promotion. PRD inventory begins empty.
+
+Independent review must use a distinct authorized identity and original evidence; another agent under the same account is not independently authorized. Maintain defect and revocation records; supersede rather than mutate accepted revisions. A missing, revoked or mismatched dependency fails closed. Production activation and any shared authority design require a separate reviewed decision. A merge of these plans is not activation.

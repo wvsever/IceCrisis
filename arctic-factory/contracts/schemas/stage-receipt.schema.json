@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:stage-receipt:1",
+  "title": "Arctic Factory stage receipt, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "receiptId",
+    "stage",
+    "subject",
+    "closure",
+    "technicalQualification",
+    "issuedBy",
+    "issuedOn",
+    "limitations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "stage-receipt"
+    },
+    "receiptId": {
+      "description": "sr- plus the first 32 hex characters of the SHA-256 of the canonical receipt without receiptId.",
+      "$ref": "#/$defs/stageReceiptId"
+    },
+    "stage": {
+      "description": "PRD receipts are well-formed but always rejected: no production authority exists.",
+      "enum": [
+        "TST",
+        "PRD"
+      ]
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assetId",
+        "revision",
+        "contentSha256"
+      ],
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/assetId"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "contentSha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "closure": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assetId",
+          "revision",
+          "contentSha256",
+          "stage"
+        ],
+        "properties": {
+          "assetId": {
+            "$ref": "#/$defs/assetId"
+          },
+          "revision": {
+            "$ref": "#/$defs/revision"
+          },
+          "contentSha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "stage": {
+            "enum": [
+              "DEV",
+              "TST"
+            ]
+          }
+        }
+      }
+    },
+    "technicalQualification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "sha256"
+      ],
+      "properties": {
+        "reference": {
+          "$ref": "#/$defs/text"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "issuedBy": {
+      "$ref": "#/$defs/text"
+    },
+    "issuedOn": {
+      "$ref": "#/$defs/date"
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^ ]"
+    },
+    "assetId": {
+      "type": "string",
+      "pattern": "^AF-[A-Z]+-[0-9]{3}$"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^r-[0-9a-f]{32}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "stageReceiptId": {
+      "type": "string",
+      "pattern": "^sr-[0-9a-f]{32}$"
+    }
+  }
+}

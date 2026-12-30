@@ -2,9 +2,17 @@ name: Arctic Leap PERF-02 matched render qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Experiment suite (reduced samples are diagnostic only)'
+        type: choice
+        options:
+          - persistence
+          - sampling-threads
+        default: persistence
   push:
     branches:
-      - perf/02-qualification-runner
+      - perf/02-sampling-thread-sweep
     paths:
       - '.github/workflows/arctic-perf02-render-qualification.yml'
       - 'games/arctic-leap/factory/pb11_render_benchmark.py'
@@ -26,6 +34,7 @@ jobs:
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
       SOURCE_HEAD: '5fed6fa04f7a75893c827d785e270477f853a407'
       SOURCE_ARTIFACT: '18250150747'
+      EXPERIMENT_SUITE: ${{ inputs.suite || 'sampling-threads' }}
       SOURCE_ARCHIVE_SHA256: '6d19add739ce3254de299fa31eb43603e86cbf1e6f09bf11bfea7b9403cde3bd'
     steps:
       - uses: actions/checkout@v4
@@ -100,8 +109,18 @@ jobs:
           print(min(4, n))
           PY
           )"
-          for trial in forward reverse no-persistence; do
+          case "$EXPERIMENT_SUITE" in
+            persistence) trials=(forward reverse no-persistence) ;;
+            sampling-threads) trials=(samples-4 samples-2 threads-2) ;;
+            *) echo 'Unknown experiment suite' >&2; exit 1 ;;
+          esac
+          printf '%s\n' "${trials[@]}" > "$evidence/trials.txt"
+          for trial in "${trials[@]}"; do
             args=()
+            trial_threads="$threads"
+            if [[ "$trial" == samples-4 ]]; then args+=(--candidate-samples 4); fi
+            if [[ "$trial" == samples-2 ]]; then args+=(--candidate-samples 2 --candidate-first); fi
+            if [[ "$trial" == threads-2 ]]; then trial_threads=$((threads < 2 ? threads : 2)); fi
             if [[ "$trial" == reverse ]]; then args+=(--candidate-first); fi
             if [[ "$trial" == no-persistence ]]; then args+=(--disable-persistent); fi
             /usr/bin/time -v -o "$evidence/$trial-resource.txt" \
@@ -109,7 +128,7 @@ jobs:
               -P games/arctic-leap/factory/pb11_render_benchmark.py -- \
               --expected-head "$GITHUB_SHA" --source-head "$SOURCE_HEAD" \
               --assembly-root "$ASSEMBLY_ROOT" --out "$evidence/$trial" \
-              --threads "$threads" "${args[@]}" 2>&1 | tee "$evidence/$trial.log"
+              --threads "$trial_threads" "${args[@]}" 2>&1 | tee "$evidence/$trial.log"
           done
       - name: Summarize measured trials
         shell: bash
@@ -119,16 +138,16 @@ jobs:
           from pathlib import Path
           root = Path(os.environ["RUNNER_TEMP"]) / "perf02"
           print("## PERF-02 — experimental evidence (not artistic acceptance)")
-          print("| Trial | Control seconds | Candidate seconds | Speedup | Identical decoded pairs |")
-          print("|---|---:|---:|---:|---:|")
-          for name in ("forward", "reverse", "no-persistence"):
+          print("| Trial | Control seconds | Candidate seconds | Speedup | Identical decoded pairs | Profile |")
+          print("|---|---:|---:|---:|---:|---|")
+          for name in (root / "trials.txt").read_text().splitlines():
               r = json.loads((root / name / "performance.json").read_text())
               a, b = r["controlInspectionSeconds"], r["candidateInspectionSeconds"]
               pairs = [p for v in r["variants"].values() for p in v["comparison"].values()]
               if len(pairs) != 24 or min(a, b) <= 0:
                   raise ValueError("Incomplete trial")
               identical = sum(p["decodedPixelsIdentical"] for p in pairs)
-              print(f"| {name} | {a:.2f} | {b:.2f} | {a/b:.3f}x | {identical}/24 |")
+              print(f"| {name} | {a:.2f} | {b:.2f} | {a/b:.3f}x | {identical}/24 | {r['candidateProfile']} |")
           print("\nReview original images and investigate every nonidentical pair before adoption.")
           PY
       - name: Upload original matched PNGs and diagnostics

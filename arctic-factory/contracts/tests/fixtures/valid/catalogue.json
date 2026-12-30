@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "kind": "catalogue",
+  "entries": [
+    {
+      "id": "AF-MATERIAL-001",
+      "category": "AF-11",
+      "target": "fixture",
+      "dependency": "fixture",
+      "status": "planned"
+    },
+    {
+      "id": "AF-TERRAIN-001",
+      "category": "AF-01",
+      "target": "fixture",
+      "dependency": "fixture",
+      "status": "planned"
+    },
+    {
+      "id": "AF-LANDSCAPE-001",
+      "category": "AF-13",
+      "target": "fixture",
+      "dependency": "fixture",
+      "status": "planned"
+    }
+  ]
+}

@@ -48,6 +48,12 @@ def blender_worker(blender, home, *args):
          "--python-exit-code", "1", "--python", str(HERE / "producer" / "worker.py"), "--", *map(str, args)],
         env=environment(home), timeout=900, capture_output=True, text=True)
     require(result.returncode == 0, "Producer failed:\n" + (result.stdout + result.stderr)[-4000:])
+    # The worker emits measurements outside deterministic asset facts. Forward
+    # only these structured lines, not the entire captured Blender log.
+    for line in result.stdout.splitlines():
+        if line.startswith("BEAR_PERF "):
+            print(line, flush=True)
+
 
 
 def node(script, *args, data=None):

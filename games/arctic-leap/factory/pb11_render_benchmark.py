@@ -24,14 +24,15 @@ from build_review import bear_rig, blender_io, point_at, require
 
 # Candidate setup intentionally mirrors the pinned PB-08 renderer.
 # The unmodified PB-11 / PB-08 path remains the control.
-# Do not alter camera, lighting, samples, seed, denoising or PNG settings.
-def render_candidate(out, rig, fur, review, threads, persistent, timings):
+# Preserve camera, lighting, seed, denoising and PNG settings.
+# Reduced samples are explicit diagnostic experiments, never qualification.
+def render_candidate(out, rig, fur, review, threads, persistent, timings, samples):
     scene = bpy.context.scene
     rig.data.pose_position = "REST"
     scene.frame_set(0)
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 8
+    scene.cycles.samples = samples
     scene.cycles.seed = 0
     scene.cycles.use_denoising = True
     scene.render.threads_mode = "FIXED"
@@ -123,10 +124,12 @@ def compare(control, candidate):
             "decodedPixelsIdentical": bool(np.array_equal(a, b)),
             "maxAbsDecodedChannelDifference": float(delta.max()),
             "meanAbsDecodedChannelDifference": float(delta.mean()),
+            "rmsDecodedChannelDifference": float(np.sqrt(np.mean(delta ** 2))),
+            "fractionChangedDecodedChannels": float(np.count_nonzero(delta) / delta.size),
             "changedDecodedChannels": int(np.count_nonzero(delta))}
 
 
-def capture(master, output, candidate, threads, persistent):
+def capture(master, output, candidate, threads, persistent, samples):
     # Reopen the identical saved master before EACH profile. Scene changes
     # never reach disk and no producer/build/mesh generation is called.
     started = time.perf_counter()
@@ -138,7 +141,7 @@ def capture(master, output, candidate, threads, persistent):
     timings = {}
     if candidate:
         review.render = lambda out, rig, fur: render_candidate(
-            out, rig, fur, review, threads, persistent, timings)
+            out, rig, fur, review, threads, persistent, timings, samples)
     try:
         started = time.perf_counter()
         facts = assembly.render_matched(output)
@@ -149,6 +152,14 @@ def capture(master, output, candidate, threads, persistent):
     return {"loadSeconds": load_seconds, "inspectionSeconds": elapsed,
             "renderSecondsByImage": timings,
             "sceneThreads": scene.render.threads,
+            "engine": scene.render.engine,
+            "device": scene.cycles.device,
+            "samples": scene.cycles.samples,
+            "seed": scene.cycles.seed,
+            "adaptiveSampling": scene.cycles.use_adaptive_sampling,
+            "adaptiveThreshold": scene.cycles.adaptive_threshold,
+            "adaptiveMinSamples": scene.cycles.adaptive_min_samples,
+            "denoising": scene.cycles.use_denoising,
             "threadsMode": scene.render.threads_mode,
             "persistentData": scene.render.use_persistent_data,
             "processLifetimePeakRssKiB": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -162,6 +173,8 @@ def main():
     parser.add_argument("--assembly-root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--threads", type=int, required=True)
+    parser.add_argument("--candidate-samples", type=int, choices=(2, 4, 8), default=8,
+                        help="2/4 are explicitly nonqualification diagnostic previews")
     parser.add_argument("--disable-persistent", action="store_true")
     parser.add_argument("--candidate-first", action="store_true",
                         help="Reverse order on repeat trials to identify warm-cache bias")
@@ -207,6 +220,9 @@ def main():
     result = {"schemaVersion": 1, "head": args.expected_head, "sourceHead": args.source_head,
               "blender": bpy.app.version_string, "cpuAffinityCount": available,
               "requestedCandidateThreads": args.threads,
+              "requestedCandidateSamples": args.candidate_samples,
+              "candidateProfile": ("matched-eight-sample" if args.candidate_samples == 8
+                                   else "experimental-fast-inspection-only"),
               "commandLine": sys.argv,
               "candidatePersistentData": not args.disable_persistent,
               "qualification": False, "artisticAcceptance": False,
@@ -221,8 +237,13 @@ def main():
         record = {"masterSHA256": sha}
         for profile in order:
             record[profile] = capture(master, dest / profile, profile == "candidate",
-                                      args.threads, not args.disable_persistent)
+                                      args.threads, not args.disable_persistent, args.candidate_samples)
         control, candidate = record["control"], record["candidate"]
+        require(control["samples"] == 8 and candidate["samples"] == args.candidate_samples,
+                "Unexpected sampling configuration")
+        for key in ("engine", "device", "seed", "adaptiveSampling", "adaptiveThreshold",
+                    "adaptiveMinSamples", "denoising"):
+            require(control[key] == candidate[key], f"Unexpected configuration change: {key}")
         for key in ("views", "lights", "resolution"):
             require(control["facts"][key] == candidate["facts"][key], f"Changed {key}")
         for profile in ("control", "candidate"):
