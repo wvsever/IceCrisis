@@ -1,5 +1,9 @@
 # IceCrisis: Arctic Leap
 
+## Rendering direction
+
+WebGPU is the mandatory default target under the [repository-wide policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games). Normal development startup prefers actual WebGPU on admitted devices; WebGL 2 is compatibility-only. Follow the [rendering strategy](docs/rendering-strategy.md) for current admission and qualification boundaries. Policy does not imply release qualification.
+
 Status: a [greybox prototype](game/README.md) with five [models approved by the owner](docs/owner-approved-models.md) and most of M2 (lighting, sky, ocean, effects, sound and scenery) is playable (M0 and M1; the owner's fun check is open), and the baseline asset Factory is implemented. No independently accepted 3D assets are established. See the [agent instructions](AGENTS.md) and exact-head readiness inventory.
 
 A realistic, desktop-only, third-person 3D arcade game, built in this repository and later offered in Keystone: a natural polar bear leaps between drifting Arctic ice floes and intercepts fish in mid-air. Nightrunner remains a distinct 2D game.
