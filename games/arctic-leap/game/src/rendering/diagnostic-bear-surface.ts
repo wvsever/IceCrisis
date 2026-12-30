@@ -1,4 +1,5 @@
 import { MeshBasicMaterial, MeshStandardMaterial, type Mesh, type Object3D, type SkinnedMesh } from 'three';
+import { registerBearWireMaterial } from '../assets/bear-provenance';
 import type { DiagnosticSurface } from '../camera/diagnostic-presentation';
 import type { Fur } from './fur';
 import type { LightProfile } from './light';
@@ -40,6 +41,7 @@ export function inspectBareBear(model: Object3D, mode: 'geometry' | 'wireframe')
   // One owned material, attached to scene meshes and released by scene cleanup.
   if (mode === 'wireframe') {
     const wire = new MeshBasicMaterial({ color: 0x303030, wireframe: true });
+    registerBearWireMaterial(wire);
     for (const mesh of meshes) if (!locks.includes(mesh)) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(() => wire) : wire;
   }
   return locks;

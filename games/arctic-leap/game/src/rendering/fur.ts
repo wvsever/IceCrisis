@@ -3,6 +3,7 @@ import {
   type BufferGeometry, type Camera, type Color, type Data3DTexture, type Object3D,
 } from 'three';
 import type { Level } from './lod';
+import { registerBearFurMaterial } from '../assets/bear-provenance';
 import type { Quality } from './quality';
 import { measureLocks } from './fur-locks';
 import { furnish, furShadow, furUniforms, type FurPart, type FurUniforms } from './fur-shader';
@@ -140,6 +141,7 @@ export class Fur {
 
   private hair(source: MeshStandardMaterial, part: FurPart, soft: boolean, mesh: SkinnedMesh, steps = 4): Material {
     const material = this.hairs.material(source, part, soft, steps, mesh);
+    registerBearFurMaterial(material, { source, mesh, part, soft, steps, strands: this.hairs.strands });
     this.made.push(material);
     return material;
   }
