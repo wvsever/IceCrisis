@@ -26,6 +26,12 @@ const worldOutline = (floe: Floe, t: number): Point[] => {
 /** Spares the slow `Math.hypot` where it cannot matter. The margin is far above rounding, so close calls still get the exact measure. */
 const clearlyFarther = (dx: number, dz: number, distance: number) => dx * dx + dz * dz > distance * distance * (1 + 1e-9);
 
+// Numerically equivalent closest-point candidates must retain traversal order.
+// Node and Chromium can round hypot/trigonometry differently by a few ULPs;
+// selecting a different point on parallel edges changes the fish path materially.
+const CLOSEST_POINT_TIE_METRES = 1e-10;
+const strictlyCloser = (distance: number, previous: number) => distance < previous - CLOSEST_POINT_TIE_METRES;
+
 function nearestOnEdge(outline: Point[], p: Point): Point {
   let best = outline[0]!, distance = Infinity;
   for (let i = 0; i < outline.length; i++) {
@@ -34,7 +40,7 @@ function nearestOnEdge(outline: Point[], p: Point): Point {
     const x = a.x + ex * f, z = a.z + ez * f, dx = x - p.x, dz = z - p.z;
     if (clearlyFarther(dx, dz, distance)) continue;
     const d = Math.hypot(dx, dz);
-    if (d < distance) { distance = d; best = { x, z }; }
+    if (strictlyCloser(d, distance)) { distance = d; best = { x, z }; }
   }
   return best;
 }
@@ -64,7 +70,7 @@ export function gapBetween(a: Floe, b: Floe, t: number): { distance: number; fro
   const consider = (from: Point, to: Point) => {
     if (clearlyFarther(from.x - to.x, from.z - to.z, best.distance)) return;
     const distance = Math.hypot(from.x - to.x, from.z - to.z);
-    if (distance < best.distance) best = { distance, from, to };
+    if (strictlyCloser(distance, best.distance)) best = { distance, from, to };
   };
   for (const p of pa) consider(p, nearestOnEdge(pb, p));
   for (const p of pb) consider(nearestOnEdge(pa, p), p);

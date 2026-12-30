@@ -15,7 +15,7 @@ import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureM
 
 import { servedPath, verifyServedFile, type ServedResponse } from './served-build.mjs';
 
-type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string };
+type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string; gpu10Presentation(): Promise<void> };
 const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
 const bearPath = 'models/polar-bear-cub.glb';
 
@@ -99,7 +99,10 @@ async function screenshot(page: Page, css: string) {
     return added;
   }, css);
   try {
-    return await page.screenshot({ type: 'png', scale: 'device', timeout: 30_000 });
+    // Full-resolution software compositor readback can exceed the normal page
+    // operation budget. Keep a finite per-image deadline and the caller's
+    // existing test/job deadlines; never retry or skip a failed checkpoint.
+    return await page.screenshot({ type: 'png', scale: 'device', timeout: 90_000 });
   } finally {
     await sheet.evaluate(added => {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(other => other !== added);
@@ -245,6 +248,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         if (h.arcticLeap.graphics().backend === 'webgl2') {
           const gl = document.querySelector<HTMLCanvasElement>('#game canvas')?.getContext('webgl2');
           if (!gl || gl.isContextLost()) throw new Error('WebGL context unavailable');
+          // gl.finish drains submitted work even in a static or occluded page.
+          // Native RAF pacing belongs only to replay ticks, not still captures:
+          // the compositor may stop issuing RAF for an unchanged diagnostic view.
           gl.finish();
           if (gl.isContextLost()) throw new Error('WebGL context lost during frame completion');
         }
@@ -269,7 +275,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
           stateSha256: sha256(JSON.stringify(before.state)), frame: before });
       }
     };
-    if (lastTick) await driveTape(page, identity.course, tape, { ticks: [...new Set(cases.map(c => c.tick))], at });
+    if (lastTick) await driveTape(page, identity.course, tape, { ticks: [...new Set(cases.map(c => c.tick))], at,
+      paceSoftwarePresentation: settings.backend === 'webgl2' });
     else await at(0);
     if (captures.length !== cases.length || receipts.length !== assetReceipts.length)
       throw new Error('Incomplete capture or unexpected late asset request');

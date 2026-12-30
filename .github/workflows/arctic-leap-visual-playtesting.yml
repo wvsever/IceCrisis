@@ -25,7 +25,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, anatomy:preview, animation:scenario, environment:slice, or engine
+        description: Comprehensive only - all, orchestration-qualification, anatomy:preview, animation:scenario, environment:slice, or engine
         type: string
         required: false
         default: all
@@ -184,8 +184,31 @@ jobs:
           proceed=true
           adapter=none
           diagnostic=false
+          # Only orchestration-definition changes exercise the new optional
+          # catalogue routes automatically. Never expand normal game PRs.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PROFILE" == targeted &&
+                -f games/arctic-leap/game/playwright.bear-anatomy.config.mjs &&
+                -f games/arctic-leap/game/playwright.visual-animation.config.mjs &&
+                -f games/arctic-leap/game/playwright.visual-capture-environment.config.mjs &&
+                -f games/arctic-leap/game/e2e/visual-provenance.mjs ]] &&
+             grep -Fq ARCTIC_LEAP_VPT_CAMERA games/arctic-leap/game/vite.config.ts; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            # Compare the exact PR head against its merge base, not simply
+            # current base bytes: an unrelated branch behind main must not
+            # accidentally trigger diagnostic catalogue execution.
+            if changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" \
+              --jq '[.files[] | select(.filename == ".github/workflows/arctic-leap-visual-playtesting.yml" and .status != "removed")] | length')"; then
+              if [[ "$changed" == 1 ]]; then
+                PROFILE=comprehensive
+                CATALOGUE_SLICE=orchestration-qualification
+                echo "::notice::Workflow-definition change: exercising bounded catalogue adapter qualification."
+              fi
+            else
+              echo "::notice::Could not establish exact workflow change; preserving ordinary targeted capture."
+            fi
+          fi
           if [[ "$PROFILE" == comprehensive ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$CATALOGUE_SLICE" == orchestration-qualification ]]
             [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
             for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
               test -f "games/arctic-leap/game/$file" || { echo "::error::Missing pinned catalogue entry: $file"; exit 1; }
@@ -237,7 +260,17 @@ jobs:
                           lanes.extend(dict(backend=backend, suite="environment", case=x)
                                        for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
                                                  "gameplay-recovery-daylight-medium"))
-              if profile == "comprehensive" and selected in ("anatomy:preview", "anatomy:slice"):
+              if profile == "comprehensive" and selected == "orchestration-qualification":
+                  # Both engine witnesses plus one representative route per
+                  # catalogue. Software WebGL2 is the cheaper execution witness
+                  # for the extra routes; this is not full backend coverage.
+                  qualification_backend = "webgl2" if "webgl2" in backends else backends[0]
+                  lanes = [x for x in lanes if x["suite"] == "engine"] + [
+                      dict(backend=qualification_backend, suite="anatomy", case="slice"),
+                      dict(backend=qualification_backend, suite="animation", case="locomotion-qualification"),
+                      dict(backend=qualification_backend, suite="environment", case="landscape-daylight-low"),
+                  ]
+              elif profile == "comprehensive" and selected in ("anatomy:preview", "anatomy:slice"):
                   lanes = [dict(backend=backend, suite="anatomy", case=selected.split(":")[1]) for backend in backends]
               elif selected != "all":
                   lanes = [x for x in lanes if selected == x["suite"] or
@@ -249,6 +282,11 @@ jobs:
           assert len(plan("targeted", "both")) == 2
           assert len(plan("preflight", "both")) == 1
           assert len(plan("comprehensive", "both")) == 40
+          assert len(plan("comprehensive", "both", "orchestration-qualification")) == 5
+          assert len(plan("comprehensive", "webgpu", "orchestration-qualification")) == 4
+          assert [x["case"] for x in plan("comprehensive", "both", "orchestration-qualification") if x["suite"] == "animation"] == ["locomotion-qualification"]
+          assert [x["case"] for x in plan("comprehensive", "webgpu") if x["suite"] == "animation"] == ["locomotion", "catch", "recovery"]
+          assert all(x["backend"] == "webgl2" for x in plan("comprehensive", "both", "orchestration-qualification") if x["suite"] != "engine")
           assert len(plan("comprehensive", "webgpu")) == 20
           assert len(plan("comprehensive", "both", "anatomy")) == 2
           assert plan("comprehensive", "webgpu", "anatomy:slice") == [dict(backend="webgpu", suite="anatomy", case="slice")]
@@ -770,8 +808,19 @@ jobs:
               config=playwright.visual-animation.config.mjs
               results=test-results/visual-animation
               expected=animation-index.json
-              case "$VPT_CASE" in locomotion|catch|recovery) ;; *) exit 1 ;; esac
-              args+=(--grep "VPT-01D animation: $VPT_CASE$")
+              case "$VPT_CASE" in
+                locomotion|catch|recovery)
+                  export VPT_ANIMATION_PROFILE=full
+                  scenario="$VPT_CASE"
+                  ;;
+                locomotion-qualification)
+                  [[ "$VPT_CATALOGUE_SLICE" == orchestration-qualification ]]
+                  export VPT_ANIMATION_PROFILE=locomotion-qualification
+                  scenario=locomotion
+                  ;;
+                *) exit 1 ;;
+              esac
+              args+=(--grep "VPT-01D animation: $scenario$")
               ;;
             environment)
               config=playwright.visual-capture-environment.config.mjs
@@ -948,10 +997,29 @@ jobs:
                   require(model["stage"] == "legacy-approved", "Wrong legacy capture identity")
               if os.environ["VPT_PROFILE"] == "comprehensive":
                   provenance = receipt.get("provenance", {})
-                  require(provenance.get("status") == "verified-transport-and-backend"
+                  # VPT-01F schema 3 verifies every served response before delivery,
+                  # plus live decoded model identity and actual backend per frame.
+                  served = provenance.get("servedBuild", {})
+                  require(provenance.get("schemaVersion") == 3
+                          and provenance.get("status") == "verified-served-build-decoded-instance-and-backend"
                           and provenance.get("checkout") == origin["head"]
-                          and provenance.get("model", {}).get("observedGlbSha256") == origin["modelSha256"],
-                          "Missing comprehensive VPT-01F provenance")
+                          and provenance.get("buildInventorySha256") == receipt["build"]["digest"]
+                          and provenance.get("stageReceiptSha256") == receipt["stageManifestSha256"]
+                          and provenance.get("model", {}).get("observedGlbSha256") == origin["modelSha256"]
+                          and provenance.get("model", {}).get("observation") == "decoded-buffer-and-live-instance-matched"
+                          and served.get("status") == "verified-before-delivery"
+                          and served.get("buildInventorySha256") == receipt["build"]["digest"]
+                          and isinstance(served.get("responseCount"), int)
+                          and served["responseCount"] == len(served.get("responses", [])) > 0,
+                          "Missing or inconsistent schema-3 comprehensive VPT-01F provenance")
+                  witnesses = provenance.get("frames", [])
+                  require(len(witnesses) == len(receipt["captures"])
+                          and all(w.get("id") == c["id"] and w.get("tick") == c["tick"]
+                                  and w.get("pngSha256") == c["sha256"]
+                                  and w.get("requestedBackend") == w.get("actualBackend") == w.get("context") == backend
+                                  and w.get("bearInstance", {}).get("instance", {}).get("source", {}).get("glbSha256") == origin["modelSha256"]
+                                  for w, c in zip(witnesses, receipt["captures"])),
+                          "Inconsistent per-frame VPT-01F provenance")
               cases = receipt["captures"]
               ids = {c["id"] for c in cases}
               require(cases and len(ids) == len(cases), "Duplicate or empty receipt case set")
@@ -993,8 +1061,16 @@ jobs:
               _, index = single("animation-index.json")
               _, plan = single("animation-plan.json")
               expected = {c["id"] for c in plan["cases"]}
-              require(index["scenario"] == case and index["backend"] == backend
-                      and plan["scenario"] == case and len(expected) == len(plan["cases"])
+              profile = "locomotion-qualification" if case == "locomotion-qualification" else "full"
+              scenario = "locomotion" if profile == "locomotion-qualification" else case
+              require(index["profile"] == plan["profile"] == profile, "Wrong animation profile")
+              if profile == "locomotion-qualification":
+                  require(os.environ["VPT_CATALOGUE_SLICE"] == "orchestration-qualification"
+                          and expected == {f"animation-locomotion-{tick:05d}" for tick in (0, 59, 60, 61, 62, 63, 64)}
+                          and [c["tick"] for c in plan["cases"]] == [0, 59, 60, 61, 62, 63, 64],
+                          "Incomplete locomotion qualification checkpoints")
+              require(index["scenario"] == scenario and index["backend"] == backend
+                      and plan["scenario"] == scenario and len(expected) == len(plan["cases"])
                       and len(receipts) == 1 and next(iter(receipts.values())) == expected,
                       "Incomplete animation scenario")
           elif suite == "environment":

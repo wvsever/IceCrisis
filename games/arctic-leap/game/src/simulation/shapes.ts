@@ -67,11 +67,17 @@ export interface EdgeInfo { inset: number; nx: number; nz: number }
  */
 export function edgeInfo(outline: readonly Point[], x: number, z: number): EdgeInfo {
   const edges = edgesOf(outline);
-  let inset = Infinity, nx = 0, nz = 0;
+  let inset = Infinity, nx = 0, nz = 0, normalInset = Infinity;
+  // At a vertex, the two incident edge distances are mathematically equal.
+  // Local/world round trips can perturb them by a few ULPs in Node versus
+  // Chromium. Keep the first numerically tied normal, but always retain the
+  // exact minimum inset for the collision and clearance rules.
+  const normalTieMetres = 1e-10;
   for (let i = 0; i < edges.length; i += 4) {
     const ax = edges[i]!, az = edges[i + 1]!, ex = edges[i + 2]!, ez = edges[i + 3]!;
     const d = (x - ax) * ex + (z - az) * ez;
-    if (d < inset) { inset = d; nx = ex; nz = ez; }
+    if (d < normalInset - normalTieMetres) { normalInset = d; nx = ex; nz = ez; }
+    if (d < inset) inset = d;
   }
   return { inset, nx, nz };
 }

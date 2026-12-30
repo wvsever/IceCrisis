@@ -23,14 +23,31 @@ for (const scenario of ANIMATION_SCENARIOS) {
       sha256: 'd86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a' };
     if (!staged && environment.VPT_MODEL_REVISION && environment.VPT_MODEL_REVISION !== model.sha256)
       throw Error('Requested legacy workflow digest does not match engine model');
-    const seed = animationSeed(scenario), course = generateCourse(seed), plan = buildAnimationPlan(course, scenario);
+    const seed = animationSeed(scenario), course = generateCourse(seed), fullPlan = buildAnimationPlan(course, scenario);
+    const profile = environment.VPT_ANIMATION_PROFILE ?? 'full';
+    if (profile !== 'full' && profile !== 'locomotion-qualification') throw Error('Unsupported animation capture profile');
+    if (profile === 'locomotion-qualification' && scenario !== 'locomotion')
+      throw Error('Locomotion qualification requires locomotion scenario');
+    // Keep the full manual catalogue unchanged. The orchestration witness
+    // exercises the same replay and capture adapter with a bounded tick range.
+    const qualificationTicks = new Set([0, 59, 60, 61, 62, 63, 64]);
+    const plan = profile === 'full' ? { ...fullPlan, profile } : (() => {
+      const cases = fullPlan.cases.filter(c => qualificationTicks.has(c.tick));
+      const checkpoints = fullPlan.checkpoints.filter(c => qualificationTicks.has(c.tick));
+      if (cases.length !== qualificationTicks.size || checkpoints.length !== cases.length)
+        throw Error('Missing locomotion qualification checkpoints');
+      return { ...fullPlan, profile, cases, checkpoints, tape: fullPlan.tape.slice(0, 64),
+        groups: [{ id: 'qualification-idle', frames: [cases[0]!.id] },
+          { id: 'idle-to-walk-acceleration', frames: cases.slice(1).map(c => c.id) }] };
+    })();
     const settings: CaptureSettings = { seed, backend, model, quality: 'low', light: 'daylight',
       camera: 'steady', viewport: environment.VPT_SMOKE === '1' ? { width: 640, height: 360 } : { width: 1920, height: 1080 }, dpr: 1 };
     const out = info.outputPath('animation');
     await mkdir(out, { recursive: true });
     const run = await runVisualCapture(browser, { settings, baseURL: baseURL!, outputDir: join(out, 'frames'),
       cases: plan.cases, tape: actual => {
-        if (divergence(actual, course, 'course')) throw Error('Unexpected browser course');
+        const mismatch = divergence(actual, course, 'course');
+        if (mismatch) throw Error('Unexpected browser course: ' + mismatch);
         return plan.tape;
       } });
     expect(run.captures.map(c => ({ id: c.id, tick: c.tick, mode: c.frame.state.bear.mode,
@@ -45,11 +62,11 @@ for (const scenario of ANIMATION_SCENARIOS) {
       groups: movementIntervals(run.captures.map((c,i)=>({id:c.id,frame:observations[i]!})),plan.groups),
       limitations: ['Joint origins are not paw soles or contact sensors.', 'No defect thresholds or artistic acceptance.', 'Rates only for consecutive simulation ticks; sampled gaps are displacements only.'] };
     await writeFile(join(out, 'animation-metrics.json'), JSON.stringify(metrics, null, 2), { flag: 'wx' });
-    const report = { protocol: plan.protocol, scenario, planSha256, checkout: run.checkout,
+    const report = { protocol: plan.protocol, scenario, profile, planSha256, checkout: run.checkout,
       courseSha256: run.courseSha256, tapeSha256: run.tapeSha256, model: settings.model, backend,
       groups: plan.groups, checkpoints: plan.checkpoints, animationObservationSchema: 1, coverage,
       metrics: { file: 'animation-metrics.json', sha256: sha256(JSON.stringify(metrics, null, 2)) },
-      limitations: ['Observed clip weights and posed rig joint origins are CPU presentation telemetry, not proof of visible pixels, actual paw sole contact or continuous motion.',
+      limitations: [...(profile === 'full' ? [] : ['Bounded orchestration qualification: idle and walk transition only; not full locomotion coverage.']), 'Observed clip weights and posed rig joint origins are CPU presentation telemetry, not proof of visible pixels, actual paw sole contact or continuous motion.',
         'Acceleration/deceleration labels describe input transitions, not measured physical acceleration.',
         'Shake controller spray phase is observed; independent image inspection must confirm visible shake.',
         'Steady gameplay camera and low quality; not an anatomical or artistic acceptance.'] };
