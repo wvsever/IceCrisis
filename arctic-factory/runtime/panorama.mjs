@@ -1,5 +1,5 @@
 // A 360 degree picture of one scene package, for use as a distant backdrop. --ring N surrounds the eye with N copies of the scene.
-// Usage: xvfb-run -a node panorama.mjs --package DIR --out DIR --eye x,y,z [--profile clear-daylight] [--sun-azimuth D] [--sun-elevation D]
+// Usage: xvfb-run -a node panorama.mjs --package DIR --out DIR --eye x,y,z [--profile clear-daylight] [--sun-azimuth D] [--sun-elevation D] [--white LUX]
 //        [--reach 0.3] [--ring 1] [--far 18000] [--columns 8192] [--rows N] [--range 1.4] [--without AF-SEAICE-001] [--level 0] [--faces 8] [--hardware]
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -12,7 +12,7 @@ import { encodePng } from './tools/png.mjs';
 import { serve } from './tools/serve.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const NUMBERS = { 'sun-azimuth': undefined, 'sun-elevation': undefined, reach: 0.3, far: 18000, ring: 1, columns: 8192, rows: undefined, range: 1.4, level: 0, faces: 8, timeout: 1200 };
+const NUMBERS = { 'sun-azimuth': undefined, 'sun-elevation': undefined, white: undefined, reach: 0.3, far: 18000, ring: 1, columns: 8192, rows: undefined, range: 1.4, level: 0, faces: 8, timeout: 1200 };
 const TEXTS = { package: undefined, out: undefined, eye: undefined, profile: 'clear-daylight', without: 'AF-SEAICE-001' };
 
 export function parseArguments(argv) {
@@ -30,7 +30,7 @@ export function parseArguments(argv) {
   if (o.eye.length !== 3 || !o.eye.every(Number.isFinite) || o.eye[1] <= 0) throw new Error('--eye must be x,y,z above the water');
   // Square texels at the horizon, in steps that halve cleanly for smaller copies.
   o.rows ??= Math.round(o.columns / (2 * Math.PI) * o.reach / 16) * 16;
-  if (![o.columns, o.rows, o.faces, o.level, o.ring].every(Number.isInteger) || o.columns < 64 || o.rows < 16 || !(o.reach > 0 && o.reach <= 2) || !(o.range > 0) || !(o.far >= 100)) throw new Error('Unsupported panorama size, reach or range');
+  if (![o.columns, o.rows, o.faces, o.level, o.ring].every(Number.isInteger) || o.columns < 64 || o.rows < 16 || !(o.reach > 0 && o.reach <= 2) || !(o.range > 0) || !(o.white === undefined || o.white > 0) || !(o.far >= 100)) throw new Error('Unsupported panorama size, reach or range');
   o.without = o.without.split(',').filter(Boolean);
   return o;
 }
@@ -56,7 +56,7 @@ export async function panorama(o) {
     await page.waitForFunction(() => window.panoramaReady);
     // About twice as many pixels as texels along each side, averaged afterwards.
     const result = await page.evaluate(settings => window.capturePanorama(settings), { eye: o.eye, reach: o.reach, faces: o.faces, columns: o.columns, rows: o.rows, range: o.range, far: o.far, ring: o.ring, level: o.level, without: o.without, profile: o.profile,
-      sunAzimuth: o['sun-azimuth'], sunElevation: o['sun-elevation'], facePixels: Math.min(4096, Math.round(o.rows * 1.7 * (1 + o.reach))), anisotropy: o.hardware ? 8 : 4 });
+      sunAzimuth: o['sun-azimuth'], sunElevation: o['sun-elevation'], white: o.white, facePixels: Math.min(4096, Math.round(o.rows * 1.7 * (1 + o.reach))), anisotropy: o.hardware ? 8 : 4 });
     if (problems.length) throw new Error(problems.join('\n'));
     if (result.receipt.backend.actual !== 'webgpu') throw new Error(`backend is ${result.receipt.backend.actual}`);
     if (!(result.receipt.landShare > 0.01)) throw new Error('The picture shows no land');
@@ -67,8 +67,8 @@ export async function panorama(o) {
       files[name] = { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
     }
     const receipt = { schemaVersion: 1, kind: 'panorama', stage: 'DEV', commit: git('rev-parse', 'HEAD'), workingTreeDirty: git('status', '--porcelain', '--', ROOT) !== '',
-      columns: o.columns, rows: o.rows, reach: o.reach, range: o.range, eye: o.eye, distanceMetresAt255: o.far, ring: o.ring, sunAzimuthDegrees: result.receipt.lighting.sun.azimuthDegrees, sunElevationDegrees: result.receipt.lighting.sun.elevationDegrees,
-      encoding: 'colour.png: sRGB-encoded linear radiance divided by range; 1 is white ground facing the sun, sunlight only. data.png: red is horizontal distance, green is the share of land. colour.webp is a lossy copy of colour.png.',
+      columns: o.columns, rows: o.rows, reach: o.reach, range: o.range, eye: o.eye, distanceMetresAt255: o.far, ring: o.ring, sunAzimuthDegrees: result.receipt.lighting.sun.azimuthDegrees, sunElevationDegrees: result.receipt.lighting.sun.elevationDegrees, whiteLux: o.white ?? result.receipt.lighting.sun.illuminanceLux,
+      encoding: 'colour.png: sRGB-encoded linear radiance divided by range; 1 is white ground that receives whiteLux. data.png: red is horizontal distance, green is the share of land. colour.webp is a lossy copy of colour.png.',
       environment: o.hardware ? 'hardware as reported by adapter' : 'CPU software rendering', files, ...result.receipt };
     await writeFile(join(out, 'panorama.json'), JSON.stringify(receipt, null, 2) + '\n');
     return receipt;
