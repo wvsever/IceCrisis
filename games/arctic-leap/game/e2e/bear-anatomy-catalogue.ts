@@ -2,14 +2,18 @@
  * Perspective/daylight previews are NOT PB-12 neutral anatomical evidence. */
 import { EXTENDED_DIAGNOSTIC_VIEWS, type DiagnosticView } from '../src/camera/diagnostic-view';
 
-export const ANATOMY_CATALOGUE_VERSION = 2;
+import type { DiagnosticSurface } from '../src/camera/diagnostic-presentation';
+
+export const ANATOMY_CATALOGUE_VERSION = 3;
 export const ANATOMY_SEED = 20261227;
 export const ANATOMY_VIEWPORT = { width: 1920, height: 1080 } as const;
 export type NamedView = DiagnosticView;
 export type AnatomyCase = Readonly<{
   id: string; region: string; tick: 0; hud: boolean;
-  kind: 'gameplay' | 'diagnostic-preview' | 'neutral-required';
+  kind: 'gameplay' | 'diagnostic-preview' | 'diagnostic-reference' | 'neutral-required';
   view?: NamedView; profile: 'steady' | 'wide'; blockedBy?: string;
+  diagnosticLight?: 'neutral'; diagnosticSurface?: DiagnosticSurface;
+  requiredBackend?: 'webgl2';
 }>;
 const preview = (view: NamedView, region: string): AnatomyCase => ({
   id: 'pb-preview-' + view, region, tick: 0, hud: false, kind: 'diagnostic-preview',
@@ -41,6 +45,23 @@ const extendedRegions: Record<typeof EXTENDED_DIAGNOSTIC_VIEWS[number], string> 
 };
 const extendedCases = EXTENDED_DIAGNOSTIC_VIEWS.map(view => preview(view, extendedRegions[view]));
 const extendedIds = new Set(extendedCases.map(item => item.id));
+const reference = (surface: DiagnosticSurface, view: NamedView): AnatomyCase => ({
+  id: 'pb-reference-' + surface + '-' + view,
+  region: surface + ' / ' + view, tick: 0, hud: false, kind: 'diagnostic-reference',
+  view, profile: 'steady', diagnosticLight: 'neutral', diagnosticSurface: surface,
+  ...(surface === 'wireframe' ? { requiredBackend: 'webgl2' as const } : {}),
+});
+const referenceViews: readonly NamedView[] = [
+  'front', 'rear', 'left', 'right', 'three-quarter', 'front-right-quarter',
+  'rear-left-quarter', 'rear-right-quarter', 'elevated', 'elevated-rear',
+  'head-front', 'head-left', 'head-right',
+  'front-left-paw', 'front-right-paw', 'rear-left-paw', 'rear-right-paw',
+];
+const referenceCases = [
+  ...referenceViews.map(view => reference('coat', view)),
+  ...(['front', 'rear', 'left'] as const).map(view => reference('geometry', view)),
+  reference('wireframe', 'left'),
+];
 export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   preview('front', 'full body'), preview('rear', 'full body'),
   preview('left', 'full body'), preview('right', 'full body'),
@@ -51,6 +72,7 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   { id: 'pb-gameplay-steady', region: 'gameplay readability', tick: 0, hud: true, kind: 'gameplay', profile: 'steady' },
   { id: 'pb-gameplay-wide', region: 'gameplay context', tick: 0, hud: true, kind: 'gameplay', profile: 'wide' },
   ...extendedCases,
+  ...referenceCases,
   ...['front', 'rear', 'left', 'right', 'front-left-quarter', 'front-right-quarter',
     'rear-left-quarter', 'rear-right-quarter', 'elevated-front', 'elevated-rear', 'full-body'].map(
     id => neutral(id, 'whole bear including all paws where visible', neutralStage + '; verified neutral idle pose required')),
@@ -67,12 +89,15 @@ export const ANATOMY_CASES: readonly AnatomyCase[] = Object.freeze(([
   neutral('wireframe', 'topology', neutralStage + '; non-destructive actual mesh wireframe'),
   neutral('skeleton', 'rig', neutralStage + '; non-destructive actual skeleton overlay'),
 ] satisfies AnatomyCase[]).map(item => Object.freeze(item)));
-export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'full';
+export type AnatomyProfile = 'slice' | 'preview' | 'extended' | 'reference' | 'geometry' | 'wireframe' | 'full';
 export function selectAnatomyCases(profile: string, requestedId?: string): readonly AnatomyCase[] {
-  if (!['slice', 'preview', 'extended', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
+  if (!['slice', 'preview', 'extended', 'reference', 'geometry', 'wireframe', 'full'].includes(profile)) throw Error('Unknown anatomy profile: ' + profile);
   const selected = profile === 'full' ? ANATOMY_CASES :
+    profile === 'reference' ? ANATOMY_CASES.filter(c => c.kind === 'diagnostic-reference' && c.diagnosticSurface === 'coat') :
+    profile === 'geometry' ? ANATOMY_CASES.filter(c => c.diagnosticSurface === 'geometry') :
+    profile === 'wireframe' ? ANATOMY_CASES.filter(c => c.diagnosticSurface === 'wireframe') :
     profile === 'extended' ? ANATOMY_CASES.filter(c => extendedIds.has(c.id)) :
-    profile === 'preview' ? ANATOMY_CASES.filter(c => c.kind !== 'neutral-required' && !extendedIds.has(c.id)) :
+    profile === 'preview' ? ANATOMY_CASES.filter(c => (c.kind === 'gameplay' || c.kind === 'diagnostic-preview') && !extendedIds.has(c.id)) :
     ANATOMY_CASES.filter(c => ['pb-preview-left', 'pb-preview-face', 'pb-gameplay-steady'].includes(c.id));
   if (requestedId === undefined) return selected;
   const found = selected.find(c => c.id === requestedId);
@@ -95,4 +120,34 @@ export function requireAnatomyCamera(item: AnatomyCase, frame: unknown) {
         camera.diagnostic.targetProjection?.inFrustum !== true || pose.fov !== 40)
       throw Error('Requested named diagnostic camera was not presented: ' + item.id);
   } else if (camera.diagnostic !== undefined) throw Error('Unexpected diagnostic gameplay camera');
+}
+
+/** A plan is unsupported rather than silently switching backend or surface. */
+export function anatomyBlocker(item: AnatomyCase, backend: 'webgpu' | 'webgl2'): string | undefined {
+  return item.blockedBy ?? (item.requiredBackend && item.requiredBackend !== backend
+    ? 'Requested wireframe requires explicit WebGL 2; no substitute' : undefined);
+}
+
+/** Check the independently observed runtime presentation, not merely the requested
+ * URL parameters. This is a CPU receipt check, not pixel or mesh visibility proof. */
+export function requireAnatomyPresentation(item: AnatomyCase, frame: unknown) {
+  if (item.kind !== 'diagnostic-reference') return;
+  const presentation = (frame as { diagnostic?: { presentation?: {
+    surface?: unknown; light?: { profile?: unknown }; shellLayers?: unknown; furLocks?: unknown;
+    hiddenLocks?: unknown; meshes?: { vertices?: number; triangles?: number; wireframe?: boolean }[];
+  } } } | null)?.diagnostic?.presentation;
+  if (!presentation || presentation.surface !== item.diagnosticSurface ||
+      presentation.light?.profile !== 'vpt-neutral-v1' ||
+      !Array.isArray(presentation.meshes) || !presentation.meshes.length ||
+      presentation.meshes.some(mesh => !Number.isSafeInteger(mesh.vertices) || !(Number(mesh.vertices) > 0) ||
+        !Number.isFinite(mesh.triangles) || !(Number(mesh.triangles) > 0)) ||
+      !Number.isSafeInteger(presentation.shellLayers) || !Number.isSafeInteger(presentation.furLocks) ||
+      !Number.isSafeInteger(presentation.hiddenLocks) ||
+      Number(presentation.furLocks) < 0 || Number(presentation.hiddenLocks) < 0)
+    throw Error('Missing or mismatched reference presentation: ' + item.id);
+  if (item.diagnosticSurface === 'coat' ? Number(presentation.shellLayers) <= 0 || presentation.hiddenLocks !== 0 :
+      presentation.shellLayers !== 0 || presentation.furLocks !== 0)
+    throw Error('Unexpected fur visibility receipt: ' + item.id);
+  if (item.diagnosticSurface === 'wireframe' && presentation.meshes.some(mesh => mesh.wireframe !== true))
+    throw Error('Incomplete wireframe receipt: ' + item.id);
 }

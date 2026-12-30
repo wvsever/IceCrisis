@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGNOSTIC_VIEWS, EXTENDED_DIAGNOSTIC_VIEWS } from '../src/camera/diagnostic-view';
-import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera } from '../e2e/bear-anatomy-catalogue';
+import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation } from '../e2e/bear-anatomy-catalogue';
 
 describe('VPT-01C anatomical case registry', () => {
   it('uses stable unique path-safe IDs, fixed checkpoint and explicit HUD', () => {
@@ -17,7 +17,11 @@ describe('VPT-01C anatomical case registry', () => {
     expect(selectAnatomyCases('extended')).toHaveLength(16);
     expect(selectAnatomyCases('extended').map(c => c.view)).toEqual([...EXTENDED_DIAGNOSTIC_VIEWS]);
     expect(ANATOMY_CASES.filter(c => c.kind === 'diagnostic-preview').map(c => c.view)).toEqual([...DIAGNOSTIC_VIEWS]);
-    expect(selectAnatomyCases('full')).toHaveLength(78);
+    expect(selectAnatomyCases('full')).toHaveLength(99);
+    expect(selectAnatomyCases('reference')).toHaveLength(17);
+    expect(selectAnatomyCases('geometry')).toHaveLength(3);
+    expect(selectAnatomyCases('wireframe')).toHaveLength(1);
+    expect(ANATOMY_CASES.filter(c => c.kind === 'neutral-required')).toHaveLength(49);
     expect(() => selectAnatomyCases('preview', 'pb-preview-rear-left-quarter')).toThrow('not in selected');
     expect(ANATOMY_CASES.filter(c => c.kind === 'neutral-required').every(c => !!c.blockedBy)).toBe(true);
     expect(() => selectAnatomyCases('preview', 'pb-neutral-wireframe')).toThrow('not in selected');
@@ -37,5 +41,37 @@ describe('VPT-01C anatomical case registry', () => {
     expect(() => requireAnatomyCamera(item, { ...camera, resolved: { ...pose, fov: 60 } })).toThrow('not presented');
     expect(() => requireAnatomyCamera(selectAnatomyCases('full', 'pb-neutral-wireframe')[0]!, camera)).toThrow('Unsupported');
     expect(() => requireAnatomyCamera(selectAnatomyCases('slice', 'pb-gameplay-steady')[0]!, camera)).toThrow('Unexpected');
+  });
+});
+
+describe('VPT-01C reference presentation profiles', () => {
+  const coat = selectAnatomyCases('reference', 'pb-reference-coat-left')[0]!;
+  const geometry = selectAnatomyCases('geometry', 'pb-reference-geometry-left')[0]!;
+  const wire = selectAnatomyCases('wireframe')[0]!;
+  const evidence = { light: { profile: 'vpt-neutral-v1' }, shellLayers: 0, furLocks: 0, hiddenLocks: 1,
+    meshes: [{ vertices: 100, triangles: 80, wireframe: false }] };
+  const frame = (presentation: unknown) => ({ diagnostic: { presentation } });
+  it('pairs geometry and wireframe with identical named coat views and explicit backend', () => {
+    for (const item of [...selectAnatomyCases('geometry'), wire]) {
+      const match = selectAnatomyCases('reference').find(c => c.view === item.view);
+      expect(match).toMatchObject({ tick: item.tick, hud: item.hud, profile: item.profile, diagnosticLight: item.diagnosticLight });
+    }
+    expect(anatomyBlocker(wire, 'webgpu')).toContain('WebGL 2');
+    expect(anatomyBlocker(wire, 'webgl2')).toBeUndefined();
+    expect(anatomyBlocker(geometry, 'webgpu')).toBeUndefined();
+    expect(anatomyBlocker(selectAnatomyCases('full', 'pb-neutral-wireframe')[0]!, 'webgl2')).toBeTruthy();
+  });
+  it('rejects missing receipts, wrong lighting, wrong surface, surviving fur, empty meshes and incomplete wireframe', () => {
+    const bare = { ...evidence, surface: 'geometry' };
+    expect(() => requireAnatomyPresentation(geometry, frame(bare))).not.toThrow();
+    expect(() => requireAnatomyPresentation(coat, frame({ ...evidence, surface: 'coat', shellLayers: 8, furLocks: 1, hiddenLocks: 0 }))).not.toThrow();
+    expect(() => requireAnatomyPresentation(wire, frame({ ...evidence, surface: 'wireframe', meshes: [{ vertices: 100, triangles: 80, wireframe: true }] }))).not.toThrow();
+    expect(() => requireAnatomyPresentation(geometry, null)).toThrow('presentation');
+    expect(() => requireAnatomyPresentation(geometry, frame({ ...bare, light: { profile: 'daylight' } }))).toThrow('presentation');
+    expect(() => requireAnatomyPresentation(geometry, frame({ ...bare, surface: 'coat' }))).toThrow('presentation');
+    expect(() => requireAnatomyPresentation(geometry, frame({ ...bare, furLocks: 1 }))).toThrow('fur visibility');
+    expect(() => requireAnatomyPresentation(geometry, frame({ ...bare, shellLayers: 1 }))).toThrow('fur visibility');
+    expect(() => requireAnatomyPresentation(geometry, frame({ ...bare, meshes: [] }))).toThrow('presentation');
+    expect(() => requireAnatomyPresentation(wire, frame({ ...evidence, surface: 'wireframe' }))).toThrow('wireframe');
   });
 });
