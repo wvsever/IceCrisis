@@ -1,7 +1,10 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, InstancedMesh, Matrix4, Mesh, Points, Quaternion, ShaderMaterial, Vector3, type Material, type Texture } from 'three';
+import { AdditiveBlending, Color, CylinderGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3, type BufferGeometry, type Material, type Texture } from 'three';
+import { NodeMaterial } from 'three/webgpu';
+import { SHARE } from './light-shade';
 import { chance } from './nature-relief';
 import type { Stage } from './stage';
 import { chunk, icicle, rough, type Spot } from './terrain';
+import { abs, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp, dot, float, Fn, length, max, mod, normalize, normalViewGeometry, positionGeometry, positionView, pow, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } from './tsl';
 
 const UP = new Vector3(0, 1, 0);
 type Place = { at: Vector3; turn: Quaternion; size: Vector3 };
@@ -67,26 +70,30 @@ export function floe(sides = 13, seed = 1): BufferGeometry {
 
 /** Beams where the sky shines in, with slow streaks. */
 export function beams(stage: Stage, noise: Texture, from: Vector3, sun: Vector3, wide: readonly (readonly [number, number, number])[], long: number) {
-  const m = new ShaderMaterial({
-    transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, uniforms: { uNoise: { value: noise }, uTime: { value: 0 } },
-    vertexShader: 'varying vec3 n, v; varying vec2 u; void main(){ vec4 p = modelViewMatrix * vec4(position,1.); n = normalMatrix * normal; v = -p.xyz; u = uv; gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'varying vec3 n, v; varying vec2 u; uniform sampler2D uNoise; uniform float uTime; void main(){ float e = abs(dot(normalize(n), normalize(v))); float k = texture2D(uNoise, vec2(u.x * 1.0 + uTime * .002, u.y * .06)).r, s = texture2D(uNoise, vec2(u.x * 2. - uTime * .003, u.y * .1 + .4)).r; gl_FragColor = vec4(vec3(.74,.86,1.) * pow(e, 2.2) * .1 * smoothstep(.15,.85,k * .6 + s * .5) * smoothstep(0., .45, u.y) * smoothstep(1., 0.8, u.y) * smoothstep(1., 7., length(v)), 1.); }',
-  });
+  const time = uniform(0), picture = texture(noise);
+  const m = Object.assign(new NodeMaterial(), { transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false, lights: false, fragmentNode: Fn(() => {
+    const u = uv(), v = positionView.negate(), e = abs(dot(normalize(normalViewGeometry), normalize(v))), k = picture.sample(vec2(u.x.add(time.mul(0.002)), u.y.mul(0.06))).r, s = picture.sample(vec2(u.x.mul(2).sub(time.mul(0.003)), u.y.mul(0.1).add(0.4))).r;
+    return vec4(vec3(0.74, 0.86, 1).mul(pow(e, 2.2)).mul(0.1).mul(smoothstep(0.15, 0.85, k.mul(0.6).add(s.mul(0.5)))).mul(smoothstep(0, 0.45, u.y)).mul(smoothstep(0.8, 1, u.y).oneMinus()).mul(smoothstep(1, 7, length(v))), 1);
+  })() });
   for (const [r, x, z] of wide) { const s = new Mesh(new CylinderGeometry(r, r * 1.25, long, 28, 1, true), m); s.position.copy(from).addScaledVector(sun, -long * 0.38).add(new Vector3(x, 0, z)); s.quaternion.setFromUnitVectors(UP, sun); stage.scene.add(s); }
-  stage.each((f) => { m.uniforms.uTime!.value = f.time; });
+  stage.each((f) => { time.value = f.time; });
 }
 
 /** Fine ice dust that hangs in the air around the camera; it shows where light falls on it. */
 export class Dust {
-  private readonly u = { uTime: { value: 0 }, uEye: { value: new Vector3() }, uShow: { value: 0 }, uColor: { value: new Color(0xcfe6f2) } };
+  private readonly u = { time: uniform(0), eye: uniform(new Vector3()), show: uniform(0) };
   constructor(stage: Stage, count = 420) {
-    const random = chance(3), at = new Float32Array(count * 3).map(() => random()), g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(at, 3));
-    const p = new Points(g, new ShaderMaterial({
-      transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: this.u,
-      vertexShader: 'uniform float uTime; uniform vec3 uEye; varying float a; void main(){ vec3 b = vec3(16., 9., 16.), q = position * b + vec3(.12, -.05, .08) * uTime + sin(uTime * .3 + position.zxy * 40.) * .25; q = uEye + mod(q - uEye, b) - b * .5; vec4 p = viewMatrix * vec4(q, 1.); float z = -p.z; a = smoothstep(.4, 1.5, z) * smoothstep(8., 4., z) * (.35 + .65 * pow(.5 + .5 * sin(uTime * (.6 + position.x) + position.y * 60.), 4.)); gl_Position = projectionMatrix * p; gl_PointSize = clamp(9. * (.5 + position.z) / max(z, .1), 1.2, 5.); }',
-      fragmentShader: 'uniform float uShow; uniform vec3 uColor; varying float a; void main(){ float r = length(gl_PointCoord - .5); gl_FragColor = vec4(uColor * a * uShow * smoothstep(.5, .1, r), 1.); }',
-    }));
-    p.frustumCulled = false; stage.scene.add(p);
+    const random = chance(3), at = new Float32Array(count * 3).map(() => random()), g = new InstancedBufferGeometry(), quad = new PlaneGeometry(); g.setIndex(quad.index); g.setAttribute('position', quad.attributes.position!); g.setAttribute('place', new InstancedBufferAttribute(at, 3)); g.instanceCount = count;
+    const { time, eye, show } = this.u, place = attribute('place', 'vec3'), box = vec3(16, 9, 16);
+    const drift = place.mul(box).add(vec3(0.12, -0.05, 0.08).mul(time)).add(sin(place.zxy.mul(40).add(time.mul(0.3))).mul(0.25)), p = cameraViewMatrix.mul(vec4(eye.add(mod(drift.sub(eye), box)).sub(box.mul(0.5)), 1)), z = p.z.negate();
+    const bright = varying(smoothstep(0.4, 1.5, z).mul(smoothstep(4, 8, z).oneMinus()).mul(pow(sin(time.mul(place.x.add(0.6)).add(place.y.mul(60))).mul(0.5).add(0.5), 4).mul(0.65).add(0.35)));
+    // A square of so many points of the picture that faces the camera.
+    const spot = cameraProjectionMatrix.mul(p), size = clamp(place.z.add(0.5).mul(9).div(max(z, 0.1)), 1.2, 5);
+    const m = Object.assign(new NodeMaterial(), {
+      transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, lights: false, vertexNode: spot.add(vec4(positionGeometry.xy.mul(size).mul(2).div(SHARE.size).mul(spot.w), 0, 0)),
+      fragmentNode: vec4(uniform(new Color(0xcfe6f2)).mul(bright).mul(show).mul(smoothstep(float(0.1), 0.5, length(positionGeometry.xy)).oneMinus()), 1),
+    });
+    const dust = new Mesh(g, m); dust.frustumCulled = false; stage.scene.add(dust);
   }
-  update(time: number, eye: Vector3, show: number) { this.u.uTime.value = time; this.u.uEye.value.copy(eye); this.u.uShow.value = show; }
+  update(time: number, eye: Vector3, show: number) { this.u.time.value = time; this.u.eye.value.copy(eye); this.u.show.value = show; }
 }

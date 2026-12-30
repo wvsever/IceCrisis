@@ -1,25 +1,48 @@
-import { CatmullRomCurve3, Color, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Material } from 'three';
+import { CatmullRomCurve3, Color, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Material } from 'three';
+import { NodeMaterial } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
-import { chamfered, emergency, glsl, needles, props, RoomBatch, Side, split, type Shared } from './ship-inside-kit';
+import { chamfered, emergency, needles, props, RoomBatch, Side, split, type Shared } from './ship-inside-kit';
 import type { SignName } from './ship-inside-signs';
+import { blend, cabin, corners, less, ramp, stripes, wear, worn } from './ship-inside-tsl';
+import type { Extra, Print } from './photos';
+import { Solid, type Skin } from './solid';
 import type { Stage } from './stage';
+import { abs, atan, cameraPosition, dFdx, dFdy, dot, exp, floor, Fn, fract, fwidth, If, length, mat2, max, min, mix, normalize, normalWorldGeometry, positionWorld, pow, reflect, sign, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, type N } from './tsl';
+
+// ---- Looks of the room ----
+const near = (p: Print) => corners(p, [-6, 17, 49], [6, 20.4, 64.01], 0.9, 0.6, step(63.9, p.W.z).mul(vec3(0, 0, 99)));
+const sides: Extra = (p) => { cabin(p); near(p); };
+/** Deckhead of long pressed panels. */
+const roof: Extra = (p) => {
+  const { W, albedo, rough, metal, shade, lean, tint } = p, a = worn(W.xz.mul(0.17)).toVar(), part = fract(W.z.div(0.3)).sub(0.5).toVar(), e = abs(part).mul(0.3).toVar(), w = fwidth(W.z).toVar(), x = abs(fract(W.x.div(3).add(0.5)).sub(0.5)).mul(3);
+  albedo.assign(tint.mul(a.mul(0.25).add(0.8))); metal.assign(0); rough.assign(0.78); shade.assign(1); less(albedo, max(smoothstep(w.negate().add(0.138), 0.146, e), smoothstep(0.006, w.add(0.012), x).oneMinus()).mul(0.55));
+  lean.z.addAssign(smoothstep(0.12, 0.146, e).mul(sign(part)).mul(0.5)); blend(albedo, albedo.mul(vec3(0.8, 0.7, 0.52)), smoothstep(0.5, 0.7, a).mul(0.5)); near(p);
+};
+/** Linoleum: speckled, waxed, dull and scratched along the way that everybody takes. */
+const floorLook: Extra = (p) => {
+  const { W, albedo, rough, metal, shade, tint } = p, a = worn(W.xz.mul(0.11)).toVar(), b = worn(W.xz.mul(0.7)).toVar(), c = wear.sample(W.xz.mul(2.3)).b, d = worn(W.xz.mul(7)), w = fwidth(W.x).add(fwidth(W.z)).toVar();
+  albedo.assign(tint.mul(b.mul(0.3).add(0.8)).mul(c.sub(0.5).mul(0.7).mul(ramp(0.02, 0.004, w)).add(1))); metal.assign(0); shade.assign(1); less(albedo, smoothstep(w.negate().add(0.992), 0.996, abs(fract(W.x.div(2)).sub(0.5)).mul(2)).mul(0.5)); rough.assign(b.mul(0.14).add(0.24));
+  const way = max(ramp(2.2, 0.8, abs(W.x)).mul(ramp(62, 60, W.z)), ramp(1.6, 0.5, abs(W.z.sub(61.5)))), dull = way.mul(smoothstep(0.35, 0.65, a.mul(0.5).add(b.mul(0.5)))).toVar(); blend(albedo, albedo.mul(1.5).add(0.012), dull.mul(0.6)); blend(rough, 0.46, dull);
+  const marks = max(smoothstep(0.86, 0.9, worn(vec2(W.x.mul(0.6).add(W.z.mul(0.2)), W.z.mul(5)))), smoothstep(0.87, 0.9, worn(vec2(W.x.mul(6), W.z.mul(0.5).sub(W.x.mul(0.3))).add(0.4)))).toVar(); blend(albedo, vec3(0.01), marks.mul(0.55)); rough.addAssign(marks.mul(0.2));
+  const wet = smoothstep(0.75, 0.77, b.mul(0.65).add(d.mul(0.02)).add(a.mul(0.33)).add(ramp(52, 49.4, W.z).mul(ramp(1.9, 0.6, abs(W.x))).mul(0.36))).toVar(); less(albedo, wet.mul(0.4)); blend(rough, 0.05, wet);
+  stripes(p, smoothstep(63.68, 63.7, W.z).mul(step(-2, W.x))); near(p);
+};
+/** GLSL's mat2(0.8, 0.6, -0.6, 0.8), which goes by columns. */
+const turned = (p: N): N => mat2(0.8, -0.6, 0.6, 0.8).mul(p).toVar();
+/** Frost that grows from the edges of a window; the middle is clear. */
+const pane: Skin = ({ color, W }) => {
+  const u = uv(), e = min(u, u.oneMinus()).mul(vec2(3.6, 1.6)), r = turned(W.xy), a = worn(W.xy.mul(0.21)), b = worn(r.mul(0.9)), c = worn(W.xy.mul(3.1)).mul(0.6).add(worn(r.mul(4.7)).mul(0.4)), k = ramp(0.3, 0, min(e.x, e.y).sub(a.sub(0.45).mul(0.4)).sub(b.sub(0.5).mul(0.25)).add(smoothstep(0, 0.5, u.y).mul(0.1))).toVar();
+  color.a.assign(k.mul(k).mul(smoothstep(0.3, 0.7, c).mul(0.45).add(0.55)));
+};
 
 /** The bridge: a room that people left an hour ago. Consoles under the windows, instruments above them, everything else on the walls; the floor stays free. */
 export function bridge(stage: Stage, s: Shared, walls: BufferGeometry): Group {
   const { room, steel, dark, red, rubber, chrome, black, wood } = s, photo = room.photo.bind(room), group = new Group(), seen = () => group.visible, { game } = stage, on = () => (game.powerOff ? 0 : 1);
   room.shade(...game.level.boxes.filter((b) => b.id?.startsWith('room-ch')), { min: [2.4, 17, 49], max: [4.8, 17.95, 50.05] }, { min: [-5.2, 17, 49], max: [-2.8, 17.95, 50.05] });
-  const near = glsl.corners([-6, 17, 49], [6, 20.4, 64.01], 0.9, 0.6).replace('step(0.5, aN) * 99.0', 'step(0.5, aN) * 99.0 + step(63.9, W.z) * vec3(0.0, 0.0, 99.0)');
   const parts = split(walls, (n) => n.y > 0.5 ? 'floor' : n.y < -0.5 ? 'roof' : 'sides');
-  const materials: Record<string, MeshStandardMaterial> = {
-    sides: photo('paint', { size: 2.4, tint: 0xaaaca4, paint: 1, metal: 0, relief: 0.3, extra: `${glsl.cabin}${near}` }),
-    // Deckhead of long pressed panels.
-    roof: photo('paint', { size: 2.4, tint: 0xa3a49c, paint: 1, metal: 0, relief: 0.1, extra: `{ float a = texture2D(pWear, W.xz * 0.17).r, e = abs(fract(W.z / 0.3) - 0.5) * 0.3, w = fwidth(W.z), x = abs(fract(W.x / 3.0 + 0.5) - 0.5) * 3.0; albedo = pTint * (0.8 + 0.25 * a); metal = 0.0; rough = 0.78; shade = 1.0; albedo *= 1.0 - 0.55 * max(smoothstep(0.138 - w, 0.146, e), smoothstep(0.012 + w, 0.006, x)); pLean.z += smoothstep(0.12, 0.146, e) * sign(fract(W.z / 0.3) - 0.5) * 0.5; albedo = mix(albedo, albedo * vec3(0.8, 0.7, 0.52), smoothstep(0.5, 0.7, a) * 0.5); }${near}` }),
-    // Linoleum: speckled, waxed, dull and scratched along the way that everybody takes.
-    floor: photo('paint', { size: 3, tint: 0x44504f, paint: 1, metal: 0, relief: 0.05, extra: `{ float a = texture2D(pWear, W.xz * 0.11).r, b = texture2D(pWear, W.xz * 0.7).r, c = texture2D(pWear, W.xz * 2.3).b, d = texture2D(pWear, W.xz * 7.0).r, w = fwidth(W.x) + fwidth(W.z), fade = smoothstep(0.02, 0.004, w);
-      albedo = pTint * (0.8 + 0.3 * b) * (1.0 + (c - 0.5) * 0.7 * fade); metal = 0.0; shade = 1.0; float e = abs(fract(W.x / 2.0) - 0.5) * 2.0; albedo *= 1.0 - 0.5 * smoothstep(0.992 - w, 0.996, e); rough = 0.24 + b * 0.14;
-      float way = max(smoothstep(2.2, 0.8, abs(W.x)) * smoothstep(62.0, 60.0, W.z), smoothstep(1.6, 0.5, abs(W.z - 61.5))), worn = way * smoothstep(0.35, 0.65, a * 0.5 + b * 0.5); albedo = mix(albedo, albedo * 1.5 + 0.012, worn * 0.6); rough = mix(rough, 0.46, worn);
-      float s1 = texture2D(pWear, vec2(W.x * 0.6 + W.z * 0.2, W.z * 5.0)).r, s2 = texture2D(pWear, vec2(W.x * 6.0, W.z * 0.5 - W.x * 0.3) + 0.4).r, marks = max(smoothstep(0.86, 0.9, s1), smoothstep(0.87, 0.9, s2)); albedo = mix(albedo, vec3(0.01), marks * 0.55); rough += marks * 0.2;
-      float wet = smoothstep(0.75, 0.77, b * 0.65 + d * 0.02 + a * 0.33 + smoothstep(52.0, 49.4, W.z) * smoothstep(1.9, 0.6, abs(W.x)) * 0.36); albedo *= 1.0 - wet * 0.4; rough = mix(rough, 0.05, wet); }${glsl.stripes('smoothstep(63.68, 63.7, W.z) * step(-2.0, W.x)')}${near}` }, true),
+  const materials: Record<string, Solid> = {
+    sides: photo('paint', { size: 2.4, tint: 0xaaaca4, paint: 1, metal: 0, relief: 0.3, extra: sides }), roof: photo('paint', { size: 2.4, tint: 0xa3a49c, paint: 1, metal: 0, relief: 0.1, extra: roof }),
+    floor: photo('paint', { size: 3, tint: 0x44504f, paint: 1, metal: 0, relief: 0.05, extra: floorLook }, true),
   };
   for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name === 'floor' ? 17 : undefined); }
 
@@ -57,7 +80,7 @@ export function bridge(stage: Stage, s: Shared, walls: BufferGeometry): Group {
   const mug = (at: V3, m: Material = s.white) => { b.put(m, new LatheGeometry([[0, 0], [0.036, 0], [0.04, 0.01], [0.041, 0.09], [0.037, 0.09], [0.035, 0.012]].map(([r, y]) => new Vector2(r, y)), 24), new Matrix4().setPosition(...at)).put(m, new TorusGeometry(0.024, 0.006, 8, 16, 3.6).rotateZ(-1.8), new Matrix4().makeTranslation(at[0] + 0.045, at[1] + 0.045, at[2])).rod(black, [at[0], at[1] + 0.05, at[2]], [at[0], at[1] + 0.072, at[2]], 0.036, 16); };
   mug([2.62, 17.92, 49.99], red); prop('binoculars', [-3.05, 17.97, 49.9], 2.2, 1); prop('notebook', [4.5, 17.99, 49.85], [0.3, 0.2, 0], 0.7);
   // Windows with rounded steel frames, bolts, frost in their corners and wipers; the door between them.
-  const frost = room.dress(new MeshStandardMaterial({ color: 0xb8ccd6, roughness: 0.35, transparent: true, emissive: 0x0a141a })); frost.onBeforeCompile = frosted(frost);
+  const frost = room.dress(new Solid({ color: 0xb8ccd6, roughness: 0.35, transparent: true, emissive: 0x0a141a }).wear(pane));
   for (const x of [-4.2, 4.2]) { front.frame(shade, x, 19, 3.8, 1.8, 0.1, 0.07).frame(rubber, x, 19, 3.64, 1.64, 0.03, 0.085); for (const y of [18.14, 19.86]) front.bolts(chrome, [x - 1.8, y, 0.07], [x + 1.8, y, 0.07], 16, 0.012); for (const e of [-1, 1]) front.bolts(chrome, [x + e * 1.86, 18.3, 0.07], [x + e * 1.86, 19.7, 0.07], 7, 0.012);
     const rim = new Mesh(new PlaneGeometry(3.6, 1.6, 1, 1), frost); rim.position.set(x, 19, 48.99); live.push(rim);
     for (const e of [-0.9, 0.9]) b.box(dark, [0.12, 0.09, 0.08], [x + e, 19.86, 49.08]).rod(steel, [x + e, 19.82, 48.95], [x + e - 0.42, 18.45, 48.95], 0.009, 8).beam(rubber, [x + e - 0.2, 18.36, 48.95], [x + e - 0.66, 18.6, 48.95], 0.02, 0.03); }
@@ -101,8 +124,8 @@ export function bridge(stage: Stage, s: Shared, walls: BufferGeometry): Group {
 }
 
 /** Red lamps that spare the eyes at night. */
-const nights = new WeakMap<Shared, MeshStandardMaterial>();
-function night(stage: Stage, s: Shared) { let m = nights.get(s); if (!m) { const made = m = new MeshStandardMaterial({ color: 0x300604, emissive: 0xff2410, emissiveIntensity: 2.2 }); nights.set(s, m); stage.each(({ seconds }) => { made.emissiveIntensity += ((stage.game.powerOff ? 0 : 2.2) - made.emissiveIntensity) * Math.min(1, seconds * 5); }); } return m; }
+const nights = new WeakMap<Shared, Solid>();
+function night(stage: Stage, s: Shared) { let m = nights.get(s); if (!m) { const made = m = new Solid({ color: 0x300604, emissive: 0xff2410, emissiveIntensity: 2.2 }); nights.set(s, m); stage.each(({ seconds }) => { made.emissiveIntensity += ((stage.game.powerOff ? 0 : 2.2) - made.emissiveIntensity) * Math.min(1, seconds * 5); }); } return m; }
 /** A coiled cord that hangs through. */
 function coil(b: RoomBatch, m: Material, from: V3, to: V3, sag: number) {
   const a = new Vector3(...from), d = new Vector3(...to), line = (t: number) => a.clone().lerp(d, t).setY(a.y + (d.y - a.y) * t - sag * 4 * t * (1 - t)), p: Vector3[] = [];
@@ -115,33 +138,39 @@ function coat(k: number): BufferGeometry {
   for (let n = 0; n < p.count; n++) { const x = p.getX(n), y = p.getY(n), z = p.getZ(n), a = Math.atan2(z, x), low = Math.min(1, -y * 1.4), f = 1 + low * (0.1 * Math.sin(a * 9 + k + y * 2) + 0.05 * Math.sin(a * 17 + y * 5)); p.setXYZ(n, x * f, y + 0.02 * Math.sin(a * 5 + k), Math.max(0, z * f * 0.36 + 0.055)); }
   g.computeVertexNormals(); return g;
 }
-/** Frost that grows from the edges of a window; the middle is clear. */
-function frosted(m: MeshStandardMaterial): MeshStandardMaterial['onBeforeCompile'] {
-  const before = m.onBeforeCompile.bind(m); m.customProgramCacheKey = () => 'room frost';
-  return (sh, r) => { before(sh, r); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPane;').replace('#include <project_vertex>', '#include <project_vertex>\nvPane = uv;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPane;').replace('#include <map_fragment>', 'vec2 pe = min(vPane, 1.0 - vPane) * vec2(3.6, 1.6); vec2 pr = mat2(0.8, 0.6, -0.6, 0.8) * vRoom.xy; float pa = texture2D(pWear, vRoom.xy * 0.21).r, pb = texture2D(pWear, pr * 0.9).r, pc = texture2D(pWear, vRoom.xy * 3.1).r * 0.6 + texture2D(pWear, pr * 4.7).r * 0.4, pk = smoothstep(0.3, 0.0, min(pe.x, pe.y) - (pa - 0.45) * 0.4 - (pb - 0.5) * 0.25 + smoothstep(0.0, 0.5, vPane.y) * 0.1); diffuseColor.a = pk * pk * (0.55 + 0.45 * smoothstep(0.3, 0.7, pc));'); };
-}
 /** The night outside the side windows: ice to the horizon, stars and the aurora, seen in the right direction from everywhere in the room, with frost at the edges and the room's own light on the glass. */
-function outlook(stage: Stage, s: Shared): ShaderMaterial {
-  const m = new ShaderMaterial({ uniforms: { uNoise: s.room.uniforms.pWear!, uTime: { value: 0 }, uRoom: s.room.uniforms.uRoom!, uRoomPower: s.room.uniforms.uRoomPower! },
-    vertexShader: 'varying vec3 w; varying vec2 u; varying vec3 n; void main(){ u = uv; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: `varying vec3 w; varying vec2 u; varying vec3 n; uniform sampler2D uNoise; uniform float uTime, uRoomPower; uniform samplerCube uRoom;
-      float no(vec2 p) { return texture2D(uNoise, p).r; }
-      void main() { vec3 d = normalize(w - cameraPosition), c; float up = d.y, a = atan(d.z, d.x);
-        if (up > 0.0) { c = mix(vec3(0.03, 0.055, 0.075), vec3(0.006, 0.011, 0.02), smoothstep(0.0, 0.5, up)); vec2 st = floor(vec2(a * 220.0, up * 260.0)); float h = fract(sin(dot(st, vec2(12.9, 78.2))) * 43758.5); c += step(0.9975, h) * smoothstep(0.02, 0.2, up) * vec3(0.5, 0.6, 0.7) * h;
-          for (int k = 0; k < 3; k++) { float f = float(k), base = 0.1 + 0.09 * f + 0.1 * (no(vec2(a * 0.16 + f * 0.3, uTime * 0.004 + f)) - 0.5) * 2.0, r = up - base, rays = no(vec2(a * 2.3 + f, uTime * 0.012 + up * 0.1)) * 0.7 + no(vec2(a * 9.0, uTime * 0.02 + f)) * 0.3; float glow = smoothstep(-0.02, 0.015, r) * exp(-max(r, 0.0) * (9.0 - f * 2.0)) * smoothstep(0.3, 0.75, rays); c += glow * mix(vec3(0.07, 0.5, 0.26), vec3(0.22, 0.1, 0.36), smoothstep(0.05, 0.3, r)) * (0.6 - 0.12 * f); } }
-        else { vec2 q = cameraPosition.xz + d.xz / max(0.004, -up) * 17.0; float far = smoothstep(0.0, 0.12, -up), i = no(q * 0.011) * 0.6 + no(q * 0.07) * 0.4; c = mix(vec3(0.035, 0.065, 0.08), mix(vec3(0.05, 0.075, 0.095), vec3(0.1, 0.14, 0.17), smoothstep(0.4, 0.6, i)), far); c += vec3(0.0, 0.02, 0.012) * (1.0 - far); }
-        vec3 r = reflect(d, n); float fres = 0.05 + 0.95 * pow(1.0 - abs(dot(d, n)), 5.0); c = c * (1.0 - fres) + textureLod(uRoom, r, 1.0).rgb * fres * uRoomPower * 0.8;
-        vec2 e = min(u, 1.0 - u) * vec2(1.56, 1.16); vec2 q2 = mat2(0.8, 0.6, -0.6, 0.8) * w.zy; float fa = no(w.zy * 0.23), fb = no(q2 * 1.1), fc = no(w.zy * 3.1) * 0.6 + no(q2 * 4.7) * 0.4, k = smoothstep(0.24, 0.0, min(e.x, e.y) - (fa - 0.45) * 0.3 - (fb - 0.5) * 0.2); k *= k * (0.6 + 0.4 * smoothstep(0.3, 0.7, fc)); c = mix(c, vec3(0.13, 0.17, 0.19) * (0.6 + fc) + textureLod(uRoom, n, 5.0).rgb * 0.5 * uRoomPower, k * 0.8);
-        gl_FragColor = vec4(c, 1.0); }` });
-  stage.each(({ time }) => { m.uniforms.uTime!.value = time; }); return m;
+function outlook(stage: Stage, s: Shared): NodeMaterial {
+  const m = new NodeMaterial(), time = uniform(0), no = (p: N): N => worn(p); m.fog = false; stage.each(({ time: now }) => { time.value = now; });
+  m.fragmentNode = Fn(() => {
+    const w = positionWorld, u = uv(), n = normalize(normalWorldGeometry).toVar(), d = normalize(w.sub(cameraPosition)).toVar(), c = vec3(0).toVar(), up = d.y.toVar(), a = atan(d.z, d.x).toVar(), dx = dFdx(d).toVar(), dy = dFdy(d).toVar();
+    // Along the horizon the angle jumps once around; its slope is taken from the direction instead.
+    const flat = max(dot(d.xz, d.xz), 1e-6).toVar(), ax = d.x.mul(dx.z).sub(d.z.mul(dx.x)).div(flat).toVar(), ay = d.x.mul(dy.z).sub(d.z.mul(dy.x)).div(flat).toVar(), sky = (p: N, sx: N, sy: N): N => wear.sample(p).grad(sx, sy).r;
+    const low = max(0.004, up.negate()).toVar(), q = cameraPosition.xz.add(d.xz.div(low).mul(17)).toVar(), qx = dFdx(q).toVar(), qy = dFdy(q).toVar();
+    If(up.greaterThan(0), () => {
+      c.assign(mix(vec3(0.03, 0.055, 0.075), vec3(0.006, 0.011, 0.02), smoothstep(0, 0.5, up))); const h = fract(sin(dot(floor(vec2(a.mul(220), up.mul(260))), vec2(12.9, 78.2))).mul(43758.5)).toVar(); c.addAssign(vec3(0.5, 0.6, 0.7).mul(step(0.9975, h)).mul(smoothstep(0.02, 0.2, up)).mul(h));
+      for (let f = 0; f < 3; f++) {
+        const base = sky(vec2(a.mul(0.16).add(f * 0.3), time.mul(0.004).add(f)), vec2(ax.mul(0.16), 0), vec2(ay.mul(0.16), 0)).sub(0.5).mul(0.2).add(0.1 + 0.09 * f), r = up.sub(base).toVar(), rays = sky(vec2(a.mul(2.3).add(f), time.mul(0.012).add(up.mul(0.1))), vec2(ax.mul(2.3), dx.y.mul(0.1)), vec2(ay.mul(2.3), dy.y.mul(0.1))).mul(0.7).add(sky(vec2(a.mul(9), time.mul(0.02).add(f)), vec2(ax.mul(9), 0), vec2(ay.mul(9), 0)).mul(0.3));
+        c.addAssign(mix(vec3(0.07, 0.5, 0.26), vec3(0.22, 0.1, 0.36), smoothstep(0.05, 0.3, r)).mul(smoothstep(-0.02, 0.015, r)).mul(exp(max(r, 0).mul(f * 2 - 9))).mul(smoothstep(0.3, 0.75, rays)).mul(0.6 - 0.12 * f));
+      }
+    }).Else(() => {
+      const far = smoothstep(0, 0.12, up.negate()).toVar(), i = sky(q.mul(0.011), qx.mul(0.011), qy.mul(0.011)).mul(0.6).add(sky(q.mul(0.07), qx.mul(0.07), qy.mul(0.07)).mul(0.4));
+      c.assign(mix(vec3(0.035, 0.065, 0.08), mix(vec3(0.05, 0.075, 0.095), vec3(0.1, 0.14, 0.17), smoothstep(0.4, 0.6, i)), far).add(vec3(0, 0.02, 0.012).mul(far.oneMinus())));
+    });
+    const glass = pow(abs(dot(d, n)).oneMinus().max(0), 5).mul(0.95).add(0.05).toVar(); c.assign(c.mul(glass.oneMinus()).add(s.room.seen(reflect(d, n), 1).mul(glass).mul(0.8)));
+    const e = min(u, u.oneMinus()).mul(vec2(1.56, 1.16)), r = turned(w.zy), fc = no(w.zy.mul(3.1)).mul(0.6).add(no(r.mul(4.7)).mul(0.4)).toVar(), k = ramp(0.24, 0, min(e.x, e.y).sub(no(w.zy.mul(0.23)).sub(0.45).mul(0.3)).sub(no(r.mul(1.1)).sub(0.5).mul(0.2))).toVar();
+    blend(c, vec3(0.13, 0.17, 0.19).mul(fc.add(0.6)).add(s.room.seen(n, 5).mul(0.5)), k.mul(k).mul(smoothstep(0.3, 0.7, fc).mul(0.4).add(0.6)).mul(0.8)); return vec4(c, 1);
+  })(); return m;
 }
 /** A radar picture that is being drawn: the sweep, the returns from ridges in the ice that fade behind it, rings and a heading line. */
-function radar(stage: Stage, on: () => number): ShaderMaterial {
-  const m = new ShaderMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uNoise: { value: stage.noise }, uTime: { value: 0 }, uOn: { value: 1 }, uTone: { value: new Color(0x3fd08a) } }, vertexShader: 'varying vec2 u; void main(){ u = (uv - .5) * vec2(2.33, 2.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 u; uniform sampler2D uNoise; uniform float uTime, uOn; uniform vec3 uTone; void main() { float r = length(u), a = atan(u.x, u.y), sweep = fract(a / 6.2832 - uTime * 0.36), w = fwidth(r); vec3 c = vec3(0.002, 0.006, 0.008); float in1 = smoothstep(0.93, 0.92, r), age = pow(1.0 - fract(uTime * 0.36 - a / 6.2832), 1.0);
-      float n = texture2D(uNoise, u * 0.42 + 0.3).r * 0.6 + texture2D(uNoise, u * 2.3).r * 0.4, ridge = smoothstep(0.55, 0.62, n) * smoothstep(0.16, 0.3, r) * smoothstep(0.45, 0.6, texture2D(uNoise, u * 9.0).r + 0.1); float trail = pow(age, 2.2);
-      c += in1 * (vec3(0.75, 0.62, 0.2) * ridge * (0.18 + trail) + uTone * trail * 0.12 + uTone * smoothstep(0.985, 1.0, age) * 0.7);
-      for (int k = 1; k < 5; k++) c += in1 * uTone * 0.16 * (1.0 - smoothstep(w, w * 2.0, abs(r - float(k) * 0.228))); c += in1 * uTone * 0.3 * (1.0 - smoothstep(0.003, 0.008, abs(u.x))) * step(0.0, u.y); c += uTone * 0.35 * (1.0 - smoothstep(w, w * 2.5, abs(r - 0.93))) * step(0.5, fract(a * 11.459)); c += step(1.0, abs(u.x)) * uTone * 0.12 * step(0.55, fract(u.y * 7.0)) * step(0.4, fract(u.x * 31.0));
-      gl_FragColor = vec4(c * uOn * 1.3, 1.0); }` });
-  stage.each(({ time, seconds }) => { m.uniforms.uTime!.value = time; m.uniforms.uOn!.value += (on() - m.uniforms.uOn!.value) * Math.min(1, seconds * 6); }); return m;
+function radar(stage: Stage, on: () => number): NodeMaterial {
+  const m = new NodeMaterial(), time = uniform(0), power = uniform(1), tone = uniform(new Color(0x3fd08a)), noise = (p: N): N => texture(stage.noise).sample(p).r; Object.assign(m, { fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  m.fragmentNode = Fn(() => {
+    const u = uv().sub(0.5).mul(vec2(2.33, 2)).toVar(), r = length(u).toVar(), a = atan(u.x, u.y).toVar(), w = fwidth(r).toVar(), c = vec3(0.002, 0.006, 0.008).toVar(), inside = ramp(0.93, 0.92, r).toVar(), age = fract(time.mul(0.36).sub(a.div(6.2832))).oneMinus().toVar(), trail = pow(age, 2.2).toVar();
+    const n = noise(u.mul(0.42).add(0.3)).mul(0.6).add(noise(u.mul(2.3)).mul(0.4)), ridge = smoothstep(0.55, 0.62, n).mul(smoothstep(0.16, 0.3, r)).mul(smoothstep(0.45, 0.6, noise(u.mul(9)).add(0.1)));
+    c.addAssign(vec3(0.75, 0.62, 0.2).mul(ridge).mul(trail.add(0.18)).add(tone.mul(trail).mul(0.12)).add(tone.mul(smoothstep(0.985, 1, age)).mul(0.7)).mul(inside));
+    for (let k = 1; k < 5; k++) c.addAssign(tone.mul(inside).mul(smoothstep(w, w.mul(2), abs(r.sub(k * 0.228))).oneMinus()).mul(0.16));
+    c.addAssign(tone.mul(inside).mul(smoothstep(0.003, 0.008, abs(u.x)).oneMinus()).mul(step(0, u.y)).mul(0.3)); c.addAssign(tone.mul(smoothstep(w, w.mul(2.5), abs(r.sub(0.93))).oneMinus()).mul(step(0.5, fract(a.mul(11.459)))).mul(0.35)); c.addAssign(tone.mul(step(1, abs(u.x))).mul(step(0.55, fract(u.y.mul(7)))).mul(step(0.4, fract(u.x.mul(31)))).mul(0.12));
+    return vec4(c.mul(power).mul(1.3), 1);
+  })();
+  stage.each(({ time: now, seconds }) => { time.value = now; power.value += (on() - power.value) * Math.min(1, seconds * 6); }); return m;
 }

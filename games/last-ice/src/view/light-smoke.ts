@@ -1,44 +1,49 @@
-import { AdditiveBlending, CustomBlending, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, NoToneMapping, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, WebGLRenderTarget, type Color, type Texture, type WebGLRenderer } from 'three';
+import { AdditiveBlending, CustomBlending, DoubleSide, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, RenderTarget, Vector3, type Color, type Texture } from 'three';
+import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
-import { LAMPS, LIGHT_SHARE, SHARE, SOFT, SUN_TILE } from './light-shade';
 import { Step } from './light-screen';
+import { LAMPS, SHARE, softly, sunDepth } from './light-shade';
+import { fogColor, fogDensity, through } from './nature-sky';
+import { abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, Discard, dot, exp, float, floor, Fn, fract, If, int, length, Loop, max, mix, mod, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, type N } from './tsl';
 
 /** Frames across the picture of smoke: each pair of rows is one cloud that swells, curls and thins out. */
-const ACROSS = 8, SIZE = 1024;
-const VALUE = /* glsl */`
-float hash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.27, 0.43)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float value(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
+const ACROSS = 8, LAST = ACROSS * 2 - 1, SIZE = 1024;
+const hash = (at: N): N => { const p = fract(at.mul(0.3183099).add(vec3(0.1, 0.27, 0.43))).mul(17).toVar(); return fract(p.x.mul(p.y).mul(p.z).mul(p.x.add(p.y).add(p.z))); };
+const value = Fn(([x]: N[]) => {
+  const i = floor(x).toVar(), f = fract(x).toVar(); f.assign(f.mul(f).mul(float(3).sub(f.mul(2)))); const h = (a: number, b: number, c: number) => hash(i.add(vec3(a, b, c)));
+  return mix(mix(mix(h(0, 0, 0), h(1, 0, 0), f.x), mix(h(0, 1, 0), h(1, 1, 0), f.x), f.y), mix(mix(h(0, 0, 1), h(1, 0, 1), f.x), mix(h(0, 1, 1), h(1, 1, 1), f.x), f.y), f.z);
+}).setLayout({ name: 'smokeValue', type: 'float', inputs: [{ name: 'x', type: 'vec3' }] });
 let kept: Texture | undefined;
 /** Clouds of vapour, worked out once on the graphics card: RG the way the surface faces, B how deep inside the cloud its light is lost, A how dense. */
-export function smokeAtlas(renderer: WebGLRenderer): Texture {
+export function smokeAtlas(renderer: WebGPURenderer): Texture {
   if (kept) return kept;
-  const tone = renderer.toneMapping; renderer.toneMapping = NoToneMapping;
-  const make = () => new WebGLRenderTarget(SIZE, SIZE, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }), a = make(), b = make();
+  const make = () => new RenderTarget(SIZE, SIZE, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }), a = make(), b = make();
   // First how dense and how near the cloud is, marching through curling noise; then its slopes.
-  new Step({}, /* glsl */`${VALUE}
-    void main() {
-      vec2 g = uv_ * ${ACROSS}.0, cell = floor(g), p = (fract(g) * 2.0 - 1.0) * 1.08; float kind = floor(cell.y * 0.5), age = (cell.x + mod(cell.y, 2.0) * ${ACROSS}.0) / ${ACROSS * 2 - 1}.0;
-      float through = 1.0, near = 0.0, wide = mix(0.5, 0.86, sqrt(age)), step_ = 2.0 / 18.0;
-      for (int n = 0; n < 18; n++) {
-        vec3 q = vec3(p, 1.0 - (float(n) + 0.5) * step_); float r = length(q); if (r > 1.0) continue;
-        vec3 s = q / wide * 1.35 + vec3(kind * 7.3, kind * 3.1 - age * 0.55, age * 0.9); s += (vec3(value(s * 1.3 + 9.0), value(s * 1.3 + 31.0), value(s * 1.3 + 57.0)) - 0.5) * 0.9;
-        float curl = abs(value(s * 1.7) * 2.0 - 1.0) * 0.5 + abs(value(s * 3.6 + 4.0) * 2.0 - 1.0) * 0.28 + abs(value(s * 7.7 + 8.0) * 2.0 - 1.0) * 0.1;
-        float d = smoothstep(0.0, mix(0.55, 0.42, age), wide * (0.62 + curl * 0.72) - r - age * age * curl * 0.35) * smoothstep(0.98, 0.8, length(p));
-        float a = 1.0 - exp(-d * step_ * mix(5.0, 2.2, age)); near += through * a * q.z; through *= 1.0 - a;
-      }
-      float dense = 1.0 - through; gl_FragColor = vec4(dense > 0.001 ? near / dense : 0.0, 0.0, 0.0, dense);
-    }`).draw(renderer, a);
-  new Step({ from: a.texture }, /* glsl */`uniform sampler2D from; const float E = 1.0 / ${SIZE}.0;
-    float high(vec2 o) { vec4 c = texture2D(from, clamp(uv_ + o * E, (floor(uv_ * ${ACROSS}.0) + 0.02) / ${ACROSS}.0, (floor(uv_ * ${ACROSS}.0) + 0.98) / ${ACROSS}.0)); return c.r * smoothstep(0.0, 0.3, c.a) + c.a * 0.5; }
-    void main() { vec4 c = texture2D(from, uv_); vec2 s = vec2(high(vec2(-1.5, 0.0)) - high(vec2(1.5, 0.0)), high(vec2(0.0, -1.5)) - high(vec2(0.0, 1.5))) * 4.2, q = fract(uv_ * ${ACROSS}.0) * 2.0 - 1.0;
-      vec3 n = normalize(vec3(s + q * 0.55, 1.0)); gl_FragColor = vec4(n.xy * 0.5 + 0.5, smoothstep(-0.2, 0.7, c.r), c.a); }`).draw(renderer, b, { from: a.texture });
-  renderer.setRenderTarget(null); renderer.toneMapping = tone; a.dispose();
+  const march = new Step({}, (_, at) => {
+    const g = at.mul(ACROSS).toVar(), cell = floor(g).toVar(), p = fract(g).mul(2).sub(1).mul(1.08).toVar(), kind = floor(cell.y.mul(0.5)).toVar(), age = cell.x.add(mod(cell.y, 2).mul(ACROSS)).div(LAST).toVar();
+    const left = float(1).toVar(), near = float(0).toVar(), wide = mix(0.5, 0.86, sqrt(age)).toVar(), long = 2 / 18;
+    Loop(18, ({ i }: N) => {
+      const q = vec3(p, float(1).sub(float(i).add(0.5).mul(long))).toVar(), r = length(q).toVar();
+      If(r.lessThanEqual(1), () => {
+        const s = q.div(wide).mul(1.35).add(vec3(kind.mul(7.3), kind.mul(3.1).sub(age.mul(0.55)), age.mul(0.9))).toVar(), t = s.mul(1.3).toVar(); s.addAssign(vec3(value(t.add(9)), value(t.add(31)), value(t.add(57))).sub(0.5).mul(0.9));
+        const fold = (n: N) => abs(value(n).mul(2).sub(1)), curl = fold(s.mul(1.7)).mul(0.5).add(fold(s.mul(3.6).add(4)).mul(0.28)).add(fold(s.mul(7.7).add(8)).mul(0.1)).toVar();
+        const d = smoothstep(0, mix(0.55, 0.42, age), wide.mul(curl.mul(0.72).add(0.62)).sub(r).sub(age.mul(age).mul(curl).mul(0.35))).mul(smoothstep(0.8, 0.98, length(p)).oneMinus());
+        const lost = exp(d.mul(long).mul(mix(5, 2.2, age)).negate()).oneMinus().toVar(); near.addAssign(left.mul(lost).mul(q.z)); left.mulAssign(lost.oneMinus());
+      });
+    });
+    const dense = left.oneMinus().toVar(); return vec4(select(dense.greaterThan(0.001), near.div(max(dense, 0.001)), 0), 0, 0, dense);
+  });
+  const lean = new Step({ from: a.texture }, ({ from }, at) => {
+    const cell = floor(at.mul(ACROSS)).toVar(), high = (x: number, y: number) => { const c = from.sample(clamp(at.add(vec2(x, y).div(SIZE)), cell.add(0.02).div(ACROSS), cell.add(0.98).div(ACROSS))).level(0).toVar(); return c.r.mul(smoothstep(0, 0.3, c.a)).add(c.a.mul(0.5)); };
+    const c = from.sample(at).level(0).toVar(), s = vec2(high(-1.5, 0).sub(high(1.5, 0)), high(0, -1.5).sub(high(0, 1.5))).mul(4.2), q = fract(at.mul(ACROSS)).mul(2).sub(1), n = normalize(vec3(s.add(q.mul(0.55)), 1));
+    return vec4(n.xy.mul(0.5).add(0.5), smoothstep(-0.2, 0.7, c.r), c.a);
+  });
+  march.draw(renderer, a); lean.draw(renderer, b); renderer.setRenderTarget(null); march.dispose(); lean.dispose(); a.dispose();
   return kept = b.texture;
 }
 
 /** What lights the air: shared by all pools. */
-export const AIR = { sunMap: { value: null as Texture | null }, sunTone: { value: new Vector3() }, allTone: { value: new Vector3(0.3, 0.35, 0.4) }, lampAt: { value: Array.from({ length: LAMPS }, () => new Vector3()) }, lampTone: { value: Array.from({ length: LAMPS }, () => new Vector3()) } };
+export const AIR = { sunTone: uniform(new Vector3()), allTone: uniform(new Vector3(0.3, 0.35, 0.4)), /** The lamps near her: W is 1 while one shines. */ lampAt: SHARE.lampAt, lampTone: uniformArray(Array.from({ length: LAMPS }, () => new Vector3()), 'vec3') };
 
 export interface Puff {
   at: V3; v: V3; size: number; seconds: number; color: Color;
@@ -50,9 +55,52 @@ export interface Puff {
 }
 const SPEED = 9;
 
+const at = attribute('at', 'vec3'), tint = attribute('tint', 'vec3'), /** Size, density, turn, age from 0 to 1. */ look = attribute('look', 'vec4'), /** Speed and how many seconds of it are drawn. */ way = attribute('way', 'vec4');
+const vColor = varyingProperty('vec4', 'vPuff'), vQ = varyingProperty('vec2', 'vPuffQ'), vTurn = varyingProperty('vec2', 'vPuffTurn'), vAge = varyingProperty('float', 'vPuffAge'), vKind = varyingProperty('float', 'vPuffKind'), vAt = varyingProperty('vec3', 'vPuffAt');
+const vSun = varyingProperty('vec3', 'vPuffSun'), vLamp = varyingProperty('vec3', 'vPuffLamp'), vLampWay = varyingProperty('vec3', 'vPuffLampWay'), vSunWay = varyingProperty('vec3', 'vPuffSunWay');
+const seen = (v: N): N => cameraViewMatrix.mul(vec4(v, 0)).xyz;
+/** Turns each small picture to the camera and works out the light that falls on it. */
+const stand = (bright: boolean): N => Fn(() => {
+  const clip = vec4(0, 0, 9, 1).toVar(), middle = cameraViewMatrix.mul(vec4(at, 1)).xyz.toVar(), q = positionGeometry.xy, s = sin(look.z).toVar(), c = cos(look.z).toVar();
+  vColor.assign(vec4(tint, look.y.mul(smoothstep(0.25, 1.5, middle.z.negate())))); vQ.assign(q.add(0.5)); vTurn.assign(vec2(c, s)); vAge.assign(look.w); vKind.assign(floor(fract(look.z.mul(3.7)).mul(4))); vAt.assign(middle);
+  if (!bright) { vSun.assign(vec3(0)); vLamp.assign(vec3(0)); vLampWay.assign(vec3(0, 0, 0.001)); vSunWay.assign(seen(SHARE.toSun)); }
+  If(look.y.greaterThan(0), () => {
+    const off = vec2(q.x.mul(c).sub(q.y.mul(s)), q.x.mul(s).add(q.y.mul(c))).mul(look.x).toVar();
+    If(way.w.greaterThan(0), () => { const l = seen(way.xyz).xy.mul(way.w).toVar(), far = length(l).toVar(), d = select(far.greaterThan(0.001), l.div(max(far, 0.001)), vec2(0, 1)).toVar(); off.assign(vec2(d.y, d.x.negate()).mul(q.x).mul(look.x).add(d.mul(q.y).mul(look.x.add(far)))); });
+    middle.xy.addAssign(off); vAt.assign(middle);
+    if (!bright) {
+      const lit = float(0).toVar();
+      for (const [x, y, z] of [[0, 0, 0.3], [0.3, 0, 0], [-0.3, 0, 0], [0, 0.35, 0]] as const) { const p = SHARE.cascade[0].mul(vec4(at.add(vec3(x, y, z)), 1)).xyz.toVar(), out = abs(p.xy.sub(0.5)); lit.addAssign(select(max(out.x, out.y).greaterThan(0.49), 1, step(p.z.sub(0.0004), sunDepth(int(0), p.xy)))); }
+      // Vapour shines when the light comes from behind it.
+      vSun.assign(AIR.sunTone.mul(lit).mul(0.25).mul(pow(max(dot(normalize(middle), seen(SHARE.toSun)), 0), 3).mul(1.1).add(0.75)));
+      const lamp = vec3(0).toVar(), from = vec3(0, 0, 0.001).toVar();
+      Loop(LAMPS, ({ i }: N) => { const d = AIR.lampAt.element(i).xyz.sub(at).toVar(), r = dot(d, d).toVar(), w = pow(max(0, r.div(289).oneMinus()), 2).div(r.add(1.2)), t = AIR.lampTone.element(i).xyz.mul(w).toVar(); lamp.addAssign(t); from.addAssign(d.div(sqrt(max(r, 1e-6))).mul(t.r.add(t.g).add(t.b))); });
+      vLamp.assign(lamp); vLampWay.assign(seen(from));
+    }
+    clip.assign(cameraProjectionMatrix.mul(vec4(middle, 1)));
+  });
+  return clip;
+})();
+/** The colour is multiplied by how dense it is, except for sparks. */
+const paint = (smoke: Texture | null, bright: boolean, fade: number): N => Fn(() => {
+  const a = vColor.a.mul(softly(fade, vAt.z.negate())).toVar(), c = vColor.rgb.toVar(), up = seen(vec3(0, 1, 0)).toVar(); Discard(a.lessThan(0.003));
+  if (smoke) {
+    const map = texture(smoke), frame = (n: N) => { const f = clamp(n, 0, LAST).toVar(); return map.sample(vec2(mod(f, ACROSS), vKind.mul(2).add(floor(f.div(ACROSS)))).add(clamp(vQ, 0.01, 0.99)).div(ACROSS)).level(0); };
+    const f = vAge.mul(0.78).add(0.22).mul(LAST).toVar(), m = mix(frame(floor(f)), frame(floor(f).add(1)), fract(f)).toVar(); a.mulAssign(m.a); Discard(a.lessThan(0.003));
+    const t = m.xy.mul(2).sub(1).toVar(), n = vec3(t.x.mul(vTurn.x).sub(t.y.mul(vTurn.y)), t.x.mul(vTurn.y).add(t.y.mul(vTurn.x)), sqrt(max(0, dot(t, t).oneMinus()))).toVar();
+    // Light seeps through, so the far side is dim and never black.
+    const sun = dot(n, vSunWay).mul(0.5).add(0.5).toVar(), lamp = dot(n, normalize(vLampWay)).mul(0.5).add(0.5).toVar(), hollow = mix(0.62, 1, m.b).toVar();
+    c.mulAssign(AIR.allTone.mul(dot(n, up).mul(0.22).add(0.8)).mul(hollow).add(vSun.mul(mix(0.2, 1, sun.mul(sun))).mul(hollow)).add(vLamp.mul(mix(0.25, 1, lamp.mul(lamp)))));
+  } else {
+    a.mulAssign(smoothstep(0.25, 1, length(vQ.sub(0.5)).mul(2)).oneMinus()); if (!bright) c.mulAssign(AIR.allTone.add(vSun.mul(0.8)).add(vLamp));
+  }
+  if (bright) return vec4(c, a);
+  return vec4(mix(fogColor, c, through(fogDensity, dot(up, vAt).add(cameraPosition.y), length(vAt))).mul(a), a);
+})();
+
 /** Particles as small pictures that face the camera: vapour with real shading, drops and flakes, or sparks of light. */
 export class Pool {
-  readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  readonly mesh: Mesh<InstancedBufferGeometry, NodeMaterial>;
   private readonly at: Float32Array; private readonly look: Float32Array; private readonly tint: Float32Array; private readonly way: Float32Array;
   private readonly v: Float32Array; private readonly life: Float32Array;
   private next = 0;
@@ -62,58 +110,8 @@ export class Pool {
     this.at = new Float32Array(count * 3); this.look = new Float32Array(count * 4); this.tint = new Float32Array(count * 3); this.way = new Float32Array(count * 4); this.v = new Float32Array(count * SPEED); this.life = new Float32Array(count * 2);
     const put = (name: string, a: Float32Array, n: number) => { const b = new InstancedBufferAttribute(a, n); b.setUsage(DynamicDrawUsage); g.setAttribute(name, b); };
     put('at', this.at, 3); put('look', this.look, 4); put('tint', this.tint, 3); put('way', this.way, 4); g.instanceCount = count;
-    const uniforms = { ...UniformsUtils.clone(UniformsLib.fog), ...AIR, map: { value: smoke }, lightShare: { value: SHARE }, fade: { value: fade } };
-    this.mesh = new Mesh(g, new ShaderMaterial({
-      uniforms, fog: true, transparent: true, depthWrite: false, defines: { ...(smoke ? { SMOKE: '' } : {}), ...(bright ? { BRIGHT: '' } : {}) },
-      ...(bright ? { blending: AdditiveBlending } : { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }),
-      vertexShader: /* glsl */`
-        attribute vec3 at, tint; attribute vec4 look, way; // look: size, density, turn, age from 0 to 1; way: speed and how many seconds of it are drawn
-        ${LIGHT_SHARE} ${SUN_TILE} uniform sampler2D sunMap; uniform vec3 sunTone, lampAt[${LAMPS}], lampTone[${LAMPS}];
-        varying vec4 vC; varying vec2 vQ; varying vec2 vTurn; varying float vAge, vSoftZ, vKind; varying vec3 vSun, vLamp, vLampWay, vSunWay;
-        #include <fog_pars_vertex>
-        void main() {
-          vec4 mvPosition = viewMatrix * vec4(at, 1.0); vec2 q = position.xy; float s = sin(look.z), c = cos(look.z);
-          vec2 off = vec2(q.x * c - q.y * s, q.x * s + q.y * c) * look.x;
-          if (way.w > 0.0) { vec2 l = (viewMatrix * vec4(way.xyz, 0.0)).xy * way.w; float far = length(l); vec2 d = far > 0.001 ? l / far : vec2(0.0, 1.0); off = vec2(d.y, -d.x) * q.x * look.x + d * q.y * (look.x + far); }
-          mvPosition.xy += off; vSoftZ = -mvPosition.z; vQ = q + 0.5; vTurn = vec2(c, s); vAge = look.w; vKind = floor(fract(look.z * 3.7) * 4.0);
-          vC = vec4(tint, look.y * smoothstep(0.25, 1.5, -mvPosition.z)); if (look.y <= 0.0) { gl_Position = vec4(0.0, 0.0, 9.0, 1.0); return; }
-          vSun = vec3(0.0); vLamp = vec3(0.0); vLampWay = vec3(0.0, 0.0, 0.001); vSunWay = (viewMatrix * vec4(lightShare.toSun, 0.0)).xyz;
-          #ifndef BRIGHT
-            float lit = 0.0; for (int n = 0; n < 4; n++) { vec3 p = (lightShare.cascade[0] * vec4(at + vec3(n == 1 ? 0.3 : n == 2 ? -0.3 : 0.0, n == 3 ? 0.35 : 0.0, n == 0 ? 0.3 : 0.0), 1.0)).xyz; lit += any(greaterThan(abs(p.xy - 0.5), vec2(0.49))) ? 1.0 : step(p.z - 0.0004, textureLod(sunMap, sunTile(0, p.xy), 0.0).r); }
-            // Vapour shines when the light comes from behind it.
-            vec3 eye = normalize(mvPosition.xyz); vSun = sunTone * lit * 0.25 * (0.75 + 1.1 * pow(max(dot(eye, vSunWay), 0.0), 3.0));
-            for (int n = 0; n < ${LAMPS}; n++) { vec3 d = lampAt[n] - at; float r = dot(d, d), w = pow(max(0.0, 1.0 - r / 289.0), 2.0) / (r + 1.2); vec3 t = lampTone[n] * w; vLamp += t; vLampWay += normalize(d) * (t.r + t.g + t.b); }
-            vLampWay = (viewMatrix * vec4(vLampWay, 0.0)).xyz;
-          #endif
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: /* glsl */`
-        ${SOFT} uniform sampler2D map; uniform vec3 allTone; uniform float fade; varying vec4 vC; varying vec2 vQ, vTurn; varying float vAge, vKind; varying vec3 vSun, vLamp, vLampWay, vSunWay;
-        #include <fog_pars_fragment>
-        vec4 frame(float f) { f = clamp(f, 0.0, ${ACROSS * 2 - 1}.0); vec2 cell = vec2(mod(f, ${ACROSS}.0), vKind * 2.0 + floor(f / ${ACROSS}.0)); return texture2D(map, (cell + clamp(vQ, 0.01, 0.99)) / ${ACROSS}.0); }
-        void main() {
-          float a = vC.a * softly(fade); if (a < 0.003) discard;
-          #ifdef SMOKE
-            float f = (0.22 + 0.78 * vAge) * ${ACROSS * 2 - 1}.0; vec4 m = mix(frame(floor(f)), frame(floor(f) + 1.0), fract(f)); a *= m.a; if (a < 0.003) discard;
-            vec2 t = m.xy * 2.0 - 1.0; vec3 n = vec3(t.x * vTurn.x - t.y * vTurn.y, t.x * vTurn.y + t.y * vTurn.x, sqrt(max(0.0, 1.0 - dot(t, t))));
-            // Light seeps through, so the far side is dim and never black.
-            float sun = dot(n, vSunWay) * 0.5 + 0.5, lamp = dot(n, normalize(vLampWay)) * 0.5 + 0.5, hollow = mix(0.62, 1.0, m.b), up = dot(n, viewMatrix[1].xyz) * 0.22 + 0.8;
-            vec3 c = vC.rgb * (allTone * up * hollow + vSun * mix(0.2, 1.0, sun * sun) * hollow + vLamp * mix(0.25, 1.0, lamp * lamp));
-          #else
-            float r = length(vQ - 0.5) * 2.0; a *= smoothstep(1.0, 0.25, r); vec3 c = vC.rgb;
-            #ifndef BRIGHT
-              c *= allTone + vSun * 0.8 + vLamp;
-            #endif
-          #endif
-          #ifdef BRIGHT
-            gl_FragColor = vec4(c, a);
-          #else
-            #include <fog_fragment_plain>
-            gl_FragColor = vec4(c * a, a);
-          #endif
-        }`.replace('#include <fog_fragment_plain>', `float high = dot(viewMatrix[1].xyz, vFogAt) + cameraPosition.y, far = length(vFogAt), low = fogDensity * (0.6 + 0.6 * exp(-max(high, 0.0) * 0.11)); c = mix(fogColor, c, exp(-low * low * far * far));`),
-    }));
+    const material = Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, side: DoubleSide, fog: false, lights: false, vertexNode: stand(bright), fragmentNode: paint(smoke, bright, fade), ...(bright ? { blending: AdditiveBlending } : { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }) });
+    this.mesh = new Mesh(g, material);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
   emit(p: Puff) {

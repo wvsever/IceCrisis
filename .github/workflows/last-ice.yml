@@ -7,6 +7,8 @@ on:
       - '.github/workflows/last-ice.yml'
 permissions:
   contents: read
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 concurrency:
   group: last-ice-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -21,12 +23,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: games/last-ice/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
       - run: npm ci
       - run: npm test
       - run: npm run build
+  backends:
+    # Shows which backend really starts and draws. In software, so it says nothing about graphics cards or speed.
+    name: WebGPU and fallback in software (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # start: what starts, falls back and stops. whole: every shader of both levels.
+        part: [start, whole]
+    defaults:
+      run:
+        working-directory: games/last-ice
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: games/last-ice/package-lock.json
+      - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Check the backends
+        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/backend.mjs test-results/backend --only=${{ matrix.part }}
+      - name: Upload pictures and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-ice-backends-${{ matrix.part }}-${{ env.HEAD_SHA }}
+          path: games/last-ice/test-results/backend/
+          retention-days: 14
+          if-no-files-found: warn

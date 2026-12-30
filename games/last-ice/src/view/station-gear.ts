@@ -1,8 +1,11 @@
-import { AdditiveBlending, BoxGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector2, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { AdditiveBlending, BoxGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, Quaternion, TorusGeometry, Vector2, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { NodeMaterial } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
+import { own } from './solid';
 import { chance } from './station-snow';
 import { PAINT, sign, thing, type Kit, type Parts, type Tone } from './station-steel';
 import { ring } from './station-tower';
+import { abs, cameraPosition, cross, exp, float, Fn, If, length, max, min, mix, modelWorldMatrix, normalize, positionGeometry, positionWorld, pow, select, sign as signOf, sin, smoothstep, uv, vec2, vec3, vec4, type N } from './tsl';
 
 const P = PAINT, UP = new Vector3(0, 1, 0);
 /** The matrix that turns +Y to `axis` and moves to `at`. */
@@ -70,28 +73,40 @@ export function hangingLamp(kit: Kit, at: V3, drop: number, power = 0): void {
   swing.children[0]!.add(new Mesh(new LatheGeometry([new Vector2(0.001, -0.1), new Vector2(0.04, -0.09), new Vector2(0.06, -0.05), new Vector2(0.045, 0)], 12).translate(0, -drop - 0.09, 0), kit.stage.bulbs)); kit.stage.scene.add(swing); const n = at[0] * 1.7 + at[2]; let time = n;
   if (power) kit.stage.lamp([at[0], at[1] - drop - 0.5, at[2]], 0xffd6a0, power); kit.stage.each(({ seconds }) => { time += seconds; swing.rotation.set(Math.sin(time * 1.7) * 0.09 * kit.wind.value, 0, Math.sin(time * 1.31 + 1) * 0.13 * kit.wind.value + 0.03 * kit.wind.value); });
 }
+/** How much of a small box in a picture covers a point. */
+const boxed = (p: N, x: N, y: N, w: N, h: N): N => { const d = abs(p.sub(vec2(x, y))).sub(vec2(w, h)); return smoothstep(0, 0.012, max(d.x, d.y)).oneMinus(); };
+const part = (n: number) => n - Math.floor(n);
+const ROOM = (power: N): N => Fn(() => {
+  const at = positionGeometry, eye = vec4(cameraPosition.sub(modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz), 0).mul(modelWorldMatrix).xyz, d = normalize(at.sub(eye)).toVar(), size = own('size', 'vec2'), noise = own('noise', 'texture').sample(at.xy.mul(1.7)).r;
+  const room = vec3(size.x.mul(1.1), size.y.mul(0.95), 1.5).toVar(), glass = vec3(at.xy, 0).toVar(), t3 = signOf(d).mul(room).sub(glass).div(d).toVar(); t3.z.assign(room.z.negate().div(d.z));
+  const t = min(min(t3.x, t3.y), t3.z).toVar(), q = glass.add(d.mul(t)).toVar(), lamp = vec3(0.15, room.y.mul(0.75), -0.8).toVar();
+  const c = select(t.equal(t3.y), select(d.y.greaterThan(0), vec3(0.5, 0.46, 0.4), vec3(0.12, 0.1, 0.08)), vec3(0.42, 0.37, 0.29).mul(select(q.y.lessThan(-0.1), 0.7, 1))).toVar();
+  If(t.equal(t3.z), () => {
+    c.assign(mix(c, vec3(0.1, 0.07, 0.04), max(boxed(q.xy, -0.3, 0.1, 0.34, 0.016), boxed(q.xy, -0.3, -0.18, 0.34, 0.016))));
+    for (let n = 0; n < 5; n++) { const h = 0.05 + 0.05 * part(n * 0.37 + 0.2); c.assign(mix(c, vec3(0.2 + 0.3 * part(n * 0.71), 0.12 + 0.1 * part(n * 0.43), 0.08 + 0.2 * part(n * 0.9)), boxed(q.xy, -0.56 + n * 0.125, 0.116 + h, 0.045, h))); c.assign(mix(c, vec3(0.1, 0.13 + 0.1 * part(n * 0.6), 0.16), boxed(q.xy, -0.55 + n * 0.13, -0.164 + h * 0.8, 0.05, h * 0.8))); }
+    c.assign(mix(c, vec3(0.42, 0.13, 0.03), boxed(q.xy, 0.42, -0.05, sin(q.y.mul(7)).mul(0.03).add(0.11), 0.3))); c.assign(mix(c, vec3(0.03), boxed(q.xy, 0.42, 0.29, 0.02, 0.02)));
+  });
+  const l = length(q.sub(lamp)).toVar(); c.mulAssign(float(1.5).div(l.mul(l).add(0.35))); c.assign(mix(c, vec3(0.04, 0.05, 0.055), 0.15));
+  const hit = length(cross(d, lamp.sub(glass))).toVar(); c.addAssign(vec3(2.6, 1.75, 0.9).mul(smoothstep(0.06, 0.1, hit).oneMinus()).add(vec3(0.35, 0.2, 0.08).mul(exp(hit.mul(-6)))));
+  const e = size.mul(0.5).sub(abs(at.xy)), ice = smoothstep(-0.03, 0.2, min(e.x, e.y).sub(noise.mul(0.13)).add(0.02).sub(smoothstep(-0.3, 0, at.y).oneMinus().mul(0.05))).oneMinus().toVar();
+  return vec4(mix(c, vec3(0.62, 0.55, 0.46), ice.mul(0.45)).mul(power).mul(0.5).add(vec3(0.012, 0.018, 0.024)).add(vec3(0.12, 0.15, 0.18).mul(ice).mul(0.35)), 1);
+})();
+let room: N;
 /** A lit window with a room behind it: the shader looks through the glass into a box with shelves, a lamp and a man's coat. */
 export function litWindow(kit: Kit, p: Parts, at: V3, out: V3, w: number, h: number): void {
   const m = facing(at, out), was = p.frame.clone(), frame = p.frame.clone().multiply(m); p.frame.copy(frame);
   for (const k of [-1, 1]) p.box(P.white, [w + 0.12, 0.06, 0.07], [0, k * (h / 2 + 0.03), 0.02]).box(P.white, [0.06, h, 0.07], [k * (w / 2 + 0.03), 0, 0.02]); p.box(P.white, [0.03, h, 0.03], [0, 0, 0.02]).box(P.white.under(1), [w + 0.18, 0.025, 0.12], [0, -h / 2 - 0.06, 0.045]); p.frame.copy(was);
-  const glass = new ShaderMaterial({ uniforms: { power: kit.power, size: { value: new Vector2(w, h) }, noise: { value: kit.stage.noise } },
-    vertexShader: 'varying vec3 at, eye; void main(){ at = position; eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 at, eye; uniform float power; uniform vec2 size; uniform sampler2D noise; float box(vec2 p, vec2 c, vec2 r){ vec2 d = abs(p - c) - r; return 1. - smoothstep(0., .012, max(d.x, d.y)); }
-      void main(){ vec3 d = normalize(at - eye), room = vec3(size.x * 1.1, size.y * .95, 1.5); vec3 t3 = (sign(d) * room - vec3(at.xy, 0.)) / d; t3.z = (-room.z) / d.z; float t = min(min(t3.x, t3.y), t3.z); vec3 q = vec3(at.xy, 0.) + d * t; vec3 c; vec3 lamp = vec3(.15, room.y * .75, -.8);
-        c = t == t3.y ? (d.y > 0. ? vec3(.5, .46, .4) : vec3(.12, .1, .08)) : vec3(.42, .37, .29) * (q.y < -.1 ? .7 : 1.);
-        if (t == t3.z) { float s = max(box(q.xy, vec2(-.3, .1), vec2(.34, .016)), box(q.xy, vec2(-.3, -.18), vec2(.34, .016))); c = mix(c, vec3(.1, .07, .04), s); for (float n = 0.; n < 5.; n++) { float hh = .05 + .05 * fract(n * .37 + .2); c = mix(c, vec3(.2 + .3 * fract(n * .71), .12 + .1 * fract(n * .43), .08 + .2 * fract(n * .9)), box(q.xy, vec2(-.56 + n * .125, .116 + hh), vec2(.045, hh))); c = mix(c, vec3(.1, .13 + .1 * fract(n * .6), .16), box(q.xy, vec2(-.55 + n * .13, -.164 + hh * .8), vec2(.05, hh * .8))); }
-          c = mix(c, vec3(.42, .13, .03), box(q.xy, vec2(.42, -.05), vec2(.11 + .03 * sin(q.y * 7.), .3))); c = mix(c, vec3(.03), box(q.xy, vec2(.42, .29), vec2(.02, .02))); }
-        float l = length(q - lamp); c *= 1.5 / (.35 + l * l); c = mix(c, vec3(0.04, .05, .055), .15);
-        float hit = length(cross(d, lamp - vec3(at.xy, 0.))); c += vec3(2.6, 1.75, .9) * smoothstep(.1, .06, hit) + vec3(.35, .2, .08) * exp(-hit * 6.);
-        vec2 e = size * .5 - abs(at.xy); float ice = smoothstep(.2, -.03, min(e.x, e.y) - texture2D(noise, at.xy * 1.7).r * .13 + .02 - .05 * smoothstep(0., -.3, at.y)); vec3 rime = vec3(.62, .55, .46);
-        gl_FragColor = vec4(mix(c, rime, ice * .45) * power * .5 + vec3(.012, .018, .024) + vec3(.12, .15, .18) * ice * .35, 1.); }` });
+  const glass = Object.assign(new NodeMaterial(), { fog: false, fragmentNode: room ??= ROOM(kit.power), own: { size: new Vector2(w, h), noise: kit.stage.noise } });
   const pane = new Mesh(new PlaneGeometry(w, h), glass); pane.applyMatrix4(frame.multiply(new Matrix4().makeTranslation(0, 0, 0.012))); kit.stage.scene.add(pane);
 }
+const WARMTH = (time: N, power: N): N => Fn(() => {
+  const q = uv(), w = positionWorld, noise = (p: N) => own('noise', 'texture').sample(p).r, bend = noise(vec2(w.x.add(w.z), w.y.mul(0.5).sub(time.mul(0.55))).mul(0.35)).sub(0.5).toVar(), x = abs(q.x.sub(0.5).add(bend.mul(0.22))).mul(2), n = noise(vec2(q.x.mul(0.5).add(bend.mul(0.1)), q.y.mul(0.35).sub(time.mul(0.32))));
+  const a = pow(max(0, x.oneMinus()), 1.6).mul(pow(q.y.oneMinus().max(0), 1.7)).mul(smoothstep(0, 0.04, q.y)).mul(n.mul(1.1).add(0.35)); return vec4(vec3(1, 0.34, 0.1).mul(a).mul(0.5).mul(power).mul(sin(time.mul(7)).mul(0.1).add(0.9)), 1);
+})();
+let warmth: N;
 /** Glow over a hot hole in the cold: a warm column that flickers and dies with the power. */
 export function warmAir(kit: Kit, at: V3, r: number, high: number): Object3D {
-  const m = new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { time: kit.time, power: kit.power, noise: { value: kit.stage.noise } },
-    vertexShader: 'varying vec2 q; varying vec3 w; void main(){ q = uv; w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 q; varying vec3 w; uniform float time, power; uniform sampler2D noise; void main(){ float bend = texture2D(noise, vec2(w.x + w.z, w.y * .5 - time * .55) * .35).r - .5, x = abs(q.x - .5 + bend * .22) * 2., n = texture2D(noise, vec2(q.x * .5 + bend * .1, q.y * .35 - time * .32)).r; float a = pow(max(0., 1. - x), 1.6) * pow(1. - q.y, 1.7) * smoothstep(0., .04, q.y) * (.35 + n * 1.1); gl_FragColor = vec4(vec3(1., .34, .1) * a * .5 * power * (.9 + .1 * sin(time * 7.)), 1.); }' });
+  const m = Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending, fog: false, fragmentNode: warmth ??= WARMTH(kit.time, kit.power), own: { noise: kit.stage.noise } });
   const g = new Group(); for (let n = 0; n < 3; n++) { const s = new Mesh(new PlaneGeometry(r * 2, high).translate(0, high / 2, 0), m); s.rotation.y = n * Math.PI / 3; g.add(s); } g.position.set(...at); kit.stage.scene.add(g); return g;
 }
 

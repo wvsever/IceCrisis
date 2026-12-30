@@ -1,19 +1,35 @@
-import { BufferAttribute, BufferGeometry, Mesh, NoBlending, OrthographicCamera, ShaderMaterial, type IUniform, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { Matrix4, NoBlending, Texture, type RenderTarget } from 'three';
+import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
+import { Fn, texture, uniform, uv, type N } from './tsl';
 
-const flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1), whole = new BufferGeometry();
-whole.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+/**
+ * A place for a picture that comes later. Until then it holds its own empty picture, `none`: three.js makes one texture of places that hold the same
+ * picture while a shader is built, and they would stay one after that.
+ */
+export function place(): N { const node = texture(new Texture()); node.none = node.value; return node; }
 
-/** A step that works on the whole picture. `uv` runs from 0 to 1. */
+/**
+ * A step that works on the whole picture. `at` runs from 0 to 1, from the top left corner, on both backends: what is painted at `at` is read back at `at`.
+ * Every input becomes `u.name`: a texture (or null, for one that comes later) or a number, vector, colour or matrix.
+ */
 export class Step {
-  readonly mesh: Mesh; readonly u: Record<string, IUniform>;
-  constructor(uniforms: Record<string, unknown>, fragment: string) {
-    this.u = Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }]));
-    this.mesh = new Mesh(whole, new ShaderMaterial({ uniforms: this.u, depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false, vertexShader: 'varying vec2 uv_; void main() { uv_ = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `varying vec2 uv_;\n${fragment}` }));
-    this.mesh.frustumCulled = false;
+  readonly u: Record<string, N>;
+  private readonly quad: QuadMesh; private readonly material = new NodeMaterial();
+  constructor(inputs: Record<string, unknown>, paint: (u: Record<string, N>, at: N) => N) {
+    this.u = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v === null ? place() : (v as Texture).isTexture ? texture(v) : (v as N).isNode ? v : uniform(v)]));
+    Object.assign(this.material, { depthTest: false, depthWrite: false, blending: NoBlending, fog: false, lights: false });
+    this.material.fragmentNode = Fn(() => paint(this.u, uv()))();
+    this.quad = new QuadMesh(this.material);
   }
-  draw(renderer: WebGLRenderer, to: WebGLRenderTarget | null, values: Record<string, unknown> = {}) {
-    for (const [k, v] of Object.entries(values)) this.u[k]!.value = v;
-    renderer.setRenderTarget(to); renderer.render(this.mesh, flat);
+  /** `to`: null for the page itself. */
+  draw(renderer: WebGPURenderer, to: RenderTarget | null, values: Record<string, unknown> = {}) {
+    for (const [k, v] of Object.entries(values)) this.u[k].value = v ?? this.u[k].none;
+    renderer.setRenderTarget(to); this.quad.render(renderer);
   }
-  dispose() { (this.mesh.material as ShaderMaterial).dispose(); }
+  dispose() { this.material.dispose(); }
+}
+
+/** From the space of a camera's projection to a place in its picture: x and y from 0 to 1 from the top left corner, z the depth as it is stored. The backends count depth differently. */
+export function toPicture(renderer: WebGPURenderer): Matrix4 {
+  return renderer.coordinateSystem === 2001 ? new Matrix4().set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1) : new Matrix4().set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 }

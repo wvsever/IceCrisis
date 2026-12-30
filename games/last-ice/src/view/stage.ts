@@ -1,10 +1,10 @@
-import { Color, Mesh, MeshStandardMaterial, Vector3, type Group, type Object3D, type Scene, type Texture } from 'three';
+import { Color, Mesh, Vector3, type Group, type Object3D, type Scene, type Texture } from 'three';
 import type { Game } from '../sim/game';
 import type { Box, V3 } from '../sim/solid';
 import type { Models, PropName } from './assets';
 import { Batch } from './kit';
 import type { Effects } from './effects';
-import { SHARE, SOFT } from './light-shade';
+import { Solid } from './solid';
 import { photo, type Look, type Photo } from './photos';
 
 export interface Lamp { at: Vector3; color: Color; power: number; on: () => number }
@@ -19,18 +19,16 @@ export class Stage {
   readonly lamps: Lamp[] = [];
   readonly ticks: ((f: Frame) => void)[] = [];
   /** Lamp glass: goes dark with the power. */
-  readonly bulbs = new MeshStandardMaterial({ color: 0x443a28, emissive: 0xffdca0, emissiveIntensity: 5 });
+  readonly bulbs = new Solid({ color: 0x443a28, emissive: 0xffdca0, emissiveIntensity: 5 });
   /** Things that glow with heat until the pumps stop. */
-  readonly hot = new MeshStandardMaterial({ color: 0x401000, emissive: 0xff5a1c, emissiveIntensity: 3 });
-  /** For your own see-through shaders: put `share` in as `uniforms: { lightShare: { value: stage.share } }` and `soft` before the shader, set `varying float vSoftZ` to minus the z in view space, and `softly(metres)` goes to 0 where a surface touches it. `share.ao` holds the distance of everything solid in G. */
-  readonly share = SHARE; readonly soft = SOFT;
-  private readonly made = new Map<string, MeshStandardMaterial>();
+  readonly hot = new Solid({ color: 0x401000, emissive: 0xff5a1c, emissiveIntensity: 3 });
+  private readonly made = new Map<unknown, Map<string, Solid>>();
   constructor(readonly scene: Scene, readonly game: Game, readonly models: Models, readonly noise: Texture) { this.first = game.level.id === 1; }
 
   /** A photographed material. The same request gives the same material. */
-  photo(name: Photo, look: Look = {}): MeshStandardMaterial {
-    const key = name + JSON.stringify(look); let m = this.made.get(key);
-    if (!m) this.made.set(key, m = photo(this.models.photos[name], this.noise, look));
+  photo(name: Photo, look: Look = {}): Solid {
+    const { extra, ...rest } = look, key = `${name}${JSON.stringify(rest)}`; let kinds = this.made.get(extra); if (!kinds) this.made.set(extra, kinds = new Map()); let m = kinds.get(key);
+    if (!m) kinds.set(key, m = photo(this.models.photos[name], this.noise, look));
     return m;
   }
   /** Puts something in the world that casts and receives shadows. */
@@ -44,6 +42,12 @@ export class Stage {
   }
   /** Marks a place that gives light. Only the eight nearest shine at a time, and the strongest two of them throw shadows. `on` from 0 to 1; by default it dies with the power. */
   lamp(at: V3 | Vector3, color: number, power: number, on: () => number = () => (this.game.powerOff ? 0 : 1)) { this.lamps.push({ at: at instanceof Vector3 ? at : new Vector3(...at), color: new Color(color), power, on }); }
+  /** The level is being prepared: whatever is left out of a picture because she cannot see it from there is drawn all the same. */
+  whole = false;
+  /** Runs when the level is prepared, before it is shown. */
+  readonly prepared: (() => void)[] = [];
+  /** Runs when the level goes away: gives back what is not a material or a shape in the scene. */
+  readonly gone: (() => void)[] = [];
   /** Runs for every picture. */
   each(f: (frame: Frame) => void) { this.ticks.push(f); }
 }

@@ -1,5 +1,6 @@
 import './style.css';
-import { ACESFilmicToneMapping, BasicShadowMap, Color, WebGLRenderer } from 'three';
+import { Color } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { Sound } from './audio';
 import { DT, Game, LEVELS, REST, type Event, type Input, type Save } from './sim/game';
 import type { V3 } from './sim/solid';
@@ -9,12 +10,17 @@ import { Follow } from './view/camera';
 import { Effects } from './view/effects';
 import { Pipeline } from './view/light-pipeline';
 import { Prints } from './view/light-prints';
+import { Ready } from './view/light-ready';
+import { prepare, SHARE } from './view/light-shade';
 import { LITE } from './view/materials';
+import { openGraphics, type Graphics, type Requested } from './view/renderer';
 import { HEART_COLORS } from './view/things';
 import { World } from './view/world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const canvas = $<HTMLCanvasElement>('view'), menu = $('menu'), hud = $('hud'), fade = $('fade'), story = $('story'), start = $<HTMLButtonElement>('start');
+/** Another element takes its place when WebGPU turns out not to work. */
+let canvas = $<HTMLCanvasElement>('view');
+const menu = $('menu'), hud = $('hud'), fade = $('fade'), story = $('story'), start = $<HTMLButtonElement>('start');
 const debug = location.search.includes('debug');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -26,18 +32,38 @@ try { stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Stored; } catch 
 const store = (change: Stored) => { stored = { ...stored, ...change }; try { localStorage.setItem(KEY, JSON.stringify(stored)); } catch { /* Playing works without it. */ } };
 
 // ---- Drawing ----
-let renderer: WebGLRenderer;
-try { renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (error) {
-  start.textContent = 'This browser cannot draw 3D';
-  $('pitch').textContent = 'Last Ice needs WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser.';
-  throw error;
+let graphics: Graphics, renderer: WebGPURenderer;
+/** For tests: `?debug&backend=webgpu` or `webgl2` gets that one or nothing. */
+const wish = new URLSearchParams(location.search).get('backend'), requested: Requested = debug && (wish === 'webgpu' || wish === 'webgl2') ? wish : 'auto';
+const LOSSES = 'last-ice:graphics', MEMORY = 10 * 60_000;
+/** When the graphics card was lost in this tab, as far as that still matters. */
+function losses(): number[] { try { const v = JSON.parse(sessionStorage.getItem(LOSSES) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((t) => typeof t === 'number' && Date.now() - t < MEMORY) : []; } catch { return []; } }
+let failure = '', fault = '', frames = 0, leaving = false, missed: [string, boolean] | null = null;
+/** Drawing has stopped. A reload brings everything back, with the game where it was last saved; after the second loss it uses the other backend. `again`: a second try with the same backend is of no use. */
+function lost(why: string, again = false) {
+  if (failure) return;
+  if (leaving) { missed ??= [why, again]; return; }
+  failure = why; console.error(`The graphics card is lost: ${why}`); playing = false; sound.pause(true); if (document.pointerLockElement) document.exitPointerLock();
+  const auto = requested === 'auto' && graphics?.backend === 'webgpu', all = [...losses(), Date.now(), ...(again && auto ? [Date.now()] : [])];
+  try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
+  if (losses().length === all.length && (auto || (!again && all.length < (requested === 'webgpu' ? 2 : 3)))) { location.reload(); return; }
+  menu.hidden = false; hud.hidden = true; busy(true); start.textContent = 'The graphics card has stopped'; $('pitch').textContent = 'Reload the page to go on where the game was last saved.';
 }
-renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = BasicShadowMap; // The materials soften it themselves (see light-shade).
+// A page that closes also loses its graphics card.
+addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
+const opening = openGraphics(canvas, requested, losses().length > 1 ? 'repeated-loss' : '').then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3 || (g.backend === 'webgpu' && requested === 'auto' && (preparing || frames < shownAt + 3))) lost(what, true); }); return g; });
+opening.catch((error: unknown) => {
+  failure = String(error); console.error(error); start.textContent = 'This browser cannot draw 3D';
+  $('pitch').textContent = 'Last Ice needs WebGPU or WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser.';
+});
 const follow = new Follow(), sound = new Sound();
 sound.muted = stored.muted ?? false;
 const heard = new Set<string>(), lines: { text: string; seconds: number }[] = [];
-let models: Models, game: Game, world: World, bear: BearView, effects: Effects, pipeline: Pipeline, prints: Prints;
+let models: Models, game: Game, world: World, bear: BearView, effects: Effects, pipeline: Pipeline, prints: Prints, ready: Ready;
+/** Counts the levels that were built, so that preparing one stops mattering when the next is built. */
+let built = 0, preparing = false, shownAt = 0;
+/** While something is prepared, or nothing can be drawn at all, no button may start or erase anything. */
+function busy(on: boolean) { for (const b of [start, $<HTMLButtonElement>('quality'), ...levels]) b.disabled = on; }
 
 /** Drops when pictures come too slowly, so that a modest laptop keeps moving smoothly. */
 let eased = 1, slow = 0;
@@ -47,6 +73,7 @@ function ease(seconds: number) {
 }
 function resize() {
   const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, stored.low ? 1 : 1.75) * (stored.low ? 0.8 : 1) * eased;
+  if (!renderer) return;
   renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
   follow.camera.aspect = w / h; follow.camera.updateProjectionMatrix();
   pipeline?.resize(canvas.width, canvas.height);
@@ -54,8 +81,7 @@ function resize() {
 addEventListener('resize', resize);
 
 function build(save?: Save, level = save?.level ?? 1) {
-  world?.scene.traverse((o) => { const g = (o as unknown as { geometry?: { dispose(): void } }).geometry; g?.dispose(); });
-  pipeline?.dispose(); prints?.dispose();
+  world?.dispose(); pipeline?.dispose(); prints?.dispose(); ready.release();
   game = new Game(save, level); heard.clear(); lines.length = 0;
   LITE.value = stored.low ? 1 : 0;
   world = new World(game, models, renderer);
@@ -66,6 +92,25 @@ function build(save?: Save, level = save?.level ?? 1) {
   resize();
   follow.behind(game.yaw); last.splice(0, 3, ...game.pos);
 }
+/** Builds a level and shows it when the graphics card has everything for it. Until then nothing is drawn, and the button says how far it is. True if nothing came in between. */
+async function open(save?: Save, level?: number): Promise<boolean> { build(save, level); return prepared(); }
+async function prepared(): Promise<boolean> {
+  const mine = ++built, tell = (part: number) => { if (mine === built && !failure) start.textContent = `Preparing ${Math.round(part * 100)}%`; };
+  preparing = true; busy(true); canvas.style.visibility = 'hidden'; tell(0);
+  try { await world.prepare(ready, () => draw(0.016), tell); }
+  catch (error) { console.error(error); /* Then the programs are made while it is drawn. */ }
+  if (mine !== built || failure) return false;
+  preparing = false; shownAt = frames; canvas.style.visibility = ''; busy(false); return true;
+}
+/** Opens a level and starts it. The browser hands over the mouse and the sound only while it still remembers the click. */
+function begin(level: number) {
+  playing = false; hud.hidden = true; lock(); sound.start(); sound.pause(true); const there = open(undefined, level);
+  // If the graphics card is lost from here on, the reload comes back to this level.
+  if (level > 1) keep();
+  void there.then((yes) => { if (!yes) return; if (document.hidden || !document.hasFocus()) welcome('Start'); else play(); });
+}
+/** The menu before a level. Also when the player went away while it was prepared. */
+function welcome(word: string) { if (document.pointerLockElement) document.exitPointerLock(); menu.hidden = false; start.textContent = word; labels(); $('pitch').textContent = game.level.pitch; start.focus(); }
 
 // ---- Buttons ----
 const down = new Set<string>();
@@ -83,13 +128,12 @@ addEventListener('blur', () => { down.clear(); pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 let dragging = false, lockedOnce = false;
 const lock = () => { if (document.pointerLockElement !== canvas) try { void Promise.resolve(canvas.requestPointerLock()).catch(() => {}); } catch { /* Dragging works too. */ } };
-canvas.addEventListener('pointerdown', () => {
-  if (!playing) return;
-  if (document.pointerLockElement === canvas) roarClick = true; else { dragging = true; lock(); }
-});
+function aim(on: HTMLCanvasElement) {
+  on.addEventListener('pointerdown', () => { if (!playing) return; if (document.pointerLockElement === canvas) roarClick = true; else { dragging = true; lock(); } });
+  on.addEventListener('wheel', (e) => { e.preventDefault(); if (playing) follow.look(e.deltaX * 0.003, e.deltaY * 0.0015); }, { passive: false });
+}
 addEventListener('pointerup', () => { dragging = false; });
 addEventListener('pointermove', (e) => { if (playing && (dragging || document.pointerLockElement === canvas)) follow.look(e.movementX * 0.0024, e.movementY * 0.0021); });
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (playing) follow.look(e.deltaX * 0.003, e.deltaY * 0.0015); }, { passive: false });
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) lockedOnce = true; else if (lockedOnce && playing) pause(); });
 
 function read(seconds: number): Input {
@@ -111,18 +155,18 @@ function pause() {
   start.focus();
 }
 function play() {
-  menu.hidden = true; hud.hidden = false; playing = true; lockedOnce = false; down.clear();
+  menu.hidden = true; hud.hidden = false; playing = true; lockedOnce = document.pointerLockElement === canvas; down.clear();
   sound.start(); lock(); canvas.focus();
   if (game.time < 0.5) { tell(game.level.opening, 5); }
 }
-start.addEventListener('click', () => { if (ending >= 0) { const next = game.level.id % LEVELS.length + 1; ending = -1; build(undefined, next); } play(); });
+start.addEventListener('click', () => { if (ending >= 0) { const next = game.level.id % LEVELS.length + 1; ending = -1; begin(next); return; } play(); });
 /** The level that the player is asked about, because starting it erases a saved game. */
 let sure = 0;
 const levels = LEVELS.map((make, n) => {
   const b = document.createElement('button'); b.className = 'quiet'; b.id = `level-${n + 1}`; b.dataset.title = `Level ${n + 1}: ${make().title}`;
   b.addEventListener('click', () => {
     if (stored.save && sure !== n + 1) { sure = n + 1; labels(); return; }
-    sure = 0; ending = -1; store({ save: undefined }); build(undefined, n + 1); labels(); play();
+    sure = 0; ending = -1; store({ save: undefined }); begin(n + 1); labels();
   });
   $('levels').append(b);
   return b;
@@ -132,7 +176,9 @@ function labels() {
   levels.forEach((b, n) => { b.textContent = sure === n + 1 ? 'Erase the saved game and start?' : b.dataset.title!; });
   $('sound').textContent = sound.muted ? 'Sound off' : 'Sound on'; $('quality').textContent = stored.low ? 'Low graphics' : 'High graphics'; }
 $('sound').addEventListener('click', mute);
-$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (pipeline) { pipeline.set(stored.low ?? false); resize(); } });
+$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (!pipeline) return;
+  // Other programs draw the other quality, so they are prepared as for a new level.
+  const word = start.textContent; pipeline.set(stored.low ?? false); resize(); void prepared().then((yes) => { if (yes) { start.textContent = word; $('quality').focus(); } }); });
 
 // ---- Words on the screen ----
 let lineLeft = 0;
@@ -225,8 +271,10 @@ function advance(input: Input) {
   for (const e of game.events.splice(0)) happen(e);
 }
 function frame(now: number) {
+  if (failure) return;
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - then) / 1000 || 0.016); then = now;
+  if (preparing) return;
   if (scripted > 0) { for (let n = 0; n < scripted && script.length; n++) advance(script.shift()!); spare = DT; }
   else if (playing || ending >= 0) {
     const input = playing && ending < 0 ? read(dt) : REST;
@@ -265,8 +313,8 @@ function draw(dt: number) {
   sound.place(zone?.sky ?? 1, game.powerOff ? 0 : ({ 'Pump Station Nine': 1, 'The Engine Room': 1.2, 'The Shaft': 0.7, 'The Cargo Hold': 0.5, 'The Bridge': 0.3, 'The Deck': 0.3 }[game.zone] ?? 0), wet, Math.abs(game.blowing()) * (game.zone === 'The Deck' ? 1 : 0));
   if (ending < 0) { fade.className = ''; fade.style.opacity = String(game.mode === 'dead' ? Math.min(1, Math.max(0, game.modeTime - 0.45) * 2) : Math.max(0, Number(fade.style.opacity || 0) - dt * 1.8)); }
   show();
-  if (!stored.low) prints.draw(renderer, clock, shown);
-  pipeline.haze = world.haze; pipeline.render(dt, clock, () => world.sunMap);
+  world.shade(); if (!stored.low) prints.draw(renderer, clock, shown);
+  pipeline.haze = world.haze; pipeline.render(dt, clock); frames++;
 }
 
 let shownHint = '';
@@ -288,18 +336,19 @@ function show() {
 }
 
 // ---- Begin ----
-labels();
-loadModels((part) => { start.textContent = `Loading ${Math.round(part * 100)}%`; }).then((loaded) => {
+labels(); busy(true);
+Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading ${Math.round(part * 100)}%`; }), opening]).then(async ([loaded]) => {
+  if (failure) return;
   models = loaded;
-  build(stored.save);
-  start.disabled = false; start.textContent = stored.save ? 'Continue' : 'Start'; $('pitch').textContent = game.level.pitch; start.focus();
+  if (await open(stored.save)) welcome(stored.save ? 'Continue' : 'Start');
   if (debug) Object.assign(window, { lastIce: {
-    get game() { return game; }, get world() { return world; }, get bear() { return bear; }, get prints() { return prints; }, follow, renderer, script,
+    get game() { return game; }, get world() { return world; }, get bear() { return bear; }, get prints() { return prints; }, follow, script, light: SHARE, get renderer() { return renderer; },
+    get graphics() { return { backend: graphics.backend, requested, reason: graphics.reason, gpu: graphics.gpu, frames, failure, fault }; },
     /** Runs a recorded input at some steps per picture. */
     run(inputs: Input[], perFrame: number) { menu.hidden = true; hud.hidden = false; script.push(...inputs); scripted = perFrame; },
-    load(level: number) { build(undefined, level); },
+    load(level: number) { return open(undefined, level); },
     end(at: number) { ending = at; },
     stop() { scripted = 0; },
   } });
   requestAnimationFrame(frame);
-}).catch((error: unknown) => { console.error(error); start.textContent = 'Could not load. Reload the page'; });
+}).catch((error: unknown) => { console.error(error); if (!failure) start.textContent = 'Could not load. Reload the page'; });

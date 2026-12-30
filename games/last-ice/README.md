@@ -2,7 +2,7 @@
 
 ## Rendering direction
 
-Last Ice follows the [mandatory WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and [game agent instructions](AGENTS.md). WebGPU is the required automatic default target, with WebGL 2 reserved for compatibility. The existing WebGL 2 renderer is migration debt, not a completed WebGPU implementation. New rendering work must use WebGPURenderer and TSL/node materials; preserve the working legacy path only during the qualified migration. Actual WebGPU startup, rendered frames and screenshot evidence are required before claiming support.
+Last Ice follows the [mandatory WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and its [agent instructions](AGENTS.md). It draws with WebGPU, through Three.js `WebGPURenderer` and node materials (TSL). Where WebGPU is missing, does not start or is only software, the same renderer draws the same picture with WebGL 2. There is no second set of shaders. When the graphics card is lost the page reloads and goes on from the last save; after a second loss within ten minutes it uses WebGL 2.
 
 A third-person action-adventure for a laptop or desktop, in the spirit of the classic tomb games, with a polar bear. Hot water from a drilling station is hollowing out the glacier and the sea no longer freezes. Siku leaves her cub on the last floe and goes in to stop it.
 
@@ -28,7 +28,11 @@ npm run dev
 |---|---|
 | `npm test` | Tests the rules in Node. An automated player finishes both levels with the buttons a player has |
 | `npm run build` | Checks types and writes the static site to `dist/` |
-| `npm run test:browser` | Plays the built game in Chromium with Playwright, which has to be installed; pictures go to `test-results/`. About an hour a level without a graphics card: pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2 |
+| `npm run test:backend` | Checks in a browser which graphics the built game really uses, that it falls back when WebGPU is missing, and that it does not when WebGPU is asked for. In software; `-- --gpu` uses the graphics card and the installed Chrome, and also checks what a player gets |
+| `npm run test:browser` | Plays the built game in a browser; pictures go to `test-results/`. Slow without a graphics card: run `node e2e/keys.mjs --gpu` and `node e2e/play.mjs --gpu` instead, or pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2. `--backend=webgl2` plays the fallback |
+| `node e2e/views.mjs dist pictures 1` | Takes the same pictures of a level on the graphics card every time, to compare two versions |
+
+The browser checks need a build in `dist/`, and without a graphics card `npx playwright install chromium`.
 
 ## Play
 
@@ -46,11 +50,14 @@ The game saves at every checkpoint in the browser. Nothing found or solved is lo
 ## How it is built
 - `src/sim` holds the rules and the level and uses no browser or drawing code. It runs in fixed steps of 1/60 second, so the same input gives the same run.
 - `src/sim/level.ts` says what a level is made of; `glacier.ts` and `ship.ts` are the two levels. A level is mostly one list: ice or steel that is added and rooms that are carved out of it. `solid.ts` turns the list into boxes to collide with, and `src/view/terrain.ts` turns the same list into the glacier you see. The visible surface only moves into the ice, never out of it.
-- `src/view` draws the state of the game with Three.js on WebGL 2. WebGPU is being developed in Arctic Leap and is not used here yet.
+- `src/view` draws the state of the game with Three.js on WebGPU, or on WebGL 2 where that is not there. `renderer.ts` chooses; the canvas tells which one it became (`data-backend`, `data-backend-reason`). `tests/rendering.test.ts` keeps GLSL and the old renderer out.
+- `src/view/solid.ts` is the material of everything that is lit. A look is added as a skin: a function that changes colour, roughness, metal and relief. Materials with the same skins share one shader.
 - `src/view/world.ts` puts the scene together from parts that do not know each other: `nature` (ice, snow, water, sky, light), `station`, `ship-outside`, `ship-inside`, `things` (what she finds) and `machines` (levers, valves, drones). `stage.ts` holds what they share, `photos.ts` makes materials from photographs without texture coordinates, and `kit.ts` builds steel parts and merges them, so that thousands of parts cost a few draw calls.
 - `src/view/light-*.ts` draw the light: `light-pipeline` runs the steps of one picture (contact shadows, the scene, light in the air, glow, the eye, the film), `light-shade` gives every material the soft shadows, `light-smoke` draws steam, breath and snow, and `light-prints` keeps the paw prints.
 - What is drawn may not look solid where nothing collides: new solid things go in the level's list of boxes first.
 - `src/audio.ts` makes all sound.
-- Add `?debug` to the address to reach the running game as `lastIce` in the console.
+- Add `?debug` to the address to reach the running game as `lastIce` in the console. `?debug&backend=webgpu` or `webgl2` uses that one or nothing; `lastIce.graphics` says what draws and why.
 
-Not measured yet: frame rates on real laptops. When pictures come too slowly the game lowers its own resolution step by step. "Low graphics" on the title page draws fewer pixels and leaves out the glow, contact shadows and light beams. The second round of visual work was done without a limit on cost, at the owner's wish; a round for speed comes later.
+Before a level is shown, `light-ready.ts` has all its shaders made side by side; the start button counts. Level 2 takes 12 to 28 seconds on a laptop with an Intel Arc.
+
+Measured there at 1280 x 720 on high graphics, in Chrome: level 1 about 20 ms a picture on its title page, level 2 between 60 and 81 ms in play, much like the WebGL version before it. Other laptops were not measured. [Level 1](docs/webgpu-comparison-1.jpg) and [level 2](docs/webgpu-comparison-2.jpg) show the old version on the left and WebGPU on the right; the lamps inside the ship shine differently because the old shader came out wrong on that laptop. When pictures come too slowly the game lowers its own resolution step by step. "Low graphics" on the title page draws fewer pixels and leaves out the glow, contact shadows and light beams. The second round of visual work was done without a limit on cost, at the owner's wish; a round for speed comes later.
