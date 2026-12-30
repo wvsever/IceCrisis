@@ -18,8 +18,10 @@ const color = diffuseColor, rough = property('float', 'sRough'), metal = propert
 const ids = new WeakMap<object, number>(); let last = 0;
 const idOf = (o: object) => { let n = ids.get(o); if (!n) ids.set(o, n = ++last); return n; };
 
+/** One node for each name: every new node of a texture would take one of the 16 places for textures. */
+const owned = new Map<string, N>();
 /** A number, vector, colour or texture of the material that is being drawn, from its `own`. It is not part of the shader, so materials can share one. For a picture: `own('map', 'texture').sample(at)`, then `.level(0)`, `.grad(x, y)` as needed. */
-export const own = (name: string, type: string): N => materialReference(`own.${name}`, type);
+export const own = (name: string, type: string): N => { const key = `${type} ${name}`; let n = owned.get(key); if (!n) owned.set(key, n = materialReference(`own.${name}`, type)); return n; };
 
 class Shading extends PhysicalLightingModel {
   /** Fur and hollows change the light from all around after it has been worked out. */
