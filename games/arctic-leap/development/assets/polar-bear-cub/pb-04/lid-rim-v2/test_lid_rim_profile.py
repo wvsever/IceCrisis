@@ -1,5 +1,8 @@
 """Numerical fixtures; actual producer geometry is checked in the review build."""
 import unittest
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 import numpy as np
 from lid_rim_profile import refine, RELIEF_M
 
@@ -45,4 +48,6 @@ class RimTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(argv=[__file__])
+    result = unittest.main(argv=[__file__], exit=False).result
+    if not result.wasSuccessful():
+        raise RuntimeError("Orbital rim tests failed")

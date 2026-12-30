@@ -57,6 +57,6 @@ jobs:
         if: always()
         with:
           name: arctic-pb04-lid-rim-${{ env.HEAD_SHA }}
-          path: ${{ runner.temp }}/pb11
-          if-no-files-found: warn
+          path: ${{ runner.temp }}/pb04-rim
+          if-no-files-found: error
           retention-days: 30
