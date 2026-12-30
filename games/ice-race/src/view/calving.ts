@@ -35,7 +35,7 @@ export class Calving {
 
   update(falls: readonly Fall[], seconds: number, ear: Vector3) {
     this.sets.forEach((set, n) => {
-      const fall = falls.find((f) => f.id % 4 === n);
+      const fall = falls.find((f) => !f.big && f.id % 4 === n);
       set.root.visible = !!fall;
       if (!fall) { set.id = -1; return; }
       const { spot, t } = fall, face = this.faces[spot.wall]![SPOTS[spot.wall]!.indexOf(spot)]!, near = clamp(1.15 - Math.hypot(spot.x - ear.x, spot.z - ear.z) / 130);

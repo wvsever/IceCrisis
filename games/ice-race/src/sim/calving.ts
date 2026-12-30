@@ -11,6 +11,7 @@ const EVERY = 540;
 export const WARNING = 3, LASTS = 7.5;
 
 export interface Spot { /** 0 is the glacier, 1 the cliffs. */ wall: number; s: number; /** Where it hits the water. */ x: number; z: number; /** Direction of the fall, away from the wall. */ dx: number; dz: number; /** Height from which it falls. */ high: number; /** Seconds in the air. */ air: number; /** Height of the waves it makes, in metres. */ power: number }
+export interface Fall { /** The same for as long as this fall lasts. */ id: number; spot: Spot; /** Seconds since it hit the water; below zero before. */ t: number; /** One of the waves of a great collapse. */ big?: boolean }
 const spot = (wall: number, part: number, high: number, power: number): Spot => {
   const s = part * LENGTH, { x, z, tx, tz } = pointAt(s, -(bank(s, -1).edge - 3.5));
   return { wall, s, x, z, dx: -tz, dz: tx, high, air: Math.sqrt((2 * high) / G), power };
@@ -20,17 +21,29 @@ export const SPOTS: readonly (readonly Spot[])[] = [
   [[0.518, 14], [0.538, 15], [0.557, 13], [0.578, 15], [0.598, 13]].map(([part, high]) => spot(1, part!, high!, 2.2)),
 ];
 
-export interface Fall { /** The same for as long as this fall lasts. */ id: number; spot: Spot; /** Seconds since it hit the water; below zero before. */ t: number }
+/**
+ * Twice in a race a whole part of the glacier comes down: in the second lap and in the third, just before the leader gets there.
+ * `part` is where on the lap; it begins to crumble when the leader has raced `at` laps, and the front hits the water `CRUMBLES` seconds later. Each sends out two waves.
+ */
+export const CRUMBLES = 6, NEVER = 1e9;
+export const COLLAPSES = [{ part: [0.298, 0.342], at: 1.018, waves: [[0.324, 0, 4.4], [0.309, 1.7, 3.2]] }, { part: [0.356, 0.384], at: 2.06, waves: [[0.367, 0, 4.2], [0.377, 1.5, 3]] }] as const;
+const BIG = COLLAPSES.map((c) => c.waves.map(([part, late, power]) => ({ late, spot: spot(0, part, 12, power) })));
 /** A number from 0 to 1 that looks like chance. Whole numbers only, so it is the same in every browser. */
 const chance = (seed: number, a: number, b: number) => { let v = (seed ^ Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b)) >>> 0; v = Math.imul(v ^ (v >>> 15), 0x2c1b3c6d) >>> 0; v = Math.imul(v ^ (v >>> 12), 0x297a2d39) >>> 0; return ((v ^ (v >>> 15)) >>> 0) / 4294967296; };
 
-/** What is falling or making waves at a tick. */
-export function fallsAt(seed: number, tick: number): Fall[] {
+/** Seconds since each great collapse; below zero before. */
+export const collapsesAt = (great: readonly number[], tick: number) => great.map((hit) => (tick - hit) * TICK);
+
+/** What is falling or making waves at a tick; `great` holds the ticks at which the great collapses hit the water. */
+export function fallsAt(seed: number, tick: number, great: readonly number[] = []): Fall[] {
   const list: Fall[] = [];
   if (tick < 0) return list;
-  const slot = Math.floor(tick / EVERY);
+  const slot = Math.floor(tick / EVERY), since = collapsesAt(great, tick);
+  since.forEach((ago, n) => BIG[n]!.forEach(({ late, spot }, k) => { const t = ago - late; if (t > -CRUMBLES - 2 && t < LASTS) list.push({ id: 1e6 + n * 2 + k, spot, t, big: true }); }));
   for (let wall = 0; wall < SPOTS.length; wall++) for (let n = Math.max(0, slot - 1); n <= slot; n++) {
     const t = (tick - (n * EVERY + 290 + Math.floor(chance(seed, n, wall) * 240))) * TICK, here = SPOTS[wall]!, at = here[Math.floor(chance(seed, n, wall + 7) * here.length)]!;
+    // Once a great collapse begins nothing small comes loose from the glacier for a while, and never again where the front is gone. What was loose still falls.
+    if (wall === 0 && since.some((ago, k) => { const loose = ago - t - at.air - WARNING, [a, b] = COLLAPSES[k]!.part; return loose > -CRUMBLES && (loose < 5 || (at.s > a * LENGTH && at.s < b * LENGTH)); })) continue;
     if (t > -at.air - WARNING && t < LASTS) list.push({ id: n * 2 + wall, spot: at, t });
   }
   return list;

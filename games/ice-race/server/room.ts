@@ -127,6 +127,6 @@ export class Room {
   }
   private show() {
     const race = this.race!, boats = race.boats.map(pack), keys = this.grid.map((id) => this.members.find((m) => m.id === id)?.key ?? IDLE);
-    for (const m of this.members) this.say(m, { t: 'state', tick: race.tick, ack: m.ack, boats, fish: race.fish, seed: race.seed, keys }, true);
+    for (const m of this.members) this.say(m, { t: 'state', tick: race.tick, ack: m.ack, boats, fish: race.fish, seed: race.seed, great: race.great, keys }, true);
   }
 }
