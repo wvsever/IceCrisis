@@ -11,7 +11,7 @@ import numpy as np
 from af_contracts import canonical
 from af_contracts.errors import ContractError
 
-from .compose import GLACIER, ROOT, SEAICE, TERRAIN, centreline
+from .compose import ROOT, STRUCTURES, TERRAIN, centreline
 
 sys.path.insert(0, str(ROOT / "producer"))
 from af_producer.glb import read_glb  # noqa: E402
@@ -85,10 +85,15 @@ def _triangles(built: Path, asset_id: str) -> dict[str, np.ndarray]:
     return {mesh.name.rsplit("/", 1)[0]: mesh.positions[mesh.indices] for mesh in read_glb(str(Path(built) / asset_id / f"{stem}-lod0.glb"))}
 
 
+def asset_triangles(built: Path, asset_id: str) -> np.ndarray:
+    """All LOD0 triangles of an asset in its own frame."""
+    return np.concatenate(list(_triangles(built, asset_id).values()))
+
+
 def scene_surfaces(scene: dict[str, Any], built: Path) -> dict[str, Surface]:
     """World-space LOD0 surfaces of the scene, by asset."""
     result = {}
-    for asset_id in (TERRAIN, GLACIER, SEAICE):
+    for asset_id in sorted({instance["assetId"] for instance in scene["instances"]}):
         nodes, placed = _triangles(built, asset_id), []
         for instance in scene["instances"]:
             if instance["assetId"] == asset_id:

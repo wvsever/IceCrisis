@@ -8,6 +8,7 @@ import { normalizeLighting } from './lighting.js';
 import { chooseLevel, distanceToBox, parseLodNode, summarizeLods } from './lod.js';
 import { MATERIAL_NAMES, createMaterials, createTexture, normalizeMaterials } from './materials.js';
 import { createCellTexture, createNoiseTexture, createWaveTexture } from './noise.js';
+import { STRUCTURE_MATERIAL, createSurfaceTextures, normalizeSurfaces } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
 import { createAtmosphere } from './sky.js';
 import { createWater } from './water.js';
@@ -69,10 +70,13 @@ export async function createRuntime(pkg, options) {
     const sun = owned.sun = createSun({ mapSize: shadowMapSize });
 
     // Materials
-    const tables = file('material-table');
-    if (tables.length !== 1) throw new Error(`Expected one material table, found ${tables.length}`);
-    const [materialAsset, table] = tables[0], folder = table.path.includes('/') ? table.path.slice(0, table.path.lastIndexOf('/') + 1) : '';
-    const specs = normalizeMaterials(pkg.json(table.bytes));
+    // One table of landscape materials, and at most one of structure surfaces, told apart by surfaceIndex.
+    const tables = file('material-table').map(([asset, table]) => ({ asset, json: pkg.json(table.bytes), folder: table.path.slice(0, table.path.lastIndexOf('/') + 1) }));
+    const ofSurfaces = t => t.json.materials?.some?.(m => m.surfaceIndex !== undefined) ?? false;
+    const [landscape, ...extra] = tables.filter(t => !ofSurfaces(t)), [surfaceSet, ...more] = tables.filter(ofSurfaces);
+    if (!landscape || extra.length || more.length) throw new Error(`Expected one material table and at most one surface table, found ${tables.length}`);
+    const { asset: materialAsset, folder } = landscape;
+    const specs = normalizeMaterials(landscape.json);
     const noise = createNoiseTexture(), waves = createWaveTexture();
     const stones = createCellTexture(), flakes = createCellTexture({ cells: 9, seed: 23, tilt: 0.45, dish: -0.55, edge: 0.7, rim: 0.12 });
     owned.textures.push(noise, waves, stones, flakes);
@@ -92,7 +96,16 @@ export async function createRuntime(pkg, options) {
         }
         maps.set(name, set);
       }
-      owned.materials = createMaterials(specs, maps, { noise, stones, flakes }, { shadowPosition: shadowReceiver(sun.shadow) });
+      let structures = null;
+      if (surfaceSet) {
+        structures = await createSurfaceTextures(normalizeSurfaces(surfaceSet.json), path => {
+          const f = surfaceSet.asset.files.get(surfaceSet.folder + path);
+          if (!f) throw new Error(`Surface map ${path} is not in ${surfaceSet.asset.descriptor.assetId}`);
+          return f.bytes;
+        }, anisotropy);
+        owned.textures.push(...Object.values(structures));
+      }
+      owned.materials = createMaterials(specs, maps, { noise, stones, flakes, structures }, { shadowPosition: shadowReceiver(sun.shadow) });
     });
 
     // Geometry: <assetId>/<part> -> level -> { mesh, error, box }
@@ -116,7 +129,11 @@ export async function createRuntime(pkg, options) {
             node.traverse(o => { if (o.isMesh) meshes.push(o); });
             for (const mesh of meshes) {
               const name = mesh.material.name;
-              if (!MATERIAL_NAMES.includes(name)) throw new Error(`${l.node}: unknown material ${name}`);
+              if (name === STRUCTURE_MATERIAL) {
+                const tint = mesh.geometry.getAttribute('_aftint');
+                if (!owned.materials.has(name)) throw new Error(`${l.node}: the scene has no surface table`);
+                if (!tint || tint.itemSize !== 4 || !tint.normalized || !mesh.geometry.getAttribute('uv')) throw new Error(`${l.node}: _AFTINT must be a normalized VEC4, with TEXCOORD_0`);
+              } else if (!MATERIAL_NAMES.includes(name)) throw new Error(`${l.node}: unknown material ${name}`);
               // GLTFLoader lowercases custom attributes, so _AFMASK arrives as _afmask.
               const mask = mesh.geometry.getAttribute('_afmask');
               if (!mask || mask.itemSize !== 4 || !mask.normalized) throw new Error(`${l.node}: _AFMASK must be a normalized VEC4`);
@@ -210,6 +227,8 @@ export async function createRuntime(pkg, options) {
         sun.position.fromArray(light.direction); sun.updateMatrixWorld();
         sun.intensity = light.sunLux * light.exposure; sun.color.setRGB(...profile.sun.color);
         sun.castShadow = light.sunLux > 0;
+        const lamps = owned.materials.get(STRUCTURE_MATERIAL)?.userData.exposure;
+        if (lamps) lamps.value = light.exposure;
         scene.environment = atmosphere.environment(renderer);
         const lods = chooseLods(spec);
         placeLods(lods);

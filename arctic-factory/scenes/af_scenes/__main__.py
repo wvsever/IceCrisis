@@ -32,7 +32,8 @@ def _compose(arguments: argparse.Namespace) -> None:
         raise ContractError("--commit must be a full 40-digit commit SHA")
     layout = read_layout(arguments.layout)
     store.mkdir(parents=True, exist_ok=True)
-    descriptors = compose(layout, arguments.built, arguments.materials, arguments.commit, store, arguments.profile, arguments.dirty)
+    descriptors = compose(layout, arguments.built, arguments.materials, arguments.commit, store, arguments.profile, arguments.dirty,
+                          arguments.surfaces)
     if arguments.registry:
         arguments.registry.parent.mkdir(parents=True, exist_ok=True)
         arguments.registry.write_bytes(canonical.serialize(registry(descriptors)) + b"\n")
@@ -59,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("--layout", required=True, type=Path)
     command.add_argument("--built", required=True, type=Path, help="output of python -m af_producer build")
     command.add_argument("--materials", required=True, type=Path, help="output of python -m af_producer.materials")
+    command.add_argument("--surfaces", type=Path, help="output of python -m af_producer.structures.textures; needed for structures")
     command.add_argument("--commit", required=True, help="commit the inputs were built from")
     command.add_argument("--store", required=True, type=Path)
     command.add_argument("--profile", choices=PROFILES, default="full")

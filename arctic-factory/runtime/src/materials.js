@@ -1,5 +1,6 @@
 // The four contract materials as TSL node materials. World-space projection keeps texel density constant
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
+import { STRUCTURE_MATERIAL, createStructureMaterial } from './structure.js';
 import {
   DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
   NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture,
@@ -82,9 +83,10 @@ const toView = n => normalize(cameraViewMatrix.transformDirection(normalize(n)))
  * specs: Map from normalizeMaterials; textures: Map name -> { baseColor, normal, orm }; noise: shared macro noise;
  * stones and flakes: createCellTexture() maps of loose blocks and of broken ice.
  * shadowPosition: world position used for shadow lookups, see shadowReceiver() in shadows.js.
+ * structures: createSurfaceTextures() arrays, only for scenes with structures.
  * Geometry must carry `_afmask` (R snow, G ambient occlusion, B wetness, A relative light path in ice).
  */
-export function createMaterials(specs, textures, { noise, stones, flakes }, { shadowPosition = positionWorld } = {}) {
+export function createMaterials(specs, textures, { noise, stones, flakes, structures = null }, { shadowPosition = positionWorld } = {}) {
   const mask = attribute('_afmask', 'vec4');
   const N = normalWorldGeometry;
   /**
@@ -376,5 +378,6 @@ export function createMaterials(specs, textures, { noise, stones, flakes }, { sh
   return new Map([
     ['af-rock', rock], ['af-snow', snow],
     ['af-sea-ice', ice('af-sea-ice', 0.35, 0.35)], ['af-glacial-ice', glacier],
+    ...(structures ? [[STRUCTURE_MATERIAL, createStructureMaterial(structures, { mask, macro, nearness, viewDistance, snowSurface, snowCover, finish })]] : []),
   ]);
 }
