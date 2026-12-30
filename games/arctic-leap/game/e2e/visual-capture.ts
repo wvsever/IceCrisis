@@ -9,6 +9,7 @@ import { courseProfile } from '../src/world/generate';
 import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
 import { driveTape, startReplay } from './replay-harness';
 import { analyzeCapturedMotion } from './visual-capture-motion';
+import { ISOLATED_BACKGROUND } from '../src/rendering/diagnostic-isolation';
 import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, captureBuildInventory, type AssetReceipt } from './runtime-evidence.mjs';
 import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureManifest, type CaptureSettings, type CaptureCase } from './visual-capture-contract';
 
@@ -31,7 +32,7 @@ async function snapshot(page: Page) {
       context: h.gpu10Context(),
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       drawn: { quality: drawn.quality, renderer: drawn.renderer, hair: drawn.hair ?? null,
-        width: canvas.width, height: canvas.height, main: drawn.passes.main },
+        width: canvas.width, height: canvas.height, main: drawn.passes.main, mirror: drawn.passes.mirror },
     };
   });
 }
@@ -60,6 +61,13 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
         (mode === 'coat' ? presentation.shellLayers <= 0 : presentation.shellLayers !== 0 || presentation.furLocks !== 0) ||
         (mode === 'wireframe' && presentation.meshes.some(mesh => !mesh.wireframe)))
       throw Error('Presented diagnostic surface or lighting does not match requested mode');
+    const isolation = diagnostic.isolation;
+    if (isolation?.mode !== settings.diagnosticEnvironment || (isolation && (!isolation.fogDisabled ||
+        !isolation.environmentLightingRetained || !isolation.visibleBearRoot || isolation.hiddenRootCount <= 0 ||
+        isolation.visibleOverlay !== (settings.diagnosticPose === 'skeleton') ||
+        isolation.backgroundLinearRGB.length !== 3 || isolation.backgroundLinearRGB.some(value => value !== ISOLATED_BACKGROUND) ||
+        frame.drawn.mirror.calls !== 0 || frame.drawn.mirror.triangles !== 0)))
+      throw Error('Missing or inconsistent isolated bear presentation');
     const pose = diagnostic.pose;
     if (pose?.mode !== settings.diagnosticPose || (pose && (pose.joints.length === 0 || pose.limbs.length !== 4 ||
         pose.pawContacts.length !== 4 || !pose.clips.length || (pose.mode === 'skeleton' ? pose.overlaySegments <= 0 : pose.overlaySegments !== 0))))
@@ -214,7 +222,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         ...(settings.diagnosticView ? { vptCamera: settings.diagnosticView } : {}),
         ...(settings.diagnosticLight ? { vptLight: settings.diagnosticLight } : {}),
         ...(settings.diagnosticSurface ? { vptSurface: settings.diagnosticSurface } : {}),
-        ...(settings.diagnosticPose ? { vptPose: settings.diagnosticPose } : {}) } });
+        ...(settings.diagnosticPose ? { vptPose: settings.diagnosticPose } : {}),
+        ...(settings.diagnosticEnvironment ? { vptEnvironment: settings.diagnosticEnvironment } : {}) } });
     const assetReceipts = await Promise.all(receipts);
     const assets = verifyAssetReceipts(expectedPaths, assetReceipts, files);
     if (assets.files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)
