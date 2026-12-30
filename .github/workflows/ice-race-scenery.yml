@@ -1,6 +1,12 @@
 name: Ice Race scenery screenshots
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'games/ice-race/**'
+      - 'games/arctic-leap/game/public/models/**'
+      - '.github/workflows/ice-race-scenery.yml'
   pull_request:
     paths:
       - 'games/ice-race/**'
