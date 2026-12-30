@@ -1,0 +1,377 @@
+"""Original synthetic, glacially carved fjord terrain (AF-TERRAIN-001).
+
+The relief is process based rather than summed noise: fluvial incision of a
+tilted basalt plateau lays out the drainage, valley glaciers widen the
+tributaries into U shapes and bite cirques, the trunk glacier then cuts a deep
+trough across them (truncated spurs, hanging valleys), and finally cliffs shed
+gullies, ledges and debris cones.  Artistic source, not surveyed geography.
+"""
+from dataclasses import dataclass
+import numpy as np
+from .fields import (F, smoothstep, smin, smax, perlin, fbm, upsample, refine, blur, grad,
+                     shifted, sample)
+from . import erosion as er
+
+X0, X1, Z0, Z1 = -6000.0, 6000.0, -11000.0, 1000.0
+SIZE = 12000.0
+TILES = 12
+TERMINUS_Z = -7000.0
+SEED = 20260
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    n: int            # cells per side of the working grid
+    fluvial: tuple    # iterations at the three drainage stages
+    lod_errors: tuple  # near-channel vertex error thresholds, metres
+    glacier: tuple    # glacier parameter grid (rows, cols) cells
+    floe_detail: int
+
+
+PROFILES = {
+    "full": Profile("full", 3072, (50, 14, 5), (1.9, 7.0, 16.0), (384, 768), 3),
+    "fixture": Profile("fixture", 384, (12, 5, 2), (8.0, 20.0, 50.0), (96, 192), 1),
+}
+
+
+def centreline(z):
+    """x of the fjord axis: a gentle S so the glacier stays visible from the mouth."""
+    z = np.asarray(z, np.float64)
+    t = -z / 1000.0
+    return 330 * np.sin(t * 0.62) + 120 * np.sin(t * 1.31 + 0.5) - 120 * np.sin(0.5) - 25 * t
+
+
+def half_width(z, side, seed=SEED):
+    """Water-level half width before spurs, gullies and talus are added."""
+    z = np.asarray(z, F)
+    w = 560 + 95 * perlin(z / 2300, np.full_like(z, 3.3 + 9 * side), seed + 5) \
+        + 60 * perlin(z / 820, np.full_like(z, 7.1 + 9 * side), seed + 6)
+    w = w + 900 * smoothstep(-900, 1000, z) ** F(1.6)       # flared mouth
+    return w + 240 * smoothstep(-8200, -10800, z)           # accumulation basin
+
+
+class Terrain:
+    """Working grid fields.  Use :func:`build_terrain`."""
+
+    def __init__(self, n, h, disp, masks):
+        self.n, self.d, self.h, self.disp, self.masks = n, SIZE / n, h, disp, masks
+
+    def positions(self):
+        c = np.arange(self.n + 1) * self.d
+        p = np.empty((self.n + 1, self.n + 1, 3), F)
+        p[..., 0] = (c + X0)[None] + self.disp[0]
+        p[..., 1] = self.h
+        p[..., 2] = (c + Z0)[:, None] + self.disp[1]
+        return p
+
+    def height_at(self, x, z):
+        """Surface height; undoes the horizontal cliff relief by fixed point iteration."""
+        x, z = np.broadcast_arrays(np.asarray(x, np.float64), np.asarray(z, np.float64))
+        u, v = x, z
+        for _ in range(5):
+            r, c = (v - Z0) / self.d, (u - X0) / self.d
+            u, v = x - sample(self.disp[0], r, c), z - sample(self.disp[1], r, c)
+        out = sample(self.h, (v - Z0) / self.d, (u - X0) / self.d)
+        return float(out) if out.ndim == 0 else out
+
+    heightAt = height_at
+
+
+def _axes(n):
+    c = np.arange(n + 1, dtype=np.float64) * (SIZE / n)
+    return (c + X0).astype(F)[None, :], (c + Z0).astype(F)[:, None]
+
+
+def _bed_table(seed, lo, hi, tmin, tmax, contrast):
+    """Random bedded sequence: monotone elevation remap with hard and soft beds."""
+    rng = np.random.Generator(np.random.PCG64(seed))
+    s, g, hard = [lo], [lo], []
+    while s[-1] < hi:
+        a, b = rng.uniform(tmin, tmax, 2)
+        a *= rng.choice([.45, .8, 1.3, 2.8]); lohi = contrast * rng.uniform(.6, 1.15)
+        lohi = min(lohi, .88)
+        slope_soft = 1 - lohi
+        slope_hard = (a + b * (1 - slope_soft)) / a     # each couplet preserves thickness
+        for t, k in ((a, slope_hard), (b, slope_soft)):
+            s.append(s[-1] + t); g.append(g[-1] + t * k); hard.append(k)
+    return np.array(s), np.array(g)
+
+
+def trough(x, z, seed):
+    """Signed shore distance and the trunk-glacier envelope."""
+    cx = centreline(z).astype(F)
+    d = x - cx
+    out = None
+    warp = 70 * perlin(x / 900, z / 900, seed + 11) + 26 * perlin(x / 310, z / 310, seed + 12)
+    for side in (0, 1):
+        s = -1 if side == 0 else 1
+        w = half_width(z, side, seed)
+        q = s * d - w + warp
+        # wall steepness, height of the steep part and the shoulder above it
+        t1 = perlin(z / 1500, np.full_like(z, 20 + 7 * side), seed + 13)
+        steep = (2.45 if side == 0 else 1.95) + .55 * t1
+        hi = (900 if side == 0 else 700) + 260 * perlin(z / 1900, np.full_like(z, 41 + 7 * side), seed + 14)
+        shoulder = .62 if side == 0 else .85
+        qs = hi / steep
+        wall = np.where(q < qs, steep * q, hi + (q - qs) * shoulder)
+        wall = wall - 40 * np.exp(-((q - qs) / 130) ** 2)
+        depth = 230 + 60 * smoothstep(0, -6000, z) - 150 * smoothstep(-8000, -11000, z)
+        u = np.clip(1 + q / w, 0, 1)
+        bed = -depth * (1 - u ** F(3.4))
+        # the trough head climbs into a headwall with an ice-filled saddle
+        head = smoothstep(-9500, -10900, z)
+        col = 1 - .8 * np.exp(-((d - 160) / 330) ** 2) + .25 * perlin(x / 420, z / 700, seed + 15)
+        bed = bed + head * (150 + 1650 * col)
+        wall = np.maximum(wall, bed)
+        e = np.where(q < 0, bed, wall)
+        out = (q, e) if out is None else (np.where(d < 0, out[0], q), np.where(d < 0, out[1], e))
+    return out[0].astype(F), out[1].astype(F), d.astype(F)
+
+
+def build_terrain(profile="full", seed=SEED, clock=None):
+    p = PROFILES[profile] if isinstance(profile, str) else profile
+    tick = clock or (lambda name: None)
+    n = p.n
+    s1, s2, s3, s4 = max(96, min(192, n // 4)), min(384, max(192, n // 2)), min(768, n), min(1536, n)
+
+    # -- 1. preglacial plateau and fluvial network ----------------------------
+    x, z = _axes(s1)
+    q, _, dax = trough(x, z, seed)
+    west = smoothstep(500, -900, dax)                       # layered plateau side
+    plate = 1210 + 130 * fbm(x / 5200, z / 5200, seed + 20, 3) + 150 * west \
+        + 110 * smoothstep(-3000, -9500, z) * (1 - .4 * west)
+    plate = plate + (1 - west) * (270 + 260 * fbm(x / 2100, z / 2100, seed + 21, 3))
+    plate = plate - 420 * smoothstep(-1500, 900, z) ** F(1.5)
+    h = plate + 0.03 * np.minimum(q, 6000) + 30 * fbm(x / 420, z / 420, seed + 22, 3)
+
+    def base_level(z):
+        # Tributaries graded well above the fjord become hanging valleys.
+        b = 250 + 270 * perlin(z / 1150, 5.5 + 2.2 * np.ones_like(z), seed + 23)
+        return np.clip(b, 45, 480) * (1 - .75 * smoothstep(-900, 700, z))
+
+    def outlet(n_):
+        xx, zz = _axes(n_)
+        qq, ee, dd = trough(xx, zz, seed)
+        coast = 520 + 260 * fbm(xx / 1500, np.full_like(xx, .7), seed + 24, 3)
+        return xx, zz, qq, ee, dd, ((qq < -290) & (zz > -9900)) | (zz > coast), coast
+
+    for i, (n_, dtk) in enumerate(((s1, 3.0), (s2, .9))):
+        d = SIZE / n_
+        xx, zz, qq, ee, dd, base, coast = outlet(n_)
+        if i:
+            h = refine(h, n_)
+        h = np.where(base, np.broadcast_to(base_level(zz), h.shape), h).astype(F)
+        ws = smoothstep(500, -900, dd)
+        kmap = (1.12 - .42 * ws) * np.exp(.55 * fbm(xx / 1300, zz / 1300, seed + 25, 2))
+        lim = 1.32 + .2 * ws + .25 * perlin(xx / 800, zz / 800, seed + 26)
+        h, dr = er.stream_power(h, base, d, p.fluvial[i], dtk / p.fluvial[i], uplift=0,
+                                smax=lim, fill_every=1 if i == 0 else 4, kmap=kmap.astype(F),
+                                rng=np.random.Generator(np.random.PCG64(seed + 27 + i)))
+    tick("terrain.fluvial")
+
+    # -- 2. valley glaciers: U-shaped tributaries, cirques -------------------
+    area = dr.area.reshape(h.shape) / F(1e6)
+    big = F(1e6)
+    inland = (qq > 60) & ~base
+    bed = np.where((area > 2.2) & inland, h, big)
+    u1 = er.parabolic_carve(h, bed, .0027, d, 560)
+    bed = np.where((area > .5) & (area <= 2.2) & inland, h, big)
+    u2 = er.parabolic_carve(h, bed, .0052, d, 380)
+    head = (area > .13) & (area <= .5) & inland & (h > 620)
+    bed = np.where(head, h - 60 * smoothstep(620, 900, h), big)
+    u3 = er.parabolic_carve(h, bed, .0095, d, 260)
+    h = smin(smin(u1, u2, 30), u3, 24)
+    tick("terrain.glacial_valleys")
+
+    # -- 3. trunk trough, coast, wall drainage --------------------------------
+    d = SIZE / s3
+    h = refine(h, s3)
+    # bend the lattice-aligned reaches a D8 network leaves behind
+    xx, zz = _axes(s3)
+    wx = 95 * perlin(xx / 760, zz / 760, seed + 28) + 34 * perlin(xx / 250, zz / 250, seed + 29)
+    wz = 95 * perlin(xx / 760, zz / 760, seed + 128) + 34 * perlin(xx / 250, zz / 250, seed + 129)
+    h = sample(h, (zz + wz - F(Z0)) / F(d), (xx + wx - F(X0)) / F(d)).astype(F)
+    x, z, q, env, dax, _, coast = outlet(s3)
+    west = smoothstep(500, -900, dax)
+    h = h + 26 * fbm(x / 300, z / 300, seed + 30, 3) * smoothstep(0, 500, q)
+    h = smin(h, env, 34)
+    zc = coast - z + 60 * perlin(x / 420, z / 420, seed + 31)
+    cenv = np.where(zc < 0, zc * F(.45), zc * (.75 + .5 * smoothstep(-.3, .5, perlin(x / 900, z / 900, seed + 32))))
+    h = smin(h, cenv.astype(F), 60)
+    sea = h < 0
+    if not sea.any():
+        raise RuntimeError("no fjord")
+    land_k = np.exp(1.0 * fbm(x / 260, z / 260, seed + 33, 3))
+    h0 = h
+    h, dr = er.stream_power(h, sea, d, p.fluvial[2], .3 / p.fluvial[2], smax=2.9, fill_every=5, kmap=land_k.astype(F),
+                            rng=np.random.Generator(np.random.PCG64(seed + 37)))
+    h = np.maximum(h, h0 - 85)
+    area3 = dr.area.reshape(h.shape)
+    tick("terrain.trough")
+
+    # -- 4. thermal relaxation and debris cones -------------------------------
+    gx, gz = grad(h, d); slope = np.sqrt(gx * gx + gz * gz)
+    rock = np.clip(1.25 + .5 * west + .5 * fbm(x / 500, z / 500, seed + 34, 2), .9, 2.4)
+    h = er.thermal(h, d, np.maximum(rock, .9) + 9 * smoothstep(260, 0, np.abs(q)), 6)
+    steep_near = blur(smoothstep(1.0, 1.7, slope), 2, 1)
+    outlet_f = smoothstep(2.5e3, 3.5e4, area3) * smoothstep(3e6, 4e5, area3)
+    pick = smoothstep(.02, .42, perlin(x / 520, z / 520, seed + 35))
+    src = (h > 4) & (h < 135) & (steep_near > .35) & (outlet_f > .02) & (z > -7600) & (q > -40) & (q < 420)
+    thick = (8 + 34 * outlet_f) * pick
+    apex = np.where(src & (thick > 5), h + thick, F(-1e6)).astype(F)
+    s = er.cones(apex, .76, d, int(1100 / d))
+    # valley-floor scree away from the fjord
+    src2 = (h > 330) & (h < 950) & (steep_near > .5) & (outlet_f > .15) & (q > 420)
+    s2_ = er.cones(np.where(src2, h + 14 * pick, F(-1e6)).astype(F), .74, d, int(700 / d))
+    s2_ = np.minimum(s2_, h + 85)                            # a drape, never a new cliff
+    s = np.maximum(s, s2_)
+    # outwash fans where the larger tributaries reach the sea: the walkable shores
+    mouth = (area3 > 1.1e6) & (h > 1) & (h < 45) & (np.abs(q) < 160) & (z > -6500) & (z < -300)
+    fan = er.cones(np.where(mouth, 15 + 5 * perlin(x / 300, z / 300, seed + 38), F(-1e6)).astype(F), .11, d, int(520 / d))
+    fan = fan + 1.6 * perlin(x / 110, z / 110, seed + 39)
+    s = np.maximum(s, np.where(fan > 0, fan, fan * 7)).astype(F)
+    s = np.where(s > -1e5, s + 6 * smoothstep(20, 60, s) * perlin(x / 90, z / 90, seed + 36), s)
+    deposit = np.maximum(s - h, 0)
+    h = np.where(s > -1e5, smax(h, s, 9), h).astype(F)
+    gx, gz = grad(h, d)
+    talus = smoothstep(1.0, 9.0, deposit) * smoothstep(1.3, .95, np.sqrt(gx * gx + gz * gz))
+    tick("terrain.talus")
+
+    # -- 5. navigable channel --------------------------------------------------
+    ax = np.abs(dax)
+    limit = np.where(ax < 390, -6 - 90 * smoothstep(390, 150, ax), (ax - 390) * F(1.1) - 6)
+    guard = z > -7350
+    h = np.where(guard, smin(h, limit.astype(F), 5), h).astype(F)
+
+    # -- 6. plateau ice cap ------------------------------------------------------
+    hb = blur(h, max(1, int(110 / d)))
+    gx, gz = grad(hb, d)
+    flat = (np.sqrt(gx * gx + gz * gz) < .24) & (hb > 960 + 120 * (1 - west)) & (h > hb - 25)
+    dist = np.where(flat, big, F(0))
+    for _ in range(int(1700 / d)):                         # chamfer distance to the ice margin
+        prev = dist
+        for dr_, dc_ in er.NB:
+            dist = np.minimum(dist, shifted(prev, dr_, dc_, big) + F(d * (dr_ * dr_ + dc_ * dc_) ** .5))
+        if np.array_equal(prev, dist):
+            break
+    ice = 2.6 * np.sqrt(np.maximum(blur(dist, 1, 1) - 15, 0))   # plastic ice-cap profile
+    ice = np.minimum(ice, 105) * smoothstep(60, 220, blur(dist, 2, 1))
+    top = blur(h, max(1, int(60 / d)))
+    h = np.where(ice > .5, h + (np.maximum(top, h - 6) - h) * smoothstep(0, 30, ice) + ice, h).astype(F)
+    tick("terrain.icecap")
+
+    # -- 7. gullies and bedding -------------------------------------------------
+    n4 = s4
+    h, talus, ice, west, q = (refine(a.astype(F), n4) for a in (h, talus, ice, west, q))
+    talus, ice = np.clip(talus, 0, 1), np.maximum(ice, 0)
+    d = SIZE / n4; x, z = _axes(n4)
+    hs = blur(h, max(1, int(40 / d)))
+    gx, gz = grad(hs, d); slope = np.sqrt(gx * gx + gz * gz)
+    bare = (1 - smoothstep(4, 25, ice))
+    rockm = smoothstep(.55, 1.25, slope) * (1 - talus) * bare
+    g = er.gullies(x, z, gx, gz, seed + 40, 210, 3 if n > 400 else 1, .52)
+    var = .55 + .6 * smoothstep(-.4, .5, perlin(x / 900, z / 900, seed + 41))
+    above = smoothstep(-25, 12, h)
+    h = h + g * (24 * rockm * var + 4.5 * talus * bare + 7 * bare * smoothstep(.2, .55, slope) * (1 - rockm)) * above
+    del g
+    tick("terrain.gullies")
+    h, talus, ice, west, slope = (refine(a.astype(F), n) for a in (h, talus, ice, west, slope))
+    talus = np.clip(talus, 0, 1); ice = np.maximum(ice, 0)
+    d = SIZE / n; x, z = _axes(n)
+    bare = 1 - smoothstep(4, 25, ice)
+    rockm = smoothstep(.6, 1.3, slope) * (1 - talus) * bare * smoothstep(-20, 6, h)
+    # strata dip gently and undulate; they fade laterally where jointing dominates
+    s = (h + .035 * x + .02 * z + refine(18 * fbm(*[a / 1700 for a in _axes(s3)], seed + 50, 2), n)).astype(F)
+    lat = refine(np.clip(.8 + .75 * fbm(*[a / 420 for a in _axes(s3)], seed + 51, 3), .22, 1), n)
+    t1, g1 = _bed_table(seed + 52, -900, 2600, 24, 74, .84)
+    t2, g2 = _bed_table(seed + 53, -900, 2600, 7, 17, .6)
+    j = refine(perlin(*[a / 46 for a in _axes(s4)], seed + 54), n)
+    # rock-only work happens on a compact list of samples
+    k = np.flatnonzero(rockm > .02)
+    X, Z = np.broadcast_to(x, h.shape).ravel()[k], np.broadcast_to(z, h.shape).ravel()[k]
+    sk, rk, lk, wk = s.ravel()[k], rockm.ravel()[k], lat.ravel()[k], west.ravel()[k]
+    off = (np.interp(sk, t1, g1).astype(F) - sk) * (1 - .3 * (1 - wk))
+    phase = np.interp(sk, t2, g2 - t2).astype(F)
+    off += phase * F(.7)
+    # each bed swells, thins and pinches out along strike
+    unit_ = np.searchsorted(t1[::2], sk).astype(F)
+    own = perlin(X / 640 + unit_ * F(1.73), Z / 640 + unit_ * F(4.31), seed + 58)
+    dh = off * lk * np.clip(F(.78) + own * F(1.9), .1, 1.1)
+    block = np.zeros_like(sk)
+    if n > 400:
+        # masonry: every bed breaks along its own joints, so blocks step at bedding planes
+        b1, b2 = (np.searchsorted(t, sk).astype(F) for t in (t1[::2], t2[::2]))
+        c1 = perlin(X / 58 + b1 * F(3.37), Z / 58 + b1 * F(5.71), seed + 55)
+        c2 = perlin(X / 23 + b2 * F(2.93), Z / 23 + b2 * F(7.13), seed + 56)
+        crisp = lambda v, w: np.clip(v * F(w), -1, 1)
+        block = 9.0 * crisp(c1, 3.6) + 3.0 * crisp(c2, 2.6)
+        dh = dh + (4.5 * j.ravel()[k]) * (F(.5) + F(.5) * lk)
+    h.ravel()[k] += dh * rk
+    if n > 400:
+        j2 = refine(perlin(*[a / 19 for a in _axes(s4)], seed + 57), n)
+        g3 = above_n(h)
+        h = h + ((1.3 * j2 + 1.4 * j) * talus + .5 * j * (1 - rockm)) * bare * g3
+    h = h.astype(F)
+    tick("terrain.strata")
+
+    # -- 8. overhanging ledges: horizontal, bedding-controlled relief -----------
+    gx, gz = grad(blur(h, max(1, int(8 / d)), 1), d)
+    sl = np.sqrt(gx * gx + gz * gz)
+    out = np.clip(phase, -5, 5) * F(.95) * lk + block
+    out = out * rk * smoothstep(.8, 1.7, sl.ravel()[k]) * smoothstep(3, 20, h.ravel()[k])
+    dx, dz = np.zeros_like(h), np.zeros_like(h)
+    dx.ravel()[k] = out                                      # one-cell filter keeps ledges from folding over
+    out = -(F(.75) * out + F(.25) * blur(dx, 1, 1).ravel()[k]) / (sl.ravel()[k] + F(1e-3))
+    dx[:] = 0
+    dx.ravel()[k], dz.ravel()[k] = gx.ravel()[k] * out, gz.ravel()[k] * out
+    rim = np.clip(np.minimum(np.arange(n + 1), np.arange(n, -1, -1)) / F(max(6, 60 / d)), 0, 1).astype(F)
+    for a in (dx, dz):                                       # the outer edge stays exactly square
+        a *= rim[None] * rim[:, None]
+    t = Terrain(n, h, (dx.astype(F), dz.astype(F)), None)
+    del phase, block, out, s, off, dh
+    t.masks = _masks(t, x, z, sl, talus, ice, s3, seed)
+    t.talus = talus
+    tick("terrain.masks")
+    return t
+
+
+def above_n(h):
+    return smoothstep(-10, 6, h)
+
+
+def _occlusion(h, d):
+    """Sky visibility from horizon angles in eight directions."""
+    occ = np.zeros_like(h)
+    for dr, dc in er.NB:
+        hor = np.zeros_like(h)
+        for k in (1, 2, 4, 8, 16):
+            dist = d * k * (dr * dr + dc * dc) ** .5
+            hor = np.maximum(hor, (shifted(h, dr * k, dc * k, F(-1e4)) - h) / F(dist))
+        occ += hor * hor / (1 + hor * hor)                    # sin^2 of the horizon
+    return 1 - occ / 8
+
+
+def _masks(t, x, z, sl, talus, ice, coarse, seed):
+    """R snow, G ambient occlusion, B wetness, A ice thickness (0..1 = 0..100 m)."""
+    h, d, n = t.h, t.d, t.n
+    step = n // coarse
+    ao = refine(_occlusion(h[::step, ::step], d * step), n)
+    fine = np.clip((blur(h, max(1, round(12 / d)), 1) - h) / F(9), -1, 1)
+    ao = np.clip(ao * (1 - .35 * np.maximum(fine, 0)) + .05 * np.maximum(-fine, 0), .12, 1)
+    gx, gz = grad(h, d)
+    slope = .5 * (np.sqrt(gx * gx + gz * gz) + sl)
+    nse = refine(fbm(*[a / 260 for a in _axes(coarse)], seed + 60, 4), n)
+    shade = -gz / np.sqrt(1 + slope * slope)                  # + faces north (-Z)
+    lim = 0.92 + .22 * smoothstep(100, 1100, h) + .2 * shade + .22 * nse + .35 * np.maximum(fine, 0) \
+        - .22 * np.maximum(-fine, 0) + .34 * talus
+    lim = lim + refine(.13 * perlin(*[a / 34 for a in _axes(min(2 * coarse, n))], seed + 61), n)
+    snow = smoothstep(lim + .1, lim - .1, slope)
+    # thin, wind-scoured cover near the sea; scree shows through
+    low = smoothstep(4, 420, h + 150 * nse)
+    snow = snow * (.38 + .62 * low) * (1 - .3 * talus * (1 - low))
+    snow = snow * smoothstep(3.0, 11, h + 5 * nse)
+    snow = np.maximum(snow, smoothstep(2, 12, ice))
+    wet = smoothstep(7.5, 1.0, h + 2.5 * nse)
+    m = np.stack([snow, ao, wet, np.clip(ice / 100, 0, 1)], -1)
+    return (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)
