@@ -58,6 +58,25 @@ function stableFrame(frame: Snapshot) {
     backend: frame.graphics.backend, completed: frame.graphics.gpuFramesCompleted ?? null };
 }
 
+/** Playwright's own style option adds an inline <style>, which the content
+ * policy of the built game refuses. A constructed sheet needs no exception. */
+async function screenshot(page: Page, css: string) {
+  const sheet = await page.evaluateHandle(css => {
+    const added = new CSSStyleSheet();
+    added.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, added];
+    return added;
+  }, css);
+  try {
+    return await page.screenshot({ type: 'png', scale: 'device', timeout: 30_000 });
+  } finally {
+    await sheet.evaluate(added => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(other => other !== added);
+    });
+    await sheet.dispose();
+  }
+}
+
 export interface CaptureRun {
   settings: CaptureSettings;
   cases: readonly CaptureCase[];
@@ -179,9 +198,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         assertHealthy();
         const before = await snapshot(page);
         requireFrame(before, settings, tick);
-        const bytes = await page.screenshot({ type: 'png', scale: 'device', timeout: 30_000,
-          style: '#stats { visibility: hidden !important; }' +
-            (item.hud ? '' : '#game > :not(canvas) { visibility: hidden !important; }') });
+        const bytes = await screenshot(page, '#stats { visibility: hidden !important; }' +
+          (item.hud ? '' : '#game > :not(canvas) { visibility: hidden !important; }'));
         const after = await snapshot(page);
         requireFrame(after, settings, tick);
         const changed = divergence(stableFrame(before), stableFrame(after), 'capture', 0);

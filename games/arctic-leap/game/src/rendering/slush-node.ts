@@ -1,15 +1,8 @@
 import { DoubleSide } from 'three';
-import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { attribute, cameraPosition, float, max, mix, positionWorld, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
-import { DAYLIGHT, type LightProfile } from './light';
-
-const hash = (p: Node<'vec2'>) => p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract();
-const noise = (p: Node<'vec2'>) => {
-  const i = p.floor(), f = p.fract();
-  const u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2)));
-  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x),
-    mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y);
-};
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { attribute, cameraPosition, float, max, mix, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
+import { DAYLIGHT, nightFill, type LightProfile } from './light';
+import { sineNoise2D as noise } from './shaders/noise';
 
 /** Material for the existing near-iceberg aOut ring, not moving-floe foam.
  * Same game-time source and fixed waterline geometry; transparent and without
@@ -28,8 +21,7 @@ export function createSlushNodeMaterial(light: LightProfile = DAYLIGHT) {
   const glow = out.oneMinus().pow(2).mul(0.55);
   const distance = cameraPosition.sub(positionWorld).length();
   const haze = float(1).sub(distance.div(230).pow(1.6).negate().exp());
-  const fill = light.night?.fill ?? [1, 1, 1];
-  const body = mix(vec3(0.05, 0.30, 0.36), vec3(0.78, 0.86, 0.90), foam).mul(vec3(fill[0], fill[1], fill[2]));
+  const body = mix(vec3(0.05, 0.30, 0.36), vec3(0.78, 0.86, 0.90), foam).mul(vec3(...nightFill(light)));
   material.colorNode = mix(body, vec3(light.haze.r, light.haze.g, light.haze.b), haze);
   material.opacityNode = max(foam.mul(0.85), glow);
   return { material, setTime(seconds: number) { time.value = seconds; } };

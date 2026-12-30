@@ -32,3 +32,11 @@ Coordination: WG-01 owns backend admission, WG-02 lifecycle, WG-04/05 and domain
 ## Evidence status
 
 Static inspection is not an exhaustive manual audit or measured GPU improvement. The automated scanner and its tests are new; require exact-head CI before claiming verified closure. Existing GPU-02 receipts are historical, not evidence for this revision. Remaining work includes review of generated inventory, domain adoption/retirement, live forced-WebGL node session and physical hardware qualification. No performance number or visual acceptance is claimed.
+
+## Reviewed roots and executable gate
+
+`game/ci/shader-retirement.ts` holds the review of every legacy root: a material, a source of GLSL that others build on, part of the renderer, or a mere mention in a comment, with its TSL counterparts. `tests/shader-inventory.test.ts` fails when a root is not reviewed, when a reviewed one loses its markers, or when a counterpart is missing or not loaded by `node-scene.ts`. It also pins the seven legacy materials that the node scene still imports helpers from; those helpers have to move out before the files can go. This corrects the list above: `contact.ts`, `water-surface.ts`, `aurora.ts` and `atmospheric-scattering.ts` are GLSL sources, and `moonlit-fish.ts` patches materials. The gate checks code only. Evidence from the browser, from real graphics cards and the approval of the owner stay necessary, and both renderers are kept.
+
+The live node scene does run on the WebGL backend of `WebGPURenderer`: `gpu-ci/live-scene.spec.mjs` draws the real `SceneView` there, in all four lights. Three has no device for that backend, so the fixture answers for the queue with `gl.finish()` and reports no timestamps. The game itself still opens only a WebGPU device or the legacy renderer; offering the forced backend to players remains with WG-01 and WG-02.
+
+Laws that stood in several copies now stand once: the haze curve of `film.ts` and `shaders/atmosphere.ts`, the colours of the sea (`ocean-palette.ts`), what the night leaves of daylight colours (`underSky`, `speckLight`), and the noises of far icebergs, pack ice and slush (`shaders/noise.ts`). GLSL and TSL forms of the waves, the sea recipe and the northern lights remain two texts, held together by the picture comparison.

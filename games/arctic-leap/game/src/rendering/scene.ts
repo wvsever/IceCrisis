@@ -39,7 +39,7 @@ import { AURORA_STEPS, auroraGlow } from './aurora';
 import { fishWaterLight } from './moonlit-fish';
 import { Sharpness } from './sharpness';
 import { createSky, skyLight } from './sky';
-import { snowLight, DAYLIGHT, type LightProfile } from './light';
+import { snowLight, DAYLIGHT, markShare, type LightProfile } from './light';
 import { bearSnowBounceTarget, estimateBearSnowCoverage, smoothBearSnowBounce, type BearLightingFrame } from './bear-snow-bounce';
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
@@ -219,6 +219,7 @@ export class SceneView {
       this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile);
       this.nodeEnvironment = new parts.NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile, undefined, this.nodeOcean);
+      if (profile.night) parts.moonlitFishNodes(this.fish, this.nodeOcean.floes, profile.night.shimmer);
     } else {
       this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
     }
@@ -233,7 +234,7 @@ export class SceneView {
     this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, parts?.nodeHair);
     this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean?.reflection ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
-    this.cues = new Cues(course, profile.night?.marks, parts);
+    this.cues = new Cues(course, profile.night?.marks, parts, parts ? markShare(profile) : 1);
     this.scene.add(this.cues.group);
     this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createNodeEffectMaterials());
     this.scene.add(this.effects.group);
@@ -401,6 +402,7 @@ export class SceneView {
       if (this.resizing) this.sharpen();
       this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
         this.higher(bear, time), climbing ? this.over(bear, time) : null, this.calm.matches);
+      this.stats?.shadowTracking(this.nodeEnvironment.shadowTracking);
       const ocean = this.nodeOcean!, { nodes } = this.graphics as WebGPUGraphics;
       ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
       ocean.look(camera);
