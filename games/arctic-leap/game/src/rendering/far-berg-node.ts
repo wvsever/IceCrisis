@@ -44,10 +44,12 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
   material.colorNode = Fn(() => {
     const local = attribute('aLocal', 'vec4'), world = positionWorld;
     const view = world.sub(cameraPosition).toVar(), distance = view.length().toVar(), smoothed = normalWorldGeometry.normalize().toVar();
-    const wall = smoothstep(0.35, 0.8, smoothed.y).oneMinus().toVar(), id = local.z.mul(100).add(0.5).floor().mul(0.37).toVar();
     // Walls are broken faces, tops are rounded snow. The face looks to the same side as the smooth normal, also in the mirrored view of the water.
     const face = dFdx(world).cross(dFdy(world)).normalize().toVar();
-    const n = mix(smoothed, face.mul(select(face.dot(smoothed).lessThan(0), float(-1), float(1))), wall.mul(0.75)).normalize().toVar();
+    face.mulAssign(select(face.dot(smoothed).lessThan(0), float(-1), float(1)));
+    // A ledge is level although the corners around it are not.
+    const wall = smoothstep(0.35, 0.8, mix(smoothed.y, face.y, 0.6)).oneMinus().toVar(), id = local.z.mul(100).add(0.5).floor().mul(0.37).toVar();
+    const n = mix(smoothed, face, wall.mul(0.85)).normalize().toVar(), facet = n.toVar();
     // Detail smaller than a pixel would shimmer.
     const pixel = fwidth(world).length().toVar(), fine = (quality === 'low' ? float(0) : smoothstep(0.15, 0.7, pixel).oneMinus()).toVar(), middle = smoothstep(0.6, 2.2, pixel).oneMinus().toVar();
     // Measured across the world and not along the outline, so no seam closes the circle. Cracks wander a little on their way down.
@@ -65,13 +67,14 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
     // Years of snow lie on the wall as faint level bands, and the newest layer is a white cap with a ragged lower edge.
     const layers = noise(vec2(q.x.mul(0.03).add(id), q.y.mul(1.1))).sub(0.5).toVar();
     const cap = smoothstep(0.80, 0.90, local.w.add(noise(vec2(q.x.mul(0.35), id)).sub(0.5).mul(0.10)).add(small.x.mul(0.05)));
-    const sun = n.dot(sunwards).max(0), bare = wall.mul(cap.mul(0.85).oneMinus());
+    // Neither a leaning slab nor a narrow corner catches the sun on a side of the iceberg that is turned away from it: the wall around it is in the way.
+    const sun = n.dot(sunwards).max(0).mul(smoothstep(-0.05, 0.20, facet.dot(sunwards))).mul(mix(float(1), smoothstep(0.10, 0.40, smoothed.xz.dot(sunwards.xz)), wall)), bare = wall.mul(cap.mul(0.85).oneMinus());
     const strata = q.y.mul(1.65).add(rough.mul(4)).add(layers.mul(0.65)).sin().mul(0.5).add(0.5);
     const ice = mix(vec3(0.24, 0.52, 0.76), vec3(0.70, 0.84, 0.93), rough.mul(0.7).add(0.12).add(layers.mul(0.7)).add(big.x.mul(broken).mul(0.16)).clamp(0, 1))
       .mul(smoothstep(0.65, 0.95, strata).mul(fine).mul(0.13).oneMinus());
     const exposed = bare.add(wall.oneMinus().mul(smoothstep(0.55, 0.8, drift)).mul(0.20)).clamp(0, 1);
     // Light from the sky is weaker on faces turned away from the sun, in the notch at the foot and beside a crack, so shaded walls keep their shape.
-    const turned = n.x.mul(light.sun.direction.x).add(n.z.mul(light.sun.direction.z)).mul(0.30).add(0.85);
+    const { x: sunX, z: sunZ } = light.sun.direction, turned = n.xz.dot(vec2(sunX, sunZ)).mul(0.36).add(n.xz.dot(vec2(-sunZ, sunX)).mul(0.32)).add(0.80);
     const open = mix(float(1), smoothstep(-0.05, 0.30, local.w).mul(0.45).add(0.55).mul(smoothstep(0, 0.22, big.y).oneMinus().mul(middle).mul(sharp).mul(0.30).oneMinus()), wall).toVar();
     const color = mix(vec3(0.86, 0.90, 0.94), ice, exposed)
       .mul(sunColor.mul(sun).mul(open).add(dim(0.24, 0.38, 0.58).mul(n.y.mul(0.35).add(0.65)).mul(mix(float(0.8), float(1), rough)).mul(turned).mul(open).mul(mix(vec3(1, 1, 1), vec3(0.72, 1, 1.18), exposed)))).toVar();
