@@ -3,7 +3,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 
 interface Program { usedTimes: number }
 interface Drawn { usedTimes: number; vertexProgram: Program; fragmentProgram: Program }
-/** The part of three.js that makes the programs of the graphics card. It is not public, so everything here also works without it, only with waits. */
+/** The part of three.js that makes the programs of the graphics card. It is not public, so without it the programs are made while the game draws, with waits. */
 interface Pipelines { getForRender(object: unknown, promises?: Promise<void>[] | null): Drawn; _releasePipeline(p: Drawn): void; _releaseProgram(p: Program): void }
 
 /**
@@ -17,17 +17,19 @@ export class Ready {
   private readonly kept = new Set<Drawn>();
   private waiting: Promise<void>[] | null = null;
   private readonly pipelines: Pipelines | undefined;
+  /** Another preparation ends the one before. */
+  private turn = 0;
   constructor(renderer: WebGPURenderer) {
-    const p = (renderer as unknown as { _pipelines?: Pipelines })._pipelines; if (typeof p?.getForRender !== 'function') return;
+    const p = (renderer as unknown as { _pipelines?: Pipelines })._pipelines; if (!p || [p.getForRender, p._releasePipeline, p._releaseProgram].some((f) => typeof f !== 'function')) return;
     this.pipelines = p; const make = p.getForRender.bind(p);
-    p.getForRender = (object, promises = null) => { const made = make(object, promises ?? this.waiting); if (made && !this.kept.has(made)) { this.kept.add(made); made.usedTimes++; made.vertexProgram.usedTimes++; made.fragmentProgram.usedTimes++; } return made; };
+    p.getForRender = (object, promises = null) => { const made = make(object, promises ?? this.waiting); if (made?.vertexProgram && !this.kept.has(made)) { this.kept.add(made); made.usedTimes++; made.vertexProgram.usedTimes++; made.fragmentProgram.usedTimes++; } return made; };
   }
   /** Draws until nothing is missing any more. What is not ready is left out of a picture. The first time things out of sight are drawn as well. */
   async prepare(scene: Object3D, draw: () => void, tell: (part: number) => void) {
-    if (!this.pipelines) return;
+    if (!this.pipelines) return; const turn = ++this.turn;
     const culled: Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     try {
-      for (let round = 0; round < 6; round++) {
+      for (let round = 0; round < 6 && turn === this.turn; round++) {
         const waiting: Promise<void>[] = this.waiting = []; try { draw(); } finally { this.waiting = null; }
         if (!waiting.length) break;
         let done = 0; await Promise.all(waiting.map((w) => w.then(() => { done++; if (round === 0) tell(done / waiting.length); })));

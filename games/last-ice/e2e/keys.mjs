@@ -9,7 +9,10 @@ const page = await browser.newPage({ viewport: { width: 480, height: 300 } }), e
 await witness(page); listen(page, (e) => errors.push(e));
 const ready = () => page.waitForFunction(() => window.lastIce && !document.getElementById('start').disabled, null, { timeout: 240000 });
 const game = (f) => page.evaluate(`(() => { const g = window.lastIce.game; return ${f}; })()`);
-await page.goto(url); await ready();
+await page.goto(url);
+// Nothing can be chosen, or erased, before the first level is there.
+await page.waitForFunction(() => /^(Loading|Preparing)/.test(document.getElementById('start').textContent)); assert.ok(await page.evaluate(() => [...document.querySelectorAll('#levels button, #quality, #start')].every((b) => b.disabled)), 'the buttons wait');
+await ready();
 await page.click('#quality'); assert.equal(await page.textContent('#quality'), 'Low graphics');
 await page.click('#start');
 assert.equal(await page.isHidden('#menu'), true);
@@ -36,7 +39,8 @@ assert.deepEqual(await game('g.carried'), ['heart-water']);
 await page.click('#level-2'); assert.match(await page.textContent('#level-2'), /Erase/); const began = Date.now(); await page.click('#level-2');
 assert.deepEqual(await game('[g.carried.length, g.level.id]'), [0, 2]);
 await page.evaluate(() => { const g = window.lastIce.game; g.pos.splice(0, 3, 0, 17.01, 45); });
-await page.waitForTimeout(1500);
+await page.waitForFunction(() => document.getElementById('menu').hidden); const started = await game('g.time'); await page.waitForFunction((t) => window.lastIce.game.time > t + 0.3, started);
+assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('last-ice-1')).save?.level), 2, 'a reload comes back to level 2');
 console.log('level 2 was there after', Date.now() - began, 'ms');
 cost.push(await measure());
 assert.equal((await seen(page)).backend, backend); assert.deepEqual(errors, []);

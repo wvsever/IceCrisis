@@ -217,8 +217,8 @@ export class Shadows {
   private readonly plain = Object.assign(new NodeMaterial(), { isShadowPassMaterial: true, blending: NoBlending, fog: false, lights: false, colorNode: vec4(0, 0, 0, 1) });
   constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene) { SHARE.lampShade.value.set(0, 0); }
 
-  /** `sun`: how the light of the sun and the lamps is now. */
-  draw(sun: { toSun: Vector3; color: Color; intensity: number }, around: HemisphereLight, lamps: readonly Bulb[]) {
+  /** `sun`: how the light of the sun and the lamps is now. `all`: also for lamps that throw no shadow now, so that the programs are there when one does. */
+  draw(sun: { toSun: Vector3; color: Color; intensity: number }, around: HemisphereLight, lamps: readonly Bulb[], all = false) {
     SHARE.toSun.value.copy(sun.toSun); SHARE.sunColor.value.copy(sun.color).multiplyScalar(sun.intensity);
     SHARE.above.value.copy(around.color).multiplyScalar(around.intensity); SHARE.below.value.copy(around.groundColor).multiplyScalar(around.intensity);
     lamps.forEach((l, n) => { SHARE.lampAt.array[n].set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? 1 : 0); SHARE.lampColor.array[n].copy(l.color).multiplyScalar(l.intensity); });
@@ -240,7 +240,7 @@ export class Shadows {
     });
     if (!lite) {
       let first = true;
-      for (let n = 0; n < THROWING; n++) { const l = lamps[n]!; if (l.shade <= 0 && !first) continue; this.faces.forEach((c, f) => { c.position.copy(l.position); into(lampSheet, c, f % 3, Math.floor(f / 3) + n * 2, FACE, first); first = false; }); }
+      for (let n = 0; n < THROWING; n++) { const l = lamps[n]!; if (l.shade <= 0 && !all) continue; this.faces.forEach((c, f) => { c.position.copy(l.position); into(lampSheet, c, f % 3, Math.floor(f / 3) + n * 2, FACE, first); first = false; }); }
     }
     renderer.setRenderObjectFunction(draws as N); renderer.setRenderTarget(target); renderer.autoClear = clear; Object.assign(scene, { background, overrideMaterial, matrixWorldAutoUpdate });
   }

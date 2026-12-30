@@ -47,11 +47,11 @@ function lost(why: string, again = false) {
   const auto = requested === 'auto' && graphics?.backend === 'webgpu', all = [...losses(), Date.now(), ...(again && auto ? [Date.now()] : [])];
   try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
   if (losses().length === all.length && (auto || (!again && all.length < (requested === 'webgpu' ? 2 : 3)))) { location.reload(); return; }
-  menu.hidden = false; hud.hidden = true; start.disabled = true; start.textContent = 'The graphics card has stopped'; $('pitch').textContent = 'Reload the page to go on where the game was last saved.';
+  menu.hidden = false; hud.hidden = true; busy(true); start.textContent = 'The graphics card has stopped'; $('pitch').textContent = 'Reload the page to go on where the game was last saved.';
 }
 // A page that closes also loses its graphics card.
 addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; if (missed) lost(...missed); });
-const opening = openGraphics(canvas, requested, losses().length > 1 ? 'repeated-loss' : '').then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what, true); }); return g; });
+const opening = openGraphics(canvas, requested, losses().length > 1 ? 'repeated-loss' : '').then((g) => { graphics = g; renderer = g.renderer; canvas = g.canvas; prepare(renderer); ready = new Ready(renderer); aim(canvas); void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3 || (g.backend === 'webgpu' && requested === 'auto' && (preparing || frames < shownAt + 3))) lost(what, true); }); return g; });
 opening.catch((error: unknown) => {
   failure = String(error); console.error(error); start.textContent = 'This browser cannot draw 3D';
   $('pitch').textContent = 'Last Ice needs WebGPU or WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser.';
@@ -61,7 +61,9 @@ sound.muted = stored.muted ?? false;
 const heard = new Set<string>(), lines: { text: string; seconds: number }[] = [];
 let models: Models, game: Game, world: World, bear: BearView, effects: Effects, pipeline: Pipeline, prints: Prints, ready: Ready;
 /** Counts the levels that were built, so that preparing one stops mattering when the next is built. */
-let built = 0, preparing = false;
+let built = 0, preparing = false, shownAt = 0;
+/** While something is prepared, or nothing can be drawn at all, no button may start or erase anything. */
+function busy(on: boolean) { for (const b of [start, $<HTMLButtonElement>('quality'), ...levels]) b.disabled = on; }
 
 /** Drops when pictures come too slowly, so that a modest laptop keeps moving smoothly. */
 let eased = 1, slow = 0;
@@ -79,7 +81,6 @@ function resize() {
 addEventListener('resize', resize);
 
 function build(save?: Save, level = save?.level ?? 1) {
-  world?.scene.traverse((o) => { const g = (o as unknown as { geometry?: { dispose(): void } }).geometry; g?.dispose(); });
   world?.dispose(); pipeline?.dispose(); prints?.dispose(); ready.release();
   game = new Game(save, level); heard.clear(); lines.length = 0;
   LITE.value = stored.low ? 1 : 0;
@@ -92,16 +93,24 @@ function build(save?: Save, level = save?.level ?? 1) {
   follow.behind(game.yaw); last.splice(0, 3, ...game.pos);
 }
 /** Builds a level and shows it when the graphics card has everything for it. Until then nothing is drawn, and the button says how far it is. True if nothing came in between. */
-async function open(save?: Save, level?: number): Promise<boolean> {
-  build(save, level); const mine = ++built, tell = (part: number) => { if (mine === built && !failure) start.textContent = `Preparing ${Math.round(part * 100)}%`; };
-  preparing = true; start.disabled = true; canvas.style.visibility = 'hidden'; tell(0);
+async function open(save?: Save, level?: number): Promise<boolean> { build(save, level); return prepared(); }
+async function prepared(): Promise<boolean> {
+  const mine = ++built, tell = (part: number) => { if (mine === built && !failure) start.textContent = `Preparing ${Math.round(part * 100)}%`; };
+  preparing = true; busy(true); canvas.style.visibility = 'hidden'; tell(0);
   try { await world.prepare(ready, () => draw(0.016), tell); }
   catch (error) { console.error(error); /* Then the programs are made while it is drawn. */ }
   if (mine !== built || failure) return false;
-  preparing = false; canvas.style.visibility = ''; start.disabled = false; return true;
+  preparing = false; shownAt = frames; canvas.style.visibility = ''; busy(false); return true;
 }
 /** Opens a level and starts it. The browser hands over the mouse and the sound only while it still remembers the click. */
-function begin(level: number) { lock(); sound.start(); sound.pause(true); void open(undefined, level).then((there) => { if (there) play(); }); }
+function begin(level: number) {
+  playing = false; hud.hidden = true; lock(); sound.start(); sound.pause(true); const there = open(undefined, level);
+  // If the graphics card is lost from here on, the reload comes back to this level.
+  if (level > 1) keep();
+  void there.then((yes) => { if (!yes) return; if (document.hidden || !document.hasFocus()) welcome('Start'); else play(); });
+}
+/** The menu before a level. Also when the player went away while it was prepared. */
+function welcome(word: string) { if (document.pointerLockElement) document.exitPointerLock(); menu.hidden = false; start.textContent = word; labels(); $('pitch').textContent = game.level.pitch; start.focus(); }
 
 // ---- Buttons ----
 const down = new Set<string>();
@@ -167,7 +176,9 @@ function labels() {
   levels.forEach((b, n) => { b.textContent = sure === n + 1 ? 'Erase the saved game and start?' : b.dataset.title!; });
   $('sound').textContent = sound.muted ? 'Sound off' : 'Sound on'; $('quality').textContent = stored.low ? 'Low graphics' : 'High graphics'; }
 $('sound').addEventListener('click', mute);
-$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (pipeline) { pipeline.set(stored.low ?? false); resize(); } });
+$('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (!pipeline) return;
+  // Other programs draw the other quality, so they are prepared as for a new level.
+  const word = start.textContent; pipeline.set(stored.low ?? false); resize(); void prepared().then((yes) => { if (yes) { start.textContent = word; $('quality').focus(); } }); });
 
 // ---- Words on the screen ----
 let lineLeft = 0;
@@ -325,12 +336,11 @@ function show() {
 }
 
 // ---- Begin ----
-labels();
+labels(); busy(true);
 Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading ${Math.round(part * 100)}%`; }), opening]).then(async ([loaded]) => {
   if (failure) return;
   models = loaded;
-  if (!await open(stored.save)) return;
-  start.textContent = stored.save ? 'Continue' : 'Start'; $('pitch').textContent = game.level.pitch; start.focus();
+  if (await open(stored.save)) welcome(stored.save ? 'Continue' : 'Start');
   if (debug) Object.assign(window, { lastIce: {
     get game() { return game; }, get world() { return world; }, get bear() { return bear; }, get prints() { return prints; }, follow, script, light: SHARE, get renderer() { return renderer; },
     get graphics() { return { backend: graphics.backend, requested, reason: graphics.reason, gpu: graphics.gpu, frames, failure, fault }; },
@@ -341,4 +351,4 @@ Promise.all([loadModels((part) => { if (!failure) start.textContent = `Loading $
     stop() { scripted = 0; },
   } });
   requestAnimationFrame(frame);
-}).catch((error: unknown) => { console.error(error); if (graphics && !failure) start.textContent = 'Could not load. Reload the page'; });
+}).catch((error: unknown) => { console.error(error); if (!failure) start.textContent = 'Could not load. Reload the page'; });

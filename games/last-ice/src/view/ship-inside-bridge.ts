@@ -156,7 +156,7 @@ function outlook(stage: Stage, s: Shared): NodeMaterial {
       const far = smoothstep(0, 0.12, up.negate()).toVar(), i = sky(q.mul(0.011), qx.mul(0.011), qy.mul(0.011)).mul(0.6).add(sky(q.mul(0.07), qx.mul(0.07), qy.mul(0.07)).mul(0.4));
       c.assign(mix(vec3(0.035, 0.065, 0.08), mix(vec3(0.05, 0.075, 0.095), vec3(0.1, 0.14, 0.17), smoothstep(0.4, 0.6, i)), far).add(vec3(0, 0.02, 0.012).mul(far.oneMinus())));
     });
-    const glass = pow(abs(dot(d, n)).oneMinus(), 5).mul(0.95).add(0.05).toVar(); c.assign(c.mul(glass.oneMinus()).add(s.room.seen(reflect(d, n), 1).mul(glass).mul(0.8)));
+    const glass = pow(abs(dot(d, n)).oneMinus().max(0), 5).mul(0.95).add(0.05).toVar(); c.assign(c.mul(glass.oneMinus()).add(s.room.seen(reflect(d, n), 1).mul(glass).mul(0.8)));
     const e = min(u, u.oneMinus()).mul(vec2(1.56, 1.16)), r = turned(w.zy), fc = no(w.zy.mul(3.1)).mul(0.6).add(no(r.mul(4.7)).mul(0.4)).toVar(), k = ramp(0.24, 0, min(e.x, e.y).sub(no(w.zy.mul(0.23)).sub(0.45).mul(0.3)).sub(no(r.mul(1.1)).sub(0.5).mul(0.2))).toVar();
     blend(c, vec3(0.13, 0.17, 0.19).mul(fc.add(0.6)).add(s.room.seen(n, 5).mul(0.5)), k.mul(k).mul(smoothstep(0.3, 0.7, fc).mul(0.4).add(0.6)).mul(0.8)); return vec4(c, 1);
   })(); return m;

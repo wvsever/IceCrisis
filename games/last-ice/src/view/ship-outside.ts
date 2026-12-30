@@ -16,6 +16,7 @@ import type { Stage } from './stage';
 /** The outside of the icebreaker: hull, deck, crane, bridge building, boats and lamps. `bare` is the steel of the level, seen from outside. */
 export function shipOutside(stage: Stage, bare: BufferGeometry) {
   const first = stage.scene.children.length, paint = new Paint(stage), signs = new Signs(), drops = paint.drops = new Icicles(), { game } = stage, { steel, dark, white, red } = paint;
+  stage.gone.push(() => paint.grime.map.dispose());
   const low = new ShipBatch(), high = new ShipBatch(), rig = new ShipBatch(), trim = new ShipBatch(), frost = new ShipBatch();
   const parts = split(bare); stage.add(new Mesh(parts.rim, red)); stage.add(new Mesh(parts.house, paint.house)); plating(stage, paint); trimHull(paint, low);
   for (const s of [-1, 1]) {

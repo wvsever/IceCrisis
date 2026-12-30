@@ -1,4 +1,4 @@
-import { Color, Group, MathUtils, Scene, Vector3, type BufferGeometry, type DirectionalLight, type Object3D } from 'three';
+import { CanvasTexture, Color, Group, InstancedMesh, MathUtils, Scene, Vector3, type BufferGeometry, type DirectionalLight, type Material, type Mesh, type Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Game } from '../sim/game';
@@ -79,14 +79,19 @@ export class World {
   get night() { return this.nature.night; } set night(v: number) { this.nature.night = v; }
   sink(wet: boolean) { this.nature.sink(wet); }
 
-  dispose() { this.shadows.dispose(); }
+  /** Gives back what this level had on the graphics card. A material that another level uses too is simply made ready again there. */
+  dispose() {
+    const materials = new Set<Material>(); this.scene.traverse((o) => { const { geometry, material } = o as Partial<Mesh>; geometry?.dispose(); if (material) for (const m of [material].flat()) materials.add(m); if (o instanceof InstancedMesh) o.dispose(); });
+    // Drawn pictures such as signs belong to a level; photographs stay.
+    for (const m of materials) { for (const t of Object.values(m)) if (t instanceof CanvasTexture) t.dispose(); m.dispose(); } for (const f of this.stage.gone) f(); this.scene.environment?.dispose(); this.shadows.dispose();
+  }
   /** Has everything ready that the graphics card needs for this level. `draw` draws one picture. */
   async prepare(ready: Ready, draw: () => void, tell: (part: number) => void) {
     const { stage } = this; await Promise.race([this.nature.sky.ready, new Promise((go) => setTimeout(go, 8000))]);
     stage.whole = true; try { await ready.prepare(this.scene, draw, tell); } finally { stage.whole = false; for (const f of stage.prepared) f(); }
   }
   /** Draws the shadows. Comes before anything else of a picture is drawn, but after `update`. */
-  shade() { const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights); }
+  shade() { const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights, this.stage.whole); }
   /** Everything that lights the air, and with it steam, snow and beams. */
   private air(frame: Frame) {
     const { nature, stage } = this, { sun } = nature, hemi = nature.around, dark = Math.max(this.night, this.freeze), sky = stage.scene.environmentIntensity, k = 1 / Math.PI, all = AIR.allTone.value, zone = this.game.level.zones.find((z) => z.name === this.game.zone);

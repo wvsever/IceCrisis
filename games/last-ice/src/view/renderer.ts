@@ -13,12 +13,10 @@ export interface Graphics {
   /** Why it is this backend. */
   reason: string;
   gpu: string;
-  /** Says why, when the graphics card goes away without `close`. */
+  /** Says why, when the graphics card goes away. */
   lost: Promise<string>;
-  /** Says what, when the graphics card first refuses something, such as a shader. The renderer then leaves things out without a word. */
-  fault: Promise<string>;
-  /** Gives the graphics card back. That is not a loss. */
-  close(): void;
+  /** Calls `tell` each time that the graphics card refuses something, such as a shader. The renderer then leaves things out without a word. */
+  faults(tell: (what: string) => void): void;
 }
 /** A graphics card that does not answer within this time is passed over. */
 const PATIENCE = 5000;
@@ -31,26 +29,24 @@ const real = (r: WebGPURenderer): Backend | null => { const b = r.backend as { i
 /** A canvas keeps the kind of context it had first, so another kind needs a new element. */
 function renew(canvas: HTMLCanvasElement) { const fresh = canvas.cloneNode(false) as HTMLCanvasElement; canvas.replaceWith(fresh); return fresh; }
 
-type Opened = Pick<Graphics, 'renderer' | 'gpu' | 'lost' | 'fault' | 'close'>;
+type Opened = Pick<Graphics, 'renderer' | 'gpu' | 'lost' | 'faults'>;
 
-let refused: (what: string) => void = () => {};
+/** What was refused before anyone listened. */
+const early: string[] = [];
+let refused = (what: string) => { early.push(what); };
 setConsoleFunction((type: 'log' | 'warn' | 'error', message: string, ...more: unknown[]) => { console[type](message, ...more); if (type === 'error' && /shader|pipeline|program/i.test(message)) refused(message); });
 
-function finish(renderer: WebGPURenderer, gpu: string, gone: Promise<string> | null, release: () => void): Opened {
+function finish(renderer: WebGPURenderer, gpu: string, gone: Promise<string> | null): Opened {
   // The light pipeline has a film of its own, and writes finished colours.
   renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace; renderer.toneMappingExposure = 0.92;
-  let closed = false;
   const usual = renderer.onDeviceLost, lost = new Promise<string>((tell) => {
-    const say = (why: string) => { if (!closed) tell(why); };
-    renderer.onDeviceLost = (info) => { if (closed) return; usual.call(renderer, info); say(`${info.api}: ${info.message}`); };
+    renderer.onDeviceLost = (info) => { usual.call(renderer, info); tell(`${info.api}: ${info.message}`); };
     // The renderer keeps silent about a device that was destroyed, but if we did not do it, it is a loss all the same.
-    void gone?.then(say);
+    void gone?.then(tell);
   });
-  const report = renderer.onError, fault = new Promise<string>((tell) => {
-    refused = (what) => { if (!closed) tell(what); };
-    renderer.onError = (info: unknown) => { const { api, type, message } = info as { api: string; type: string; message: string }; report.call(renderer, info as never); refused(`${api} ${type}: ${message}`); };
-  });
-  return { renderer, gpu, lost, fault, close() { if (closed) return; closed = true; void renderer.dispose().catch(() => {}).then(release); } };
+  const report = renderer.onError;
+  renderer.onError = (info: unknown) => { const { api, type, message } = info as { api: string; type: string; message: string }; report.call(renderer, info as never); refused(`${api} ${type}: ${message}`); };
+  return { renderer, gpu, lost, faults(tell) { refused = tell; early.splice(0).forEach(tell); } };
 }
 
 async function openWebGPU(canvas: HTMLCanvasElement, software: boolean): Promise<Opened> {
@@ -71,8 +67,7 @@ async function openWebGPU(canvas: HTMLCanvasElement, software: boolean): Promise
     if (real(renderer) !== 'webgpu') throw new Refusal('initialization-failed');
     // Takes the canvas now, while there is still a way back.
     renderer.getContext();
-    const mine = device;
-    return finish(renderer, [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'unknown', gone, () => mine.destroy());
+    return finish(renderer, [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'unknown', gone);
   };
   try {
     return await Promise.race([work(), new Promise<never>((_, no) => { timer = window.setTimeout(() => { late = true; no(new Refusal('timed-out')); }, PATIENCE); })]);
@@ -88,7 +83,7 @@ async function openWebGL(canvas: HTMLCanvasElement): Promise<Opened> {
   await renderer.init();
   if (real(renderer) !== 'webgl2') throw new Refusal('initialization-failed');
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  return finish(renderer, String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), null, () => gl.getExtension('WEBGL_lose_context')?.loseContext());
+  return finish(renderer, String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), null);
 }
 
 /**

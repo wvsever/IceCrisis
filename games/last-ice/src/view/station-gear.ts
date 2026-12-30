@@ -101,7 +101,7 @@ export function litWindow(kit: Kit, p: Parts, at: V3, out: V3, w: number, h: num
 }
 const WARMTH = (time: N, power: N): N => Fn(() => {
   const q = uv(), w = positionWorld, noise = (p: N) => own('noise', 'texture').sample(p).r, bend = noise(vec2(w.x.add(w.z), w.y.mul(0.5).sub(time.mul(0.55))).mul(0.35)).sub(0.5).toVar(), x = abs(q.x.sub(0.5).add(bend.mul(0.22))).mul(2), n = noise(vec2(q.x.mul(0.5).add(bend.mul(0.1)), q.y.mul(0.35).sub(time.mul(0.32))));
-  const a = pow(max(0, x.oneMinus()), 1.6).mul(pow(q.y.oneMinus(), 1.7)).mul(smoothstep(0, 0.04, q.y)).mul(n.mul(1.1).add(0.35)); return vec4(vec3(1, 0.34, 0.1).mul(a).mul(0.5).mul(power).mul(sin(time.mul(7)).mul(0.1).add(0.9)), 1);
+  const a = pow(max(0, x.oneMinus()), 1.6).mul(pow(q.y.oneMinus().max(0), 1.7)).mul(smoothstep(0, 0.04, q.y)).mul(n.mul(1.1).add(0.35)); return vec4(vec3(1, 0.34, 0.1).mul(a).mul(0.5).mul(power).mul(sin(time.mul(7)).mul(0.1).add(0.9)), 1);
 })();
 let warmth: N;
 /** Glow over a hot hole in the cold: a warm column that flickers and dies with the power. */

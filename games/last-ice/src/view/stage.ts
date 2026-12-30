@@ -46,6 +46,8 @@ export class Stage {
   whole = false;
   /** Runs when the level is prepared, before it is shown. */
   readonly prepared: (() => void)[] = [];
+  /** Runs when the level goes away: gives back what is not a material or a shape in the scene. */
+  readonly gone: (() => void)[] = [];
   /** Runs for every picture. */
   each(f: (frame: Frame) => void) { this.ticks.push(f); }
 }

@@ -79,7 +79,7 @@ export function shafts(stage: Stage, noise: Texture, places: readonly V3[], long
   const time = uniform(0), shown = uniform(0), picture = texture(noise);
   const m = Object.assign(new NodeMaterial(), { transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false, lights: false, fragmentNode: Fn(() => {
     const u = uv(), far = positionView.z.negate(), k = smoothstep(0.42, 0.8, picture.sample(vec2(u.x.mul(0.22).add(time.mul(0.013)), u.y.mul(0.05).add(time.mul(0.01)))).r.mul(0.6).add(picture.sample(vec2(u.x.mul(0.5).sub(time.mul(0.017)), 0.3)).r.mul(0.5)));
-    return vec4(vec3(0.25, 0.75, 0.72).mul(k).mul(0.17).mul(shown).mul(pow(u.y, 1.3)).mul(smoothstep(0.94, 1, u.y).oneMinus()).mul(smoothstep(0, 0.25, u.x)).mul(smoothstep(0.75, 1, u.x).oneMinus()).mul(smoothstep(0.5, 2.5, far)), 1);
+    return vec4(vec3(0.25, 0.75, 0.72).mul(k).mul(0.17).mul(shown).mul(pow(u.y.max(0), 1.3)).mul(smoothstep(0.94, 1, u.y).oneMinus()).mul(smoothstep(0, 0.25, u.x)).mul(smoothstep(0.75, 1, u.x).oneMinus()).mul(smoothstep(0.5, 2.5, far)), 1);
   })() });
   places.forEach(([x, y, z], n) => { for (const turn of [0, 1.05, 2.1]) { const s = new Mesh(new PlaneGeometry(2.6, long).translate(0, -long / 2, 0), m); s.position.set(x, y, z); s.rotation.set(0.12 * Math.sin(n * 3), turn + n, 0.22); stage.scene.add(s); stage.each(() => { s.visible = shown.value > 0; }); } });
   stage.each((f) => { time.value = f.time; });

@@ -29,7 +29,7 @@ npm run dev
 | `npm test` | Tests the rules in Node. An automated player finishes both levels with the buttons a player has |
 | `npm run build` | Checks types and writes the static site to `dist/` |
 | `npm run test:backend` | Checks in a browser which graphics the built game really uses, that it falls back when WebGPU is missing, and that it does not when WebGPU is asked for. In software; `-- --gpu` uses the graphics card and the installed Chrome, and also checks what a player gets |
-| `npm run test:browser` | Plays the built game in a browser; pictures go to `test-results/`. Slow without a graphics card: add `--gpu`, or pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2. `--backend=webgl2` plays the fallback |
+| `npm run test:browser` | Plays the built game in a browser; pictures go to `test-results/`. Slow without a graphics card: run `node e2e/keys.mjs --gpu` and `node e2e/play.mjs --gpu` instead, or pass some of the names in `e2e/record.mjs` as in `node e2e/play.mjs test-results hall,station`, or `node e2e/play.mjs test-results deck,bridge 2` for level 2. `--backend=webgl2` plays the fallback |
 | `node e2e/views.mjs dist pictures 1` | Takes the same pictures of a level on the graphics card every time, to compare two versions |
 
 The browser checks need a build in `dist/`, and without a graphics card `npx playwright install chromium`.

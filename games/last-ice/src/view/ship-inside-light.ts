@@ -99,6 +99,7 @@ export class RoomLight {
     this.plain = new RoomLights(u, false); this.wet = new RoomLights(u, true); mirror.rooms.push(this);
     // The pictures from the time that things were still missing do not count.
     stage.prepared.push(() => { this.taken = 0; this.asked = undefined; u.uRoomPower.value = 0; });
+    stage.gone.push(() => { this.shot?.dispose(); mirror.dispose(); });
     stage.each(({ time, focus, seconds }) => {
       const p = u.uLampP.array as Vector4[], c = u.uLampC.array as Color[], a = u.uShadeA.array as Vector3[], b = u.uShadeB.array as Vector3[];
       this.lamps.forEach((l, n) => { const v = p[n]!, want = l.power * l.on(); v.set(l.at.x, l.at.y, l.at.z, v.w + (want - v.w) * (time < 1 ? 1 : Math.min(1, seconds * 7))); c[n]!.copy(l.color); });
@@ -177,6 +178,7 @@ export class Mirror {
     let box = this.reach.get(floor); if (!box) this.reach.set(floor, box = new Box3().setFromObject(floor).expandByVector(new Vector3(8, 60, 8)));
     return box.containsPoint(eye);
   }
+  dispose() { this.target?.dispose(); this.target = undefined; }
   /** Draws what the last picture asked for. Call it once before every picture, when everything has its place. */
   draw() {
     this.rooms.some((r) => r.capture()); // One at a time.

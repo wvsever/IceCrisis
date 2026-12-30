@@ -116,7 +116,7 @@ export function shafts(stage: Stage, list: readonly { at: V3; to: V3; long?: num
   const m = new NodeMaterial(), map = texture(stage.noise); Object.assign(m, { transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, fog: false, lights: false });
   m.fragmentNode = Fn(() => {
     const facing = abs(dot(normalize(normalWorldGeometry), normalize(cameraPosition.sub(positionWorld)))), W = positionWorld, thick = map.sample(vec2(W.x.add(W.z), W.y).mul(0.13).add(vec2(CLOCK.mul(-0.05), CLOCK.mul(0.02)))).r.mul(0.8).add(0.6);
-    return vec4(vec3(1, 0.76, 0.48).mul(pow(facing, 1.8).mul(pow(uv().y, 2.4)).mul(0.16).mul(POWER).mul(smoothstep(0.3, 3, length(positionView))).mul(thick)), 1);
+    return vec4(vec3(1, 0.76, 0.48).mul(pow(facing, 1.8).mul(pow(uv().y.max(0), 2.4)).mul(0.16).mul(POWER).mul(smoothstep(0.3, 3, length(positionView))).mul(thick)), 1);
   })();
   for (const { at, to, long = 5 } of list) { const d = new Vector3(...to).sub(new Vector3(...at)).normalize(), g = new ConeGeometry(long * 0.42, long, 28, 6, true).translate(0, -long / 2, 0), c = new Mesh(g, m); c.position.set(...at); c.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), d)); c.renderOrder = 2; stage.scene.add(c); }
 }
