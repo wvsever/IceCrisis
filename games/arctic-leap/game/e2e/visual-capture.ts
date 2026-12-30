@@ -54,6 +54,10 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
         (mode === 'coat' ? presentation.shellLayers <= 0 : presentation.shellLayers !== 0 || presentation.furLocks !== 0) ||
         (mode === 'wireframe' && presentation.meshes.some(mesh => !mesh.wireframe)))
       throw Error('Presented diagnostic surface or lighting does not match requested mode');
+    const pose = diagnostic.pose;
+    if (pose?.mode !== settings.diagnosticPose || (pose && (pose.joints.length === 0 || pose.limbs.length !== 4 ||
+        pose.pawContacts.length !== 4 || !pose.clips.length || (pose.mode === 'skeleton' ? pose.overlaySegments <= 0 : pose.overlaySegments !== 0))))
+      throw Error('Missing or mismatched presented pose diagnostics');
   }
   if (frame.desiredCamera.profile !== settings.camera || frame.drawn.quality !== settings.quality ||
       frame.viewport.width !== settings.viewport.width || frame.viewport.height !== settings.viewport.height ||
@@ -183,7 +187,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       backendParameters: { backend: settings.backend, camera: settings.camera,
         ...(settings.diagnosticView ? { vptCamera: settings.diagnosticView } : {}),
         ...(settings.diagnosticLight ? { vptLight: settings.diagnosticLight } : {}),
-        ...(settings.diagnosticSurface ? { vptSurface: settings.diagnosticSurface } : {}) } });
+        ...(settings.diagnosticSurface ? { vptSurface: settings.diagnosticSurface } : {}),
+        ...(settings.diagnosticPose ? { vptPose: settings.diagnosticPose } : {}) } });
     const assetReceipts = await Promise.all(receipts);
     const assets = verifyAssetReceipts(expectedPaths, assetReceipts, files);
     if (assets.files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)

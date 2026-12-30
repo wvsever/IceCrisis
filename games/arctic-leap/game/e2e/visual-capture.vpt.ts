@@ -21,12 +21,13 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
     throw Error('Requested legacy workflow digest does not match engine model');
   const diagnostic = environment.VPT_DIAGNOSTIC_VIEW;
   if (diagnostic !== undefined && !isDiagnosticView(diagnostic)) throw Error('Unknown diagnostic camera view');
-  const presentation = diagnosticPresentation(diagnostic, environment.VPT_DIAGNOSTIC_LIGHT, environment.VPT_DIAGNOSTIC_SURFACE, backend);
+  const presentation = diagnosticPresentation(diagnostic, environment.VPT_DIAGNOSTIC_LIGHT, environment.VPT_DIAGNOSTIC_SURFACE, backend, environment.VPT_DIAGNOSTIC_POSE);
   const settings: CaptureSettings = { seed: 20261227, backend, quality: 'low', light: 'daylight',
     camera: 'steady', viewport: environment.VPT_SMOKE === '1' ? { width: 640, height: 360 } : { width: 1920, height: 1080 }, dpr: 1,
     model, ...(diagnostic ? { diagnosticView: diagnostic } : {}),
     ...(presentation.light ? { diagnosticLight: presentation.light } : {}),
-    ...(presentation.surface ? { diagnosticSurface: presentation.surface } : {}) };
+    ...(presentation.surface ? { diagnosticSurface: presentation.surface } : {}),
+    ...(presentation.pose ? { diagnosticPose: presentation.pose } : {}) };
   const out = info.outputPath('vpt');
   await mkdir(out, { recursive: true });
   const run = (directory: string) => runVisualCapture(browser, { settings, baseURL: baseURL!,
