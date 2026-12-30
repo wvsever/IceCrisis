@@ -1,7 +1,7 @@
 /**
  * Checks in a real browser which graphics the game really uses: node e2e/backend.mjs [folder] [--gpu] [--only=start|whole]
  * With --gpu on the graphics card in the installed Chrome (or CHANNEL=msedge); without it in software, with Playwright's Chromium.
- * WebGPU has to be there. Without it the checks fail; nothing is skipped. Needs a build in dist/. In software most checks use low graphics; one per backend makes every shader of both levels on high graphics.
+ * WebGPU has to be there. Without it the checks fail; nothing is skipped. Needs a build in dist/. In software most checks use low graphics; one makes every shader of both levels on high graphics, with WebGPU only: WebGL 2 in software does not survive both levels.
  * The game does not choose a software WebGPU by itself, only when it is asked to. So only --gpu can show that it chooses WebGPU for a player.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -120,7 +120,7 @@ try {
   browser = await launch({ gpu }); record.browser = browser.version();
   server = await serve(); const blank = await browser.newPage();
   if (only !== 'whole') for (const c of cases) await play(browser, blank, server.url, c);
-  if (only !== 'start') for (const want of ['webgpu', 'webgl2']) await whole(browser, server.url, want);
+  if (only !== 'start') for (const want of gpu ? ['webgpu', 'webgl2'] : ['webgpu']) await whole(browser, server.url, want);
   if (only !== 'whole') await lose(browser, server.url, { id: 'loss-webgpu', query: '?debug&backend=webgpu' });
   if (gpu && only !== 'whole') await lose(browser, server.url, { id: 'loss-auto', query: '?debug', after: 'webgl2' });
 } catch (e) { check(false, String(e)); }

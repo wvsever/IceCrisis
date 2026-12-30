@@ -81,8 +81,8 @@ export function listen(page, tell, allow) {
   page.on('pageerror', (e) => tell(`page error: ${e.message}`));
   page.on('console', (m) => {
     const text = m.text();
-    // Chrome says this about reading back a picture, which only these checks do.
-    if (/GPU stall due to ReadPixels|favicon|404/.test(text) || allow?.test(text)) return;
+    // Advice about speed: from Chrome about reading back a picture, which only these checks do, and from the software driver.
+    if (/GPU stall due to ReadPixels|GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): Running out of reserved|favicon|404/.test(text) || allow?.test(text)) return;
     if (m.type() === 'error' || (m.type() === 'warning' && /shader|WebGL|WebGPU|GPU|WGSL|pipeline|TSL|THREE\.(?!BufferGeometry)/i.test(text))) tell(`${m.type()}: ${text.slice(0, 600)}`);
   });
 }

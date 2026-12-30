@@ -36,9 +36,14 @@ jobs:
       - run: npm run build
   backends:
     # Shows which backend really starts and draws. In software, so it says nothing about graphics cards or speed.
-    name: WebGPU and fallback in software
+    name: WebGPU and fallback in software (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # start: what starts, falls back and stops. whole: every shader of both levels.
+        part: [start, whole]
     defaults:
       run:
         working-directory: games/last-ice
@@ -57,12 +62,12 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Check the backends
-        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/backend.mjs test-results/backend
+        run: xvfb-run -a -s '-screen 0 1280x720x24' node e2e/backend.mjs test-results/backend --only=${{ matrix.part }}
       - name: Upload pictures and receipts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: last-ice-backends-${{ env.HEAD_SHA }}
+          name: last-ice-backends-${{ matrix.part }}-${{ env.HEAD_SHA }}
           path: games/last-ice/test-results/backend/
           retention-days: 14
           if-no-files-found: warn
