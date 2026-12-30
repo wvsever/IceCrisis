@@ -172,7 +172,7 @@ function frame(stamp: number) {
   if (bigUntil && now > bigUntil) big('');
   if (!racing && get('big').textContent) big('');
   const menu = !racing || mine < 0; get('menu').hidden = !menu; get('hud').hidden = menu;
-  spray.update(seconds); world.update(now, camera.position, focus);
+  spray.update(seconds); world.update(now, camera.position, focus, renderer.domElement.height);
   renderer.render(world.scene, camera);
   if (models && !drawn) { drawn = true; ready(); }
 }

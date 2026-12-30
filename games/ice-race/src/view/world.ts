@@ -1,9 +1,10 @@
 import {
-  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DirectionalLight, FogExp2, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Quaternion, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Object3D, type Texture, type WebGLRenderer,
+  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, FogExp2, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Quaternion, RedFormat, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Object3D, type Texture, type WebGLRenderer,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bank, BERGS, between, distanceToLine, FLOES, GROWLERS, LENGTH, nearest, pointAt, SHORE, slushFrom } from '../sim/track.ts';
-import { iceMaterial, noiseTexture, waterMaterial } from './materials.ts';
+import { bank, BERGS, between, distanceToLine, FLOES, GROWLERS, LENGTH, nearest, OBSTACLES, pointAt, SHORE, slushFrom } from '../sim/track.ts';
+import { isBuilt, Land, sealsNear } from './land.ts';
+import { iceMaterial, noiseTexture, waterMaterial, type Shore } from './materials.ts';
 import type { Models } from './models.ts';
 
 const SUN = new Vector3(-0.55, 0.42, -0.5).normalize(), UP = new Vector3(0, 1, 0);
@@ -21,11 +22,12 @@ export class World {
   readonly scene = new Scene();
   readonly noise: Texture = noiseTexture();
   private readonly sun = new DirectionalLight(0xffdcae, 3);
-  private readonly water = waterMaterial(this.noise);
   private readonly ice = iceMaterial(this.noise, { light: 0xbfe6f0, deep: 0x2a7da6, glow: 0.07 });
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0x9fdcec, deep: 0x1d6f9c, glow: 0.16 });
   private readonly arch = iceMaterial(this.noise, { snow: 0.9, light: 0xb4e4f1, deep: 0x2f86b0, glow: 0.12 });
+  private readonly water: MeshStandardMaterial;
+  private readonly land: Land;
   private readonly sky: ShaderMaterial;
   private readonly dome: Mesh;
   private readonly floes: Object3D[] = [];
@@ -33,7 +35,7 @@ export class World {
 
   constructor(renderer: WebGLRenderer) {
     const { scene } = this;
-    scene.fog = new FogExp2(0xb7cad6, 0.0042);
+    scene.fog = new FogExp2(0xb4c8d6, 0.0021);
     this.sky = new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false, uniforms: { uNoise: { value: this.noise }, uTime: { value: 0 }, uSun: { value: SUN } },
       vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
@@ -55,30 +57,41 @@ export class World {
 
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
-    scene.add(this.sun, this.sun.target, new HemisphereLight(0xc8e4f5, 0x5d8296, 0.9));
+    scene.add(this.sun, this.sun.target, new HemisphereLight(0xc8e4f5, 0x5d8296, 0.7));
 
+    this.water = waterMaterial(this.noise, this.shore());
     const sea = new Mesh(new PlaneGeometry(1500, 1500), this.water); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; scene.add(sea);
     const pack = new Mesh(this.packIce(), this.ice); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
     this.slush(); this.ridges(); this.growlers(); this.gate();
+    this.land = new Land(this.noise, (x, z) => this.ground(x, z)); scene.add(this.land.root);
   }
 
   private random() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
 
+  /** The noise picture as heights, 0 to 1. */
+  private wave(x: number, z: number, scale: number) {
+    const { data, width: size } = this.noise.image as { data: Uint8Array; width: number };
+    const u = ((x * scale) % 1 + 1) % 1 * size, v = ((z * scale) % 1 + 1) % 1 * size, i = Math.floor(u), j = Math.floor(v), at = (a: number, b: number) => data[((b % size) * size + (a % size)) * 4]! / 255;
+    return (at(i, j) * (1 - u + i) + at(i + 1, j) * (u - i)) * (1 - v + j) + (at(i, j + 1) * (1 - u + i) + at(i + 1, j + 1) * (u - i)) * (v - j);
+  }
+  /** Metres from the edge of the ice; below zero over water. */
+  private inland(x: number, z: number) { const spot = nearest(x, z); return spot.far - (spot.far < 40 ? bank(spot.s, spot.side).edge : SHORE) + (this.wave(x, z, 0.06) - 0.5) * 1.6; }
+  /** Height of the snow; `rim` is lower where the pack ice ends. */
+  private ground(x: number, z: number, rim = 1) {
+    const d = this.inland(x, z);
+    // The picture is too rough for hills from near by, so they come from a wider average.
+    const soft = (x: number, z: number) => { let sum = 0; for (const [a, b] of [[0, 0], [5, 2], [-5, -2], [2, -5], [-2, 5], [9, -4], [-9, 4], [4, 9], [-4, -9]] as const) sum += this.wave(x + a, z + b, 0.017); return sum / 9; };
+    const hills = d > 3 ? Math.max(0, soft(x, z) - 0.44) * 17 * smooth(3, 18, d) + (this.wave(x, z, 0.05) - 0.5) * 0.9 : (this.wave(x, z, 0.05) - 0.5) * 0.9 * smooth(1, 4, d);
+    return -1.6 + smooth(-0.6, 1.1, d) * (2.35 + hills) * rim;
+  }
+
   /** Snow-covered ice everywhere except in the channel. */
   private packIce() {
-    const { data, width: size } = this.noise.image as { data: Uint8Array; width: number };
-    const wave = (x: number, z: number, scale: number) => {
-      const u = ((x * scale) % 1 + 1) % 1 * size, v = ((z * scale) % 1 + 1) % 1 * size, i = Math.floor(u), j = Math.floor(v), at = (a: number, b: number) => data[((b % size) * size + (a % size)) * 4]! / 255;
-      return (at(i, j) * (1 - u + i) + at(i + 1, j) * (u - i)) * (1 - v + j) + (at(i, j + 1) * (1 - u + i) + at(i + 1, j + 1) * (u - i)) * (v - j);
-    };
-    // The picture is too rough for hills from near by, so they come from a wider average.
-    const soft = (x: number, z: number) => { let sum = 0; for (const [a, b] of [[0, 0], [5, 2], [-5, -2], [2, -5], [-2, 5], [9, -4], [-9, 4], [4, 9], [-4, -9]] as const) sum += wave(x + a, z + b, 0.017); return sum / 9; };
     const CELL = 1.25, W = 300, H = 236, x0 = -188, z0 = -152, at = new Float32Array((W + 1) * (H + 1) * 3), index: number[] = [];
     for (let j = 0, n = 0; j <= H; j++) for (let i = 0; i <= W; i++, n += 3) {
-      const x = x0 + i * CELL, z = z0 + j * CELL, spot = nearest(x, z), d = spot.far - (spot.far < 40 ? bank(spot.s, spot.side).edge : SHORE) + (wave(x, z, 0.06) - 0.5) * 1.6;
-      const rim = smooth(0, 26, Math.min(i, W - i, j, H - j) * CELL + (wave(x, z, 0.013) - 0.62) * 40);
-      const hills = Math.max(0, soft(x, z) - 0.44) * 17 * smooth(3, 18, d) + (wave(x, z, 0.05) - 0.5) * 0.9 * smooth(1, 4, d);
-      at.set([x, -1.6 + smooth(-0.6, 1.1, d) * (2.35 + hills) * rim, z], n);
+      const x = x0 + i * CELL, z = z0 + j * CELL;
+      const rim = smooth(0, 26, Math.min(i, W - i, j, H - j) * CELL + (this.wave(x, z, 0.013) - 0.62) * 40);
+      at.set([x, this.ground(x, z, rim), z], n);
     }
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const a = j * (W + 1) + i, b = a + 1, c = a + W + 1, e = c + 1;
@@ -86,6 +99,18 @@ export class World {
     }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(at, 3)); g.setIndex(index); g.computeVertexNormals();
     return g;
+  }
+
+  /** Measures once how far the ice is from every place in the channel. */
+  private shore(): Shore {
+    const W = 384, H = 304, x = -188, z = -152, w = 375, h = 295, far = 7, data = new Uint8Array(W * H);
+    for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n++) {
+      const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz);
+      if (d > 0) for (const o of OBSTACLES) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
+      data[n] = Math.max(0, Math.min(1, d / far)) * 255;
+    }
+    const map = new DataTexture(data, W, H, RedFormat); map.unpackAlignment = 1; map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true;
+    return { map, x, z, w, h, far };
   }
 
   private slush() {
@@ -108,6 +133,7 @@ export class World {
       list.push(new Matrix4().compose(new Vector3(x, y, z), q, new Vector3(w, h, w * (0.7 + this.random() * 0.5))));
     };
     for (let s = 0; s < LENGTH; s += 0.55) for (const side of [1, -1]) {
+      if (sealsNear(s, side)) continue;
       const a = pointAt(s - 6), b = pointAt(s + 6), bend = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / 12;
       const { edge } = bank(s, side), head = (SHORE - edge) / 5, outer = Math.max(0, -bend * side * 45), start = smooth(26, 40, Math.abs(between(0, s)));
       const high = Math.min(1, Math.max(head, outer * 0.75) + 0.12) * (0.35 + 0.65 * start);
@@ -157,13 +183,14 @@ export class World {
     const placed: [number, number][] = [];
     for (let n = 0; n < 900 && placed.length < 17; n++) {
       const x = -165 + this.random() * 320, z = -130 + this.random() * 250, s = 0.35 + this.random() * 0.75;
-      if (distanceToLine(x, z) < SHORE + 3 + s * 13.5 || placed.some(([a, b]) => Math.hypot(a - x, b - z) < 34)) continue;
+      if (distanceToLine(x, z) < SHORE + 3 + s * 13.5 || isBuilt(x, z) || placed.some(([a, b]) => Math.hypot(a - x, b - z) < 34)) continue;
       placed.push([x, z]); put(x, z, s, -0.4);
     }
     for (let n = 0; n < 12; n++) { const a = (n / 12) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90; put(Math.cos(a) * r, Math.sin(a) * r, 1.8 + this.random() * 1.8, -2); }
   }
 
-  update(time: number, eye: Vector3, focus: Vector3) {
+  update(time: number, eye: Vector3, focus: Vector3, height: number) {
+    this.land.update(time, eye, height);
     this.sky.uniforms.uTime!.value = time; (this.water.userData.uniforms as { uTime: { value: number } }).uTime.value = time;
     this.dome.position.copy(eye);
     this.floes.forEach((f, n) => { f.position.y = 0.05 + Math.sin(time * 0.9 + n * 2) * 0.05; f.rotation.z = Math.sin(time * 0.7 + n) * 0.015; });

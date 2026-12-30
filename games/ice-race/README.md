@@ -2,7 +2,7 @@
 
 A multiplayer race for two to eight players in the browser. Everyone is a polar bear in a race boat; three laps through a channel in the pack ice. One player creates a race and sends the link; whoever opens it is in.
 
-It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. The boats, the banks, the ice arch over the start, the water and the sound are made in code.
+It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. The boats, the banks, the mountains and landmarks, the seals and gulls, the water and the sound are made in code.
 
 ## Run it
 With [Node.js](https://nodejs.org) 22.18 or newer, on one computer:
@@ -35,6 +35,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 | M | Sound on or off |
 
 - The ice itself shows the way. Headlands narrow the channel, mostly on the inside of bends, and broken ice is piled up highest on them and on the outside of bends.
+- Each part of the lap has its landmark: the arch at the start, a glacier front, dark cliffs with gulls, and a tunnel through the ice. Seals lie along the banks. None of these can be hit.
 - Four icebergs have run aground in the middle: pass on either side. Lumps of clear ice and loose floes lie in the way too; the map shows only the icebergs.
 - Fish leap out of the water at eight places. Rings in the water show where. Drive close enough and your bear catches one: 2.5 seconds of extra speed. The nearest bear gets the fish, which stays away for 6 seconds after that.
 - Slush along the banks slows a boat down.
@@ -49,6 +50,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 - `src/net/pilot.ts` hides the delay: it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.
 - Where a fish is follows from the time in the race alone (`src/sim/fish.ts`); the server only passes on which ones were caught.
 - The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through.
+- `src/view/land.ts` holds the mountains, landmarks, seals, gulls and snow in the air. It only draws; the rules know nothing of it.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.
 - `src/view` draws with Three.js on WebGL 2. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.
 - Add `?debug` to the address to reach the running game as `iceRace` in the console.

@@ -84,7 +84,10 @@ export const slushFrom = (edge: number) => Math.min(LANE, edge - 1.5);
 /** The nearest place on the lap for any point in the world. */
 export function nearest(x: number, z: number) {
   let least = Infinity, best = 0;
-  for (let n = 0; n < SAMPLES; n++) { const p = LINE[n]!, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < least) { least = d; best = n; } }
+  const look = (n: number) => { const p = LINE[n]!, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < least) { least = d; best = n; } };
+  // First every eighth point, then those around the best one.
+  for (let n = 0; n < SAMPLES; n += 8) look(n);
+  for (let k = -7, from = best; k <= 7; k++) look((from + k + SAMPLES) % SAMPLES);
   const p = LINE[best]!;
   return { s: (best / SAMPLES) * LENGTH, far: Math.sqrt(least), side: (z - p.z) * p.tx - (x - p.x) * p.tz < 0 ? -1 : 1 };
 }
