@@ -1,4 +1,4 @@
-import type { Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, type Object3D, type TypedArray } from 'three';
 import type { ModelId } from './ids';
 import { collectAssetResources, type AssetResource } from './load-transaction';
 
@@ -37,6 +37,15 @@ export function ownAssetLibrary(roots: Iterable<Object3D>, create: AssetLibrary[
   let resources = collectAssetResources(roots);
   let factory: AssetLibrary['create'] | undefined = create;
   let borrowers = 0;
+  // WebGPURenderer replaces narrow integer arrays (the joints) by wider ones in
+  // the attribute itself, which WebGL then binds as the wrong shader type.
+  // Keep the loaded arrays, so that an idle library can go to another backend.
+  const loaded = new Map<BufferAttribute, TypedArray>();
+  for (const resource of resources) if (resource instanceof BufferGeometry) {
+    for (const attribute of [resource.index, ...Object.values(resource.attributes)]) {
+      if (attribute instanceof BufferAttribute) loaded.set(attribute, attribute.array);
+    }
+  }
   const owns = (resource: object): boolean => {
     const membership: ReadonlySet<object> = resources;
     return membership.has(resource);
@@ -50,6 +59,8 @@ export function ownAssetLibrary(roots: Iterable<Object3D>, create: AssetLibrary[
     ownsResource: owns,
     acquire() {
       if (!factory) throw new Error('Asset library is disposed');
+      // Never under an active borrower: its pipelines match the wider arrays.
+      if (!borrowers) for (const [attribute, array] of loaded) attribute.array = array;
       borrowers++;
       let active = true;
       return {
@@ -73,6 +84,7 @@ export function ownAssetLibrary(roots: Iterable<Object3D>, create: AssetLibrary[
       factory = undefined;
       const owned = resources;
       resources = new Set();
+      loaded.clear();
       const failures: unknown[] = [];
       for (const resource of owned) {
         try { release(resource); } catch (error) { failures.push(error); }
@@ -81,5 +93,26 @@ export function ownAssetLibrary(roots: Iterable<Object3D>, create: AssetLibrary[
       // ImageBitmap/source ownership is separate and not inferred.
       if (failures.length) throw new AggregateError(failures, 'Asset library disposal failed');
     },
+  };
+}
+
+/** The one library of a game session. Startup, fallback and recovery borrow it. */
+export interface SessionAssets {
+  acquire(): AssetBorrower;
+  /** Refuse new borrowers and dispose the library as soon as none is left. An
+   * abandoned recovery attempt may still hold its lease when the game exits. */
+  close(): void;
+}
+
+export function ownSessionAssets(library: OwnedAssetLibrary): SessionAssets {
+  let closing = false;
+  const settle = () => { if (closing && !library.activeBorrowers) library.dispose(); };
+  return {
+    acquire() {
+      if (closing) throw new Error('Asset session is closed');
+      const lease = library.acquire();
+      return { ...lease, release() { lease.release(); settle(); } };
+    },
+    close() { closing = true; settle(); },
   };
 }

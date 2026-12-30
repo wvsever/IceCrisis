@@ -7,10 +7,11 @@ test('WG-02 live gameplay device loss preserves the paused game and replaces the
   const browser = await chromium.launch({ ...launchOptions, channel });
   try {
     const page = await browser.newPage({ viewport, baseURL });
-    const errors = [], external = [];
+    const errors = [], external = [], models = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => {
       const url = new URL(request.url());
+      if (url.pathname.includes('/models/')) models.push(url.pathname);
       if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== new URL(baseURL).origin) external.push(request.url());
     });
     await page.addInitScript(() => {
@@ -129,6 +130,9 @@ test('WG-02 live gameplay device loss preserves the paused game and replaces the
     expect(after.graphics.lastDeviceLoss.reason).toBe('destroyed');
     expect(after.graphics.recovery.generation).toBe(1);
     expect(after.graphics.recoveryCleanupFailure).toBeNull();
+    // The replacement borrows the library of the session: nothing is loaded twice.
+    expect(models.length).toBeGreaterThan(0);
+    expect(new Set(models).size).toBe(models.length);
     expect(after.graphics.nodePresentedFrames).toBeGreaterThan(0);
     const replacement = await page.evaluateHandle(() => window.__wg02Capture());
     await page.getByRole('button', { name: 'Resume' }).click();
