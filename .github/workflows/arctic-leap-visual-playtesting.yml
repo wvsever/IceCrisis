@@ -20,10 +20,15 @@ on:
         type: string
         required: false
       profile:
-        description: Scope (preflight does not capture)
+        description: Targeted witness, full catalogue (manual), or build preflight
         type: choice
         options: [targeted, comprehensive, preflight]
         default: targeted
+      catalogue_slice:
+        description: Comprehensive only - all, anatomy:preview, animation:scenario, environment:slice, or engine
+        type: string
+        required: false
+        default: all
       backend:
         description: Software graphics backend
         type: choice
@@ -39,7 +44,14 @@ on:
       - 'games/arctic-leap/game/src/**'
       - 'games/arctic-leap/game/public/**'
       - 'games/arctic-leap/game/ci/visual-playtesting/**'
+      - 'games/arctic-leap/game/ci/vpt_evidence.py'
+      - 'games/arctic-leap/game/ci/test_vpt_evidence.py'
       - 'games/arctic-leap/game/e2e/visual-capture*'
+      - 'games/arctic-leap/game/e2e/bear-anatomy-catalogue*'
+      - 'games/arctic-leap/game/e2e/visual-provenance*'
+      - 'games/arctic-leap/game/playwright.bear-anatomy.config.mjs'
+      - 'games/arctic-leap/game/playwright.visual-animation.config.mjs'
+      - 'games/arctic-leap/game/playwright.visual-capture-environment.config.mjs'
       - 'games/arctic-leap/game/e2e/runtime-evidence*'
       - 'games/arctic-leap/game/playwright.visual-capture.config.mjs'
       - 'games/arctic-leap/game/playwright.gpu-ci.config.mjs'
@@ -69,6 +81,7 @@ jobs:
       REQUESTED_RUN: ${{ inputs.build_run }}
       PROFILE: ${{ inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
+      CATALOGUE_SLICE: ${{ inputs.catalogue_slice || 'all' }}
     outputs:
       head: ${{ steps.plan.outputs.head }}
       revision: ${{ steps.plan.outputs.revision }}
@@ -80,6 +93,8 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       proceed: ${{ steps.plan.outputs.proceed }}
       adapter: ${{ steps.plan.outputs.adapter }}
+      diagnostic: ${{ steps.plan.outputs.diagnostic }}
+      catalogue_slice: ${{ steps.plan.outputs.catalogue_slice }}
     steps:
       - name: Validate selection before checkout
         shell: bash
@@ -91,6 +106,7 @@ jobs:
           fi
           case "$PROFILE" in targeted|comprehensive|preflight) ;; *) exit 1 ;; esac
           case "$BACKENDS" in both|webgpu|webgl2) ;; *) exit 1 ;; esac
+          [[ "$PROFILE" == comprehensive || "$CATALOGUE_SLICE" == all ]] || { echo "::error::Catalogue slice requires comprehensive profile"; exit 1; }
           case "$REQUESTED_STAGE" in
             legacy)
               [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
@@ -157,7 +173,7 @@ jobs:
             model_sha="$(jq -er .modelSha "$RUNNER_TEMP/vpt-stage-selection.json")"
             receipt_hash="$(jq -er .receiptHash "$RUNNER_TEMP/vpt-stage-selection.json")"
             [[ "$receipt_hash" =~ ^[0-9a-f]{64}$ ]]
-            if [[ "$PROFILE" == targeted ]] &&
+            if [[ "$PROFILE" != preflight ]] &&
                ! grep -Fq 'VPT_MODEL_SELECTION_COMMIT' games/arctic-leap/game/playwright.visual-capture.config.mjs; then
               echo "::error::Pinned game lacks staged capture adapter; use preflight or a compatible exact game commit"
               exit 1
@@ -167,7 +183,18 @@ jobs:
           [[ -z "$REQUESTED_REVISION" || "$revision" == "$REQUESTED_REVISION" ]]
           proceed=true
           adapter=none
-          if [[ "$PROFILE" == targeted && -f games/arctic-leap/game/playwright.visual-capture.config.mjs ]]; then
+          diagnostic=false
+          if [[ "$PROFILE" == comprehensive ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || { echo "::error::Comprehensive diagnostic builds cannot reuse ordinary Game QA artifacts"; exit 1; }
+            for file in playwright.visual-capture.config.mjs playwright.bear-anatomy.config.mjs playwright.visual-animation.config.mjs playwright.visual-capture-environment.config.mjs e2e/bear-anatomy-catalogue.vpt.ts e2e/visual-capture-animation.vpt.ts e2e/visual-capture-environment.vpt.ts; do
+              test -f "games/arctic-leap/game/$file" || { echo "::error::Missing pinned catalogue entry: $file"; exit 1; }
+            done
+            grep -Fq ARCTIC_LEAP_VPT_CAMERA games/arctic-leap/game/vite.config.ts
+            test -f games/arctic-leap/game/e2e/visual-provenance.mjs
+            adapter=playwright
+            diagnostic=true
+          elif [[ "$PROFILE" == targeted && -f games/arctic-leap/game/playwright.visual-capture.config.mjs ]]; then
             adapter=playwright
           elif [[ "$PROFILE" != preflight ]]; then
             echo "::notice::Requested capture profile is not integrated; no new visual evidence."
@@ -185,17 +212,61 @@ jobs:
               proceed=false
             fi
           fi
-          if [[ "$PROFILE" == preflight ]]; then
-            matrix='["preflight"]'
-          else
-            case "$BACKENDS" in
-              both) matrix='["webgpu","webgl2"]' ;;
-              webgpu) matrix='["webgpu"]' ;;
-              webgl2) matrix='["webgl2"]' ;;
-            esac
-          fi
-          printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\n' \
-            "$HEAD_SHA" "$revision" "$stage" "$model_sha" "$selection" "$receipt_hash" "$PROFILE" "$matrix" "$proceed" "$adapter" >> "$GITHUB_OUTPUT"
+          matrix="$(python3 - "$PROFILE" "$BACKENDS" "$CATALOGUE_SLICE" <<'PY'
+          import json, sys
+
+          def plan(profile, requested, selected="all"):
+              if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
+                  raise ValueError("Unknown capture profile/backend")
+              if profile != "comprehensive" and selected != "all":
+                  raise ValueError("Catalogue slice requires comprehensive profile")
+              backends = ["webgpu", "webgl2"] if requested == "both" else [requested]
+              lanes = []
+              if profile == "preflight":
+                  lanes.append(dict(backend="preflight", suite="preflight", case="build"))
+              else:
+                  for backend in backends:
+                      lanes.append(dict(backend=backend, suite="engine", case="witness"))
+                      if profile == "comprehensive":
+                          lanes.append(dict(backend=backend, suite="anatomy", case="full"))
+                          lanes.extend(dict(backend=backend, suite="animation", case=x)
+                                       for x in ("locomotion", "catch", "recovery"))
+                          lanes.extend(dict(backend=backend, suite="environment", case=f"landscape-{light}-{quality}")
+                                       for light in ("daylight", "overcast", "golden-hour", "aurora")
+                                       for quality in ("low", "medium", "high"))
+                          lanes.extend(dict(backend=backend, suite="environment", case=x)
+                                       for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
+                                                 "gameplay-recovery-daylight-medium"))
+              if profile == "comprehensive" and selected in ("anatomy:preview", "anatomy:slice"):
+                  lanes = [dict(backend=backend, suite="anatomy", case=selected.split(":")[1]) for backend in backends]
+              elif selected != "all":
+                  lanes = [x for x in lanes if selected == x["suite"] or
+                           selected == x["suite"] + ":" + x["case"]]
+              if not lanes or len(lanes) > 40 or len({(x["backend"], x["suite"], x["case"]) for x in lanes}) != len(lanes):
+                  raise ValueError("Unknown or invalid catalogue slice")
+              return lanes
+
+          assert len(plan("targeted", "both")) == 2
+          assert len(plan("preflight", "both")) == 1
+          assert len(plan("comprehensive", "both")) == 40
+          assert len(plan("comprehensive", "webgpu")) == 20
+          assert len(plan("comprehensive", "both", "anatomy")) == 2
+          assert plan("comprehensive", "webgpu", "anatomy:slice") == [dict(backend="webgpu", suite="anatomy", case="slice")]
+          assert len(plan("comprehensive", "both", "animation:catch")) == 2
+          assert len(plan("comprehensive", "webgl2", "environment")) == 15
+          for args in [("targeted", "both", "anatomy"), ("comprehensive", "both", "unknown")]:
+              try:
+                  plan(*args)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Invalid catalogue selection was accepted")
+          print(json.dumps({"include": plan(*sys.argv[1:])}, separators=(",", ":")))
+          PY
+          )"
+          printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
+            "$HEAD_SHA" "$revision" "$stage" "$model_sha" "$selection" "$receipt_hash" "$PROFILE" "$matrix" "$proceed" "$adapter" "$diagnostic" "$CATALOGUE_SLICE" >> "$GITHUB_OUTPUT"
+          printf '\nCatalogue slice: %s\nPlanned lanes: %s\n' "$CATALOGUE_SLICE" "$(jq '.include | length' <<<"$matrix")" >> "$GITHUB_STEP_SUMMARY"
           printf '## Optional visual playtest\n\nCommit: %s\n\nModel: %s / %s\n\nRuntime GLB SHA-256: %s\n\nFactory selection commit: %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
             "$HEAD_SHA" "$stage" "$revision" "$model_sha" "${selection:-not applicable}" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
   build:
@@ -209,6 +280,7 @@ jobs:
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
       MODEL_REVISION: ${{ needs.plan.outputs.revision }}
+      DIAGNOSTIC_BUILD: ${{ needs.plan.outputs.diagnostic }}
       MODEL_STAGE: ${{ needs.plan.outputs.stage }}
       MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
       MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
@@ -236,7 +308,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           endpoint="repos/$GITHUB_REPOSITORY/actions"
           run="$REQUESTED_RUN"
-          if [[ "$MODEL_STAGE" != legacy || "$run" == off ]]; then
+          if [[ "$MODEL_STAGE" != legacy || "$DIAGNOSTIC_BUILD" == true || "$run" == off ]]; then
             run=""
           elif [[ -z "$run" ]]; then
             run="$(gh api --method GET "$endpoint/workflows/arctic-leap-game.yml/runs" \
@@ -434,9 +506,10 @@ jobs:
           set -euo pipefail
           npm ci --no-audit --no-fund
           if [[ "$MODEL_STAGE" == legacy ]]; then
-            npm run build
+            if [[ "$DIAGNOSTIC_BUILD" == true ]]; then npm run build -- --mode vpt-camera; else npm run build; fi
           else
             test "$(git cat-file -t "$MODEL_SELECTION_COMMIT")" = commit
+            if [[ "$DIAGNOSTIC_BUILD" == true ]]; then export ARCTIC_LEAP_VPT_CAMERA=1; fi
             ARCTIC_LEAP_BEAR_COMMIT="$MODEL_SELECTION_COMMIT" npm run "build:${MODEL_STAGE,,}"
           fi
       - name: Bind and inventory exact build bytes
@@ -469,11 +542,11 @@ jobs:
           cd "$RUNNER_TEMP/vpt-build"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
           jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
-            --arg stage "$MODEL_STAGE" --arg modelSha "$MODEL_SHA256" --arg selection "$MODEL_SELECTION_COMMIT" --arg stageReceipt "$STAGE_MANIFEST_SHA256" \
+            --argjson diagnostic "$DIAGNOSTIC_BUILD" --arg stage "$MODEL_STAGE" --arg modelSha "$MODEL_SHA256" --arg selection "$MODEL_SELECTION_COMMIT" --arg stageReceipt "$STAGE_MANIFEST_SHA256" \
             --arg producerRun "$GITHUB_RUN_ID" --arg producerAttempt "$GITHUB_RUN_ATTEMPT" \
             --arg sourceKind "$SOURCE_KIND" --arg sourceName "$SOURCE_NAME" --argjson sourceBytes "$SOURCE_BYTES" --arg sourceGate "$SOURCE_GATE" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,diagnosticCamera:$diagnostic,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
@@ -486,16 +559,15 @@ jobs:
           retention-days: 1
           compression-level: 1
   capture:
-    name: Build transfer / capture (${{ matrix.backend }})
+    name: Build transfer / capture (${{ matrix.backend }} / ${{ matrix.suite }} / ${{ matrix.case }})
     needs: [plan, build]
     if: needs.plan.outputs.proceed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: ${{ needs.plan.outputs.profile == 'comprehensive' && 35 || 25 }}
     strategy:
       fail-fast: false
       max-parallel: 2
-      matrix:
-        backend: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
       VPT_MODEL_STAGE: ${{ needs.plan.outputs.stage }}
@@ -505,6 +577,11 @@ jobs:
       VPT_STAGE_MANIFEST_SHA256: ${{ needs.plan.outputs.stage_manifest_sha256 }}
       VPT_PROFILE: ${{ needs.plan.outputs.profile }}
       VPT_ADAPTER: ${{ needs.plan.outputs.adapter }}
+      VPT_DIAGNOSTIC_BUILD: ${{ needs.plan.outputs.diagnostic }}
+      VPT_CATALOGUE_SLICE: ${{ needs.plan.outputs.catalogue_slice }}
+      VPT_SUITE: ${{ matrix.suite }}
+      VPT_CASE: ${{ matrix.case }}
+      VPT_MAX_BYTES: ${{ matrix.suite == 'animation' && 268435456 || matrix.suite == 'anatomy' && 134217728 || 104857600 }}
       GPU_CI_BACKEND: ${{ matrix.backend }}
     defaults:
       run:
@@ -559,9 +636,9 @@ jobs:
             [[ -z "$(find dist ! -type d ! -type f -print -quit)" ]] || return 1
             digest="$(sha256sum build.sha256 | cut -d' ' -f1)" || return 1
             jq -e --arg head "$expected_head" --arg rev "$expected_rev" \
-              --arg stage "$VPT_MODEL_STAGE" --arg sha "$VPT_MODEL_SHA256" --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg receipt "$VPT_STAGE_MANIFEST_SHA256" \
+              --argjson diagnostic "$VPT_DIAGNOSTIC_BUILD" --arg stage "$VPT_MODEL_STAGE" --arg sha "$VPT_MODEL_SHA256" --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg receipt "$VPT_STAGE_MANIFEST_SHA256" \
               --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
-              '.head == $head and .revision == $rev and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh") and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
+              '.head == $head and .revision == $rev and .diagnosticCamera == $diagnostic and ($diagnostic == false or .sourceKind == "fresh") and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh") and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
               build-origin.json >/dev/null || return 1
             find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256 || return 1
             cmp -s build.sha256 actual.sha256 || return 1
@@ -658,7 +735,7 @@ jobs:
       - name: Execute capture adapter
         id: run_capture
         if: matrix.backend != 'preflight'
-        timeout-minutes: 15
+        timeout-minutes: ${{ needs.plan.outputs.profile == 'comprehensive' && 22 || 15 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -666,37 +743,73 @@ jobs:
           cp "$VPT_BUILD_ORIGIN" "$VPT_OUTPUT/ci-build-origin.json"
           date +%s > "$RUNNER_TEMP/vpt-start"
           test "$VPT_ADAPTER" = playwright
-          # Keep the B-engine witness separate from the F/G catalogue manifest.
-          # The targeted profile captures original full-resolution PNGs.
           unset VPT_SMOKE
+          config=playwright.visual-capture.config.mjs
+          results=test-results/visual-capture
+          expected=repeatability.json
+          args=()
+          case "$VPT_SUITE" in
+            engine) ;;
+            anatomy)
+              test "$VPT_DIAGNOSTIC_BUILD" = true
+              config=playwright.bear-anatomy.config.mjs
+              results=test-results/bear-anatomy
+              expected=anatomy-index.json
+              case "$VPT_CASE" in full|preview|slice) ;; *) exit 1 ;; esac
+              export VPT_ANATOMY_PROFILE="$VPT_CASE"
+              if [[ "$VPT_MODEL_STAGE" == legacy ]]; then
+                export VPT_MODEL_STAGE=legacy-approved
+                VPT_ANATOMY_MODEL_REVISION="$(awk -F'\x60' '$2 == "polar-bear-cub.glb" {print $6}' ../docs/owner-approved-models.md)"
+              else
+                VPT_ANATOMY_MODEL_REVISION="$VPT_MODEL_REVISION"
+              fi
+              export VPT_ANATOMY_MODEL_REVISION
+              [[ "$VPT_ANATOMY_MODEL_REVISION" =~ ^[0-9a-f]{64}$ ]]
+              ;;
+            animation)
+              config=playwright.visual-animation.config.mjs
+              results=test-results/visual-animation
+              expected=animation-index.json
+              case "$VPT_CASE" in locomotion|catch|recovery) ;; *) exit 1 ;; esac
+              args+=(--grep "VPT-01D animation: $VPT_CASE$")
+              ;;
+            environment)
+              config=playwright.visual-capture-environment.config.mjs
+              results=test-results/visual-capture/environment-catalogue
+              expected=environment-index.json
+              export VPT_ENV_SLICE="$VPT_CASE"
+              ;;
+            *) exit 1 ;;
+          esac
+          printf 'VPT_RESULTS=%s\n' "$results" >> "$GITHUB_ENV"
           set +e
           if [[ "$GPU_CI_BACKEND" == webgpu ]]; then
-            xvfb-run -a -s '-screen 0 1920x1080x24' npx --no-install playwright test --config playwright.visual-capture.config.mjs --forbid-only 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
+            xvfb-run -a -s '-screen 0 1920x1080x24' npx --no-install playwright test --config "$config" --forbid-only "${args[@]}" 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
           else
-            npx --no-install playwright test --config playwright.visual-capture.config.mjs --forbid-only 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
+            npx --no-install playwright test --config "$config" --forbid-only "${args[@]}" 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
           fi
           status=$?
           set -e
-          if [[ -d test-results/visual-capture ]]; then
-            cp -a test-results/visual-capture "$VPT_OUTPUT/"
-          fi
+          if [[ -d "$results" ]]; then cp -a "$results" "$VPT_OUTPUT/visual-capture"; fi
           printf 'Playwright exit status: %s\n' "$status" >> "$GITHUB_STEP_SUMMARY"
           [[ "$status" == 0 ]]
           test -n "$(find "$VPT_OUTPUT" -type f -name capture-run.json -print -quit)"
-          test -n "$(find "$VPT_OUTPUT" -type f -name repeatability.json -print -quit)"
+          test -n "$(find "$VPT_OUTPUT" -type f -name "$expected" -print -quit)"
           test -n "$(find "$VPT_OUTPUT" -type f -name '*.png' -print -quit)"
-          echo "Targeted engine witness only; full catalogue and independent review remain outstanding." >> "$GITHUB_STEP_SUMMARY"
+          # Catalogue limitations are retained in the suite index; the separate
+          # completeness gate evaluates unsupported requirements after validation.
+          echo "Capture execution only; independent visual review remains outstanding." >> "$GITHUB_STEP_SUMMARY"
       - name: Recover partial Playwright evidence after failure
         if: always() && !cancelled() && matrix.backend != 'preflight'
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$VPT_OUTPUT"
-          if [[ -d test-results/visual-capture && ! -e "$VPT_OUTPUT/visual-capture" ]]; then
-            cp -a test-results/visual-capture "$VPT_OUTPUT/"
+          if [[ -n "${VPT_RESULTS:-}" && -d "$VPT_RESULTS" && ! -e "$VPT_OUTPUT/visual-capture" ]]; then
+            cp -a "$VPT_RESULTS" "$VPT_OUTPUT/visual-capture"
           fi
       - name: Index originals and remove only byte-identical Playwright copies
-        if: always() && !cancelled() && matrix.backend != 'preflight' && steps.run_capture.outcome == 'success'
+        if: always() && !cancelled() && matrix.backend != 'preflight' && (steps.run_capture.outcome == 'success' || steps.run_capture.outcome == 'failure')
         shell: bash
         run: |
           set -euo pipefail
@@ -725,7 +838,7 @@ jobs:
           require(all(not p.is_symlink() and (p.is_dir() or p.is_file()) for p in paths),
                   "Unsafe evidence file type")
           files = [p for p in paths if p.is_file()]
-          require(len(files) + 2 <= 200 and sum(p.stat().st_size for p in files) + inventory.stat().st_size <= 104857600,
+          require(len(files) + 2 <= 200 and sum(p.stat().st_size for p in files) + inventory.stat().st_size <= int(os.environ["VPT_MAX_BYTES"]),
                   "Input evidence exceeds transport budget")
           shutil.copyfile(inventory, inventory_path)
           files.append(inventory_path)
@@ -778,7 +891,7 @@ jobs:
               "schemaVersion": 1, "type": "VPT_CI_TRANSPORT_INDEX", "qualification": "TRANSPORT_ONLY",
               "repository": os.environ["GITHUB_REPOSITORY"], "runId": os.environ["GITHUB_RUN_ID"],
               "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"], "head": origin["head"],
-              "profile": os.environ["VPT_PROFILE"], "requestedBackend": os.environ["GPU_CI_BACKEND"],
+              "profile": os.environ["VPT_PROFILE"], "catalogueSlice": os.environ["VPT_CATALOGUE_SLICE"], "suite": os.environ["VPT_SUITE"], "case": os.environ["VPT_CASE"], "requestedBackend": os.environ["GPU_CI_BACKEND"],
               "stage": origin["stage"], "revision": origin["revision"], "modelSha256": origin["modelSha256"],
               "buildInventorySha256": origin["inventoryDigest"], "files": retained,
               "deduplicatedAttachments": removed,
@@ -792,6 +905,123 @@ jobs:
                             f"{sum(item['bytes'] for item in removed)} redundant uncompressed bytes. "
                             "All original engine case files retained.\n")
           PY
+      - name: Verify published case inventory and catalogue completeness
+        if: always() && !cancelled() && matrix.backend != 'preflight' && steps.run_capture.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, re, struct
+          from pathlib import Path
+          root = Path(os.environ["VPT_OUTPUT"])
+          origin = json.loads((root / "ci-build-origin.json").read_text())
+          suite, case = os.environ["VPT_SUITE"], os.environ["VPT_CASE"]
+          backend = os.environ["GPU_CI_BACKEND"]
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          def load(path):
+              return json.loads(path.read_text())
+          def single(name):
+              paths = list(root.rglob(name))
+              require(len(paths) == 1, "Missing or ambiguous " + name)
+              return paths[0], load(paths[0])
+          receipts = {}
+          originals = set()
+          for path in sorted(root.rglob("capture-run.json")):
+              receipt = load(path)
+              require(receipt["status"] == "captured" and receipt["checkout"] == origin["head"]
+                      and receipt["commit"] == origin["head"] and receipt["build"]["commit"] == origin["head"],
+                      "Wrong capture checkout/status")
+              settings = receipt["settings"]
+              model = settings["model"]
+              require(settings["backend"] == backend and model["sha256"] == origin["modelSha256"],
+                      "Wrong requested backend or model bytes")
+              if origin["stage"] != "legacy":
+                  require(model["stage"] == origin["stage"] and model["revision"] == origin["revision"]
+                          and model["selectionCommit"] == origin["selectionCommit"]
+                          and receipt["stageManifestSha256"] == origin["stageManifestSha256"],
+                          "Wrong staged capture identity")
+              else:
+                  require(model["stage"] == "legacy-approved", "Wrong legacy capture identity")
+              if os.environ["VPT_PROFILE"] == "comprehensive":
+                  provenance = receipt.get("provenance", {})
+                  require(provenance.get("status") == "verified-transport-and-backend"
+                          and provenance.get("checkout") == origin["head"]
+                          and provenance.get("model", {}).get("observedGlbSha256") == origin["modelSha256"],
+                          "Missing comprehensive VPT-01F provenance")
+              cases = receipt["captures"]
+              ids = {c["id"] for c in cases}
+              require(cases and len(ids) == len(cases), "Duplicate or empty receipt case set")
+              for frame in cases:
+                  require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", frame["id"])
+                          and frame["file"] == frame["id"] + ".png", "Unsafe original name")
+                  png = path.parent / frame["file"]
+                  require(png.is_file() and not png.is_symlink() and png not in originals, "Missing or duplicate original")
+                  data = png.read_bytes()
+                  require(len(data) == frame["bytes"] and hashlib.sha256(data).hexdigest() == frame["sha256"],
+                          "Original size/digest mismatch")
+                  require(data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
+                          and struct.unpack(">II", data[16:24]) == (1920, 1080)
+                          and (frame["width"], frame["height"]) == (1920, 1080),
+                          "Wrong original PNG resolution or header")
+                  observed = frame["frame"]
+                  require(observed["graphics"]["backend"] == backend and observed["context"] == backend,
+                          "Wrong observed backend")
+                  originals.add(png)
+              receipts[path] = ids
+          require(receipts, "No successful capture receipts")
+          unsupported = []
+          if suite == "engine":
+              single("repeatability.json")
+              require(len(receipts) == 2 and {p.parent.name for p in receipts} == {"first", "second"}
+                      and all(ids == {"engine-spawn", "engine-tick-2"} for ids in receipts.values()),
+                      "Incomplete targeted repeat witness")
+          elif suite == "anatomy":
+              path, index = single("anatomy-index.json")
+              require(index["profile"] == case and index["backend"] == backend, "Wrong anatomy profile")
+              expected = {c["id"] for c in index["cases"]}
+              results = index["results"]
+              require(len(expected) == len(index["cases"]) == len(results)
+                      and expected == {c["id"] for c in results}, "Incomplete anatomy disposition")
+              require(all(c["status"] == "captured" for c in results), "Anatomical catalogue incomplete")
+              require(len(receipts) == len(expected) and set().union(*receipts.values()) == expected,
+                      "Incomplete anatomical originals")
+          elif suite == "animation":
+              _, index = single("animation-index.json")
+              _, plan = single("animation-plan.json")
+              expected = {c["id"] for c in plan["cases"]}
+              require(index["scenario"] == case and index["backend"] == backend
+                      and plan["scenario"] == case and len(expected) == len(plan["cases"])
+                      and len(receipts) == 1 and next(iter(receipts.values())) == expected,
+                      "Incomplete animation scenario")
+          elif suite == "environment":
+              _, index = single("environment-index.json")
+              _, plan = single("environment-plan.json")
+              expected = {c["id"] for c in plan["cases"]}
+              require(index["slice"]["id"] == case and plan["slice"]["id"] == case
+                      and index["settings"]["backend"] == backend
+                      and len(expected) == len(plan["cases"]) == len(index["cases"])
+                      and {c["id"] for c in index["cases"]} == expected
+                      and len(receipts) == 1 and next(iter(receipts.values())) == expected,
+                      "Incomplete environmental slice")
+              unsupported = index["unsupported"]
+          else:
+              raise SystemExit("Unknown capture suite")
+          for png in root.rglob("*.png"):
+              if png not in originals:
+                  require("attachments" in png.relative_to(root).parts
+                          and any(digest(png) == digest(p) for p in originals),
+                          "Unexpected original PNG")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"\nVerified {len(originals)} original PNGs in {len(receipts)} receipts ({suite}/{case}).\n")
+          if unsupported:
+              print("Global environmental requirements remain unsupported; review the retained catalogue index.")
+              if os.environ["VPT_CATALOGUE_SLICE"] in ("all", "environment"):
+                  raise SystemExit("Full environmental catalogue remains incomplete")
+          PY
       - name: Bound and report diagnostic and capture payload
         if: always() && !cancelled() && matrix.backend != 'preflight'
         id: budget
@@ -804,7 +1034,7 @@ jobs:
           elapsed=unavailable
           if [[ -f "$RUNNER_TEMP/vpt-start" ]]; then elapsed="$(( $(date +%s) - $(cat "$RUNNER_TEMP/vpt-start") ))"; fi
           printf 'Capture elapsed seconds: %s; payload bytes: %s; files: %s\n' "$elapsed" "$bytes" "$files" >> "$GITHUB_STEP_SUMMARY"
-          [[ "$files" -le 200 && "$bytes" -le 104857600 ]]
+          [[ "$files" -le 200 && "$bytes" -le "$VPT_MAX_BYTES" ]]
           test -z "$(find "$VPT_OUTPUT" ! -type d ! -type f -print -quit)"
           printf 'safe=true\n' >> "$GITHUB_OUTPUT"
       - name: Keep original captures and diagnostics, including failed cases
@@ -812,7 +1042,7 @@ jobs:
         uses: actions/upload-artifact@v4
         id: evidence
         with:
-          name: vpt-${{ env.HEAD_SHA }}-${{ env.VPT_PROFILE }}-${{ matrix.backend }}-${{ github.run_attempt }}
+          name: vpt-${{ env.HEAD_SHA }}-${{ env.VPT_PROFILE }}-${{ matrix.backend }}${{ env.VPT_PROFILE == 'comprehensive' && format('-{0}-{1}', matrix.suite, matrix.case) || '' }}-${{ github.run_attempt }}
           path: ${{ env.VPT_OUTPUT }}
           if-no-files-found: warn
           retention-days: 7
@@ -838,6 +1068,10 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          PLANNED_MATRIX: ${{ needs.plan.outputs.matrix }}
+          VPT_PROFILE: ${{ needs.plan.outputs.profile }}
+          VPT_CATALOGUE_SLICE: ${{ needs.plan.outputs.catalogue_slice }}
+          CAPTURE_RESULT: ${{ needs.capture.result }}
         shell: bash
         run: |
           set -euo pipefail
@@ -876,6 +1110,10 @@ jobs:
                   times.append(elapsed)
               rows.append("| " + " | ".join(map(cell, [job["name"], job.get("run_attempt"), job["conclusion"],
                           show(elapsed), show(duration(job.get("created_at"), job.get("started_at")))])) + " |")
+          planned = json.loads(os.environ["PLANNED_MATRIX"])["include"]
+          rows.extend(["", f"Requested profile: {os.environ['VPT_PROFILE']}; slice: {os.environ['VPT_CATALOGUE_SLICE']}.",
+                       f"Planned capture/transfer lanes: {len(planned)}; matrix conclusion: {os.environ['CAPTURE_RESULT']}.",
+                       "A selected slice, single backend, or failed lane is not full-catalogue qualification."])
           total = sum(times) if complete and times and all(t is not None for t in times) else None
           rows.extend(["", f"Summed completed runner execution seconds: {show(total)}.",
                        "Excludes this reporting job; latest job observations may include earlier rerun attempts. These are elapsed seconds, not billable minutes or hardware GPU performance.",
