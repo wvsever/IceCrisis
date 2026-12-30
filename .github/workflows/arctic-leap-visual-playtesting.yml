@@ -38,6 +38,10 @@ on:
         description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
         type: string
         required: false
+      resource_report:
+        description: Allocate a final resource-report runner (comprehensive manual runs always report)
+        type: boolean
+        default: false
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -46,6 +50,8 @@ on:
       - 'games/arctic-leap/game/ci/visual-playtesting/**'
       - 'games/arctic-leap/game/ci/vpt_evidence.py'
       - 'games/arctic-leap/game/ci/test_vpt_evidence.py'
+      - 'games/arctic-leap/game/ci/vpt_resource_report.py'
+      - 'games/arctic-leap/game/ci/test_vpt_resource_report.py'
       - 'games/arctic-leap/game/e2e/visual-capture*'
       - 'games/arctic-leap/game/e2e/bear-anatomy-catalogue*'
       - 'games/arctic-leap/game/e2e/visual-provenance*'
@@ -863,6 +869,7 @@ jobs:
           fi
           printf 'Verified build artifact ID: %s\nInventory digest: %s\n' "$BUILD_ARTIFACT_ID" "$(jq -r .inventoryDigest build-origin.json)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache@v4
+        id: chromium_cache
         if: matrix.backend != 'preflight'
         with:
           path: ~/.cache/ms-playwright
@@ -870,11 +877,16 @@ jobs:
       - name: Install pinned Chromium and Linux dependencies
         if: matrix.backend != 'preflight'
         shell: bash
+        env:
+          CHROMIUM_CACHE_HIT: ${{ steps.chromium_cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
+          printf 'Chromium exact cache hit: %s\n' "${CHROMIUM_CACHE_HIT:-unavailable}" >> "$GITHUB_STEP_SUMMARY"
           if npx playwright install-deps chromium --dry-run; then
+            echo 'Chromium OS dependencies: dry-run satisfied' >> "$GITHUB_STEP_SUMMARY"
             npx playwright install chromium
           else
+            echo 'Chromium OS dependencies: full install required' >> "$GITHUB_STEP_SUMMARY"
             npx playwright install --with-deps chromium
           fi
       - name: Execute capture adapter
@@ -1357,7 +1369,10 @@ jobs:
   report:
     name: Optional visual playtest resource report
     needs: [plan, build, capture]
-    if: always() && !cancelled() && needs.plan.outputs.proceed == 'true'
+    # Advisory reporting must not keep ordinary PR captures waiting for another
+    # hosted runner. Completed-run metadata is still available through Actions.
+    # Preserve the report for deliberate manual comprehensive qualification.
+    if: always() && !cancelled() && needs.plan.outputs.proceed == 'true' && github.event_name == 'workflow_dispatch' && (inputs.resource_report || inputs.profile == 'comprehensive')
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
