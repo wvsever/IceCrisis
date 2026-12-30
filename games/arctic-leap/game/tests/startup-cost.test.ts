@@ -63,7 +63,9 @@ test('ice a metre away from a point is always clear of it, so the course check m
 });
 
 test('courses and snow relief stay as they are, to the last bit', async () => {
-  // Recorded before the generators were made faster. A deliberate change of a course or of the snow needs new values.
-  expect(await Promise.all([DEFAULT_SEED, 1, 7].map((seed) => digest(JSON.stringify(generateCourse(seed)))))).toEqual(['f7b522394f7ee85e', 'c35c017164b07eed', '820e6fa01b8c78da']);
+  // Course fingerprints intentionally refreshed after stable closest-point tie handling (0d245afe).
+  // Node/Chromium rounding must not select different equal-distance fish-path endpoints.
+  // Preserve exact generated-course and snow-relief regression coverage.
+  expect(await Promise.all([DEFAULT_SEED, 1, 7].map((seed) => digest(JSON.stringify(generateCourse(seed)))))).toEqual(['669903f1d7baaf4c', '014a4ee2d900da6a', '5ca9895f1c1df7d6']);
   expect(await digest(reliefTexture().image.data as Uint8Array<ArrayBuffer>)).toBe('c726c17361cb39c5');
 });
