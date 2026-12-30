@@ -1,7 +1,9 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { writeFile } from './visual-capture-io.mjs';
 import type { DebugView } from '../src/game';
 import type { Course } from '../src/simulation/course';
 import { createGame, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
+import { cleanScreenshot } from './clean-screenshot';
 import { canonicalTape, divergence } from './replay-contract';
 import { sha256 } from './runtime-evidence.mjs';
 
@@ -81,8 +83,8 @@ export async function captureVisualCheckpoint(page: Page, info: TestInfo, scenar
     throw new Error('Missing matching rendered camera evidence at tick ' + checkpoint.tick);
   const name = scenario + '-tick-' + String(checkpoint.tick).padStart(5, '0') + '-' + checkpoint.labels.join('-') + '.png';
   const path = info.outputPath(name);
-  const bytes = await page.screenshot({ path, type: 'png', scale: 'css', timeout: 15_000,
-    style: '#stats { visibility: hidden !important; }' });
+  const bytes = await cleanScreenshot(page, 'css');
+  await writeFile(path, bytes);
   const after = await snapshot();
   if (divergence(before, after, 'capture', 0)) throw new Error('Gameplay advanced or changed during capture: ' + name);
   if (bytes.byteLength < 24) throw new Error('Incomplete screenshot: ' + name);

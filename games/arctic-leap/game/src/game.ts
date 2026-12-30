@@ -158,8 +158,11 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   let gpuFailure: string | null = null;
   const failGPU = (message: string) => {
     if (isStopped()) return;
-    gpuFailure ??= message;
+    if (gpuFailure) return;
+    gpuFailure = message;
     pause();
+    // Nothing is drawn after this, so resuming or restarting could only look broken. A lost device takes another road: `recoverNative`.
+    hud.showPanel('Graphics stopped', 'The graphics card reported an error. Exit and start a new session.', [{ label: 'Exit', run: exit }]);
   };
   const recovery = new RecoveryLifecycle<PreparedRecoveryScene<SceneView>>();
   let lastDeviceLoss: DeviceLoss | null = null, recoveryCleanupFailure: string | null = null;

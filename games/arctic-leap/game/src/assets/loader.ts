@@ -2,6 +2,7 @@ import type { AnimationClip, Object3D } from 'three';
 import type { HostAdapter } from '../host/host';
 import { MODEL_IDS, type ModelId } from './ids';
 import { unpackLevels } from './levels';
+import { AssetLoadError } from './load-error';
 import { loadAssetBatch } from './load-transaction';
 import { ownAssetLibrary, type OwnedAssetLibrary } from './asset-library';
 export type { AssetLibrary, OwnedAssetLibrary } from './asset-library';
@@ -84,7 +85,7 @@ export async function loadAssets(host: HostAdapter, signal?: AbortSignal, observ
         await addFurBase(scene);
       }
     }
-  }, signal);
+  }, signal).catch((error: unknown) => { throw signal?.aborted ? error : new AssetLoadError(error); });
   return ownAssetLibrary(roots, id => {
     const original = originals.get(id);
     if (!original) return createPlaceholder(id);

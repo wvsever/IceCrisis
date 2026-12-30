@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
+import { apart, LIGHT_ORDER as lights, lightPictures, NIGHT_QUALITIES as qualities, nightPictures } from './live-scene-contract.mjs';
 
 const requested = process.env.GPU_CI_BACKEND;
 
@@ -44,16 +45,9 @@ async function live(browser, info, name, pictures, check) {
   }
 }
 
-/** How far two pictures lie apart, 0–255: on average and at the worst block. */
-function apart(a, b) {
-  const far = a.blocks.map((block, i) => Math.max(...block.map((v, c) => Math.abs(v - b.blocks[i][c]))));
-  return { mean: far.reduce((sum, v) => sum + v) / far.length, most: Math.max(...far) };
-}
-
 test('WG-04 polar night of the live node scene looks like the WebGL game at every quality', async ({ browser }, info) => {
   test.setTimeout(240_000);
-  const qualities = ['low', 'medium', 'high'];
-  await live(browser, info, 'wg04-live-night', qualities.flatMap((q) => [['webgl', 'aurora', q], ['nodes', 'aurora', q]]), (frames) => {
+  await live(browser, info, 'wg04-live-night', nightPictures, (frames) => {
     qualities.forEach((quality, i) => {
       const [webgl, nodes] = frames.slice(2 * i, 2 * i + 2), far = apart(webgl, nodes);
       // A sea in the colours of the day lay 60 apart on average.
@@ -69,8 +63,7 @@ test('WG-04 polar night of the live node scene looks like the WebGL game at ever
 
 test('WG-03 live node scene goes through every light in fresh sessions and comes back to the same picture', async ({ browser }, info) => {
   test.setTimeout(240_000);
-  const lights = ['aurora', 'daylight', 'overcast', 'golden-hour', 'aurora'];
-  await live(browser, info, 'wg03-live-lights', [...lights.map((light) => ['nodes', light, 'low']), ['webgl', 'overcast', 'low']], (frames) => {
+  await live(browser, info, 'wg03-live-lights', lightPictures, (frames) => {
     expect(apart(frames[0], frames[4]).most, 'nothing of the other lights is left').toBeLessThan(1);
     expect(apart(frames[2], frames[5]).mean, 'overcast as in WebGL').toBeLessThan(5);
     for (let i = 1; i < 5; i++) expect(apart(frames[i - 1], frames[i]).mean, lights[i - 1] + ' to ' + lights[i]).toBeGreaterThan(4);

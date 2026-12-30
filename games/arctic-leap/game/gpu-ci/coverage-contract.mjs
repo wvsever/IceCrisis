@@ -2,6 +2,7 @@ import { validPlayableParity } from './playable-parity-contract.mjs';
 import { validCoreWitness } from './core-witness-contract.mjs';
 import { validPlayableLoss } from './playable-loss-contract.mjs';
 import { validLiveRecovery } from './live-recovery-contract.mjs';
+import { validLiveScene } from './live-scene-contract.mjs';
 import { PB09_TEST, PB09_WITNESS, validPb09Receipt } from './pb09-receipt-contract.mjs';
 
 // Explicit inventory of merged, mandatory witnesses. Additional tests may run,
@@ -51,6 +52,8 @@ export function requiredProbes(suite, backend) {
       { name: 'gpu06-lighting-witness', actual: backend, status: 'verified', bound: true, daylight: true },
     ]),
     requirement('wg04-playable-night.spec.mjs', 'WG-04 actual playable polar night on the requested backend', [{ name: 'wg04-playable-night', actual: backend, bound: true, playableNight: true }]),
+    requirement('live-scene.spec.mjs', 'WG-04 polar night of the live node scene looks like the WebGL game at every quality', [{ name: 'wg04-live-night', bound: true, liveScene: 'night' }]),
+    requirement('live-scene.spec.mjs', 'WG-03 live node scene goes through every light in fresh sessions and comes back to the same picture', [{ name: 'wg03-live-lights', bound: true, liveScene: 'lights' }]),
     requirement('node-night-sky.spec.mjs', 'VQ-07 node night sky responds to explicit time and celestial visibility', [
       { name: 'vq07-night-evidence', bound: true, night: true },
     ]),
@@ -90,6 +93,7 @@ function matches(w, value, head, backend) {
     && Array.isArray(value.errors) && value.errors.length === 0
     && Array.isArray(value.external) && value.external.length === 0;
   if (w.playableLoss) return validPlayableLoss(value, head);
+  if (w.liveScene) return validLiveScene(value, head, backend, w.liveScene);
   if (w.liveRecovery) return validLiveRecovery(value, head, backend);
   if (w.core && !validCoreWitness(w.name, value, backend)) return false;
   if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)

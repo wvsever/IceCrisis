@@ -31,9 +31,9 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 24);
-  assert.equal(requiredProbes('capability', 'webgl2').length, 21);
-  for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'wg04-playable-night.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs', 'pb09-registered.spec.mjs'])
+  assert.equal(rows.length, 26);
+  assert.equal(requiredProbes('capability', 'webgl2').length, 23);
+  for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'wg04-playable-night.spec.mjs', 'live-scene.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs', 'pb09-registered.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
   assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === rows.length);
 });
@@ -310,5 +310,35 @@ test('playable polar-night receipts require exact backend, actual frames and fro
       { ...good, errors: ['GPU error'] }, { ...good, external: ['https://example.invalid'] }])
       assert.equal(accepted(bad), false);
     if (api === 'webgpu') assert.equal(accepted({ ...good, after: { ...graphics, gpuFramesCompleted: 0 } }), false);
+  }
+});
+
+test('live scene receipts are mandatory on both lanes and judged by their measurements', () => {
+  for (const api of ['webgpu', 'webgl2']) for (const scene of ['night', 'lights']) {
+    const row = requiredProbes('capability', api).find(r => r.witnesses.some(w => w.liveScene === scene)), w = row.witnesses[0];
+    const good = newDomainValue(w, head, api);
+    const input = value => ({ suite: 'capability', backend: api, head, tests: [{ name: row.file + ' > ' + row.title,
+      outcome: 'expected', attempts: [{ status: 'passed', witnesses: [record(w.name, value)] }] }] });
+    const accepted = x => !inspectRequired(x).some(m => m.title === row.title);
+    assert.ok(accepted(input(good)), api + ' ' + scene);
+    assert.equal(accepted({ ...input(good), tests: [] }), false);
+    const skipped = input(good); skipped.tests[0].attempts[0].status = 'skipped';
+    assert.equal(accepted(skipped), false);
+    const paint = (frame, grey) => { frame.blocks = frame.blocks.map(() => [grey, grey, grey]); };
+    for (const mutate of [
+      x => { x.head = 'b'.repeat(40); }, x => { x.requested = 'other'; }, x => { x.frames.pop(); }, x => { x.frames.reverse(); },
+      x => { x.errors.push('page error'); }, x => { x.external.push('https://example.invalid'); },
+      x => { x.frames[1].api = 'other'; }, x => { x.frames[1].phase = 'lost'; }, x => { x.frames[1].pictures = 1; },
+      x => { x.frames[1].errors.push('validation'); }, x => { x.frames[1].blocks.pop(); }, x => { x.frames[1].blocks[0][0] = null; },
+      ...(scene === 'night' ? [
+        x => paint(x.frames[3], 80), x => { x.frames[5].blocks[7] = [90, 20, 20]; }, x => { x.frames[1].marks = 10; },
+        x => { x.frames[1].around[0] += 20; }, x => { x.frames[1].around.pop(); }, x => { x.frames[5].quality = 'medium'; },
+      ] : [
+        x => paint(x.frames[4], 22), x => paint(x.frames[5], 130), x => paint(x.frames[2], 160), x => { x.frames[1].light = 'aurora'; },
+      ]),
+    ]) {
+      const bad = structuredClone(good); mutate(bad);
+      assert.equal(accepted(input(bad)), false, api + ' ' + scene + ' ' + mutate.toString());
+    }
   }
 });

@@ -112,3 +112,53 @@ These are separate heads and do not establish the merged combination. Main push 
 5. **A05/A09 remains blocked on current main:** `!profile.night` still excludes native night despite #599 fixture progress. #623 proposes removing the gate and requiring actual-backend canonical low-quality night evidence. Not merged; review on integration. #592 negotiated limits and #616 startup rejection remain open. No full successful catch/recovery cross-backend receipt, physical GPU evidence, Keystone deployment evidence or independent art approval.
 
 Do not mark an acceptance row A. Prioritize #618 integration and #636 explicit positive evidence before closing R1/R3 software scope. R2 mid-flight/catch/water, R4 repeated/cancelled recovery and physical device testing remain separate. No runtime, asset, CI or release policy changes in this review.
+
+
+## Increment 4 — whole tapes, losses and startup faults on software, 30 December 2026
+
+Run on [main ca01e090](https://github.com/wvsever/IceCrisis/commit/ca01e090b623f3ed185dbdc022af05838c510018) with the built game (inventory digest `be0f2350…`, 640 × 360 or 320 × 240, `DPR` 1), Chromium 159.0.8154.112 with SwiftShader for WebGPU and WebGL 2. The repairs and the cleaned-up runs were then checked again on this branch. The runs are kept in [game/qualification](../game/qualification/README.md) and are started by hand; they cost the CI nothing.
+
+**Read this with care.** The runs were made by an agent that also wrote the repairs. It is not an independent reviewer, so no row is marked A. Software proves what the game does, not how fast, how hot or on which driver.
+
+Words used: *software proven* — the row's own words are met on the software backends, an independent reviewer still has to accept it; *hardware* / *owner* — the quoted words cannot be met here.
+
+| Row | Result | Evidence on the exact build | What the row still asks |
+| --- | --- | --- | --- |
+| A01 | software proven | `startup.spec.mjs`: twelve faults, each with automatic and forced WebGPU. No API, insecure context, no adapter, too small a limit, a hanging adapter or device request (15 s), a device lost at once or during scene construction, and an invalid scene or first frame all end in WebGL 2 with their own reason. A device lost during the first frame, and a browser without any graphics, end on the title page with advice. Forced WebGPU never changed backend. No device, canvas or audio context stayed. | nothing on software |
+| A02 | hardware | Tapes: 163 and 216 pictures completed and presented, no validation error, no page error, no outside request. | "plus hardware" |
+| A03 | software proven | The same tapes on the WebGL 2 that players get: same rules, score and outcome. Without either backend the title page says what is needed. | readability is judged by people (A17) |
+| A04 | software proven | Eight sessions in a row; failed scene and first frame rolled back; a model that is missing, broken or cut off, followed by a good start. | cold and warm *times* are A18 |
+| A05 | software proven | `sessions.spec.mjs`: medium and high in aurora, overcast, golden hour, daylight and aurora again, in one page, each with a jump and a restart, on both backends; reported quality and backend were as chosen. Low is in the CI. | nothing on software |
+| A06 | hardware / people | Whole scene drawn in every session above. | "visible contact and cue consistency" needs matched review; the faint rings before a leap are drawn brighter with WebGPU, see below |
+| A07 | owner | — | "Canonical approved bear", "adult candidate review" |
+| A08 | hardware / people | Fish under water by day: they change at most 3 of 255 levels in WebGL and 1 in WebGPU at 0.26 m and 0.49 m, seen from 1.5 m, so the missing attenuation in WebGPU is not visible. | "temporal stability", "optical correctness" |
+| A09 | software proven for function | Every light and back again, in sessions and in `live-scene.spec.mjs`, which is now mandatory in both lanes. | "exposure and readability" are judged by people |
+| A10 | people | Catch, splash, landing and climb events fall on the same ticks on both backends. | "reduced-motion readability" |
+| A11 | software proven | Below: identical controls, state and events at every tick. | nothing on software |
+| A12 | software proven | Below: caught exactly once although the button is pressed again, safe landing, splash, swim, climb and restart, on both backends. | nothing on software |
+| A13 | software proven | Below: low, medium and high, day and night, full and reduced sharpness (60%): not one tick differs. | nothing on software |
+| A14 | software proven; one part hardware | `lifecycle.spec.mjs`: lost while swimming, twice in a row and once more after resuming, and lost in the air right after a catch. State and aim were unchanged, the rest of the tape matched the simulation and the fish counted once. A lost replacement ends in a panel with only Exit, and input no longer moves the game. A crash of the GPU process, which the page did not cause (reason `unknown`), was survived too. | "real driver loss" on a physical device |
+| A15 | software proven | Eight sessions per backend: afterwards no canvas, no child of the game, no live device or context, no open audio context and the same number of listeners on window and document. Exit during recovery: nothing came late in 8 s, and a new session worked. | nothing on software |
+| A16 | software proven | Heap after forced collection: 8 to 9 MB over eight WebGL sessions, 42 to 44 MB over eight WebGPU sessions. After a WebGPU session one closed context stays referenced until the next; it does not add up. Leases and unpublished models: `tests/asset-borrower-lifecycle`, `recovery-scene-owner`, `asset-load-transaction`. | GPU memory is not claimed |
+| A18 | hardware / owner | Bytes and identical models are in the parity receipt; cancelled and failed loads under A04. | "Cold/warm loading distributions" |
+| A20 | software proven for function | With times, WebGPU at low went down to 60% sharpness; without `timestamp-query` it stayed at 100%; the traces are equal. Response, recovery and hysteresis: `tests/sharpness`, `tests/resolution-timing`. | "equivalent-quality comparison" and real response need hardware |
+| A23 | software proven | The live scene joined the inventory: 26 mandatory cases on WebGPU, 23 on WebGL 2; its receipts are judged by their measurements. | nothing on software |
+
+A17, A19, A21 and A22 were not touched: they ask for independent review, sustained times, the private Keystone site and physical devices.
+
+### Tapes
+
+| Tape | Ticks | Events | Compared |
+| --- | --- | --- | --- |
+| Catch, seed 20261227 | 162 | launch 109, catch 112, land 150; 1 fish, 15 points, 5 m | WebGL 2 and WebGPU at low and at high with `replay-evidence.mjs`; low with high on each backend |
+| Miss, swim and climb, seed 2 | 215 | launch 31, splash 87, climb 116; back on floe 0 | the same |
+
+Receipt SHA-256 (first 12), WebGL 2 / WebGPU: catch low `26f8a306bfa4` / `598f2aae3c96`, catch high `ee5fb7071671` / `0cf3f07e0443`, recovery low `b40d556f5479` / `29d00cf1488d`, recovery high `cfc1805a38cf` / `ee97deb364a5`. The files themselves were local and are not kept; the run makes them again.
+
+### Defects found
+
+1. **Repaired.** After a WebGPU error without a loss of the device the game showed "Paused" with Resume and Restart, and neither did anything. It now says that the graphics stopped and offers Exit. Guarded in `playable-device-loss.spec.mjs`, in the session it already had.
+2. **Repaired.** A model that did not arrive told the player to use another browser. The message now says to check the connection and press Start again. Guarded in `tests/startup-requirements.test.ts`.
+3. **Repaired.** Pictures of the replays were meant to hide the debug timing panel, but the content policy of the built game refused the style, so the panel covered half of every WebGL picture. Pictures from before this change are of little use for a comparison.
+4. **Open, for the visual review.** The rings that announce a leap fade in. WebGPU mixes light where WebGL mixes picture colours, so faint rings are clearly brighter and greyer in WebGPU. They are easier to see, not harder, but the two games differ.
+5. **Open here, repaired in PR 692.** Node and Chromium round differently, so the same seed can put a fish on another spot: 2 cm away in the course of the standard captures. On this branch `landscape-aurora-medium` therefore stops at its check of the course before the first picture. With the `src` and `e2e` changes of PR 692 added, `landscape-aurora-medium` and `landscape-aurora-high` both passed on WebGPU.
