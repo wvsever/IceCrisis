@@ -2,9 +2,10 @@ import type { Camera, Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
 import { observedBackend } from './shaders/capabilities';
+import { nativeTextureLimit } from './startup-requirements';
 import { classifyDeviceLoss, type DeviceLoss } from './recovery-lifecycle';
 
-export type WebGPUOpenFailure = 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'device-lost';
+export type WebGPUOpenFailure = 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'device-lost' | 'adapter-unavailable' | 'device-requirements';
 export type WebGPUOpen = { status: 'ready'; session: WebGPUGraphics } | { status: WebGPUOpenFailure };
 
 /** A single renderer owns its device and canvas. Never use a fallback renderer as WebGPU. */
@@ -30,7 +31,7 @@ export class WebGPUGraphics implements SceneRenderer {
   get diagnostics(): GraphicsDiagnostics { return { backend: 'webgpu', phase: this.phase }; }
 
   /** Detached until the caller explicitly attaches it. A cancelled attempt never transfers ownership. */
-  static async open(signal: AbortSignal): Promise<WebGPUOpen> {
+  static async open(signal: AbortSignal, requiredTextureDimension?: number): Promise<WebGPUOpen> {
     if (signal.aborted) return { status: 'timed-out' };
     if (!globalThis.isSecureContext) return { status: 'insecure-context' };
     if (!('gpu' in navigator) || !navigator.gpu) return { status: 'api-unavailable' };
@@ -46,9 +47,12 @@ export class WebGPUGraphics implements SceneRenderer {
       const instance = navigator.gpu;
       const adapter = await instance.requestAdapter({ powerPreference: 'high-performance' });
       if (signal.aborted) return { status: 'timed-out' };
-      if (!adapter) return { status: 'initialization-failed' };
+      if (!adapter) return { status: requiredTextureDimension === undefined ? 'initialization-failed' : 'adapter-unavailable' };
+      const requiredLimits = requiredTextureDimension === undefined ? undefined : nativeTextureLimit(adapter, requiredTextureDimension);
+      if (requiredTextureDimension !== undefined && !requiredLimits) return { status: 'device-requirements' };
       // Lets the game see how long a picture takes the graphics card. Without it everything is drawn at full sharpness.
-      ownedDevice = await adapter.requestDevice({ requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [] });
+      ownedDevice = await adapter.requestDevice({ requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
+        ...(requiredLimits ? { requiredLimits } : {}) });
       if (signal.aborted) return { status: 'timed-out' };
       renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', device: ownedDevice });
       await renderer.init();
@@ -93,14 +97,14 @@ export class WebGPUGraphics implements SceneRenderer {
   }
 
   /** Bound explicit game startup; never silently select another backend. */
-  static async openForGame(milliseconds = 15000): Promise<WebGPUOpen> {
+  static async openForGame(milliseconds = 15000, requiredTextureDimension?: number): Promise<WebGPUOpen> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const timeout = new Promise<WebGPUOpen>(resolve => {
         timer = setTimeout(() => { controller.abort(); resolve({ status: 'timed-out' }); }, milliseconds);
       });
-      const opened = WebGPUGraphics.open(controller.signal).then(result => {
+      const opened = WebGPUGraphics.open(controller.signal, requiredTextureDimension).then(result => {
         if (controller.signal.aborted && result.status === 'ready') {
           result.session.dispose();
           return { status: 'timed-out' } as const;

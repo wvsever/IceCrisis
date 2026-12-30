@@ -1,4 +1,4 @@
-import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector3, Vector4, WebGPUCoordinateSystem, type BufferGeometry, type Object3D, type Scene } from 'three';
+import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type BufferGeometry, type Object3D, type Scene } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
   atan, cameraPosition, dFdx, dFdy, exp, float, Fn, If, int, length, Loop, max, min, mix, modelPosition, modelWorldMatrix, normalize, positionGeometry, positionWorld, pow, reflect, sin,
@@ -19,6 +19,20 @@ import { SWELL_COMPONENTS } from './water-surface';
 
 type Float = Node<'float'>;
 type Vec2 = Node<'vec2'>;
+
+/** Width of the smooth transition in normalized texture space: at least four
+ * texels, with a small resolution-independent floor and a bounded tiny-target case. */
+export function reflectionEdgeWidth(size: number): number {
+  return Math.min(0.05, Math.max(0.01, 4 / Math.max(1, size)));
+}
+
+/** Evaluate coverage before clamping the lookup coordinate. Outside the mirror
+ * there is no scene information; fade to sky instead of stretching edge texels. */
+export function reflectionEdgeCoverageNode(uv: Vec2, w: Float, width: Vec2) {
+  const margin = min(uv, uv.oneMinus());
+  const edge = smoothstep(vec2(0), width, margin);
+  return edge.x.mul(edge.y).mul(w.greaterThan(0.0001).select(float(1), float(0)));
+}
 
 // The ocean geometry starts at world y=0. Radial attenuation never increases the
 // sum of the wave amplitudes; include a small numerical guard for GPU arithmetic.
@@ -62,6 +76,7 @@ export class NodeOcean {
   private readonly mirrorMatrix = uniform(new Matrix4());
   // Only a successfully submitted, correctly clipped image may contribute to the water.
   private readonly mirrorValid = uniform(0);
+  private readonly mirrorEdgeWidth = uniform(new Vector2(reflectionEdgeWidth(1), reflectionEdgeWidth(1)));
   private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
   private readonly target = new Vector3();
   private readonly previousClear = new Color();
@@ -154,9 +169,9 @@ export class NodeOcean {
         // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
         const uv = q.xy.div(max(q.w, float(0.0001))).add(slope.mul(vec2(0.12, 0.40)).div(distance.mul(0.05).add(1)));
         // Objects only, already weighted by their coverage; the sky between them varies with every wave.
-        const objects = texture(mirror.texture, vec2(uv.x, uv.y.oneMinus()).clamp(0.002, 0.998)).bias(float(0.4)).toVar();
-        // Points behind the reflected eye have no valid projected texture coordinate.
-        const coverage = q.w.greaterThan(0.0001).select(float(1), float(0));
+        const sampleUV = vec2(uv.x, uv.y.oneMinus()).toVar();
+        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).bias(float(0.4)).toVar();
+        const coverage = reflectionEdgeCoverageNode(sampleUV, q.w, this.mirrorEdgeWidth);
         reflected.assign(mix(reflected, reflected.mul(objects.a.oneMinus()).add(objects.rgb), coverage));
       });
 
@@ -226,6 +241,7 @@ export class NodeOcean {
     if (this.mirror.width !== w || this.mirror.height !== h) {
       this.mirrorValid.value = 0;
       this.mirror.setSize(w, h);
+      this.mirrorEdgeWidth.value.set(reflectionEdgeWidth(w), reflectionEdgeWidth(h));
     }
   }
 

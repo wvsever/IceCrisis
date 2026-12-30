@@ -9,6 +9,12 @@ export interface SnowPattern {
 }
 
 /**
+ * The wind packs snow in layers and cuts them off again. Both renderers cut the same height, drift and broad waves together, at the same three places.
+ * The cuts divide what occurs into about equal parts, so every floe has hard snow, soft snow and steps between them.
+ */
+export const SNOW_LAYERS = { drift: 0.72, cuts: [0.40, 0.51, 0.64], soft: [0.35, 0.35, 0.30], edge: 0.024, slope: 5 } as const;
+
+/**
  * Kinds of floe as wind, dirt and sea leave them behind. Each has a middle value; the floe itself strays from it.
  * Ice is either bare in broad lanes or not at all: a single small patch looks like a puddle or a hole.
  */

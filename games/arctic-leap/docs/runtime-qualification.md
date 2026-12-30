@@ -39,3 +39,7 @@ The existing fixed-tick catch and recovery replays also plan a deterministic vis
 ## First paired playable software replay
 
 GPU-01 #401 merged the explicit experimental `?debug&backend=webgpu` daylight gameplay path; default remains WebGL 2. `game/gpu-ci/gpu10-playable-parity.spec.mjs` exercises both actual game backends in separate browser processes under the same SwiftShader WebGPU CI lane flags. The shared fixed-tick driver waits for each native submission to complete before advancing, verifies the actual gameplay canvas and renderer, and compares an 80-tick walking/charging/launch/catch-attempt/landing-or-splash tape, reset and exit. It retains matched screenshots at ticks 0, 18, 19 and 80 and exact-build evidence. This first bounded pairing is not the full successful catch/recovery replay, hardware qualification, full rendering feature parity or artistic acceptance; only a passing exact-head run supports this limited claim. No extra CI workflow or physical timing interpretation is introduced.
+
+## Software browser screenshot evidence
+
+Use [VPT-01](visual-playtesting.md) for repeatable CI capture and visual defect feedback. Its software-rendered WebGPU and WebGL 2 images supplement, but never replace, the physical-device procedure above. Match model, seed, tick, camera and profile when comparing images; preserve separate renderer identity, functional, visual and hardware performance dispositions.

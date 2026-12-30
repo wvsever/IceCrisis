@@ -30,11 +30,11 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 20);
+  assert.equal(rows.length, 21);
   assert.equal(requiredProbes('capability', 'webgl2').length, 18);
   for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
-  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 20);
+  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 21);
 });
 
 test('ice and composition standalone receipts reject wrong head, backend and incomplete results', () => {
@@ -50,7 +50,7 @@ test('ice and composition standalone receipts reject wrong head, backend and inc
     const input = { suite: 'capability', backend, head,
       tests: [{ name: row.file + ' > ' + row.title, outcome: 'expected', attempts: [{ status: 'passed', witnesses: [] }] }],
       artifacts: [record(name, value)] };
-    const accepted = () => !inspectRequired(input).some(m => m.file === row.file);
+    const accepted = () => !inspectRequired(input).some(m => m.title === row.title);
     assert.ok(accepted(), name);
     for (const change of [{ ...value, head: 'b'.repeat(40) }, { ...value, requested: 'webgl2' },
       { ...value, errors: ['validation error'] }, { ...value, external: ['unexpected request'] }]) {
@@ -241,5 +241,21 @@ test('playable loss receipt requires the actual device, frozen authoritative sta
   ]) {
     const bad=structuredClone(good);mutate(bad);
     assert.equal(accepted(input(bad)),false,mutate.toString());
+  }
+});
+
+test('native reflection witness is required only on WebGPU and rejects bad optical evidence', () => {
+  const row = requiredProbes('capability', backend).find(r => r.witnesses.some(w => w.reflectionEdge));
+  assert.ok(row);
+  assert.ok(!requiredProbes('capability', 'webgl2').some(r => r.witnesses.some(w => w.reflectionEdge)));
+  const good = { head, requested: backend, errors: [], result: { actual: backend, status: 'rendered', widths: [0.01,0.02], errors: [], samples: { outsideLeft:[0], leftEdge:[0], outsideRight:[0], outsideTop:[0], outsideBottom:[0], behind:[0], atEye:[0], leftInside:[255], center:[255], leftHalf:[128], rightHalf:[128], bottomHalf:[128], topHalf:[128], cornerHalf:[64] } } };
+  const input = value => ({ suite:'capability', backend, head, tests:[{name:row.file+' > '+row.title,outcome:'expected',attempts:[{status:'passed',witnesses:[record('wg05-reflection-edge',value)]}]}] });
+  const accepted = x => !inspectRequired(x).some(m => m.title === row.title);
+  assert.ok(accepted(input(good)));
+  assert.equal(accepted({...input(good),tests:[]}),false);
+  const skipped = input(good); skipped.tests[0].attempts[0].status = 'skipped';
+  assert.equal(accepted(skipped),false);
+  for (const mutate of [x=>{x.head='b'.repeat(40);},x=>{x.result.actual='webgl2';},x=>{x.result.samples.outsideLeft=[255];},x=>{x.result.samples.cornerHalf=[128];},x=>{x.errors=['page error'];}]) {
+    const bad=structuredClone(good); mutate(bad); assert.equal(accepted(input(bad)),false);
   }
 });
