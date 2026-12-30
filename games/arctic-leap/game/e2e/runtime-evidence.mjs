@@ -33,11 +33,11 @@ async function inventory(directory, prefix = '') {
 }
 
 /** Exact static build inventory, not an attestation of what the GPU rendered or Factory accepted. */
-async function buildEvidence(expected) {
+async function buildEvidence(expected, directory) {
   if (!expected) return { status: 'unbound', reason: 'HEAD_SHA absent; no exact static build attested' };
   const actual = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: game, encoding: 'utf8' }).trim();
   requireExactHead(expected, actual);
-  const files = await inventory(join(game, 'dist'));
+  const files = await inventory(directory);
   if (!files.some((f) => f.path === 'index.html')) throw new Error('Missing built index.html');
   return {
     status: 'hashed-static-build',
@@ -72,13 +72,15 @@ export function verifyAssetReceipts(expectedPaths, receipts, files) {
 }
 
 /** Node-side Playwright helper: bind the report to the checked-out head and actual static build bytes. */
-export async function writeRuntimeEvidence(path, evidence, assetWitness) {
+export async function writeRuntimeEvidence(path, evidence, assetWitness, staged) {
+  if (staged !== undefined && staged !== 'DEV' && staged !== 'TST') throw Error('Invalid runtime evidence stage');
+  const directory = staged ? join(game, 'dist-staged', staged.toLowerCase()) : join(game, 'dist');
   const expected = process.env.HEAD_SHA;
   if (process.env.CI && !expected) throw new Error('CI runtime evidence requires HEAD_SHA');
-  const build = await buildEvidence(expected);
+  const build = await buildEvidence(expected, directory);
   let runtimeAssets;
   if (assetWitness) {
-    const files = build.status === 'hashed-static-build' ? build.files : await inventory(join(game, 'dist'));
+    const files = build.status === 'hashed-static-build' ? build.files : await inventory(directory);
     if (!assetWitness.sessions.length) throw new Error('No runtime asset sessions');
     runtimeAssets = {
       status: 'response-bytes-matched',
