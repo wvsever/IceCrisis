@@ -36,6 +36,8 @@ export class Driver {
     model.traverse((o) => this.rest.set(o, o.quaternion.clone()));
   }
 
+  /** Between the jaws, in the world. */
+  mouth(to: Vector3) { const jaw = this.bone('jaw'), tongue = this.bone('tongue'); if (jaw && tongue) { jaw.getWorldPosition(to); to.lerp(tongue.getWorldPosition(new Vector3()), 2.3); } return to; }
   /** Looks into the bend; `helm` is -1 to 1, right is positive. */
   look(helm: number) {
     for (const [name, part] of [['neck1', 0.12], ['neck2', 0.16], ['head', 0.22]] as const) { const b = this.bone(name); if (b) { b.quaternion.copy(this.rest.get(b)!); this.turn(b, UP, -helm * part); } }

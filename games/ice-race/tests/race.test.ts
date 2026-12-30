@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { encode, IDLE, isControl, LAPS, newRace, pack, ranking, RATE, speedOf, step, unpack, type Race } from '../src/sim/race.ts';
-import { bank, BERGS, between, distanceToLine, LENGTH, LINE, locate, OBSTACLES, pointAt, SAMPLES, SHORE } from '../src/sim/track.ts';
+import { BOOST, encode, IDLE, isControl, LAPS, newRace, pack, ranking, RATE, speedOf, step, unpack, type Race } from '../src/sim/race.ts';
+import { FISH, FISH_AWAY, leapAt } from '../src/sim/fish.ts';
+import { bank, BERGS, between, distanceToLine, LENGTH, LINE, locate, OBSTACLES, pointAt, SAMPLES, SHORE, slushFrom } from '../src/sim/track.ts';
 import { bot } from './bot.ts';
 
 const lines = [0, 5, -5, 2.5, -2.5, 7, -7, 1];
@@ -109,9 +110,38 @@ describe('race', () => {
   it('goes on the same from a snapshot', () => {
     const race = newRace(3); go(race);
     for (let n = 0; n < 600; n++) step(race, race.boats.map((b) => bot(b)));
-    const copy: Race = { tick: race.tick, boats: race.boats.map((b) => unpack(pack(b))) };
+    const copy: Race = { tick: race.tick, boats: race.boats.map((b) => unpack(pack(b))), fish: [...race.fish] };
     for (let n = 0; n < 20; n++) { const keys = race.boats.map((b) => bot(b)); step(race, keys); step(copy, keys); }
     race.boats.forEach((b, n) => { expect(Math.hypot(b.x - copy.boats[n]!.x, b.z - copy.boats[n]!.z)).toBeLessThan(0.01); });
+  });
+  it('lets fish leap over open water only', () => {
+    for (let n = 0; n < FISH.length; n++) for (let tick = 0; tick < 400; tick += 3) {
+      const f = leapAt(n, tick); if (!f) continue;
+      const p = locate(f.x, f.z, FISH[n]!.s);
+      expect(Math.abs(p.side)).toBeLessThan(slushFrom(bank(p.s, p.side < 0 ? -1 : 1).edge) - 1);
+      for (const o of OBSTACLES) expect(Math.hypot(o.x - f.x, o.z - f.z)).toBeGreaterThan(o.radius + 2);
+    }
+  });
+  it('makes a boat faster for a while when it catches a fish, and takes the fish away', () => {
+    let tick = 1; while (!leapAt(0, tick + 1) || leapAt(0, tick + 1)!.part < 0.3) tick++;
+    const race = newRace(1); race.tick = tick; const f = leapAt(0, tick + 1)!, p = locate(f.x, f.z, FISH[0]!.s);
+    Object.assign(race.boats[0]!, { x: f.x, z: f.z, yaw: Math.atan2(p.tx, p.tz), progress: p.s, side: p.side });
+    const quick = race.boats[0]!, slow: Race = { tick, boats: [{ ...quick }], fish: race.fish.map(() => Infinity) };
+    for (let n = 0; n < 100; n++) { step(race, [encode(1, 0)]); step(slow, [encode(1, 0)]); }
+    expect(quick.boost).toBe(BOOST - 99);
+    expect(speedOf(quick)).toBeGreaterThan(speedOf(slow.boats[0]!) + 4);
+    expect(race.fish[0]).toBe(tick + 1 + FISH_AWAY);
+    for (let n = 0; n < BOOST; n++) step(race, [IDLE]);
+    expect(quick.boost).toBe(0);
+  });
+  it('gives a fish to the nearest bear only, and to nobody who has finished', () => {
+    let tick = 1; while (!leapAt(2, tick + 1) || leapAt(2, tick + 1)!.part < 0.3) tick++;
+    const f = leapAt(2, tick + 1)!, p = locate(f.x, f.z, FISH[2]!.s);
+    const race = newRace(3); race.tick = tick;
+    [1.6, -1.2, 0].forEach((off, n) => Object.assign(race.boats[n]!, { x: f.x + off * p.tx, z: f.z + off * p.tz, yaw: Math.atan2(p.tz, -p.tx), progress: p.s + off, side: p.side, finish: n === 2 ? 1 : 0 }));
+    step(race, []);
+    expect(race.boats.filter((b) => b.boost).length).toBe(1);
+    expect(race.boats[2]!.boost).toBe(0);
   });
   it('only knows nine controls', () => {
     expect([0, 8].every(isControl)).toBe(true);

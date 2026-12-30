@@ -1,0 +1,52 @@
+import { AnimationMixer, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, type Vector3 } from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { FISH, isThere, leapAt, nextLeap } from '../sim/fish.ts';
+import type { Race } from '../sim/race.ts';
+import type { Models } from './models.ts';
+import type { Spray } from './spray.ts';
+
+/** Nothing further away than this is drawn; a fish is only a few pixels there. */
+const FAR = 130, SIZE = 4;
+
+/** The approved fish, swimming. */
+export function swimmer(models: Models, size: number) {
+  const root = new Group(), model = clone(models.fish.scene), mixer = new AnimationMixer(model);
+  model.traverse((o) => { if (o instanceof Mesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } });
+  mixer.clipAction(models.fish.animations.find((a) => a.name === 'swim')!).play();
+  model.scale.setScalar(size); root.add(model); root.rotation.order = 'YXZ';
+  return { root, mixer };
+}
+
+/** All fish that leap, with the rings in the water that announce them. */
+export class Shoal {
+  readonly root = new Group();
+  private readonly fish: { root: Group; mixer: AnimationMixer; ring: Mesh<RingGeometry, MeshBasicMaterial>; up: boolean; x: number; z: number }[];
+  private readonly spray: Spray;
+  constructor(models: Models, spray: Spray) {
+    this.spray = spray;
+    const circle = new RingGeometry(0.8, 1, 40); circle.rotateX(-Math.PI / 2);
+    this.fish = FISH.map(() => {
+      const ring = new Mesh(circle, new MeshBasicMaterial({ color: 0xeaf7fc, transparent: true, depthWrite: false, side: DoubleSide })), f = swimmer(models, SIZE);
+      ring.renderOrder = 1; this.root.add(f.root, ring);
+      return { ...f, ring, up: false, x: 0, z: 0 };
+    });
+  }
+  update(race: Race | null, part: number, seconds: number, eye: Vector3) {
+    this.root.visible = !!race;
+    if (!race) return;
+    const tick = race.tick - 1 + part;
+    this.fish.forEach((f, n) => {
+      const spot = FISH[n]!, near = Math.hypot(spot.a.x - eye.x, spot.a.z - eye.z) < FAR, away = race.fish[n]!, leap = near ? leapAt(n, tick) : null, here = !!leap && isThere(leap.from, away);
+      f.root.visible = here;
+      if (here) {
+        f.root.position.set(leap.x, leap.y, leap.z); f.root.rotation.set(-leap.pitch, leap.yaw, 0); f.mixer.update(seconds * 2.2);
+        if (!f.up) this.spray.burst(leap.x, leap.z, 2.5);
+        f.x = leap.x; f.z = leap.z;
+      } else if (f.up && near && !leap) this.spray.burst(f.x, f.z, 4);
+      f.up = here;
+      const next = nextLeap(n, tick), sign = 1 - next.wait / 66;
+      f.ring.visible = near && !here && sign > 0 && isThere(tick + next.wait, away);
+      if (f.ring.visible) { const k = (sign * 2.5) % 1; f.ring.position.set(next.at.x, 0.06, next.at.z); f.ring.scale.setScalar(0.3 + k * 2); f.ring.material.opacity = (1 - k) * 0.75; }
+    });
+  }
+}

@@ -27,7 +27,7 @@ export class Pilot {
   constructor(mine: number) { this.mine = mine; }
 
   hear(state: State) {
-    const old = this.race, race: Race = { tick: state.tick, boats: state.boats.map(unpack) };
+    const old = this.race, race: Race = { tick: state.tick, boats: state.boats.map(unpack), fish: [...state.fish] };
     this.keys = [...state.keys];
     while (this.pending.length && this.pending[0]!.seq <= state.ack) this.pending.shift();
     if (this.mine >= 0) for (const p of this.pending) this.play(race, p.key);
