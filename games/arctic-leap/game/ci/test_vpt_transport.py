@@ -1,0 +1,99 @@
+import copy
+import json
+import unittest
+from vpt_transport import sha, verify_transport, verify_provenance
+
+
+class TransportTests(unittest.TestCase):
+    def setUp(self):
+        self.files = {'ci-build.sha256': b'inventory', 'case/vpt/first.png': b'original'}
+        self.origin = dict(head='a'*40, stage='legacy', revision='b'*64, modelSha256='b'*64,
+                           producerRun='123', producerAttempt='1', inventoryDigest=sha(b'inventory'))
+        self.index = dict(schemaVersion=1, type='VPT_CI_TRANSPORT_INDEX', qualification='TRANSPORT_ONLY',
+                          repository='owner/repo', head=self.origin['head'], stage='legacy',
+                          revision=self.origin['revision'], modelSha256=self.origin['modelSha256'],
+                          requestedBackend='webgpu', runId='123', runAttempt='1',
+                          buildInventorySha256=self.origin['inventoryDigest'], profile='targeted',
+                          files=[dict(path=k, bytes=len(v), sha256=sha(v)) for k,v in self.files.items()],
+                          deduplicatedAttachments=[dict(path='case/attachments/copy.png', bytes=8,
+                                                        sha256=sha(b'original'), identicalOriginals=['case/vpt/first.png'])],
+                          limitations=[])
+
+    def verify(self):
+        self.files['ci-evidence-index.json'] = json.dumps(self.index).encode()
+        return verify_transport(self.files, self.origin, 'webgpu', 'owner/repo')
+
+    def test_valid(self):
+        self.assertEqual(self.verify()['omittedAttachments'], 1)
+
+    def test_wrong_backend(self):
+        self.index['requestedBackend'] = 'webgl2'
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_modified_bytes(self):
+        self.files['case/vpt/first.png'] = b'changed!'
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_unlisted_file(self):
+        self.files['unexpected.png'] = b'extra'
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_invalid_mapping(self):
+        self.index['deduplicatedAttachments'][0]['identicalOriginals'] = ['ci-build.sha256']
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_partial_index(self):
+        with self.assertRaises(ValueError):
+            verify_transport(self.files, self.origin, 'webgpu', 'owner/repo')
+
+    def test_legacy_index_unavailable(self):
+        self.files.pop('ci-build.sha256')
+        self.assertEqual(verify_transport(self.files, self.origin, 'webgpu', 'owner/repo')['status'],
+                         'historical-index-unavailable')
+
+
+class ProvenanceTests(unittest.TestCase):
+    def setUp(self):
+        self.origin = dict(head='a'*40, modelSha256='b'*64)
+        model = dict(sha256='b'*64, stage='legacy-approved', revision='b'*64)
+        startup = {'requested': 'webgpu', 'selected': 'webgpu'}
+        frame = dict(id='test', tick=0, pngSha256='c'*64, requestedBackend='webgpu',
+                     actualBackend='webgpu', context='webgpu', quality='low', startup=startup)
+        self.receipt = dict(settings=dict(model=model, quality='low'), browser='browser', userAgent='agent',
+                            build={'digest': 'd'*64}, runtimeAssets={'sessions': [{'files': [
+                                {'path': 'models/polar-bear-cub.glb', 'sha256': 'b'*64}]}]},
+                            captures=[dict(id='test', tick=0, sha256='c'*64,
+                                           frame={'graphics': {'startup': startup}})],
+                            provenance=dict(schemaVersion=1, status='verified-transport-and-backend',
+                                            checkout='a'*40, buildInventorySha256='d'*64, browser='browser',
+                                            userAgent='agent', model=dict(model, observedGlbSha256='b'*64),
+                                            frames=[frame]))
+
+    def verify(self):
+        return verify_provenance(self.receipt, 'webgpu', self.origin)
+
+    def test_valid(self):
+        self.assertEqual(self.verify()['status'], 'verified-transport-and-backend')
+
+    def test_wrong_observed_model(self):
+        self.receipt['runtimeAssets']['sessions'][0]['files'][0]['sha256'] = 'e'*64
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_wrong_backend(self):
+        self.receipt['provenance']['frames'][0]['actualBackend'] = 'webgl2'
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_wrong_png_digest(self):
+        self.receipt['provenance']['frames'][0]['pngSha256'] = 'e'*64
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_missing_provenance(self):
+        self.receipt.pop('provenance')
+        self.assertEqual(self.verify()['status'], 'historical-provenance-unavailable')

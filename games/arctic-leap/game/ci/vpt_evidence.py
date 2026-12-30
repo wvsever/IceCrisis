@@ -13,6 +13,8 @@ from pathlib import Path, PurePosixPath
 
 from PIL import Image, ImageDraw
 
+from vpt_transport import verify_transport, verify_provenance
+
 MAX_FILES = 200
 MAX_BYTES = 100 * 1024 * 1024
 REPO = "wvsever/IceCrisis"
@@ -68,6 +70,7 @@ def read_bundle(archive, artifact, expected_backend):
             and int(origin["producerAttempt"]) == attempt, "build origin mismatch")
     for field in ("revision", "modelSha256", "inventoryDigest"):
         require(HEX64.fullmatch(origin[field]), "invalid origin " + field)
+    transport = verify_transport(files, origin, expected_backend, REPO)
     rows, originals, receipts, hashes = [], {}, {}, set()
     for path in sorted(files):
         if not path.endswith("/capture-run.json"):
@@ -98,6 +101,7 @@ def read_bundle(archive, artifact, expected_backend):
         require(len(loaded) == 1 and loaded[0]["sha256"] == model["sha256"], "observed model receipt mismatch")
         require(receipt["runtimeAssets"]["status"] == "response-bytes-matched", "missing runtime response witness")
         require(HEX64.fullmatch(receipt["build"]["digest"]), "missing capture build digest")
+        provenance = verify_provenance(receipt, expected_backend, origin)
         captures = receipt["captures"]
         require(len(captures) == len(CASE_IDS) and {c["id"] for c in captures} == CASE_IDS,
                 "missing, duplicate or unexpected targeted case")
@@ -126,6 +130,9 @@ def read_bundle(archive, artifact, expected_backend):
                              config=config, captureReceipt=path, model=model,
                              buildDigest=receipt["build"]["digest"], browser=receipt["browser"],
                              actualBackend=frame["graphics"]["backend"],
+                             provenanceStatus=provenance["status"],
+                             provenanceFrame=next((f for f in provenance.get("frames", []) if f["id"] == case), None),
+                             provenanceLimitations=provenance.get("limitations", []),
                              stateSha256=c["stateSha256"], limitations=receipt.get("limitations", [])))
     require(set(receipts) == {"first", "second"}, "missing targeted repeat session")
     copies = []
@@ -139,6 +146,7 @@ def read_bundle(archive, artifact, expected_backend):
                     artifactExpiresAt=artifact["expires_at"], artifactDigest=artifact.get("digest"),
                     artifactUrl=f"https://github.com/{REPO}/actions/runs/{run['id']}/artifacts/{artifact['id']}",
                     origin=origin, backend=expected_backend, cases=rows, reporterCopies=copies,
+                    transportVerification=transport,
                     visualInspection="NOT_ATTESTED_BY_TOOL")
     return manifest, originals
 

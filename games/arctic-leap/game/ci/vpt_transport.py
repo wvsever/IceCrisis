@@ -1,0 +1,81 @@
+"""Consumer validation of the VPT-01A transport index and VPT-01F receipt."""
+import hashlib
+import json
+from pathlib import PurePosixPath
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def verify_transport(files, origin, backend, repository):
+    if 'ci-evidence-index.json' not in files:
+        require('ci-build.sha256' not in files, 'partial transport index')
+        return {'status': 'historical-index-unavailable'}
+    index = json.loads(files['ci-evidence-index.json'])
+    expected = dict(schemaVersion=1, type='VPT_CI_TRANSPORT_INDEX',
+                    qualification='TRANSPORT_ONLY', repository=repository,
+                    head=origin['head'], stage=origin['stage'], revision=origin['revision'],
+                    modelSha256=origin['modelSha256'], requestedBackend=backend,
+                    runId=origin['producerRun'], runAttempt=origin['producerAttempt'],
+                    buildInventorySha256=origin['inventoryDigest'], profile='targeted')
+    require(all(index.get(k) == v for k, v in expected.items()), 'transport index identity mismatch')
+    require(sha(files['ci-build.sha256']) == origin['inventoryDigest'], 'build inventory digest mismatch')
+    require(index.get('suite', 'engine') == 'engine' and index.get('case', 'witness') == 'witness',
+            'unsupported targeted catalogue scope')
+    rows = index['files']
+    paths = [r['path'] for r in rows]
+    require(len(paths) == len(set(paths)) and set(paths) == set(files) - {'ci-evidence-index.json'},
+            'transport file set mismatch')
+    for r in rows:
+        data = files[r['path']]
+        require(r['bytes'] == len(data) and r['sha256'] == sha(data), 'transport file digest mismatch')
+    removed = set()
+    for r in index['deduplicatedAttachments']:
+        p = PurePosixPath(r['path'])
+        require(not p.is_absolute() and '..' not in p.parts and '\\' not in str(p) and
+                p.as_posix() == r['path'] and p.parent.name == 'attachments' and
+                r['path'] not in files and r['path'] not in removed, 'invalid omitted attachment')
+        removed.add(r['path'])
+        originals = r['identicalOriginals']
+        require(originals and len(originals) == len(set(originals)), 'missing original mapping')
+        for original in originals:
+            op = PurePosixPath(original)
+            require(op.is_relative_to(p.parent.parent / 'vpt') and original in files and
+                    len(files[original]) == r['bytes'] and sha(files[original]) == r['sha256'],
+                    'omitted attachment does not match retained original')
+    return {'status': 'verified', 'indexSha256': sha(files['ci-evidence-index.json']),
+            'omittedAttachments': len(removed), 'limitations': index['limitations']}
+
+
+def verify_provenance(receipt, backend, origin):
+    model = receipt['settings']['model']
+    sessions = receipt['runtimeAssets']['sessions']
+    require(len(sessions) == 1, 'ambiguous runtime response session')
+    observed = [f for f in sessions[0]['files'] if f['path'] == 'models/polar-bear-cub.glb']
+    require(len(observed) == 1 and observed[0]['sha256'] == origin['modelSha256'],
+            'missing or wrong observed GLB response')
+    p = receipt.get('provenance')
+    if p is None:
+        return {'status': 'historical-provenance-unavailable'}
+    require(p['schemaVersion'] == 1 and p['status'] == 'verified-transport-and-backend' and
+            p['checkout'] == origin['head'] and p['buildInventorySha256'] == receipt['build']['digest'] and
+            p['browser'] == receipt['browser'] and p['userAgent'] == receipt['userAgent'],
+            'provenance header mismatch')
+    require(all(p['model'].get(k) == v for k, v in model.items()) and
+            p['model']['observedGlbSha256'] == observed[0]['sha256'], 'provenance model mismatch')
+    frames = {f['id']: f for f in p['frames']}
+    require(len(frames) == len(p['frames']) == len(receipt['captures']) and
+            set(frames) == {c['id'] for c in receipt['captures']}, 'provenance case set mismatch')
+    for c in receipt['captures']:
+        f = frames[c['id']]
+        require(f['tick'] == c['tick'] and f['pngSha256'] == c['sha256'] and
+                f['requestedBackend'] == f['actualBackend'] == f['context'] == backend and
+                f['quality'] == receipt['settings']['quality'] and
+                f['startup'] == c['frame']['graphics']['startup'], 'provenance frame mismatch')
+    return p
