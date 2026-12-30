@@ -11,7 +11,7 @@ function fixture() {
     gpuStage: 'ready', gpuFramesCompleted: 1, nodePresentedFrames: 1, gpuFailure: null as string | null, lastDeviceLoss: null as object | null,
     rendererIdentity: { threeRevision: '188', adapter: { vendor: 'google', architecture: 'swiftshader', device: '', description: '' },
       device: { features: [], maxTextureDimension2D: 8192, maxBindGroups: 4 } } };
-  const frame = { graphics, context: 'webgpu', bearProvenance: { tick: 0, surface: 'coat', coat: { shellLayers: 1 }, instance: { schemaVersion: 2, source: { glbSha256: hash, levelsSha256: hash }, animationClips: ['idle'], meshes: [{ index: 0, lod: 0, lodCount: 1, positions: 3, triangles: 1, visible: true, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'decoded-source' }, textures: [] }] }], shell: { visible: true, base: { kind: 'lod', index: 0 }, materials: [{ variant: { kind: 'fur', part: 'shell' } }] } } }, state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
+  const frame = { graphics, context: 'webgpu', bearProvenance: { tick: 0, surface: 'coat', coat: { shellLayers: 1 }, instance: { schemaVersion: 2, source: { glbSha256: hash, levelsSha256: hash }, animationClips: ['idle'], meshes: [{ index: 0, lod: 0, lodCount: 1, positions: 3, triangles: 1, visible: true, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'decoded-source' }, textures: [] }] }], shell: { visible: true, base: { kind: 'lod', index: 0 }, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'fur', part: 'shell' }, textures: [] }] } } }, state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
   const evidence = { captureProtocol: 1, status: 'captured', checkout: head, settings: { backend: 'webgpu',
     model: { stage: 'legacy-approved', revision, sha256: hash } }, stageManifest: { schemaVersion: 1, stage: 'LEGACY', releaseEligible: false, qualification: 'UNVERIFIED' },
     stageManifestSha256: hash, servedBuild: { buildInventorySha256: hash, responses: ['document', 'script', 'stylesheet'].map((type, i) => ({ type, path: ['index.html', 'assets/main.js', 'assets/main.css'][i]!, status: 200, bytes: 42, sha256: hash })) }, assets: { digest: hash }, browser: 'Chromium', userAgent: 'test',
@@ -55,6 +55,14 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     f = fixture(); f.frame.bearProvenance.tick = 2; expect(() => verify(f)).toThrow('decoded bear instance');
     f = fixture(); f.frame.bearProvenance.instance.meshes[0]!.lod = 2; expect(() => verify(f)).toThrow('mesh/LOD');
     f = fixture(); f.frame.bearProvenance.instance.shell.visible = false; expect(() => verify(f)).toThrow('coat/surface');
+  });
+  it('rejects invalid source texture hash and unauthorized presentation material', () => {
+    let f = fixture();
+    const material = f.frame.bearProvenance.instance.meshes[0]!.materials[0]!;
+    (material.textures as unknown[]).push({ sha256: 'wrong', encoding: 'typed-array', width: 4, height: 8 });
+    expect(() => verify(f)).toThrow('mesh/LOD');
+    f = fixture(); f.frame.bearProvenance.instance.meshes[0]!.materials[0]!.variant.kind = 'diagnostic-wireframe';
+    expect(() => verify(f)).toThrow('material variant');
   });
   it('does not infer software from a CI flag or a generic WebGPU label', () => {
     const f = fixture(); f.graphics.rendererIdentity.adapter.architecture = 'unknown';

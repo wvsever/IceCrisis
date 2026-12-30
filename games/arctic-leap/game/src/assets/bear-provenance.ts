@@ -54,7 +54,7 @@ export async function prepareDecodedBearTextures(model: Object3D): Promise<void>
       } else {
         const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d', { willReadFrequently: true });
         if (!context) throw Error('Unsupported decoded bear texture readback');
-        context.drawImage(image as CanvasImageSource, 0, 0);
+        context.drawImage(image as unknown as CanvasImageSource, 0, 0);
         bytes = new Uint8Array(context.getImageData(0, 0, width, height).data).buffer;
         encoding = 'rgba8-canvas';
         canvas.width = canvas.height = 1;

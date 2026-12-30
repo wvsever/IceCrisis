@@ -144,3 +144,22 @@ class ProvenanceTests(unittest.TestCase):
         rows[1]['sha256'] = 'f'*64
         with self.assertRaises(ValueError):
             self.verify()
+
+    def test_material_schema_4(self):
+        p = self.receipt['provenance']
+        p.update(schemaVersion=4, status='verified-served-build-decoded-material-bindings-and-backend')
+        witness = dict(tick=0, instance=dict(schemaVersion=2, source=dict(glbSha256='b'*64)))
+        p['frames'][0].update(bearInstance=witness,
+                             materialVariantIdentity='authorized-source-or-presentation-variant',
+                             textureVariantIdentity='decoded-source-pixel-digests-and-live-slot-identity')
+        self.receipt['captures'][0]['frame']['bearProvenance'] = copy.deepcopy(witness)
+        rows = [dict(path=path, type=kind, status=200, bytes=42, sha256='e'*64)
+                for path, kind in [('index.html', 'document'), ('assets/main.js', 'script'), ('assets/main.css', 'stylesheet')]]
+        self.receipt['build']['files'] = [{k: row[k] for k in ('path', 'bytes', 'sha256')} for row in rows]
+        p['servedBuild'] = dict(schemaVersion=1, status='verified-before-delivery', buildInventorySha256='d'*64,
+                                responseCount=len(rows), responses=rows,
+                                responseLedgerSha256=sha(json.dumps(rows, separators=(',', ':')).encode()))
+        self.assertEqual(self.verify()['schemaVersion'], 4)
+        p['frames'][0]['textureVariantIdentity'] = 'unverified'
+        with self.assertRaises(ValueError):
+            self.verify()

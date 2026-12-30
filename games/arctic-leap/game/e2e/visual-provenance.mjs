@@ -10,6 +10,10 @@ const bear = 'models/polar-bear-cub';
 const modelPaths = ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']
   .flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
 const software = value => /swiftshader|llvmpipe|lavapipe|software rasterizer/i.test(value);
+const materialWitness = material => typeof material.type === 'string' &&
+  ['decoded-source', 'fur', 'diagnostic-wireframe'].includes(material.variant?.kind) &&
+  Array.isArray(material.textures) && material.textures.every(texture => hex(texture.sha256, 64) &&
+    ['rgba8-canvas', 'typed-array'].includes(texture.encoding) && texture.width > 0 && texture.height > 0);
 
 export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) {
   require(evidence.captureProtocol === 1 && evidence.status === 'captured', 'unsupported or incomplete capture protocol');
@@ -78,18 +82,19 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
         Number.isInteger(mesh.lodCount) && mesh.lod >= 0 && mesh.lod < mesh.lodCount &&
         Number.isInteger(mesh.positions) && mesh.positions > 0 && Number.isInteger(mesh.triangles) && mesh.triangles > 0 &&
         Array.isArray(mesh.materials) && mesh.materials.length > 0 &&
-        mesh.materials.every(material => typeof material.type === 'string' &&
-          ['decoded-source', 'fur', 'diagnostic-wireframe'].includes(material.variant?.kind) &&
-          Array.isArray(material.textures) && material.textures.every(texture => hex(texture.sha256, 64) &&
-            ['rgba8-canvas', 'typed-array'].includes(texture.encoding) && texture.width > 0 && texture.height > 0))) &&
+        mesh.materials.every(materialWitness)) &&
       instance.meshes.some(mesh => mesh.visible), 'missing or invalid decoded mesh/LOD bindings');
     const surface = settings.diagnosticSurface ?? 'coat';
+    require(instance.meshes.every(mesh => mesh.materials.every(material => surface === 'wireframe' ?
+      (!mesh.visible || (material.variant.kind === 'diagnostic-wireframe' && material.wireframe === true)) :
+      material.variant.kind !== 'diagnostic-wireframe' && (surface === 'coat' || material.variant.kind !== 'fur'))),
+      'wrong material variant for requested diagnostic surface');
     require(witness.surface === surface && (surface === 'coat' ?
       witness.coat && instance.shell && Number.isInteger(witness.coat.shellLayers) && witness.coat.shellLayers >= 0 &&
         instance.shell.visible === (witness.coat.shellLayers > 0) &&
         ['fur-derivative', 'lod'].includes(instance.shell.base?.kind) && Number.isInteger(instance.shell.base.index) &&
         instance.shell.base.index >= 0 && instance.shell.materials?.length === 1 &&
-        instance.shell.materials[0].variant?.kind === 'fur' && instance.shell.materials[0].variant.part === 'shell' :
+        materialWitness(instance.shell.materials[0]) && instance.shell.materials[0].variant.kind === 'fur' && instance.shell.materials[0].variant.part === 'shell' :
       witness.coat === null && instance.shell === null), 'wrong actual coat/surface binding');
     return { id: item.id, tick: item.tick, pngSha256: item.sha256, requestedBackend: backend,
       actualBackend: graphics.backend, context: frame.context, startup: graphics.startup,
