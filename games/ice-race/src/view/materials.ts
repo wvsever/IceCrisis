@@ -1,5 +1,20 @@
 /** Ice and noise as in Last Ice. */
 import { Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, Vector4, type Texture } from 'three';
+import { LASTS, WAVE } from '../sim/calving.ts';
+
+/** The waves of falling ice, as in the rules: `uFalls` holds place, seconds since the impact and height of up to four. */
+export const SWELL = { uFalls: { value: Array.from({ length: 4 }, () => new Vector4(0, 0, -1, 0)) } };
+const SWELL_CODE = `uniform vec4 uFalls[4];
+  vec3 swell(vec2 p, float room) {
+    vec3 w = vec3(0.0);
+    for (int n = 0; n < 4; n++) {
+      vec4 f = uFalls[n]; if (f.z <= 0.0) continue;
+      vec2 d = p - f.xy; float r = length(d), u = r - ${WAVE.speed.toFixed(1)} * f.z; if (abs(u) > ${(WAVE.wide * 2.6).toFixed(1)}) continue;
+      float size = f.w * exp(-f.z / ${WAVE.fade.toFixed(1)}) * min(1.0, (${LASTS.toFixed(1)} - f.z) / 1.5) * min(1.0, f.z * 1.8) * exp(-u * u / ${(WAVE.wide ** 2).toFixed(1)}) / sqrt(1.0 + r / ${WAVE.spread.toFixed(1)});
+      w.x += size * cos(${WAVE.tight} * u); w.yz += d / max(r, 0.5) * size * (-2.0 * u / ${(WAVE.wide ** 2).toFixed(1)} * cos(${WAVE.tight} * u) - ${WAVE.tight} * sin(${WAVE.tight} * u));
+    }
+    return w * mix(${WAVE.edge}, 1.0, smoothstep(0.0, ${WAVE.shoal.toFixed(1)}, room));
+  }`;
 
 /** A seamless picture of noise: R soft clouds, G cracks, B grain. Everything icy is coloured and roughened from it. */
 export function noiseTexture(size = 256): Texture {
@@ -60,7 +75,7 @@ const WORLD_VERTEX = `#include <worldpos_vertex>
 const TILT = 'vec3 tilted(vec3 n, vec3 g) { vec3 v = (viewMatrix * vec4(g, 0.0)).xyz; return normalize(n - (v - dot(v, n) * n)); }';
 
 /** Ice where it is steep, snow where it is flat, from the position in the world; needs no texture coordinates. */
-export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number; light?: number; glow?: number; /** Least roughness where there is no snow. */ rough?: number; /** Below 1 for things far away and large. */ scale?: number } = {}): MeshStandardMaterial {
+export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number; light?: number; glow?: number; /** Least roughness where there is no snow. */ rough?: number; /** Below 1 for things far away and large. */ scale?: number; /** Loose ice that the waves lift. */ floats?: boolean } = {}): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   m.shadowSide = DoubleSide;
   const uniforms = {
@@ -71,6 +86,10 @@ export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;').replace('#include <worldpos_vertex>', WORLD_VERTEX);
+    if (look.floats) {
+      s.uniforms.uFalls = SWELL.uFalls;
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SWELL_CODE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.y += swell((instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz, 1.2).x / length(instanceMatrix[1].xyz);');
+    }
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN; uniform sampler2D uNoise, uSlope; uniform float uSnow, uGlow, uRough, uScale; uniform vec3 uDeep, uLight; float iceSnow; vec3 iceTone, iceW;
         vec4 tri(vec3 p, vec3 w) { return texture2D(uNoise, p.zy) * w.x + texture2D(uNoise, p.xz) * w.y + texture2D(uNoise, p.xy) * w.z; }
@@ -92,20 +111,22 @@ export function iceMaterial(noise: Texture, look: { snow?: number; deep?: number
   return m;
 }
 
-/** A map of how far the ice is, for the water: 0 at the ice, 1 at `far` metres or more. */
+/** A map of how far the ice is, for the water: 0 at the ice, 1 at `far` metres or more. Red counts all ice, green only the banks. */
 export interface Shore { map: Texture; /** Corner and size of the map in the world. */ x: number; z: number; w: number; h: number; far: number }
 
 /** Open water that ripples and mirrors the sky. Near ice it is clear and turquoise, with foam that laps at the edge. */
 export function waterMaterial(noise: Texture, shore: Shore): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ color: 0x0d3f56, roughness: 0.12, metalness: 0 });
-  const uniforms = { uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uTime: { value: 0 }, uShore: { value: shore.map }, uArea: { value: new Vector4(shore.x, shore.z, shore.w, shore.h) }, uFar: { value: shore.far } };
+  const uniforms = { uNoise: { value: noise }, uSlope: { value: slopeOf(noise) }, uTime: { value: 0 }, uShore: { value: shore.map }, uArea: { value: new Vector4(shore.x, shore.z, shore.w, shore.h) }, uFar: { value: shore.far }, uFalls: SWELL.uFalls };
   m.userData.uniforms = uniforms;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    const room = `float roomAt(vec2 p) { vec2 at = (p - uArea.xy) / uArea.zw; return at.x > 0.0 && at.y > 0.0 && at.x < 1.0 && at.y < 1.0 ? texture2D(uShore, at).g * uFar : uFar; }`;
+    // The water lies flat in the model, so its height is z there.
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld; uniform sampler2D uShore; uniform vec4 uArea; uniform float uFar;\n${SWELL_CODE}\n${room}`).replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec2 p = (modelMatrix * vec4(position, 1.0)).xz; transformed.z += swell(p, roomAt(p)).x; }').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; uniform sampler2D uNoise, uSlope, uShore; uniform float uTime, uFar; uniform vec4 uArea; float foam;
-        vec2 lean(vec2 p) { return texture2D(uSlope, p).rg * 2.0 - 1.004; }${TILT}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; uniform sampler2D uNoise, uSlope, uShore; uniform float uTime, uFar; uniform vec4 uArea; float foam; vec3 wave;
+        vec2 lean(vec2 p) { return texture2D(uSlope, p).rg * 2.0 - 1.004; }${TILT}\n${SWELL_CODE}\n${room}`)
       .replace('#include <map_fragment>', `
         vec2 p = vWorld.xz; float a = texture2D(uNoise, p * 0.021 + uTime * vec2(0.006, 0.004)).r, b = texture2D(uNoise, p * 0.067 - uTime * vec2(0.011, 0.015)).r;
         diffuseColor.rgb *= 0.6 + a * 0.6 + b * 0.4;
@@ -114,12 +135,16 @@ export function waterMaterial(noise: Texture, shore: Shore): MeshStandardMateria
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.36, 0.43) * (0.75 + b * 0.5), pow(1.0 - smoothstep(0.0, uFar, ice), 1.6) * 0.85);
         foam = smoothstep(0.34, 0.62, fine + 0.42 * (1.0 - ice / lap)) * (1.0 - smoothstep(lap * 0.7, lap * 1.7, ice));
         foam = max(foam, smoothstep(0.6, 0.72, fine) * smoothstep(0.52, 0.66, a) * 0.3 * (1.0 - smoothstep(1.0, uFar, ice)));
+        // Falling ice: green light through the crests, white tops, and churned water where it went in.
+        wave = swell(p, roomAt(p)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.34, 0.4), clamp(wave.x * 0.55, 0.0, 0.7));
+        foam = max(foam, smoothstep(0.25, 0.6, fine + 0.4 * (smoothstep(0.35, 1.5, wave.x) - 0.75)) * smoothstep(0.35, 1.1, wave.x));
+        for (int n = 0; n < 4; n++) { vec4 f = uFalls[n]; if (f.z <= 0.0) continue; float d = length(p - f.xy) / (3.0 + 7.0 * (1.0 - exp(-f.z * 0.9))); foam = max(foam, smoothstep(0.22, 0.6, fine + 0.55 * (1.0 - d) - f.z * 0.055) * (1.0 - smoothstep(0.8, 1.15, d)) * (1.0 - smoothstep(4.5, 7.5, f.z))); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.93, 0.96), foam * 0.85);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.9, foam);')
       .replace('#include <normal_fragment_maps>', `
         vec2 g = lean(p * 0.021 + uTime * vec2(0.006, 0.004)) * 0.2 + lean(p * 0.067 - uTime * vec2(0.011, 0.015)) * 0.26 + lean(p * 0.23 + uTime * vec2(-0.03, 0.02)) * 0.2;
         g *= 1.0 / (1.0 + length(vViewPosition) * 0.012);
-        normal = tilted(normal, vec3(g.x, 0.0, g.y));`);
+        normal = tilted(normal, vec3(g.x + wave.y, 0.0, g.y + wave.z));`);
   };
   return m;
 }

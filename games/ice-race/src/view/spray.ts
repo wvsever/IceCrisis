@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, NormalBlending, Points, ShaderMaterial, type Texture } from 'three';
 
-const COUNT = 1800;
+const COUNT = 5000;
 /** Drops of water, as soft points. */
 export class Spray {
   readonly points: Points;
@@ -13,8 +13,8 @@ export class Spray {
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(this.at, 3)); g.setAttribute('look', new BufferAttribute(this.look, 2));
     this.points = new Points(g, new ShaderMaterial({
       uniforms: { map: { value: new CanvasTexture(c) }, height: { value: 800 } }, transparent: true, depthWrite: false, blending: NormalBlending,
-      vertexShader: 'attribute vec2 look; varying float a; uniform float height; void main(){ vec4 p = modelViewMatrix * vec4(position,1.); a = look.y * smoothstep(1., 3., -p.z); gl_Position = projectionMatrix * p; gl_PointSize = min(90., look.x * height / max(.1,-p.z)); }',
-      fragmentShader: 'uniform sampler2D map; varying float a; void main(){ float k = texture2D(map, gl_PointCoord).a * a; if (k < .004) discard; gl_FragColor = vec4(.88, .95, 1., k); }',
+      vertexShader: 'attribute vec2 look; varying float a; uniform float height; void main(){ vec4 p = modelViewMatrix * vec4(position,1.); a = look.y * smoothstep(1., 3., -p.z); gl_Position = projectionMatrix * p; gl_PointSize = min(240., look.x * height / max(.1,-p.z)); }',
+      fragmentShader: 'uniform sampler2D map; varying float a; void main(){ float k = texture2D(map, gl_PointCoord).a * a; if (k < .004) discard; gl_FragColor = vec4(.95, .98, 1., k); }',
     }));
     this.points.frustumCulled = false; this.points.renderOrder = 3;
   }
@@ -24,6 +24,10 @@ export class Spray {
     this.at.set([x, y, z], n * 3); this.v.set([vx, vy, vz], n * 3); this.life[n * 2] = this.life[n * 2 + 1] = seconds; this.look[n * 2] = size;
   }
   burst(x: number, z: number, power: number) { for (let n = 0; n < 12 + power * 3; n++) { const a = Math.random() * 6.3, r = Math.random() * (1 + power * 0.25); this.emit(x + Math.cos(a) * 0.8, 0.3, z + Math.sin(a) * 0.8, Math.cos(a) * r, 1.5 + Math.random() * (1 + power * 0.25), Math.sin(a) * r, 0.12 + Math.random() * 0.2, 0.5 + Math.random() * 0.5); } }
+  /** A column of water with mist around it, where something heavy fell in. */
+  plume(x: number, z: number, power: number) {
+    for (let n = 0; n < power * 300; n++) { const a = Math.random() * 6.3, near = Math.random() ** 1.5, out = 0.8 + near * power * 2.1, up = (1 - near * 0.7) * power * (2.6 + Math.random() * 2.6); this.emit(x + Math.cos(a) * 2.2 * Math.random(), 0.3 + Math.random() * 1.6, z + Math.sin(a) * 2.2 * Math.random(), Math.cos(a) * out, up, Math.sin(a) * out, 0.3 + Math.random() * 1.1, 1.6 + Math.random() * 1.9); }
+  }
   update(dt: number) {
     for (let n = 0; n < COUNT; n++) {
       const left = this.life[n * 2]!;
@@ -31,7 +35,7 @@ export class Spray {
       this.life[n * 2] = left - dt; this.v[n * 3 + 1]! -= 9 * dt;
       for (let a = 0; a < 3; a++) this.at[n * 3 + a]! += this.v[n * 3 + a]! * dt;
       if (this.at[n * 3 + 1]! < 0) this.life[n * 2] = 0;
-      this.look[n * 2]! += 0.35 * dt; this.look[n * 2 + 1] = 0.6 * Math.min(1, (left / this.life[n * 2 + 1]!) * 1.6);
+      this.look[n * 2]! += 0.35 * dt; this.look[n * 2 + 1] = 0.7 * Math.min(1, (left / this.life[n * 2 + 1]!) * 1.6);
     }
     for (const a of Object.values(this.points.geometry.attributes)) a.needsUpdate = true;
   }
