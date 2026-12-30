@@ -23,3 +23,13 @@ Each scenario writes animation-plan.json (complete canonical input tape, group m
 Inspect originals for foot sliding, gait rhythm, articulation, clipping, transition continuity, weight transfer, catch alignment, landing and climb contact. Input transitions are not measured acceleration. The wet-coat recovery window schedules ordinary idle ticks following the climb; no exposed shake or clip/bone telemetry confirms the observed pose. The reviewer must inspect the original frames and classify missing or unclear evidence rather than infer a successful shake. The current gameplay camera can obscure paws or face; VPT-01C owns close-up camera catalogue. No video encoder is added in this increment. HTML contact sheet is a local navigation derivative, not new screenshot evidence.
 
 Exact-head browser execution, independent image inspection, comparative runs and VPT-01A workflow integration remain required before declaring VPT-01D verified. No performance, visual or production acceptance is implied.
+
+## Matched animation review preflight
+
+After retrieving both complete scenario directories through the approved VPT-01G transport, run from game:
+
+```sh
+node e2e/visual-capture-animation-compare.mjs /path/before/animation /path/after/animation
+```
+
+The preflight rechecks the VPT-01F receipt, plan/index bindings, checkpoint identities, original PNG size/hash/header, complete case/group inventory and matching observed gameplay state, camera and renderer configuration. It allows model/checkout changes but refuses a mismatched plan or capture configuration. It does not decode original pixels, establish authenticated artifact origin, or review animation quality; use VPT-01G retrieval/decoding and PB-12 review separately. A different camera, browser or renderer requires a separately labelled comparison. Keep original screenshots and both manifests.
