@@ -261,12 +261,15 @@ jobs:
                   if any(presence) and not all(presence):
                       raise ValueError("Unrecognized partial extended environment registry")
                   extra = all(presence)
-              return profiles, extra
+              animation = game / "e2e/visual-capture-animation-profile.ts"
+              side_on = animation.is_file() and all(marker in animation.read_text() for marker in
+                  ("'locomotion-side-left'", "'locomotion-side-right'"))
+              return profiles, extra, side_on
 
           known_profiles = {"full", "preview", "slice", "extended", "reference", "geometry",
                             "wireframe", "metrics", "skeleton", "features",
                             "isolated", "isolated-geometry", "isolated-topology"}
-          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False):
+          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False):
               anatomy_profiles = anatomy_profiles if anatomy_profiles is not None else {"full", "preview", "slice"}
               if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
                   raise ValueError("Unknown capture profile/backend")
@@ -304,6 +307,14 @@ jobs:
                       dict(backend=qualification_backend, suite="animation", case="locomotion-qualification"),
                       dict(backend=qualification_backend, suite="environment", case="landscape-daylight-low"),
                   ]
+                  if side_on:
+                      # Qualify the new camera on the primary backend when requested.
+                      lanes.append(dict(backend="webgpu" if "webgpu" in backends else backends[0],
+                                        suite="animation", case="locomotion-side-left"))
+              elif profile == "comprehensive" and selected in ("animation:locomotion-side-left", "animation:locomotion-side-right"):
+                  if not side_on:
+                      raise ValueError("Pinned game does not support side-on animation")
+                  lanes = [dict(backend=backend, suite="animation", case=selected.split(":", 1)[1]) for backend in backends]
               elif profile == "comprehensive" and selected.startswith("anatomy:"):
                   case = selected.split(":", 1)[1]
                   if case not in anatomy_profiles or case not in known_profiles:
@@ -354,8 +365,21 @@ jobs:
                   pass
               else:
                   raise AssertionError("Unavailable pinned profile was accepted")
-          profiles, extended = contracts() if sys.argv[1] == "comprehensive" else (None, False)
-          print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended)}, separators=(",", ":")))
+          assert len(plan("comprehensive", "both", "orchestration-qualification", side_on=True)) == 6
+          assert len(plan("comprehensive", "webgpu", "orchestration-qualification", side_on=True)) == 5
+          assert plan("comprehensive", "both", "animation:locomotion-side-right", side_on=True) == [
+              dict(backend="webgpu", suite="animation", case="locomotion-side-right"),
+              dict(backend="webgl2", suite="animation", case="locomotion-side-right")]
+          assert next(x for x in plan("comprehensive", "both", "orchestration-qualification", side_on=True)
+                      if x["case"] == "locomotion-side-left")["backend"] == "webgpu"
+          try:
+              plan("comprehensive", "both", "animation:locomotion-side-left")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Unavailable pinned animation profile was accepted")
+          profiles, extended, side_on = contracts() if sys.argv[1] == "comprehensive" else (None, False, False)
+          print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended, side_on=side_on)}, separators=(",", ":")))
           PY
           )"
           printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
@@ -874,6 +898,11 @@ jobs:
                   export VPT_ANIMATION_PROFILE=locomotion-qualification
                   scenario=locomotion
                   ;;
+                locomotion-side-left|locomotion-side-right)
+                  [[ "$VPT_CATALOGUE_SLICE" == "animation:$VPT_CASE" || "$VPT_CATALOGUE_SLICE" == orchestration-qualification ]]
+                  export VPT_ANIMATION_PROFILE="$VPT_CASE"
+                  scenario=locomotion
+                  ;;
                 *) exit 1 ;;
               esac
               args+=(--grep "VPT-01D animation: $scenario$")
@@ -1143,14 +1172,30 @@ jobs:
               _, index = single("animation-index.json")
               _, plan = single("animation-plan.json")
               expected = {c["id"] for c in plan["cases"]}
-              profile = "locomotion-qualification" if case == "locomotion-qualification" else "full"
-              scenario = "locomotion" if profile == "locomotion-qualification" else case
+              bounded = ("locomotion-qualification", "locomotion-side-left", "locomotion-side-right")
+              profile = case if case in bounded else "full"
+              scenario = "locomotion" if profile in bounded else case
               require(index["profile"] == plan["profile"] == profile, "Wrong animation profile")
-              if profile == "locomotion-qualification":
-                  require(os.environ["VPT_CATALOGUE_SLICE"] == "orchestration-qualification"
-                          and expected == {f"animation-locomotion-{tick:05d}" for tick in (0, 59, 60, 61, 62, 63, 64)}
+              if profile in bounded:
+                  require(expected == {f"animation-locomotion-{tick:05d}" for tick in (0, 59, 60, 61, 62, 63, 64)}
                           and [c["tick"] for c in plan["cases"]] == [0, 59, 60, 61, 62, 63, 64],
                           "Incomplete locomotion qualification checkpoints")
+                  if profile == "locomotion-qualification":
+                      require(os.environ["VPT_CATALOGUE_SLICE"] == "orchestration-qualification", "Wrong qualification route")
+                  else:
+                      view = "left" if profile == "locomotion-side-left" else "right"
+                      require(os.environ["VPT_CATALOGUE_SLICE"] in ("orchestration-qualification", "animation:" + profile)
+                              and index.get("diagnosticView") == plan.get("diagnosticView") == view
+                              and len(receipts) == 1, "Wrong side-on profile")
+                      side_receipt = load(next(iter(receipts)))
+                      require(side_receipt["settings"].get("diagnosticView") == view
+                              and side_receipt["settings"].get("diagnosticPose") == "metrics"
+                              and all(c["frame"]["camera"]["diagnostic"]["view"] == view
+                                      and c["frame"]["camera"]["diagnostic"]["pose"]["mode"] == "metrics"
+                                      for c in side_receipt["captures"])
+                              and side_receipt.get("motionAnalysis", {}).get("status") == "screened-for-review"
+                              and side_receipt["motionAnalysis"] == index.get("motionAnalysis"),
+                              "Missing matching side-on motion evidence")
               require(index["scenario"] == scenario and index["backend"] == backend
                       and plan["scenario"] == scenario and len(expected) == len(plan["cases"])
                       and len(receipts) == 1 and next(iter(receipts.values())) == expected,
