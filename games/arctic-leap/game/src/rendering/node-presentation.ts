@@ -87,7 +87,10 @@ export class NodePresentation {
       // Nothing moves between the mirror image and the view, so the places of all objects are worked out once.
       if (matrixWorldAutoUpdate) scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
-      mirror?.draw();
+      if (mirror) {
+        mirror.draw();
+        stats?.drew('mirror');
+      }
       renderer.render(scene, camera);
       startup?.mark('sceneSubmission', performance.now());
       if (first) await device.queue.onSubmittedWorkDone();

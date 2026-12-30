@@ -401,6 +401,7 @@ export class SceneView {
       if (this.resizing) this.sharpen();
       this.nodeEnvironment.update(time, drawn, camera, under && under.top + this.raised,
         this.higher(bear, time), climbing ? this.over(bear, time) : null, this.calm.matches);
+      this.stats?.shadowTracking(this.nodeEnvironment.shadowTracking);
       const ocean = this.nodeOcean!, { nodes } = this.graphics as WebGPUGraphics;
       ocean.update(time, drawn, yaw, this.afloat, poses, swimWake(previous, bear));
       ocean.look(camera);
