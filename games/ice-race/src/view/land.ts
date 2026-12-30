@@ -123,19 +123,41 @@ function seal() {
   all.setAttribute('color', new BufferAttribute(paint, 3)); return all;
 }
 
-/** A walrus: the shape of a seal, heavier, with wrinkles and tusks. */
+/** A walrus with a heavy neck, paired muzzle pads, curved ivory tusks and mottled skin. */
 function walrus() {
-  const g = seal(), p = g.attributes.position!, c = g.attributes.color!, paint = new Color();
+  const g = seal(), p = g.attributes.position!, c = g.attributes.color!, paint = new Color(), pale = new Color(0x9a7968);
   for (let n = 0; n < p.count; n++) {
-    const x = p.getX(n), y = p.getY(n), z = p.getZ(n), bulk = 1 + 0.32 * smooth(-0.7, 0, z) * (1 - smooth(0.45, 0.7, z)), fold = 1 + 0.035 * Math.sin(z * 34) * (1 - smooth(0.5, 0.65, z));
-    // The head is up, with a broad muzzle.
-    const head = smooth(0.42, 0.7, z), snout = 1 + 0.45 * smooth(0.66, 0.74, z) * (1 - smooth(0.8, 0.84, z));
-    p.setXYZ(n, x * bulk * fold * snout, y * (1 + (bulk - 1) * 0.8) + head * 0.16, z - head * 0.05);
-    if (c.getX(n) > 0.002) { paint.set(0x4b362d).lerp(new Color(0x7a5c4c), value(x * 9, z * 9, 5) * 0.7 + smooth(0.3, 0.05, y) * 0.3); c.setXYZ(n, paint.r, paint.g, paint.b); }
+    const x = p.getX(n), y = p.getY(n), z = p.getZ(n);
+    const bulk = 1 + 0.48 * smooth(-0.7, -0.05, z) * (1 - smooth(0.55, 0.75, z));
+    const neck = 1 + 0.25 * smooth(0.15, 0.44, z) * (1 - smooth(0.6, 0.77, z));
+    const fold = 1 + 0.025 * Math.sin(z * 38 + x * 7) * smooth(0.08, 0.3, z) * (1 - smooth(0.53, 0.69, z));
+    const head = smooth(0.42, 0.7, z), snout = 1 + 0.32 * smooth(0.66, 0.74, z) * (1 - smooth(0.8, 0.84, z));
+    p.setXYZ(n, x * bulk * neck * fold * snout, y * (1 + (bulk - 1) * 0.7) + head * 0.13, z - head * 0.05);
+    if (c.getX(n) > 0.002) {
+      paint.set(0x594137).lerp(pale, value(x * 13, z * 15, 5) * 0.65 + smooth(0.3, 0.05, y) * 0.25);
+      paint.multiplyScalar(0.94 + value(z * 38, x * 24, 8) * 0.1);
+      c.setXYZ(n, paint.r, paint.g, paint.b);
+    }
   }
   g.computeVertexNormals();
-  const tusk = (x: number) => { const t = new SphereGeometry(1, 8, 8); t.scale(0.011, 0.105, 0.014); t.rotateX(0.2); t.translate(x, 0.47, 0.735); const a = new Float32Array(t.attributes.position!.count * 3); for (let n = 0; n < a.length; n += 3) a.set([0.82, 0.76, 0.6], n); t.setAttribute('color', new BufferAttribute(a, 3)); return t; };
-  return mergeGeometries([g, tusk(0.05), tusk(-0.05)])!;
+  // Keep the same indexed position/normal/uv/color layout as the shared seal.
+  const coloured = (shape: BufferGeometry, colour: number) => {
+    const col = new Color(colour), a = new Float32Array(shape.attributes.position!.count * 3);
+    for (let n = 0; n < a.length; n += 3) a.set([col.r, col.g, col.b], n);
+    shape.setAttribute('color', new BufferAttribute(a, 3)); return shape;
+  };
+  const pad = (side: number) => coloured(new SphereGeometry(1, 16, 10).scale(0.083, 0.068, 0.074).translate(side * 0.065, 0.535, 0.765), 0x927969);
+  const nose = coloured(new SphereGeometry(1, 12, 8).scale(0.071, 0.032, 0.038).translate(0, 0.591, 0.805), 0x4c3b35);
+  const tusk = (side: number) => {
+    const t = new LatheGeometry([[0, -0.17], [0.008, -0.15], [0.015, -0.08], [0.021, 0.015], [0.024, 0.065], [0, 0.07]].map(([r, y]) => new Vector2(r, y)), 12);
+    const q = t.attributes.position!;
+    for (let n = 0; n < q.count; n++) {
+      const down = Math.max(0, 0.07 - q.getY(n));
+      q.setXYZ(n, q.getX(n) + side * (0.068 + down * 0.13), q.getY(n) + 0.482, q.getZ(n) + 0.788 - down * down * 1.15);
+    }
+    t.computeVertexNormals(); return coloured(t, 0xe2d4b8);
+  };
+  return mergeGeometries([g, pad(-1), pad(1), nose, tusk(-1), tusk(1)])!;
 }
 
 /** A gull seen from any side: a body and two bent wings. The shader beats the wings. */
