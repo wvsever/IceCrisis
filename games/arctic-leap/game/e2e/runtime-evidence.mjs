@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { verifyCaptureProvenance } from './visual-provenance.mjs';
+import { isDeepStrictEqual } from 'node:util';
 
 const game = fileURLToPath(new URL('../', import.meta.url));
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -97,9 +98,15 @@ export async function writeRuntimeEvidence(path, evidence, assetWitness, staged)
       sessions: assetWitness.sessions.map((receipts, index) => ({ session: index + 1, ...verifyAssetReceipts(assetWitness.expectedPaths, receipts, files) })),
     };
   }
+  if (evidence.captureProtocol !== undefined) {
+    const bytes = await readFile(join(directory, 'build-stage.json'));
+    if (sha256(bytes) !== evidence.stageManifestSha256 ||
+        !isDeepStrictEqual(JSON.parse(bytes.toString('utf8')), evidence.stageManifest))
+      throw Error('Capture stage receipt content differs from final build bytes');
+  }
   const provenance = evidence.captureProtocol === undefined ? undefined : verifyCaptureProvenance(evidence, build, runtimeAssets, {
     expectedHead: expected, expectedBackend: process.env.GPU_CI_BACKEND, requireSoftware: !!process.env.CI,
-    expectedPaths: assetWitness?.expectedPaths,
+    expectedPaths: assetWitness?.expectedPaths, expectedSceneIds: assetWitness?.expectedSceneIds,
   });
   await writeFile(path, JSON.stringify({
     ...evidence,

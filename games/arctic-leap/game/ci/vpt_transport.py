@@ -70,7 +70,8 @@ def verify_provenance(receipt, backend, origin):
                 3: 'verified-served-build-decoded-instance-and-backend',
                 4: 'verified-served-build-decoded-material-bindings-and-backend',
                 5: 'verified-served-build-decoded-fur-pipeline-and-backend',
-                6: 'verified-served-build-scene-assets-fur-and-backend'}
+                6: 'verified-served-build-scene-assets-fur-and-backend',
+                7: 'verified-crossbound-scene-asset-provenance'}
     version = p.get('schemaVersion')
     require(version in versions and p.get('status') == versions[version] and
             p['checkout'] == origin['head'] and p['buildInventorySha256'] == receipt['build']['digest'] and
@@ -116,7 +117,7 @@ def verify_provenance(receipt, backend, origin):
                         f.get('textureVariantIdentity') == 'decoded-source-pixel-digests-and-live-slot-identity', 'material provenance mismatch')
                 if version >= 5:
                     require(f.get('furPipelineIdentity') == 'procedural-volume-digest-and-registered-shader-configuration', 'fur pipeline provenance mismatch')
-                if version == 6:
+                if version >= 6:
                     require(f.get('sceneAssetIdentity') == 'decoded-attached-source-geometry-and-backend-readiness', 'scene asset provenance mismatch')
                     assets = witness.get('sceneAssets', [])
                     loaded = {row['path']: row['sha256'] for row in sessions[0]['files']}
@@ -136,4 +137,32 @@ def verify_provenance(receipt, backend, origin):
                         require(textures.get('interrupted') is False and textures.get('distinctTextures', 0) > 0 and
                                 textures['distinctTextures'] == textures.get('initialized') and programs.get('count', 0) > 0 and
                                 programs['count'] == programs.get('ready'), 'legacy readiness mismatch')
+    if version == 7:
+        # New receipts must cross-bind all three resource ledgers and the
+        # exact ordered scene roster. Historical evidence retains its scope.
+        def canonical(rows):
+            return [dict(path=row['path'], bytes=row['bytes'], sha256=row['sha256'])
+                    for row in sorted(rows, key=lambda row: row['path'])]
+        def digest(value):
+            return sha(json.dumps(value, separators=(',', ':'), ensure_ascii=False).encode())
+        build_rows = canonical(receipt['build']['files'])
+        require(len({row['path'] for row in build_rows}) == len(build_rows) and
+                digest(build_rows) == receipt['build']['digest'], 'static inventory digest mismatch')
+        runtime_rows = canonical(sessions[0]['files'])
+        require(len({row['path'] for row in runtime_rows}) == len(runtime_rows) and
+                digest(runtime_rows) == sessions[0]['digest'] == p.get('runtimeAssetInventorySha256') ==
+                receipt['assets']['digest'] and len(runtime_rows) == receipt['assets']['count'] == sessions[0]['count'] and
+                runtime_rows == canonical(receipt['assets']['files']), 'runtime inventory digest mismatch')
+        served_models = canonical(row for row in p['servedBuild']['responses']
+                                  if row['path'].startswith('models/') and row['path'].endswith(('.glb', '.levels')))
+        require(served_models == runtime_rows, 'served and runtime asset ledgers disagree')
+        if model['stage'] != 'legacy-approved':
+            packaged = {row['path']: row['sha256'] for row in build_rows
+                        if row['path'].startswith('models/') and row['path'].endswith(('.glb', '.levels'))}
+            require(receipt['stageManifest']['assets'] == packaged, 'stage inventory mismatch')
+        plan = p.get('scenePlan', {})
+        ids = plan.get('ids', [])
+        require(len(ids) > 1 and plan.get('sha256') == digest(ids) and
+                all([a['id'] for a in f['bearInstance']['sceneAssets']] == ids for f in p['frames']),
+                'scene roster mismatch')
     return p
