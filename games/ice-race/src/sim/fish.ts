@@ -1,15 +1,15 @@
 import { LENGTH, pointAt } from './track.ts';
 
 /** Leaping fish. Where they are follows from the tick alone, so the server and all browsers see the same leap. */
-const LEAP = 84, PERIOD = 156, HEIGHT = 2.4;
+const LEAP = 84, PERIOD = 112, HEIGHT = 2.4;
 /** How long a caught fish stays away, in ticks. */
-export const FISH_AWAY = 360;
+export const FISH_AWAY = 240;
 /** How near the bear a fish has to pass, seen from above. */
 export const REACH = 1.9;
 /** Two fish at each of these places on the lap, one left and one right of the middle. */
-export const FISH = [0.095, 0.225, 0.305, 0.385, 0.47, 0.66, 0.81, 0.95].flatMap((part, n) => [-4.5, 4.5].map((side, k) => {
+export const FISH = [0.035, 0.095, 0.145, 0.225, 0.305, 0.385, 0.47, 0.54, 0.62, 0.675, 0.78, 0.83, 0.95].flatMap((part, n) => [-4.5, 4.5].map((side, k) => {
   const s = part * LENGTH, a = pointAt(s - 1.5, side - 2.6), b = pointAt(s + 1.5, side + 2.6);
-  // While one of the two is in the water, the other one is in the air.
+  // While one of the two is under water, the other one is in the air.
   return { s, side, a, b, shift: n * 47 + k * (PERIOD / 2) };
 }));
 

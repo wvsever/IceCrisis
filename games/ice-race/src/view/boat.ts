@@ -4,7 +4,7 @@ import {
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
 import { swell, type Fall } from '../sim/calving.ts';
-import { roomOf, type Boat } from '../sim/race.ts';
+import { BOOST, roomOf, type Boat } from '../sim/race.ts';
 import { Driver } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
@@ -59,6 +59,9 @@ class Wake {
 }
 
 /** A race boat with its bear, name and wake. */
+/** What happened to a boat since the last picture; `landed` is how high it had been. */
+export interface Moments { caught: boolean; fired: boolean; landed: number }
+
 export class BoatView {
   readonly root = new Group();
   readonly wake: Wake;
@@ -71,7 +74,8 @@ export class BoatView {
   private readonly mouth = new Vector3();
   private up = 0; private lean = 0;
   /** How high the waves carry it. */ lift = 0;
-  private boost = 0; private caught = -9;
+  private boost = 0; private fish = 0; private readonly last = { caught: -9, fired: -9 };
+  private nose = 0; private peak = 0;
   /** What only this boat has and has to be cleaned up with it. */
   private readonly own: MeshStandardMaterial[];
   private readonly engine = new Group();
@@ -96,32 +100,36 @@ export class BoatView {
   }
 
   /** Returns true when the bear has just caught a fish. */
-  update(pose: Pose, boat: Boat, time: number, seconds: number, eye: Vector3, falls: readonly Fall[]): boolean {
+  update(pose: Pose, boat: Boat, time: number, seconds: number, eye: Vector3, falls: readonly Fall[]): Moments {
     const { damp, clamp } = MathUtils, fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw), ahead = boat.vx * fx + boat.vz * fz, gain = (ahead - this.speed) / Math.max(seconds, 1e-3), t = time + this.phase;
     this.speed = ahead; this.helm = damp(this.helm, boat.helm, 14, seconds);
     const fast = clamp(Math.abs(ahead) / 28, 0, 1);
     this.pitch = damp(this.pitch, -0.03 - 0.09 * fast * (1 - fast * 0.45) - clamp(gain, -12, 12) * 0.006, 4, seconds);
+    // The bow follows the ramp up and the flight down.
+    this.nose = damp(this.nose, Math.atan2(boat.vy, Math.max(8, Math.abs(ahead))) * 0.85, pose.y > 0.02 ? 9 : 14, seconds);
+    const flying = pose.y > 0.3; this.peak = Math.max(this.peak, pose.y); const landed = pose.y < 0.05 && this.peak > 0.8 ? this.peak : 0; if (pose.y < 0.05) this.peak = 0;
     this.roll = damp(this.roll, clamp(-boat.spin * 0.3 * fast, -0.34, 0.34), 7, seconds);
     const room = roomOf(boat), wave = swell(falls, pose.x, pose.z, room); this.lift = damp(this.lift, wave.h, 16, seconds); this.up = damp(this.up, wave.sx * fx + wave.sz * fz, 9, seconds); this.lean = damp(this.lean, wave.sx * fz - wave.sz * fx, 9, seconds);
     const chop = 0.012 + 0.022 * fast;
-    this.root.position.set(pose.x, 0.1 + fast * 0.12 + Math.sin(t * 1.7) * 0.035 + Math.sin(t * 9.1) * chop + this.lift, pose.z);
+    this.root.position.set(pose.x, 0.1 + fast * 0.12 + Math.sin(t * 1.7) * 0.035 + Math.sin(t * 9.1) * chop + Math.max(this.lift, pose.y), pose.z);
     this.root.rotation.y = pose.yaw;
     // Leaning into the bend: turning left (spin above zero) lowers the left side.
-    this.body.rotation.set(this.pitch - Math.atan(this.up) * 0.8 + Math.sin(t * 7.3) * chop, 0, this.roll + Math.atan(this.lean) * 0.8 + Math.sin(t * 1.3) * 0.02);
+    this.body.rotation.set(this.pitch - this.nose - Math.atan(this.up) * 0.8 + Math.sin(t * 7.3) * chop, 0, this.roll + Math.atan(this.lean) * 0.8 + Math.sin(t * 1.3) * 0.02);
     this.wheel.rotation.z = this.helm * 1.3; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
     this.driver.look(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
-    this.wake.update(pose, Math.abs(ahead), seconds, falls, room);
+    this.wake.update(pose, flying ? 0 : Math.abs(ahead), seconds, falls, room);
     if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s; this.tag.visible = far > 9 && far < 170; }
-    // A correction from the server can take a fish away and give it back: that is still one catch.
-    const fresh = boat.boost > this.boost + 9 && time - this.caught > 0.6;
-    this.boost = boat.boost; if (fresh) this.caught = time;
-    this.prey.root.visible = boat.boost > 0;
-    if (boat.boost > 0) {
-      // Across the mouth, struggling. It is swallowed at the end.
+    // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
+    const caught = boat.fish > this.fish && time - this.last.caught > 0.4, fired = boat.boost > this.boost + 9 && time - this.last.fired > 0.6;
+    this.boost = boat.boost; this.fish = boat.fish; if (caught) this.last.caught = time; if (fired) this.last.fired = time;
+    const bite = boat.fish > 0 ? 1 : clamp((boat.boost - BOOST + 20) / 20, 0, 1);
+    this.prey.root.visible = bite > 0;
+    if (bite > 0) {
+      // Across the mouth, struggling, until the bear swallows it for the boost.
       this.prey.root.position.copy(this.body.worldToLocal(this.driver.mouth(this.mouth))); this.prey.root.rotation.set(Math.sin(time * 13) * 0.12, Math.PI / 2 + Math.sin(time * 9) * 0.16, 0);
-      this.prey.root.scale.setScalar(clamp(boat.boost / 14, 0.01, 1)); this.prey.mixer.update(seconds * 3);
+      this.prey.root.scale.setScalar(Math.max(0.01, bite)); this.prey.mixer.update(seconds * 3);
     }
-    return fresh;
+    return { caught, fired, landed };
   }
   dispose() { this.root.removeFromParent(); this.wake.mesh.removeFromParent(); this.wake.mesh.geometry.dispose(); for (const m of this.own) { m.map?.dispose(); m.dispose(); } this.tag?.material.map?.dispose(); this.tag?.material.dispose(); }
 }

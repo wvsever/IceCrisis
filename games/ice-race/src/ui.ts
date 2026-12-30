@@ -1,6 +1,6 @@
 import { COLORS, type FromServer, type Player } from './net/protocol.ts';
 import { BOOST, lapOf, LAPS, MAX_PLAYERS, MIN_PLAYERS, ranking, RATE, speedOf, type Race } from './sim/race.ts';
-import { BERGS, LINE } from './sim/track.ts';
+import { LINE, RAMPS } from './sim/track.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
 export const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -43,12 +43,14 @@ export function showRace(race: Race, mine: number, watch: number, players: (Play
   if (list.dataset.key !== key) { list.dataset.key = key; list.replaceChildren(...order.map((n, k) => { const li = row(`${k + 1}`, players[n]?.color ?? 5, players[n]?.name ?? 'Left the race'); if (n === mine) li.className = 'me'; return li; })); }
   text(get('clock').children[0]!, time((b.finish || Math.max(0, race.tick)) / RATE)); text(get('clock').children[1]!, `Lap ${lapOf(b)} of ${LAPS}`);
   text(get('speed').children[0]!, String(Math.round(speedOf(b) * 3.6)));
-  get('boost').hidden = b.boost <= 0; (get('boost').children[1] as HTMLElement).style.setProperty('--left', `${(b.boost / BOOST) * 100}%`);
+  const boost = get('boost'), on = b.boost > 0, state = on ? 'on' : b.fish ? 'ready' : '';
+  boost.hidden = mine < 0; if (boost.className !== state) boost.className = state; boost.style.setProperty('--left', `${(b.boost / BOOST) * 100}%`);
+  boost.setAttribute('aria-label', on ? 'Boost' : b.fish ? `Boost ready, ${b.fish} fish` : 'No fish for a boost'); get('fish').hidden = !b.fish; get('fish').style.setProperty('--fish', String(b.fish));
   const c = get<HTMLCanvasElement>('map').getContext('2d')!; c.clearRect(0, 0, 400, 330); c.lineJoin = 'round';
   const line = new Path2D(); LINE.forEach((p, n) => { if (n % 4 === 0) line.lineTo(...spot(p.x, p.z)); }); line.closePath();
   c.lineWidth = 22; c.strokeStyle = 'rgba(4,22,33,.7)'; c.stroke(line); c.lineWidth = 13; c.strokeStyle = 'rgba(242,250,253,.85)'; c.stroke(line);
-  // The icebergs in the channel.
-  c.fillStyle = '#4fa3c4'; for (const o of BERGS) { const [x, y] = spot(o.x, o.z); c.beginPath(); c.ellipse(x, y, 7, 3.5, Math.atan2(o.tz, o.tx), 0, 7); c.fill(); }
+  // The ramps, as arrows in the direction of the race.
+  c.fillStyle = '#1b7fa8'; for (const o of RAMPS) { const [x, y] = spot(o.x, o.z), at = (a: number, r: number) => [x + (o.tx * a - o.tz * r), y + (o.tz * a + o.tx * r)] as const; c.beginPath(); c.moveTo(...at(8, 0)); c.lineTo(...at(-5, 5.5)); c.lineTo(...at(-5, -5.5)); c.fill(); }
   const [sx, sy] = spot(LINE[0]!.x, LINE[0]!.z); c.fillStyle = '#071c28'; c.fillRect(sx - 9, sy - 2, 18, 5);
   for (const n of [...order].reverse().sort((i) => (i === mine ? 1 : 0))) { const [x, y] = spot(race.boats[n]!.x, race.boats[n]!.z); c.beginPath(); c.arc(x, y, n === mine ? 13 : 10, 0, 7); c.fillStyle = hex(players[n]?.color ?? 5); c.fill(); c.lineWidth = n === mine ? 5 : 3; c.strokeStyle = n === mine ? '#fff' : '#071c28'; c.stroke(); }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Room, type Line } from '../server/room.ts';
 import { Pilot } from '../src/net/pilot.ts';
 import type { FromServer } from '../src/net/protocol.ts';
-import { RATE } from '../src/sim/race.ts';
+import { decode, RATE } from '../src/sim/race.ts';
 import { bot } from './bot.ts';
 
 /** Two players with a slow and uneven connection, in simulated time. */
@@ -24,7 +24,7 @@ function drive(delay: () => number, seconds: number) {
     for (const [n, p] of pilots) {
       if (!p.race) continue;
       const was = p.pose(p.mine, 1), b = p.race.boats[p.mine]!, key = bot(b, n ? 3 : -3);
-      p.tick(Math.floor(key / 3) - 1, (key % 3) - 1); p.settle(1 / RATE);
+      const { gas, wheel, space } = decode(key); p.tick(gas, wheel, space); p.settle(1 / RATE);
       const at = p.pose(p.mine, 1), v = p.race.boats[p.mine]!;
       if (p.race.tick > 60) jumps.push(Math.hypot(at.x - was.x, at.z - was.z) - Math.hypot(v.vx, v.vz) / RATE);
       const out = p.post(); if (out) post(2 + n, () => room.hear(ids[n]!, { t: 'keys', ...out }));

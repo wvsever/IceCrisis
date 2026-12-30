@@ -7,7 +7,7 @@ import type { Models } from './models.ts';
 import type { Spray } from './spray.ts';
 
 /** Nothing further away than this is drawn; a fish is only a few pixels there. */
-const FAR = 130, SIZE = 4;
+const FAR = 95, SIZE = 4;
 
 /** The approved fish, swimming. */
 export function swimmer(models: Models, size: number) {

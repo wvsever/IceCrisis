@@ -1,8 +1,8 @@
 import {
-  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, FogExp2, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Quaternion, RGFormat, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Object3D, type Texture, type WebGLRenderer,
+  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, FogExp2, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Quaternion, RGFormat, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D, type Texture, type WebGLRenderer,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bank, BERGS, between, distanceToLine, FLOES, GROWLERS, LENGTH, nearest, OBSTACLES, pointAt, SHORE, slushFrom } from '../sim/track.ts';
+import { bank, between, distanceToLine, GROWLERS, LENGTH, nearest, OBSTACLES, onRamp, pointAt, RAMP, RAMPS, SHORE, slushFrom } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { Coast, deepIce, isOpen, isTaken, level, stony } from './coast.ts';
@@ -120,6 +120,7 @@ export class World {
     for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n += 2) {
       const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz); data[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
       if (d > 0) for (const o of OBSTACLES) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
+      if (d > 0) for (const r of RAMPS) { const { along, across } = onRamp(r, px, pz); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(along) - RAMP.half * 0.95), Math.max(0, Math.abs(across) - RAMP.wide * 0.95))); }
       data[n] = Math.max(0, Math.min(1, d / far)) * 255;
     }
     const map = new DataTexture(data, W, H, RGFormat); map.unpackAlignment = 1; map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true;
@@ -164,6 +165,16 @@ export class World {
     const g = new IcosahedronGeometry(1, 5), p = g.attributes.position!, v = new Vector3();
     for (let n = 0; n < p.count; n++) { v.fromBufferAttribute(p, n); const k = 1 + 0.1 * Math.sin(v.x * 3.1 + v.y * 2) * Math.cos(v.z * 2.7 + 1) + 0.05 * Math.sin(v.x * 7 + v.z * 6); p.setXYZ(n, v.x * k, v.y * k * (0.75 + 0.2 * Math.sin(v.x * 2.2 + 0.6)), v.z * k); }
     const smoothed = mergeVertices(g.deleteAttribute('uv').deleteAttribute('normal')); smoothed.computeVertexNormals();
+    // Lumps of ice under the high end of each ramp, as if the pack had pushed the floe up on them.
+    const many = (g: BufferGeometry, m: Material, places: Matrix4[]) => { const all = new InstancedMesh(g, m, places.length); places.forEach((p, n) => all.setMatrixAt(n, p)); all.castShadow = all.receiveShadow = true; this.scene.add(all); };
+    const q = new Quaternion(), put = (r: (typeof RAMPS)[number], along: number, across: number, y: number, turn: number, scale: Vector3) => new Matrix4().compose(new Vector3(r.x + r.tx * along - r.tz * across, y, r.z + r.tz * along + r.tx * across), q.setFromAxisAngle(UP, turn), scale);
+    many(smoothed, this.clear, RAMPS.flatMap((r) => ([[1.9, -1.1, 1.15], [2.1, 1, 1.25], [0.3, 0.1, 0.95]] as const).map(([along, across, size]) => put(r, along, across, -0.35, along * 7 + across, new Vector3(size, size, size)))));
+    // Marker flags at both corners of the high end, so a ramp shows from far away. They stand in the ice and stop nobody.
+    const pole = new CylinderGeometry(0.035, 0.035, 2.6, 6), flag = new PlaneGeometry(1.15, 0.7, 6, 1), wood = new MeshStandardMaterial({ color: 0x5b4630, roughness: 0.9 }), cloth = new MeshStandardMaterial({ color: 0xe2461c, roughness: 0.8, side: DoubleSide }), at = flag.attributes.position!;
+    for (let n = 0; n < at.count; n++) at.setZ(n, Math.sin((at.getX(n) + 0.57) * 4.2) * 0.1 * (at.getX(n) + 0.57)); flag.translate(0.6, 0, 0); flag.computeVertexNormals();
+    // Turned by half a circle rather than mirrored, so both flags point outwards.
+    const corners = RAMPS.flatMap((r) => [-1, 1].map((side) => ({ r, along: RAMP.half - 0.35, across: side * (RAMP.wide - 0.05), turn: Math.atan2(-r.tx, -r.tz) + (side < 0 ? Math.PI : 0) }))), one = new Vector3(1, 1, 1);
+    many(pole, wood, corners.map((c) => put(c.r, c.along, c.across, 2, c.turn, one))); many(flag, cloth, corners.map((c) => put(c.r, c.along, c.across, 2.9, c.turn, one)));
     for (const f of GROWLERS) { const m = new Mesh(smoothed, this.clear); m.position.set(f.x, 0, f.z); m.rotation.y = f.turn; m.scale.setScalar(f.radius); m.castShadow = m.receiveShadow = true; this.scene.add(m); this.floes.push(m); this.afloat.push({ x: f.x, z: f.z, room: roomAt(f.s, f.side) }); }
   }
 
@@ -190,12 +201,13 @@ export class World {
 
   /** Adds what comes from the model files. */
   furnish(models: Models) {
-    for (const f of FLOES) {
-      const o = models.floe.clone(); o.traverse((m) => { if (m instanceof Mesh) m.castShadow = m.receiveShadow = true; });
-      o.position.set(f.x, 0.05, f.z); o.rotation.y = f.turn; o.scale.set(1.02, 1.5, 1.02); this.scene.add(o); this.floes.push(o); this.afloat.push({ x: f.x, z: f.z, room: roomAt(f.s, f.side) });
+    for (const r of RAMPS) {
+      const o = models.floe.clone(), stand = new Group(); o.traverse((m) => { if (m instanceof Mesh) m.castShadow = m.receiveShadow = true; });
+      // The model is longest along x, which points down the ramp here.
+      o.scale.set((RAMP.half + 0.25) / 2.82, 1, (RAMP.wide + 0.25) / 2.61); o.rotation.y = Math.PI / 2; stand.add(o); stand.rotation.order = 'YXZ';
+      stand.rotation.set(-Math.atan(RAMP.high / (2 * RAMP.half)), Math.atan2(r.tx, r.tz), 0); stand.position.set(r.x, RAMP.high / 2 - 0.27, r.z); this.scene.add(stand);
     }
     const berg = models.berg.getObjectByProperty('isMesh', true) as Mesh, put = (x: number, z: number, s: number, y: number) => { const m = new Mesh(berg.geometry, berg.material); m.position.set(x, y, z); m.scale.setScalar(s); m.rotation.y = this.random() * 6.3; m.castShadow = m.receiveShadow = true; this.scene.add(m); };
-    for (const b of BERGS) { const m = new Mesh(berg.geometry, berg.material); m.position.set(b.x, -0.12, b.z); m.scale.setScalar(b.size); m.rotation.y = Math.atan2(-b.tz, b.tx); m.castShadow = m.receiveShadow = true; this.scene.add(m); }
     const placed: [number, number][] = [];
     for (let n = 0; n < 900 && placed.length < 17; n++) {
       const x = -165 + this.random() * 320, z = -130 + this.random() * 250, s = 0.35 + this.random() * 0.75;
