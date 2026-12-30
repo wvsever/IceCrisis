@@ -57,7 +57,17 @@ Environmental asset changes are rejected by default. For an intentionally change
 node e2e/visual-capture-environment-compare.mjs BEFORE AFTER '["models/iceberg.glb"]'
 ```
 
-The declared paths must exactly match the changed loaded non-bear assets; bear bytes/revision and level inventory remain fixed unless a separately scoped bear review is performed. Shader/source changes can legitimately change the static build digest, which is reported, not required to match. The report lists each pair's original path, PNG SHA-256, checkout and asset differences; identical hashes are not a visual pass. Deliberately different quality/lighting/backend configurations require separate controlled-axis review, not this strict before/after comparator.
+The declared paths must exactly match the changed loaded non-bear assets; bear bytes/revision and level inventory remain fixed unless a separately scoped bear review is performed. Shader/source changes can legitimately change the static build digest, which is reported, not required to match. The report lists each pair's original path, PNG SHA-256, checkout and asset differences; identical hashes are not a visual pass. Deliberately different quality/lighting/backend configurations require explicit controlled-axis review, not strict before/after revision comparison. Both paths enforce the independent pinned registry's complete case inventory; two equally incomplete receipts cannot pass. Older provenance schemas require their original verifier or recapture; do not silently upgrade them.
+
+### Controlled quality, light or backend comparison
+
+Capture both profiles at the **same immutable checkout**, exact model, build, seed, replay, viewport and camera. For example, collect daylight-low and daylight-high on WebGL 2 and run:
+
+```sh
+node e2e/visual-capture-environment-compare.mjs LOW HIGH --axis quality
+```
+
+Use `--axis light` for two lighting profiles at the same quality/backend, or `--axis backend` for the same slice on the two backends. Only one axis may differ. The report is explicitly `controlled-axis-review`, not revision acceptance or pixel equivalence. Actual renderer and device identities are retained; changing the backend necessarily permits renderer/adapter/device differences. If the camera/state or build differs, recapture rather than weaken the gate. This is especially important when evaluating ENV-R01–R06 against the low-profile baseline.
 
 ## Verification status
 
