@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { DT, FISH, JUMP } from '../src/simulation/constants';
 import { catchable, fishPose, floeTop } from '../src/simulation/course';
-import { courseProblem, DEFAULT_SEED, findHop, FLOE_COUNT, generateCourse } from '../src/world/generate';
+import { courseProblem, DEFAULT_SEED, findHop, FLOE_COUNT, gapBetween, generateCourse } from '../src/world/generate';
 import { createGame, idleControls, predictJump, stepGame } from '../src/simulation/simulation';
 import { defaultCourse, makeCourse, makeFloe, standAt } from './helpers';
 
@@ -14,6 +14,26 @@ describe('course', () => {
     expect(catchable(course)).toBe(FLOE_COUNT - 1);
     expect(generateCourse(DEFAULT_SEED)).toEqual(course);
     expect(generateCourse(1).floes).not.toEqual(course.floes);
+  });
+
+  test('closest points remain stable under last-bit distance rounding', () => {
+    const [a, b] = defaultCourse().floes;
+    const times = Array.from({ length: 12 }, (_, i) => i * 5.3);
+    const baseline = times.map(time => gapBetween(a!, b!, time));
+    const hypot = Math.hypot;
+    let call = 0;
+    const spy = vi.spyOn(Math, 'hypot').mockImplementation((...values) =>
+      hypot(...values) * (1 + (++call % 2 ? Number.EPSILON : -Number.EPSILON)));
+    try {
+      times.forEach((time, i) => {
+        const actual = gapBetween(a!, b!, time), expected = baseline[i]!;
+        expect(actual.distance).toBeCloseTo(expected.distance, 8);
+        expect(actual.from.x).toBeCloseTo(expected.from.x, 8);
+        expect(actual.from.z).toBeCloseTo(expected.from.z, 8);
+        expect(actual.to.x).toBeCloseTo(expected.to.x, 8);
+        expect(actual.to.z).toBeCloseTo(expected.to.z, 8);
+      });
+    } finally { spy.mockRestore(); }
   });
 
   test('the whole default course stays separate and jumpable in both directions for four minutes', () => {
