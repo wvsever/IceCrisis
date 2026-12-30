@@ -31,9 +31,9 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 21);
+  assert.equal(rows.length, 22);
   assert.equal(requiredProbes('capability', 'webgl2').length, 19);
-  for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs'])
+  for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs', 'pb09-registered.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
   assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === rows.length);
 });
@@ -51,7 +51,7 @@ test('ice and composition standalone receipts reject wrong head, backend and inc
     const input = { suite: 'capability', backend, head,
       tests: [{ name: row.file + ' > ' + row.title, outcome: 'expected', attempts: [{ status: 'passed', witnesses: [] }] }],
       artifacts: [record(name, value)] };
-    const accepted = () => !inspectRequired(input).some(m => m.file === row.file);
+    const accepted = () => !inspectRequired(input).some(m => m.title === row.title);
     assert.ok(accepted(), name);
     for (const change of [{ ...value, head: 'b'.repeat(40) }, { ...value, requested: 'webgl2' },
       { ...value, errors: ['validation error'] }, { ...value, external: ['unexpected request'] }]) {
@@ -179,7 +179,8 @@ test('core receipts require actual functional and security observations, not gre
       x => { x.checks.pixel=[0,0,0,255]; }, x => { delete x.browser; },
     ],
     'game-startup': [x=>{x.secureContext=false;},x=>{x.external=['https://example.invalid'];},
-      x=>{x.errors=['page error'];},x=>{delete x.errors;}],
+      x=>{x.errors=['page error'];},x=>{delete x.errors;},x=>{x.startupSelections.pop();},
+      x=>{x.startupSelections[0].requested='webgl2';},x=>{x.status='fallback-observed-not-qualified';}],
     'negative-shader-paths': [x=>{x.invalidShaderRejected=false;},x=>{x.recovered=false;},x=>{delete x.recovered;}],
     'csp-negative-paths': [x=>{x.fetchBlocked=false;},x=>{x.scriptBlocked=false;},x=>{x.localOK=false;},
       x=>{x.externalExecuted=true;},x=>{x.attempts=['https://gpu-ci.invalid/connect'];},
@@ -202,7 +203,16 @@ test('core receipts require actual functional and security observations, not gre
       x=>{x.checks.uncaptured=['GPU error'];},x=>{x.checks.deviceLoss='unknown';},x=>{x.checks.reinitialize=false;}
     ]:[x=>{x.renderer='hardware';}]):w.name==='negative-shader-paths'?(api==='webgpu'?[
       x=>{x.rejected=false;},x=>{x.messages=[];},x=>{x.validation=null;},x=>{x.subsequentError='error';}
-    ]:[x=>{x.log='';},x=>{x.error=1282;},x=>{x.pixel=[255,0,0,255];}]):[];
+    ]:[x=>{x.log='';},x=>{x.error=1282;},x=>{x.pixel=[255,0,0,255];}]):
+      w.name==='game-startup' && api==='webgpu'?[
+      x=>{delete x.injectedFailure;},x=>{x.actual='webgl2';},x=>{x.startupSelections[0].reason='initialization-failed';},
+      x=>{x.injectedFailure.automatic.fault.calls=[];},x=>{x.injectedFailure.automatic.actual='webgpu';},
+      x=>{x.injectedFailure.automatic.graphics.startup.reason='explicit-webgl2';},
+      x=>{x.injectedFailure.automatic.passes.main.calls=0;},x=>{x.injectedFailure.disposed.detached=false;},
+      x=>{x.injectedFailure.forced.fault.installed=false;},x=>{x.injectedFailure.forced.canvasCount=1;},
+      x=>{x.injectedFailure.forced.hasDebugView=true;},x=>{x.injectedFailure.forced.problem='unrelated';},
+      x=>{x.injectedFailure.forced.startEnabled=false;}
+    ]:[];
     for(const mutate of [...cases[w.name],...extra]){
       const bad=structuredClone(good);mutate(bad);
       assert.equal(accepted(bad),false,api+'/'+w.name+' '+mutate.toString());
@@ -232,5 +242,21 @@ test('playable loss receipt requires the actual device, frozen authoritative sta
   ]) {
     const bad=structuredClone(good);mutate(bad);
     assert.equal(accepted(input(bad)),false,mutate.toString());
+  }
+});
+
+test('native reflection witness is required only on WebGPU and rejects bad optical evidence', () => {
+  const row = requiredProbes('capability', backend).find(r => r.witnesses.some(w => w.reflectionEdge));
+  assert.ok(row);
+  assert.ok(!requiredProbes('capability', 'webgl2').some(r => r.witnesses.some(w => w.reflectionEdge)));
+  const good = { head, requested: backend, errors: [], result: { actual: backend, status: 'rendered', widths: [0.01,0.02], errors: [], samples: { outsideLeft:[0], leftEdge:[0], outsideRight:[0], outsideTop:[0], outsideBottom:[0], behind:[0], atEye:[0], leftInside:[255], center:[255], leftHalf:[128], rightHalf:[128], bottomHalf:[128], topHalf:[128], cornerHalf:[64] } } };
+  const input = value => ({ suite:'capability', backend, head, tests:[{name:row.file+' > '+row.title,outcome:'expected',attempts:[{status:'passed',witnesses:[record('wg05-reflection-edge',value)]}]}] });
+  const accepted = x => !inspectRequired(x).some(m => m.title === row.title);
+  assert.ok(accepted(input(good)));
+  assert.equal(accepted({...input(good),tests:[]}),false);
+  const skipped = input(good); skipped.tests[0].attempts[0].status = 'skipped';
+  assert.equal(accepted(skipped),false);
+  for (const mutate of [x=>{x.head='b'.repeat(40);},x=>{x.result.actual='webgl2';},x=>{x.result.samples.outsideLeft=[255];},x=>{x.result.samples.cornerHalf=[128];},x=>{x.errors=['page error'];}]) {
+    const bad=structuredClone(good); mutate(bad); assert.equal(accepted(input(bad)),false);
   }
 });

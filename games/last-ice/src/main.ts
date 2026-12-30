@@ -144,7 +144,8 @@ function happen(e: Event) {
   switch (e.type) {
     case 'jump': sound.play('jump'); effects.puff(p, 8); break;
     case 'land': sound.play('land'); effects.puff(p, 16, 1.3); bear.land(); break;
-    case 'grab': case 'climb': case 'push': case 'surface': case 'gate': case 'spotted': sound.play(e.type); if (e.type === 'gate' && !calm) follow.shake(1.2); break;
+    case 'grab': case 'climb': case 'push': case 'surface': case 'spotted': sound.play(e.type); break;
+    case 'gate': { sound.play('gate'); if (!calm) follow.shake(1.2); const line = game.level.gateLines[e.id]; if (line) tell(line); break; }
     case 'splash': sound.play('splash'); effects.splash([p[0], p[1] + 0.8, p[2]]); break;
     case 'roar': sound.play('roar'); effects.roar(p); if (!calm) follow.shake(0.9); break;
     case 'stun': sound.play('stun'); break;
@@ -250,16 +251,19 @@ function draw(dt: number) {
   world.update(live ? dt : 0.016, clock, eye, shown, effects);
   const wet = game.level.water.some((w) => eye.x > w.min[0] && eye.x < w.max[0] && eye.z > w.min[2] && eye.z < w.max[2] && eye.y < w.max[1] && eye.y > w.min[1]) && ending < 0;
   if (wet) { const fog = world.scene.fog as unknown as { color: Color; density: number }; fog.color.set(0x0c4a58); fog.density = 0.085; }
+  world.sink(wet);
   effects.light = 0.3 + 0.7 * world.light;
   if (live && game.level.wind && game.zone === 'The Deck' && game.blowing() > 0) effects.gale(eye, game.level.wind.push, game.blowing());
   if (live) { effects.snowfall(eye, wet ? 0 : zone?.sky ?? 1, dt); effects.update(dt); }
-  sound.place(zone?.sky ?? 1, game.powerOff ? 0 : ({ 'Pump Station Nine': 1, 'The Engine Room': 1.2, 'The Cargo Hold': 0.5, 'The Bridge': 0.3, 'The Deck': 0.3 }[game.zone] ?? 0), wet, Math.abs(game.blowing()) * (game.zone === 'The Deck' ? 1 : 0));
+  sound.place(zone?.sky ?? 1, game.powerOff ? 0 : ({ 'Pump Station Nine': 1, 'The Engine Room': 1.2, 'The Shaft': 0.7, 'The Cargo Hold': 0.5, 'The Bridge': 0.3, 'The Deck': 0.3 }[game.zone] ?? 0), wet, Math.abs(game.blowing()) * (game.zone === 'The Deck' ? 1 : 0));
   if (ending < 0) { fade.className = ''; fade.style.opacity = String(game.mode === 'dead' ? Math.min(1, Math.max(0, game.modeTime - 0.45) * 2) : Math.max(0, Number(fade.style.opacity || 0) - dt * 1.8)); }
   show();
   composer.render(dt);
 }
 
 let shownHint = '';
+/** The key of a hint; the others are for E. */
+const KEYS: Record<string, string> = { roar: 'Q', drone: 'Q', climb: 'W', jump: 'Space', up: 'Space', ledge: 'Space' };
 function show() {
   $('place').textContent = game.zone; $('objective').textContent = game.objective();
   // Hearts in one level, breakers in the other.
@@ -269,9 +273,9 @@ function show() {
   $('fish').textContent = `Fish ${game.fish.size} / ${game.level.fish.length}`;
   $('air').classList.toggle('on', game.mode === 'swim' && game.air < 25.5); ($('air').firstElementChild as HTMLElement).style.transform = `scaleX(${game.air / 26})`;
   $('alarm').classList.toggle('on', game.alarm > 0); ($('alarm').firstElementChild as HTMLElement).style.transform = `scaleX(${game.alarm})`;
-  const hint = game.hint() ?? (game.level.id === 1 && game.time < 9 && game.time > 0 ? { id: 'jump', text: 'Jump. Hold W to grab the ledge ahead' } : null), box = $('hint');
+  const hint = game.hint() ?? (game.level.id === 1 && game.time < 9 && game.time > 0 ? { id: 'jump', text: 'Jump. Hold W to reach the next floe' } : null), box = $('hint');
   box.classList.toggle('on', hint !== null);
-  if (hint && hint.id !== shownHint) { shownHint = hint.id; (box.children[0] as HTMLElement).hidden = hint.id === 'wind'; box.children[0]!.textContent = hint.id === 'roar' ? 'Q' : hint.id === 'climb' ? 'W' : hint.id === 'jump' ? 'Space' : 'E'; }
+  if (hint && hint.id !== shownHint) { shownHint = hint.id; (box.children[0] as HTMLElement).hidden = hint.id === 'wind'; box.children[0]!.textContent = KEYS[hint.id] ?? 'E'; }
   if (hint) box.children[1]!.textContent = hint.text;
 }
 

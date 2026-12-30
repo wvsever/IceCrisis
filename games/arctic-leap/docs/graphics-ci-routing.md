@@ -42,3 +42,7 @@ revisions, not a controlled benchmark. The goal here is to eliminate the heavy
 workflow executions on operations-only PRs, not to claim that triggered rendering
 has become faster. Verify actual workflow inventories for operations-only and mixed
 PRs and compare PR critical path, total job runtime and runner queue observations.
+
+## Optional runtime screenshot evidence
+
+[VPT-01](visual-playtesting.md) defines a bounded browser screenshot job: targeted captures on visual changes, a full matrix on explicit dispatch or coordinated milestones, and lightweight contract regressions for capture-code changes. Reuse existing verified builds and backend setup; do not modify mandatory check coverage, treat a skipped capture as evidence or run the full catalogue on every PR. Record exact checkout, actual backend, loaded model and capture cost; reconcile routing and required checks before implementation.

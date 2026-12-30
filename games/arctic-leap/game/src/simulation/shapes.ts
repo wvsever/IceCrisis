@@ -43,6 +43,22 @@ export const ICE_EDGE: Record<FloeModel, number[]> = {
 export const BEAR_CAPSULE = { center: [0, 0.4, 0], size: [0.36, 0.6, 1.05] } as const;
 export const FISH_LENGTH = 0.445;
 
+/** Start and inward normal of every edge, four numbers each. Outlines never change, so each is measured once. */
+const measured = new WeakMap<readonly Point[], Float64Array>();
+function edgesOf(outline: readonly Point[]): Float64Array {
+  let edges = measured.get(outline);
+  if (!edges) {
+    edges = new Float64Array(outline.length * 4);
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i]!, b = outline[(i + 1) % outline.length]!;
+      const ex = b.x - a.x, ez = b.z - a.z, length = Math.hypot(ex, ez);
+      edges.set([a.x, a.z, -ez / length, ex / length], i * 4);
+    }
+    measured.set(outline, edges);
+  }
+  return edges;
+}
+
 export interface EdgeInfo { inset: number; nx: number; nz: number }
 
 /**
@@ -50,13 +66,12 @@ export interface EdgeInfo { inset: number; nx: number; nz: number }
  * Outside a corner this underestimates the true distance slightly; every rule uses the same measure.
  */
 export function edgeInfo(outline: readonly Point[], x: number, z: number): EdgeInfo {
-  let best: EdgeInfo = { inset: Infinity, nx: 0, nz: 0 };
-  for (let i = 0; i < outline.length; i++) {
-    const a = outline[i]!, b = outline[(i + 1) % outline.length]!;
-    const ex = b.x - a.x, ez = b.z - a.z, length = Math.hypot(ex, ez);
-    const nx = -ez / length, nz = ex / length;
-    const inset = (x - a.x) * nx + (z - a.z) * nz;
-    if (inset < best.inset) best = { inset, nx, nz };
+  const edges = edgesOf(outline);
+  let inset = Infinity, nx = 0, nz = 0;
+  for (let i = 0; i < edges.length; i += 4) {
+    const ax = edges[i]!, az = edges[i + 1]!, ex = edges[i + 2]!, ez = edges[i + 3]!;
+    const d = (x - ax) * ex + (z - az) * ez;
+    if (d < inset) { inset = d; nx = ex; nz = ez; }
   }
-  return best;
+  return { inset, nx, nz };
 }

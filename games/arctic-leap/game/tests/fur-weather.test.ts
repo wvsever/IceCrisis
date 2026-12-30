@@ -168,3 +168,28 @@ test('missing ticks do not fabricate contact history, and absent events do not d
   expect(coat.advance(state)).toBe(true);
   expect(coat.sample().snow).toBe(0);
 });
+
+test('recovery at a nonzero tick retains wetness and continues strict tick admission', () => {
+  const state = createGame(makeCourse([makeFloe(0, 0, 0), makeFloe(1, 0, 7.5)]));
+  const original = new CoatHistory(), replacement = new CoatHistory();
+  for (let tick = 1; tick <= 60; tick++) {
+    state.tick = tick;
+    state.bear.mode = tick < 40 ? 'swim' : 'ice';
+    expect(original.advance(state)).toBe(true);
+  }
+  expect(original.sample().wet).toBeGreaterThan(0);
+  const snapshot = original.snapshot();
+  replacement.restore(snapshot);
+  for (const alpha of [0, 0.2, 0.5, 1]) expect(replacement.sample(alpha)).toEqual(original.sample(alpha));
+  snapshot.current.wet = 0;
+  expect(replacement.sample().wet).toBeGreaterThan(0);
+  expect(replacement.advance(state)).toBe(false);
+  for (let tick = 61; tick <= 180; tick++) {
+    state.tick = tick;
+    expect(original.advance(state)).toBe(true);
+    expect(replacement.advance(state)).toBe(true);
+    expect(replacement.sample()).toEqual(original.sample());
+  }
+  replacement.reset();
+  expect(replacement.sample()).toEqual(dryCoat());
+});

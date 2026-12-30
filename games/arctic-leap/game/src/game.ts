@@ -10,9 +10,11 @@ import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
+import type { NodeScene } from './rendering/node-scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
 import { admitBackend, AUTOMATIC_WEBGPU_ENABLED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
 import { environmentFallback, initializeNativeEnvironment } from './rendering/native-environment-startup';
+import { startupDimensions } from './rendering/startup-requirements';
 import { qualifyFirstFrame } from './rendering/first-frame-startup';
 import { GpuFrames } from './rendering/gpu-frames';
 import { RecoveryLifecycle, type DeviceLoss } from './rendering/recovery-lifecycle';
@@ -42,17 +44,27 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // The sounds are made beside all the rest, and are needed last. Opening them never fails.
   const opening = Sound.open(options.audio, host, !!options.onDebug);
   let nodes: WebGPUGraphics | undefined;
+  let parts: Promise<NodeScene> | undefined;
   let scene: SceneView;
   let startup: StartupSelection;
   let constructed: SceneView | undefined;
   let assetOwner: OwnedAssetLibrary | undefined;
   try {
     let assets = assetOwner = await loadAssets(host);
+    const dimensions = startupDimensions(container, { width: window.innerWidth, height: window.innerHeight,
+      density: devicePixelRatio }, QUALITY[options.quality ?? 'medium']);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
-      !profile.night, QUALITY[options.quality ?? 'medium'].shadowSize, () => WebGPUGraphics.openForGame());
+      !profile.night, dimensions.textureDimension, () => {
+        parts = import('./rendering/node-scene');
+        parts.catch(() => {});
+        return WebGPUGraphics.openForGame(undefined, dimensions.textureDimension);
+      });
     startup = admission.selection;
     nodes = admission.session;
-    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes);
+    const loaded = nodes && await parts;
+    if (nodes && !loaded) throw Error('Native scene materials were not loaded');
+    // Read the active session anew so rejected native scenes rebuild in WebGL.
+    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined);
     if (nodes) {
       // Bound the environment bake before input, simulation or game visibility.
       const native = nodes;
@@ -63,11 +75,10 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         if (!first) throw Error('Scene initialization did not transfer ownership');
         // The standalone host is still hidden. Size the real canvas using its
         // available bounds (viewport fallback); normal resize runs after activation.
-        const width = Math.max(1, container.clientWidth || window.innerWidth);
-        const height = Math.max(1, container.clientHeight || window.innerHeight);
+        const { width, height, density } = dimensions;
         const initial = createGame(course), initialCamera = new FollowCamera(options.camera);
         await qualifyFirstFrame(native.device, () => {
-          first.resize(width, height, devicePixelRatio);
+          first.resize(width, height, density);
           initialCamera.resize(width, height);
           initialCamera.update(initial.bear.position, 0, JUMP.defaultAngle, 0,
             { mode: initial.bear.mode, prediction: null, reducedMotion: true });
@@ -182,6 +193,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     pause();
     const oldScene = scene, oldInput = input, disposeOld = disposeActive;
     const yaw = input.aimYaw, pitch = input.aimPitch;
+    const history = oldScene.recoveryHistory();
     hud.showPanel('Graphics recovery', 'Rebuilding the graphics session. Your game is paused.', [{ label: 'Exit', run: exit }]);
     // Do not share source objects: the old SceneView still disposes its source
     // geometry/materials. A fresh library gives every attempt its own owner.
@@ -194,10 +206,13 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         width: Math.max(1, container.clientWidth || window.innerWidth),
         height: Math.max(1, container.clientHeight || window.innerHeight), density: devicePixelRatio,
       },
+      restore: (candidate: SceneView) => candidate.restoreRecoveryHistory(history),
       acquire: async (signal: AbortSignal) => {
+        const parts = await import('./rendering/node-scene');
+        signal.throwIfAborted();
         const assets = await loadAssets(host, signal);
         return ownRecoverySceneSource(assets, (staging, library, graphics) =>
-          new SceneView(staging, library, course, quality, !!options.onDebug, profile, graphics));
+          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }));
       },
     };
     const result = await recovery.recover(generation, signal => prepareRecoveryScene(request, signal), candidate => {

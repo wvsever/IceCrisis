@@ -23,6 +23,8 @@ export interface Level {
   drones: Drone[]; vents: Vent[]; icicles: Icicle[]; zones: Zone[]; movers: Mover[]; plates: Plate[]; start: V3;
   /** What each lever opens by itself. */
   opens: Record<string, string>;
+  /** Said when a gate opens, because she often looks the other way. */
+  gateLines: Record<string, string>;
   /** What opens when every plate is pressed. */
   platesOpen?: string;
   /** Pulling all of these cuts the power: drones, vents and the lock of `cage`. */

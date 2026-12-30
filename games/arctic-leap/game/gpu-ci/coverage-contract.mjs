@@ -37,6 +37,7 @@ export function requiredProbes(suite, backend) {
     requirement('ocean-wave.spec.mjs', 'GPU-04 actual-backend ocean node draws change with presentation time and quality', [{ name: 'ocean-wave.json', artifact: true, bound: true, ocean: true }]),
     requirement('ice-material.spec.mjs', 'GPU-05 actual-backend material fixture and authored floe comparison', [{ name: 'ice-material.json', artifact: true, bound: true, ice: true }]),
     requirement('node-composition.spec.mjs', 'GPU-01 composes canonical models, node ocean, snow and daylight on actual backend', [{ name: 'node-composition.json', artifact: true, bound: true, composition: true }]),
+    ...(backend === 'webgpu' ? [requirement('node-composition.spec.mjs', 'WG-05 native reflection coverage fades smoothly to sky outside the captured image', [{ name: 'wg05-reflection-edge', bound: true, reflectionEdge: true }])] : []),
     requirement('effects-runtime.spec.mjs', 'GPU-07 all pooled effect passes render on the actual requested backend', [
       { name: 'effects-runtime-witness', bound: true, effects: true },
     ]),
@@ -116,6 +117,21 @@ function matches(w, value, head, backend) {
     && Array.isArray(value.errors) && value.errors.length === 0
     && Array.isArray(value.external) && value.external.length === 0
     && Array.isArray(value.result.errors) && value.result.errors.length === 0;
+  if (w.reflectionEdge) {
+    const r = value.result, s = r?.samples;
+    if (r?.actual !== 'webgpu' || r.status !== 'rendered' ||
+        JSON.stringify(r.widths) !== '[0.01,0.02]' ||
+        !Array.isArray(r.errors) || r.errors.length || !Array.isArray(value.errors) || value.errors.length) return false;
+    const zero = ['outsideLeft','leftEdge','outsideRight','outsideTop','outsideBottom','behind','atEye'];
+    const high = ['leftInside','center'];
+    const half = ['leftHalf','rightHalf','bottomHalf','topHalf'];
+    const names = [...zero,...high,...half,'cornerHalf'];
+    if (!names.every(n => Array.isArray(s?.[n]) && Number.isInteger(s[n][0]) && s[n][0] >= 0 && s[n][0] <= 255)) return false;
+    const v = n => s[n][0];
+    return zero.every(n => v(n) <= 2) && high.every(n => v(n) >= 250) &&
+      half.every(n => v(n) > 30 && v(n) < 230 && Math.abs(v(n)-v('leftHalf')) <= 2) &&
+      v('cornerHalf') > 0 && v('cornerHalf') < v('leftHalf');
+  }
   if (w.effects) {
     const frames = value.frames;
     if (value.status?.actual !== backend || value.status.status !== 'ready' || value.status.seed !== 123 ||

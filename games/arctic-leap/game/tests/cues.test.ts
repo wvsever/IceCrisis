@@ -1,6 +1,7 @@
 import { type Color, Group, InstancedMesh, Mesh, ShaderMaterial } from 'three';
 import { expect, test } from 'vitest';
 import { Cues } from '../src/rendering/cues';
+import * as nodeScene from '../src/rendering/node-scene';
 import { floePose } from '../src/simulation/course';
 import { createGame, predictJump } from '../src/simulation/simulation';
 import { makeCourse, makeFloe, standAt } from './helpers';
@@ -69,7 +70,7 @@ test('at night the marks of a jump are brighter, and by day they keep their colo
 });
 
 test('both material paths use the same compact footprint and authoritative endpoint', () => {
-  for (const nodes of [false, true]) {
+  for (const nodes of [undefined, nodeScene]) {
     const cues = new Cues(course, 1, nodes);
     for (const charge of [0.65, 0.42, 1]) {
       const j = jump(charge);
