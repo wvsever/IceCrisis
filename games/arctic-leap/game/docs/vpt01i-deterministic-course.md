@@ -34,8 +34,10 @@ animation/environment catalogue qualification or independent acceptance.
   startup, verifies the entire reported course before accepting it, and checks
   tick zero against the independent course. The shared tick oracle advances
   that course, not an observed browser course. DOM-derived controls are checked
-  against the canonical tape before use. Existing continuation semantics and
-  capture catalogue assertions are preserved.
+  against the canonical tape, but the oracle advances using the planned controls
+  only. A replay must start or continue from the expected state and advance
+  exactly one authoritative tick per control. Existing capture catalogue
+  assertions are preserved.
 - Every replay tick uses the simulation's fixed DT. Rendering, warm-up,
   compositor pacing and GPU completion must not advance authoritative time.
 - Compare complete course structures and per-tick state; preserve exact discrete
@@ -47,12 +49,23 @@ animation/environment catalogue qualification or independent acceptance.
   not a claim that different JS runtimes must emit bit-identical floating-point
   encodings. Same-runtime exact serialization is tested; cross-runtime
   equivalence is separately checked by the existing divergence comparison.
-  Any future versioned canonical hash format must explicitly specify numeric
-  representation and migration rather than changing existing receipt semantics.
+  Replay startup additionally records schema-1 canonical static-course SHA-256
+  receipts (planned and observed) in its identity: recursively sorted object
+  keys, ordered arrays, exact finite ECMAScript JSON numbers (negative zero
+  encoded as zero), and a profile/schema envelope, hashed as UTF-8. These
+  hashes are exact byte identity, not a tolerance-equivalence claim; the
+  continuous comparison and exact discrete identifiers remain authoritative.
+  Existing raw capture hashes and manifest schemas are unchanged.
 
 ## Qualification outstanding
 
-Run the new regression and exact-head game QA; then coordinate with A/D/E to
+Merged #734 passed [simulation CI](https://github.com/wvsever/IceCrisis/actions/runs/52789800493),
+[game QA](https://github.com/wvsever/IceCrisis/actions/runs/52789800516) and
+[software graphics QA](https://github.com/wvsever/IceCrisis/actions/runs/52789800541).
+[Run 52792541583](https://github.com/wvsever/IceCrisis/actions/runs/52792541583)
+also passed the bounded WebGL2 locomotion and landscape lanes and both engine
+witnesses. The new planned-input and canonical-identity regressions need
+their own exact-head qualification; then coordinate with A/D/E to
 capture representative locomotion and daylight-low landscape on both actual
 rendering backends, preserving independent plans, original PNGs and failure
 diagnostics. H independently reviews the resulting evidence. Do not close #701
