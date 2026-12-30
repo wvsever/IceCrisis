@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-ORIGINAL-LIGHTING-001",
+  "title": "Original lighting recipes",
+  "sourceType": "original-procedural",
+  "provider": "IceCrisis Arctic Factory",
+  "product": "Sun, sky, haze and exposure parameters written for the Arctic Factory reference scene",
+  "edition": "1",
+  "itemId": null,
+  "url": null,
+  "retrievedOn": null,
+  "artisticSource": true,
+  "geographicClaim": false,
+  "spatial": null,
+  "bytes": null,
+  "sha256": null,
+  "licence": {
+    "name": "Original project work; no public licence has been granted",
+    "version": null,
+    "url": null,
+    "attribution": "IceCrisis Arctic Factory",
+    "modification": "permitted",
+    "redistribution": "unresolved",
+    "obligations": [
+      "Do not present the recipes as measured or captured lighting of a real place."
+    ]
+  },
+  "accessRequirements": "None. No HDR image, sky photograph or weather record is used; the exact input is the reviewed scene layout at the recorded commit.",
+  "transformations": [],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "AF-COMP workstream agent, not an owner decision",
+    "decidedOn": "2026-12-30",
+    "rationale": "The parameters are original numeric settings and contain no third-party HDRI. Covers isolated DEV and TST work only. The owner has not decided on distribution."
+  },
+  "limitations": [
+    "Valid only while the recipes contain no captured or third-party HDR image.",
+    "Illuminance, luminance and haze values are artistic estimates within daylight ranges, not measurements.",
+    "Sun positions suit the composition; they are not computed for a date, time or latitude."
+  ]
+}

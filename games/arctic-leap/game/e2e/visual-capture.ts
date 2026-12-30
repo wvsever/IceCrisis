@@ -133,7 +133,18 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   await mkdir(run.outputDir, { recursive: false });
   const errors: string[] = [], receipts: Promise<AssetReceipt>[] = [];
   let context: Awaited<ReturnType<Browser['newContext']>> | undefined;
+  const started = performance.now();
+  let phaseStarted = started;
+  const phases: { name: string; elapsedMs: number }[] = [];
+  const images: { id: string; screenshotMs: number; verificationAndWriteMs: number; bytes: number }[] = [];
   let stage = 'static-assets';
+  const enter = (next: string) => {
+    const now = performance.now();
+    phases.push({ name: stage, elapsedMs: now - phaseStarted });
+    stage = next;
+    phaseStarted = now;
+  };
+  let completed = false;
   const assertHealthy = () => { if (errors.length) throw new Error(errors.join('\n')); };
   try {
     // The requested immutable revision must match the owner register, not
@@ -147,13 +158,22 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       if (bearRows.length !== 1 || row?.[1] !== settings.model.sha256 || row?.[2] !== settings.model.revision)
         throw new Error('Requested legacy model identity does not match owner register');
     }
-    const files = await Promise.all(expectedPaths.map(async path => {
-      const body = await readFile(new URL(directory + path, import.meta.url));
-      return { path, bytes: body.byteLength, sha256: sha256(body) };
-    }));
+    // The full inventory already hashes every exact static asset. Reuse those
+    // observations for the initial asset check; retain the independent final
+    // inventory in writeRuntimeEvidence and the actual browser response checks.
+    const frozenBuild = await captureBuildInventory(actualHead, staged);
+    const frozenFiles = new Map(frozenBuild.files.map(file => [file.path, file]));
+    const files = expectedPaths.map(path => {
+      const file = frozenFiles.get(path);
+      if (!file || file.bytes <= 0) throw Error('Missing or empty static asset: ' + path);
+      return file;
+    });
     if (files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)
       throw new Error('Requested bear SHA-256 differs from static build');
     const stageBytes = await readFile(new URL(directory + 'build-stage.json', import.meta.url));
+    const stageDigest = sha256(stageBytes);
+    if (frozenFiles.get('build-stage.json')?.sha256 !== stageDigest)
+      throw Error('Stage receipt changed after initial inventory');
     const stageManifest: unknown = JSON.parse(new TextDecoder().decode(stageBytes));
     if (staged) {
       const resolved = await resolveCaptureStage(staged, settings.model.selectionCommit!, actualHead);
@@ -163,10 +183,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       if (legacy?.schemaVersion !== 1 || legacy.stage !== 'LEGACY' || legacy.releaseEligible !== false ||
           legacy.qualification !== 'UNVERIFIED') throw Error('Expected non-release legacy static build receipt');
     }
-    const frozenBuild = await captureBuildInventory(actualHead, staged);
-    const frozenFiles = new Map(frozenBuild.files.map(file => [file.path, file]));
     const servedResponses: ServedResponse[] = [];
-    stage = 'browser-startup';
+    enter('browser-startup');
     context = await browser.newContext({ baseURL: base.href, viewport: settings.viewport,
       deviceScaleFactor: settings.dpr, reducedMotion: 'no-preference', serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -195,7 +213,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
           verifyServedFile(file, path, response.status(), body);
           const headers = response.headers();
           delete headers['content-encoding']; delete headers['content-length']; delete headers['transfer-encoding'];
-          servedResponses.push({ path, type, status: response.status(), bytes: body.byteLength, sha256: sha256(body) });
+          servedResponses.push({ path, type, status: response.status(), bytes: body.byteLength, sha256: file.sha256 });
+          // verifyServedFile has just hashed these actual bytes and required
+          // equality with file.sha256. Do not hash the identical buffer again.
           await route.fulfill({ status: response.status(), headers, body });
         } finally { await response.dispose(); }
       } catch (error) {
@@ -217,8 +237,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     });
     // Bind the actual preview origin to the verified local stage receipt.
     const servedStage = await context.request.get(new URL('build-stage.json', base).href, { maxRedirects: 0 });
-    if (servedStage.status() !== 200 || sha256(await servedStage.body()) !== sha256(stageBytes))
+    if (servedStage.status() !== 200 || sha256(await servedStage.body()) !== stageDigest)
       throw Error('Preview stage receipt differs from selected static build');
+    enter('game-startup');
     const startupBegan = performance.now();
     const { identity } = await startReplay(page, { seed: settings.seed, quality: settings.quality,
       light: settings.light, expectedBackend: settings.backend,
@@ -233,6 +254,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     const captureBegan = performance.now();
     let cameraRedraws = 0;
     let frozen: Snapshot | undefined;
+    enter('loaded-asset-verification');
     const assetReceipts = await Promise.all(receipts);
     const assets = verifyAssetReceipts(expectedPaths, assetReceipts, files);
     if (assets.files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)
@@ -245,7 +267,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     const tapeSha256 = sha256(JSON.stringify(tape)), courseSha256 = sha256(JSON.stringify(identity.course));
     const captures: { id: string; tick: number; hud: boolean; file: string; bytes: number;
       sha256: string; width: number; height: number; stateSha256: string; frame: Snapshot; diagnosticView?: CaptureCase['diagnosticView'] }[] = [];
-    stage = 'replay-and-capture';
+    enter('replay-and-capture');
     const at = async (tick: number) => {
       // The replay scheduler is stopped at this tick. Native GPU submission was
       // awaited by the harness. WebGL finish drains actual submitted GPU work.
@@ -263,17 +285,17 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         }
       });
       for (const item of cases.filter(c => c.tick === tick)) {
-        stage = 'capture:' + item.id;
         assertHealthy();
         const caseSettings = item.diagnosticView ? { ...settings, diagnosticView: item.diagnosticView } : settings;
         if (settings.diagnosticCameraBatch) {
+          enter('camera-prepare:' + item.id);
           const prior = await snapshot(page);
           if (!frozen) {
             requireFrame(prior, settings, 0);
             frozen = prior;
           }
           if (prior.camera?.diagnostic?.view !== item.diagnosticView) {
-            stage = 'camera-redraw:' + item.id;
+            enter('camera-redraw:' + item.id);
             const completed = prior.graphics.gpuFramesCompleted ?? 0;
             await page.evaluate(view => {
               const select = (window as unknown as CaptureWindow).arcticLeap.selectDiagnosticView;
@@ -295,7 +317,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
             gl.finish();
           });
         }
-        stage = 'capture:' + item.id;
+        enter('capture:' + item.id);
         const before = await snapshot(page);
         requireFrame(before, caseSettings, tick);
         if (frozen) {
@@ -305,8 +327,11 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
           const changed = divergence(invariant(frozen), invariant(before), 'frozen-camera-batch', 0);
           if (changed) throw Error('Camera batch changed frozen pose or model: ' + changed);
         }
+        const screenshotStarted = performance.now();
         const bytes = await screenshot(page, '#stats { visibility: hidden !important; }' +
           (item.hud ? '' : '#game > :not(canvas) { visibility: hidden !important; }'));
+        const screenshotMs = performance.now() - screenshotStarted;
+        const verificationStarted = performance.now();
         const after = await snapshot(page);
         requireFrame(after, caseSettings, tick);
         const changed = divergence(stableFrame(before), stableFrame(after), 'capture', 0);
@@ -318,6 +343,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         await writeFile(join(run.outputDir, file), bytes, { flag: 'wx' });
         captures.push({ ...item, file, bytes: bytes.byteLength, sha256: sha256(bytes), width, height,
           stateSha256: sha256(JSON.stringify(before.state)), frame: before });
+        images.push({ id: item.id, screenshotMs, verificationAndWriteMs: performance.now() - verificationStarted,
+          bytes: bytes.byteLength });
+        enter('replay-and-capture');
       }
     };
     if (lastTick) await driveTape(page, identity.course, tape, { ticks: [...new Set(cases.map(c => c.tick))], at,
@@ -326,21 +354,40 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     if (captures.length !== cases.length || receipts.length !== assetReceipts.length)
       throw new Error('Incomplete capture or unexpected late asset request');
     assertHealthy();
-    stage = 'motion-analysis';
+    enter('motion-analysis');
     const motionAnalysis = settings.diagnosticPose ? analyzeCapturedMotion(captures, identity.course) : undefined;
-    stage = 'evidence';
+    enter('evidence');
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
-      settings, stageManifest, stageManifestSha256: sha256(stageBytes), browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
+      settings, stageManifest, stageManifestSha256: stageDigest, browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
       courseSha256, tapeSha256, assets, captures,
-      ...(settings.diagnosticCameraBatch ? { cameraBatch: { schema: 1, contexts: 1, cameraRedraws, startupMs, captureMs: performance.now() - captureBegan } } : {}), ...(motionAnalysis ? { motionAnalysis } : {}),
+      ...(settings.diagnosticCameraBatch ? { cameraBatch: { schema: 1, contexts: 1, cameraRedraws, startupMs, captureMs: performance.now() - captureBegan } } : {}),
+      ...(motionAnalysis ? { motionAnalysis } : {}),
       servedBuild: { buildInventorySha256: frozenBuild.digest, responses: servedResponses },
       limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection and CPU-side presentation receipts do not prove pixel visibility or calibrated illumination',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
     await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, sessions: [assetReceipts] }, staged);
+    completed = true;
     return result;
   } catch (error) {
     await writeFile(join(run.outputDir, 'capture-failure.json'), JSON.stringify({ status: 'failed',
       captureProtocol: CAPTURE_PROTOCOL, checkout: actualHead, settings, stage, error: String(error), errors }, null, 2), { flag: 'wx' });
     throw error;
-  } finally { await context?.close(); }
+  } finally {
+    enter('browser-close');
+    try { await context?.close(); } finally {
+      enter('finished');
+      // Diagnostic timing is deliberately outside deterministic/provenance receipts.
+      // Browser startup includes context, routes and stage request; game startup
+      // includes decode/compilation/readiness. Screenshot time is not GPU-only.
+      try {
+        await writeFile(join(run.outputDir, 'capture-performance.json'), JSON.stringify({
+          schemaVersion: 1, checkout: actualHead, settings, status: completed ? 'captured' : 'failed',
+          elapsedMs: performance.now() - started, phases, images,
+          limitations: ['Node monotonic wall time; screenshot includes CSS, compositor readback and PNG encoding',
+            'Game startup combines model decoding, pipeline compilation and readiness; not isolated GPU timing',
+            'No speedup or visual equivalence claim']
+        }, null, 2), { flag: 'wx' });
+      } catch (error) { console.error('VPT performance report unavailable: ' + String(error)); }
+    }
+  }
 }

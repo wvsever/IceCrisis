@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGNOSTIC_VIEWS, EXTENDED_DIAGNOSTIC_VIEWS, FEATURE_DIAGNOSTIC_VIEWS } from '../src/camera/diagnostic-view';
-import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose } from '../e2e/bear-anatomy-catalogue';
+import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose, requireAnatomyIsolation } from '../e2e/bear-anatomy-catalogue';
 
 describe('VPT-01C anatomical case registry', () => {
   it('uses stable unique path-safe IDs, fixed checkpoint and explicit HUD', () => {
@@ -17,7 +17,10 @@ describe('VPT-01C anatomical case registry', () => {
     expect(selectAnatomyCases('extended')).toHaveLength(16);
     expect(selectAnatomyCases('extended').map(c => c.view)).toEqual([...EXTENDED_DIAGNOSTIC_VIEWS]);
     expect(ANATOMY_CASES.filter(c => c.kind === 'diagnostic-preview').map(c => c.view)).toEqual(DIAGNOSTIC_VIEWS.filter(view => !FEATURE_DIAGNOSTIC_VIEWS.some(feature => feature === view)));
-    expect(selectAnatomyCases('full')).toHaveLength(117);
+    expect(selectAnatomyCases('full')).toHaveLength(134);
+    expect(selectAnatomyCases('isolated')).toHaveLength(11);
+    expect(selectAnatomyCases('isolated-geometry')).toHaveLength(4);
+    expect(selectAnatomyCases('isolated-topology')).toHaveLength(2);
     expect(selectAnatomyCases('features').map(c => c.view)).toEqual([...FEATURE_DIAGNOSTIC_VIEWS]);
     expect(selectAnatomyCases('features').every(c => c.diagnosticLight === 'neutral' && c.diagnosticSurface === 'coat')).toBe(true);
     expect(selectAnatomyCases('metrics')).toHaveLength(4);
@@ -118,5 +121,38 @@ describe('VPT-01C matched actual pose diagnostics', () => {
     expect(() => requireAnatomyPose(metrics, frame({ ...evidence, clips: [] }))).toThrow('pose diagnostic');
     expect(() => requireAnatomyPose(metrics, frame({ ...evidence, pawContacts: evidence.pawContacts.slice(1) }))).toThrow('pose diagnostic');
     expect(() => requireAnatomyPose(selectAnatomyCases('geometry')[0]!, frame(evidence))).toThrow('Unexpected');
+  });
+});
+
+describe('VPT-01C isolated neutral background', () => {
+  const coat = selectAnatomyCases('isolated', 'pb-isolated-coat-left')[0]!;
+  const skeleton = selectAnatomyCases('isolated-topology', 'pb-isolated-skeleton-left')[0]!;
+  const evidence = { mode: 'isolated', fogDisabled: true, environmentLightingRetained: true,
+    visibleBearRoot: true, visibleOverlay: false, hiddenRootCount: 6, backgroundLinearRGB: [0.18, 0.18, 0.18] };
+  const frame = (isolation: unknown) => ({ diagnostic: { isolation } });
+  it('uses matched coat/bare views, fixed lighting and explicit topology backend', () => {
+    for (const item of selectAnatomyCases('isolated-geometry')) {
+      const match = selectAnatomyCases('isolated').find(c => c.view === item.view);
+      expect(match).toMatchObject({ tick: item.tick, hud: item.hud, profile: item.profile,
+        diagnosticLight: item.diagnosticLight, diagnosticEnvironment: 'isolated' });
+      expect(anatomyBlocker(item, 'webgpu')).toBeUndefined();
+    }
+    for (const item of selectAnatomyCases('isolated-topology')) {
+      expect(item.view).toBe('left');
+      expect(anatomyBlocker(item, 'webgpu')).toContain('WebGL 2');
+      expect(anatomyBlocker(item, 'webgl2')).toBeUndefined();
+    }
+  });
+  it('rejects ordinary scene, wrong background, fog, hidden bear, absent overlay and unexpected isolation', () => {
+    expect(() => requireAnatomyIsolation(coat, frame(evidence))).not.toThrow();
+    expect(() => requireAnatomyIsolation(skeleton, frame({ ...evidence, visibleOverlay: true }))).not.toThrow();
+    expect(() => requireAnatomyIsolation(coat, null)).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, backgroundLinearRGB: [0.18, 0.18, 0.2] }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, fogDisabled: false }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, environmentLightingRetained: false }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, hiddenRootCount: 0 }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(coat, frame({ ...evidence, visibleBearRoot: false }))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(skeleton, frame(evidence))).toThrow('isolated');
+    expect(() => requireAnatomyIsolation(selectAnatomyCases('reference')[0]!, frame(evidence))).toThrow('Unexpected');
   });
 });

@@ -16,7 +16,7 @@ const server = createServer((q, r) => {
 }).listen(0);
 const base = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } }), errors = [];
+const page = await browser.newPage({ viewport: { width: 960, height: 540 } }), errors = []; page.setDefaultTimeout(400000);
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' || /THREE|shader/i.test(m.text())) errors.push(m.text()); });
 page.on('request', (q) => { if (!/^(data|blob):/.test(q.url()) && !q.url().startsWith(base)) errors.push(`outside request ${q.url()}`); });

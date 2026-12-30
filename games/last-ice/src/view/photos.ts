@@ -1,10 +1,10 @@
 import { Color, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three';
 
 /** Photographed surfaces, free of rights (CC0). See public/CREDITS.md. */
-export const PHOTOS = ['snow', 'snow-crust', 'ice', 'sea-ice', 'paint', 'panel', 'plates', 'rust', 'tread', 'grate', 'container', 'corrugated'] as const;
+export const PHOTOS = ['snow', 'snow-crust', 'ice', 'sea-ice', 'paint', 'panel', 'plates', 'peeling', 'rust', 'tread', 'grate', 'container', 'corrugated', 'diamond'] as const;
 export type Photo = (typeof PHOTOS)[number];
 /** How bright each picture is on average, so that `paint` gives the tint's own brightness. */
-const MEAN: Record<Photo, number> = { 'snow': 0.858, 'snow-crust': 0.383, 'ice': 0.099, 'sea-ice': 0.278, 'paint': 0.053, 'panel': 0.049, 'plates': 0.068, 'rust': 0.063, 'tread': 0.032, 'grate': 0.117, 'container': 0.146, 'corrugated': 0.128 };
+const MEAN: Record<Photo, number> = { 'snow': 0.858, 'snow-crust': 0.383, 'ice': 0.099, 'sea-ice': 0.278, 'paint': 0.053, 'panel': 0.049, 'plates': 0.068, 'peeling': 0.079, 'rust': 0.063, 'tread': 0.032, 'grate': 0.117, 'container': 0.146, 'corrugated': 0.128, 'diamond': 0.157 };
 export interface Maps { mean: number; color: Texture; normal: Texture; /** R shade in crevices, G roughness, B metal. */ arm: Texture }
 
 const loader = new TextureLoader();

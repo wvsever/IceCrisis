@@ -6,7 +6,8 @@ import type { GraphicsBackend } from '../src/rendering/graphics';
 import type { QualityName } from '../src/rendering/quality';
 import type { LightName } from '../src/rendering/light-names';
 import { createGame, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
-import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
+import { canonicalTape, divergence, requireGameplayBackend, requireReplayCourse } from './replay-contract';
+import { generateCourse } from '../src/world/generate';
 import type { BearLightingFrame } from '../src/rendering/bear-snow-bounce';
 import { requireBearLightingFrame } from './bear-lighting-witness';
 
@@ -42,6 +43,16 @@ export async function installFrameDriver(page: Page) {
 }
 
 
+// Keep the Node-generated expectation separate from browser observations. A worker
+// may reuse an immutable course for multiple pages with the same requested seed.
+const plannedCourses = new Map<number, Course>();
+const expectedByPage = new WeakMap<Page, Course>();
+function independentCourse(seed: number): Course {
+  let course = plannedCourses.get(seed);
+  if (!course) { course = generateCourse(seed); plannedCourses.set(seed, course); }
+  return course;
+}
+
 export interface ReplayConfiguration {
   seed: number;
   quality: QualityName;
@@ -55,6 +66,8 @@ export interface ReplayConfiguration {
  * in order to satisfy the actual-gameplay backend check.
  */
 export async function startReplay(page: Page, config: ReplayConfiguration) {
+  const expected = independentCourse(config.seed);
+  expectedByPage.delete(page);
   const params = new URLSearchParams(config.backendParameters);
   params.set('debug', '');
   params.set('quality', config.quality);
@@ -97,10 +110,12 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
       viewport: { width: innerWidth, height: innerHeight, devicePixelRatio }, userAgent: navigator.userAgent };
   });
   expect(identity.course.seed).toBe(config.seed);
+  requireReplayCourse(identity.course, expected);
   requireGameplayBackend(config.expectedBackend, identity.graphics.backend, identity.canvasContext, identity.graphics.phase);
   const initial = await read(page);
   expect(initial.tick).toBe(0);
-  expect(divergence(initial, createGame(identity.course))).toBeNull();
+  expect(divergence(initial, createGame(expected)), 'independent tick-zero state').toBeNull();
+  expectedByPage.set(page, expected);
   return { identity: { ...identity, light }, initial };
 }
 
@@ -124,7 +139,9 @@ export async function restartAndExit(page: Page, initial: GameState, checkLighti
 export async function driveTape(page: Page, course: Course, tape: readonly Controls[],
   capture?: { ticks: readonly number[]; at(tick: number): Promise<void>; lighting?: LightName; paceSoftwarePresentation?: boolean }) {
   const canonical = canonicalTape(tape);
-  const oracle = underWay.get(page) ?? createGame(course), actualControls: Controls[] = [], trace: GameState[] = [];
+  const expected = expectedByPage.get(page) ?? independentCourse(course.seed);
+  requireReplayCourse(course, expected);
+  const oracle = underWay.get(page) ?? createGame(expected), actualControls: Controls[] = [], trace: GameState[] = [];
   underWay.delete(page);
   const lightingFrames: BearLightingFrame[] = [];
   if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(await page.evaluate(() => (window as unknown as Harness).arcticLeap.bearLighting()), oracle, course, capture.lighting));
@@ -201,7 +218,7 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
       const planned = canonical[actualControls.length]!;
       expect(divergence(frame.input, planned, 'control'), 'input tick ' + (actualControls.length + 1)).toBeNull();
       actualControls.push(frame.input);
-      stepGame(course, oracle, frame.input);
+      stepGame(expected, oracle, frame.input);
       expect(frame.state.tick).toBe(oracle.tick);
       expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
       trace.push(frame.state);

@@ -1,0 +1,28 @@
+name: Arctic Factory release guard
+# Game changes do not start the Arctic Factory workflow, but could still pull review-only content into a game.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'games/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-factory-release-guard-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  guard:
+    name: No review-only Arctic Factory content in games
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          python3 arctic-factory/tests/release_guard.py

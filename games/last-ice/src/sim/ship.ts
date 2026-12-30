@@ -60,6 +60,13 @@ export function ship(): Level {
     // Engine room.
     belt,
     box('piston', -6, -3, -1.6, 1.4, 57.5, 60.8, 'piston-1'), box('piston', 3, 6, -1.6, 1.4, 57.5, 60.8, 'piston-2'),
+    // Furniture and cargo in the rooms.
+    box('steel', 3.25, 3.95, 17, 18.35, 51.2, 51.95, 'room-chair-1'), box('steel', -4.35, -3.65, 17, 18.35, 51.2, 51.95, 'room-chair-2'),
+    box('steel', 4.75, 6, 17, 17.95, 56.8, 59.4, 'room-chart'), box('steel', -6, -5.2, 17, 17.95, 57, 59.4, 'room-settee'),
+    box('steel', 2.4, 4.8, 17, 18.05, 49, 50.05, 'room-console-1'), box('steel', -5.2, -2.8, 17, 18.05, 49, 50.05, 'room-console-2'),
+    box('steel', -7.9, -6.1, 1, 1.95, 44.1, 44.95, 'room-bench'),
+    box('steel', -7.9, -6.5, 1, 2.2, 15.4, 17.7, 'room-sacks-1'), box('steel', -7.9, -6.6, 1, 1.68, 18.1, 19.9, 'room-sacks-2'), box('steel', 6.5, 7.9, 1, 2.05, 33.6, 35.6, 'room-drums-1'), box('steel', -7.9, -6.6, 1, 2.2, 32.4, 34.6, 'room-cases'),
+    box('steel', 6.4, 7.9, 1, 2.5, 14.3, 15.2, 'room-spool'),
   ];
   return {
     id: 2, title: 'The Iron Ship', opening: 'The floe is empty. Drag marks lead to the lights.',

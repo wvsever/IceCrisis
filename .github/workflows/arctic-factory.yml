@@ -1,0 +1,199 @@
+name: Arctic Factory
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'arctic-factory/**'
+      - '.github/workflows/arctic-factory.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-factory-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+defaults:
+  run:
+    shell: bash
+jobs:
+  contract:
+    name: Contracts, sources, scenes and guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Verify exact checkout and install pinned test packages
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          # jsonschema cross-checks the schemas, Pillow the PNG maps; the scene tests build a fixture with NumPy.
+          python -m pip install --disable-pip-version-check --only-binary :all: jsonschema==4.26.0 numpy==1.26.4 pillow==11.3.0
+      - name: Test contracts
+        working-directory: arctic-factory/contracts
+        run: python -m unittest discover -t . -s tests
+      - name: Validate registry, catalogue and source receipts
+        working-directory: arctic-factory/contracts
+        run: python -m af_contracts validate registry.json catalogue.json ../sources/receipts/*.json
+      - name: Test and validate scenes
+        working-directory: arctic-factory/scenes
+        run: |
+          python -m unittest discover -t . -s tests
+          python -m af_scenes validate ./*.layout.json
+      - name: Test materials with an independent PNG reader
+        working-directory: arctic-factory/producer
+        run: python -m unittest af_producer.tests.test_materials
+      - name: Test guards, evidence checker and report
+        working-directory: arctic-factory/tests
+        run: python -m unittest
+      - name: Refuse release leaks
+        run: python arctic-factory/tests/release_guard.py
+
+  producer:
+    name: Producer with canonical Blender Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BLENDER_VERSION: '4.5.14'
+      BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - name: Restore checksum-addressed Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
+          key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
+      - name: Verify exact checkout and unpack the canonical Python
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          release="blender-$BLENDER_VERSION-linux-x64"
+          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$release.tar.xz"
+          mkdir "$RUNNER_TEMP/blender"
+          tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender" "$release/${BLENDER_VERSION%.*}/python"
+          python="$RUNNER_TEMP/blender/$release/${BLENDER_VERSION%.*}/python/bin/python3.11"
+          "$python" -c 'import numpy, sys; print(sys.version, "NumPy", numpy.__version__)'
+          mkdir "$RUNNER_TEMP/evidence"
+          echo "BLENDER_PYTHON=$python" >> "$GITHUB_ENV"
+      - name: Test producers
+        working-directory: arctic-factory/producer
+        run: |
+          python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'producer unit tests' -- \
+            "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_producer af_producer.tests.test_materials
+      - name: Build the fixture landscape twice
+        run: |
+          for build in 1 2; do
+            python3 arctic-factory/tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name "fixture landscape build $build" -- \
+              "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile fixture --out "$RUNNER_TEMP/build-$build"
+            python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/build-$build/build-report.json"
+          done
+      - name: Require identical bytes
+        run: |
+          for build in 1 2; do
+            # These two files hold measurements, the only output that may differ.
+            (cd "$RUNNER_TEMP/build-$build" && find . -type f ! -name timings.json ! -name build-report.json -print0 | sort -z | xargs -0r sha256sum) > "$RUNNER_TEMP/evidence/sha256-$build.txt"
+          done
+          test -s "$RUNNER_TEMP/evidence/sha256-1.txt"
+          diff "$RUNNER_TEMP/evidence/sha256-1.txt" "$RUNNER_TEMP/evidence/sha256-2.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/evidence/sha256-1.txt") files are identical"
+      - name: Report measurements
+        if: always()
+        run: |
+          python3 arctic-factory/tests/ci_report.py summary --title 'Arctic Factory producer, fixture profile' \
+            --log "$RUNNER_TEMP/evidence/stages.jsonl" --timings "$RUNNER_TEMP/build-1/build-report.json" --timings "$RUNNER_TEMP/build-1/built/timings.json" \
+            --assets "geometry=$RUNNER_TEMP/build-1/built" --assets "materials=$RUNNER_TEMP/build-1/materials" --assets "package=$RUNNER_TEMP/build-1/package" \
+            --json "$RUNNER_TEMP/evidence/report.json" --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-factory-producer-${{ env.HEAD_SHA }}
+          path: |
+            ${{ runner.temp }}/evidence
+            ${{ runner.temp }}/build-1
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
+
+  runtime:
+    name: Runtime on software WebGPU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_VERSION: '1.63.0'
+      CASES: fjord-overview:neutral-overcast,fjord-waterline:clear-daylight,fjord-glacier:golden-hour
+      SIZE: 960x540
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: arctic-factory/runtime/package-lock.json
+      - name: Verify exact checkout and install locked dependencies
+        working-directory: arctic-factory/runtime
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          mkdir "$RUNNER_TEMP/evidence"
+      - name: Unit, negative and architecture tests
+        working-directory: arctic-factory/runtime
+        run: npm test
+      - name: Restore pinned Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: arctic-factory-chromium-${{ runner.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Chromium and system packages
+        run: |
+          # The dry run lists missing system packages without the slow apt-get update.
+          if playwright install-deps chromium --dry-run; then
+            playwright install chromium
+          else
+            playwright install --with-deps chromium
+          fi
+      - name: Browser tests
+        working-directory: arctic-factory/runtime
+        run: |
+          python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'browser tests' -- \
+            xvfb-run -a -s '-screen 0 1280x720x24' npm run test:browser
+      - name: Capture the synthetic fixture package
+        working-directory: arctic-factory/runtime
+        run: |
+          node tests/fixture.mjs --out "$RUNNER_TEMP/package" --cells 64
+          python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'fixture captures' -- \
+            xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$RUNNER_TEMP/package" --out "$RUNNER_TEMP/evidence/captures" --cases "$CASES" --size "$SIZE" --timeout 180
+      - name: Verify capture evidence
+        run: python3 arctic-factory/tests/check_captures.py "$RUNNER_TEMP/evidence/captures" --commit "$HEAD_SHA" --cases "$CASES" --size "$SIZE"
+      - name: Report measurements
+        if: always()
+        run: |
+          python3 arctic-factory/tests/ci_report.py summary --title 'Arctic Factory runtime, synthetic fixture' \
+            --log "$RUNNER_TEMP/evidence/stages.jsonl" --assets "fixture package=$RUNNER_TEMP/package" --assets "page=arctic-factory/runtime/dist" \
+            --captures "$RUNNER_TEMP/evidence/captures" --json "$RUNNER_TEMP/evidence/report.json" --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-factory-runtime-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14

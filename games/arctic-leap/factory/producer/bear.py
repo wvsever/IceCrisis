@@ -13,7 +13,7 @@ from bear_rig import (ANKLE, ATTACHED, ELBOW, EYE, EYE_R, FORE_OUT, HIND_OUT, HI
 from bear_rig_contract import skin_diagnostics
 from bear_groom_rest import export_normals, export_tips
 from core import capsule, ellipsoid, loft, smax, smin, smoothstep
-from bear_perf import body_relief, StageProfile
+from bear_perf import body_relief, nearest_surface, StageProfile
 from rig import limit, skin_weights
 from bear_weights import isolate_distal_weights
 
@@ -195,7 +195,7 @@ def soften(tri, values, fixed, passes):
 
 
 def nearest(points, among):
-    return np.concatenate([((among[None] - x[:, None]) ** 2).sum(2).argmin(1) for x in np.array_split(points, len(points) // 200 + 1)])
+    return nearest_surface(points, among)
 
 
 def weigh(verts, tri, kind, bones):

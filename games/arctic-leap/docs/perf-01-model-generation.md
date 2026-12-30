@@ -50,3 +50,31 @@ Run exact clean checkouts of the baseline and PERF-01 candidate with the same pi
 - Parallelism: Blender bpy access remains on its main thread; never share live Blender objects between processes. Pure numerical workers need deterministic chunk/reassembly order, fixed seeds and bounded aggregate RSS. Do not enable more Blender threads for tangent export; producer.md documents nondeterminism.
 
 No full after-generation time, full-process before/after RSS, or independent visual result is yet available. Do not extrapolate kernel savings to total workflow speedup. PB-11 retains integrated assembly and PB-12 independent artistic acceptance.
+
+
+## Second increment: exact pad lookup and log visibility
+
+PR #712 merged; exact-head [Producer QA 52774562334](https://github.com/wvsever/IceCrisis/actions/runs/52774562334) succeeded, including independent source re-export and integrated scene review. Job 163347647580 logged `ok polar-bear-cub 80.0s`. This is a canonical asset production duration, including extra validation and potential runner contention, not the integrated Frost DEV build time. The wrapper was capturing and discarding successful Blender stdout, so the detailed measurements were absent. Forward only `BEAR_PERF` records after successful worker execution; no workflow or candidate facts change.
+
+The paw-pad nearest-surface lookup previously allocated a batch × candidates × 3 difference array before squaring and reducing. The revised lookup uses two batch × candidates matrices, in-place square/add, unchanged XYZ summation order, and original batch partition and first-index tie behavior. It does not approximate distances or change vertex weights intentionally.
+
+Local isolated synthetic benchmark: 2,000 queries, 17,000 candidates, float64, NumPy 2.3.5, OPENBLAS_NUM_THREADS=1, fresh Python process per trial. All checksums 17,016,994; complete index-array comparisons passed for float32 and float64 and duplicate/equidistant ties, empty queries and single candidates.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Individual wall times (s) | 1.629, 3.361, 2.323 | 0.392, 0.422, 0.356 |
+| Median wall time (s) | 2.323 | 0.392 |
+| Median process peak RSS (KiB) | 193208 | 144744 |
+
+Approximately 83.1% lower median kernel time and 25.1% lower process peak RSS on this fixture. Not a complete producer or actual pad-geometry measurement; the original timings varied substantially. Full exact-head GLB and integrated DEV comparison remain necessary.
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode verify
+for i in 1 2 3; do
+  python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode before
+  python3 games/arctic-leap/factory/benchmark_bear_nearest.py --mode after
+done
+```
+
+Future producer QA logs should now make the actual bottleneck observable. Do not select more speculative changes to shared geometry or texture code until stage telemetry is reviewed.

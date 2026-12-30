@@ -1,4 +1,4 @@
-# VPT-01C — Adult bear anatomical capture catalogue v5
+# VPT-01C — Adult bear anatomical capture catalogue v6
 
 Refs #667, #665, #646 and PB-12 #496. Dedicated opt-in consumer of the VPT-01B engine; no new renderer, model selector or production authority.
 
@@ -11,7 +11,10 @@ Refs #667, #665, #646 and PB-12 #496. Dedicated opt-in consumer of the VPT-01B e
 - metrics: four front/rear/left/right reference-light geometry views with actual skin-bound pose metrics, both backends.
 - skeleton: four matching reference-light geometry views with actual skin-bound skeleton overlay, WebGL 2 only.
 - features: ten fixed reference-light close-ups of bilateral eye centres, eyelid regions, ear bases and aggregate fore/hind digit regions. Both backends.
-- full: all 29 original preview/gameplay cases, 39 reference presentation/pose/feature cases and 49 explicit PB-12 neutral anatomy requirements (117 total). Unsupported cases are reported and make the profile incomplete; never silently replace them with a preview.
+- isolated: eleven coat-on neutral-background perspective views (body, head and paws).
+- isolated-geometry: four matching fur-disabled body views.
+- isolated-topology: two left-view wireframe/skeleton witnesses, WebGL 2 only.
+- full: all 29 original preview/gameplay cases, 56 reference presentation/pose/feature/isolation cases and 49 explicit PB-12 neutral anatomy requirements (134 total). Unsupported cases are reported and make the profile incomplete; never silently replace them with a preview.
 - VPT_ANATOMY_CASE selects exactly one case from the chosen profile. IDs are stable; add new IDs rather than reinterpret existing ones.
 
 Build the explicit non-release diagnostic preview as specified by VPT-01B #665, which is now merged. For the legacy stage use npm run typecheck followed by npx vite build --mode vpt-camera. For DEV/TST use the existing explicit staged selection and ARCTIC_LEAP_VPT_CAMERA=1 as documented in visual-capture.md. No legacy fallback. Run from game/:
@@ -35,4 +38,6 @@ The new case IDs are distinct from earlier daylight and pending orthographic IDs
 
 Pose profiles use existing VPT-01B diagnosticPose settings. Metrics and skeleton share the same named camera, fixed tick, geometry surface and light; compare same-model WebGL 2 originals for the overlay difference, not cross-backend pixels. The catalogue checks actual observed mode, unique skin-bound joint names and finite transforms/projections, hierarchy edge count, four named limb measurements, clip evidence and four contact proxies. Skeleton requires a nonzero edge-matched overlay; metrics requires no overlay. Unsupported WebGPU skeleton cases are not substituted. Contact measurements are CPU shading/sole proxies, not pressure, force or final mesh clearance; no pose metrics establish a neutral posture or anatomical acceptance. Full orthographic and feature-level requirements remain separate. Use VPT_ANATOMY_PROFILE=metrics or skeleton with the existing explicit invocation; VPT-01A owns optional workflow profile routing (#692).
 
-Feature profile uses the actual existing lid/lidlow, ear and fingers/toes rig pivots (see PB-06 rig interface and producer/bear_rig.py). Fixed physical distances, no auto-fit, no synthetic feature meshes. Lid pivots are eye-centre proxies, ear pivots are bases, and aggregate digit joints do not identify individual toes or claws. Muzzle/nose lack dedicated verified runtime landmarks. No feature-level visibility or orthographic qualification is inferred. The three-case slice remains unchanged across v2–v5; the evidence importer explicitly accepts those versions for that exact slice only and rejects diagnostic pose substitution.
+Feature profile uses the actual existing lid/lidlow, ear and fingers/toes rig pivots (see PB-06 rig interface and producer/bear_rig.py). Fixed physical distances, no auto-fit, no synthetic feature meshes. Lid pivots are eye-centre proxies, ear pivots are bases, and aggregate digit joints do not identify individual toes or claws. Muzzle/nose lack dedicated verified runtime landmarks. No feature-level visibility or orthographic qualification is inferred. The three-case slice remains unchanged across v2–v6; the evidence importer explicitly accepts those versions for that exact slice only and rejects diagnostic pose substitution.
+
+The isolated profiles request the merged diagnostic environment in the actual game scene, with fixed neutral linear RGB 0.18, fog disabled, hidden non-bear roots, retained lighting and no mirror draw calls/triangles. The shared engine checks reflection draw counts and the catalogue independently checks scene receipt and overlay visibility. The actual simulated pose, materials, groom and camera remain unchanged. No background compositing, floor plane, calibration claim, orthographic projection or neutral pose is inferred. Run the separate isolated, isolated-geometry and isolated-topology profiles; compare coat and bare on the same backend/model and named view. Original PNG review remains mandatory. The three-case slice does not request or accept isolation metadata; its evidence importer accepts v6 only under the unchanged slice contract.

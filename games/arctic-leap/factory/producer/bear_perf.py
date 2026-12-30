@@ -70,3 +70,26 @@ class StageProfile:
         self.last = time.perf_counter()
         self.calls = self.points = 0
         self.field_seconds = 0.
+
+
+def nearest_surface(points, among):
+    """Exact nearest XYZ index, retaining the first index on distance ties.
+
+    Avoid the batch-by-candidate-by-3 broadcast temporary. The producer
+    uses finite float64 author-space coordinates; float32 is also supported.
+    Keep the original batch partition and the XYZ sum order.
+    """
+    points, among = np.asarray(points), np.asarray(among)
+    results = []
+    for batch in np.array_split(points, len(points) // 200 + 1):
+        distance = among[None, :, 0] - batch[:, None, 0]
+        np.square(distance, out=distance)
+        scratch = np.empty_like(distance)
+        for axis in (1, 2):
+            np.subtract(among[None, :, axis], batch[:, None, axis], out=scratch)
+            np.square(scratch, out=scratch)
+            np.add(distance, scratch, out=distance)
+        results.append(distance.argmin(axis=1))
+        # Release both matrices before allocating the next batch.
+        del distance, scratch
+    return np.concatenate(results)

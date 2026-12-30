@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:source-receipt:1",
+  "title": "Arctic Factory source receipt, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "receiptId",
+    "title",
+    "sourceType",
+    "provider",
+    "product",
+    "edition",
+    "itemId",
+    "url",
+    "retrievedOn",
+    "artisticSource",
+    "geographicClaim",
+    "spatial",
+    "bytes",
+    "sha256",
+    "licence",
+    "accessRequirements",
+    "transformations",
+    "decision",
+    "limitations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "source-receipt"
+    },
+    "receiptId": {
+      "$ref": "#/$defs/sourceReceiptId"
+    },
+    "title": {
+      "$ref": "#/$defs/text"
+    },
+    "sourceType": {
+      "enum": [
+        "original-procedural",
+        "external-dataset"
+      ]
+    },
+    "provider": {
+      "$ref": "#/$defs/text"
+    },
+    "product": {
+      "$ref": "#/$defs/text"
+    },
+    "edition": {
+      "$ref": "#/$defs/text"
+    },
+    "itemId": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/text"
+        }
+      ]
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^https://[^ ]+$"
+        }
+      ]
+    },
+    "retrievedOn": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/date"
+        }
+      ]
+    },
+    "artisticSource": {
+      "type": "boolean"
+    },
+    "geographicClaim": {
+      "type": "boolean"
+    },
+    "spatial": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "crs",
+            "extent",
+            "verticalReference",
+            "resolutionMetres",
+            "nodata"
+          ],
+          "properties": {
+            "crs": {
+              "$ref": "#/$defs/text"
+            },
+            "extent": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "verticalReference": {
+              "$ref": "#/$defs/text"
+            },
+            "resolutionMetres": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "nodata": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        }
+      ]
+    },
+    "bytes": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        }
+      ]
+    },
+    "sha256": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/sha256"
+        }
+      ]
+    },
+    "licence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "url",
+        "attribution",
+        "modification",
+        "redistribution",
+        "obligations"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/text"
+            }
+          ]
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^https://[^ ]+$"
+            }
+          ]
+        },
+        "attribution": {
+          "$ref": "#/$defs/text"
+        },
+        "modification": {
+          "enum": [
+            "permitted",
+            "prohibited",
+            "unresolved"
+          ]
+        },
+        "redistribution": {
+          "enum": [
+            "permitted",
+            "prohibited",
+            "unresolved"
+          ]
+        },
+        "obligations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "accessRequirements": {
+      "$ref": "#/$defs/text"
+    },
+    "transformations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tool",
+          "version",
+          "description"
+        ],
+        "properties": {
+          "tool": {
+            "$ref": "#/$defs/text"
+          },
+          "version": {
+            "$ref": "#/$defs/text"
+          },
+          "description": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "scope",
+        "decidedBy",
+        "decidedOn",
+        "rationale"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "approved",
+            "pending",
+            "rejected"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "none",
+            "isolated",
+            "release"
+          ]
+        },
+        "decidedBy": {
+          "$ref": "#/$defs/text"
+        },
+        "decidedOn": {
+          "$ref": "#/$defs/date"
+        },
+        "rationale": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^ ]"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "sourceReceiptId": {
+      "type": "string",
+      "pattern": "^SRC-[A-Z0-9]+(-[A-Z0-9]+)*$"
+    }
+  }
+}
