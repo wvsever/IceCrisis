@@ -24,6 +24,11 @@ on:
         type: choice
         options: [targeted, comprehensive, preflight]
         default: targeted
+      catalogue_slice:
+        description: Comprehensive only: all, anatomy, animation:scenario, environment:slice, or engine
+        type: string
+        required: false
+        default: all
       backend:
         description: Software graphics backend
         type: choice
@@ -76,6 +81,7 @@ jobs:
       REQUESTED_RUN: ${{ inputs.build_run }}
       PROFILE: ${{ inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
+      CATALOGUE_SLICE: ${{ inputs.catalogue_slice || 'all' }}
     outputs:
       head: ${{ steps.plan.outputs.head }}
       revision: ${{ steps.plan.outputs.revision }}
@@ -88,6 +94,7 @@ jobs:
       proceed: ${{ steps.plan.outputs.proceed }}
       adapter: ${{ steps.plan.outputs.adapter }}
       diagnostic: ${{ steps.plan.outputs.diagnostic }}
+      catalogue_slice: ${{ steps.plan.outputs.catalogue_slice }}
     steps:
       - name: Validate selection before checkout
         shell: bash
@@ -99,6 +106,7 @@ jobs:
           fi
           case "$PROFILE" in targeted|comprehensive|preflight) ;; *) exit 1 ;; esac
           case "$BACKENDS" in both|webgpu|webgl2) ;; *) exit 1 ;; esac
+          [[ "$PROFILE" == comprehensive || "$CATALOGUE_SLICE" == all ]] || { echo "::error::Catalogue slice requires comprehensive profile"; exit 1; }
           case "$REQUESTED_STAGE" in
             legacy)
               [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
@@ -204,32 +212,58 @@ jobs:
               proceed=false
             fi
           fi
-          matrix="$(python3 - "$PROFILE" "$BACKENDS" <<'PY'
+          matrix="$(python3 - "$PROFILE" "$BACKENDS" "$CATALOGUE_SLICE" <<'PY'
           import json, sys
-          profile, requested = sys.argv[1:]
-          backends = ["webgpu", "webgl2"] if requested == "both" else [requested]
-          lanes = []
-          if profile == "preflight":
-              lanes.append(dict(backend="preflight", suite="preflight", case="build"))
-          else:
-              for backend in backends:
-                  lanes.append(dict(backend=backend, suite="engine", case="witness"))
-                  if profile == "comprehensive":
-                      lanes.append(dict(backend=backend, suite="anatomy", case="full"))
-                      lanes.extend(dict(backend=backend, suite="animation", case=x)
-                                   for x in ("locomotion", "catch", "recovery"))
-                      lanes.extend(dict(backend=backend, suite="environment", case=f"landscape-{light}-{quality}")
-                                   for light in ("daylight", "overcast", "golden-hour", "aurora")
-                                   for quality in ("low", "medium", "high"))
-                      lanes.extend(dict(backend=backend, suite="environment", case=x)
-                                   for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
-                                             "gameplay-recovery-daylight-medium"))
-          assert len(lanes) <= 40 and len({(x["backend"], x["suite"], x["case"]) for x in lanes}) == len(lanes)
-          print(json.dumps({"include": lanes}, separators=(",", ":")))
+
+          def plan(profile, requested, selected="all"):
+              if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
+                  raise ValueError("Unknown capture profile/backend")
+              if profile != "comprehensive" and selected != "all":
+                  raise ValueError("Catalogue slice requires comprehensive profile")
+              backends = ["webgpu", "webgl2"] if requested == "both" else [requested]
+              lanes = []
+              if profile == "preflight":
+                  lanes.append(dict(backend="preflight", suite="preflight", case="build"))
+              else:
+                  for backend in backends:
+                      lanes.append(dict(backend=backend, suite="engine", case="witness"))
+                      if profile == "comprehensive":
+                          lanes.append(dict(backend=backend, suite="anatomy", case="full"))
+                          lanes.extend(dict(backend=backend, suite="animation", case=x)
+                                       for x in ("locomotion", "catch", "recovery"))
+                          lanes.extend(dict(backend=backend, suite="environment", case=f"landscape-{light}-{quality}")
+                                       for light in ("daylight", "overcast", "golden-hour", "aurora")
+                                       for quality in ("low", "medium", "high"))
+                          lanes.extend(dict(backend=backend, suite="environment", case=x)
+                                       for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
+                                                 "gameplay-recovery-daylight-medium"))
+              if selected != "all":
+                  lanes = [x for x in lanes if selected == x["suite"] or
+                           selected == x["suite"] + ":" + x["case"]]
+              if not lanes or len(lanes) > 40 or len({(x["backend"], x["suite"], x["case"]) for x in lanes}) != len(lanes):
+                  raise ValueError("Unknown or invalid catalogue slice")
+              return lanes
+
+          assert len(plan("targeted", "both")) == 2
+          assert len(plan("preflight", "both")) == 1
+          assert len(plan("comprehensive", "both")) == 40
+          assert len(plan("comprehensive", "webgpu")) == 20
+          assert len(plan("comprehensive", "both", "anatomy")) == 2
+          assert len(plan("comprehensive", "both", "animation:catch")) == 2
+          assert len(plan("comprehensive", "webgl2", "environment")) == 15
+          for args in [("targeted", "both", "anatomy"), ("comprehensive", "both", "unknown")]:
+              try:
+                  plan(*args)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Invalid catalogue selection was accepted")
+          print(json.dumps({"include": plan(*sys.argv[1:])}, separators=(",", ":")))
           PY
           )"
-          printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\n' \
-            "$HEAD_SHA" "$revision" "$stage" "$model_sha" "$selection" "$receipt_hash" "$PROFILE" "$matrix" "$proceed" "$adapter" "$diagnostic" >> "$GITHUB_OUTPUT"
+          printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
+            "$HEAD_SHA" "$revision" "$stage" "$model_sha" "$selection" "$receipt_hash" "$PROFILE" "$matrix" "$proceed" "$adapter" "$diagnostic" "$CATALOGUE_SLICE" >> "$GITHUB_OUTPUT"
+          printf '\nCatalogue slice: %s\nPlanned lanes: %s\n' "$CATALOGUE_SLICE" "$(jq '.include | length' <<<"$matrix")" >> "$GITHUB_STEP_SUMMARY"
           printf '## Optional visual playtest\n\nCommit: %s\n\nModel: %s / %s\n\nRuntime GLB SHA-256: %s\n\nFactory selection commit: %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
             "$HEAD_SHA" "$stage" "$revision" "$model_sha" "${selection:-not applicable}" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
   build:
@@ -541,6 +575,7 @@ jobs:
       VPT_PROFILE: ${{ needs.plan.outputs.profile }}
       VPT_ADAPTER: ${{ needs.plan.outputs.adapter }}
       VPT_DIAGNOSTIC_BUILD: ${{ needs.plan.outputs.diagnostic }}
+      VPT_CATALOGUE_SLICE: ${{ needs.plan.outputs.catalogue_slice }}
       VPT_SUITE: ${{ matrix.suite }}
       VPT_CASE: ${{ matrix.case }}
       VPT_MAX_BYTES: ${{ matrix.suite == 'animation' && 268435456 || matrix.suite == 'anatomy' && 134217728 || 104857600 }}
@@ -852,7 +887,7 @@ jobs:
               "schemaVersion": 1, "type": "VPT_CI_TRANSPORT_INDEX", "qualification": "TRANSPORT_ONLY",
               "repository": os.environ["GITHUB_REPOSITORY"], "runId": os.environ["GITHUB_RUN_ID"],
               "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"], "head": origin["head"],
-              "profile": os.environ["VPT_PROFILE"], "suite": os.environ["VPT_SUITE"], "case": os.environ["VPT_CASE"], "requestedBackend": os.environ["GPU_CI_BACKEND"],
+              "profile": os.environ["VPT_PROFILE"], "catalogueSlice": os.environ["VPT_CATALOGUE_SLICE"], "suite": os.environ["VPT_SUITE"], "case": os.environ["VPT_CASE"], "requestedBackend": os.environ["GPU_CI_BACKEND"],
               "stage": origin["stage"], "revision": origin["revision"], "modelSha256": origin["modelSha256"],
               "buildInventorySha256": origin["inventoryDigest"], "files": retained,
               "deduplicatedAttachments": removed,
@@ -1027,6 +1062,10 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          PLANNED_MATRIX: ${{ needs.plan.outputs.matrix }}
+          VPT_PROFILE: ${{ needs.plan.outputs.profile }}
+          VPT_CATALOGUE_SLICE: ${{ needs.plan.outputs.catalogue_slice }}
+          CAPTURE_RESULT: ${{ needs.capture.result }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1065,6 +1104,10 @@ jobs:
                   times.append(elapsed)
               rows.append("| " + " | ".join(map(cell, [job["name"], job.get("run_attempt"), job["conclusion"],
                           show(elapsed), show(duration(job.get("created_at"), job.get("started_at")))])) + " |")
+          planned = json.loads(os.environ["PLANNED_MATRIX"])["include"]
+          rows.extend(["", f"Requested profile: {os.environ['VPT_PROFILE']}; slice: {os.environ['VPT_CATALOGUE_SLICE']}.",
+                       f"Planned capture/transfer lanes: {len(planned)}; matrix conclusion: {os.environ['CAPTURE_RESULT']}.",
+                       "A selected slice, single backend, or failed lane is not full-catalogue qualification."])
           total = sum(times) if complete and times and all(t is not None for t in times) else None
           rows.extend(["", f"Summed completed runner execution seconds: {show(total)}.",
                        "Excludes this reporting job; latest job observations may include earlier rerun attempts. These are elapsed seconds, not billable minutes or hardware GPU performance.",
