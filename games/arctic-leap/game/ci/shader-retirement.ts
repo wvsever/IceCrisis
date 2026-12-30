@@ -4,12 +4,14 @@ import type { ShaderInventory } from './shader-inventory.ts';
  * - material: draws with WebGLRenderer only. `nodes` are its counterparts for WebGPURenderer.
  * - source: GLSL text or numbers that legacy materials are put together from. `nodes` carry the same law in TSL.
  * - renderer: runs WebGLRenderer or measures it, and holds no shader.
+ * - observer: reads existing shader hooks for provenance without creating or replacing shaders.
  * - mention: only a comment names something legacy. */
-interface Review { role: 'material' | 'source' | 'renderer' | 'mention'; nodes?: readonly string[] }
+interface Review { role: 'material' | 'source' | 'renderer' | 'observer' | 'mention'; nodes?: readonly string[] }
 
 /** Every legacy root of the inventory, reviewed. A new one fails `retirementGaps` until it is entered here, and so does an entry
  * whose file has lost its markers: removing a legacy shader needs the evidence of docs/wg03-legacy-inventory.md first. */
 export const REVIEWED: Readonly<Record<string, Review>> = {
+  'assets/bear-provenance.ts': { role: 'observer' },
   'cues.ts': { role: 'material', nodes: ['cue-node.ts'] },
   'effects/materials.ts': { role: 'material', nodes: ['effects/air-node.ts', 'effects/foam-node.ts', 'effects/print-node.ts', 'effects/snowfall-node.ts'] },
   'film.ts': { role: 'material', nodes: ['webgpu-lighting.ts', 'shaders/atmosphere.ts'] },
@@ -30,6 +32,7 @@ export const REVIEWED: Readonly<Record<string, Review>> = {
 };
 
 const FOLDER = 'rendering/', ENTRY = FOLDER + 'node-scene.ts';
+const reviewPath = (name: string) => name.startsWith('assets/') ? name : FOLDER + name;
 
 /** Everything that the node renderer loads, by static imports. */
 export function nodePath({ files }: ShaderInventory): Set<string> {
@@ -51,11 +54,14 @@ export const sharedWithNodes = (report: ShaderInventory) => {
 /** What stands between the inventory and its review, in words; empty when they agree. Says nothing about looks or speed. */
 export function retirementGaps(report: ShaderInventory, reviewed = REVIEWED): string[] {
   const gaps: string[] = [], live = nodePath(report), files = new Map(report.files.map((file) => [file.path, file]));
-  for (const root of report.legacyRoots) if (!root.startsWith(FOLDER) || !reviewed[root.slice(FOLDER.length)]) gaps.push(`${root}: legacy shader code that nobody has reviewed`);
+  const reviewedPaths = new Set(Object.keys(reviewed).map(reviewPath));
+  for (const root of report.legacyRoots) if (!reviewedPaths.has(root)) gaps.push(`${root}: legacy shader code that nobody has reviewed`);
   for (const [name, { role, nodes }] of Object.entries(reviewed)) {
-    const path = FOLDER + name, signals = files.get(path)?.signals ?? {};
+    const path = reviewPath(name), signals = files.get(path)?.signals ?? {};
     if (!report.legacyRoots.includes(path)) gaps.push(`${path}: reviewed as legacy, but its markers are gone`);
     const drawn = signals.legacyMaterial || signals.legacyPatch || signals.legacySource;
+    if (role === 'observer' && (!signals.legacyPatch || signals.legacyMaterial || signals.legacySource || signals.legacyRenderer))
+      gaps.push(`${path}: provenance observer contains non-observation shader markers`);
     if (role === 'renderer' && drawn) gaps.push(`${path}: reviewed as free of shaders, but has some`);
     if ((role === 'material' || role === 'source') && !nodes?.length) gaps.push(`${path}: no counterpart named`);
     for (const node of nodes ?? []) {

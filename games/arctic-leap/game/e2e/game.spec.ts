@@ -84,12 +84,24 @@ test('pause, focus loss, restart and exit', async ({ page }) => {
 
 test('the mouse is captured, aims, and is released by pausing', async ({ page }) => {
   await page.goto('/?debug&quality=low');
-  // Position the pointer on Start before activating it, so Playwright does not
-  // deliver a separate pointer move while the game is acquiring pointer lock.
-  const startButton = page.locator('#start');
-  await startButton.hover();
-  await startButton.click();
-  await page.waitForFunction(() => 'arcticLeap' in window && document.pointerLockElement !== null);
+  // Activate Start with the keyboard while the emulated mouse is already at
+  // the viewport centre. Chromium can report a synthetic recentering delta
+  // when acquiring pointer lock from a different screen position.
+  await page.bringToFront();
+  const viewport = page.viewportSize();
+  if (!viewport) throw Error('Pointer-lock test requires a fixed viewport');
+  await page.mouse.move(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2));
+  await page.locator('#start').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => 'arcticLeap' in window);
+  // Software rendering may outlast the transient activation from Start.
+  // Exercise the real supported canvas-click recovery without moving the mouse
+  // or mocking pointer lock; still require actual capture below.
+  if (!await page.evaluate(() => document.pointerLockElement === document.querySelector('#game canvas'))) {
+    await page.mouse.down();
+    await page.mouse.up();
+  }
+  await page.waitForFunction(() => document.pointerLockElement === document.querySelector('#game canvas'));
   const aim = () => page.evaluate(() => (window as any).arcticLeap.aim());
   // Capturing must not swing the view by itself.
   expect(await aim()).toEqual({ yaw: 0, pitch: Math.PI / 4 });

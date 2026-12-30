@@ -55,6 +55,20 @@ describe('WG-03 shader inventory', () => {
     expect(sharedWithNodes(report)).toEqual(['effects/materials.ts', 'film.ts', 'fur-shader.ts', 'moonlit-fish.ts', 'ocean.ts', 'pack-ice.ts', 'sky.ts'].map((path) => 'rendering/' + path));
   });
 
+  it('keeps the reviewed fur provenance observer visible without allowing shader installation', () => {
+    const path = 'assets/bear-provenance.ts';
+    const sources = readShaderSources();
+    const code = sources[path]!;
+    expect(REVIEWED[path]?.role).toBe('observer');
+    expect(scanShaderInventory({ [path]: code }).legacyRoots).toEqual([path]);
+    expect(code).not.toMatch(/\.(?:onBeforeCompile|customProgramCacheKey)\s*=(?!=)/);
+    expect(code).not.toMatch(/\.onBeforeCompile\s*\(/);
+    const injected = scanShaderInventory({ [path]: code + '\nnew ShaderMaterial();' });
+    expect(retirementGaps(injected, { [path]: { role: 'observer' } })).toEqual([
+      path + ': provenance observer contains non-observation shader markers',
+    ]);
+  });
+
   it('a file that only mentions legacy things has them in comments', () => {
     const sources = readShaderSources();
     for (const [path, { role }] of Object.entries(REVIEWED)) if (role === 'mention') {
