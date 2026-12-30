@@ -71,3 +71,16 @@ or committed projection. Object operations stay outside writer transactions.
 The limits bound individual trusted-child messages and communication, not
 aggregate memory across workers, total projection latency, OS scheduling,
 all custom adapters or the independent witness. No production activation.
+
+## Bounded witness calls under the writer lock (#79)
+
+A configured witness is read and advanced while the writer transaction is
+open. Each adapter call now has a five-second wall-clock wait, including the
+wait for one of eight outstanding-call slots. A slow read refuses with
+`WITNESS_UNAVAILABLE`. A slow advance refuses with `WITNESS_ADVANCE_UNCERTAIN`.
+In both cases the local transaction rolls back and the writer slot is released
+for other assets. The adapter call runs on a separate thread and cannot be
+cancelled. If a late advance still takes effect, the exact checkpoint
+comparison fences the local state as for any lost response; it is never
+retried or adopted. No check moved outside the writer transaction, and this is
+not a full-operation deadline or a production measurement.

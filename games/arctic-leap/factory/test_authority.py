@@ -1,6 +1,8 @@
+import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
@@ -656,6 +658,55 @@ class RestorationWitnessTests(unittest.TestCase):
         for operation in (lambda: self.claim(self.store),lambda: self.store.audit_state()):
             with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
                 operation()
+    def test_hung_witness_releases_writer_and_late_advance_stays_fenced(self):
+        import time
+        for name,code in (("read","WITNESS_UNAVAILABLE"),("advance","WITNESS_ADVANCE_UNCERTAIN")):
+            with self.subTest(call=name):
+                release=threading.Event()
+                landed=threading.Event()
+                def hang(*args,call=getattr(self.witness,name)):
+                    release.wait(10)
+                    try:
+                        return call(*args)
+                    finally:
+                        landed.set()
+                try:
+                    with patch("authority_witness.WITNESS_DEADLINE_SECONDS",0.2), \
+                         patch.object(self.witness,name,side_effect=hang):
+                        started=time.monotonic()
+                        with self.assertRaisesRegex(a.Refused,code):
+                            self.claim(self.store)
+                        elapsed=time.monotonic()-started
+                    self.assertGreaterEqual(elapsed,0.18)
+                    self.assertLess(elapsed,5)
+                    print("Isolated bounded witness %s refusal: %.3f ms" % (name,elapsed*1000))
+                    # The adapter is still hung, but the writer slot is free.
+                    with closing(sqlite3.connect(self.path,timeout=0,isolation_level=None)) as db:
+                        db.execute("BEGIN IMMEDIATE")
+                        self.assertEqual(db.execute("SELECT count(*) FROM requests").fetchone()[0],0)
+                        db.execute("ROLLBACK")
+                    self.assertEqual(self.witness.value[0],0)
+                finally:
+                    release.set()
+                self.assertTrue(landed.wait(5))
+        # The late advance took effect after the refusal. Never adopt it.
+        self.assertEqual(self.witness.value[0],1)
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            self.claim(self.store)
+
+    def test_hung_witness_calls_are_bounded_in_number(self):
+        release=threading.Event()
+        try:
+            with patch("authority_witness.WITNESS_DEADLINE_SECONDS",0.02), \
+                 patch.object(self.witness,"read",side_effect=lambda epoch: release.wait(10)) as read:
+                for _ in range(12):
+                    with self.assertRaisesRegex(a.Refused,"WITNESS_UNAVAILABLE"):
+                        self.claim(self.store)
+                self.assertEqual(read.call_count,8)
+        finally:
+            release.set()
+        self.assertEqual(self.claim(self.store)["fence"],1)
+
     def test_competing_copies_cannot_both_commit(self):
         other=self.open(self.copy("other.db"))
         barrier=threading.Barrier(2)
