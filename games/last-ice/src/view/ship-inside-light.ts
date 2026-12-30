@@ -144,8 +144,8 @@ export class RoomLight {
     const { renderer, scene } = asked, group = asked.group(), hidden: Object3D[] = [], seen = group?.visible; if (group) group.visible = true;
     scene.traverse((o) => { if (fleeting(o) && o.visible) { o.visible = false; hidden.push(o); } });
     mirror.aside(renderer, scene, () => {
-      // With smoothed edges, like the main picture: without them every material would need a second program.
-      const raw = new CubeRenderTarget(256, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: LITE.value ? 0 : 4 }), eye = new CubeCamera(0.15, 90, raw), back = scene.background;
+      // With smoothed edges, like the main picture: without them every material would need a second program. The other backend has no such programs, and cannot smooth a cube.
+      const raw = new CubeRenderTarget(256, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: LITE.value || renderer.coordinateSystem !== WebGPUCoordinateSystem ? 0 : 4 }), eye = new CubeCamera(0.15, 90, raw), back = scene.background;
       if (!back) scene.background = new Color(0); eye.position.copy(u.uMid.value); eye.update(renderer as N, scene); scene.background = back;
       this.shot = renderer.getPMREMGenerator().fromCubemap(raw.texture, this.shot); raw.dispose();
     });

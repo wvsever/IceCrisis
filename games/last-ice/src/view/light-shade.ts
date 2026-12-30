@@ -1,4 +1,4 @@
-import { AlwaysDepth, Color, DepthTexture, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Object3D, type Scene } from 'three';
+import { AlwaysDepth, Color, DepthTexture, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, SkinnedMesh, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Mesh, type Object3D, type Scene } from 'three';
 import { LightsNode, NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { TURN, without } from './light-cull';
 import { place, toPicture } from './light-screen';
@@ -77,9 +77,9 @@ const sunPart = Fn(([k, at, out, turn]: N[]) => {
       dark.assign(hits.greaterThan(0.5)); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
     });
     If(dark, () => { const count = select(k.lessThan(2), int(28), int(10)).toVar(), look = (i: N) => { const a = float(i).mul(2.3999632).add(turn); lit.addAssign(near(k, p.xy.add(vec2(cos(a), sin(a)).mul(sqrt(float(i).add(0.5).div(float(count)))).mul(blur).div(wide)), p.z)); };
-      // Every fourth point first: where these agree, the others would too.
-      const some = count.div(int(4)).toVar(); Loop({ start: int(0), end: some, type: 'int' }, ({ i }: N) => look(i.mul(int(4)).add(int(3))));
-      If(lit.lessThan(0.001).or(lit.greaterThan(float(some).sub(0.001))), () => { lit.divAssign(float(some)); }).Else(() => { Loop({ start: int(0), end: count, type: 'int' }, ({ i }: N) => { If(i.mod(int(4)).notEqual(int(3)), () => look(i)); }); lit.divAssign(float(count)); }); })
+      // The points along the rim first: where these agree, those within would too.
+      const some = select(k.lessThan(2), int(9), int(5)).toVar(), inner = count.sub(some).toVar(); Loop({ start: inner, end: count, type: 'int' }, ({ i }: N) => look(i));
+      If(lit.lessThan(0.001).or(lit.greaterThan(float(some).sub(0.001))), () => { lit.divAssign(float(some)); }).Else(() => { Loop({ start: int(0), end: inner, type: 'int' }, ({ i }: N) => look(i)); lit.divAssign(float(count)); }); })
       .Else(() => { lit.assign(1); });
   });
   return lit;
@@ -123,7 +123,7 @@ const lampShade = Fn(([n, way, turn]: N[]) => {
     If(hits.greaterThan(0.5), () => {
       blocked.divAssign(hits); const blur = clamp(float(0.11).mul(l.sub(blocked)).div(max(blocked, 0.2)).div(l), 0.004, 0.06).toVar(); lit.assign(0);
       const look = (i: N) => { lit.addAssign(step(l.sub(slack), reach(i, 14, blur))); };
-      Loop(4, ({ i }: N) => look(i.mul(int(3)).add(int(2)))); If(lit.lessThan(0.5).or(lit.greaterThan(3.5)), () => { lit.divAssign(4); }).Else(() => { Loop(14, ({ i }: N) => { If(i.mod(int(3)).notEqual(int(2)), () => look(i)); }); lit.divAssign(14); });
+      Loop({ start: int(8), end: int(14), type: 'int' }, ({ i }: N) => look(i)); If(lit.lessThan(0.5).or(lit.greaterThan(5.5)), () => { lit.divAssign(6); }).Else(() => { Loop(8, ({ i }: N) => look(i)); lit.divAssign(14); });
     });
   });
   return lit;
@@ -223,6 +223,8 @@ export class Shadows {
   private readonly wipe = new QuadMesh(Object.assign(new NodeMaterial(), { depthFunc: AlwaysDepth, depthWrite: true, blending: NoBlending, fog: false, lights: false, fragmentNode: vec4(0, 0, 0, 1), depthNode: float(1) }));
   /** Where each part of the sun's shadow and each lamp was when it was drawn. */
   private readonly drawnAt = WIDE.map(() => ({ at: new Vector3(Infinity) })); private readonly lampAt = Array.from({ length: THROWING }, () => ({ at: new Vector3(Infinity) }));
+  /** What was drawn into the shadow of each lamp, what is big in the middle part of the sun's, and where it all was. */
+  private readonly big = new Map<Object3D, Matrix4>(); private readonly nearLamp = Array.from({ length: THROWING }, () => new Map<Object3D, Matrix4>());
   /** Around whom the shadow is sharp, and which way the camera looks. */
   readonly focus = new Vector3(); readonly ahead = new Vector3();
   private readonly plain = Object.assign(new NodeMaterial(), { isShadowPassMaterial: true, blending: NoBlending, fog: false, lights: false, colorNode: vec4(0, 0, 0, 1) });
@@ -235,26 +237,34 @@ export class Shadows {
     lamps.forEach((l, n) => { SHARE.lampAt.array[n].set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? 1 : 0); SHARE.lampColor.array[n].copy(l.color).multiplyScalar(l.intensity); });
     const lite = SHARE.lite.value > 0.5, { renderer, scene } = this, half = toPicture(renderer), right = new Vector3(), up = new Vector3(), back = new Vector3(), at = new Vector3();
     SHARE.lampShade.value.set(lite ? 0 : lamps[0]!.shade, lite ? 0 : lamps[1]!.shade);
-    const { background, overrideMaterial, matrixWorldAutoUpdate } = scene, clear = renderer.autoClear, target = renderer.getRenderTarget(), casts = (o: Object3D) => o.castShadow;
+    const { background, overrideMaterial, matrixWorldAutoUpdate } = scene, clear = renderer.autoClear, target = renderer.getRenderTarget(); let casts = (o: Object3D) => o.castShadow;
     scene.updateMatrixWorld(); scene.background = null; scene.overrideMaterial = this.plain; scene.matrixWorldAutoUpdate = false;
     renderer.autoClear = false;
-    const into = (sheet: RenderTarget, camera: Camera, x: number, y: number, size: number) => { sheet.viewport.set(x * size, y * size, size, size); sheet.scissor.copy(sheet.viewport); sheet.scissorTest = true; renderer.setRenderTarget(sheet); this.wipe.render(renderer); without(renderer, sheet === sunSheet ? 0.0015 : 0.012, () => renderer.render(scene, camera), casts); };
+    const into = (sheet: RenderTarget, camera: Camera, x: number, y: number, size: number) => { sheet.viewport.set(x * size, y * size, size, size); sheet.scissor.copy(sheet.viewport); sheet.scissorTest = true; renderer.setRenderTarget(sheet); this.wipe.render(renderer); without(renderer, sheet === sunSheet ? 0.0015 : 0.012, () => renderer.render(scene, camera), (o) => casts(o)); };
+    /** Keeps where things are that are drawn from here on. */
+    const note = (drawn: Map<Object3D, Matrix4>, which: (o: Object3D) => boolean) => { drawn.clear(); casts = (o) => { if (!o.castShadow) return false; if (!drawn.has(o) && which(o)) drawn.set(o, o.matrixWorld.clone()); return true; }; };
     /** Whether something is due. What jumps is drawn at once. */
     const due = (d: { at: Vector3 }, now: Vector3, mine: boolean, far: number) => { if (!all && !mine && d.at.distanceTo(now) < far) return false; d.at.copy(now); return true; }, turn = TURN.n++;
     this.parts.slice(0, lite ? 1 : 3).forEach((camera, n) => {
       if (camera.coordinateSystem !== renderer.coordinateSystem) { camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix(); }
-      const texel = (WIDE[n]! * 2) / TILE; at.copy(this.focus).addScaledVector(this.ahead, [12, 2.6, 60][n]!); if (!due(this.drawnAt[n]!, at, turn % EVERY[n]! === FIRST[n]!, WIDE[n]! * 0.15)) return;
+      const texel = (WIDE[n]! * 2) / TILE; at.copy(this.focus).addScaledVector(this.ahead, [12, 2.6, 60][n]!); if (!due(this.drawnAt[n]!, at, turn % EVERY[n]! === FIRST[n]! || n === 0 && this.stirred(this.big), WIDE[n]! * 0.15)) return;
       camera.position.copy(sun.toSun); camera.up.set(0, 1, 0); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(right, up, back);
       // Whole steps of the map, so that edges stand still while she walks.
       const x = Math.round(at.dot(right) / texel) * texel, y = Math.round(at.dot(up) / texel) * texel, z = Math.round(at.dot(back)) + 150;
       camera.position.set(0, 0, 0).addScaledVector(right, x).addScaledVector(up, y).addScaledVector(back, z); camera.updateMatrixWorld();
       SHARE.cascade[n]!.value.copy(half).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+      if (n === 0) note(this.big, (o) => { const own = (o as Mesh).geometry?.boundingSphere; return !(o instanceof SkinnedMesh) && !!own && own.radius * o.matrixWorld.getMaxScaleOnAxis() > 1.5; }); else casts = (o) => o.castShadow;
       into(sunSheet, camera, n === 1 ? 1 : 0, n === 2 ? 1 : 0, TILE);
     });
     if (!lite) {
-      for (let n = 0; n < THROWING; n++) { const l = lamps[n]!; if (l.shade <= 0 && !all) continue; if (due(this.lampAt[n]!, l.position, turn % 2 === 0, 0.01)) this.faces.forEach((c, f) => { c.position.copy(l.position); into(lampSheet, c, f % 3, Math.floor(f / 3) + n * 2, FACE); }); }
+      for (let n = 0; n < THROWING; n++) { const l = lamps[n]!; if (l.shade <= 0 && !all) continue; if (!due(this.lampAt[n]!, l.position, turn % 2 === 0 || this.stirred(this.nearLamp[n]!), 0.01)) continue; note(this.nearLamp[n]!, () => true); this.faces.forEach((c, f) => { c.position.copy(l.position); into(lampSheet, c, f % 3, Math.floor(f / 3) + n * 2, FACE); }); }
     }
     renderer.setRenderTarget(target); renderer.autoClear = clear; Object.assign(scene, { background, overrideMaterial, matrixWorldAutoUpdate });
+  }
+  /** Whether something that throws a shadow has moved since it was drawn: with the old shadow it would lie in its own shade. */
+  private stirred(drawn: Map<Object3D, Matrix4>): boolean {
+    for (const [o, was] of drawn) { const now = o.matrixWorld.elements; for (let k = 0; k < 15; k++) if (Math.abs(now[k]! - was.elements[k]!) > 0.004) return true; }
+    return false;
   }
   dispose() { this.plain.dispose(); (this.wipe.material as NodeMaterial).dispose(); }
 }

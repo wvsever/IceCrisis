@@ -20,22 +20,25 @@ export class Held {
   drop() { this.of = ''; }
 }
 
+/** The ball around a thing, if three.js knows it: many copies in one have a ball of their own, and what is never culled may be anywhere. */
+function around(object: Object3D): Sphere | undefined {
+  const own = (object as InstancedMesh).isInstancedMesh ? (object as InstancedMesh).boundingSphere : (object as Mesh).geometry?.boundingSphere;
+  return own && Number.isFinite(own.radius) && own.radius > 0 ? ball.copy(own).applyMatrix4(object.matrixWorld) : undefined;
+}
 /** Half the size of a thing as a part of half the height of the picture. */
 function share(object: Object3D, camera: Camera): number {
-  const own = (object as InstancedMesh).boundingSphere ?? (object as Mesh).geometry?.boundingSphere; if (!own || !Number.isFinite(own.radius) || own.radius <= 0) return Infinity;
-  ball.copy(own).applyMatrix4(object.matrixWorld);
+  if (!object.frustumCulled || !around(object)) return Infinity;
   if ((camera as OrthographicCamera).isOrthographicCamera) return ball.radius / (camera as OrthographicCamera).top;
   const e = camera.matrixWorld.elements, away = Math.hypot(ball.center.x - e[12]!, ball.center.y - e[13]!, ball.center.z - e[14]!) - ball.radius;
   return away <= 0 ? Infinity : (ball.radius / away) * (camera as PerspectiveCamera).projectionMatrix.elements[5]!;
 }
 /** Whether something reaches below a height. What moves by its bones may. */
 export function dips(object: Object3D, high: number): boolean {
-  const own = (object as InstancedMesh).boundingSphere ?? (object as Mesh).geometry?.boundingSphere; if ((object as { isSkinnedMesh?: boolean }).isSkinnedMesh || !own || !Number.isFinite(own.radius)) return true;
-  ball.copy(own).applyMatrix4(object.matrixWorld); return ball.center.y - ball.radius < high + 0.1;
+  return !!(object as { isSkinnedMesh?: boolean }).isSkinnedMesh || !around(object) || ball.center.y - ball.radius < high + 0.1;
 }
 /** Draws something without what would be smaller than `least` in it, as a part of half its height. `only`: what may be drawn at all. */
 export function without(renderer: WebGPURenderer, least: number, draw: () => void, only?: (o: Object3D) => boolean) {
   const usual = renderer.getRenderObjectFunction();
-  renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => { if ((!only || only(object)) && (CULL.off || Math.abs(share(object, camera)) >= least)) (renderer.renderObject as N)(object, scene, camera, ...rest); });
+  renderer.setRenderObjectFunction((object: Object3D, scene: N, camera: Camera, ...rest: N[]) => { if ((!only || only(object)) && (CULL.off || share(object, camera) >= least)) (renderer.renderObject as N)(object, scene, camera, ...rest); });
   try { draw(); } finally { renderer.setRenderObjectFunction(usual as N); }
 }

@@ -48,7 +48,7 @@ export class Mirrors {
     if (below) {
       eye.position.copy(at); eye.quaternion.copy(camera.quaternion); eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
       clip(eye, new Plane(new Vector3(0, -1, 0), high + 0.04));
-      MIRROR.screen.value.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse); MIRROR.back.value.copy(MIRROR.screen.value).invert(); CULL.later = true; show(under, (o) => dips(o, high)); CULL.later = false;
+      MIRROR.screen.value.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse); MIRROR.back.value.copy(MIRROR.screen.value).invert(); CULL.later = true; try { show(under, (o) => dips(o, high)); } finally { CULL.later = false; }
     }
     hide.forEach((o, n) => { o.visible = shown[n]!; }); renderer.setRenderTarget(target); SHARE.ao.value = ao; SHARE.quick.value = 0; this.busy = false;
     MIRROR.map.value = over.texture; MIRROR.high.value = high; MIRROR.on.value = 1; MIRROR.sees.value = below ? 1 : 0;
