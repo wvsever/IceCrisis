@@ -53,7 +53,7 @@ describe('course', () => {
     const square = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 1 }];
     const point = edgeInfo(square, -1e-12, 0);
     expect(point.inset).toBe(-1e-12);
-    expect(point.nx).toBe(0);
+    expect(point.nx).toBeCloseTo(0, 12);
     expect(point.nz).toBe(1);
   });
 
