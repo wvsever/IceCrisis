@@ -61,6 +61,8 @@ function injectedBrowser(browser: Browser, fault: Fault, injections: Injection[]
               });
               injections.push({ kind: fault, ...witness });
             }
+          } catch (error) {
+            injections.push({ kind: fault, witnessError: String(error) });
           } finally { await context.close(...closeArgs); }
         },
         route: async (url, handler, options) => context.route(url, route => handler(intercept(route), route.request()), options),
@@ -240,8 +242,8 @@ const faults: { id: string; fault: Fault; expected: RegExp; stage?: string }[] =
   { id: 'J-B07', fault: 'webgpu-device-loss', expected: /GPU frame not completed or device lost|Gameplay backend mismatch: expected webgpu, reported webgpu, canvas (?:webgpu|no-canvas|unknown), phase lost/i, stage: 'capture:engine-spawn' },
   { id: 'J-B08', fault: 'webgpu-shader-error', expected: /GPU frame not completed or device lost/i, stage: 'capture:engine-spawn' },
   { id: 'J-B09', fault: 'webgpu-adapter-unavailable', expected: /Explicit WebGPU startup failed: (adapter-unavailable|initialization-failed)/i, stage: 'browser-startup' },
-  { id: 'J-B11', fault: 'unexpected-webgl-fallback', expected: /Gameplay backend mismatch: expected webgpu, reported webgl2, canvas webgl2, phase ready/i, stage: 'browser-startup' },
   { id: 'J-B10', fault: 'screenshot-timeout', expected: /page\.screenshot: Timeout 1ms exceeded|screenshot.*Timeout 1ms exceeded/i, stage: 'capture:engine-spawn' },
+  { id: 'J-B11', fault: 'unexpected-webgl-fallback', expected: /Gameplay backend mismatch: expected webgpu, reported webgl2, canvas webgl2, phase ready/i, stage: 'browser-startup' },
 ];
 
 for (const { id, fault, expected, stage } of faults) {
@@ -273,41 +275,53 @@ for (const { id, fault, expected, stage } of faults) {
     try { receipt = JSON.parse(await readFile(new URL('file://' + join(outputDir, 'capture-failure.json')), 'utf8')); }
     catch { /* preflight failures precede output creation; require receipt below when expected */ }
     const observed = [failure, receipt?.error, ...(receipt?.errors ?? [])].join('\n');
-    const report = { catalogueVersion: 1, qualification: 'NEGATIVE_TEST_ONLY',
+    let successReceipt = false;
+    try {
+      await readFile(new URL('file://' + join(outputDir, 'capture-run.json')), 'utf8');
+      successReceipt = true;
+    } catch { /* No success receipt is expected. */ }
+    let assertionFailure: unknown;
+    try {
+      expect(successReceipt, 'negative case must not publish a success receipt').toBe(false);
+      expect(failure, 'fault must not produce a successful capture').toBeTruthy();
+      expect(observed, 'failure must identify the injected fault').toMatch(expected);
+      if (stage) expect(receipt).toMatchObject({ status: 'failed', stage });
+      if (fault === 'corrupt-glb' || fault === 'missing-glb') {
+        expect(injections.length).toBeGreaterThan(0);
+        for (const injection of injections) expect(injection.originalSha256).not.toBe(injection.injectedSha256);
+      }
+      if (fault === 'webgl-context-loss') expect(injections).toContainEqual({ kind: fault, nativeContextLost: true });
+      if (fault === 'webgpu-device-loss') {
+        expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault, nativeLossReason: 'destroyed' })]));
+        expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault,
+          after: expect.objectContaining({ lastDeviceLoss: expect.any(Object) }) })]));
+      }
+      if (fault === 'webgpu-shader-error') {
+        expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault,
+          nativeError: expect.stringMatching(/shader|vptUndefinedFunction/i),
+          compilationErrors: expect.arrayContaining([expect.any(String)]) })]));
+        expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault,
+          after: expect.objectContaining({ gpuFailure: expect.stringMatching(/WebGPU:/) }) })]));
+      }
+      if (fault === 'webgpu-adapter-unavailable' || fault === 'unexpected-webgl-fallback')
+        expect(injections).toContainEqual({ kind: fault, nativeAdapterUnavailable: true });
+      if (fault === 'unexpected-webgl-fallback') {
+        expect(injections).toContainEqual({ kind: fault, requestedNavigation: 'webgpu', injectedNavigation: 'auto' });
+        expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault, actualContext: 'webgl2',
+          graphics: expect.objectContaining({ backend: 'webgl2', phase: 'ready',
+            startup: expect.objectContaining({ requested: 'auto', selected: 'webgl2' }) }) })]));
+      }
+      if (fault === 'screenshot-timeout') expect(injections).toContainEqual({ kind: fault, nativeTimeoutMs: 1 });
+    } catch (error) { assertionFailure = error; }
+    const report = { catalogueVersion: 2, qualification: 'NEGATIVE_TEST_ONLY',
       id, fault, expected: expected.source, checkout: checkoutHead(), backend: config.backend,
-      failure, receipt, injections, outcome: failure && expected.test(observed) ? 'rejected-as-expected' :
-        failure ? 'wrong-failure' : 'unexpected-acceptance' };
+      failure, receipt, injections, successReceipt,
+      assertionFailure: assertionFailure ? String(assertionFailure) : null,
+      outcome: !failure || successReceipt ? 'unexpected-acceptance' :
+        assertionFailure ? 'wrong-failure' : 'rejected-as-expected' };
     const path = join(parent, 'negative-result.json');
     await writeFile(path, JSON.stringify(report, null, 2));
     await info.attach('negative-result', { path, contentType: 'application/json' });
-    expect(failure, 'fault must not produce a successful capture').toBeTruthy();
-    expect(observed, 'failure must identify the injected fault').toMatch(expected);
-    if (stage) expect(receipt).toMatchObject({ status: 'failed', stage });
-    if (fault === 'corrupt-glb' || fault === 'missing-glb') {
-      expect(injections.length).toBeGreaterThan(0);
-      for (const injection of injections) expect(injection.originalSha256).not.toBe(injection.injectedSha256);
-    }
-    if (fault === 'webgl-context-loss') expect(injections).toContainEqual({ kind: fault, nativeContextLost: true });
-    if (fault === 'webgpu-device-loss') {
-      expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault, nativeLossReason: 'destroyed' })]));
-      expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault,
-        after: expect.objectContaining({ lastDeviceLoss: expect.any(Object) }) })]));
-    }
-    if (fault === 'webgpu-shader-error') {
-      expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault,
-        nativeError: expect.stringMatching(/shader|vptUndefinedFunction/i),
-        compilationErrors: expect.arrayContaining([expect.any(String)]) })]));
-      expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault,
-        after: expect.objectContaining({ gpuFailure: expect.stringMatching(/WebGPU:/) }) })]));
-    }
-    if (fault === 'webgpu-adapter-unavailable' || fault === 'unexpected-webgl-fallback')
-      expect(injections).toContainEqual({ kind: fault, nativeAdapterUnavailable: true });
-    if (fault === 'unexpected-webgl-fallback') {
-      expect(injections).toContainEqual({ kind: fault, requestedNavigation: 'webgpu', injectedNavigation: 'auto' });
-      expect(injections).toEqual(expect.arrayContaining([expect.objectContaining({ kind: fault, actualContext: 'webgl2',
-        graphics: expect.objectContaining({ backend: 'webgl2', phase: 'ready',
-          startup: expect.objectContaining({ requested: 'auto', selected: 'webgl2' }) }) })]));
-    }
-    if (fault === 'screenshot-timeout') expect(injections).toContainEqual({ kind: fault, nativeTimeoutMs: 1 });
+    if (assertionFailure) throw assertionFailure;
   });
 }
