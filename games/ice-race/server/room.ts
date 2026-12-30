@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { cleanName, COLORS, TAKEN_OVER, type FromClient, type FromServer, type Phase, type Result } from '../src/net/protocol.ts';
-import { IDLE, isControl, MAX_PLAYERS, MIN_PLAYERS, newRace, pack, ranking, RATE, step, type Race } from '../src/sim/race.ts';
+import { cleanName, COLORS, TAKEN_OVER, type FromClient, type FromServer, type Phase, type Player, type Result } from '../src/net/protocol.ts';
+import { autopilot } from '../src/sim/autopilot.ts';
+import { decode, encode, IDLE, isControl, LAST_CALL, MAX_PLAYERS, newRace, pack, ranking, RATE, step, type Race } from '../src/sim/race.ts';
 
 /** What a room needs of a connection. */
 export interface Line { send(text: string, optional?: boolean): void; close(code?: number): void; readonly heard: number }
@@ -12,7 +13,10 @@ interface Member {
 
 /** A boat waits this many milliseconds for someone who lost the connection or reloads the page. */
 export const AWAY = 2000;
-const LAST_CALL = 45 * RATE, LONGEST = 8 * 60 * RATE, MAX_QUEUE = 9;
+const LONGEST = 8 * 60 * RATE, MAX_QUEUE = 9;
+
+/** The computer bears, best first: name, line through the channel in metres to the right, whether it drifts, and for how many ticks of every 60 it lets go of the gas. */
+const COMPUTERS = [['Siku', 2, true, 3], ['Aput', -4, true, 11], ['Miki', 5, false, 0], ['Ulva', -1, true, 18], ['Kallik', -6, false, 5], ['Tulok', 3.5, true, 24], ['Pim', 0, false, 14]] as const;
 
 /** One race and the people in it. The server alone decides where the boats are; browsers only send keys. */
 export class Room {
@@ -26,6 +30,10 @@ export class Room {
   private results: Result[] = [];
   private next = 1;
   private firstFinish = 0;
+  private wanted = 3;
+  /** The computer bears in the race; their numbers are below zero. */
+  private crew: Player[] = [];
+  private readonly crewKeys = new Map<number, number>();
   constructor(code: string) { this.code = code; }
 
   /** Lets someone in, or back in. Returns null when the room is full. */
@@ -38,7 +46,7 @@ export class Room {
       m.name = cleanName(name) || m.name; m.ready = false;
     } else {
       if (this.members.length >= MAX_PLAYERS) return null;
-      const color = COLORS.findIndex((_, n) => this.members.every((o) => o.color !== n)), id = this.next++;
+      const color = COLORS.findIndex((_, n) => this.members.every((o) => o.color !== n) && (this.phase !== 'race' || this.members.length + this.crew.length >= MAX_PLAYERS || this.crew.every((o) => o.color !== n))), id = this.next++;
       m = { id, token: randomBytes(16).toString('hex'), name: cleanName(name) || `Bear ${id}`, color, ready: false, line, lost: 0, queue: [], got: 0, ack: 0, key: IDLE, silent: 0 };
       this.members.push(m);
     }
@@ -63,6 +71,7 @@ export class Room {
     if (!m) return;
     if (message.t === 'ready' && !m.ready) { m.ready = true; this.tell(); }
     else if (message.t === 'start' && this.phase !== 'race' && m === this.host()) this.start();
+    else if (message.t === 'computers' && this.phase !== 'race' && m === this.host() && Number.isInteger(message.count) && message.count >= 0 && message.count < MAX_PLAYERS) { this.wanted = message.count; this.tell(); }
     else if (message.t === 'keys' && Array.isArray(message.keys) && message.keys.length <= 60 && message.keys.every(isControl) && Number.isSafeInteger(message.seq)) {
       const first = message.seq - message.keys.length + 1;
       message.keys.forEach((key, n) => { if (first + n > m.got) { m.got = first + n; m.queue.push({ seq: first + n, key }); } });
@@ -73,12 +82,25 @@ export class Room {
 
   private start() {
     const racers = this.members.filter((m) => m.line && m.ready);
-    if (racers.length < MIN_PLAYERS) return;
-    for (let n = racers.length - 1; n > 0; n--) { const k = randomInt(n + 1); [racers[n], racers[k]] = [racers[k]!, racers[n]!]; }
-    this.grid = racers.map((m) => m.id);
-    this.race = newRace(racers.length, randomInt(1, 2 ** 31));
+    if (!racers.length) return;
+    this.crew = this.computers(racers); this.crewKeys.clear();
+    this.grid = [...racers, ...this.crew].map((m) => m.id);
+    for (let n = this.grid.length - 1; n > 0; n--) { const k = randomInt(n + 1); [this.grid[n], this.grid[k]] = [this.grid[k]!, this.grid[n]!]; }
+    this.race = newRace(this.grid.length, randomInt(1, 2 ** 31));
     this.results = []; this.firstFinish = 0; this.phase = 'race';
     this.tell(); this.show();
+  }
+
+  /** Computer bears for the places that these people leave, in colours nobody has. */
+  private computers(people: readonly Member[]): Player[] {
+    const free = COLORS.map((_, n) => n).filter((n) => people.every((m) => m.color !== n)).reverse();
+    return COMPUTERS.slice(0, Math.min(this.wanted, MAX_PLAYERS - people.length)).map(([name], n) => ({ id: -1 - n, name, color: free[n]!, ready: true, online: true, computer: true }));
+  }
+  private steer(race: Race, boat: number, id: number) {
+    const [, line, drift, rest] = COMPUTERS[-1 - id]!, now = race.tick + id * 23;
+    // It looks up a few times a second, like people do.
+    if (now % 5 === 0 || !this.crewKeys.has(id)) { const { gas, wheel, space, boost } = decode(autopilot(race.boats[boat]!, line, drift)); this.crewKeys.set(id, encode(((now % 60) + 60) % 60 < rest ? Math.min(0, gas) : gas, wheel, space, boost)); }
+    return this.crewKeys.get(id)!;
   }
 
   /** Moves the race one tick on. */
@@ -86,7 +108,8 @@ export class Room {
     const race = this.race;
     if (!race || this.phase !== 'race') return;
     const racers = this.grid.map((id) => this.members.find((m) => m.id === id));
-    step(race, racers.map((m) => {
+    step(race, racers.map((m, n) => {
+      if (this.grid[n]! < 0) return this.steer(race, n, this.grid[n]!);
       if (!m) return IDLE;
       const next = m.queue.shift();
       if (next) { m.key = next.key; m.ack = next.seq; m.silent = 0; }
@@ -95,7 +118,8 @@ export class Room {
     }));
     const done = race.boats.filter((b) => b.finish);
     if (done.length && !this.firstFinish) this.firstFinish = race.tick;
-    const waiting = race.boats.some((b, n) => !b.finish && racers[n]);
+    // Computer bears are only worth waiting for while someone sees them.
+    const waiting = racers.some((m) => m) && race.boats.some((b, n) => !b.finish && (racers[n] || this.grid[n]! < 0));
     // A moment to see the last one cross the line.
     if ((!waiting && race.tick > Math.max(0, ...done.map((b) => b.finish)) + RATE) || (this.firstFinish && race.tick > this.firstFinish + LAST_CALL) || race.tick > LONGEST) this.finish(race);
     else if (race.tick % 3 === 0) this.show();
@@ -104,7 +128,7 @@ export class Room {
   private finish(race: Race) {
     this.show();
     this.results = ranking(race.boats).map((n) => {
-      const m = this.members.find((o) => o.id === this.grid[n]), b = race.boats[n]!;
+      const m = [...this.members, ...this.crew].find((o) => o.id === this.grid[n]), b = race.boats[n]!;
       return { id: this.grid[n]!, name: m?.name ?? 'Left the race', color: m?.color ?? 5, time: b.finish ? b.finish / RATE : null };
     });
     this.phase = 'results';
@@ -122,11 +146,12 @@ export class Room {
   private host() { return this.members.find((m) => m.line); }
   private say(m: Member, message: FromServer, optional = false) { m.line?.send(JSON.stringify(message), optional); }
   private tell() {
-    const players = this.members.map(({ id, name, color, ready, line }) => ({ id, name, color, ready, online: !!line }));
-    for (const m of this.members) this.say(m, { t: 'room', phase: this.phase, host: this.host()?.id ?? 0, players, results: this.results, grid: this.grid });
+    const players: Player[] = this.members.map(({ id, name, color, ready, line }) => ({ id, name, color, ready, online: !!line }));
+    players.push(...(this.phase === 'race' ? this.crew : this.computers(this.members)));
+    for (const m of this.members) this.say(m, { t: 'room', phase: this.phase, host: this.host()?.id ?? 0, computers: this.wanted, players, results: this.results, grid: this.grid });
   }
   private show() {
-    const race = this.race!, boats = race.boats.map(pack), keys = this.grid.map((id) => this.members.find((m) => m.id === id)?.key ?? IDLE);
+    const race = this.race!, boats = race.boats.map(pack), keys = this.grid.map((id) => this.members.find((m) => m.id === id)?.key ?? this.crewKeys.get(id) ?? IDLE);
     for (const m of this.members) this.say(m, { t: 'state', tick: race.tick, ack: m.ack, boats, fish: race.fish, seed: race.seed, great: race.great, keys }, true);
   }
 }

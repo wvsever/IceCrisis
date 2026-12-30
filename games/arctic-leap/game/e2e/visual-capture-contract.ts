@@ -4,7 +4,7 @@ import { QUALITY, isQuality, type QualityName } from '../src/rendering/quality';
 import { isCameraProfile, type CameraProfile } from '../src/camera/profiles';
 import { MAX_REPLAY_TICKS } from './replay-contract';
 import { isDiagnosticView, type DiagnosticView } from '../src/camera/diagnostic-view';
-import { diagnosticPresentation, type DiagnosticLight, type DiagnosticSurface, type DiagnosticPose } from '../src/camera/diagnostic-presentation';
+import { diagnosticPresentation, type DiagnosticLight, type DiagnosticSurface, type DiagnosticPose, type DiagnosticEnvironment } from '../src/camera/diagnostic-presentation';
 
 export const CAPTURE_PROTOCOL = 1;
 export interface CaptureSettings {
@@ -17,6 +17,7 @@ export interface CaptureSettings {
   diagnosticLight?: DiagnosticLight;
   diagnosticSurface?: DiagnosticSurface;
   diagnosticPose?: DiagnosticPose;
+  diagnosticEnvironment?: DiagnosticEnvironment;
   viewport: { width: number; height: number };
   dpr: number;
   model: { stage: 'legacy-approved' | 'DEV' | 'TST'; revision: string; sha256: string; selectionCommit?: string };
@@ -46,7 +47,7 @@ export function validateCapturePlan(settings: CaptureSettings, cases: readonly C
       width * height * dpr * dpr > 3840 * 2160)
     throw new Error('Invalid or unsupported capture viewport/DPR');
   if (settings.diagnosticView !== undefined && !isDiagnosticView(settings.diagnosticView)) throw Error('Invalid diagnostic view');
-  diagnosticPresentation(settings.diagnosticView, settings.diagnosticLight, settings.diagnosticSurface, settings.backend, settings.diagnosticPose);
+  diagnosticPresentation(settings.diagnosticView, settings.diagnosticLight, settings.diagnosticSurface, settings.backend, settings.diagnosticPose, settings.diagnosticEnvironment);
   if (settings.diagnosticView && cases.some(item => item.hud)) throw Error('Diagnostic captures must be HUD-free');
   if (!cases.length || cases.length > 64) throw new Error('Invalid capture case count');
   const ids = new Set<string>();

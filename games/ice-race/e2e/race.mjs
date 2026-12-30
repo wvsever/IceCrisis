@@ -27,7 +27,7 @@ const autopilot = (page, line) => page.evaluate((side) => {
   setInterval(async () => {
     const p = iceRace.pilot, b = p?.race?.boats[p.mine]; if (!b) return;
     const control = await window.bot({ ...b }, side);
-    key('KeyW', control % 9 > 5); key('Space', control > 8); key('KeyA', control % 3 === 0); key('KeyD', control % 3 === 2);
+    key('KeyW', control % 9 > 5); key('KeyE', control >= 18); key('KeyA', control % 3 === 0); key('KeyD', control % 3 === 2);
   }, 30);
 }, line);
 
@@ -35,7 +35,10 @@ try {
   const first = await open(`http://localhost:${port}/?debug`, 'one');
   await first.waitForTimeout(1500); await shot(first, '1-start');
   await enter(first, 'Nanuq');
-  check(await first.isDisabled('#start'), 'nobody can race alone');
+  await first.waitForFunction(() => window.iceRace?.room?.computers === 3 && !document.querySelector('#start').disabled, null, { timeout: 60_000 });
+  check(await first.locator('#players li').count() === 4, 'one player can start against three computer bears');
+  for (let n = 0; n < 3; n++) await first.click('#fewer');
+  await first.waitForFunction(() => window.iceRace.room.computers === 0);
   const link = await first.inputValue('#link'), code = new URL(link).searchParams.get('race');
   check(new URL(link).hostname !== 'localhost', `the link is for others: ${link.replace(/\/\/[^:]+/, '//<address>')}`);
   const pages = [first];

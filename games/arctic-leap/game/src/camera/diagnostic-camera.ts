@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3, type Object3D } from 'three';
 import { screenPoint } from './evidence';
 import { BEAR_CAPSULE } from '../simulation/shapes';
+import type { DiagnosticIsolationFrame } from '../rendering/diagnostic-isolation';
 import type { BearPoseFrame } from '../rendering/diagnostic-bear-pose';
 import type { DiagnosticSurfaceFrame } from '../rendering/diagnostic-bear-surface';
 
@@ -21,6 +22,7 @@ export interface DiagnosticCameraFrame {
   far: number;
   presentation?: DiagnosticSurfaceFrame;
   pose?: BearPoseFrame;
+  isolation?: DiagnosticIsolationFrame;
 }
 
 /** Read the posed render model; never move it, alter its bones, or fit the
@@ -70,6 +72,34 @@ export function diagnosticCamera(view: DiagnosticView, model: Object3D, yaw: num
       joint(model, from).getWorldPosition(target);
       target.lerp(joint(model, to).getWorldPosition(new Vector3()), 0.5);
       landmark = from + '+' + to;
+      break;
+    }
+    case 'eye-left': case 'eye-right': case 'eyelids-left': case 'eyelids-right':
+    case 'ear-left': case 'ear-right': {
+      const left = view.endsWith('-left'), side = left ? 'L' : 'R', sign = left ? 1 : -1;
+      if (view.startsWith('ear')) {
+        landmark = 'ear.' + side;
+        joint(model, landmark).getWorldPosition(target);
+        // Ear base proxy; fixed framing retains the pinna and surrounding fur.
+        azimuth = sign * Math.PI / 2; elevation = 0.30; distance = 0.48;
+      } else {
+        const lid = 'lid.' + side, lower = 'lidlow.' + side;
+        landmark = view.startsWith('eyelids') ? lid + '+' + lower : lid;
+        joint(model, lid).getWorldPosition(target);
+        if (view.startsWith('eyelids')) target.lerp(joint(model, lower).getWorldPosition(new Vector3()), 0.5);
+        // The rig interface places both lid pivots at the eye centre.
+        azimuth = sign * (view.startsWith('eyelids') ? Math.PI / 3 : Math.PI / 6);
+        elevation = 0.08; distance = 0.36;
+      }
+      break;
+    }
+    case 'fore-toes-claws-left': case 'fore-toes-claws-right':
+    case 'hind-toes-claws-left': case 'hind-toes-claws-right': {
+      const left = view.endsWith('-left'), side = left ? 'L' : 'R', sign = left ? 1 : -1;
+      landmark = (view.startsWith('fore') ? 'fingers.' : 'toes.') + side;
+      joint(model, landmark).getWorldPosition(target);
+      // Aggregate digit-ball proxy, not a landmark on an individual claw.
+      azimuth = sign * Math.PI / 4; elevation = 0.52; distance = 0.42;
       break;
     }
     case 'front-left-paw': case 'front-right-paw': case 'rear-left-paw': case 'rear-right-paw': {

@@ -86,3 +86,15 @@ describe('pose capture plan', () => {
     expect(validateCapturePlan({ ...diagnostic, backend: 'webgpu', diagnosticPose: 'metrics' }, cases)).toHaveLength(1);
   });
 });
+
+describe('isolated capture plan', () => {
+  it('requires an authorized view, neutral reference lighting and hidden HUD', () => {
+    const cases = [{ ...spawn, hud: false }];
+    expect(() => validateCapturePlan({ ...settings, diagnosticEnvironment: 'isolated' }, cases)).toThrow('authorized view');
+    const isolated = { ...settings, diagnosticView: 'left' as const, diagnosticEnvironment: 'isolated' as const };
+    expect(() => validateCapturePlan(isolated, cases)).toThrow('neutral reference');
+    expect(validateCapturePlan({ ...isolated, diagnosticLight: 'neutral' }, cases)).toHaveLength(1);
+    expect(validateCapturePlan({ ...isolated, diagnosticLight: 'neutral', backend: 'webgpu' }, cases)).toHaveLength(1);
+    expect(() => validateCapturePlan({ ...isolated, diagnosticLight: 'neutral' }, [spawn])).toThrow('HUD-free');
+  });
+});
