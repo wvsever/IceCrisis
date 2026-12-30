@@ -912,6 +912,37 @@ class Ice(unittest.TestCase):
             at = lambda y: field(np.stack([x, np.full_like(x, y), z], -1).astype(np.float32))
             self.assertTrue((at(0.) < 0).all() and (at(.12) < 0).all() and (at(.40) > 0).all() and (at(-1.4) > 0).all())
 
+    def test_floes_differ_in_plan(self):
+        turn = np.linspace(0, 2 * np.pi, 180, endpoint=False)
+        way = np.stack([np.cos(turn), 0 * turn, np.sin(turn)], 1)
+        reach = {}
+        for name, spec in ice.FLOES.items():
+            steps = np.linspace(.5, 4, 176)
+            inside = ice.outline((way[:, None] * steps[:, None]).astype(np.float32), spec) < 0
+            reach[name[-1]] = steps[(inside * np.arange(len(steps))).max(1)]
+        across = {k: r[:90] + r[90:] for k, r in reach.items()}
+        self.assertEqual("".join(sorted(reach)), "abcde")
+        self.assertGreater(across["c"].max() / across["c"].min(), 1.8)
+        for other in "abde":
+            self.assertLess(across[other].max() / across[other].min(), 1.6, other)
+        area = {k: (r ** 2).mean() * np.pi for k, r in reach.items()}
+        self.assertLess(area["d"], min(area["a"], area["b"]))
+        self.assertGreater(area["e"], max(area["a"], area["b"]))
+
+    def test_blocks_on_the_rim_leave_the_middle_of_the_floe_free(self):
+        spec = ice.FLOES["ice-floe-d"]
+        blocks = ice.rubble(spec)
+        self.assertEqual(len(blocks), spec["rubble"][2])
+        for at, size, axes in blocks:
+            np.testing.assert_allclose(axes @ axes.T, np.eye(3), atol=1e-9)
+            self.assertGreater(ice.outline(at, spec), -.2)
+            self.assertLess(size.max(), .45)
+        # Above the snow there is something at the rim and nothing in the middle.
+        field, turn = ice.floe_field(spec), np.linspace(0, 2 * np.pi, 120, endpoint=False)
+        ring = lambda r, y: field(np.stack([r * np.cos(turn), np.full(120, y), r * np.sin(turn)], 1).astype(np.float32))
+        self.assertTrue((ring(1.6, .38) > 0).all())
+        self.assertTrue(any((ring(r, .38) < 0).any() for r in np.arange(2.0, 2.5, .05)))
+
     def test_iceberg_wall_does_not_spread_into_a_shelf_at_the_water(self):
         field = ice.berg_field()
         for a in np.linspace(0, 2 * np.pi, 12, endpoint=False):
