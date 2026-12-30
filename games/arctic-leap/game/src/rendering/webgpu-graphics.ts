@@ -1,4 +1,4 @@
-import type { Camera, Scene } from 'three';
+import { REVISION, type Camera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { GraphicsDiagnostics, GraphicsPhase, SceneRenderer } from './graphics';
 import { PendingReadings } from './pending-readings';
@@ -31,7 +31,16 @@ export class WebGPUGraphics implements SceneRenderer {
   }
 
   get canvas() { return this.nodes.domElement; }
-  get diagnostics(): GraphicsDiagnostics { return { backend: 'webgpu', phase: this.phase }; }
+  get diagnostics(): GraphicsDiagnostics {
+    const info = this.native?.adapter.info;
+    return { backend: 'webgpu', phase: this.phase, rendererIdentity: {
+      threeRevision: REVISION,
+      ...(info ? { adapter: { vendor: info.vendor, architecture: info.architecture, device: info.device,
+        description: info.description, isFallbackAdapter: typeof info.isFallbackAdapter === 'boolean' ? info.isFallbackAdapter : null } } : {}),
+      device: { features: Array.from(this.device.features).sort(), maxTextureDimension2D: this.device.limits.maxTextureDimension2D,
+        maxBindGroups: this.device.limits.maxBindGroups },
+    } };
+  }
 
   /** Detached until the caller explicitly attaches it. A cancelled attempt never transfers ownership. */
   static async open(signal: AbortSignal, requiredTextureDimension?: number): Promise<WebGPUOpen> {

@@ -1,0 +1,84 @@
+/** VPT-01F: independent gate for the observed capture receipt, not artistic acceptance.
+ * The caller has already checked response bodies against the static build and
+ * the stage selector. Do not equate transport integrity with per-mesh visibility.
+ */
+const hex = (value, length) => typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value);
+const require = (condition, message) => { if (!condition) throw Error('VPT provenance: ' + message); };
+const bear = 'models/polar-bear-cub';
+const modelPaths = ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']
+  .flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+const software = value => /swiftshader|llvmpipe|lavapipe|software rasterizer/i.test(value);
+
+export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) {
+  require(evidence.captureProtocol === 1 && evidence.status === 'captured', 'unsupported or incomplete capture protocol');
+  require(hex(policy.expectedHead, 40) && evidence.checkout === policy.expectedHead &&
+    build.status === 'hashed-static-build' && build.commit === policy.expectedHead && hex(build.digest, 64),
+    'unbound or wrong checkout/build');
+  const settings = evidence.settings, model = settings?.model, backend = settings?.backend;
+  require(['webgpu', 'webgl2'].includes(backend) && (!policy.expectedBackend || policy.expectedBackend === backend),
+    'wrong requested backend');
+  require(['legacy-approved', 'DEV', 'TST'].includes(model?.stage) && hex(model.revision, 64) && hex(model.sha256, 64),
+    'unsupported or missing model identity');
+  const stage = evidence.stageManifest;
+  require(stage?.schemaVersion === 1 && stage.releaseEligible === false && stage.qualification === 'UNVERIFIED',
+    'missing non-release stage receipt');
+  require(model.stage === 'legacy-approved' ? stage.stage === 'LEGACY' && model.selectionCommit === undefined :
+    stage.stage === model.stage && hex(model.selectionCommit, 40) && stage.selectionCommit === model.selectionCommit &&
+      stage.revision === model.revision && stage.gameCheckoutCommit === evidence.checkout &&
+      (model.stage === 'TST' ? stage.recordedGameCommit === evidence.checkout : stage.recordedGameCommit === null),
+    'wrong stage or model selection');
+  const bundled = new Map(build.files?.map(file => [file.path, file]));
+  require(hex(evidence.stageManifestSha256, 64) &&
+    bundled.get('build-stage.json')?.sha256 === evidence.stageManifestSha256, 'stage receipt differs from hashed build');
+  require(runtimeAssets?.status === 'response-bytes-matched' && runtimeAssets.sessions?.length === 1,
+    'missing verified response session');
+  const session = runtimeAssets.sessions[0], loaded = new Map(session.files?.map(file => [file.path, file]));
+  require(loaded.size === modelPaths.length && session.count === loaded.size && session.files.length === loaded.size &&
+    session.digest === evidence.assets?.digest && hex(session.digest, 64), 'missing, duplicate or wrong runtime inventory');
+  for (const path of modelPaths) {
+    const file = loaded.get(path), expected = bundled.get(path);
+    require(file && expected && file.bytes === expected.bytes && file.bytes > 0 && hex(file.sha256, 64) &&
+      file.sha256 === expected.sha256, 'missing or wrong runtime asset ' + path);
+    if (model.stage !== 'legacy-approved') require(stage.assets?.[path] === file.sha256, 'wrong stage asset ' + path);
+  }
+  require(loaded.get(bear + '.glb').sha256 === model.sha256, 'wrong loaded bear GLB');
+  require(typeof evidence.browser === 'string' && evidence.browser.length > 0 &&
+    typeof evidence.userAgent === 'string' && evidence.userAgent.length > 0, 'missing browser identity');
+  require(Array.isArray(evidence.captures) && evidence.captures.length > 0, 'missing capture frames');
+  const frames = evidence.captures.map(item => {
+    const frame = item.frame, graphics = frame?.graphics, identity = graphics?.rendererIdentity;
+    require(graphics?.backend === backend && frame.context === backend && graphics.phase === 'ready' &&
+      graphics.startup?.requested === backend && graphics.startup.selected === backend &&
+      graphics.startup.reason === (backend === 'webgpu' ? 'native-webgpu' : 'explicit-webgl2'), 'wrong initialized backend or failed startup');
+    require(!graphics.gpuFailure && !graphics.lastDeviceLoss && !graphics.recoveryCleanupFailure, 'rendering failure or device loss');
+    require(identity && typeof identity.threeRevision === 'string' && /^[0-9]+$/.test(identity.threeRevision), 'missing live Three.js revision');
+    require(frame.drawn?.main?.calls > 0 && frame.drawn.main.triangles > 0 &&
+      frame.state?.tick === item.tick && frame.camera?.tick === item.tick, 'missing completed frame');
+    if (backend === 'webgpu') require(graphics.gpuStage === 'ready' && graphics.gpuFramesCompleted > 0 &&
+      graphics.nodePresentedFrames > 0 && identity.adapter && identity.device &&
+      identity.device.maxTextureDimension2D > 0 && identity.device.maxBindGroups > 0 &&
+      Array.isArray(identity.device.features), 'missing native device or completed submission');
+    const renderer = frame.drawn.renderer;
+    require(typeof renderer === 'string' && renderer.length > 0, 'missing observed renderer');
+    const adapter = identity.adapter ?? null;
+    const observedSoftware = software(backend === 'webgpu' ?
+      [adapter?.vendor, adapter?.architecture, adapter?.device, adapter?.description].join(' ') : renderer);
+    const environment = observedSoftware ? 'software-observed' : 'unclassified';
+    require(!policy.requireSoftware || observedSoftware, 'unsupported software environment: no explicit software renderer identity');
+    require(hex(item.sha256, 64), 'missing screenshot digest');
+    return { id: item.id, tick: item.tick, pngSha256: item.sha256, requestedBackend: backend,
+      actualBackend: graphics.backend, context: frame.context, startup: graphics.startup,
+      renderer, threeRevision: identity.threeRevision, adapter, device: identity.device ?? null,
+      environment, groomingReport: frame.drawn.hair ?? null, quality: frame.drawn.quality,
+      lodIdentity: 'unverified', materialVariantIdentity: 'unverified', textureVariantIdentity: 'unverified' };
+  });
+  return { schemaVersion: 1, status: 'verified-transport-and-backend', checkout: evidence.checkout,
+    buildInventorySha256: build.digest, stageReceiptSha256: evidence.stageManifestSha256,
+    model: { ...model, observedGlbSha256: loaded.get(bear + '.glb').sha256,
+      observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'response-bytes-matched-after-playable-startup' },
+    browser: evidence.browser, userAgent: evidence.userAgent, frames,
+    limitations: ['No per-instance mesh, groom, material, texture or LOD attestation; a matched response is not proof of GPU visibility.',
+      'Static build inventory and served stage receipt are not full executed-script byte attestation.',
+      'Synthetic frame clock and software rendering do not qualify physical hardware performance.',
+      'No independent visual acceptance or production authority.'] };
+}

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { verifyCaptureProvenance } from './visual-provenance.mjs';
 
 const game = fileURLToPath(new URL('../', import.meta.url));
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -88,8 +89,12 @@ export async function writeRuntimeEvidence(path, evidence, assetWitness, staged)
       sessions: assetWitness.sessions.map((receipts, index) => ({ session: index + 1, ...verifyAssetReceipts(assetWitness.expectedPaths, receipts, files) })),
     };
   }
+  const provenance = evidence.captureProtocol === undefined ? undefined : verifyCaptureProvenance(evidence, build, runtimeAssets, {
+    expectedHead: expected, expectedBackend: process.env.GPU_CI_BACKEND, requireSoftware: !!process.env.CI,
+  });
   await writeFile(path, JSON.stringify({
     ...evidence,
+    ...(provenance ? { provenance } : {}),
     commit: expected ?? null,
     build,
     ...(runtimeAssets ? { runtimeAssets } : {}),

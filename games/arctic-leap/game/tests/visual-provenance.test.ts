@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { verifyCaptureProvenance } from '../e2e/visual-provenance.mjs';
+
+const head = 'a'.repeat(40), hash = 'b'.repeat(64), revision = 'c'.repeat(64);
+function fixture() {
+  const files = ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']
+    .flatMap(id => ['glb', 'levels'].map(ext => ({ path: 'models/' + id + '.' + ext, bytes: 42, sha256: hash })));
+  const build = { status: 'hashed-static-build', commit: head, digest: hash, files: [...files, { path: 'build-stage.json', bytes: 42, sha256: hash }] };
+  const runtime = { status: 'response-bytes-matched', sessions: [{ count: files.length, digest: hash, files }] };
+  const graphics = { backend: 'webgpu', phase: 'ready', startup: { requested: 'webgpu', selected: 'webgpu', reason: 'native-webgpu' },
+    gpuStage: 'ready', gpuFramesCompleted: 1, nodePresentedFrames: 1, gpuFailure: null as string | null, lastDeviceLoss: null as object | null,
+    rendererIdentity: { threeRevision: '188', adapter: { vendor: 'google', architecture: 'swiftshader', device: '', description: '' },
+      device: { features: [], maxTextureDimension2D: 8192, maxBindGroups: 4 } } };
+  const frame = { graphics, context: 'webgpu', state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
+  const evidence = { captureProtocol: 1, status: 'captured', checkout: head, settings: { backend: 'webgpu',
+    model: { stage: 'legacy-approved', revision, sha256: hash } }, stageManifest: { schemaVersion: 1, stage: 'LEGACY', releaseEligible: false, qualification: 'UNVERIFIED' },
+    stageManifestSha256: hash, assets: { digest: hash }, browser: 'Chromium', userAgent: 'test',
+    captures: [{ id: 'spawn', tick: 0, sha256: hash, frame }] };
+  const policy = { expectedHead: head, expectedBackend: 'webgpu', requireSoftware: true };
+  return { evidence, build, runtime, policy, graphics, frame };
+}
+const verify = (f: ReturnType<typeof fixture>) => verifyCaptureProvenance(f.evidence, f.build, f.runtime, f.policy);
+describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
+  it('binds native WebGPU and the observed model bytes without claiming physical GPU performance', () => {
+    const result = verify(fixture());
+    expect(result.status).toBe('verified-transport-and-backend');
+    expect(result.model.observedGlbSha256).toBe(hash);
+    expect(result.frames[0]?.environment).toBe('software-observed');
+  });
+  it('checks explicit WebGL2 on the actual canvas independently', () => {
+    const f = fixture();
+    f.evidence.settings.backend = f.policy.expectedBackend = f.frame.context = f.graphics.backend = 'webgl2';
+    f.graphics.startup = { requested: 'webgl2', selected: 'webgl2', reason: 'explicit-webgl2' };
+    f.frame.drawn.renderer = 'ANGLE (SwiftShader)';
+    expect(verify(f).frames[0]?.environment).toBe('software-observed');
+  });
+  it('rejects fallback, wrong canvas, initialization failure and device loss', () => {
+    let f = fixture(); f.graphics.startup.selected = 'webgl2'; expect(() => verify(f)).toThrow('backend');
+    f = fixture(); f.frame.context = 'webgl2'; expect(() => verify(f)).toThrow('backend');
+    f = fixture(); f.graphics.phase = 'lost'; expect(() => verify(f)).toThrow('startup');
+    f = fixture(); f.graphics.gpuFailure = 'shader failed'; expect(() => verify(f)).toThrow('failure');
+    f = fixture(); f.graphics.lastDeviceLoss = {}; expect(() => verify(f)).toThrow('device loss');
+    f = fixture(); f.graphics.gpuFramesCompleted = 0; expect(() => verify(f)).toThrow('submission');
+  });
+  it('rejects wrong bear, missing asset, stage substitution and stale checkout', () => {
+    let f = fixture(); f.evidence.settings.model.sha256 = 'd'.repeat(64); expect(() => verify(f)).toThrow('bear GLB');
+    f = fixture(); f.runtime.sessions[0]!.files = f.runtime.sessions[0]!.files.slice(1); expect(() => verify(f)).toThrow('inventory');
+    f = fixture(); f.evidence.stageManifest.stage = 'DEV'; expect(() => verify(f)).toThrow('selection');
+    f = fixture(); f.build.commit = 'd'.repeat(40); expect(() => verify(f)).toThrow('checkout');
+    f = fixture(); f.evidence.stageManifestSha256 = 'd'.repeat(64); expect(() => verify(f)).toThrow('receipt');
+  });
+  it('does not infer software from a CI flag or a generic WebGPU label', () => {
+    const f = fixture(); f.graphics.rendererIdentity.adapter.architecture = 'unknown';
+    expect(() => verify(f)).toThrow('unsupported software environment');
+    f.policy.requireSoftware = false;
+    expect(verify(f).frames[0]?.environment).toBe('unclassified');
+  });
+});
