@@ -55,6 +55,7 @@ jobs:
             (cd "$PB05_DIR/limb-v1" && "$python" -m unittest -v test_limb_profile)
             (cd "$PB05_DIR/paw-load-v1" && "$python" -m unittest -v test_paw_load)
             (cd "$PB05_DIR/paw-review-v2" && "$python" -m unittest -v test_review_metrics)
+            (cd "$PB05_DIR/pad-attachment-v1" && "$python" -m unittest -v test_attachment_metrics)
           fi
           "$BLENDER_DIR/blender" -b -t 2 --python-exit-code 1 -P "$PB05_DIR/paw-review-v2/build_review.py" -- --expected-head "$HEAD_SHA" --load "$LOAD" --out "$RUNNER_TEMP/pb05-$LOAD"
           python3 "$PB05_DIR/paw-review-v2/verify_review.py" --head "$HEAD_SHA" --load "$LOAD" --root "$RUNNER_TEMP/pb05-$LOAD"
@@ -62,5 +63,18 @@ jobs:
         with:
           name: arctic-pb05-load-${{ matrix.load }}-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/pb05-${{ matrix.load }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Audit pad attachment in evaluated rest and jump poses
+        if: ${{ matrix.load == '0' }}
+        run: |
+          set -euo pipefail
+          "$BLENDER_DIR/blender" -b -t 2 --python-exit-code 1 -P "$PB05_DIR/pad-attachment-v1/audit_pads.py" -- --expected-head "$HEAD_SHA" --review "$RUNNER_TEMP/pb05-0" --out "$RUNNER_TEMP/pb05-attachment/report.json"
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.load == '0' }}
+        with:
+          name: arctic-pb05-pad-attachment-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pb05-attachment
           if-no-files-found: error
           retention-days: 30

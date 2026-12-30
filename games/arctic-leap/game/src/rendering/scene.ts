@@ -40,18 +40,17 @@ import { fishWaterLight } from './moonlit-fish';
 import { Sharpness } from './sharpness';
 import { createSky, skyLight } from './sky';
 import { snowLight, DAYLIGHT, type LightProfile } from './light';
-import { bearSnowBounceTarget, estimateBearSnowCoverage, smoothBearSnowBounce } from './bear-snow-bounce';
+import { bearSnowBounceTarget, estimateBearSnowCoverage, smoothBearSnowBounce, type BearLightingFrame } from './bear-snow-bounce';
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
-import { drawnIn, shadersReady, startShaders, texturesOf } from './prepare';
+import { drawnIn, initializeTextures, shadersReady, startShaders, texturesOf, type TexturePreparationReport } from './prepare';
 import type { WebGPUGraphics } from './webgpu-graphics';
-import { NodeEnvironment } from './node-environment';
-import { NodeOcean } from './ocean-node';
+import type { NodeEnvironment } from './node-environment';
+import type { NodeOcean } from './ocean-node';
 import { NodeStats } from './node-stats';
-import { NodePresentation } from './node-presentation';
-import { nodeHair } from './fur-node';
-import { createNodeEffectMaterials } from './effects/node-factory';
+import type { NodePresentation } from './node-presentation';
+import type { NodeScene } from './node-scene';
 
 /** Seconds until a bear that falls in rides the swell, and until one that climbs out has left it. */
 const FLOAT = 0.3;
@@ -67,7 +66,6 @@ export interface SceneRecoveryHistory {
   coat: CoatHistorySnapshot;
   bearAnimation: BearAnimationSnapshot | null;
   afloat: number; afloatCues: number; sunk: number; raised: number;
-  // Preserve the uninitialized snow-bounce state across device recovery.
   stride: number; lean: number; bounce: number | undefined;
   cameraLanding: Vec3 | null;
   obstruction: number;
@@ -82,6 +80,9 @@ export class SceneView {
   private readonly nodeWater?: BufferGeometry;
   private readonly nodeOcean?: NodeOcean;
   private disposed = false;
+  private preparationReport?: TexturePreparationReport;
+  /** CPU-side WebGL startup preparation; not a native GPU timing receipt. */
+  get texturePreparation(): Readonly<TexturePreparationReport> | undefined { return this.preparationReport; }
   private readonly nodePresentation?: NodePresentation;
   get nodeFrameStage() { return this.nodePresentation?.stage; }
   get nodePresentedFrames() { return this.nodePresentation?.completedFrames; }
@@ -95,6 +96,7 @@ export class SceneView {
   private readonly snow?: Snow;
   /** Smoothed cosmetic lower-hemisphere snow contribution. */
   private bounce: number | undefined;
+  private presentedBearLighting: BearLightingFrame | null = null;
   private readonly ground: Color;
   private readonly shake: Shake;
   private readonly weathering = new CoatHistory();
@@ -119,6 +121,7 @@ export class SceneView {
   private readonly cameraEvidence?: CameraEvidence;
   private cameraLanding: Vec3 | null = null;
   cameraReport() { return this.cameraEvidence?.snapshot() ?? null; }
+  bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -146,8 +149,9 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, nodes?: WebGPUGraphics) {
-    this.graphics = nodes ?? new LegacyGraphics(container);
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }) {
+    const nodes = native?.graphics, parts = native?.parts;
+    this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
     const renderer = this.graphics instanceof LegacyGraphics ? this.graphics.legacy : null;
     if (renderer) {
@@ -177,8 +181,8 @@ export class SceneView {
       this.scene.add(this.ocean.mesh, this.sky);
     } else {
       container.append(this.graphics.canvas);
-      if (nodes) {
-        this.nodePresentation = new NodePresentation(nodes);
+      if (nodes && parts) {
+        this.nodePresentation = new parts.NodePresentation(nodes);
         this.nodePresentation.onResolutionChange = () => this.sharpness.resetMeasurements();
         this.nodePresentation.onTime = (time) => {
           const changed = this.sharpness.measured(time, performance.now());
@@ -198,7 +202,7 @@ export class SceneView {
     if (renderer && this.ocean) fishWaterLight(this.fish, this.ocean.floes, profile.night?.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
-    this.scenery = new Scenery(course, quality, assets, profile, !!nodes);
+    this.scenery = new Scenery(course, quality, assets, profile, parts);
     this.scene.add(this.scenery.group);
     // Static iceberg bounds are computed once; floe proxies follow the exact interpolated render pose.
     this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));
@@ -210,10 +214,10 @@ export class SceneView {
       { model: this.bear, radius: 0.6, tolerance: 0.8 },
     ]);
     this.contact = new Contact(this.bear);
-    if (nodes) {
+    if (nodes && parts) {
       this.nodeWater = surface(...quality.ocean, 1100);
-      this.nodeOcean = new NodeOcean(course, quality, this.nodeWater, profile);
-      this.nodeEnvironment = new NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
+      this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile);
+      this.nodeEnvironment = new parts.NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
         this.bear, course.seed, quality, profile, undefined, this.nodeOcean);
     } else {
       this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
@@ -226,12 +230,12 @@ export class SceneView {
     this.heights = course.fish.map(() => 1);
     this.paws = new PawLevel(this.bear);
     this.ground = snowLight(profile);
-    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, nodes ? nodeHair : undefined);
+    this.fur = Fur.grow(this.bear, quality.fur, debug ? layersAsked(location.search) : null, parts?.nodeHair);
     this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean?.reflection ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
-    this.cues = new Cues(course, profile.night?.marks, !!nodes);
+    this.cues = new Cues(course, profile.night?.marks, parts);
     this.scene.add(this.cues.group);
-    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, nodes ? createNodeEffectMaterials() : undefined);
+    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createNodeEffectMaterials());
     this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });
@@ -280,6 +284,8 @@ export class SceneView {
   /** Makes the shaders of both pictures. Call while the player still waits: made on demand, they stop the first picture for seconds. Only for WebGL. */
   async prepare(camera: PerspectiveCamera) {
     if (!(this.graphics instanceof LegacyGraphics) || !this.ocean) return;
+    const canContinue = () => !this.disposed && this.graphics.diagnostics.phase === 'ready';
+    if (!canContinue()) return;
     const renderer = this.graphics.legacy, { mirror, mesh } = this.ocean;
     if (mirror) {
       this.fur?.use('mirror');
@@ -287,13 +293,16 @@ export class SceneView {
     }
     this.fur?.use('main');
     startShaders(renderer, this.scene, camera, null);
-    // The graphics card can take these while the shaders are being made.
-    for (const texture of texturesOf(drawnIn(this.scene))) renderer.initTexture(texture);
-    await shadersReady(renderer);
+    // Prepare distinct textures while shaders compile, yielding between
+    // bounded groups of calls so the loading UI can respond.
+    this.preparationReport = await initializeTextures(renderer, texturesOf(drawnIn(this.scene)), {
+      callsPerTurn: 8, canContinue,
+    });
+    if (!this.preparationReport.interrupted) await shadersReady(renderer, undefined, canContinue);
   }
 
   /** Forgets the previous run. */
-  reset() { this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.bounce = undefined; this.presentedBearLighting = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Capture before old-device teardown, independently of native resources. */
   recoveryHistory(): SceneRecoveryHistory {
@@ -358,16 +367,20 @@ export class SceneView {
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
     this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
+    let lighting: BearLightingFrame | null = null;
     if (this.fur) {
       // Evaluate the same interpolated moving floes already drawn this frame.
       // The fixed capsule centre offset is a presentation proxy, not an
       // authoritative position or a per-fragment ray trace.
       const night = this.profile.night;
-      const coverage = night ? undefined : estimateBearSnowCoverage({
-        x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z,
-      }, this.course.floes, poses);
-      this.bounce = smoothBearSnowBounce(this.bounce, bearSnowBounceTarget(bear.mode, coverage), seconds, !!night);
+      const origin = { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z };
+      const coverage = night ? undefined : estimateBearSnowCoverage(origin, this.course.floes, poses);
+      const prior = this.bounce, target = bearSnowBounceTarget(bear.mode, coverage);
+      this.bounce = smoothBearSnowBounce(prior, target, seconds, !!night);
       this.fur.lit(this.bounce * (night?.bounce ?? 1), this.ground);
+      if (this.cameraEvidence) lighting = { tick: state.tick, mode: bear.mode, profile: this.profile.name, time, seconds, origin,
+        coverage: coverage ?? null, previous: prior ?? null, target, smoothed: this.bounce,
+        nightMultiplier: night?.bounce ?? null, applied: this.fur.lightingInput() };
     }
     const drawn = { x: this.bear.position.x, y: at.y, z: this.bear.position.z };
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
@@ -410,7 +423,11 @@ export class SceneView {
           ocean.reflect(nodes, this.scene, camera, hidden);
           picture('main');
         },
-      }).then((shown) => { if (evidence && shown && !this.disposed) this.cameraEvidence?.record(evidence); });
+      }).then((shown) => {
+        if (!shown || this.disposed) return;
+        if (evidence) this.cameraEvidence?.record(evidence);
+        if (lighting) this.presentedBearLighting = lighting;
+      });
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
       const ocean = this.ocean!, sky = this.sky!, tracking = this.sunTracking!;
@@ -440,6 +457,7 @@ export class SceneView {
     }
     this.stats?.end();
     if (evidence) this.cameraEvidence?.record(evidence);
+    if (lighting) this.presentedBearLighting = lighting;
   }
 
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
