@@ -46,6 +46,7 @@ export function requiredProbes(suite, backend) {
     requirement('daylight-lighting.spec.mjs', 'GPU-06 daylight and numeric cloud transmission on actual requested backend', [
       { name: 'gpu06-lighting-witness', actual: backend, status: 'verified', bound: true, daylight: true },
     ]),
+    requirement('wg04-playable-night.spec.mjs', 'WG-04 actual playable polar night on the requested backend', [{ name: 'wg04-playable-night', actual: backend, bound: true, playableNight: true }]),
     requirement('node-night-sky.spec.mjs', 'VQ-07 node night sky responds to explicit time and celestial visibility', [
       { name: 'vq07-night-evidence', bound: true, night: true },
     ]),
@@ -72,6 +73,16 @@ function matches(w, value, head, backend) {
   if (w.bound && (value.head !== head || (value.requested !== backend && !w.brash && !w.farBerg))) return false;
   if (w.actual && value.actual !== w.actual) return false;
   if (w.status && value.status !== w.status) return false;
+  if (w.playableNight) return value.status === 'playable-night' && value.light === 'aurora'
+    && value.quality === 'low' && value.seed === 123
+    && value.before?.backend === backend && value.before.phase === 'ready'
+    && value.after?.backend === backend && value.after.phase === 'ready'
+    && (backend !== 'webgpu' || [value.before, value.after].every(g => g.gpuFailure === null && g.gpuFramesCompleted > 0))
+    && value.draws > 0 && value.triangles > 0
+    && Number.isInteger(value.airborneTick) && value.airborneTick > 0
+    && Number.isInteger(value.frozenTick) && value.frozenTick >= value.airborneTick
+    && value.pausedTick === value.frozenTick && value.canvasRemoved === true
+    && Array.isArray(value.errors) && value.errors.length === 0;
   if (w.playableLoss) return validPlayableLoss(value, head);
   if (w.core && !validCoreWitness(w.name, value, backend)) return false;
   if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)
