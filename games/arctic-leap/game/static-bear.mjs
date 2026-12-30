@@ -10,7 +10,8 @@ const game = fileURLToPath(new URL('./', import.meta.url));
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const { resolveStage, gitReader, sha256 } = factory;
 const models = ['arctic-fish', 'ice-floe-a', 'ice-floe-b', 'ice-floe-c', 'ice-floe-d', 'ice-floe-e', 'iceberg'];
-const publicRoot = 'games/arctic-leap/game/public/models/';
+const backdrops = ['fjord-daylight.webp', 'fjord-overcast.webp', 'fjord-golden-hour.webp', 'fjord-aurora.webp', 'fjord-land.png'];
+const publicRoot = 'games/arctic-leap/game/public/';
 const modes = new Map([['bear-dev','DEV'], ['bear-tst','TST'], ['bear-prd','PRD']]);
 function requireCondition(condition, message) {
   if (!condition) throw new Error('Staged build: ' + message);
@@ -66,11 +67,16 @@ export function selectStaticBear({stage, commit, gameCommit, read, resolve = res
   for (const id of models) {
     for (const extension of ['glb','levels']) {
       const file = id + '.' + extension;
-      const bytes = read(gameCommit, publicRoot + file);
+      const bytes = read(gameCommit, publicRoot + 'models/' + file);
       requireCondition(Buffer.isBuffer(bytes), 'missing companion model ' + file);
       if (extension === 'glb') checkGlb(bytes); else checkLevels(bytes);
       files.set('models/' + file, bytes);
     }
+  }
+  for (const file of backdrops) {
+    const bytes = read(gameCommit, publicRoot + 'backdrops/' + file);
+    requireCondition(Buffer.isBuffer(bytes) && (file.endsWith('.png') ? bytes.toString('latin1', 1, 4) === 'PNG' : bytes.toString('latin1', 8, 12) === 'WEBP'), 'missing backdrop picture ' + file);
+    files.set('backdrops/' + file, bytes);
   }
   const receipt = {
     schemaVersion: 1, stage, releaseEligible: false,

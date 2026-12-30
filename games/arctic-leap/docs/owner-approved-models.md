@@ -1,4 +1,4 @@
-# Models approved by the owner
+# Models and pictures approved by the owner
 
 On 28 December 2026 the owner of the repository decided that five models may ship with the game, as an exception to the production stop (#60, #70). On 30 December 2026 the owner allowed new ice floe models as well ([below](#three-more-ice-floes)). All eight are in [`game/public/models/`](../game/public/models), and the legacy prototype build includes them. Explicit non-release staged builds replace only the bear with a selected DEV/TST runtime pair; this does not approve the replacement or extend the owner exception.
 
@@ -18,8 +18,22 @@ The ten floes of a course shared two models, so the ice looked repetitive (#325)
 
 That is permission to make new floe models and to change courses with them. It is not approval of exact files. The owner approves the three files `ice-floe-c.glb`, `ice-floe-d.glb` and `ice-floe-e.glb`, with the hashes above, by merging the pull request that adds them; until then they are a proposal. The five earlier files are unchanged.
 
+## Pictures of the distant land
+On 30 December 2026 the owner played a test build with a prerendered fjord as the distant land (#764). Asked "Put the new fjord backdrop in the real Arctic Leap?", the owner chose "Yes, in all lights": daylight, overcast, golden hour and night, with these pictures allowed in the release guard. The owner approves the exact files below by merging the pull request that adds them. They are in [`game/public/backdrops/`](../game/public/backdrops).
+
+| File | SHA-256 |
+|---|---|
+| `fjord-daylight.webp` | `2a7424ef7f65aebe6bc2c2190c65d03c117b19b5ccecb61a9d044c1582dca65c` |
+| `fjord-overcast.webp` | `7f3b89da1ffc1a00816af7eb2e9a60811f9d8a01ec84b2c71540054f604fb277` |
+| `fjord-golden-hour.webp` | `80450ad05591aa6b065026b67562def5430131922f6b7ab89421316d5960e1cb` |
+| `fjord-aurora.webp` | `39b2f67aecc76adf6f5bc93b3c3df5d3f4c5cae7834b56bcbc5e589643cd2ada` |
+| `fjord-land.png` | `7410e29443a5ce9ae2bb8925caf203f7e5fae45bfa4c011ae17a20ce0f204e33` |
+
+They are original procedural work from this repository: renders of the landscape of the [Arctic Factory](../../../arctic-factory/README.md), without outside images, models or measurements. How to make them again is described with [its panorama tool](../../../arctic-factory/runtime/README.md). A changed picture needs the owner's approval again, and its new hash here and in the [release guard](../../../arctic-factory/tests/release_guard.py). Nothing else of the Arctic Factory may be in a game.
+
 ## What the exception covers
 - Exactly these files, and the `.levels` files that `npm run models` calculates from them. A changed model needs the owner's approval again, and its new hash in this table. The bear was replaced seven times, each time by a version that the owner approved.
+- The five pictures of the distant land, exactly as listed.
 - Use in the game only. Everything else in the inventory stays under the production stop, including the sounds. The rules for `candidates/` and `assets/`, and their validation, are unchanged.
 
 ## Development revisions

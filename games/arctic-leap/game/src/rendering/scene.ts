@@ -40,6 +40,7 @@ import { Ocean, surface, swellAt } from './ocean';
 import { swimWake } from './swim-wake';
 import type { Quality } from './quality';
 import { Scenery } from './scenery';
+import type { Backdrop } from './backdrop';
 import { Contact } from './contact';
 import { useFilm } from './film';
 import { Snow } from './snow';
@@ -193,7 +194,7 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment, private readonly cameraBatch = false) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment, private readonly cameraBatch = false, backdrop?: Backdrop | null) {
     const nodes = native?.graphics, parts = native?.parts;
     this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
@@ -251,7 +252,9 @@ export class SceneView {
     if (renderer && this.ocean) fishWaterLight(this.fish, this.ocean.floes, profile.night?.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
-    this.scenery = new Scenery(course, quality, assets, profile, parts);
+    this.scenery = new Scenery(course, quality, assets, profile, parts,
+      // Too wide for some old phones, which then keep the painted land.
+      backdrop && (renderer?.capabilities.maxTextureSize ?? Infinity) >= backdrop.columns ? backdrop : null);
     this.scene.add(this.scenery.group);
     // Static iceberg bounds are computed once; floe proxies follow the exact interpolated render pose.
     this.cameraObstacles = new CameraObstacles(course, this.scenery.icebergs.map(berg => new Box3().setFromObject(berg)));

@@ -40,6 +40,7 @@ const host: HostAdapter = {
   assetBaseUrl: new URL(drafts ? 'drafts/' : 'models/', document.baseURI).href,
   models: shapes ? [] : drafts ? DRAFT_MODELS : MODEL_IDS,
   levels: !drafts,
+  ...(shapes ? {} : { backdropBaseUrl: new URL('backdrops/', document.baseURI).href }),
   sounds: DRAFT_SOUNDS,
   onExit() {
     container.hidden = true;
