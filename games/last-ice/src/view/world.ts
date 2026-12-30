@@ -78,6 +78,7 @@ export class World {
   get night() { return this.nature.night; } set night(v: number) { this.nature.night = v; }
   sink(wet: boolean) { this.nature.sink(wet); }
 
+  dispose() { this.shadows.dispose(); }
   /** Draws the shadows. Comes before anything else of a picture is drawn, but after `update`. */
   shade() { const { sun, around } = this.nature; this.shadows.draw({ toSun: this.nature.toSun, color: sun.color, intensity: sun.intensity }, around, this.lights); }
   /** Everything that lights the air, and with it steam, snow and beams. */

@@ -45,7 +45,7 @@ function lost(why: string, again = false) {
   failure = why; console.error(`The graphics card is lost: ${why}`); playing = false; sound.pause(true); if (document.pointerLockElement) document.exitPointerLock();
   const auto = requested === 'auto' && graphics?.backend === 'webgpu', all = [...losses(), Date.now(), ...(again && auto ? [Date.now()] : [])];
   try { sessionStorage.setItem(LOSSES, JSON.stringify(all)); } catch { /* Then it cannot count, and must not reload. */ }
-  if (losses().length === all.length && (auto || (!again && all.length < 3))) { location.reload(); return; }
+  if (losses().length === all.length && (auto || (!again && all.length < (requested === 'webgpu' ? 2 : 3)))) { location.reload(); return; }
   menu.hidden = false; hud.hidden = true; start.disabled = true; start.textContent = 'The graphics card has stopped'; $('pitch').textContent = 'Reload the page to go on where the game was last saved.';
 }
 // A page that closes also loses its graphics card.
@@ -77,7 +77,7 @@ addEventListener('resize', resize);
 
 function build(save?: Save, level = save?.level ?? 1) {
   world?.scene.traverse((o) => { const g = (o as unknown as { geometry?: { dispose(): void } }).geometry; g?.dispose(); });
-  pipeline?.dispose(); prints?.dispose();
+  world?.dispose(); pipeline?.dispose(); prints?.dispose();
   game = new Game(save, level); heard.clear(); lines.length = 0;
   LITE.value = stored.low ? 1 : 0;
   world = new World(game, models, renderer);
