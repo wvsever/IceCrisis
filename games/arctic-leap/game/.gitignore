@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-staged/
 test-results/
 playwright-report/
 drafts/

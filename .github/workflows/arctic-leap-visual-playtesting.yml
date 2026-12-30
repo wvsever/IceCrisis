@@ -26,7 +26,7 @@ on:
         options: [both, webgpu, webgl2]
         default: both
       build_run:
-        description: Successful exact-head Game QA run ID (blank = discover or rebuild)
+        description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
         type: string
         required: false
   pull_request:
@@ -35,6 +35,11 @@ on:
       - 'games/arctic-leap/game/src/**'
       - 'games/arctic-leap/game/public/**'
       - 'games/arctic-leap/game/ci/visual-playtesting/**'
+      - 'games/arctic-leap/game/e2e/visual-capture*'
+      - 'games/arctic-leap/game/e2e/runtime-evidence*'
+      - 'games/arctic-leap/game/playwright.visual-capture.config.mjs'
+      - 'games/arctic-leap/game/playwright.gpu-ci.config.mjs'
+      - 'games/arctic-leap/docs/owner-approved-models.md'
       - 'games/arctic-leap/game/package*.json'
       - 'games/arctic-leap/game/vite.config.ts'
       - 'games/arctic-leap/game/staged-bear.mjs'
@@ -63,6 +68,7 @@ jobs:
       profile: ${{ steps.plan.outputs.profile }}
       matrix: ${{ steps.plan.outputs.matrix }}
       proceed: ${{ steps.plan.outputs.proceed }}
+      adapter: ${{ steps.plan.outputs.adapter }}
     steps:
       - name: Validate selection before checkout
         shell: bash
@@ -85,6 +91,9 @@ jobs:
           sparse-checkout: games/arctic-leap/game
       - name: Freeze exact checkout, model and capture scope
         id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -96,18 +105,32 @@ jobs:
           [[ "$registered" =~ ^[0-9a-f]{64}$ && "$revision" == "$registered" ]]
           [[ -z "$REQUESTED_REVISION" || "$revision" == "$REQUESTED_REVISION" ]]
           proceed=true
-          if [[ "$PROFILE" != preflight && ! -f games/arctic-leap/game/ci/visual-playtesting/capture.mjs ]]; then
-            echo "::notice::Capture entry point not integrated; no new visual evidence."
-            proceed=false
-            [[ "$GITHUB_EVENT_NAME" == pull_request ]] || exit 1
+          adapter=none
+          if [[ "$PROFILE" == targeted && -f games/arctic-leap/game/playwright.visual-capture.config.mjs ]]; then
+            adapter=playwright
+          elif [[ "$PROFILE" != preflight ]]; then
+            echo "::notice::Requested capture profile is not integrated; no new visual evidence."
+            if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then exit 1; fi
+            # Verify infrastructure edits even before the capture engine lands.
+            # Unrelated visual edits still avoid an unnecessary build.
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            workflow=.github/workflows/arctic-leap-visual-playtesting.yml
+            base_blob="$(gh api "repos/$GITHUB_REPOSITORY/contents/$workflow?ref=$BASE_SHA" --jq .sha)"
+            head_blob="$(git rev-parse "$HEAD_SHA:$workflow")"
+            if [[ "$base_blob" != "$head_blob" ]]; then
+              PROFILE=preflight
+              echo "::notice::Infrastructure change: verifying build only."
+            else
+              proceed=false
+            fi
           fi
           case "$BACKENDS" in
             both) matrix='["webgpu","webgl2"]' ;;
             webgpu) matrix='["webgpu"]' ;;
             webgl2) matrix='["webgl2"]' ;;
           esac
-          printf 'head=%s\nrevision=%s\nprofile=%s\nmatrix=%s\nproceed=%s\n' \
-            "$HEAD_SHA" "$revision" "$PROFILE" "$matrix" "$proceed" >> "$GITHUB_OUTPUT"
+          printf 'head=%s\nrevision=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\n' \
+            "$HEAD_SHA" "$revision" "$PROFILE" "$matrix" "$proceed" "$adapter" >> "$GITHUB_OUTPUT"
           printf '## Optional visual playtest\n\nCommit: %s\n\nModel: legacy / %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
             "$HEAD_SHA" "$revision" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
   build:
@@ -145,7 +168,9 @@ jobs:
           endpoint="repos/$GITHUB_REPOSITORY/actions"
           run="$REQUESTED_RUN"
           id=""
-          if [[ -z "$run" ]]; then
+          if [[ "$run" == off ]]; then
+            run=""
+          elif [[ -z "$run" ]]; then
             run="$(gh api --method GET "$endpoint/workflows/arctic-leap-game.yml/runs" \
               -f head_sha="$HEAD_SHA" -f status=success -f per_page=20 \
               --jq '.workflow_runs | map(select(.conclusion == "success")) | first | .id // empty')"
@@ -239,6 +264,7 @@ jobs:
       VPT_MODEL_STAGE: legacy
       VPT_MODEL_REVISION: ${{ needs.plan.outputs.revision }}
       VPT_PROFILE: ${{ needs.plan.outputs.profile }}
+      VPT_ADAPTER: ${{ needs.plan.outputs.adapter }}
       GPU_CI_BACKEND: ${{ matrix.backend }}
     defaults:
       run:
@@ -258,6 +284,7 @@ jobs:
           sparse-checkout: |
             games/arctic-leap/game
             games/arctic-leap/factory
+            games/arctic-leap/docs
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -307,13 +334,36 @@ jobs:
           mkdir -p "$VPT_OUTPUT"
           cp "$VPT_BUILD_ORIGIN" "$VPT_OUTPUT/ci-build-origin.json"
           date +%s > "$RUNNER_TEMP/vpt-start"
+          test "$VPT_ADAPTER" = playwright
+          # Keep the B-engine witness separate from the F/G catalogue manifest.
+          # The targeted profile captures original full-resolution PNGs.
+          unset VPT_SMOKE
+          set +e
           if [[ "$GPU_CI_BACKEND" == webgpu ]]; then
-            xvfb-run -a -s '-screen 0 1920x1080x24' node ci/visual-playtesting/capture.mjs 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
+            xvfb-run -a -s '-screen 0 1920x1080x24' npx --no-install playwright test --config playwright.visual-capture.config.mjs --forbid-only 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
           else
-            node ci/visual-playtesting/capture.mjs 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
+            npx --no-install playwright test --config playwright.visual-capture.config.mjs --forbid-only 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
           fi
-          test -s "$VPT_OUTPUT/manifest.json"
+          status=$?
+          set -e
+          if [[ -d test-results/visual-capture ]]; then
+            cp -a test-results/visual-capture "$VPT_OUTPUT/"
+          fi
+          printf 'Playwright exit status: %s\n' "$status" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$status" == 0 ]]
+          test -n "$(find "$VPT_OUTPUT" -type f -name capture-run.json -print -quit)"
+          test -n "$(find "$VPT_OUTPUT" -type f -name repeatability.json -print -quit)"
           test -n "$(find "$VPT_OUTPUT" -type f -name '*.png' -print -quit)"
+          echo "Targeted engine witness only; full catalogue and independent review remain outstanding." >> "$GITHUB_STEP_SUMMARY"
+      - name: Recover partial Playwright evidence after failure
+        if: always() && !cancelled()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$VPT_OUTPUT"
+          if [[ -d test-results/visual-capture && ! -e "$VPT_OUTPUT/visual-capture" ]]; then
+            cp -a test-results/visual-capture "$VPT_OUTPUT/"
+          fi
       - name: Bound and report diagnostic and capture payload
         if: always() && !cancelled()
         id: budget
