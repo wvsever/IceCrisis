@@ -5,6 +5,8 @@ import math
 from pathlib import Path
 import sys
 
+# Blender's --python launcher does not add the script directory to sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pb12_static as static
 
 PROFILE = "pb12-locomotion-neutral-v1"
