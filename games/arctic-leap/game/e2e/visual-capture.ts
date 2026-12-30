@@ -1,8 +1,6 @@
 /** Browser-only test orchestration. Never imported by the game bundle. */
 import type { Browser, Page } from '@playwright/test';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { mkdir, readFile, writeFile, join, checkoutHead, environment } from './visual-capture-io.mjs';
 import type { DebugView } from '../src/game';
 import { MODEL_IDS } from '../src/assets/ids';
 import type { Course } from '../src/simulation/course';
@@ -77,8 +75,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   if (base.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(base.hostname) || base.pathname !== '/' ||
       base.username || base.password || base.search || base.hash)
     throw new Error('Capture requires a local verified game preview origin');
-  const actualHead = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  if (process.env.CI || process.env.HEAD_SHA) requireExactHead(process.env.HEAD_SHA ?? '', actualHead);
+  const actualHead = checkoutHead();
+  if (environment.CI || environment.HEAD_SHA) requireExactHead(environment.HEAD_SHA ?? '', actualHead);
   await mkdir(run.outputDir, { recursive: false });
   const errors: string[] = [], receipts: Promise<AssetReceipt>[] = [];
   let context: Awaited<ReturnType<Browser['newContext']>> | undefined;

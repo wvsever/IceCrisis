@@ -1,15 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
 
 /** Explicit opt-in; default Playwright testMatch does not include .vpt.ts. */
 test('repeat actual playable screenshot in fresh isolated browser contexts', async ({ browser, baseURL }, info) => {
-  const backend = process.env.GPU_CI_BACKEND;
+  const backend = environment.GPU_CI_BACKEND;
   if (backend !== 'webgpu' && backend !== 'webgl2') throw new Error('Explicit backend required');
   const settings: CaptureSettings = { seed: 20261227, backend, quality: 'low', light: 'daylight',
-    camera: 'steady', viewport: process.env.VPT_SMOKE === '1' ? { width: 640, height: 360 } : { width: 1920, height: 1080 }, dpr: 1,
+    camera: 'steady', viewport: environment.VPT_SMOKE === '1' ? { width: 640, height: 360 } : { width: 1920, height: 1080 }, dpr: 1,
     model: { stage: 'legacy-approved', revision: '9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad',
       sha256: 'd86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a' } };
   const out = info.outputPath('vpt');
