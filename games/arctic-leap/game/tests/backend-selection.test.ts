@@ -22,7 +22,7 @@ describe('startup backend admission', () => {
     expect(result.session).toBe(native);
     expect(native.dispose).not.toHaveBeenCalled();
   });
-  it.each(['insecure-context', 'api-unavailable', 'fallback', 'initialization-failed', 'timed-out', 'device-lost'] as const)(
+  it.each(['insecure-context', 'api-unavailable', 'fallback', 'initialization-failed', 'timed-out', 'device-lost', 'adapter-unavailable', 'device-requirements'] as const)(
     'reports %s and only falls back in automatic mode', async status => {
       const open = async () => ({ status });
       expect((await admitBackend('auto', true, true, 1024, open)).selection).toEqual({ requested: 'auto', selected: 'webgl2', reason: status });

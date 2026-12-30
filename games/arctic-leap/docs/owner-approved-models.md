@@ -1,6 +1,6 @@
 # Models approved by the owner
 
-On 28 December 2026 the owner of the repository decided that five models may ship with the game, as an exception to the production stop (#60, #70). They are in [`game/public/models/`](../game/public/models), and every build includes them.
+On 28 December 2026 the owner of the repository decided that five models may ship with the game, as an exception to the production stop (#60, #70). They are in [`game/public/models/`](../game/public/models), and the legacy prototype build includes them. Explicit non-release staged builds replace only the bear with a selected DEV/TST runtime pair; this does not approve the replacement or extend the owner exception.
 
 | File | SHA-256 | Factory revision |
 |---|---|---|

@@ -6,6 +6,7 @@ import { writeRuntimeEvidence, sha256 } from '../e2e/runtime-evidence.mjs';
 import { MODEL_IDS } from '../src/assets/ids';
 import { writeFile } from 'node:fs/promises';
 import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
+import { summarizeBearLighting } from '../e2e/bear-lighting-witness';
 
 // Both real gameplay renderers in the existing SwiftShader lane, same browser
 // executable/flags and exact static build. Separate processes isolate devices;
@@ -63,8 +64,8 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
         expect(assets.map(a => a.path).sort()).toEqual([...expectedPaths].sort());
         const shots = [];
         const replayAt = performance.now();
-        const { actualControls, trace } = await driveTape(page, identity.course, tape, {
-          ticks: [0, 18, 19, tape.length],
+        const { actualControls, trace, lightingFrames } = await driveTape(page, identity.course, tape, {
+          ticks: [0, 18, 19, tape.length], lighting: 'daylight',
           async at(tick) {
             const checkpointAt = performance.now();
             // WebGL only queues its frames. On a software adapter the queue takes seconds to draw,
@@ -74,7 +75,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
               gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
             });
             const before = await page.evaluate(() => ({ state: structuredClone(window.arcticLeap.state()),
-              graphics: window.arcticLeap.graphics(), drawn: window.arcticLeap.drawn(), aim: window.arcticLeap.aim() }));
+              graphics: window.arcticLeap.graphics(), drawn: window.arcticLeap.drawn(), aim: window.arcticLeap.aim(), bearLighting: window.arcticLeap.bearLighting() }));
             expect(before.state.tick).toBe(tick);
             expect(before.drawn.passes.main.calls).toBeGreaterThan(0);
             expect(before.drawn.passes.main.triangles).toBeGreaterThan(0);
@@ -88,10 +89,15 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
             expect(await page.evaluate(() => window.arcticLeap.state())).toEqual(before.state);
             await info.attach(name, { path, contentType: 'image/png' });
             shots.push({ tick, file: name, bytes: png.byteLength, sha256: sha256(png), aim: before.aim,
-              graphics: before.graphics, passes: before.drawn.passes });
+              graphics: before.graphics, passes: before.drawn.passes, bearLighting: before.bearLighting });
             timing.checkpoints.push({ tick, durationMs: performance.now() - checkpointAt });
           },
         });
+        expect(lightingFrames.length).toBe(tape.length+1);
+        for (const shot of shots) expect(shot.bearLighting).toEqual(lightingFrames[shot.tick]);
+        const lightingSummary = summarizeBearLighting(lightingFrames);
+        expect(lightingSummary.map(s=>s.mode)).toContain('air');
+        expect(lightingFrames[0].applied.strength).toBeGreaterThan(1);
         timing.replayIncludingCheckpointsMs = performance.now() - replayAt;
         timing.replayExcludingCheckpointsMs = Math.max(0, timing.replayIncludingCheckpointsMs -
           timing.checkpoints.reduce((sum, item) => sum + item.durationMs, 0));
@@ -107,13 +113,13 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
           expect(final.graphics.nodePresentedFrames).toBeGreaterThanOrEqual(final.graphics.gpuFramesCompleted);
         }
         const restartAt = performance.now();
-        const restarted = await restartAndExit(page, initial);
+        const restarted = await restartAndExit(page, initial, true);
         timing.restartAndExitMs = performance.now() - restartAt;
         expect(await page.evaluate(() => window.arcticLeap.graphics().phase)).toBe('disposed');
         expect(errors).toEqual([]);
         expect(external).toEqual([]);
         expect(assetReads.length).toBe(assetReadsAtStartup);
-        return { browser: browser.version(), identity, initial, controls: actualControls, trace, shots, final, restarted, errors, external, assets };
+        return { browser: browser.version(), identity, initial, controls: actualControls, trace, shots, final, restarted, errors, external, assets, lightingFrames, lightingSummary };
       } finally { await context.close(); }
     } finally {
       await browser.close();

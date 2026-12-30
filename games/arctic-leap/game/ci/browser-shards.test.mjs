@@ -106,7 +106,7 @@ test('all profiles partition every identity exactly once and keep grouped tests 
     assert.deepEqual(p,plan([...fixtures].reverse(),profile));
     assert.equal(p.regular.length,layout.regular);
     assert.equal(p.estimatedSeconds.length,profile);
-    assert.deepEqual(p.crossingLanes,profile===2?[1,2]:profile===3?[3,2]:[profile-1,profile]);
+    assert.deepEqual(p.crossingLanes,profile===2?[1,2]:profile===3?[3,2]:profile===4?[4,3]:[4,5]);
     assert.deepEqual([...p.fixedCrossings,...p.regular.flat()].map(selector).sort(),fixtures.map(selector).sort());
     assert.ok(p.regular.every(s=>s.length));
     assert.ok(p.regular.some(s=>s.filter(x=>x.file==='e2e/new.spec.ts').length===2));
@@ -149,6 +149,24 @@ test('three-runner profile isolates the canonical crossing and accounts for the 
   assert.equal(p.estimatedSeconds.reduce((a,b)=>a+b,0),plan(fixtures,2).estimatedSeconds.reduce((a,b)=>a+b,0));
   assert.ok(p.estimatedSeconds[1]>=147);
   assert.deepEqual(p.fixedCrossings,plan(fixtures,5).fixedCrossings);
+});
+
+test('four-runner layout balances regular work across three lanes and shares only the proxy crossing',()=>{
+  const p=plan(fixtures,4);
+  assert.deepEqual(profileLayout(4),{regular:3,crossingLanes:[4,3]});
+  assert.equal(p.regular.length,3);
+  assert.equal(p.estimatedSeconds[3],447);
+  assert.ok(p.estimatedSeconds[2]>147);
+  assert.equal(p.estimatedSeconds.reduce((a,b)=>a+b,0),plan(fixtures,5).estimatedSeconds.reduce((a,b)=>a+b,0));
+  assert.deepEqual(p.fixedCrossings,plan(fixtures,5).fixedCrossings);
+  assert.deepEqual(p,plan([...fixtures].reverse(),4));
+});
+test('four-runner shared proxy layout can shorten the estimated critical path without adding runners',()=>{
+  const seconds=[183,211,194,126,122,121,113,108,51,41,40,36,33,28,25,24,21,17,16,15,12,10,10,9,8,7,4,3,2,2,1].sort((a,b)=>b-a);
+  const old=balance(seconds,[31,0]);
+  const next=balanceThree(seconds,[31,0,185]);
+  assert.ok(Math.max(...next.loads,634)<Math.max(...old.loads,634,185));
+  assert.equal(next.loads.reduce((a,b)=>a+b,0),old.loads.reduce((a,b)=>a+b,0)+185);
 });
 
 test('bounded three-way balancing improves the seeded greedy critical path',()=>{

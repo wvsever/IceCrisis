@@ -160,8 +160,10 @@ export function balanceThree(seconds,fixed) {
 
 export function profileLayout(profile) {
   if(![2,3,4,5].includes(profile)) throw new Error('Browser runner profile must be 2, 3, 4 or 5');
-  const regular=profile===5?3:2;
-  return {regular,crossingLanes:profile===2?[1,2]:profile===3?[3,2]:[profile-1,profile]};
+  // Four runners: dedicate one lane to the canonical crossing and pack
+  // the shorter proxy crossing with a third independently balanced regular lane.
+  const regular=profile>=4?3:2;
+  return {regular,crossingLanes:profile===2?[1,2]:profile===3?[3,2]:profile===4?[4,3]:[4,5]};
 }
 
 export function plan(tests,profile=2,calibration=null) {
@@ -172,7 +174,10 @@ export function plan(tests,profile=2,calibration=null) {
   const fixed=crossings.map(name=>all.filter(t=>replay(t)&&title(t)===name));
   if(fixed.some(x=>x.length!==1)) throw new Error('Exactly one mandatory crossing of each kind required');
   const crossingSeconds=[observed.get(key(fixed[0][0]))??447,observed.get(key(fixed[1][0]))??147];
-  const fixedLoads=profile===2?[crossingSeconds[0]+31,crossingSeconds[1]]:profile===3?[31,crossingSeconds[1]]:[31,...new Array(layout.regular-1).fill(0)], groups=new Map();
+  const fixedLoads=Array.from({length:layout.regular},(_,i)=>i===0?31:0), groups=new Map();
+  for(const [index,lane] of layout.crossingLanes.entries()) {
+    if(lane<=layout.regular) fixedLoads[lane-1]+=crossingSeconds[index];
+  }
   for(const t of all.filter(t=>!replay(t))) {
     // Only reviewed independent top-level tests are split. If a reviewed file
     // introduces nested suites, keep the entire file together conservatively.
@@ -190,7 +195,11 @@ export function plan(tests,profile=2,calibration=null) {
   const shards=Array.from({length:layout.regular},()=>[]);
   for(let i=0;i<ranked.length;i++) shards[assignment[i]].push(...ranked[i].items);
   if(shards.some(s=>!s.length)) throw new Error('Empty regular shard');
-  return {version:2,profile,crossingLanes:layout.crossingLanes,sourceRun:calibration?.runId??'52398034460',calibrationDigest:calibrationDigest(calibration),unknownTestSeconds:60,estimatedSeconds:profile===2?loads:profile===3?[...loads,crossingSeconds[0]]:[...loads,...crossingSeconds],
+  const estimatedSeconds=[...loads,...new Array(profile-layout.regular).fill(0)];
+  for(const [index,lane] of layout.crossingLanes.entries()) {
+    if(lane>layout.regular) estimatedSeconds[lane-1]=crossingSeconds[index];
+  }
+  return {version:3,profile,crossingLanes:layout.crossingLanes,sourceRun:calibration?.runId??'52398034460',calibrationDigest:calibrationDigest(calibration),unknownTestSeconds:60,estimatedSeconds,
     fixedCrossings:fixed.map(x=>x[0]),regular:shards.map(canonical)};
 }
 // Comparative estimates are scheduling advice only. They are not a hosted
