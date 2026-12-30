@@ -36,7 +36,7 @@ const cases = [
   ['13-village-clear', .088, 3, 4.2, .125, shore(.125,-1,8), 3, 65],
   ['14-walrus-detail', .888, -8, 2.8, .888, shore(.888,-1,4), 1.5, 43],
 ];
-const manifest = { schema: 1, commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, captures, issues };
+const manifest = { schema: 1, commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, expectedCases: cases.map(([id]) => id), captures, issues };
 try {
   const deadline = Date.now() + 60_000;
   while (true) {
