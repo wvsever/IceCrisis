@@ -1,23 +1,13 @@
 import { Mesh, type BufferGeometry } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraPosition, dFdx, dFdy, float, Fn, fwidth, If, mix, normalWorldGeometry, positionWorld, select, smoothstep, vec2, vec3 } from 'three/tsl';
-import { DAYLIGHT, type LightProfile } from './light';
+import { DAYLIGHT, underSky, type LightProfile } from './light';
+import { skyHash2D as hash, skyNoise2D as noise } from './shaders/noise';
 import { HORIZON_RISE } from './sky';
 import { BERG_AIR } from './film';
 import { atmosphericResponseNode, daylightHazeNode } from './webgpu-lighting';
 import type { QualityName } from './quality';
 
-/** The same hash and noise as the WebGL shader in scenery.ts, so that every crack and slab lies in the same place. */
-const hash = Fn(([p]: [Node<'vec2'>]) => {
-  const q = vec3(p.x, p.y, p.x).mul(0.1031).fract().toVar();
-  q.addAssign(q.dot(q.yzx.add(33.33)));
-  return q.x.add(q.y).mul(q.z).fract();
-});
-const noise = Fn(([p]: [Node<'vec2'>]) => {
-  const i = p.floor().toVar(), f = p.fract().toVar(), u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2))).toVar();
-  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x),
-    mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y);
-});
 /** Ice breaks off in upright slabs: a lean for the slab at this place, and how close its edge is. */
 const slab = Fn(([along, id]: [Node<'float'>, Node<'float'>]) => {
   const cell = along.floor().toVar(), at = along.sub(cell).toVar();
@@ -40,7 +30,7 @@ export function createFarBergNodeMaterial(quality: QualityName = 'medium', light
   const sunwards = vec3(light.sun.direction.x, light.sun.direction.y, light.sun.direction.z);
   const sunColor = vec3(light.sun.color.r, light.sun.color.g, light.sun.color.b);
   // Colours in the shade have to be dimmed at night, or they would glow.
-  const fill = light.night?.fill ?? [1, 1, 1], dim = (r: number, g: number, b: number) => vec3(r * fill[0], g * fill[1], b * fill[2]);
+  const dim = (r: number, g: number, b: number) => vec3(...underSky(light, r, g, b));
   material.colorNode = Fn(() => {
     const local = attribute('aLocal', 'vec4'), world = positionWorld;
     const view = world.sub(cameraPosition).toVar(), distance = view.length().toVar(), smoothed = normalWorldGeometry.normalize().toVar();

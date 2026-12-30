@@ -4,7 +4,7 @@ import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, positionGeometry,
   smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { DAYLIGHT, type LightProfile } from '../light';
+import { DAYLIGHT, speckLight, underSky, type LightProfile } from '../light';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 
@@ -60,8 +60,8 @@ export function printNodeMaterial(uniforms: EffectUniforms, floes: readonly Vect
   const fade = active.mul(validFloe).mul(look.x).mul(float(1).sub(smoothstep(0.45, 1, progress)))
     .mul(smoothstep(0, 0.1, age));
   material.opacityNode = total.clamp(0, 1).mul(varying(fade));
-  const white = vec3(light.sun.color.r, light.sun.color.g, light.sun.color.b).mul(0.5).add(vec3(0.20, 0.28, 0.38));
-  const color = mix(vec3(0.26, 0.43, 0.70), white.mul(1.12), lit.div(max(total, 0.001)));
+  const white = vec3(...speckLight(light));
+  const color = mix(vec3(...underSky(light, 0.26, 0.43, 0.70)), white.mul(1.12), lit.div(max(total, 0.001)));
   material.colorNode = mix(color, vec3(light.haze.r, light.haze.g, light.haze.b),
     smoothstep(40, 420, varying(distance)));
 
