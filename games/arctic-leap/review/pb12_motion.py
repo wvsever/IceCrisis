@@ -15,6 +15,12 @@ RESOLUTION = 512
 PREVIEW_COUNT = 8
 MAX_SAMPLES = 120
 CLIPS = ("walk", "run")
+JUMP_CLIPS = ("crouch", "launch", "airborne", "catch", "land")
+JUMP_PROFILE = "pb12-jump-neutral-v2"
+JUMP_ORTHO_SCALE = 2.4  # Wider fixed side view for extended airborne poses.
+JUMP_PREVIEW_COUNT = 6
+JUMP_TRANSITIONS = (("crouch", "launch"), ("launch", "airborne"),
+                    ("airborne", "catch"), ("airborne", "land"), ("catch", "land"))
 JOINTS = ("root", "body", "pelvis", "chest", "neck1", "head",
           "scapula.L", "scapula.R", "paw.L", "paw.R",
           "fingers.L", "fingers.R", "foot.L", "foot.R", "toes.L", "toes.R")
@@ -37,9 +43,44 @@ def trajectory(points):
             "loopEndpointDeltaMetres": math.dist(points[0], points[-1])}
 
 
-def clip_durations(doc):
+def endpoint_comparison(a, b):
+    """Compare independently evaluated clip endpoints; not runtime blends."""
+    left, right = a["jointHeadsMetres"], b["jointHeadsMetres"]
+    static.require(set(left) == set(right) and "root" in left, "Incompatible endpoint joints")
+    static.require(all(len(p) == 3 and all(math.isfinite(v) for v in p)
+                       for p in list(left.values()) + list(right.values())), "Invalid endpoint coordinates")
+    def relative(point, root):
+        return [v-r for v, r in zip(point, root)]
+    return {"rootDeltaMetres": math.dist(left["root"], right["root"]),
+            "jointDeltaMetres": {n: math.dist(left[n], right[n]) for n in sorted(left)},
+            "rootTranslationRelativeJointDeltaMetres":
+                {n: math.dist(relative(left[n], left["root"]), relative(right[n], right["root"]))
+                 for n in sorted(left)}}
+
+
+def vertical_summary(samples):
+    static.require(len(samples) >= 2, "Insufficient vertical samples")
+    heights = []
+    for sample in samples:
+        lo, hi = sample["bodyBoundsMetres"]
+        joints = sample["jointHeadsMetres"]
+        static.require(all(math.isfinite(v) for v in (lo[2], hi[2], joints["chest"][2],
+                                                       joints["pelvis"][2])) and hi[2] >= lo[2],
+                       "Invalid vertical geometry")
+        heights.append({"timeSeconds": sample["timeSeconds"], "bodyMinZMetres":lo[2],
+                        "bodyMaxZMetres":hi[2], "bodyVerticalSpanMetres":hi[2]-lo[2],
+                        "chestZMetres":joints["chest"][2], "pelvisZMetres":joints["pelvis"][2]})
+    return {"samples": heights,
+            "minimumChestZMetres": min(p["chestZMetres"] for p in heights),
+            "minimumPelvisZMetres": min(p["pelvisZMetres"] for p in heights),
+            "minimumBodyVerticalSpanMetres": min(p["bodyVerticalSpanMetres"] for p in heights),
+            "chestDropFromFirstMetres": heights[0]["chestZMetres"]-min(p["chestZMetres"] for p in heights),
+            "pelvisDropFromFirstMetres": heights[0]["pelvisZMetres"]-min(p["pelvisZMetres"] for p in heights)}
+
+
+def clip_durations(doc, clips=CLIPS):
     output = {}
-    for clip in CLIPS:
+    for clip in clips:
         matching = [a for a in doc.get("animations", []) if a.get("name") == clip]
         static.require(len(matching) == 1, "Missing or ambiguous source clip: " + clip)
         accessors = [doc["accessors"][s["input"]] for s in matching[0]["samplers"]]
@@ -53,7 +94,7 @@ def clip_durations(doc):
     return output
 
 
-def capture(path, identity, out):
+def capture(path, identity, out, suite="locomotion"):
     import bpy
     import numpy as np
     from mathutils import Vector
@@ -67,7 +108,10 @@ def capture(path, identity, out):
     from visual_qa import apng
 
     static.require(tuple(bpy.app.version) == (4, 5, 14), "Unqualified Blender version")
-    durations = clip_durations(static.glb_json(path.read_bytes()))
+    static.require(suite in ("locomotion", "jump"), "Unknown motion suite")
+    clips = CLIPS if suite == "locomotion" else JUMP_CLIPS
+    preview_count = PREVIEW_COUNT if suite == "locomotion" else JUMP_PREVIEW_COUNT
+    durations = clip_durations(static.glb_json(path.read_bytes()), clips)
     # Existing reader validates optional authored marker metadata. All source
     # clips are provided so markers on non-target clips are not misclassified.
     doc = static.glb_json(path.read_bytes())
@@ -155,7 +199,8 @@ def capture(path, identity, out):
         lights.append({"name":name,"location":list(obj.location),"energyWatts":energy,
                        "sizeMetres":size,"color":[1,1,1]})
     cam_data = bpy.data.cameras.new("PB12 motion side")
-    cam_data.type, cam_data.ortho_scale = "ORTHO", static.SCALE
+    camera_scale = static.SCALE if suite == "locomotion" else JUMP_ORTHO_SCALE
+    cam_data.type, cam_data.ortho_scale = "ORTHO", camera_scale
     cam_data.clip_start, cam_data.clip_end = .01, 20
     cam = bpy.data.objects.new("PB12 motion camera", cam_data)
     scene.collection.objects.link(cam)
@@ -165,7 +210,7 @@ def capture(path, identity, out):
 
     results = []
     images = []
-    for clip in CLIPS:
+    for clip in clips:
         reset()
         start, end = activate_clip(sources, clip)
         actual = (end - start) / FPS
@@ -209,15 +254,15 @@ def capture(path, identity, out):
         static.require(max_excursion > 1e-6, "No evaluated body motion: " + clip)
         loop = float(np.linalg.norm(previous-first, axis=1).max())
         frames = []
-        for i in range(PREVIEW_COUNT):
-            t = actual * i / (PREVIEW_COUNT - 1)
+        for i in range(preview_count):
+            t = actual * i / (preview_count - 1)
             bounds, _ = evaluate(t)
             for x in (bounds[0][0], bounds[1][0]):
                 for y in (bounds[0][1], bounds[1][1]):
                     for z in (bounds[0][2], bounds[1][2]):
                         uv = world_to_camera_view(scene, cam, Vector((x,y,z)))
                         static.require(.025 < uv.x < .975 and .025 < uv.y < .975 and uv.z > 0,
-                                       "Animated body outside fixed camera")
+                                       f"Animated body outside fixed camera: {clip} at {t:.6f}s, bounds={bounds}, uv={tuple(uv)}")
             target = out / f"{clip}-{i:02d}.png"
             scene.render.filepath = str(target)
             static.require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Render failed")
@@ -227,30 +272,55 @@ def capture(path, identity, out):
             images.append({"path":target.name,"sha256":static.digest(data),"bytes":len(data),
                            "clip":clip,"timeSeconds":t,"mode":"fur-on","view":"positive-x-side"})
         preview = out / f"{clip}-preview.png"
-        apng(frames, preview, round(actual * 1000 / (PREVIEW_COUNT - 1)))
+        apng(frames, preview, round(actual * 1000 / (preview_count - 1)))
         data = preview.read_bytes()
         images.append({"path":preview.name,"sha256":static.digest(data),"bytes":len(data),
                        "clip":clip,"mode":"sampled-apng-preview"})
         contact_report = measure_contacts(markers, [(s["timeSeconds"], s["jointHeadsMetres"])
                                                     for s in samples])
-        results.append({"clip":clip,"sourceDurationSeconds":expected,"importedDurationSeconds":actual,
+        record = {"clip":clip,"sourceDurationSeconds":expected,"importedDurationSeconds":actual,
                         "sampleRateHz":(len(times)-1)/actual,"samples":samples,
                         "jointTrajectories":{n:trajectory([s["jointHeadsMetres"][n] for s in samples])
                                              for n in joint_names},
                         "bodyMaxVertexStepMetres":max_step,"bodyMaxVertexExcursionMetres":max_excursion,
-                        "bodyLoopVertexDeltaMetres":loop,"offlineAuthoredJointContact":contact_report,
+                        "bodyEndpointVertexDeltaMetres":loop,"offlineAuthoredJointContact":contact_report,
                         "gameplayFloeContact":"NOT_MEASURED: no simulation or surface transforms",
-                        "previewFrameCount":PREVIEW_COUNT})
-    static.require(len(images) == 18, "Incomplete motion evidence")
+                        "previewFrameCount":preview_count}
+        if suite == "locomotion":
+            record["bodyLoopVertexDeltaMetres"] = loop
+        else:
+            # Jump phases need not loop. Do not label their endpoint distance
+            # as a defect or compare it against a locomotion loop threshold.
+            record["verticalGeometry"] = vertical_summary(samples)
+            for item in record["jointTrajectories"].values():
+                item["endpointDeltaMetres"] = item.pop("loopEndpointDeltaMetres")
+        results.append(record)
+    static.require(len(images) == len(clips) * (preview_count + 1)
+                   and len({im["path"] for im in images}) == len(images),
+                   "Incomplete or duplicate motion evidence")
     static.require(static.digest(path.read_bytes()) == identity["runtimeSHA256"], "Input changed")
-    report = dict(identity, profile=PROFILE, blender=bpy.app.version_string,
+    report = dict(identity, profile=PROFILE if suite == "locomotion" else JUMP_PROFILE,
+                  suite=suite, blender=bpy.app.version_string,
                   renderer="Cycles CPU", cameraWorldMatrix=[list(row) for row in cam.matrix_world],
-                  centerMetres=static.CENTER, orthoScaleMetres=static.SCALE, resolution=RESOLUTION,
+                  centerMetres=static.CENTER, orthoScaleMetres=camera_scale, resolution=RESOLUTION,
                   samples=static.SAMPLES, seed=0, exposure=0, toneMapping="AgX",
                   lights=lights, worldColor=[.22,.22,.22], worldStrength=.7,
-                  coverage={"M01":"PARTIAL_NOT_REVIEWED: walk/run only", "M04":"NOT_MEASURED: no gameplay contact"},
+                  coverage=({"M01":"PARTIAL_NOT_REVIEWED: walk/run only", "M04":"NOT_MEASURED: no gameplay contact"}
+                            if suite == "locomotion" else
+                            {"M02":"PARTIAL_NOT_REVIEWED: isolated authored jump phases only",
+                             "M04":"NOT_MEASURED: no gameplay contact"}),
                   limitations="Sparse preview APNGs include both endpoints; not continuous playback. Joint heads are not paw soles. No inferred stance, force, balance, clipping or quality verdict. Imported body vertex correspondence assumes fixed evaluated vertex order; metrics are offline diagnostics.",
                   clips=results, images=images, artisticVerdict="UNASSESSED")
+    if suite == "jump":
+        by_clip = {r["clip"]: r for r in results}
+        report["endpointComparisons"] = [
+            {"from": a, "to": b,
+             **endpoint_comparison(by_clip[a]["samples"][-1], by_clip[b]["samples"][0])}
+            for a, b in JUMP_TRANSITIONS]
+        report["jumpLimitations"] = ("Independent clips, not an actual runtime sequence; "
+            "endpoint distances remove root translation only, not orientation. "
+            "Chest/pelvis drops and vertical spans are geometric indicators, not compression forces, "
+            "collision, flight trajectory or proof of a successful fish catch.")
     (out / "motion-manifest.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 
 
@@ -258,13 +328,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--head", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--suite", choices=("locomotion", "jump"), default="locomotion")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)
     path, identity = static.preflight(args.head)
     out = args.out.resolve()
     static.require(not out.is_relative_to(static.ROOT) and out == args.out.absolute(),
                    "Output must be an unredirected directory outside repository")
     out.mkdir(parents=True, exist_ok=False)
-    capture(path, identity, out)
+    capture(path, identity, out, args.suite)
 
 
 if __name__ == "__main__":
