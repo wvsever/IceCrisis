@@ -56,6 +56,9 @@ describe('decoded bear instance provenance', () => {
     bound = new Data3DTexture(new Uint8Array(4), 1, 1, 1);
     expect(() => observeDecodedBear(root, shell)).toThrow('strand texture');
     bound = strands;
+    strands.generateMipmaps = !strands.generateMipmaps;
+    expect(() => observeDecodedBear(root, shell)).toThrow('strand texture');
+    strands.generateMipmaps = !strands.generateMipmaps;
     const compile = coat.onBeforeCompile;
     coat.onBeforeCompile = () => {};
     expect(() => observeDecodedBear(root, shell)).toThrow('shader configuration');

@@ -163,3 +163,23 @@ class ProvenanceTests(unittest.TestCase):
         p['frames'][0]['textureVariantIdentity'] = 'unverified'
         with self.assertRaises(ValueError):
             self.verify()
+
+    def test_fur_schema_5(self):
+        p = self.receipt['provenance']
+        p.update(schemaVersion=5, status='verified-served-build-decoded-fur-pipeline-and-backend')
+        witness = dict(tick=0, instance=dict(schemaVersion=3, source=dict(glbSha256='b'*64)))
+        p['frames'][0].update(bearInstance=witness,
+                             materialVariantIdentity='authorized-source-or-presentation-variant',
+                             textureVariantIdentity='decoded-source-pixel-digests-and-live-slot-identity',
+                             furPipelineIdentity='procedural-volume-digest-and-registered-shader-configuration')
+        self.receipt['captures'][0]['frame']['bearProvenance'] = copy.deepcopy(witness)
+        rows = [dict(path=path, type=kind, status=200, bytes=42, sha256='e'*64)
+                for path, kind in [('index.html', 'document'), ('assets/main.js', 'script'), ('assets/main.css', 'stylesheet')]]
+        self.receipt['build']['files'] = [{k: row[k] for k in ('path', 'bytes', 'sha256')} for row in rows]
+        p['servedBuild'] = dict(schemaVersion=1, status='verified-before-delivery', buildInventorySha256='d'*64,
+                                responseCount=len(rows), responses=rows,
+                                responseLedgerSha256=sha(json.dumps(rows, separators=(',', ':')).encode()))
+        self.assertEqual(self.verify()['schemaVersion'], 5)
+        p['frames'][0]['furPipelineIdentity'] = 'unverified'
+        with self.assertRaises(ValueError):
+            self.verify()

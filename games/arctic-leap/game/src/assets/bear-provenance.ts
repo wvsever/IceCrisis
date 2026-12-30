@@ -15,7 +15,7 @@ interface RegisteredFur extends FurVariant {
 }
 interface StrandImage { width: number; height: number; depth: number; data: Uint8Array }
 interface StrandFingerprint { image: StrandImage; data: Uint8Array; version: number; dimensions: number[];
-  bytes: number; sha256: string }
+  bytes: number; sha256: string; sampler: ReturnType<typeof strandSampler> }
 const nodeSlots = ['positionNode', 'colorNode', 'roughnessNode', 'normalNode', 'outputNode',
   'castShadowPositionNode', 'receivedShadowPositionNode'] as const;
 const nodeValues = (material: Material) => material as unknown as Record<string, unknown>;
@@ -108,6 +108,11 @@ export function registerDecodedBear(model: Object3D, source: DecodedBearSource):
 
 /** Called only at the actual fur material factory, not inferred from a shader
  * name or a lookalike material. No texture readback on the production path. */
+function strandSampler(texture: Texture) {
+  return { format: texture.format, type: texture.type, wrapS: texture.wrapS, wrapT: texture.wrapT,
+    wrapR: (texture as Texture & { wrapR?: number }).wrapR ?? null,
+    minFilter: texture.minFilter, magFilter: texture.magFilter, generateMipmaps: texture.generateMipmaps };
+}
 function strandFingerprint(texture: Texture): Promise<StrandFingerprint> {
   const cached = strandImages.get(texture);
   if (cached) return cached;
@@ -119,9 +124,9 @@ function strandFingerprint(texture: Texture): Promise<StrandFingerprint> {
     throw Error('Unsupported procedural strand texture');
   const data = image.data, version = texture.version, dimensions = [image.width, image.height, image.depth];
   // Snapshot exactly the CPU RGBA8 volume once; never hash in the render loop.
-  const bytes = data.slice();
+  const bytes = data.slice(), sampler = strandSampler(texture);
   const promise = decodedBytesSha256(bytes.buffer).then(sha256 => {
-    const result = { image, data, version, dimensions, bytes: bytes.byteLength, sha256 };
+    const result = { image, data, version, dimensions, bytes: bytes.byteLength, sha256, sampler };
     readyStrands.set(texture, result);
     return result;
   });
@@ -171,7 +176,8 @@ function observeFur(material: Material, fur: RegisteredFur) {
   if (!fingerprint || fur.boundStrands() !== fur.strands || image !== fingerprint.image ||
       image.data !== fingerprint.data || fur.strands.version !== fingerprint.version ||
       [image.width, image.height, image.depth].some((v, i) => v !== fingerprint.dimensions[i]) ||
-      image.data.byteLength !== fingerprint.bytes)
+      image.data.byteLength !== fingerprint.bytes ||
+      JSON.stringify(strandSampler(fur.strands)) !== JSON.stringify(fingerprint.sampler))
     throw Error('Unverified or substituted procedural strand texture');
   if (material.onBeforeCompile !== fur.compile || material.customProgramCacheKey !== fur.cacheKey ||
       (fur.programKey !== null && material.customProgramCacheKey() !== fur.programKey) ||
@@ -180,9 +186,7 @@ function observeFur(material: Material, fur: RegisteredFur) {
   return { kind: 'fur' as const, part: fur.part, soft: fur.soft, steps: fur.steps,
     strandDimensions: [...fingerprint.dimensions],
     strandTexture: { sha256: fingerprint.sha256, bytes: fingerprint.bytes, encoding: 'rgba8-volume',
-      dimensions: [...fingerprint.dimensions], format: fur.strands.format, type: fur.strands.type,
-      wrapS: fur.strands.wrapS, wrapT: fur.strands.wrapT, wrapR: (fur.strands as Texture & { wrapR?: number }).wrapR ?? null,
-      minFilter: fur.strands.minFilter, magFilter: fur.strands.magFilter, generateMipmaps: fur.strands.generateMipmaps },
+      dimensions: [...fingerprint.dimensions], ...fingerprint.sampler },
     shader: { pipeline: fur.pipeline, programKey: fur.programKey, nodeSlots: [...fur.nodes.keys()].sort() } };
 }
 export function registerBearWireMaterial(material: Material): void { wireVariants.add(material); }
