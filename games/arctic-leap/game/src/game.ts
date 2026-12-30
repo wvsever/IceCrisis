@@ -35,7 +35,7 @@ import { createGame, previewJump, stepGame, type Bear, type GameState, type Jump
 import { DEFAULT_SEED, generateCourse } from './world/generate';
 
 export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
-export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number; recovery?: ReturnType<RecoveryLifecycle<PreparedRecoveryScene<SceneView>>['diagnostics']>; lastDeviceLoss?: DeviceLoss | null; recoveryCleanupFailure?: string | null }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null; bearLighting(): ReturnType<SceneView['bearLightingReport']> }
+export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number; recovery?: ReturnType<RecoveryLifecycle<PreparedRecoveryScene<SceneView>>['diagnostics']>; lastDeviceLoss?: DeviceLoss | null; recoveryCleanupFailure?: string | null }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null; bearLighting(): ReturnType<SceneView['bearLightingReport']>; bearAnimation?(): ReturnType<SceneView['animationReport']>; bearProvenance(): ReturnType<SceneView['bearProvenanceReport']> }
 
 /** After a stall the game slows down instead of racing to catch up. */
 const MAX_STEPS = 5;
@@ -46,7 +46,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   if (diagnosticView && (!host.levels || !host.models?.includes('polar-bear-cub')))
     throw Error('Diagnostic camera requires packaged bear geometry');
   const presentation = diagnosticPresentation(diagnosticView, options.diagnosticPresentation?.light,
-    options.diagnosticPresentation?.surface, options.graphicsBackend);
+    options.diagnosticPresentation?.surface, options.graphicsBackend, options.diagnosticPresentation?.pose);
   const profile = presentation.light === 'neutral' ? VPT_NEUTRAL : LIGHTS[options.light ?? 'daylight'];
   const course = generateCourse(options.seed ?? DEFAULT_SEED);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
@@ -60,7 +60,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // One library for the whole session; every scene borrows it for its lifetime.
   let sessionAssets: SessionAssets | undefined, lease: SceneLease | undefined;
   try {
-    const assets = sessionAssets = ownSessionAssets(await loadAssets(host));
+    const assets = sessionAssets = ownSessionAssets(await loadAssets(host, undefined, !!options.onDebug && ['localhost', '127.0.0.1'].includes(location.hostname)));
     const dimensions = startupDimensions(container, { width: window.innerWidth, height: window.innerHeight,
       density: devicePixelRatio }, QUALITY[options.quality ?? 'medium']);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
@@ -76,7 +76,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     // Read the active session anew so rejected native scenes rebuild in WebGL.
     const buildScene = () => {
       lease = leaseScene(assets.acquire());
-      return new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined, diagnosticView, presentation.surface);
+      return new SceneView(container, lease.library, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined, diagnosticView, presentation.surface, presentation.pose);
     };
     if (nodes) {
       // Bound the environment bake before input, simulation or game visibility.
@@ -220,7 +220,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
         const parts = await import('./rendering/node-scene');
         signal.throwIfAborted();
         return ownRecoverySceneSource(activeAssets.acquire(), (staging, library, graphics) =>
-          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }, diagnosticView, presentation.surface));
+          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }, diagnosticView, presentation.surface, presentation.pose));
       },
     };
     const result = await recovery.recover(generation, signal => prepareRecoveryScene(request, signal), candidate => {
@@ -403,7 +403,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     if (phase === 'playing') sound.follow({ ...scene.seen, time: state.tick * DT });
   }
 
-  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames, recovery: recovery.diagnostics(), lastDeviceLoss, recoveryCleanupFailure } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport(), bearLighting: () => scene.bearLightingReport() });
+  options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames, recovery: recovery.diagnostics(), lastDeviceLoss, recoveryCleanupFailure } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport(), bearLighting: () => scene.bearLightingReport(), bearAnimation: () => scene.animationReport(), bearProvenance: () => scene.bearProvenanceReport() });
   input.activate();
   sound.resume();
   // The player may have switched away while the game was loading.

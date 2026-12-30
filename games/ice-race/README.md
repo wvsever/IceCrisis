@@ -2,7 +2,7 @@
 
 A multiplayer race for two to eight players in the browser. Everyone is a polar bear in a race boat; three laps through a channel in the pack ice. One player creates a race and sends the link; whoever opens it is in.
 
-It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. The boats, the banks, the ice arch over the start, the water and the sound are made in code.
+It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. The boats, the banks, the mountains and landmarks, the seals and gulls, the water and the sound are made in code.
 
 ## Run it
 With [Node.js](https://nodejs.org) 22.18 or newer, on one computer:
@@ -25,6 +25,20 @@ If the link does not open for others, the firewall of the computer is the usual 
 | `npm test` | Tests the rules, the server and play over a slow connection, in Node |
 | `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. `node e2e/race.mjs 2 15` is a short one with two. Pictures go to `test-results/` |
 
+## Visual scenery screenshots
+
+The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then uses headless Chromium and SwiftShader WebGL 2 to capture twelve fixed camera views at 1920 × 1080. The output artifact contains original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
+
+To reproduce locally with Chromium installed:
+
+```sh
+npm run build
+npx playwright install chromium
+node e2e/scenery.mjs
+```
+
+Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue.
+
 ## Play
 
 | Input | Action |
@@ -32,11 +46,17 @@ If the link does not open for others, the firewall of the computer is the usual 
 | W or arrow up | Gas |
 | A and D, or arrow left and right | Steer |
 | S or arrow down | Brake, then reverse |
+| Space, held while steering | Drift: the boat turns tighter |
+| Space, tapped | Use a fish for a boost |
 | M | Sound on or off |
 
 - The ice itself shows the way. Headlands narrow the channel, mostly on the inside of bends, and broken ice is piled up highest on them and on the outside of bends.
-- Four icebergs have run aground in the middle: pass on either side. Lumps of clear ice and loose floes lie in the way too; the map shows only the icebergs.
-- Fish leap out of the water at eight places. Rings in the water show where. Drive close enough and your bear catches one: 2.5 seconds of extra speed. The nearest bear gets the fish, which stays away for 6 seconds after that.
+- Each part of the lap has its landmark: the arch at the start, a village on a stony shore, a glacier front, basalt columns, dark cliffs with gulls, a tunnel through the ice, a ship stuck among towers of old blue ice, walruses, and a lighthouse. Seals lie along the banks. None of these can be hit.
+- Seven floes have been pushed up on one side: ramps. Two red flags mark each one, and the map shows them as arrows. Drive up the low end and the boat flies for 25 metres or more, over ice and other boats. In the air it keeps its speed but hardly turns. The sides and the high end stop a boat. There is a way past on both sides.
+- Nothing else lies in the middle; a few lumps of clear ice lie along the sides.
+- Ice breaks off the glacier and the cliffs, about every nine seconds at each. It cracks and shakes loose first. The splash sends out waves that lift, turn and push boats, and the ice that comes up again throws them aside.
+- In the second and the third lap a whole part of the glacier comes down as the leader gets near: ice pours out of the cracks, the front slumps into a cloud of ice dust, and two large waves follow. It leaves a blue scar, rubble and drifting ice. The rubble cannot be hit.
+- Fish leap out of the water at thirteen places. Rings in the water show where. Drive close enough and your bear catches one and keeps it, three at most. Each gives 3 seconds of extra power, building up over the first two, when you tap the space bar; held on a straight it does the same after a quarter of a second. The nearest bear gets the fish, which stays away for 4 seconds after that.
 - Slush along the banks slows a boat down.
 - Boats bump each other and all of this ice. Boats that have finished no longer touch anyone.
 - The first player is the host and starts the race; when the host leaves, the next one is. The places at the start are drawn by lot.
@@ -48,7 +68,11 @@ If the link does not open for others, the firewall of the computer is the usual 
 - `server` decides where the boats are. Browsers only send which keys are down, one per step, so a changed browser cannot drive faster. It keeps everything in memory, uses nothing but Node itself, and runs the TypeScript files as they are.
 - `src/net/pilot.ts` hides the delay: it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.
 - Where a fish is follows from the time in the race alone (`src/sim/fish.ts`); the server only passes on which ones were caught.
-- The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through.
+- The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through, and that every jump ends in the channel.
+- When and where ice falls follows from the time in the race and a number the server draws for each race (`src/sim/calving.ts`). The shader of the water uses the same waves as the rules; `src/view/calving.ts` draws the blocks.
+- The server passes on when the great collapses happen, as that depends on the boats. `src/view/collapse.ts` draws them; `src/view/land.ts` cuts the glacier into the parts that fall and the parts that stay.
+- `src/view/coast.ts` decides where the shore is stony or has old blue ice, and builds the village, the basalt, the ship and the lighthouse.
+- `src/view/land.ts` holds the mountains, landmarks, seals, gulls and snow in the air. It only draws; the rules know nothing of it.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.
 - `src/view` draws with Three.js on WebGL 2. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.
 - Add `?debug` to the address to reach the running game as `iceRace` in the console.

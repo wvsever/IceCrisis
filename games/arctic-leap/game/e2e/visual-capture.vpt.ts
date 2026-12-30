@@ -21,17 +21,22 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
     throw Error('Requested legacy workflow digest does not match engine model');
   const diagnostic = environment.VPT_DIAGNOSTIC_VIEW;
   if (diagnostic !== undefined && !isDiagnosticView(diagnostic)) throw Error('Unknown diagnostic camera view');
-  const presentation = diagnosticPresentation(diagnostic, environment.VPT_DIAGNOSTIC_LIGHT, environment.VPT_DIAGNOSTIC_SURFACE, backend);
+  const presentation = diagnosticPresentation(diagnostic, environment.VPT_DIAGNOSTIC_LIGHT, environment.VPT_DIAGNOSTIC_SURFACE, backend, environment.VPT_DIAGNOSTIC_POSE);
   const settings: CaptureSettings = { seed: 20261227, backend, quality: 'low', light: 'daylight',
     camera: 'steady', viewport: environment.VPT_SMOKE === '1' ? { width: 640, height: 360 } : { width: 1920, height: 1080 }, dpr: 1,
     model, ...(diagnostic ? { diagnosticView: diagnostic } : {}),
     ...(presentation.light ? { diagnosticLight: presentation.light } : {}),
-    ...(presentation.surface ? { diagnosticSurface: presentation.surface } : {}) };
+    ...(presentation.surface ? { diagnosticSurface: presentation.surface } : {}),
+    ...(presentation.pose ? { diagnosticPose: presentation.pose } : {}) };
   const out = info.outputPath('vpt');
   await mkdir(out, { recursive: true });
+  // Keep the existing default smoke unchanged. Explicit pose review adds
+  // consecutive checkpoints without expanding any mandatory workflow.
+  const cases = [{ id: 'engine-spawn', tick: 0, hud: !diagnostic }, { id: 'engine-tick-2', tick: 2, hud: false },
+    ...(presentation.pose ? [{ id: 'engine-tick-1', tick: 1, hud: false }, { id: 'engine-tick-3', tick: 3, hud: false }] : [])];
   const run = (directory: string) => runVisualCapture(browser, { settings, baseURL: baseURL!,
-    outputDir: join(out, directory), cases: [{ id: 'engine-spawn', tick: 0, hud: !diagnostic }, { id: 'engine-tick-2', tick: 2, hud: false }],
-    tape: () => Array.from({ length: 2 }, () => ({ moveX: 0, moveZ: 0, aimYaw: 0, aimPitch: Math.PI / 4,
+    outputDir: join(out, directory), cases,
+    tape: () => Array.from({ length: presentation.pose ? 3 : 2 }, () => ({ moveX: 0, moveZ: 0, aimYaw: 0, aimPitch: Math.PI / 4,
       walk: false, charge: false, cancel: false, catch: false, climb: false })) });
   const a = await run('first'), b = await run('second');
   const checkpoints = a.captures.map((left, i) => {
@@ -51,6 +56,10 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
   }
   expect(comparison).toMatchObject({ sameCheckout: true, sameModel: true, sameCourse: true,
     sameTape: true });
-  expect(checkpoints).toHaveLength(2);
+  expect(checkpoints).toHaveLength(cases.length);
+  if (presentation.pose) {
+    expect(a.motionAnalysis?.pairs.length).toBeGreaterThan(0);
+    expect(a.motionAnalysis).toEqual(b.motionAnalysis);
+  }
   for (const checkpoint of checkpoints) expect(checkpoint).toMatchObject({ sameCase: true, sameState: true, sameCamera: true, samePixels: true });
 });

@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3, type Object3D } from 'three';
 import { screenPoint } from './evidence';
 import { BEAR_CAPSULE } from '../simulation/shapes';
+import type { BearPoseFrame } from '../rendering/diagnostic-bear-pose';
 import type { DiagnosticSurfaceFrame } from '../rendering/diagnostic-bear-surface';
 
 import { isDiagnosticView, type DiagnosticView } from './diagnostic-view';
@@ -19,6 +20,7 @@ export interface DiagnosticCameraFrame {
   near: number;
   far: number;
   presentation?: DiagnosticSurfaceFrame;
+  pose?: BearPoseFrame;
 }
 
 /** Read the posed render model; never move it, alter its bones, or fit the

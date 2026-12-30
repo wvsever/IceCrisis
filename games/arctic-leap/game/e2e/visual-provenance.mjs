@@ -2,6 +2,8 @@
  * The caller has already checked response bodies against the static build and
  * the stage selector. Do not equate transport integrity with per-mesh visibility.
  */
+import { verifyServedBuild } from './served-build.mjs';
+
 const hex = (value, length) => typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value);
 const require = (condition, message) => { if (!condition) throw Error('VPT provenance: ' + message); };
 const bear = 'models/polar-bear-cub';
@@ -66,19 +68,37 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
     const environment = observedSoftware ? 'software-observed' : 'unclassified';
     require(!policy.requireSoftware || observedSoftware, 'unsupported software environment: no explicit software renderer identity');
     require(hex(item.sha256, 64), 'missing screenshot digest');
+    const witness = frame.bearProvenance, instance = witness?.instance;
+    require(witness?.tick === item.tick && instance?.schemaVersion === 1 &&
+      instance.source?.glbSha256 === model.sha256 && instance.source?.levelsSha256 === loaded.get(bear + '.levels').sha256,
+      'missing or wrong decoded bear instance');
+    require(Array.isArray(instance.animationClips) && instance.animationClips.length > 0 &&
+      Array.isArray(instance.meshes) && instance.meshes.length > 0 &&
+      instance.meshes.every((mesh, index) => mesh.index === index && Number.isInteger(mesh.lod) &&
+        Number.isInteger(mesh.lodCount) && mesh.lod >= 0 && mesh.lod < mesh.lodCount &&
+        Number.isInteger(mesh.positions) && mesh.positions > 0 && Number.isInteger(mesh.triangles) && mesh.triangles > 0 &&
+        Array.isArray(mesh.materials) && mesh.materials.length > 0 &&
+        mesh.materials.every(material => typeof material.type === 'string' && Array.isArray(material.textures))) &&
+      instance.meshes.some(mesh => mesh.visible), 'missing or invalid decoded mesh/LOD bindings');
+    const surface = settings.diagnosticSurface ?? 'coat';
+    require(witness.surface === surface && (surface === 'coat' ?
+      witness.coat && instance.shell && Number.isInteger(witness.coat.shellLayers) && witness.coat.shellLayers >= 0 &&
+        instance.shell.visible === (witness.coat.shellLayers > 0) :
+      witness.coat === null && instance.shell === null), 'wrong actual coat/surface binding');
     return { id: item.id, tick: item.tick, pngSha256: item.sha256, requestedBackend: backend,
       actualBackend: graphics.backend, context: frame.context, startup: graphics.startup,
       renderer, threeRevision: identity.threeRevision, adapter, device: identity.device ?? null,
       environment, groomingReport: frame.drawn.hair ?? null, quality: frame.drawn.quality,
-      lodIdentity: 'unverified', materialVariantIdentity: 'unverified', textureVariantIdentity: 'unverified' };
+      bearInstance: witness, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'observed-direct-bindings', textureVariantIdentity: 'observed-direct-slots-not-content-hashes' };
   });
-  return { schemaVersion: 1, status: 'verified-transport-and-backend', checkout: evidence.checkout,
+  const servedBuild = verifyServedBuild(evidence.servedBuild, build);
+  return { schemaVersion: 3, status: 'verified-served-build-decoded-instance-and-backend', servedBuild, checkout: evidence.checkout,
     buildInventorySha256: build.digest, stageReceiptSha256: evidence.stageManifestSha256,
     model: { ...model, observedGlbSha256: loaded.get(bear + '.glb').sha256,
-      observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'response-bytes-matched-after-playable-startup' },
+      observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'decoded-buffer-and-live-instance-matched' },
     browser: evidence.browser, userAgent: evidence.userAgent, frames,
-    limitations: ['No per-instance mesh, groom, material, texture or LOD attestation; a matched response is not proof of GPU visibility.',
-      'Static build inventory and served stage receipt are not full executed-script byte attestation.',
+    limitations: ['Live decoded source and geometry membership, direct material/texture slots and coat counts are observed; no per-pixel GPU visibility, full shader identity or procedural texture-content attestation.',
+      'HTTP response bodies were matched before delivery; this does not attest individual JavaScript execution paths, inline blob contents or GPU execution.',
       'Synthetic frame clock and software rendering do not qualify physical hardware performance.',
       'No independent visual acceptance or production authority.'] };
 }

@@ -8,8 +8,11 @@ import type { Controls } from '../src/simulation/simulation';
 import { courseProfile } from '../src/world/generate';
 import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
 import { driveTape, startReplay } from './replay-harness';
-import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, type AssetReceipt } from './runtime-evidence.mjs';
+import { analyzeCapturedMotion } from './visual-capture-motion';
+import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, captureBuildInventory, type AssetReceipt } from './runtime-evidence.mjs';
 import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureManifest, type CaptureSettings, type CaptureCase } from './visual-capture-contract';
+
+import { servedPath, verifyServedFile, type ServedResponse } from './served-build.mjs';
 
 type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string };
 const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
@@ -23,7 +26,8 @@ async function snapshot(page: Page) {
     const graphics = view.graphics(), drawn = view.drawn();
     return {
       state: structuredClone(view.state()), camera: view.renderedCamera()?.latest ?? null,
-      aim: view.aim(), desiredCamera: view.desiredCamera(), graphics,
+      animation: view.bearAnimation?.() ?? null,
+      aim: view.aim(), desiredCamera: view.desiredCamera(), graphics, bearProvenance: view.bearProvenance(),
       context: h.gpu10Context(),
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       drawn: { quality: drawn.quality, renderer: drawn.renderer, hair: drawn.hair ?? null,
@@ -35,6 +39,8 @@ type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 
 function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) {
   requireGameplayBackend(settings.backend, frame.graphics.backend, frame.context, frame.graphics.phase);
+  if (!frame.bearProvenance || frame.bearProvenance.tick !== tick || frame.bearProvenance.instance.source.glbSha256 !== settings.model.sha256)
+    throw Error('Missing or wrong decoded bear instance at capture checkpoint');
   if (frame.graphics.gpuFailure || frame.graphics.lastDeviceLoss ||
       (settings.backend === 'webgpu' && (frame.graphics.gpuStage !== 'ready' ||
         !(Number(frame.graphics.gpuFramesCompleted) > 0) || !(Number(frame.graphics.nodePresentedFrames) > 0))))
@@ -54,6 +60,10 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
         (mode === 'coat' ? presentation.shellLayers <= 0 : presentation.shellLayers !== 0 || presentation.furLocks !== 0) ||
         (mode === 'wireframe' && presentation.meshes.some(mesh => !mesh.wireframe)))
       throw Error('Presented diagnostic surface or lighting does not match requested mode');
+    const pose = diagnostic.pose;
+    if (pose?.mode !== settings.diagnosticPose || (pose && (pose.joints.length === 0 || pose.limbs.length !== 4 ||
+        pose.pawContacts.length !== 4 || !pose.clips.length || (pose.mode === 'skeleton' ? pose.overlaySegments <= 0 : pose.overlaySegments !== 0))))
+      throw Error('Missing or mismatched presented pose diagnostics');
   }
   if (frame.desiredCamera.profile !== settings.camera || frame.drawn.quality !== settings.quality ||
       frame.viewport.width !== settings.viewport.width || frame.viewport.height !== settings.viewport.height ||
@@ -66,8 +76,8 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
 /** Keep timing counters out of reproducibility comparisons; the original diagnostic
  * receipt retains them. State and presented camera must not advance during capture. */
 function stableFrame(frame: Snapshot) {
-  return { state: frame.state, camera: frame.camera, desiredCamera: frame.desiredCamera,
-    aim: frame.aim, context: frame.context, viewport: frame.viewport, drawn: frame.drawn,
+  return { state: frame.state, camera: frame.camera, animation: frame.animation, desiredCamera: frame.desiredCamera,
+    aim: frame.aim, context: frame.context, viewport: frame.viewport, drawn: frame.drawn, bearProvenance: frame.bearProvenance,
     backend: frame.graphics.backend, completed: frame.graphics.gpuFramesCompleted ?? null };
 }
 
@@ -111,7 +121,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       base.username || base.password || base.search || base.hash)
     throw new Error('Capture requires a local verified game preview origin');
   const actualHead = checkoutHead();
-  if (environment.CI || environment.HEAD_SHA) requireExactHead(environment.HEAD_SHA ?? '', actualHead);
+  requireExactHead(environment.HEAD_SHA ?? '', actualHead);
   await mkdir(run.outputDir, { recursive: false });
   const errors: string[] = [], receipts: Promise<AssetReceipt>[] = [];
   let context: Awaited<ReturnType<Browser['newContext']>> | undefined;
@@ -145,6 +155,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       if (legacy?.schemaVersion !== 1 || legacy.stage !== 'LEGACY' || legacy.releaseEligible !== false ||
           legacy.qualification !== 'UNVERIFIED') throw Error('Expected non-release legacy static build receipt');
     }
+    const frozenBuild = await captureBuildInventory(actualHead, staged);
+    const frozenFiles = new Map(frozenBuild.files.map(file => [file.path, file]));
+    const servedResponses: ServedResponse[] = [];
     stage = 'browser-startup';
     context = await browser.newContext({ baseURL: base.href, viewport: settings.viewport,
       deviceScaleFactor: settings.dpr, reducedMotion: 'no-preference', serviceWorkers: 'block' });
@@ -157,13 +170,30 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         errors.push('console: ' + message.text());
     });
     page.on('requestfailed', request => errors.push('request failed: ' + request.url() + ' ' + request.failure()?.errorText));
-    // Routing disables HTTP cache. Reject external runtime requests rather than
-    // using an external image, fallback CDN or asset service.
-    await page.route('**/*', route => {
-      const url = new URL(route.request().url());
-      if (url.origin === base.origin || ['data:', 'blob:'].includes(url.protocol)) return route.continue();
-      errors.push('external request: ' + url.href);
-      return route.abort();
+    // All HTTP responses, including dynamic modules, pass through this gate
+    // before Chromium can parse or decode them. Service workers are blocked.
+    await context.route('**/*', async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (['data:', 'blob:'].includes(url.protocol)) return route.continue();
+      try {
+        if (request.method() !== 'GET' || request.redirectedFrom()) throw Error('Unexpected method or redirect');
+        const type = request.resourceType(), path = servedPath(url.href, base.origin, type);
+        const file = frozenFiles.get(path);
+        if (!file) throw Error('Unexpected runtime resource: ' + path);
+        if (servedResponses.length >= 512) throw Error('Runtime response ledger limit');
+        const response = await route.fetch({ maxRedirects: 0, timeout: 30_000 });
+        try {
+          const body = await response.body();
+          verifyServedFile(file, path, response.status(), body);
+          const headers = response.headers();
+          delete headers['content-encoding']; delete headers['content-length']; delete headers['transfer-encoding'];
+          servedResponses.push({ path, type, status: response.status(), bytes: body.byteLength, sha256: sha256(body) });
+          await route.fulfill({ status: response.status(), headers, body });
+        } finally { await response.dispose(); }
+      } catch (error) {
+        errors.push('served build: ' + String(error));
+        await route.abort().catch(() => {});
+      }
     });
     page.on('response', response => {
       const url = new URL(response.url());
@@ -186,7 +216,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       backendParameters: { backend: settings.backend, camera: settings.camera,
         ...(settings.diagnosticView ? { vptCamera: settings.diagnosticView } : {}),
         ...(settings.diagnosticLight ? { vptLight: settings.diagnosticLight } : {}),
-        ...(settings.diagnosticSurface ? { vptSurface: settings.diagnosticSurface } : {}) } });
+        ...(settings.diagnosticSurface ? { vptSurface: settings.diagnosticSurface } : {}),
+        ...(settings.diagnosticPose ? { vptPose: settings.diagnosticPose } : {}) } });
     const assetReceipts = await Promise.all(receipts);
     const assets = verifyAssetReceipts(expectedPaths, assetReceipts, files);
     if (assets.files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)
@@ -237,10 +268,13 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     if (captures.length !== cases.length || receipts.length !== assetReceipts.length)
       throw new Error('Incomplete capture or unexpected late asset request');
     assertHealthy();
+    stage = 'motion-analysis';
+    const motionAnalysis = settings.diagnosticPose ? analyzeCapturedMotion(captures, identity.course) : undefined;
     stage = 'evidence';
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
       settings, stageManifest, stageManifestSha256: sha256(stageBytes), browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
-      courseSha256, tapeSha256, assets, captures,
+      courseSha256, tapeSha256, assets, captures, ...(motionAnalysis ? { motionAnalysis } : {}),
+      servedBuild: { buildInventorySha256: frozenBuild.digest, responses: servedResponses },
       limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection and CPU-side presentation receipts do not prove pixel visibility or calibrated illumination',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
     await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, sessions: [assetReceipts] }, staged);

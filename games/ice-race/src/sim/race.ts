@@ -1,13 +1,24 @@
+import { BLOCK, COLLAPSES, CRUMBLES, fallsAt, NEVER, swell, type Fall } from './calving.ts';
 import { FISH, FISH_AWAY, isThere, leapAt, REACH } from './fish.ts';
-import { bank, LENGTH, locate, OBSTACLES, pointAt, slushFrom, wrap } from './track.ts';
+import { bank, LENGTH, locate, OBSTACLES, onRamp, pointAt, RAMP, rampHeight, RAMPS, slushFrom, wrap } from './track.ts';
 
 /** The rules. The server and every browser run exactly this code, so a browser can show its own boat without waiting for the server. */
 export const RATE = 60, DT = 1 / RATE, LAPS = 3, MIN_PLAYERS = 2, MAX_PLAYERS = 8;
 /** The race starts at tick 0; the ticks before it are the countdown. */
 export const COUNTDOWN = 4 * RATE;
+/** How many fish a bear can carry. */
+export const MOST_FISH = 3;
+/** The space bar held for at most this many ticks is a tap, which uses a fish; held longer it only drifts. */
+export const TAP = 14;
 /** How long a fish makes a boat faster, in ticks. */
-export const BOOST = 2.5 * RATE;
-const TUNE = { thrust: 15, boost: 9, brake: 13, reverse: 7, drag: 0.0127, resist: 0.12, slush: 1.5, grip: 3.1, turn: 1.45, bounce: 0.45 };
+export const BOOST = 3 * RATE;
+/** How strong the boost is by now, 0 to 1: it builds up over two seconds. */
+export const boostPower = (b: Boat) => (b.boost > 0 ? Math.min(1, (BOOST - b.boost) / (2 * RATE)) : 0);
+const TUNE = { thrust: 15, boost: 17, brake: 13, reverse: 7, drag: 0.0127, resist: 0.12, slush: 1.5, grip: 3.1, turn: 1.45, bounce: 0.45, wave: 13, shove: 26, gravity: 15 };
+/** Drifting: the stern lets go, the boat turns faster, and part of what it loses sideways pushes it on. */
+const DRIFT = { from: 9, grip: 1.9, turn: 1.75, carry: 0.75 };
+/** In the air a boat keeps its speed and hardly turns. */
+const AIR = { grip: 0.8, turn: 0.4 };
 /** A boat is two circles, one towards the bow and one towards the stern. */
 const HULL = { radius: 1.05, apart: 1.25 };
 
@@ -18,45 +29,88 @@ export interface Boat {
   /** Metres to the right of the middle. */ side: number;
   /** Tick at which it finished, in fractions; 0 while racing. */ finish: number;
   /** Ticks left of the boost from a fish. */ boost: number;
+  /** Fish it carries. */ fish: number;
+  /** Ticks that the space bar has been down, up to just over a tap. */ hold: number;
+  /** Metres above the water, and how fast that grows. */ y: number; vy: number;
 }
-/** What the keys say: gas -1, 0 or 1 and wheel -1 (left), 0 or 1 (right), as one number from 0 to 8. */
-export const encode = (gas: number, wheel: number) => (gas + 1) * 3 + wheel + 1;
+/** What the keys say: gas -1, 0 or 1, wheel -1 (left), 0 or 1 (right), and the space bar, as one number from 0 to 17. */
+export const encode = (gas: number, wheel: number, space = false) => (space ? 9 : 0) + (gas + 1) * 3 + wheel + 1;
+export const decode = (control: number) => ({ gas: Math.floor((control % 9) / 3) - 1, wheel: (control % 3) - 1, space: control >= 9 });
 export const IDLE = encode(0, 0);
-export const isControl = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 8;
+export const isControl = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 17;
 
-export interface Race { tick: number; boats: Boat[]; /** For each fish the tick until which it stays away. */ fish: number[] }
+export interface Race { tick: number; boats: Boat[]; /** For each fish the tick until which it stays away. */ fish: number[]; /** Decides when and where ice falls. */ seed: number; /** The ticks at which the great collapses hit the water. */ great: number[] }
 export interface Bump { boat: number; power: number }
 
 export function gridBoat(place: number): Boat {
   const s = -5 - Math.floor(place / 2) * 7 - (place % 2) * 2.5, side = place % 2 ? 4 : -4, p = pointAt(s, side);
-  return { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), vx: 0, vz: 0, spin: 0, helm: 0, progress: s, side, finish: 0, boost: 0 };
+  return { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), vx: 0, vz: 0, spin: 0, helm: 0, progress: s, side, finish: 0, boost: 0, fish: 0, hold: 0, y: 0, vy: 0 };
 }
-export const newRace = (boats: number): Race => ({ tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => gridBoat(n)), fish: FISH.map(() => -COUNTDOWN - 1e4) });
+export const newRace = (boats: number, seed = 1): Race => ({ tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => gridBoat(n)), fish: FISH.map(() => -COUNTDOWN - 1e4), seed, great: COLLAPSES.map(() => NEVER) });
+
+/** The ice under a boat that is on a ramp: how high it is and how fast it rises under the boat. Zero on the water. */
+function ground(b: Boat) {
+  for (const r of RAMPS) {
+    if (Math.abs(r.x - b.x) > 6 || Math.abs(r.z - b.z) > 6) continue;
+    const { along, across } = onRamp(r, b.x, b.z);
+    if (Math.abs(along) < RAMP.half && Math.abs(across) < RAMP.wide) return { high: rampHeight(along), rise: ((b.vx * r.tx + b.vz * r.tz) * RAMP.high) / (2 * RAMP.half) };
+  }
+  return { high: 0, rise: 0 };
+}
+export const isFlying = (b: Boat) => b.y > ground(b).high + 0.05;
+/** Whether a boat drifts with these keys. */
+export const drifts = (b: Boat, control: number) => { const { wheel, space } = decode(control); return space && wheel !== 0 && b.vx * Math.sin(b.yaw) + b.vz * Math.cos(b.yaw) > DRIFT.from && !isFlying(b); };
+
+/** One key does two things: a tap uses a fish, holding it in a bend drifts. Held on a straight, it uses a fish as well. */
+function press(b: Boat, space: boolean, wheel: number) {
+  const use = () => { if (b.fish > 0 && b.boost <= 0) { b.fish--; b.boost = BOOST; } };
+  if (!space) { if (b.hold > 0 && b.hold <= TAP) use(); b.hold = 0; return; }
+  if (b.hold === TAP && !wheel) use();
+  b.hold = Math.min(b.hold + 1, TAP + 1);
+}
 
 function drive(b: Boat, control: number) {
-  const gas = Math.floor(control / 3) - 1, wheel = (control % 3) - 1, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+  const { gas, wheel, space } = decode(control), drift = drifts(b, control), flying = isFlying(b), fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
   let ahead = b.vx * fx + b.vz * fz, slide = b.vz * fx - b.vx * fz;
-  const push = gas > 0 ? TUNE.thrust + (b.boost > 0 ? TUNE.boost : 0) : gas < 0 ? (ahead > 0.5 ? -TUNE.brake : -TUNE.reverse) : 0;
-  ahead += (push - ahead * Math.abs(ahead) * TUNE.drag - ahead * (TUNE.resist + (Math.abs(b.side) > slushFrom(bank(b.progress, b.side < 0 ? -1 : 1).edge) ? TUNE.slush : 0))) * DT;
-  slide *= Math.exp(-TUNE.grip * DT);
+  press(b, space, wheel);
+  const push = flying ? 0 : gas > 0 ? TUNE.thrust + TUNE.boost * boostPower(b) : gas < 0 ? (ahead > 0.5 ? -TUNE.brake : -TUNE.reverse) : 0;
+  if (!flying) ahead += (push - ahead * Math.abs(ahead) * TUNE.drag - ahead * (TUNE.resist + (Math.abs(b.side) > slushFrom(bank(b.progress, b.side < 0 ? -1 : 1).edge) ? TUNE.slush : 0))) * DT;
+  const kept = slide * Math.exp(-(drift ? DRIFT.grip : flying ? AIR.grip : TUNE.grip) * DT);
+  if (drift) ahead += (Math.sqrt(ahead * ahead + slide * slide - kept * kept) - ahead) * DRIFT.carry;
+  slide = kept;
   b.vx = fx * ahead - fz * slide; b.vz = fz * ahead + fx * slide;
   b.helm += (wheel - b.helm) * 7 * DT;
-  const flow = Math.max(-1, Math.min(1, ahead / 7)), turn = -b.helm * TUNE.turn * flow * (1 - 0.35 * Math.min(1, Math.abs(ahead) / 30));
+  const flow = Math.max(-1, Math.min(1, ahead / 7)), turn = -b.helm * TUNE.turn * (drift ? DRIFT.turn : flying ? AIR.turn : 1) * flow * (1 - 0.35 * Math.min(1, Math.abs(ahead) / 30));
   b.spin += (turn - b.spin) * 6 * DT;
   b.yaw += b.spin * DT;
   b.x += b.vx * DT; b.z += b.vz * DT;
   if (b.boost > 0) b.boost--;
 }
 
-/** A bear catches a fish that leaps past it. The nearest bear gets it. */
+/** Metres between a boat and the ice beside it. */
+export const roomOf = (b: Boat) => bank(b.progress, b.side < 0 ? -1 : 1).edge - Math.abs(b.side);
+/** Waves push boats down their slope, and turn those they catch from the side. Ice that comes up again throws them aside. */
+function ride(b: Boat, falls: readonly Fall[]) {
+  if (b.y > 0.3) return;
+  const w = swell(falls, b.x, b.z, roomOf(b)), steep = Math.hypot(w.sx, w.sz), push = (TUNE.wave * DT) / Math.max(1, steep);
+  b.vx -= w.sx * push; b.vz -= w.sz * push;
+  b.spin += (Math.cos(b.yaw) * w.sx - Math.sin(b.yaw) * w.sz) * -0.5 * push;
+  for (const { spot, t } of falls) {
+    if (t < 0 || t > BLOCK.seconds) continue;
+    const dx = b.x - spot.x, dz = b.z - spot.z, d = Math.hypot(dx, dz) || 1;
+    if (d < BLOCK.radius) { const kick = TUNE.shove * (1 - d / BLOCK.radius) * DT; b.vx += (dx / d) * kick; b.vz += (dz / d) * kick; }
+  }
+}
+
+/** A bear catches a fish that leaps past it and keeps it for later. The nearest bear gets it. */
 function catchFish(race: Race) {
   race.fish.forEach((away, n) => {
     if (race.tick < away) return;
     const f = leapAt(n, race.tick);
     if (!f || !isThere(f.from, away)) return;
     let least = REACH, by: Boat | null = null;
-    for (const b of race.boats) { const d = Math.hypot(b.x - f.x, b.z - f.z); if (!b.finish && d < least) { least = d; by = b; } }
-    if (by) { by.boost = BOOST; race.fish[n] = race.tick + FISH_AWAY; }
+    for (const b of race.boats) { const d = Math.hypot(b.x - f.x, b.z - f.z); if (!b.finish && b.fish < MOST_FISH && d < least) { least = d; by = b; } }
+    if (by) { by.fish++; race.fish[n] = race.tick + FISH_AWAY; }
   });
 }
 
@@ -70,13 +124,33 @@ function rebound(b: Boat, nx: number, nz: number) {
   return -into;
 }
 
+/** A boat that lands on ice or on another boat, or clips the corner of a ramp, slides off: at most this many metres a tick. */
+const SLIP = 0.12;
 function hitIce(b: Boat) {
   let power = 0;
-  for (const f of OBSTACLES) if (Math.abs(f.x - b.x) < 6 && Math.abs(f.z - b.z) < 6) for (const end of [HULL.apart, -HULL.apart]) {
+  for (const f of OBSTACLES) if (b.y < f.radius * 0.8 && Math.abs(f.x - b.x) < 6 && Math.abs(f.z - b.z) < 6) for (const end of [HULL.apart, -HULL.apart]) {
     const dx = b.x + Math.sin(b.yaw) * end - f.x, dz = b.z + Math.cos(b.yaw) * end - f.z, d = Math.hypot(dx, dz) || 1, deep = f.radius + HULL.radius - d;
-    if (deep > 0) { b.x += (dx / d) * deep; b.z += (dz / d) * deep; power = Math.max(power, rebound(b, dx / d, dz / d)); }
+    if (deep > 0) { const out = Math.min(deep, SLIP); b.x += (dx / d) * out; b.z += (dz / d) * out; power = Math.max(power, rebound(b, dx / d, dz / d)); }
   }
   return power;
+}
+
+/** The sides and the high end of a ramp stop a boat that is lower than the ice there. */
+function hitRamps(b: Boat) {
+  let power = 0;
+  for (const r of RAMPS) if (Math.abs(r.x - b.x) < 8 && Math.abs(r.z - b.z) < 8) for (const end of [HULL.apart, -HULL.apart]) {
+    const { along, across } = onRamp(r, b.x + Math.sin(b.yaw) * end, b.z + Math.cos(b.yaw) * end), out = RAMP.wide + HULL.radius - Math.abs(across), back = RAMP.half + HULL.radius - along;
+    if (out <= 0 || back <= 0 || along < -RAMP.half || rampHeight(along) - b.y < 0.4) continue;
+    const sign = across < 0 ? -1 : 1, nx = back < out ? r.tx : -r.tz * sign, nz = back < out ? r.tz : r.tx * sign, deep = Math.min(back, out, SLIP);
+    b.x += nx * deep; b.z += nz * deep; power = Math.max(power, rebound(b, nx, nz));
+  }
+  return power;
+}
+/** Up the ramps, through the air and down again. */
+function fall(b: Boat) {
+  const { high, rise } = ground(b);
+  b.vy -= TUNE.gravity * DT; b.y += b.vy * DT;
+  if (b.y <= high) { b.y = high; b.vy = rise; }
 }
 
 /** Keeps a boat in the channel and counts the metres it has raced. */
@@ -96,14 +170,15 @@ function follow(b: Boat) {
 }
 
 function hitBoats(a: Boat, b: Boat) {
-  if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5) return 0;
+  if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5 || Math.abs(a.y - b.y) > 0.9) return 0;
   let deep = 0, nx = 0, nz = 0, ea = 0, eb = 0;
   for (const i of [HULL.apart, -HULL.apart]) for (const j of [HULL.apart, -HULL.apart]) {
     const dx = a.x + Math.sin(a.yaw) * i - b.x - Math.sin(b.yaw) * j, dz = a.z + Math.cos(a.yaw) * i - b.z - Math.cos(b.yaw) * j, d = Math.hypot(dx, dz) || 1;
     if (2 * HULL.radius - d > deep) { deep = 2 * HULL.radius - d; nx = dx / d; nz = dz / d; ea = Math.sign(i); eb = Math.sign(j); }
   }
   if (deep <= 0) return 0;
-  a.x += (nx * deep) / 2; a.z += (nz * deep) / 2; b.x -= (nx * deep) / 2; b.z -= (nz * deep) / 2;
+  const out = Math.min(deep / 2, SLIP);
+  a.x += nx * out; a.z += nz * out; b.x -= nx * out; b.z -= nz * out;
   const into = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
   if (into >= 0) return 0;
   const push = (-into * (1 + TUNE.bounce)) / 2, kick = Math.min(0.8, -into * 0.08);
@@ -118,18 +193,21 @@ export function step(race: Race, controls: readonly number[]): Bump[] {
   race.tick++;
   if (race.tick <= 0) return bumps;
   const before = boats.map((b) => b.progress);
-  boats.forEach((b, n) => drive(b, b.finish ? IDLE : controls[n] ?? IDLE));
+  const falls = fallsAt(race.seed, race.tick, race.great);
+  boats.forEach((b, n) => { drive(b, b.finish ? IDLE : controls[n] ?? IDLE); if (falls.length) ride(b, falls); });
   for (let i = 0; i < boats.length; i++) for (let j = i + 1; j < boats.length; j++) {
     if (boats[i]!.finish || boats[j]!.finish) continue;
     const power = hitBoats(boats[i]!, boats[j]!);
     if (power) bumps.push({ boat: i, power }, { boat: j, power });
   }
   boats.forEach((b, n) => {
-    const power = Math.max(hitIce(b), follow(b));
+    const power = Math.max(hitIce(b), hitRamps(b), follow(b));
+    fall(b);
     if (power) bumps.push({ boat: n, power });
     const goal = LAPS * LENGTH;
     if (!b.finish && b.progress >= goal) b.finish = race.tick - (b.progress - goal) / Math.max(1e-6, b.progress - before[n]!);
   });
+  COLLAPSES.forEach((c, n) => { if (race.great[n] === NEVER && boats.some((b) => b.progress >= c.at * LENGTH)) race.great[n] = race.tick + CRUMBLES * RATE; });
   catchFish(race);
   return bumps;
 }
@@ -143,6 +221,6 @@ export const ranking = (boats: readonly Boat[]) => boats.map((_, n) => n).sort((
 export const lapOf = (b: Boat) => Math.max(1, Math.min(LAPS, Math.floor(b.progress / LENGTH) + 1));
 export const speedOf = (b: Boat) => Math.hypot(b.vx, b.vz);
 
-const FIELDS = ['x', 'z', 'yaw', 'vx', 'vz', 'spin', 'helm', 'progress', 'side', 'finish', 'boost'] as const;
+const FIELDS = ['x', 'z', 'yaw', 'vx', 'vz', 'spin', 'helm', 'progress', 'side', 'finish', 'boost', 'fish', 'hold', 'y', 'vy'] as const;
 export const pack = (b: Boat) => FIELDS.map((f) => Math.round(b[f] * 1e4) / 1e4);
 export const unpack = (v: readonly number[]) => Object.fromEntries(FIELDS.map((f, n) => [f, v[n]!])) as unknown as Boat;

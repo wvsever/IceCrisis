@@ -1,9 +1,10 @@
-import { ACESFilmicToneMapping, MathUtils, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Group, MathUtils, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
+import { collapsesAt, fallsAt, swell, type Fall } from './sim/calving.ts';
 import { FISH, leapAt } from './sim/fish.ts';
-import { DT, lapOf, LAPS, newRace, ranking, RATE, speedOf, type Race } from './sim/race.ts';
+import { boostPower, drifts, DT, encode, lapOf, LAPS, newRace, ranking, RATE, speedOf, type Race } from './sim/race.ts';
 import { pointAt } from './sim/track.ts';
 import { Sound } from './sound.ts';
 import './style.css';
@@ -11,11 +12,15 @@ import { get, ordinal, showRace, showRoom, time as clock } from './ui.ts';
 import { BoatView } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
+import { prepare } from './view/prepare.ts';
 import { foamTexture, Spray } from './view/spray.ts';
 import { World } from './view/world.ts';
 
 type Room = Extract<FromServer, { t: 'room' }>;
 const note = (s: string) => { get('note').textContent = s; }, query = new URLSearchParams(location.search);
+// Local-only, opt-in scenery capture. Never enables controls on a hosted game.
+const captureMode = query.get('capture') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+let capturePaused = false;
 const store = { read: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* The name is then asked again. */ } } };
 
 let renderer: WebGLRenderer;
@@ -23,13 +28,17 @@ try { renderer = new WebGLRenderer({ canvas: get<HTMLCanvasElement>('view'), ant
 catch (e) { note('This browser cannot draw the race. Turn on hardware acceleration, or use a current version of Edge, Chrome or Firefox.'); throw e; }
 renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
 
-const world = new World(renderer), spray = new Spray(), foam = foamTexture(world.noise), camera = new PerspectiveCamera(58, 1, 0.3, 1500), sound = new Sound();
-world.scene.add(spray.points);
+const spray = new Spray(), sound = new Sound(), camera = new PerspectiveCamera(58, 1, 0.3, 1500);
 
 // ---- The room ----
 let connection: Connection | null = null, me = 0, room: Room | null = null, pilot: Pilot | null = null, shoal: Shoal | null = null, models: Models | null = null, drawn = false;
+/** Whether the landscape can be drawn without a long wait. */
+let open = false;
 const views = new Map<number, BoatView>(), looks = new Map<number, string>();
 
+let greeted = () => {};
+/** The server has given this player a place in a room. */
+const welcome = new Promise<void>((done) => { greeted = done; });
 function hear(m: FromServer) {
   if (m.t === 'you') {
     me = m.id; pilot = null; room = null;
@@ -45,7 +54,7 @@ function hear(m: FromServer) {
     room = m;
     if (fresh) { pilot = new Pilot(m.grid.indexOf(me)); for (const v of views.values()) v.wake.clear(); lap = 1; done = false; shown = 9; camera.userData.fresh = true; (document.activeElement as HTMLElement | null)?.blur(); }
     if (m.phase === 'lobby') pilot = null;
-    showRoom(m, me);
+    showRoom(m, me); greeted();
   } else if (m.t === 'state') pilot?.hear(m);
   else note(m.reason === 'full' ? 'This race already has eight players.' : 'There are too many races right now. Try again later.');
 }
@@ -72,7 +81,7 @@ get('copy').addEventListener('click', async () => {
 });
 
 // ---- Keys ----
-const held = new Set<string>(), KEYS: Record<string, string> = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+const held = new Set<string>(), KEYS: Record<string, string> = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'space' };
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
   sound.start();
@@ -81,21 +90,26 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => held.delete(e.code));
 addEventListener('blur', () => held.clear());
-const down = (what: string) => [...held].some((k) => KEYS[k] === what), gas = () => (down('brake') ? -1 : down('gas') ? 1 : 0), wheel = () => Number(down('right')) - Number(down('left'));
+const down = (what: string) => [...held].some((k) => KEYS[k] === what), gas = () => (down('brake') ? -1 : down('gas') ? 1 : 0), wheel = () => Number(down('right')) - Number(down('left')), space = () => down('space');
 
 // ---- Drawing ----
 const { damp, clamp } = MathUtils, eye = new Vector3(), aim = new Vector3(), focus = new Vector3();
-let heading = 0, lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, shake = 0, calm = 0;
+let watched = 0, falls: Fall[] = [], collapses: number[] = [], heave = 0;
+let heading = 0, lap = 1, done = false, shown = 9, bigUntil = 0, wrong = 0, shake = 0, calm = 0, taught = false, soar = 0;
 const big = (s: string, seconds = 0, words = false) => { const e = get('big'); if (e.textContent !== s) e.textContent = s; e.classList.toggle('text', words); bigUntil = seconds ? now + seconds : 0; };
 
-function follow(p: Pose, speed: number, boost: boolean, seconds: number) {
+function follow(p: Pose, slip: number, speed: number, boost: number, seconds: number) {
   if (camera.userData.fresh) { heading = p.yaw; camera.userData.fresh = false; }
-  heading += Math.atan2(Math.sin(p.yaw - heading), Math.cos(p.yaw - heading)) * (1 - Math.exp(-5.5 * seconds));
+  // In a drift it looks more along the way the boat goes than along the boat.
+  const to = p.yaw - slip * 0.6 - heading; heading += Math.atan2(Math.sin(to), Math.cos(to)) * (1 - Math.exp(-5.5 * seconds));
   const s = Math.sin(heading), c = Math.cos(heading), back = 7.4 + speed * 0.045;
-  eye.set(p.x - s * back, 3.5, p.z - c * back); aim.set(p.x + s * 5, 1.15, p.z + c * 5);
+  // The camera goes up and down with the boat, and never into a wave.
+  heave = damp(heave, Math.max(-0.4, (views.get(room!.grid[watched]!)?.lift ?? 0) * 0.8), 6, seconds);
+  soar = damp(soar, p.y * 0.8, 7, seconds);
+  const x = p.x - s * back, z = p.z - c * back; eye.set(x, Math.max(3.5 + heave + soar, swell(falls, x, z, 9).h + 1.6), z); aim.set(p.x + s * 5, 1.15 + heave + soar, p.z + c * 5);
   shake = Math.max(0, shake - seconds * 1.6); eye.y += Math.sin(now * 61) * shake * 0.12; eye.x += Math.sin(now * 47) * shake * 0.12;
   camera.position.copy(eye); camera.lookAt(aim);
-  const fov = damp(camera.fov, 58 + clamp(speed / 30, 0, 1) * 13 + (boost ? 9 : 0), 4, seconds); if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  const fov = damp(camera.fov, 58 + clamp(speed / 30, 0, 1) * 13 + boost * 12, 4, seconds); if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }
 function around(time: number) {
   const p = pointAt(8 + Math.sin(time * 0.05), Math.sin(time * 0.07) * 1.5);
@@ -113,31 +127,45 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     // Someone who has left keeps the look they had.
     if (!views.has(id) || (player && looks.get(id) !== look)) { views.get(id)?.dispose(); const v = new BoatView(models!, foam, player?.name ?? 'Left the race', player?.color ?? 5, id === me); views.set(id, v); looks.set(id, look); world.scene.add(v.root, v.wake.mesh); }
     const pose = pilot?.race ? pilot.pose(n, part) : boat, v = views.get(id)!, speed = speedOf(boat);
-    if (v.update(pose, boat, now, seconds, camera.position)) { spray.burst(pose.x, pose.z, 6); if (n === (pilot?.mine ?? -1)) sound.play('fish'); }
+    const own = n === (pilot?.mine ?? -1), is = v.update(pose, boat, now, seconds, camera.position, falls), slip = Math.abs(boat.vz * Math.sin(pose.yaw) - boat.vx * Math.cos(pose.yaw)), wet = pose.y < 0.3;
+    if (is.caught) { spray.burst(pose.x, pose.z, 6); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, true); } } }
+    if (is.fired && own) sound.play('boost');
+    if (is.landed) { spray.burst(pose.x, pose.z, 8 + is.landed * 7); if (own) { sound.play('splash', is.landed); shake = Math.min(1, is.landed * 0.35); } }
+    // Drifting throws a sheet of water to the outside.
+    if (wet && slip > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < (slip - 5) * seconds * 22; k++) {
+      const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = Math.sign(boat.vz * s - boat.vx * c), along = 0.6 - Math.random() * 3;
+      spray.emit(pose.x + s * along - c * out, 0.15, pose.z + c * along + s * out, boat.vx * 0.5 - c * out * slip * 0.5, 1 + Math.random() * slip * 0.28, boat.vz * 0.5 + s * out * slip * 0.5, 0.1 + Math.random() * 0.2, 0.4 + Math.random() * 0.45);
+    }
     // A high tail of water behind a boat with a boost.
-    if (boat.boost > 0 && speed > 6) for (let k = 0; k < seconds * 260; k++) { const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = (Math.random() - 0.5) * 2.4; spray.emit(pose.x - s * 2.7, 0.15, pose.z - c * 2.7, boat.vx * 0.35 + c * out, 2.2 + Math.random() * 3.2, boat.vz * 0.35 - s * out, 0.12 + Math.random() * 0.2, 0.5 + Math.random() * 0.5); }
-    if (speed > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < speed * seconds * 5; k++) {
+    if (wet && boat.boost > 0 && speed > 6) for (let k = 0; k < seconds * (50 + 270 * boostPower(boat)); k++) { const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), out = (Math.random() - 0.5) * 2.4; spray.emit(pose.x - s * 2.7, 0.15, pose.z - c * 2.7, boat.vx * 0.35 + c * out, 2.2 + Math.random() * 3.2, boat.vz * 0.35 - s * out, 0.12 + Math.random() * 0.2, 0.5 + Math.random() * 0.5); }
+    if (wet && speed > 6 && eye.distanceTo(v.root.position) < 90) for (let k = 0; k < speed * seconds * 5; k++) {
       const side = Math.random() < 0.5 ? 1 : -1, s = Math.sin(pose.yaw), c = Math.cos(pose.yaw), along = 0.9 - Math.random() * 2.2, out = 1.2 + Math.random() * speed * 0.13;
       spray.emit(pose.x + s * along - c * side * 0.95, 0.15, pose.z + c * along + s * side * 0.95, boat.vx * 0.55 - c * side * out, 0.7 + Math.random() * speed * 0.085, boat.vz * 0.55 + s * side * out, 0.07 + Math.random() * 0.13, 0.35 + Math.random() * 0.4);
     }
   });
 }
 
-let now = 0, last = performance.now(), due = 0, hudDue = 0, slow = 0, ratio = Math.min(devicePixelRatio, 1.5);
+// Building the landscape holds up the page. Someone who comes back in a race first gets their boat again, as it is kept for only two seconds.
+if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
+const world = new World(renderer, spray, sound), foam = foamTexture(world.noise);
+world.scene.add(spray.points);
+
+let now = 0, last = performance.now(), due = 0, hudDue = 0, slow = 0, ratio = captureMode ? 1 : Math.min(devicePixelRatio, 1.5);
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); spray.height = renderer.domElement.height; }
 addEventListener('resize', resize); resize();
 
 function frame(stamp: number) {
   requestAnimationFrame(frame);
+  if (capturePaused) return;
   const seconds = Math.min(0.25, Math.max(0, (stamp - last) / 1000)); last = stamp; now += seconds;
   // A graphics card that cannot keep up draws fewer pixels.
-  if (document.hasFocus() && drawn) { slow = seconds > 0.024 ? slow + seconds : Math.max(0, slow - seconds * 2); if (slow > 3 && ratio > 0.6) { ratio = Math.max(0.6, ratio * 0.8); slow = 0; resize(); } }
+  if (!captureMode && document.hasFocus() && drawn) { slow = seconds > 0.024 ? slow + seconds : Math.max(0, slow - seconds * 2); if (slow > 3 && ratio > 0.6) { ratio = Math.max(0.6, ratio * 0.8); slow = 0; resize(); } }
 
   const racing = !!pilot && room?.phase === 'race', mine = pilot?.mine ?? -1;
   if (pilot) {
     due += seconds;
     for (; due >= DT; due -= DT) {
-      for (const b of pilot.tick(gas(), wheel())) {
+      for (const b of pilot.tick(gas(), wheel(), space())) {
         const at = pilot.race!.boats[b.boat]!;
         if (b.power > 1.5) spray.burst(at.x, at.z, b.power);
         if (b.boat === mine && b.power > 1.5 && now - calm > 0.15) { calm = now; sound.play('bump', b.power); shake = Math.min(1, b.power * 0.08); }
@@ -147,11 +175,14 @@ function frame(stamp: number) {
     pilot.settle(seconds);
   }
   const race = pilot?.race ?? null, part = due / DT;
+  falls = race ? fallsAt(race.seed, race.tick - 1 + part, race.great) : []; collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
+  // The ground shakes when ice hits the water near by.
+  for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {
     draw(race, room!.grid, part, seconds);
-    const leader = ranking(race.boats).find((n) => !race.boats[n]!.finish) ?? 0, watch = mine >= 0 ? mine : leader, b = race.boats[watch]!, p = pilot.pose(watch, part), speed = speedOf(b);
-    follow(p, speed, b.boost > 0, seconds); focus.set(p.x + Math.sin(heading) * 14, 0, p.z + Math.cos(heading) * 14);
-    sound.drive(racing && mine >= 0, gas(), speed);
+    const leader = ranking(race.boats).find((n) => !race.boats[n]!.finish) ?? 0, watch = mine >= 0 ? mine : leader, b = race.boats[watch]!; watched = watch; const p = pilot.pose(watch, part), speed = speedOf(b);
+    follow(p, speed > 6 && b.vx * Math.sin(p.yaw) + b.vz * Math.cos(p.yaw) > 0 ? Math.atan2(Math.sin(p.yaw - Math.atan2(b.vx, b.vz)), Math.cos(p.yaw - Math.atan2(b.vx, b.vz))) : 0, speed, boostPower(b), seconds); focus.set(p.x + Math.sin(heading) * 14, 0, p.z + Math.cos(heading) * 14);
+    sound.drive(racing && mine >= 0, gas(), speed, p.y > 0.3, mine >= 0 && drifts(b, encode(gas(), wheel(), space())));
     hudDue -= seconds; if (hudDue <= 0) { hudDue = 0.08; showRace(race, mine, watch, room!.grid.map((id) => room!.players.find((q) => q.id === id))); }
     if (racing) {
       const count = race.tick <= 0 ? Math.ceil(-race.tick / RATE) : 0;
@@ -168,15 +199,50 @@ function frame(stamp: number) {
     const ids = room?.players.filter((p) => p.online).map((p) => p.id) ?? [];
     draw(ids.length ? newRace(ids.length) : null, ids, 0, seconds); around(now); focus.copy(camera.position); const p = pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
   }
-  shoal?.update(race, part, seconds, camera.position);
+  shoal?.update(race, part, seconds, camera.position, falls);
   if (bigUntil && now > bigUntil) big('');
   if (!racing && get('big').textContent) big('');
   const menu = !racing || mine < 0; get('menu').hidden = !menu; get('hud').hidden = menu;
-  spray.update(seconds); world.update(now, camera.position, focus);
-  renderer.render(world.scene, camera);
-  if (models && !drawn) { drawn = true; ready(); }
+  spray.update(seconds); world.update(now, camera.position, focus, renderer.domElement.height, falls, collapses, seconds);
+  if (open) renderer.render(world.scene, camera);
+  if (open && models && !drawn) { drawn = true; ready(); }
 }
 requestAnimationFrame(frame);
 
-loadModels(() => {}).then((m) => { world.furnish(m); shoal = new Shoal(m, spray); world.scene.add(shoal.root); models = m; }, (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
-if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };
+void prepare(renderer, world.scene, camera, world.scene).then(() => { open = true; });
+loadModels(() => {}).then(async (m) => {
+  // One boat of each kind stays behind the scenes, so the programs for boats are kept.
+  const stage = new Group(), fish = new Shoal(m, spray); stage.add(m.floe, m.berg, fish.root);
+  for (const mine of [true, false]) { const v = new BoatView(m, foam, 'Ice Race', 0, mine); stage.add(v.root, v.wake.mesh); }
+  await prepare(renderer, stage, camera, world.scene);
+  world.furnish(m); shoal = fish; world.scene.add(shoal.root); models = m;
+}).catch( (e: unknown) => { console.error(e); note('The bears could not be loaded. Reload the page to try again.'); });
+if (query.has('debug')) (window as unknown as { iceRace: unknown }).iceRace = { get pilot() { return pilot; }, get room() { return room; }, get ratio() { return ratio; }, renderer, pointAt, views, camera, falls: () => falls, collapses: () => collapses, leaps: (tick: number) => FISH.map((_, n) => leapAt(n, tick)) };
+
+/** Fixed-camera, fixed-time evidence from the actual game renderer, with no menus or HUD. */
+if (captureMode) {
+  (window as unknown as { iceRaceCapture: unknown }).iceRaceCapture = {
+    get ready() { return drawn && !!models; },
+    capture(position: [number, number, number], target: [number, number, number], fov: number, time: number) {
+      if (!drawn || !models || connection) throw new Error('Capture requires loaded models and an offline menu scene');
+      if (![...position, ...target, fov, time].every(Number.isFinite) || fov < 25 || fov > 100 || time < 0) throw new Error('Invalid capture camera');
+      capturePaused = true;
+      camera.position.set(...position); camera.lookAt(...target);
+      camera.fov = fov; camera.updateProjectionMatrix();
+      focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
+      world.update(time, camera.position, focus, renderer.domElement.height, [], [], 0);
+      renderer.render(world.scene, camera);
+      const gl = renderer.getContext();
+      if (gl.isContextLost() || !(gl instanceof WebGL2RenderingContext)) throw new Error('WebGL 2 capture unavailable');
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      // Read the real framebuffer immediately after rendering, before the browser clears it.
+      return {
+        png: renderer.domElement.toDataURL('image/png'),
+        width: renderer.domElement.width, height: renderer.domElement.height,
+        backend: 'webgl2', version: gl.getParameter(gl.VERSION),
+        gpu: gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+        draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+      };
+    },
+  };
+}

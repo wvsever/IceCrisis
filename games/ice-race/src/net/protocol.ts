@@ -14,7 +14,7 @@ export type FromServer =
   | { t: 'you'; id: number; token: string; race: string; /** Addresses others can use, for a host who opened the game as localhost. */ addresses: string[] }
   | { t: 'room'; phase: Phase; host: number; players: Player[]; results: Result[]; /** Player number of each boat in the race. */ grid: number[] }
   /** `ack` is the number of the last keys of this player that are in the state. */
-  | { t: 'state'; tick: number; ack: number; boats: number[][]; fish: number[]; keys: number[] }
+  | { t: 'state'; tick: number; ack: number; boats: number[][]; fish: number[]; seed: number; great: number[]; keys: number[] }
   | { t: 'refused'; reason: 'full' | 'busy' };
 
 /** Closed because the same player opened the race somewhere else. */

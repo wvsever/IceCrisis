@@ -84,33 +84,29 @@ export const slushFrom = (edge: number) => Math.min(LANE, edge - 1.5);
 /** The nearest place on the lap for any point in the world. */
 export function nearest(x: number, z: number) {
   let least = Infinity, best = 0;
-  for (let n = 0; n < SAMPLES; n++) { const p = LINE[n]!, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < least) { least = d; best = n; } }
+  const look = (n: number) => { const p = LINE[n]!, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < least) { least = d; best = n; } };
+  // First every eighth point, then those around the best one.
+  for (let n = 0; n < SAMPLES; n += 8) look(n);
+  for (let k = -7, from = best; k <= 7; k++) look((from + k + SAMPLES) % SAMPLES);
   const p = LINE[best]!;
   return { s: (best / SAMPLES) * LENGTH, far: Math.sqrt(least), side: (z - p.z) * p.tx - (x - p.x) * p.tz < 0 ? -1 : 1 };
 }
 /** Distance from any point in the world to the middle of the channel. */
 export const distanceToLine = (x: number, z: number) => nearest(x, z).far;
 
-/** Icebergs that ran aground in the middle, so there is a way past on both sides. They lie along the channel. */
-export const BERGS = ([[0.185, 0.5, 0.4], [0.425, -1, 0.42], [0.612, 1, 0.42], [0.75, -0.5, 0.4]] as const).map(([part, side, size], n) => {
-  const p = pointAt(part * LENGTH, side), way = n % 2 ? -1 : 1;
-  return { ...p, s: part * LENGTH, side, size, tx: p.tx * way, tz: p.tz * way };
-});
-/** The outline of the iceberg model at the water, as circles along its length: place and radius. */
-const OUTLINE = [[-10, 3], [-6.4, 4.7], [-2, 4.9], [2.4, 4.7], [6.2, 3.7]] as const;
-/** Lumps of clear old ice that ride low in the water. */
-export const GROWLERS = ([[0.115, -6.5, 1.5], [0.122, -9, 1], [0.262, 4.5, 1.6], [0.27, 7.5, 1.1], [0.34, -7.5, 1.4], [0.5, -5.5, 1.6], [0.507, -8.5, 1.1], [0.575, 6, 1.3], [0.775, -6.5, 1.5], [0.9, 5.5, 1.3]] as const)
+/** Lumps of clear old ice that ride low in the water, along the sides: the middle is free. */
+export const GROWLERS = ([[0.12, -10, 1.4], [0.127, -11.8, 1], [0.35, 10.3, 1.4], [0.505, -10.2, 1.5], [0.512, -12, 1], [0.705, -10.5, 1.3], [0.9, 10.5, 1.3]] as const)
   .map(([part, side, radius], n) => { const { x, z } = pointAt(part * LENGTH, side); return { x, z, s: part * LENGTH, side, radius, turn: n * 2.3 }; });
-/** Loose flat floes. */
-export const FLOES = ([[0.075, 1.5], [0.345, 2.5], [0.515, 3], [0.57, -4], [0.84, 1], [0.905, -3]] as const)
-  .map(([part, side], n) => { const { x, z } = pointAt(part * LENGTH, side); return { x, z, s: part * LENGTH, side, radius: 2.5, turn: n * 1.9 }; });
+
+/** Half the length, half the width and the height of a floe that was pushed up on one side: a ramp. */
+export const RAMP = { half: 3.6, wide: 2.5, high: 1.15 };
+/** Where they lie. The bends carry a boat to the outside while it is in the air, so most lie on the inside. */
+export const RAMPS = ([[0.07, 3], [0.165, 2.5], [0.265, 0], [0.415, 3.5], [0.57, 3], [0.74, -1], [0.91, 3]] as const)
+  .map(([part, side]) => ({ ...pointAt(part * LENGTH, side), s: part * LENGTH, side }));
+/** A place as seen from a ramp: metres along it and to the right of its middle. */
+export const onRamp = (r: { x: number; z: number; tx: number; tz: number }, x: number, z: number) => ({ along: (x - r.x) * r.tx + (z - r.z) * r.tz, across: (z - r.z) * r.tx - (x - r.x) * r.tz });
+export const rampHeight = (along: number) => (RAMP.high * (Math.max(-RAMP.half, Math.min(RAMP.half, along)) + RAMP.half)) / (2 * RAMP.half);
 
 export interface Obstacle { x: number; z: number; s: number; side: number; radius: number }
-/** Everything in the water that a boat can hit, as circles. */
-export const OBSTACLES: readonly Obstacle[] = [
-  ...FLOES, ...GROWLERS,
-  ...BERGS.flatMap((b) => OUTLINE.map(([along, radius]) => {
-    const x = b.x + b.tx * along * b.size, z = b.z + b.tz * along * b.size, p = locate(x, z, b.s);
-    return { x, z, s: p.s, side: p.side, radius: radius * b.size };
-  })),
-];
+/** Everything in the water that stops a boat, as circles. */
+export const OBSTACLES: readonly Obstacle[] = GROWLERS;

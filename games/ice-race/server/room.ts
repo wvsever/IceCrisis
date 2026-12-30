@@ -76,7 +76,7 @@ export class Room {
     if (racers.length < MIN_PLAYERS) return;
     for (let n = racers.length - 1; n > 0; n--) { const k = randomInt(n + 1); [racers[n], racers[k]] = [racers[k]!, racers[n]!]; }
     this.grid = racers.map((m) => m.id);
-    this.race = newRace(racers.length);
+    this.race = newRace(racers.length, randomInt(1, 2 ** 31));
     this.results = []; this.firstFinish = 0; this.phase = 'race';
     this.tell(); this.show();
   }
@@ -127,6 +127,6 @@ export class Room {
   }
   private show() {
     const race = this.race!, boats = race.boats.map(pack), keys = this.grid.map((id) => this.members.find((m) => m.id === id)?.key ?? IDLE);
-    for (const m of this.members) this.say(m, { t: 'state', tick: race.tick, ack: m.ack, boats, fish: race.fish, keys }, true);
+    for (const m of this.members) this.say(m, { t: 'state', tick: race.tick, ack: m.ack, boats, fish: race.fish, seed: race.seed, great: race.great, keys }, true);
   }
 }

@@ -4,19 +4,22 @@ import {
   Vector3, type PerspectiveCamera,
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
+import { observeDecodedBear } from '../assets/bear-provenance';
 import { SceneResourceCleanup } from './resource-cleanup';
 import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CameraEvidence, measureCamera } from '../camera/evidence';
 import { diagnosticCamera } from '../camera/diagnostic-camera';
 import type { DiagnosticView } from '../camera/diagnostic-view';
-import type { DiagnosticSurface } from '../camera/diagnostic-presentation';
+import type { DiagnosticSurface, DiagnosticPose } from '../camera/diagnostic-presentation';
+import { BearPoseDiagnostics } from './diagnostic-bear-pose';
 import { inspectBareBear, observeDiagnosticSurface } from './diagnostic-bear-surface';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
 import { fishPose, floePose, toLocal, type Course, type FloePose } from '../simulation/course';
 import { clamp, lerp, wrapAngle, type Vec3 } from '../simulation/math';
 import { BEAR_CAPSULE, edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import { mouthOf, type Bear, type GameState, type JumpPrediction } from '../simulation/simulation';
+import { sampleAnimationFrame, type AnimationFrame } from './animation-evidence';
 import { BearAnimation, climbLead, FishAnimation, flightPitch, smoothFlightPitch, type BearAnimationSnapshot } from './animation';
 import { Cues } from './cues';
 import { Effects } from './effects';
@@ -96,12 +99,14 @@ export class SceneView {
   /** Null for a bear without hair data. */
   private readonly fur: Fur | null;
   private readonly hiddenDiagnosticLocks: readonly Mesh[];
+  private readonly poseDiagnostics: BearPoseDiagnostics | null;
   private readonly springs: Springs;
   private readonly contact: Contact;
   private readonly snow?: Snow;
   /** Smoothed cosmetic lower-hemisphere snow contribution. */
   private bounce: number | undefined;
   private presentedBearLighting: BearLightingFrame | null = null;
+  private presentedAnimation: AnimationFrame | null = null;
   private readonly ground: Color;
   private readonly shake: Shake;
   private readonly weathering = new CoatHistory();
@@ -126,7 +131,15 @@ export class SceneView {
   private readonly cameraEvidence?: CameraEvidence;
   private cameraLanding: Vec3 | null = null;
   cameraReport() { return this.cameraEvidence?.snapshot() ?? null; }
+  bearProvenanceReport() {
+    if (!this.cameraEvidence || this.disposed || this.bear.parent !== this.scene) return null;
+    const presented = this.cameraEvidence.snapshot().latest;
+    if (!presented) return null;
+    const instance = observeDecodedBear(this.bear, this.fur?.shell);
+    return instance ? { tick: presented.tick, instance, coat: this.fur?.drawn() ?? null, surface: this.diagnosticSurface } : null;
+  }
   bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
+  animationReport() { return this.presentedAnimation ? structuredClone(this.presentedAnimation) : null; }
   readonly effects: Effects;
   private readonly collision = new Group();
   private readonly capsule: Mesh;
@@ -154,7 +167,7 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat') {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose) {
     const nodes = native?.graphics, parts = native?.parts;
     this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
@@ -204,6 +217,10 @@ export class SceneView {
     this.bear = assets.create('polar-bear-cub');
     this.bear.traverse((o) => { if (o.name) this.parts[o.name] = o; });
     this.bearClips = this.bear.animations.length ? new BearAnimation(this.bear) : null;
+    if (diagnosticPose && (!diagnosticView || !this.bearClips || (diagnosticPose === 'skeleton' && !renderer)))
+      throw Error('Unsupported diagnostic pose presentation');
+    this.poseDiagnostics = diagnosticPose ? new BearPoseDiagnostics(this.bear, diagnosticPose) : null;
+    if (this.poseDiagnostics?.overlay) this.scene.add(this.poseDiagnostics.overlay);
     if (renderer && this.ocean) fishWaterLight(this.fish, this.ocean.floes, profile.night?.shimmer);
     this.fishClips = this.fish.map((f) => (f.animations.length ? new FishAnimation(f) : null));
     this.scene.add(this.bear, ...this.floes, ...this.fish);
@@ -291,7 +308,7 @@ export class SceneView {
     this.bearClips?.release(jump.floe < 0 ? Infinity : jump.flightTime);
   }
 
-  private unreflected() { return [...(this.sky ? [this.sky] : []), this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision]; }
+  private unreflected() { return [...(this.sky ? [this.sky] : []), this.cues.group, this.effects.group, ...this.scenery.unreflected, this.collision, ...(this.poseDiagnostics?.overlay ? [this.poseDiagnostics.overlay] : [])]; }
 
   /** Makes the shaders of both pictures. Call while the player still waits: made on demand, they stop the first picture for seconds. Only for WebGL. */
   async prepare(camera: PerspectiveCamera) {
@@ -314,7 +331,7 @@ export class SceneView {
   }
 
   /** Forgets the previous run. */
-  reset() { this.bounce = undefined; this.presentedBearLighting = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
+  reset() { this.bounce = undefined; this.presentedBearLighting = null; this.presentedAnimation = null; this.cameraObstruction.reset(); this.cameraEvidence?.reset(); this.cameraLanding = null; this.cues.reset(); this.effects.reset(); this.springs.reset(); this.afloat = this.afloatCues = 0; this.raised = 0; this.shake.reset(); this.look.reset(); this.paws.reset(); this.water.reset(); this.weathering.reset(); this.held.fish = -1; for (const dodge of this.dodges) dodge.reset(); this.heights.fill(1); }
 
   /** Capture before old-device teardown, independently of native resources. */
   recoveryHistory(): SceneRecoveryHistory {
@@ -386,7 +403,11 @@ export class SceneView {
     if (diagnostic) desiredCamera = camera = diagnostic.camera;
     this.poseFish(state, previous, time, at, yaw, seconds, now);
     const climbing = bear.mode === 'climb', under = climbing || bear.mode === 'ice' ? FLOE_SHAPES[this.course.floes[bear.floe]!.model] : null;
-    this.contact.update(this.bear, under && under.top + this.raised, this.higher(bear, time), climbing ? this.over(bear, time) : null);
+    const supportTop = under && under.top + this.raised, higher = this.higher(bear, time);
+    this.contact.update(this.bear, supportTop, higher, climbing ? this.over(bear, time) : null);
+    if (diagnostic && this.poseDiagnostics)
+      diagnostic.evidence.pose = this.poseDiagnostics.sample(camera, this.bearClips!.snapshot().clips,
+        this.contact.pawDiagnostics(supportTop, higher));
     let lighting: BearLightingFrame | null = null;
     if (this.fur) {
       // Evaluate the same interpolated moving floes already drawn this frame.
@@ -406,6 +427,11 @@ export class SceneView {
     this.fur?.float((x, z) => swellAt(x, z, time), drawn.x, drawn.z, time);
     const weather = this.weathering.sample(alpha);
     this.fur?.weather(weather);
+    // Existing debug-only observation lane. Sample the posed rig once and
+    // publish only after the actual backend completes this picture.
+    const animation = this.cameraEvidence && this.bearClips ? sampleAnimationFrame(this.bear,
+      this.bearClips.snapshot(), state.tick, time, this.shake.sprayPhase, weather,
+      (bear.mode === 'ice' || bear.mode === 'climb') && poses[bear.floe] ? { id: bear.floe, pose: poses[bear.floe]! } : null) : null;
 
     this.effects.update(time, poses, at, yaw, this.bearClips?.mouth(this.point) ?? mouthOf(at, yaw), bear, this.shake.sprayPhase);
     this.cues.update(preview, at, bear.mode === 'air', poses, seconds);
@@ -454,6 +480,7 @@ export class SceneView {
         observePresentation();
         if (evidence) this.cameraEvidence?.record(evidence);
         if (lighting) this.presentedBearLighting = lighting;
+        this.presentedAnimation = animation;
       });
     } else {
       const renderer = (this.graphics as LegacyGraphics).legacy;
@@ -486,6 +513,7 @@ export class SceneView {
     observePresentation();
     if (evidence) this.cameraEvidence?.record(evidence);
     if (lighting) this.presentedBearLighting = lighting;
+    this.presentedAnimation = animation;
   }
 
   /** Moves the northern lights by game time, so they stand still in a pause, and for players who asked for less motion. */
