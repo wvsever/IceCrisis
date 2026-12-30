@@ -11,8 +11,8 @@ Build the explicit non-release diagnostic preview as specified by VPT-01B #665, 
 
 ```sh
 HEAD_SHA="$(git rev-parse HEAD)" GPU_CI_BACKEND=webgpu \
- VPT_MODEL_STAGE=legacy-approved VPT_ANATOMY_MODEL_REVISION=<owner-register-revision> \
- VPT_MODEL_SHA256=<owner-register-runtime-sha256> VPT_ANATOMY_PROFILE=slice \
+ VPT_MODEL_STAGE=legacy-approved VPT_ANATOMY_MODEL_REVISION='OWNER_REGISTER_REVISION' \
+ VPT_MODEL_SHA256='OWNER_REGISTER_RUNTIME_SHA256' VPT_ANATOMY_PROFILE=slice \
  npx playwright test --config playwright.bear-anatomy.config.mjs
 ```
 
