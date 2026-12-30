@@ -139,6 +139,16 @@ jobs:
         if: env.REQUESTED_STAGE != 'legacy'
         with:
           node-version: '22'
+      - name: Verify resource accounting helper when present
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          if [[ -f games/arctic-leap/game/ci/test_vpt_resource_report.py ]]; then
+            cd games/arctic-leap/game/ci
+            python3 -m unittest test_vpt_resource_report
+          fi
       - name: Freeze exact checkout, model and capture scope
         id: plan
         env:
