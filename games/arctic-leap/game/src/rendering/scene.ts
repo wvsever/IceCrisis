@@ -11,7 +11,8 @@ import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
 import { CameraEvidence, measureCamera } from '../camera/evidence';
 import { diagnosticCamera } from '../camera/diagnostic-camera';
 import type { DiagnosticView } from '../camera/diagnostic-view';
-import type { DiagnosticSurface, DiagnosticPose } from '../camera/diagnostic-presentation';
+import { DiagnosticIsolation } from './diagnostic-isolation';
+import type { DiagnosticSurface, DiagnosticPose, DiagnosticEnvironment } from '../camera/diagnostic-presentation';
 import { BearPoseDiagnostics } from './diagnostic-bear-pose';
 import { inspectBareBear, observeDiagnosticSurface } from './diagnostic-bear-surface';
 import { CATCH, DT, RECOVERY } from '../simulation/constants';
@@ -100,6 +101,7 @@ export class SceneView {
   private readonly fur: Fur | null;
   private readonly hiddenDiagnosticLocks: readonly Mesh[];
   private readonly poseDiagnostics: BearPoseDiagnostics | null;
+  private readonly isolation: DiagnosticIsolation | null;
   private readonly springs: Springs;
   private readonly contact: Contact;
   private readonly snow?: Snow;
@@ -167,7 +169,7 @@ export class SceneView {
   private readonly dodges: FishDodge[];
   private readonly heights: number[];
 
-  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose) {
+  constructor(container: HTMLElement, assets: AssetLibrary, private readonly course: Course, private readonly quality: Quality, debug = false, private readonly profile: LightProfile = DAYLIGHT, native?: { graphics: WebGPUGraphics; parts: NodeScene }, private readonly diagnosticView?: DiagnosticView, private readonly diagnosticSurface: DiagnosticSurface = 'coat', diagnosticPose?: DiagnosticPose, diagnosticEnvironment?: DiagnosticEnvironment) {
     const nodes = native?.graphics, parts = native?.parts;
     this.graphics = nodes ?? new LegacyGraphics(container, debug);
     if (debug) this.cameraEvidence = new CameraEvidence();
@@ -280,6 +282,9 @@ export class SceneView {
     this.collision.add(this.capsule);
     this.collision.visible = false;
     this.scene.add(this.collision);
+    if (diagnosticEnvironment && (!diagnosticView || profile.name !== 'vpt-neutral-v1'))
+      throw Error('Isolated scene requires authorized neutral diagnostic view');
+    this.isolation = diagnosticEnvironment === 'isolated' ? new DiagnosticIsolation(this.scene, this.bear, this.poseDiagnostics?.overlay ?? null) : null;
   }
 
   get canvas() { return this.graphics.canvas; }
@@ -316,15 +321,16 @@ export class SceneView {
     const canContinue = () => !this.disposed && this.graphics.diagnostics.phase === 'ready';
     if (!canContinue()) return;
     const renderer = this.graphics.legacy, { mirror, mesh } = this.ocean;
-    if (mirror) {
+    if (mirror && !this.isolation) {
       this.fur?.use('mirror');
       startShaders(renderer, this.scene, camera, mirror, [mesh, ...this.unreflected()]);
     }
     this.fur?.use('main');
-    startShaders(renderer, this.scene, camera, null);
+    const hidden = this.isolation?.hiddenRoots() ?? [];
+    startShaders(renderer, this.scene, camera, null, hidden);
     // Prepare distinct textures while shaders compile, yielding between
     // bounded groups of calls so the loading UI can respond.
-    this.preparationReport = await initializeTextures(renderer, texturesOf(drawnIn(this.scene)), {
+    this.preparationReport = await initializeTextures(renderer, texturesOf(drawnIn(this.scene, hidden)), {
       callsPerTurn: 8, canContinue,
     });
     if (!this.preparationReport.interrupted) await shadersReady(renderer, undefined, canContinue);
@@ -446,6 +452,7 @@ export class SceneView {
     const observePresentation = () => {
       if (evidence?.diagnostic) evidence.diagnostic.presentation = observeDiagnosticSurface(this.bear,
         this.diagnosticSurface, this.profile, this.fur, this.hiddenDiagnosticLocks);
+      if (evidence?.diagnostic && this.isolation) evidence.diagnostic.isolation = this.isolation.observe();
     };
     this.scenery.update(time, at, camera);
     if (this.nodeEnvironment) {
@@ -463,7 +470,8 @@ export class SceneView {
         this.fur?.use(which, camera);
       };
       picture('main');
-      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined, {
+      this.isolation?.apply();
+      return this.nodePresentation!.render(this.scene, camera, this.stats ?? undefined, this.isolation ? undefined : {
         prepare: () => {
           picture('mirror');
           const ready = ocean.prepare(nodes, this.scene, camera, hidden);
@@ -496,6 +504,7 @@ export class SceneView {
       renderer.shadowMap.needsUpdate = true;
       this.stats?.begin();
       renderPasses(() => {
+        if (this.isolation) return;
         this.detail.use('mirror', camera, bear.floe);
         this.fur?.use('mirror', camera);
         hideFish(this.fish, camera);
@@ -505,6 +514,7 @@ export class SceneView {
       }, () => {
         this.detail.use('main', camera, bear.floe);
         this.fur?.use('main', camera);
+        this.isolation?.apply();
         this.graphics.render(this.scene, camera);
         this.stats?.drew('main');
       });
