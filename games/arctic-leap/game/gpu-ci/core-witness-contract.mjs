@@ -9,6 +9,22 @@ function origin(v) {
   try { return typeof v === 'string' ? new URL(v).origin : null; } catch { return null; }
 }
 
+const faultObserved = f => f?.installed === true && Array.isArray(f.calls) && f.calls.length > 0 &&
+  f.calls.every(c=>c?.adapter===true && c.method==='requestDevice');
+const positive = n => Number.isSafeInteger(n) && n > 0;
+function validInjectedFailure(v) {
+  const a=v?.automatic, f=v?.forced;
+  return v?.kind==='request-device-rejection' && v.fixture==='diagnostic-shapes' &&
+    faultObserved(a?.fault) && a.actual==='webgl2' && a.graphics?.backend==='webgl2' &&
+    a.graphics.phase==='ready' && a.graphics.startup?.requested==='auto' &&
+    a.graphics.startup.selected==='webgl2' && a.graphics.startup.reason==='initialization-failed' &&
+    a.seed===123 && positive(a.tick) && positive(a.passes?.main?.calls) && positive(a.passes?.main?.triangles) &&
+    a.canvasCount===1 && a.titleHidden===true && a.problemHidden===true &&
+    v.disposed?.phase==='disposed' && v.disposed.detached===true &&
+    faultObserved(f?.fault) && typeof f.problem==='string' && /Experimental WebGPU startup failed: initialization-failed|WebGPU initialization failed\./.test(f.problem) &&
+    f.canvasCount===0 && f.titleHidden===false && f.gameHidden===true && f.hasDebugView===false && f.startEnabled===true;
+}
+
 // Revalidate the actual observations, not merely the test outcome and
 // requested API label. No browser, npm dependency or network access required.
 export function validCoreWitness(name, v, backend) {
@@ -27,8 +43,14 @@ export function validCoreWitness(name, v, backend) {
         c.deviceLoss === 'destroyed' && c.reinitialize === true;
     }
     case 'game-startup':
-      // Startup is still not gameplay qualification; fallback remains explicitly labeled.
-      return browserEvidence(v) && v.secureContext === true && empty(v.external) && empty(v.errors);
+      // Development-default startup must actually exercise its requested lane.
+      // Injected fallback is a distinct negative witness, never native qualification.
+      return browserEvidence(v) && v.secureContext === true && empty(v.external) && empty(v.errors) &&
+        v.actual===backend && v.status==='backend-observed-startup-only' &&
+        Array.isArray(v.startupSelections) && v.startupSelections.length===2 &&
+        v.startupSelections.every(s=>s?.requested==='auto' && (backend==='webgpu'?
+          s.reason==='native-webgpu':typeof s.reason==='string' && s.reason!=='native-webgpu' && s.reason.length>0)) &&
+        (backend==='webgpu'?validInjectedFailure(v.injectedFailure):v.injectedFailure===undefined);
     case 'negative-shader-paths':
       if (v.actual !== backend || v.invalidShaderRejected !== true || v.recovered !== true) return false;
       if (backend === 'webgpu') return v.rejected === true && messages(v.messages) &&
