@@ -32,9 +32,10 @@ import type { Report } from './rendering/stats';
 import { DT, JUMP } from './simulation/constants';
 import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
-import { DEFAULT_SEED, generateCourse } from './world/generate';
+import { modelsFor } from './assets/ids';
+import { FLOE_COUNT, generateCourse, isCourseProfile, LAUNCH_SEED } from './world/generate';
 
-export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; /** Which kind of course the seed gives. Left out, the seed decides. */ course?: string; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
 export interface DebugView { graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number; recovery?: ReturnType<RecoveryLifecycle<PreparedRecoveryScene<SceneView>>['diagnostics']>; lastDeviceLoss?: DeviceLoss | null; recoveryCleanupFailure?: string | null }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null; bearLighting(): ReturnType<SceneView['bearLightingReport']>; bearAnimation?(): ReturnType<SceneView['animationReport']>; bearProvenance(): ReturnType<SceneView['bearProvenanceReport']> }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -48,7 +49,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const presentation = diagnosticPresentation(diagnosticView, options.diagnosticPresentation?.light,
     options.diagnosticPresentation?.surface, options.graphicsBackend, options.diagnosticPresentation?.pose, options.diagnosticPresentation?.environment);
   const profile = presentation.light === 'neutral' ? VPT_NEUTRAL : LIGHTS[options.light ?? 'daylight'];
-  const course = generateCourse(options.seed ?? DEFAULT_SEED);
+  const seed = options.seed ?? LAUNCH_SEED, course = generateCourse(seed, FLOE_COUNT, isCourseProfile(options.course) ? options.course : undefined), needed: readonly string[] = modelsFor(course);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
   // The sounds are made beside all the rest, and are needed last. Opening them never fails.
   const opening = Sound.open(options.audio, host, !!options.onDebug);
@@ -60,7 +61,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // One library for the whole session; every scene borrows it for its lifetime.
   let sessionAssets: SessionAssets | undefined, lease: SceneLease | undefined;
   try {
-    const assets = sessionAssets = ownSessionAssets(await loadAssets(host, undefined, !!options.onDebug && ['localhost', '127.0.0.1'].includes(location.hostname)));
+    const assets = sessionAssets = ownSessionAssets(await loadAssets({ ...host, models: host.models?.filter((id) => needed.includes(id)) }, undefined, !!options.onDebug && ['localhost', '127.0.0.1'].includes(location.hostname)));
     const dimensions = startupDimensions(container, { width: window.innerWidth, height: window.innerHeight,
       density: devicePixelRatio }, QUALITY[options.quality ?? 'medium']);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,

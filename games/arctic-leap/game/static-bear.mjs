@@ -9,7 +9,7 @@ import { selectStagedBear, checkGlb } from './staged-bear.mjs';
 const game = fileURLToPath(new URL('./', import.meta.url));
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const { resolveStage, gitReader, sha256 } = factory;
-const models = ['arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg'];
+const models = ['arctic-fish', 'ice-floe-a', 'ice-floe-b', 'ice-floe-c', 'ice-floe-d', 'ice-floe-e', 'iceberg'];
 const publicRoot = 'games/arctic-leap/game/public/models/';
 const modes = new Map([['bear-dev','DEV'], ['bear-tst','TST'], ['bear-prd','PRD']]);
 function requireCondition(condition, message) {
