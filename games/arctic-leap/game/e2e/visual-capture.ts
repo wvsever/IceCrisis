@@ -2,7 +2,8 @@
 import type { Browser, Page } from '@playwright/test';
 import { mkdir, readFile, writeFile, join, checkoutHead, environment, resolveCaptureStage, captureWorkerResources } from './visual-capture-io.mjs';
 import type { DebugView } from '../src/game';
-import { MODEL_IDS } from '../src/assets/ids';
+import { modelsFor } from '../src/assets/ids';
+import { generateCourse } from '../src/world/generate';
 import type { Course } from '../src/simulation/course';
 import type { Controls } from '../src/simulation/simulation';
 import { courseProfile } from '../src/world/generate';
@@ -16,7 +17,6 @@ import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureM
 import { servedPath, verifyServedFile, type ServedResponse } from './served-build.mjs';
 
 type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string; gpu10Presentation(): Promise<void> };
-const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
 const bearPath = 'models/polar-bear-cub.glb';
 
 async function snapshot(page: Page) {
@@ -125,6 +125,7 @@ export interface CaptureRun {
  * deadline; capture files never overwrite an earlier run. */
 export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   const cases = validateCapturePlan(run.settings, run.cases), settings = structuredClone(run.settings);
+  const expectedPaths = modelsFor(generateCourse(settings.seed)).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
   const base = new URL(run.baseURL);
   if (base.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(base.hostname) || base.pathname !== '/' ||
       base.username || base.password || base.search || base.hash)

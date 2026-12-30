@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 // The required inventory is independent of observed responses. The browser test
-// also checks it against MODEL_IDS so an intentional ID change requires review.
+// also checks it against the models of the replayed course, so an intentional change requires review.
 export const expectedReplayModelPaths = Object.freeze(['polar-bear-cub','arctic-fish','ice-floe-a','ice-floe-b','iceberg']
   .flatMap(id => ['models/'+id+'.glb','models/'+id+'.levels']).sort());
 

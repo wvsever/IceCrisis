@@ -1,14 +1,18 @@
 import { DT } from '../simulation/constants';
 import { fishPose, floePose, floeTop, toLocal, toWorld, type Course, type Fish, type Floe } from '../simulation/course';
 import { createRandom, headingOf, type Point } from '../simulation/math';
-import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
+import { edgeInfo, FLOE_MODELS, FLOE_SHAPES, type FloeModel } from '../simulation/shapes';
 import { predictJump, type JumpPrediction } from '../simulation/simulation';
 
 export const DEFAULT_SEED = 20261227;
 export const FLOE_COUNT = 10;
-export type CourseProfile = 'legacy-v1' | 'curved-v2';
-/** The original default seed remains the reproducible ten-floe baseline. */
-export const courseProfile = (seed: number): CourseProfile => seed === DEFAULT_SEED ? 'legacy-v1' : 'curved-v2';
+/** The course that a player gets who asks for none. */
+export const LAUNCH_SEED = 20261230;
+const PROFILES = ['legacy-v1', 'curved-v2', 'varied-v3'] as const;
+export type CourseProfile = (typeof PROFILES)[number];
+export const isCourseProfile = (value: unknown): value is CourseProfile => PROFILES.includes(value as CourseProfile);
+/** The original default seed remains the reproducible ten-floe baseline, and every other seed keeps the course it had before there were more kinds of floe. */
+export const courseProfile = (seed: number): CourseProfile => seed === DEFAULT_SEED ? 'legacy-v1' : seed === LAUNCH_SEED ? 'varied-v3' : 'curved-v2';
 
 /** Open water kept between any two floes, and the widest gap a hop may ever have. */
 export const GAP = { min: 1.2, max: 3.3 };
@@ -152,7 +156,7 @@ class CoursePlacementError extends Error {}
 
 export function generateCourse(seed: number, count = FLOE_COUNT, profile: CourseProfile = courseProfile(seed)): Course {
   if (profile === 'legacy-v1') return buildCourse(seed, count, profile, seed);
-  if (!Number.isSafeInteger(seed) || !Number.isInteger(count) || count < 2 || count > 10) throw new RangeError('curved-v2 requires an integer seed and 2–10 floes');
+  if (!Number.isSafeInteger(seed) || !Number.isInteger(count) || count < 2 || count > 10) throw new RangeError(`${profile} requires an integer seed and 2–10 floes`);
   // Retry complete candidates, never silently return a legacy or partially validated course.
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
@@ -162,16 +166,40 @@ export function generateCourse(seed: number, count = FLOE_COUNT, profile: Course
       if (!(error instanceof CoursePlacementError)) throw error;
     }
   }
-  throw new Error(`Seed ${seed}: no complete validated curved-v2 course`);
+  throw new Error(`Seed ${seed}: no complete validated ${profile} course`);
+}
+
+/** The kinds of floe in the order of a varied course: all five come by before one returns, and never the same one twice in a row. */
+function variedModels(count: number, random: () => number): FloeModel[] {
+  const out: FloeModel[] = [];
+  while (out.length < count) {
+    const round = [...FLOE_MODELS];
+    for (let i = round.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [round[i], round[j]] = [round[j]!, round[i]!]; }
+    if (round[0] === out.at(-1)) round.push(round.shift()!);
+    out.push(...round);
+  }
+  return out;
+}
+
+/** Moves a floe along the line from the one before it until this much water lies between the two at the start. A long floe reaches further when it points along the line than when it lies across it. */
+function atGap(last: Floe, floe: Floe, turn: number, gap: number): Floe {
+  const at = (distance: number): Floe => ({ ...floe, anchor: { x: last.anchor.x + Math.sin(turn) * distance, z: last.anchor.z + Math.cos(turn) * distance } });
+  let near = 0, far = 14;
+  for (let i = 0; i < 24; i++) {
+    const middle = (near + far) / 2;
+    if (gapBetween(last, at(middle), 0).distance < gap) near = middle; else far = middle;
+  }
+  return at(far);
 }
 
 function buildCourse(seed: number, count: number, profile: CourseProfile, streamSeed: number): Course {
   const random = createRandom(streamSeed), between = (lo: number, hi: number) => lo + (hi - lo) * random();
   const sway = (amplitude: number, periodLo: number, periodHi: number) =>
     ({ amplitude, rate: (2 * Math.PI) / between(periodLo, periodHi), phase: between(0, 2 * Math.PI) });
+  const models = profile === 'varied-v3' ? variedModels(count, random) : null;
   const makeFloe = (id: number, anchor: Point): Floe => ({
     id, anchor,
-    model: random() < 0.5 ? 'ice-floe-a' : 'ice-floe-b',
+    model: models?.[id] ?? (random() < 0.5 ? 'ice-floe-a' : 'ice-floe-b'),
     heading: between(-Math.PI, Math.PI),
     driftX: sway(between(0.15, 0.4), 11, 19),
     driftZ: sway(between(0.1, 0.3), 11, 19),
@@ -181,7 +209,7 @@ function buildCourse(seed: number, count: number, profile: CourseProfile, stream
   let floes = [makeFloe(0, { x: 0, z: 0 })], fish: Fish[] = [];
   let bearing = 0;
   // Fixed seed-derived shape phase; do not consume additional draws in legacy-v1.
-  const phase = profile === 'curved-v2' ? (seed >>> 0) % 2 * Math.PI : 0;
+  const phase = profile === 'curved-v2' ? (seed >>> 0) % 2 * Math.PI : profile === 'varied-v3' ? between(0, 2 * Math.PI) : 0;
   for (let id = 1; id < count; id++) {
     let accepted = false;
     for (let attempt = 0; attempt < 300 && !accepted; attempt++) {
@@ -193,7 +221,9 @@ function buildCourse(seed: number, count: number, profile: CourseProfile, stream
       // Increasing spacing preference, not a change to the authoritative jump rules.
       const distance = profile === 'legacy-v1' ? between(6.6, 8.6)
         : between(6.6 + 0.45 * progress, 7.8 + 0.8 * progress);
-      const floe = makeFloe(id, { x: last.anchor.x + Math.sin(turn) * distance, z: last.anchor.z + Math.cos(turn) * distance });
+      const placed = makeFloe(id, { x: last.anchor.x + Math.sin(turn) * distance, z: last.anchor.z + Math.cos(turn) * distance });
+      // Five sizes need a rule for the water between them, not between their centres. Later gaps are a little wider.
+      const floe = profile === 'varied-v3' ? atGap(last, placed, turn, between(1.75 + 0.2 * progress, 2.3 + 0.35 * progress)) : placed;
       const pairFloes = [{ ...last, id: 0 }, { ...floe, id: 1 }], period = between(3.6, 4.8);
       const open: Course = { seed, floes: pairFloes, fish: [] }, center = { x: 0, z: 0 }, samples = 12;
       let missing = false;

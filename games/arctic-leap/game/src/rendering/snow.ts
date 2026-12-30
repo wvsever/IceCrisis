@@ -188,7 +188,7 @@ function add(source: string, pieces: typeof VERTEX): string {
   return source;
 }
 
-/** Gives every floe its own wind-blown snow, although floes share two models. Changes only how the surface is lit and coloured, so what is safe to stand on looks the same as before. */
+/** Gives every floe its own wind-blown snow, although several floes share a model. Changes only how the surface is lit and coloured, so what is safe to stand on looks the same as before. */
 export class Snow {
   private readonly relief = reliefTexture();
   private readonly made: Material[] = [];
