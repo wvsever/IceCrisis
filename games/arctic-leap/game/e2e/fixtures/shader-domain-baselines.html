@@ -5,6 +5,7 @@ import { AmbientLight, Bone, BufferAttribute, Color, DataTexture, DirectionalLig
 import { float, uniform, vec3 } from 'three/tsl';
 import { airAmount } from '../../src/rendering/shaders/surface.ts';
 import { extinctionTransmission, fresnelSchlick } from '../../src/rendering/shaders/optics.ts';
+import { seaMistOpacityNode } from '../../src/rendering/shaders/sea-mist.ts';
 import { daylightHazeNode, atmosphericResponseNode } from '../../src/rendering/webgpu-lighting.ts';
 import { atmosphericResponse, ATMOSPHERIC_SCATTERING_GLSL } from '../../src/rendering/atmospheric-scattering.ts';
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
@@ -219,6 +220,18 @@ window.hazeShaderWitness = async requested => {
   }
   return cases;
 };
+
+window.seaMistWitness = requested => scenario(requested, 'ar07-sea-mist', camera => {
+  camera.position.set(0, 0, 3);
+  camera.lookAt(0, 0, 0);
+  const height = uniform(0), distance = float(150);
+  const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
+  material.colorNode = vec3(seaMistOpacityNode(distance, height, height),
+    seaMistOpacityNode(distance, float(20), float(20)),
+    seaMistOpacityNode(float(0), height, height));
+  return { mesh: new Mesh(new PlaneGeometry(4, 4), material),
+    update: () => { height.value = 20; } };
+});
 
 window.opticsConsolidationWitness = async requested => {
   const cases = [];
