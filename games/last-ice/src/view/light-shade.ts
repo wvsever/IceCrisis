@@ -1,7 +1,7 @@
 import { Color, DepthTexture, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Object3D, type Scene } from 'three';
 import { LightsNode, NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { NOTHING, toPicture } from './light-screen';
-import { abs, bool, cameraViewMatrix, clamp, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, int, ivec2, length, Loop, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, property, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
+import { abs, bool, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, diffuseColor, dot, float, floor, Fn, fract, If, int, ivec2, length, Loop, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, property, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
 
 /** How many lamps shine at a time, and how many of them, the first ones, throw shadows. */
 export const LAMPS = 8, THROWING = 2;
@@ -139,13 +139,13 @@ const openness = Fn(() => {
 });
 export interface Reflected { directDiffuse: N; directSpecular: N }
 /** What a light of its own, such as that of a room, gets to work with. */
-export interface Shining { /** Adds a light: `to` it in the world, and its colour. */ light(to: N, color: N, into?: Reflected): void; /** Light from all around, times pi, that falls on the surface. */ irradiance: N; reflected: Reflected; /** Normal in the world. */ normal: N; open: N; fur: boolean }
+export interface Shining { /** Adds a light: `to` it in the world, and its colour. */ light(to: N, color: N, into?: Reflected): void; /** Light from all around, times pi, that falls on the surface. */ irradiance: N; /** Light from all around that is mirrored: how much comes from a way in the world, blurred by a roughness. */ mirrored(at: (way: N, rough: N) => N): void; reflected: Reflected; /** Normal in the world. */ normal: N; open: N; fur: boolean }
 
 /** All light of the game. One node for every solid material, so that a lamp that goes on never needs a new shader. */
 export class GameLights extends LightsNode {
   override get hasLights() { return true; }
   /** The lamps near her and the light from all around. A room has its own. */
-  protected lamps({ light, irradiance, normal, open, fur }: Shining) {
+  protected lamps({ light, irradiance, mirrored, normal, open, fur }: Shining) {
     const own: Reflected = { directDiffuse: vec3(0).toVar(), directSpecular: vec3(0).toVar() }, turn = lightGrain(screenCoordinate.xy).mul(6.2832).toVar();
     const one = (n: N, shade: N | null) => {
       const lamp = SHARE.lampAt.element(n).toVar();
@@ -163,6 +163,11 @@ export class GameLights extends LightsNode {
     Loop({ start: int(THROWING), end: int(LAMPS), type: 'int' }, ({ i }: N) => one(i, null));
     this.corners(own, open, fur);
     irradiance.addAssign(mix(SHARE.below, SHARE.above, normalWorldOf(normalView).y.mul(0.5).add(0.5)));
+    // Smooth things mirror it too, as three.js does for a HemisphereLight: its horizon is as sharp as they are smooth.
+    mirrored((way, rough) => {
+      const a = rough.mul(rough).toVar(), t = a.mul(2).div(a.add(1)).toVar(), y = way.y.toVar(), pixel = length(vec2(dFdx(y), dFdy(y))).mul(0.5).toVar(), wide = t.mul(t).mul(y.mul(y).oneMinus()).toVar(), edge = (d: N) => { const v = d.toVar(); return sqrt(v.mul(v).add(wide)); };
+      return mix(SHARE.below, SHARE.above, clamp(y.div(max(edge(y.add(pixel)).add(edge(y.sub(pixel))), 2e-4)).add(0.5), 0, 1)).div(Math.PI);
+    });
     return own;
   }
   /** Lamps that throw no shadow of their own still do not reach into corners. On fur they never drown its shading. */
@@ -178,7 +183,7 @@ export class GameLights extends LightsNode {
     const { lightingModel, reflectedLight, irradiance } = builder.context, fur = builder.material.fur === true, open = lightOpen, normal = normalWorldGeometry.toVar();
     lightOpen.assign(openness());
     const light = (to: N, color: N, into: Reflected = reflectedLight) => lightingModel.direct({ lightDirection: normalize(cameraViewMatrix.mul(vec4(to, 0)).xyz).toVar(), lightColor: color, lightNode: this, reflectedLight: into }, builder);
-    const lamps = this.lamps({ light, irradiance, normal, open, fur, reflected: reflectedLight });
+    const lamps = this.lamps({ light, irradiance, mirrored: (at) => lightingModel.indirectRadiance(at, builder), normal, open, fur, reflected: reflectedLight });
     reflectedLight.directDiffuse.addAssign(lamps.directDiffuse); reflectedLight.directSpecular.addAssign(lamps.directSpecular);
     const sun = float(1).toVar(), facing = dot(normalView, cameraViewMatrix.mul(vec4(SHARE.toSun, 0)).xyz);
     if (builder.object.receiveShadow) If(facing.greaterThan(0).and(SHARE.sunColor.r.greaterThan(0)), () => { sun.assign(sunShade(positionWorld, normal)); });

@@ -1,6 +1,6 @@
 import { Matrix4, NoBlending, Texture, type RenderTarget } from 'three';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
-import { Fn, texture, uniform, uv, vec4, type N } from './tsl';
+import { Fn, texture, uniform, uv, type N } from './tsl';
 
 /** Stands in for a picture that is not there yet. */
 export const NOTHING = new Texture();
@@ -15,7 +15,6 @@ export class Step {
   constructor(inputs: Record<string, unknown>, paint: (u: Record<string, N>, at: N) => N) {
     this.u = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v === null || (v as Texture).isTexture ? texture(v ?? NOTHING) : (v as N).isNode ? v : uniform(v)]));
     Object.assign(this.material, { depthTest: false, depthWrite: false, blending: NoBlending, fog: false, lights: false });
-    /* PORTING */ if (typeof paint === 'string') paint = () => vec4(0.5, 0.5, 1, 1);
     this.material.fragmentNode = Fn(() => paint(this.u, uv()))();
     this.quad = new QuadMesh(this.material);
   }

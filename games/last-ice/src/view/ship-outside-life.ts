@@ -1,20 +1,25 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, Points, Quaternion, ShaderMaterial, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+import { NodeMaterial } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { Batch } from './kit';
+import { SHARE } from './light-shade';
 import { wound, type Paint } from './ship-outside-paint';
+import { CLOCK, POWER } from './ship-outside-shaders';
+import { Solid } from './solid';
 import type { Stage } from './stage';
+import { abs, attribute, cameraPosition, cameraProjectionMatrix, cos as cosine, Discard, dot, exp, float, Fn, fract, If, length, max as most, min as least, mix, modelViewMatrix, normalize, normalWorldGeometry, positionGeometry, positionView, positionWorld, pow, select, sin as sine, smoothstep, texture, uniform, uv, varyingProperty, vec2, vec3, vec4 } from './tsl';
 
 const { sin, cos, max, min, random } = Math;
 
 /** Everything on the ship that the wind moves: steam, exhaust, driven snow, cloth, hanging lamps and a hook. */
 export function life(stage: Stage, paint: Paint) {
-  const wind = { gust: 0, run: 0 }; plumes(stage, paint, wind); cloths(stage, wind); hanging(stage, paint, wind);
+  const wind = { gust: 0, run: 0 }; plumes(stage, wind); cloths(stage, wind); hanging(stage, paint, wind);
   stage.each(({ seconds }) => { const g = max(0, stage.game.blowing()); wind.gust += (g - wind.gust) * (1 - Math.exp(-seconds * (g > wind.gust ? 5 : 1.4))); wind.run += seconds * (1 + wind.gust * 2.4); });
 }
 type Wind = { gust: number; run: number };
 
 /** Soft clouds that need no work from the processor: each knows its source and lives on the clock. */
-function plumes(stage: Stage, paint: Paint, wind: Wind) {
+function plumes(stage: Stage, wind: Wind) {
   const at: number[] = [], move: number[] = [], look: number[] = [], life0: number[] = [], tint: number[] = [];
   /** `kind` 0: runs on the ship's power, 1: only in gusts, 2: always. */
   const add = (n: number, kind: number, p: () => V3, v: () => V3, size: [number, number], seconds: number, alpha: number, color: V3) => { for (let k = 0; k < n; k++) { at.push(...p()); move.push(...v()); look.push(size[0] * (0.7 + random() * 0.6), size[1] * (0.7 + random() * 0.6), alpha); life0.push(seconds * (0.8 + random() * 0.4), random(), kind, random()); tint.push(...color); } };
@@ -34,24 +39,34 @@ function plumes(stage: Stage, paint: Paint, wind: Wind) {
   for (const [x, z0, z1] of [[-5.4, 15, 21], [8, 26, 32], [3.5, 16.5, 19.5], [-5.4, 25, 31], [-1, 39.2, 42.2]] as const) edge([x, 11.6, z0], [x, 11.6, z1], 26);
   edge([9, 9, -4], [9, 9, 75], 110, [0.15, 1.6], 0.26);
   add(170, 1, () => [-9 + random() * 15, 9.08 + random() * 0.15, -6 + random() * 52], () => [6 + random() * 4, random() * 0.25, (random() - 0.5) * 0.8], [0.3, 1.4], 0.9, 0.12, [0.62, 0.69, 0.77]);
-  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(at, 3)); g.setAttribute('move', new Float32BufferAttribute(move, 3)); g.setAttribute('look', new Float32BufferAttribute(look, 3)); g.setAttribute('span', new Float32BufferAttribute(life0, 4)); g.setAttribute('tint', new Float32BufferAttribute(tint, 3));
-  const high = { value: 720 }, uniforms = { map: { value: stage.noise }, uClock: { value: 0 }, uGust: { value: 0 }, uPow: paint.power, uHigh: high };
-  const cloud = new Points(g, new ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
-    vertexShader: `attribute vec3 move, look, tint; attribute vec4 span; varying vec4 vC; varying vec3 vR; varying float vSoft; uniform float uClock, uGust, uPow, uHigh;
-      void main() { vSoft = span.z == 1.0 ? 0.35 : 1.0; float age = fract(uClock / span.x + span.y), s = age * span.x, turn = floor(uClock / span.x + span.y); vec3 w = vec3(1.7 + uGust * 4.0, 0.0, 0.35), p = position + move * (1.0 - exp(-s * 1.1)) / 1.1 + (span.z == 1.0 ? vec3(0.0, -0.9 * s * s, 0.0) : w * (s - (1.0 - exp(-s * 0.9)) / 0.9));
-        p += vec3(sin(s * 1.7 + span.w * 40.0), cos(s * 1.3 + span.w * 20.0) * 0.6, sin(s * 1.1 + span.w * 60.0)) * age * look.y * 0.16; if (span.z == 1.0) p.y = max(p.y, position.y > 9.5 || position.x > 8.9 ? -99.0 : 9.06);
-        float k = span.z == 0.0 ? uPow : span.z == 1.0 ? uGust * uGust : 1.0, size = mix(look.x, look.y, pow(age, 0.7)); vec4 q = modelViewMatrix * vec4(p, 1.0);
-        float ground = span.z == 1.0 ? 1.0 : smoothstep(0.0, 0.06, age); vC = vec4(tint + (span.z == 0.0 && position.y > 27.0 ? vec3(0.1, 0.11, 0.12) * smoothstep(0.05, 0.4, age) : vec3(0.0)), look.z * k * ground * pow(1.0 - age, 1.4) * smoothstep(0.3, 2.5, -q.z)); vR = vec3(span.w * 6.3 + age * (span.w - 0.5) * 2.0, fract(span.w * 17.0), fract(span.w * 31.0));
-        gl_Position = projectionMatrix * q; gl_PointSize = k < 0.01 ? 0.0 : min(900.0, size * uHigh * projectionMatrix[1][1] * 0.5 / max(0.1, -q.z)); }`,
-    fragmentShader: `uniform sampler2D map; varying vec4 vC; varying vec3 vR; varying float vSoft; void main() { vec2 p = gl_PointCoord - 0.5; float r = length(p) * 2.0; p = vec2(p.x * cos(vR.x) - p.y * sin(vR.x), p.x * sin(vR.x) + p.y * cos(vR.x)); float n = texture2D(map, p * 0.24 + vR.yz).r * 0.7 + texture2D(map, p * 0.8 + vR.zy).r * 0.3, a = smoothstep(1.0, 0.1, r + (0.55 - n) * 1.9 * vSoft) * smoothstep(1.0, 0.7, r) * vC.a; if (a < 0.003) discard; gl_FragColor = vec4(vC.rgb * (0.75 + 0.5 * n), a);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }` }));
-  cloud.frustumCulled = false; cloud.renderOrder = 3; stage.scene.add(cloud); stage.each(({ time }) => { uniforms.uClock.value = time; uniforms.uGust.value = wind.gust; high.value = window.innerHeight * min(2, window.devicePixelRatio || 1); });
+  const square = new PlaneGeometry(1, 1), g = new InstancedBufferGeometry(); g.index = square.index; g.setAttribute('position', square.attributes.position!); g.instanceCount = at.length / 3;
+  for (const [name, list, size] of [['start', at, 3], ['going', move, 3], ['looks', look, 3], ['span', life0, 4], ['tint', tint, 3]] as const) g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(list), size));
+  const gust = uniform(0), map = texture(stage.noise, vec2(0)), color = varyingProperty('vec4', 'vCloud'), turn = varyingProperty('vec3', 'vTurn'), soft = varyingProperty('float', 'vSoft'), m = new NodeMaterial();
+  Object.assign(m, { transparent: true, depthWrite: false, fog: false, lights: false });
+  m.vertexNode = Fn(() => {
+    const start = attribute('start', 'vec3'), going = attribute('going', 'vec3'), looks = attribute('looks', 'vec3'), span = attribute('span', 'vec4'), driven = span.z.equal(1).toVar(), ship = span.z.equal(0).toVar();
+    const turns = CLOCK.div(span.x).add(span.y), age = fract(turns).toVar(), s = age.mul(span.x).toVar(), w = vec3(gust.mul(4).add(1.7), 0, 0.35);
+    const p = start.add(going.mul(exp(s.mul(-1.1)).oneMinus()).div(1.1)).add(select(driven, vec3(0, s.mul(s).mul(-0.9), 0), w.mul(s.sub(exp(s.mul(-0.9)).oneMinus().div(0.9))))).toVar();
+    p.addAssign(vec3(sine(s.mul(1.7).add(span.w.mul(40))), cosine(s.mul(1.3).add(span.w.mul(20))).mul(0.6), sine(s.mul(1.1).add(span.w.mul(60)))).mul(age).mul(looks.y).mul(0.16));
+    // Driven snow slides on over the deck, and falls past her side.
+    If(driven, () => { p.y.assign(most(p.y, select(start.y.greaterThan(9.5).or(start.x.greaterThan(8.9)), -99, 9.06))); });
+    const k = select(ship, POWER, select(driven, gust.mul(gust), 1)).toVar(), q = modelViewMatrix.mul(vec4(p, 1)).toVar(), away = q.z.negate().toVar(), ground = select(driven, 1, smoothstep(0, 0.06, age));
+    color.assign(vec4(attribute('tint', 'vec3').add(select(ship.and(start.y.greaterThan(27)), vec3(0.1, 0.11, 0.12).mul(smoothstep(0.05, 0.4, age)), vec3(0))), looks.z.mul(k).mul(ground).mul(pow(age.oneMinus(), 1.4)).mul(smoothstep(0.3, 2.5, away))));
+    turn.assign(vec3(span.w.mul(6.3).add(age.mul(span.w.sub(0.5)).mul(2)), fract(span.w.mul(17)), fract(span.w.mul(31)))); soft.assign(select(driven, 0.35, 1));
+    // Never more than 900 points of the picture wide.
+    const size = select(k.lessThan(0.01), 0, least(mix(looks.x, looks.y, pow(age, 0.7)), away.mul(1800).div(SHARE.size.y.mul(cameraProjectionMatrix.element(1).y))));
+    q.xy.addAssign(positionGeometry.xy.mul(size)); return cameraProjectionMatrix.mul(q);
+  })();
+  m.fragmentNode = Fn(() => {
+    const p = positionGeometry.xy.mul(vec2(1, -1)).toVar(), r = length(p).mul(2).toVar(), c = cosine(turn.x).toVar(), e = sine(turn.x).toVar(), u = vec2(p.x.mul(c).sub(p.y.mul(e)), p.x.mul(e).add(p.y.mul(c))).toVar();
+    const n = map.sample(u.mul(0.24).add(turn.yz)).r.mul(0.7).add(map.sample(u.mul(0.8).add(turn.zy)).r.mul(0.3)).toVar(), a = smoothstep(0.1, 1, r.add(float(0.55).sub(n).mul(1.9).mul(soft))).oneMinus().mul(smoothstep(0.7, 1, r).oneMinus()).mul(color.a).toVar();
+    Discard(a.lessThan(0.003)); return vec4(color.rgb.mul(n.mul(0.5).add(0.75)), a);
+  })();
+  const cloud = new Mesh(g, m); cloud.frustumCulled = false; cloud.renderOrder = 3; stage.scene.add(cloud); stage.each(() => { gust.value = wind.gust; });
 }
 
 /** A sheet of cloth that flaps. `at` gives the place of a point at rest and how freely it moves, 0 where it is tied. */
-function sheet(stage: Stage, m: MeshStandardMaterial, nu: number, nv: number, at: (u: number, v: number) => { p: V3; free: number }, blow: (u: number, v: number, t: number, g: number) => V3, wind: Wind) {
+function sheet(stage: Stage, m: Solid, nu: number, nv: number, at: (u: number, v: number) => { p: V3; free: number }, blow: (u: number, v: number, t: number, g: number) => V3, wind: Wind) {
   const g = new BufferGeometry(), rest: { p: V3; free: number; u: number; v: number }[] = [], uv: number[] = [], index: number[] = []; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv; rest.push({ ...at(u, v), u, v }); uv.push(u, v); if (i < nu && j < nv) { const a = i * (nv + 1) + j; index.push(a, a + nv + 1, a + 1, a + 1, a + nv + 1, a + nv + 2); } }
   const p = new BufferAttribute(new Float32Array(rest.length * 3), 3); g.setAttribute('position', p); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setIndex(index);
   const mesh = new Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; stage.scene.add(mesh);
@@ -65,7 +80,7 @@ function cloths(stage: Stage, wind: Wind) {
     // Weave, dirt, and a frayed edge.
     for (let n = 0; n < h; n += 2) { x.fillStyle = `rgba(0,0,0,${0.05 + luck() * 0.08})`; x.fillRect(0, n, w, 1); } for (let n = 0; n < 60; n++) { const r = 10 + luck() * 60, px = luck() * w, py = luck() * h, g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(${luck() < 0.5 ? '20,16,12' : '190,200,205'},.16)`); g.addColorStop(1, 'rgba(60,60,60,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2); }
     x.globalCompositeOperation = 'destination-out'; if (holes) { for (let n = 0; n < h; n += 3) { const d = holes * (0.2 + luck() ** 3); x.fillRect(w - d, n, d, 3); } for (let n = 0; n < 7; n++) { x.beginPath(); x.ellipse(w * (0.5 + luck() * 0.5), luck() * h, 2 + luck() * 6, 1 + luck() * 3, 0, 0, 7); x.fill(); } }
-    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return new MeshStandardMaterial({ map: t, side: DoubleSide, roughness: 0.92, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.05 });
+    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return new Solid({ map: t, side: DoubleSide, roughness: 0.92, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.05 });
   };
   // The company's flag on the signal halyard: frayed, stiff with frost.
   const flag = cloth(512, 320, (x) => { x.fillStyle = '#6e2018'; x.fillRect(0, 0, 512, 320); x.fillStyle = '#c9c4b6'; x.fillRect(0, 128, 512, 64); x.beginPath(); x.arc(205, 160, 92, 0, 7); x.fill(); x.strokeStyle = '#6e2018'; x.lineWidth = 17; for (const y of [128, 160, 192]) { x.beginPath(); for (let k = 0; k <= 20; k++) x.lineTo(134 + k * 7.1, y + sin(k * 0.62) * 11); x.stroke(); } }, 34);
@@ -97,9 +112,11 @@ function hanging(stage: Stage, paint: Paint, wind: Wind) {
 }
 
 /** Air full of ice crystals shows the light of the big lamps for a few metres. */
-export function shafts(stage: Stage, paint: Paint, list: readonly { at: V3; to: V3; long?: number }[]) {
-  const m = new ShaderMaterial({ uniforms: { uPow: paint.power, tint: { value: new Color(1, 0.76, 0.48) }, map: { value: stage.noise }, uClock: paint.time }, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
-    vertexShader: 'varying vec3 vN, vV, vW; varying float vT; void main() { vec4 q = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -q.xyz; vT = uv.y; vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * q; }',
-    fragmentShader: 'uniform float uPow, uClock; uniform vec3 tint; uniform sampler2D map; varying vec3 vN, vV, vW; varying float vT; void main() { float e = abs(dot(normalize(vN), normalize(vV))), a = pow(e, 1.8) * pow(vT, 2.4) * 0.16 * uPow * smoothstep(0.3, 3.0, length(vV)); a *= 0.6 + 0.8 * texture2D(map, vec2(vW.x + vW.z, vW.y) * 0.13 + vec2(-uClock * 0.05, uClock * 0.02)).r; gl_FragColor = vec4(tint * a, 1.0); }' });
+export function shafts(stage: Stage, list: readonly { at: V3; to: V3; long?: number }[]) {
+  const m = new NodeMaterial(), map = texture(stage.noise); Object.assign(m, { transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, fog: false, lights: false });
+  m.fragmentNode = Fn(() => {
+    const facing = abs(dot(normalize(normalWorldGeometry), normalize(cameraPosition.sub(positionWorld)))), W = positionWorld, thick = map.sample(vec2(W.x.add(W.z), W.y).mul(0.13).add(vec2(CLOCK.mul(-0.05), CLOCK.mul(0.02)))).r.mul(0.8).add(0.6);
+    return vec4(vec3(1, 0.76, 0.48).mul(pow(facing, 1.8).mul(pow(uv().y, 2.4)).mul(0.16).mul(POWER).mul(smoothstep(0.3, 3, length(positionView))).mul(thick)), 1);
+  })();
   for (const { at, to, long = 5 } of list) { const d = new Vector3(...to).sub(new Vector3(...at)).normalize(), g = new ConeGeometry(long * 0.42, long, 28, 6, true).translate(0, -long / 2, 0), c = new Mesh(g, m); c.position.set(...at); c.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), d)); c.renderOrder = 2; stage.scene.add(c); }
 }

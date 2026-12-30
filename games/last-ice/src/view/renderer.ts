@@ -34,7 +34,7 @@ function renew(canvas: HTMLCanvasElement) { const fresh = canvas.cloneNode(false
 type Opened = Pick<Graphics, 'renderer' | 'gpu' | 'lost' | 'fault' | 'close'>;
 
 let refused: (what: string) => void = () => {};
-setConsoleFunction((type: 'log' | 'warn' | 'error', message: string, ...more: unknown[]) => { console[type](message, ...more); if (type === 'error' && !/not compatible/.test(message) /* PORTING */ && /shader|pipeline|program/i.test(message)) refused(message); });
+setConsoleFunction((type: 'log' | 'warn' | 'error', message: string, ...more: unknown[]) => { console[type](message, ...more); if (type === 'error' && /shader|pipeline|program/i.test(message)) refused(message); });
 
 function finish(renderer: WebGPURenderer, gpu: string, gone: Promise<string> | null, release: () => void): Opened {
   // The light pipeline has a film of its own, and writes finished colours.

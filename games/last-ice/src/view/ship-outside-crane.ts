@@ -1,9 +1,10 @@
-import { BoxGeometry, CylinderGeometry, Group, Matrix4, MeshStandardMaterial, SphereGeometry, Quaternion, TorusGeometry, Vector3, type Material } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Matrix4, SphereGeometry, Quaternion, TorusGeometry, Vector3, type Material } from 'three';
 import type { V3 } from '../sim/solid';
 import { Batch } from './kit';
 import { lip } from './ship-outside-ice';
 import { frame, Spot } from './ship-outside-parts';
 import { room, wound, type Paint, type Signs } from './ship-outside-paint';
+import { Solid } from './solid';
 import type { Stage } from './stage';
 
 const LAY = new Matrix4().makeRotationX(Math.PI / 2), ROLL = new Matrix4().makeRotationZ(Math.PI / 2);
@@ -59,7 +60,7 @@ export function crane(stage: Stage, paint: Paint, signs: Signs, b: Batch, trim: 
   for (const x of [-8.5, 8.5]) b.put(paint.redLight, new SphereGeometry(0.1, 10, 6), new Matrix4().makeTranslation(x, 25.6, 9.8));
 
   // Trolleys, blocks, spreaders and slings: they never change their height, so each is one piece that runs along the rails with its load.
-  const y1 = paint.part(0xd09a1e, true), s1 = paint.part(0x848c90, true), d1 = paint.part(0x202427, true), wire = paint.wire, grease = new MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.22, metalness: 0.3 });
+  const y1 = paint.part(0xd09a1e, true), s1 = paint.part(0x848c90, true), d1 = paint.part(0x202427, true), wire = paint.wire, grease = new Solid({ color: 0x0c0a08, roughness: 0.22, metalness: 0.3 });
   for (const id of ['load-1', 'load-2']) {
     const load = stage.game.box(id), t = new Batch(1e3), up = load.max[1] + 3.65, g = new Group(), add = (m: Material, r: number, long: number, at: V3, turn: Matrix4) => t.put(m, new CylinderGeometry(r, r, long, 16), new Matrix4().makeTranslation(...at).multiply(turn));
     // The batch keeps apart what lies on either side of zero; this offset keeps the trolley in one piece.

@@ -33,7 +33,8 @@ export interface Print extends Surface {
   /** The scene's noise at a place, R, G, B and A. */ noise: (at: N) => N;
   /** The colour that was asked for. */ tint: N; /** How much the roughness and metal are multiplied, and 1 over the picture's brightness. */ mul: N;
 }
-export type Extra = (p: Print) => void;
+/** `place`: reads the picture at another place than where the surface is, such as along a skin that bends: it gives `P` and `Q`. */
+export type Extra = ((p: Print) => void) & { place?: () => [N, N] };
 
 export interface Look {
   /** Metres that one picture covers. */
@@ -65,7 +66,7 @@ function skinOf(fixed: boolean, round: boolean, extra?: Extra): Skin {
   const key = extra ?? nothing, at = +fixed * 2 + +round; let list = skins.get(key); if (!list) skins.set(key, list = []);
   return (list[at] ??= (s) => {
     const look = mine('look', 'vec4'), mul = mine('mul', 'vec3'), tint = mine('tint', 'color'), noise = (p: N) => mine('noise', 'texture').sample(p), { rough, metal, lean } = s;
-    const P = (fixed ? positionGeometry : s.W).toVar(), Q = normalize(fixed ? normalGeometry.toVarying() : normalWorldGeometry).toVar(), aN = abs(Q).toVar(), q = P.mul(look.x).toVar(), qx = dFdx(q).toVar(), qy = dFdy(q).toVar(), albedo = vec3(0).toVar(), arm = vec3(0).toVar(), g = vec3(0).toVar();
+    const [at0, out0] = extra?.place?.() ?? (fixed ? [positionGeometry, normalGeometry.toVarying()] : [s.W, normalWorldGeometry]), P = at0.toVar(), Q = normalize(out0).toVar(), aN = abs(Q).toVar(), q = P.mul(look.x).toVar(), qx = dFdx(q).toVar(), qy = dFdy(q).toVar(), albedo = vec3(0).toVar(), arm = vec3(0).toVar(), g = vec3(0).toVar();
     const slope = (p: N) => p.xy.mul(2).sub(1), read = (name: string, u: N) => mine(name, 'texture').sample(u);
     if (round) {
       const w = pow(aN, vec3(5)).toVar(); w.divAssign(w.x.add(w.y).add(w.z));
@@ -94,8 +95,7 @@ function skinOf(fixed: boolean, round: boolean, extra?: Extra): Skin {
 export function photo(maps: Maps, noise: Texture, look: Look = {}): Solid {
   const { own = false, round = false, extra } = look, m = new Solid({ roughness: 1, metalness: 1 });
   m.shadowSide = DoubleSide; m.fixed = own;
-  /* PORTING */ m.userData.uniforms = new Proxy({}, { get: (t: N, n) => (t[n] ??= { value: 0 }) });
-  return m.wear(skinOf(own, round, /* PORTING */ typeof extra === 'string' ? undefined : extra), {
+  return m.wear(skinOf(own, round, extra), {
     color: maps.color, normal: maps.normal, arm: maps.arm, noise, tint: new Color(look.tint ?? 0xffffff),
     /** 1 over the metres of the picture, paint, relief, snow. */ look: new Vector4(1 / (look.size ?? 2), look.paint ?? 0, look.relief ?? 1, look.snow ?? 0), mul: new Vector3(look.rough ?? 1, look.metal ?? 1, 1 / maps.mean),
   });

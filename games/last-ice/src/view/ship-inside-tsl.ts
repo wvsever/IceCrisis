@@ -19,9 +19,10 @@ export const less = (v: N, by: N) => { v.mulAssign(by.oneMinus()); };
 /** How light the picture is, against the colour that was asked for. */
 export const lightOf = ({ albedo, tint }: Print): N => dot(albedo, vec3(0.333)).div(max(1e-3, dot(tint, vec3(0.333))));
 /** The place on a wall: along it and up. */
-export const onWall = ({ aN, W }: Print): N => select(aN.x.greaterThan(aN.z), W.zy, W.xy).toVar();
+/** Floors and ceilings have neither; without the small step rounding would choose. */
+export const onWall = ({ aN, W }: Print): N => select(aN.x.greaterThan(aN.z.add(1e-3)), W.zy, W.xy).toVar();
 /** The place on whatever face this is, in the space that the picture is fixed to. */
-export const onFace = ({ aN, P }: Print): N => select(aN.y.greaterThan(0.6), P.xz, select(aN.x.greaterThan(aN.z), P.zy, P.xy)).toVar();
+export const onFace = ({ aN, P }: Print): N => select(aN.y.greaterThan(0.6), P.xz, select(aN.x.greaterThan(aN.z.add(1e-3)), P.zy, P.xy)).toVar();
 
 /** What is near a corner gets less light. `open`: added to the distances, for sides without a wall. */
 export function corners({ W, aN, albedo }: Print, lo: V3, hi: V3, reach = 1.6, least = 0.42, open?: N) {
@@ -37,7 +38,7 @@ export interface Plates { coat?: Coat; wide: number; high: number; low: number; 
  * glossy with brush marks, chipped where things hit it, with rust that starts at seams and runs down.
  */
 export function steel(p: Print, { coat: paint, wide, high, low, frame = 1, rust = 1, chips = 1, gloss = 0.34, deck = low }: Plates) {
-  const { albedo, rough, metal, shade, W, aN, tint } = p, lies = aN.y.greaterThan(0.6), alongZ = aN.x.greaterThan(aN.z);
+  const { albedo, rough, metal, shade, W, aN, tint } = p, lies = aN.y.greaterThan(0.6), alongZ = aN.x.greaterThan(aN.z.add(1e-3));
   const h = select(alongZ, W.z, W.x).toVar(), q = select(lies, W.xz, vec2(h, W.y)).toVar(), along = select(alongZ.and(lies.not()), vec3(0, 0, 1), vec3(1, 0, 0)).toVar(), upward = select(lies, vec3(0, 0, 1), vec3(0, 1, 0)).toVar();
   const mid = worn(q.mul(0.13).add(0.3)).toVar(), fine = worn(q.mul(0.9)).toVar(), tiny = worn(q.mul(5.3).add(0.7)).toVar(), wet = fwidth(q.x).add(fwidth(q.y)).toVar();
   const light = lightOf(p).toVar(), coat = vec3(tint).toVar(); paint?.(coat, p);
@@ -75,7 +76,7 @@ export function steel(p: Print, { coat: paint, wide, high, low, frame = 1, rust 
 
 /** Painted panels of 1.2 m with narrow strips between them, for rooms where people live; darker below the handrail, scuffed by boots, yellowed by smoke above. `where`: only there. */
 export function cabin({ albedo, rough, metal, shade, lean, W, aN }: Print, where?: N) {
-  const alongZ = aN.x.greaterThan(aN.z), c = vec2(select(alongZ, W.z, W.x), W.y).toVar(), cx = dFdx(c).toVar(), cy = dFdy(c).toVar(), w = fwidth(c.x).toVar(), read = (k: N, o = 0) => wear.sample(c.mul(k).add(o)).grad(cx.mul(k), cy.mul(k)).r;
+  const alongZ = aN.x.greaterThan(aN.z.add(1e-3)), c = vec2(select(alongZ, W.z, W.x), W.y).toVar(), cx = dFdx(c).toVar(), cy = dFdy(c).toVar(), w = fwidth(c.x).toVar(), read = (k: N, o = 0) => wear.sample(c.mul(k).add(o)).grad(cx.mul(k), cy.mul(k)).r;
   const panels = () => {
     const y = W.y, side = fract(c.x.div(1.2)).sub(0.5).toVar(), e = abs(side).mul(1.2).toVar(), a = read(0.21).toVar(), d = read(2.9).toVar(), f = read(9).toVar();
     albedo.assign(vec3(0.402, 0.413, 0.371).mul(a.mul(0.14).add(d.mul(0.05)).add(0.88))); metal.assign(0); lean.mulAssign(0.1); rough.assign(d.sub(0.5).mul(0.2).add(0.42)); shade.assign(1);
@@ -94,12 +95,12 @@ export function cabin({ albedo, rough, metal, shade, lean, W, aN }: Print, where
 
 /** White frost and damp above a height, thickest in corners and on bolts. */
 export function frost({ albedo, rough, metal, lean, W, aN }: Print, mask: N) {
-  const alongZ = aN.x.greaterThan(aN.z), c = select(alongZ, W.zy, W.xy).toVar(), a = worn(c.mul(0.35)), b = worn(c.mul(1.3)).mul(0.65).add(worn(c.yx.mul(3.1)).mul(0.35)).toVar(), k = smoothstep(0.35, 0.75, mask.add(a.sub(0.5).mul(0.9)).add(b.sub(0.5).mul(0.45))).toVar();
+  const alongZ = aN.x.greaterThan(aN.z.add(1e-3)), c = select(alongZ, W.zy, W.xy).toVar(), a = worn(c.mul(0.35)), b = worn(c.mul(1.3)).mul(0.65).add(worn(c.yx.mul(3.1)).mul(0.35)).toVar(), k = smoothstep(0.35, 0.75, mask.add(a.sub(0.5).mul(0.9)).add(b.sub(0.5).mul(0.45))).toVar();
   blend(albedo, vec3(0.5, 0.58, 0.64).mul(b.mul(0.9).add(0.45)), k.mul(0.8)); blend(rough, b.mul(0.4).add(0.55), k); lean.addAssign(vec3(k.mul(b.sub(0.5)).mul(0.7))); less(metal, k);
 }
 
 /** Black and yellow stripes, scraped off by use, where `mask` is above zero. `W`: the place they are fixed to, if not the world. */
 export function stripes({ albedo, rough, metal, aN, W: world }: Print, mask: N, W: N = world) {
-  const s = W.x.add(W.y).add(W.z).mul(1.9).toVar(), w = fwidth(s).add(0.02).toVar(), t = abs(fract(s).sub(0.5)).sub(0.25), c = select(aN.y.greaterThan(0.6), W.xz, select(aN.x.greaterThan(aN.z), W.zy, W.xy)).toVar(), b = worn(c.mul(3.1)).toVar(), m = clamp(mask, 0, 1).mul(ramp(0.63, 0.57, worn(c.mul(0.37)).mul(0.6).add(b.mul(0.4)))).toVar();
+  const s = W.x.add(W.y).add(W.z).mul(1.9).toVar(), w = fwidth(s).add(0.02).toVar(), t = abs(fract(s).sub(0.5)).sub(0.25), c = select(aN.y.greaterThan(0.6), W.xz, select(aN.x.greaterThan(aN.z.add(1e-3)), W.zy, W.xy)).toVar(), b = worn(c.mul(3.1)).toVar(), m = clamp(mask, 0, 1).mul(ramp(0.63, 0.57, worn(c.mul(0.37)).mul(0.6).add(b.mul(0.4)))).toVar();
   blend(albedo, mix(vec3(0.014), vec3(0.42, 0.26, 0.03), smoothstep(w.negate(), w, t)).mul(b.mul(0.7).add(0.65)), m.mul(0.94)); blend(rough, 0.45, m); less(metal, m);
 }
