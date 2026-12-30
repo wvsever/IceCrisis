@@ -44,7 +44,7 @@ import { bearSnowBounceTarget, estimateBearSnowCoverage, smoothBearSnowBounce } 
 import { Stats } from './stats';
 import { StableSunShadow } from './stable-sun-shadow';
 import { LegacyGraphics, renderPasses } from './graphics';
-import { drawnIn, shadersReady, startShaders, texturesOf } from './prepare';
+import { drawnIn, initializeTextures, shadersReady, startShaders, texturesOf, type TexturePreparationReport } from './prepare';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import { NodeEnvironment } from './node-environment';
 import { NodeOcean } from './ocean-node';
@@ -69,6 +69,9 @@ export class SceneView {
   private readonly nodeWater?: BufferGeometry;
   private readonly nodeOcean?: NodeOcean;
   private disposed = false;
+  private preparationReport?: TexturePreparationReport;
+  /** CPU-side WebGL startup preparation; not a native GPU timing receipt. */
+  get texturePreparation(): Readonly<TexturePreparationReport> | undefined { return this.preparationReport; }
   private readonly nodePresentation?: NodePresentation;
   get nodeFrameStage() { return this.nodePresentation?.stage; }
   get nodePresentedFrames() { return this.nodePresentation?.completedFrames; }
@@ -267,6 +270,8 @@ export class SceneView {
   /** Makes the shaders of both pictures. Call while the player still waits: made on demand, they stop the first picture for seconds. Only for WebGL. */
   async prepare(camera: PerspectiveCamera) {
     if (!(this.graphics instanceof LegacyGraphics) || !this.ocean) return;
+    const canContinue = () => !this.disposed && this.graphics.diagnostics.phase === 'ready';
+    if (!canContinue()) return;
     const renderer = this.graphics.legacy, { mirror, mesh } = this.ocean;
     if (mirror) {
       this.fur?.use('mirror');
@@ -274,9 +279,12 @@ export class SceneView {
     }
     this.fur?.use('main');
     startShaders(renderer, this.scene, camera, null);
-    // The graphics card can take these while the shaders are being made.
-    for (const texture of texturesOf(drawnIn(this.scene))) renderer.initTexture(texture);
-    await shadersReady(renderer);
+    // Prepare distinct textures while shaders compile, yielding between
+    // bounded groups of calls so the loading UI can respond.
+    this.preparationReport = await initializeTextures(renderer, texturesOf(drawnIn(this.scene)), {
+      callsPerTurn: 8, canContinue,
+    });
+    if (!this.preparationReport.interrupted) await shadersReady(renderer, undefined, canContinue);
   }
 
   /** Forgets the previous run. */
