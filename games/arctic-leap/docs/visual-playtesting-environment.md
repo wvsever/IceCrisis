@@ -12,7 +12,7 @@ HEAD_SHA="$(git rev-parse HEAD)" GPU_CI_BACKEND=webgl2 VPT_ENV_SLICE=landscape-d
 
 The same command works with the explicit `webgpu` backend selection, subject to actual startup success. For DEV/TST supply the shared stage environment and verified isolated build. No fallback is allowed. Set VPT_SMOKE=1 only for explicitly smaller smoke evidence. Full captures are 1920 × 1080 DPR 1.
 
-Each slice is independently bounded: one session, at most three originals, 600-second test timeout, one worker, no retries. VPT-01A owns routing the selected slices through the existing optional workflow, exact build inventory, artifact byte bounds and retention; the current targeted workflow still runs its engine witness, not this catalogue. Do not execute every slice as a required PR check. The full requested matrix is 15 slices × 2 explicit backends, at most 90 originals; dispatch selective slices, not an unmeasured full run.
+Each slice is independently bounded: one session, at most three originals, 600-second test timeout, one worker, no retries. VPT-01A owns routing the selected slices through the existing optional workflow, exact build inventory, artifact byte bounds and retention; the current targeted workflow still runs its engine witness, not this catalogue. Do not execute every slice as a required PR check. The expanded matrix is 22 slices × 2 explicit backends, at most 132 originals; dispatch selective slices, not an unmeasured full run. Existing slice IDs and capture settings remain unchanged.
 
 | Slice | Seed | Camera | Checkpoints / purpose |
 | --- | --- | --- | --- |
@@ -20,8 +20,12 @@ Each slice is independently bounded: one session, at most three originals, 600-s
 | gameplay-daylight-medium | 20261227 | steady | same spawn and tick 2 with ordinary gameplay composition |
 | gameplay-catch-daylight-medium | 20261227 | steady | deterministic witness airborne, catch and landing for fish and readability |
 | gameplay-recovery-daylight-medium | 2 | steady | deterministic witness water entry, swimming and climbing for splash/wake review |
+| drift-{daylight,aurora}-{low,medium} | 20261227 | wide | ticks 0, 60, 120; neighbouring floe pose recorded for each sample |
+| fish-leap-daylight-medium | 20261227 | wide | rising, near-apex and falling checkpoints of the same first-gap fish, verified above water |
+| splash-daylight-medium | 2 | steady | real splash event −2, 0, +2 ticks |
+| wake-daylight-medium | 2 | steady | three moving-swim checkpoints spaced four ticks apart |
 
-Both backends request the same slice IDs. Aurora is the available polar-night profile; independent night without aurora is unsupported. WebGPU aurora must succeed on the actual backend before it is considered captured (WG-04.5 remains separate). Medium/high reflect different quality choices; low intentionally uses sky-only reflections. A panorama or gameplay view is an inspection opportunity, not proof that every effect or feature is visible. Environmental free-camera and isolated weather/material/effect controls remain unsupported; do not fake a close-up or claim coverage from an intended target. Tick 2 is a short motion sample, not drift or wave continuity evidence. Further bounded sequences and close-ups depend on qualified presentation controls and observed visibility.
+Both backends request the same slice IDs. Aurora is the available polar-night profile; independent night without aurora is unsupported. WebGPU aurora must succeed on the actual backend before it is considered captured (WG-04.5 remains separate). Medium/high reflect different quality choices; low intentionally uses sky-only reflections. A panorama or gameplay view is an inspection opportunity, not proof that every effect or feature is visible. Environmental free-camera and isolated weather/material/effect controls remain unsupported; do not fake a close-up or claim coverage from an intended target. Tick 2 remains a short motion sample. The new drift and event slices add bounded time-separated originals with simulation-derived witnesses, not continuous-motion proof. The actual renderer may not present every intended feature; verify visibility in the originals. Do not equate simulation position or a splash event with visible effects. Further environmental close-ups depend on qualified presentation controls.
 
 ## Evidence and comparisons
 
