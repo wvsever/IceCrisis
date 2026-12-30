@@ -392,6 +392,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     } else {
       scene.render(state, previous, alpha, jump, camera.view, frameSeconds, now, moments.stride);
     }
+    if (phase === 'playing') sound.follow({ ...scene.seen, time: state.tick * DT });
   }
 
   options.onDebug?.({ graphics: () => ({ ...scene.graphics.diagnostics, probe, startup: { ...startup }, ...(gpuFrames ? { gpuFramesCompleted: gpuFrames.completed, gpuFailure, gpuStage: gpuFrames.completed ? 'ready' as const : 'initial-frame' as const, nodeFrameStage: scene.nodeFrameStage, nodePresentedFrames: scene.nodePresentedFrames, recovery: recovery.diagnostics(), lastDeviceLoss, recoveryCleanupFailure } : {}) }), course, state: () => state, preview, aim: () => ({ yaw: input.aimYaw, pitch: input.aimPitch }), drawn: () => scene.stats!.report(), sound: () => sound.report(), desiredCamera: () => ({ profile: camera.profile, position: camera.view.position.toArray(), quaternion: camera.view.quaternion.toArray(), fov: camera.view.fov }), renderedCamera: () => scene.cameraReport(), bearLighting: () => scene.bearLightingReport() });

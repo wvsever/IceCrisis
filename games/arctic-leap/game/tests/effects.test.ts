@@ -46,6 +46,17 @@ describe('effects', () => {
     expect(effects.air.busy(12.2) || effects.foam.busy(12.2)).toBe(false);
   });
 
+  test.each(LEVELS)('%s: counts breaths for the sound, even where none is drawn, but not while the bear aims or flies', (level) => {
+    const effects = new Effects(defaultCourse(), level), { bear } = createGame(defaultCourse());
+    const wait = (from: number, change: Partial<typeof bear>) => { const before = effects.breaths; for (let t = from; t < from + 20; t += 0.1) effects.update(t, poses(t), origin, 0, origin, { ...bear, ...change }); return effects.breaths - before; };
+    expect(wait(0, {})).toBeGreaterThan(4);
+    expect(wait(20, { charge: 0.5 })).toBe(0);
+    expect(wait(40, { mode: 'air' })).toBe(0);
+    expect(wait(60, { mode: 'swim' })).toBeGreaterThan(6);
+    effects.reset();
+    expect(effects.breaths).toBe(0);
+  });
+
   test('lower levels draw less, and Low has no snowfall or breath', () => {
     for (const key of ['air', 'foam', 'prints', 'splash', 'fish', 'kick', 'drips', 'breath', 'flakes'] as const) {
       expect(EFFECTS.low[key]).toBeLessThan(EFFECTS.medium[key]);
