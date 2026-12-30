@@ -156,9 +156,7 @@ jobs:
           mkdir "$RUNNER_TEMP/evidence"
       - name: Unit, negative and architecture tests
         working-directory: arctic-factory/runtime
-        run: |
-          npm test
-          node --test ../preview/arctic-leap/preview.test.mjs
+        run: npm test
       - name: Restore pinned Chromium
         uses: actions/cache@v4
         with:

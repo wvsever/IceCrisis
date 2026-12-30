@@ -34,7 +34,7 @@ Follow the [stage lifecycle](docs/polar-bear-lifecycle.md). PB specialists own s
 
 Merging the authority implementation or its documentation does not activate production authority or remove the production stop above. Factory tooling and synthetic QA can proceed without production authority.
 
-**Exception by the owner (28 December 2026, widened on 30 December 2026 for three more ice floes):** the [models listed as approved by the owner](docs/owner-approved-models.md) may be committed under `game/public/models/` and ship with the game. This covers exactly the files listed there. It gives no agent permission to publish, promote or replace any other asset, or a new version of these.
+**Exception by the owner (28 December 2026, widened on 30 December 2026 for three more ice floes):** the [models listed as approved by the owner](docs/owner-approved-models.md) may be committed under `game/public/models/` and ship with the game. The same page lists the five pictures of the distant land that may be committed under `game/public/backdrops/`. This covers exactly the files listed there. It gives no agent permission to publish, promote or replace any other asset, or a new version of these.
 
 ## Discover, produce, publish and review
 - Build drafts with [the producer](docs/producer.md). It writes validated candidate folders outside the repository and never publishes them.
