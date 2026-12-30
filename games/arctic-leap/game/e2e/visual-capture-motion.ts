@@ -43,7 +43,7 @@ function matched<T>(left: readonly T[], right: readonly T[], key: (item: T) => s
 type Sample = { source: MotionCapture; pose: BearPoseFrame; animation: AnimationFrame };
 function read(source: MotionCapture, course: Course): Sample {
   const camera = source.frame.camera, pose = camera?.diagnostic?.pose, animation = source.frame.animation;
-  if (!pose || !animation || camera.tick !== source.tick || animation.tick !== source.tick ||
+  if (!camera || !pose || !animation || camera.tick !== source.tick || animation.tick !== source.tick ||
       camera.mode !== animation.mode || !Number.isSafeInteger(source.tick) || source.tick < 0 ||
       !Number.isFinite(animation.time) || animation.time < Math.max(0, source.tick-1)*DT-1e-8 ||
       animation.time > source.tick*DT+1e-8 || !/^[0-9a-f]{64}$/.test(source.sha256))
