@@ -30,6 +30,37 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
     ...(presentation.pose ? { diagnosticPose: presentation.pose } : {}),
     ...(presentation.environment ? { diagnosticEnvironment: presentation.environment } : {}) };
   const out = info.outputPath('vpt');
+  if (environment.VPT_CAMERA_BATCH === '1') {
+    // Separate opt-in qualification; each fresh baseline uses the identical
+    // fixed-detail batch configuration, but only one view and one context.
+    const views = ['front', 'left', 'rear'] as const;
+    const cases = views.map((view,i) => ({ id: 'batch-' + i, tick: 0, hud: false, diagnosticView: view }));
+    const fixed: CaptureSettings = { ...settings, diagnosticView: views[0], diagnosticLight: 'neutral',
+      diagnosticSurface: 'geometry', diagnosticEnvironment: 'isolated', diagnosticPose: undefined, diagnosticCameraBatch: true };
+    await mkdir(out, { recursive: true });
+    const run = (directory: string, selection: typeof cases, config: CaptureSettings) =>
+      runVisualCapture(browser, {settings:config, baseURL:baseURL!, outputDir:join(out,directory), cases:selection, tape:()=>[]});
+    const reusedStart = performance.now();
+    const reused = await run('reused', cases, fixed);
+    const reusedMs = performance.now() - reusedStart;
+    const freshStart = performance.now();
+    const fresh: Awaited<ReturnType<typeof run>>[] = [];
+    for (const item of cases) fresh.push(await run('fresh-' + item.id, [item], {...fixed, diagnosticView:item.diagnosticView}));
+    const freshMs = performance.now() - freshStart;
+    const matches = reused.captures.map((item,i) => {
+      const other = fresh[i]!.captures[0]!;
+      return {id:item.id, samePixels:item.sha256===other.sha256, sameState:item.stateSha256===other.stateSha256,
+        sameCamera:JSON.stringify(item.frame.camera)===JSON.stringify(other.frame.camera),
+        sameModel:JSON.stringify(item.frame.bearProvenance)===JSON.stringify(other.frame.bearProvenance),
+        reusedSha256:item.sha256,freshSha256:other.sha256};
+    });
+    const report = {schema:1,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
+    await writeFile(join(out,'camera-batch-comparison.json'),JSON.stringify(report,null,2),{flag:'wx'});
+    await info.attach('camera-batch-comparison.json',{path:join(out,'camera-batch-comparison.json'),contentType:'application/json'});
+    expect(reused.cameraBatch?.cameraRedraws).toBe(views.length-1);
+    for(const match of matches) expect(match).toMatchObject({samePixels:true,sameState:true,sameCamera:true,sameModel:true});
+    return;
+  }
   await mkdir(out, { recursive: true });
   // Keep the existing default smoke unchanged. Explicit pose review adds
   // consecutive checkpoints without expanding any mandatory workflow.

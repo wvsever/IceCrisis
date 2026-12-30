@@ -18,6 +18,7 @@ export interface CaptureSettings {
   diagnosticSurface?: DiagnosticSurface;
   diagnosticPose?: DiagnosticPose;
   diagnosticEnvironment?: DiagnosticEnvironment;
+  diagnosticCameraBatch?: true;
   viewport: { width: number; height: number };
   dpr: number;
   model: { stage: 'legacy-approved' | 'DEV' | 'TST'; revision: string; sha256: string; selectionCommit?: string };
@@ -26,6 +27,7 @@ export interface CaptureCase {
   id: string;
   tick: number;
   hud: boolean;
+  diagnosticView?: DiagnosticView;
 }
 
 export function validateCapturePlan(settings: CaptureSettings, cases: readonly CaptureCase[]) {
@@ -47,7 +49,7 @@ export function validateCapturePlan(settings: CaptureSettings, cases: readonly C
       width * height * dpr * dpr > 3840 * 2160)
     throw new Error('Invalid or unsupported capture viewport/DPR');
   if (settings.diagnosticView !== undefined && !isDiagnosticView(settings.diagnosticView)) throw Error('Invalid diagnostic view');
-  diagnosticPresentation(settings.diagnosticView, settings.diagnosticLight, settings.diagnosticSurface, settings.backend, settings.diagnosticPose, settings.diagnosticEnvironment);
+  diagnosticPresentation(settings.diagnosticView, settings.diagnosticLight, settings.diagnosticSurface, settings.backend, settings.diagnosticPose, settings.diagnosticEnvironment, settings.diagnosticCameraBatch);
   if (settings.diagnosticView && cases.some(item => item.hud)) throw Error('Diagnostic captures must be HUD-free');
   if (!cases.length || cases.length > 64) throw new Error('Invalid capture case count');
   const ids = new Set<string>();
@@ -55,9 +57,14 @@ export function validateCapturePlan(settings: CaptureSettings, cases: readonly C
     if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(item.id) || ids.has(item.id) ||
         !Number.isInteger(item.tick) || item.tick < 0 || item.tick > MAX_REPLAY_TICKS ||
         typeof item.hud !== 'boolean') throw new Error('Invalid or duplicate capture case: ' + item.id);
+    if (settings.diagnosticCameraBatch ? item.tick !== 0 || !isDiagnosticView(item.diagnosticView) : item.diagnosticView !== undefined)
+      throw Error('Per-case camera requires explicit spawn-only camera batch');
     ids.add(item.id);
   }
-  return [...cases].sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : 1));
+  const ordered = [...cases].sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : 1));
+  if (settings.diagnosticCameraBatch && (ordered[0]!.diagnosticView !== settings.diagnosticView || ordered.length > 16))
+    throw Error('Camera batch requires matching first view and at most 16 cases');
+  return ordered;
 }
 
 export function verifyPng(bytes: Uint8Array, width: number, height: number) {

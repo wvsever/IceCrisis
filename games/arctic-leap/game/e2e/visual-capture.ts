@@ -240,6 +240,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     if (servedStage.status() !== 200 || sha256(await servedStage.body()) !== stageDigest)
       throw Error('Preview stage receipt differs from selected static build');
     enter('game-startup');
+    const startupBegan = performance.now();
     const { identity } = await startReplay(page, { seed: settings.seed, quality: settings.quality,
       light: settings.light, expectedBackend: settings.backend,
       backendParameters: { backend: settings.backend, camera: settings.camera,
@@ -247,7 +248,12 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         ...(settings.diagnosticLight ? { vptLight: settings.diagnosticLight } : {}),
         ...(settings.diagnosticSurface ? { vptSurface: settings.diagnosticSurface } : {}),
         ...(settings.diagnosticPose ? { vptPose: settings.diagnosticPose } : {}),
-        ...(settings.diagnosticEnvironment ? { vptEnvironment: settings.diagnosticEnvironment } : {}) } });
+        ...(settings.diagnosticEnvironment ? { vptEnvironment: settings.diagnosticEnvironment } : {}),
+        ...(settings.diagnosticCameraBatch ? { vptCameraBatch: '1' } : {}) } });
+    const startupMs = performance.now() - startupBegan;
+    const captureBegan = performance.now();
+    let cameraRedraws = 0;
+    let frozen: Snapshot | undefined;
     enter('loaded-asset-verification');
     const assetReceipts = await Promise.all(receipts);
     const assets = verifyAssetReceipts(expectedPaths, assetReceipts, files);
@@ -255,11 +261,12 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       throw new Error('Actual loaded bear differs from requested model');
     assertHealthy();
     const planned = run.tape(identity.course), lastTick = cases.at(-1)!.tick;
+    if (settings.diagnosticCameraBatch && planned.length !== 0) throw Error('Camera batch requires empty replay tape');
     if (planned.length < lastTick) throw new Error('Capture checkpoint exceeds tape');
     const tape = lastTick ? canonicalTape(planned.slice(0, lastTick)) : [];
     const tapeSha256 = sha256(JSON.stringify(tape)), courseSha256 = sha256(JSON.stringify(identity.course));
     const captures: { id: string; tick: number; hud: boolean; file: string; bytes: number;
-      sha256: string; width: number; height: number; stateSha256: string; frame: Snapshot }[] = [];
+      sha256: string; width: number; height: number; stateSha256: string; frame: Snapshot; diagnosticView?: CaptureCase['diagnosticView'] }[] = [];
     enter('replay-and-capture');
     const at = async (tick: number) => {
       // The replay scheduler is stopped at this tick. Native GPU submission was
@@ -278,17 +285,55 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         }
       });
       for (const item of cases.filter(c => c.tick === tick)) {
-        enter('capture:' + item.id);
         assertHealthy();
+        const caseSettings = item.diagnosticView ? { ...settings, diagnosticView: item.diagnosticView } : settings;
+        if (settings.diagnosticCameraBatch) {
+          enter('camera-prepare:' + item.id);
+          const prior = await snapshot(page);
+          if (!frozen) {
+            requireFrame(prior, settings, 0);
+            frozen = prior;
+          }
+          if (prior.camera?.diagnostic?.view !== item.diagnosticView) {
+            enter('camera-redraw:' + item.id);
+            const completed = prior.graphics.gpuFramesCompleted ?? 0;
+            await page.evaluate(view => {
+              const select = (window as unknown as CaptureWindow).arcticLeap.selectDiagnosticView;
+              if (!select || !view) throw Error('Missing authorized camera batch command');
+              select(view);
+            }, item.diagnosticView);
+            await page.waitForFunction(({ view, completed, backend }) => {
+              const api = (window as unknown as CaptureWindow).arcticLeap, graphics = api.graphics();
+              if (graphics.phase !== 'ready' || graphics.gpuFailure || graphics.lastDeviceLoss)
+                throw Error('Camera batch graphics failure');
+              return api.renderedCamera()?.latest?.diagnostic?.view === view &&
+                (backend !== 'webgpu' || (graphics.gpuFramesCompleted ?? 0) > completed);
+            }, { view: item.diagnosticView, completed, backend: settings.backend }, { polling: 50, timeout: 60_000 });
+            cameraRedraws++;
+          }
+          if (settings.backend === 'webgl2') await page.evaluate(() => {
+            const gl = document.querySelector<HTMLCanvasElement>('#game canvas')?.getContext('webgl2');
+            if (!gl || gl.isContextLost()) throw Error('Camera batch WebGL context unavailable');
+            gl.finish();
+          });
+        }
+        enter('capture:' + item.id);
         const before = await snapshot(page);
-        requireFrame(before, settings, tick);
+        requireFrame(before, caseSettings, tick);
+        if (frozen) {
+          const invariant = (frame: Snapshot) => ({ state: frame.state, animation: frame.animation,
+            aim: frame.aim, bearProvenance: frame.bearProvenance, viewport: frame.viewport, context: frame.context,
+            backend: frame.graphics.backend, desiredCamera: frame.desiredCamera });
+          const changed = divergence(invariant(frozen), invariant(before), 'frozen-camera-batch', 0);
+          if (changed) throw Error('Camera batch changed frozen pose or model: ' + changed);
+        }
         const screenshotStarted = performance.now();
         const bytes = await screenshot(page, '#stats { visibility: hidden !important; }' +
           (item.hud ? '' : '#game > :not(canvas) { visibility: hidden !important; }'));
         const screenshotMs = performance.now() - screenshotStarted;
         const verificationStarted = performance.now();
         const after = await snapshot(page);
-        requireFrame(after, settings, tick);
+        requireFrame(after, caseSettings, tick);
         const changed = divergence(stableFrame(before), stableFrame(after), 'capture', 0);
         if (changed) throw new Error('Frame changed during capture: ' + changed);
         assertHealthy();
@@ -314,7 +359,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     enter('evidence');
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
       settings, stageManifest, stageManifestSha256: stageDigest, browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
-      courseSha256, tapeSha256, assets, captures, ...(motionAnalysis ? { motionAnalysis } : {}),
+      courseSha256, tapeSha256, assets, captures,
+      ...(settings.diagnosticCameraBatch ? { cameraBatch: { schema: 1, contexts: 1, cameraRedraws, startupMs, captureMs: performance.now() - captureBegan } } : {}),
+      ...(motionAnalysis ? { motionAnalysis } : {}),
       servedBuild: { buildInventorySha256: frozenBuild.digest, responses: servedResponses },
       limitations: ['Synthetic frame clock; not a performance benchmark', 'Diagnostic views use fixed physical framing and posed landmarks; frustum projection and CPU-side presentation receipts do not prove pixel visibility or calibrated illumination',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
