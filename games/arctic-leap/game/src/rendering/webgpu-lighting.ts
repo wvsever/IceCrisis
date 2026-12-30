@@ -1,11 +1,12 @@
 import { BackSide, CustomToneMapping, DirectionalLight, Mesh, Scene, SphereGeometry } from 'three';
 import { MeshBasicNodeMaterial, PMREMGenerator, type Node, type WebGPURenderer } from 'three/webgpu';
-import { agxToneMapping, cameraProjectionMatrix, float, Fn, fog, If, max, mix, modelViewMatrix, positionLocal, positionView, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
+import { agxToneMapping, cameraPosition, cameraProjectionMatrix, float, Fn, fog, If, max, mix, modelViewMatrix, positionLocal, positionView, positionWorld, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
 import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
 import { valueNoise2D } from './shaders/noise';
 import { daylightHazeNode } from './shaders/atmosphere';
+import { combineMistNode, seaMistOpacityNode } from './shaders/sea-mist';
 export { DAYLIGHT_EXTINCTION, daylightHazeFactor, daylightHazeNode } from './shaders/atmosphere';
 import { nodeNightRadiance, type NodeNightOptions } from './node-night-sky';
 import { moonDiscNode } from './node-moon';
@@ -130,9 +131,15 @@ export function daylightRadianceNode(direction = positionLocal.normalize(), ligh
  * diagnostic/quality control, normally 1; pass a uniform to compare without rebuilding.
  * View depth deliberately matches the legacy extinction convention.
  */
-export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node<'float'> = float(1)) {
-  return fog(vec3(light.haze.r, light.haze.g, light.haze.b),
-    daylightHazeNode(positionView.z.negate()).mul(strength.clamp(0, 1)));
+export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node<'float'> = float(1), enableSeaMist = false) {
+  const depth = positionView.z.negate();
+  const baseline = daylightHazeNode(depth);
+  // The mirrored camera is below the water plane: use its virtual above-water
+  // height so the same node is meaningful in the reflection proxy scene.
+  const amount = enableSeaMist && light.name === 'overcast'
+    ? combineMistNode(baseline, seaMistOpacityNode(depth, cameraPosition.y.abs(), positionWorld.y))
+    : baseline;
+  return fog(vec3(light.haze.r, light.haze.g, light.haze.b), amount.mul(strength.clamp(0, 1)));
 }
 
 /** The sky never writes depth or casts shadows. The one in view lies at the far end of the depth range and is drawn after
