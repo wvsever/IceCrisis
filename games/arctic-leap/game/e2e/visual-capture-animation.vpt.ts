@@ -1,0 +1,64 @@
+import { test, expect } from '@playwright/test';
+import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
+import { runVisualCapture } from './visual-capture';
+import type { CaptureSettings } from './visual-capture-contract';
+import { ANIMATION_SCENARIOS, animationSeed, buildAnimationPlan } from './visual-capture-animation-plan';
+import { sha256 } from './runtime-evidence.mjs';
+import { generateCourse } from '../src/world/generate';
+import { divergence } from './replay-contract';
+
+for (const scenario of ANIMATION_SCENARIOS) {
+  test('VPT-01D animation: ' + scenario, async ({ browser, baseURL }, info) => {
+    const backend = environment.GPU_CI_BACKEND;
+    if (backend !== 'webgpu' && backend !== 'webgl2') throw Error('Explicit backend required');
+    const stage = environment.VPT_MODEL_STAGE ?? 'legacy';
+    if (!['legacy', 'legacy-approved', 'DEV', 'TST'].includes(stage)) throw Error('Unsupported capture stage');
+    const staged = stage === 'DEV' || stage === 'TST';
+    const model: CaptureSettings['model'] = staged ? {
+      stage, selectionCommit: environment.VPT_MODEL_SELECTION_COMMIT,
+      revision: environment.VPT_MODEL_REVISION ?? '', sha256: environment.VPT_MODEL_SHA256 ?? '',
+    } : { stage: 'legacy-approved', revision: '9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad',
+      sha256: 'd86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a' };
+    if (!staged && environment.VPT_MODEL_REVISION && environment.VPT_MODEL_REVISION !== model.sha256)
+      throw Error('Requested legacy workflow digest does not match engine model');
+    const seed = animationSeed(scenario), course = generateCourse(seed), plan = buildAnimationPlan(course, scenario);
+    const settings: CaptureSettings = { seed, backend, model, quality: 'low', light: 'daylight',
+      camera: 'steady', viewport: environment.VPT_SMOKE === '1' ? { width: 640, height: 360 } : { width: 1920, height: 1080 }, dpr: 1 };
+    const out = info.outputPath('animation');
+    await mkdir(out, { recursive: true });
+    const run = await runVisualCapture(browser, { settings, baseURL: baseURL!, outputDir: join(out, 'frames'),
+      cases: plan.cases, tape: actual => {
+        if (divergence(actual, course, 'course')) throw Error('Unexpected browser course');
+        return plan.tape;
+      } });
+    expect(run.captures.map(c => ({ id: c.id, tick: c.tick, mode: c.frame.state.bear.mode,
+      events: c.frame.state.events.map(e => e.type), scoreFish: c.frame.state.score.fish })))
+      .toEqual(plan.checkpoints.map(({ catchCooldown: _, ...checkpoint }) => checkpoint));
+    for (const [i, capture] of run.captures.entries())
+      expect(capture.frame.state.bear.catchCooldown).toBeCloseTo(plan.checkpoints[i]!.catchCooldown, 8);
+    const planSha256 = sha256(JSON.stringify(plan));
+    const report = { protocol: plan.protocol, scenario, planSha256, checkout: run.checkout,
+      courseSha256: run.courseSha256, tapeSha256: run.tapeSha256, model: settings.model, backend,
+      groups: plan.groups, checkpoints: plan.checkpoints,
+      limitations: ['Screenshots are not proof of continuous motion; no clip, bone or shake phase telemetry exposed by DebugView.',
+        'Acceleration/deceleration labels describe input transitions, not measured physical acceleration.',
+        'Wet-fur shake window is scheduled after recovery; independent image inspection must confirm visible shake.',
+        'Steady gameplay camera and low quality; not an anatomical or artistic acceptance.'] };
+    await writeFile(join(out, 'animation-plan.json'), JSON.stringify(plan, null, 2), { flag: 'wx' });
+    await writeFile(join(out, 'animation-index.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
+    // Local HTML contact sheet references immutable originals instead of
+    // modifying, recompressing or duplicating them. All strings are fixed IDs or numbers.
+    const groups = plan.groups.map(group => '<section><h2>' + group.id + '</h2><div class="grid">' +
+      group.frames.map(id => {
+        const frame = run.captures.find(c => c.id === id);
+        if (!frame) throw Error('Missing contact sheet frame: ' + id);
+        return '<figure><a href="frames/' + frame.file + '"><img loading="lazy" src="frames/' + frame.file +
+          '" alt="' + id + '"></a><figcaption>Tick ' + frame.tick + ' · ' + frame.frame.state.bear.mode + '</figcaption></figure>';
+      }).join('') + '</div></section>').join('');
+    await writeFile(join(out, 'contact-sheet.html'), '<!doctype html><meta charset="utf-8"><title>Animation evidence</title>' +
+      '<style>body{font:16px system-ui;margin:24px;background:#171b20;color:white} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}figure{margin:0}img{width:100%;height:auto}a{color:lightblue}</style>' +
+      '<h1>' + scenario + ' · ' + backend + '</h1><p>Plan SHA-256: ' + planSha256 + '</p><p><a href="frames/capture-run.json">Original capture manifest</a></p>' +
+      groups, { flag: 'wx' });
+    await info.attach('animation-index.json', { path: join(out, 'animation-index.json'), contentType: 'application/json' });
+  });
+}
