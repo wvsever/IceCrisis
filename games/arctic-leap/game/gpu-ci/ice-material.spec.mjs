@@ -72,8 +72,9 @@ test('GPU-05 actual-backend material fixture and authored floe comparison', asyn
       ['waterline', 'low', 4, 'wet-later', {}, 'none', 123, { time: 1.7, reuse: true }],
       ['waterline', 'low', 4, 'wet-reset', {}, 'none', 123, { time: 0, reuse: true }],
       ['waterline', 'low', 4, 'dry-start', { waterlineWetness: false }, 'none', 123, { time: 0 }],
-      ['waterline', 'low', 4, 'legacy-strata', { waterlineWetness: false, filteredStrata: false }, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'dry-later', { waterlineWetness: false }, 'none', 123, { time: 1.7, reuse: true }],
+      // A fresh ablation must follow the dry-start/dry-later reuse pair.
+      ['waterline', 'low', 4, 'legacy-strata', { waterlineWetness: false, filteredStrata: false }, 'none', 123, { time: 0 }],
       ['waterline', 'low', 4, 'raised-wet', {}, 'none', 123, { time: 0, elevation: 0.8 }],
       ['waterline', 'low', 4, 'raised-dry', { waterlineWetness: false }, 'none', 123, { time: 0, elevation: 0.8 }],
     ]) {
