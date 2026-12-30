@@ -1,5 +1,9 @@
 # Arctic Leap agent instructions
 
+## Mandatory rendering policy
+
+Follow the [repository-wide WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and the [Arctic Leap rendering strategy](../arctic-leap/docs/rendering-strategy.md). Arctic Leap must automatically attempt actual WebGPU on qualified clients; WebGL 2 is compatibility-only. Use Three.js WebGPURenderer and shared TSL/node materials for new rendering work. Port existing GLSL and legacy rendering incrementally, without extending legacy features or silently falling back in explicit WebGPU tests. Preserve deterministic gameplay, existing approved assets, exact-head CI and matched screenshot evidence. Current runtime support must be verified, not inferred from policy.
+
 ## Scope and reconciliation
 Read the root AGENTS.md for connector-first lossless transfer and exact-head verification; its 2D sprite rules do not apply here. Do not edit root 2D assets, workflows or manifests, Nightrunner or private Keystone implementation. Inspect the latest main commit, open PRs, issue claims and candidate refs before work; pin exact revision and reconcile overlapping changes. Own one canonical asset ID per candidate PR. Factory tooling PRs must be independently scoped and must not submit or promote artwork.
 
