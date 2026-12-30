@@ -43,6 +43,7 @@ export function waterPlane(height: (x: number, z: number) => number, x: number, 
 
 /** Makes the materials of a coat, for one kind of renderer. */
 export interface Hair {
+  readonly pipeline: 'webgl2-glsl' | 'webgpu-tsl';
   readonly uniforms: FurUniforms;
   readonly strands: Data3DTexture;
   /** `soft` for a picture with smoothed edges. `mesh` is what the material will be used on. */
@@ -52,7 +53,7 @@ export interface Hair {
 /** The coat for WebGL. */
 function shaderHair(): Hair {
   const strands = strandTexture(), uniforms = furUniforms(strands);
-  return { strands, uniforms, material(source, part, soft, steps) {
+  return { pipeline: 'webgl2-glsl', strands, uniforms, material(source, part, soft, steps) {
     const material = source.clone();
     material.alphaTest = 0;
     // The skin's authored roughness participates in the bare-region PBR blend.
@@ -141,7 +142,8 @@ export class Fur {
 
   private hair(source: MeshStandardMaterial, part: FurPart, soft: boolean, mesh: SkinnedMesh, steps = 4): Material {
     const material = this.hairs.material(source, part, soft, steps, mesh);
-    registerBearFurMaterial(material, { source, mesh, part, soft, steps, strands: this.hairs.strands });
+    registerBearFurMaterial(material, { source, mesh, part, soft, steps, strands: this.hairs.strands,
+      pipeline: this.hairs.pipeline, boundStrands: () => this.hairs.uniforms.uStrands.value });
     this.made.push(material);
     return material;
   }

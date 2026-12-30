@@ -15,6 +15,19 @@ const materialWitness = material => typeof material.type === 'string' &&
   Array.isArray(material.textures) && material.textures.every(texture => hex(texture.sha256, 64) &&
     ['rgba8-canvas', 'typed-array'].includes(texture.encoding) && texture.width > 0 && texture.height > 0);
 
+const furWitness = (variant, backend) => {
+  const texture = variant.strandTexture, shader = variant.shader, dims = texture?.dimensions;
+  return ['shell', 'skin', 'lock'].includes(variant.part) && typeof variant.soft === 'boolean' &&
+    Number.isInteger(variant.steps) && variant.steps > 0 && hex(texture?.sha256, 64) &&
+    texture.encoding === 'rgba8-volume' && Array.isArray(dims) && dims.length === 3 &&
+    dims.every(v => Number.isSafeInteger(v) && v > 0) && texture.bytes === dims.reduce((a,b) => a*b, 4) &&
+    texture.bytes <= 32 * 1024 * 1024 && Array.isArray(shader?.nodeSlots) &&
+    (backend === 'webgl2' ? shader.pipeline === 'webgl2-glsl' &&
+      shader.programKey === `fur-pb09-${variant.part}-${variant.steps}` && shader.nodeSlots.length === 0 :
+      shader.pipeline === 'webgpu-tsl' && shader.programKey === null &&
+      ['positionNode', 'colorNode', 'roughnessNode', 'outputNode'].every(slot => shader.nodeSlots.includes(slot)));
+};
+
 export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) {
   require(evidence.captureProtocol === 1 && evidence.status === 'captured', 'unsupported or incomplete capture protocol');
   require(hex(policy.expectedHead, 40) && evidence.checkout === policy.expectedHead &&
@@ -73,7 +86,7 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
     require(!policy.requireSoftware || observedSoftware, 'unsupported software environment: no explicit software renderer identity');
     require(hex(item.sha256, 64), 'missing screenshot digest');
     const witness = frame.bearProvenance, instance = witness?.instance;
-    require(witness?.tick === item.tick && instance?.schemaVersion === 2 &&
+    require(witness?.tick === item.tick && instance?.schemaVersion === 3 &&
       instance.source?.glbSha256 === model.sha256 && instance.source?.levelsSha256 === loaded.get(bear + '.levels').sha256,
       'missing or wrong decoded bear instance');
     require(Array.isArray(instance.animationClips) && instance.animationClips.length > 0 &&
@@ -96,19 +109,26 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
         instance.shell.base.index >= 0 && instance.shell.materials?.length === 1 &&
         materialWitness(instance.shell.materials[0]) && instance.shell.materials[0].variant.kind === 'fur' && instance.shell.materials[0].variant.part === 'shell' :
       witness.coat === null && instance.shell === null), 'wrong actual coat/surface binding');
+    const coatVariants = [...instance.meshes, ...(instance.shell ? [instance.shell] : [])]
+      .flatMap(mesh => mesh.materials).map(material => material.variant).filter(variant => variant.kind === 'fur');
+    require(coatVariants.every(variant => furWitness(variant, backend)), 'invalid procedural strand or shader provenance');
+    require(surface !== 'coat' || (coatVariants.length > 0 && coatVariants.every(variant =>
+      JSON.stringify(variant.strandTexture) === JSON.stringify(coatVariants[0].strandTexture))),
+      'inconsistent procedural coat texture');
     return { id: item.id, tick: item.tick, pngSha256: item.sha256, requestedBackend: backend,
       actualBackend: graphics.backend, context: frame.context, startup: graphics.startup,
       renderer, threeRevision: identity.threeRevision, adapter, device: identity.device ?? null,
       environment, groomingReport: frame.drawn.hair ?? null, quality: frame.drawn.quality,
-      bearInstance: witness, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'authorized-source-or-presentation-variant', textureVariantIdentity: 'decoded-source-pixel-digests-and-live-slot-identity' };
+      bearInstance: witness, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'authorized-source-or-presentation-variant', textureVariantIdentity: 'decoded-source-pixel-digests-and-live-slot-identity',
+      furPipelineIdentity: 'procedural-volume-digest-and-registered-shader-configuration' };
   });
   const servedBuild = verifyServedBuild(evidence.servedBuild, build);
-  return { schemaVersion: 4, status: 'verified-served-build-decoded-material-bindings-and-backend', servedBuild, checkout: evidence.checkout,
+  return { schemaVersion: 5, status: 'verified-served-build-decoded-fur-pipeline-and-backend', servedBuild, checkout: evidence.checkout,
     buildInventorySha256: build.digest, stageReceiptSha256: evidence.stageManifestSha256,
     model: { ...model, observedGlbSha256: loaded.get(bear + '.glb').sha256,
       observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'decoded-buffer-and-live-instance-matched' },
     browser: evidence.browser, userAgent: evidence.userAgent, frames,
-    limitations: ['Decoded CPU source-image hashes are collected once and matched by live texture/image identity; no in-place pixel mutation detection, GPU storage hash, procedural texture-content hash, full shader graph identity or pixel visibility claim.',
+    limitations: ['Decoded CPU source-image hashes are collected once and matched by live texture/image identity; procedural strand volume bytes are hashed once with shader callback/node-slot identity and pipeline configuration. No in-place pixel mutation detection, GPU storage hash, full shader graph or compiled shader binary identity, or pixel visibility claim.',
       'HTTP response bodies were matched before delivery; this does not attest individual JavaScript execution paths, inline blob contents or GPU execution.',
       'Synthetic frame clock and software rendering do not qualify physical hardware performance.',
       'No independent visual acceptance or production authority.'] };

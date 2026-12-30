@@ -125,7 +125,7 @@ def read_bundle(archive, artifact, expected_backend, profile='targeted', suite='
         require(len(captures) == len(required_cases) and {c['id'] for c in captures} == required_cases,
                 'missing, duplicate or unexpected capture case')
         if profile == 'comprehensive':
-            require(provenance.get('schemaVersion') in (3, 4), 'missing comprehensive served-build provenance')
+            require(provenance.get('schemaVersion') in (3, 4, 5), 'missing comprehensive served-build provenance')
         for c in captures:
             case = c["id"]
             require(c["file"] == case + ".png", "unexpected screenshot filename")
