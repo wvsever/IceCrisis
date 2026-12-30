@@ -8,12 +8,12 @@ import time
 import numpy as np
 from .fields import F, blur, smoothstep, perlin, refine, sample, shifted, grad
 from .glb import write_glb, validate, read_glb
-from .lod import GridLod
+from .lod import GridLod, measured_error
 from .mesh import Mesh
 from .materials_data import MATERIALS
 from .terrain import (PROFILES, SEED, SIZE, TILES, X0, X1, Z0, Z1, TERMINUS_Z, build_terrain,
                       centreline)
-from . import glacier as gl, seaice as si
+from . import glacier as gl, seaice as si, shore as sh
 
 TERRAIN, GLACIER, SEAICE = "AF-TERRAIN-001", "AF-GLACIER-001", "AF-SEAICE-001"
 ASSETS = (TERRAIN, GLACIER, SEAICE)
@@ -127,7 +127,8 @@ def terrain_lod(t, profile):
     p = t.positions()
     g = GridLod(p, profile.n // TILES)
     mask = t.masks[..., :3].astype(F) * np.array([4.0, 1.5, 2.5], F) / 255
-    return g.build(profile.lod_errors, _terrain_weight(t, None), mask)
+    snow = t.masks[..., :1].astype(F) / 255                    # a change over 1/2 and 1/1.45 of the range keeps a vertex
+    return g.build(profile.lod_errors, _terrain_weight(t, None), mask, coarse=[snow * F(k * e) for k, e in zip((2.0, 1.45), profile.lod_errors[1:])])
 
 
 def grid_level(g, level, asset, part, material, masks, uv, normals, errors):
@@ -179,6 +180,27 @@ def _tile_table(levels):
     return [parts[k] for k in sorted(parts)]
 
 
+def add_shore(t, levels, points, profile, seed):
+    """Refine the foreshore around the first landings, scatter boulders and measure the levels again."""
+    edge, near, far = profile.shore
+    shore = sh.Shore([a["position"] for a in points if a["id"].startswith("shore-landing")][:3], edge, seed)
+    changed = sh.refine_levels(levels, shore)
+    blocks = sh.boulders(t, shore, (near, far), seed)
+    before = {m.name: len(m.positions) for m in levels[0]}
+    kept = sh.add_boulders(levels[0], blocks, t, tile_metres("af-rock"))
+    coarse = [{m.name.rsplit("/", 1)[0]: m for m in meshes} for meshes in levels[1:]]
+    for m in levels[0]:
+        part = m.name.rsplit("/", 1)[0]
+        whole = part in changed
+        if whole or len(m.positions) > before[m.name]:
+            p = m.positions if whole else m.positions[before[m.name]:]
+            for level in coarse:
+                c = level[part]; e = measured_error(p, c.positions[c.indices])
+                c.extras["geometricErrorMetres"] = round(e if whole else max(e, c.extras["geometricErrorMetres"]), 4)
+    return {"targetEdgeMetres": edge, "reachMetres": sh.REACH, "refinedParts": sorted(p.split("/")[1] for p in changed),
+            "boulders": kept, "note": "heightAt and the anchors describe the ground without boulders or this relief, which moves it by up to about 3 m."}
+
+
 def make_glacier(t, profile, seed):
     p, masks, uv, info = gl.build_glacier(t, profile, seed)
     # row order runs towards +Z like the terrain, so winding is shared
@@ -209,6 +231,8 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS):
         levels = [grid_level(g, k, TERRAIN, lambda ix, iz: f"tile_{ix:02d}_{iz:02d}", "af-rock", t.masks, uv, n,
                              g.tile_errors(k)) for k in range(LEVELS)]
         clock("terrain.lod_mesh_and_error")
+        points = anchors(t)
+        blocks = add_shore(t, levels, points, prof, seed); clock("terrain.shore")
         files = _emit(out, TERRAIN, "terrain", levels); clock("terrain.write")
         w = channel_widths(t); zs = np.arange(1000, -11001, -100.0)
         widths = w[:, 2] - w[:, 1]
@@ -217,12 +241,12 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS):
                 "tileGrid": {"columns": TILES, "rows": TILES, "tileMetres": SIZE / TILES, "origin": [X0, Z0],
                              "naming": "tile_<ix>_<iz>, ix towards +X, iz towards +Z"},
                 "centreline": [[round(float(centreline(z)), 3), float(z)] for z in zs],
-                "anchors": anchors(t), "tiles": _tile_table(levels),
+                "anchors": points, "shoreDetail": blocks, "tiles": _tile_table(levels),
                 "clearances": {"channelWidthMetres": {"min": float(widths.min()), "mean": round(float(widths.mean()), 1)},
                                "waterDepthOnCentrelineMetres": round(float(min(
                                    -t.height_at(centreline(z), z) for z in range(-6900, 1000, 50))), 2),
                                "channelSamples": [[float(a), float(b), float(c)] for a, b, c in w[::4]]},
-                "maskChannels": {"R": "snow cover", "G": "ambient occlusion", "B": "wetness/shore", "A": "ice-cap thickness, 0-100 m"},
+                "maskChannels": {"R": "snow cover", "G": "ambient occlusion", "B": "wetness/shore", "A": "relative light path in ice: 0 bare rock and debris, about 0.4 the weathered ice cap"},
                 "openBoundaries": "Outer edges of the 12 km square are open; no skirts are needed between tiles."}
         _write_json(os.path.join(out, TERRAIN, "terrain.json"), info); result[TERRAIN] = info
         del g, levels, n; clock("terrain.metadata")

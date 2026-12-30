@@ -31,6 +31,7 @@ class CaptureEvidence(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
         self.summary = {"schemaVersion": 1, "commit": COMMIT, "workingTreeDirty": False, "sceneRevision": "r-" + "0" * 32,
+                        "packageProducer": {"commits": [COMMIT], "workingTreeDirty": False},
                         "backend": "webgpu", "expected": list(CASES), "missing": [], "passed": True, "cases": []}
         for shade, case in enumerate(CASES):
             image, (camera, profile) = png(shade), case.split("--")
@@ -38,6 +39,7 @@ class CaptureEvidence(unittest.TestCase):
             digest = hashlib.sha256(image).hexdigest()
             self.write_record(case, {
                 "caseId": case, "passed": True, "problems": [], "commit": COMMIT, "workingTreeDirty": False,
+                "packageProducer": self.summary["packageProducer"],
                 "image": {"path": f"{case}.png", "bytes": len(image), "sha256": digest, "width": SIZE[0], "height": SIZE[1]},
                 "receipt": {"commit": COMMIT, "state": "ready", "errors": [], "backend": {"actual": "webgpu"},
                             "camera": {"id": camera}, "lighting": {"id": profile},
@@ -152,6 +154,22 @@ class CaptureEvidence(unittest.TestCase):
         self.rejects("commit", commit=OTHER)
         self.change_record(("receipt", "commit"), OTHER)
         self.rejects("receipt.commit")
+
+    def test_package_from_other_sources(self):
+        for producer, expected in (({"commits": [OTHER], "workingTreeDirty": False}, "packageProducer.commits"),
+                                   ({"commits": [COMMIT, OTHER], "workingTreeDirty": False}, "packageProducer.commits"),
+                                   ({"commits": [COMMIT], "workingTreeDirty": True}, "packageProducer.workingTreeDirty")):
+            with self.subTest(producer):
+                self.summary["packageProducer"] = producer
+                self.change_record(("packageProducer",), producer)
+                self.rejects(f"captures.json: {expected}")
+                self.rejects(f"captures.json: {expected}", allow_dirty=True)
+                self.assertFalse([p for p in self.problems(allow_dirty_package=True) if CASES[0] in p or "captures.json" in p])
+        self.rejects(f"{CASES[1]}: packageProducer", allow_dirty_package=True)  # the receipts disagree
+        del self.summary["packageProducer"]
+        self.write_summary()
+        self.rejects("captures.json: packageProducer")
+        self.rejects("captures.json: packageProducer is missing", allow_dirty_package=True)
 
     def test_other_receipt_defects(self):
         for keys, value in ((("commit",), OTHER), (("receipt", "package", "scene", "revision"), "r-" + "1" * 32),

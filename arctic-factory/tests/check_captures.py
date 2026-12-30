@@ -1,6 +1,7 @@
 """Verify one directory written by runtime/capture.mjs. Standard library only.
 
-Usage: python check_captures.py DIR --commit SHA --cases camera:profile,... --size 1920x1080 [--allow-dirty]
+Usage: python check_captures.py DIR --commit SHA --cases camera:profile,... --size 1920x1080
+                                [--allow-dirty] [--allow-dirty-package]
 Exit status: 0 complete evidence, 1 at least one problem, 2 wrong usage.
 
 A pass proves completeness and integrity. It is not visual acceptance.
@@ -93,7 +94,8 @@ def get(value: Any, *keys: str) -> Any:
 
 
 def check_captures(directory: Path, *, commit: str, cases: list[str], size: tuple[int, int],
-                   backend: str = "webgpu", allow_dirty: bool = False) -> list[str]:
+                   backend: str = "webgpu", allow_dirty: bool = False,
+                   allow_dirty_package: bool = False) -> list[str]:
     """All problems found; an empty list means the evidence is complete."""
     if not cases or len(set(cases)) != len(cases):
         return ["the required case list is empty or repeats a case"]
@@ -114,6 +116,12 @@ def check_captures(directory: Path, *, commit: str, cases: list[str], size: tupl
     require(summary.get("passed"), True, "captures.json: passed")
     if not allow_dirty:
         require(summary.get("workingTreeDirty"), False, "captures.json: workingTreeDirty")
+    producer = summary.get("packageProducer")
+    if not allow_dirty_package:
+        require(get(producer, "commits"), [commit], "captures.json: packageProducer.commits")
+        require(get(producer, "workingTreeDirty"), False, "captures.json: packageProducer.workingTreeDirty")
+    elif not isinstance(get(producer, "commits"), list) or not isinstance(get(producer, "workingTreeDirty"), bool):
+        problems.append("captures.json: packageProducer is missing or malformed")
     entries = summary["cases"] if isinstance(summary.get("cases"), list) else []
     listed = [get(entry, "caseId") for entry in entries]
     for label, ids in (("expected", summary.get("expected")), ("cases", listed)):
@@ -158,6 +166,7 @@ def check_captures(directory: Path, *, commit: str, cases: list[str], size: tupl
         camera, profile = case.split("--")
         expected = {
             ("caseId",): case, ("passed",): True, ("problems",): [], ("commit",): commit,
+            ("packageProducer",): producer,
             ("image", "path"): f"{case}.png", ("image", "bytes"): len(png), ("image", "sha256"): digest,
             ("image", "width"): size[0], ("image", "height"): size[1],
             ("receipt", "state"): "ready", ("receipt", "errors"): [], ("receipt", "commit"): commit,
@@ -182,14 +191,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cases", required=True, help="camera:profile,...")
     parser.add_argument("--size", required=True, help="WIDTHxHEIGHT")
     parser.add_argument("--backend", choices=("webgpu", "webgl2"), default="webgpu")
-    parser.add_argument("--allow-dirty", action="store_true", help="local use only")
+    parser.add_argument("--allow-dirty", action="store_true", help="accept a modified runtime/; local use only")
+    parser.add_argument("--allow-dirty-package", action="store_true",
+                        help="accept a package built from modified files or another commit; local use only")
     a = parser.parse_args(argv)
     cases = [c.replace(":", "--") for c in a.cases.split(",")]
     size = re.fullmatch(r"([1-9]\d*)x([1-9]\d*)", a.size)
     if not re.fullmatch(r"[0-9a-f]{40}", a.commit) or not size or not all(map(CASE_ID.fullmatch, cases)):
         parser.error("--commit needs a full hash, --size WIDTHxHEIGHT and --cases camera:profile,...")
     problems = check_captures(a.directory, commit=a.commit, cases=cases, size=(int(size[1]), int(size[2])),
-                              backend=a.backend, allow_dirty=a.allow_dirty)
+                              backend=a.backend, allow_dirty=a.allow_dirty, allow_dirty_package=a.allow_dirty_package)
     print("\n".join(problems) or f"{len(cases)} captures verified: {a.backend}, {a.size}, commit {a.commit}")
     return int(bool(problems))
 
