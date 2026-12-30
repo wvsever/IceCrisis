@@ -97,3 +97,32 @@ Downloaded [before 18253412984](https://github.com/wvsever/IceCrisis/actions/run
 Both runs used software WebGPU, the same legacy bear GLB, browser, settings, replay tape, resolved camera transforms and per-case state SHA-256. But the course SHA-256 changed from `eb924ab6665051c05edad0787f0e5fe35679a8a9331168b53a91d769a661a29d` to `c64577594677099e2e33b4427693d810878ffd962fddd737ba98df07187fac37`. All four matched case identities have different pixels; the first spawn difference bounding box in decoded RGB is (588, 222, 1029, 400), using zero-based, exclusive right/bottom coordinates. A course identity change must be investigated or explicitly treated as an experimental variable; it cannot establish a controlled artistic comparison. The observations do not attribute the cause of the course change or qualify a renderer regression. The new comparison module and fixtures are submitted; integrated CLI execution and exact-head CI are not yet verified.
 
 No screenshot binaries, external hosting, production authorization or independent artistic acceptance.
+
+
+## Durable, original-backed defect records
+
+The review agent must first open the actual original PNG. The following tool captures one reviewer-reported observation and one exact original in a new local directory, without modifying or publishing any screenshot. Prepare an observation JSON file with seven nonempty strings: `reviewer`, `region`, `severity` (minor, major or critical), `observed`, `expected`, `owner` and `correction`. Use the existing issue or PR number; the command does not create or validate an issue.
+
+```sh
+python games/arctic-leap/game/ci/vpt_defect.py record \
+  --archive /tmp/original.zip --artifact-metadata /tmp/artifact.json \
+  --backend webgpu --session first --case engine-spawn \
+  --issue 646 --observation /tmp/observation.json --out /tmp/defect-review
+```
+
+The existing bundle consumer must accept the archive first. The record requires an authenticated-source archive digest in the supplied GitHub metadata, one unambiguous original, matching PNG bytes and dimensions, and an unexpired recorded artifact. Its canonical JSON contains the exact checkout, model identity, case/session, configuration, state and build hashes, workflow attempt, archive digest, original path/size/hash, artifact expiry and the reviewer's observation. The self-digest detects accidental modification; it is **not a signature**, reviewer authentication or independent artistic acceptance. Preserve the digest in the existing issue/PR if referring to the record later. The optional local PNG copy is bounded to one image (16 MiB); no publication or repository retention is implied.
+
+If an explicitly authorized handoff retains both the record and original PNG, verify them together:
+
+```sh
+python games/arctic-leap/game/ci/vpt_defect.py verify \
+  --record /tmp/defect-review/defect.json --png /tmp/defect-review/original.png
+```
+
+The result distinguishes verified local bytes from the recorded artifact expiration. Even before expiry, availability has not been live-checked by this offline operation. If the artifact expires, the retained PNG can still be checked against a trusted record; no new record can be created from expired metadata and the remote bytes cannot be reconstructed from their hashes. Retain selected originals only with explicit authorization and the root lossless transfer rules; do not commit them to main or canonical asset directories.
+
+### 30 December 2026 reproducibility witness
+
+Downloaded [18272723270](https://github.com/wvsever/IceCrisis/actions/runs/52827234482/artifacts/18272723270) (checkout `244d9ae561f13f0720aab510c87c95118b43d4e5`, expiry 2027-01-06 19:52:49 UTC) and [18272279474](https://github.com/wvsever/IceCrisis/actions/runs/52827231455/artifacts/18272279474) (checkout `f7dc210d3bef544591bd0a3d2be9e8ae3c306538`, expiry 2027-01-06 19:54:50 UTC). Independent local ZIP inspection verified both GitHub archive SHA-256 values, CRCs, all transport-index file hashes, and all eight original PNG sizes, dimensions and receipt hashes. All four corresponding PNG hashes are identical; both course hashes are `c64577594677099e2e33b4427693d810878ffd962fddd737ba98df07187fac37`. The first spawn original (`9b55daf2480f208e5cf72a90451b09ce179d8837b7c6ed06452f9f3be9952f2e`) was visually opened. This is a legacy-model reproducibility witness, not a visual improvement or adult bear acceptance.
+
+Local qualification exercised the new record and verification functions against actual decoded original bytes and independently assembled metadata from the verified archive; a sample observation referenced pale intersecting straight lines on the foreground ice as a possible material-review concern, not a confirmed defect. The sample record digest is `50c8ec87a70f1a2ba6c9931251d1d41d5ef79ca33da3363ecabf14c2dcb73d0d`. Simulated expiry preserved local byte verification while reporting expired remote evidence. Modified records and substituted originals were rejected. Nine unit tests passed locally, and the tested implementation and test Git blob hashes match the committed files. This is function-level qualification; integrated CLI execution and exact-head CI still require separate verification.
