@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGNOSTIC_VIEWS, EXTENDED_DIAGNOSTIC_VIEWS } from '../src/camera/diagnostic-view';
-import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation } from '../e2e/bear-anatomy-catalogue';
+import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose } from '../e2e/bear-anatomy-catalogue';
 
 describe('VPT-01C anatomical case registry', () => {
   it('uses stable unique path-safe IDs, fixed checkpoint and explicit HUD', () => {
@@ -17,7 +17,9 @@ describe('VPT-01C anatomical case registry', () => {
     expect(selectAnatomyCases('extended')).toHaveLength(16);
     expect(selectAnatomyCases('extended').map(c => c.view)).toEqual([...EXTENDED_DIAGNOSTIC_VIEWS]);
     expect(ANATOMY_CASES.filter(c => c.kind === 'diagnostic-preview').map(c => c.view)).toEqual([...DIAGNOSTIC_VIEWS]);
-    expect(selectAnatomyCases('full')).toHaveLength(99);
+    expect(selectAnatomyCases('full')).toHaveLength(107);
+    expect(selectAnatomyCases('metrics')).toHaveLength(4);
+    expect(selectAnatomyCases('skeleton')).toHaveLength(4);
     expect(selectAnatomyCases('reference')).toHaveLength(17);
     expect(selectAnatomyCases('geometry')).toHaveLength(3);
     expect(selectAnatomyCases('wireframe')).toHaveLength(1);
@@ -73,5 +75,46 @@ describe('VPT-01C reference presentation profiles', () => {
     expect(() => requireAnatomyPresentation(geometry, frame({ ...bare, shellLayers: 1 }))).toThrow('fur visibility');
     expect(() => requireAnatomyPresentation(geometry, frame({ ...bare, meshes: [] }))).toThrow('presentation');
     expect(() => requireAnatomyPresentation(wire, frame({ ...evidence, surface: 'wireframe' }))).toThrow('wireframe');
+  });
+});
+
+describe('VPT-01C matched actual pose diagnostics', () => {
+  const metrics = selectAnatomyCases('metrics', 'pb-reference-metrics-left')[0]!;
+  const skeleton = selectAnatomyCases('skeleton', 'pb-reference-skeleton-left')[0]!;
+  const joints = ['root', 'a', 'b', 'c', 'd'].map((name, i, all) => ({
+    name, parent: i ? all[i-1]! : null, world: [0,i,0], local: [0,1,0],
+    rotation: [0,0,0,1], projection: { depth: 2, ndc: [0,0,0], inFrustum: true },
+  }));
+  const evidence = { mode: 'metrics', overlaySegments: 0, joints,
+    limbs: ['fore-L','fore-R','hind-L','hind-R'].map(id => ({
+      id, jointNames: ['a','b','c','d'], upperMetres: 1, lowerMetres: 1, flexionDegrees: 20, pawDegrees: 90 })),
+    clips: [{ name: 'idle', time: 0, duration: 1, weight: 1 }],
+    pawContacts: ['pawL','pawR','footL','footR'].map(joint => ({
+      joint, supported: false, shade: 0, x: null, z: null, soleY: null, supportY: null, clearanceMetres: null })),
+  };
+  const frame = (pose: unknown) => ({ diagnostic: { pose } });
+  it('keeps matched camera/light/geometry pairs and backend requirements explicit', () => {
+    for (const item of selectAnatomyCases('skeleton')) {
+      const match = selectAnatomyCases('metrics').find(c => c.view === item.view);
+      expect(match).toMatchObject({ tick: item.tick, hud: item.hud, profile: item.profile,
+        diagnosticLight: item.diagnosticLight, diagnosticSurface: item.diagnosticSurface });
+      expect(anatomyBlocker(item, 'webgpu')).toContain('skeleton overlay');
+      expect(anatomyBlocker(item, 'webgl2')).toBeUndefined();
+      expect(anatomyBlocker(match!, 'webgpu')).toBeUndefined();
+    }
+  });
+  it('rejects missing diagnostics, wrong mode, overlay mismatch and incomplete or invalid records', () => {
+    expect(() => requireAnatomyPose(metrics, frame(evidence))).not.toThrow();
+    expect(() => requireAnatomyPose(skeleton, frame({ ...evidence, mode: 'skeleton', overlaySegments: 4 }))).not.toThrow();
+    expect(() => requireAnatomyPose(metrics, null)).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(skeleton, frame(evidence))).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(skeleton, frame({ ...evidence, mode: 'skeleton', overlaySegments: 3 }))).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(metrics, frame({ ...evidence, overlaySegments: 4 }))).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(metrics, frame({ ...evidence, joints: [] }))).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(metrics, frame({ ...evidence, joints: [...joints, joints[0]] }))).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(metrics, frame({ ...evidence, limbs: evidence.limbs.slice(1) }))).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(metrics, frame({ ...evidence, clips: [] }))).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(metrics, frame({ ...evidence, pawContacts: evidence.pawContacts.slice(1) }))).toThrow('pose diagnostic');
+    expect(() => requireAnatomyPose(selectAnatomyCases('geometry')[0]!, frame(evidence))).toThrow('Unexpected');
   });
 });

@@ -3,7 +3,7 @@ import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
 import { ANATOMY_CATALOGUE_VERSION, ANATOMY_SEED, ANATOMY_VIEWPORT,
-  selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation } from './bear-anatomy-catalogue';
+  selectAnatomyCases, requireAnatomyCamera, anatomyBlocker, requireAnatomyPresentation, requireAnatomyPose } from './bear-anatomy-catalogue';
 
 test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, info) => {
   const backend = environment.GPU_CI_BACKEND, stage = environment.VPT_MODEL_STAGE;
@@ -35,6 +35,7 @@ test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, in
       ...(item.view ? { diagnosticView: item.view } : {}),
       ...(item.diagnosticLight ? { diagnosticLight: item.diagnosticLight } : {}),
       ...(item.diagnosticSurface ? { diagnosticSurface: item.diagnosticSurface } : {}),
+      ...(item.diagnosticPose ? { diagnosticPose: item.diagnosticPose } : {}),
     };
     try {
       const result = await runVisualCapture(browser, { settings, baseURL: baseURL!,
@@ -43,6 +44,7 @@ test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, in
       if (!frame || result.captures.length !== 1 || frame.id !== item.id) throw Error('Missing exact case receipt');
       requireAnatomyCamera(item, frame.frame.camera);
       requireAnatomyPresentation(item, frame.frame.camera);
+      requireAnatomyPose(item, frame.frame.camera);
       results.push({ id: item.id, status: 'captured', checkout: result.checkout,
         receipt: item.id + '/capture-run.json', png: item.id + '/' + frame.file, sha256: frame.sha256 });
     } catch (error) {
@@ -53,7 +55,7 @@ test('explicit adult bear anatomical catalogue', async ({ browser, baseURL }, in
     seed: ANATOMY_SEED, viewport, dpr: 1, baseLight: 'daylight', quality: 'low',
     complete: results.every(r => r.status === 'captured'),
     limitations: ['Preview is perspective/daylight; reference cases use vpt-neutral-v1 perspective, not neutral orthographic evidence',
-      'Spawn checkpoint is not a verified neutral anatomical pose', 'Frustum inclusion is not mesh visibility',
+      'Spawn checkpoint is not a verified neutral anatomical pose; pose contacts are CPU shading/sole proxies', 'Frustum inclusion is not mesh visibility',
       'No artistic or production acceptance'], cases, results };
   await writeFile(join(out, 'anatomy-index.json'), JSON.stringify(index, null, 2), { flag: 'wx' });
   await info.attach('anatomy-index.json', { path: join(out, 'anatomy-index.json'), contentType: 'application/json' });
