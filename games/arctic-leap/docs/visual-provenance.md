@@ -58,3 +58,7 @@ transport-only evidence as equivalent. Material properties and direct texture
 bindings are observations, not a complete fingerprint of shader graphs or
 texture pixel bytes. Visibility flags are not proof of rasterized pixels.
 Executed-script byte binding and real browser fault injections remain open.
+
+## Increment 3 — served build identity
+
+Freeze the exact local static build inventory before browser startup. The context-wide Playwright route admits only canonical same-origin GET requests and verifies complete HTTP 200 response bytes against the frozen inventory before delivering them to Chromium. Redirects, unknown paths, partial responses, mismatches and external requests fail closed. Data/blob URLs are not HTTP responses. The initial document, JavaScript and stylesheet are mandatory; repeated matching module preloads are allowed. The evidence writer independently rehashes the static build and verifies the bounded response ledger against it. Schema 3 reports `verified-served-build-decoded-instance-and-backend` and the ledger digest. This proves delivered resource bytes, not individual execution paths or shader/texture content. The evidence consumer recognizes historical schemas 1/2 separately and checks schema 3 resource rows; none imply independent acceptance. Real browser fault injections still remain open.
