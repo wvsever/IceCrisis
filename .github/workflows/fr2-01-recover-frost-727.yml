@@ -9,7 +9,7 @@ permissions:
   actions: read
 concurrency:
   group: fr2-01-frost-727
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   recover:
     if: github.ref == 'refs/heads/fr2-01/recover-frost-727-runner'
@@ -35,8 +35,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$BASE"
           git cat-file -e "$SOURCE^{commit}"
-          curl --fail --silent --show-error --location \
-            -H "Authorization: Bearer $GITHUB_TOKEN" \
+          printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" | curl --config - --fail --silent --show-error --location \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/wvsever/IceCrisis/actions/artifacts/18250150747/zip" \
             -o "$RUNNER_TEMP/fr2-original.zip"
@@ -165,9 +164,12 @@ jobs:
               made=api("POST","/git/commits",{"message":message,"tree":tree,"parents":[parent]})["sha"]
               observed=api("GET","/git/commits/"+made)
               require(observed["tree"]["sha"]==tree and observed["parents"][0]["sha"]==parent,"commit identity mismatch")
+              observed_tree=api("GET","/git/trees/"+tree+"?recursive=1")
+              require(not observed_tree["truncated"],"committed tree listing truncated")
+              paths={e["path"]:e for e in observed_tree["tree"]}
               for e in entries:
-                  path=api("GET","/contents/"+e["path"]+"?ref="+made)
-                  require(path["sha"]==e["sha"],"committed path mismatch")
+                  actual=paths[e["path"]]
+                  require(actual["sha"]==e["sha"] and actual["type"]=="blob" and actual["mode"]=="100644","committed path mismatch")
               return made
           snapshot_commit=commit(base,snapshot,"FR2-01: preserve exact original adult DEV pair and derived levels (#727)")
           parent=snapshot_commit
@@ -205,7 +207,9 @@ jobs:
         run: |
           set -euo pipefail
           # Fetch published review branch using the runner's existing scoped token.
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: bearer $GITHUB_TOKEN" fetch origin "$TARGET"
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git fetch origin "$TARGET"
+          unset auth
           for variant in integrated frost; do
             selection="$(jq -er ".selections.$variant.selectionCommit" "$RUNNER_TEMP/fr2-registration.json")"
             revision="$(jq -er ".selections.$variant.stageRevision" "$RUNNER_TEMP/fr2-registration.json")"
