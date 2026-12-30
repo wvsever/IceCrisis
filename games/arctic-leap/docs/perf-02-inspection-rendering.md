@@ -8,7 +8,7 @@ Review-only, experimental. No production asset, canonical model, PB-08 historica
 
 ## Experiment
 
-Use the original matched PB-11 output artifact, extracted outside the repository. The directory must contain integrated/ and frost/, each with assembly.json and candidate/master.blend. Retain the original evidence. Run from a clean exact checkout with pinned Blender on a Linux CPU runner:
+Use the original matched PB-11 output artifact, extracted outside the repository. The directory must contain integrated/ and frost/, each with assembly.json and either candidate/master.blend or the uniquely verified immutable revision directory containing master.blend and candidate.json. Retain the original evidence. Run from a clean exact checkout with pinned Blender on a Linux CPU runner:
 
 ```sh
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
@@ -21,7 +21,7 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
 
 Choose threads within measured runner affinity and CPU quota; two is an experimental example, not a recommended universal value. Do not pass -t unless evaluating that command-line override explicitly. Repeat with --candidate-first and a fresh output directory to expose cache/order effects. Repeat with --disable-persistent and different thread counts to isolate effects. Record actual runner configuration and job timing. Peak RSS recorded in performance.json is cumulative across the Blender process; collect independent process peak RSS for authoritative per-profile memory comparison.
 
-The control invokes the existing PB-11 renderer. The candidate uses one scene per variant/profile, groups six camera positions by material/visibility mode, enables Cycles persistent data by default and configures bounded scene threads. Both reopen the identical saved master; neither calls model generation, changes the input, nor saves a diagnostic scene. Both preserve the original sample count, denoising, seed, camera transforms, lights, exposure, resolution, PNG and output filenames. The candidate renderer mirrors the pinned baseline setup; comparison rejects discrepancies in camera/light/resolution metadata. Each trial retains 48 original images (24 per profile) and measures elapsed time and decoded image differences for every case.
+The control invokes the existing PB-11 renderer. The candidate uses one scene per variant/profile, groups six camera positions by material/visibility mode, enables Cycles persistent data by default and configures bounded scene threads. Both reopen the identical saved master; neither calls model generation, changes the input, nor saves a diagnostic scene. Both preserve denoising, seed, camera transforms, lights, exposure, resolution, PNG and output filenames. The default candidate preserves eight samples; explicit two/four-sample experiments are diagnostic only. The candidate renderer mirrors the pinned baseline setup; comparison rejects discrepancies in camera/light/resolution metadata. Each trial retains 48 original images (24 per profile) and measures elapsed time and decoded image differences for every case.
 
 ## Acceptance and follow-up
 
@@ -32,4 +32,20 @@ The control invokes the existing PB-11 renderer. The candidate uses one scene pe
 - Evaluate EEVEE only as a separate explicitly labeled nonqualification experiment on supported software rendering; do not substitute it for Cycles. Evaluate adaptive sampling, changed denoising/sample settings and parallel camera workers separately after lossless-equivalent optimizations are measured. Avoid oversubscription and duplicate model generation. Do not prioritize changing PNG compression without evidence.
 - Coordinate optional runner execution and evidence retrieval with the other PERF workstreams. No changes to unrelated mandatory PR checks and no paid/GPU infrastructure.
 
-No optimized render or visual equivalence has yet been observed in this PR. No production authority or artistic acceptance is implied.
+## Measured persistence results (2026-12-30)
+
+[Successful run 52778958760](https://github.com/wvsever/IceCrisis/actions/runs/52778958760), benchmark head 34b01ae8aa3c28935a327492d283720a890674d8, source artifact 18250150747, output artifact [18251694022](https://github.com/wvsever/IceCrisis/actions/runs/52778958760/artifacts/18251694022). Output ZIP SHA-256 fc56c4eaaa06b610a614b4aeec24bd0396f4d5635e4a5e971946808575f415df verified locally, including archive CRC, all 144 original 512×512 RGB PNGs, per-image SHA-256 against reports, and independent Pillow decoded pixel comparison. All 72 matched pairs were identical. Representative Frost side, face and forepaw clay/cards-on original images visually inspected; this is not PB-12 artistic acceptance.
+
+| Trial | Control seconds | Candidate seconds | Identical pairs | Process peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Forward | 76.300 | 74.722 | 24/24 | 770444 |
+| Reverse | 75.776 | 74.645 | 24/24 | 766520 |
+| No persistence | 75.625 | 75.540 | 24/24 | 760848 |
+
+Four CPU affinity slots and four configured scene threads for both profiles; whole-process CPU utilization 382–386%. Mean forward/reverse duration reduction 1.78%, grouping alone approximately 0.11%. Process peak RSS is a combined trial measurement, not an isolated profile measurement. Historical 106.84 seconds is not a controlled direct comparison; its command-line thread settings differ. Do not claim a larger attributable speedup. Persistent data is equivalent for these two masters under tested conditions, with marginal benefit. Preserve existing qualification renderer unchanged.
+
+## Sampling and thread experiments
+
+The manual workflow offers persistence and sampling-threads suites. The latter runs candidate samples 4 and 2 at bounded runner threads and an eight-sample candidate at up to two threads, always compared with the existing eight-sample control. It retains all 24 original pairs per trial and records actual sample count, engine, device, seed, adaptive settings, denoising, decoded-channel RMS/mean/max differences and changed-channel fraction. Reduced samples are labeled experimental-fast-inspection-only, never qualification; compare original images and investigate fur/face/paw detail changes before any diagnostic adoption. No silent reduction or approval threshold. The two-thread trial is a serial workload comparison, not a measured parallel-camera throughput result. EEVEE and denoising changes remain separate experiments.
+
+No production authority or artistic acceptance is implied.
