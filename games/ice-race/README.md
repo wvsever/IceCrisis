@@ -31,7 +31,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 
 ## Visual scenery screenshots
 
-The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then uses headless Chromium and SwiftShader WebGL 2 to capture twelve fixed camera views at 1920 × 1080. The output artifact contains original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
+The [Ice Race scenery screenshots workflow](../../.github/workflows/ice-race-scenery.yml) runs for relevant pull requests and pushes to main, and can be dispatched manually from GitHub Actions. It builds the exact selected commit, then uses headless Chromium and SwiftShader WebGL 2 (compatibility evidence only) to capture fourteen fixed camera views at 1920 × 1080. The twelve original views remain unchanged for matched comparisons; two supplemental views isolate the village and walrus details. The output artifact contains original PNGs and a manifest recording camera coordinates, field of view, fixed environment time, exact checkout, browser, renderer, draw counts, and SHA-256 hashes. Artifacts expire after 14 days. The local-only capture mode does not join a race or alter its authoritative simulation. These views are static scenery evidence, not proof of multiplayer performance or visual approval.
 
 To reproduce locally with Chromium installed:
 
@@ -41,7 +41,7 @@ npx playwright install chromium
 node e2e/scenery.mjs
 ```
 
-Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue.
+Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. Use matching case identifiers and camera metadata when comparing two revisions. A failed or partial capture is not accepted as a complete catalogue. A separate `ice-race-review-<commit>` artifact contains the labelled contact sheet generated only after independently decoding and verifying the original PNGs; use the original images for full-resolution review.
 
 ## Play
 
