@@ -6,3 +6,4 @@ export function writeFile(path: string, data: string | Uint8Array, options?: { f
 export function join(...parts: string[]): string;
 export const environment: Readonly<Record<string, string | undefined>>;
 export function checkoutHead(): string;
+export function resolveCaptureStage(stage: 'DEV' | 'TST', selectionCommit: string, gameCommit: string): Promise<unknown>;

@@ -1,6 +1,7 @@
 import { validPlayableParity } from './playable-parity-contract.mjs';
 import { validCoreWitness } from './core-witness-contract.mjs';
 import { validPlayableLoss } from './playable-loss-contract.mjs';
+import { validLiveRecovery } from './live-recovery-contract.mjs';
 import { PB09_TEST, PB09_WITNESS, validPb09Receipt } from './pb09-receipt-contract.mjs';
 
 // Explicit inventory of merged, mandatory witnesses. Additional tests may run,
@@ -33,6 +34,7 @@ export function requiredProbes(suite, backend) {
     ...(backend === 'webgpu' ? [requirement('gpu10-playable-parity.spec.mjs', 'GPU-10 actual playable backends consume identical short gameplay tape', [{ name: 'gpu10-playable-parity', replayParity: true }])] : []),
     ...(backend === 'webgpu' ? [requirement('playable-device-loss.spec.mjs', 'WG-09 actual gameplay device loss freezes state and permits a fresh native session', [{ name: 'playable-device-loss', bound: true, playableLoss: true }])] : []),
     requirement('gpu01-session.spec.mjs', 'GPU-01 built game probe verifies a real Three frame without switching gameplay', [{ name: 'gpu01-frame-probe', bound: true, gpu01: 'frame' }]),
+    requirement('wg02-live-recovery.spec.mjs', 'WG-02 live gameplay device loss preserves the paused game and replaces the canvas', [{ name: 'wg02-live-recovery', bound: true, liveRecovery: true }]),
     requirement('gpu01-session.spec.mjs', 'GPU-01 recovers a lost WebGPU session and verifies a fresh frame', [{ name: 'gpu01-device-recovery', bound: true, gpu01: 'recovery' }]),
     requirement('ocean-wave.spec.mjs', 'GPU-04 actual-backend ocean node draws change with presentation time and quality', [{ name: 'ocean-wave.json', artifact: true, bound: true, ocean: true }]),
     requirement('ice-material.spec.mjs', 'GPU-05 actual-backend material fixture and authored floe comparison', [{ name: 'ice-material.json', artifact: true, bound: true, ice: true }]),
@@ -88,6 +90,7 @@ function matches(w, value, head, backend) {
     && Array.isArray(value.errors) && value.errors.length === 0
     && Array.isArray(value.external) && value.external.length === 0;
   if (w.playableLoss) return validPlayableLoss(value, head);
+  if (w.liveRecovery) return validLiveRecovery(value, head, backend);
   if (w.core && !validCoreWitness(w.name, value, backend)) return false;
   if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)
     && ['webgpu', 'webgl2'].includes(value.actual) && value.sessions?.length === 2

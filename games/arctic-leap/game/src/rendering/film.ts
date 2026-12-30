@@ -1,5 +1,6 @@
 import { CustomToneMapping, ShaderChunk, type WebGLRenderer } from 'three';
 import { DAYLIGHT, type LightProfile } from './light';
+import { DAYLIGHT_EXTINCTION } from './shaders/atmosphere';
 
 /** The contrast curve's maximum is 1.2; roll its upper 0.4 into [0.8, 1].
  * These are normalized display-referred values after AgX, not scene radiance. */
@@ -29,7 +30,7 @@ export const FILM = /* glsl */ `vec3 CustomToneMapping( vec3 color ) {
 }`;
 
 /** Haze between the camera and something this far away: the same air for floes, icebergs and distant land. */
-export const airAt = (distance: string) => `1.0 - exp(-pow(${distance} / 430.0, 1.35))`;
+export const airAt = (distance: string) => `1.0 - exp(-pow(${distance} / ${DAYLIGHT_EXTINCTION.distance.toFixed(1)}, ${DAYLIGHT_EXTINCTION.exponent}))`;
 /** Share of the distance that counts for the air in front of the far icebergs, in both renderers. */
 export const BERG_AIR = 0.7;
 

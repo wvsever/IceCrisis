@@ -4,7 +4,7 @@ import {
   attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, float, fract,
   max, mix, positionGeometry, smoothstep, texture, uniform, uv, varying, vec3, vec4,
 } from 'three/tsl';
-import { DAYLIGHT, type LightProfile } from '../light';
+import { DAYLIGHT, speckLight, type LightProfile } from '../light';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 import { snowfallGust } from './snowfall-wind';
@@ -55,7 +55,7 @@ export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfi
   material.vertexNode = cameraProjectionMatrix.mul(vec4(
     view.x.add(corner.x), view.y.add(corner.y), view.z, view.w,
   ));
-  const white = vec3(light.sun.color.r, light.sun.color.g, light.sun.color.b).mul(0.50).add(vec3(0.20, 0.28, 0.38));
+  const white = vec3(...speckLight(light));
   const haze = vec3(light.haze.r, light.haze.g, light.haze.b);
   material.colorNode = mix(white, haze, smoothstep(40, 420, varying(distance)));
   material.opacityNode = texture(uniforms.uSprites.value, uv()).r.mul(varying(alpha));

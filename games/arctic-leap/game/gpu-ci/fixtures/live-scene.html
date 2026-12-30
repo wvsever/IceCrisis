@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>WG-03/WG-04 live scene</title>
+<style>body { margin: 0; background: #000 } canvas { display: block }</style></head>
+<body><div id="stage"></div><script type="module">
+import { Vector3 } from 'three';
+import { WebGPURenderer } from 'three/webgpu';
+import { loadAssets } from '../../src/assets/loader.ts';
+import { MODEL_IDS } from '../../src/assets/ids.ts';
+import { FollowCamera } from '../../src/camera/camera.ts';
+import { LIGHTS } from '../../src/rendering/light.ts';
+import * as parts from '../../src/rendering/node-scene.ts';
+import { PendingReadings } from '../../src/rendering/pending-readings.ts';
+import { QUALITY } from '../../src/rendering/quality.ts';
+import { SceneView } from '../../src/rendering/scene.ts';
+import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
+import { DT } from '../../src/simulation/constants.ts';
+import { createGame, idleControls, previewJump, stepGame, timeOf } from '../../src/simulation/simulation.ts';
+import { fishPose } from '../../src/simulation/course.ts';
+import { generateCourse } from '../../src/world/generate.ts';
+
+const requested = new URLSearchParams(location.search).get('backend');
+const width = 480, height = 270, stage = document.querySelector('#stage');
+const errors = [];
+// The ordinary scene of the game while the bear is getting ready to jump and several fish are in the air, so that marks, fish, sea and ice all show.
+const course = generateCourse(20261227), state = createGame(course), first = course.floes[0].anchor, gap = course.fish[0].center;
+const aim = { yaw: Math.atan2(gap.x - first.x, gap.z - first.z), pitch: Math.PI / 4 };
+let previous = state.bear;
+for (let i = 0; i < 156; i++) {
+  previous = structuredClone(state.bear);
+  stepGame(course, state, { ...idleControls(), aimYaw: aim.yaw, aimPitch: aim.pitch, charge: i > 5 });
+}
+const jump = previewJump(course, state, aim.yaw, aim.pitch);
+
+/** The node renderer on its own WebGL 2 backend, which the game never opens: Three has no device for it, so the few things
+ * that the picture asks of one are answered by the context. Qualifies the live graphs, not a backend for players. */
+async function forcedWebGL() {
+  const nodes = new WebGPURenderer({ antialias: false, forceWebGL: true });
+  await nodes.init();
+  const gl = nodes.domElement.getContext('webgl2');
+  let phase = 'ready';
+  nodes.domElement.addEventListener('webglcontextlost', () => { if (phase === 'ready') { phase = 'lost'; errors.push('context lost'); } });
+  return {
+    nodes, canvas: nodes.domElement, readings: new PendingReadings(),
+    device: { features: new Set(), queue: { async onSubmittedWorkDone() { gl.finish(); } } },
+    get diagnostics() { return { backend: 'webgl2', phase }; },
+    resize(w, h, density) { nodes.setPixelRatio(density); nodes.setSize(w, h, false); },
+    dispose() { phase = 'disposed'; nodes.dispose(); gl.getExtension('WEBGL_lose_context')?.loseContext(); nodes.domElement.remove(); },
+  };
+}
+
+let shown;
+/** Draws the same moment with a fresh session, as a new game in another light does. `kind`: the WebGL game, or its node scene. */
+window.showScene = async (kind, light, quality) => {
+  shown?.dispose();
+  shown = undefined;
+  const assets = await loadAssets({ assetBaseUrl: new URL('/models/', location.href).href, models: MODEL_IDS, levels: true, onExit() {} });
+  let graphics;
+  if (kind === 'nodes') {
+    if (requested === 'webgpu') {
+      const opened = await WebGPUGraphics.open(new AbortController().signal);
+      if (opened.status !== 'ready') throw Error('Strict WebGPU open: ' + opened.status);
+      graphics = opened.session;
+      graphics.device.addEventListener('uncapturederror', (e) => errors.push(e.error.message));
+    } else graphics = await forcedWebGL();
+    const actual = observedBackend(graphics.nodes.backend);
+    if (actual !== requested) throw Error('Backend mismatch: ' + actual);
+  }
+  const scene = shown = new SceneView(stage, assets, course, QUALITY[quality], false, LIGHTS[light], graphics && { graphics, parts });
+  scene.resize(width, height, 1);
+  scene.canvas.style.width = width + 'px'; scene.canvas.style.height = height + 'px';
+  const camera = new FollowCamera(), before = JSON.stringify(state);
+  camera.resize(width, height);
+  camera.update(state.bear.position, aim.yaw, aim.pitch, 0, { mode: state.bear.mode, prediction: jump, reducedMotion: true });
+  // Twice: marks and lights that are set once per picture have to be in place.
+  for (let i = 0; i < 2; i++) await scene.render(state, previous, 1, jump, camera.view, DT, performance.now());
+  if (JSON.stringify(state) !== before) throw Error('The picture changed the game');
+  // Where the leaping fish are, in pixels of the picture.
+  const fish = course.fish.map((f) => fishPose(f, timeOf(state))).filter((pose) => pose.phase === 'leap' && pose.y > 0.3)
+    .map((pose) => new Vector3(pose.x, pose.y, pose.z).project(camera.view)).filter((at) => at.z < 1 && Math.abs(at.x) < 0.95 && Math.abs(at.y) < 0.95)
+    .map((at) => [Math.round((at.x + 1) / 2 * width), Math.round((1 - at.y) / 2 * height)]);
+  return { kind, light, quality, fish, api: kind === 'nodes' ? observedBackend(graphics.nodes.backend) : 'webgl2', phase: scene.graphics.diagnostics.phase,
+    pictures: scene.nodePresentedFrames ?? null, errors: [...errors] };
+};
+/** Mean picture colours, 0–255, of blocks of 30 by 30 pixels of a screenshot, and what the marks and the fish are like in it. */
+window.measure = async (png, fish) => {
+  const image = await createImageBitmap(await (await fetch(png)).blob()), canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0);
+  const { data } = context.getImageData(0, 0, width, height), size = 30, columns = width / size, blocks = [];
+  for (let row = 0; row < height / size; row++) for (let column = 0; column < columns; column++) {
+    const sum = [0, 0, 0];
+    for (let y = row * size; y < (row + 1) * size; y++) for (let x = column * size; x < (column + 1) * size; x++) for (let c = 0; c < 3; c++) sum[c] += data[(y * width + x) * 4 + c];
+    blocks.push(sum.map((v) => v / size / size));
+  }
+  // The preview of a jump is the only strong green in the picture that is no aurora.
+  let marks = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 1] > 150 && data[i + 1] - Math.max(data[i], data[i + 2]) > 45) marks++;
+  // Mean of a few pixels around each fish.
+  const around = fish.map(([x, y]) => { let sum = 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) sum += data[((y + j) * width + x + i) * 4 + 1]; return sum / 49; });
+  return { blocks, marks, around };
+};
+window.closeScene = () => { shown?.dispose(); shown = undefined; };
+window.verdict = jump?.verdict ?? null;
+window.liveScene = 'ready';
+</script></body></html>

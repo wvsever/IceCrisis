@@ -4,7 +4,7 @@ import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, positionGeometry,
   positionWorld, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { DAYLIGHT, type LightProfile } from '../light';
+import { DAYLIGHT, underSky, type LightProfile } from '../light';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 
@@ -59,7 +59,7 @@ export function foamNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSu
     .mul(float(1).sub(smoothstep(0.7, 1, u)))
     .mul(smoothstep(0, 0.06, u))
     .mul(varying(look.w.mul(alive)));
-  material.colorNode = mix(vec3(1, 1.18, 1.30), vec3(light.haze.r, light.haze.g, light.haze.b),
+  material.colorNode = mix(vec3(...underSky(light, 1, 1.18, 1.30)), vec3(light.haze.r, light.haze.g, light.haze.b),
     smoothstep(40, 420, varying(view.z.negate())));
 
   return {

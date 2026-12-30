@@ -147,10 +147,12 @@ for (const quality of ['medium', 'high']) test(`${quality} graphics draw the sce
   await page.click('#start');
   await new Bot(page).begin();
   await page.waitForFunction(() => (window as any).arcticLeap.state().tick > 10);
-  const { passes } = await page.evaluate(() => (window as any).arcticLeap.drawn());
+  const { backend, passes, frame } = await page.evaluate(() => ({ backend: (window as any).arcticLeap.graphics().backend, ...(window as any).arcticLeap.drawn() }));
   for (const pass of ['shadow', 'mirror', 'main']) expect(passes[pass].calls, pass).toBeGreaterThan(0);
   await expectWithinBudget(page);
-  await expect(page.locator('#stats')).toContainText('p95');
+  // Only WebGL shows its measurements on the page. WebGPU, which browsers with a graphics card get, only reports them.
+  if (backend === 'webgl2') await expect(page.locator('#stats')).toContainText('p95');
+  else expect(frame.samples).toBeGreaterThan(0);
   await page.screenshot({ path: testInfo.outputPath('bear-gameplay-' + quality + '.png') });
   console.log('gameplay draw passes:', JSON.stringify(passes));
   await page.reload();

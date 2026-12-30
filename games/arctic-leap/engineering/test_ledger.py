@@ -88,7 +88,9 @@ class AllocationTests(unittest.TestCase):
         for i,scope in enumerate(("games/arctic-leap/candidates",
                                  "games/arctic-leap/candidates/characters",
                                  "games/arctic-leap/assets",
-                                 "games/arctic-leap/assets/characters")):
+                                 "games/arctic-leap/assets/characters",
+                                 "games/arctic-leap/game/public/models",
+                                 "games/arctic-leap/game/public/models/iceberg.glb")):
             with self.assertRaisesRegex(ValueError,"PRODUCTION_SCOPE"):
                 self.claim("a",str(i),self.snap((139,scope)))
 

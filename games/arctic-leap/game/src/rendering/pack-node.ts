@@ -1,15 +1,8 @@
 import { InstancedMesh, Material, PerspectiveCamera, WebGLCoordinateSystem } from 'three';
-import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, cameraPosition, mix, normalWorldGeometry, positionGeometry, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { PackIce } from './pack-ice';
-
-const hash = (p: Node<'vec2'>) => p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453).fract();
-const noise = (p: Node<'vec2'>) => {
-  const i = p.floor(), f = p.fract();
-  const u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2)));
-  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x),
-    mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y);
-};
+import { sineNoise2D as noise } from './shaders/noise';
 
 /** Native node equivalent of the decorative pack's legacy shader injection.
  * Reads the compacted aPack (tone, bare) attribute and existing instance

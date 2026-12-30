@@ -7,10 +7,19 @@ import type { CaptureSettings } from './visual-capture-contract';
 test('repeat actual playable screenshot in fresh isolated browser contexts', async ({ browser, baseURL }, info) => {
   const backend = environment.GPU_CI_BACKEND;
   if (backend !== 'webgpu' && backend !== 'webgl2') throw new Error('Explicit backend required');
+  const stage = environment.VPT_MODEL_STAGE ?? 'legacy';
+  if (!['legacy', 'legacy-approved', 'DEV', 'TST'].includes(stage)) throw Error('Unsupported capture stage');
+  const staged = stage === 'DEV' || stage === 'TST';
+  const model: CaptureSettings['model'] = staged ? {
+    stage, selectionCommit: environment.VPT_MODEL_SELECTION_COMMIT,
+    revision: environment.VPT_MODEL_REVISION ?? '', sha256: environment.VPT_MODEL_SHA256 ?? '',
+  } : { stage: 'legacy-approved', revision: '9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad',
+    sha256: 'd86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a' };
+  if (!staged && environment.VPT_MODEL_REVISION && environment.VPT_MODEL_REVISION !== model.sha256)
+    throw Error('Requested legacy workflow digest does not match engine model');
   const settings: CaptureSettings = { seed: 20261227, backend, quality: 'low', light: 'daylight',
     camera: 'steady', viewport: environment.VPT_SMOKE === '1' ? { width: 640, height: 360 } : { width: 1920, height: 1080 }, dpr: 1,
-    model: { stage: 'legacy-approved', revision: '9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad',
-      sha256: 'd86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a' } };
+    model };
   const out = info.outputPath('vpt');
   await mkdir(out, { recursive: true });
   const run = (directory: string) => runVisualCapture(browser, { settings, baseURL: baseURL!,

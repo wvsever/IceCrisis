@@ -31,8 +31,8 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 23);
-  assert.equal(requiredProbes('capability', 'webgl2').length, 20);
+  assert.equal(rows.length, 24);
+  assert.equal(requiredProbes('capability', 'webgl2').length, 21);
   for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'wg04-playable-night.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs', 'pb09-registered.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
   assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === rows.length);
@@ -258,6 +258,38 @@ test('native reflection witness is required only on WebGPU and rejects bad optic
   assert.equal(accepted(skipped),false);
   for (const mutate of [x=>{x.head='b'.repeat(40);},x=>{x.result.actual='webgl2';},x=>{x.result.samples.outsideLeft=[255];},x=>{x.result.samples.cornerHalf=[128];},x=>{x.errors=['page error'];}]) {
     const bad=structuredClone(good); mutate(bad); assert.equal(accepted(input(bad)),false);
+  }
+});
+
+test('live recovery receipt is mandatory on both lanes and rejects inconsistent observations', () => {
+  for(const api of ['webgpu','webgl2']){
+    const row=requiredProbes('capability',api).find(r=>r.witnesses.some(w=>w.liveRecovery));
+    assert.ok(row);
+    const good=newDomainValue(row.witnesses[0],head,api);
+    const input=value=>({suite:'capability',backend:api,head,tests:[{name:row.file+' > '+row.title,
+      outcome:'expected',attempts:[{status:'passed',witnesses:[record('wg02-live-recovery',value)]}]}]});
+    const accepted=x=>!inspectRequired(x).some(m=>m.title===row.title);
+    assert.ok(accepted(input(good)),api);
+    assert.equal(accepted({...input(good),tests:[]}),false);
+    const skipped=input(good);skipped.tests[0].attempts[0].status='skipped';
+    assert.equal(accepted(skipped),false);
+    for(const mutate of [
+      x=>{x.head='b'.repeat(40);},x=>{x.before.identity.actual='unknown';},
+      x=>{x.before.paused=false;},x=>{x.disposed.detached=false;},
+      x=>{x.disposed.canvasCount=1;},x=>{x.external.push('https://example.invalid');},
+      ...(api==='webgpu'?[
+        x=>{delete x.after;},x=>{x.before.identity.requestedDevice=false;},
+        x=>{x.after.identity.device=x.before.identity.device;},x=>{x.after.identity.canvas=x.before.identity.canvas;},
+        x=>{x.after.identity.view=99;},x=>{x.after.state.tick++;},x=>{x.after.aim.yaw++;},
+        x=>{x.after.camera.position[0]++;},x=>{x.after.graphics.recovery.generation=0;},
+        x=>{x.after.graphics.nodePresentedFrames=0;},x=>{x.after.graphics.recoveryCleanupFailure='error';},
+        x=>{x.oldDetached=false;},x=>{x.resumed.state.tick=x.before.state.tick;},
+        x=>{x.resumed.graphics.gpuFramesCompleted=0;},x=>{x.resumed.paused=true;},x=>{x.disposed.deviceLoss=null;}
+      ]:[x=>{x.before.identity.requestedDeviceCount=1;},x=>{x.before.graphics.recovery={phase:'recovered'};}])
+    ]){
+      const bad=structuredClone(good);mutate(bad);
+      assert.equal(accepted(input(bad)),false,api+' '+mutate.toString());
+    }
   }
 });
 

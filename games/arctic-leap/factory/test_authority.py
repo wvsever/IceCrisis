@@ -1,6 +1,8 @@
+import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
@@ -656,6 +658,98 @@ class RestorationWitnessTests(unittest.TestCase):
         for operation in (lambda: self.claim(self.store),lambda: self.store.audit_state()):
             with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
                 operation()
+    def test_hung_witness_releases_writer_and_late_advance_stays_fenced(self):
+        import time
+        for name,code in (("read","WITNESS_UNAVAILABLE"),("advance","WITNESS_ADVANCE_UNCERTAIN")):
+            with self.subTest(call=name):
+                release=threading.Event()
+                landed=threading.Event()
+                def hang(*args,call=getattr(self.witness,name)):
+                    release.wait(10)
+                    try:
+                        return call(*args)
+                    finally:
+                        landed.set()
+                try:
+                    with patch("authority_witness.WITNESS_DEADLINE_SECONDS",0.2), \
+                         patch.object(self.witness,name,side_effect=hang):
+                        started=time.monotonic()
+                        with self.assertRaisesRegex(a.Refused,code):
+                            self.claim(self.store)
+                        elapsed=time.monotonic()-started
+                    self.assertGreaterEqual(elapsed,0.18)
+                    self.assertLess(elapsed,5)
+                    print("Isolated bounded witness %s refusal: %.3f ms" % (name,elapsed*1000))
+                    # The adapter is still hung, but the writer slot is free.
+                    with closing(sqlite3.connect(self.path,timeout=0,isolation_level=None)) as db:
+                        db.execute("BEGIN IMMEDIATE")
+                        self.assertEqual(db.execute("SELECT count(*) FROM requests").fetchone()[0],0)
+                        db.execute("ROLLBACK")
+                    self.assertEqual(self.witness.value[0],0)
+                finally:
+                    release.set()
+                self.assertTrue(landed.wait(5))
+        # The late advance took effect after the refusal. Never adopt it.
+        self.assertEqual(self.witness.value[0],1)
+        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+            self.claim(self.store)
+
+    def test_hung_witness_calls_are_bounded_in_number(self):
+        release=threading.Event()
+        try:
+            with patch("authority_witness.WITNESS_DEADLINE_SECONDS",0.02), \
+                 patch.object(self.witness,"read",side_effect=lambda epoch: release.wait(10)) as read:
+                for _ in range(12):
+                    with self.assertRaisesRegex(a.Refused,"WITNESS_UNAVAILABLE"):
+                        self.claim(self.store)
+                self.assertEqual(read.call_count,8)
+        finally:
+            release.set()
+        self.assertEqual(self.claim(self.store)["fence"],1)
+
+    def test_process_crash_on_either_side_of_commit_fences_or_replays(self):
+        import json
+        import subprocess
+        import sys
+        # A real child exits abruptly after the external CAS, either before or
+        # after the local commit. The parent retains only the external value.
+        script=("import json,os,sys; from pathlib import Path; import authority as a\n"
+                "path,manifest,saved,mode=sys.argv[1:]\n"
+                "class Witness:\n"
+                "    value=(0,'a'*64)\n"
+                "    def read(self,epoch): return self.value\n"
+                "    def advance(self,epoch,expected,successor):\n"
+                "        self.value=successor; Path(saved).write_text(json.dumps(successor))\n"
+                "        if mode=='before-commit': os._exit(17)\n"
+                "        return successor\n"
+                "store=a.Authority(path,manifest.encode(),[1,2],None,lambda:1000000,"
+                "witness=Witness(),witness_epoch='e'*64)\n"
+                "store.change(1,'iceberg','1'*32,b'a'*32,'claim',ttl=60); os._exit(17)\n")
+        for mode in ("before-commit","after-commit"):
+            with self.subTest(mode=mode):
+                path=self.copy(mode+".db")
+                saved=path.with_suffix(".json")
+                child=subprocess.run([sys.executable,"-c",script,str(path),MANIFEST.decode(),
+                                      str(saved),mode],cwd=Path(__file__).parent,
+                                     capture_output=True,timeout=30)
+                self.assertEqual(child.returncode,17,child.stderr)
+                self.witness.value=tuple(json.loads(saved.read_text()))
+                self.assertEqual(self.witness.value[0],1)
+                store=self.open(path)
+                if mode=="before-commit":
+                    for operation in (lambda: self.claim(store),store.audit_state,
+                                      lambda: store.status(1,"1"*32)):
+                        with self.assertRaisesRegex(a.Refused,"WITNESS_STATE_DIVERGED"):
+                            operation()
+                    continue
+                # Equal checkpoints return the original decision, never a second one.
+                receipt=store.status(1,"1"*32)
+                self.assertEqual(self.claim(store),receipt)
+                self.assertEqual(receipt["fence"],1)
+                self.assertEqual(store.audit_state()["leaseEvents"],1)
+                with self.assertRaisesRegex(a.Refused,"REQUEST_CONFLICT"):
+                    store.change(2,"iceberg","1"*32,b"b"*32,"claim",ttl=60)
+
     def test_competing_copies_cannot_both_commit(self):
         other=self.open(self.copy("other.db"))
         barrier=threading.Barrier(2)

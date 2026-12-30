@@ -77,6 +77,13 @@ export function glacier(): Level {
     box('steel', 13.2, 13.8, 2, 7, 70.4, 71), box('steel', 18.2, 18.8, 2, 7, 70.4, 71),
     box('steel', -3.5, 3.5, 2, 3.2, 55.5, 62.5, 'tower-base'),
     box('cage', -1.4, 1.4, 2, 4.8, 51, 53.8, 'cage'),
+    // What stands on the site: vehicle, boiler house, tank, pumps, freight, cable reels, and the legs of the tower with the guard around the drill.
+    box('steel', -21.6, -18.8, 2, 3.5, 37.6, 42.4, 'site-snowcat'), box('steel', -21.4, -19, 3.5, 4.7, 38, 40.4, 'site-snowcab'),
+    box('steel', -21.9, -19.3, 2, 4.7, 51, 57, 'site-boiler'), box('steel', -21.9, -19.7, 2, 4.2, 69.6, 76, 'site-tank'),
+    box('steel', 9.4, 12.2, 2, 3.4, 51.5, 56, 'site-pumps'), box('steel', -12, -9.6, 2, 3.3, 40.4, 42.8, 'site-crates'),
+    box('steel', 20.2, 21.9, 2, 2.9, 47, 50.4, 'site-reel'), box('steel', -0.75, 0.75, 3.2, 4.5, 58.25, 59.75, 'site-wellhead'),
+    box('steel', -3.4, -2.75, 3.2, 6.6, 55.6, 56.25, 'site-leg-1'), box('steel', 2.75, 3.4, 3.2, 6.6, 55.6, 56.25, 'site-leg-2'),
+    box('steel', -3.4, -2.75, 3.2, 6.6, 61.75, 62.4, 'site-leg-3'), box('steel', 2.75, 3.4, 3.2, 6.6, 61.75, 62.4, 'site-leg-4'),
   ];
   return {
     id: 1, title: 'The Frozen Heart', opening: 'Stay on the ice, little one. I will bring the cold back.',

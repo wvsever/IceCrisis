@@ -7,7 +7,7 @@ node games/arctic-leap/factory/optimize_glb.cjs CANDIDATE_DIR NEW_OUTPUT_DIR
 ```
 The original canonical candidate must validate; both original and derived GLB pass the canonical model inspector. The output directory must not exist and must be outside the source snapshot and repository (including symlink-resolved parent paths). The derivative identity binds the original candidate revision, source and runtime SHA-256, algorithm version and derived SHA-256. Output is a review-only GLB and measured JSON report; it is not a new candidate or preview distribution manifest. Use an independently verified committed snapshot for production measurement.
 
-Metrics: GLB bytes, scene-instance triangle and vertex counts, draw calls, estimated decoded texture memory, unique animation-referenced buffer-view bytes (may include shared/interleaved data), and elapsed validation plus optimization time. The equality proof is core data equality, not rendered deviation or measured GPU performance. Unknown extension objects fail closed. Fixture evidence in Actions is synthetic and cannot establish production savings. LODs, animation simplification, texture/material optimization, integration with preview packaging and private engine testing remain open.
+Metrics: GLB bytes, scene-instance triangle and vertex counts, draw calls, estimated decoded texture memory, unique animation-referenced buffer-view bytes (may include shared/interleaved data), and elapsed validation plus optimization time. The equality proof is core data equality, not rendered deviation or measured GPU performance. Unknown extension objects fail closed. Fixture evidence in Actions is synthetic and cannot establish production savings. Texture optimization and private engine testing remain open; see the last two sections for levels of detail and for what was measured and not built.
 
 ## Opt-in exact index-width profile (refs #66)
 
@@ -58,3 +58,40 @@ Optimization evidence now records `geometryReferencedViewBytes` for all declared
 ## Opt-in identical animation timeline sharing
 
 `core-glb-identical-animation-timelines-v1` shares byte-identical packed float32 SCALAR timestamp views used exclusively by animation sampler inputs. Every accessor identity, accessor metadata, sampler, channel, interpolation, clip duration and output sample remains unchanged. The profile hashes eligible non-overlapping views, confirms exact byte equality, retains the lowest view index, remaps buffer-view references and repacks unused bytes. An independent proof checks eligibility, original timestamp equality, normalized metadata, every remapped original view and alignment. The profile excludes output/geometry/skin/image/sparse aliases, overlapping views, named or annotated views, nonfinite or non-increasing timelines, and non-packed inputs. Existing shared input accessor identities are retained; views referenced by multiple accessors are not newly deduplicated. The bounded pass considers at most 512 eligible views and 500,000 timestamps, with at most 100,000 per view. This is storage deduplication, not key reduction, engine track deduplication, GPU allocation or measured FPS improvement. The current combined v1 remains unchanged. Tests use synthetic mixed LINEAR/STEP clips with nonuniform identical timelines and distinct outputs, exercise changed timestamps, metadata/output corruption and excluded aliases, and regenerate committed preview packages. Masters and canonical runtimes remain immutable.
+
+## Derived levels of detail (lossy, review only)
+
+`derive_lods.cjs` makes simpler levels of a verified candidate. It is separate from the lossless profiles above. It uses the mesh simplifier that the game already pins, so install the game's packages first:
+
+```sh
+(cd games/arctic-leap/game && npm ci --ignore-scripts)
+node games/arctic-leap/factory/derive_lods.cjs CANDIDATE_DIR NEW_OUTPUT_DIR
+node games/arctic-leap/factory/derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR
+```
+
+The method and the file layout are those of the game (`game/src/assets/simplify.ts` and `levels.ts`): each level is a shorter index list over the unchanged vertices, at 50%, 25% and 10% of the triangles. The master, the runtime GLB, its textures and its animations are not rewritten, and no glTF extension or new decoder is involved. On the owner-approved models the index lists that pass equal the ones the game ships. Fur base surfaces are not made here.
+
+**Quality.** The tool measures every level itself instead of trusting the simplifier's estimate: the largest distance between the two surfaces, sampled both ways, and how far the shading normals turn. A level is rejected, together with the coarser ones, when it exceeds its declared limit:
+
+| Triangles kept | Largest distance, share of the surface's diagonal | Turn of 95% of the normals |
+| --- | --- | --- |
+| 50% | 1% | 20° |
+| 25% | 2% | 35° |
+| 10% | 4% | 50° |
+
+These are limits on shape, not performance targets. They were chosen from measurements of the five owner-approved models, and are part of the derivative's identity. The report keeps the measurements of rejected levels. The error stored for choosing a level at run time is the larger of the estimate and the measurement. A sampled maximum can miss a narrow peak. Distances are in mesh units in the bind pose; posed skin, shifted texture and rendered difference are not measured.
+
+**Estimates.** For each level the report gives triangles, draw calls, index and vertex buffer bytes and texture memory for one copy of the model. They are computed from the file. They are not GPU measurements. Draw calls and texture memory must not change.
+
+`verify` rebuilds the levels from the original candidate and compares every byte and the report. The identity binds the master, the runtime, the revision, the limits and the simplifier. The preview packages do not include levels.
+
+## What was measured and not built
+
+Measured on 30 December 2026 on the five owner-approved models, read only:
+
+- **Lossless profiles:** the combined profile saves 56 bytes of 6,094,416 on the bear and nothing on the other four. The three profiles outside the combined one (shared primitives, disjoint primitives, timelines) add nothing on any of them, so there is no combined v2.
+- **Interleaved geometry:** none of the models has an interleaved buffer view, so there is no profile for it. The levels tool does read interleaved vertices.
+- **Lossy animation keys:** removing keys within 0.0001 of each local value would save about 1.8% of the bear's file and 0.01% of the fish's, before the extra JSON. The other models have no animation.
+- **Textures:** they are nearly all JPEG, and the factory has no JPEG decoder to measure a loss with. Texture recompression remains open.
+
+Frame times at 1080p and loading over a VPN need the owner's private engine and are not claimed here.

@@ -50,3 +50,7 @@ Live handover #595 is merged. A fresh CoatHistory previously had cursor zero and
 Scene history also transfers body pitch, snow support, flotation and related smoothing, camera obstruction recovery fraction, landing target and released cue state. Restore after ownership of the detached SceneView is established but before its first validation frame. If restore throws, the detached candidate remains subject to ordinary rollback. Effects pools, random stream positions, secondary-motion solvers, fish dodge history and held-fish wall-clock lifetime remain open; do not claim exact visual continuity. Parallel #574/#592/#613 changes touch related paths, so merge against the actual latest main and reconcile if needed.
 
 Regression tests exercise nonzero coat cursor continuation, detached snapshot isolation, interrupted airborne clip blend continuity and incompatible asset inventory rejection. Exact-head tests and physical loss qualification remain required.
+
+## Increment 5 — one asset library per session (#588)
+
+Startup, the WebGL fallback and live recovery now borrow one library through a lease per scene, as described in [the ownership contract](wg08-asset-ownership.md). This replaces the private libraries of increment 3B: a recovery attempt loads no models, and its rollback ends its lease without touching the sources of the scene that is still shown.

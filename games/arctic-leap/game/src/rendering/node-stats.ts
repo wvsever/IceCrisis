@@ -1,15 +1,18 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { Recent, type Report } from './stats';
+import { Recent, type Drawn, type Report } from './stats';
 import { WebGPUFrameTiming } from './webgpu-frame-timing';
 import type { StartupTimingReport } from './startup-timing';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
+
+const nothing = (): Drawn => ({ calls: 0, triangles: 0 });
 
 export interface NodeCoatReport { shellLayers: number; shellBudget: number; locks: number }
 /** The mirror image on the water: size, pictures drawn so far, and what they show: the scene itself, or simplified stand-ins that are counted. */
 export type NodeReflectionReport = { dimensions: readonly [number, number]; passes: number } & ({ source: 'scene' } | { source: 'proxies'; proxies: number; visibleProxies: number; triangles: number })
 
-/** Node renderer's public counters are combined: do not claim independent
- * shadow/mirror timings or GPU elapsed measurements from CPU submission time. */
+/** Splits the renderer's draw counters by picture, like Stats does for WebGL. These are
+ * counts only: do not claim independent shadow or mirror timings, or GPU elapsed
+ * measurements, from CPU submission time. */
 export class NodeStats {
   private readonly frames = new Recent(600);
   private readonly cpu = new Recent(600);
@@ -19,12 +22,28 @@ export class NodeStats {
   private last = -1;
   private started = 0;
   private playing = false;
-  private current = { calls: 0, triangles: 0 };
-  private peak = { calls: 0, triangles: 0 };
+  private readonly passes = { shadow: nothing(), mirror: nothing(), main: nothing(), total: nothing() };
+  private readonly peak = { main: nothing(), total: nothing() };
+  /** What already belongs to a picture. */
+  private seen = nothing();
+  private shadowFocus: ShadowTrackingDiagnostics | undefined;
+  private readonly render: WebGPURenderer['render'];
+  private drawing = false;
   constructor(private readonly renderer: WebGPURenderer, private readonly quality: string,
     private readonly coatReport: () => NodeCoatReport | null = () => null,
     private readonly reflectionReport: () => NodeReflectionReport | null = () => null, private readonly share: () => number = () => 1) {
     renderer.info.autoReset = false;
+    // Three draws a shadow map from inside the first picture that needs it, so a picture within a picture is a shadow.
+    this.render = renderer.render;
+    renderer.render = (scene, camera) => {
+      const nested = this.drawing, before = this.counted();
+      this.drawing = true;
+      try { this.render.call(renderer, scene, camera); } finally { this.drawing = nested; }
+      if (!nested) return;
+      const after = this.counted(), { shadow } = this.passes;
+      const drawn = { calls: after.calls - before.calls, triangles: after.triangles - before.triangles };
+      for (const sum of [shadow, this.seen]) { sum.calls += drawn.calls; sum.triangles += drawn.triangles; }
+    };
   }
   frame(now: number, playing: boolean) {
     if (playing && this.last >= 0) this.frames.add(now - this.last);
@@ -36,27 +55,41 @@ export class NodeStats {
     this.timing.capability(supported);
     return this.playing ? this.timing : undefined;
   }
-  begin() { this.renderer.info.reset(); this.started = performance.now(); }
-  drew(_pass: 'mirror' | 'main') {
+  private counted(): Drawn {
     const { drawCalls, triangles } = this.renderer.info.render;
-    this.current = { calls: drawCalls, triangles };
+    return { calls: drawCalls, triangles };
+  }
+  begin() {
+    this.renderer.info.reset();
+    this.seen = nothing();
+    for (const pass of ['shadow', 'mirror', 'main'] as const) this.passes[pass] = nothing();
+    this.started = performance.now();
+  }
+  /** Everything drawn since the previous call, apart from shadows, belongs to this picture. */
+  drew(pass: 'mirror' | 'main') {
+    const all = this.counted();
+    this.passes[pass] = { calls: all.calls - this.seen.calls, triangles: all.triangles - this.seen.triangles };
+    this.seen = all;
   }
   end() {
     if (this.playing) this.cpu.add(performance.now() - this.started);
-    this.peak.calls = Math.max(this.peak.calls, this.current.calls);
-    this.peak.triangles = Math.max(this.peak.triangles, this.current.triangles);
+    this.passes.total = this.counted();
+    for (const key of ['main', 'total'] as const) {
+      this.peak[key].calls = Math.max(this.peak[key].calls, this.passes[key].calls);
+      this.peak[key].triangles = Math.max(this.peak[key].triangles, this.passes[key].triangles);
+    }
   }
-  shadowTracking(_value: ShadowTrackingDiagnostics) { /* Not split by node renderer. */ }
+  shadowTracking(value: ShadowTrackingDiagnostics) { this.shadowFocus = value; }
   /** `share` is the part of the full width and height that the scene is drawn at. */
   report(): Report & { nodeCoat: NodeCoatReport | null; nodeReflection: NodeReflectionReport | null; share: number } {
     const { width, height } = this.renderer.domElement;
-    const none = { calls: 0, triangles: 0 };
-    return structuredClone({ renderer: 'WebGPU (combined draw counters; no shadow split)',
+    return structuredClone({ renderer: 'WebGPU',
       nodeCoat: this.coatReport(), nodeReflection: this.reflectionReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
       frame: this.frames.spread(), cpu: this.cpu.spread(), webgpuTiming: this.timing.report(),
       ...(this.startup ? { webgpuStartup: this.startup } : {}),
-      passes: { shadow: none, mirror: none, main: this.current, total: this.current },
-      peak: { main: this.peak, total: this.peak } });
+      ...(this.shadowFocus ? { shadowTracking: this.shadowFocus } : {}),
+      passes: this.passes, peak: this.peak });
   }
-  dispose() { /* No GPU queries or DOM panel owned. */ }
+  /** No GPU queries or DOM panel owned. */
+  dispose() { this.renderer.render = this.render; }
 }
