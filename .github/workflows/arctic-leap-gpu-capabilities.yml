@@ -32,6 +32,9 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+          # The build, runtime assets, fixtures and evidence helpers are in this tree.
+          # Match the existing Game QA checkout and avoid unrelated Blender/Factory files.
+          sparse-checkout: games/arctic-leap/game
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

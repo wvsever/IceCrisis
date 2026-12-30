@@ -4,6 +4,7 @@ import { startReplay, driveTape, restartAndExit } from '../e2e/replay-harness';
 import { compareReplays, REPLAY_CONTRACT_VERSION } from '../e2e/replay-contract';
 import { writeRuntimeEvidence, sha256 } from '../e2e/runtime-evidence.mjs';
 import { MODEL_IDS } from '../src/assets/ids';
+import { writeFile } from 'node:fs/promises';
 import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
 
 // Both real gameplay renderers in the existing SwiftShader lane, same browser
@@ -22,8 +23,12 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
   const { channel, launchOptions, viewport, baseURL } = info.project.use;
   const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
   expect([...expectedPaths].sort()).toEqual([...expectedReplayModelPaths].sort());
+  const phases = {};
   const run = async backend => {
+    const timing = phases[backend] = { checkpoints: [] };
+    const started = performance.now();
     const browser = await chromium.launch({ ...launchOptions, channel });
+    timing.browserLaunchMs = performance.now() - started;
     try {
       const context = await browser.newContext({ viewport, baseURL });
       try {
@@ -45,17 +50,23 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
           const url = new URL(request.url());
           if (!['data:', 'blob:'].includes(url.protocol) && url.origin !== new URL(baseURL).origin) external.push(request.url());
         });
+        const startupAt = performance.now();
         const { identity, initial } = await startReplay(page, { seed, quality, expectedBackend: backend,
           light: 'daylight', backendParameters: { backend } });
         expect(identity.graphics.backend).toBe(backend);
         expect(identity.canvasContext).toBe(backend);
+        timing.startupMs = performance.now() - startupAt;
         const assetReadsAtStartup = assetReads.length;
+        const assetWaitAt = performance.now();
         const assets = await Promise.all(assetReads);
+        timing.pendingAssetReceiptsMs = performance.now() - assetWaitAt;
         expect(assets.map(a => a.path).sort()).toEqual([...expectedPaths].sort());
         const shots = [];
+        const replayAt = performance.now();
         const { actualControls, trace } = await driveTape(page, identity.course, tape, {
           ticks: [0, 18, 19, tape.length],
           async at(tick) {
+            const checkpointAt = performance.now();
             // WebGL only queues its frames. On a software adapter the queue takes seconds to draw,
             // and that must not count as time for the screenshot. Reading a pixel waits for it.
             if (backend === 'webgl2') await page.evaluate(() => {
@@ -78,8 +89,12 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
             await info.attach(name, { path, contentType: 'image/png' });
             shots.push({ tick, file: name, bytes: png.byteLength, sha256: sha256(png), aim: before.aim,
               graphics: before.graphics, passes: before.drawn.passes });
+            timing.checkpoints.push({ tick, durationMs: performance.now() - checkpointAt });
           },
         });
+        timing.replayIncludingCheckpointsMs = performance.now() - replayAt;
+        timing.replayExcludingCheckpointsMs = Math.max(0, timing.replayIncludingCheckpointsMs -
+          timing.checkpoints.reduce((sum, item) => sum + item.durationMs, 0));
         expect(trace[5].bear.local).not.toEqual(initial.bear.local);
         expect(trace[17].bear.charge).toBeGreaterThan(0);
         expect(trace[18].events.some(e => e.type === 'launch')).toBe(true);
@@ -91,17 +106,35 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
           expect(final.graphics.gpuFramesCompleted).toBe(tape.length + 1);
           expect(final.graphics.nodePresentedFrames).toBeGreaterThanOrEqual(final.graphics.gpuFramesCompleted);
         }
+        const restartAt = performance.now();
         const restarted = await restartAndExit(page, initial);
+        timing.restartAndExitMs = performance.now() - restartAt;
         expect(await page.evaluate(() => window.arcticLeap.graphics().phase)).toBe('disposed');
         expect(errors).toEqual([]);
         expect(external).toEqual([]);
         expect(assetReads.length).toBe(assetReadsAtStartup);
         return { browser: browser.version(), identity, initial, controls: actualControls, trace, shots, final, restarted, errors, external, assets };
       } finally { await context.close(); }
-    } finally { await browser.close(); }
+    } finally {
+      await browser.close();
+      timing.totalMs = performance.now() - started;
+    }
   };
-  const webgl = await run('webgl2');
-  const webgpu = await run('webgpu');
+  // Do not change execution order, frame completion waits, inputs, checks or screenshots.
+  // Retain partial diagnostics even if either backend fails.
+  let webgl, webgpu;
+  try {
+    webgl = await run('webgl2');
+    webgpu = await run('webgpu');
+  } finally {
+    const timingPath = info.outputPath('gpu10-replay-timing.json');
+    await writeFile(timingPath, JSON.stringify({
+      schema: 1, head: process.env.HEAD_SHA ?? null, environment: 'software CPU runner',
+      runId: process.env.GITHUB_RUN_ID ?? null, runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      plannedTicks: tape.length, phases,
+      note: 'Elapsed harness times; checkpoint time includes synchronization and screenshots; not physical GPU timing.',
+    }, null, 2) + '\n');
+  }
   expect(webgpu.browser).toBe(webgl.browser);
   for (const field of ['course', 'aim', 'viewport', 'userAgent', 'light'])
     expect(webgpu.identity[field]).toEqual(webgl.identity[field]);
