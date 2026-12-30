@@ -15,10 +15,13 @@ const lost = s => phase(s,'lost') && s.paused === true && typeof s.graphics.gpuF
 // automatic state-preserving reconstruction or a canonical asset witness.
 export function validPlayableLoss(v,head) {
   if (!/^[0-9a-f]{40}$/.test(head ?? '') || v?.head !== head || v.requested !== 'webgpu' ||
-      v.status !== 'terminal-loss-fresh-session' || v.fixture !== 'diagnostic-shapes' ||
+      v.status !== 'replacement-rejected-fresh-session' || v.fixture !== 'diagnostic-shapes' ||
       v.lossReason !== 'destroyed' || !ready(v.before) || !lost(v.frozen) ||
       v.frozen.state.tick < v.before.state.tick) return false;
-  if (![v.afterInput,v.afterResume,v.afterRestart].every(s=>lost(s) && isDeepStrictEqual(s.state,v.frozen.state))) return false;
+  if (!positive(v.replacementRejections) || v.controls?.resume !== 0 || v.controls?.restart !== 0 || v.controls?.exit !== 1 ||
+      v.frozen.graphics.recovery?.phase !== 'failed' || !lost(v.afterInput) ||
+      v.afterInput.graphics.recovery?.phase !== 'failed' ||
+      !isDeepStrictEqual(v.afterInput.state,v.frozen.state)) return false;
   if (v.disposed?.phase !== 'disposed' || v.disposed.canvasDetached !== true ||
       !isDeepStrictEqual(v.disposed.state,v.frozen.state) || v.oldAfterFresh?.phase !== 'disposed' ||
       !isDeepStrictEqual(v.oldAfterFresh.state,v.frozen.state)) return false;

@@ -3,7 +3,7 @@ import type { WebGPUOpenFailure } from './webgpu-graphics';
 
 export type BackendRequest = 'auto' | GraphicsBackend;
 export type SelectionReason = 'qualification-gate-closed' | 'explicit-webgl2' | 'profile-unsupported' |
-  'native-webgpu' | 'device-requirements' | WebGPUOpenFailure |
+  'native-webgpu' | WebGPUOpenFailure |
   'scene-construction-failed' | 'scene-validation-failed' | 'scene-initialization-timed-out' | 'scene-device-lost' |
   'first-frame-failed' | 'first-frame-timed-out' | 'first-frame-device-lost';
 export interface StartupSelection {
@@ -32,12 +32,12 @@ export interface AdmissionDevice {
   limits: { maxTextureDimension2D: number; maxBindGroups: number };
 }
 
-/** The current baseline requires a shadow map that fits and standard bind-group capacity.
+/** The current baseline requires a texture dimension that fits the startup targets and standard bind-group capacity.
  * Timestamp queries are optional. Domain passes must supply additional verified requirements
  * before release qualification; this is not a complete scene qualification. */
-export function meetsDeviceRequirements(device: AdmissionDevice, shadowSize: number,
+export function meetsDeviceRequirements(device: AdmissionDevice, textureDimension: number,
   requiredFeatures: readonly GPUFeatureName[] = []): boolean {
-  return device.limits.maxTextureDimension2D >= shadowSize && device.limits.maxBindGroups >= 4 &&
+  return device.limits.maxTextureDimension2D >= textureDimension && device.limits.maxBindGroups >= 4 &&
     requiredFeatures.every(feature => device.features.has(feature));
 }
 
@@ -47,7 +47,7 @@ export type Admission<T> = { selection: StartupSelection; session?: T };
 
 /** No gameplay state is created during admission. Forced WebGPU never silently falls back. */
 export async function admitBackend<T extends Session>(requested: BackendRequest, enabled: boolean,
-  profileSupported: boolean, shadowSize: number, open: () => Promise<Open<T>>): Promise<Admission<T>> {
+  profileSupported: boolean, textureDimension: number, open: () => Promise<Open<T>>): Promise<Admission<T>> {
   const fallback = (reason: SelectionReason): Admission<T> => {
     if (requested === 'webgpu') throw new BackendStartupError(reason);
     return { selection: { requested, selected: 'webgl2', reason } };
@@ -57,7 +57,7 @@ export async function admitBackend<T extends Session>(requested: BackendRequest,
   if (!profileSupported) return fallback('profile-unsupported');
   const opened = await open().catch(() => ({ status: 'initialization-failed' as const }));
   if (opened.status !== 'ready') return fallback(opened.status);
-  if (!meetsDeviceRequirements(opened.session.device, shadowSize)) {
+  if (!meetsDeviceRequirements(opened.session.device, textureDimension)) {
     opened.session.dispose();
     return fallback('device-requirements');
   }
