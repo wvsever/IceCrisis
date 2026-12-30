@@ -46,9 +46,8 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       (model.stage === 'TST' ? stage.recordedGameCommit === evidence.checkout : stage.recordedGameCommit === null),
     'wrong stage or model selection');
   const bundled = new Map(build.files?.map(file => [file.path, file]));
-  // Derive the paired inventory from the immutable build rather than assume
-  // the original two floe types forever. The capture engine independently
-  // checks its canonical MODEL_IDS against these same response bytes.
+  // Check all packaged pairs, then the exact independently planned course subset.
+  // Unused packaged floe types must not be required as browser responses.
   const modelPaths = [...bundled.keys()].filter(path => /^models\/[a-z0-9-]+\.(?:glb|levels)$/.test(path));
   const modelIds = new Set(modelPaths.map(path => path.slice(7, path.lastIndexOf('.'))));
   require(requiredModelIds.every(id => modelIds.has(id)) && modelPaths.length === modelIds.size * 2 &&
@@ -59,9 +58,15 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
   require(runtimeAssets?.status === 'response-bytes-matched' && runtimeAssets.sessions?.length === 1,
     'missing verified response session');
   const session = runtimeAssets.sessions[0], loaded = new Map(session.files?.map(file => [file.path, file]));
-  require(loaded.size === modelPaths.length && session.count === loaded.size && session.files.length === loaded.size &&
+  const expectedPaths = policy.expectedPaths;
+  require(Array.isArray(expectedPaths) && new Set(expectedPaths).size === expectedPaths.length &&
+    expectedPaths.every(path => modelPaths.includes(path)) &&
+    ['polar-bear-cub', 'arctic-fish', 'iceberg'].every(id => ['.glb', '.levels'].every(ext => expectedPaths.includes('models/' + id + ext))) &&
+    expectedPaths.every(path => expectedPaths.includes(path.endsWith('.glb') ? path.slice(0, -4) + '.levels' : path.slice(0, -7) + '.glb')),
+    'invalid independently planned runtime inventory');
+  require(loaded.size === expectedPaths.length && session.count === loaded.size && session.files.length === loaded.size &&
     session.digest === evidence.assets?.digest && hex(session.digest, 64), 'missing, duplicate or wrong runtime inventory');
-  for (const path of modelPaths) {
+  for (const path of expectedPaths) {
     const file = loaded.get(path), expected = bundled.get(path);
     require(file && expected && file.bytes === expected.bytes && file.bytes > 0 && hex(file.sha256, 64) &&
       file.sha256 === expected.sha256, 'missing or wrong runtime asset ' + path);

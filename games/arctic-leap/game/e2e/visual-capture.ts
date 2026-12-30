@@ -2,7 +2,8 @@
 import type { Browser, Page } from '@playwright/test';
 import { mkdir, readFile, writeFile, join, checkoutHead, environment, resolveCaptureStage, captureWorkerResources } from './visual-capture-io.mjs';
 import type { DebugView } from '../src/game';
-import { MODEL_IDS } from '../src/assets/ids';
+import { MODEL_IDS, modelsFor } from '../src/assets/ids';
+import { generateCourse } from '../src/world/generate';
 import type { Course } from '../src/simulation/course';
 import type { Controls } from '../src/simulation/simulation';
 import { courseProfile } from '../src/world/generate';
@@ -14,11 +15,9 @@ import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, ca
 import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureManifest, type CaptureSettings, type CaptureCase } from './visual-capture-contract';
 
 import { servedPath, verifyServedFile, type ServedResponse } from './served-build.mjs';
-
 import { UnsupportedCaptureError } from './capture-eligibility';
 
 type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string; gpu10Presentation(): Promise<void> };
-const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
 const bearPath = 'models/polar-bear-cub.glb';
 
 async function snapshot(page: Page) {
@@ -64,6 +63,15 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
         (mode === 'coat' ? presentation.shellLayers <= 0 : presentation.shellLayers !== 0 || presentation.furLocks !== 0) ||
         (mode === 'wireframe' && presentation.meshes.some(mesh => !mesh.wireframe)))
       throw Error('Presented diagnostic surface or lighting does not match requested mode');
+    if (settings.diagnosticCameraBatch && mode === 'coat') {
+      const inputs = presentation.coatInputs, coat = frame.bearProvenance.coat;
+      if (!inputs || !coat || !Number.isSafeInteger(inputs.layers) || inputs.layers <= 0 ||
+          inputs.layers !== presentation.shellLayers || inputs.layers !== coat.shellLayers || inputs.layers !== coat.shellBudget ||
+          inputs.pipeline !== (settings.backend === 'webgpu' ? 'webgpu-tsl' : 'webgl2-glsl') ||
+          ![inputs.wet, inputs.wetLine, inputs.snow, inputs.coatSnow, inputs.bounce, inputs.lap,
+            ...inputs.ground, ...inputs.sea].every(Number.isFinite))
+        throw Error('Missing or inconsistent fixed batch coat inputs');
+    }
     const isolation = diagnostic.isolation;
     if (isolation?.mode !== settings.diagnosticEnvironment || (isolation && (!isolation.fogDisabled ||
         !isolation.environmentLightingRetained || !isolation.visibleBearRoot || isolation.hiddenRootCount <= 0 ||
@@ -153,6 +161,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   try {
     const cases = validateCapturePlan(settings, run.cases);
     enter('static-assets');
+    const expectedPaths = modelsFor(generateCourse(settings.seed)).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
     // The requested immutable revision must match the owner register, not
     // merely be a syntactically valid but unrelated digest.
     const staged = settings.model.stage === 'DEV' || settings.model.stage === 'TST' ? settings.model.stage : undefined;
@@ -169,11 +178,12 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     // inventory in writeRuntimeEvidence and the actual browser response checks.
     const frozenBuild = await captureBuildInventory(actualHead, staged);
     const frozenFiles = new Map(frozenBuild.files.map(file => [file.path, file]));
-    const files = expectedPaths.map(path => {
+    const packagedFiles = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']).map(path => {
       const file = frozenFiles.get(path);
       if (!file || file.bytes <= 0) throw Error('Missing or empty static asset: ' + path);
       return file;
     });
+    const files = packagedFiles.filter(file => expectedPaths.includes(file.path));
     if (files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)
       throw new Error('Requested bear SHA-256 differs from static build');
     const stageBytes = await readFile(new URL(directory + 'build-stage.json', import.meta.url));
@@ -183,7 +193,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     const stageManifest: unknown = JSON.parse(new TextDecoder().decode(stageBytes));
     if (staged) {
       const resolved = await resolveCaptureStage(staged, settings.model.selectionCommit!, actualHead);
-      requireStagedCaptureManifest(stageManifest, resolved, settings.model, actualHead, files);
+      requireStagedCaptureManifest(stageManifest, resolved, settings.model, actualHead, packagedFiles);
     } else {
       const legacy = stageManifest as Record<string, unknown>;
       if (legacy?.schemaVersion !== 1 || legacy.stage !== 'LEGACY' || legacy.releaseEligible !== false ||
@@ -328,7 +338,9 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         requireFrame(before, caseSettings, tick);
         if (frozen) {
           const invariant = (frame: Snapshot) => ({ state: frame.state, animation: frame.animation,
-            aim: frame.aim, bearProvenance: frame.bearProvenance, viewport: frame.viewport, context: frame.context,
+            // Readiness is checked per capture; submission counts advance on each redraw.
+            aim: frame.aim, bearProvenance: frame.bearProvenance && { ...frame.bearProvenance, readiness: null }, coatInputs: frame.camera?.diagnostic?.presentation?.coatInputs ?? null,
+            viewport: frame.viewport, context: frame.context,
             backend: frame.graphics.backend, desiredCamera: frame.desiredCamera });
           const changed = divergence(invariant(frozen), invariant(before), 'frozen-camera-batch', 0);
           if (changed) throw Error('Camera batch changed frozen pose or model: ' + changed);

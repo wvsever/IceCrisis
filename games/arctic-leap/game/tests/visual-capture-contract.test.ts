@@ -104,16 +104,18 @@ describe('frozen camera batch plan', () => {
   const batch = { ...settings, diagnosticView: 'front' as const, diagnosticLight: 'neutral' as const,
     diagnosticSurface: 'geometry' as const, diagnosticEnvironment: 'isolated' as const, diagnosticCameraBatch: true as const };
   const cases = [{id:'a',tick:0,hud:false,diagnosticView:'front' as const},{id:'b',tick:0,hud:false,diagnosticView:'rear' as const}];
-  it('accepts only compatible isolated geometry spawn cases', () => {
+  it('accepts only compatible isolated geometry or coat spawn cases', () => {
     expect(validateCapturePlan(batch,cases)).toEqual(cases);
     expect(() => validateCapturePlan({...batch,diagnosticCameraBatch:undefined},cases)).toThrow('Per-case camera');
     expect(() => validateCapturePlan(batch,[cases[0]!,{...cases[1]!,tick:1}])).toThrow('spawn-only');
-    expect(() => validateCapturePlan({...batch,diagnosticSurface:'coat'},cases)).toThrow('requires isolated');
+    expect(validateCapturePlan({...batch,diagnosticSurface:'coat'},cases)).toEqual(cases);
+    expect(validateCapturePlan({...batch,diagnosticSurface:'coat',backend:'webgpu'},cases)).toEqual(cases);
+    expect(() => validateCapturePlan({...batch,diagnosticSurface:'wireframe'},cases)).toThrow('requires isolated');
+    expect(() => validateCapturePlan({...batch,diagnosticSurface:undefined},cases)).toThrow('requires isolated');
     expect(() => validateCapturePlan({...batch,diagnosticPose:'metrics'},cases)).toThrow('requires isolated');
     expect(() => validateCapturePlan({...batch,diagnosticView:'rear'},cases)).toThrow('matching first');
   });
 });
-
 
 describe('unsupported capture classification', () => {
   it('distinguishes known unsupported combinations from malformed settings', () => {

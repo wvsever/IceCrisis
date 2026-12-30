@@ -16,7 +16,7 @@ function fixture() {
     model: { stage: 'legacy-approved', revision, sha256: hash } }, stageManifest: { schemaVersion: 1, stage: 'LEGACY', releaseEligible: false, qualification: 'UNVERIFIED' },
     stageManifestSha256: hash, servedBuild: { buildInventorySha256: hash, responses: ['document', 'script', 'stylesheet'].map((type, i) => ({ type, path: ['index.html', 'assets/main.js', 'assets/main.css'][i]!, status: 200, bytes: 42, sha256: hash })) }, assets: { digest: hash }, browser: 'Chromium', userAgent: 'test',
     captures: [{ id: 'spawn', tick: 0, sha256: hash, frame }] };
-  const policy = { expectedHead: head, expectedBackend: 'webgpu', requireSoftware: true };
+  const policy = { expectedHead: head, expectedBackend: 'webgpu', requireSoftware: true, expectedPaths: files.map(file => file.path) };
   return { evidence, build, runtime, policy, graphics, frame };
 }
 const verify = (f: ReturnType<typeof fixture>) => verifyCaptureProvenance(f.evidence, f.build, f.runtime, f.policy);
@@ -89,6 +89,9 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     const f = fixture();
     const extra = ['glb', 'levels'].map(ext => ({ path: 'models/ice-floe-c.' + ext, bytes: 42, sha256: hash }));
     f.build.files.push(...extra);
+    // A packaged but unused floe need not be fetched by this course.
+    expect(verify(f).schemaVersion).toBe(6);
+    f.policy.expectedPaths.push(...extra.map(file => file.path));
     f.runtime.sessions[0]!.files.push(...extra);
     f.runtime.sessions[0]!.count += extra.length;
     expect(verify(f).schemaVersion).toBe(6);

@@ -5,7 +5,7 @@
 import { Vector3 } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { loadAssets } from '../../src/assets/loader.ts';
-import { MODEL_IDS } from '../../src/assets/ids.ts';
+import { modelsFor } from '../../src/assets/ids.ts';
 import { FollowCamera } from '../../src/camera/camera.ts';
 import { LIGHTS } from '../../src/rendering/light.ts';
 import * as parts from '../../src/rendering/node-scene.ts';
@@ -54,7 +54,7 @@ let shown;
 window.showScene = async (kind, light, quality) => {
   shown?.dispose();
   shown = undefined;
-  const assets = await loadAssets({ assetBaseUrl: new URL('/models/', location.href).href, models: MODEL_IDS, levels: true, onExit() {} });
+  const assets = await loadAssets({ assetBaseUrl: new URL('/models/', location.href).href, models: modelsFor(course), levels: true, onExit() {} });
   let graphics;
   if (kind === 'nodes') {
     if (requested === 'webgpu') {
