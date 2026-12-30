@@ -1,0 +1,34 @@
+{
+  "author": "IceCrisis Arctic Leap Factory",
+  "collision": {
+    "center": [
+      0,
+      0.4,
+      0
+    ],
+    "size": [
+      0.36,
+      0.6,
+      1.05
+    ],
+    "type": "capsule"
+  },
+  "dependencies": [],
+  "exporter": "Blender 4.5.14 glTF exporter",
+  "id": "polar-bear-cub",
+  "license": "Proprietary - IceCrisis project",
+  "orientation": "right-handed Y-up +Z-forward",
+  "origin": "ground-center",
+  "provenance": "Authored procedurally by games/arctic-leap/factory/producer; no third-party geometry, textures, recordings or generative-model output. Draft for independent artistic review.",
+  "revision": "85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f",
+  "runtime": {
+    "path": "model.glb",
+    "sha256": "c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711"
+  },
+  "schemaVersion": 1,
+  "source": {
+    "path": "master.blend",
+    "sha256": "470f1158fc6d375af50756197567a4a06c84b2b9b2dcb9d93980d9b78d47557e"
+  },
+  "units": "metres"
+}

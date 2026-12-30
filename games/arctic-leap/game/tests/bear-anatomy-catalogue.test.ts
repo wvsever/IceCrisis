@@ -184,8 +184,8 @@ describe('VPT-01C experimental camera reuse', () => {
     expect(plan.items.map(item => item.view)).toEqual(['front', 'left', 'rear', 'right']);
     expect(plan.firstView).toBe('front');
     expect(plan.cases.every(item => item.tick === 0 && !item.hud && !!item.diagnosticView)).toBe(true);
-    expect(() => planAnatomyBatch('isolated', selectAnatomyCases('isolated'), '1')).toThrow('complete isolated-geometry');
-    expect(() => planAnatomyBatch('isolated-geometry', selected.slice(0,1), '1')).toThrow('complete isolated-geometry');
+    expect(() => planAnatomyBatch('isolated-topology', selectAnatomyCases('isolated-topology'), '1')).toThrow('complete isolated');
+    expect(() => planAnatomyBatch('isolated-geometry', selected.slice(0,1), '1')).toThrow('complete isolated');
     expect(() => planAnatomyBatch('isolated-geometry', [...selected.slice(0,3), selected[0]!], '1')).toThrow();
     expect(() => planAnatomyBatch('isolated-geometry', selected, 'yes')).toThrow('0 or 1');
   });
@@ -203,5 +203,55 @@ describe('VPT-01C experimental camera reuse', () => {
     expect(() => requireAnatomyBatch(plan, changed)).toThrow('frozen state');
     const wrongSurface = make(); wrongSurface.captures[1]!.frame.camera.diagnostic.presentation.surface = 'coat';
     expect(() => requireAnatomyBatch(plan, wrongSurface)).toThrow('reference presentation');
+  });
+});
+
+describe('VPT-01C experimental coat camera reuse', () => {
+  const selected = selectAnatomyCases('isolated');
+  const plan = planAnatomyBatch('isolated', selected, '1')!;
+  const make = () => ({
+    settings: { seed: 20261227, backend: 'webgpu' as const, quality: 'low' as const, light: 'daylight' as const,
+      camera: 'steady' as const, viewport: { width: 1920, height: 1080 }, dpr: 1,
+      model: { stage: 'legacy-approved' as const, revision: 'a'.repeat(64), sha256: 'b'.repeat(64) },
+      diagnosticView: plan.firstView, diagnosticLight: 'neutral' as const, diagnosticSurface: 'coat' as const,
+      diagnosticEnvironment: 'isolated' as const, diagnosticCameraBatch: true as const },
+    cameraBatch: { schema: 1, contexts: 1, cameraRedraws: 10, startupMs: 42, captureMs: 10 },
+    captures: plan.items.map(item => ({
+      id: item.id, tick: 0, hud: false, diagnosticView: item.view, file: item.id + '.png',
+      sha256: 'c'.repeat(64), stateSha256: 'd'.repeat(64),
+      frame: { camera: { tick: 0, resolved: { position: [1,2,3], quaternion: [0,0,0,1], fov: 40, aspect: 16/9 },
+        diagnostic: { view: item.view, landmark: 'rig-proxy', targetProjection: { inFrustum: true },
+          presentation: { surface: 'coat', light: { profile: 'vpt-neutral-v1' }, shellLayers: 4, furLocks: 1, hiddenLocks: 0,
+            meshes: [{ vertices: 100, triangles: 80, wireframe: false }],
+            coatInputs: { layers: 4, pipeline: 'webgpu-tsl', wet: 0, wetLine: 0, snow: 0, coatSnow: 0,
+              bounce: 0.1, lap: 0, ground: [1,1,1], sea: [0,0,0] } },
+          isolation: { mode: 'isolated', fogDisabled: true, environmentLightingRetained: true,
+            visibleBearRoot: true, visibleOverlay: false, hiddenRootCount: 6, backgroundLinearRGB: [0.18,0.18,0.18] },
+        } } },
+    })),
+  });
+  it('plans all eleven existing coat views without mixing modes', () => {
+    expect(plan.surface).toBe('coat');
+    expect(plan.items).toHaveLength(11);
+    expect(plan.items.map(c => c.id)).toEqual([...selected.map(c => c.id)].sort());
+    expect(plan.firstView).toBe('front');
+    expect(planAnatomyBatch('isolated', selected, undefined)).toBeUndefined();
+    expect(() => planAnatomyBatch('isolated', selected.slice(0,1), '1')).toThrow('complete isolated');
+    expect(() => planAnatomyBatch('isolated', [...selected.slice(0,10), selectAnatomyCases('isolated-geometry')[0]!], '1')).toThrow();
+  });
+  it('requires fixed coat inputs, positive matching layers and actual backend pipeline', () => {
+    expect(() => requireAnatomyBatch(plan, make())).not.toThrow();
+    const wrongPipeline = make(); wrongPipeline.captures[1]!.frame.camera.diagnostic.presentation.coatInputs.pipeline = 'webgl2-glsl';
+    expect(() => requireAnatomyBatch(plan, wrongPipeline)).toThrow('fixed batch coat inputs');
+    const changed = make(); changed.captures[1]!.frame.camera.diagnostic.presentation.coatInputs.wet = 0.2;
+    expect(() => requireAnatomyBatch(plan, changed)).toThrow('Changed frozen batch coat inputs');
+    const changedLayers = make(); changedLayers.captures[1]!.frame.camera.diagnostic.presentation.coatInputs.layers = 5;
+    expect(() => requireAnatomyBatch(plan, changedLayers)).toThrow('fixed batch coat inputs');
+    const missing = make(); Reflect.deleteProperty(missing.captures[1]!.frame.camera.diagnostic.presentation, 'coatInputs');
+    expect(() => requireAnatomyBatch(plan, missing)).toThrow('fixed batch coat inputs');
+    const gl = make();
+    const glResult = { ...gl, settings: { ...gl.settings, backend: 'webgl2' as const } };
+    for (const c of glResult.captures) c.frame.camera.diagnostic.presentation.coatInputs.pipeline = 'webgl2-glsl';
+    expect(() => requireAnatomyBatch(plan, glResult)).not.toThrow();
   });
 });

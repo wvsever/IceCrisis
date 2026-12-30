@@ -1,0 +1,1661 @@
+{
+  "head": "5fed6fa04f7a75893c827d785e270477f853a407",
+  "variant": "frost",
+  "revision": "85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f",
+  "sourceSha256": "470f1158fc6d375af50756197567a4a06c84b2b9b2dcb9d93980d9b78d47557e",
+  "runtimeSha256": "c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711",
+  "freshReexport": true,
+  "structural": {
+    "id": "polar-bear-cub",
+    "revision": "85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f",
+    "dependencies": [],
+    "metrics": {
+      "dimensions": [
+        0.44122055172920227,
+        0.7820470799924806,
+        1.120087206363678
+      ],
+      "triangles": 55508,
+      "drawCalls": 5,
+      "textureBytes": 54897328,
+      "clips": {
+        "idle": 12,
+        "walk": 1.0833333333333333,
+        "run": 0.5416666666666666,
+        "crouch": 0.5833333333333334,
+        "launch": 0.375,
+        "airborne": 1,
+        "catch": 0.5833333333333334,
+        "land": 0.8333333333333334,
+        "swim": 1.3333333333333333,
+        "climb": 1.6666666666666667
+      },
+      "surfaceQA": [
+        {
+          "node": 37,
+          "mesh": 0,
+          "primitive": 0,
+          "uv": {
+            "status": "measured",
+            "triangleCount": 33838,
+            "collapsedUVTriangles": 0,
+            "collapsedTriangleExamples": [],
+            "mirroredUVTriangles": 33838,
+            "numericallyUnmeasuredTriangles": 0,
+            "anisotropy": {
+              "count": 33838,
+              "min": 1.0000055479789096,
+              "p50": 1.2089146377603892,
+              "p95": 1.6195820190474528,
+              "max": 396.6754229218711
+            },
+            "uvAreaPerSquareMetre": {
+              "count": 33838,
+              "min": 0.0009076111181590189,
+              "p50": 0.286749387410819,
+              "p95": 0.6531644610081968,
+              "max": 0.8330470634230632
+            }
+          },
+          "basis": {
+            "normalStatus": "measured",
+            "tangentStatus": "measured",
+            "maxNormalUnitLengthError": 1.1056993942659687e-07,
+            "maxTangentUnitLengthError": 7.512967579192953e-05,
+            "maxAbsoluteNormalTangentDot": 0.0001361953010192707,
+            "invalidHandedness": 0
+          },
+          "authoredTangentReference": {
+            "status": "measured-consistent-reference-subset",
+            "uvSet": 0,
+            "scope": "authored-accessor-local-space-consistent-triangle-derivative",
+            "reason": null,
+            "referencedVertices": 22366,
+            "unreferencedVertices": 0,
+            "measuredVertices": 2866,
+            "ambiguousVertices": 19500,
+            "unmeasuredVertices": 0,
+            "degenerateTriangles": 0,
+            "handednessMismatches": 2851,
+            "maxAngleRadians": 0.001306988132163414,
+            "maxAngleVertex": 19307,
+            "witnesses": [
+              {
+                "vertex": 32,
+                "referenceTriangle": 9,
+                "angleRadians": 1.7454390583079093e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 29,
+                "referenceTriangle": 17,
+                "angleRadians": 5.23281477372671e-07,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 30,
+                "referenceTriangle": 18,
+                "angleRadians": 5.221070047974197e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 61,
+                "referenceTriangle": 19,
+                "angleRadians": 5.024236494700884e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 79,
+                "referenceTriangle": 20,
+                "angleRadians": 6.048044426056376e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 104,
+                "referenceTriangle": 33,
+                "angleRadians": 3.4581411592317866e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 133,
+                "referenceTriangle": 50,
+                "angleRadians": 8.71078349814981e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 143,
+                "referenceTriangle": 54,
+                "angleRadians": 2.5375838126210775e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 144,
+                "referenceTriangle": 55,
+                "angleRadians": 7.505954431161179e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 87,
+                "referenceTriangle": 77,
+                "angleRadians": 5.166013603347461e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 267,
+                "referenceTriangle": 119,
+                "angleRadians": 4.470082798110378e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 337,
+                "referenceTriangle": 187,
+                "angleRadians": 4.5335460345660536e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              }
+            ],
+            "interpretation": "Local UV derivative agreement only; not exact MikkTSpace, Blender import preservation, shader rendering or acceptance.",
+            "elapsedMilliseconds": 292.652643,
+            "processPeakRssKiB": 155220
+          },
+          "seams": {
+            "status": "measured-scope-only",
+            "scope": "exact-default-scene-position-within-primitive",
+            "edgeIncidenceCount": 101514,
+            "reason": null,
+            "geometricEdgeCount": 50979,
+            "zeroLengthIncidences": 0,
+            "boundaryEdges": 450,
+            "ambiguousEdges": 3,
+            "pairedEdges": 50526,
+            "splitIndexEdges": 4668,
+            "uvDiscontinuousEdges": 4668,
+            "maxEndpointUVGap": 1.2582761809458833,
+            "maxSceneEdgeLengthMetres": 0.04668334248990893,
+            "witnesses": [
+              {
+                "triangles": [
+                  1,
+                  14327
+                ],
+                "vertices": [
+                  [
+                    13,
+                    0
+                  ],
+                  [
+                    14,
+                    1
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.20244808629266814,
+                  0.20436736655142668
+                ],
+                "sceneEdgeLengthMetres": 0.007790014565928285
+              },
+              {
+                "triangles": [
+                  2,
+                  14326
+                ],
+                "vertices": [
+                  [
+                    10,
+                    14
+                  ],
+                  [
+                    9,
+                    12
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.4422595407464307,
+                  0.43952837377640885
+                ],
+                "sceneEdgeLengthMetres": 0.00634154522989781
+              },
+              {
+                "triangles": [
+                  9,
+                  18
+                ],
+                "vertices": [
+                  [
+                    32,
+                    34
+                  ],
+                  [
+                    30,
+                    33
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.27114333570888305,
+                  0.27307195559423547
+                ],
+                "sceneEdgeLengthMetres": 0.0051661014722495695
+              },
+              {
+                "triangles": [
+                  9,
+                  14336
+                ],
+                "vertices": [
+                  [
+                    32,
+                    25
+                  ],
+                  [
+                    31,
+                    24
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.21215452600152515,
+                  0.21085174312741142
+                ],
+                "sceneEdgeLengthMetres": 0.00934966420197218
+              },
+              {
+                "triangles": [
+                  11,
+                  20334
+                ],
+                "vertices": [
+                  [
+                    44,
+                    42
+                  ],
+                  [
+                    43,
+                    41
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.44997754089144976,
+                  0.4461751200435933
+                ],
+                "sceneEdgeLengthMetres": 0.005864762097670101
+              },
+              {
+                "triangles": [
+                  17,
+                  14349
+                ],
+                "vertices": [
+                  [
+                    70,
+                    29
+                  ],
+                  [
+                    69,
+                    28
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3289315737262096,
+                  0.3297039075134938
+                ],
+                "sceneEdgeLengthMetres": 0.009659703518702633
+              },
+              {
+                "triangles": [
+                  17,
+                  14348
+                ],
+                "vertices": [
+                  [
+                    67,
+                    29
+                  ],
+                  [
+                    66,
+                    28
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3306912525149473,
+                  0.3297039075134938
+                ],
+                "sceneEdgeLengthMetres": 0.01070663610652722
+              },
+              {
+                "triangles": [
+                  18,
+                  14349
+                ],
+                "vertices": [
+                  [
+                    68,
+                    30
+                  ],
+                  [
+                    69,
+                    31
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.34803159183697535,
+                  0.34645944313818433
+                ],
+                "sceneEdgeLengthMetres": 0.010833557680423357
+              },
+              {
+                "triangles": [
+                  19,
+                  10451
+                ],
+                "vertices": [
+                  [
+                    71,
+                    61
+                  ],
+                  [
+                    72,
+                    62
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.2732527116754773,
+                  0.2776040445126751
+                ],
+                "sceneEdgeLengthMetres": 0.006250775980108292
+              },
+              {
+                "triangles": [
+                  19,
+                  20330
+                ],
+                "vertices": [
+                  [
+                    61,
+                    59
+                  ],
+                  [
+                    62,
+                    60
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.2776040445126751,
+                  0.27375656635234064
+                ],
+                "sceneEdgeLengthMetres": 0.00614434960454124
+              },
+              {
+                "triangles": [
+                  20,
+                  10454
+                ],
+                "vertices": [
+                  [
+                    79,
+                    85
+                  ],
+                  [
+                    78,
+                    84
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.43062140755826345,
+                  0.4271644691207764
+                ],
+                "sceneEdgeLengthMetres": 0.004766339264332305
+              },
+              {
+                "triangles": [
+                  20,
+                  20344
+                ],
+                "vertices": [
+                  [
+                    79,
+                    38
+                  ],
+                  [
+                    78,
+                    37
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.43062140755826345,
+                  0.41899577365106516
+                ],
+                "sceneEdgeLengthMetres": 0.013741913325589146
+              }
+            ],
+            "elapsedMilliseconds": 151.69345099999998,
+            "processPeakRssKiB": 166548
+          },
+          "interpretation": "Static exported geometry indicators; mirrored UVs and UV seams may be intentional. No deformation, rendered or artistic acceptance claim."
+        },
+        {
+          "node": 38,
+          "mesh": 1,
+          "primitive": 0,
+          "uv": {
+            "status": "measured",
+            "triangleCount": 13800,
+            "collapsedUVTriangles": 0,
+            "collapsedTriangleExamples": [],
+            "mirroredUVTriangles": 13800,
+            "numericallyUnmeasuredTriangles": 0,
+            "anisotropy": {
+              "count": 13800,
+              "min": 1.5552222475589312,
+              "p50": 3.536626152304608,
+              "p95": 6.961240323630934,
+              "max": 10.282413320805887
+            },
+            "uvAreaPerSquareMetre": {
+              "count": 13800,
+              "min": 251.89082386244866,
+              "p50": 1436.5489086561847,
+              "p95": 3837.4853950709908,
+              "max": 8603.118194257222
+            }
+          },
+          "basis": {
+            "normalStatus": "measured",
+            "tangentStatus": "measured",
+            "maxNormalUnitLengthError": 1.0615035583860788e-07,
+            "maxTangentUnitLengthError": 7.752319997789137e-05,
+            "maxAbsoluteNormalTangentDot": 0.00012820994143236675,
+            "invalidHandedness": 0
+          },
+          "authoredTangentReference": {
+            "status": "measured-consistent-reference-subset",
+            "uvSet": 0,
+            "scope": "authored-accessor-local-space-consistent-triangle-derivative",
+            "reason": null,
+            "referencedVertices": 20700,
+            "unreferencedVertices": 0,
+            "measuredVertices": 19012,
+            "ambiguousVertices": 1688,
+            "unmeasuredVertices": 0,
+            "degenerateTriangles": 0,
+            "handednessMismatches": 0,
+            "maxAngleRadians": 0.00018427656779379176,
+            "maxAngleVertex": 9587,
+            "witnesses": [
+              {
+                "vertex": 0,
+                "referenceTriangle": 0,
+                "angleRadians": 1.1436856305900945e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 1,
+                "referenceTriangle": 0,
+                "angleRadians": 1.1436856305900945e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 3,
+                "referenceTriangle": 0,
+                "angleRadians": 1.1436856305900945e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 6,
+                "referenceTriangle": 4,
+                "angleRadians": 3.9631095417379016e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 7,
+                "referenceTriangle": 4,
+                "angleRadians": 1.45071187102438e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 9,
+                "referenceTriangle": 4,
+                "angleRadians": 5.918275398227262e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 8,
+                "referenceTriangle": 5,
+                "angleRadians": 3.209699746736734e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 11,
+                "referenceTriangle": 6,
+                "angleRadians": 3.580043667169873e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 10,
+                "referenceTriangle": 7,
+                "angleRadians": 5.623839847724106e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 12,
+                "referenceTriangle": 8,
+                "angleRadians": 5.750689262582216e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 13,
+                "referenceTriangle": 8,
+                "angleRadians": 5.602307057605854e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 15,
+                "referenceTriangle": 8,
+                "angleRadians": 5.7262291490937306e-05,
+                "authoredSign": 1,
+                "referenceSign": 1
+              }
+            ],
+            "interpretation": "Local UV derivative agreement only; not exact MikkTSpace, Blender import preservation, shader rendering or acceptance.",
+            "elapsedMilliseconds": 145.6203270000001,
+            "processPeakRssKiB": 171696
+          },
+          "seams": {
+            "status": "measured-scope-only",
+            "scope": "exact-default-scene-position-within-primitive",
+            "edgeIncidenceCount": 41400,
+            "reason": null,
+            "geometricEdgeCount": 31050,
+            "zeroLengthIncidences": 0,
+            "boundaryEdges": 20700,
+            "ambiguousEdges": 0,
+            "pairedEdges": 10350,
+            "splitIndexEdges": 0,
+            "uvDiscontinuousEdges": 0,
+            "maxEndpointUVGap": 0,
+            "maxSceneEdgeLengthMetres": 0,
+            "witnesses": [],
+            "elapsedMilliseconds": 55.77884600000016,
+            "processPeakRssKiB": 179236
+          },
+          "interpretation": "Static exported geometry indicators; mirrored UVs and UV seams may be intentional. No deformation, rendered or artistic acceptance claim."
+        },
+        {
+          "node": 39,
+          "mesh": 2,
+          "primitive": 0,
+          "uv": {
+            "status": "measured",
+            "triangleCount": 1566,
+            "collapsedUVTriangles": 134,
+            "collapsedTriangleExamples": [
+              297,
+              303,
+              310,
+              317,
+              324,
+              329,
+              330,
+              331,
+              336,
+              337,
+              338,
+              343
+            ],
+            "mirroredUVTriangles": 716,
+            "numericallyUnmeasuredTriangles": 0,
+            "anisotropy": {
+              "count": 1432,
+              "min": 1.0041197502866785,
+              "p50": 1.163800968980681,
+              "p95": 2.691049133840061,
+              "max": 232.64478822325765
+            },
+            "uvAreaPerSquareMetre": {
+              "count": 1432,
+              "min": 5.218112903803426,
+              "p50": 558.512100058768,
+              "p95": 784.395208352162,
+              "max": 1006.7390311861419
+            }
+          },
+          "basis": {
+            "normalStatus": "measured",
+            "tangentStatus": "measured",
+            "maxNormalUnitLengthError": 9.920303112309625e-08,
+            "maxTangentUnitLengthError": 6.511298828904e-05,
+            "maxAbsoluteNormalTangentDot": 0.978983998298645,
+            "invalidHandedness": 0
+          },
+          "authoredTangentReference": {
+            "status": "measured-consistent-reference-subset",
+            "uvSet": 0,
+            "scope": "authored-accessor-local-space-consistent-triangle-derivative",
+            "reason": null,
+            "referencedVertices": 894,
+            "unreferencedVertices": 0,
+            "measuredVertices": 54,
+            "ambiguousVertices": 706,
+            "unmeasuredVertices": 134,
+            "degenerateTriangles": 134,
+            "handednessMismatches": 54,
+            "maxAngleRadians": 5.018089812216488e-05,
+            "maxAngleVertex": 18,
+            "witnesses": [
+              {
+                "vertex": 0,
+                "referenceTriangle": 378,
+                "angleRadians": 1.7937884668145036e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 1,
+                "referenceTriangle": 379,
+                "angleRadians": 3.7294647763320046e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 2,
+                "referenceTriangle": 380,
+                "angleRadians": 3.2284427202664355e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 3,
+                "referenceTriangle": 381,
+                "angleRadians": 3.7092744590713505e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 4,
+                "referenceTriangle": 382,
+                "angleRadians": 4.7400276751142274e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 5,
+                "referenceTriangle": 383,
+                "angleRadians": 3.1398561377248066e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 6,
+                "referenceTriangle": 384,
+                "angleRadians": 2.6398439971455844e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 7,
+                "referenceTriangle": 385,
+                "angleRadians": 1.486432206087302e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 8,
+                "referenceTriangle": 386,
+                "angleRadians": 1.8883180930296853e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 9,
+                "referenceTriangle": 387,
+                "angleRadians": 1.9040458182179335e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 10,
+                "referenceTriangle": 388,
+                "angleRadians": 3.383354721686039e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 11,
+                "referenceTriangle": 389,
+                "angleRadians": 4.920601799337938e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              }
+            ],
+            "interpretation": "Local UV derivative agreement only; not exact MikkTSpace, Blender import preservation, shader rendering or acceptance.",
+            "elapsedMilliseconds": 16.70949399999995,
+            "processPeakRssKiB": 186292
+          },
+          "seams": {
+            "status": "measured-scope-only",
+            "scope": "exact-default-scene-position-within-primitive",
+            "edgeIncidenceCount": 4698,
+            "reason": null,
+            "geometricEdgeCount": 2376,
+            "zeroLengthIncidences": 0,
+            "boundaryEdges": 54,
+            "ambiguousEdges": 0,
+            "pairedEdges": 2322,
+            "splitIndexEdges": 82,
+            "uvDiscontinuousEdges": 0,
+            "maxEndpointUVGap": 0,
+            "maxSceneEdgeLengthMetres": 0,
+            "witnesses": [],
+            "elapsedMilliseconds": 5.478243999999904,
+            "processPeakRssKiB": 186804
+          },
+          "interpretation": "Static exported geometry indicators; mirrored UVs and UV seams may be intentional. No deformation, rendered or artistic acceptance claim."
+        },
+        {
+          "node": 39,
+          "mesh": 2,
+          "primitive": 1,
+          "uv": {
+            "status": "measured",
+            "triangleCount": 1200,
+            "collapsedUVTriangles": 0,
+            "collapsedTriangleExamples": [],
+            "mirroredUVTriangles": 600,
+            "numericallyUnmeasuredTriangles": 0,
+            "anisotropy": {
+              "count": 1200,
+              "min": 1.0089958552063043,
+              "p50": 1.3763239158717826,
+              "p95": 12.065691241282577,
+              "max": 14.09282933966476
+            },
+            "uvAreaPerSquareMetre": {
+              "count": 1200,
+              "min": 946.6631895310566,
+              "p50": 1615.4309661065724,
+              "p95": 13577.912397795359,
+              "max": 19591.12001145514
+            }
+          },
+          "basis": {
+            "normalStatus": "measured",
+            "tangentStatus": "measured",
+            "maxNormalUnitLengthError": 9.415369550680452e-08,
+            "maxTangentUnitLengthError": 6.35329097065096e-05,
+            "maxAbsoluteNormalTangentDot": 0.00011251887512453429,
+            "invalidHandedness": 0
+          },
+          "authoredTangentReference": {
+            "status": "measured-consistent-reference-subset",
+            "uvSet": 0,
+            "scope": "authored-accessor-local-space-consistent-triangle-derivative",
+            "reason": null,
+            "referencedVertices": 840,
+            "unreferencedVertices": 0,
+            "measuredVertices": 40,
+            "ambiguousVertices": 800,
+            "unmeasuredVertices": 0,
+            "degenerateTriangles": 0,
+            "handednessMismatches": 40,
+            "maxAngleRadians": 6.005237663514211e-05,
+            "maxAngleVertex": 504,
+            "witnesses": [
+              {
+                "vertex": 0,
+                "referenceTriangle": 0,
+                "angleRadians": 1.4378710970013321e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 41,
+                "referenceTriangle": 59,
+                "angleRadians": 1.2698828032141567e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 42,
+                "referenceTriangle": 60,
+                "angleRadians": 1.4378710970013321e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 83,
+                "referenceTriangle": 119,
+                "angleRadians": 1.2744643838788038e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 84,
+                "referenceTriangle": 120,
+                "angleRadians": 4.2925948285443035e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 125,
+                "referenceTriangle": 179,
+                "angleRadians": 3.261535914101107e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 126,
+                "referenceTriangle": 180,
+                "angleRadians": 4.2925948285443035e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 167,
+                "referenceTriangle": 239,
+                "angleRadians": 1.953904711053002e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 168,
+                "referenceTriangle": 240,
+                "angleRadians": 8.231569728913116e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 209,
+                "referenceTriangle": 299,
+                "angleRadians": 4.603330394740036e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 210,
+                "referenceTriangle": 300,
+                "angleRadians": 8.231569728913116e-06,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 251,
+                "referenceTriangle": 359,
+                "angleRadians": 4.603330394740036e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              }
+            ],
+            "interpretation": "Local UV derivative agreement only; not exact MikkTSpace, Blender import preservation, shader rendering or acceptance.",
+            "elapsedMilliseconds": 12.19683299999997,
+            "processPeakRssKiB": 187444
+          },
+          "seams": {
+            "status": "measured-scope-only",
+            "scope": "exact-default-scene-position-within-primitive",
+            "edgeIncidenceCount": 3600,
+            "reason": null,
+            "geometricEdgeCount": 1920,
+            "zeroLengthIncidences": 0,
+            "boundaryEdges": 240,
+            "ambiguousEdges": 0,
+            "pairedEdges": 1680,
+            "splitIndexEdges": 100,
+            "uvDiscontinuousEdges": 100,
+            "maxEndpointUVGap": 0.9800000190734863,
+            "maxSceneEdgeLengthMetres": 0.006724288805476523,
+            "witnesses": [
+              {
+                "triangles": [
+                  0,
+                  35
+                ],
+                "vertices": [
+                  [
+                    7,
+                    0
+                  ],
+                  [
+                    13,
+                    6
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.0055280777535768625
+              },
+              {
+                "triangles": [
+                  6,
+                  41
+                ],
+                "vertices": [
+                  [
+                    14,
+                    7
+                  ],
+                  [
+                    20,
+                    13
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.005307332573025979
+              },
+              {
+                "triangles": [
+                  12,
+                  47
+                ],
+                "vertices": [
+                  [
+                    21,
+                    14
+                  ],
+                  [
+                    27,
+                    20
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.00549730170524209
+              },
+              {
+                "triangles": [
+                  18,
+                  53
+                ],
+                "vertices": [
+                  [
+                    28,
+                    21
+                  ],
+                  [
+                    34,
+                    27
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.005739094520387247
+              },
+              {
+                "triangles": [
+                  24,
+                  59
+                ],
+                "vertices": [
+                  [
+                    35,
+                    28
+                  ],
+                  [
+                    41,
+                    34
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.0056698322159759295
+              },
+              {
+                "triangles": [
+                  60,
+                  95
+                ],
+                "vertices": [
+                  [
+                    49,
+                    42
+                  ],
+                  [
+                    55,
+                    48
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.0055280777535768625
+              },
+              {
+                "triangles": [
+                  66,
+                  101
+                ],
+                "vertices": [
+                  [
+                    56,
+                    49
+                  ],
+                  [
+                    62,
+                    55
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.005307332573025979
+              },
+              {
+                "triangles": [
+                  72,
+                  107
+                ],
+                "vertices": [
+                  [
+                    63,
+                    56
+                  ],
+                  [
+                    69,
+                    62
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.00549730170524209
+              },
+              {
+                "triangles": [
+                  78,
+                  113
+                ],
+                "vertices": [
+                  [
+                    70,
+                    63
+                  ],
+                  [
+                    76,
+                    69
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.005739094520387247
+              },
+              {
+                "triangles": [
+                  84,
+                  119
+                ],
+                "vertices": [
+                  [
+                    77,
+                    70
+                  ],
+                  [
+                    83,
+                    76
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.0056698322159759295
+              },
+              {
+                "triangles": [
+                  120,
+                  155
+                ],
+                "vertices": [
+                  [
+                    91,
+                    84
+                  ],
+                  [
+                    97,
+                    90
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.006263300712318499
+              },
+              {
+                "triangles": [
+                  126,
+                  161
+                ],
+                "vertices": [
+                  [
+                    98,
+                    91
+                  ],
+                  [
+                    104,
+                    97
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.9800000190734863,
+                  0.9800000190734863
+                ],
+                "sceneEdgeLengthMetres": 0.006102279134002429
+              }
+            ],
+            "elapsedMilliseconds": 4.3441049999998995,
+            "processPeakRssKiB": 187828
+          },
+          "interpretation": "Static exported geometry indicators; mirrored UVs and UV seams may be intentional. No deformation, rendered or artistic acceptance claim."
+        },
+        {
+          "node": 39,
+          "mesh": 2,
+          "primitive": 2,
+          "uv": {
+            "status": "measured",
+            "triangleCount": 5104,
+            "collapsedUVTriangles": 392,
+            "collapsedTriangleExamples": [
+              160,
+              161,
+              162,
+              163,
+              164,
+              165,
+              166,
+              167,
+              168,
+              169,
+              170,
+              171
+            ],
+            "mirroredUVTriangles": 3780,
+            "numericallyUnmeasuredTriangles": 0,
+            "anisotropy": {
+              "count": 4712,
+              "min": 1.0160411327686476,
+              "p50": 6.630255170451759,
+              "p95": 131.2288704758946,
+              "max": 191.63430587395402
+            },
+            "uvAreaPerSquareMetre": {
+              "count": 4712,
+              "min": 0.9146531386265805,
+              "p50": 76.19923813741963,
+              "p95": 2556.209885181696,
+              "max": 20538.266743569704
+            }
+          },
+          "basis": {
+            "normalStatus": "measured",
+            "tangentStatus": "measured",
+            "maxNormalUnitLengthError": 1.1111829278931395e-07,
+            "maxTangentUnitLengthError": 6.561576889541065e-05,
+            "maxAbsoluteNormalTangentDot": 0.9990311861038208,
+            "invalidHandedness": 0
+          },
+          "authoredTangentReference": {
+            "status": "measured-consistent-reference-subset",
+            "uvSet": 0,
+            "scope": "authored-accessor-local-space-consistent-triangle-derivative",
+            "reason": null,
+            "referencedVertices": 3303,
+            "unreferencedVertices": 0,
+            "measuredVertices": 122,
+            "ambiguousVertices": 2831,
+            "unmeasuredVertices": 350,
+            "degenerateTriangles": 392,
+            "handednessMismatches": 116,
+            "maxAngleRadians": 6.715941901600153e-05,
+            "maxAngleVertex": 1614,
+            "witnesses": [
+              {
+                "vertex": 0,
+                "referenceTriangle": 0,
+                "angleRadians": 9.542008226589953e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 50,
+                "referenceTriangle": 16,
+                "angleRadians": 5.0834602551491654e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 17,
+                "referenceTriangle": 16,
+                "angleRadians": 4.962332769437933e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 393,
+                "referenceTriangle": 624,
+                "angleRadians": 5.866535436189214e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 409,
+                "referenceTriangle": 640,
+                "angleRadians": 4.712309551022123e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 444,
+                "referenceTriangle": 640,
+                "angleRadians": 5.0834602551491654e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 786,
+                "referenceTriangle": 1248,
+                "angleRadians": 2.5788969766316596e-06,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 954,
+                "referenceTriangle": 1535,
+                "angleRadians": 4.129858448638772e-05,
+                "authoredSign": -1,
+                "referenceSign": 1
+              },
+              {
+                "vertex": 962,
+                "referenceTriangle": 1536,
+                "angleRadians": 4.471744474715612e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 956,
+                "referenceTriangle": 1536,
+                "angleRadians": 5.4842896664099816e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 955,
+                "referenceTriangle": 1536,
+                "angleRadians": 5.092747818893962e-06,
+                "authoredSign": 1,
+                "referenceSign": -1
+              },
+              {
+                "vertex": 958,
+                "referenceTriangle": 1538,
+                "angleRadians": 2.1967421531379147e-05,
+                "authoredSign": 1,
+                "referenceSign": -1
+              }
+            ],
+            "interpretation": "Local UV derivative agreement only; not exact MikkTSpace, Blender import preservation, shader rendering or acceptance.",
+            "elapsedMilliseconds": 49.32086400000003,
+            "processPeakRssKiB": 190132
+          },
+          "seams": {
+            "status": "measured-scope-only",
+            "scope": "exact-default-scene-position-within-primitive",
+            "edgeIncidenceCount": 15312,
+            "reason": null,
+            "geometricEdgeCount": 8015,
+            "zeroLengthIncidences": 0,
+            "boundaryEdges": 718,
+            "ambiguousEdges": 0,
+            "pairedEdges": 7297,
+            "splitIndexEdges": 343,
+            "uvDiscontinuousEdges": 268,
+            "maxEndpointUVGap": 0.3799999952316284,
+            "maxSceneEdgeLengthMetres": 0.01606682582409618,
+            "witnesses": [
+              {
+                "triangles": [
+                  1248,
+                  1403
+                ],
+                "vertices": [
+                  [
+                    786,
+                    799
+                  ],
+                  [
+                    798,
+                    811
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.008976827310253012
+              },
+              {
+                "triangles": [
+                  1260,
+                  1415
+                ],
+                "vertices": [
+                  [
+                    799,
+                    812
+                  ],
+                  [
+                    811,
+                    824
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.008991137550271542
+              },
+              {
+                "triangles": [
+                  1272,
+                  1427
+                ],
+                "vertices": [
+                  [
+                    812,
+                    825
+                  ],
+                  [
+                    824,
+                    837
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.009038076279787996
+              },
+              {
+                "triangles": [
+                  1284,
+                  1439
+                ],
+                "vertices": [
+                  [
+                    825,
+                    838
+                  ],
+                  [
+                    837,
+                    850
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.009045714783193846
+              },
+              {
+                "triangles": [
+                  1296,
+                  1451
+                ],
+                "vertices": [
+                  [
+                    838,
+                    851
+                  ],
+                  [
+                    850,
+                    863
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.009010557321253531
+              },
+              {
+                "triangles": [
+                  1308,
+                  1463
+                ],
+                "vertices": [
+                  [
+                    851,
+                    864
+                  ],
+                  [
+                    863,
+                    876
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.008952469616083137
+              },
+              {
+                "triangles": [
+                  1320,
+                  1475
+                ],
+                "vertices": [
+                  [
+                    864,
+                    877
+                  ],
+                  [
+                    876,
+                    889
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.00890583944401351
+              },
+              {
+                "triangles": [
+                  1332,
+                  1487
+                ],
+                "vertices": [
+                  [
+                    890,
+                    877
+                  ],
+                  [
+                    902,
+                    889
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.009070370868102732
+              },
+              {
+                "triangles": [
+                  1344,
+                  1499
+                ],
+                "vertices": [
+                  [
+                    903,
+                    890
+                  ],
+                  [
+                    915,
+                    902
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.009381218015042485
+              },
+              {
+                "triangles": [
+                  1356,
+                  1511
+                ],
+                "vertices": [
+                  [
+                    916,
+                    903
+                  ],
+                  [
+                    928,
+                    915
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.009663879371855347
+              },
+              {
+                "triangles": [
+                  1368,
+                  1523
+                ],
+                "vertices": [
+                  [
+                    929,
+                    916
+                  ],
+                  [
+                    941,
+                    928
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.010135291744214915
+              },
+              {
+                "triangles": [
+                  1380,
+                  1535
+                ],
+                "vertices": [
+                  [
+                    942,
+                    929
+                  ],
+                  [
+                    954,
+                    941
+                  ]
+                ],
+                "endpointUVGaps": [
+                  0.3799999952316284,
+                  0.3799999952316284
+                ],
+                "sceneEdgeLengthMetres": 0.015361905820587425
+              }
+            ],
+            "elapsedMilliseconds": 15.518497999999909,
+            "processPeakRssKiB": 192692
+          },
+          "interpretation": "Static exported geometry indicators; mirrored UVs and UV seams may be intentional. No deformation, rendered or artistic acceptance claim."
+        }
+      ],
+      "khronos": {
+        "numErrors": 0,
+        "numWarnings": 0,
+        "numInfos": 6,
+        "numHints": 0,
+        "messages": [
+          {
+            "code": "UNUSED_OBJECT",
+            "message": "This object may be unused.",
+            "severity": 2,
+            "pointer": "/meshes/0/primitives/0/attributes/TEXCOORD_1"
+          },
+          {
+            "code": "UNUSED_OBJECT",
+            "message": "This object may be unused.",
+            "severity": 2,
+            "pointer": "/meshes/0/primitives/0/attributes/TEXCOORD_2"
+          },
+          {
+            "code": "UNUSED_MESH_TANGENT",
+            "message": "Tangents are not used because the material has no normal texture.",
+            "severity": 2,
+            "pointer": "/meshes/1/primitives/0/attributes/TANGENT"
+          },
+          {
+            "code": "UNUSED_MESH_TANGENT",
+            "message": "Tangents are not used because the material has no normal texture.",
+            "severity": 2,
+            "pointer": "/meshes/2/primitives/0/attributes/TANGENT"
+          },
+          {
+            "code": "UNUSED_MESH_TANGENT",
+            "message": "Tangents are not used because the material has no normal texture.",
+            "severity": 2,
+            "pointer": "/meshes/2/primitives/1/attributes/TANGENT"
+          },
+          {
+            "code": "UNUSED_MESH_TANGENT",
+            "message": "Tangents are not used because the material has no normal texture.",
+            "severity": 2,
+            "pointer": "/meshes/2/primitives/2/attributes/TANGENT"
+          }
+        ],
+        "truncated": false
+      }
+    }
+  },
+  "artisticAcceptance": false,
+  "runtimeAcceptance": false,
+  "published": false,
+  "visualReviewVerified": true
+}
