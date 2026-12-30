@@ -1,6 +1,6 @@
 /** Browser-only test orchestration. Never imported by the game bundle. */
 import type { Browser, Page } from '@playwright/test';
-import { mkdir, readFile, writeFile, join, checkoutHead, environment } from './visual-capture-io.mjs';
+import { mkdir, readFile, writeFile, join, checkoutHead, environment, resolveCaptureStage } from './visual-capture-io.mjs';
 import type { DebugView } from '../src/game';
 import { MODEL_IDS } from '../src/assets/ids';
 import type { Course } from '../src/simulation/course';
@@ -9,7 +9,7 @@ import { courseProfile } from '../src/world/generate';
 import { canonicalTape, divergence, requireGameplayBackend } from './replay-contract';
 import { driveTape, startReplay } from './replay-harness';
 import { sha256, verifyAssetReceipts, requireExactHead, writeRuntimeEvidence, type AssetReceipt } from './runtime-evidence.mjs';
-import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, type CaptureSettings, type CaptureCase } from './visual-capture-contract';
+import { CAPTURE_PROTOCOL, validateCapturePlan, verifyPng, requireStagedCaptureManifest, type CaptureSettings, type CaptureCase } from './visual-capture-contract';
 
 type CaptureWindow = Window & { arcticLeap: DebugView; gpu10Context(): string };
 const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
@@ -85,17 +85,31 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
   try {
     // The requested immutable revision must match the owner register, not
     // merely be a syntactically valid but unrelated digest.
-    const register = await readFile(new URL('../../docs/owner-approved-models.md', import.meta.url), 'utf8');
-    const bearRows = register.split('\n').filter(line => /^\|\s*`polar-bear-cub\.glb`\s*\|/.test(line));
-    const row = bearRows[0]?.split('|').slice(1, -1).map(cell => cell.trim().replace(/^`|`$/g, ''));
-    if (bearRows.length !== 1 || row?.[1] !== settings.model.sha256 || row?.[2] !== settings.model.revision)
-      throw new Error('Requested legacy model identity does not match owner register');
+    const staged = settings.model.stage === 'DEV' || settings.model.stage === 'TST' ? settings.model.stage : undefined;
+    const directory = staged ? '../dist-staged/' + staged.toLowerCase() + '/' : '../dist/';
+    if (!staged) {
+      const register = await readFile(new URL('../../docs/owner-approved-models.md', import.meta.url), 'utf8');
+      const bearRows = register.split('\n').filter(line => /^\|\s*`polar-bear-cub\.glb`\s*\|/.test(line));
+      const row = bearRows[0]?.split('|').slice(1, -1).map(cell => cell.trim().replace(/^`|`$/g, ''));
+      if (bearRows.length !== 1 || row?.[1] !== settings.model.sha256 || row?.[2] !== settings.model.revision)
+        throw new Error('Requested legacy model identity does not match owner register');
+    }
     const files = await Promise.all(expectedPaths.map(async path => {
-      const body = await readFile(new URL('../dist/' + path, import.meta.url));
+      const body = await readFile(new URL(directory + path, import.meta.url));
       return { path, bytes: body.byteLength, sha256: sha256(body) };
     }));
     if (files.find(file => file.path === bearPath)?.sha256 !== settings.model.sha256)
       throw new Error('Requested bear SHA-256 differs from static build');
+    const stageBytes = await readFile(new URL(directory + 'build-stage.json', import.meta.url));
+    const stageManifest: unknown = JSON.parse(new TextDecoder().decode(stageBytes));
+    if (staged) {
+      const resolved = await resolveCaptureStage(staged, settings.model.selectionCommit!, actualHead);
+      requireStagedCaptureManifest(stageManifest, resolved, settings.model, actualHead, files);
+    } else {
+      const legacy = stageManifest as Record<string, unknown>;
+      if (legacy?.schemaVersion !== 1 || legacy.stage !== 'LEGACY' || legacy.releaseEligible !== false ||
+          legacy.qualification !== 'UNVERIFIED') throw Error('Expected non-release legacy static build receipt');
+    }
     stage = 'browser-startup';
     context = await browser.newContext({ baseURL: base.href, viewport: settings.viewport,
       deviceScaleFactor: settings.dpr, reducedMotion: 'no-preference', serviceWorkers: 'block' });
@@ -128,6 +142,10 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       // followed by a rapid restoration between snapshot calls.
       document.addEventListener('webglcontextlost', () => console.error('visual capture: WebGL context lost'), true);
     });
+    // Bind the actual preview origin to the verified local stage receipt.
+    const servedStage = await context.request.get(new URL('build-stage.json', base).href, { maxRedirects: 0 });
+    if (servedStage.status() !== 200 || sha256(await servedStage.body()) !== sha256(stageBytes))
+      throw Error('Preview stage receipt differs from selected static build');
     const { identity } = await startReplay(page, { seed: settings.seed, quality: settings.quality,
       light: settings.light, expectedBackend: settings.backend,
       backendParameters: { backend: settings.backend, camera: settings.camera } });
@@ -184,11 +202,11 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     assertHealthy();
     stage = 'evidence';
     const result = { captureProtocol: CAPTURE_PROTOCOL, status: 'captured', checkout: actualHead,
-      settings, browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
+      settings, stageManifest, stageManifestSha256: sha256(stageBytes), browser: browser.version(), userAgent: identity.userAgent, courseProfile: courseProfile(settings.seed),
       courseSha256, tapeSha256, assets, captures,
       limitations: ['Synthetic frame clock; not a performance benchmark', 'Camera control uses normal gameplay profiles; diagnostic anatomical transforms require a separately qualified presentation interface',
         'Successful loaded responses and actual gameplay startup do not establish Factory acceptance or per-mesh GPU visibility'] };
-    await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, sessions: [assetReceipts] });
+    await writeRuntimeEvidence(join(run.outputDir, 'capture-run.json'), result, { expectedPaths, sessions: [assetReceipts] }, staged);
     return result;
   } catch (error) {
     await writeFile(join(run.outputDir, 'capture-failure.json'), JSON.stringify({ status: 'failed',
