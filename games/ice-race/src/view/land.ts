@@ -31,13 +31,15 @@ export function surface(at: number[], wide: number, long: number, flat: boolean,
 
 /** Ridges with snow on them, far away behind the pack ice. Towards the sun lies the open sea. */
 function mountains() {
-  const N = 420, M = 26, at: number[] = [];
+  const N = 480, M = 34, at: number[] = [];
   for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) {
     const a = ((i % N) / N) * Math.PI * 2, r = 285 + (j / M) * 330, x = Math.cos(a) * r, z = Math.sin(a) * r;
     let sum = 0, weight = 1, before = 1;
     for (let o = 0, f = 0.0062; o < 5; o++, f *= 2.1) { const n = (1 - Math.abs(value(x * f + 40, z * f + 90, o) * 2 - 1)) ** 2 * before; sum += n * weight; before = Math.min(1, n * 1.6); weight *= 0.52; }
     const off = Math.abs(Math.atan2(Math.sin(a - Math.atan2(-0.5, -0.55)), Math.cos(a - Math.atan2(-0.5, -0.55)))), open = smooth(0.35, 0.85, off);
-    const height = (sum * 74 - 14) * smooth(0, 0.42, j / M) * (1 - 0.8 * smooth(0.8, 1, j / M)) * open * (0.5 + 0.9 * value(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9, 7));
+    // Broad glacial valleys, asymmetric ridge systems and smaller spurs, rather than equal isolated peaks.
+    const mass = value(x * 0.0038 + 17, z * 0.0038 - 13, 12), valley = 1 - 0.7 * smooth(0.63, 0.89, value(x * 0.009 + 25, z * 0.006 - 19, 16));
+    const height = (sum * 63 + mass * 38 - 20) * smooth(0, 0.37, j / M) * (1 - 0.8 * smooth(0.8, 1, j / M)) * open * valley * (0.58 + 0.76 * value(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9, 7));
     at.push(x, height - 2, z);
   }
   return surface(at, M, N, false);
@@ -61,9 +63,13 @@ function piece(w: ReturnType<typeof wall>, i0: number, i1: number, j0: number, j
   return surface(at, j1 - j0, i1 - i0, true);
 }
 /** The front of a glacier: tall columns with cracks between them, leaning out where the water has eaten the foot away. */
-const glacier = () => wall(GLACIER, 0.85, 13, 7, (s, u) => {
-  const c = s / 3.4 + value(s * 0.2, u * 2.2, 5) * 0.8, column = Math.floor(c), gap = Math.abs(c - column - 0.5) * 2;
-  return { out: hash(column, 1) * 2.8 + (gap > 0.72 ? 1.5 : 0) + value(s * 0.8, u * 7, 2) * 0.9 - Math.max(0, 0.22 - u) * -3.5, high: (hash(column, 2) - 0.35) * 5 * u - (gap > 0.72 ? 1.6 : 0) };
+const glacier = () => wall(GLACIER, 0.55, 13, 7, (s, u) => {
+  // Vary the widths of seracs and continue deep fissures vertically through the face.
+  const c = s / 3.8 + value(s * 0.075, 2, 5) * 1.4 + (value(s * 0.17, u * 2.1, 5) - 0.5) * 0.32;
+  const column = Math.floor(c), gap = Math.abs(c - column - 0.5) * 2, fissure = smooth(0.57, 0.96, gap);
+  const fracture = value(s * 0.65, u * 5, 2), undercut = 1.8 * (1 - smooth(0, 0.24, u));
+  return { out: hash(column, 1) * 2.6 + fissure * (1.1 + 1.7 * hash(column, 6)) + fracture * 0.75 + undercut,
+    high: (hash(column, 2) - 0.35) * 6 * u - fissure * 2.1 * smooth(0.32, 1, u) };
 }, 15, 46);
 /** Dark cliffs in steps of uneven width, so ledges with snow come and go. */
 const cliffs = () => { const w = wall(CLIFFS, 1, 24, 7, (s, u) => {
@@ -181,8 +187,8 @@ export class Land {
   private readonly flakes: Points<BufferGeometry, ShaderMaterial>;
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
-    const rock = iceMaterial(noise, { light: 0x5f5d5b, deep: 0x1e2327, glow: 0, rough: 0.55, snow: 1 }), far = iceMaterial(noise, { light: 0x59636e, deep: 0x27323d, glow: 0, rough: 0.7, snow: 1, scale: 0.16 });
-    const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x1f74a6, glow: 0.14, snow: 0.95 }), old = iceMaterial(noise, { light: 0xd3e8ef, deep: 0x5d9fc2, glow: 0.1, snow: 1 }), broken = brokenGlacier();
+    const rock = iceMaterial(noise, { light: 0x67625c, deep: 0x25292c, glow: 0, rough: 0.65, snow: 1, geology: 'rock' }), far = iceMaterial(noise, { light: 0x66717d, deep: 0x343e48, glow: 0, rough: 0.7, snow: 1, scale: 0.16, geology: 'rock' });
+    const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x286d91, glow: 0.09, snow: 0.95, geology: 'glacier' }), old = iceMaterial(noise, { light: 0xd3e8ef, deep: 0x4984a1, glow: 0.06, snow: 1, geology: 'glacier' }), broken = brokenGlacier();
     this.slabs = broken.slabs; this.old = old;
     const show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; this.root.add(o); return o; };
     show(mountains(), far, false); this.walls = [show(broken.stay, old), show(cliffs(), rock)]; show(tunnel(), blue);
