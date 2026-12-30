@@ -5,16 +5,20 @@ import type { Box, V3 } from '../sim/solid';
 import type { Models } from './assets';
 import { Clips, dress } from './bear';
 import type { Effects } from './effects';
+import { install, LAMPS, SHARE, sharpen, type SunShadow } from './light-shade';
+import type { Haze } from './light-pipeline';
+import { AIR } from './light-smoke';
 import { machines } from './machines';
 import { noiseTexture } from './materials';
 import { Nature } from './nature';
 import { drawInside, shipInside, type Room } from './ship-inside';
 import { shipOutside } from './ship-outside';
-import { Stage, type Draw, type Frame } from './stage';
+import { Stage, type Draw, type Frame, type Lamp } from './stage';
 import { drawStation, station } from './station';
 import { surface } from './terrain';
 import { things } from './things';
 
+install();
 const { clamp, damp } = MathUtils;
 
 /** Which room a face of the ship's steel looks into; undefined is outside. Takes a point just in front of the face. */
@@ -33,12 +37,21 @@ export class World {
   readonly nature: Nature;
   private readonly drawn: { box: Box; mesh: Object3D; base: Vector3 }[] = [];
   private readonly lights: PointLight[] = [];
+  /** The lamps that throw shadows, and how strong these are: they fade before the light goes to another lamp. */
+  private readonly throwing: { lamp: Lamp | undefined; shade: number }[] = [{ lamp: undefined, shade: 0 }, { lamp: undefined, shade: 0 }];
+  private readonly shadow: SunShadow;
+  /** What the air around her is like, for beams of light. */
+  readonly haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.6 };
   private readonly cub: { root: Object3D; clips: Clips };
 
   constructor(private readonly game: Game, models: Models, renderer: WebGLRenderer) {
     const { scene } = this, { level } = game, stage = this.stage = new Stage(scene, game, models, noiseTexture()), { first } = stage;
-    for (let n = 0; n < 5; n++) { const l = new PointLight(0xffffff, 0, 17, 1.6); this.lights.push(l); scene.add(l); }
+    for (let n = 0; n < LAMPS; n++) {
+      const l = new PointLight(0xffffff, 0, 17, 2); this.lights.push(l); scene.add(l); if (n > 1) continue;
+      l.castShadow = true; l.shadow.mapSize.set(768, 768); l.shadow.camera.near = 0.12; l.shadow.camera.far = 17; l.shadow.normalBias = 0.02;
+    }
     const nature = this.nature = new Nature(stage, renderer);
+    this.shadow = sharpen(nature.sun, () => nature.sun.position.clone().sub(nature.sun.target.position).normalize());
     if (level.hull) {
       const { outside, ...walls } = surface(level.hull, { x: [0, 0], y: [0, 0], z: [0, 0], plain: true, part: (p) => room(p) ?? 'outside' }).reduce((all, g) => ({ ...all, [g.name]: g }), {} as Record<Room | 'outside', BufferGeometry>);
       shipOutside(stage, outside); shipInside(stage, walls);
@@ -68,6 +81,36 @@ export class World {
   get night() { return this.nature.night; } set night(v: number) { this.nature.night = v; }
   sink(wet: boolean) { this.nature.sink(wet); }
 
+  /** The picture of the sun's shadow, for beams and particles. */
+  get sunMap() { return this.shadow.map?.depthTexture ?? null; }
+  /** Everything that lights the air, and with it steam, snow and beams. */
+  private air(frame: Frame) {
+    const { nature, stage } = this, { sun } = nature, hemi = nature['hemi'], dark = Math.max(this.night, this.freeze), sky = stage.scene.environmentIntensity, k = 1 / Math.PI, all = AIR.allTone.value, zone = this.game.level.zones.find((z) => z.name === this.game.zone);
+    this.haze.sun.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity * k); AIR.sunTone.value.copy(this.haze.sun).multiplyScalar(1.25);
+    all.set(hemi.color.r * 0.7 + hemi.groundColor.r * 0.3, hemi.color.g * 0.7 + hemi.groundColor.g * 0.3, hemi.color.b * 0.7 + hemi.groundColor.b * 0.3).multiplyScalar(hemi.intensity * k).add(new Vector3(0.8, 0.88, 0.98).multiplyScalar(sky * (1 - dark * 0.88)));
+    this.haze.dust = damp(this.haze.dust, (zone?.sky ?? 1) < 0.5 ? 0.042 : 0.0055, 1.5, frame.seconds);
+    // A night under the open sky must stay a night.
+    this.haze.most = damp(this.haze.most, (zone?.sky ?? 1) > 0.5 ? 1.6 - dark * 0.62 : stage.first ? 1.28 : 1.6, 1.2, frame.seconds);
+    this.lights.forEach((l, n) => { AIR.lampAt.value[n]!.copy(l.position); AIR.lampTone.value[n]!.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity * 0.5); });
+  }
+  /** The nearest lamps get the real lights; the two that matter most to her throw shadows. */
+  private shine(eye: Vector3, focus: V3, seconds: number) {
+    const her = new Vector3(focus[0], focus[1] + 0.8, focus[2]), most = SHARE.lite ? 5 : LAMPS;
+    const all = this.stage.lamps.map((l) => ({ l, d: l.at.distanceTo(eye) * 0.35 + l.at.distanceTo(her) * 0.65, on: l.on() })).filter((n) => n.on > 0 && n.d < 26).sort((a, b) => a.d - b.d), near = all.slice(0, most), edge = all[most]?.d ?? 26;
+    const best = SHARE.lite ? [] : near.map((n) => ({ l: n.l, s: (n.l.power * n.on * (this.throwing.some((t) => t.lamp === n.l) ? 1.25 : 1)) / (n.l.at.distanceToSquared(her) + 2) })).sort((a, b) => b.s - a.s).slice(0, 2).map((b) => b.l);
+    for (const t of this.throwing) {
+      const stays = t.lamp && best.includes(t.lamp); t.shade = clamp(t.shade + (stays ? 2.5 : -4) * seconds, 0, 1);
+      if (!stays && (t.shade === 0 || !near.some((n) => n.l === t.lamp))) { t.lamp = best.find((l) => !this.throwing.some((o) => o.lamp === l)); t.shade = 0; }
+    }
+    const rest = near.filter((n) => !this.throwing.some((t) => t.lamp === n.l));
+    this.lights.forEach((light, n) => {
+      const t = this.throwing[n], x = t ? near.find((q) => q.l === t.lamp) : rest[n - 2];
+      if (t) { light.shadow.intensity = SHARE.lite ? 0 : t.shade; light.shadow.autoUpdate = !!x && !SHARE.lite; }
+      if (!x) { light.intensity = 0; return; }
+      light.position.copy(x.l.at); light.color.copy(x.l.color); light.intensity = x.l.power * x.on * clamp((edge - x.d) / 2.5, 0, 1);
+    });
+  }
+
   /** Free, the cub follows in her footsteps; before that it waits. */
   private drawCub(time: number, seconds: number) {
     const { root, clips } = this.cub, step = this.game.trail[0];
@@ -91,10 +134,13 @@ export class World {
     stage.bulbs.emissiveIntensity = damp(stage.bulbs.emissiveIntensity, game.powerOff ? 0.02 : 5, 4, seconds);
     stage.hot.emissiveIntensity = damp(stage.hot.emissiveIntensity, game.powerOff ? 0.02 : 3, 1.2, seconds);
 
-    // The nearest lamps get the real lights.
-    const her = new Vector3(...focus);
-    const near = stage.lamps.map((l) => ({ l, d: l.at.distanceTo(eye) * 0.35 + l.at.distanceTo(her) * 0.65, on: l.on() })).filter((n) => n.on > 0 && n.d < 26).sort((a, b) => a.d - b.d);
-    this.lights.forEach((light, n) => { const x = near[n]; if (!x) { light.intensity = 0; return; } const edge = near[this.lights.length]?.d ?? 26; light.position.copy(x.l.at); light.color.copy(x.l.color); light.intensity = x.l.power * x.on * clamp((edge - x.d) / 2.5, 0, 1); });
+    this.shine(eye, focus, seconds); this.air(frame);
+    this.shadow.focus.set(...focus); this.shadow.ahead.set(focus[0] - eye.x, 0, focus[2] - eye.z).normalize();
+    // Shut grates still breathe, and hiss just before they blow.
+    game.level.vents.forEach((v, n) => {
+      if (game.powerOff || (v.off && game.levers.has(v.off)) || game.ventOpen(n) || Math.hypot(eye.x - v.at[0], eye.z - v.at[2]) > 32) return;
+      const soon = v.period - ((game.time + v.phase) % v.period); effects.wisp(v.at, v.size[0], soon < 0.55 ? 5 : 0.7);
+    });
 
     for (const { box, mesh, base } of this.drawn) {
       if (box.kind === 'gate') { const open = game.gates.get(box.id!) ?? 0; mesh.position.y = base.y - (box.max[1] - box.min[1] + 0.05) * open; mesh.visible = open < 1; if (open > 0 && open < 1) { mesh.position.x = base.x + Math.sin(time * 70) * 0.02; effects.puff([base.x + (Math.random() - 0.5) * 4, box.min[1], base.z - 0.6], 1, 1); } continue; }

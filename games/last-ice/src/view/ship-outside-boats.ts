@@ -11,7 +11,7 @@ const wide = (t: number) => 1.24 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t)
 function skin(t: number, a: number, side: number): V3 {
   const w = wide(t);
   if (a < 0.5) { const k = a * 2; return [side * w * Math.pow(Math.sin(k * Math.PI / 2), 0.8), -deep(t) * Math.pow(Math.cos(k * Math.PI / 2), 0.9), t * HALF]; }
-  const k = (a - 0.5) * 2; return [side * w * (0.96 - 0.04 * k) * Math.pow(Math.cos(k * Math.PI / 2), 0.55), 0.1 + high(t) * Math.pow(Math.sin(k * Math.PI / 2), 0.75), t * HALF];
+  const k = Math.min(1, (a - 0.5) * 2); return [side * w * (0.96 - 0.04 * k) * Math.pow(Math.max(0, Math.cos(k * Math.PI / 2)), 0.55), 0.1 + high(t) * Math.pow(Math.sin(k * Math.PI / 2), 0.75), t * HALF];
 }
 function shell(): BufferGeometry {
   const p: number[] = [], index: number[] = [], N = 30, A = 11, row = A * 2 + 1;

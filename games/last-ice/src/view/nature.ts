@@ -1,12 +1,17 @@
-import { CircleGeometry, Color, DirectionalLight, FogExp2, Group, HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, ShapeGeometry, Shape, SkinnedMesh, Vector3, Vector4, type Material, type WebGLRenderer } from 'three';
+import { Color, DirectionalLight, FogExp2, Group, HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type WebGLRenderer } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { add, build, type Box, type V3 } from '../sim/solid';
 import { type Draw, type Frame, type Stage } from './stage';
-import { iceMaterial, SUNWARD, TIDE, waterMaterial } from './materials';
-import { beams, crystals, Dust, floe, fringe, many, pieces, rubble } from './nature-dressing';
+import { iceMaterial, LITE, SUNWARD, TIDE, waterMaterial } from './materials';
+import { carved, shards } from './nature-carve';
+import { crumbs, Drift, drips, falls, flowers, shafts, type Floor } from './nature-ground';
+import { beams, Dust, SMALL, floe, fringe, many, pieces, rubble, spread } from './nature-dressing';
+import { cook } from './nature-cook';
+import { Mirrors } from './nature-mirror';
 import { chance } from './nature-relief';
+import { Horizon } from './nature-horizon';
 import { Sky } from './nature-sky';
-import { pile, plate, surface, wornBox, type Spot } from './terrain';
+import { pile, plate, rough, surface, wornBox, type Spot } from './terrain';
 
 const { damp, lerp, clamp } = MathUtils;
 /** Low from the side, so that every ridge throws a shadow. In the hall it comes down through the hole in the roof, onto the altar. */
@@ -24,16 +29,23 @@ const RIDGES: { min: V3; max: V3 }[] = [[-9, -5, 1.6, -18, -16], [4, 9, 1.8, -13
 /** Sky, light, water, ice and snow of both levels. */
 export class Nature {
   readonly sun = new DirectionalLight(0xffe2bf, 2.7);
+  /** Clear splinters and loose blocks. */
   readonly ice: MeshStandardMaterial;
+  private readonly ground: MeshStandardMaterial;
   private readonly hemi = new HemisphereLight(0xbcd8ec, 0x64798a, 1);
   private readonly fog = new FogExp2(0xb9cfdd, 0.0085);
   private readonly water: MeshStandardMaterial[] = [];
   private readonly sky: Sky;
   private readonly dust: Dust;
+  private readonly mirrors: Mirrors;
   private readonly kinds: Partial<Record<Box['kind'], Material>>;
   private readonly shores = { moving: new Vector4() };
   private readonly toSun: Vector3;
-  private readonly frost: Material;
+  /** Ice that has been pushed up into heaps. */
+  private readonly pressed: Material | undefined;
+  private readonly drift: Drift;
+  private readonly horizon: Horizon;
+  private readonly shine: (show: number) => void;
   private readonly haze = new Color(0xa9bac6);
   /** 0 to 1: daylight around her. */
   light = 1;
@@ -45,28 +57,31 @@ export class Nature {
   constructor(private readonly stage: Stage, renderer: WebGLRenderer) {
     const { noise, scene, first, models: { photos } } = stage, { level } = stage.game;
     scene.fog = this.fog; this.night = first ? 0 : 0.82; this.toSun = (first ? SUN : MOON).clone(); SUNWARD.value = this.toSun;
-    this.sky = new Sky(noise, this.toSun, this.night, renderer, scene); this.dust = new Dust(stage);
+    cook(renderer); SMALL.length = 0;
+    this.sky = new Sky(noise, this.toSun, this.night, renderer, scene); this.dust = new Dust(stage); this.horizon = new Horizon(scene, noise, first ? 62 : 74);
 
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.06;
     Object.assign(this.sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 130 });
     scene.add(this.sun, this.sun.target, this.hemi);
 
-    this.ice = iceMaterial(noise, first ? {} : { sea: true, deep: 0x5b8396, light: 0xc2d0d6 }, photos);
-    const feet: Spot[] = [], eaves: Spot[] = [], ground = (g: ReturnType<typeof surface>) => { for (const q of g) stage.add(new Mesh(q, this.ice)); };
+    this.ice = iceMaterial(noise, { snow: 0, deep: 0x4f98b8, light: 0xcadde5, glow: 0.05, wet: 0.5, own: true, size: 0.4, dust: 0, clear: 1 }, photos);
+    this.ground = iceMaterial(noise, first ? {} : { sea: true, deep: 0x5b8396, light: 0xc2d0d6 }, photos);
+    const feet: Spot[] = [], eaves: Spot[] = [], lips: Spot[] = [], ground = (g: ReturnType<typeof surface>) => { for (const q of g) stage.add(new Mesh(q, this.ground)); };
     const inWater = ([x, y, z]: V3) => level.water.some((w) => x > w.min[0] && x < w.max[0] && y < w.max[1] && z > w.min[2] && z < w.max[2]);
     if (first) {
       ground(surface(level.mass, {
-        x: [-40, 60], y: [-8, 17], z: [-30, 84], fine: 0.8, feet, eaves, drowned: inWater,
+        x: [-40, 60], y: [-6, 17], z: [-30, 84], fine: 0.34, calm: [6.4, 36], feet, eaves, lips, groove: flutes, drowned: inWater,
         // The front of the glacier and the upper walls of the crater break away; around the cave mouth and the ledges they stay near.
         deep: ([x, y, z]) => (z < -15 && z > -16.5 ? (Math.abs(x) > 12.5 ? 3.6 : y > (x > 2.5 && x < 10.5 ? 11.4 : 7) ? 2.8 : 0) : z > 36.5 && y > 4 ? 2.6 : 0),
       }));
       // The glacier goes on along the coast.
       ground(surface(build([add(-300, -62, -8, 19, -12, 60), add(-300, -170, -8, 15, -60, -12), add(72, 320, -8, 20, -13, 60), add(200, 320, -8, 16, -70, -13)]), { x: [-120, 130], y: [-8, 22], z: [-60, 0], fine: 2.2, deep: () => 5, skyline: 14, drowned: ([, y]) => y < 0 }));
     } else {
-      ground(surface(level.mass, { x: [-31, 31], y: [-8, 14], z: [-60, 86], fine: 1.05, wear: 0.3, skyline: 9, feet, leave: RIDGES, deep: ([x, , z]) => (Math.abs(x) > 29.5 || z > 85.5 || z < -59.5 ? 3 : 0), drowned: ([, y, z]) => y < -0.3 && z > -37 && z < -24 }));
-      for (const [n, b] of RIDGES.entries()) { const m = new Mesh(pile(b.max.map((v, a) => v - b.min[a]!) as V3, n * 3.7 + 1), this.ice); m.position.set(...(b.min.map((v, a) => (v + b.max[a]!) / 2) as V3)); stage.add(m); }
+      ground(surface(level.mass, { x: [-31, 31], y: [-8, 14], z: [-60, 86], fine: 0.5, wear: 0.3, lips, skyline: 9, feet, leave: RIDGES, deep: ([x, , z]) => (Math.abs(x) > 29.5 || z > 85.5 || z < -59.5 ? 3 : 0), drowned: ([, y, z]) => y < -0.3 && z > -37 && z < -24 }));
+      this.pressed = iceMaterial(noise, { deep: 0x3d7389, light: 0xc9d8df, glow: 0.02, dust: 0.25, clear: 0.9 }, photos);
+      for (const [n, b] of RIDGES.entries()) { const m = new Mesh(pile(b.max.map((v, a) => v - b.min[a]!) as V3, n * 3.7 + 1), this.pressed); m.position.set(...(b.min.map((v, a) => (v + b.max[a]!) / 2) as V3)); stage.add(m); }
       // Pack ice all the way to the horizon.
-      for (const [w, d, x, z] of [[800, 325, 0, -237], [800, 325, 0, 262], [340, 180, -230, 12], [340, 180, 230, 12]] as const) { const p = new Mesh(new PlaneGeometry(w, d), this.ice); p.rotation.x = -Math.PI / 2; p.position.set(x, 0, z); scene.add(p); }
+      for (const [w, d, x, z] of [[800, 325, 0, -237], [800, 325, 0, 262], [340, 180, -230, 12], [340, 180, 230, 12]] as const) { const p = new Mesh(new PlaneGeometry(w, d), this.ground); p.rotation.x = -Math.PI / 2; p.position.set(x, 0, z); scene.add(p); }
     }
 
     // Water: the open sea, and the flooded rooms.
@@ -74,17 +89,20 @@ export class Nature {
     const floes = level.boxes.filter((b) => b.kind === 'floe' || (!first && b.kind === 'crumble')).map((b) => rect(b.min[0], b.max[0], b.min[2], b.max[2])), drift = level.boxes.filter((b) => b.kind === 'floe').findIndex((b) => b.id === 'floe-2'); if (drift >= 0) this.shores.moving = floes[drift]!;
     const sea = waterMaterial(noise, 1, first ? { shores: [rect(-12, 12, -27, 0), rect(-400, 400, -15, 40), ...floes], mirror: new Vector4(-17, -400, 400, 20) } : { shores: [rect(-90, 90, -90, -37), rect(-90, 90, -24, 0), ...floes], mirror: new Vector4(-4, -9, 9, 9), mirrorColor: 0x241c1c, calm: 0.35 }); this.water.push(sea); if (!first) sea.envMapIntensity = 0.5;
     const plane = new Mesh(first ? new PlaneGeometry(1500, 800) : new PlaneGeometry(62, 15), sea); plane.rotation.x = -Math.PI / 2; plane.position.set(0, first ? 0 : -0.35, first ? -414 : -30.5); plane.receiveShadow = true; scene.add(plane);
-    const pools = level.water.slice(1), pool = waterMaterial(noise, 0.7, { color: 0x0f3f48, calm: 0.3, shores: pools.length ? [rect(10, 19, -9, 20), rect(26, 40, 8, 20), rect(19, 26, 12, 30), rect(47, 60, -4, 20), rect(40, 47, 14, 22)] : [] }); this.water.push(pool);
-    for (const w of pools) { const p = new Mesh(new PlaneGeometry(w.max[0] - w.min[0], w.max[2] - w.min[2]), pool); p.rotation.x = -Math.PI / 2; p.position.set((w.min[0] + w.max[0]) / 2, w.max[1], (w.min[2] + w.max[2]) / 2); scene.add(p); }
+    const pools = level.water.slice(1), pool = waterMaterial(noise, 0.7, { color: 0x0b343c, calm: 0.3, murk: [0.42, 0.12, 0.1], shores: pools.length ? [rect(10, 19, -9, 20), rect(26, 40, 8, 20), rect(19, 26, 12, 30), rect(47, 60, -4, 20), rect(40, 47, 14, 22)] : [] }); this.water.push(pool);
+    const wet: Mesh[] = []; for (const w of pools) { const p = new Mesh(new PlaneGeometry(w.max[0] - w.min[0], w.max[2] - w.min[2]), pool); p.rotation.x = -Math.PI / 2; p.position.set((w.min[0] + w.max[0]) / 2, w.max[1], (w.min[2] + w.max[2]) / 2); scene.add(p); wet.push(p); }
+
+    this.mirrors = new Mirrors(renderer, scene, [plane, ...wet], SMALL); this.sky.dome.frustumCulled = false; this.sky.dome.onBeforeRender = (_r, _s, camera) => this.mirrors.seen(camera);
 
     this.kinds = {
       block: iceMaterial(noise, { snow: 0.3, deep: 0x4a87a6, light: 0xc6dbe4, glow: 0.05, wet: 0.35, own: true, size: 0.55, dust: 0.2 }, pale), crumble: iceMaterial(noise, { snow: 0.8, deep: 0x7aa3b4, light: 0xd5e4ea, glow: 0.05, wet: 0.3, own: true, size: 0.6, dust: 0 }, pale),
-      cracked: iceMaterial(noise, { snow: 0, deep: 0x6fa9c0, light: 0xe2f0f5, glow: 0.12, own: true, size: 0.4, dust: 0 }, pale), gate: iceMaterial(noise, { snow: 0, deep: 0x2f5f78, light: 0x8fb2c0, glow: 0.05, wet: 0.7, own: true, size: 0.7, dust: 0.3 }, pale),
+      cracked: iceMaterial(noise, { snow: 0, deep: 0x6fa9c0, light: 0xe2f0f5, glow: 0.12, own: true, size: 0.4, dust: 0 }, pale), gate: iceMaterial(noise, { snow: 1, clear: 0.9, deep: 0x2f6f8c, light: 0xa5c4d0, glow: 0.05, wet: 0.7, own: true, size: 0.7, dust: 0.3 }, pale),
     };
-    this.frost = iceMaterial(noise, { snow: 0, deep: 0xa9cfdd, light: 0xeef7fa, glow: 0.2, wet: 0.2, own: true, size: 0.25, dust: 0 }, pale);
-    const loose = iceMaterial(noise, { snow: 1, deep: 0x7fb0c6, light: 0xd6e4ea, glow: 0.03, wet: 0.25, own: true, size: 0.35, dust: 0.15 }, pale), hanging = iceMaterial(noise, { snow: 0, deep: 0x8fbccd, light: 0xe0eef3, glow: 0.05, wet: 1, own: true, size: 0.3, dust: 0 }, pale);
-    if (first) { decorateGlacier(stage, loose); fringe(stage, eaves, hanging); rubble(stage, feet, loose, 0.1); beams(stage, noise, new Vector3(0, 17, 8), HALL_SUN, [[3.1, 0, 0], [1.6, 1.2, 0.8], [1, -1.6, -1], [0.7, 0.4, 1.9]], 20); }
-    else decorateSea(stage, loose, feet);
+    const loose = iceMaterial(noise, { snow: 0.8, clear: 0.9, deep: 0x4f98b8, light: 0xcadde5, glow: 0.03, wet: 0.25, own: true, size: 0.35, dust: 0.15 }, pale), hanging = iceMaterial(noise, { snow: 0, deep: 0x8fbccd, light: 0xe0eef3, glow: 0.05, wet: 1, own: true, size: 0.3, dust: 0 }, pale);
+    const snow = iceMaterial(noise, { snow: 4, clear: 0, dust: 0 }, pale); this.drift = new Drift(stage); this.shine = first ? shafts(stage, noise, [[21, 1.5, 3], [24, 1.5, 7], [21.5, 1.5, 10], [43, 1.5, 2], [44.5, 1.5, 8], [42, 1.5, 12]], 7) : shafts(stage, noise, [[-8, -0.35, -30], [4, -0.35, -29], [14, -0.35, -31]], 5);
+    drips(stage, lips.filter((l) => first || (Math.abs(l.at[0]) < 29 && Math.abs(l.at[2] - 13) < 72)), hanging); crumbs(stage, first ? FLOORS : SEAS, snow, first ? 1.5 : 0.8);
+    if (first) { falls(stage, FALLS, hanging); decorateGlacier(stage, loose); fringe(stage, eaves, hanging); rubble(stage, feet.filter(({ at: [x, , z] }) => Math.abs(x) > 4.2 || z < 4 || z > 12), loose, 0.1); beams(stage, noise, new Vector3(0, 17, 8), HALL_SUN, [[3.1, 0, 0], [1.6, 1.2, 0.8], [1, -1.6, -1], [0.7, 0.4, 1.9]], 20); }
+    else { decorateSea(stage, loose, feet, this.pressed!); const near: V3[] = [], random = chance(8); for (let n = 0; n < 2600; n++) { const x = (random() - 0.5) * 58, z = random() < 0.5 ? -37.2 - random() ** 2 * 5 : -23.8 + random() ** 2 * 5; if (rough(x * 1.6, 9, z * 1.6) > 0.56) near.push([x, 0, z]); } flowers(stage, near, snow); }
   }
 
   /** Draws the boxes of ice: floes, loose slabs, thin walls, blocks and gates. */
@@ -93,11 +111,17 @@ export class Nature {
     if (b.kind === 'floe') { const f = stage.models.floe.clone(); f.scale.set(size[0] / 5.3, 1.45, size[2] / 4.9); f.position.y = size[1] / 2 - 0.31 * 1.45 + 0.1; group.add(f); return group; }
     const m = this.kinds[b.kind];
     if (!m || (!stage.first && (b.kind === 'block' || b.kind === 'gate'))) return undefined;
-    group.add(new Mesh(b.kind === 'crumble' ? plate(size, b.min[0] + b.min[2], 0.2) : wornBox(size, b.kind === 'cracked' ? 0.3 : b.kind === 'gate' ? 0.05 : 0.12, b.min[0]), m));
-    if (b.kind === 'gate') paws(group, size, this.frost);
+    group.add(new Mesh(b.kind === 'gate' ? carved(size, 0.06, b.min[0], size[1] * 0.03, Math.min(size[0], size[1]) * 0.29, 0.09) : b.kind === 'crumble' ? plate(size, b.min[0] + b.min[2], 0.2) : wornBox(size, b.kind === 'cracked' ? 0.3 : 0.14, b.min[0], 0.1), m));
     return group;
   };
 
+  /** Chooses the water or the wet floor that mirrors: only one at a time. */
+  private mirror(eye: Vector3, zone: string) {
+    const { first } = this.stage, wet = this.stage.scene.background !== null;
+    if (wet || LITE.value) return this.mirrors.draw(undefined, false);
+    if (!first) return eye.z < 5 && eye.z > -75 && zone === 'The Frozen Sea' ? this.mirrors.draw(eye.z < -22 && eye.z > -52 ? -0.35 : 0, eye.z < -22) : this.mirrors.draw(undefined, false);
+    if (zone === 'The Broken Shore') this.mirrors.draw(0, true); else if (zone === 'The Drowned Passage' && eye.y < 8) this.mirrors.draw(1.5, true); else if (zone === 'The Frozen Hall' || zone === 'Hall of Weights') this.mirrors.draw(2, false); else this.mirrors.draw(undefined, false);
+  }
   /** Below the surface there is no sky, only dark water. */
   sink(wet: boolean) { this.sky.dome.visible = !wet; this.stage.scene.background = wet ? new Color(0x0c4a58) : null; }
 
@@ -109,19 +133,31 @@ export class Nature {
     this.hemi.intensity = lerp(this.hemi.intensity, mood.sky * day, k); stage.scene.environmentIntensity = lerp(stage.scene.environmentIntensity, mood.all * (stage.first ? day : 1 + (0.82 - this.night) * 1.2), k); this.sun.intensity = 2.7 * (1 - night * 0.58);
     this.sun.color.set(0xffe2bf).lerp(new Color(0xa8cbe6), night);
     if (night > 0) this.fog.color.lerp(new Color(0x14232f), Math.min(1, night * k * 3 * this.light));
+    const wetEye = stage.scene.background !== null;
     // The haze at the horizon is that of the open air, also seen from a cave.
     this.haze.lerp(new Color(MOOD[game.level.zones.at(stage.first ? 0 : -1)!.name]!.fog).lerp(new Color(0x14232f), night * 0.85), k);
-    this.sky.update(f.time, night, f.eye, this.haze); this.dust.update(f.time, f.eye, clamp((0.6 - this.light) * 1.5, 0, 0.5));
+    this.sky.update(f.time, night, f.eye, this.haze); this.horizon.update(f.eye, this.toSun, this.haze, night, wetEye); this.dust.update(f.time, f.eye, wetEye ? 1 : clamp((0.6 - this.light) * 1.5, 0, 0.5)); this.shine(wetEye ? 1 : 0);
+    const open = zone.name === 'The Frozen Sea' ? 0.3 : zone.name === 'Pump Station Nine' ? 0.16 : 0; this.drift.update(f.time, f.eye, stage.first ? 2 : 0, open, new Color(0xc9e0f0).lerp(new Color(0x9cc4e6), night).multiplyScalar(1 - night * 0.6));
     // The light turns while she is in the passage between the shore and the hall.
     if (stage.first) this.toSun.lerp(zone.name === 'Pump Station Nine' ? CRATER_SUN : zone.sky < 0.5 ? HALL_SUN : SUN, k).normalize();
     const step = 60 / 2048 * 8, s = (v: number) => Math.round(v / step) * step;
     this.sun.target.position.set(s(f.focus[0]), s(f.focus[1]), s(f.focus[2])); this.sun.position.copy(this.sun.target.position).addScaledVector(this.toSun, 70);
     TIDE.value = f.time;
+    this.mirror(f.eye, zone.name);
     for (const w of this.water) { w.userData.uniforms.uDay.value = (1 - night * 0.8) * (w === this.water[0] ? 1 : 0.35); }
     this.water[0]!.userData.uniforms.uFreeze.value = this.freeze;
     const moving = game.level.boxes.find((b) => b.id === 'floe-2'); if (moving) { this.shores.moving.x = (moving.min[0] + moving.max[0]) / 2; this.shores.moving.y = (moving.min[2] + moving.max[2]) / 2; }
   }
 }
+
+/** The four pillars of the hall are fluted, as if water had run down them for a thousand years. */
+const flutes = ([x, y, z]: V3) => { const c = [[-9.75, 0.25], [-9.75, 15.75], [9.75, 1.75], [9.75, 18.25]].find(([a, b]) => Math.abs(x - a!) < 1.3 && Math.abs(z - b!) < 1.3); return c && y > 2.1 ? 0.12 + 0.24 * Math.abs(Math.sin(((x - c[0]!) + (z - c[1]!)) * 3.3 + Math.sin(y * 0.5) * 0.3)) * Math.min(1, (y - 2) * 0.8) : 0; };
+
+/** Where loose snow lies: x and z from and to, height, whether it is a cave. */
+const FLOORS: Floor[] = [[-12, 12, -27, -20, 1, false], [-10, -2, -20, -16, 3.6, false], [0, 10, -20, -16, 6.2, false], [4, 9, -16, -2.5, 6.2, true], [-14, 14, -6, 22, 2, true], [-6, 6, 18, 22, 8, true], [-36, -14, -2, 10, 2, true], [-32, -16, 10, 18, 2, true], [-36, -32, 10, 18, 7, true], [14, 19, -2, 14, 2, true], [47, 58, 2, 14, 2, true], [40, 58, 14, 20, 2, true], [-2.5, 2.5, 22, 36, 2, true], [-22, 22, 36, 75, 2, false], [-9, 9, 75, 82, 5, false]];
+const SEAS: Floor[] = [[-30, 30, -60, -37, 0, false], [-30, 30, -24, 0, 0, false], [-30, -9.2, 0, 86, 0, false], [9.2, 30, 0, 86, 0, false], [-9, 9, 76.5, 86, 0, false]];
+/** Frozen waterfalls in hall, side halls and passages. */
+const FALLS = [[-13.98, 8.5, 1.8, 2, 2.4, Math.PI / 2], [-13.98, 11, 12.5, 2, 3, Math.PI / 2], [13.98, 9.5, 14, 2, 2.8, -Math.PI / 2], [13.98, 7, -1.5, 2, 2, -Math.PI / 2], [-9.5, 9, 21.98, 2, 3, Math.PI], [9, 10.5, 21.98, 2, 3.2, Math.PI], [-6, 10, -5.98, 2, 2.6, 0], [-35.98, 8, 3.5, 2, 3, Math.PI / 2], [-20, 7.5, 17.98, 2, 2.6, Math.PI], [-24, 9, -1.98, 2, 3, 0], [-31.98, 6.9, 13.5, 2, 2.4, Math.PI / 2], [57.98, 9, 11, 2, 3, -Math.PI / 2], [52, 10, 19.98, 2, 3.4, Math.PI], [17.4, 7.5, 13.98, 2, 1.8, Math.PI], [-2.48, 5.5, 28, 2, 1.8, Math.PI / 2], [2.48, 5.8, 32.5, 2, 1.8, -Math.PI / 2]] as const;
 
 const UP = new Vector3(0, 1, 0);
 function bergs(stage: Stage, list: readonly (readonly [number, number, number, number])[]) {
@@ -147,12 +183,12 @@ function decorateGlacier(stage: Stage, loose: Material) {
   pieces(stage, loose, bits, false);
   // Clear crystals hold the light in the caves.
   const at = [
-    [4.6, 6.2, -7, 0], [-13, 2, -4.6, 0], [13, 2, 20.6, 0], [-13, 2, 11, 0], [13, 2, 11.5, 0], [-9.6, 2, 18.6, 0], [-34.6, 2, -0.8, 0], [-17.2, 2, 16.8, 0], [-35, 7, 11, 0], [-22, 2, -1.2, 0], [-26.2, 2, 22.2, 0],
-    [17, 2, 13, 1], [17, 2, -1, 1], [25, -6, 1.2, 1], [29.5, -6, 4.6, 1], [36.5, -6, 7.4, 1], [46, -6, 12.5, 1], [57, 2, 8, 1], [48.5, 2, 13.6, 1], [57, 2, 18.6, 1], [57, 4.8, -3, 1], [46, 9.2, 19, 1], [28, 10, 12.6, 0], [17, 10, 15.4, 0],
-    [1.9, 2, 25, 0], [-1.9, 2, 31, 0],
+    [4.75, 6.2, -7.4, 0], [-12.9, 2, -4.7, 0], [12.9, 2, 20.7, 0], [-13, 2, 11, 0], [-34.8, 2, -0.9, 0], [-17.1, 2, 16.9, 0], [-35.1, 7, 11, 0], [-26.3, 2, 22.3, 0],
+    [16.9, 2, 13.1, 1], [25, -6, 1.2, 1], [36.5, -6, 7.4, 1], [46, -6, 12.5, 1], [57.1, 2, 8, 1], [48.6, 2, 13.7, 1], [57, 4.8, -3, 1], [28, 10, 12.6, 0], [1.9, 2, 31, 0],
   ] as const;
-  many(stage, crystals(), iceMaterial(noise, { snow: 0, deep: 0x8cc4d8, light: 0xe6f5fa, glow: 0.42, wet: 0.6, own: true, size: 0.3, dust: 0 }, stage.models.photos), at.map(([x, y, z]) => ({ at: new Vector3(x, y - 0.02, z), turn: new Quaternion().setFromAxisAngle(UP, x * 1.7 + z), size: new Vector3(1, 1, 1) })), false);
-  for (const [x, y, z, c] of at) stage.lamp(new Vector3(x, y + 1.7, z), c ? 0xa3dbdc : 0xa9d6ee, 11, () => 1);
+  const clear = iceMaterial(noise, { snow: 0.25, deep: 0x4f9dbb, light: 0xe2f1f6, glow: 0.13, wet: 0.9, own: true, size: 0.42, dust: 0, clear: 1 }, stage.models.photos);
+  for (const kind of [0, 1, 2]) many(stage, shards(kind + 2), clear, at.filter((_, n) => n % 3 === kind).map(([x, y, z]) => ({ at: new Vector3(x, y - 0.02, z), turn: new Quaternion().setFromAxisAngle(UP, x * 1.7 + z), size: new Vector3(1.1, 1.1, 1.1) })), true);
+  for (const [x, y, z, c] of at) stage.lamp(new Vector3(x, y + 2.5, z), c ? 0x8fd0d6 : 0x98cce8, 6.5, () => 1);
   // The old bear of ice above the north gate.
   const statue = clone(stage.models.bear.scene), old = iceMaterial(noise, { snow: 0.75, deep: 0x4f8dab, light: 0xc9dee7, glow: 0.06, wet: 0.2, size: 0.5 }, stage.models.photos);
   statue.traverse((o) => { if (o instanceof SkinnedMesh) { o.frustumCulled = false; if ((o.material as Material).name !== 'bear-coat') o.visible = false; else { o.material = old; o.castShadow = o.receiveShadow = true; } } });
@@ -160,7 +196,8 @@ function decorateGlacier(stage: Stage, loose: Material) {
   stage.lamp(new Vector3(0, 9.5, 14.5), 0xc4e4f4, 24, () => 1);
 }
 
-function decorateSea(stage: Stage, loose: Material, feet: Spot[]) {
+function decorateSea(stage: Stage, loose: Material, feet: Spot[], ice: Material) {
+  heaps(stage, ice);
   const random = chance(29);
   bergs(stage, [[-95, -50, 1.7, 0.4], [102, -20, 2, 2.4], [-110, 70, 2.2, 1.2], [95, 125, 2.4, 3.3], [-40, 160, 2.6, 2], [40, -150, 2, 0.9]]);
   const bits: Parameters<typeof many>[3] = [], put = (x: number, z: number, s: number, y = 0) => bits.push({ at: new Vector3(x, y + s * 0.1, z), turn: new Quaternion().set(random() - 0.5, random() - 0.5, random() - 0.5, random() - 0.5).normalize(), size: new Vector3(s, s * (0.35 + random() * 0.3), s) });
@@ -174,14 +211,11 @@ function decorateSea(stage: Stage, loose: Material, feet: Spot[]) {
   rubble(stage, feet, loose, 0.16, bits);
 }
 
-/** A paw cut into both sides of a gate; frost has settled in the hollow. */
-function paws(group: Group, size: V3, m: Material) {
-  const k = Math.min(size[0], size[1]) * 0.27, pad = new Shape();
-  pad.moveTo(-0.5, -0.28); pad.bezierCurveTo(-0.62, 0.12, -0.24, 0.3, 0, 0.32); pad.bezierCurveTo(0.24, 0.3, 0.62, 0.12, 0.5, -0.28); pad.bezierCurveTo(0.42, -0.52, 0.18, -0.44, 0, -0.42); pad.bezierCurveTo(-0.18, -0.44, -0.42, -0.52, -0.5, -0.28);
-  const sole = new ShapeGeometry(pad, 10);
-  for (const side of [-1, 1]) {
-    const put = (d: Mesh, x: number, y: number) => { d.position.set(x * k * side, y * k, side * (size[2] / 2 + 0.012)); if (side < 0) d.rotation.y = Math.PI; group.add(d); };
-    const p = new Mesh(sole, m); p.scale.setScalar(k); put(p, 0, -0.12);
-    for (const [x, y, r, t] of [[-0.62, 0.42, 0.15, 0.4], [-0.23, 0.7, 0.17, 0.12], [0.23, 0.7, 0.17, -0.12], [0.62, 0.42, 0.15, -0.4]] as const) { const d = new Mesh(new CircleGeometry(r * k, 24), m); d.scale.y = 1.4; put(d, x, y); d.rotation.z = t; }
-  }
+/** Along the shore the pack has pushed broken plates up against the land. They fill the hollow that the wall leaves, so nothing is in her way. */
+function heaps(stage: Stage, ice: Material) {
+  const random = chance(57), shapes = Array.from({ length: 7 }, (_, n) => { const size: V3 = [2.6 + random() * 1.4, 1 + random() * 2.4, 4 + random() * 4]; return { g: pile(size, n * 5.3 + 2), size }; }), all: Parameters<typeof many>[3][] = shapes.map(() => []);
+  const put = (x: number, z: number, along: number, k: number, tall: number) => { const { size } = shapes[k]!; all[k]!.push({ at: new Vector3(x, size[1] * tall / 2 - 0.15, z), turn: new Quaternion().setFromAxisAngle(UP, along + (random() - 0.5) * 0.3 + (random() < 0.5 ? Math.PI : 0)).multiply(new Quaternion().set((random() - 0.5) * 0.22, 0, (random() - 0.5) * 0.3, 1).normalize()), size: new Vector3(1, tall, 1) }); };
+  for (const side of [-1, 1]) for (let z = -57; z < 84; z += 3 + random() * 5) { if (z > -39 && z < -22) continue; const k = Math.floor(random() * 7), { size } = shapes[k]!; put(side * (30.5 + size[0] / 2), z, 0, k, 0.6 + random() * 0.8); if (random() < 0.5) put(side * (32.5 + size[0] / 2), z + 2, 0, (k + 3) % 7, 1.1 + random() * 0.9); }
+  for (const far of [-60, 86]) for (let x = -27; x < 28; x += 4 + random() * 4) { const k = Math.floor(random() * 7), { size } = shapes[k]!; put(x, far + Math.sign(far) * (size[0] / 2 + 0.5), Math.PI / 2, k, 0.6 + random() * 0.7); }
+  shapes.forEach(({ g }, k) => { spread(stage, g, ice, all[k]!, true, 40, true); });
 }
