@@ -3,6 +3,7 @@ import type { Plugin } from 'vite';
 import { MODEL_IDS, SOUND_IDS } from './src/assets/ids.ts';
 import { defineConfig } from 'vitest/config';
 import { configuredBear, stagedBearPlugin } from './staged-bear.mjs';
+import { staticBuildStage, configuredStaticBear, staticOutDir, staticBearPlugin, legacyBuildPlugin } from './static-bear.mjs';
 
 /** The built page may only talk to its own origin; the browser enforces it. Textures inside a model arrive as blobs made by the page itself. */
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self'; base-uri 'none'; form-action 'none'";
@@ -33,21 +34,27 @@ const contentPolicy: Plugin = {
 const found = (file: string) => existsSync(new URL(`drafts/${file}`, import.meta.url));
 const drafts = MODEL_IDS.filter((id) => found(`${id}.glb`)), sounds = SOUND_IDS.filter((id) => found(`${id}.wav`));
 
-export default defineConfig(({ command, isPreview }) => {
-  const staged = configuredBear({ command, isPreview, drafts, sounds });
+export default defineConfig(({ command, mode, isPreview }) => {
+  const stage = staticBuildStage({ command, mode, isPreview });
+  const staticSelection = stage ? configuredStaticBear({ stage, drafts, sounds }) : null;
+  const staged = staticSelection ? null : configuredBear({ command, isPreview, drafts, sounds });
   return ({
   base: './',
+  ...(staticSelection ? { publicDir: false as const } : {}),
   define: {
+    'import.meta.env.ARCTIC_LEAP_STATIC_STAGE': JSON.stringify(staticSelection?.stage ?? ''),
     'import.meta.env.ARCTIC_LEAP_STAGED_BEAR': JSON.stringify(staged?.file ?? ''),
     DRAFT_MODELS: JSON.stringify(command === 'serve' && !isPreview ? drafts : []),
     DRAFT_SOUNDS: JSON.stringify(command === 'serve' && !isPreview ? sounds : []),
   },
-  plugins: [contentPolicy, fixtureIsolation, ...(staged ? [stagedBearPlugin(staged)] : [])],
+  plugins: [contentPolicy, fixtureIsolation, ...(staged ? [stagedBearPlugin(staged)] : []),
+    ...(staticSelection ? [staticBearPlugin(staticSelection)] : [legacyBuildPlugin()])],
   test: { include: ['tests/**/*.test.ts'] },
   // Loaded on demand by the game; finding them late would reload the page while it starts.
   optimizeDeps: { include: ['three', 'three/webgpu', 'three/tsl', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/utils/SkeletonUtils.js', 'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/libs/meshopt_simplifier.module.js'] },
   server: { port: 5173, strictPort: true, watch: { ignored: ['**/gpu-ci-results/**', '**/test-results/**', '**/playwright-report/**'] } },
   preview: { port: 4173, strictPort: true },
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 900,
+    ...(staticSelection ? { outDir: staticOutDir(staticSelection.stage), emptyOutDir: true, copyPublicDir: false } : {}) },
 });
 });

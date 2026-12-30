@@ -55,15 +55,17 @@ Run from repository root: `node games/arctic-leap/factory/polar_bear_stages.cjs 
 
 ## Local runtime selection (ENV-02)
 
-Explicit local Vite development-server selection uses `ARCTIC_LEAP_BEAR_STAGE=DEV` or `TST` and optional exact `ARCTIC_LEAP_BEAR_COMMIT` (defaults to HEAD). See [game instructions](../game/README.md#staged-polar-bear-preview-env-02). Node tooling uses the ENV-01 byte verifier, verifies runtime readback, rejects URI-backed GLB resources, and serves the pinned bear only from a digest-addressed local endpoint. The browser never imports Factory code. Local derivatives are regenerated only for the selected bear. Empty or invalid selections, drafts, PRD, non-loopback serving and staged static builds are rejected. The unconfigured legacy mode remains unchanged until migration.
+Explicit local Vite development-server selection uses `ARCTIC_LEAP_BEAR_STAGE=DEV` or `TST` and optional exact `ARCTIC_LEAP_BEAR_COMMIT` (defaults to HEAD). See [game instructions](../game/README.md#staged-polar-bear-preview-env-02). Node tooling uses the ENV-01 byte verifier, verifies runtime readback, rejects URI-backed GLB resources, and serves the pinned bear only from a digest-addressed local endpoint. The browser never imports Factory code. Local derivatives are regenerated only for the selected bear. Empty or invalid selections, drafts, PRD and non-loopback serving are rejected. Static packaging uses a separate explicit build mode. The unconfigured legacy mode remains unchanged until migration.
 
 This is an isolated preview, not qualification: a TST record identifies its recorded game commit/settings/backend but the preview does not attest that the live checkout or actual browser matches. Exact build/runtime verification and deployment isolation remain separate.
 
-## Build and deployment contract (implementation pending)
+## Build and deployment contract
 
 Use an explicit build-stage selector; local development/demo and ordinary integration tests default to DEV, acceptance and release qualification select TST, and release builds require PRD. Resolve exact stage records and verify hashes/dependencies before packaging. Reject missing, invalid, cross-stage or unqualified production selection; no silent fallback to DEV/TST. Non-release packages must be clearly marked and isolated from production deployment. Keep Factory and game code independent: game consumes resolved asset data only. Do not expose editable masters or review evidence in runtime bundles. No new paid service or external runtime dependency.
 
-ENV-02 provides explicit local preview selection only. Static build guards, packaging, CI gates, trusted receipt service and production runtime replacement remain unimplemented. Implement and verify these through separate scoped engineering PRs before loading staged assets or enabling release. Existing approved models and runtime remain unchanged.
+ENV-03 adds isolated DEV/TST static outputs via `npm run build:dev` and `npm run build:tst`. The output is fixed to `game/dist-staged/dev/` or `game/dist-staged/tst/`; public copying is disabled. The exact integrated GLB and its sibling `.levels` derivative must be bound to the same immutable Git snapshot, with the derivative listed in the DEV dependencies. Package only runtime data, not editable sources or evidence; verify the emitted asset hashes and mark all staged builds NON-RELEASE with `build-stage.json`. The legacy `npm run build` remains available for existing prototype CI but is explicitly LEGACY/non-release. `npm run build:prd` and `npm run verify:release` fail closed while trusted PRD verification is unavailable.
+
+Packaging is not independent acceptance: TST build records retain both the recorded game commit and the checkout commit, and actual backend/settings/qualification remain unverified. External deployment gate activation, exact-build qualification, promotion, rollback and trusted production receipt verification remain separate work. See [game build instructions](../game/README.md#isolated-staged-static-builds-env-03). Existing approved model bytes are unchanged.
 
 ## Initial migration
 

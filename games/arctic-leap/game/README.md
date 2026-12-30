@@ -81,7 +81,23 @@ ARCTIC_LEAP_BEAR_STAGE=TST npm run dev
 
 On PowerShell, set `$env:ARCTIC_LEAP_BEAR_STAGE = 'DEV'` before running `npm run dev` and remove it afterward with `Remove-Item Env:ARCTIC_LEAP_BEAR_STAGE`. Optional `ARCTIC_LEAP_BEAR_COMMIT` selects a full 40-character selection commit; otherwise HEAD is pinned at server startup. Restart the server to select another revision. An empty or invalid pointer, unavailable Git object, incompatible GLB framing, draft conflict or PRD request is an error, never a fallback. The selected bear alone uses generated local geometry derivatives; the fish and ice retain their existing approved models and derivatives. No editable source or evidence is served by the stage endpoint.
 
-The title identifies the non-release stage and exact record revision; TST also shows its recorded game commit. A preview is not exact-build qualification: the running checkout/settings/backend may differ from the TST record, and these must be verified separately. Local staged selection does not yet support static builds, hosted demos, or production. Unconfigured legacy development and builds remain unchanged until ENV-03. Do not mix with factory drafts or `?shapes`. Run `npm run test:staged-bear` for synthetic selector and middleware regression tests.
+The title identifies the non-release stage and exact record revision; TST also shows its recorded game commit. A preview is not exact-build qualification: the running checkout/settings/backend may differ from the TST record, and these must be verified separately. Local staged selection is separate from the isolated static builds below. Unconfigured legacy development remains unchanged. Do not mix with factory drafts or `?shapes`. Run `npm run test:staged-bear` for synthetic selector and middleware regression tests.
+
+## Isolated staged static builds (ENV-03)
+
+| Command | Destination | Purpose |
+| --- | --- | --- |
+| `npm run build` | `dist/` | Legacy prototype and existing CI; non-release |
+| `npm run build:dev` | `dist-staged/dev/` | Playable DEV review artifact |
+| `npm run build:tst` | `dist-staged/tst/` | Frozen TST bear review artifact |
+| `npm run build:prd` | None | Fails until trusted PRD authority exists |
+| `npm run verify:release` | None | Fails until trusted production verification exists |
+
+DEV/TST builds require a populated valid stage pointer, available exact Git objects, a clean game/Factory checkout, and no local drafts. Optionally set `ARCTIC_LEAP_BEAR_COMMIT` to an exact selection commit. Do not set a conflicting stage environment. Unlike local Vite selection, the static build needs the integrated GLB's sibling `.levels` file from the same immutable Git snapshot, included as an exact hash-bound dependency in its DEV stage record. PB-11 must produce it with the game’s existing derivative generator (`addLevels`, `addFurBase`, `packLevels`); do not reuse legacy bear derivatives. The loader still verifies geometry compatibility at startup.
+
+The staged output contains only the chosen bear runtime pair and the four companion model pairs from the game checkout, along with compiled game code. The normal public directory is not copied. Output cannot be redirected to `dist/` or the other stage. Each build has a visible NON-RELEASE title and `build-stage.json` containing stage, selection revision/commit, game checkout commit, recorded TST game commit, asset hashes and `releaseEligible: false`. Emitted asset hashes are checked after writing. For local review, clear stage environment variables and run `npm run preview -- --outDir dist-staged/dev` (or `dist-staged/tst`). Do not deploy either output as production.
+
+A TST artifact is not qualified merely because it was packaged: the recorded and running game/backend/settings must still be independently reconciled, and the marker deliberately says UNVERIFIED. Existing `dist/` builds are labeled LEGACY/non-release without changing their model files. The explicit PRD build and release check reject all inputs until trusted production verification is implemented. No external deployment pipeline is activated or enforced by this increment.
 
 ## Factory drafts
 Drafts on this computer replace the models of the game, for trying out new versions.
