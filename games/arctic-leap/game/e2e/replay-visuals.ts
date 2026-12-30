@@ -68,6 +68,7 @@ export async function captureVisualCheckpoint(page: Page, info: TestInfo, scenar
     const canvas = document.querySelector<HTMLCanvasElement>('#game canvas')!;
     const drawn = view.drawn();
     return { state: structuredClone(view.state()), aim: view.aim(), graphics: view.graphics(), camera: view.renderedCamera(),
+      bearLighting: view.bearLighting(),
       drawn: { quality: drawn.quality, width: canvas.width, height: canvas.height, passes: drawn.passes },
       viewport: { width: innerWidth, height: innerHeight, devicePixelRatio } };
   });
@@ -93,5 +94,5 @@ export async function captureVisualCheckpoint(page: Page, info: TestInfo, scenar
     throw new Error('Screenshot dimensions differ from viewport: ' + name);
   await info.attach(name, { path, contentType: 'image/png' });
   return { ...checkpoint, file: name, bytes: bytes.byteLength, sha256: sha256(bytes), width, height,
-    aim: before.aim, graphics: before.graphics, drawn: before.drawn, viewport: before.viewport, camera: before.camera };
+    aim: before.aim, graphics: before.graphics, drawn: before.drawn, viewport: before.viewport, camera: before.camera, bearLighting: before.bearLighting };
 }

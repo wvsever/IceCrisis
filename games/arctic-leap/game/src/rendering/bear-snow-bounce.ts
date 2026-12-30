@@ -77,3 +77,20 @@ export function smoothBearSnowBounce(previous: number | undefined, target: numbe
   const weight = night ? Math.min(1, dt * 5) : -Math.expm1(-dt * 5);
   return from + (target - from) * weight;
 }
+
+/** Debug-only receipt of inputs actually bound for a presented frame. Null
+ * coverage denotes the existing night policy. Never an authoritative state. */
+export interface BearLightingFrame {
+  tick: number;
+  mode: BearMode;
+  profile: string;
+  time: number;
+  seconds: number;
+  origin: Vec3;
+  coverage: number | null;
+  previous: number | null;
+  target: number;
+  smoothed: number;
+  nightMultiplier: number | null;
+  applied: { strength: number; ground: number[] };
+}

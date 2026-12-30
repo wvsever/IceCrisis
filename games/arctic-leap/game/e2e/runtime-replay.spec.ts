@@ -8,6 +8,7 @@ import { buildCourseWitness } from '../src/world/course-witness';
 import { compareReplays, REPLAY_CONTRACT_VERSION } from './replay-contract';
 import { driveTape, restartAndExit, startReplay, tickMs } from './replay-harness';
 import { captureVisualCheckpoint, planVisualCheckpoints } from './replay-visuals';
+import { summarizeBearLighting } from './bear-lighting-witness';
 
 type Harness = Window & { arcticLeap: DebugView; gpu10Frame: (delta: number) => void };
 const seed = 20261227;
@@ -119,10 +120,16 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
 
   const checkpoints = planVisualCheckpoints(identity.course, tape, 'recovery');
   const visuals: Awaited<ReturnType<typeof captureVisualCheckpoint>>[] = [];
-  const { actualControls, trace } = await driveTape(page, identity.course, tape, {
-    ticks: checkpoints.map(c => c.tick),
+  const { actualControls, trace, lightingFrames } = await driveTape(page, identity.course, tape, {
+    ticks: checkpoints.map(c => c.tick), lighting: 'daylight',
     async at(tick) { visuals.push(await captureVisualCheckpoint(page, info, 'recovery', checkpoints.find(c => c.tick === tick)!)); },
   });
+  expect(lightingFrames.length).toBe(tape.length+1);
+  const lightingSummary = summarizeBearLighting(lightingFrames);
+  expect(lightingSummary.map(s=>s.mode)).toEqual(['ice','air','swim','climb']);
+  expect(lightingFrames[0]!.applied.strength).toBeGreaterThan(1);
+  expect(lightingSummary.find(s=>s.mode==='swim')!.applied.min).toBeLessThan(lightingFrames[0]!.applied.strength);
+  for (const visual of visuals) expect(visual.bearLighting).toEqual(lightingFrames[visual.tick]);
   expect(visuals.map(v => v.tick)).toEqual(checkpoints.map(c => c.tick));
 
   const modes = trace.map(s => s.bear.mode).filter((mode, i, all) => i === 0 || mode !== all[i - 1]);
@@ -139,12 +146,12 @@ test('the playable game replays a deliberate miss, swim and climb from its origi
   const drawn = await page.evaluate(() => (window as unknown as Harness).arcticLeap.drawn());
   expect(drawn.passes.main.calls).toBeGreaterThan(0);
 
-  const restarted = await restartAndExit(page, initial);
+  const restarted = await restartAndExit(page, initial, true);
 
   const path = info.outputPath('runtime-recovery-replay.json');
   await writeRuntimeEvidence(path, {
     schema: 2, replayContractVersion: REPLAY_CONTRACT_VERSION, seed: recoverySeed, browser: browser.version(), actualBackend: identity.graphics.backend,
-    viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, restarted, visuals,
+    viewport: page.viewportSize(), quality: 'low', identity, initial, plannedTape: tape, actualControls, trace, events, restarted, visuals, lightingFrames, lightingSummary,
     methodology: 'Uninterrupted spawn-to-recovery witness, translated into synthetic DOM input at fixed RAF ticks. Every actual state compared to the simulation oracle with 1e-8 absolute continuous tolerance. No state injection.',
     limitations: ['One WebGL 2 quality preset; not cross-backend equivalence', 'No successful catch in this recovery tape', 'Synthetic frame timing; not a performance measurement or artistic acceptance'],
   });
