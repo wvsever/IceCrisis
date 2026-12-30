@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { UnsupportedCaptureError } from '../e2e/capture-eligibility';
 import { validateCapturePlan, verifyPng, requireStagedCaptureManifest, type CaptureSettings } from '../e2e/visual-capture-contract';
 
 const settings: CaptureSettings = { seed: 20261227, backend: 'webgl2', quality: 'low', light: 'daylight',
@@ -113,5 +114,21 @@ describe('frozen camera batch plan', () => {
     expect(() => validateCapturePlan({...batch,diagnosticSurface:undefined},cases)).toThrow('requires isolated');
     expect(() => validateCapturePlan({...batch,diagnosticPose:'metrics'},cases)).toThrow('requires isolated');
     expect(() => validateCapturePlan({...batch,diagnosticView:'rear'},cases)).toThrow('matching first');
+  });
+});
+
+describe('unsupported capture classification', () => {
+  it('distinguishes known unsupported combinations from malformed settings', () => {
+    const diagnostic = { ...settings, diagnosticView: 'front' as const, backend: 'webgpu' as const };
+    const cases = [{ ...spawn, hud: false }];
+    for (const [plan, reason] of [
+      [{ ...diagnostic, diagnosticSurface: 'wireframe' }, 'wireframe-requires-webgl2'],
+      [{ ...diagnostic, diagnosticPose: 'skeleton' }, 'skeleton-requires-webgl2'],
+    ] as const) {
+      try { validateCapturePlan(plan, cases); throw Error('Accepted unsupported plan'); }
+      catch (error) { expect(error).toBeInstanceOf(UnsupportedCaptureError); expect(error).toMatchObject({ code: reason }); }
+    }
+    expect(() => validateCapturePlan({ ...settings, seed: -1 }, [spawn])).not.toThrow(UnsupportedCaptureError);
+    expect(() => validateCapturePlan({ ...settings, seed: -1 }, [spawn])).toThrow('Invalid');
   });
 });
