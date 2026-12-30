@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene-layout",
+  "sceneId": "AF-LANDSCAPE-001",
+  "title": "Greenland Cinematic Fjord",
+  "origin": "On the water in the fjord mouth; -Z is up-fjord, +X is right, sea level is Y = 0",
+  "extent": {"min": [-6000, -300, -11000], "max": [6000, 2000, 1000]},
+  "lodPolicies": [
+    {"id": "landform", "maxErrorPixels": 4, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [800, 2500]},
+    {"id": "glacier-ice", "maxErrorPixels": 3, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [600, 2000]},
+    {"id": "floe", "maxErrorPixels": 1.5, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50, "minSwitchDistancesMetres": [60, 250]}
+  ],
+  "tileSets": [
+    {"assetId": "AF-TERRAIN-001", "idPrefix": "terrain", "lodPolicy": "landform"},
+    {"assetId": "AF-GLACIER-001", "idPrefix": "glacier", "lodPolicy": "glacier-ice"}
+  ],
+  "floes": {
+    "assetId": "AF-SEAICE-001",
+    "lodPolicy": "floe",
+    "clearChannelHalfWidthMetres": 85,
+    "drift": "producer",
+    "keepOut": [
+      {"id": "waterline-camera", "x": 88, "z": -600, "radiusMetres": 14}
+    ],
+    "explicit": [
+      {"id": "waterline-floe-a", "part": "floe_04", "x": 66, "z": -624, "yawDegrees": 40, "scale": 1},
+      {"id": "waterline-floe-b", "part": "floe_08", "x": 50, "z": -664, "yawDegrees": 110, "scale": 1},
+      {"id": "waterline-floe-c", "part": "floe_02", "x": 72, "z": -688, "yawDegrees": 200, "scale": 1},
+      {"id": "waterline-brash-a", "part": "brash_13", "x": 75, "z": -636, "yawDegrees": 15, "scale": 1},
+      {"id": "waterline-brash-b", "part": "brash_12", "x": 76, "z": -616, "yawDegrees": 250, "scale": 1}
+    ]
+  },
+  "cameras": [
+    {"id": "fjord-overview", "purpose": "Wide overview: floes and near walls, channel, glacier and headwall", "position": [40, 220, 980], "target": [40, 130, -5000], "verticalFovDegrees": 42, "near": 1, "far": 14000},
+    {"id": "fjord-waterline", "purpose": "Low boat camera at the channel edge with floes beside the clear water", "position": [88, 3, -600], "target": [-90, 45, -2600], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
+    {"id": "fjord-bear", "purpose": "Third-person bear view on the west landing towards the glacier", "position": [-912, 10.2, -6325], "target": [-740, 24, -6900], "verticalFovDegrees": 50, "near": 0.1, "far": 14000},
+    {"id": "fjord-glacier", "purpose": "Mid-range view filled by the glacier front", "position": [-500, 16, -6520], "target": [-660, 42, -7040], "verticalFovDegrees": 40, "near": 0.3, "far": 14000},
+    {"id": "fjord-crevasse", "purpose": "Close view of seracs, fractures and ice material", "position": [-450, 92, -6950], "target": [-560, 46, -7060], "verticalFovDegrees": 45, "near": 0.3, "far": 14000},
+    {"id": "fjord-coast", "purpose": "Shoreline with wet rock, beach and snow on the east shore", "position": [512, 5, -2915], "target": [552, 16, -3120], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
+    {"id": "fjord-ridge", "purpose": "Distant ridge silhouettes and atmospheric depth", "position": [240, 250, -1500], "target": [3000, 1000, -5000], "verticalFovDegrees": 25, "near": 1, "far": 14000},
+    {"id": "fjord-seam", "purpose": "Tile joins and LOD changes on the near wall", "position": [307, 60, -1800], "target": [907, 170, -2000], "verticalFovDegrees": 50, "near": 0.3, "far": 14000}
+  ],
+  "lighting": {
+    "assetId": "AF-LIGHT-001",
+    "profiles": [
+      {"id": "neutral-overcast", "sunAzimuthDegrees": 215, "sunElevationDegrees": 32, "sunColour": [1, 0.98, 0.95], "sunIlluminanceLux": 12000, "sky": {"recipe": "overcast", "parameters": {"zenithScale": 1.15, "horizonScale": 0.9, "cloudCover": 0.7, "cloudLuminance": 4300}}, "haze": {"colour": [0.94, 0.97, 1], "densityPerMetre": 0.00004, "heightFalloffMetres": 900}, "weather": "overcast", "exposureEv100": 12.4},
+      {"id": "clear-daylight", "sunAzimuthDegrees": 155, "sunElevationDegrees": 28, "sunColour": [1, 0.94, 0.86], "sunIlluminanceLux": 82000, "sky": {"recipe": "clear", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 0.00004, "heightFalloffMetres": 1100}, "weather": "clear", "exposureEv100": 13.7},
+      {"id": "golden-hour", "sunAzimuthDegrees": 318, "sunElevationDegrees": 9, "sunColour": [1, 0.63, 0.34], "sunIlluminanceLux": 26000, "sky": {"recipe": "golden-hour", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 0.000032, "heightFalloffMetres": 900}, "weather": "clear", "exposureEv100": 11.7}
+    ]
+  },
+  "clearanceAnchors": [
+    {"id": "channel-mouth", "terrainAnchor": "channel-mouth", "radiusMetres": 85},
+    {"id": "channel-start", "terrainAnchor": "channel-start", "radiusMetres": 85},
+    {"id": "channel-middle", "terrainAnchor": "channel-middle", "radiusMetres": 85},
+    {"id": "glacier-viewpoint", "terrainAnchor": "glacier-viewpoint", "radiusMetres": 85},
+    {"id": "landing-1", "terrainAnchor": "shore-landing-1", "radiusMetres": 20},
+    {"id": "landing-2", "terrainAnchor": "shore-landing-2", "radiusMetres": 20},
+    {"id": "landing-3", "terrainAnchor": "shore-landing-3", "radiusMetres": 20}
+  ],
+  "adapters": [
+    {"game": "arctic-leap", "status": "untested"},
+    {"game": "ice-race", "status": "untested"},
+    {"game": "last-ice", "status": "untested"}
+  ],
+  "limitations": [
+    "Greenland-inspired artistic composition; not a real place and not surveyed geography.",
+    "No game adapter has been tested. Collision and navigation belong to the games.",
+    "Lighting has only been reviewed on a software renderer."
+  ]
+}

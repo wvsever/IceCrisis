@@ -13,6 +13,10 @@ Owner direction (30 December 2026): WebGPU is the mandatory default rendering ta
 
 This is a binding development policy, not a claim that all existing games have already migrated or qualified WebGPU.
 
+## Arctic Factory scope
+
+The separate [Arctic Factory](arctic-factory/README.md) provides the planned shared environment asset development pipeline. Follow [its agent instructions](arctic-factory/AGENTS.md) for all changes in that directory. Existing 2D and 3D Factory inventories, approval rules and production authority remain unchanged. Review-only development must follow the Arctic Factory lifecycle; no production activation or release authorization is implied by these plans. Root WebGPU-first and lossless binary transfer rules apply.
+
 ## Arctic Leap development exception
 
 For Arctic Leap 3D assets, the [development asset lane](games/arctic-leap/AGENTS.md#development-asset-lane-owner-directed) authorizes isolated review-only development PRs without production authority. Root 2D asset rules are unchanged. Lossless binary transfer remains mandatory.

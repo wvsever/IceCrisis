@@ -1,0 +1,64 @@
+// Small deterministic tileable textures made on the CPU: macro noise and water slopes. No downloads.
+import { DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
+
+function random(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function texture(data, size) {
+  const t = new DataTexture(data, size, size, RGBAFormat, data instanceof Uint16Array ? HalfFloatType : UnsignedByteType);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.colorSpace = NoColorSpace; t.anisotropy = 1; t.needsUpdate = true;
+  return t;
+}
+
+/** Four independent tileable fractal value noises, each normalised to 0..1. Half float: clouds magnify it a lot. */
+export function createNoiseTexture(size = 256, seed = 7) {
+  const data = new Uint16Array(size * size * 4);
+  for (let c = 0; c < 4; c++) {
+    const field = new Float32Array(size * size);
+    for (let o = 0, cells = 4, amp = 1; o < 6; o++, cells *= 2, amp *= 0.55) {
+      const rnd = random(seed * 131 + c * 17 + o), lattice = Float32Array.from({ length: cells * cells }, rnd);
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const u = x / size * cells, v = y / size * cells, i = Math.floor(u), j = Math.floor(v);
+        const f = (u - i) ** 2 * (3 - 2 * (u - i)), g = (v - j) ** 2 * (3 - 2 * (v - j));
+        const at = (a, b) => lattice[(b % cells) * cells + a % cells];
+        field[y * size + x] += amp * ((at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g);
+      }
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (const v of field) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    field.forEach((v, i) => { data[i * 4 + c] = DataUtils.toHalfFloat((v - lo) / (hi - lo)); });
+  }
+  return texture(data, size);
+}
+
+/** Tileable wave field: RG = slope (0.5 is flat), B = height. A sum of periodic sines with a wind-aligned spectrum. */
+export function createWaveTexture(size = 256, seed = 3) {
+  const rnd = random(seed), waves = [];
+  while (waves.length < 56) {
+    const k = 2 + Math.floor(22 * rnd() ** 1.6), a = rnd() * 2 * Math.PI;
+    const kx = Math.round(k * Math.cos(a)), ky = Math.round(k * Math.sin(a)), n = Math.hypot(kx, ky);
+    if (n < 2) continue;
+    // Capillary-gravity chop: mostly along +y, with enough cross waves to avoid visible stripes.
+    waves.push({ kx, ky, amp: (0.35 + 0.65 * Math.abs(ky / n)) / n ** 1.35, phase: rnd() * 2 * Math.PI });
+  }
+  const sx = new Float32Array(size * size), sy = new Float32Array(size * size), h = new Float32Array(size * size);
+  let max = 0, top = 0;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x;
+    for (const w of waves) {
+      const p = 2 * Math.PI * (w.kx * x + w.ky * y) / size + w.phase, c = w.amp * Math.cos(p);
+      sx[i] += w.kx * c; sy[i] += w.ky * c; h[i] += w.amp * Math.sin(p);
+    }
+    max = Math.max(max, Math.abs(sx[i]), Math.abs(sy[i])); top = Math.max(top, Math.abs(h[i]));
+  }
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    data[i * 4] = 127.5 + 127.5 * sx[i] / max; data[i * 4 + 1] = 127.5 + 127.5 * sy[i] / max;
+    data[i * 4 + 2] = 127.5 + 127.5 * h[i] / top; data[i * 4 + 3] = 255;
+  }
+  return texture(data, size);
+}

@@ -1,0 +1,85 @@
+// Real browser, real backend. Needs Chromium and a display: xvfb-run -a npm run test:browser
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { buildPage, capture, parseArguments } from '../../capture.mjs';
+import { launch } from '../../tools/browser.mjs';
+import { serve } from '../../tools/serve.mjs';
+import { writeFixture } from '../fixture.mjs';
+
+const COMMIT = 'a'.repeat(40), dist = fileURLToPath(new URL('../../dist', import.meta.url));
+let work, packageDir, scene, server;
+before(async () => {
+  process.env.AF_COMMIT = COMMIT;
+  work = await mkdtemp(join(tmpdir(), 'af-browser-')); packageDir = join(work, 'package');
+  scene = await writeFixture(packageDir, { cells: 16, textureSize: 32 });
+  await buildPage(COMMIT);
+  server = await serve({ dist, packageDir });
+});
+after(async () => { await server?.close(); await rm(work, { recursive: true, force: true }); });
+
+const open = async (kind, query, use) => {
+  const browser = await launch(kind);
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 180 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(`${server.origin}/?${new URLSearchParams(query)}`);
+    await page.waitForFunction(() => ['ready', 'failed', 'lost'].includes(window.__afReceipt?.state), null, { timeout: 240000 });
+    return await use(page, await page.evaluate(() => window.__afReceipt), errors);
+  } finally { await browser.close(); }
+};
+
+test('native WebGPU renders the verified package and writes a complete receipt', { timeout: 300000 }, async () => {
+  const out = join(work, 'webgpu');
+  const summary = await capture(parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-waterline:clear-daylight', '--size', '320x180', '--no-build']));
+  assert.deepEqual(summary.cases.map(c => c.problems), [[]]);
+  const record = JSON.parse(await readFile(join(out, 'fjord-waterline--clear-daylight.json'))), { receipt } = record;
+  assert.equal(receipt.backend.actual, 'webgpu'); assert.equal(receipt.backend.reversedDepth, true); assert.equal(receipt.backend.rendererRevision, '188');
+  assert.equal(receipt.package.scene.revision, scene.revision); assert.equal(receipt.package.assets.length, 4);
+  assert.ok(receipt.frame.triangles > 0 && receipt.lod.instances.length === scene.instances.length);
+  assert.deepEqual([record.image.width, record.image.height, record.commit], [320, 180, COMMIT]);
+});
+
+test('forced WebGPU fails, and draws nothing, when WebGPU is disabled', { timeout: 300000 }, () =>
+  open('webgl2', { mode: 'forceWebGPU', camera: 'fjord-waterline', profile: 'clear-daylight' }, async (page, receipt) => {
+    assert.equal(receipt.state, 'failed'); assert.equal(receipt.backend, null);
+    assert.match(receipt.failure, /webgpu-unavailable|backend-refused|initialization-failed/);
+    assert.match(await page.textContent('#status'), /could not start/);
+  }));
+
+test('WebGL 2 compatibility: automatic mode falls back and says so', { timeout: 300000 }, () =>
+  open('webgl2', { mode: 'auto', camera: 'fjord-waterline', profile: 'neutral-overcast' }, async (_, receipt, errors) => {
+    assert.deepEqual([receipt.state, receipt.backend?.requested, receipt.backend?.actual, receipt.errors, errors], ['ready', 'auto', 'webgl2', [], []]);
+  }));
+
+test('device loss is reported, stops rendering, and a restart recovers; disposal is final', { timeout: 400000 }, () =>
+  open('webgpu', { mode: 'forceWebGPU', camera: 'fjord-waterline', profile: 'neutral-overcast' }, async (page, receipt) => {
+    assert.equal(receipt.state, 'ready');
+    await page.evaluate(() => window.__afTest.loseDevice());
+    await page.waitForFunction(() => window.__afReceipt.state === 'lost');
+    assert.match(await page.evaluate(() => { try { window.__afTest.render(); return 'rendered'; } catch (e) { return e.message; } }), /runtime-lost/);
+    assert.equal(await page.evaluate(() => window.__afTest.restart()), 'ready');
+    assert.equal(await page.evaluate(() => window.__afReceipt.backend.actual), 'webgpu');
+    const end = await page.evaluate(async () => {
+      const { device } = window.__afTest;
+      const gone = device().lost;
+      window.__afTest.dispose();
+      return { state: window.__afTest.state(), device: (await gone).reason, ...window.__afTest.memory() };
+    });
+    assert.deepEqual([end.state, end.device], ['disposed', 'destroyed']);
+    // three keeps its own sky sphere, cube box and full-screen quad; the destroyed device frees their memory.
+    assert.ok(end.geometries <= 3 && end.textures <= 3, JSON.stringify(end));
+  }));
+
+test('a corrupted package never reaches the renderer', { timeout: 120000 }, async () => {
+  const { cp, readdir, writeFile } = await import('node:fs/promises');
+  const bad = join(work, 'bad'); await cp(packageDir, bad, { recursive: true });
+  const folder = join(bad, 'AF-TERRAIN-001', (await readdir(join(bad, 'AF-TERRAIN-001')))[0]), glb = await readFile(join(folder, 'terrain.glb'));
+  glb[glb.length - 5] ^= 255; await writeFile(join(folder, 'terrain.glb'), glb);
+  const good = server; server = await serve({ dist, packageDir: bad });
+  try { await open('webgpu', { mode: 'forceWebGPU' }, async (_, receipt) => { assert.equal(receipt.failure, 'hash-mismatch'); assert.equal(receipt.backend, null); }); }
+  finally { await server.close(); server = good; }
+});

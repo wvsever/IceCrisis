@@ -153,7 +153,7 @@ export class Game {
 
   private move(input: Input, act: boolean) {
     const { pos, vel } = this, grounded = this.mode === 'ground';
-    const slow = this.roaring > 0.5 ? 0.35 : 1, gust = this.gust(), belt = grounded ? this.floor?.belt : undefined;
+    const slow = this.roaring > 0.5 ? 0.35 : 1, gust = this.gust(), belt = grounded && !this.powerOff ? this.floor?.belt : undefined;
     const wx = input.x * TUNE.run * slow + gust[0] + (belt?.[0] ?? 0), wz = input.z * TUNE.run * slow + gust[2] + (belt?.[2] ?? 0);
     const a = (grounded ? TUNE.accel : TUNE.airAccel) * DT, dx = wx - vel[0], dz = wz - vel[2], d = len(dx, dz);
     if (d > 0) { const k = Math.min(1, a / d); vel[0] += dx * k; vel[2] += dz * k; }

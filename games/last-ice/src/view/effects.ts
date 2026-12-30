@@ -1,5 +1,6 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, NormalBlending, Points, Quaternion, RingGeometry, ShaderMaterial, Vector3, type Material } from 'three';
+import { AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type Material, type WebGLRenderer } from 'three';
 import type { V3 } from '../sim/solid';
+import { Pool, smokeAtlas } from './light-smoke';
 import { chunk } from './terrain';
 
 export function glowTexture(): CanvasTexture {
@@ -10,90 +11,71 @@ export function glowTexture(): CanvasTexture {
   return new CanvasTexture(c);
 }
 
-/** A soft clump with a ragged edge, for driven snow, spray and steam. */
-function clumpTexture(): CanvasTexture {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const x = c.getContext('2d')!; let s = 7; const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let n = 0; n < 44; n++) {
-    const a = random() * 6.3, r = random() ** 0.6 * 15, w = 8 + random() * 8, px = 32 + Math.cos(a) * r, py = 32 + Math.sin(a) * r, g = x.createRadialGradient(px, py, 0, px, py, w);
-    g.addColorStop(0, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-  }
-  return new CanvasTexture(c);
-}
-
-/** Soft round particles with their own size, colour and life. */
-class Pool {
-  readonly points: Points;
-  private readonly at: Float32Array; private readonly look: Float32Array; private readonly tint: Float32Array;
-  private readonly v: Float32Array; private readonly life: Float32Array;
-  private next = 0;
-  constructor(private readonly count: number, map: CanvasTexture, additive: boolean) {
-    const g = new BufferGeometry();
-    this.at = new Float32Array(count * 3); this.look = new Float32Array(count * 2); this.tint = new Float32Array(count * 3);
-    this.v = new Float32Array(count * 5); this.life = new Float32Array(count * 2);
-    g.setAttribute('position', new BufferAttribute(this.at, 3)); g.setAttribute('look', new BufferAttribute(this.look, 2)); g.setAttribute('tint', new BufferAttribute(this.tint, 3));
-    this.points = new Points(g, new ShaderMaterial({
-      uniforms: { map: { value: map }, height: { value: 800 }, dim: { value: 1 } }, transparent: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending,
-      vertexShader: 'attribute vec2 look; attribute vec3 tint; varying vec4 c; uniform float height; void main(){ vec4 p = modelViewMatrix * vec4(position,1.); c = vec4(tint, look.y * smoothstep(.2, 1.8, -p.z)); gl_Position = projectionMatrix * p; gl_PointSize = min(260., look.x * height / max(.1,-p.z)); }',
-      fragmentShader: 'uniform sampler2D map; uniform float dim; varying vec4 c; void main(){ float a = texture2D(map, gl_PointCoord).a * c.a; if (a < .004) discard; gl_FragColor = vec4(c.rgb * dim, a); }',
-    }));
-    this.points.frustumCulled = false;
-  }
-  set height(v: number) { (this.points.material as ShaderMaterial).uniforms.height!.value = v; }
-  set dim(v: number) { (this.points.material as ShaderMaterial).uniforms.dim!.value = v; }
-  emit(at: V3, v: V3, size: number, seconds: number, color: Color, weight = 0, grow = 0) {
-    const n = this.next; this.next = (n + 1) % this.count;
-    this.at.set(at, n * 3); this.v.set([...v, weight, grow], n * 5); this.life[n * 2] = this.life[n * 2 + 1] = seconds; this.look[n * 2] = size; this.tint.set([color.r, color.g, color.b], n * 3);
-  }
-  update(dt: number, alpha: number) {
-    for (let n = 0; n < this.count; n++) {
-      const left = this.life[n * 2]!;
-      if (left <= 0) { this.look[n * 2 + 1] = 0; continue; }
-      this.life[n * 2] = left - dt;
-      this.v[n * 5 + 1]! -= this.v[n * 5 + 3]! * dt;
-      for (let a = 0; a < 3; a++) this.at[n * 3 + a]! += this.v[n * 5 + a]! * dt;
-      this.look[n * 2]! += this.v[n * 5 + 4]! * dt;
-      const t = left / this.life[n * 2 + 1]!;
-      this.look[n * 2 + 1] = alpha * Math.min(1, t * 2, (1 - t) * 8 + 0.1);
-    }
-    for (const a of Object.values(this.points.geometry.attributes)) a.needsUpdate = true;
-  }
-}
-
 const some = (r: number) => (Math.random() - 0.5) * 2 * r;
-const SNOW = new Color(0.86, 0.93, 1), STEAM = new Color(0.8, 0.86, 0.9);
+/** How much of the light each gives back; the light itself comes from the scene. */
+const SNOW = new Color(0.86, 0.9, 0.95), STEAM = new Color(0.92, 0.94, 0.96), SMOKE = new Color(0.5, 0.52, 0.55), WATER = new Color(0.5, 0.62, 0.68);
 
 /** Everything short-lived: snow, steam, splashes, shards and the ring of a roar. */
 export class Effects {
   readonly group = new Group();
-  private readonly soft: Pool; private readonly bright: Pool; private readonly vapour: Pool;
+  /** Grains, flakes and drops; sparks; clouds of snow; vapour. */
+  private readonly soft: Pool; private readonly bright: Pool; private readonly powder: Pool; private readonly vapour: Pool;
   private readonly ring: Mesh; private ringTime = 9;
   private readonly shards: InstancedMesh; private readonly pieces: { p: Vector3; v: Vector3; q: Quaternion; w: Vector3; s: number; left: number }[] = [];
   private nextShard = 0;
-  private flakes = 0;
-  constructor(ice: Material) {
-    const map = glowTexture();
-    this.soft = new Pool(2200, clumpTexture(), false); this.bright = new Pool(500, map, true); this.vapour = new Pool(1100, clumpTexture(), false);
+  private flakes = 0; private dt = 1 / 60;
+  constructor(ice: Material, renderer: WebGLRenderer) {
+    const smoke = smokeAtlas(renderer);
+    this.soft = new Pool(3600, null, false, 0.05); this.bright = new Pool(600, null, true, 0.1); this.powder = new Pool(2000, smoke, false, 0.3); this.vapour = new Pool(3600, smoke, false, 0.7);
     this.ring = new Mesh(new RingGeometry(0.93, 1, 96), new MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
     this.ring.rotation.x = -Math.PI / 2;
     this.shards = new InstancedMesh(chunk(5, 0), ice, 90);
     this.shards.frustumCulled = false; this.shards.castShadow = true;
     for (let n = 0; n < 90; n++) { this.pieces.push({ p: new Vector3(), v: new Vector3(), q: new Quaternion(), w: new Vector3(), s: 0, left: 0 }); this.shards.setMatrixAt(n, new Matrix4().makeScale(0, 0, 0)); }
-    this.group.add(this.vapour.points, this.soft.points, this.bright.points, this.ring, this.shards);
+    this.group.add(this.vapour.mesh, this.powder.mesh, this.soft.mesh, this.bright.mesh, this.ring, this.shards);
   }
-  /** How light it is around her, for snow and steam. */
-  set light(v: number) { this.soft.dim = this.vapour.dim = v; }
-  resize(height: number) { this.soft.height = this.bright.height = this.vapour.height = height; }
-  puff(at: V3, count: number, power = 1) { for (let n = 0; n < count; n++) this.soft.emit([at[0] + some(0.3), at[1] + 0.06, at[2] + some(0.3)], [some(1.1) * power, Math.random() * 1.1 * power, some(1.1) * power], 0.12 + Math.random() * 0.16, 0.5 + Math.random() * 0.4, SNOW, 2.5, 0.35); }
-  splash(at: V3) { for (let n = 0; n < 14; n++) this.soft.emit([at[0] + some(0.9), at[1] - 0.1, at[2] + some(0.9)], [some(1.2), 0.4 + Math.random(), some(1.2)], 0.4 + Math.random() * 0.3, 0.7, SNOW, 2, 0.9); for (let n = 0; n < 70; n++) this.soft.emit([at[0] + some(0.7), at[1], at[2] + some(0.7)], [some(2.2), 1.5 + Math.random() * 4, some(2.2)], 0.04 + Math.random() ** 2 * 0.14, 0.9, SNOW, 9, 0.05); }
-  bubbles(at: V3) { if (Math.random() < 0.3) this.soft.emit([at[0] + some(0.2), at[1], at[2] + some(0.2)], [some(0.15), 1.2, some(0.15)], 0.05 + Math.random() * 0.06, 1.4, SNOW); }
-  steam(at: V3, width: number) { for (let n = 0; n < Math.max(4, width * 0.7); n++) this.vapour.emit([at[0] + some(width / 2), at[1] - 0.1, at[2] + some(0.35)], [some(0.4), 4 + Math.random() * 2.5, some(0.4)], 0.55 + Math.random() * 0.5, 0.65 + Math.random() * 0.3, STEAM, -1, 2.4); }
-  mist(at: V3) { this.vapour.emit(at, [some(0.2), 0.7, some(0.2)], 1.4, 3.4, STEAM, 0, 1.1); }
-  sparkle(at: V3, color: Color, count: number, power = 1) { for (let n = 0; n < count; n++) this.bright.emit([at[0] + some(0.3), at[1] + some(0.3), at[2] + some(0.3)], [some(1.6) * power, (Math.random() - 0.1) * 2.2 * power, some(1.6) * power], 0.1 + Math.random() * 0.1, 0.8 + Math.random() * 0.8, color, 0.6); }
+  /** A number of things that comes to `rate` each second, whatever the speed of the pictures. */
+  private times(rate: number) { const n = rate * this.dt; return Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); }
+  /** Snow thrown up: a little cloud of powder and some heavier grains. */
+  puff(at: V3, count: number, power = 1) {
+    for (let n = 0; n < count * 0.45; n++) this.powder.emit({ at: [at[0] + some(0.25), at[1] + 0.05, at[2] + some(0.25)], v: [some(1.2) * power, (0.2 + Math.random() * 0.7) * power, some(1.2) * power], size: 0.22 + Math.random() * 0.25, seconds: 0.7 + Math.random() * 0.8, color: SNOW, weight: 0.5, grow: 0.65, drag: 2.6, dense: 0.42 });
+    for (let n = 0; n < count * 1.6; n++) this.grain([at[0] + some(0.25), at[1] + 0.05, at[2] + some(0.25)], [some(1.5) * power, (0.6 + Math.random() * 1.7) * power, some(1.5) * power]);
+  }
+  private grain(at: V3, v: V3, color = SNOW, size = 0.014 + Math.random() ** 3 * 0.05) { this.soft.emit({ at, v, size, seconds: 0.45 + Math.random() * 0.45, color, weight: 8.5, drag: 0.7, long: 0.012, dense: 0.95 }); }
+  /** What a paw throws behind it when she runs through snow. */
+  kick(at: V3, turn: number, speed: number) {
+    const x = -Math.sin(turn), z = -Math.cos(turn), p = Math.min(1.6, speed * 0.22);
+    for (let n = 0; n < 3; n++) this.powder.emit({ at: [at[0] + some(0.1), at[1] + 0.06, at[2] + some(0.1)], v: [x * p * 1.3 + some(0.35), 0.5 * p + Math.random() * 0.5, z * p * 1.3 + some(0.35)], size: 0.22 + Math.random() * 0.2, seconds: 0.7 + Math.random() * 0.7, color: SNOW, weight: 0.6, grow: 0.8, drag: 2, dense: 0.62 });
+    for (let n = 0; n < 22 * p; n++) this.grain([at[0] + some(0.09), at[1] + 0.03, at[2] + some(0.09)], [x * p * (0.6 + Math.random() * 2.2) + some(0.6), 0.5 + Math.random() * 1.9 * p, z * p * (0.6 + Math.random() * 2.2) + some(0.6)]);
+  }
+  splash(at: V3) {
+    for (let n = 0; n < 16; n++) this.powder.emit({ at: [at[0] + some(0.7), at[1] - 0.05, at[2] + some(0.7)], v: [some(1.4), 1 + Math.random() * 1.8, some(1.4)], size: 0.4 + Math.random() * 0.35, seconds: 0.8 + Math.random() * 0.5, color: SNOW, weight: 2.6, grow: 0.9, drag: 1.4, dense: 0.3 });
+    for (let n = 0; n < 260; n++) { const a = Math.random() * 6.283, r = 0.5 + Math.random() * 1.9; this.soft.emit({ at: [at[0] + Math.cos(a) * 0.5, at[1], at[2] + Math.sin(a) * 0.5], v: [Math.cos(a) * r, 1.6 + Math.random() * 3.9, Math.sin(a) * r], size: 0.01 + Math.random() ** 3 * 0.034, seconds: 0.7 + Math.random() * 0.5, color: Math.random() < 0.6 ? SNOW : WATER, weight: 9.5, drag: 0.25, long: 0.018, dense: 0.9 }); }
+  }
+  bubbles(at: V3) { if (Math.random() < 0.3) this.soft.emit({ at: [at[0] + some(0.2), at[1], at[2] + some(0.2)], v: [some(0.15), 1.2, some(0.15)], size: 0.04 + Math.random() * 0.05, seconds: 1.4, color: SNOW, dense: 0.5 }); }
+  /** One picture's worth of steam that shoots out along a grate `width` metres long. Deadly, so it is dense and white where it burns. */
+  steam(at: V3, width: number) {
+    const place = (deep: number): V3 => [at[0] + some(width / 2), at[1] + 0.02, at[2] + some(deep)], w = Math.max(width, 0.5);
+    for (let n = this.times(24 * w); n > 0; n--) this.vapour.emit({ at: place(0.3), v: [some(0.8), 6 + Math.random() * 4, some(0.6)], size: 0.35 + Math.random() * 0.3, seconds: 0.7 + Math.random() * 0.5, color: STEAM, grow: 1.7, drag: 2.6, dense: 0.72, long: 0.05 });
+    for (let n = this.times(42 * w); n > 0; n--) this.powder.emit({ at: place(0.28), v: [some(0.35), 8 + Math.random() * 4, some(0.25)], size: 0.32 + Math.random() * 0.16, seconds: 0.2 + Math.random() * 0.12, color: STEAM, grow: 1.6, drag: 1.5, dense: 0.95, long: 0.09 });
+    for (let n = this.times(16 * w); n > 0; n--) { const p = place(0.4); p[1] += 0.12 + Math.random() * 0.2; this.powder.emit({ at: p, v: [some(0.8), 1.5 + Math.random() * 2, some(0.6)], size: 0.6 + Math.random() * 0.3, seconds: 0.3 + Math.random() * 0.2, color: STEAM, grow: 1.4, dense: 0.6 }); }
+    for (let n = this.times(10 * w); n > 0; n--) this.soft.emit({ at: place(0.3), v: [some(1.6), 5 + Math.random() * 4, some(1.6)], size: 0.014 + Math.random() * 0.014, seconds: 0.5 + Math.random() * 0.4, color: STEAM, weight: 7, long: 0.02, dense: 0.8 });
+  }
+  /** Thin breath over a grate that is shut. */
+  wisp(at: V3, width: number, much = 1) { for (let n = this.times(1.6 * width * much); n > 0; n--) this.vapour.emit({ at: [at[0] + some(width / 2), at[1] + 0.05, at[2] + some(0.35)], v: [some(0.15), 0.35 + Math.random() * 0.4 * much ** 0.6, some(0.15)], size: 0.45 + Math.random() * 0.4, seconds: 1.1 + Math.random() * 0.9, color: STEAM, grow: 0.8, dense: 0.1 + Math.min(0.2, much * 0.04) }); }
+  /** One big, slow puff from a chimney or a hot place. */
+  mist(at: V3) { this.vapour.emit({ at, v: [0.25 + some(0.25), 0.9 + Math.random() * 0.4, some(0.25)], size: 1 + Math.random() * 0.6, seconds: 4 + Math.random() * 1.5, color: STEAM, grow: 0.8, drag: 0.15, dense: 0.5 }); }
+  /** Dark smoke, for fires and engines. `size` in metres. */
+  smoke(at: V3, size = 0.5, v: V3 = [0.2, 1, 0]) { this.vapour.emit({ at, v: [v[0] + some(0.15), v[1] * (0.8 + Math.random() * 0.4), v[2] + some(0.15)], size, seconds: 2.5 + Math.random() * 1.5, color: SMOKE, grow: size * 0.9, drag: 0.3, dense: 0.55 }); }
+  /** Warm breath in the cold. */
+  breath(at: V3, turn: number, power = 1) { const x = Math.sin(turn), z = Math.cos(turn); for (let n = 0; n < 5; n++) this.powder.emit({ at: [at[0] + x * n * 0.03, at[1], at[2] + z * n * 0.03], v: [x * (0.5 + n * 0.16) * power + some(0.1), 0.1 + some(0.08), z * (0.5 + n * 0.16) * power + some(0.1)], size: 0.12 + n * 0.025, seconds: 1.2 + Math.random() * 0.8, color: STEAM, weight: -0.12, grow: 0.42 * power, drag: 1.6, dense: 0.42 }); }
+  /** Water that runs out of her fur. */
+  drip(at: V3) { this.soft.emit({ at, v: [some(0.15), -0.2, some(0.15)], size: 0.011 + Math.random() * 0.012, seconds: 0.42, color: WATER, weight: 9.5, long: 0.03, dense: 0.95 }); }
+  sparkle(at: V3, color: Color, count: number, power = 1) { for (let n = 0; n < count; n++) this.bright.emit({ at: [at[0] + some(0.3), at[1] + some(0.3), at[2] + some(0.3)], v: [some(1.6) * power, (Math.random() - 0.1) * 2.2 * power, some(1.6) * power], size: 0.05 + Math.random() * 0.07, seconds: 0.8 + Math.random() * 0.8, color, weight: 0.6 }); }
   shatter(min: V3, max: V3, count: number) {
     for (let n = 0; n < count; n++) {
       const s = this.pieces[this.nextShard]!; this.nextShard = (this.nextShard + 1) % this.pieces.length;
-      s.p.set(...([0, 1, 2].map((a) => min[a]! + Math.random() * (max[a]! - min[a]!)) as V3)); s.v.set(some(3), 1 + Math.random() * 3, some(3)); s.w.set(some(6), some(6), some(6)); s.s = 0.3 + Math.random() * 0.75; s.left = 2.2;
+      s.p.set(...([0, 1, 2].map((a) => min[a]! + Math.random() * (max[a]! - min[a]!)) as V3)); s.v.set(some(3), 1 + Math.random() * 3, some(3)); s.w.set(some(6), some(6), some(6)); s.s = 0.14 + Math.random() * 0.36; s.left = 2.2;
     }
     for (let n = 0; n < count * 2; n++) this.puff([min[0] + Math.random() * (max[0] - min[0]), min[1] + Math.random() * (max[1] - min[1]), min[2] + Math.random() * (max[2] - min[2])], 1, 2);
   }
@@ -101,12 +83,15 @@ export class Effects {
   /** Falling snow around the camera, where there is sky. */
   snowfall(at: Vector3, sky: number, dt: number) {
     this.flakes += dt * 130 * Math.max(0, sky - 0.4);
-    for (; this.flakes > 1; this.flakes--) this.soft.emit([at.x + some(17), at.y + 4 + Math.random() * 7, at.z + some(17)], [0.7 + some(0.5), -1.6 - Math.random(), 0.5 + some(0.5)], 0.045 + Math.random() * 0.05, 5, SNOW);
+    for (; this.flakes > 1; this.flakes--) this.soft.emit({ at: [at.x + some(17), at.y + 4 + Math.random() * 7, at.z + some(17)], v: [0.7 + some(0.5), -1.3 - Math.random() * 0.8, 0.5 + some(0.5)], size: 0.018 + Math.random() ** 2 * 0.03, seconds: 6, color: SNOW, long: 0.008 });
   }
   /** Snow driven flat over the deck. */
-  gale(at: Vector3, push: V3, power: number) { for (let n = 0; n < 9 * power; n++) this.soft.emit([at.x + some(12) - push[0] * 1.5, at.y - 2.5 + Math.random() * 6, at.z + some(12) - push[2] * 1.5], [push[0] * 6 + some(3), some(0.8), push[2] * 6 + some(1)], 0.06 + Math.random() * 0.12, 0.8, SNOW); }
+  gale(at: Vector3, push: V3, power: number) {
+    for (let n = 0; n < 14 * power; n++) this.soft.emit({ at: [at.x + some(12) - push[0] * 1.5, at.y - 2.5 + Math.random() * 6, at.z + some(12) - push[2] * 1.5], v: [push[0] * 6 + some(3), some(0.8), push[2] * 6 + some(1)], size: 0.016 + Math.random() * 0.024, seconds: 0.9, color: SNOW, long: 0.02 });
+    if (Math.random() < 0.7 * power) this.powder.emit({ at: [at.x + some(9) - push[0], at.y - 2.6 + Math.random() * 1.6, at.z + some(9) - push[2]], v: [push[0] * 5, some(0.3), push[2] * 5], size: 0.9 + Math.random(), seconds: 1.1, color: SNOW, grow: 1.4, dense: 0.13, long: 0.12 });
+  }
   update(dt: number) {
-    this.soft.update(dt, 0.62); this.bright.update(dt, 0.9); this.vapour.update(dt, 0.34);
+    this.dt = dt; this.soft.update(dt, 0.9); this.bright.update(dt, 0.9); this.powder.update(dt, 1); this.vapour.update(dt, 1);
     this.ringTime += dt;
     const r = this.ringTime / 0.8;
     this.ring.visible = r < 1; this.ring.scale.setScalar(1 + r * 12); (this.ring.material as MeshBasicMaterial).opacity = 0.22 * (1 - r) ** 2;

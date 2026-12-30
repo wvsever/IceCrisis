@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "kind": "registry",
+  "entries": [
+    {
+      "assetId": "AF-MATERIAL-001",
+      "revision": "r-d3f5659297edb29d107c3eede056883c",
+      "contentSha256": "d3f5659297edb29d107c3eede056883c82fa4d93d83e405c248dd13f8aa2989e"
+    },
+    {
+      "assetId": "AF-TERRAIN-001",
+      "revision": "r-4caab09aa0fc0c5904a465d877393e03",
+      "contentSha256": "4caab09aa0fc0c5904a465d877393e031d6efe4c9edab1a0e7f9a8f6280e045f"
+    },
+    {
+      "assetId": "AF-LANDSCAPE-001",
+      "revision": "r-ac2630d2bc9c762f9fb701ac3d6a4d6c",
+      "contentSha256": "ac2630d2bc9c762f9fb701ac3d6a4d6c1bc856305e75d61d2941f719f50de799"
+    }
+  ],
+  "stageReceipts": [
+    {
+      "schemaVersion": 1,
+      "kind": "stage-receipt",
+      "stage": "TST",
+      "subject": {
+        "assetId": "AF-LANDSCAPE-001",
+        "revision": "r-ac2630d2bc9c762f9fb701ac3d6a4d6c",
+        "contentSha256": "ac2630d2bc9c762f9fb701ac3d6a4d6c1bc856305e75d61d2941f719f50de799"
+      },
+      "closure": [
+        {
+          "assetId": "AF-MATERIAL-001",
+          "revision": "r-d3f5659297edb29d107c3eede056883c",
+          "contentSha256": "d3f5659297edb29d107c3eede056883c82fa4d93d83e405c248dd13f8aa2989e",
+          "stage": "DEV"
+        },
+        {
+          "assetId": "AF-TERRAIN-001",
+          "revision": "r-4caab09aa0fc0c5904a465d877393e03",
+          "contentSha256": "4caab09aa0fc0c5904a465d877393e031d6efe4c9edab1a0e7f9a8f6280e045f",
+          "stage": "DEV"
+        }
+      ],
+      "technicalQualification": {
+        "reference": "fixture",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "issuedBy": "fixture",
+      "issuedOn": "2026-12-30",
+      "limitations": [],
+      "receiptId": "sr-c396808b157b91666eb06ca2c0e98335"
+    }
+  ],
+  "revocations": []
+}

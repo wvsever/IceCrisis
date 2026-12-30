@@ -1,3 +1,4 @@
+import type { Course } from '../src/simulation/course';
 import { JUMP } from '../src/simulation/constants';
 import { wrapAngle } from '../src/simulation/math';
 import type { Controls, GameState } from '../src/simulation/simulation';
@@ -43,6 +44,16 @@ export function divergence(a: unknown, b: unknown, path = 'state', tolerance = C
     if (found) return found;
   }
   return null;
+}
+
+/** Validate the static course against an independently generated expectation before
+ * accepting a browser replay. The existing oracle tolerance is unchanged; raw
+ * evidence hashes still bind the exact serialized course bytes, not this comparison.
+ */
+export function requireReplayCourse(actual: Course, expected: Course): void {
+  if (actual.seed !== expected.seed) throw new Error('Replay course seed mismatch: ' + actual.seed + ' != ' + expected.seed);
+  const mismatch = divergence(actual, expected, 'course');
+  if (mismatch) throw new Error('Replay course mismatch: ' + mismatch);
 }
 
 /** A probe or fallback cannot substitute for the actual gameplay canvas. This
