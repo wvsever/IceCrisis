@@ -145,6 +145,8 @@ export class NodeEnvironment {
     return this.reflection.render(this.renderer, this.reflectionScene.scene, camera);
   }
 
+  get shadowTracking() { return this.tracking.diagnostics(); }
+
   get reflectionDiagnostics() {
     return this.reflection && this.reflectionScene ? {
       dimensions: this.reflection.dimensions, passes: this.reflection.passes, ...this.reflectionScene.diagnostics,
