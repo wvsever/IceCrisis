@@ -7,14 +7,18 @@ on:
         required: true
         type: string
       model_stage:
-        description: Bear stage (staged static capture pending qualification)
+        description: Non-release model stage (no implicit fallback)
         type: choice
         options: [legacy, DEV, TST]
         default: legacy
       model_revision:
-        description: Exact SHA-256 revision (legacy = GLB SHA-256)
+        description: Exact SHA-256 revision (legacy = GLB hash; DEV/TST = Factory revision)
         required: true
         type: string
+      model_selection_commit:
+        description: Full Factory selection commit (required for DEV/TST; omit for legacy)
+        type: string
+        required: false
       profile:
         description: Scope (preflight does not capture)
         type: choice
@@ -43,6 +47,7 @@ on:
       - 'games/arctic-leap/game/package*.json'
       - 'games/arctic-leap/game/vite.config.ts'
       - 'games/arctic-leap/game/staged-bear.mjs'
+      - 'games/arctic-leap/game/static-bear.mjs'
       - 'games/arctic-leap/factory/polar_bear_stages.cjs'
       - '.github/workflows/arctic-leap-visual-playtesting.yml'
 permissions:
@@ -60,11 +65,17 @@ jobs:
       HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
       REQUESTED_STAGE: ${{ inputs.model_stage || 'legacy' }}
       REQUESTED_REVISION: ${{ inputs.model_revision }}
+      REQUESTED_SELECTION: ${{ inputs.model_selection_commit }}
+      REQUESTED_RUN: ${{ inputs.build_run }}
       PROFILE: ${{ inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
     outputs:
       head: ${{ steps.plan.outputs.head }}
       revision: ${{ steps.plan.outputs.revision }}
+      stage: ${{ steps.plan.outputs.stage }}
+      model_sha256: ${{ steps.plan.outputs.model_sha256 }}
+      selection_commit: ${{ steps.plan.outputs.selection_commit }}
+      stage_manifest_sha256: ${{ steps.plan.outputs.stage_manifest_sha256 }}
       profile: ${{ steps.plan.outputs.profile }}
       matrix: ${{ steps.plan.outputs.matrix }}
       proceed: ${{ steps.plan.outputs.proceed }}
@@ -80,15 +91,32 @@ jobs:
           fi
           case "$PROFILE" in targeted|comprehensive|preflight) ;; *) exit 1 ;; esac
           case "$BACKENDS" in both|webgpu|webgl2) ;; *) exit 1 ;; esac
-          if [[ "$REQUESTED_STAGE" != legacy ]]; then
-            echo "::error::Requested staged static capture unavailable; no legacy substitution."
-            exit 1
-          fi
+          case "$REQUESTED_STAGE" in
+            legacy)
+              [[ -z "$REQUESTED_SELECTION" ]] || { echo "::error::Legacy does not accept a Factory selection commit"; exit 1; }
+              ;;
+            DEV|TST)
+              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$REQUESTED_SELECTION" =~ ^[0-9a-f]{40}$ ]] || {
+                echo "::error::Explicit immutable Factory selection commit required for DEV/TST"; exit 1;
+              }
+              [[ -z "$REQUESTED_RUN" || "$REQUESTED_RUN" == off ]] || {
+                echo "::error::Legacy Game QA artifacts cannot satisfy DEV/TST"; exit 1;
+              }
+              ;;
+            *) echo "::error::Unsupported non-release stage"; exit 1 ;;
+          esac
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
-          sparse-checkout: games/arctic-leap/game
+          fetch-depth: ${{ env.REQUESTED_STAGE == 'legacy' && 1 || 0 }}
+          sparse-checkout: |
+            games/arctic-leap/game
+            games/arctic-leap/factory
+      - uses: actions/setup-node@v4
+        if: env.REQUESTED_STAGE != 'legacy'
+        with:
+          node-version: '22'
       - name: Freeze exact checkout, model and capture scope
         id: plan
         env:
@@ -98,11 +126,44 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          model=games/arctic-leap/game/public/models/polar-bear-cub.glb
-          test -f "$model"
-          revision="$(sha256sum "$model" | cut -d' ' -f1)"
-          registered="$(git show "$HEAD_SHA:games/arctic-leap/docs/owner-approved-models.md" | awk -F'`' '$2 == "polar-bear-cub.glb" {print $4}')"
-          [[ "$registered" =~ ^[0-9a-f]{64}$ && "$revision" == "$registered" ]]
+          stage="$REQUESTED_STAGE"
+          selection="$REQUESTED_SELECTION"
+          receipt_hash=""
+          if [[ "$stage" == legacy ]]; then
+            model=games/arctic-leap/game/public/models/polar-bear-cub.glb
+            test -f "$model"
+            revision="$(sha256sum "$model" | cut -d' ' -f1)"
+            registered="$(git show "$HEAD_SHA:games/arctic-leap/docs/owner-approved-models.md" | awk -F'\x60' '$2 == "polar-bear-cub.glb" {print $4}')"
+            [[ "$registered" =~ ^[0-9a-f]{64}$ && "$revision" == "$registered" ]]
+            model_sha="$revision"
+          else
+            # Full history is fetched only for explicit staged requests; the
+            # Factory reader fails closed if any referenced Git object is absent.
+            test "$(git cat-file -t "$selection")" = commit
+            test -f games/arctic-leap/game/static-bear.mjs
+            node --input-type=module > "$RUNNER_TEMP/vpt-stage-selection.json" <<'JS'
+          import { selectStaticBear } from './games/arctic-leap/game/static-bear.mjs';
+          import factory from './games/arctic-leap/factory/polar_bear_stages.cjs';
+          const { REQUESTED_STAGE: stage, REQUESTED_SELECTION: commit, HEAD_SHA: gameCommit } = process.env;
+          const { receipt } = selectStaticBear({stage, commit, gameCommit, read: factory.gitReader(process.cwd())});
+          if (receipt.stage !== stage || receipt.selectionCommit !== commit || receipt.gameCheckoutCommit !== gameCommit ||
+              receipt.releaseEligible !== false || receipt.qualification !== 'UNVERIFIED' ||
+              (stage === 'TST' && receipt.recordedGameCommit !== gameCommit))
+            throw Error('Stage receipt or TST recorded game checkout mismatch');
+          console.log(JSON.stringify({ revision: receipt.revision, modelSha: receipt.assets['models/polar-bear-cub.glb'],
+            receiptHash: factory.sha256(Buffer.from(JSON.stringify(receipt, null, 2) + '\n')) }));
+          JS
+            revision="$(jq -er .revision "$RUNNER_TEMP/vpt-stage-selection.json")"
+            model_sha="$(jq -er .modelSha "$RUNNER_TEMP/vpt-stage-selection.json")"
+            receipt_hash="$(jq -er .receiptHash "$RUNNER_TEMP/vpt-stage-selection.json")"
+            [[ "$receipt_hash" =~ ^[0-9a-f]{64}$ ]]
+            if [[ "$PROFILE" == targeted ]] &&
+               ! grep -Fq 'VPT_MODEL_SELECTION_COMMIT' games/arctic-leap/game/playwright.visual-capture.config.mjs; then
+              echo "::error::Pinned game lacks staged capture adapter; use preflight or a compatible exact game commit"
+              exit 1
+            fi
+          fi
+          [[ "$revision" =~ ^[0-9a-f]{64}$ && "$model_sha" =~ ^[0-9a-f]{64}$ ]]
           [[ -z "$REQUESTED_REVISION" || "$revision" == "$REQUESTED_REVISION" ]]
           proceed=true
           adapter=none
@@ -124,15 +185,19 @@ jobs:
               proceed=false
             fi
           fi
-          case "$BACKENDS" in
-            both) matrix='["webgpu","webgl2"]' ;;
-            webgpu) matrix='["webgpu"]' ;;
-            webgl2) matrix='["webgl2"]' ;;
-          esac
-          printf 'head=%s\nrevision=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\n' \
-            "$HEAD_SHA" "$revision" "$PROFILE" "$matrix" "$proceed" "$adapter" >> "$GITHUB_OUTPUT"
-          printf '## Optional visual playtest\n\nCommit: %s\n\nModel: legacy / %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
-            "$HEAD_SHA" "$revision" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$PROFILE" == preflight ]]; then
+            matrix='["preflight"]'
+          else
+            case "$BACKENDS" in
+              both) matrix='["webgpu","webgl2"]' ;;
+              webgpu) matrix='["webgpu"]' ;;
+              webgl2) matrix='["webgl2"]' ;;
+            esac
+          fi
+          printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\n' \
+            "$HEAD_SHA" "$revision" "$stage" "$model_sha" "$selection" "$receipt_hash" "$PROFILE" "$matrix" "$proceed" "$adapter" >> "$GITHUB_OUTPUT"
+          printf '## Optional visual playtest\n\nCommit: %s\n\nModel: %s / %s\n\nRuntime GLB SHA-256: %s\n\nFactory selection commit: %s\n\nProfile: %s\n\nProceed: %s\n\nNot mandatory QA or artistic acceptance.\n' \
+            "$HEAD_SHA" "$stage" "$revision" "$model_sha" "${selection:-not applicable}" "$PROFILE" "$proceed" >> "$GITHUB_STEP_SUMMARY"
   build:
     name: Prepare one exact-head build
     needs: plan
@@ -144,6 +209,10 @@ jobs:
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
       MODEL_REVISION: ${{ needs.plan.outputs.revision }}
+      MODEL_STAGE: ${{ needs.plan.outputs.stage }}
+      MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
+      MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
+      STAGE_MANIFEST_SHA256: ${{ needs.plan.outputs.stage_manifest_sha256 }}
       REQUESTED_RUN: ${{ inputs.build_run }}
     defaults:
       run:
@@ -153,6 +222,7 @@ jobs:
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+          fetch-depth: ${{ env.MODEL_STAGE == 'legacy' && 1 || 0 }}
           sparse-checkout: |
             games/arctic-leap/game
             games/arctic-leap/factory
@@ -164,11 +234,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          name="arctic-leap-game-$HEAD_SHA"
           endpoint="repos/$GITHUB_REPOSITORY/actions"
           run="$REQUESTED_RUN"
-          id=""
-          if [[ "$run" == off ]]; then
+          if [[ "$MODEL_STAGE" != legacy || "$run" == off ]]; then
             run=""
           elif [[ -z "$run" ]]; then
             run="$(gh api --method GET "$endpoint/workflows/arctic-leap-game.yml/runs" \
@@ -178,20 +246,167 @@ jobs:
             [[ "$run" =~ ^[1-9][0-9]*$ ]]
           fi
           if [[ -n "$run" ]]; then
+            [[ "$run" =~ ^[1-9][0-9]*$ ]]
             gh api "$endpoint/runs/$run" > "$RUNNER_TEMP/vpt-source.json"
-            jq -e --arg head "$HEAD_SHA" \
-              '.head_sha == $head and .status == "completed" and .conclusion == "success" and (.path | split("@")[0]) == ".github/workflows/arctic-leap-game.yml"' \
-              "$RUNNER_TEMP/vpt-source.json" >/dev/null
-            gh api "$endpoint/runs/$run/jobs?filter=latest&per_page=100" \
-              --jq '.jobs | map(select(.name == "game" and .conclusion == "success")) | length' | grep -qx 1
-            id="$(gh api "$endpoint/runs/$run/artifacts?per_page=100" \
-              --jq ".artifacts | map(select(.name == \"$name\" and .expired == false)) | if length == 1 then .[0].id else empty end")"
-            if [[ -z "$id" ]]; then
-              [[ -z "$REQUESTED_RUN" ]] || { echo "::error::Requested artifact missing or expired"; exit 1; }
-              run=""
-            fi
+            gh api "$endpoint/runs/$run/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/vpt-source-jobs.json"
+            gh api "$endpoint/runs/$run/artifacts?per_page=100" > "$RUNNER_TEMP/vpt-source-artifacts.json"
           fi
-          printf 'run=%s\nartifact_id=%s\n' "$run" "$id" >> "$GITHUB_OUTPUT"
+          workflow_blob="$(git rev-parse "$HEAD_SHA:.github/workflows/arctic-leap-game.yml")"
+          python3 - "$run" "$workflow_blob" <<'PY'
+          import copy, json, os, re, sys
+          from datetime import datetime
+          from pathlib import Path
+
+          # Only the reviewed Game QA workflow blob permits primary-shard reuse.
+          # Its successful final game gate downloads all lanes of the frozen
+          # profile and verifies the primary build. Unknown workflows use the
+          # existing final artifact, not an inferred shard contract.
+          AUDITED = {"1b0c1af044007593501e12047b0b968f3e74533d"}
+          LIMIT = 500 * 1024 * 1024
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+          def timestamp(value):
+              try:
+                  return datetime.fromisoformat(value)
+              except (TypeError, ValueError):
+                  return None
+          def between(value, start, end):
+              a, b, c = map(timestamp, (value, start, end))
+              return all(t is not None and t.tzinfo is not None for t in (a, b, c)) and b <= a <= c
+          def choose(head, run_id, workflow_blob, run, jobs_doc, artifacts_doc):
+              require(run.get("id") == run_id and run.get("head_sha") == head and
+                      run.get("status") == "completed" and run.get("conclusion") == "success" and
+                      run.get("path", "").split("@")[0] == ".github/workflows/arctic-leap-game.yml",
+                      "Requested Game QA run identity or conclusion mismatch")
+              jobs, artifacts = jobs_doc["jobs"], artifacts_doc["artifacts"]
+              require(jobs_doc.get("total_count") == len(jobs), "Incomplete Game QA jobs listing")
+              if artifacts_doc.get("total_count") != len(artifacts):
+                  return None
+              gates = [j for j in jobs if j["name"] == "game"]
+              require(len(gates) == 1 and gates[0].get("head_sha") == head and
+                      gates[0].get("status") == "completed" and gates[0].get("conclusion") == "success",
+                      "Missing successful exact-head final game gate")
+              gate = gates[0]
+              repo_id = run.get("repository", {}).get("id")
+              def valid_artifact(a):
+                  identity = a.get("workflow_run") or {}
+                  return (a.get("expired") is False and type(a.get("id")) is int and a["id"] > 0 and
+                          type(a.get("size_in_bytes")) is int and 0 < a["size_in_bytes"] <= LIMIT and
+                          identity.get("id") == run_id and identity.get("head_sha") == head and
+                          repo_id is not None and identity.get("repository_id") == repo_id)
+              def named(name):
+                  matches = [a for a in artifacts if a.get("name") == name]
+                  return matches[0] if len(matches) == 1 and valid_artifact(matches[0]) else None
+              final = named("arctic-leap-game-" + head)
+              if final is None:
+                  return None
+              fallback = (final, "verified-final", gate["id"])
+              if (workflow_blob not in AUDITED or run.get("run_attempt") != 1 or
+                  run.get("head_repository", {}).get("id") != repo_id):
+                  return fallback
+              # No mixed attempts, incomplete profiles, competing shard sets
+              # or post-gate replacements may qualify the smaller source.
+              lanes = [j for j in jobs if re.fullmatch(r"Browser lane [1-5]", j["name"])]
+              count = len(lanes)
+              expected = {"Select browser timing snapshot", "game"} | {f"Browser lane {i}" for i in range(1, count+1)}
+              if (count not in (2, 3, 4, 5) or len(jobs) != len(expected) or
+                  {j["name"] for j in jobs} != expected or any(
+                      j.get("run_attempt") != 1 or j.get("head_sha") != head or
+                      j.get("status") != "completed" or j.get("conclusion") != "success" for j in jobs)):
+                  return fallback
+              prefix = "arctic-leap-game-shard-" + head + "-"
+              names = [a["name"] for a in artifacts if a["name"].startswith(prefix)]
+              required = {f"{prefix}p{count}-{i}" for i in range(1, count+1)}
+              if len(names) != count or set(names) != required:
+                  return fallback
+              primary = named(f"{prefix}p{count}-1")
+              first = next(j for j in lanes if j["name"] == "Browser lane 1")
+              if (primary is None or primary["size_in_bytes"] >= final["size_in_bytes"] or
+                  primary.get("updated_at") != primary.get("created_at") or
+                  final.get("updated_at") != final.get("created_at") or
+                  not between(primary.get("created_at"), first.get("started_at"), first.get("completed_at")) or
+                  not between(first.get("completed_at"), first.get("started_at"), gate.get("started_at")) or
+                  not between(final.get("created_at"), gate.get("started_at"), gate.get("completed_at"))):
+                  return fallback
+              return primary, "verified-primary", gate["id"]
+
+          def selftest():
+              h = "a" * 40
+              ts = lambda n: f"2026-01-01T00:00:{n:02d}Z"
+              run = dict(id=10, head_sha=h, status="completed", conclusion="success",
+                         path=".github/workflows/arctic-leap-game.yml", run_attempt=1,
+                         repository={"id": 20}, head_repository={"id": 20})
+              def job(name, n, start, finish):
+                  return dict(id=n, name=name, head_sha=h, run_attempt=1, status="completed",
+                              conclusion="success", started_at=ts(start), completed_at=ts(finish))
+              jobs = dict(total_count=4, jobs=[job("Select browser timing snapshot", 1, 0, 1),
+                          job("Browser lane 1", 2, 2, 10), job("Browser lane 2", 3, 2, 11),
+                          job("game", 4, 12, 14)])
+              def artifact(name, n, size, t):
+                  return dict(name=name, id=n, size_in_bytes=size, expired=False,
+                              created_at=ts(t), updated_at=ts(t),
+                              workflow_run=dict(id=10, head_sha=h, repository_id=20))
+              prefix = "arctic-leap-game-shard-" + h
+              artifacts = dict(total_count=3, artifacts=[
+                  artifact("arctic-leap-game-" + h, 5, 800, 13),
+                  artifact(prefix + "-p2-1", 6, 100, 9), artifact(prefix + "-p2-2", 7, 300, 10)])
+              known = next(iter(AUDITED))
+              def selected(r=run, j=jobs, a=artifacts, blob=known):
+                  result = choose(h, 10, blob, r, j, a)
+                  return result[1] if result else None
+              assert selected() == "verified-primary"
+              assert selected(blob="unknown") == "verified-final"
+              assert selected(r={**run, "run_attempt": 2}) == "verified-final"
+              altered = copy.deepcopy(jobs); altered["jobs"][1]["run_attempt"] = 2
+              assert selected(j=altered) == "verified-final"
+              for key, value in [("expired", True), ("updated_at", ts(15)), ("size_in_bytes", 900)]:
+                  altered = copy.deepcopy(artifacts); altered["artifacts"][1][key] = value
+                  assert selected(a=altered) == "verified-final"
+              altered = copy.deepcopy(artifacts)
+              altered["artifacts"][1]["workflow_run"]["head_sha"] = "b" * 40
+              assert selected(a=altered) == "verified-final"
+              altered = copy.deepcopy(artifacts); altered["artifacts"][2]["name"] = prefix + "-p3-2"
+              assert selected(a=altered) == "verified-final"
+              altered = copy.deepcopy(artifacts); altered["artifacts"][0]["expired"] = True
+              assert selected(a=altered) is None
+              altered = copy.deepcopy(jobs); altered["jobs"][-1]["conclusion"] = "failure"
+              try:
+                  selected(j=altered)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Failed final gate was accepted")
+              try:
+                  selected(r={**run, "head_sha": "b" * 40})
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Wrong head was accepted")
+              print("Game QA reuse selector self-tests passed")
+
+          selftest()
+          run, workflow_blob = sys.argv[1:]
+          result = None
+          if run:
+              root = Path(os.environ["RUNNER_TEMP"])
+              read = lambda name: json.loads((root / name).read_text())
+              result = choose(os.environ["HEAD_SHA"], int(run), workflow_blob,
+                              read("vpt-source.json"), read("vpt-source-jobs.json"), read("vpt-source-artifacts.json"))
+              if result is None and os.environ["REQUESTED_RUN"]:
+                  raise ValueError("Requested verified Game QA artifact missing, expired or outside source budget")
+          artifact, kind, gate = result if result else ({}, "fresh", "")
+          outputs = dict(run=run if result else "", artifact_id=artifact.get("id", ""),
+                         source_kind=kind, source_name=artifact.get("name", ""),
+                         source_bytes=artifact.get("size_in_bytes", 0), gate_job=gate)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              for key, value in outputs.items():
+                  out.write(f"{key}={value}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(f"\nBuild source: {kind}; Game QA run: {outputs['run'] or 'none'}; "
+                        f"artifact ID: {outputs['artifact_id'] or 'none'}; "
+                        f"download bytes: {outputs['source_bytes']}; final gate job: {gate or 'none'}.\n")
+          PY
       - name: Retrieve verified Game QA build
         if: steps.source.outputs.run != ''
         uses: actions/download-artifact@v4
@@ -218,25 +433,47 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
-          npm run build
+          if [[ "$MODEL_STAGE" == legacy ]]; then
+            npm run build
+          else
+            test "$(git cat-file -t "$MODEL_SELECTION_COMMIT")" = commit
+            ARCTIC_LEAP_BEAR_COMMIT="$MODEL_SELECTION_COMMIT" npm run "build:${MODEL_STAGE,,}"
+          fi
       - name: Bind and inventory exact build bytes
         env:
           SOURCE_RUN: ${{ steps.source.outputs.run }}
           SOURCE_ARTIFACT: ${{ steps.source.outputs.artifact_id }}
+          SOURCE_KIND: ${{ steps.source.outputs.source_kind }}
+          SOURCE_NAME: ${{ steps.source.outputs.source_name }}
+          SOURCE_BYTES: ${{ steps.source.outputs.source_bytes }}
+          SOURCE_GATE: ${{ steps.source.outputs.gate_job }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          test -f dist/index.html
-          test "$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" = "$MODEL_REVISION"
-          test -z "$(find dist -type l -print -quit)"
+          output=dist
+          if [[ "$MODEL_STAGE" != legacy ]]; then
+            output="dist-staged/${MODEL_STAGE,,}"
+            test "$SOURCE_KIND" = fresh
+            test "$(sha256sum "$output/build-stage.json" | cut -d' ' -f1)" = "$STAGE_MANIFEST_SHA256"
+            test ! -e dist
+          fi
+          test -d "$output" && test ! -L "$output"
+          test -f "$output/index.html"
+          test "$(sha256sum "$output/models/polar-bear-cub.glb" | cut -d' ' -f1)" = "$MODEL_SHA256"
+          test -z "$(find "$output" ! -type d ! -type f -print -quit)"
           mkdir -p "$RUNNER_TEMP/vpt-build"
-          mv dist "$RUNNER_TEMP/vpt-build/"
+          # Canonical transport name is outside the game checkout. Staged
+          # outputs are restored only to their isolated directory.
+          mv "$output" "$RUNNER_TEMP/vpt-build/dist"
           cd "$RUNNER_TEMP/vpt-build"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
           jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
+            --arg stage "$MODEL_STAGE" --arg modelSha "$MODEL_SHA256" --arg selection "$MODEL_SELECTION_COMMIT" --arg stageReceipt "$STAGE_MANIFEST_SHA256" \
+            --arg producerRun "$GITHUB_RUN_ID" --arg producerAttempt "$GITHUB_RUN_ATTEMPT" \
+            --arg sourceKind "$SOURCE_KIND" --arg sourceName "$SOURCE_NAME" --argjson sourceBytes "$SOURCE_BYTES" --arg sourceGate "$SOURCE_GATE" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,sourceArtifactId:$artifact,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,stage:$stage,revision:$revision,modelSha256:$modelSha,selectionCommit:$selection,stageManifestSha256:$stageReceipt,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
@@ -249,9 +486,9 @@ jobs:
           retention-days: 1
           compression-level: 1
   capture:
-    name: Optional capture (${{ matrix.backend }})
+    name: Build transfer / capture (${{ matrix.backend }})
     needs: [plan, build]
-    if: needs.plan.outputs.profile != 'preflight'
+    if: needs.plan.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -261,8 +498,11 @@ jobs:
         backend: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       HEAD_SHA: ${{ needs.plan.outputs.head }}
-      VPT_MODEL_STAGE: legacy
+      VPT_MODEL_STAGE: ${{ needs.plan.outputs.stage }}
       VPT_MODEL_REVISION: ${{ needs.plan.outputs.revision }}
+      VPT_MODEL_SHA256: ${{ needs.plan.outputs.model_sha256 }}
+      VPT_MODEL_SELECTION_COMMIT: ${{ needs.plan.outputs.selection_commit }}
+      VPT_STAGE_MANIFEST_SHA256: ${{ needs.plan.outputs.stage_manifest_sha256 }}
       VPT_PROFILE: ${{ needs.plan.outputs.profile }}
       VPT_ADAPTER: ${{ needs.plan.outputs.adapter }}
       GPU_CI_BACKEND: ${{ matrix.backend }}
@@ -278,19 +518,23 @@ jobs:
           printf 'VPT_OUTPUT=%s\nVPT_BUILD_ORIGIN=%s\nVPT_BUILD_INVENTORY=%s\n' \
             "$RUNNER_TEMP/vpt-output" "$RUNNER_TEMP/vpt-build/build-origin.json" "$RUNNER_TEMP/vpt-build/build.sha256" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+        if: matrix.backend != 'preflight'
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+          fetch-depth: ${{ env.VPT_MODEL_STAGE == 'legacy' && 1 || 0 }}
           sparse-checkout: |
             games/arctic-leap/game
             games/arctic-leap/factory
             games/arctic-leap/docs
       - uses: actions/setup-node@v4
+        if: matrix.backend != 'preflight'
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: games/arctic-leap/game/package-lock.json
       - name: Install locked capture dependencies
+        if: matrix.backend != 'preflight'
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
@@ -300,24 +544,109 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/vpt-build
-      - name: Verify build before use
+      - name: Verify immutable build transfer before use
         shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          BUILD_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/vpt-build"
-          jq -e --arg head "$HEAD_SHA" --arg rev "$VPT_MODEL_REVISION" \
-            --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '.head == $head and .revision == $rev and .stage == "legacy" and .inventoryDigest == $digest' build-origin.json
-          test -z "$(find dist -type l -print -quit)"
-          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256
-          cmp build.sha256 actual.sha256
-          test "$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" = "$VPT_MODEL_REVISION"
-          mv dist "$GITHUB_WORKSPACE/games/arctic-leap/game/dist"
+          verify_bundle() {
+            local expected_head="$1" expected_rev="$2" digest model_hash
+            [[ -f build-origin.json && ! -L build-origin.json && -f build.sha256 && ! -L build.sha256 && -d dist && ! -L dist ]] || return 1
+            [[ -f dist/index.html && -f dist/models/polar-bear-cub.glb ]] || return 1
+            [[ -z "$(find dist ! -type d ! -type f -print -quit)" ]] || return 1
+            digest="$(sha256sum build.sha256 | cut -d' ' -f1)" || return 1
+            jq -e --arg head "$expected_head" --arg rev "$expected_rev" \
+              --arg stage "$VPT_MODEL_STAGE" --arg sha "$VPT_MODEL_SHA256" --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg receipt "$VPT_STAGE_MANIFEST_SHA256" \
+              --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
+              '.head == $head and .revision == $rev and .stage == $stage and .modelSha256 == $sha and .selectionCommit == $selection and .stageManifestSha256 == $receipt and ($stage == "legacy" or .sourceKind == "fresh") and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
+              build-origin.json >/dev/null || return 1
+            find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256 || return 1
+            cmp -s build.sha256 actual.sha256 || return 1
+            model_hash="$(sha256sum dist/models/polar-bear-cub.glb | cut -d' ' -f1)" || return 1
+            [[ "$model_hash" == "$VPT_MODEL_SHA256" ]] || return 1
+            if [[ "$VPT_MODEL_STAGE" == legacy ]]; then
+              [[ "$expected_rev" == "$VPT_MODEL_SHA256" && -z "$VPT_MODEL_SELECTION_COMMIT" && -z "$VPT_STAGE_MANIFEST_SHA256" ]] || return 1
+            else
+              [[ -f dist/build-stage.json && "$(sha256sum dist/build-stage.json | cut -d' ' -f1)" == "$VPT_STAGE_MANIFEST_SHA256" ]] || return 1
+              jq -e --arg stage "$VPT_MODEL_STAGE" --arg rev "$expected_rev" --arg head "$expected_head" \
+                --arg selection "$VPT_MODEL_SELECTION_COMMIT" --arg sha "$VPT_MODEL_SHA256" \
+                '.schemaVersion == 1 and .stage == $stage and .revision == $rev and .gameCheckoutCommit == $head and .selectionCommit == $selection and .releaseEligible == false and .qualification == "UNVERIFIED" and ($stage != "TST" or .recordedGameCommit == $head) and .assets["models/polar-bear-cub.glb"] == $sha' \
+                dist/build-stage.json >/dev/null || return 1
+              python3 - <<'PY' || return 1
+          import hashlib, json
+          from pathlib import Path
+          root = Path("dist")
+          receipt = json.loads((root / "build-stage.json").read_text())
+          assets = receipt["assets"]
+          actual = {p.relative_to(root).as_posix() for p in (root / "models").rglob("*") if p.is_file()}
+          if set(assets) != actual or not actual:
+              raise SystemExit("Packaged runtime inventory differs from stage manifest")
+          for path, digest in assets.items():
+              if hashlib.sha256((root / path).read_bytes()).hexdigest() != digest:
+                  raise SystemExit("Stage asset digest mismatch: " + path)
+          PY
+            fi
+            return 0
+          }
+          [[ "$BUILD_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          verify_bundle "$HEAD_SHA" "$VPT_MODEL_REVISION"
+          if [[ "$VPT_PROFILE" == preflight ]]; then
+            # Exercise the same consumer guard on the real downloaded artifact.
+            # No browser, synthetic screenshots or changes to the published artifact.
+            expect_rejection() {
+              if verify_bundle "$1" "$2"; then
+                echo "::error::Transfer verifier accepted invalid bundle: $3"
+                exit 1
+              fi
+              echo "Rejected $3" >> "$GITHUB_STEP_SUMMARY"
+            }
+            expect_rejection invalid "$VPT_MODEL_REVISION" wrong-head
+            expect_rejection "$HEAD_SHA" invalid wrong-model
+            cp build-origin.json "$RUNNER_TEMP/vpt-origin.backup"
+            jq '.stage = "wrong-stage"' build-origin.json > "$RUNNER_TEMP/vpt-wrong-origin"
+            mv "$RUNNER_TEMP/vpt-wrong-origin" build-origin.json
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" wrong-stage
+            mv "$RUNNER_TEMP/vpt-origin.backup" build-origin.json
+            test ! -e dist/.vpt-extra
+            printf extra > dist/.vpt-extra
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" extra-file
+            rm dist/.vpt-extra
+            mv dist/index.html "$RUNNER_TEMP/vpt-index.backup"
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" missing-file
+            cp "$RUNNER_TEMP/vpt-index.backup" dist/index.html
+            printf '\n<!-- vpt-tamper-fixture -->\n' >> dist/index.html
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" modified-file
+            mv "$RUNNER_TEMP/vpt-index.backup" dist/index.html
+            cp build.sha256 "$RUNNER_TEMP/vpt-inventory.backup"
+            printf '\n' >> build.sha256
+            expect_rejection "$HEAD_SHA" "$VPT_MODEL_REVISION" altered-inventory
+            mv "$RUNNER_TEMP/vpt-inventory.backup" build.sha256
+            verify_bundle "$HEAD_SHA" "$VPT_MODEL_REVISION"
+            echo "Build transfer preflight passed; no browser capture or visual evidence." >> "$GITHUB_STEP_SUMMARY"
+          else
+            game="$GITHUB_WORKSPACE/games/arctic-leap/game"
+            if [[ "$VPT_MODEL_STAGE" == legacy ]]; then
+              test ! -e "$game/dist"
+              mv dist "$game/dist"
+            else
+              test ! -e "$game/dist"
+              mkdir -p "$game/dist-staged"
+              destination="$game/dist-staged/${VPT_MODEL_STAGE,,}"
+              test ! -e "$destination"
+              mv dist "$destination"
+            fi
+          fi
+          printf 'Verified build artifact ID: %s\nInventory digest: %s\n' "$BUILD_ARTIFACT_ID" "$(jq -r .inventoryDigest build-origin.json)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache@v4
+        if: matrix.backend != 'preflight'
         with:
           path: ~/.cache/ms-playwright
           key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install pinned Chromium and Linux dependencies
+        if: matrix.backend != 'preflight'
         shell: bash
         run: |
           set -euo pipefail
@@ -327,6 +656,7 @@ jobs:
             npx playwright install --with-deps chromium
           fi
       - name: Execute capture adapter
+        if: matrix.backend != 'preflight'
         timeout-minutes: 15
         shell: bash
         run: |
@@ -356,7 +686,7 @@ jobs:
           test -n "$(find "$VPT_OUTPUT" -type f -name '*.png' -print -quit)"
           echo "Targeted engine witness only; full catalogue and independent review remain outstanding." >> "$GITHUB_STEP_SUMMARY"
       - name: Recover partial Playwright evidence after failure
-        if: always() && !cancelled()
+        if: always() && !cancelled() && matrix.backend != 'preflight'
         shell: bash
         run: |
           set -euo pipefail
@@ -365,7 +695,7 @@ jobs:
             cp -a test-results/visual-capture "$VPT_OUTPUT/"
           fi
       - name: Bound and report diagnostic and capture payload
-        if: always() && !cancelled()
+        if: always() && !cancelled() && matrix.backend != 'preflight'
         id: budget
         shell: bash
         run: |
@@ -380,7 +710,7 @@ jobs:
           test -z "$(find "$VPT_OUTPUT" ! -type d ! -type f -print -quit)"
           printf 'safe=true\n' >> "$GITHUB_OUTPUT"
       - name: Keep original captures and diagnostics, including failed cases
-        if: always() && !cancelled() && steps.budget.outputs.safe == 'true'
+        if: always() && !cancelled() && matrix.backend != 'preflight' && steps.budget.outputs.safe == 'true'
         uses: actions/upload-artifact@v4
         id: evidence
         with:
@@ -390,7 +720,7 @@ jobs:
           retention-days: 7
           compression-level: 0
       - name: Report actual compressed artifact size
-        if: always() && !cancelled() && steps.evidence.outcome == 'success' && steps.evidence.outputs.artifact-id != ''
+        if: always() && !cancelled() && matrix.backend != 'preflight' && steps.evidence.outcome == 'success' && steps.evidence.outputs.artifact-id != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -399,3 +729,69 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" \
             --jq '"Artifact ID: \(.id); stored bytes: \(.size_in_bytes); expires: \(.expires_at)"' >> "$GITHUB_STEP_SUMMARY"
+  report:
+    name: Optional visual playtest resource report
+    needs: [plan, build, capture]
+    if: always() && !cancelled() && needs.plan.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Summarize actual completed jobs and retained artifacts
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh api "$root/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/vpt-jobs.json"
+          gh api "$root/artifacts?per_page=100" > "$RUNNER_TEMP/vpt-artifacts.json"
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime
+          from pathlib import Path
+          temp = Path(os.environ["RUNNER_TEMP"])
+          jobs = json.loads((temp / "vpt-jobs.json").read_text())
+          artifacts = json.loads((temp / "vpt-artifacts.json").read_text())
+          def duration(start, end):
+              if not start or not end:
+                  return None
+              seconds = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+              return round(seconds) if seconds >= 0 else None
+          def show(value):
+              return str(value) if value is not None else "unavailable"
+          def cell(value):
+              return str(value if value is not None else "unavailable").replace("|", "/").replace("\n", " ")
+          rows = ["## Observed workflow resource consumption", "",
+                  "| Completed job | Attempt | Conclusion | Execution (s) | Queue (s) |",
+                  "| --- | ---: | --- | ---: | ---: |"]
+          times = []
+          complete = jobs.get("total_count") == len(jobs["jobs"])
+          for job in jobs["jobs"]:
+              if job["name"] == "Optional visual playtest resource report":
+                  continue
+              if job["status"] != "completed":
+                  complete = False
+                  continue
+              elapsed = duration(job.get("started_at"), job.get("completed_at"))
+              if job["conclusion"] != "skipped":
+                  times.append(elapsed)
+              rows.append("| " + " | ".join(map(cell, [job["name"], job.get("run_attempt"), job["conclusion"],
+                          show(elapsed), show(duration(job.get("created_at"), job.get("started_at")))])) + " |")
+          total = sum(times) if complete and times and all(t is not None for t in times) else None
+          rows.extend(["", f"Summed completed runner execution seconds: {show(total)}.",
+                       "Excludes this reporting job; latest job observations may include earlier rerun attempts. These are elapsed seconds, not billable minutes or hardware GPU performance.",
+                       "", "| Artifact | ID | Stored bytes | Expiration |",
+                       "| --- | ---: | ---: | --- |"])
+          sizes = []
+          for item in artifacts["artifacts"]:
+              if not item["name"].startswith("vpt-") or item.get("expired"):
+                  continue
+              sizes.append(item.get("size_in_bytes"))
+              rows.append("| " + " | ".join(map(cell, [item["name"], item["id"], item.get("size_in_bytes"), item.get("expires_at")])) + " |")
+          stored = sum(sizes) if artifacts.get("total_count") == len(artifacts["artifacts"]) and all(isinstance(s, int) for s in sizes) else None
+          rows.extend(["", f"Current unexpired VPT artifact bytes: {show(stored)}.",
+                       "Artifact sizes are GitHub-reported compressed storage at observation time, not cumulative billing. Skipped and failed jobs never establish capture completeness.", ""])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("\n".join(rows))
+          PY

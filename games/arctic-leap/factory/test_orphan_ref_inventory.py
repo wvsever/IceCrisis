@@ -156,6 +156,30 @@ class OrphanInventoryTests(unittest.TestCase):
                 scan_candidate_refs(self.store,self.api)
         self.assertEqual(self.api.ref_writes,0)
 
+    def test_local_decision_between_page_reads_refuses(self):
+        revision,files=fixture("game-hud")
+        claim=self.store.change(1,"game-hud","1"*32,b"a"*32,"claim")
+        pub.publish(self.api,self.base,files,MANIFEST)
+        before=self.api.git("for-each-ref","refs/heads")
+        writes=self.api.ref_writes
+        calls=[0]
+        def get(path):
+            if path.startswith("branches?"):
+                calls[0]+=1
+                if calls[0]==2:
+                    # The remote page is unchanged, but this decision turns
+                    # the observed orphan into an unrecorded ref conflict.
+                    self.store.submit(1,"game-hud","2"*32,b"a"*32,claim["fence"],self.base,files)
+            return self.get(path)
+        with patch.object(self.api,"get",side_effect=get):
+            with self.assertRaisesRegex(Refused,"LOCAL_INVENTORY_PAGE_CHANGED"):
+                scan_candidate_refs(self.store,self.api)
+            result=scan_candidate_refs(self.store,self.api)
+        self.assertEqual([(f["revision"],f["status"]) for f in result["findings"]],
+                         [(revision,"unrecorded-ref-conflict")])
+        self.assertEqual(self.api.git("for-each-ref","refs/heads"),before)
+        self.assertEqual(self.api.ref_writes,writes)
+
     def test_invalid_page_and_size_refuse(self):
         for kwargs in ({"page":0},{"size":101},{"size":0},{"page":10001}):
             with self.assertRaises(Refused):

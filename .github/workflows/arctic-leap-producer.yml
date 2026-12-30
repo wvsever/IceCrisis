@@ -41,6 +41,20 @@ on:
       - 'tools/artwork_scope.py'
       - '.github/workflows/arctic-leap-producer.yml'
   workflow_dispatch:
+    # Defaults keep the sequential full-resolution review. "compare" renders one
+    # generated package in both layouts for producer_ci_timing.py. Two runs cannot
+    # be compared: generation is not byte-reproducible.
+    inputs:
+      render_profile:
+        description: 'Scene image profile'
+        type: choice
+        options: [full-review, pr-regression]
+        default: full-review
+      scene_layout:
+        description: 'Scene rendering on one runner, on the two PR shards, or both ways'
+        type: choice
+        options: [sequential, sharded, compare]
+        default: sequential
 permissions:
   contents: read
 concurrency:
@@ -178,7 +192,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        stage: ${{ fromJSON(github.event_name == 'pull_request' && '["source","scene-0","scene-1"]' || '["source","scene"]') }}
+        stage: ${{ fromJSON(inputs.scene_layout == 'compare' && '["source","scene","scene-0","scene-1"]' || (github.event_name == 'pull_request' || inputs.scene_layout == 'sharded') && '["source","scene-0","scene-1"]' || '["source","scene"]') }}
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BLENDER_VERSION: '4.5.14'
@@ -220,7 +234,7 @@ jobs:
         shell: bash
         env:
           REVIEW_STAGE: ${{ matrix.stage }}
-          RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || 'full-review' }}
+          RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || inputs.render_profile || 'full-review' }}
         run: |
           set -euo pipefail
           case "$REVIEW_STAGE" in
@@ -257,7 +271,8 @@ jobs:
       BUILD_RESULT: ${{ needs.build.result }}
       ASSEMBLE_RESULT: ${{ needs.assemble.result }}
       REVIEW_RESULT: ${{ needs.review.result }}
-      RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || 'full-review' }}
+      SCENE_LAYOUT: ${{ (github.event_name == 'pull_request' || inputs.scene_layout == 'compare') && 'sharded' || inputs.scene_layout || 'sequential' }}
+      RENDER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr-regression' || inputs.render_profile || 'full-review' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -268,7 +283,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           cd games/arctic-leap/factory
-          python3 -m unittest -v test_producer_ci_review test_scene_render_shards
+          python3 -m unittest -v test_producer_ci_review test_scene_render_shards test_producer_ci_timing
       - uses: actions/download-artifact@v4
         with:
           name: arctic-leap-producer-input-${{ env.HEAD_SHA }}
@@ -279,26 +294,26 @@ jobs:
           name: arctic-leap-producer-source-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/arctic-producer/review-source
       - uses: actions/download-artifact@v4
-        if: ${{ always() && github.event_name != 'pull_request' }}
+        if: ${{ always() && env.SCENE_LAYOUT == 'sequential' }}
         with:
           name: arctic-leap-producer-scene-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/arctic-producer/review-scene
       - uses: actions/download-artifact@v4
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ env.SCENE_LAYOUT == 'sharded' }}
         with:
           name: arctic-leap-producer-scene-0-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/arctic-producer/review-scene-0
       - uses: actions/download-artifact@v4
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ env.SCENE_LAYOUT == 'sharded' }}
         with:
           name: arctic-leap-producer-scene-1-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/arctic-producer/review-scene-1
       - uses: actions/setup-node@v4
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ env.SCENE_LAYOUT == 'sharded' }}
         with:
           node-version: '22.14.0'
       - name: Reconstruct and validate complete scene evidence
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ env.SCENE_LAYOUT == 'sharded' }}
         shell: bash
         run: |
           set -euo pipefail

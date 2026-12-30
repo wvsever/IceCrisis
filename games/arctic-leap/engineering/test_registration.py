@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from copy import deepcopy
-from ledger import Ledger, engineering_branch
+from ledger import Ledger, engineering_branch, validate_registration
 from registration import observe_registration
 from discovery import REPO
 from service import EngineeringService,token_digest
@@ -79,6 +79,17 @@ class RegistrationTests(unittest.TestCase):
             self.api.files=[file]
             with self.assertRaisesRegex(ValueError,"PR_SCOPE_VIOLATION"):
                 self.register()
+
+    def test_broad_game_scope_never_covers_shipped_models(self):
+        scope=["games/arctic-leap/game"]
+        args=dict(now=100,session="a",scope=scope,**self.args)
+        base=dict(self.args,kind="engineering-pr-observation-v1",observedAt=100,
+                  branch=self.claim["branch"],openPRPathsComplete=True)
+        source="games/arctic-leap/game/src/game.ts"
+        self.assertEqual(validate_registration(dict(base,openPRPaths=[source]),**args),[source])
+        with self.assertRaisesRegex(ValueError,"PRODUCTION_SCOPE"):
+            validate_registration(dict(base,openPRPaths=[
+                source,"games/arctic-leap/game/public/models/iceberg.glb"]),**args)
 
     def test_missing_files_drift_and_expiry(self):
         self.api.files=[]

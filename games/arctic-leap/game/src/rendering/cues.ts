@@ -83,11 +83,11 @@ class Mark {
   readonly group = new Group();
   private readonly uniforms;
 
-  constructor(plane: PlaneGeometry, color: number, outline: number, through: number, nodes?: NodeScene) {
+  constructor(plane: PlaneGeometry, color: number, outline: number, through: number, nodes?: NodeScene, share = 1) {
     this.uniforms = { uShape: { value: SHAPE.ring as number }, uColor: { value: new Color(color) }, uOpacity: { value: 1 }, uOutline: { value: outline }, uSize: { value: 1 } };
     if (nodes) {
       const add = (hidden: boolean) => {
-        const owner = nodes.createNodeMark(hidden);
+        const owner = nodes.createNodeMark(hidden, share);
         const mesh = new Mesh(plane, owner.material);
         mesh.renderOrder = 5;
         if (hidden) mesh.name = 'through';
@@ -144,14 +144,14 @@ export class Cues {
   private released: JumpPrediction | null = null;
   private left = 0;
 
-  /** Strength makes the preview brighter at night; node selection is independent. */
-  constructor(private readonly course: Course, private readonly strength = 1, nodes?: NodeScene) {
+  /** Strength makes the preview brighter at night; node selection is independent. `share` is that of `markShare`, for the nodes only. */
+  constructor(private readonly course: Course, private readonly strength = 1, nodes?: NodeScene, private readonly share = 1) {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3, nodes));
-    this.landing = new Mark(plane, 0xffffff, 0.016, 0.2, nodes);
-    this.shade = new Mark(plane, 0x0f3560, 0, 0, nodes);
+    this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3, nodes, share));
+    this.landing = new Mark(plane, 0xffffff, 0.016, 0.2, nodes, share);
+    this.shade = new Mark(plane, 0x0f3560, 0, 0, nodes, share);
     this.dots = new InstancedMesh(new SphereGeometry(0.027, 10, 8), this.paint, TRAJECTORY_DOTS);
-    this.rims = new InstancedMesh(new SphereGeometry(0.036, 10, 8), new MeshBasicMaterial({ color: 0x0a2230, side: BackSide, toneMapped: false, fog: false }), TRAJECTORY_DOTS);
+    this.rims = new InstancedMesh(new SphereGeometry(0.036, 10, 8), new MeshBasicMaterial({ color: new Color(0x0a2230).multiplyScalar(share), side: BackSide, toneMapped: false, fog: false }), TRAJECTORY_DOTS);
     this.rims.instanceMatrix = this.dots.instanceMatrix;
     this.dots.frustumCulled = this.rims.frustumCulled = false;
     this.group.add(...this.fish.map((m) => m.group), this.shade.group, this.landing.group, this.rims, this.dots);
@@ -223,7 +223,7 @@ export class Cues {
         this.dots.setMatrixAt(count++, this.matrix.makeTranslation(x, y, z));
       });
       this.dots.instanceMatrix.needsUpdate = true;
-      this.paint.color.set(VERDICT_COLOR[preview.verdict]).multiplyScalar(this.strength);
+      this.paint.color.set(VERDICT_COLOR[preview.verdict]).multiplyScalar(this.strength * this.share);
     }
     this.dots.count = this.rims.count = count;
     this.dots.visible = this.rims.visible = count > 0;

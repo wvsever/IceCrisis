@@ -7,10 +7,12 @@ import {
 import type { Course, FloePose } from '../simulation/course';
 import type { Vec3 } from '../simulation/math';
 import { ICE_EDGE } from '../simulation/shapes';
-import { DAYLIGHT, type LightProfile } from './light';
+import { auroraSoftNode } from './aurora-node';
+import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import { clipAt } from './mirror-clip';
 import { Patches, rippleTexture } from './ocean';
 import { oceanSurfaceHeightNode, oceanSwellNode } from './ocean-surface-node';
+import { GLITTER, MOON_PATH, OCEAN } from './ocean-palette';
 import type { Quality } from './quality';
 import { HORIZON_RISE } from './sky';
 import type { SwimWake } from './swim-wake';
@@ -59,7 +61,7 @@ export function waterMayBeVisible(camera: PerspectiveCamera, corner: Vector3): b
 const along = (angle: number) => vec2(Math.sin(1.1 + angle), Math.cos(1.1 + angle));
 
 /**
- * The water for WebGPU: the same waves, ripples, foam and mirror image as `Ocean`, by daylight.
+ * The water for WebGPU: the same waves, ripples, foam and mirror image as `Ocean`, by day and by night.
  * Keep the two recipes alike. Everything that the picture of the water needs is here; it changes nothing in the scene but `mesh`.
  */
 export class NodeOcean {
@@ -67,8 +69,10 @@ export class NodeOcean {
   private readonly patches: Patches;
   private readonly ripples = rippleTexture();
   private readonly time = uniform(0);
+  /** Time of the northern lights that the water reflects. */
+  private readonly auroraTime = uniform(0);
   /** Place of every floe, with the cosine and sine of its turn. */
-  private readonly floes: Vector4[];
+  readonly floes: readonly Vector4[];
   private readonly swimmer = uniform(new Vector4());
   private readonly wake = uniform(new Vector3(0, 1, 0));
   private readonly mirror: RenderTarget | null;
@@ -104,7 +108,7 @@ export class NodeOcean {
 
   /** Distance from the ice edge, large when no floe is near. */
   private shore(course: Course) {
-    const floes = uniformArray(this.floes, 'vec4'), models = uniformArray(course.floes.map((f) => (f.model === 'ice-floe-a' ? 0 : 1)), 'float');
+    const floes = uniformArray([...this.floes], 'vec4'), models = uniformArray(course.floes.map((f) => (f.model === 'ice-floe-a' ? 0 : 1)), 'float');
     // The types of Three do not know what an element of an array is.
     const place = (i: Node<'int'>) => floes.element(i) as unknown as Node<'vec4'>, model = (i: Node<'int'>) => models.element(i) as unknown as Float, rim = (i: Node<'int'>) => edges.element(i) as unknown as Float;
     const edges = uniformArray([...ICE_EDGE['ice-floe-a'], ...ICE_EDGE['ice-floe-b']], 'float');
@@ -124,7 +128,7 @@ export class NodeOcean {
   }
 
   private water(course: Course, light: LightProfile) {
-    const { sun } = light, SUN = vec3(sun.direction.x, sun.direction.y, sun.direction.z), fine = this.mirror !== null, time = this.time;
+    const { sun, night } = light, own = (c: Radiance) => vec3(...underSky(light, ...c)), SUN = vec3(sun.direction.x, sun.direction.y, sun.direction.z), fine = this.mirror !== null, { time, auroraTime } = this;
     const skyColor = (d: Node<'vec3'>) => daylightRadianceNode(d, light, 0, false);
     const shore = this.shore(course), base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz.xz;
     const surface = oceanSwellNode(base, time), height = varying(surface.height), coarse = varying(surface.slope);
@@ -163,6 +167,8 @@ export class NodeOcean {
       const bounce = reflect(view.negate(), normal).toVar();
       // A ray that a wave turns below the horizon meets another wave. A sharp fold here would show as flat patches with hard edges.
       const reflected = skyColor(normalize(vec3(bounce.x, bounce.y.mul(bounce.y).add(0.025).sqrt(), bounce.z)).toVar()).toVar();
+      // The curtains keep their shape on the water only if most of the waves are left out.
+      if (night) reflected.addAssign(auroraSoftNode(normalize(reflect(view.negate(), normalize(vec3(slope.x.mul(-0.14), 1, slope.y.mul(-0.14))))), auroraTime, night.aurora));
       const mirror = this.mirror;
       if (mirror) If(this.mirrorValid.greaterThan(0.5), () => {
         const q = this.mirrorMatrix.mul(vec4(p.x, 0, p.y, 1)).toVar();
@@ -184,16 +190,18 @@ export class NodeOcean {
       If(distance.lessThan(60), () => { edge.assign(shore(p)); });
       const nearIce = exp(edge.max(0).mul(-1.5)).toVar();
       // Light scattered back out of the water, stronger in the crests and beside the ice.
-      const deep = vec3(0.006, 0.040, 0.076).add(vec3(0.008, 0.050, 0.070).mul(height.mul(5).add(0.45).clamp(0, 1))).add(vec3(0.020, 0.150, 0.165).mul(nearIce));
+      const deep = own(OCEAN.deep).add(own(OCEAN.crest).mul(height.mul(5).add(0.45).clamp(0, 1))).add(own(OCEAN.shore).mul(nearIce)).mul(night?.depth ?? 1);
       // Wave sides turned to the sun are brighter; this is what makes small waves visible from above.
       // Steeper ripples catch more light; the last factor keeps the sea as dark as it was, so ice and bear stand out as before.
       const body = deep.mul(mix(2, 1.5, nearIce).mul(normal.dot(SUN).sub(SUN.y)).add(1).clamp(0.55, 2.2)).mul(0.80);
-      const color = mix(body, reflected, fresnel).add(vec3(sun.color.r, sun.color.g, sun.color.b).mul(glitter).mul(0.9)).toVar();
+      // Around the bear the path of the moon would hide it.
+      const shine = night ? mix(night.path.near, night.path.far, smoothstep(...MOON_PATH, distance)).mul(GLITTER) : float(GLITTER);
+      const color = mix(body, reflected, fresnel).add(vec3(sun.color.r, sun.color.g, sun.color.b).mul(glitter).mul(shine)).toVar();
       // Ice below the water shows beside the floe and sinks out of sight further out, before its outline ends.
       const cover = mix(0.42, 0.985, smoothstep(0, 0.62, edge.add(r1.z.sub(0.5).mul(0.18)))).toVar(), closed = max(fresnel, fade(0.03).oneMinus()).toVar();
       cover.assign(mix(cover, 1, closed));
       // Small waves and slush blur the line where the water meets the ice.
-      color.assign(mix(color, vec3(0.20, 0.42, 0.50), exp(edge.max(0).mul(-16)).mul(0.42).mul(smoothstep(0.25, 0.65, r2.z))));
+      color.assign(mix(color, own(OCEAN.slush), exp(edge.max(0).mul(-16)).mul(0.42).mul(smoothstep(0.25, 0.65, r2.z))));
 
       // Foam washes against the ice and around a swimming bear.
       const wash = edge.sub(0.05).sub(sin(time.mul(1.3).add(p.x.mul(1.7)).add(p.y.mul(1.1))).mul(0.05)).sub(height.mul(0.5));
@@ -213,7 +221,7 @@ export class NodeOcean {
         // Paddling clouds the water with bubbles: the legs still show just under the surface, and the body sinks out of sight below them.
         const churned = swimmer.w.mul(smoothstep(0.08, 0.35, skin).oneMinus()).toVar();
         cover.assign(mix(cover, mix(0.58, 1, closed), churned));
-        color.assign(mix(color, vec3(0.030, 0.150, 0.190), churned.mul(0.35)));
+        color.assign(mix(color, own(OCEAN.churned), churned.mul(0.35)));
       });
       // Thin foam lets the water through; it is white and closed only where it piles up.
       If(band.greaterThan(0.03), () => {
@@ -221,7 +229,7 @@ export class NodeOcean {
         const pattern = cloud(p.mul(0.63).add(slope.mul(0.2)).add(time.mul(0.012)), 0.63).mul(0.36).add(cloud(p.mul(1.7).sub(time.mul(0.02)), 1.7).mul(0.34)).add(cloud(p.mul(4.3).add(slope.mul(0.3)).add(time.mul(0.03)), 4.3).mul(0.30));
         const thick = pattern.add(band.mul(0.18)).sub(float(0.84).sub(band.mul(0.52))).toVar(), bubbles: Float = cloud(p.mul(9.7).add(slope.mul(0.2)).sub(time.mul(0.02)), 9.7);
         const foam = smoothstep(0, 0.16, thick).mul(smoothstep(0.03, 0.3, band)).toVar(), froth = smoothstep(0.02, 0.34, thick.add(bubbles.sub(0.5).mul(0.30))).toVar();
-        color.assign(mix(color, mix(vec3(0.42, 0.66, 0.78), vec3(1.02, 1.18, 1.28), froth), foam.mul(froth.mul(0.45).add(0.45))));
+        color.assign(mix(color, mix(own(OCEAN.foam), own(OCEAN.froth), froth), foam.mul(froth.mul(0.45).add(0.45))));
         cover.assign(max(cover, foam.mul(froth.mul(0.4).add(0.6))));
       });
       If(distance.greaterThan(25), () => {
@@ -252,6 +260,9 @@ export class NodeOcean {
     this.swimmer.value.set(at.x, at.z, yaw, afloat);
     this.wake.value.set(wake.x, wake.z, wake.strength);
   }
+
+  /** Moves the northern lights on the water. The caller stops them for players who asked for less motion. */
+  moveAurora(time: number) { this.auroraTime.value = time; }
 
   /** Call when the water and the camera have their places for this picture. */
   look(camera: PerspectiveCamera) { this.patches.look(camera, this.mesh.position); }

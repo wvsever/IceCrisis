@@ -4,8 +4,9 @@ import { abs, float, fwidth, max, min, mix, positionLocal, smoothstep, uniform, 
 
 /** Node version of the existing world-space aiming marks; same shape IDs and
  * inputs. No gameplay decisions here. Polygon offset substitutes for the
- * legacy projected-depth bias until a node-compatible depth pass is qualified. */
-export function createNodeMark(hidden: boolean) {
+ * legacy projected-depth bias until a node-compatible depth pass is qualified.
+ * `share` is what the exposure of this light leaves of the colours: see `markShare`. */
+export function createNodeMark(hidden: boolean, share = 1) {
   const shape = uniform(0), color = uniform(new Color(0xffffff));
   const opacity = uniform(0), outline = uniform(0), size = uniform(1);
   const p = positionLocal.xz, r = p.length();
@@ -36,7 +37,7 @@ export function createNodeMark(hidden: boolean) {
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false,
     depthFunc: hidden ? GreaterDepth : LessEqualDepth, fog: false, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, alphaTest: 0.004 });
-  material.colorNode = mix(color, vec3(0.004, 0.018, 0.035), dark.mul(float(1).sub(fill)));
+  material.colorNode = mix(color, vec3(0.004, 0.018, 0.035), dark.mul(float(1).sub(fill))).mul(share);
   material.opacityNode = max(fill, dark.mul(0.85)).mul(opacity);
   return { material, update(s: number, c: Color, o: number, border: number, scale: number) {
     shape.value = s; color.value.copy(c); opacity.value = o; outline.value = border; size.value = scale;

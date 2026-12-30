@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readShaderSources, scanShaderInventory } from '../ci/shader-inventory';
+import { retirementGaps, REVIEWED, sharedWithNodes } from '../ci/shader-retirement';
 
 describe('WG-03 shader inventory', () => {
   it('finds legacy patches, inline and standalone shader source, TSL and native WGSL', () => {
@@ -45,5 +46,37 @@ describe('WG-03 shader inventory', () => {
     expect(report.legacyConsumers).toContain('rendering/fur.ts');
     expect(report.files.find(file => file.path === 'rendering/shaders/noise.ts')?.signals.tsl).toBeDefined();
     expect(report.files.find(file => file.path === 'rendering/shaders/optics.ts')?.signals.tsl).toBeDefined();
+  });
+
+  it('has a reviewed counterpart in the live node scene for every legacy shader, and no shader that nobody has reviewed', () => {
+    const report = scanShaderInventory(readShaderSources());
+    expect(retirementGaps(report)).toEqual([]);
+    // Retire these only with reviewed replacement and evidence. What the node scene still imports from them has to move out first.
+    expect(sharedWithNodes(report)).toEqual(['effects/materials.ts', 'film.ts', 'fur-shader.ts', 'moonlit-fish.ts', 'ocean.ts', 'pack-ice.ts', 'sky.ts'].map((path) => 'rendering/' + path));
+  });
+
+  it('a file that only mentions legacy things has them in comments', () => {
+    const sources = readShaderSources();
+    for (const [path, { role }] of Object.entries(REVIEWED)) if (role === 'mention') {
+      const code = sources['rendering/' + path]!.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+      expect(scanShaderInventory({ [path]: code }).legacyRoots, path).toEqual([]);
+    }
+  });
+
+  it('reports unreviewed, vanished, missing and unloaded shaders', () => {
+    const report = scanShaderInventory({
+      'rendering/node-scene.ts': 'import "./used";', 'rendering/used.ts': '', 'rendering/idle.ts': '',
+      'rendering/old.ts': 'new ShaderMaterial();', 'rendering/new.ts': 'new ShaderMaterial();', 'rendering/tool.ts': 'new ShaderMaterial();',
+    });
+    expect(retirementGaps(report, { 'old.ts': { role: 'material', nodes: ['used.ts'] }, 'new.ts': { role: 'material', nodes: ['used.ts'] },
+      'tool.ts': { role: 'material', nodes: ['used.ts'] } })).toEqual([]);
+    expect(retirementGaps(report, { 'old.ts': { role: 'material', nodes: ['idle.ts', 'none.ts'] }, 'gone.ts': { role: 'source' }, 'tool.ts': { role: 'renderer' } })).toEqual([
+      'rendering/new.ts: legacy shader code that nobody has reviewed',
+      'rendering/old.ts: the node scene does not load its counterpart idle.ts',
+      'rendering/old.ts: its counterpart none.ts does not exist',
+      'rendering/gone.ts: reviewed as legacy, but its markers are gone',
+      'rendering/gone.ts: no counterpart named',
+      'rendering/tool.ts: reviewed as free of shaders, but has some',
+    ]);
   });
 });
