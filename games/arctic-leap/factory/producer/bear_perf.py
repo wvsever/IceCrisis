@@ -5,7 +5,7 @@ import time
 
 import numpy as np
 
-from core import fbm
+from bear_noise import fbm
 
 
 def _relief(points, body, even):
