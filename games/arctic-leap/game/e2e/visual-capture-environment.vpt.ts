@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mkdir, writeFile, join, environment } from './visual-capture-io.mjs';
+import { sha256 } from './runtime-evidence.mjs';
 import { runVisualCapture } from './visual-capture';
 import type { CaptureSettings } from './visual-capture-contract';
 import { ENV_CATALOGUE_VERSION, ENV_UNSUPPORTED, environmentSlice, planEnvironment } from './visual-capture-environment';
@@ -28,9 +29,8 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
   await mkdir(out, { recursive: true });
   const plan = planEnvironment(slice);
   // Persist the intended case set even if actual startup/capture fails.
-  await writeFile(join(out, 'environment-plan.json'), JSON.stringify({
-    version: ENV_CATALOGUE_VERSION, slice, settings, cases: plan.cases, unsupported: ENV_UNSUPPORTED,
-  }, null, 2), { flag: 'wx' });
+  const planReceipt = { version: ENV_CATALOGUE_VERSION, slice, settings, cases: plan.cases, unsupported: ENV_UNSUPPORTED };
+  await writeFile(join(out, 'environment-plan.json'), JSON.stringify(planReceipt, null, 2), { flag: 'wx' });
   const result = await runVisualCapture(browser, { settings, cases: plan.cases, baseURL: baseURL!,
     outputDir: join(out, 'originals'), tape: course => {
       expect(course).toEqual(plan.course);
@@ -41,6 +41,7 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
   // separate. Never demand cross-backend pixel equality.
   const index = {
     version: ENV_CATALOGUE_VERSION, slice, checkout: result.checkout, settings,
+    planSha256: sha256(JSON.stringify(planReceipt)),
     courseSha256: result.courseSha256, tapeSha256: result.tapeSha256,
     assetsDigest: result.assets.digest, engineReceipt: 'originals/capture-run.json',
     cases: result.captures.map(c => ({
