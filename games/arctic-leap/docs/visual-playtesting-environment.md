@@ -33,6 +33,24 @@ Retain environment-plan.json even for failed runs. On success retain environment
 
 Compare matching slice ID, case ID, backend, quality, viewport/DPR, lighting, seed, tape/course digest, HUD and recorded camera between revisions. Record explicit changes to model and scene dependencies. Camera/tick/seed drift invalidates a matched comparison unless specifically documented as the subject of change. Different quality, lighting or backend is a controlled comparison axis, not exact pixel equivalence. If a changed simulation alters the witness tick or tape, report that comparison as unmatched. Do not edit the images. Report observed defects with case ID, original digest/link, region, severity, expected appearance and suspected owner (GPU-04 water, GPU-05 ice, GPU-06/PB-10 light, GPU-07 effects, GPU-08/VP-06 scenery, VP-07 fish, WG-05–07 backend). Mark absent/occluded targets and request a new qualified case. No independent review or release/physical GPU qualification is implied.
 
+### Matched local review
+
+After VPT-01G authenticates and retrieves the exact original artifact, run from game/:
+
+```sh
+node e2e/visual-capture-environment-compare.mjs /path/to/before/environment /path/to/after/environment
+```
+
+The comparator requires newly captured indexes containing the plan digest, reads the original PNGs without altering them, checks exact file inventory, hashes, dimensions, plan/index/engine consistency and re-runs VPT-01F provenance checks. It rejects different seeds, replay, state, camera, lighting, quality, backend, browser, adapter, device and bear revision. Matching evidence is not artistic acceptance. Full-size PNG decode and authenticated artifact origin remain VPT-01G responsibilities. Do not compare smoke captures to full-resolution captures; matching smoke pairs are explicitly labelled smoke.
+
+Environmental asset changes are rejected by default. For an intentionally changed scenery/fish asset, supply the exact changed runtime asset paths, as a JSON array in the third argument, for example:
+
+```sh
+node e2e/visual-capture-environment-compare.mjs BEFORE AFTER '["models/iceberg.glb"]'
+```
+
+The declared paths must exactly match the changed loaded non-bear assets; bear bytes/revision and level inventory remain fixed unless a separately scoped bear review is performed. Shader/source changes can legitimately change the static build digest, which is reported, not required to match. The report lists each pair's original path, PNG SHA-256, checkout and asset differences; identical hashes are not a visual pass. Deliberately different quality/lighting/backend configurations require separate controlled-axis review, not this strict before/after comparator.
+
 ## Verification status
 
 Catalogue code and contract tests are distinct from executed browser evidence. Actual images, optional workflow integration, unsupported cases and independent before/after review remain open until verified on exact-head runs.
