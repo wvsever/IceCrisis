@@ -117,22 +117,24 @@ for (const { id, fault, expected, stage } of faults) {
     const parent = info.outputPath('negative');
     await mkdir(parent, { recursive: true });
     const outputDir = join(parent, 'capture');
-    const originalHead = environment.HEAD_SHA;
+    // Test worker-local process.env mutation; restore even on rejection.
+    const mutableEnvironment = environment as Record<string, string | undefined>;
+    const originalHead = mutableEnvironment.HEAD_SHA;
     if (fault === 'wrong-revision') config.model.revision = '0'.repeat(64);
     if (fault === 'unauthorized-stage') config.model.stage = 'DEV';
     let failure = '', receipt: { status?: string; stage?: string; error?: string; errors?: string[] } | null = null;
     try {
-      if (fault === 'wrong-checkout') environment.HEAD_SHA = '0'.repeat(40);
+      if (fault === 'wrong-checkout') mutableEnvironment.HEAD_SHA = '0'.repeat(40);
       await runVisualCapture(injectedBrowser(browser, fault, injections), {
         settings: config, baseURL: baseURL!, outputDir, cases, tape: () => [],
       });
     } catch (error) {
       failure = String(error);
     } finally {
-      if (originalHead === undefined) delete environment.HEAD_SHA;
-      else environment.HEAD_SHA = originalHead;
+      if (originalHead === undefined) delete mutableEnvironment.HEAD_SHA;
+      else mutableEnvironment.HEAD_SHA = originalHead;
     }
-    try { receipt = JSON.parse(await readFile(join(outputDir, 'capture-failure.json'), 'utf8')); }
+    try { receipt = JSON.parse(await readFile(new URL('file://' + join(outputDir, 'capture-failure.json')), 'utf8')); }
     catch { /* preflight failures precede output creation; require receipt below when expected */ }
     const observed = [failure, receipt?.error, ...(receipt?.errors ?? [])].join('\n');
     const report = { catalogueVersion: 1, qualification: 'NEGATIVE_TEST_ONLY',
