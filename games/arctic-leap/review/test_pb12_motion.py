@@ -53,6 +53,10 @@ class MotionTests(unittest.TestCase):
 
 
 class JumpTests(unittest.TestCase):
+    def test_jump_has_separate_wider_fixed_camera_profile(self):
+        self.assertNotEqual(motion.JUMP_PROFILE, motion.PROFILE)
+        self.assertGreater(motion.JUMP_ORTHO_SCALE, motion.static.SCALE)
+
     def test_jump_suite_exact_inventory(self):
         doc = {"animations": [{"name": n, "samplers": [{"input": i}]}
                               for i, n in enumerate(motion.JUMP_CLIPS)],

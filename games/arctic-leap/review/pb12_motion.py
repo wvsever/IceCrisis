@@ -16,7 +16,8 @@ PREVIEW_COUNT = 8
 MAX_SAMPLES = 120
 CLIPS = ("walk", "run")
 JUMP_CLIPS = ("crouch", "launch", "airborne", "catch", "land")
-JUMP_PROFILE = "pb12-jump-neutral-v1"
+JUMP_PROFILE = "pb12-jump-neutral-v2"
+JUMP_ORTHO_SCALE = 2.4  # Wider fixed side view for extended airborne poses.
 JUMP_PREVIEW_COUNT = 6
 JUMP_TRANSITIONS = (("crouch", "launch"), ("launch", "airborne"),
                     ("airborne", "catch"), ("airborne", "land"), ("catch", "land"))
@@ -198,7 +199,8 @@ def capture(path, identity, out, suite="locomotion"):
         lights.append({"name":name,"location":list(obj.location),"energyWatts":energy,
                        "sizeMetres":size,"color":[1,1,1]})
     cam_data = bpy.data.cameras.new("PB12 motion side")
-    cam_data.type, cam_data.ortho_scale = "ORTHO", static.SCALE
+    camera_scale = static.SCALE if suite == "locomotion" else JUMP_ORTHO_SCALE
+    cam_data.type, cam_data.ortho_scale = "ORTHO", camera_scale
     cam_data.clip_start, cam_data.clip_end = .01, 20
     cam = bpy.data.objects.new("PB12 motion camera", cam_data)
     scene.collection.objects.link(cam)
@@ -260,7 +262,7 @@ def capture(path, identity, out, suite="locomotion"):
                     for z in (bounds[0][2], bounds[1][2]):
                         uv = world_to_camera_view(scene, cam, Vector((x,y,z)))
                         static.require(.025 < uv.x < .975 and .025 < uv.y < .975 and uv.z > 0,
-                                       "Animated body outside fixed camera")
+                                       f"Animated body outside fixed camera: {clip} at {t:.6f}s, bounds={bounds}, uv={tuple(uv)}")
             target = out / f"{clip}-{i:02d}.png"
             scene.render.filepath = str(target)
             static.require(bpy.ops.render.render(write_still=True) == {"FINISHED"}, "Render failed")
@@ -300,7 +302,7 @@ def capture(path, identity, out, suite="locomotion"):
     report = dict(identity, profile=PROFILE if suite == "locomotion" else JUMP_PROFILE,
                   suite=suite, blender=bpy.app.version_string,
                   renderer="Cycles CPU", cameraWorldMatrix=[list(row) for row in cam.matrix_world],
-                  centerMetres=static.CENTER, orthoScaleMetres=static.SCALE, resolution=RESOLUTION,
+                  centerMetres=static.CENTER, orthoScaleMetres=camera_scale, resolution=RESOLUTION,
                   samples=static.SAMPLES, seed=0, exposure=0, toneMapping="AgX",
                   lights=lights, worldColor=[.22,.22,.22], worldStrength=.7,
                   coverage=({"M01":"PARTIAL_NOT_REVIEWED: walk/run only", "M04":"NOT_MEASURED: no gameplay contact"}
