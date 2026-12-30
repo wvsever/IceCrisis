@@ -90,14 +90,14 @@ def run(archive, metadata, backend, out):
         if alternative is None:
             raise ValueError("Baseline needs two distinct original screenshot byte streams")
         receipt = json.loads(files[receipt_path])
-        case_id = row["caseId"]
+        target_case_id = row["caseId"]
         other_backend = "webgl2" if backend == "webgpu" else "webgpu"
 
         def capture(r):
-            return next(c for c in r["captures"] if c["id"] == case_id)
+            return next(c for c in r["captures"] if c["id"] == target_case_id)
 
         def frame(r):
-            return next(f for f in r["provenance"]["frames"] if f["id"] == case_id)
+            return next(f for f in r["provenance"]["frames"] if f["id"] == target_case_id)
 
         def rec(fn):
             return lambda f: mutate_receipt(f, receipt_path, fn)
