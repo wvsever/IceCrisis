@@ -80,9 +80,7 @@ start.addEventListener('click', async () => {
     start.disabled = false;
     host.onExit();
     problem.textContent = parameters.has('debug') && parameters.get('backend') === 'webgpu'
-      ? (light.value === 'aurora'
-        ? 'Experimental WebGPU startup failed: polar night is not yet supported. Choose daylight or remove backend=webgpu.'
-        : `Experimental WebGPU startup failed${error instanceof BackendStartupError ? ': ' + error.reason : ''}. Remove backend=webgpu to use the established WebGL 2 game.`)
+      ? `Experimental WebGPU startup failed${error instanceof BackendStartupError ? ': ' + error.reason : ''}. Choose backend=webgl2 to request compatibility rendering.`
       : 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
     problem.hidden = false;
   } finally {
