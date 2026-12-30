@@ -147,7 +147,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     stage = next;
     phaseStarted = now;
   };
-  let completed = false;
+  let completed = false, unsupported = false;
   const assertHealthy = () => { if (errors.length) throw new Error(errors.join('\n')); };
   try {
     const cases = validateCapturePlan(settings, run.cases);
@@ -374,7 +374,8 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
     completed = true;
     return result;
   } catch (error) {
-    await writeFile(join(run.outputDir, 'capture-failure.json'), JSON.stringify({ status: error instanceof UnsupportedCaptureError && stage === 'preflight' ? 'unsupported' : 'failed',
+    unsupported = error instanceof UnsupportedCaptureError && stage === 'preflight';
+    await writeFile(join(run.outputDir, 'capture-failure.json'), JSON.stringify({ status: unsupported ? 'unsupported' : 'failed',
       ...(error instanceof UnsupportedCaptureError && stage === 'preflight' ? { reasonCode: error.code } : {}),
       captureProtocol: CAPTURE_PROTOCOL, checkout: actualHead, settings, stage, error: String(error), errors }, null, 2), { flag: 'wx' });
     throw error;
@@ -387,7 +388,7 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
       // includes decode/compilation/readiness. Screenshot time is not GPU-only.
       try {
         await writeFile(join(run.outputDir, 'capture-performance.json'), JSON.stringify({
-          schemaVersion: 1, checkout: actualHead, settings, status: completed ? 'captured' : 'failed',
+          schemaVersion: 1, checkout: actualHead, settings, status: completed ? 'captured' : unsupported ? 'unsupported' : 'failed',
           elapsedMs: performance.now() - started, phases, images,
           limitations: ['Node monotonic wall time; screenshot includes CSS, compositor readback and PNG encoding',
             'Game startup combines model decoding, pipeline compilation and readiness; not isolated GPU timing',

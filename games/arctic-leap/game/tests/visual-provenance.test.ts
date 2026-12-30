@@ -35,6 +35,11 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     f.frame.bearProvenance.readiness = { backend: 'webgl2', stage: '', completedFrames: 0, texturePreparation: { distinctTextures: 2, initialized: 2, interrupted: false }, programs: { count: 3, ready: 3 } };
     f.frame.bearProvenance.instance.shell.materials[0]!.variant.shader = { pipeline: 'webgl2-glsl', programKey: 'fur-pb09-shell-4', nodeSlots: [] };
     expect(verify(f).frames[0]?.environment).toBe('software-observed');
+    f.frame.bearProvenance.readiness.programs!.ready = 2;
+    expect(() => verify(f)).toThrow('pipeline readiness');
+    f.frame.bearProvenance.readiness.programs!.ready = 3;
+    f.frame.bearProvenance.readiness.texturePreparation!.initialized = 1;
+    expect(() => verify(f)).toThrow('pipeline readiness');
   });
   it('rejects fallback, wrong canvas, initialization failure and device loss', () => {
     let f = fixture(); f.graphics.startup.selected = 'webgl2'; expect(() => verify(f)).toThrow('backend');
