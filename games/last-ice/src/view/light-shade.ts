@@ -1,177 +1,243 @@
-import { DirectionalLight, Frustum, Matrix4, OrthographicCamera, ShaderChunk, ShaderLib, Vector2, Vector3, Vector4, type DirectionalLightShadow, type Light, type Texture } from 'three';
+import { Color, DepthTexture, type HemisphereLight, LessEqualCompare, LinearFilter, Matrix4, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, RedFormat, RenderTarget, UnsignedIntType, Vector2, Vector3, Vector4, type Camera, type Object3D, type Scene } from 'three';
+import { LightsNode, NodeMaterial, type WebGPURenderer } from 'three/webgpu';
+import { NOTHING, toPicture } from './light-screen';
+import { abs, bool, cameraViewMatrix, clamp, cos, cross, diffuseColor, dot, float, floor, Fn, fract, If, int, ivec2, length, Loop, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, property, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
 
-/** How many lamps shine at a time. */
-export const LAMPS = 8;
+/** How many lamps shine at a time, and how many of them, the first ones, throw shadows. */
+export const LAMPS = 8, THROWING = 2;
 /** Half the width in metres of each part of the sun's shadow. The first is the only one with low graphics. */
 const WIDE = [30, 7.5, 115] as const, TILE = 2048, DEEP = 300;
+/** Points along each side of the six pictures around a lamp; how near and how far it throws shadows. */
+const FACE = 768, NEAR = 0.12, FAR = 17;
 
-/** What the light of the whole picture shares: every standard material and all particles read it. Its values change in place. */
+/** Pictures of the shadows. There is only ever one of each, whatever level is drawn. Only the depth counts; the colour is there because the renderer wants one. */
+const sheet = (w: number, h: number) => { const depthTexture = new DepthTexture(w, h, UnsignedIntType); depthTexture.minFilter = depthTexture.magFilter = NearestFilter; return new RenderTarget(w, h, { format: RedFormat, depthTexture, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false }); };
+const sunSheet = sheet(TILE * 2, TILE * 2), lampSheet = sheet(FACE * 3, FACE * 2 * THROWING);
+
+/** What the light of the whole picture shares: every solid material and all particles read it. These are nodes; change their `value`. */
 export const SHARE = {
   /** R: how open to the sky's light each point of the picture is; G: its distance in metres along the line of sight. */
-  ao: null as Texture | null,
-  size: new Vector2(1, 1),
+  ao: texture(NOTHING), size: uniform(new Vector2(1, 1)),
   /** 1 with low graphics. */
-  lite: 0,
-  /** From the world to each part of the sun's shadow. */
-  cascade: WIDE.map(() => new Matrix4()),
-  toSun: new Vector3(0, 1, 0),
-  prints: null as Texture | null,
+  lite: uniform(0),
+  /** From the world to each part of the sun's shadow: x and y from 0 to 1 from its top left corner, z the depth. */
+  cascade: WIDE.map(() => uniform(new Matrix4())),
+  sunMap: texture(sunSheet.depthTexture!), lampMap: texture(lampSheet.depthTexture!),
+  toSun: uniform(new Vector3(0, 1, 0)), sunColor: uniform(new Color(0, 0, 0)),
+  /** Light from all around: from above and from below. */
+  above: uniform(new Color(0, 0, 0)), below: uniform(new Color(0, 0, 0)),
+  /** The lamps near her. W: 1 while the lamp shines; the colour includes the power. */
+  lampAt: uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'), lampColor: uniformArray(Array.from({ length: LAMPS }, () => new Color(0, 0, 0)), 'color'),
+  /** How strong the shadows of the first lamps are. */
+  lampShade: uniform(new Vector2()),
+  prints: texture(NOTHING),
   /** Middle x and z, width of the map of prints in metres. */
-  printAt: new Vector3(0, 0, 1),
+  printAt: uniform(new Vector3(0, 0, 1)),
 };
 
-const STRUCT = /* glsl */`
-struct LightShare { sampler2D ao; vec2 size; float lite; mat4 cascade[3]; vec3 toSun; sampler2D prints; vec3 printAt; };
-uniform LightShare lightShare;`;
+/** For particles and beams: 0 where a surface touches them and 1 where it is `metres` behind. `away`: their distance along the line of sight (minus z in view space), as a varying. */
+export const softly = (metres: N, away: N): N => select(SHARE.lite.greaterThan(0.5), 1, clamp(SHARE.ao.sample(screenCoordinate.xy.div(SHARE.size)).level(0).g.sub(away).div(metres), 0, 1));
+/** Noise that is even over small parts of the picture. */
+export const lightGrain = (p: N): N => fract(float(52.9829189).mul(fract(dot(p, vec2(0.06711056, 0.00583715)))));
+/** Point `n` of `count`, spread evenly over a disk. */
+const disk = (n: N, count: number, turn: N): N => { const a = float(n).mul(2.3999632).add(turn); return vec2(cos(a), sin(a)).mul(sqrt(float(n).add(0.5).div(count))); };
 
-/** For the shaders of particles and beams: `float softly(float metres)` is 0 where a surface touches them and 1 where it is `metres` behind. Needs `varying float vSoftZ`, the distance along the line of sight (minus z in view space), and `uniforms: { lightShare: { value: SHARE } }`. */
-export const SOFT = /* glsl */`${STRUCT}
-varying float vSoftZ;
-float softly(float metres) { return lightShare.lite > 0.5 ? 1.0 : clamp((texture2D(lightShare.ao, gl_FragCoord.xy / lightShare.size).g - vSoftZ) / metres, 0.0, 1.0); }`;
-export { STRUCT as LIGHT_SHARE };
+// ---- The sun's shadow ----
+/** WebGPU compares four points with the depth at once and mixes them; the other backend cannot also read the depth itself from such a picture, so it does that by hand. */
+let compares = false;
+/** Has to be called before anything is drawn. */
+export function prepare(renderer: WebGPURenderer) {
+  compares = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+  const map = sunSheet.depthTexture!; map.compareFunction = compares ? LessEqualCompare : null; map.minFilter = map.magFilter = compares ? LinearFilter : NearestFilter;
+}
+const corner = (k: N): N => vec2(select(k.equal(1), 1, 0), select(k.equal(2), 1, 0));
+/** The depth that is kept for a place in part `k` of the shadow. */
+export const sunDepth = (k: N, at: N): N => SHARE.sunMap.load(ivec2(clamp(at, 0.0005, 0.9995).add(corner(k)).mul(TILE)));
+/** How much of four neighbouring points of the map the sun reaches, mixed smoothly. */
+const near = (k: N, at: N, z: N): N => {
+  const place = clamp(at, 0.002, 0.998).add(corner(k)).mul(TILE);
+  if (compares) return SHARE.sunMap.sample(place.div(TILE * 2)).compare(z);
+  const q = place.sub(0.5).toVar(), f = fract(q), i = ivec2(floor(q)).toVar(), lit = (x: number, y: number) => step(z, SHARE.sunMap.load(i.add(ivec2(x, y))));
+  return mix(mix(lit(0, 0), lit(1, 0), f.x), mix(lit(0, 1), lit(1, 1), f.x), f.y);
+};
+const partOf = (k: N, list: readonly number[]): N => select(k.equal(0), list[0], select(k.equal(1), list[1], list[2]));
+const into = (k: N, p: N): N => select(k.equal(0), SHARE.cascade[0].mul(p), select(k.equal(1), SHARE.cascade[1].mul(p), SHARE.cascade[2].mul(p))).xyz;
+const sunPart = Fn(([k, at, out, turn]: N[]) => {
+  const wide = partOf(k, WIDE.map((w) => w * 2)).toVar(), texel = wide.div(TILE).toVar(), lean = clamp(dot(out, SHARE.toSun).oneMinus(), 0, 1);
+  const p = into(k, vec4(at.add(out.mul(texel).mul(lean.mul(2.2).add(0.8))), 1)).toVar(); p.z.subAssign(texel.mul(0.6).add(0.012).div(DEEP));
+  const lit = float(0).toVar(), blur = texel.mul(1.3).toVar();
+  If(SHARE.lite.greaterThan(0.5), () => { Loop(4, ({ i }: N) => { lit.addAssign(near(k, p.xy.add(disk(i, 4, turn).mul(texel).mul(1.6).div(wide)), p.z)); }); lit.mulAssign(0.25); }).Else(() => {
+    const dark = bool(true).toVar();
+    If(k.lessThan(2), () => { // The further the thing that throws the shadow, the softer its edge.
+      const far = float(0).toVar(), hits = float(0).toVar(), reach = float(0.24).div(wide).toVar();
+      Loop(12, ({ i }: N) => { const d = sunDepth(k, p.xy.add(disk(i, 12, turn).mul(reach))).toVar(); If(d.lessThan(p.z), () => { far.addAssign(p.z.sub(d)); hits.addAssign(1); }); });
+      dark.assign(hits.greaterThan(0.5)); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
+    });
+    If(dark, () => { const count = select(k.lessThan(2), int(28), int(10)).toVar(); Loop({ start: int(0), end: count, type: 'int' }, ({ i }: N) => { const a = float(i).mul(2.3999632).add(turn); lit.addAssign(near(k, p.xy.add(vec2(cos(a), sin(a)).mul(sqrt(float(i).add(0.5).div(float(count)))).mul(blur).div(wide)), p.z)); }); lit.divAssign(float(count)); })
+      .Else(() => { lit.assign(1); });
+  });
+  return lit;
+}).setLayout({ name: 'sunPart', type: 'float', inputs: [{ name: 'k', type: 'int' }, { name: 'at', type: 'vec3' }, { name: 'out_', type: 'vec3' }, { name: 'turn', type: 'float' }] });
+/** How much of the sun reaches a place on a surface that faces `out`. */
+export const sunShade = Fn(([at, out]: N[]) => {
+  const turn = lightGrain(screenCoordinate.xy).mul(6.2832).toVar(), edge = (n: number) => { const q = abs(SHARE.cascade[n].mul(vec4(at, 1)).xy.mul(2).sub(1)); return max(q.x, q.y); };
+  const a = edge(0).toVar(), b = edge(1).toVar(), c = edge(2).toVar(), k = int(0).toVar(), next = int(-1).toVar(), over = float(0).toVar(), lit = float(1).toVar(), seen = bool(true).toVar();
+  // Which part is the sharpest here, and into which it changes; -1 is into plain sunlight.
+  If(SHARE.lite.greaterThan(0.5), () => { seen.assign(a.lessThan(0.98)); over.assign(smoothstep(0.85, 0.98, a)); })
+    .ElseIf(b.lessThan(0.96), () => { k.assign(1); next.assign(0); over.assign(smoothstep(0.84, 0.96, b)); })
+    .ElseIf(a.lessThan(0.98), () => { next.assign(2); over.assign(smoothstep(0.88, 0.98, a)); })
+    .Else(() => { k.assign(2); seen.assign(c.lessThan(0.98)); over.assign(smoothstep(0.85, 0.98, c)); });
+  If(seen, () => { lit.assign(sunPart(k, at, out, turn)); If(over.greaterThan(0), () => { const other = float(1).toVar(); If(next.greaterThanEqual(0), () => { other.assign(sunPart(next, at, out, turn)); }); lit.assign(mix(lit, other, over)); }); });
+  return lit;
+});
+/** Whether the sun reaches a place in the air: one look, only at the parts around her. */
+export const sunReaches = (at: N, slack: number): N => {
+  const a = SHARE.cascade[0].mul(vec4(at, 1)).xyz.toVar(), b = SHARE.cascade[1].mul(vec4(at, 1)).xyz.toVar(), close = max(abs(b.x.sub(0.5)), abs(b.y.sub(0.5))).lessThan(0.48).toVar();
+  const p = select(close, b, a).toVar();
+  return select(max(abs(a.x.sub(0.5)), abs(a.y.sub(0.5))).greaterThan(0.49), 1, step(p.z.sub(slack), sunDepth(select(close, int(1), int(0)), p.xy)));
+};
 
-/** Which parts of the shadow exist and where they lie in its picture. */
-export const SUN_TILE = 'vec2 sunTile(int k, vec2 uv) { return (uv + vec2(k == 1 ? 1.0 : 0.0, k == 2 ? 1.0 : 0.0)) * 0.5; }';
+// ---- The shadows of lamps ----
+/** How far the light of lamp `n` gets in direction `q`: the six pictures around it lie in rows of three. */
+const lampReach = (n: N, q: N): N => {
+  const a = abs(q).toVar(), s = sign(q), face = int(0).toVar(), at = vec2(0).toVar(), most = float(1).toVar();
+  If(a.x.greaterThanEqual(max(a.y, a.z)), () => { most.assign(a.x); face.assign(select(q.x.greaterThan(0), int(0), int(1))); at.assign(vec2(q.z.mul(s.x), q.y)); })
+    .ElseIf(a.y.greaterThanEqual(a.z), () => { most.assign(a.y); face.assign(select(q.y.greaterThan(0), int(2), int(3))); at.assign(vec2(q.x.mul(s.y), q.z)); })
+    .Else(() => { most.assign(a.z); face.assign(select(q.z.greaterThan(0), int(4), int(5))); at.assign(vec2(q.x.mul(s.z).negate(), q.y)); });
+  const cell = vec2(float(face.mod(int(3))), float(face.div(int(3)).add(n.mul(int(2))))), spot = clamp(at.div(most).mul(vec2(0.5, -0.5)).add(0.5), 0.0005, 0.9995).add(cell).mul(FACE);
+  return float(NEAR * FAR).div(float(FAR).sub(SHARE.lampMap.load(ivec2(spot)).mul(FAR - NEAR))).div(most);
+};
+/** A lamp has a size, so its shadows are sharp at the feet of things and wide far from them. `way`: from the lamp to the surface. */
+const lampShade = Fn(([n, way, turn]: N[]) => {
+  const l = length(way).toVar(), lit = float(1).toVar();
+  If(l.lessThan(FAR).and(l.greaterThan(NEAR)), () => {
+    const d = way.div(l).toVar(), t = normalize(cross(d, select(abs(d.x).greaterThan(0.7), vec3(0, 1, 0), vec3(1, 0, 0)))).toVar(), b = cross(d, t).toVar(), slack = l.mul(0.012).add(0.02).toVar(), blocked = float(0).toVar(), hits = float(0).toVar();
+    const reach = (i: N, count: number, blur: N) => { const o = disk(i, count, turn).mul(blur).toVar(); return lampReach(n, normalize(d.add(t.mul(o.x)).add(b.mul(o.y))).toVar()).toVar(); };
+    Loop(8, ({ i }: N) => { const r = reach(i, 8, 0.035); If(r.lessThan(l.sub(slack)), () => { blocked.addAssign(r); hits.addAssign(1); }); });
+    If(hits.greaterThan(0.5), () => {
+      blocked.divAssign(hits); const blur = clamp(float(0.11).mul(l.sub(blocked)).div(max(blocked, 0.2)).div(l), 0.004, 0.06).toVar(); lit.assign(0);
+      Loop(14, ({ i }: N) => { lit.addAssign(step(l.sub(slack), reach(i, 14, blur))); }); lit.divAssign(14);
+    });
+  });
+  return lit;
+}).setLayout({ name: 'lampShade', type: 'float', inputs: [{ name: 'n', type: 'int' }, { name: 'way', type: 'vec3' }, { name: 'turn', type: 'float' }] });
 
-const NOISE = /* glsl */`
-float lightGrain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-vec2 lightDisk(int n, float count, float turn) { float r = sqrt((float(n) + 0.5) / count), a = float(n) * 2.3999632 + turn; return vec2(cos(a), sin(a)) * r; }`;
+// ---- Light on solid things ----
+/** Set by the solid material before the light is worked out: what is left of the sun between the rims of a print. */
+export const printSun: N = property('float', 'printSun');
+/** How open the point is; worked out with the lights, and used once more for the light from all around. */
+const lightOpen: N = property('float', 'lightOpen');
+/** How open this point is, taken only from places in the picture that belong to the same surface. */
+const openness = Fn(() => {
+  const open = float(1).toVar();
+  If(SHARE.lite.lessThan(0.5), () => {
+    const sum = float(0.0001).toVar(), all = float(0.0001).toVar(), z = positionView.z.negate().toVar(), slack = z.mul(0.012).add(0.07).toVar(), px = ivec2(screenCoordinate.xy).toVar(), most = ivec2(SHARE.size).sub(1).toVar();
+    for (const [x, y] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const s = SHARE.ao.load(clamp(px.add(ivec2(x, y)), ivec2(0), most)).rg.toVar(), w = max(0, abs(s.g.sub(z)).div(slack).oneMinus()).mul(x || y ? 0.25 : 1).toVar(); sum.addAssign(s.r.mul(w)); all.addAssign(w); }
+    open.assign(sum.div(all));
+  });
+  return open;
+});
+export interface Reflected { directDiffuse: N; directSpecular: N }
+/** What a light of its own, such as that of a room, gets to work with. */
+export interface Shining { /** Adds a light: `to` it in the world, and its colour. */ light(to: N, color: N, into?: Reflected): void; /** Light from all around, times pi, that falls on the surface. */ irradiance: N; reflected: Reflected; /** Normal in the world. */ normal: N; open: N; fur: boolean }
 
-const SHADOW = /* glsl */`
-#if defined(STANDARD) && NUM_DIR_LIGHT_SHADOWS > 0
-${SUN_TILE}
-// How much of four neighbouring points of the map the sun reaches, mixed smoothly.
-float sunNear(sampler2D map, int k, vec2 uv, float z) {
-  vec2 q = sunTile(k, clamp(uv, 0.002, 0.998)) * ${TILE * 2}.0 - 0.5, f = fract(q); ivec2 i = ivec2(floor(q));
-  return mix(mix(step(z, texelFetch(map, i, 0).r), step(z, texelFetch(map, i + ivec2(1, 0), 0).r), f.x), mix(step(z, texelFetch(map, i + ivec2(0, 1), 0).r), step(z, texelFetch(map, i + 1, 0).r), f.x), f.y); }
-float sunPart(sampler2D map, int k, vec3 at, vec3 out_, float turn) {
-  float wide = k == 0 ? ${WIDE[0] * 2}.0 : k == 1 ? ${WIDE[1] * 2}.0 : ${WIDE[2] * 2}.0, texel = wide / ${TILE}.0;
-  float lean = clamp(1.0 - dot(out_, lightShare.toSun), 0.0, 1.0);
-  vec3 p = (lightShare.cascade[k] * vec4(at + out_ * texel * (0.8 + lean * 2.2), 1.0)).xyz; p.z -= (0.012 + texel * 0.6) / ${DEEP}.0;
-  if (lightShare.lite > 0.5) { float s = 0.0; for (int n = 0; n < 4; n++) s += sunNear(map, k, p.xy + lightDisk(n, 4.0, turn) * texel * 1.6 / wide, p.z); return s * 0.25; }
-  float blur = texel * 1.3;
-  if (k < 2) { // The further the thing that throws the shadow, the softer its edge.
-    float far = 0.0, hits = 0.0, reach = 0.24 / wide;
-    for (int n = 0; n < 12; n++) { float d = textureLod(map, sunTile(k, clamp(p.xy + lightDisk(n, 12.0, turn) * reach, 0.002, 0.998)), 0.0).r; if (d < p.z) { far += p.z - d; hits += 1.0; } }
-    if (hits < 0.5) return 1.0;
-    blur = clamp(far / hits * ${DEEP}.0 * 0.02, texel * 1.3, 0.24);
+/** All light of the game. One node for every solid material, so that a lamp that goes on never needs a new shader. */
+export class GameLights extends LightsNode {
+  override get hasLights() { return true; }
+  /** The lamps near her and the light from all around. A room has its own. */
+  protected lamps({ light, irradiance, normal, open, fur }: Shining) {
+    const own: Reflected = { directDiffuse: vec3(0).toVar(), directSpecular: vec3(0).toVar() }, turn = lightGrain(screenCoordinate.xy).mul(6.2832).toVar();
+    const one = (n: N, shade: N | null) => {
+      const lamp = SHARE.lampAt.element(n).toVar();
+      If(lamp.w.greaterThan(0), () => {
+        const way = lamp.xyz.sub(positionWorld).toVar(), far = length(way).toVar();
+        If(far.lessThan(FAR), () => {
+          const cut = clamp(far.div(FAR).pow4().oneMinus(), 0, 1).toVar(), to = way.div(far).toVar(), lit = float(1).toVar();
+          if (shade) If(shade.greaterThan(0.01).and(dot(normalView, cameraViewMatrix.mul(vec4(to, 0)).xyz).greaterThan(0)), () => { lit.assign(mix(1, lampShade(n, way.negate().add(normal.mul(0.02)), turn), shade)); });
+          // Light falls with the square of the distance, but a lamp is not a point: nothing burns out right beside it.
+          light(to, SHARE.lampColor.element(n).mul(float(1.75).div(far.mul(far).add(0.75))).mul(cut.mul(cut)).mul(lit), own);
+        });
+      });
+    };
+    for (let n = 0; n < THROWING; n++) one(int(n), n ? SHARE.lampShade.y : SHARE.lampShade.x);
+    Loop({ start: int(THROWING), end: int(LAMPS), type: 'int' }, ({ i }: N) => one(i, null));
+    this.corners(own, open, fur);
+    irradiance.addAssign(mix(SHARE.below, SHARE.above, normalWorldOf(normalView).y.mul(0.5).add(0.5)));
+    return own;
   }
-  float s = 0.0; int count = k < 2 ? 28 : 10; for (int n = 0; n < count; n++) s += sunNear(map, k, p.xy + lightDisk(n, float(count), turn) * blur / wide, p.z);
-  return s / float(count); }
-float sunShade(sampler2D map, vec3 at, vec3 out_) {
-  float turn = lightGrain(gl_FragCoord.xy) * 6.2832; vec2 a = abs((lightShare.cascade[0] * vec4(at, 1.0)).xy * 2.0 - 1.0), b = abs((lightShare.cascade[1] * vec4(at, 1.0)).xy * 2.0 - 1.0), c = abs((lightShare.cascade[2] * vec4(at, 1.0)).xy * 2.0 - 1.0);
-  float ea = max(a.x, a.y), eb = max(b.x, b.y), ec = max(c.x, c.y);
-  if (lightShare.lite > 0.5) return ea < 0.98 ? mix(sunPart(map, 0, at, out_, turn), 1.0, smoothstep(0.85, 0.98, ea)) : 1.0;
-  if (eb < 0.84) return sunPart(map, 1, at, out_, turn);
-  if (eb < 0.96) return mix(sunPart(map, 1, at, out_, turn), sunPart(map, 0, at, out_, turn), smoothstep(0.84, 0.96, eb));
-  if (ea < 0.88) return sunPart(map, 0, at, out_, turn);
-  if (ea < 0.98) return mix(sunPart(map, 0, at, out_, turn), sunPart(map, 2, at, out_, turn), smoothstep(0.88, 0.98, ea));
-  return ec < 0.98 ? mix(sunPart(map, 2, at, out_, turn), 1.0, smoothstep(0.85, 0.98, ec)) : 1.0; }
-#endif
-#if defined(STANDARD) && NUM_POINT_LIGHT_SHADOWS > 0
-// A lamp has a size, so its shadows are sharp at the feet of things and wide far from them.
-float lampShade(samplerCube map, vec3 way, float near, float far) {
-  float l = length(way), turn = lightGrain(gl_FragCoord.xy) * 6.2832, blocked = 0.0, hits = 0.0, lit = 0.0; if (l > far || l < near) return 1.0;
-  vec3 d = way / l, t = normalize(cross(d, abs(d.x) > 0.7 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), b = cross(d, t); float slack = 0.02 + l * 0.012;
-  #define LAMP_REACH(q) (near * far / (far - textureLod(map, q, 0.0).r * (far - near)) / max(max(abs(q.x), abs(q.y)), abs(q.z)))
-  for (int n = 0; n < 8; n++) { vec2 o = lightDisk(n, 8.0, turn) * 0.035; vec3 q = normalize(d + t * o.x + b * o.y); float r = LAMP_REACH(q); if (r < l - slack) { blocked += r; hits += 1.0; } }
-  if (hits < 0.5) return 1.0;
-  blocked /= hits; float blur = clamp(0.11 * (l - blocked) / max(blocked, 0.2) / l, 0.004, 0.06);
-  for (int n = 0; n < 14; n++) { vec2 o = lightDisk(n, 14.0, turn) * blur; vec3 q = normalize(d + t * o.x + b * o.y); lit += step(l - slack, LAMP_REACH(q)); }
-  return lit / 14.0; }
-#endif
-`;
-
-const PRINTS = /* glsl */`
-#ifdef STANDARD
-  vec3 lightW = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, lightN = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz); float printSun = 1.0;
-  if (lightN.y > 0.6) { // Prints in the snow, and wet ones on steel.
-    vec2 q = (lightW.xz - lightShare.printAt.xy) / lightShare.printAt.z + 0.5; vec2 edge = abs(q * 2.0 - 1.0);
-    if (max(edge.x, edge.y) < 0.99) { vec4 s = texture2D(lightShare.prints, q);
-      if (s.a > 0.01 && abs(s.b / s.a - lightW.y) < 0.3) {
-        float bright = dot(material.diffuseColor, vec3(0.333)), snowy = smoothstep(0.24, 0.42, bright) * smoothstep(0.5, 0.75, material.roughness) * (1.0 - clamp(metalnessFactor * 2.0, 0.0, 1.0)), e = 1.0 / 2048.0;
-        vec2 g = vec2(texture2D(lightShare.prints, q + vec2(e, 0.0)).r - texture2D(lightShare.prints, q - vec2(e, 0.0)).r, texture2D(lightShare.prints, q + vec2(0.0, e)).r - texture2D(lightShare.prints, q - vec2(0.0, e)).r) / (2.0 * e * lightShare.printAt.z);
-        normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * 1.1 * snowy);
-        // The rim throws its own small shadow into the hollow.
-        vec2 way = lightShare.toSun.xz / max(length(lightShare.toSun.xz), 0.05); float rise = lightShare.toSun.y / max(length(lightShare.toSun.xz), 0.05);
-        for (int n = 1; n < 7; n++) { float r = float(n) * 0.016; printSun = min(printSun, 1.0 - smoothstep(0.0, 0.012, texture2D(lightShare.prints, q + way * r / lightShare.printAt.z).r - s.r - r * rise)); }
-        printSun = mix(1.0, printSun, snowy); float deep = clamp(-s.r * 16.0, 0.0, 1.0) * snowy, film = s.g * (1.0 - snowy);
-        material.diffuseColor *= mix(vec3(1.0), vec3(0.74, 0.81, 0.89), deep) * (1.0 - film * 0.5); material.diffuseContribution *= mix(vec3(1.0), vec3(0.74, 0.81, 0.89), deep) * (1.0 - film * 0.5);
-        material.roughness = mix(material.roughness, 0.14, film * 0.85);
-      } }
+  /** Lamps that throw no shadow of their own still do not reach into corners. On fur they never drown its shading. */
+  protected corners({ directDiffuse, directSpecular }: Reflected, open: N, fur: boolean) {
+    directDiffuse.mulAssign(mix(0.45, 1, open)); directSpecular.mulAssign(mix(0.3, 1, open));
+    if (!fur) return;
+    const most = max(directDiffuse.r, max(directDiffuse.g, directDiffuse.b)).toVar();
+    directDiffuse.mulAssign(mix(0.78, 1, smoothstep(0, 0.85, dot(normalView, positionViewDirection))).mul(0.82).div(most.mul(1.5).add(1)));
+    directDiffuse.assign(mix(vec3(dot(directDiffuse, vec3(0.333))), directDiffuse, 0.75)); directSpecular.mulAssign(float(0.25).div(most.mul(2).add(1)));
   }
-  // How open this point is, taken only from places in the picture that belong to the same surface.
-  float lightOpen = 1.0;
-  if (lightShare.lite < 0.5) { float all = 0.0001, sum = 0.0001, z = vViewPosition.z, slack = 0.07 + z * 0.012; ivec2 px = ivec2(gl_FragCoord.xy), most = ivec2(lightShare.size) - 1;
-    for (int n = 0; n < 5; n++) { vec2 s = texelFetch(lightShare.ao, clamp(px + (n == 0 ? ivec2(0) : n == 1 ? ivec2(1, 0) : n == 2 ? ivec2(-1, 0) : n == 3 ? ivec2(0, 1) : ivec2(0, -1)), ivec2(0), most), 0).rg; float w = (n == 0 ? 1.0 : 0.25) * max(0.0, 1.0 - abs(s.g - z) / slack); sum += s.r * w; all += w; }
-    lightOpen = sum / all; }
-#endif
-`;
-
-let done = false;
-const swap = (chunk: keyof typeof ShaderChunk, from: string, to: string) => { if (!ShaderChunk[chunk].includes(from)) throw new Error(`three.js has changed: ${chunk}`); ShaderChunk[chunk] = ShaderChunk[chunk].replace(from, to); };
-/** Teaches every standard material the shared shadows, hollows and prints. Runs once, before anything is drawn; the materials' own changes keep working. */
-export function install() {
-  if (done) return; done = true;
-  for (const lib of [ShaderLib.physical, ShaderLib.standard]) (lib.uniforms as Record<string, unknown>).lightShare = { value: SHARE };
-  ShaderChunk.lights_pars_begin = `#ifdef STANDARD\n${STRUCT}${NOISE}\n#endif\n${ShaderChunk.lights_pars_begin}`;
-  // Light falls with the square of the distance, but a lamp is not a point: nothing burns out right beside it. Matches the old brightness at four metres.
-  swap('lights_pars_begin', 'float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );', 'float distanceFalloff = 1.75 / ( lightDistance * lightDistance + 0.75 );');
-  ShaderChunk.shadowmap_pars_fragment += SHADOW.replace('#if defined(STANDARD) && NUM_DIR', '#if defined(USE_SHADOWMAP) && defined(STANDARD) && NUM_DIR').replace('#if defined(STANDARD) && NUM_POINT', '#if defined(USE_SHADOWMAP) && defined(STANDARD) && NUM_POINT');
-  swap('lights_fragment_begin', 'vec3 geometryNormal = normal;', `${PRINTS}\nvec3 geometryNormal = normal;`);
-  swap('lights_fragment_begin', 'getPointShadow( pointShadowMap[ i ], pointLightShadow.shadowMapSize, pointLightShadow.shadowIntensity, pointLightShadow.shadowBias, pointLightShadow.shadowRadius, vPointShadowCoord[ i ], pointLightShadow.shadowCameraNear, pointLightShadow.shadowCameraFar )',
-    '( pointLightShadow.shadowIntensity < 0.01 ? 1.0 : mix( 1.0, lampShade( pointShadowMap[ i ], vPointShadowCoord[ i ].xyz, pointLightShadow.shadowCameraNear, pointLightShadow.shadowCameraFar ), pointLightShadow.shadowIntensity ) )');
-  // Lamps that throw no shadow of their own still do not reach into corners. On fur they never drown its shading.
-  swap('lights_fragment_begin', '#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', `#ifdef STANDARD
-    reflectedLight.directDiffuse *= mix( 0.45, 1.0, lightOpen ); reflectedLight.directSpecular *= mix( 0.3, 1.0, lightOpen );
-    #ifdef FUR
-      { float most = max( reflectedLight.directDiffuse.r, max( reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b ) ); reflectedLight.directDiffuse *= 0.82 * mix( 0.78, 1.0, smoothstep( 0.0, 0.85, dot( geometryNormal, geometryViewDir ) ) ) / ( 1.0 + most * 1.5 ); reflectedLight.directDiffuse = mix( vec3( dot( reflectedLight.directDiffuse, vec3( 0.333 ) ) ), reflectedLight.directDiffuse, 0.75 ); reflectedLight.directSpecular *= 0.25 / ( 1.0 + most * 2.0 ); }
-    #endif
-  #endif
-  #if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )`);
-  swap('lights_fragment_begin', 'getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )',
-    'sunShade( directionalShadowMap[ i ], lightW, lightN ) * printSun * mix( 0.75, 1.0, lightOpen )');
-  ShaderChunk.aomap_fragment += /* glsl */`
-#ifdef STANDARD
-  { vec3 tone = max( material.diffuseColor, vec3( 0.0 ) ), a = 2.0404 * tone - 0.3324, b = -4.7951 * tone + 0.6417, c = 2.7552 * tone + 0.6903; float o = lightOpen;
-    // Light bounces between bright walls, so hollows in snow stay lighter than hollows in rust.
-    reflectedLight.indirectDiffuse *= max( vec3( o ), ( ( o * a + b ) * o + c ) * o );
-    reflectedLight.indirectSpecular *= saturate( pow( saturate( dot( geometryNormal, geometryViewDir ) ) + o, exp2( -16.0 * material.roughness - 1.0 ) ) - 1.0 + o );
+  // The types of three.js leave out what the renderer calls.
+  setupLights(builder: N, lightNodes: N[]) {
+    const { lightingModel, reflectedLight, irradiance } = builder.context, fur = builder.material.fur === true, open = lightOpen, normal = normalWorldGeometry.toVar();
+    lightOpen.assign(openness());
+    const light = (to: N, color: N, into: Reflected = reflectedLight) => lightingModel.direct({ lightDirection: normalize(cameraViewMatrix.mul(vec4(to, 0)).xyz).toVar(), lightColor: color, lightNode: this, reflectedLight: into }, builder);
+    const lamps = this.lamps({ light, irradiance, normal, open, fur, reflected: reflectedLight });
+    reflectedLight.directDiffuse.addAssign(lamps.directDiffuse); reflectedLight.directSpecular.addAssign(lamps.directSpecular);
+    const sun = float(1).toVar(), facing = dot(normalView, cameraViewMatrix.mul(vec4(SHARE.toSun, 0)).xyz);
+    if (builder.object.receiveShadow) If(facing.greaterThan(0).and(SHARE.sunColor.r.greaterThan(0)), () => { sun.assign(sunShade(positionWorld, normal)); });
+    light(SHARE.toSun, SHARE.sunColor.mul(sun).mul(printSun).mul(mix(0.75, 1, open)));
+    for (const n of lightNodes) n.build(builder); // The light of the sky.
   }
-  #ifdef FUR
-    reflectedLight.indirectDiffuse *= 1.3 * mix( 0.88, 1.0, smoothstep( 0.0, 0.8, dot( geometryNormal, geometryViewDir ) ) ); // Between the hairs at its edge fur is darker.
-  #endif
-#endif`;
+}
+/** From view space to the world. */
+export const normalWorldOf = (n: N): N => normalize(vec4(n, 0).mul(cameraViewMatrix).xyz);
+export const LIGHTS = new GameLights();
+
+/** What fur and hollows do to the light from all around, after it has been added up. */
+export function shadeAround(builder: N) {
+  const { reflectedLight } = builder.context, open = lightOpen, tone = max(diffuseColor.rgb, vec3(0)).toVar(), facing = dot(normalView, positionViewDirection);
+  // Light bounces between bright walls, so hollows in snow stay lighter than hollows in rust.
+  const a = tone.mul(2.0404).sub(0.3324), b = tone.mul(-4.7951).add(0.6417), c = tone.mul(2.7552).add(0.6903);
+  reflectedLight.indirectDiffuse.mulAssign(max(vec3(open), open.mul(a).add(b).mul(open).add(c).mul(open)));
+  return { open, facing };
 }
 
-/** three.js does not export this class. */
-const Shadow = new DirectionalLight().shadow.constructor as new () => DirectionalLightShadow;
-/** The sun's shadow in three parts that share one picture: sharp around her, and still there on the horizon. */
-export class SunShadow extends Shadow {
-  private readonly parts = WIDE.map((w) => { const c = new OrthographicCamera(-w, w, w, -w, 1, 1 + DEEP); c.updateProjectionMatrix(); return { camera: c, frustum: new Frustum(), world: new Matrix4() }; });
-  private readonly half = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+// ---- Drawing the shadows ----
+/** Something that shines like a lamp of the scene. */
+export interface Bulb { position: Vector3; color: Color; intensity: number; /** 0 to 1: how strong its shadow is. Only for the first ones. */ shade: number }
+
+/** Draws the pictures of the shadows: the sun's in three parts that share one picture, sharp around her and still there on the horizon, and six around each lamp that throws. */
+export class Shadows {
+  private readonly parts = WIDE.map((w) => new OrthographicCamera(-w, w, w, -w, 1, 1 + DEEP));
+  private readonly faces = ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const).map(([x, y, z]) => { const c = new PerspectiveCamera(90, 1, NEAR, FAR); c.up.set(0, y ? 0 : 1, y ? 1 : 0); c.lookAt(x, y, z); return c; });
   /** Around whom the shadow is sharp, and which way the camera looks. */
   readonly focus = new Vector3(); readonly ahead = new Vector3();
-  constructor(readonly toSun: () => Vector3) {
-    super(); this.mapSize.set(TILE, TILE);
-    const inner = this as unknown as { _frameExtents: Vector2; _viewportCount: number; _viewports: Vector4[] };
-    inner._frameExtents.set(2, 2); inner._viewports = [new Vector4(0, 0, 1, 1), new Vector4(1, 0, 1, 1), new Vector4(0, 1, 1, 1)];
-  }
-  getViewportCount() { return SHARE.lite > 0.5 ? 1 : 3; }
-  getCamera(n = 0): OrthographicCamera { return this.parts[n]!.camera; }
-  getFrustum(n = 0): Frustum { return this.parts[n]!.frustum; }
-  updateMatrices(_light: Light) {
-    const sun = this.toSun(), right = new Vector3(), up = new Vector3(), back = new Vector3(), at = new Vector3(); SHARE.toSun.copy(sun);
-    this.parts.forEach(({ camera, frustum, world }, n) => {
+  private readonly plain = Object.assign(new NodeMaterial(), { isShadowPassMaterial: true, blending: NoBlending, fog: false, lights: false, colorNode: vec4(0, 0, 0, 1) });
+  constructor(private readonly renderer: WebGPURenderer, private readonly scene: Scene) { SHARE.lampShade.value.set(0, 0); }
+
+  /** `sun`: how the light of the sun and the lamps is now. */
+  draw(sun: { toSun: Vector3; color: Color; intensity: number }, around: HemisphereLight, lamps: readonly Bulb[]) {
+    SHARE.toSun.value.copy(sun.toSun); SHARE.sunColor.value.copy(sun.color).multiplyScalar(sun.intensity);
+    SHARE.above.value.copy(around.color).multiplyScalar(around.intensity); SHARE.below.value.copy(around.groundColor).multiplyScalar(around.intensity);
+    lamps.forEach((l, n) => { SHARE.lampAt.array[n].set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? 1 : 0); SHARE.lampColor.array[n].copy(l.color).multiplyScalar(l.intensity); });
+    const lite = SHARE.lite.value > 0.5, { renderer, scene } = this, half = toPicture(renderer), right = new Vector3(), up = new Vector3(), back = new Vector3(), at = new Vector3();
+    SHARE.lampShade.value.set(lite ? 0 : lamps[0]!.shade, lite ? 0 : lamps[1]!.shade);
+    const { background, overrideMaterial, matrixWorldAutoUpdate } = scene, clear = renderer.autoClear, target = renderer.getRenderTarget(), draws = renderer.getRenderObjectFunction();
+    scene.updateMatrixWorld(); scene.background = null; scene.overrideMaterial = this.plain; scene.matrixWorldAutoUpdate = false;
+    renderer.setRenderObjectFunction((object: Object3D, ...rest: N[]) => { if (object.castShadow) (renderer.renderObject as N)(object, ...rest); });
+    const into = (sheet: RenderTarget, camera: Camera, x: number, y: number, size: number, first: boolean) => { sheet.viewport.set(x * size, y * size, size, size); sheet.scissor.copy(sheet.viewport); sheet.scissorTest = !first; renderer.autoClear = first; renderer.setRenderTarget(sheet); renderer.render(scene, camera); };
+    this.parts.slice(0, lite ? 1 : 3).forEach((camera, n) => {
+      if (camera.coordinateSystem !== renderer.coordinateSystem) { camera.coordinateSystem = renderer.coordinateSystem; camera.updateProjectionMatrix(); }
       const texel = (WIDE[n]! * 2) / TILE; at.copy(this.focus).addScaledVector(this.ahead, [12, 2.6, 60][n]!);
-      camera.position.copy(sun); camera.up.set(0, 1, 0); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(right, up, back);
+      camera.position.copy(sun.toSun); camera.up.set(0, 1, 0); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(right, up, back);
       // Whole steps of the map, so that edges stand still while she walks.
       const x = Math.round(at.dot(right) / texel) * texel, y = Math.round(at.dot(up) / texel) * texel, z = Math.round(at.dot(back)) + 150;
       camera.position.set(0, 0, 0).addScaledVector(right, x).addScaledVector(up, y).addScaledVector(back, z); camera.updateMatrixWorld();
-      world.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(world);
-      SHARE.cascade[n]!.multiplyMatrices(this.half, world);
+      SHARE.cascade[n]!.value.copy(half).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+      into(sunSheet, camera, n === 1 ? 1 : 0, n === 2 ? 1 : 0, TILE, n === 0);
     });
-    this.matrix.copy(SHARE.cascade[0]!);
+    if (!lite) {
+      let first = true;
+      for (let n = 0; n < THROWING; n++) { const l = lamps[n]!; if (l.shade <= 0 && !first) continue; this.faces.forEach((c, f) => { c.position.copy(l.position); into(lampSheet, c, f % 3, Math.floor(f / 3) + n * 2, FACE, first); first = false; }); }
+    }
+    renderer.setRenderObjectFunction(draws as N); renderer.setRenderTarget(target); renderer.autoClear = clear; Object.assign(scene, { background, overrideMaterial, matrixWorldAutoUpdate });
   }
+  dispose() { this.plain.dispose(); }
 }
-export function sharpen(sun: DirectionalLight, toSun: () => Vector3): SunShadow { const s = new SunShadow(toSun); sun.shadow.dispose(); sun.shadow = s; sun.castShadow = true; return s; }

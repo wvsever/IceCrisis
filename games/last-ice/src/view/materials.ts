@@ -1,4 +1,6 @@
 import { Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, Vector3, Vector4, type Texture } from 'three';
+import { SHARE } from './light-shade';
+import { uniform } from './tsl';
 import { COOKED, SNOW_HIGH, SNOW_TILE } from './nature-cook';
 import { MIRROR } from './nature-mirror';
 import { reliefs } from './nature-relief';
@@ -57,11 +59,11 @@ const WORLD_VERTEX = '#include <worldpos_vertex>\n vWorld = (modelMatrix * vec4(
 /** Tilts a normal in view space the way that a vector in the world points. */
 const LEAN = 'vec3 leaning(vec3 n, vec3 g) { vec3 v = (viewMatrix * vec4(g, 0.0)).xyz; return normalize(n + v - dot(v, n) * n); }';
 /** Where the light comes from, shared by all ice, snow and water. */
-export const SUNWARD = { value: new Vector3(0, 1, 0) };
+export const SUNWARD = SHARE.toSun;
 /** 1 with low graphics: ice and snow leave out their finest shapes. */
-export const LITE = { value: 0 };
+export const LITE = SHARE.lite;
 /** The time, for everything that water moves or lights. */
-export const TIDE = { value: 0 };
+export const TIDE = uniform(0);
 
 export interface IceLook {
   /** 0 to 1: snow on what faces up. */

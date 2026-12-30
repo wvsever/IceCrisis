@@ -1,4 +1,6 @@
-import { BackSide, CircleGeometry, Color, LinearFilter, Mesh, MeshBasicMaterial, PMREMGenerator, RepeatWrapping, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { BackSide, CircleGeometry, Color, LinearFilter, Mesh, MeshBasicMaterial, PMREMGenerator, RepeatWrapping, Scene, FogExp2, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { fog as fogOf } from 'three/tsl';
+import { exp, length, max, positionView, positionWorld, reference, uniform, type N } from './tsl';
 import { loadPicture } from './photos';
 
 /** Where the sun and the moon stand in the pictures of the sky, from 0 to 1 around. */
@@ -11,11 +13,13 @@ function picture(name: string): Promise<Texture> {
   return t;
 }
 
-/** Mist lies low: fog gets thinner with height, for everything that three.js draws. */
-ShaderChunk.fog_pars_vertex = ShaderChunk.fog_pars_vertex.replace('varying float vFogDepth;', 'varying vec3 vFogAt;');
-ShaderChunk.fog_vertex = ShaderChunk.fog_vertex.replace('vFogDepth = - mvPosition.z;', 'vFogAt = mvPosition.xyz;');
-ShaderChunk.fog_pars_fragment = ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;', 'varying vec3 vFogAt;');
-ShaderChunk.fog_fragment = ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );', 'float fogHigh = dot(viewMatrix[1].xyz, vFogAt) + cameraPosition.y, fogFar = length(vFogAt), fogLow = fogDensity * (0.6 + 0.6 * exp(-max(fogHigh, 0.0) * 0.11)), fogFactor = 1.0 - exp(-fogLow * fogLow * fogFar * fogFar);');
+/** Mist lies low: it gets thinner with height, for everything that is drawn. How much of a colour is left at a place: `high` metres up, `far` metres away. */
+const reference_ = (fog: FogExp2) => ({ color: reference('color', 'color', fog), density: reference('density', 'float', fog) });
+export const through = (density: N, high: N, far: N): N => { const low = density.mul(exp(max(high, 0).mul(-0.11)).mul(0.6).add(0.6)); return exp(low.mul(low).mul(far).mul(far).negate()); };
+/** The mist of a scene, as its `fogNode`; `FOG` is the same for shaders that do it by themselves. */
+export function mist(fog: FogExp2): N { const { color, density } = reference_(fog); FOG.value = fog; return fogOf(color, through(density, positionWorld.y, length(positionView)).oneMinus()); }
+export const FOG = { value: new FogExp2(0) };
+export const fogColor = uniform(new Color()).onRenderUpdate(() => FOG.value.color), fogDensity = uniform(0).onRenderUpdate(() => FOG.value.density);
 
 /** A photographed sky by day and by night, with northern lights over it. */
 export class Sky {

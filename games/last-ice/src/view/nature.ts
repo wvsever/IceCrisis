@@ -1,4 +1,5 @@
-import { Color, DirectionalLight, FogExp2, Group, HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SkinnedMesh, Vector3, Vector4, type Material, type WebGLRenderer } from 'three';
+import { Color, DirectionalLight, FogExp2, Group, HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SkinnedMesh, Vector3, Vector4, type Material } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { add, build, type Box, type V3 } from '../sim/solid';
 import { type Draw, type Frame, type Stage } from './stage';
@@ -10,7 +11,7 @@ import { cook } from './nature-cook';
 import { Mirrors } from './nature-mirror';
 import { chance } from './nature-relief';
 import { Horizon } from './nature-horizon';
-import { Sky } from './nature-sky';
+import { mist, Sky } from './nature-sky';
 import { pile, plate, rough, surface, wornBox, type Spot } from './terrain';
 
 const { damp, lerp, clamp } = MathUtils;
@@ -32,7 +33,8 @@ export class Nature {
   /** Clear splinters and loose blocks. */
   readonly ice: MeshStandardMaterial;
   private readonly ground: MeshStandardMaterial;
-  private readonly hemi = new HemisphereLight(0xbcd8ec, 0x64798a, 1);
+  /** Light from all around. */
+  readonly around = new HemisphereLight(0xbcd8ec, 0x64798a, 1);
   private readonly fog = new FogExp2(0xb9cfdd, 0.0085);
   private readonly water: MeshStandardMaterial[] = [];
   private readonly sky: Sky;
@@ -40,7 +42,7 @@ export class Nature {
   private readonly mirrors: Mirrors;
   private readonly kinds: Partial<Record<Box['kind'], Material>>;
   private readonly shores = { moving: new Vector4() };
-  private readonly toSun: Vector3;
+  readonly toSun: Vector3;
   /** Ice that has been pushed up into heaps. */
   private readonly pressed: Material | undefined;
   private readonly drift: Drift;
@@ -54,15 +56,12 @@ export class Nature {
   /** 0 to 1: how dark the sky is, with northern lights. */
   night = 0;
 
-  constructor(private readonly stage: Stage, renderer: WebGLRenderer) {
+  constructor(private readonly stage: Stage, renderer: WebGPURenderer) {
     const { noise, scene, first, models: { photos } } = stage, { level } = stage.game;
-    scene.fog = this.fog; this.night = first ? 0 : 0.82; this.toSun = (first ? SUN : MOON).clone(); SUNWARD.value = this.toSun;
+    scene.fogNode = mist(this.fog); this.night = first ? 0 : 0.82; this.toSun = (first ? SUN : MOON).clone(); SUNWARD.value = this.toSun;
     cook(renderer); SMALL.length = 0;
     this.sky = new Sky(noise, this.toSun, this.night, renderer, scene); this.dust = new Dust(stage); this.horizon = new Horizon(scene, noise, first ? 62 : 74);
 
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.06;
-    Object.assign(this.sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 130 });
-    scene.add(this.sun, this.sun.target, this.hemi);
 
     this.ice = iceMaterial(noise, { snow: 0, deep: 0x4f98b8, light: 0xcadde5, glow: 0.05, wet: 0.5, own: true, size: 0.4, dust: 0, clear: 1 }, photos);
     this.ground = iceMaterial(noise, first ? {} : { sea: true, deep: 0x5b8396, light: 0xc2d0d6 }, photos);
@@ -130,7 +129,7 @@ export class Nature {
     this.light = damp(this.light, zone.sky, 1.6, f.seconds);
     this.fog.color.lerp(new Color(mood.fog), k); this.fog.density = lerp(this.fog.density, mood.thick, k);
     const night = Math.max(this.night, clamp(this.freeze * 1.2, 0, 1)), day = 1 - night * 0.45;
-    this.hemi.intensity = lerp(this.hemi.intensity, mood.sky * day, k); stage.scene.environmentIntensity = lerp(stage.scene.environmentIntensity, mood.all * (stage.first ? day : 1 + (0.82 - this.night) * 1.2), k); this.sun.intensity = 2.7 * (1 - night * 0.58);
+    this.around.intensity = lerp(this.around.intensity, mood.sky * day, k); stage.scene.environmentIntensity = lerp(stage.scene.environmentIntensity, mood.all * (stage.first ? day : 1 + (0.82 - this.night) * 1.2), k); this.sun.intensity = 2.7 * (1 - night * 0.58);
     this.sun.color.set(0xffe2bf).lerp(new Color(0xa8cbe6), night);
     if (night > 0) this.fog.color.lerp(new Color(0x14232f), Math.min(1, night * k * 3 * this.light));
     const wetEye = stage.scene.background !== null;
@@ -140,8 +139,6 @@ export class Nature {
     const open = zone.name === 'The Frozen Sea' ? 0.3 : zone.name === 'Pump Station Nine' ? 0.16 : 0; this.drift.update(f.time, f.eye, stage.first ? 2 : 0, open, new Color(0xc9e0f0).lerp(new Color(0x9cc4e6), night).multiplyScalar(1 - night * 0.6));
     // The light turns while she is in the passage between the shore and the hall.
     if (stage.first) this.toSun.lerp(zone.name === 'Pump Station Nine' ? CRATER_SUN : zone.sky < 0.5 ? HALL_SUN : SUN, k).normalize();
-    const step = 60 / 2048 * 8, s = (v: number) => Math.round(v / step) * step;
-    this.sun.target.position.set(s(f.focus[0]), s(f.focus[1]), s(f.focus[2])); this.sun.position.copy(this.sun.target.position).addScaledVector(this.toSun, 70);
     TIDE.value = f.time;
     this.mirror(f.eye, zone.name);
     for (const w of this.water) { w.userData.uniforms.uDay.value = (1 - night * 0.8) * (w === this.water[0] ? 1 : 0.35); }

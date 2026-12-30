@@ -1,5 +1,6 @@
 import { AddEquation, CustomBlending, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, ShaderMaterial, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import type { V3 } from '../sim/solid';
+import { NOTHING } from './light-screen';
 import { SHARE } from './light-shade';
 
 const MOST = 420, WIDE = 30, SIZE = 2048, LASTS = 75;
@@ -15,7 +16,7 @@ export class Prints {
     const g = new InstancedBufferGeometry(), p = new PlaneGeometry(1, 1); g.index = p.index; g.setAttribute('position', p.attributes.position!);
     const put = (name: string, a: Float32Array, n: number) => { const b = new InstancedBufferAttribute(a, n); b.setUsage(DynamicDrawUsage); g.setAttribute(name, b); }; put('place', this.place, 4); put('kind', this.kind, 4); put('born', this.born, 1); g.instanceCount = MOST;
     this.mesh = new Mesh(g, new ShaderMaterial({
-      uniforms: { middle: { value: SHARE.printAt }, now: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+      uniforms: { middle: SHARE.printAt, now: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
       // place: x, height of the ground, z, direction; kind: 0 paw, 1 scuff, 2 dragged claws; metres wide; metres deep; wetness (below 0 for a left paw)
       vertexShader: `attribute vec4 place, kind; attribute float born; uniform vec3 middle; uniform float now; varying vec2 q; varying vec4 k; varying float y, left;
         void main() { float s = sin(place.w), c = cos(place.w); vec2 l = position.xy * kind.y * (kind.x > 1.5 ? vec2(1.0, 2.4) : vec2(1.6)), w = place.xz + vec2(l.x * c + l.y * s, l.y * c - l.x * s) - middle.xy;
@@ -45,13 +46,13 @@ export class Prints {
   }
   /** Draws the map again when something was pressed or she has walked away from its middle. */
   draw(renderer: WebGLRenderer, time: number, her: V3) {
-    this.time = time; const middle = SHARE.printAt, away = Math.hypot(her[0] - middle.x, her[2] - middle.y) > 4 || middle.z !== WIDE;
+    this.time = time; const middle = SHARE.printAt.value, away = Math.hypot(her[0] - middle.x, her[2] - middle.y) > 4 || middle.z !== WIDE;
     if (!this.fresh && !away && time - this.drawn < 1.5) return;
     // Steps of one point of the map, or the prints would swim.
     if (away) { const step = WIDE / SIZE * 8; middle.set(Math.round(her[0] / step) * step, Math.round(her[2] / step) * step, WIDE); }
     this.fresh = false; this.drawn = time; const g = this.mesh.geometry.attributes; g.place!.needsUpdate = g.kind!.needsUpdate = g.born!.needsUpdate = true; this.mesh.material.uniforms.now!.value = time;
-    const before = renderer.getClearAlpha(), count = renderer.info.render.frame; renderer.setClearAlpha(0); renderer.setRenderTarget(this.target); renderer.render(this.mesh, this.view); renderer.setRenderTarget(null); renderer.setClearAlpha(before); SHARE.prints = this.target.texture;
+    const before = renderer.getClearAlpha(), count = renderer.info.render.frame; renderer.setClearAlpha(0); renderer.setRenderTarget(this.target); renderer.render(this.mesh, this.view); renderer.setRenderTarget(null); renderer.setClearAlpha(before); SHARE.prints.value = this.target.texture;
     if (renderer.info.render.frame === count) this.fresh = true; // The picture was left out.
   }
-  dispose() { this.target.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); if (SHARE.prints === this.target.texture) SHARE.prints = null; SHARE.printAt.z = 1; }
+  dispose() { this.target.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); if (SHARE.prints.value === this.target.texture) SHARE.prints.value = NOTHING; SHARE.printAt.value.z = 1; }
 }

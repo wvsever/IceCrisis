@@ -1,6 +1,8 @@
 import { AdditiveBlending, CustomBlending, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, NoToneMapping, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, WebGLRenderTarget, type Color, type Texture, type WebGLRenderer } from 'three';
 import type { V3 } from '../sim/solid';
-import { LAMPS, LIGHT_SHARE, SHARE, SOFT, SUN_TILE } from './light-shade';
+import { LAMPS, SHARE } from './light-shade';
+import { uniform, uniformArray } from './tsl';
+const LIGHT_SHARE = '', SOFT = '', SUN_TILE = '';
 import { Step } from './light-screen';
 
 /** Frames across the picture of smoke: each pair of rows is one cloud that swells, curls and thins out. */
@@ -38,7 +40,7 @@ export function smokeAtlas(renderer: WebGLRenderer): Texture {
 }
 
 /** What lights the air: shared by all pools. */
-export const AIR = { sunMap: { value: null as Texture | null }, sunTone: { value: new Vector3() }, allTone: { value: new Vector3(0.3, 0.35, 0.4) }, lampAt: { value: Array.from({ length: LAMPS }, () => new Vector3()) }, lampTone: { value: Array.from({ length: LAMPS }, () => new Vector3()) } };
+export const AIR = { sunTone: uniform(new Vector3()), allTone: uniform(new Vector3(0.3, 0.35, 0.4)), /** The lamps near her: W is 1 while one shines. */ lampAt: SHARE.lampAt, lampTone: uniformArray(Array.from({ length: LAMPS }, () => new Vector3()), 'vec3') };
 
 export interface Puff {
   at: V3; v: V3; size: number; seconds: number; color: Color;
