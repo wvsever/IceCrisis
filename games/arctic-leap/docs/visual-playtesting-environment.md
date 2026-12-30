@@ -59,6 +59,12 @@ node e2e/visual-capture-environment-compare.mjs BEFORE AFTER '["models/iceberg.g
 
 The declared paths must exactly match the changed loaded non-bear assets; bear bytes/revision and level inventory remain fixed unless a separately scoped bear review is performed. Shader/source changes can legitimately change the static build digest, which is reported, not required to match. The report lists each pair's original path, PNG SHA-256, checkout and asset differences; identical hashes are not a visual pass. Deliberately different quality/lighting/backend configurations require explicit controlled-axis review, not strict before/after revision comparison. Both paths enforce the independent pinned registry's complete case inventory; two equally incomplete receipts cannot pass. Older provenance schemas require their original verifier or recapture; do not silently upgrade them.
 
+### Bounded CI daylight comparison
+
+The optional workflow supports `profile=comprehensive`, `catalogue_slice=environment:daylight-comparison`, with explicit `backend=both` or one backend. Both selects exactly four lanes (low/high × WebGPU/WebGL 2) on one immutable build; one backend selects two. Workflow-definition PR qualification retains the existing low reference and adds one high-quality landscape lane per requested backend when the pinned registry exists; ordinary targeted game PRs remain unchanged. Current maximum is ten representative lanes with both optional animation/camera-batch capabilities; max-parallel two, per-lane time and artifact budgets unchanged. No production model fallback or new mandatory check.
+
+The planner uses the pinned JSON registry rather than its older source-marker list when the registry is present. Publication checks exact registered case IDs and slice settings. The environment plan also retains the independently planned course-model response paths required by provenance schema 6. Historical artifacts must use the compatible pinned verifier; missing expectedPaths is not accepted as current evidence. Successful CI execution and actual high-quality visual review remain unverified at implementation time.
+
 ### Controlled quality, light or backend comparison
 
 Capture both profiles at the **same immutable checkout**, exact model, build, seed, replay, viewport and camera. For example, collect daylight-low and daylight-high on WebGL 2 and run:

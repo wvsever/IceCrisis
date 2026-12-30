@@ -64,7 +64,7 @@ export function validateEnvironmentReceipts(plan,index,run) {
       same(i.witness,p.witness ?? null) && i.visualDisposition === 'unreviewed', 'case receipt mismatch ' + id);
   }
   const provenance = verifyCaptureProvenance(run,run.build,run.runtimeAssets,{
-    expectedHead:run.checkout,expectedBackend:s.backend,requireSoftware:false,
+    expectedHead:run.checkout,expectedBackend:s.backend,requireSoftware:false,expectedPaths:plan.expectedPaths,
   });
   require(same(provenance,run.provenance), 'provenance mismatch');
   return {plan,index,run};
@@ -114,7 +114,7 @@ export function compareEnvironment(before,after,allowedAssetChanges = []) {
   require(assetsA.size===assetsB.size && [...assetsA.keys()].every(p=>assetsB.has(p)), 'asset inventory mismatch');
   const changes = [...assetsA.keys()].filter(p=>!same(assetsA.get(p),assetsB.get(p))).sort();
   require(Array.isArray(allowedAssetChanges) && allowedAssetChanges.every(p =>
-    typeof p === 'string' && /^models\/(arctic-fish|ice-floe-a|ice-floe-b|iceberg)\.glb$/.test(p)) &&
+    typeof p === 'string' && /^models\/(arctic-fish|ice-floe-[a-e]|iceberg)\.glb$/.test(p)) &&
     new Set(allowedAssetChanges).size === allowedAssetChanges.length &&
     same(changes,[...allowedAssetChanges].sort()), 'undeclared or unsupported asset changes: ' + changes.join(', '));
   const left=byId(a.captures),right=byId(b.captures);
