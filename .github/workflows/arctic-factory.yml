@@ -159,6 +159,7 @@ jobs:
         run: |
           npm test
           node --test ../preview/arctic-leap/preview.test.mjs
+          node --test ../preview/ice-race/preview.test.mjs
       - name: Restore pinned Chromium
         uses: actions/cache@v4
         with:
