@@ -86,6 +86,8 @@ export function selectStaticBear({stage, commit, gameCommit, read, resolve = res
 export function configuredStaticBear({stage, drafts, sounds, env = process.env}) {
   requireCondition(!drafts.length && !sounds.length, 'remove local drafts before staged packaging');
   const gameCommit = execFileSync('git', ['-C',repo,'rev-parse','HEAD'], {encoding:'utf8'}).trim();
+  const dirty = execFileSync('git', ['-C',repo,'status','--porcelain','--untracked-files=normal','--','games/arctic-leap/game','games/arctic-leap/factory'], {encoding:'utf8'}).trim();
+  requireCondition(!dirty, 'commit game and Factory changes before staged packaging');
   const commit = env.ARCTIC_LEAP_BEAR_COMMIT ?? gameCommit;
   return selectStaticBear({stage, commit, gameCommit, read:gitReader(repo)});
 }
