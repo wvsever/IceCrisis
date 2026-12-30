@@ -4,6 +4,10 @@ A multiplayer race for one to eight players in the browser, with computer bears 
 
 It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. The boats, the banks, the mountains and landmarks, the seals and gulls, the water and the sound are made in code.
 
+## Rendering direction
+
+Ice Race follows the [mandatory WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and [game agent instructions](AGENTS.md). WebGPU is the required automatic default target, with WebGL 2 reserved for compatibility. The existing WebGL 2 renderer is migration debt, not a completed WebGPU implementation. New rendering work must use WebGPURenderer and TSL/node materials; preserve the working legacy path only during the qualified migration. Actual WebGPU startup, rendered frames and screenshot evidence are required before claiming support.
+
 ## Run it
 With [Node.js](https://nodejs.org) 22.18 or newer, on one computer:
 

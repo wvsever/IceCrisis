@@ -1,5 +1,7 @@
 # Rendering strategy — Three.js and WebGPU
 
+**Repository-wide owner direction (30 December 2026):** The [mandatory WebGPU-first policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) extends this technical direction to Ice Race, Last Ice and future 3D games. Native WebGPU is the required automatic default on qualified clients; WebGL 2 is compatibility-only. New rendering uses WebGPURenderer and TSL; legacy shader expansion requires an explicit owner-approved migration exception. Historical implementation notes below describe their respective increments, not current cross-game qualification.
+
 Status: owner-approved retention of Three.js and high-fidelity graphics direction, 28 December 2026. WebGPU implementation and compatibility policy require qualification; no performance or artistic acceptance is claimed. This is the detailed technical specification indexed by [architecture](architecture.md), [roadmap](roadmap.md), [visual polish](visual-polish.md), [agent instructions](../AGENTS.md) and [project README](../README.md). Keep these index entries concise; update this document rather than replicate its requirements.
 
 ## Architecture and visual ambition

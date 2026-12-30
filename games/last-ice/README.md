@@ -1,5 +1,9 @@
 # Last Ice
 
+## Rendering direction
+
+Last Ice follows the [mandatory WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) and [game agent instructions](AGENTS.md). WebGPU is the required automatic default target, with WebGL 2 reserved for compatibility. The existing WebGL 2 renderer is migration debt, not a completed WebGPU implementation. New rendering work must use WebGPURenderer and TSL/node materials; preserve the working legacy path only during the qualified migration. Actual WebGPU startup, rendered frames and screenshot evidence are required before claiming support.
+
 A third-person action-adventure for a laptop or desktop, in the spirit of the classic tomb games, with a polar bear. Hot water from a drilling station is hollowing out the glacier and the sea no longer freezes. Siku leaves her cub on the last floe and goes in to stop it.
 
 | Level | What happens |
