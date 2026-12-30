@@ -1,0 +1,35 @@
+import { copyFileSync, createReadStream, mkdirSync } from 'node:fs';
+import type { Server } from 'node:http';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
+import { runGame } from './server/game.ts';
+
+/** The approved models live with Arctic Leap. They are read from there, unchanged, so there is one copy in the repository. */
+const MODELS = ['polar-bear-cub.glb', 'ice-floe-a.glb', 'iceberg.glb'];
+const source = (file: string) => new URL(`../arctic-leap/game/public/models/${file}`, import.meta.url);
+const models: Plugin = {
+  name: 'approved-models',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const file = MODELS.find((m) => request.url?.split('?')[0] === `/models/${m}`);
+      if (file) createReadStream(source(file)).pipe(response); else next();
+    });
+  },
+  writeBundle(options) {
+    mkdirSync(`${options.dir}/models`, { recursive: true });
+    for (const m of MODELS) copyFileSync(source(m), `${options.dir}/models/${m}`);
+  },
+};
+/** `npm run dev` also runs the races. */
+const races: Plugin = {
+  name: 'races',
+  apply: (_, env) => env.command === 'serve' && !process.env.VITEST,
+  configureServer(server) { if (server.httpServer) { const stop = runGame(server.httpServer as Server); server.httpServer.on('close', stop); } },
+};
+
+export default defineConfig({
+  base: './',
+  plugins: [models, races],
+  test: { include: ['tests/**/*.test.ts'] },
+  build: { target: 'es2022', chunkSizeWarningLimit: 1200, modulePreload: false },
+});

@@ -1,6 +1,6 @@
 # Ice Crisis 2.3 — asset repository
 
-Standalone asset repository for Ice Crisis, separate from the game engine. No agent briefs, and no Ice Crisis 2.3 game code. The separate 3D game Arctic Leap is developed in [`games/arctic-leap/`](games/arctic-leap/README.md), and the adventure game Last Ice in [`games/last-ice/`](games/last-ice/README.md).
+Standalone asset repository for Ice Crisis, separate from the game engine. No agent briefs, and no Ice Crisis 2.3 game code. The separate 3D game Arctic Leap is developed in [`games/arctic-leap/`](games/arctic-leap/README.md), the adventure game Last Ice in [`games/last-ice/`](games/last-ice/README.md), and the multiplayer game Ice Race in [`games/ice-race/`](games/ice-race/README.md).
 
 **Import complete:** The 15 PNG sheets (seven originals, eight candidates) and six JPG reference screenshots of the starter archive are present, unchanged, and verified against their expected SHA-256 and size. All eight candidates pass structural validation; see `validation/candidates.json`. Two sheets are accepted in `assets/`: `environment/breakup.png` and `ui/achievement-badges.png` (18 sprites; see `validation/breakup-badges/acceptance.json`). The versions as supplied stay in `candidates/`. The 12 sheets of the other six bear roles are still missing. The archive itself must not be committed.
 

@@ -1,0 +1,53 @@
+# Ice Race
+
+A multiplayer race for two to eight players in the browser. Everyone is a polar bear in a race boat; three laps through a channel in the pack ice. One player creates a race and sends the link; whoever opens it is in.
+
+It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads three of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, one floe and the iceberg. The boats, the ice, the water and the sound are made in code.
+
+## Run it
+With [Node.js](https://nodejs.org) 22.18 or newer, on one computer:
+
+```sh
+cd games/ice-race
+npm ci
+npm start
+```
+
+Open http://localhost:8090, enter a name and create a race. The page shows the link to send. The others need only a browser on a laptop or desktop and a network that reaches this computer.
+
+If the link does not open for others, the firewall of the computer is the usual reason: Windows asks about Node.js the first time, and the answer has to allow the network you are on. `PORT=9000 npm start` uses another port (in PowerShell: `$env:PORT = 9000; npm start`).
+
+| Command | What it does |
+|---|---|
+| `npm start` | Builds the game and runs the server |
+| `npm run serve` | Runs the server with the last build |
+| `npm run dev` | Runs both while you change the code, at http://localhost:5173 |
+| `npm test` | Tests the rules, the server and play over a slow connection, in Node |
+| `npm run test:browser` | Races three laps in three real browsers; needs a build, a graphics card and Edge, or Chrome with `CHANNEL=chrome`. `node e2e/race.mjs 2 15` is a short one with two. Pictures go to `test-results/` |
+
+## Play
+
+| Input | Action |
+|---|---|
+| W or arrow up | Gas |
+| A and D, or arrow left and right | Steer |
+| S or arrow down | Brake, then reverse |
+| M | Sound on or off |
+
+- Red buoys are on the left, yellow ones on the right. Between the buoys and the ice lies slush, which slows a boat down.
+- Boats bump each other and the loose floes. Boats that have finished no longer touch anyone.
+- The first player is the host and starts the race; when the host leaves, the next one is. The places at the start are drawn by lot.
+- 45 seconds after the first one has finished, the race is over for the others too.
+- Someone who loses the connection or reloads the page gets the same boat back within 20 seconds. Someone who opens the link during a race watches, and is in the next one.
+
+## How it is built
+- `src/sim` holds the rules and the track and uses no browser or drawing code. It runs in fixed steps of 1/60 second, on the server and in every browser.
+- `server` decides where the boats are. Browsers only send which keys are down, one per step, so a changed browser cannot drive faster. It keeps everything in memory, uses nothing but Node itself, and runs the TypeScript files as they are.
+- `src/net/pilot.ts` hides the delay: it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.
+- `src/view` draws with Three.js on WebGL 2. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.
+- Add `?debug` to the address to reach the running game as `iceRace` in the console.
+
+## Putting it on a server
+One Node process serves the page and the races on one port. A proxy in front has to pass WebSockets on (`/ws`) and gives https; the server has none itself. If the proxy puts the game under a path such as `/ice-race/`, it has to take that path off again before it passes a request on. All players of a race have to reach the same process. There are no accounts: whoever has the link can join.
+
+[Keystone](../arctic-leap/docs/keystone-integration.md) was planned as a host for static files, so running this process there still has to be arranged.

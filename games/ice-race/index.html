@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ice Race</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<canvas id="view" aria-label="The race"></canvas>
+<div id="hud" hidden>
+  <div id="place"><strong></strong><span></span></div>
+  <ol id="order"></ol>
+  <div id="clock"><strong></strong><span></span></div>
+  <canvas id="map" width="400" height="330" aria-hidden="true"></canvas>
+  <div id="speed"><strong></strong><span>km/h</span></div>
+</div>
+<p id="big" aria-live="assertive"></p>
+<p id="note" role="status"></p>
+<main id="menu">
+  <section id="panel">
+    <h1>Ice Race</h1>
+    <form id="enter">
+      <p id="pitch">Polar bears, race boats, three laps through the pack ice. Create a race and send the link to up to seven others.</p>
+      <label for="name">Your name</label>
+      <div class="row"><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false"><button id="join">Create race</button></div>
+    </form>
+    <div id="lobby" hidden>
+      <div id="invite">
+        <label for="link">Send this link to the others</label>
+        <div class="row"><input id="link" readonly><button id="copy" class="quiet" type="button">Copy link</button></div>
+        <p id="other"></p>
+      </div>
+      <h2 id="title"></h2>
+      <ol id="players"></ol>
+      <button id="start" type="button"></button>
+      <p id="wait"></p>
+    </div>
+  </section>
+  <dl id="keys">
+    <div><dt><kbd>W</kbd> or <kbd>↑</kbd></dt><dd>Gas</dd></div>
+    <div><dt><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
+    <div><dt><kbd>S</kbd> or <kbd>↓</kbd></dt><dd>Brake, reverse</dd></div>
+    <div><dt><kbd>M</kbd></dt><dd>Sound on or off</dd></div>
+  </dl>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
