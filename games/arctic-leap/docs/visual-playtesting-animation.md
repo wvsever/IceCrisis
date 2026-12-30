@@ -1,0 +1,25 @@
+# VPT-01D — animation and biomechanics screenshot sequences
+
+Implementation lane: independent capture tooling only. Base: `eac1675f99ee4d13e05e026c03b22c81a25924a0`. Reuses VPT-01B's actual browser capture, fixed tick replay, verified asset identity, existing catch witness and VP-04 course recovery witness. No gameplay or model changes.
+
+## Execution
+
+From games/arctic-leap/game, use the same verified static build, Chromium software adapter environment and stage-selection inputs as visual-capture.md and visual-playtesting-ci.md. Run:
+
+```sh
+npx playwright test --config playwright.visual-animation.config.mjs
+```
+
+Select a single scenario with `--grep locomotion`, `--grep catch` or `--grep recovery`. Set GPU_CI_BACKEND explicitly; set VPT_SMOKE=1 only for labelled smaller smoke evidence. Default captures are 1920 × 1080, DPR 1, steady gameplay camera, low quality, daylight, HUD hidden. DEV/TST require the same immutable Factory selection and digest as VPT-01B. Do not request a different model by silently using legacy.
+
+The dedicated config is opt-in. VPT-01A owns manual workflow routing and artifact budgets; the current targeted workflow is unchanged. For integration, invoke this config as a separate optional profile and upload test-results/visual-animation including originals, manifest and index, with bounded retention. No mandatory PR gate expansion.
+
+## Catalogue and comparison
+
+Three isolated spawn-to-checkpoint runs: locomotion (default seed), verified catch and safe landing (default seed), deliberate water entry with an actual missed snap and recovery (seed 2). Plans are versioned, bounded to 1500 ticks and 64 unique PNGs per scenario. Consecutive windows surround critical transitions; sampled gait, climb and post-recovery windows complement them. Overlapping windows reference one original per tick. No arbitrary sleeps, pose injection or animation edits. If a required event is absent or capture fails, the scenario fails; a missing scenario is incomplete.
+
+Each scenario writes animation-plan.json (complete canonical input tape, group membership and expected states), animation-index.json (plan hash, stage, commit, course, tape, checkpoints and limitations), and contact-sheet.html linking original frames under frames/. The engine writes capture-run.json with observed state, camera, loaded asset identities and PNG digests. Preserve the entire directory. Compare matched plan/course/tape digests and case IDs across model revisions; compare backend, quality, viewport and camera separately. A difference in simulation or plan requires a newly labelled baseline, not a silently matched pair.
+
+Inspect originals for foot sliding, gait rhythm, articulation, clipping, transition continuity, weight transfer, catch alignment, landing and climb contact. Input transitions are not measured acceleration. The wet-coat recovery window schedules ordinary idle ticks following the climb; no exposed shake or clip/bone telemetry confirms the observed pose. The reviewer must inspect the original frames and classify missing or unclear evidence rather than infer a successful shake. The current gameplay camera can obscure paws or face; VPT-01C owns close-up camera catalogue. No video encoder is added in this increment. HTML contact sheet is a local navigation derivative, not new screenshot evidence.
+
+Exact-head browser execution, independent image inspection, comparative runs and VPT-01A workflow integration remain required before declaring VPT-01D verified. No performance, visual or production acceptance is implied.
