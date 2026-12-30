@@ -19,6 +19,8 @@ export class Input {
   /** Set by the browser's announcement: movement reported before it can be a jump to the capture point. */
   private captured = false;
   private capturedAt = 0;
+  /** Requests to capture the mouse that the browser has not answered yet. */
+  private asked = 0;
   /** The browser refused to capture the mouse. */
   private refused = false;
   /** The player has aimed by dragging, so clicks are meant for the game and not for capturing. */
@@ -33,6 +35,8 @@ export class Input {
       if (!this.active || (!this.captured && !this.dragging)) return;
       // Movement from before the capture can arrive late and would swing the view.
       if (this.captured && e.timeStamp < this.capturedAt) return;
+      // So can the browser's own jump to the capture point, before it announces the capture. A drag aims once capturing is refused.
+      if (!this.captured && this.asked) return;
       if (!this.captured) this.dragged = true;
       this.aim(e.movementX, e.movementY);
     }, { signal });
@@ -78,7 +82,9 @@ export class Input {
   private capture() {
     if (this.dragOnly || this.captured || !this.canvas.requestPointerLock) return;
     const refuse = () => { this.refused = true; };
-    try { void Promise.resolve(this.canvas.requestPointerLock()).catch(refuse); } catch { refuse(); }
+    this.asked++;
+    const answered = () => { this.asked--; };
+    try { void Promise.resolve(this.canvas.requestPointerLock()).catch(refuse).finally(answered); } catch { refuse(); answered(); }
   }
 
   private keyDown(e: KeyboardEvent) {
