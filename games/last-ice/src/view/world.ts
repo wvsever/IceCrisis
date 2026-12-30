@@ -19,7 +19,7 @@ const SUN = new Vector3(-0.42, 0.72, -0.62).normalize();
 const MOOD: Record<string, { fog: number; thick: number }> = {
   'The Broken Shore': { fog: 0xa9c2d3, thick: 0.007 }, 'The Frozen Hall': { fog: 0x2f6480, thick: 0.011 }, 'Hall of Weights': { fog: 0x1d4560, thick: 0.013 },
   'The Drowned Passage': { fog: 0x0f3d4d, thick: 0.015 }, 'Pump Station Nine': { fog: 0xa3b2bd, thick: 0.011 },
-  'The Frozen Sea': { fog: 0x8fb0c4, thick: 0.007 }, 'The Deck': { fog: 0x8fb0c4, thick: 0.009 }, 'The Cargo Hold': { fog: 0x1b2a2e, thick: 0.012 }, 'The Engine Room': { fog: 0x3a2015, thick: 0.016 }, 'The Bridge': { fog: 0x22343c, thick: 0.01 },
+  'The Frozen Sea': { fog: 0x8fb0c4, thick: 0.007 }, 'The Deck': { fog: 0x8fb0c4, thick: 0.009 }, 'The Cargo Hold': { fog: 0x1b2a2e, thick: 0.012 }, 'The Engine Room': { fog: 0x3a2015, thick: 0.016 }, 'The Shaft': { fog: 0x33241c, thick: 0.012 }, 'The Bridge': { fog: 0x22343c, thick: 0.01 },
 };
 
 interface Lamp { at: Vector3; color: Color; power: number; on: () => number }
@@ -135,7 +135,7 @@ export class World {
     this.shafts = new ShaderMaterial({
       transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide,
       vertexShader: 'varying vec3 n, v; varying float h; void main(){ vec4 p = modelViewMatrix * vec4(position,1.); n = normalMatrix * normal; v = -p.xyz; h = uv.y; gl_Position = projectionMatrix * p; }',
-      fragmentShader: 'varying vec3 n, v; varying float h; void main(){ float e = abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(vec3(.55,.8,1.) * pow(e, 2.5) * .13 * smoothstep(0., .35, h), 1.); }',
+      fragmentShader: 'varying vec3 n, v; varying float h; void main(){ float e = abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(vec3(.55,.8,1.) * pow(e, 2.5) * .13 * smoothstep(0., .35, h) * smoothstep(1., 7., length(v)), 1.); }',
     });
     if (first) for (const [r, o] of [[2.2, 0], [1.3, 0.8], [0.8, -1]] as const) { const s = new Mesh(new CylinderGeometry(r, r * 1.35, 24, 24, 1, true), this.shafts); s.position.set(-SUN.x * 9 + 0.5 + o, 10, -SUN.z * 9 + 1.5 + o); s.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), SUN); scene.add(s); }
 
@@ -146,6 +146,9 @@ export class World {
     const cub = clone(models.bear.scene); dress(cub); cub.scale.setScalar(0.95); cub.position.set(...(level.cub?.at ?? [-3, 0.55, -61.2] as V3)); cub.rotation.y = first ? 0.5 : Math.PI;
     scene.add(cub); this.cub = { root: cub, clips: new Clips(cub, models.bear.animations) };
   }
+
+  /** Below the surface there is no sky, only dark water. */
+  sink(wet: boolean) { this.scene.getObjectByName('sky')!.visible = !wet; this.scene.background = wet ? new Color(0x0c4a58) : null; }
 
   private add(o: Object3D) { this.shade(o); this.scene.add(o); }
   private shade(o: Object3D) { o.traverse((m) => { if (m instanceof Mesh) m.castShadow = m.receiveShadow = true; }); }
@@ -271,7 +274,7 @@ export class World {
     for (const x of [-8.2, 8.2]) { const boat = new Mesh(new SphereGeometry(1, 20, 12), new MeshStandardMaterial({ color: 0xd2561f, roughness: 0.6 })); boat.scale.set(1, 0.9, 3); boat.position.set(x, 15, 56); this.add(boat); bar([1.6, 0.2, 0.2], [x * 0.93, 16.2, 54.4]); bar([1.6, 0.2, 0.2], [x * 0.93, 16.2, 57.6]); }
     // Machines along the walls of the engine room.
     for (const x of [-7.1, 7.1]) for (let z = 45.6; z < 57; z += 3.1) { if (Math.abs(z - 54) < 2.6) continue; const drum = new Mesh(new CylinderGeometry(0.75, 0.75, 2.6, 20), steel); drum.rotation.x = Math.PI / 2; drum.position.set(x, 6.4, z); this.add(drum); const ring = new Mesh(new TorusGeometry(0.78, 0.06, 8, 24), this.hot); ring.position.set(x, 6.4, z + 0.8); this.scene.add(ring); }
-    for (const x of [-5.5, 5.5]) { const p = new Mesh(new CylinderGeometry(0.2, 0.2, 24, 12), dark); p.rotation.x = Math.PI / 2; p.position.set(x, 7.6, 56); this.add(p); }
+    for (const x of [-5.5, 5.5]) { const p = new Mesh(new CylinderGeometry(0.2, 0.2, 16, 12), dark); p.rotation.x = Math.PI / 2; p.position.set(x, 7.6, 52); this.add(p); }
     // The wheel and desks on the bridge.
     const wheel = new Mesh(new TorusGeometry(0.55, 0.06, 10, 32), yellow); wheel.position.set(3.6, 18.4, 50.4); this.add(wheel); bar([2.4, 1.1, 0.8], [3.6, 17.55, 49.7], dark); bar([2.4, 1.1, 0.8], [-4, 17.55, 49.7], dark);
     for (const x of [-4.8, -4, -3.2, 2.8, 3.6, 4.4]) { const s = new Mesh(new PlaneGeometry(0.55, 0.35), new MeshStandardMaterial({ color: 0x03130f, emissive: 0x4fe0b0, emissiveIntensity: 1.2 })); s.position.set(x, 18.12, 49.8); s.rotation.x = -1.2; this.scene.add(s); }
@@ -291,7 +294,7 @@ export class World {
     for (const [px, y, z] of [[-6, 7.9, 17], [6, 7.9, 20], [-6, 7.9, 34], [6, 7.9, 36]] as const) lamp([px, y, z], 0xffe0a8, 22);
     lamp([0, 4.35, 42], 0xffe0a8, 5);
     for (const [px, y, z] of [[0, 7.9, 46], [-4, 7.9, 55], [4, 7.9, 60], [-5, 7.9, 65.5]] as const) lamp([px, y, z], 0xffb070, 20);
-    lamp([-1.6, 15, 67.6], 0xffc890, 9);
+    lamp([-1.6, 15, 67.6], 0xffc890, 12); lamp([4.5, 12.5, 61], 0xffc890, 12);
     for (const [px, y, z] of [[-3, 20.3, 53], [3, 20.3, 60], [0, 20.3, 65]] as const) lamp([px, y, z], 0xffe8c8, 20);
     for (const [px, y, z] of [[-8.4, 14, 11], [8.4, 14, 11], [-5, 15.6, 45.6], [5, 15.6, 45.6], [0, 24.4, 24], [0, 14.2, 3.4]] as const) lamp([px, y, z], 0xffe2b0, 24);
     for (let z = 3; z < 74; z += 6) for (const side of [-1, 1]) { const port = new Mesh(new CircleGeometry(0.24, 18), this.bulbs); port.position.set(side * 9.02, 5.4, z); port.rotation.y = (side * Math.PI) / 2; this.scene.add(port); }
