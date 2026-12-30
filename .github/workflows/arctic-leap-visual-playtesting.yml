@@ -169,10 +169,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          name="arctic-leap-game-$HEAD_SHA"
           endpoint="repos/$GITHUB_REPOSITORY/actions"
           run="$REQUESTED_RUN"
-          id=""
           if [[ "$run" == off ]]; then
             run=""
           elif [[ -z "$run" ]]; then
@@ -183,20 +181,167 @@ jobs:
             [[ "$run" =~ ^[1-9][0-9]*$ ]]
           fi
           if [[ -n "$run" ]]; then
+            [[ "$run" =~ ^[1-9][0-9]*$ ]]
             gh api "$endpoint/runs/$run" > "$RUNNER_TEMP/vpt-source.json"
-            jq -e --arg head "$HEAD_SHA" \
-              '.head_sha == $head and .status == "completed" and .conclusion == "success" and (.path | split("@")[0]) == ".github/workflows/arctic-leap-game.yml"' \
-              "$RUNNER_TEMP/vpt-source.json" >/dev/null
-            gh api "$endpoint/runs/$run/jobs?filter=latest&per_page=100" \
-              --jq '.jobs | map(select(.name == "game" and .conclusion == "success")) | length' | grep -qx 1
-            id="$(gh api "$endpoint/runs/$run/artifacts?per_page=100" \
-              --jq ".artifacts | map(select(.name == \"$name\" and .expired == false)) | if length == 1 then .[0].id else empty end")"
-            if [[ -z "$id" ]]; then
-              [[ -z "$REQUESTED_RUN" ]] || { echo "::error::Requested artifact missing or expired"; exit 1; }
-              run=""
-            fi
+            gh api "$endpoint/runs/$run/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/vpt-source-jobs.json"
+            gh api "$endpoint/runs/$run/artifacts?per_page=100" > "$RUNNER_TEMP/vpt-source-artifacts.json"
           fi
-          printf 'run=%s\nartifact_id=%s\n' "$run" "$id" >> "$GITHUB_OUTPUT"
+          workflow_blob="$(git rev-parse "$HEAD_SHA:.github/workflows/arctic-leap-game.yml")"
+          python3 - "$run" "$workflow_blob" <<'PY'
+          import copy, json, os, re, sys
+          from datetime import datetime
+          from pathlib import Path
+
+          # Only the reviewed Game QA workflow blob permits primary-shard reuse.
+          # Its successful final game gate downloads all lanes of the frozen
+          # profile and verifies the primary build. Unknown workflows use the
+          # existing final artifact, not an inferred shard contract.
+          AUDITED = {"1b0c1af044007593501e12047b0b968f3e74533d"}
+          LIMIT = 500 * 1024 * 1024
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+          def timestamp(value):
+              try:
+                  return datetime.fromisoformat(value)
+              except (TypeError, ValueError):
+                  return None
+          def between(value, start, end):
+              a, b, c = map(timestamp, (value, start, end))
+              return all(t is not None and t.tzinfo is not None for t in (a, b, c)) and b <= a <= c
+          def choose(head, run_id, workflow_blob, run, jobs_doc, artifacts_doc):
+              require(run.get("id") == run_id and run.get("head_sha") == head and
+                      run.get("status") == "completed" and run.get("conclusion") == "success" and
+                      run.get("path", "").split("@")[0] == ".github/workflows/arctic-leap-game.yml",
+                      "Requested Game QA run identity or conclusion mismatch")
+              jobs, artifacts = jobs_doc["jobs"], artifacts_doc["artifacts"]
+              require(jobs_doc.get("total_count") == len(jobs), "Incomplete Game QA jobs listing")
+              if artifacts_doc.get("total_count") != len(artifacts):
+                  return None
+              gates = [j for j in jobs if j["name"] == "game"]
+              require(len(gates) == 1 and gates[0].get("head_sha") == head and
+                      gates[0].get("status") == "completed" and gates[0].get("conclusion") == "success",
+                      "Missing successful exact-head final game gate")
+              gate = gates[0]
+              repo_id = run.get("repository", {}).get("id")
+              def valid_artifact(a):
+                  identity = a.get("workflow_run") or {}
+                  return (a.get("expired") is False and type(a.get("id")) is int and a["id"] > 0 and
+                          type(a.get("size_in_bytes")) is int and 0 < a["size_in_bytes"] <= LIMIT and
+                          identity.get("id") == run_id and identity.get("head_sha") == head and
+                          repo_id is not None and identity.get("repository_id") == repo_id)
+              def named(name):
+                  matches = [a for a in artifacts if a.get("name") == name]
+                  return matches[0] if len(matches) == 1 and valid_artifact(matches[0]) else None
+              final = named("arctic-leap-game-" + head)
+              if final is None:
+                  return None
+              fallback = (final, "verified-final", gate["id"])
+              if (workflow_blob not in AUDITED or run.get("run_attempt") != 1 or
+                  run.get("head_repository", {}).get("id") != repo_id):
+                  return fallback
+              # No mixed attempts, incomplete profiles, competing shard sets
+              # or post-gate replacements may qualify the smaller source.
+              lanes = [j for j in jobs if re.fullmatch(r"Browser lane [1-5]", j["name"])]
+              count = len(lanes)
+              expected = {"Select browser timing snapshot", "game"} | {f"Browser lane {i}" for i in range(1, count+1)}
+              if (count not in (2, 3, 4, 5) or len(jobs) != len(expected) or
+                  {j["name"] for j in jobs} != expected or any(
+                      j.get("run_attempt") != 1 or j.get("head_sha") != head or
+                      j.get("status") != "completed" or j.get("conclusion") != "success" for j in jobs)):
+                  return fallback
+              prefix = "arctic-leap-game-shard-" + head + "-"
+              names = [a["name"] for a in artifacts if a["name"].startswith(prefix)]
+              required = {f"{prefix}p{count}-{i}" for i in range(1, count+1)}
+              if len(names) != count or set(names) != required:
+                  return fallback
+              primary = named(f"{prefix}p{count}-1")
+              first = next(j for j in lanes if j["name"] == "Browser lane 1")
+              if (primary is None or primary["size_in_bytes"] >= final["size_in_bytes"] or
+                  primary.get("updated_at") != primary.get("created_at") or
+                  final.get("updated_at") != final.get("created_at") or
+                  not between(primary.get("created_at"), first.get("started_at"), first.get("completed_at")) or
+                  not between(first.get("completed_at"), first.get("started_at"), gate.get("started_at")) or
+                  not between(final.get("created_at"), gate.get("started_at"), gate.get("completed_at"))):
+                  return fallback
+              return primary, "verified-primary", gate["id"]
+
+          def selftest():
+              h = "a" * 40
+              ts = lambda n: f"2026-01-01T00:00:{n:02d}Z"
+              run = dict(id=10, head_sha=h, status="completed", conclusion="success",
+                         path=".github/workflows/arctic-leap-game.yml", run_attempt=1,
+                         repository={"id": 20}, head_repository={"id": 20})
+              def job(name, n, start, finish):
+                  return dict(id=n, name=name, head_sha=h, run_attempt=1, status="completed",
+                              conclusion="success", started_at=ts(start), completed_at=ts(finish))
+              jobs = dict(total_count=4, jobs=[job("Select browser timing snapshot", 1, 0, 1),
+                          job("Browser lane 1", 2, 2, 10), job("Browser lane 2", 3, 2, 11),
+                          job("game", 4, 12, 14)])
+              def artifact(name, n, size, t):
+                  return dict(name=name, id=n, size_in_bytes=size, expired=False,
+                              created_at=ts(t), updated_at=ts(t),
+                              workflow_run=dict(id=10, head_sha=h, repository_id=20))
+              prefix = "arctic-leap-game-shard-" + h
+              artifacts = dict(total_count=3, artifacts=[
+                  artifact("arctic-leap-game-" + h, 5, 800, 13),
+                  artifact(prefix + "-p2-1", 6, 100, 9), artifact(prefix + "-p2-2", 7, 300, 10)])
+              known = next(iter(AUDITED))
+              def selected(r=run, j=jobs, a=artifacts, blob=known):
+                  result = choose(h, 10, blob, r, j, a)
+                  return result[1] if result else None
+              assert selected() == "verified-primary"
+              assert selected(blob="unknown") == "verified-final"
+              assert selected(r={**run, "run_attempt": 2}) == "verified-final"
+              altered = copy.deepcopy(jobs); altered["jobs"][1]["run_attempt"] = 2
+              assert selected(j=altered) == "verified-final"
+              for key, value in [("expired", True), ("updated_at", ts(15)), ("size_in_bytes", 900)]:
+                  altered = copy.deepcopy(artifacts); altered["artifacts"][1][key] = value
+                  assert selected(a=altered) == "verified-final"
+              altered = copy.deepcopy(artifacts)
+              altered["artifacts"][1]["workflow_run"]["head_sha"] = "b" * 40
+              assert selected(a=altered) == "verified-final"
+              altered = copy.deepcopy(artifacts); altered["artifacts"][2]["name"] = prefix + "-p3-2"
+              assert selected(a=altered) == "verified-final"
+              altered = copy.deepcopy(artifacts); altered["artifacts"][0]["expired"] = True
+              assert selected(a=altered) is None
+              altered = copy.deepcopy(jobs); altered["jobs"][-1]["conclusion"] = "failure"
+              try:
+                  selected(j=altered)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Failed final gate was accepted")
+              try:
+                  selected(r={**run, "head_sha": "b" * 40})
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Wrong head was accepted")
+              print("Game QA reuse selector self-tests passed")
+
+          selftest()
+          run, workflow_blob = sys.argv[1:]
+          result = None
+          if run:
+              root = Path(os.environ["RUNNER_TEMP"])
+              read = lambda name: json.loads((root / name).read_text())
+              result = choose(os.environ["HEAD_SHA"], int(run), workflow_blob,
+                              read("vpt-source.json"), read("vpt-source-jobs.json"), read("vpt-source-artifacts.json"))
+              if result is None and os.environ["REQUESTED_RUN"]:
+                  raise ValueError("Requested verified Game QA artifact missing, expired or outside source budget")
+          artifact, kind, gate = result if result else ({}, "fresh", "")
+          outputs = dict(run=run if result else "", artifact_id=artifact.get("id", ""),
+                         source_kind=kind, source_name=artifact.get("name", ""),
+                         source_bytes=artifact.get("size_in_bytes", 0), gate_job=gate)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              for key, value in outputs.items():
+                  out.write(f"{key}={value}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(f"\nBuild source: {kind}; Game QA run: {outputs['run'] or 'none'}; "
+                        f"artifact ID: {outputs['artifact_id'] or 'none'}; "
+                        f"download bytes: {outputs['source_bytes']}; final gate job: {gate or 'none'}.\n")
+          PY
       - name: Retrieve verified Game QA build
         if: steps.source.outputs.run != ''
         uses: actions/download-artifact@v4
@@ -228,6 +373,10 @@ jobs:
         env:
           SOURCE_RUN: ${{ steps.source.outputs.run }}
           SOURCE_ARTIFACT: ${{ steps.source.outputs.artifact_id }}
+          SOURCE_KIND: ${{ steps.source.outputs.source_kind }}
+          SOURCE_NAME: ${{ steps.source.outputs.source_name }}
+          SOURCE_BYTES: ${{ steps.source.outputs.source_bytes }}
+          SOURCE_GATE: ${{ steps.source.outputs.gate_job }}
         shell: bash
         run: |
           set -euo pipefail
@@ -241,8 +390,9 @@ jobs:
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > build.sha256
           jq -n --arg head "$HEAD_SHA" --arg revision "$MODEL_REVISION" --arg run "$SOURCE_RUN" --arg artifact "$SOURCE_ARTIFACT" \
             --arg producerRun "$GITHUB_RUN_ID" --arg producerAttempt "$GITHUB_RUN_ATTEMPT" \
+            --arg sourceKind "$SOURCE_KIND" --arg sourceName "$SOURCE_NAME" --argjson sourceBytes "$SOURCE_BYTES" --arg sourceGate "$SOURCE_GATE" \
             --arg digest "$(sha256sum build.sha256 | cut -d' ' -f1)" \
-            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,sourceArtifactId:$artifact,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
+            '{head:$head,stage:"legacy",revision:$revision,sourceRun:$run,sourceArtifactId:$artifact,sourceKind:$sourceKind,sourceArtifactName:$sourceName,sourceArtifactBytes:$sourceBytes,sourceGateJob:$sourceGate,producerRun:$producerRun,producerAttempt:$producerAttempt,inventoryDigest:$digest}' > build-origin.json
           bytes="$(du -sb dist | cut -f1)"
           echo "Build bytes (uncompressed): $bytes; reused run: $SOURCE_RUN" >> "$GITHUB_STEP_SUMMARY"
           [[ "$bytes" -le 524288000 ]]
@@ -325,7 +475,7 @@ jobs:
             digest="$(sha256sum build.sha256 | cut -d' ' -f1)" || return 1
             jq -e --arg head "$expected_head" --arg rev "$expected_rev" \
               --arg digest "$digest" --arg run "$GITHUB_RUN_ID" \
-              '.head == $head and .revision == $rev and .stage == "legacy" and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceRun == "" and .sourceArtifactId == "") or ((.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$"))))' \
+              '.head == $head and .revision == $rev and .stage == "legacy" and .inventoryDigest == $digest and .producerRun == $run and (.producerAttempt | test("^[1-9][0-9]*$")) and ((.sourceKind == "fresh" and .sourceRun == "" and .sourceArtifactId == "" and .sourceArtifactName == "" and .sourceArtifactBytes == 0 and .sourceGateJob == "") or ((.sourceKind == "verified-final" or .sourceKind == "verified-primary") and (.sourceRun | test("^[1-9][0-9]*$")) and (.sourceArtifactId | test("^[1-9][0-9]*$")) and (.sourceGateJob | test("^[1-9][0-9]*$")) and (.sourceArtifactName | type == "string" and length > 0) and (.sourceArtifactBytes | type == "number" and . > 0 and . <= 524288000)))' \
               build-origin.json >/dev/null || return 1
             find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > actual.sha256 || return 1
             cmp -s build.sha256 actual.sha256 || return 1
