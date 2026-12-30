@@ -25,7 +25,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only: all, anatomy, animation:scenario, environment:slice, or engine
+        description: Comprehensive only - all, anatomy:preview, animation:scenario, environment:slice, or engine
         type: string
         required: false
         default: all
@@ -237,7 +237,9 @@ jobs:
                           lanes.extend(dict(backend=backend, suite="environment", case=x)
                                        for x in ("gameplay-daylight-medium", "gameplay-catch-daylight-medium",
                                                  "gameplay-recovery-daylight-medium"))
-              if selected != "all":
+              if profile == "comprehensive" and selected in ("anatomy:preview", "anatomy:slice"):
+                  lanes = [dict(backend=backend, suite="anatomy", case=selected.split(":")[1]) for backend in backends]
+              elif selected != "all":
                   lanes = [x for x in lanes if selected == x["suite"] or
                            selected == x["suite"] + ":" + x["case"]]
               if not lanes or len(lanes) > 40 or len({(x["backend"], x["suite"], x["case"]) for x in lanes}) != len(lanes):
@@ -249,6 +251,7 @@ jobs:
           assert len(plan("comprehensive", "both")) == 40
           assert len(plan("comprehensive", "webgpu")) == 20
           assert len(plan("comprehensive", "both", "anatomy")) == 2
+          assert plan("comprehensive", "webgpu", "anatomy:slice") == [dict(backend="webgpu", suite="anatomy", case="slice")]
           assert len(plan("comprehensive", "both", "animation:catch")) == 2
           assert len(plan("comprehensive", "webgl2", "environment")) == 15
           for args in [("targeted", "both", "anatomy"), ("comprehensive", "both", "unknown")]:
@@ -752,7 +755,8 @@ jobs:
               config=playwright.bear-anatomy.config.mjs
               results=test-results/bear-anatomy
               expected=anatomy-index.json
-              export VPT_ANATOMY_PROFILE=full
+              case "$VPT_CASE" in full|preview|slice) ;; *) exit 1 ;; esac
+              export VPT_ANATOMY_PROFILE="$VPT_CASE"
               if [[ "$VPT_MODEL_STAGE" == legacy ]]; then
                 export VPT_MODEL_STAGE=legacy-approved
                 VPT_ANATOMY_MODEL_REVISION="$(awk -F'\x60' '$2 == "polar-bear-cub.glb" {print $6}' ../docs/owner-approved-models.md)"
@@ -977,7 +981,7 @@ jobs:
                       "Incomplete targeted repeat witness")
           elif suite == "anatomy":
               path, index = single("anatomy-index.json")
-              require(index["profile"] == "full" and index["backend"] == backend, "Wrong anatomy profile")
+              require(index["profile"] == case and index["backend"] == backend, "Wrong anatomy profile")
               expected = {c["id"] for c in index["cases"]}
               results = index["results"]
               require(len(expected) == len(index["cases"]) == len(results)
@@ -1014,7 +1018,9 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write(f"\nVerified {len(originals)} original PNGs in {len(receipts)} receipts ({suite}/{case}).\n")
           if unsupported:
-              raise SystemExit("Environmental requirements remain unsupported; review the retained catalogue index")
+              print("Global environmental requirements remain unsupported; review the retained catalogue index.")
+              if os.environ["VPT_CATALOGUE_SLICE"] in ("all", "environment"):
+                  raise SystemExit("Full environmental catalogue remains incomplete")
           PY
       - name: Bound and report diagnostic and capture payload
         if: always() && !cancelled() && matrix.backend != 'preflight'
