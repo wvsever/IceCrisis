@@ -64,6 +64,22 @@ def repack(files, path, metadata, *, reindex=True):
     return meta
 
 
+def verify_baseline(archive, metadata, backend):
+    """Require the same positive control during discovery and fault execution."""
+    baseline, originals = read_bundle(archive, metadata, backend)
+    if baseline["transportVerification"]["status"] != "verified":
+        raise ValueError("A current transport-indexed baseline is required")
+    if not all(row["provenanceStatus"] in {
+        "verified-served-build-decoded-instance-and-backend",
+        "verified-served-build-decoded-material-bindings-and-backend",
+        "verified-served-build-decoded-fur-pipeline-and-backend"
+    } for row in baseline["cases"]):
+        raise ValueError("A current served-build provenance baseline is required")
+    if len({sha(data) for data in originals.values()}) < 2:
+        raise ValueError("Baseline needs two distinct original screenshot byte streams")
+    return baseline, originals
+
+
 def run(archive, metadata, backend, out):
     out.mkdir(parents=True, exist_ok=False)
     report = {"catalogueVersion": VERSION, "qualification": "NEGATIVE_TEST_ONLY",
@@ -71,15 +87,7 @@ def run(archive, metadata, backend, out):
               "sourceArtifactId": metadata["id"], "backend": backend,
               "checkout": metadata["workflow_run"]["head_sha"], "results": []}
     try:
-        baseline, originals = read_bundle(archive, metadata, backend)
-        if baseline["transportVerification"]["status"] != "verified":
-            raise ValueError("A current transport-indexed baseline is required")
-        if not all(row["provenanceStatus"] in {
-            "verified-served-build-decoded-instance-and-backend",
-            "verified-served-build-decoded-material-bindings-and-backend",
-            "verified-served-build-decoded-fur-pipeline-and-backend"
-        } for row in baseline["cases"]):
-            raise ValueError("A current served-build provenance baseline is required")
+        baseline, originals = verify_baseline(archive, metadata, backend)
         with zipfile.ZipFile(archive) as z:
             files = {name: z.read(name) for name in z.namelist()}
         row = next(r for r in baseline["cases"]
@@ -219,9 +227,17 @@ def main():
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--artifact-metadata", required=True, type=Path)
     parser.add_argument("--backend", required=True, choices=["webgpu", "webgl2"])
-    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--baseline-only", action="store_true",
+                        help="Verify a candidate positive baseline without injecting faults")
     args = parser.parse_args()
-    return 0 if run(args.archive, json.loads(args.artifact_metadata.read_text()), args.backend, args.out) else 1
+    metadata = json.loads(args.artifact_metadata.read_text())
+    if args.baseline_only:
+        verify_baseline(args.archive, metadata, args.backend)
+        return 0
+    if args.out is None:
+        parser.error("--out is required unless --baseline-only is used")
+    return 0 if run(args.archive, metadata, args.backend, args.out) else 1
 
 
 if __name__ == "__main__":
