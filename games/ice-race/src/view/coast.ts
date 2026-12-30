@@ -1,12 +1,14 @@
 /** What makes the parts of the lap differ: a stony shore with a village, basalt columns, a ship in the ice, a lighthouse. Nothing here can be hit. */
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Points, Quaternion, RepeatWrapping, ShaderMaterial, SRGBColorSpace, Vector2, Vector3, type Material, type Texture,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping, SRGBColorSpace, Vector2, Vector3, type Material, type Texture,
 } from 'three';
+import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bank, between, LENGTH, nearest, pointAt } from '../sim/track.ts';
 import { rough } from './calving.ts';
 import { surface } from './land.ts';
-import { iceMaterial } from './materials.ts';
+import { iceMaterial } from './ice.ts';
+import { cloud, inPoint, whole } from './particles.ts';
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 1 in a part of the lap, 0 outside it, with soft ends. */
@@ -111,7 +113,7 @@ function boards(noise: Texture) {
 
 export class Coast {
   readonly root = new Group();
-  private readonly time = { value: 0 };
+  private readonly time = uniform(0);
   private readonly lamp = new MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1 });
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
@@ -183,14 +185,14 @@ export class Coast {
 
   /** Smoke from the chimneys: puffs that rise with the wind and thin out. */
   private smoke(at: number[]) {
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at.filter((_, n) => n % 4 < 3)), 3)); g.setAttribute('phase', new BufferAttribute(new Float32Array(at.filter((_, n) => n % 4 === 3)), 1));
-    const p = new Points(g, new ShaderMaterial({
-      uniforms: { uTime: this.time, uHeight: this.height }, transparent: true, depthWrite: false,
-      vertexShader: 'attribute float phase; uniform float uTime, uHeight; varying float a; void main(){ float t = fract(phase + uTime * .085); vec3 q = position + vec3(t * t * 5. + sin(t * 9. + phase * 40.) * .25 * t, t * 6.5, t * t * 3.); vec4 v = viewMatrix * vec4(q, 1.); a = .3 * smoothstep(0., .06, t) * (1. - t) * (1. - t); gl_Position = projectionMatrix * v; gl_PointSize = min(200., (.6 + t * 3.2) * uHeight / max(1., -v.z)); }',
-      fragmentShader: 'varying float a; void main(){ float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(.78, .8, .83, a * smoothstep(1., 0., r)); }',
-    })); p.frustumCulled = false; p.renderOrder = 3; this.root.add(p);
+    const chimney = attribute<'vec3'>('chimney', 'vec3'), phase = attribute<'float'>('phase', 'float'), t = fract(phase.add(this.time.mul(0.085)));
+    const drift = vec3(t.mul(t).mul(5).add(sin(t.mul(9).add(phase.mul(40))).mul(0.25).mul(t)), t.mul(6.5), t.mul(t).mul(3)), view = cameraViewMatrix.mul(vec4(chimney.add(drift), 1));
+    const thin = float(1).sub(t), seen = whole(smoothstep(0, 0.06, t).mul(0.3).mul(thin).mul(thin)), r = length(inPoint.sub(0.5)).mul(2);
+    this.root.add(cloud({ chimney: new InstancedBufferAttribute(new Float32Array(at.filter((_, n) => n % 4 < 3)), 3), phase: new InstancedBufferAttribute(new Float32Array(at.filter((_, n) => n % 4 === 3)), 1) }, 3, {
+      view, size: min(200, t.mul(3.2).add(0.6).mul(this.height).div(max(float(1), view.z.negate()))), colour: vec3(0.78, 0.8, 0.83), alpha: seen.mul(float(1).sub(smoothstep(0, 1, r))),
+    }));
   }
-  private readonly height = { value: 800 };
+  private readonly height = uniform(800);
 
   update(time: number, height: number) { this.time.value = time; this.height.value = height; this.lamp.emissiveIntensity = 0.5 + 5 * Math.max(0, Math.sin(time * 1.5)) ** 16; }
 }
