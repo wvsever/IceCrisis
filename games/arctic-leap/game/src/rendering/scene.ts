@@ -292,7 +292,7 @@ export class SceneView {
     if (diagnosticEnvironment && (!diagnosticView || profile.name !== 'vpt-neutral-v1'))
       throw Error('Isolated scene requires authorized neutral diagnostic view');
     this.isolation = diagnosticEnvironment === 'isolated' ? new DiagnosticIsolation(this.scene, this.bear, this.poseDiagnostics?.overlay ?? null) : null;
-    if (cameraBatch && (!this.isolation || !diagnosticView || diagnosticSurface !== 'geometry' || diagnosticPose || !debug))
+    if (cameraBatch && (!this.isolation || !diagnosticView || (diagnosticSurface !== 'geometry' && diagnosticSurface !== 'coat') || diagnosticPose || !debug || (diagnosticSurface === 'coat' && !this.fur)))
       throw Error('Invalid isolated camera batch scene');
   }
 
@@ -480,7 +480,7 @@ export class SceneView {
       const hidden = [this.nodeEnvironment.sky, ...this.unreflected(), ...this.fish.filter((f) => f.position.y < SUBMERGED)];
       const picture = (which: Picture) => {
         this.detail.use(which, camera, this.cameraBatch ? this.bearDetailIndex : bear.floe);
-        this.fur?.use(which, camera);
+        this.fur?.use(which, this.cameraBatch ? undefined : camera);
       };
       picture('main');
       this.isolation?.apply();
@@ -526,7 +526,7 @@ export class SceneView {
         this.stats?.drew('mirror');
       }, () => {
         this.detail.use('main', camera, this.cameraBatch ? this.bearDetailIndex : bear.floe);
-        this.fur?.use('main', camera);
+        this.fur?.use('main', this.cameraBatch ? undefined : camera);
         this.isolation?.apply();
         this.graphics.render(this.scene, camera);
         this.stats?.drew('main');
@@ -551,6 +551,8 @@ export class SceneView {
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z }, posed.landing);
     evidence.diagnostic = diagnostic;
     this.detail.use('main', camera, this.bearDetailIndex);
+    // Identical quality-budgeted main-pass coat on every angle; no weather/lighting update.
+    this.fur?.use('main');
     this.isolation.apply();
     const publish = () => {
       if (this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Diagnostic redraw lost its renderer');
