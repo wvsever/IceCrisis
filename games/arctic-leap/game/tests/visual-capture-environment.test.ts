@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LIGHT_NAMES } from '../src/rendering/light-names';
 import { ENV_SLICES, ENV_QUALITIES, ENV_UNSUPPORTED, environmentSlice, planEnvironment } from '../e2e/visual-capture-environment';
+import { DT } from '../src/simulation/constants';
+import { fishPose } from '../src/simulation/course';
 import { validateCapturePlan } from '../e2e/visual-capture-contract';
 
 describe('VPT-01E environmental catalogue', () => {
@@ -26,4 +28,34 @@ describe('VPT-01E environmental catalogue', () => {
       }, reference.cases)).toHaveLength(3);
     }
   });
+  it('matches drift samples across lighting and quality, with genuine differing floe poses', () => {
+    const a = planEnvironment(environmentSlice('drift-daylight-low'));
+    const b = planEnvironment(environmentSlice('drift-aurora-medium'));
+    expect(a).toEqual(b);
+    expect(a.cases.map(c => c.tick)).toEqual([0, 60, 120]);
+    expect(a.tape).toHaveLength(120);
+    expect(new Set(a.cases.map(c => JSON.stringify(c.witness))).size).toBe(3);
+  });
+  it('samples rising, apex and falling positions of one genuinely airborne fish', () => {
+    const a = planEnvironment(environmentSlice('fish-leap-daylight-medium'));
+    const b = planEnvironment(environmentSlice('fish-leap-daylight-medium'));
+    expect(a).toEqual(b);
+    const fish = a.course.fish.find(f => f.gap === 0)!;
+    const poses = a.cases.map(c => fishPose(fish, c.tick * DT));
+    expect(poses.every(p => p.phase === 'leap' && p.y > 0)).toBe(true);
+    expect(poses[1]!.y).toBeGreaterThan(poses[0]!.y);
+    expect(poses[1]!.y).toBeGreaterThan(poses[2]!.y);
+    expect(a.cases.every(c => c.witness && 'fishId' in c.witness && c.witness.fishId === fish.id)).toBe(true);
+  });
+  it('selects a real splash event and sustained moving-swim samples', () => {
+    const splash = planEnvironment(environmentSlice('splash-daylight-medium'));
+    expect(splash.cases[1]!.witness).toMatchObject({ events: expect.arrayContaining(['splash']) });
+    const wake = planEnvironment(environmentSlice('wake-daylight-medium'));
+    for (const item of wake.cases) {
+      expect(item.witness).toMatchObject({ mode: 'swim' });
+      if (!item.witness || !('speed' in item.witness)) throw Error('Missing speed witness');
+      expect(item.witness.speed).toBeGreaterThan(0.01);
+    }
+    expect(wake.cases[2]!.tick - wake.cases[0]!.tick).toBe(8);
+  }, 30_000);
 });

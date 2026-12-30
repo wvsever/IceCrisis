@@ -2,6 +2,8 @@
 import { LIGHT_NAMES, type LightName } from '../src/rendering/light-names';
 import type { QualityName } from '../src/rendering/quality';
 import type { CameraProfile } from '../src/camera/profiles';
+import { DT, FISH } from '../src/simulation/constants';
+import { fishPose, floePose, type Course } from '../src/simulation/course';
 import { generateCourse } from '../src/world/generate';
 import { buildCourseWitness } from '../src/world/course-witness';
 import { buildCatchWitness } from './catch-witness';
@@ -18,7 +20,7 @@ export interface EnvironmentSlice {
   light: LightName;
   quality: QualityName;
   camera: CameraProfile;
-  scenario: 'landscape' | 'catch' | 'recovery';
+  scenario: 'landscape' | 'catch' | 'recovery' | 'drift' | 'fish-leap' | 'splash' | 'wake';
 }
 const seed = 20261227;
 export const ENV_SLICES: readonly EnvironmentSlice[] = [
@@ -29,6 +31,12 @@ export const ENV_SLICES: readonly EnvironmentSlice[] = [
   { id: 'gameplay-daylight-medium', seed, light: 'daylight', quality: 'medium', camera: 'steady', scenario: 'landscape' },
   { id: 'gameplay-catch-daylight-medium', seed, light: 'daylight', quality: 'medium', camera: 'steady', scenario: 'catch' },
   { id: 'gameplay-recovery-daylight-medium', seed: 2, light: 'daylight', quality: 'medium', camera: 'steady', scenario: 'recovery' },
+  ...(['daylight', 'aurora'] as const).flatMap(light => (['low', 'medium'] as const).map(quality => ({
+    id: 'drift-' + light + '-' + quality, seed, light, quality, camera: 'wide' as const, scenario: 'drift' as const,
+  }))),
+  { id: 'fish-leap-daylight-medium', seed, light: 'daylight', quality: 'medium', camera: 'wide', scenario: 'fish-leap' },
+  { id: 'splash-daylight-medium', seed: 2, light: 'daylight', quality: 'medium', camera: 'steady', scenario: 'splash' },
+  { id: 'wake-daylight-medium', seed: 2, light: 'daylight', quality: 'medium', camera: 'steady', scenario: 'wake' },
 ];
 
 export function environmentSlice(id: string): EnvironmentSlice {
@@ -54,6 +62,47 @@ export const ENV_UNSUPPORTED = [
 export interface EnvironmentalCase extends CaptureCase {
   targets: readonly string[];
   labels: readonly string[];
+  /** Simulation-derived inspection witness, not proof of on-screen visibility. */
+  witness?: { fishId: number; phase: 'leap'; height: number } |
+    { floeId: number; x: number; z: number; yaw: number } |
+    { mode: 'ice' | 'air' | 'swim' | 'climb'; events: readonly string[]; speed: number };
+}
+
+function recoveryTape(course: Course) {
+  const witness = buildCourseWitness(course, true);
+  if (witness.problem) throw Error('Recovery witness failed: ' + witness.problem);
+  const tape: Controls[] = [];
+  const state = createGame(course);
+  let climbed = false;
+  for (const control of witness.controls) {
+    if (tape.length >= 1200) throw Error('Recovery witness exceeds budget');
+    stepGame(course, state, control);
+    tape.push(control);
+    if (state.bear.mode === 'climb') climbed = true;
+    if (climbed && state.bear.mode === 'ice') break;
+  }
+  if (!climbed || state.bear.mode !== 'ice' || state.bear.floe !== 0)
+    throw Error('Missing complete recovery witness');
+  return tape;
+}
+
+/** One uncaught first-gap fish; select three distinct above-water phases of
+ * the same leap, not arbitrary ticks or different fish. */
+export function fishLeapWindow(course: Course) {
+  const fish = course.fish.find(item => item.gap === 0);
+  if (!fish) throw Error('Missing first-gap fish');
+  const limit = Math.ceil(2 * fish.period / DT);
+  for (let tick = 0; tick <= limit; tick++) {
+    const pose = fishPose(fish, tick * DT);
+    if (pose.phase !== 'leap' || pose.elapsed > DT) continue;
+    const ticks = [0.25, 0.5, 0.75].map(fraction => tick + Math.round(fraction * FISH.leapTime / DT));
+    const poses = ticks.map(t => fishPose(fish, t * DT));
+    if (poses.every(p => p.phase === 'leap' && p.y > 0) &&
+        poses[0]!.elapsed < poses[1]!.elapsed && poses[1]!.elapsed < poses[2]!.elapsed &&
+        poses[1]!.y > poses[0]!.y && poses[1]!.y > poses[2]!.y)
+      return ticks.map((t, i) => ({ tick: t, fishId: fish.id, height: poses[i]!.y }));
+  }
+  throw Error('No complete above-water fish leap window');
 }
 
 export function planEnvironment(slice: EnvironmentSlice) {
@@ -67,23 +116,51 @@ export function planEnvironment(slice: EnvironmentSlice) {
       { id: 'env-spawn-gameplay', tick: 0, hud: true, targets: ['integrated gameplay composition', 'character readability'], labels: ['spawn'] },
       { id: 'env-tick-2-clean', tick: 2, hud: false, targets: LANDSCAPE_TARGETS, labels: ['advanced frame'] },
     ];
-  } else {
-    if (slice.scenario === 'catch') tape = buildCatchWitness(course);
-    else {
-      const witness = buildCourseWitness(course, true);
-      if (witness.problem) throw Error('Recovery witness failed: ' + witness.problem);
-      tape = [];
-      const state = createGame(course);
-      let climbed = false;
-      for (const control of witness.controls) {
-        stepGame(course, state, control);
-        tape.push(control);
-        if (state.bear.mode === 'climb') climbed = true;
-        if (climbed && state.bear.mode === 'ice') break;
-      }
-      if (!climbed || state.bear.mode !== 'ice' || state.bear.floe !== 0)
-        throw Error('Missing complete recovery witness');
+  } else if (slice.scenario === 'drift') {
+    // Two seconds of ordinary game time; deliberately not a full drift period.
+    tape = Array.from({ length: 120 }, () => idleControls());
+    const floe = course.floes[1];
+    if (!floe) throw Error('Missing neighbouring floe');
+    cases = [0, 60, 120].map((tick, i) => {
+      const { x, z, yaw } = floePose(floe, tick * DT);
+      return { id: 'env-drift-' + i, tick, hud: false, labels: ['fixed-time motion sample'],
+        targets: ['drifting floes', 'ocean waves and ripples', 'ice-edge foam', 'reflections', 'snowfall', 'breath'],
+        witness: { floeId: floe.id, x, z, yaw } };
+    });
+  } else if (slice.scenario === 'fish-leap') {
+    const window = fishLeapWindow(course);
+    tape = Array.from({ length: window.at(-1)!.tick }, () => idleControls());
+    cases = window.map(({ tick, fishId, height }, i) => ({
+      id: 'env-fish-' + ['rise', 'apex', 'fall'][i], tick, hud: false,
+      labels: ['same-fish above-water leap'],
+      targets: ['flying fish', 'water reflection', 'fish readability against water'],
+      witness: { fishId, phase: 'leap', height },
+    }));
+  } else if (slice.scenario === 'splash' || slice.scenario === 'wake') {
+    tape = recoveryTape(course);
+    const state = createGame(course), states = [structuredClone(state)];
+    for (const control of canonicalTape(tape)) {
+      stepGame(course, state, control);
+      states.push(structuredClone(state));
     }
+    const speed = (s: typeof state) => Math.hypot(s.bear.velocity.x, s.bear.velocity.z);
+    const splash = states.find(s => s.events.some(e => e.type === 'splash'));
+    if (!splash || splash.tick < 2) throw Error('Missing water-entry event');
+    const middle = states.find(s => s.tick > splash.tick + 4 &&
+      [s.tick - 4, s.tick, s.tick + 4].every(t => states[t]?.bear.mode === 'swim' && speed(states[t]!) > 0.01));
+    if (slice.scenario === 'wake' && !middle) throw Error('Missing sustained swimming witness');
+    const ticks = slice.scenario === 'splash' ? [splash.tick - 2, splash.tick, splash.tick + 2] :
+      [middle!.tick - 4, middle!.tick, middle!.tick + 4];
+    cases = ticks.map((tick, i) => {
+      const sample = states[tick];
+      if (!sample || sample.tick !== tick) throw Error('Missing effect checkpoint');
+      return { id: 'env-' + slice.scenario + '-' + i, tick, hud: false,
+        labels: [slice.scenario === 'splash' ? 'water-entry event window' : 'moving-swim window'],
+        targets: slice.scenario === 'splash' ? ['splashes', 'water entry', 'ripples'] : ['wakes', 'ripples', 'water interaction'],
+        witness: { mode: sample.bear.mode, events: sample.events.map(e => e.type), speed: speed(sample) } };
+    });
+  } else {
+    tape = slice.scenario === 'catch' ? buildCatchWitness(course) : recoveryTape(course);
     const checkpoints = planVisualCheckpoints(course, tape, slice.scenario);
     const requested = slice.scenario === 'catch' ? ['airborne', 'catch', 'landing'] :
       ['water-entry', 'swimming', 'climbing'];

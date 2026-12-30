@@ -48,6 +48,7 @@ test('environmental visual capture: explicit bounded slice', async ({ browser, b
       bytes: c.bytes, width: c.width, height: c.height, stateSha256: c.stateSha256,
       camera: c.frame.camera, actualBackend: c.frame.graphics.backend,
       intendedTargets: plan.cases.find(item => item.id === c.id)!.targets,
+      witness: plan.cases.find(item => item.id === c.id)!.witness ?? null,
       visualDisposition: 'unreviewed',
     })), unsupported: ENV_UNSUPPORTED,
     limitations: ['Intended features may be occluded or absent; inspect original PNGs.',
