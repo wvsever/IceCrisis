@@ -1,28 +1,51 @@
-import { Group, Mesh, type BufferGeometry, type MeshStandardMaterial } from 'three';
-import { caged, drips, emergency, glsl, lagged, needles, props, RoomBatch, Side, split, tray, type Shared } from './ship-inside-kit';
+import { Group, Mesh, type BufferGeometry } from 'three';
+import { caged, drips, emergency, lagged, needles, props, RoomBatch, Side, split, tray, type Shared } from './ship-inside-kit';
 import { chain, plateFloor } from './ship-inside-hold';
+import { blend, cabin, corners, edge, frost, less, onWall, ramp, steel as plates, stripes, worn } from './ship-inside-tsl';
+import type { Extra, Print } from './photos';
+import type { Solid } from './solid';
 import type { Stage } from './stage';
+import { abs, If, max, min, select, smoothstep, step, vec2, vec3 } from './tsl';
+
+// ---- Looks of the steel ----
+const near = (p: Print) => { If(p.W.y.lessThan(16.42), () => corners(p, [-6.5, 6.6, 60.5], [6.5, 16.9, 68], 0.9, 0.55)); };
+const cold = (p: Print) => { const { y } = p.W; frost(p, y.sub(15.2).mul(0.2).add(ramp(0.9, 0, y.negate().add(16.4)).mul(0.35)).sub(step(16.5, y).mul(0.45))); };
+/** One band of colour for each deck, so the height reads at a glance; water beads and runs down between them. */
+const BANDS = [[8.75, [0.3, 0.15, 0.03]], [11.75, [0.05, 0.15, 0.2]], [14.45, [0.27, 0.05, 0.03]]] as const;
+const sides: Extra = (p) => {
+  const { W, aN, albedo, rough } = p;
+  plates(p, { coat: (coat) => { for (const [y, color] of BANDS) blend(coat, vec3(...color), step(y, W.y).mul(step(W.y, y + 0.16)).mul(step(aN.y, 0.6)).mul(0.85)); }, wide: 4.4, high: 2.7, low: 8.1, frame: 0.65, rust: 0.7, chips: 0.8, gloss: 0.28, deck: 8 });
+  const c = onWall(p), bead = smoothstep(0.62, 0.7, worn(c.mul(8))), run = smoothstep(0.6, 0.66, worn(vec2(c.x.mul(5), c.y.mul(0.09)))).toVar(), where = smoothstep(0.4, 0.62, worn(c.mul(0.31).add(0.2))).mul(step(aN.y, 0.6)).toVar(); blend(rough, 0.07, max(bead.mul(0.8), run).mul(where)); less(albedo, run.mul(where).mul(0.25));
+  cold(p); near(p); cabin(p, W.y.greaterThan(16.9));
+};
+const roof: Extra = (p) => { plates(p, { wide: 3, high: 2, low: 60, frame: 0.65, rust: 0.6 }); cold(p); If(p.W.y.greaterThan(17), () => { p.albedo.assign(vec3(0.33, 0.335, 0.31)); p.rough.assign(0.7); p.metal.assign(0); }); };
+/** The noses of what she climbs are yellow. */
+const ledges: Extra = (p) => {
+  const { y } = p.W, top = min(min(abs(y.sub(8.6)).add(step(8.61, y).mul(9)), abs(y.sub(11.6)).add(step(11.61, y).mul(9))), abs(y.sub(14.3)));
+  plates(p, { wide: 1.6, high: 1.5, low: 8.6, frame: 0.8, rust: 0.5, chips: 1.4, gloss: 0.35, deck: 5.6 }); stripes(p, step(top, 0.17).mul(step(p.aN.y, 0.5))); near(p);
+};
+const treads: Extra = (p) => {
+  const { W, albedo, rough, metal } = p; plateFloor(p);
+  const x = min(abs(W.x.sub(2)), min(abs(W.x.sub(4.4)), abs(W.x.sub(6)))), z = select(W.y.greaterThan(13), abs(W.z.sub(65)), abs(W.z.sub(66.4))), k = step(min(x, z), 0.13).mul(ramp(0.7, 0.5, worn(W.xz.mul(1.9)))).toVar(); blend(albedo, vec3(0.42, 0.26, 0.03), k.mul(0.9)); less(metal, k); blend(rough, 0.5, k);
+};
+const ribs: Extra = (p) => {
+  const { albedo, rough, metal, lean, tint } = p, c = onWall(p), a = worn(c.mul(0.9)).toVar(), d = worn(c.mul(6.1)).toVar(), run = worn(vec2(c.x.mul(2.7), c.y.mul(0.12))), mixed = a.mul(0.5).add(d.mul(0.5)).toVar(), chip = max(edge.mul(smoothstep(0.4, 0.48, mixed)), smoothstep(0.67, 0.69, mixed)).toVar(), r = smoothstep(0.54, 0.72, run.mul(0.75).add(a.mul(0.35)));
+  albedo.assign(tint.mul(a.mul(0.4).add(0.72))); metal.assign(0); lean.mulAssign(0.2); rough.assign(d.mul(0.2).add(0.34)); blend(albedo, albedo.mul(vec3(0.7, 0.4, 0.22)), r.mul(0.6)); blend(albedo, vec3(0.13, 0.05, 0.024), chip); blend(rough, 0.8, chip); cold(p);
+};
 
 /** The shaft from the catwalk up to the bridge. What she climbs has yellow noses and tread plate; everything else stays flat and grey. */
 export function shaft(stage: Stage, s: Shared, walls: BufferGeometry): Group {
   const { room, steel, red, copper } = s, photo = room.photo.bind(room), group = new Group(), seen = () => group.visible;
   room.shade({ min: [2, 5, 66.4], max: [3.6, 11.6, 68] }, { min: [2, 5, 66.4], max: [6, 8.6, 68] }, { min: [4.4, 13.9, 65], max: [6, 14.3, 68] }, { min: [-6.5, 16.4, 49], max: [6.5, 17, 64] });
-  const near = `if (W.y < 16.42) ${glsl.corners([-6.5, 6.6, 60.5], [6.5, 16.9, 68], 0.9, 0.55)}`, cold = glsl.frost('(W.y - 15.2) * 0.2 + smoothstep(0.9, 0.0, 16.4 - W.y) * 0.35 - step(16.5, W.y) * 0.45');
   const ledge = (x: number, y: number, z: number) => x > 1.95 && y < 14.35 && (z > 66.35 || (x > 4.35 && y > 13.85 && z > 64.95)) && !(z > 67.99 || x > 6.01);
   const parts = split(walls, (n, p) => n.y > 0.5 ? 'treads' : ledge(p.x, p.y, p.z) ? 'ledges' : n.y < -0.5 ? 'roof' : 'sides');
-  // One band of colour for each deck, so the height reads at a glance; water beads and runs down between them.
-  const band = 'for (int n = 0; n < 3; n++) { float y0 = n == 0 ? 8.75 : n == 1 ? 11.75 : 14.45; float k = step(y0, W.y) * step(W.y, y0 + 0.16) * step(aN.y, 0.6); coat = mix(coat, n == 0 ? vec3(0.3, 0.15, 0.03) : n == 1 ? vec3(0.05, 0.15, 0.2) : vec3(0.27, 0.05, 0.03), k * 0.85); }';
-  const wet = '{ vec2 c = aN.x > aN.z ? W.zy : W.xy; float bead = smoothstep(0.62, 0.7, texture2D(pWear, c * 8.0).r), run = smoothstep(0.6, 0.66, texture2D(pWear, vec2(c.x * 5.0, c.y * 0.09)).r), where = smoothstep(0.4, 0.62, texture2D(pWear, c * 0.31 + 0.2).r) * step(aN.y, 0.6); rough = mix(rough, 0.07, max(bead * 0.8, run) * where); albedo *= 1.0 - run * where * 0.25; }';
-  const nose = 'float top = min(min(abs(W.y - 8.6) + step(8.61, W.y) * 9.0, abs(W.y - 11.6) + step(11.61, W.y) * 9.0), abs(W.y - 14.3));';
-  const materials: Record<string, MeshStandardMaterial> = {
-    sides: photo('paint', { size: 2.2, tint: 0x88928f, paint: 1, metal: 0, extra: `${glsl.steel({ coat: band, wide: 4.4, high: 2.7, low: 8.1, frame: 0.65, rust: 0.7, chips: 0.8, gloss: 0.28, deck: 8 })}${wet}${cold}${near}if (W.y > 16.9) ${glsl.cabin}` }),
-    roof: photo('paint', { size: 2.2, tint: 0x6b6e68, paint: 1, metal: 0, extra: `${glsl.steel({ wide: 3, high: 2, low: 60, frame: 0.65, rust: 0.6 })}${cold}if (W.y > 17.0) { albedo = vec3(0.33, 0.335, 0.31); rough = 0.7; metal = 0.0; }` }),
-    ledges: photo('paint', { size: 1.8, tint: 0x7d8c8c, paint: 1, metal: 0, extra: `${nose}${glsl.steel({ wide: 1.6, high: 1.5, low: 8.6, frame: 0.8, rust: 0.5, chips: 1.4, gloss: 0.35, deck: 5.6 })}${glsl.stripes('step(top, 0.17) * step(aN.y, 0.5)')}${near}` }),
-    treads: photo('diamond', { size: 0.62, tint: 0x9c9a8e, paint: 0.3, extra: `${plateFloor}{ vec2 e = vec2(min(abs(W.x - 2.0), min(abs(W.x - 4.4), abs(W.x - 6.0))), W.y > 13.0 ? abs(W.z - 65.0) : abs(W.z - 66.4)); float k = step(min(e.x, e.y), 0.13) * smoothstep(0.7, 0.5, texture2D(pWear, W.xz * 1.9).r); albedo = mix(albedo, vec3(0.42, 0.26, 0.03), k * 0.9); metal *= 1.0 - k; rough = mix(rough, 0.5, k); }` }),
+  const materials: Record<string, Solid> = {
+    sides: photo('paint', { size: 2.2, tint: 0x88928f, paint: 1, metal: 0, extra: sides }), roof: photo('paint', { size: 2.2, tint: 0x6b6e68, paint: 1, metal: 0, extra: roof }),
+    ledges: photo('paint', { size: 1.8, tint: 0x7d8c8c, paint: 1, metal: 0, extra: ledges }), treads: photo('diamond', { size: 0.62, tint: 0x9c9a8e, paint: 0.3, extra: treads }),
   };
   for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group); }
 
-  const b = new RoomBatch(), prop = props(s, b), port = new Side(b, s, 'x', 6.5, -1), star = new Side(b, s, 'x', -6.5, 1), fore = new Side(b, s, 'z', 60.5, 1), aft = new Side(b, s, 'z', 68, -1), rib = photo('paint', { size: 1.3, tint: 0x868f8a, paint: 1, metal: 0, extra: `{ vec2 c = aN.x > aN.z ? W.zy : W.xy; float a = texture2D(pWear, c * 0.9).r, d = texture2D(pWear, c * 6.1).r, run = texture2D(pWear, vec2(c.x * 2.7, c.y * 0.12)).r, chip = max(vEdge * smoothstep(0.4, 0.48, a * 0.5 + d * 0.5), smoothstep(0.67, 0.69, a * 0.5 + d * 0.5)), r = smoothstep(0.54, 0.72, run * 0.75 + a * 0.35); albedo = pTint * (0.72 + a * 0.4); metal = 0.0; pLean *= 0.2; rough = 0.34 + d * 0.2; albedo = mix(albedo, albedo * vec3(0.7, 0.4, 0.22), r * 0.6); albedo = mix(albedo, vec3(0.13, 0.05, 0.024), chip); rough = mix(rough, 0.8, chip); }${cold}` });
+  const b = new RoomBatch(), prop = props(s, b), port = new Side(b, s, 'x', 6.5, -1), star = new Side(b, s, 'x', -6.5, 1), fore = new Side(b, s, 'z', 60.5, 1), aft = new Side(b, s, 'z', 68, -1), rib = photo('paint', { size: 1.3, tint: 0x868f8a, paint: 1, metal: 0, extra: ribs });
   // Deep girders at each deck, flat enough to stay a wall, and frames with brackets between them.
   for (const y of [10.9, 13.6, 16.25]) for (const [w, u, l] of [[star, 64.25, 7.4], [fore, 0, 13], [aft, -2.4, 8]] as const) w.box(rib, u, y, l, 0.025, 0.14).box(rib, u, y, l, 0.2, 0.02, 0.13);
   for (const z of [61.7, 62.6, 63.7, 66.6, 67.5]) star.box(rib, z, 12.2, 0.014, 8.3, 0.1).box(rib, z, 12.2, 0.1, 8.3, 0.016, 0.1);

@@ -1,8 +1,9 @@
-import { AdditiveBlending, CanvasTexture, CylinderGeometry, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, type Material, type Object3D } from 'three';
+import { AdditiveBlending, CanvasTexture, CylinderGeometry, MathUtils, Matrix4, Mesh, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, type Material, type Object3D } from 'three';
 import type { Vent } from '../sim/level';
 import type { V3 } from '../sim/solid';
 import { glowTexture } from './effects';
 import { drones } from './machines-drone';
+import { Solid } from './solid';
 import type { Stage } from './stage';
 import { kitOf, PAINT, sign, thing, type Kit, type Sign } from './station-steel';
 import { chain, facing, flange, gauge, louvre, needle, needleAt, tag, turned } from './station-gear';
@@ -16,11 +17,11 @@ interface Needle { id: string; of: Object3D }
 /** Levers, valves, breakers, drones and steam grates. Runs after every other part, so it also draws the shared batches of the station. */
 export function machines(stage: Stage, ice: Material) {
   const { game } = stage, { level } = game, kit = kitOf(stage), { solid, fine, flat } = kit, glow = glowTexture();
-  const needles: Needle[] = [], levers: { id: string; valve: boolean; turn: Object3D; lamp: MeshStandardMaterial; halo: SpriteMaterial; done: number }[] = [];
+  const needles: Needle[] = [], levers: { id: string; valve: boolean; turn: Object3D; lamp: Solid; halo: SpriteMaterial; done: number }[] = [];
   for (const l of level.levers) {
     const face = l.id === 'breaker-mast' ? Math.PI : 0, turned = new Matrix4().makeRotationY(face).setPosition(...l.at), at = (x: number, y: number, z: number) => new Matrix4().makeTranslation(x, y, z).premultiply(turned);
     for (const p of [solid, fine, flat]) p.at(...l.at, face);
-    const lamp = new MeshStandardMaterial({ color: 0x180404, emissive: 0xff3b20, emissiveIntensity: 5 }), halo = new SpriteMaterial({ map: glow, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
+    const lamp = new Solid({ color: 0x180404, emissive: 0xff3b20, emissiveIntensity: 5 }), halo = new SpriteMaterial({ map: glow, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
     const turn = l.look === 'valve' ? valve(kit, l.id, needles) : l.look === 'breaker' ? breaker(kit, l.id === 'breaker-mast') : lever(kit, ice), high = l.look === 'lever' ? 1.45 : 1.95, side = l.look === 'lever' ? 0.3 : 0.48;
     // The status lamp: red while it runs, green when it is shut.
     if (l.look !== 'breaker') solid.rod(P.dark, [side, 0, 0.12], [side, high - 0.09, 0.12], 0.024, 8); fine.rod(P.dark, [side, high - 0.12, 0.12], [side, high - 0.075, 0.12], 0.1, 14).rod(P.dark, [side, high + 0.12, 0.12], [side, high + 0.15, 0.12], 0.1, 14); for (let n = 0; n < 4; n++) { const a = n * 1.571 + 0.785; fine.rod(P.dark, [side + Math.cos(a) * 0.088, high - 0.08, 0.12 + Math.sin(a) * 0.088], [side + Math.cos(a) * 0.088, high + 0.12, 0.12 + Math.sin(a) * 0.088], 0.007, 4); }

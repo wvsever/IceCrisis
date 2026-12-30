@@ -24,7 +24,7 @@ await page.goto(`${server.url}/?debug${extra}`);
 await page.waitForFunction(() => window.lastIce, null, { timeout: 240000 });
 await page.addStyleTag({ content: 'body > :not(canvas):not(script) { visibility: hidden !important; } body > :not(canvas) * { visibility: hidden !important; } canvas { visibility: visible !important; }' });
 await page.evaluate((n) => { if (n > 1) window.lastIce.load(n); }, level);
-await page.waitForTimeout(3000);
+await page.evaluate(async () => { for (let k = 0; k < 240; k++) await new Promise((r) => requestAnimationFrame(r)); }); // The light of a new level settles.
 const { inputs, marks } = await recording(level), speed = {};
 await page.evaluate((all) => { window.recording = all; }, inputs);
 if (!only.length || only.includes('title')) await page.screenshot({ path: `${out}/00-title.png` });

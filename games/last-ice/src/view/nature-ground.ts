@@ -1,10 +1,12 @@
-import { AdditiveBlending, BufferAttribute, Color, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type BufferGeometry, type Material, type Texture } from 'three';
+import { AdditiveBlending, BufferAttribute, Color, DoubleSide, Mesh, PlaneGeometry, Quaternion, Vector3, type BufferGeometry, type Material, type Texture } from 'three';
+import { NodeMaterial } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { flowstone, frostFlower } from './nature-carve';
 import { many, spread } from './nature-dressing';
 import { chance } from './nature-relief';
 import type { Stage } from './stage';
 import { chunk, icicle, rough, type Spot } from './terrain';
+import { Discard, dot, exp, Fn, positionView, positionWorld, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4, type N } from './tsl';
 
 const UP = new Vector3(0, 1, 0);
 type Places = Parameters<typeof many>[3];
@@ -55,37 +57,31 @@ export function flowers(stage: Stage, places: readonly V3[], ice: Material) {
 
 /** Loose snow that the wind drives over the ground in long veils. */
 export class Drift {
-  private readonly u = { uNoise: { value: null as Texture | null }, uTime: { value: 0 }, uShow: { value: 0 }, uColor: { value: new Color(0xdfeaf2) }, uHigh: { value: 0 } };
+  private readonly u = { time: uniform(0), show: uniform(0), color: uniform(new Color(0xdfeaf2)), high: uniform(0) };
   private readonly sheets: Mesh[] = [];
   constructor(stage: Stage) {
-    this.u.uNoise.value = stage.noise;
-    const m = new ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: this.u,
-      vertexShader: 'varying vec3 w; varying float far; void main() { w = (modelMatrix * vec4(position, 1.0)).xyz; vec4 p = viewMatrix * vec4(w, 1.0); far = -p.z; gl_Position = projectionMatrix * p; }',
-      fragmentShader: `varying vec3 w; varying float far; uniform sampler2D uNoise; uniform float uTime, uShow, uHigh; uniform vec3 uColor;
-        void main() { float up = w.y - uHigh; vec2 r = vec2(0.86, 0.51), p = vec2(dot(w.xz, r), dot(w.xz, vec2(-r.y, r.x))); p.y += sin(p.x * 0.35 + uTime * 0.4) * 0.25;
-          float gust = smoothstep(0.42, 0.68, texture2D(uNoise, p * vec2(0.012, 0.021) - vec2(uTime * 0.05, 0.0)).r), a = texture2D(uNoise, p * vec2(0.05, 0.33) - vec2(uTime * (0.33 + up * 0.5), up)).r, b = texture2D(uNoise, p * vec2(0.13, 0.9) - vec2(uTime * 0.71, up * 3.0)).r;
-          float k = smoothstep(0.42, 0.85, a * 0.65 + b * 0.4) * gust * uShow * exp(-up * 6.0) * smoothstep(1.0, 3.0, far) * smoothstep(34.0, 14.0, far); if (k < 0.004) discard; gl_FragColor = vec4(uColor, k);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    });
+    const { time, show, color, high } = this.u, noise = texture(stage.noise), read = (p: N) => noise.sample(p).r;
+    const m = Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, fog: false, lights: false, fragmentNode: Fn(() => {
+      const w = positionWorld, far = positionView.z.negate(), up = w.y.sub(high), p = vec2(dot(w.xz, vec2(0.86, 0.51)), dot(w.xz, vec2(-0.51, 0.86))).toVar(); p.y.addAssign(sin(p.x.mul(0.35).add(time.mul(0.4))).mul(0.25));
+      const gust = smoothstep(0.42, 0.68, read(p.mul(vec2(0.012, 0.021)).sub(vec2(time.mul(0.05), 0)))), a = read(p.mul(vec2(0.05, 0.33)).sub(vec2(time.mul(up.mul(0.5).add(0.33)), up))), b = read(p.mul(vec2(0.13, 0.9)).sub(vec2(time.mul(0.71), up.mul(3))));
+      const k = smoothstep(0.42, 0.85, a.mul(0.65).add(b.mul(0.4))).mul(gust).mul(show).mul(exp(up.mul(-6))).mul(smoothstep(1, 3, far)).mul(smoothstep(14, 34, far).oneMinus()).toVar(); Discard(k.lessThan(0.004)); return vec4(color, k);
+    })() });
     for (const y of [0.04, 0.09, 0.16, 0.26]) { const s = new Mesh(new PlaneGeometry(70, 70), m); s.rotation.x = -Math.PI / 2; s.userData.up = y; s.frustumCulled = false; stage.scene.add(s); this.sheets.push(s); }
   }
   update(time: number, eye: Vector3, high: number, show: number, color: Color) {
-    this.u.uTime.value = time; this.u.uShow.value = show; this.u.uHigh.value = high; this.u.uColor.value.copy(color);
+    this.u.time.value = time; this.u.show.value = show; this.u.high.value = high; this.u.color.value.copy(color);
     for (const s of this.sheets) { s.visible = show > 0.01; s.position.set(eye.x, high + (s.userData.up as number), eye.z); }
   }
 }
 
 /** Shafts of light and drifting specks in the flooded rooms, seen while she dives. */
 export function shafts(stage: Stage, noise: Texture, places: readonly V3[], long: number): (show: number) => void {
-  const m = new ShaderMaterial({
-    transparent: true, blending: AdditiveBlending, depthWrite: false, side: 2, uniforms: { uNoise: { value: noise }, uTime: { value: 0 }, uShow: { value: 0 } },
-    vertexShader: 'varying vec2 u; varying float far; void main() { u = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); far = -p.z; gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'varying vec2 u; varying float far; uniform sampler2D uNoise; uniform float uTime, uShow; void main() { float k = smoothstep(0.42, 0.8, texture2D(uNoise, vec2(u.x * 0.22 + uTime * 0.013, u.y * 0.05 + uTime * 0.01)).r * 0.6 + texture2D(uNoise, vec2(u.x * 0.5 - uTime * 0.017, 0.3)).r * 0.5); gl_FragColor = vec4(vec3(0.25, 0.75, 0.72) * k * 0.17 * uShow * pow(u.y, 1.3) * smoothstep(1.0, 0.94, u.y) * smoothstep(0.0, 0.25, u.x) * smoothstep(1.0, 0.75, u.x) * smoothstep(0.5, 2.5, far), 1.0); }',
-  });
-  places.forEach(([x, y, z], n) => { for (const turn of [0, 1.05, 2.1]) { const s = new Mesh(new PlaneGeometry(2.6, long).translate(0, -long / 2, 0), m); s.position.set(x, y, z); s.rotation.set(0.12 * Math.sin(n * 3), turn + n, 0.22); stage.scene.add(s); stage.each(() => { s.visible = m.uniforms.uShow!.value > 0; }); } });
-  stage.each((f) => { m.uniforms.uTime!.value = f.time; });
-  return (show) => { m.uniforms.uShow!.value = show; };
+  const time = uniform(0), shown = uniform(0), picture = texture(noise);
+  const m = Object.assign(new NodeMaterial(), { transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false, lights: false, fragmentNode: Fn(() => {
+    const u = uv(), far = positionView.z.negate(), k = smoothstep(0.42, 0.8, picture.sample(vec2(u.x.mul(0.22).add(time.mul(0.013)), u.y.mul(0.05).add(time.mul(0.01)))).r.mul(0.6).add(picture.sample(vec2(u.x.mul(0.5).sub(time.mul(0.017)), 0.3)).r.mul(0.5)));
+    return vec4(vec3(0.25, 0.75, 0.72).mul(k).mul(0.17).mul(shown).mul(pow(u.y, 1.3)).mul(smoothstep(0.94, 1, u.y).oneMinus()).mul(smoothstep(0, 0.25, u.x)).mul(smoothstep(0.75, 1, u.x).oneMinus()).mul(smoothstep(0.5, 2.5, far)), 1);
+  })() });
+  places.forEach(([x, y, z], n) => { for (const turn of [0, 1.05, 2.1]) { const s = new Mesh(new PlaneGeometry(2.6, long).translate(0, -long / 2, 0), m); s.position.set(x, y, z); s.rotation.set(0.12 * Math.sin(n * 3), turn + n, 0.22); stage.scene.add(s); stage.each(() => { s.visible = shown.value > 0; }); } });
+  stage.each((f) => { time.value = f.time; });
+  return (show) => { shown.value = show; };
 }

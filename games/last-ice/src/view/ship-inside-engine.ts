@@ -1,9 +1,35 @@
-import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, Vector2, type BufferGeometry } from 'three';
+import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, TorusGeometry, Vector2, type BufferGeometry } from 'three';
 import type { V3 } from '../sim/solid';
-import { caged, drips, emergency, glsl, lagged, needles, props, RoomBatch, Side, split, tray, tubes, type Shared } from './ship-inside-kit';
+import { caged, drips, emergency, lagged, needles, props, RoomBatch, Side, split, tray, tubes, type Shared } from './ship-inside-kit';
 import { chain, hook, plateFloor } from './ship-inside-hold';
 import { swarm } from './ship-inside-light';
+import { blend, corners, edge, less, onFace, ramp, steel as plates, stripes, worn } from './ship-inside-tsl';
+import type { Extra, Print } from './photos';
+import { Solid } from './solid';
 import type { Stage } from './stage';
+import { abs, If, max, mix, select, smoothstep, step, vec2, vec3 } from './tsl';
+
+// ---- Looks of the steel ----
+const near = (p: Print) => { If(p.W.y.lessThan(5.59).and(p.W.z.lessThan(61.52)), () => corners(p, [-8, 1, 44], [8, 8.6, 61.5], 1.1, 0.5)).Else(() => corners(p, [-8, 5.6, 58], [8, 11, 68], 1, 0.55)); };
+const sides: Extra = (p) => {
+  const { W, aN, albedo, rough } = p;
+  plates(p, { coat: (coat) => { coat.mulAssign(select(aN.y.lessThan(0.6).and(W.y.lessThan(2.5).or(W.y.greaterThan(5.55).and(W.y.lessThan(6.6)))), vec3(0.3, 0.42, 0.36), vec3(1))); }, wide: 4.8, high: 1.75, low: 1, frame: 0.8, rust: 0.55, chips: 0.9, gloss: 0.3 });
+  // Oil mist settles on everything: darker and glossier towards the floor, sooty above the engines.
+  const y = W.y.add(worn(vec2(W.x.add(W.z), W.y.mul(0.35)).mul(0.27)).sub(0.5).mul(2)).toVar(), low = ramp(2.8, 1, y).mul(step(aN.y, 0.6)).toVar(); albedo.mulAssign(mix(vec3(1), vec3(0.6, 0.48, 0.34), low.mul(0.8))); blend(rough, 0.18, low.mul(0.7)); less(albedo, smoothstep(6, 8, y).mul(0.5));
+  stripes(p, smoothstep(5.38, 5.4, W.y).mul(step(W.y, 5.601)).mul(step(0.5, aN.z)).mul(step(abs(W.z.sub(61.5)), 0.02))); near(p);
+};
+const roof: Extra = (p) => { plates(p, { wide: 4, high: 2.2, low: 44, frame: 1.1, rust: 0.4, gloss: 0.4 }); p.albedo.mulAssign(vec3(0.6, 0.52, 0.42)); };
+/** Stripes warn of the belt, the pistons and the edge. */
+const floor: Extra = (p) => {
+  const { W } = p, q = abs(vec2(abs(W.x).sub(4.5), W.z.sub(59.15))).sub(vec2(1.5, 1.65)).toVar(), d = max(q.x, q.y).toVar(); plateFloor(p);
+  stripes(p, smoothstep(51.55, 51.57, W.z).mul(step(W.z, 52)).add(step(56, W.z).mul(ramp(56.45, 56.43, W.z)))); stripes(p, step(0, d).mul(step(d, 0.34))); near(p);
+};
+const catwalk: Extra = (p) => { plateFloor(p); stripes(p, ramp(61.86, 61.84, p.W.z)); near(p); };
+/** The green of the engines: oil that ran down, paint gone at the edges. */
+const cast: Extra = (p) => {
+  const { W, albedo, rough, metal, lean, tint, grain } = p, c = onFace(p), a = worn(vec2(c.x.mul(1.3), c.y.mul(0.12))).toVar(), d = worn(c.mul(6)).toVar(), e = worn(c.mul(0.8).add(0.2)), k = smoothstep(0.5, 0.72, a.mul(0.35).add(e.mul(0.6)).add(grain.mul(0.1))).toVar(), mixed = d.mul(0.6).add(a.mul(0.4)).toVar(), chip = max(edge.mul(smoothstep(0.38, 0.48, mixed)), smoothstep(0.68, 0.7, mixed)).toVar();
+  albedo.assign(tint.mul(d.mul(0.3).add(0.8))); lean.mulAssign(0.3); rough.assign(d.mul(0.15).add(0.3)); albedo.mulAssign(mix(vec3(1), vec3(0.42, 0.32, 0.2), k.mul(0.8))); blend(rough, 0.16, k.mul(0.7)); blend(albedo, vec3(0.17, 0.165, 0.155), chip.mul(0.85)); metal.assign(chip.mul(0.7)); albedo.mulAssign(smoothstep(1, 2.2, W.y).mul(0.35).add(0.65));
+};
 
 /** How far the engines have turned. They run down when the power is cut. */
 interface Drive { angle: number; speed: number }
@@ -13,17 +39,10 @@ export function engine(stage: Stage, s: Shared, walls: BufferGeometry): Group {
   const { room, steel, dark, red, yellow, grey, copper } = s, photo = room.photo.bind(room), group = new Group(), seen = () => group.visible, { game } = stage;
   room.shade(...game.level.boxes.filter((b) => b.kind === 'piston'), { min: [-8, 0, 61.5], max: [8, 5.6, 68] }, { min: [6.75, 4.5, 44.6], max: [8, 6.2, 51] }, { min: [-8, 4.5, 44.6], max: [-6.75, 6.2, 51] });
   const drive: Drive = { angle: 0, speed: 1 }; stage.each(({ seconds }) => { drive.speed += ((game.powerOff ? 0 : 1) - drive.speed) * Math.min(1, seconds * 0.9); drive.angle += seconds * 7.5 * drive.speed; });
-  const near = `if (W.y < 5.59 && W.z < 61.52) ${glsl.corners([-8, 1, 44], [8, 8.6, 61.5], 1.1, 0.5)} else ${glsl.corners([-8, 5.6, 58], [8, 11, 68], 1, 0.55)}`;
   const parts = split(walls, (n, p) => n.y > 0.5 ? (p.y > 5 ? 'catwalk' : 'floor') : n.y < -0.5 ? 'roof' : 'sides');
-  // Oil mist settles on everything: darker and glossier towards the floor, sooty above the engines.
-  const oil = '{ float o1 = texture2D(pWear, vec2(W.x + W.z, W.y * 0.35) * 0.27).r, low = smoothstep(2.8, 1.0, W.y + (o1 - 0.5) * 2.0) * step(aN.y, 0.6); albedo *= mix(vec3(1.0), vec3(0.6, 0.48, 0.34), low * 0.8); rough = mix(rough, 0.18, low * 0.7); float soot = smoothstep(6.0, 8.0, W.y + (o1 - 0.5) * 2.0); albedo *= 1.0 - soot * 0.5; }';
-  const cream = photo('paint', { size: 2.2, tint: 0xaaa798, paint: 1, metal: 0, extra: `${glsl.steel({ coat: 'if (aN.y < 0.6 && (W.y < 2.5 || (W.y > 5.55 && W.y < 6.6))) coat *= vec3(0.3, 0.42, 0.36);', wide: 4.8, high: 1.75, low: 1, frame: 0.8, rust: 0.55, chips: 0.9, gloss: 0.3 })}${oil}${glsl.stripes('smoothstep(5.38, 5.4, W.y) * step(W.y, 5.601) * step(0.5, aN.z) * step(abs(W.z - 61.5), 0.02)')}${near}` });
-  // Stripes warn of the belt, the pistons and the edge.
-  const belt = 'smoothstep(51.55, 51.57, W.z) * step(W.z, 52.0) + step(56.0, W.z) * smoothstep(56.45, 56.43, W.z)', press = '{ vec2 q = abs(vec2(abs(W.x) - 4.5, W.z - 59.15)) - vec2(1.5, 1.65); float d = max(q.x, q.y); ';
-  const materials: Record<string, MeshStandardMaterial> = {
-    sides: cream, roof: photo('paint', { size: 2.2, tint: 0x7d796c, paint: 1, metal: 0, extra: `${glsl.steel({ wide: 4, high: 2.2, low: 44, frame: 1.1, rust: 0.4, gloss: 0.4 })}albedo *= vec3(0.6, 0.52, 0.42);` }),
-    floor: photo('diamond', { size: 0.62, tint: 0xa39c8c, paint: 0.3, extra: `${plateFloor}${glsl.stripes(belt)}${press}${glsl.stripes('step(0.0, d) * step(d, 0.34)')} }${near}` }, true),
-    catwalk: photo('diamond', { size: 0.62, tint: 0xa39c8c, paint: 0.3, extra: `${plateFloor}${glsl.stripes('smoothstep(61.86, 61.84, W.z)')}${near}` }),
+  const materials: Record<string, Solid> = {
+    sides: photo('paint', { size: 2.2, tint: 0xaaa798, paint: 1, metal: 0, extra: sides }), roof: photo('paint', { size: 2.2, tint: 0x7d796c, paint: 1, metal: 0, extra: roof }),
+    floor: photo('diamond', { size: 0.62, tint: 0xa39c8c, paint: 0.3, extra: floor }, true), catwalk: photo('diamond', { size: 0.62, tint: 0xa39c8c, paint: 0.3, extra: catwalk }),
   };
   for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name === 'floor' ? 1 : undefined); }
 
@@ -98,14 +117,14 @@ export function engine(stage: Stage, s: Shared, walls: BufferGeometry): Group {
   for (const w of [left, right]) for (const u of [46.2, 49.4]) { w.box(dark, u, 4.52, 1.1, 0.06, 0.12, 0.86).box(s.bulbs, u, 4.485, 1, 0.015, 0.05, 0.9); room.lamp(w.at(u, 4.35, 1), 0xffe2bc, 5); }
   // The heat of the turbochargers; a warning lamp that turns over the door.
   for (const e of [-1, 1]) room.lamp([e * 6.4, 5.7, 51.4], 0xff5a1c, 1.8, () => drive.speed);
-  { const at: V3 = [0, 6.1, 44.75], glow = new MeshStandardMaterial({ color: 0x3a1402, emissive: 0xff7a10, emissiveIntensity: 3, transparent: true, opacity: 0.85 }), eye = new Mesh(new BoxGeometry(0.02, 0.13, 0.1), s.chrome); fore.box(steel, 0, 5.98, 0.3, 0.03, 0.9).rod(dark, [0, 5.99, 0.75], [0, 6.03, 0.75], 0.11, 18); const dome = new Mesh(new CapsuleGeometry(0.085, 0.09, 6, 18), glow); dome.position.set(...at); eye.position.set(...at); group.add(dome, eye); room.beacon(at, 0xff7a18, 45, () => drive.speed > 0.3); stage.each(({ time }) => { eye.rotation.y = -time * 4.2; glow.emissiveIntensity = drive.speed * (2.2 + 1.6 * Math.sin(time * 4.2)); }); }
+  { const at: V3 = [0, 6.1, 44.75], glow = new Solid({ color: 0x3a1402, emissive: 0xff7a10, emissiveIntensity: 3, transparent: true, opacity: 0.85 }), eye = new Mesh(new BoxGeometry(0.02, 0.13, 0.1), s.chrome); fore.box(steel, 0, 5.98, 0.3, 0.03, 0.9).rod(dark, [0, 5.99, 0.75], [0, 6.03, 0.75], 0.11, 18); const dome = new Mesh(new CapsuleGeometry(0.085, 0.09, 6, 18), glow); dome.position.set(...at); eye.position.set(...at); group.add(dome, eye); room.beacon(at, 0xff7a18, 45, () => drive.speed > 0.3); stage.each(({ time }) => { eye.rotation.y = -time * 4.2; glow.emissiveIntensity = drive.speed * (2.2 + 1.6 * Math.sin(time * 4.2)); }); }
   emergency(s, b, front, 3, 4.9, 0xff6a40, 24); emergency(s, b, aft, 1, 7.4, 0x58d890, 12); emergency(s, b, fore, 0.9, 4.95, 0x58d890, 8);
   group.add(b.build(), needles(s, seen), drips(s, [[-3.08, 6.85, 53.4], [2.62, 6.9, 47.9], [6.9, 5, 49.2], [-6.9, 5, 46.6], [4.72, 6.9, 56.8], [-3.7, 6.7, 50.1]], 1, seen)); return group;
 }
 
 /** The flank of a six-cylinder diesel: crankcase flush with the wall; the camshaft turning in the open, push rods, rocker arms, heads, exhaust and turbocharger hang out above. */
 function mainEngine(stage: Stage, group: Group, b: RoomBatch, s: Shared, w: Side, no: 1 | 2, drive: Drive, seen: () => boolean) {
-  const { steel, chrome, copper, dark, grey } = s, paint = s.room.photo('paint', { size: 1.4, tint: 0x7f9a8c, paint: 1, round: true, metal: 0, extra: '{ vec2 c = aN.y > 0.6 ? P.xz : aN.x > aN.z ? P.zy : P.xy; float a = texture2D(pWear, vec2(c.x * 1.3, c.y * 0.12)).r, d = texture2D(pWear, c * 6.0).r, e = texture2D(pWear, c * 0.8 + 0.2).r, k = smoothstep(0.5, 0.72, a * 0.35 + e * 0.6 + grain * 0.1), chip = max(vEdge * smoothstep(0.38, 0.48, d * 0.6 + a * 0.4), smoothstep(0.68, 0.7, d * 0.6 + a * 0.4)); albedo = pTint * (0.8 + 0.3 * d); metal = 0.0; pLean *= 0.3; rough = 0.3 + d * 0.15; albedo *= mix(vec3(1.0), vec3(0.42, 0.32, 0.2), k * 0.8); rough = mix(rough, 0.16, k * 0.7); albedo = mix(albedo, vec3(0.17, 0.165, 0.155), chip * 0.85); metal = chip * 0.7; albedo *= 0.65 + 0.35 * smoothstep(1.0, 2.2, W.y); }' });
+  const { steel, chrome, copper, dark, grey } = s, paint = s.room.photo('paint', { size: 1.4, tint: 0x7f9a8c, paint: 1, round: true, metal: 0, extra: cast });
   const u0 = 44.8, pitch = 1.02, u1 = u0 + 6 * pitch, mid = (u0 + u1) / 2, long = u1 - u0;
   w.box(dark, mid, 1.2, long + 0.2, 0.4, 0.15).box(paint, mid, 2.95, long, 3.2, 0.05).box(paint, mid, 1.5, long, 0.12, 0.15).box(paint, mid, 2.74, long, 0.1, 0.13).box(paint, mid, 3.72, long, 0.08, 0.14);
   // The bed of the heads, stepped, on brackets.
@@ -131,8 +150,8 @@ function mainEngine(stage: Stage, group: Group, b: RoomBatch, s: Shared, w: Side
   lagged(b, s, [w.at(u0 - 0.1, 6.6, 0.55), w.at(u1 - 0.1, 6.6, 0.55)], 0.29, pitch); lagged(b, s, [w.at(u0 - 0.2, 7.2, 0.4), w.at(u1 + 0.4, 7.2, 0.4)], 0.16, 1.3, true);
   w.sign(no === 1 ? 'me-1' : 'me-2', mid, 4.71, 0.17, 1.024);
   // Turbocharger at the end: a cast snail whose edges glow, an air filter of many plates, and the way up for the exhaust.
-  const t = 51.4, y = 5.75, o = 0.6, along = (m: BufferGeometry | TorusGeometry, z: number) => [m, new Matrix4().setPosition(...w.at(t + z, y, o))] as const, cast = s.paint(0x5c5650, 0.8), put = (m: Parameters<RoomBatch['put']>[0], g: BufferGeometry, z: number) => b.put(m, ...along(g, z));
-  put(cast, new TorusGeometry(0.4, 0.21, 18, 36), 0); put(cast, new CylinderGeometry(0.3, 0.42, 0.3, 28).rotateX(Math.PI / 2), 0.26); put(steel, new CylinderGeometry(0.45, 0.45, 0.05, 32).rotateX(Math.PI / 2), -0.2); put(cast, new CylinderGeometry(0.32, 0.32, 0.34, 28).rotateX(Math.PI / 2), -0.36);
+  const t = 51.4, y = 5.75, o = 0.6, along = (m: BufferGeometry | TorusGeometry, z: number) => [m, new Matrix4().setPosition(...w.at(t + z, y, o))] as const, iron = s.paint(0x5c5650, 0.8), put = (m: Parameters<RoomBatch['put']>[0], g: BufferGeometry, z: number) => b.put(m, ...along(g, z));
+  put(iron, new TorusGeometry(0.4, 0.21, 18, 36), 0); put(iron, new CylinderGeometry(0.3, 0.42, 0.3, 28).rotateX(Math.PI / 2), 0.26); put(steel, new CylinderGeometry(0.45, 0.45, 0.05, 32).rotateX(Math.PI / 2), -0.2); put(iron, new CylinderGeometry(0.32, 0.32, 0.34, 28).rotateX(Math.PI / 2), -0.36);
   for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; b.put(steel, new CylinderGeometry(0.022, 0.022, 0.05, 6).rotateX(Math.PI / 2), new Matrix4().setPosition(...w.at(t - 0.24, y + Math.sin(a) * 0.41, o + Math.cos(a) * 0.41))); }
   put(grey, new LatheGeometry([[0.26, 0], [0.5, 0.02], [0.52, 0.06], [0.52, 0.6], [0.5, 0.64], [0, 0.66]].map(([r, h]) => new Vector2(r, h)), 32).rotateX(Math.PI / 2), 0.42); for (let k = 0; k < 11; k++) put(dark, new TorusGeometry(0.522, 0.012, 6, 32), 0.5 + k * 0.045);
   const glow = new Mesh(new TorusGeometry(0.36, 0.014, 8, 36), stage.hot); glow.position.set(...w.at(t - 0.18, y, o)); group.add(glow);
