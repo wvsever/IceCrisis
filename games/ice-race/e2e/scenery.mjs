@@ -32,6 +32,9 @@ const cases = [
   ['10-walruses', .888, -2, 3, .888, shore(.888,-1,4), 1.5, 52],
   ['11-lighthouse', .923, 3, 3.5, .945, shore(.945,-1,11), 7, 64],
   ['12-open-channel', .835, 0, 3.5, .87, 0, 1, 68],
+  // The original village camera remains a matched historical view. The extra view avoids the ramp at .07.
+  ['13-village-clear', .088, 3, 4.2, .125, shore(.125,-1,8), 3, 65],
+  ['14-walrus-detail', .888, -8, 2.8, .888, shore(.888,-1,4), 1.5, 43],
 ];
 const manifest = { schema: 1, commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), run: process.env.GITHUB_RUN_ID ?? null, width, height, time, captures, issues };
 try {
