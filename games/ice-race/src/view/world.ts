@@ -1,12 +1,20 @@
 import {
-  BackSide, BufferAttribute, BufferGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DirectionalLight, FogExp2, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Quaternion, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Object3D, type Texture, type WebGLRenderer,
+  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DirectionalLight, FogExp2, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Quaternion, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Object3D, type Texture, type WebGLRenderer,
 } from 'three';
-import { distanceToLine, FLOES, LANE, LENGTH, pointAt, SHORE } from '../sim/track.ts';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bank, BERGS, between, distanceToLine, FLOES, GROWLERS, LENGTH, nearest, pointAt, SHORE, slushFrom } from '../sim/track.ts';
 import { iceMaterial, noiseTexture, waterMaterial } from './materials.ts';
 import type { Models } from './models.ts';
 
 const SUN = new Vector3(-0.55, 0.42, -0.5).normalize(), UP = new Vector3(0, 1, 0);
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Breaks up a shape: corners that touch move together, and every face stays flat. */
+function rough(g: BufferGeometry, by: number, seed: number) {
+  const p = g.attributes.position!, jitter = (n: number, x: number, y: number, z: number) => { const v = Math.sin(x * 57.3 + y * 131.9 + z * 83.1 + n * 17.7 + seed) * 43758.5453; return (v - Math.floor(v) - 0.5) * 2 * by; };
+  for (let n = 0; n < p.count; n++) { const [x, y, z] = [p.getX(n), p.getY(n), p.getZ(n)].map((v) => Math.round(v * 1000) / 1000 + 0) as [number, number, number]; p.setXYZ(n, x + jitter(1, x, y, z), y + jitter(2, x, y, z), z + jitter(3, x, y, z)); }
+  const flat = g.toNonIndexed(); flat.computeVertexNormals(); return flat;
+}
 
 /** The pack ice, the channel through it and the light. */
 export class World {
@@ -15,6 +23,9 @@ export class World {
   private readonly sun = new DirectionalLight(0xffdcae, 3);
   private readonly water = waterMaterial(this.noise);
   private readonly ice = iceMaterial(this.noise, { light: 0xbfe6f0, deep: 0x2a7da6, glow: 0.07 });
+  /** Old ice without air in it: darker and without snow. */
+  private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0x9fdcec, deep: 0x1d6f9c, glow: 0.16 });
+  private readonly arch = iceMaterial(this.noise, { snow: 0.9, light: 0xb4e4f1, deep: 0x2f86b0, glow: 0.12 });
   private readonly sky: ShaderMaterial;
   private readonly dome: Mesh;
   private readonly floes: Object3D[] = [];
@@ -48,7 +59,7 @@ export class World {
 
     const sea = new Mesh(new PlaneGeometry(1500, 1500), this.water); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; scene.add(sea);
     const pack = new Mesh(this.packIce(), this.ice); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
-    this.slush(); this.buoys(); this.gate();
+    this.slush(); this.ridges(); this.growlers(); this.gate();
   }
 
   private random() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
@@ -64,7 +75,7 @@ export class World {
     const soft = (x: number, z: number) => { let sum = 0; for (const [a, b] of [[0, 0], [5, 2], [-5, -2], [2, -5], [-2, 5], [9, -4], [-9, 4], [4, 9], [-4, -9]] as const) sum += wave(x + a, z + b, 0.017); return sum / 9; };
     const CELL = 1.25, W = 300, H = 236, x0 = -188, z0 = -152, at = new Float32Array((W + 1) * (H + 1) * 3), index: number[] = [];
     for (let j = 0, n = 0; j <= H; j++) for (let i = 0; i <= W; i++, n += 3) {
-      const x = x0 + i * CELL, z = z0 + j * CELL, d = distanceToLine(x, z) - SHORE + (wave(x, z, 0.06) - 0.5) * 1.6;
+      const x = x0 + i * CELL, z = z0 + j * CELL, spot = nearest(x, z), d = spot.far - (spot.far < 40 ? bank(spot.s, spot.side).edge : SHORE) + (wave(x, z, 0.06) - 0.5) * 1.6;
       const rim = smooth(0, 26, Math.min(i, W - i, j, H - j) * CELL + (wave(x, z, 0.013) - 0.62) * 40);
       const hills = Math.max(0, soft(x, z) - 0.44) * 17 * smooth(3, 18, d) + (wave(x, z, 0.05) - 0.5) * 0.9 * smooth(1, 4, d);
       at.set([x, -1.6 + smooth(-0.6, 1.1, d) * (2.35 + hills) * rim, z], n);
@@ -82,33 +93,57 @@ export class World {
     for (let n = 0; n < p.count; n++) { const a = Math.atan2(p.getZ(n), p.getX(n)), k = 1 + 0.22 * Math.sin(a * 3 + 1); p.setX(n, p.getX(n) * k); p.setZ(n, p.getZ(n) * k); }
     const count = 1500, bits = new InstancedMesh(g, this.ice, count), m = new Matrix4(), q = new Quaternion();
     for (let n = 0; n < count; n++) {
-      const side = (LANE + 0.7 + Math.sqrt(this.random()) * (SHORE - LANE - 0.6)) * (n % 2 ? 1 : -1), at = pointAt(this.random() * LENGTH, side), s = 0.35 + this.random() ** 2 * 1.5;
+      const s0 = this.random() * LENGTH, way = n % 2 ? 1 : -1, { edge } = bank(s0, way), from = slushFrom(edge), side = (from + 0.4 + Math.sqrt(this.random()) * (edge - from - 0.3)) * way, at = pointAt(s0, side), s = 0.35 + this.random() ** 2 * 1.5;
       bits.setMatrixAt(n, m.compose(new Vector3(at.x, 0.01, at.z), q.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, 0.5 + s * 0.3, s * (0.7 + this.random() * 0.5))));
     }
     bits.receiveShadow = true; this.scene.add(bits);
   }
 
-  /** Red on the left, yellow on the right, as seen by the racers. */
-  private buoys() {
-    const each = 9, count = Math.floor(LENGTH / each), body = new ConeGeometry(0.42, 1.25, 14), foot = new CylinderGeometry(0.55, 0.5, 0.35, 16), m = new Matrix4();
-    for (const [side, color] of [[-LANE, 0xe8331c], [LANE, 0xffc414]] as const) {
-      const paint = new MeshStandardMaterial({ color, roughness: 0.4 }), a = new InstancedMesh(body, paint, count), b = new InstancedMesh(foot, paint, count);
-      for (let n = 0; n < count; n++) { const p = pointAt((n / count) * LENGTH, side); a.setMatrixAt(n, m.makeTranslation(p.x, 0.82, p.z)); b.setMatrixAt(n, m.makeTranslation(p.x, 0.12, p.z)); }
-      a.castShadow = b.castShadow = true; this.scene.add(a, b);
+  /** Broken ice pushed up along the banks: low on the straights, high on headlands and on the outside of bends, where it shows the way from afar. */
+  private ridges() {
+    const slab = rough(new BoxGeometry(1, 0.3, 1, 2, 1, 2), 0.16, 3), tower = [11, 23, 37].map((n) => rough(new CylinderGeometry(0.34, 1, 2, 8, 4), 0.3, n));
+    const slabs: Matrix4[] = [], towers: Matrix4[][] = [[], [], []], q = new Quaternion(), turn = new Quaternion(), tip = new Quaternion();
+    const lay = (list: Matrix4[], x: number, y: number, z: number, lean: number, w: number, h: number) => {
+      const a = this.random() * 6.3, b = this.random() * 6.3; q.copy(tip.setFromAxisAngle(new Vector3(Math.cos(a), 0, Math.sin(a)), lean)).multiply(turn.setFromAxisAngle(UP, b));
+      list.push(new Matrix4().compose(new Vector3(x, y, z), q, new Vector3(w, h, w * (0.7 + this.random() * 0.5))));
+    };
+    for (let s = 0; s < LENGTH; s += 0.55) for (const side of [1, -1]) {
+      const a = pointAt(s - 6), b = pointAt(s + 6), bend = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / 12;
+      const { edge } = bank(s, side), head = (SHORE - edge) / 5, outer = Math.max(0, -bend * side * 45), start = smooth(26, 40, Math.abs(between(0, s)));
+      const high = Math.min(1, Math.max(head, outer * 0.75) + 0.12) * (0.35 + 0.65 * start);
+      if (this.random() < 0.45 + high * 0.5) { const size = 0.6 + this.random() * (0.7 + high * 1.5), p = pointAt(s, side * (edge + 0.9 + this.random() ** 1.6 * (1.5 + high * 3.5))); lay(slabs, p.x, 0.45 + this.random() * high * 1.3, p.z, 0.25 + this.random() * 1.05, size, 0.8 + size * 0.45); }
+      if (start > 0.9 && this.random() < Math.max(0, high - 0.3) * 0.34) { const h = 1 + this.random() * 2.4 * high, p = pointAt(s, side * (edge + 1.9 + h * 0.5 + this.random() * 2.6)); lay(towers[Math.floor(this.random() * 3)]!, p.x, h * 0.72, p.z, this.random() * 0.16, 0.75 + h * 0.36, h); }
     }
+    const show = (g: BufferGeometry, list: Matrix4[]) => { const m = new InstancedMesh(g, this.ice, list.length); list.forEach((v, n) => m.setMatrixAt(n, v)); m.castShadow = m.receiveShadow = true; this.scene.add(m); };
+    show(slab, slabs); tower.forEach((g, n) => show(g, towers[n]!));
   }
 
+  private growlers() {
+    const g = new IcosahedronGeometry(1, 5), p = g.attributes.position!, v = new Vector3();
+    for (let n = 0; n < p.count; n++) { v.fromBufferAttribute(p, n); const k = 1 + 0.1 * Math.sin(v.x * 3.1 + v.y * 2) * Math.cos(v.z * 2.7 + 1) + 0.05 * Math.sin(v.x * 7 + v.z * 6); p.setXYZ(n, v.x * k, v.y * k * (0.75 + 0.2 * Math.sin(v.x * 2.2 + 0.6)), v.z * k); }
+    const smoothed = mergeVertices(g.deleteAttribute('uv').deleteAttribute('normal')); smoothed.computeVertexNormals();
+    for (const f of GROWLERS) { const m = new Mesh(smoothed, this.clear); m.position.set(f.x, 0, f.z); m.rotation.y = f.turn; m.scale.setScalar(f.radius); m.castShadow = m.receiveShadow = true; this.scene.add(m); this.floes.push(m); }
+  }
+
+  /** An arch of ice over the start, with a chequered banner. */
   private gate() {
-    const c = document.createElement('canvas'); c.width = 2048; c.height = 160;
-    const x = c.getContext('2d')!; x.fillStyle = '#0b2b3c'; x.fillRect(0, 0, 2048, 160);
-    for (let n = 0; n < 128; n++) for (const row of [0, 1, 8, 9]) { x.fillStyle = (n + row) % 2 ? '#f4f8fa' : '#10181c'; x.fillRect(n * 16, row * 16, 16, 16); }
-    x.fillStyle = '#f4f8fa'; x.font = '800 86px "Segoe UI", system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    for (const at of [340, 1024, 1708]) x.fillText('ICE RACE', at, 84);
+    const N = 72, M = 18, at: number[] = [], index: number[] = [];
+    for (let i = 0; i <= N; i++) for (let j = 0; j < M; j++) {
+      const a = -0.12 + (i / N) * (Math.PI + 0.24), b = (j / M) * 6.2832, foot = Math.abs(Math.cos(a)), r = (1.05 + 2.5 * foot ** 5) * (1 + 0.16 * Math.sin(a * 9 + Math.cos(b) * 2) + 0.1 * Math.sin(a * 23 + b * 3) + 0.07 * Math.sin(b * 5 - a * 14));
+      at.push(Math.cos(a) * (20 + Math.cos(b) * r), Math.sin(a) * (9.4 + Math.cos(b) * r), Math.sin(b) * r * 1.25);
+      if (i < N) { const k = i * M + j, l = i * M + ((j + 1) % M); index.push(k, l, k + M, l, l + M, k + M); }
+    }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setIndex(index); g.computeVertexNormals();
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 160;
+    const x = c.getContext('2d')!; x.fillStyle = '#0b2b3c'; x.fillRect(0, 0, 1024, 160);
+    for (let n = 0; n < 64; n++) for (const row of [0, 1, 8, 9]) { x.fillStyle = (n + row) % 2 ? '#f4f8fa' : '#10181c'; x.fillRect(n * 16, row * 16, 16, 16); }
+    x.fillStyle = '#f4f8fa'; x.font = '800 86px "Segoe UI", system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ICE RACE', 512, 84);
     const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8;
-    const p = pointAt(0), g = new Group(), wide = 2 * LANE + 3, steel = new MeshStandardMaterial({ color: 0xd8dfe2, roughness: 0.4, metalness: 0.3 }), cloth = new MeshStandardMaterial({ map, roughness: 0.8 });
-    for (const turn of [0, Math.PI]) { const banner = new Mesh(new PlaneGeometry(wide, 2.1), cloth); banner.position.set(0, 6.4, turn ? -0.12 : 0.12); banner.rotation.y = turn; banner.castShadow = true; g.add(banner); }
-    for (const side of [-1, 1]) { const post = new Mesh(new CylinderGeometry(0.22, 0.28, 9, 14), steel); post.position.set((side * wide) / 2, 3.2, 0); post.castShadow = true; g.add(post); }
-    g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(p.tx, p.tz); this.scene.add(g);
+    const p = pointAt(0), arch = new Group(), ice = new Mesh(g, this.arch), cloth = new MeshStandardMaterial({ map, roughness: 0.8 }), rope = new MeshStandardMaterial({ color: 0x4a3b2a, roughness: 0.9 });
+    ice.castShadow = ice.receiveShadow = true; arch.add(ice);
+    for (const turn of [0, Math.PI]) { const banner = new Mesh(new PlaneGeometry(11.5, 1.8), cloth); banner.position.set(0, 6.1, turn ? -0.03 : 0.03); banner.rotation.y = turn; banner.castShadow = true; arch.add(banner); }
+    for (const side of [-5.6, -2.8, 0, 2.8, 5.6]) { const line = new Mesh(new CylinderGeometry(0.03, 0.03, 2, 6), rope); line.position.set(side, 7.9, 0); arch.add(line); }
+    arch.position.set(p.x, 0, p.z); arch.rotation.y = Math.atan2(p.tx, p.tz); this.scene.add(arch);
   }
 
   /** Adds what comes from the model files. */
@@ -118,6 +153,7 @@ export class World {
       o.position.set(f.x, 0.05, f.z); o.rotation.y = f.turn; o.scale.set(1.02, 1.5, 1.02); this.scene.add(o); this.floes.push(o);
     }
     const berg = models.berg.getObjectByProperty('isMesh', true) as Mesh, put = (x: number, z: number, s: number, y: number) => { const m = new Mesh(berg.geometry, berg.material); m.position.set(x, y, z); m.scale.setScalar(s); m.rotation.y = this.random() * 6.3; m.castShadow = m.receiveShadow = true; this.scene.add(m); };
+    for (const b of BERGS) { const m = new Mesh(berg.geometry, berg.material); m.position.set(b.x, -0.12, b.z); m.scale.setScalar(b.size); m.rotation.y = Math.atan2(-b.tz, b.tx); m.castShadow = m.receiveShadow = true; this.scene.add(m); }
     const placed: [number, number][] = [];
     for (let n = 0; n < 900 && placed.length < 17; n++) {
       const x = -165 + this.random() * 320, z = -130 + this.random() * 250, s = 0.35 + this.random() * 0.75;

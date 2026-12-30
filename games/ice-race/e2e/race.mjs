@@ -6,6 +6,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { bot } from '../tests/bot.ts';
 
 const players = Number(process.argv[2] ?? 3), limit = Number(process.argv[3] ?? 0), folder = process.argv[4] ?? 'test-results', port = 8100 + Math.floor(Math.random() * 800);
 mkdirSync(folder, { recursive: true });
@@ -17,16 +18,16 @@ const shot = (page, name) => page.screenshot({ path: `${folder}/${name}.png` });
 const open = async (url, name) => {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   page.on('pageerror', (e) => problems.push(`${name}: ${e.message}`)); page.on('console', (m) => { if (m.type() === 'error' || /shader|WebGL/i.test(m.text())) problems.push(`${name}: ${m.text().slice(0, 400)}`); });
-  await page.goto(url); return page;
+  await page.exposeFunction('bot', bot); await page.goto(url); return page;
 };
 const enter = async (page, name) => { await page.fill('#name', name); await page.click('#join'); await page.waitForSelector('#lobby:not([hidden])'); };
 /** Presses the keys of the game in the page, from what its own copy of the race says. */
 const autopilot = (page, line) => page.evaluate((side) => {
   const { iceRace } = window, held = new Set(), key = (code, on) => { if (on === held.has(code)) return; if (on) held.add(code); else held.delete(code); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, cancelable: true })); };
-  setInterval(() => {
+  setInterval(async () => {
     const p = iceRace.pilot, b = p?.race?.boats[p.mine]; if (!b) return;
-    const speed = Math.hypot(b.vx, b.vz), aim = iceRace.pointAt(b.progress + 7 + speed * 0.5, side), off = Math.atan2(aim.x - b.x, aim.z - b.z) - b.yaw, o = Math.atan2(Math.sin(off), Math.cos(off));
-    key('KeyW', !(Math.abs(o) > 0.55 && speed > 16)); key('KeyA', o > 0.05); key('KeyD', o < -0.05);
+    const control = await window.bot({ ...b }, side);
+    key('KeyW', control > 5); key('KeyA', control % 3 === 0); key('KeyD', control % 3 === 2);
   }, 30);
 }, line);
 

@@ -1,4 +1,4 @@
-import { FLOES, LANE, LENGTH, locate, pointAt, SHORE, wrap } from './track.ts';
+import { bank, LENGTH, locate, OBSTACLES, pointAt, slushFrom, wrap } from './track.ts';
 
 /** The rules. The server and every browser run exactly this code, so a browser can show its own boat without waiting for the server. */
 export const RATE = 60, DT = 1 / RATE, LAPS = 3, MIN_PLAYERS = 2, MAX_PLAYERS = 8;
@@ -33,7 +33,7 @@ function drive(b: Boat, control: number) {
   const gas = Math.floor(control / 3) - 1, wheel = (control % 3) - 1, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
   let ahead = b.vx * fx + b.vz * fz, slide = b.vz * fx - b.vx * fz;
   const push = gas > 0 ? TUNE.thrust : gas < 0 ? (ahead > 0.5 ? -TUNE.brake : -TUNE.reverse) : 0;
-  ahead += (push - ahead * Math.abs(ahead) * TUNE.drag - ahead * (TUNE.resist + (Math.abs(b.side) > LANE ? TUNE.slush : 0))) * DT;
+  ahead += (push - ahead * Math.abs(ahead) * TUNE.drag - ahead * (TUNE.resist + (Math.abs(b.side) > slushFrom(bank(b.progress, b.side < 0 ? -1 : 1).edge) ? TUNE.slush : 0))) * DT;
   slide *= Math.exp(-TUNE.grip * DT);
   b.vx = fx * ahead - fz * slide; b.vz = fz * ahead + fx * slide;
   b.helm += (wheel - b.helm) * 7 * DT;
@@ -53,9 +53,9 @@ function rebound(b: Boat, nx: number, nz: number) {
   return -into;
 }
 
-function hitFloes(b: Boat) {
+function hitIce(b: Boat) {
   let power = 0;
-  for (const f of FLOES) for (const end of [HULL.apart, -HULL.apart]) {
+  for (const f of OBSTACLES) if (Math.abs(f.x - b.x) < 6 && Math.abs(f.z - b.z) < 6) for (const end of [HULL.apart, -HULL.apart]) {
     const dx = b.x + Math.sin(b.yaw) * end - f.x, dz = b.z + Math.cos(b.yaw) * end - f.z, d = Math.hypot(dx, dz) || 1, deep = f.radius + HULL.radius - d;
     if (deep > 0) { b.x += (dx / d) * deep; b.z += (dz / d) * deep; power = Math.max(power, rebound(b, dx / d, dz / d)); }
   }
@@ -64,10 +64,11 @@ function hitFloes(b: Boat) {
 
 /** Keeps a boat in the channel and counts the metres it has raced. */
 function follow(b: Boat) {
-  const p = locate(b.x, b.z, b.progress), limit = SHORE - HULL.radius - 0.4;
+  const p = locate(b.x, b.z, b.progress), sign = p.side < 0 ? -1 : 1, { edge, slope } = bank(p.s, sign), limit = edge - HULL.radius - 0.4;
   let power = 0;
   if (Math.abs(p.side) > limit) {
-    const over = Math.abs(p.side) - limit, sign = Math.sign(p.side), nx = p.tz * sign, nz = -p.tx * sign;
+    // Away from the ice: across the channel, and along it where a headland begins or ends.
+    const tilt = Math.hypot(1, slope), over = (Math.abs(p.side) - limit) / tilt, nx = (p.tz * sign + p.tx * slope) / tilt, nz = (-p.tx * sign + p.tz * slope) / tilt;
     b.x += nx * over; b.z += nz * over; p.side = limit * sign;
     power = rebound(b, nx, nz);
   }
@@ -107,7 +108,7 @@ export function step(race: Race, controls: readonly number[]): Bump[] {
     if (power) bumps.push({ boat: i, power }, { boat: j, power });
   }
   boats.forEach((b, n) => {
-    const power = Math.max(hitFloes(b), follow(b));
+    const power = Math.max(hitIce(b), follow(b));
     if (power) bumps.push({ boat: n, power });
     const goal = LAPS * LENGTH;
     if (!b.finish && b.progress >= goal) b.finish = race.tick - (b.progress - goal) / Math.max(1e-6, b.progress - before[n]!);

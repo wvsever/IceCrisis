@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { isCode, makeCode, REFUSED, type FromClient, type FromServer } from '../src/net/protocol.ts';
 import { DT } from '../src/sim/race.ts';
-import { Room } from './room.ts';
+import { AWAY, Room } from './room.ts';
 import { Socket } from './socket.ts';
 
 const MAX_ROOMS = 100, FORGET = 10 * 60_000;
@@ -55,8 +55,8 @@ export function runGame(server: Server) {
   }, 5);
   const care = setInterval(() => {
     const now = Date.now();
-    for (const s of sockets) if (now - s.heard > 10_000) s.close(1001); else s.ping();
+    for (const s of sockets) if (now - s.heard > AWAY) s.close(1001); else s.ping();
     for (const [code, room] of rooms) { room.tidy(now); if (room.abandoned && now - room.empty > FORGET) rooms.delete(code); }
-  }, 2000);
+  }, 250);
   return () => { clearInterval(clock); clearInterval(care); server.off('upgrade', upgrade); for (const s of sockets) s.close(1001); };
 }

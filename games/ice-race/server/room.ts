@@ -10,7 +10,9 @@ interface Member {
   /** Keys that arrived and are not used yet. */ queue: { seq: number; key: number }[]; got: number; ack: number; key: number; /** Ticks without news. */ silent: number;
 }
 
-const AWAY = 20_000, LAST_CALL = 45 * RATE, LONGEST = 8 * 60 * RATE, MAX_QUEUE = 9;
+/** A boat waits this many milliseconds for someone who lost the connection or reloads the page. */
+export const AWAY = 2000;
+const LAST_CALL = 45 * RATE, LONGEST = 8 * 60 * RATE, MAX_QUEUE = 9;
 
 /** One race and the people in it. The server alone decides where the boats are; browsers only send keys. */
 export class Room {
@@ -29,8 +31,8 @@ export class Room {
   /** Lets someone in, or back in. Returns null when the room is full. */
   join(line: Line, name: unknown, token: unknown, addresses: string[], now = Date.now()): number | null {
     let m = typeof token === 'string' ? this.members.find((o) => o.token === token) : undefined;
-    // A copied tab has the same token while the first one is still alive: that is another player.
-    if (m?.line && now - m.line.heard < 3000) m = undefined;
+    // A copied tab has the same token while the first one is still alive (it answers four times a second): that is another player.
+    if (m?.line && now - m.line.heard < 700) m = undefined;
     if (m) {
       const old = m.line; m.line = line; old?.close(TAKEN_OVER);
       m.name = cleanName(name) || m.name; m.ready = false;
@@ -50,7 +52,8 @@ export class Room {
   leave(id: number, line: Line, now = Date.now()) {
     const m = this.members.find((o) => o.id === id);
     if (!m || m.line !== line) return;
-    m.line = null; m.lost = now; m.key = IDLE; m.queue = [];
+    // A connection that went silent was lost when it was last heard, not when that was noticed.
+    m.line = null; m.lost = Math.min(now, line.heard); m.key = IDLE; m.queue = [];
     if (!this.members.some((o) => o.line)) this.empty = now;
     this.tell();
   }

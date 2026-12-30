@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encode, IDLE, isControl, LAPS, newRace, pack, ranking, RATE, speedOf, step, unpack, type Race } from '../src/sim/race.ts';
-import { distanceToLine, FLOES, LANE, LENGTH, LINE, locate, pointAt, SAMPLES, SHORE } from '../src/sim/track.ts';
+import { bank, BERGS, between, distanceToLine, LENGTH, LINE, locate, OBSTACLES, pointAt, SAMPLES, SHORE } from '../src/sim/track.ts';
 import { bot } from './bot.ts';
 
 const lines = [0, 5, -5, 2.5, -2.5, 7, -7, 1];
@@ -26,8 +26,28 @@ describe('track', () => {
       expect(Math.abs(((found.s - s + LENGTH * 1.5) % LENGTH) - LENGTH / 2)).toBeLessThan(1);
     }
   });
-  it('leaves room beside every floe', () => {
-    for (const f of FLOES) expect(LANE + distanceToLine(f.x, f.z) - f.radius).toBeGreaterThan(8);
+  it('leaves a way for two boats through the ice everywhere', () => {
+    for (let s = 0; s < LENGTH; s += 1) {
+      const taken = OBSTACLES.filter((o) => Math.abs(between(s, o.s)) < o.radius + 2).map((o) => [o.side - o.radius, o.side + o.radius] as const).sort((a, b) => a[0] - b[0]);
+      let from = -bank(s, -1).edge, widest = 0;
+      for (const [a, b] of [...taken, [bank(s, 1).edge, 0] as const]) { widest = Math.max(widest, a - from); from = Math.max(from, b); }
+      expect(widest, `at ${(s / LENGTH).toFixed(3)}`).toBeGreaterThan(6.5);
+    }
+  });
+  it('can be passed on both sides of every iceberg', () => {
+    for (const b of BERGS) for (const side of [1, -1]) {
+      for (const o of OBSTACLES) if (Math.abs(between(b.s, o.s)) < 5) expect(bank(o.s, side).edge - side * o.side - o.radius).toBeGreaterThan(6.5);
+    }
+  });
+  it('keeps the start free of ice', () => {
+    for (const o of OBSTACLES) expect(Math.abs(between(0, o.s))).toBeGreaterThan(40);
+    for (let s = -32; s < 15; s++) for (const side of [1, -1]) expect(bank(s, side).edge).toBeGreaterThan(SHORE - 1);
+  });
+  it('guides boats around a headland instead of stopping them', () => {
+    const race = newRace(1); go(race);
+    const b = race.boats[0]!, p = pointAt(0.2 * LENGTH, -14); Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), progress: 0.2 * LENGTH, side: -14 });
+    for (let n = 0; n < 10 * RATE; n++) step(race, [encode(1, b.side < -14 ? 1 : 0)]);
+    expect(b.progress).toBeGreaterThan(0.26 * LENGTH);
   });
 });
 
@@ -65,7 +85,7 @@ describe('race', () => {
     for (let n = 0; n < 120 * RATE; n++) {
       race.boats.forEach((_, i) => { if (random() < 0.03) keys[i] = encode(random() < 0.8 ? 1 : -1, Math.floor(random() * 3) - 1); });
       step(race, keys);
-      for (const b of race.boats) { expect(distanceToLine(b.x, b.z)).toBeLessThan(SHORE + 0.5); expect(speedOf(b)).toBeLessThan(45); }
+      for (const b of race.boats) { expect(Math.abs(b.side)).toBeLessThan(bank(b.progress, b.side < 0 ? -1 : 1).edge); expect(distanceToLine(b.x, b.z)).toBeLessThan(SHORE + 0.5); expect(speedOf(b)).toBeLessThan(45); }
     }
   });
   it('gets away from the ice with the nose straight against it', () => {
