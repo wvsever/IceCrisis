@@ -67,10 +67,11 @@ export function backdropPlugin({ receipt, files }) {
 }
 
 export async function build({ panorama, out }) {
-  const { build: run } = await vite(), found = await readPanorama(panorama);
+  const found = await readPanorama(panorama);
   await mkdir(out, { recursive: true });
   const present = await readdir(out);
   if (present.length && !present.includes('build-stage.json')) throw new Error(`${out} is not empty and is not an earlier preview`);
+  const { build: run } = await vite();
   await run({ root: GAME, configFile: join(GAME, 'vite.config.ts'), logLevel: 'warn', plugins: [backdropPlugin(found)], build: { outDir: out, emptyOutDir: true } });
 }
 
