@@ -239,8 +239,10 @@ export async function runVisualCapture(browser: Browser, run: CaptureRun) {
         if (h.arcticLeap.graphics().backend === 'webgl2') {
           const gl = document.querySelector<HTMLCanvasElement>('#game canvas')?.getContext('webgl2');
           if (!gl || gl.isContextLost()) throw new Error('WebGL context unavailable');
+          // gl.finish drains submitted work even in a static or occluded page.
+          // Native RAF pacing belongs only to replay ticks, not still captures:
+          // the compositor may stop issuing RAF for an unchanged diagnostic view.
           gl.finish();
-          await h.gpu10Presentation();
           if (gl.isContextLost()) throw new Error('WebGL context lost during frame completion');
         }
       });
