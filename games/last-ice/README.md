@@ -32,7 +32,7 @@ npm run dev
 |---|---|
 | W A S D | Run and swim; Shift walks |
 | Mouse, or arrow left and right | Look around |
-| Space | Jump; she grabs a ledge in reach. Hanging: W climbs, A and D move along, S lets go, S with Space leaps back |
+| Space | Jump; she grabs a ledge in reach. Hanging: W climbs, A and D move along, S lets go, S with Space leaps back. Under water: swim up |
 | E | Grip or release a block, pull a lever, close a valve, place a heart; in water, hold to dive |
 | Q or click | Roar: breaks thin ice, stuns drones, shakes icicles loose |
 | M, Esc | Sound, pause |

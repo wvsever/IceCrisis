@@ -16,7 +16,8 @@ env:
   BLENDER_VERSION: '4.5.14'
   BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
   PB08_DIR: games/arctic-leap/development/assets/polar-bear-cub/pb-08/groom-review-v1
-  PB08_VARIANT: games/arctic-leap/development/assets/polar-bear-cub/pb-08/finer-cards-v2
+  PB08_V2: games/arctic-leap/development/assets/polar-bear-cub/pb-08/finer-cards-v2
+  PB08_VARIANT: games/arctic-leap/development/assets/polar-bear-cub/pb-08/compact-regions-v3
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   review:
@@ -46,12 +47,13 @@ jobs:
           set -euo pipefail
           python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
           (cd "$PB08_DIR" && "$python" -m unittest -v test_groom_statistics)
-          (cd "$PB08_VARIANT" && "$python" -m unittest -v test_card_profile)
+          (cd "$PB08_V2" && "$python" -m unittest -v test_card_profile)
+          (cd "$PB08_VARIANT" && "$python" -m unittest -v test_length_profile)
           "$BLENDER_DIR/blender" -b -t 4 --python-exit-code 1 -P "$PB08_VARIANT/review.py" -- --expected-head "$HEAD_SHA" --out "$RUNNER_TEMP/pb08-review"
           "$python" "$PB08_VARIANT/review.py" --verify --expected-head "$HEAD_SHA" --out "$RUNNER_TEMP/pb08-review"
       - uses: actions/upload-artifact@v4
         with:
-          name: arctic-pb08-finer-cards-v2-${{ env.HEAD_SHA }}
+          name: arctic-pb08-compact-regions-v3-${{ env.HEAD_SHA }}
           path: ${{ runner.temp }}/pb08-review
           if-no-files-found: error
           retention-days: 30

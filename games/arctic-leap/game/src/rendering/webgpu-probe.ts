@@ -5,7 +5,7 @@ import { RecoveryLifecycle } from './recovery-lifecycle';
 
 /** Experimental isolated backend qualification, never selection of the playable scene. */
 export type ProbeResult =
-  | { status: 'not-requested' | 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'frame-failed' | 'device-lost' }
+  | { status: 'not-requested' | 'insecure-context' | 'api-unavailable' | 'fallback' | 'initialization-failed' | 'timed-out' | 'frame-failed' | 'device-lost' | 'adapter-unavailable' | 'device-requirements' }
   | { status: 'webgpu-initialized' }
   | { status: 'webgpu-frame-verified'; pixel: number[]; capabilities: ProbeCapabilities }
   | { status: 'webgpu-recovery-verified'; initial: number[]; replacement: number[]; loss: 'destroyed'; capabilities: ProbeCapabilities }

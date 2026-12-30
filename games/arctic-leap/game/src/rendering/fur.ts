@@ -152,11 +152,14 @@ export class Fur {
     this.uniforms.uCoatSnow.value = coatSnow;
   }
 
-  /** Light that comes up from the snow, 0 to 1, and what the snow sends up at 1. */
+  /** Light that comes up from the snow (bounded by the caller), and what snow sends up at 1. */
   lit(bounce: number, ground?: Color) {
     this.uniforms.uBounce.value = bounce;
     if (ground) this.uniforms.uGround.value.copy(ground);
   }
+
+  /** Debug witness: copy actual shared coat uniform values, not the requested inputs. */
+  lightingInput() { return { strength: this.uniforms.uBounce.value, ground: this.uniforms.uGround.value.toArray() }; }
 
   /** The water that the bear is in: `height` tells how high it stands at a place. */
   float(height: (x: number, z: number) => number, x: number, z: number, time: number) {

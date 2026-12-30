@@ -1,5 +1,5 @@
 import { MeshStandardMaterial, type Mesh, type Object3D, type Vector4 } from 'three';
-import { WATER_EXTINCTION } from './ocean-optics';
+import { WATER_EXTINCTION } from './water-extinction';
 
 /** How far from its middle a floe is still surely snow, and where it has surely ended, in metres. */
 const SNOW: readonly [inside: number, outside: number] = [2.0, 2.6];

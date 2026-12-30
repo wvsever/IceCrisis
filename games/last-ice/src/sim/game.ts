@@ -17,8 +17,8 @@ export const REST: Input = { x: 0, z: 0, jump: false, act: false, roar: false };
 
 export type Mode = 'ground' | 'air' | 'hang' | 'climb' | 'swim' | 'grip' | 'dead' | 'end';
 export type Event =
-  | { type: 'jump' | 'land' | 'grab' | 'climb' | 'splash' | 'surface' | 'roar' | 'push' | 'gate' | 'gust' | 'finale' | 'spotted' | 'stun' | 'powerdown' | 'cub' }
-  | { type: 'lever' | 'crack' | 'crumble' | 'plate' | 'stone' | 'checkpoint' | 'zone' | 'icicle'; id: string; at?: V3 }
+  | { type: 'jump' | 'land' | 'grab' | 'climb' | 'splash' | 'surface' | 'roar' | 'push' | 'gust' | 'finale' | 'spotted' | 'stun' | 'powerdown' | 'cub' }
+  | { type: 'lever' | 'crack' | 'crumble' | 'plate' | 'stone' | 'checkpoint' | 'zone' | 'icicle' | 'gate'; id: string; at?: V3 }
   | { type: 'fish' | 'heart' | 'place'; id: string; at: V3 }
   | { type: 'death'; cause: 'air' | 'steam' | 'drone' | 'ice' | 'fall' };
 
@@ -83,6 +83,12 @@ export class Game {
   private coyote = 0;
   private buffer = 0;
   private noGrab = 0;
+  /** She was asked to let go while the block still slides. */
+  private letGo = false;
+  /** The wall she runs into, and how often she has climbed: the hint about climbing stops once she knows. */
+  private pressing: [number, number] | null = null;
+  private climbs = 0;
+  private roared = false;
   private readonly byId = new Map<string, Box>();
 
   private floor: Box | null = null;
@@ -199,6 +205,7 @@ export class Game {
     // A lift takes her along both ways.
     if (this.floor?.delta?.[1]) { pos[1] += this.floor.delta[1]; if (!this.free(pos)) pos[1] -= this.floor.delta[1]; }
     this.floor = null;
+    this.pressing = null;
     for (const axis of [0, 2] as const) {
       const before = pos[axis];
       pos[axis] += vel[axis] * DT;
@@ -210,6 +217,7 @@ export class Game {
       // Never throw her far: something that moved into her pushes her out over several steps.
       pos[axis] = Math.abs(edge - before) < 0.4 ? edge : before;
       if (!this.free(pos)) pos[axis] = before;
+      if (Math.abs(vel[axis]) > 0.3) this.pressing = axis ? [0, Math.sign(vel[axis])] : [Math.sign(vel[axis]), 0];
       vel[axis] = 0;
     }
     const height = pos[1];
@@ -250,11 +258,18 @@ export class Game {
     if (this.noGrab > 0) return false;
     const wants = len(input.x, input.z) > 0.2, fx = wants ? input.x : Math.sin(this.yaw), fz = wants ? input.z : Math.cos(this.yaw);
     const dir: [number, number] = Math.abs(fx) > Math.abs(fz) ? [Math.sign(fx), 0] : [0, Math.sign(fz)];
-    const edge = this.ledge(dir);
+    // When something beside the edge is in her way, she shuffles aside by up to half a metre.
+    let edge: Box | null = null, aside = 0;
+    for (const s of [0, 0.25, -0.25, 0.5, -0.5]) {
+      const x = this.pos[0] + dir[1] * s, z = this.pos[2] + dir[0] * s;
+      if (s && !this.free([x, this.pos[1], z])) continue;
+      edge = this.ledge(dir, x, z); aside = s;
+      if (edge) break;
+    }
     if (!edge) return false;
     const { pos, vel } = this, axis = dir[0] ? 0 : 2, s = dir[0] + dir[1];
     const face = s > 0 ? edge.min[axis] : edge.max[axis];
-    const at: V3 = [...pos];
+    const at: V3 = [pos[0] + dir[1] * aside, pos[1], pos[2] + dir[0] * aside];
     at[axis] = face - s * (TUNE.radius + 0.01);
     if (Math.abs(at[axis] - pos[axis]) > 0.45) return false;
     at[1] = Math.max(pos[1], edge.max[1] - TUNE.hang);
@@ -274,6 +289,7 @@ export class Game {
     this.climbFrom = [...this.pos];
     this.climbTo = [this.pos[0] + this.wall[0] * (TUNE.radius * 2 + 0.15), edge.max[1] + 0.001, this.pos[2] + this.wall[1] * (TUNE.radius * 2 + 0.15)];
     this.set('climb');
+    this.climbs++;
     this.modeTime = 0;
     this.events.push({ type: 'climb' });
   }
@@ -315,10 +331,12 @@ export class Game {
   private swim(input: Input, jump: boolean) {
     const { pos, vel } = this, water = this.waterAt(pos);
     if (!water) { this.under = false; this.set('air'); return; }
+    // Drifting ice shoves her aside instead of going over her.
+    for (const b of this.hits()) if (b.delta) { pos[0] += b.delta[0] * 1.5; pos[2] += b.delta[2] * 1.5; }
     const float = water.max[1] - TUNE.swimDepth, deep = pos[1] < float - 0.35;
     if (input.act && !this.under) { this.under = true; this.events.push({ type: 'splash' }); }
     if (this.under && !input.act && !deep) { this.under = false; this.events.push({ type: 'surface' }); }
-    const want = this.under ? (input.act ? -3 : input.jump ? 3.4 : 0.35) : clamp((float - pos[1]) * 5, -2, 3.4);
+    const want = this.under ? (input.act ? -3 : input.jump ? 3.4 : 0.9) : clamp((float - pos[1]) * 5, -2, 3.4);
     vel[1] += (want - vel[1]) * Math.min(1, 6 * DT);
     const k = Math.min(1, 5 * DT);
     vel[0] += (input.x * TUNE.swim - vel[0]) * k;
@@ -342,7 +360,7 @@ export class Game {
   /** What the action button would do here, for the hint. */
   hint(): { id: string; text: string } | null {
     if (this.mode === 'hang') return { id: 'climb', text: 'Up to climb, sideways to move along' };
-    if (this.mode === 'swim') return this.under ? null : { id: 'dive', text: 'Hold to dive' };
+    if (this.mode === 'swim') return this.under ? { id: 'up', text: 'Swim up' } : { id: 'dive', text: 'Hold to dive' };
     if (this.mode === 'grip') return { id: 'grip', text: 'Move to push or pull. Press again to let go' };
     if (this.mode !== 'ground') return null;
     const lever = this.nearLever();
@@ -350,6 +368,8 @@ export class Game {
     if (this.atAltar()) return { id: 'altar', text: this.carried.length > 1 ? 'Place the ice hearts' : 'Place the ice heart' };
     if (this.nearBlock()) return { id: 'block', text: 'Grip the block' };
     if (this.level.boxes.some((b) => b.on && b.kind === 'cracked' && this.reach(b) < 6)) return { id: 'roar', text: 'Roar to shatter the thin ice' };
+    if (!this.roared && this.drones.some((d) => d.stun === 0 && !this.powerOff && d.at[1] > this.pos[1] && len(d.at[0] - this.pos[0], d.at[1] - this.pos[1], d.at[2] - this.pos[2]) < TUNE.roarReach - 1)) return { id: 'drone', text: 'Roar to stun the drone' };
+    if (this.climbs < 3 && this.pressing && this.ledge(this.pressing, this.pos[0], this.pos[2], TUNE.step + 0.05, 3.4)) return { id: 'ledge', text: 'Jump and hold W to climb up' };
     const w = this.level.wind;
     if (w && this.blowing() !== 0 && contains(w.min, w.max, this.pos)) return { id: 'wind', text: this.blowing() < 0 ? 'A gust is coming. Get behind something' : 'Hold on' };
     return null;
@@ -396,11 +416,13 @@ export class Game {
     this.wall = dir;
     this.yaw = Math.atan2(dir[0], dir[1]);
     this.held = b;
+    this.letGo = false;
     this.set('grip');
     return true;
   }
   private grip(input: Input, pressed: { jump: boolean; act: boolean }) {
     const b = this.held!;
+    if (pressed.act || pressed.jump) this.letGo = true;
     if (this.shove) {
       const step = Math.min(DT, this.shove.time), v = 2 / TUNE.push;
       for (const a of [0, 2] as const) { const d = this.shove.dir[a] * v * step; b.min[a] += d; b.max[a] += d; this.pos[a] += d; }
@@ -411,7 +433,7 @@ export class Game {
       this.checkPlates();
       return;
     }
-    if (pressed.act || pressed.jump) { this.buffer = 0; this.held = null; this.set('ground'); return; }
+    if (this.letGo) { this.letGo = false; this.buffer = 0; this.held = null; this.set('ground'); return; }
     const toward = input.x * this.wall[0] + input.z * this.wall[1];
     if (Math.abs(toward) < 0.6) return;
     const s = Math.sign(toward), dir: V3 = [this.wall[0] * s, 0, this.wall[1] * s], eps = 0.02;
@@ -429,7 +451,7 @@ export class Game {
     }
     if (this.level.platesOpen && this.plates.size === this.level.plates.length) this.open(this.level.platesOpen);
   }
-  private open(id: string) { if (!this.opened.has(id)) { this.opened.add(id); this.events.push({ type: 'gate' }); } }
+  private open(id: string) { if (!this.opened.has(id)) { this.opened.add(id); this.events.push({ type: 'gate', id }); } }
 
   private roar() {
     this.roaring = TUNE.roarTime;
@@ -438,7 +460,7 @@ export class Game {
       b.on = false; this.opened.add(b.id!);
       this.events.push({ type: 'crack', id: b.id!, at: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2] });
     }
-    for (const d of this.drones) if (len(d.at[0] - this.pos[0], d.at[1] - this.pos[1], d.at[2] - this.pos[2]) < TUNE.roarReach) { d.stun = TUNE.stun; d.sees = 0; this.events.push({ type: 'stun' }); }
+    for (const d of this.drones) if (len(d.at[0] - this.pos[0], d.at[1] - this.pos[1], d.at[2] - this.pos[2]) < TUNE.roarReach) { d.stun = TUNE.stun; d.sees = 0; this.roared = true; this.events.push({ type: 'stun' }); }
     for (const i of this.icicles) if (i.state === 'hang' && len(i.at[0] - this.pos[0], i.at[2] - this.pos[2]) < 8) { i.state = 'shake'; i.time = 0; }
   }
 
@@ -509,7 +531,8 @@ export class Game {
     this.level.fish.forEach((at, n) => { if (!this.fish.has(n) && near(at, 1.6)) { this.fish.add(n); this.events.push({ type: 'fish', id: String(n), at }); } });
     for (const s of this.level.stones) if (!this.stones.has(s.id) && near(s.at, 2)) { this.stones.add(s.id); this.events.push({ type: 'stone', id: s.id }); }
     this.level.vents.forEach((v, n) => {
-      if (this.ventOpen(n) && Math.abs(p[0] - v.at[0]) < v.size[0] / 2 && Math.abs(p[2] - v.at[2]) < v.size[2] / 2 && p[1] < v.at[1] + v.size[1] && p[1] > v.at[1] - 0.5) this.die('steam');
+      // The first wisps are a last warning.
+      if (this.ventOpen(n) && (this.time + v.phase) % v.period > 0.2 && Math.abs(p[0] - v.at[0]) < v.size[0] / 2 && Math.abs(p[2] - v.at[2]) < v.size[2] / 2 && p[1] < v.at[1] + v.size[1] && p[1] > v.at[1] - 0.5) this.die('steam');
     });
     const cub = this.level.cub;
     if (cub && !this.cub && this.powerOff && near(cub.at, 2.2)) { this.cub = true; this.events.push({ type: 'cub' }); }

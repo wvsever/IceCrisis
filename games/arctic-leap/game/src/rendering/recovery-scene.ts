@@ -35,6 +35,7 @@ export interface RecoverySceneRequest<S extends RecoveryView> {
   shadowSize: number;
   frame: RecoveryFrame;
   acquire(signal: AbortSignal): Promise<RecoverySceneSource<S>>;
+  restore?(scene: S): void;
 }
 
 export interface PreparedRecoveryScene<S extends RecoveryView> {
@@ -127,6 +128,8 @@ export async function prepareRecoveryScene<S extends RecoveryView>(request: Reco
     if (!scene || scene.canvas !== graphics.canvas || scene.canvas.parentElement !== staging || scene.canvas.isConnected) {
       throw Error('replacement scene did not retain its detached canvas');
     }
+    signal.throwIfAborted();
+    request.restore?.(scene);
     await verifyRecoveryFrame(scene, graphics, frame, signal);
     signal.throwIfAborted();
     if (scene.canvas.isConnected || scene.canvas.parentElement !== staging) throw Error('replacement canvas escaped staging');

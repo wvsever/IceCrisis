@@ -85,7 +85,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   const [mode,input,output]=process.argv.slice(2);
   const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
   if(mode==='collect') {
-    const regular=process.env.PROFILE==='5'?3:2;
+    const regular=['4','5'].includes(process.env.PROFILE)?3:2;
     const groups=[];
     for(let i=1;i<=regular;i++) groups.push({selected:read(input+'/sharding/selected-'+i+'.json'),observations:read(input+'/timing/observations-regular-'+i+'.json')});
     for(let i=1;i<=2;i++) groups.push({selected:read(input+'/sharding/crossing-'+i+'.json'),observations:read(input+'/timing/observations-crossing-'+i+'.json')});

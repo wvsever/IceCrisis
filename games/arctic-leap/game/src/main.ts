@@ -5,7 +5,8 @@ import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
 import { isLight } from './rendering/light-names';
 import { isQuality } from './rendering/quality';
-import { backendRequest, BackendStartupError } from './rendering/backend-selection';
+import { backendRequest } from './rendering/backend-selection';
+import { startupMessage } from './rendering/startup-message';
 
 const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const title = find('title'), container = find('game'), start = find<HTMLButtonElement>('start'), problem = find('problem');
@@ -79,11 +80,7 @@ start.addEventListener('click', async () => {
     container.replaceChildren();
     start.disabled = false;
     host.onExit();
-    problem.textContent = parameters.has('debug') && parameters.get('backend') === 'webgpu'
-      ? (light.value === 'aurora'
-        ? 'Experimental WebGPU startup failed: polar night is not yet supported. Choose daylight or remove backend=webgpu.'
-        : `Experimental WebGPU startup failed${error instanceof BackendStartupError ? ': ' + error.reason : ''}. Remove backend=webgpu to use the established WebGL 2 game.`)
-      : 'The game could not start. It needs a desktop browser with WebGL 2 and hardware acceleration turned on.';
+    problem.textContent = startupMessage(error, backendRequest(parameters.has('debug'), parameters.get('backend')) === 'webgpu');
     problem.hidden = false;
   } finally {
     start.disabled = false;
