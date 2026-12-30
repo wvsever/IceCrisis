@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DIAGNOSTIC_VIEWS, EXTENDED_DIAGNOSTIC_VIEWS } from '../src/camera/diagnostic-view';
 import { ANATOMY_CASES, ANATOMY_VIEWPORT, selectAnatomyCases, requireAnatomyCamera } from '../e2e/bear-anatomy-catalogue';
 
 describe('VPT-01C anatomical case registry', () => {
@@ -13,6 +14,11 @@ describe('VPT-01C anatomical case registry', () => {
     expect(selectAnatomyCases('slice').map(c => c.id)).toEqual(['pb-preview-left', 'pb-preview-face', 'pb-gameplay-steady']);
     expect(selectAnatomyCases('preview')).toHaveLength(13);
     expect(selectAnatomyCases('full')).toBe(ANATOMY_CASES);
+    expect(selectAnatomyCases('extended')).toHaveLength(16);
+    expect(selectAnatomyCases('extended').map(c => c.view)).toEqual([...EXTENDED_DIAGNOSTIC_VIEWS]);
+    expect(ANATOMY_CASES.filter(c => c.kind === 'diagnostic-preview').map(c => c.view)).toEqual([...DIAGNOSTIC_VIEWS]);
+    expect(selectAnatomyCases('full')).toHaveLength(78);
+    expect(() => selectAnatomyCases('preview', 'pb-preview-rear-left-quarter')).toThrow('not in selected');
     expect(ANATOMY_CASES.filter(c => c.kind === 'neutral-required').every(c => !!c.blockedBy)).toBe(true);
     expect(() => selectAnatomyCases('preview', 'pb-neutral-wireframe')).toThrow('not in selected');
     expect(() => selectAnatomyCases('unknown')).toThrow('Unknown');

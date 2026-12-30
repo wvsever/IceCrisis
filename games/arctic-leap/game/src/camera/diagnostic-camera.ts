@@ -34,12 +34,41 @@ export function diagnosticCamera(view: DiagnosticView, model: Object3D, yaw: num
     case 'right': azimuth = -Math.PI / 2; break;
     case 'three-quarter': azimuth = Math.PI / 4; elevation = 0.25; break;
     case 'elevated': azimuth = Math.PI / 4; elevation = Math.PI / 3; break;
+    case 'front-right-quarter': azimuth = -Math.PI / 4; elevation = 0.25; break;
+    case 'rear-left-quarter': azimuth = 3 * Math.PI / 4; elevation = 0.25; break;
+    case 'rear-right-quarter': azimuth = -3 * Math.PI / 4; elevation = 0.25; break;
+    case 'elevated-rear': azimuth = 3 * Math.PI / 4; elevation = Math.PI / 3; break;
+    case 'head-front': case 'head-left': case 'head-right':
     case 'face':
       landmark = 'head';
       joint(model, landmark).localToWorld(target.set(0, 0.11, 0));
-      azimuth = Math.PI / 8; elevation = 0.14; distance = 0.85;
+      azimuth = view === 'face' ? Math.PI / 8 : view === 'head-left' ? Math.PI / 2 : view === 'head-right' ? -Math.PI / 2 : 0;
+      elevation = 0.14; distance = 0.85;
       break;
-    default: {
+    case 'neck-shoulder-left': case 'neck-shoulder-right':
+    case 'torso-left': case 'torso-right': case 'hindquarters':
+    case 'forelimb-left': case 'forelimb-right': case 'hindlimb-left': case 'hindlimb-right': {
+      const left = view.endsWith('-left'), side = left ? 'L' : 'R';
+      let from: string, to: string;
+      azimuth = (left ? 1 : -1) * Math.PI / 2;
+      elevation = 0.12;
+      if (view.startsWith('neck-shoulder')) {
+        from = 'neck1'; to = 'upperarm.' + side; distance = 1.25;
+      } else if (view.startsWith('torso')) {
+        from = 'chest'; to = 'pelvis'; distance = 1.8;
+      } else if (view === 'hindquarters') {
+        from = 'thigh.L'; to = 'thigh.R'; distance = 1.3; azimuth = Math.PI; elevation = 0.22;
+      } else if (view.startsWith('forelimb')) {
+        from = 'upperarm.' + side; to = 'paw.' + side; distance = 1.2;
+      } else {
+        from = 'thigh.' + side; to = 'foot.' + side; distance = 1.2;
+      }
+      joint(model, from).getWorldPosition(target);
+      target.lerp(joint(model, to).getWorldPosition(new Vector3()), 0.5);
+      landmark = from + '+' + to;
+      break;
+    }
+    case 'front-left-paw': case 'front-right-paw': case 'rear-left-paw': case 'rear-right-paw': {
       const side = view.includes('left') ? 'L' : 'R', front = view.startsWith('front');
       const foot = (front ? 'paw.' : 'foot.') + side, toe = (front ? 'fingers.' : 'toes.') + side;
       joint(model, foot).getWorldPosition(target);
