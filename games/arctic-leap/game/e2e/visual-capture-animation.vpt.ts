@@ -7,6 +7,7 @@ import { sha256 } from './runtime-evidence.mjs';
 import { generateCourse } from '../src/world/generate';
 import { divergence } from './replay-contract';
 import { requireAnimationFrame, summarizeAnimationFrames } from './visual-capture-animation-observations';
+import { movementIntervals } from './visual-capture-animation-metrics';
 
 for (const scenario of ANIMATION_SCENARIOS) {
   test('VPT-01D animation: ' + scenario, async ({ browser, baseURL }, info) => {
@@ -40,9 +41,14 @@ for (const scenario of ANIMATION_SCENARIOS) {
     const observations = run.captures.map(c => requireAnimationFrame(c.frame.animation,c.tick,c.frame.state.bear.mode));
     const coverage = summarizeAnimationFrames(observations);
     const planSha256 = sha256(JSON.stringify(plan));
+    const metrics = { schema: 1, checkout: run.checkout, planSha256, model: settings.model, backend,
+      groups: movementIntervals(run.captures.map((c,i)=>({id:c.id,frame:observations[i]!})),plan.groups),
+      limitations: ['Joint origins are not paw soles or contact sensors.', 'No defect thresholds or artistic acceptance.', 'Rates only for consecutive simulation ticks; sampled gaps are displacements only.'] };
+    await writeFile(join(out, 'animation-metrics.json'), JSON.stringify(metrics, null, 2), { flag: 'wx' });
     const report = { protocol: plan.protocol, scenario, planSha256, checkout: run.checkout,
       courseSha256: run.courseSha256, tapeSha256: run.tapeSha256, model: settings.model, backend,
       groups: plan.groups, checkpoints: plan.checkpoints, animationObservationSchema: 1, coverage,
+      metrics: { file: 'animation-metrics.json', sha256: sha256(JSON.stringify(metrics, null, 2)) },
       limitations: ['Observed clip weights and posed rig joint origins are CPU presentation telemetry, not proof of visible pixels, actual paw sole contact or continuous motion.',
         'Acceleration/deceleration labels describe input transitions, not measured physical acceleration.',
         'Shake controller spray phase is observed; independent image inspection must confirm visible shake.',
@@ -60,7 +66,7 @@ for (const scenario of ANIMATION_SCENARIOS) {
       }).join('') + '</div></section>').join('');
     await writeFile(join(out, 'contact-sheet.html'), '<!doctype html><meta charset="utf-8"><title>Animation evidence</title>' +
       '<style>body{font:16px system-ui;margin:24px;background:#171b20;color:white} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}figure{margin:0}img{width:100%;height:auto}a{color:lightblue}</style>' +
-      '<h1>' + scenario + ' · ' + backend + '</h1><p>Plan SHA-256: ' + planSha256 + '</p><p><a href="frames/capture-run.json">Original capture manifest</a></p>' +
+      '<h1>' + scenario + ' · ' + backend + '</h1><p>Plan SHA-256: ' + planSha256 + '</p><p><a href="frames/capture-run.json">Original capture manifest</a> · <a href="animation-metrics.json">Movement diagnostics</a></p>' +
       groups, { flag: 'wx' });
     await info.attach('animation-index.json', { path: join(out, 'animation-index.json'), contentType: 'application/json' });
     // Preserve originals and diagnostic report even if the required phase is absent.
