@@ -30,11 +30,11 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
 });
 test('capability inventory includes both lifecycle probes and domain fixtures', () => {
   const rows = requiredProbes('capability', backend);
-  assert.equal(rows.length, 19);
+  assert.equal(rows.length, 20);
   assert.equal(requiredProbes('capability', 'webgl2').length, 18);
   for (const file of ['gpu10-playable-parity.spec.mjs', 'gpu01-playable.spec.mjs', 'gpu01-session.spec.mjs', 'ocean-wave.spec.mjs', 'brash-spatial.spec.mjs', 'ice-material.spec.mjs', 'node-composition.spec.mjs', 'effects-runtime.spec.mjs', 'far-berg-node.spec.mjs', 'daylight-lighting.spec.mjs', 'node-night-sky.spec.mjs', 'scenery-node.spec.mjs', 'pack-node.spec.mjs'])
     assert.ok(rows.some(r => r.file === file));
-  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 19);
+  assert.ok(inspectRequired({ suite: 'capability', backend, head, tests: [] }).length === 20);
 });
 
 test('ice and composition standalone receipts reject wrong head, backend and incomplete results', () => {
@@ -178,7 +178,8 @@ test('core receipts require actual functional and security observations, not gre
       x => { x.checks.pixel=[0,0,0,255]; }, x => { delete x.browser; },
     ],
     'game-startup': [x=>{x.secureContext=false;},x=>{x.external=['https://example.invalid'];},
-      x=>{x.errors=['page error'];},x=>{delete x.errors;}],
+      x=>{x.errors=['page error'];},x=>{delete x.errors;},x=>{x.startupSelections.pop();},
+      x=>{x.startupSelections[0].requested='webgl2';},x=>{x.status='fallback-observed-not-qualified';}],
     'negative-shader-paths': [x=>{x.invalidShaderRejected=false;},x=>{x.recovered=false;},x=>{delete x.recovered;}],
     'csp-negative-paths': [x=>{x.fetchBlocked=false;},x=>{x.scriptBlocked=false;},x=>{x.localOK=false;},
       x=>{x.externalExecuted=true;},x=>{x.attempts=['https://gpu-ci.invalid/connect'];},
@@ -201,10 +202,44 @@ test('core receipts require actual functional and security observations, not gre
       x=>{x.checks.uncaptured=['GPU error'];},x=>{x.checks.deviceLoss='unknown';},x=>{x.checks.reinitialize=false;}
     ]:[x=>{x.renderer='hardware';}]):w.name==='negative-shader-paths'?(api==='webgpu'?[
       x=>{x.rejected=false;},x=>{x.messages=[];},x=>{x.validation=null;},x=>{x.subsequentError='error';}
-    ]:[x=>{x.log='';},x=>{x.error=1282;},x=>{x.pixel=[255,0,0,255];}]):[];
+    ]:[x=>{x.log='';},x=>{x.error=1282;},x=>{x.pixel=[255,0,0,255];}]):
+      w.name==='game-startup' && api==='webgpu'?[
+      x=>{delete x.injectedFailure;},x=>{x.actual='webgl2';},x=>{x.startupSelections[0].reason='initialization-failed';},
+      x=>{x.injectedFailure.automatic.fault.calls=[];},x=>{x.injectedFailure.automatic.actual='webgpu';},
+      x=>{x.injectedFailure.automatic.graphics.startup.reason='explicit-webgl2';},
+      x=>{x.injectedFailure.automatic.passes.main.calls=0;},x=>{x.injectedFailure.disposed.detached=false;},
+      x=>{x.injectedFailure.forced.fault.installed=false;},x=>{x.injectedFailure.forced.canvasCount=1;},
+      x=>{x.injectedFailure.forced.hasDebugView=true;},x=>{x.injectedFailure.forced.problem='unrelated';},
+      x=>{x.injectedFailure.forced.startEnabled=false;}
+    ]:[];
     for(const mutate of [...cases[w.name],...extra]){
       const bad=structuredClone(good);mutate(bad);
       assert.equal(accepted(bad),false,api+'/'+w.name+' '+mutate.toString());
     }
+  }
+});
+
+test('playable loss receipt requires the actual device, frozen authoritative state and clean new session', () => {
+  const row=requiredProbes('capability',backend).find(r=>r.file==='playable-device-loss.spec.mjs');
+  const w=row.witnesses[0], good=newDomainValue(w,head,backend);
+  const input=value=>({suite:'capability',backend,head,tests:[{name:row.file+' > '+row.title,
+    outcome:'expected',attempts:[{status:'passed',witnesses:[record(w.name,value)]}]}]});
+  const accepted=x=>!inspectRequired(x).some(m=>m.title===row.title);
+  assert.ok(accepted(input(good)));
+  assert.equal(accepted({...input(good),tests:[]}),false);
+  const skipped=input(good);skipped.tests[0].attempts[0].status='skipped';
+  assert.equal(accepted(skipped),false);
+  for(const mutate of [
+    x=>{x.head='b'.repeat(40);},x=>{x.before.actual='webgl2';},x=>{x.before.graphics.gpuFramesCompleted=0;},
+    x=>{x.lossReason='unknown';},x=>{x.frozen.graphics.phase='ready';},x=>{x.frozen.graphics.gpuFailure=null;},
+    x=>{x.afterResume.state.tick++;},x=>{x.afterRestart.state.bear.floe++;},x=>{x.afterInput.paused=false;},
+    x=>{x.disposed.phase='lost';},x=>{x.oldAfterFresh.state.tick++;},x=>{x.distinctDevice=false;},
+    x=>{x.distinctCanvas=false;},x=>{x.distinctView=false;},x=>{x.fresh.actual='webgl2';},
+    x=>{x.fresh.state.score.fish=1;},x=>{x.fresh.state.bear.floe=2;},x=>{x.freshFinal.graphics.gpuFramesCompleted=1;},
+    x=>{x.freshDisposed.phase='ready';},x=>{x.freshLossReason='unknown';},
+    x=>{x.errors.push('page error');},x=>{x.external.push('https://example.invalid');}
+  ]) {
+    const bad=structuredClone(good);mutate(bad);
+    assert.equal(accepted(input(bad)),false,mutate.toString());
   }
 });

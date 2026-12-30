@@ -10,7 +10,7 @@ import { dryCoat } from '../../src/rendering/fur-weather.ts';
 import { QUALITY } from '../../src/rendering/quality.ts';
 import { skyLight } from '../../src/rendering/sky.ts';
 import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
-import { REVIEW_ABLATIONS, reviewComponents, reviewPatchStatistics } from '../../src/rendering/bear-presentation-diagnostics.ts';
+import { REVIEW_ABLATIONS, REVIEW_SNOW_VARIANTS, reviewComponents, reviewPatchStatistics, reviewSnowCoverage, reviewWetCoat, normalizeReviewReadback, reviewOrientationProbe } from '../../src/rendering/bear-presentation-diagnostics.ts';
 
 const width = 640, height = 360, quality = QUALITY.medium;
 const requested = new URLSearchParams(location.search).get('backend') ?? 'legacy';
@@ -143,18 +143,20 @@ async function captureNodeFrame() {
   if (device) await device.queue.onSubmittedWorkDone();
   renderer.setRenderTarget(null);
   if (bytes.length !== width * height * 4) throw Error('Incomplete PB-10 RGBA8 readback');
-  const pixels = new Uint8ClampedArray(bytes);
+  const backend = observedBackend(renderer.backend);
+  const pixels = normalizeReviewReadback(bytes, width, height, backend);
   const colors = new Set();
   for (let i = 0; i < pixels.length; i += 4) colors.add(pixels[i] * 65536 + pixels[i+1] * 256 + pixels[i+2]);
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', pixels)), b => b.toString(16).padStart(2, '0')).join('');
+  const hash = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), b => b.toString(16).padStart(2, '0')).join('');
+  const digest = await hash(pixels), nativeSha256 = await hash(new Uint8Array(bytes));
   ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
-  return { calls, triangles, readback: { sha256: digest, bytes: pixels.length, distinctColors: colors.size, patches: reviewPatchStatistics(pixels, width, height) } };
+  return { calls, triangles, readback: { sha256: digest, nativeSha256, nativeOrigin: backend === 'webgl2' ? 'bottom-left' : 'top-left', displayOrigin: 'top-left', bytes: pixels.length, distinctColors: colors.size, orientationProbe: reviewOrientationProbe(pixels, width, height), patches: reviewPatchStatistics(pixels, width, height) } };
 }
 window.pb10Draw = async (name, variant = 'dry') => {
   if (disposed) throw Error('PB-10 review already disposed');
   if (device) device.pushErrorScope('validation');
   try {
-  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden', ...REVIEW_ABLATIONS].includes(variant)) throw Error('Unknown PB-10 review case');
+  if (!BEAR_REVIEW_LIGHTS.includes(name) || !['dry','wet','no-bounce','hidden', ...REVIEW_ABLATIONS, ...REVIEW_SNOW_VARIANTS].includes(variant)) throw Error('Unknown PB-10 review case');
   const profile = bearReviewLight(name);
   if (nodes) useNodeFilm(renderer, profile); else useFilm(renderer, profile);
   if (current !== name) {
@@ -171,9 +173,10 @@ window.pb10Draw = async (name, variant = 'dry') => {
   scene.environmentIntensity = components.sky ? 1 : 0;
   sun.position.copy(center).addScaledVector(profile.sun.direction, scale*5);
   bear.visible = variant !== 'hidden';
-  const bounce = bearReviewBounce(profile, components.bounce);
+  const snowCoverage = reviewSnowCoverage(variant);
+  const bounce = bearReviewBounce(profile, components.bounce, snowCoverage);
   fur.lit(bounce.strength, bounce.ground);
-  fur.weather(variant === 'wet' ? { ...dryCoat(), wet: 1, line: 1 } : dryCoat());
+  fur.weather(reviewWetCoat(variant) ? { ...dryCoat(), wet: 1, line: 1 } : dryCoat());
   fur.use('main', camera);
   let statistics;
   if (nodes) statistics = await captureNodeFrame();
@@ -186,7 +189,7 @@ window.pb10Draw = async (name, variant = 'dry') => {
     camera: camera.matrixWorld.toArray(), projection: camera.projectionMatrix.toArray(),
     components, environmentIntensity: scene.environmentIntensity,
     sun: { direction: profile.sun.direction.toArray(), color: profile.sun.color.toArray(), intensity: sun.intensity },
-    bounce: { strength: bounce.strength, ground: bounce.ground.toArray() }, coat: fur.drawn(),
+    bounce: { strength: bounce.strength, ground: bounce.ground.toArray(), snowCoverage }, wetCoat: reviewWetCoat(variant), coat: fur.drawn(),
     ...statistics };
   } finally {
     if (device) {

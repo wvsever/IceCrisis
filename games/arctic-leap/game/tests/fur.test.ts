@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Fur, layersAsked, layersAt } from '../src/rendering/fur';
 import { furBases } from '../src/rendering/fur-base';
 import { measureLocks } from '../src/rendering/fur-locks';
-import { furnish, furShadow, furUniforms, type FurPart } from '../src/rendering/fur-shader';
+import { FUR_DIRECT_OPTICS, furnish, furShadow, furUniforms, type FurPart } from '../src/rendering/fur-shader';
 import { strandField } from '../src/rendering/fur-strands';
 import { QUALITY } from '../src/rendering/quality';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
@@ -225,7 +225,7 @@ test('optical coat response preserves the standard lighting and exposure pipelin
     material.onBeforeCompile(shader as never, null as never);
     const f = shader.fragmentShader;
     expect(f.indexOf('furShare = furSkinShare;')).toBeLessThan(f.indexOf('float dryFurRoughness'));
-    expect(f).toContain('mix(diffuse * furScattered(furLight, material.diffuseContribution), vec3(1.0), transmitted)');
+    expect(f).toContain('mix(diffuse * furScattered(directOpen, material.diffuseContribution), vec3(1.0), transmitted)');
     expect(f).toContain('RE_Direct_Physical');
     expect(f).toContain('validHalf * shine');
     expect(f).toContain('#include <tonemapping_fragment>');
@@ -281,4 +281,47 @@ test('live legacy skin retains its authored roughness and texture, fiber shells 
   expect(shader.fragmentShader).toContain('furRelief * furShare * mix');
   expect(shader.fragmentShader).toContain('BRDF_Lambert(material.diffuseContribution) * furShare;');
   fur.dispose(); body.geometry.dispose(); fur.shell.geometry.dispose(); coat.dispose(); map.dispose(); skeleton.dispose();
+});
+
+test('grazing coat openness is bounded, preserves exposed tips and weakens at distant footprints', () => {
+  // Numerical reference for the two shader recipes; not a GPU execution result.
+  const { grazingNear, grazingFar } = FUR_DIRECT_OPTICS;
+  const open = (light: number, depth: number, nl: number, far: number) => {
+    const grazing = 1 - Math.max(0, Math.min(1, nl));
+    return light * (1 - (1 - depth) * (1 - light) * grazing ** 2 * (grazingNear + (grazingFar - grazingNear) * far));
+  };
+  for (const light of [0, 0.32, 0.6, 1]) for (const depth of [0, 0.5, 1])
+    for (const nl of [-1, 0, 0.5, 1]) for (const far of [0, 0.5, 1]) {
+      const result = open(light, depth, nl, far);
+      expect(result).toBeGreaterThanOrEqual(0);
+      expect(result).toBeLessThanOrEqual(light);
+      if (nl === 1 || depth === 1 || light === 1) expect(result).toBe(light);
+      expect(open(light, depth, nl, 1)).toBeGreaterThanOrEqual(open(light, depth, nl, 0));
+    }
+  expect(open(0.5, 0.1, 0, 0)).toBeLessThan(open(0.5, 0.9, 0, 0));
+  expect(open(0.5, 0.1, 0, 0)).toBeLessThan(open(0.5, 0.1, 0.5, 0));
+});
+
+test('directional highlight filtering broadens the primary lobe without increasing its peak', () => {
+  const { farDryPower, farWetPower } = FUR_DIRECT_OPTICS;
+  for (const guard of [0, 0.5, 1]) for (const wet of [0, 0.5, 1]) {
+    const dry = 16 + 20 * guard, near = dry + (70 - dry) * wet;
+    const distant = farDryPower + (farWetPower - farDryPower) * wet;
+    for (const far of [0, 0.5, 1]) {
+      const power = near + (distant - near) * far, scale = Math.sqrt(power / near);
+      expect(power).toBeGreaterThan(0);
+      expect(power).toBeLessThanOrEqual(near);
+      expect(scale).toBeGreaterThan(0);
+      expect(scale).toBeLessThanOrEqual(1);
+      if (far === 0) expect(scale).toBe(1);
+      expect(scale / Math.sqrt(power)).toBeCloseTo(1 / Math.sqrt(near), 10);
+    }
+  }
+  const material = new MeshStandardMaterial(), shader = { ...ShaderLib.physical, uniforms: {} };
+  furnish(material, 'shell', furUniforms(null as never));
+  material.onBeforeCompile(shader as never, null as never);
+  expect(shader.fragmentShader).toContain('grazing * grazing * mix(0.75, 0.35, furFar)');
+  expect(shader.fragmentShader).toContain('sqrt(primaryPower / nearPower)');
+  expect(shader.fragmentShader).toContain('* directOpen * validHalf * shine');
+  material.dispose();
 });

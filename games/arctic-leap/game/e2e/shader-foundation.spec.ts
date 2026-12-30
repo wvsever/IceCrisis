@@ -184,6 +184,74 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         expect(Math.max(...domain.first.slice(0, 3))).toBeGreaterThan(3);
       }
       console.log('GPU-02 domain shader baselines ' + JSON.stringify(domains.map(d => d.baseline)));
+      // Separate paired cold renderers; preserve the historical domain case inventory.
+      const haze = await page.evaluate(async requested => {
+        const fixture = window as unknown as { hazeShaderWitness(backend: string): Promise<{
+          name: string; actual: string; first: number[]; second: number[]; steadyModules: number;
+          generated: { modules: number; totalCharacters: number; shaders: { stage: string; label: string; metrics: { characters: number } }[] };
+        }[]> };
+        return fixture.hazeShaderWitness(requested);
+      }, backend);
+      expect(haze.map(h => h.name)).toEqual(['haze-reference', 'haze-shared']);
+      for (const h of haze) {
+        expect(h.actual).toBe(backend);
+        expect(h.steadyModules).toBe(0);
+        expect(h.generated.modules).toBeGreaterThan(0);
+        expect(h.generated.totalCharacters).toBeGreaterThan(0);
+        expect(h.generated.shaders.some(s => s.stage.includes('fragment'))).toBe(true);
+        expect(h.first[3]).toBe(255);
+        expect(h.second[3]).toBe(255);
+        expect(h.first[0]).toBeLessThanOrEqual(1);
+        expect(h.first[1]).toBeGreaterThan(100);
+        expect(h.first[2]).toBeGreaterThan(h.first[1]!);
+        expect(h.second[0]).toBeGreaterThan(h.first[0]!);
+      }
+      const [reference, shared] = haze;
+      for (const phase of ['first', 'second'] as const) {
+        for (let channel = 0; channel < 4; channel++) {
+          expect(Math.abs(shared![phase][channel]! - reference![phase][channel]!)).toBeLessThanOrEqual(1);
+        }
+      }
+      await info.attach('wg03-haze-consolidation', { body: JSON.stringify(haze, null, 2), contentType: 'application/json' });
+      console.log('WG-03 haze consolidation ' + JSON.stringify(haze.map(h => ({ backend: h.actual, name: h.name,
+        modules: h.generated.modules, totalCharacters: h.generated.totalCharacters,
+        fragmentCharacters: h.generated.shaders.filter(s => s.stage.includes('fragment')).reduce((n, s) => n + s.metrics.characters, 0),
+        steadyModules: h.steadyModules }))));
+      const opticalParity = await page.evaluate(async requested => {
+        const fixture = window as unknown as { opticsConsolidationWitness(backend: string): Promise<{
+          name: string; actual: string; first: number[]; second: number[]; steadyModules: number;
+          generated: { modules: number; totalCharacters: number; shaders: { stage: string; metrics: { characters: number } }[] };
+        }[]> };
+        return fixture.opticsConsolidationWitness(requested);
+      }, backend);
+      expect(opticalParity.map(h => h.name)).toEqual(['optics-reference', 'optics-shared']);
+      for (const h of opticalParity) {
+        expect(h.actual).toBe(backend);
+        expect(h.steadyModules).toBe(0);
+        expect(h.generated.modules).toBeGreaterThan(0);
+        expect(h.generated.totalCharacters).toBeGreaterThan(0);
+        expect(h.generated.shaders.some(s => s.stage.includes('fragment'))).toBe(true);
+        expect(h.first[3]).toBe(255);
+        expect(h.second[3]).toBe(255);
+        // The negative cosine clamps to grazing reflectance; increasing the
+        // cosine reduces Fresnel while increasing the path raises attenuation.
+        expect(h.first[0]).toBeGreaterThan(240);
+        expect(h.first[0]).toBeGreaterThan(h.first[1]!);
+        expect(h.second[0]).toBeLessThan(h.first[0]!);
+        expect(h.second[1]).toBeLessThan(h.first[1]!);
+        expect(h.second[2]).toBeGreaterThan(h.first[2]!);
+      }
+      const [oldOptics, sharedOptics] = opticalParity;
+      for (const phase of ['first', 'second'] as const) {
+        for (let channel = 0; channel < 4; channel++) {
+          expect(Math.abs(sharedOptics![phase][channel]! - oldOptics![phase][channel]!)).toBeLessThanOrEqual(1);
+        }
+      }
+      await info.attach('wg03-optics-consolidation', { body: JSON.stringify(opticalParity, null, 2), contentType: 'application/json' });
+      console.log('WG-03 optics consolidation ' + JSON.stringify(opticalParity.map(h => ({ backend: h.actual, name: h.name,
+        modules: h.generated.modules, totalCharacters: h.generated.totalCharacters,
+        fragmentCharacters: h.generated.shaders.filter(s => s.stage.includes('fragment')).reduce((n, s) => n + s.metrics.characters, 0),
+        steadyModules: h.steadyModules }))));
       expect(errors).toEqual([]);
     } finally { await server.close(); }
   });

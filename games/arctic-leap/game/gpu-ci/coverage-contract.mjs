@@ -1,5 +1,6 @@
 import { validPlayableParity } from './playable-parity-contract.mjs';
 import { validCoreWitness } from './core-witness-contract.mjs';
+import { validPlayableLoss } from './playable-loss-contract.mjs';
 
 // Explicit inventory of merged, mandatory witnesses. Additional tests may run,
 // but deleting, filtering or skipping an inventoried test cannot pass the lane.
@@ -29,6 +30,7 @@ export function requiredProbes(suite, backend) {
     requirement('negative-paths.spec.mjs', 'non-trustworthy HTTP origin does not expose WebGPU', [{ name: 'insecure-context', bound: true, core: true }]),
     requirement('gpu01-playable.spec.mjs', 'GPU-01 explicit playable WebGPU uses the real shared game loop', [{ name: 'gpu01-playable', bound: true, playable: true }]),
     ...(backend === 'webgpu' ? [requirement('gpu10-playable-parity.spec.mjs', 'GPU-10 actual playable backends consume identical short gameplay tape', [{ name: 'gpu10-playable-parity', replayParity: true }])] : []),
+    ...(backend === 'webgpu' ? [requirement('playable-device-loss.spec.mjs', 'WG-09 actual gameplay device loss freezes state and permits a fresh native session', [{ name: 'playable-device-loss', bound: true, playableLoss: true }])] : []),
     requirement('gpu01-session.spec.mjs', 'GPU-01 built game probe verifies a real Three frame without switching gameplay', [{ name: 'gpu01-frame-probe', bound: true, gpu01: 'frame' }]),
     requirement('gpu01-session.spec.mjs', 'GPU-01 recovers a lost WebGPU session and verifies a fresh frame', [{ name: 'gpu01-device-recovery', bound: true, gpu01: 'recovery' }]),
     requirement('ocean-wave.spec.mjs', 'GPU-04 actual-backend ocean node draws change with presentation time and quality', [{ name: 'ocean-wave.json', artifact: true, bound: true, ocean: true }]),
@@ -70,6 +72,7 @@ function matches(w, value, head, backend) {
   if (w.bound && (value.head !== head || (value.requested !== backend && !w.brash && !w.farBerg))) return false;
   if (w.actual && value.actual !== w.actual) return false;
   if (w.status && value.status !== w.status) return false;
+  if (w.playableLoss) return validPlayableLoss(value, head);
   if (w.core && !validCoreWitness(w.name, value, backend)) return false;
   if (w.gameStartup) return ['backend-observed-startup-only', 'fallback-observed-not-qualified'].includes(value.status)
     && ['webgpu', 'webgl2'].includes(value.actual) && value.sessions?.length === 2

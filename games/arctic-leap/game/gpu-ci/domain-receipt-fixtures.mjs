@@ -5,14 +5,37 @@ import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
 export function newDomainValue(w, head, backend) {
   const base = { head, requested: backend, actual: backend, status: 'verified', errors: [], external: [] };
   const frame = { requested: backend, actual: backend, draws: 1, triangles: 2, distinctColors: 17 };
+  if (w.playableLoss) {
+    const snap=(tick,frames,phase='ready')=>({actual:'webgpu',paused:phase==='lost',
+      graphics:{backend:'webgpu',phase,gpuFailure:phase==='lost'?'Device lost':null,gpuFramesCompleted:frames,nodePresentedFrames:frames,
+        startup:{requested:'webgpu',selected:'webgpu',reason:'native-webgpu'}},
+      state:{tick,bear:{floe:0},score:{fish:0}},drawn:{passes:{main:{calls:1,triangles:1}}},seed:123});
+    const frozen=snap(12,3,'lost'),fresh=snap(2,1);
+    return {...base,status:'terminal-loss-fresh-session',fixture:'diagnostic-shapes',lossReason:'destroyed',
+      before:snap(10,2),frozen,afterInput:structuredClone(frozen),afterResume:structuredClone(frozen),afterRestart:structuredClone(frozen),
+      disposed:{phase:'disposed',canvasDetached:true,state:structuredClone(frozen.state)},
+      oldAfterFresh:{phase:'disposed',state:structuredClone(frozen.state)},
+      fresh,freshFinal:snap(6,4),distinctDevice:true,distinctCanvas:true,distinctView:true,
+      freshDisposed:{phase:'disposed',canvasDetached:true},freshLossReason:'destroyed'};
+  }
   if (w.core) {
     const browser = {schema:1,browser:'synthetic-browser',environment:'CPU-runner software graphics; no hardware performance claim'};
     if (w.name === 'capability') return { ...base,...browser,secureContext:true,error:null,
       ...(backend==='webgpu'?{adapter:{isFallbackAdapter:true},checks:{pixel:[255,0,0,255],compilation:[],
         compute:42,validation:null,uncaptured:[],deviceLoss:'destroyed',reinitialize:true}}:
         {renderer:'SwiftShader',checks:{pixel:[255,0,0,255]}}) };
-    if (w.name === 'game-startup') return {...base,...browser,secureContext:true,actual:'webgl2',sessions:['webgl2','webgl2'],
-      status:backend==='webgpu'?'fallback-observed-not-qualified':'backend-observed-startup-only'};
+    if (w.name === 'game-startup') {
+      const fault={installed:true,calls:[{adapter:true,method:'requestDevice'}]};
+      return {...base,...browser,secureContext:true,actual:backend,sessions:[backend,backend],
+        status:'backend-observed-startup-only',startupSelections:[1,2].map(()=>({requested:'auto',
+          reason:backend==='webgpu'?'native-webgpu':'api-unavailable'})),
+        ...(backend==='webgpu'?{injectedFailure:{kind:'request-device-rejection',fixture:'diagnostic-shapes',
+          automatic:{fault,actual:'webgl2',graphics:{backend:'webgl2',phase:'ready',startup:{requested:'auto',
+            selected:'webgl2',reason:'initialization-failed'}},seed:123,tick:2,passes:{main:{calls:1,triangles:1}},
+            canvasCount:1,titleHidden:true,problemHidden:true},disposed:{phase:'disposed',detached:true},
+          forced:{fault:structuredClone(fault),problem:'Experimental WebGPU startup failed: initialization-failed',canvasCount:0,
+            titleHidden:false,gameHidden:true,hasDebugView:false,startEnabled:true}}}: {})};
+    }
     if (w.name === 'negative-shader-paths') return {...base,invalidShaderRejected:true,recovered:true,
       ...(backend==='webgpu'?{rejected:true,messages:[{type:'error',message:'invalid shader'}],validation:'invalid shader',subsequentError:null}:
         {log:'invalid shader',error:0,pixel:[0,255,0,255]})};

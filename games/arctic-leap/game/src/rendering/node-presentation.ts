@@ -4,6 +4,7 @@ import { renderOutput, texture, vec4 } from 'three/tsl';
 import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
 import type { Stats } from './stats';
+import { ResolutionTiming } from './resolution-timing';
 
 /**
  * A playable frame has two explicitly ordered passes. Keep linear HDR scene
@@ -29,8 +30,11 @@ export class NodePresentation {
   private compiled = false;
   private presented = 0;
   private readonly timer: GPUTimer;
-  /** Receives the milliseconds that the graphics card spent on a finished picture, if it can tell. */
-  onTime?: (milliseconds: number) => void;
+  private readonly resolutionTiming = new ResolutionTiming();
+  /** Return true if the sample selected a new resolution, immediately fencing old queries. */
+  onTime?: (milliseconds: number) => boolean | void;
+  /** Actual render or canvas dimensions changed, so the adaptation window must restart. */
+  onResolutionChange?: () => void;
   get completedFrames() { return this.presented; }
   stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
@@ -42,6 +46,7 @@ export class NodePresentation {
     const w = Math.max(1, Math.round(width * share)), h = Math.max(1, Math.round(height * share));
     if (this.disposed) return { width: w, height: h };
     if (w !== this.target.width || h !== this.target.height) this.target.setSize(w, h);
+    if (this.resolutionTiming.resize(w, h, width, height)) this.onResolutionChange?.();
     return { width: w, height: h };
   }
 
@@ -86,6 +91,7 @@ export class NodePresentation {
     if (!this.live()) return false;
     this.stage = 'present';
     this.show(renderer);
+    const generation = this.resolutionTiming.generation;
     const time = this.timer.end();
     const submitted = began === undefined ? undefined : performance.now();
     if (submitted !== undefined) timing?.cpuSubmission(submitted - began!);
@@ -96,7 +102,9 @@ export class NodePresentation {
     void time.then(measured => {
       const live = this.live();
       tracked?.queryFinished(live ? measured?.delta : undefined);
-      if (!first && measured && live) this.onTime?.(measured.delta);
+      if (!first && measured && live) {
+        this.resolutionTiming.accept(generation, () => this.onTime?.(measured.delta));
+      }
     }, () => { tracked?.queryFinished(undefined); });
     await device.queue.onSubmittedWorkDone();
     if (!this.live()) return false;

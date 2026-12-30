@@ -53,11 +53,17 @@ The dependency-free read-only `factory/polar_bear_stages.cjs` validator checks e
 
 Run from repository root: `node games/arctic-leap/factory/polar_bear_stages.cjs DEV $(git rev-parse HEAD)` (substitute TST or PRD). EMPTY is an inventory result, not a valid build selection. VERIFIED_BYTES_ONLY is not qualification. Populated PRD is rejected until trusted production verification exists. All three initial pointers are empty; no legacy binary is registered as an integrated revision.
 
+## Local runtime selection (ENV-02)
+
+Explicit local Vite development-server selection uses `ARCTIC_LEAP_BEAR_STAGE=DEV` or `TST` and optional exact `ARCTIC_LEAP_BEAR_COMMIT` (defaults to HEAD). See [game instructions](../game/README.md#staged-polar-bear-preview-env-02). Node tooling uses the ENV-01 byte verifier, verifies runtime readback, rejects URI-backed GLB resources, and serves the pinned bear only from a digest-addressed local endpoint. The browser never imports Factory code. Local derivatives are regenerated only for the selected bear. Empty or invalid selections, drafts, PRD, non-loopback serving and staged static builds are rejected. The unconfigured legacy mode remains unchanged until migration.
+
+This is an isolated preview, not qualification: a TST record identifies its recorded game commit/settings/backend but the preview does not attest that the live checkout or actual browser matches. Exact build/runtime verification and deployment isolation remain separate.
+
 ## Build and deployment contract (implementation pending)
 
 Use an explicit build-stage selector; local development/demo and ordinary integration tests default to DEV, acceptance and release qualification select TST, and release builds require PRD. Resolve exact stage records and verify hashes/dependencies before packaging. Reject missing, invalid, cross-stage or unqualified production selection; no silent fallback to DEV/TST. Non-release packages must be clearly marked and isolated from production deployment. Keep Factory and game code independent: game consumes resolved asset data only. Do not expose editable masters or review evidence in runtime bundles. No new paid service or external runtime dependency.
 
-This documentation does not implement a selector, build guard, packaging mechanism, CI gate, trusted receipt service or runtime replacement. Implement and verify these through separate scoped engineering PRs before loading staged assets or enabling release. Existing approved models and runtime remain unchanged.
+ENV-02 provides explicit local preview selection only. Static build guards, packaging, CI gates, trusted receipt service and production runtime replacement remain unimplemented. Implement and verify these through separate scoped engineering PRs before loading staged assets or enabling release. Existing approved models and runtime remain unchanged.
 
 ## Initial migration
 
