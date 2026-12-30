@@ -347,6 +347,6 @@ test('recovery transfers an interrupted airborne blend and continues the same cl
 
 test('restore rejects an incompatible authored animation inventory', () => {
   const { animation } = setup(), snapshot = animation.snapshot();
-  snapshot.clips[0]!.duration += 1;
+  snapshot.clips.clips[0]!.duration += 1;
   expect(() => animation.restore(snapshot)).toThrow('clip mismatch');
 });
