@@ -22,12 +22,25 @@ jq '.phases[] | select(.name == "preflight") | .baseline' /tmp/adult-pair-plan.j
   gh workflow run arctic-leap-visual-playtesting.yml --repo wvsever/IceCrisis --ref main --json
 ```
 
-Repeat for correction, and only after both preflights pass, the gameplay and anatomy-preview phases. Verify workflow ref/interface compatibility with the chosen game checkout. Record run IDs and attempt numbers, not a moving latest link. Each side uses both actual backends and a fresh isolated build. Do not equate preflight success with browser success.
+Repeat for correction, and only after both preflights pass, wave 1 (gameplay and anatomy-slice) before selectively proceeding to later waves. Verify workflow ref/interface compatibility with the chosen game checkout. Record run IDs and attempt numbers, not a moving latest link. Each side uses both actual backends and a fresh isolated build. Do not equate preflight success with browser success.
 
 ## #668 prioritized comparison
 
-Historical #668 legacy rear gameplay observation concerns rounded, indistinct hind feet, not proven absence of claws. Compare the adult pair first: seed 20261227, tick 0, steady camera, low daylight, 1920x1080 DPR 1; keep original gameplay frames and matched rear and bilateral paw preview images. Use actual neutral reference/geometry/features/metrics/skeleton cases when VPT-01A exposes the appropriate bounded catalogue slices; the full catalogue currently contains explicit unsupported cases. Request those slices from VPT-01A/C instead of reclassifying or bypassing unsupported cases. Preview is not neutral orthographic evidence. WebGL2-only diagnostic overlays must not be presented as WebGPU captures. Capture locomotion/catch/recovery via existing animation slices separately; preserve actual clip/time/contact, camera, settings and replay receipts.
+Historical #668 legacy rear gameplay observation concerns rounded, indistinct hind feet, not proven absence of claws. Compare the adult pair first: seed 20261227, tick 0, steady camera, low daylight, 1920x1080 DPR 1; keep original gameplay frames and matched rear and bilateral paw preview images. The current VPT-01A interface exposes bounded neutral, isolated, geometry, feature, metrics and topology routes. Use the planner waves below instead of the full catalogue, which contains explicit unsupported cases. Preview is not neutral orthographic evidence. WebGL2-only diagnostic overlays must not be presented as WebGPU captures. Capture locomotion/catch/recovery via existing animation slices separately; preserve actual clip/time/contact, camera, settings and replay receipts.
 
 For each matched case verify exact game checkout, actual loaded GLB and derivative hashes, selected stage, revision, Factory commit, actual backend, presented LOD/material/groom and PNG dimensions/hash. Inspect original lossless PNGs; use VPT-01G comparator and reject mismatched configurations, missing cases or inaccessible originals. Compare per-backend, never substitute one backend's evidence. Route actual remaining anatomy/groom findings to PB-05/PB-08/PB-09/PB-11 and independent acceptance to PB-12; VPT-01H owns infrastructure acceptance. No promotion or anatomy changes in this workstream.
 
 Completion requires original matched adult images, actual technical runtime evidence and observable correction/regression assessment. A plan or synthetic fixture pass is not qualification.
+
+## Capture waves (planner revision 2)
+
+| Wave | Paired routes | Backend |
+| --- | --- | --- |
+| 0 | Build preflight | Both selections; no browser rendering |
+| 1 | Targeted gameplay, anatomy:slice | Both |
+| 2 | Preview, isolated coat, isolated geometry | Both |
+| 3 | Reference, features, extended, geometry, metrics | Both |
+| 4 | Isolated topology, wireframe, skeleton | WebGL2 only |
+| 5 | Locomotion, catch, recovery | Both |
+
+The planner emits 17 separate phase pairs, not an instruction to dispatch all 34 runs at once. Begin with wave 0, then wave 1; select later routes based on findings, retain identical settings and inspect both sides before extending coverage. The `evidenceImport` field identifies the currently supported VPT-01G importer routes (targeted gameplay and anatomy:slice) versus additional archives requiring independent verification/review. Do not pass an unsupported archive to the slice importer or label its output as complete. Coordinate broader importer coverage with VPT-01G. The existing game test command now executes the planner regression fixtures; it does not dispatch browser capture. A new stage revision is still required before real adult evidence can exist.
