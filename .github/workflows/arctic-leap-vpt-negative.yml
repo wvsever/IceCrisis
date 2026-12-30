@@ -52,6 +52,7 @@ jobs:
           cache: npm
           cache-dependency-path: games/arctic-leap/game/package-lock.json
       - name: Build exact non-release checkout once
+        id: build
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
@@ -62,6 +63,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: arctic-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/arctic-leap/game/package-lock.json') }}
       - name: Install pinned Chromium
+        id: chromium
         run: |
           if npx playwright install-deps chromium --dry-run; then
             npx playwright install chromium
@@ -73,7 +75,7 @@ jobs:
           GPU_CI_BACKEND: webgpu
         run: xvfb-run -a -s '-screen 0 1920x1080x24' npx --no-install playwright test --config playwright.visual-capture-negative.config.mjs --forbid-only
       - name: WebGL 2 negative browser qualification
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'
         env:
           GPU_CI_BACKEND: webgl2
         run: npx --no-install playwright test --config playwright.visual-capture-negative.config.mjs --forbid-only
