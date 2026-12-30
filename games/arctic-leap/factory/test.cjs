@@ -35,6 +35,10 @@ test('closure rejects conflicting transitive revisions but allows independent al
   assert.equal(dependencyClosure('right:r',deps).get('leaf'),'b');
   deps.set('right:r',[dep('leaf','a')]);
   assert.equal(dependencyClosure('root:r',deps).size,4);
+  // An older revision of the root is a different key, but the same asset ID.
+  deps.set('root:older',[]);
+  deps.set('leaf:a',[dep('root','older')]);
+  assert.throws(()=>dependencyClosure('root:r',deps),/Conflicting dependency revisions: root/);
   deps.set('leaf:a',[dep('root','r')]);
   assert.throws(()=>dependencyClosure('root:r',deps),/Dependency cycle/);
 });

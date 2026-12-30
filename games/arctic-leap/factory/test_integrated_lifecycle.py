@@ -795,5 +795,30 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Conflicting dependency revisions"):
                 preview.build(preview.GitSource(api.main(), Path(tmp)), {"ice":left,"water":right})
 
+    def test_dependency_on_older_root_revision_refused_everywhere(self):
+        # The two root revisions are distinct (ID, revision) pairs, so only a
+        # one-revision-per-ID closure rule can detect this selection.
+        with tempfile.TemporaryDirectory() as tmp:
+            api = LocalGitAPI(Path(tmp))
+            older, old_files = fixture("game-hud", label="Older synthetic root")
+            api.install(old_files)
+            ice, ice_files = fixture("ice", [("game-hud",older)])
+            api.install(ice_files)
+            newer, files = fixture("game-hud", [("ice",ice)], label="Newer synthetic root")
+            count = api.ref_writes
+            with self.assertRaisesRegex(ValueError, "Conflicting dependency revisions: game-hud"):
+                pub.publish(api, api.main(), files, MANIFEST)
+            self.assertEqual(api.ref_writes, count)
+            # Distribution refuses it even if such bytes reached the tree.
+            _, _, path = pub.describe(files, SPECS)
+            (Path(tmp)/path).mkdir(parents=True)
+            for name, data in files.items():
+                (Path(tmp)/path/name).write_bytes(data)
+            api.git("add", path)
+            api.git("commit", "-m", "Synthetic unpublished candidate")
+            # Its traversal is keyed by asset ID, so the same defect reads as a cycle.
+            with self.assertRaisesRegex(ValueError, "Dependency cycle"):
+                preview.build(preview.GitSource(api.main(), Path(tmp)), {"game-hud":newer})
+
 if __name__ == "__main__":
     unittest.main()
