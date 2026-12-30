@@ -39,6 +39,8 @@ jobs:
           run-id: '52829994658'
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/fr2-08-source
+          # artifact-ids extraction otherwise nests files under the artifact name.
+          merge-multiple: true
       - uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
