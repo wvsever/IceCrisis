@@ -1127,6 +1127,7 @@ jobs:
               3: ("verified-served-build-decoded-instance-and-backend", 1),
               4: ("verified-served-build-decoded-material-bindings-and-backend", 2),
               5: ("verified-served-build-decoded-fur-pipeline-and-backend", 3),
+              6: ("verified-served-build-scene-assets-fur-and-backend", 3),
           }
           def pinned_provenance_schema(source):
               matches = re.findall(r"return\s*\{\s*schemaVersion:\s*([0-9]+),\s*status:\s*'([^']+)'", source)
@@ -1188,6 +1189,11 @@ jobs:
                                       w.get("materialVariantIdentity") == "authorized-source-or-presentation-variant"
                                       and w.get("textureVariantIdentity") == "decoded-source-pixel-digests-and-live-slot-identity"))
                                   and (expected_schema < 5 or w.get("furPipelineIdentity") == "procedural-volume-digest-and-registered-shader-configuration")
+                                  and (expected_schema < 6 or (
+                                      w.get("sceneAssetIdentity") == "decoded-attached-source-geometry-and-backend-readiness"
+                                      and w.get("bearInstance") == c["frame"].get("bearProvenance")
+                                      and len(w["bearInstance"].get("sceneAssets", [])) > 1
+                                      and w["bearInstance"].get("readiness", {}).get("backend") == backend))
                                   for w, c in zip(witnesses, receipt["captures"])),
                           "Inconsistent per-frame VPT-01F provenance")
               cases = receipt["captures"]
