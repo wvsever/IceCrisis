@@ -37,6 +37,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 - The ice itself shows the way. Headlands narrow the channel, mostly on the inside of bends, and broken ice is piled up highest on them and on the outside of bends.
 - Each part of the lap has its landmark: the arch at the start, a glacier front, dark cliffs with gulls, and a tunnel through the ice. Seals lie along the banks. None of these can be hit.
 - Four icebergs have run aground in the middle: pass on either side. Lumps of clear ice and loose floes lie in the way too; the map shows only the icebergs.
+- Ice breaks off the glacier and the cliffs, about every nine seconds at each. It cracks and shakes loose first. The splash sends out waves that lift, turn and push boats, and the ice that comes up again throws them aside.
 - Fish leap out of the water at eight places. Rings in the water show where. Drive close enough and your bear catches one: 2.5 seconds of extra speed. The nearest bear gets the fish, which stays away for 6 seconds after that.
 - Slush along the banks slows a boat down.
 - Boats bump each other and all of this ice. Boats that have finished no longer touch anyone.
@@ -50,6 +51,7 @@ If the link does not open for others, the firewall of the computer is the usual 
 - `src/net/pilot.ts` hides the delay: it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.
 - Where a fish is follows from the time in the race alone (`src/sim/fish.ts`); the server only passes on which ones were caught.
 - The banks and everything a boat can hit are in `src/sim/track.ts`; the drawing follows from the same numbers. The tests check that there is always a way through.
+- When and where ice falls follows from the time in the race and a number the server draws for each race (`src/sim/calving.ts`). The shader of the water uses the same waves as the rules; `src/view/calving.ts` draws the blocks.
 - `src/view/land.ts` holds the mountains, landmarks, seals, gulls and snow in the air. It only draws; the rules know nothing of it.
 - `src/view/hull.ts` holds the boat. All boats share its shapes; only the paint and the number differ.
 - `src/view` draws with Three.js on WebGL 2. Only your own bear has fur, which costs the most to draw. A computer that cannot keep up gets fewer pixels.

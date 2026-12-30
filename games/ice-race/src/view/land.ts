@@ -107,6 +107,8 @@ function gull() {
 
 export class Land {
   readonly root = new Group();
+  /** The glacier and the cliffs, from which ice falls. */
+  readonly walls: Mesh[];
   private readonly time = { value: 0 };
   private readonly birds: InstancedMesh;
   private readonly flights: { x: number; z: number; r: number; y: number; speed: number; phase: number }[] = [];
@@ -116,7 +118,7 @@ export class Land {
     const rock = iceMaterial(noise, { light: 0x5f5d5b, deep: 0x1e2327, glow: 0, rough: 0.55, snow: 1 }), far = iceMaterial(noise, { light: 0x59636e, deep: 0x27323d, glow: 0, rough: 0.7, snow: 1, scale: 0.16 });
     const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x1f74a6, glow: 0.14, snow: 0.95 });
     const show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; this.root.add(o); return o; };
-    show(mountains(), far, false); show(glacier(), blue); show(cliffs(), rock); show(tunnel(), blue);
+    show(mountains(), far, false); this.walls = [show(glacier(), blue), show(cliffs(), rock)]; show(tunnel(), blue);
 
     // Seals, each turned a little towards the water.
     let seed = 11; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

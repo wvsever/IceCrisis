@@ -46,7 +46,7 @@ describe('pilot', () => {
     expect(Math.max(...apart)).toBeLessThan(25); expect(Math.min(...apart)).toBeGreaterThanOrEqual(0);
   });
   it('waits when the server falls silent', () => {
-    const p = new Pilot(0); p.hear({ t: 'state', tick: 1, ack: 0, fish: [], keys: [4], boats: [[0, 0, 0, 5, 0, 0, 0, 0, 0, 0]] });
+    const p = new Pilot(0); p.hear({ t: 'state', tick: 1, ack: 0, fish: [], seed: 1, keys: [4], boats: [[0, 0, 0, 5, 0, 0, 0, 0, 0, 0]] });
     for (let n = 0; n < 500; n++) p.tick(1, 0);
     expect(p.race!.tick).toBe(61);
   });
