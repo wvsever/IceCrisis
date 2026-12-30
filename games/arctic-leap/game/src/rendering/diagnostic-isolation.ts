@@ -46,7 +46,7 @@ export class DiagnosticIsolation {
         background.toArray().some(value => value !== ISOLATED_BACKGROUND) ||
         scene.fog !== null || scene.fogNode != null || !scene.environment)
       throw Error('Unexpected isolated diagnostic scene presentation');
-    return { mode: 'isolated', backgroundLinearRGB: background.toArray(), fogDisabled: true,
+    return { mode: 'isolated', backgroundLinearRGB: [background.r, background.g, background.b], fogDisabled: true,
       environmentLightingRetained: true, hiddenRootCount: hidden.length, visibleBearRoot: true, visibleOverlay: !!overlay };
   }
 }

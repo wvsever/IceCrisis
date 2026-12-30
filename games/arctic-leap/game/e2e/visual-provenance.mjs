@@ -2,6 +2,8 @@
  * The caller has already checked response bodies against the static build and
  * the stage selector. Do not equate transport integrity with per-mesh visibility.
  */
+import { verifyServedBuild } from './served-build.mjs';
+
 const hex = (value, length) => typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value);
 const require = (condition, message) => { if (!condition) throw Error('VPT provenance: ' + message); };
 const bear = 'models/polar-bear-cub';
@@ -89,13 +91,14 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       environment, groomingReport: frame.drawn.hair ?? null, quality: frame.drawn.quality,
       bearInstance: witness, lodIdentity: 'observed-source-geometry-membership', materialVariantIdentity: 'observed-direct-bindings', textureVariantIdentity: 'observed-direct-slots-not-content-hashes' };
   });
-  return { schemaVersion: 2, status: 'verified-decoded-instance-and-backend', checkout: evidence.checkout,
+  const servedBuild = verifyServedBuild(evidence.servedBuild, build);
+  return { schemaVersion: 3, status: 'verified-served-build-decoded-instance-and-backend', servedBuild, checkout: evidence.checkout,
     buildInventorySha256: build.digest, stageReceiptSha256: evidence.stageManifestSha256,
     model: { ...model, observedGlbSha256: loaded.get(bear + '.glb').sha256,
       observedLevelsSha256: loaded.get(bear + '.levels').sha256, observation: 'decoded-buffer-and-live-instance-matched' },
     browser: evidence.browser, userAgent: evidence.userAgent, frames,
     limitations: ['Live decoded source and geometry membership, direct material/texture slots and coat counts are observed; no per-pixel GPU visibility, full shader identity or procedural texture-content attestation.',
-      'Static build inventory and served stage receipt are not full executed-script byte attestation.',
+      'HTTP response bodies were matched before delivery; this does not attest individual JavaScript execution paths, inline blob contents or GPU execution.',
       'Synthetic frame clock and software rendering do not qualify physical hardware performance.',
       'No independent visual acceptance or production authority.'] };
 }

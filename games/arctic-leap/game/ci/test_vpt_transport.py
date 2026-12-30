@@ -116,3 +116,31 @@ class ProvenanceTests(unittest.TestCase):
     def test_missing_provenance(self):
         self.receipt.pop('provenance')
         self.assertEqual(self.verify()['status'], 'historical-provenance-unavailable')
+
+    def test_decoded_schema_2(self):
+        p = self.receipt['provenance']
+        p.update(schemaVersion=2, status='verified-decoded-instance-and-backend')
+        witness = dict(tick=0, instance=dict(source=dict(glbSha256='b'*64)))
+        p['frames'][0]['bearInstance'] = witness
+        self.receipt['captures'][0]['frame']['bearProvenance'] = copy.deepcopy(witness)
+        self.assertEqual(self.verify()['schemaVersion'], 2)
+        witness['tick'] = 1
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_served_schema_3(self):
+        p = self.receipt['provenance']
+        p.update(schemaVersion=3, status='verified-served-build-decoded-instance-and-backend')
+        witness = dict(tick=0, instance=dict(source=dict(glbSha256='b'*64)))
+        p['frames'][0]['bearInstance'] = witness
+        self.receipt['captures'][0]['frame']['bearProvenance'] = copy.deepcopy(witness)
+        rows = [dict(path=path, type=kind, status=200, bytes=42, sha256='e'*64)
+                for path, kind in [('index.html', 'document'), ('assets/main.js', 'script'), ('assets/main.css', 'stylesheet')]]
+        self.receipt['build']['files'] = [{k: row[k] for k in ('path', 'bytes', 'sha256')} for row in rows]
+        p['servedBuild'] = dict(schemaVersion=1, status='verified-before-delivery', buildInventorySha256='d'*64,
+                                responseCount=len(rows), responses=rows,
+                                responseLedgerSha256=sha(json.dumps(rows, separators=(',', ':')).encode()))
+        self.assertEqual(self.verify()['schemaVersion'], 3)
+        rows[1]['sha256'] = 'f'*64
+        with self.assertRaises(ValueError):
+            self.verify()

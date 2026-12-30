@@ -50,6 +50,14 @@ async function buildEvidence(expected, directory) {
   };
 }
 
+/** Freeze the selected static build before the browser receives any resources. */
+export async function captureBuildInventory(expected, staged) {
+  if (staged !== undefined && staged !== 'DEV' && staged !== 'TST') throw Error('Invalid capture stage');
+  const build = await buildEvidence(expected, staged ? join(game, 'dist-staged', staged.toLowerCase()) : join(game, 'dist'));
+  if (build.status !== 'hashed-static-build') throw Error('Capture requires exact build identity');
+  return build;
+}
+
 /** Verify the response bodies observed in one completed startup against the static inventory.
  * A request URL, response header or bundled file alone is insufficient. */
 export function verifyAssetReceipts(expectedPaths, receipts, files) {
