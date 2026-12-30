@@ -19,7 +19,7 @@ Guard-relief-v4 modifies 2,576/3,450 cards (maximum displacement 0.0278067342 m 
 
 ## Defect disposition
 
-- **FR2-08-A / throat, high:** sharp triangular marks under the jaw persist in both original cards-off images and disappear in clay. Not explained by guard cards; coat texture/normal/shading interaction is suspected, not proved. FR2-09 and FR2-04/05 should inspect underlying maps and geometry; do not keep shortening throat cards to address this defect. Original guard face-cards-off.png SHA-256 5b94d98fa9582f5326816f5f781341dbce64ccd04cd67929acab95e6d1de19ac (see original manifest for variant-specific hashes).
+- **FR2-08-A / throat, high:** sharp triangular marks under the jaw persist in both original cards-off images and disappear in clay. Not explained by guard cards; coat texture/normal/shading interaction is suspected, not proved. FR2-09 and FR2-04/05 should inspect underlying maps and geometry; do not keep shortening throat cards to address this defect. Original guard face-cards-off.png SHA-256 3b91ca82c13bcd2999702cc6cc8e7934a41071155944c8d5c786b95654cf28f9 (see original manifest for variant-specific hashes).
 - **FR2-08-B / flank and chest, high:** visible dark streaks and coarse planar tufts with cards; much smoother with cards hidden. V4 reduces but does not resolve them. Side, front and rear controls are primary evidence.
 - **FR2-08-C / distal limb transition, high:** conspicuous dark tapered card roots on forelimbs and hindlimbs, absent with cards hidden. Paw silhouette and pad/claw anatomy are independent issues for FR2-06. Do not mask them with longer fur.
 
