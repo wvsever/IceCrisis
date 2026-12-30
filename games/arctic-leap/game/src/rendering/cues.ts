@@ -6,7 +6,7 @@ import { clamp, type Vec3 } from '../simulation/math';
 import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
 import type { JumpPrediction } from '../simulation/simulation';
 import { fishRipple } from './fish-ripple';
-import { createNodeMark } from './cue-node';
+import type { NodeScene } from './node-scene';
 import { BEAR_CLEARANCE, landingMarkSize, TRAJECTORY_DOTS, visitTrajectoryDots } from './cue-layout';
 
 const VERDICT_COLOR = { safe: 0x3ddc84, uncertain: 0xffc53d, water: 0xff5a4f } as const;
@@ -83,11 +83,11 @@ class Mark {
   readonly group = new Group();
   private readonly uniforms;
 
-  constructor(plane: PlaneGeometry, color: number, outline: number, through: number, nodes: boolean) {
+  constructor(plane: PlaneGeometry, color: number, outline: number, through: number, nodes?: NodeScene) {
     this.uniforms = { uShape: { value: SHAPE.ring as number }, uColor: { value: new Color(color) }, uOpacity: { value: 1 }, uOutline: { value: outline }, uSize: { value: 1 } };
     if (nodes) {
       const add = (hidden: boolean) => {
-        const owner = createNodeMark(hidden);
+        const owner = nodes.createNodeMark(hidden);
         const mesh = new Mesh(plane, owner.material);
         mesh.renderOrder = 5;
         if (hidden) mesh.name = 'through';
@@ -145,7 +145,7 @@ export class Cues {
   private left = 0;
 
   /** Strength makes the preview brighter at night; node selection is independent. */
-  constructor(private readonly course: Course, private readonly strength = 1, nodes = false) {
+  constructor(private readonly course: Course, private readonly strength = 1, nodes?: NodeScene) {
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.fish = course.fish.map(() => new Mark(plane, 0xffffff, 0, 0.3, nodes));
     this.landing = new Mark(plane, 0xffffff, 0.016, 0.2, nodes);

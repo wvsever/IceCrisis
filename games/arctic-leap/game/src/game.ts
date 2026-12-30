@@ -10,6 +10,7 @@ import { releasePreview } from './feedback/release-preview';
 import { Hud } from './rendering/hud';
 import { QUALITY, type QualityName } from './rendering/quality';
 import { SceneView } from './rendering/scene';
+import type { NodeScene } from './rendering/node-scene';
 import { WebGPUGraphics } from './rendering/webgpu-graphics';
 import { admitBackend, AUTOMATIC_WEBGPU_ENABLED, type BackendRequest, type StartupSelection } from './rendering/backend-selection';
 import { environmentFallback, initializeNativeEnvironment } from './rendering/native-environment-startup';
@@ -43,6 +44,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   // The sounds are made beside all the rest, and are needed last. Opening them never fails.
   const opening = Sound.open(options.audio, host, !!options.onDebug);
   let nodes: WebGPUGraphics | undefined;
+  let parts: Promise<NodeScene> | undefined;
   let scene: SceneView;
   let startup: StartupSelection;
   let constructed: SceneView | undefined;
@@ -52,10 +54,17 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     const dimensions = startupDimensions(container, { width: window.innerWidth, height: window.innerHeight,
       density: devicePixelRatio }, QUALITY[options.quality ?? 'medium']);
     const admission = await admitBackend(options.graphicsBackend ?? 'auto', AUTOMATIC_WEBGPU_ENABLED,
-      !profile.night, dimensions.textureDimension, () => WebGPUGraphics.openForGame(undefined, dimensions.textureDimension));
+      !profile.night, dimensions.textureDimension, () => {
+        parts = import('./rendering/node-scene');
+        parts.catch(() => {});
+        return WebGPUGraphics.openForGame(undefined, dimensions.textureDimension);
+      });
     startup = admission.selection;
     nodes = admission.session;
-    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes);
+    const loaded = nodes && await parts;
+    if (nodes && !loaded) throw Error('Native scene materials were not loaded');
+    // Read the active session anew so rejected native scenes rebuild in WebGL.
+    const buildScene = () => new SceneView(container, assets, course, QUALITY[options.quality ?? 'medium'], !!options.onDebug, profile, nodes && loaded ? { graphics: nodes, parts: loaded } : undefined);
     if (nodes) {
       // Bound the environment bake before input, simulation or game visibility.
       const native = nodes;
@@ -199,9 +208,11 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       },
       restore: (candidate: SceneView) => candidate.restoreRecoveryHistory(history),
       acquire: async (signal: AbortSignal) => {
+        const parts = await import('./rendering/node-scene');
+        signal.throwIfAborted();
         const assets = await loadAssets(host, signal);
         return ownRecoverySceneSource(assets, (staging, library, graphics) =>
-          new SceneView(staging, library, course, quality, !!options.onDebug, profile, graphics));
+          new SceneView(staging, library, course, quality, !!options.onDebug, profile, { graphics, parts }));
       },
     };
     const result = await recovery.recover(generation, signal => prepareRecoveryScene(request, signal), candidate => {
