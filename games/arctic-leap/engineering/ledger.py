@@ -42,6 +42,11 @@ def issue_id(value):
     require(type(value) is int and 0 < value <= 2147483647,"INVALID_ISSUE")
     return value
 
+# Production bytes: never an engineering scope, nor a changed path of one.
+# The shipped models need the owner's approval for each replacement.
+PRODUCTION_ROOTS=("games/arctic-leap/assets","games/arctic-leap/candidates",
+                  "games/arctic-leap/game/public/models")
+
 def paths(values):
     require(isinstance(values,list) and 0 < len(values) <= 64,"INVALID_SCOPE")
     for value in values:
@@ -52,7 +57,7 @@ def paths(values):
                  value.startswith(".github/workflows/arctic-leap-")),
                 "INVALID_SCOPE")
         require(not any(value == root or value.startswith(root + "/")
-                        for root in ("games/arctic-leap/assets", "games/arctic-leap/candidates")),
+                        for root in PRODUCTION_ROOTS),
                 "PRODUCTION_SCOPE")
     return sorted(set(values))
 
