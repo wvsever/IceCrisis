@@ -12,7 +12,7 @@ export class Batch {
   /** Adds a geometry, moved by the matrix. The geometry itself is not changed. */
   put(material: Material, geometry: BufferGeometry, matrix?: Matrix4): this {
     const g = geometry.clone(); if (matrix) g.applyMatrix4(matrix);
-    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'fade'].includes(name)) g.deleteAttribute(name);
     const count = g.attributes.position!.count; g.morphAttributes = {}; g.clearGroups();
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) g.setAttribute('uv', new BufferAttribute(new Float32Array(count * 2), 2));

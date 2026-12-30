@@ -19,7 +19,7 @@ type Fittings = Record<Room, { still: Shared; moving: () => Shared }>;
 const fittings = new WeakMap<Stage, Fittings>();
 function fittingsOf(stage: Stage): Fittings {
   let all = fittings.get(stage); if (all) return all;
-  const mirror = new Mirror(stage), letters = signs();
+  const mirror = new Mirror(), letters = signs();
   all = Object.fromEntries((Object.keys(ROOMS) as Room[]).map((name) => { const light = new RoomLight(stage, name, ...ROOMS[name], mirror); let moving: Shared | undefined; return [name, { still: shared(stage, light, letters), moving: () => moving ??= shared(stage, light, letters, true) }]; })) as Fittings;
   // Screens and small lamps go dark with the power.
   stage.each(({ seconds }) => { const on = stage.game.powerOff ? 0 : 0.9; letters.lit.emissiveIntensity += (on - letters.lit.emissiveIntensity) * Math.min(1, seconds * 4); });
@@ -52,5 +52,6 @@ export function shipInside(stage: Stage, walls: Record<Room, BufferGeometry>) {
     rooms.engine.visible = below && z > 34 || up && y < 17.5;
     rooms.shaft.visible = below && z > 44 || up || y > 16 && z > 46 && z < 69 && Math.abs(x) < 7;
     rooms.bridge.visible = y > 9 && z > -20 && z < 69;
+    s.hold.still.room.mirror.draw();
   });
 }

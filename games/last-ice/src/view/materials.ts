@@ -49,7 +49,7 @@ export function slopeTexture(noise: Texture): Texture {
     out[n + 1] = 128 + Math.max(-1, Math.min(1, (height(x, y + 1) - height(x, y - 1)) * k)) * 127;
     out[n + 3] = 255;
   }
-  const t = noise.clone(); t.image = { data: out, width: size, height: size }; t.needsUpdate = true;
+  const t = noise.clone(); t.image = { data: out, width: size, height: size }; t.needsUpdate = noise.needsUpdate = true;
   return t;
 }
 const slopes = new WeakMap<Texture, Texture>();

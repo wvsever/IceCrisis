@@ -1,4 +1,5 @@
-import { CanvasTexture, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type BufferGeometry } from 'three';
+import { CanvasTexture, PlaneGeometry, SRGBColorSpace, type BufferGeometry } from 'three';
+import { Solid } from './solid';
 
 type Ink = CanvasRenderingContext2D;
 interface Sign { w: number; h: number; draw: (x: Ink, w: number, h: number) => void }
@@ -58,7 +59,7 @@ const SIGNS = {
 } satisfies Record<string, Sign>;
 export type SignName = keyof typeof SIGNS;
 
-export interface Signs { print: MeshStandardMaterial; lit: MeshStandardMaterial; /** A flat piece with the sign on it, facing +Z, as high as given. */ quad(name: SignName, high: number): BufferGeometry }
+export interface Signs { print: Solid; lit: Solid; /** A flat piece with the sign on it, facing +Z, as high as given. */ quad(name: SignName, high: number): BufferGeometry }
 /** All lettering, dials and screens of the ship on one picture, so they cost one call per room. */
 export function signs(): Signs {
   const W = 2048, H = 2048, c = document.createElement('canvas'), at = {} as Record<SignName, [number, number]>; c.width = W; c.height = H;
@@ -69,8 +70,8 @@ export function signs(): Signs {
   }
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 4;
   return {
-    print: new MeshStandardMaterial({ map, alphaTest: 0.45, roughness: 0.62, metalness: 0.05, color: 0xb8b8b8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    lit: new MeshStandardMaterial({ color: 0x050607, roughness: 0.25, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    print: new Solid({ map, alphaTest: 0.45, roughness: 0.62, metalness: 0.05, color: 0xb8b8b8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    lit: new Solid({ color: 0x050607, roughness: 0.25, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     quad(name, high) {
       const s: Sign = SIGNS[name], [a, b] = at[name], g = new PlaneGeometry((high * s.w) / s.h, high), uv = g.attributes.uv!;
       for (let n = 0; n < 4; n++) uv.setXY(n, (a + uv.getX(n) * s.w) / W, 1 - (b + (1 - uv.getY(n)) * s.h) / H);

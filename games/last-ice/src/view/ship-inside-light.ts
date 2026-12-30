@@ -1,12 +1,74 @@
-import { Color, DataTexture, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, RepeatWrapping, RGBAFormat, Mesh, PerspectiveCamera, Plane, PMREMGenerator, Points, ShaderChunk, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGLRenderTarget, type Camera, type MeshStandardMaterial, type Object3D, type Scene, type Texture, type WebGLRenderer } from 'three';
+import { Color, CubeTexture, DataTexture, DataUtils, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, RenderTarget, RepeatWrapping, RGBAFormat, SkinnedMesh, Sprite, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type InstancedBufferGeometry, type MeshStandardMaterial, type Object3D, type Scene, type Texture } from 'three';
+import type { CubeRenderTarget, WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
+import { NOTHING, toPicture } from './light-screen';
+import { GameLights, normalWorldOf, SHARE, type Reflected, type Shining } from './light-shade';
 import { LITE } from './materials';
-import type { Look, Photo } from './photos';
+import { photo, type Look, type Photo } from './photos';
+import { wear } from './ship-inside-tsl';
+import { solid, type Solid } from './solid';
 import type { Stage } from './stage';
+import { abs, cameraViewMatrix, clamp, cos, cubeTexture, dot, float, If, length, Loop, max, min, mix, normalize, normalView, positionViewDirection, positionWorld, pow, reflect, roughness, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4, type N } from './tsl';
 
-const LAMPS = 18, SHADES = 6;
+const LAMPS = 18, SHADES = 6, /** The last level of the picture of a room, the roughest. */ ROUGHEST = 5;
 /** Something moving, unlit or see-through that must not be baked into the picture of a room. */
-const fleeting = (o: Object3D) => o instanceof SkinnedMesh || o instanceof Sprite || o instanceof Points;
+const fleeting = (o: Object3D) => o instanceof SkinnedMesh || o instanceof Sprite || o instanceof Mesh && (o.geometry as InstancedBufferGeometry).isInstancedBufferGeometry === true;
+/** Stands in for the openness of the main picture while another one is drawn: all is open, and nothing stands before the particles. */
+const OPEN = new DataTexture(new Uint16Array([1, 6e4, 0, 1].map((v) => DataUtils.toHalfFloat(v))), 1, 1, RGBAFormat, HalfFloatType); OPEN.needsUpdate = true;
+/** Stands in for the picture of a room that is not there yet. */
+const DARK = Object.assign(new CubeTexture(), { isRenderTargetTexture: true });
+
+/** The light on the steel of one room. One node for all its materials, so that they share their shaders; floors that mirror have another. */
+class RoomLights extends GameLights {
+  // three.js looks for parts of the shader in every property whose name does not start with an underscore.
+  constructor(private readonly _u: Record<string, N>, private readonly _mirror: boolean) { super(); }
+  /** How much light gets from a lamp to this point past the big things and past her. */
+  private reach(from: N, dir: N, far: N): N {
+    const { uShadeA, uShadeB, uHer } = this._u, s = float(1).toVar(), inv = vec3(1).div(dir.add(1e-5)).toVar();
+    Loop(SHADES, ({ i }: N) => {
+      const low = uShadeA.element(i).toVar(), high = uShadeB.element(i).toVar(), a = low.sub(from).mul(inv).toVar(), b = high.sub(from).mul(inv).toVar(), lo = min(a, b).toVar(), hi = max(a, b).toVar(), t0 = max(max(lo.x, max(lo.y, lo.z)), 0.02).toVar(), t1 = min(min(hi.x, min(hi.y, hi.z)), far);
+      s.mulAssign(smoothstep(0, t0.mul(0.16).add(0.1), t1.sub(t0)).mul(step(low.x.add(0.01), high.x)).oneMinus());
+    });
+    const h = uHer.sub(from).toVar(), t = dot(h, dir).toVar();
+    If(t.greaterThan(0).and(t.lessThan(far)), () => { const k = length(h.sub(dir.mul(t))), soft = t.mul(0.22).div(far).add(0.12).toVar(); s.mulAssign(smoothstep(soft.oneMinus().sub(0.58), soft.add(0.55), k).oneMinus().mul(0.8).oneMinus()); });
+    return s;
+  }
+  protected override lamps({ light, irradiance }: Shining): Reflected {
+    const { uLampP, uLampC, uSpin, uSpinC, uHer } = this._u, own: Reflected = { directDiffuse: vec3(0).toVar(), directSpecular: vec3(0).toVar() }, W = positionWorld, N = normalWorldOf(normalView).toVar(), from = W.add(N.mul(0.03)).toVar(), soft = vec3(0).toVar();
+    Loop(LAMPS, ({ i }: N) => {
+      const lamp = uLampP.element(i).toVar();
+      If(lamp.w.greaterThanEqual(0.01), () => {
+        const to = lamp.xyz.sub(W).toVar(), d2 = dot(to, to).toVar(), d = sqrt(d2).toVar(), dir = to.div(d).toVar(), cut = clamp(d.div(20).pow4().oneMinus(), 0, 1).toVar(), color = uLampC.element(i).mul(lamp.w).mul(cut.mul(cut)).toVar();
+        soft.addAssign(color.div(d2.add(7)));
+        If(dot(N, dir).greaterThan(0), () => { light(dir, color.div(d2.add(0.9)).mul(this.reach(from, dir, d.sub(0.12).toVar())), own); });
+      });
+    });
+    If(uSpinC.r.greaterThan(0), () => {
+      const to = uSpin.xyz.sub(W).toVar(), d2 = dot(to, to).toVar(), d = sqrt(d2).toVar(), dir = to.div(d).toVar(), k = pow(max(0, dot(normalize(dir.xz.negate().add(1e-5)), vec2(cos(uSpin.w), sin(uSpin.w)))), 40).add(0.02);
+      light(dir, uSpinC.mul(k).div(d2.mul(0.25).add(1)).mul(this.reach(from, dir, d.sub(0.1).toVar())), own);
+    });
+    irradiance.addAssign(soft.mul(0.08));
+    // She keeps the light from the ground under her.
+    irradiance.mulAssign(smoothstep(0.3, 1.15, length(W.sub(uHer).mul(vec3(1, 0.7, 1)))).oneMinus().mul(0.6).oneMinus());
+    return own;
+  }
+  /** After the lamps and the sun: what the walls throw back, as if the picture of the room were painted on its walls. */
+  override setupLights(builder: N, lightNodes: N[]) {
+    super.setupLights(builder, lightNodes);
+    const { uRoom, uRoomPower, uLo, uHi, uMid, uMirror, uMirrorM, uMirrorOn, uMirrorY } = this._u, { radiance, irradiance, reflectedLight } = builder.context, W = positionWorld, N = normalWorldOf(normalView).toVar();
+    irradiance.addAssign(uRoom.sample(N).level(ROUGHEST).rgb.mul(uRoomPower).mul(Math.PI));
+    const r = normalWorldOf(normalize(mix(reflect(positionViewDirection.negate(), normalView), normalView, roughness.pow4()))).toVar(), inv = vec3(1).div(r.add(1e-5)).toVar(), far = max(uHi.sub(W).mul(inv), uLo.sub(W).mul(inv)).toVar(), t = max(0, min(far.x, min(far.y, far.z)));
+    const c = uRoom.sample(W.add(r.mul(t)).sub(uMid)).level(roughness.mul(roughness.negate().add(2)).mul(ROUGHEST)).rgb.mul(uRoomPower).toVar();
+    if (this._mirror) {
+      reflectedLight.directSpecular.mulAssign(smoothstep(0.1, 0.32, roughness));
+      If(uMirrorOn.greaterThan(0.5).and(N.y.greaterThan(0.5)).and(abs(W.y.sub(uMirrorY)).lessThan(0.05)), () => {
+        const q = uMirrorM.mul(vec4(W, 1)).toVar(), at = q.xy.div(q.w).add(cameraViewMatrix.mul(vec4(N.x, 0, N.z, 0)).xy.mul(vec2(-0.22, -0.3)));
+        c.assign(mix(uMirror.sample(clamp(at, 0.002, 0.998)).level(roughness.mul(7)).rgb, c, smoothstep(0.5, 0.8, roughness)));
+      });
+    }
+    radiance.addAssign(c);
+  }
+}
 
 /**
  * The light of one room. Every lamp that hangs in it lights the room's own steel, with soft shadows of the big things and of the bear,
@@ -16,22 +78,25 @@ const fleeting = (o: Object3D) => o instanceof SkinnedMesh || o instanceof Sprit
 export class RoomLight {
   private readonly lamps: { at: Vector3; color: Color; power: number; on: () => number }[] = [];
   private readonly solids: { min: V3; max: V3 }[] = [];
-  private readonly wrapped = new WeakSet<MeshStandardMaterial>();
-  readonly uniforms: Record<string, { value: unknown }>;
-  private taken = 0; private pmrem?: PMREMGenerator; private lit = 1; private wait = 0;
+  private readonly made = new Map<unknown, Map<string, Solid>>();
+  /** Nodes: change their `value`. */
+  readonly uniforms: Record<string, N>;
+  private readonly plain: RoomLights; private readonly wet: RoomLights;
+  private taken = 0; private shot?: CubeRenderTarget; private lit = 1; private wait = 0;
+  private asked?: { renderer: WebGPURenderer; scene: Scene; group: () => Object3D | undefined };
   constructor(private readonly stage: Stage, readonly name: string, lo: V3, hi: V3, middle: V3, readonly mirror: Mirror) {
-    this.uniforms = {
-      uLampP: { value: Array.from({ length: LAMPS }, () => new Vector4()) }, uLampC: { value: Array.from({ length: LAMPS }, () => new Color()) },
-      uShadeA: { value: Array.from({ length: SHADES }, () => new Vector3()) }, uShadeB: { value: Array.from({ length: SHADES }, () => new Vector3()) },
-      uHer: { value: new Vector3() }, pWear: { value: wearTexture(stage.noise) }, uSpin: { value: new Vector4() }, uSpinC: { value: new Color(0, 0, 0) },
-      uRoom: { value: null }, uRoomLod: { value: 6 }, uRoomPower: { value: 0 }, uLo: { value: new Vector3(...lo) }, uHi: { value: new Vector3(...hi) }, uMid: { value: new Vector3(...middle) }, ...mirror.uniforms,
+    const row = <T>(count: number, one: () => T) => Array.from({ length: count }, one); wear.value = wearTexture(stage.noise);
+    const u = this.uniforms = {
+      uLampP: uniformArray(row(LAMPS, () => new Vector4()), 'vec4'), uLampC: uniformArray(row(LAMPS, () => new Color()), 'color'), uShadeA: uniformArray(row(SHADES, () => new Vector3()), 'vec3'), uShadeB: uniformArray(row(SHADES, () => new Vector3()), 'vec3'),
+      uHer: uniform(new Vector3()), pWear: wear, uSpin: uniform(new Vector4()), uSpinC: uniform(new Color(0, 0, 0)),
+      uRoom: cubeTexture(DARK), uRoomPower: uniform(0), uLo: uniform(new Vector3(...lo)), uHi: uniform(new Vector3(...hi)), uMid: uniform(new Vector3(...middle)), ...mirror.uniforms,
     };
+    this.plain = new RoomLights(u, false); this.wet = new RoomLights(u, true); mirror.rooms.push(this);
     stage.each(({ time, focus, seconds }) => {
-      const p = this.uniforms.uLampP!.value as Vector4[], c = this.uniforms.uLampC!.value as Color[];
+      const p = u.uLampP.array as Vector4[], c = u.uLampC.array as Color[], a = u.uShadeA.array as Vector3[], b = u.uShadeB.array as Vector3[];
       this.lamps.forEach((l, n) => { const v = p[n]!, want = l.power * l.on(); v.set(l.at.x, l.at.y, l.at.z, v.w + (want - v.w) * (time < 1 ? 1 : Math.min(1, seconds * 7))); c[n]!.copy(l.color); });
-      const a = this.uniforms.uShadeA!.value as Vector3[], b = this.uniforms.uShadeB!.value as Vector3[];
       this.solids.forEach((s, n) => { a[n]!.set(...s.min).addScalar(0.06); b[n]!.set(...s.max).addScalar(-0.06); });
-      (this.uniforms.uHer!.value as Vector3).set(focus[0], focus[1] + 0.62, focus[2]);
+      u.uHer.value.set(focus[0], focus[1] + 0.62, focus[2]);
       // Another state of the lamps needs another picture, once they have settled.
       const on = stage.game.powerOff ? 0 : 1; if (on !== this.lit) { this.lit = on; this.wait = 1.6; } if (this.wait > 0 && (this.wait -= seconds) <= 0) this.taken = 0;
     });
@@ -41,88 +106,91 @@ export class RoomLight {
   /** Something big that stops the light: a box that may move. */
   shade(...s: { min: V3; max: V3 }[]) { for (const b of s) if (this.solids.length < SHADES) this.solids.push(b); }
   /** A turning warning light. */
-  beacon(at: V3, color: number, power: number, on: () => boolean) { const v = this.uniforms.uSpin!.value as Vector4, c = this.uniforms.uSpinC!.value as Color; this.stage.each(({ time }) => { v.set(at[0], at[1], at[2], time * 4.2); c.set(color).multiplyScalar(on() ? power : 0); }); }
+  beacon(at: V3, color: number, power: number, on: () => boolean) { const v = this.uniforms.uSpin.value as Vector4, c = this.uniforms.uSpinC.value as Color; this.stage.each(({ time }) => { v.set(at[0], at[1], at[2], time * 4.2); c.set(color).multiplyScalar(on() ? power : 0); }); }
 
-  /** A photographed material in this room's light. `mirror` for floors. */
-  photo(name: Photo, look: Look = {}, mirror = false): MeshStandardMaterial { return this.dress(this.stage.photo(name, { ...look, extra: `${look.extra ?? ''}/*${this.name}${mirror ? ' m' : ''}*/` }), mirror); }
-  /** Puts any standard material in this room's light. */
-  dress<T extends MeshStandardMaterial>(m: T, mirror = false): T {
-    if (this.wrapped.has(m)) return m;
-    this.wrapped.add(m); const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m), { uniforms } = this;
-    m.customProgramCacheKey = () => `room ${mirror} ${key().replace(/\/\*.*?\*\//g, '')}`;
-    m.onBeforeCompile = (s, r) => {
-      before(s, r); Object.assign(s.uniforms, uniforms);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom; varying float vEdge;').replace('#include <project_vertex>', `#include <project_vertex>
-        { vec4 q = vec4(transformed, 1.0);
-          #ifdef USE_INSTANCING
-            q = instanceMatrix * q;
-          #endif
-          vRoom = (modelMatrix * q).xyz; vEdge = uv.x; }`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `${s.fragmentShader.includes('uniform mat3 normalMatrix') ? '' : 'uniform mat3 normalMatrix;\n'}#include <common>\n${PARS}`)
-        .replace('#include <envmap_physical_pars_fragment>', IBL.replace('/*mirror*/', mirror ? MIRROR : ''))
-        .replace('#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '0 > 1').replace('( NUM_HEMI_LIGHTS > 0 )', '0 > 1') + DIRECT.replace('/*mirror*/', mirror ? 'reflectedLight.directSpecular *= smoothstep(0.1, 0.32, material.roughness);' : ''));
-    };
-    m.needsUpdate = true; return m;
+  /** A photographed material in this room's light. The same request gives the same material. `mirror` for floors. */
+  photo(name: Photo, look: Look = {}, mirror = false): Solid {
+    const { extra, ...rest } = look, key = `${name}${mirror}${JSON.stringify(rest)}`; let kinds = this.made.get(extra); if (!kinds) this.made.set(extra, kinds = new Map()); let m = kinds.get(key);
+    if (!m) kinds.set(key, m = this.dress(photo(this.stage.models.photos[name], this.stage.noise, look), mirror));
+    return m;
   }
-  /** Takes the picture of the room when this mesh is first drawn, and the mirror's picture of every frame if it is a floor. */
+  /** Puts any standard material in this room's light. */
+  dress(from: MeshStandardMaterial | Solid, mirror = false): Solid { const m = solid(from as MeshStandardMaterial); m.lightsNode = (mirror ? this.wet : this.plain) as N; m.indoors = true; m.needsUpdate = true; return m; }
+  /** What is seen of the room from its middle in a direction of the world, for glass and the like. `level`: 0 is sharp, 5 the roughest. */
+  seen(way: N, level: N | number): N { const { uRoom, uRoomPower } = this.uniforms; return uRoom.sample(way).level(level).rgb.mul(uRoomPower); }
+  /** Takes the picture of the room when this mesh is first drawn, and the mirror's picture of every frame if it is a floor. Nothing can be drawn in the middle of a picture, so both are for the next one. */
   watch(mesh: Mesh, group: () => Object3D | undefined, floor?: number) {
     if (floor !== undefined) this.mirror.floors.push({ mesh, y: floor });
     mesh.onBeforeRender = (renderer, scene, camera) => {
-      if (this.mirror.busy) return;
-      if (this.taken < 2) { this.taken++; this.capture(renderer, scene as Scene, group()); }
-      if (floor !== undefined) this.mirror.draw(renderer, scene as Scene, camera, floor);
+      if (this.mirror.busy || (scene as Scene).overrideMaterial || !(camera as PerspectiveCamera).isPerspectiveCamera) return;
+      const drawn = { renderer: renderer as unknown as WebGPURenderer, scene: scene as Scene };
+      if (this.taken < 2) this.asked = { ...drawn, group };
+      if (floor !== undefined) this.mirror.asked ??= { ...drawn, camera: camera as PerspectiveCamera, y: floor };
     };
   }
-  private capture(renderer: WebGLRenderer, scene: Scene, group?: Object3D) {
-    const { mirror } = this, hidden: Object3D[] = [], target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, over = scene.overrideMaterial, seen = group?.visible;
-    mirror.busy = true; mirror.uniforms.uMirrorOn.value = 0; scene.overrideMaterial = null; renderer.shadowMap.autoUpdate = false; if (group) group.visible = true;
+  /** Takes the picture if it is time for it; the second one also has the light that the walls threw back in the first. */
+  capture(): boolean {
+    const { asked, mirror, uniforms: u } = this; if (!asked || this.taken > 1) return false;
+    this.asked = undefined; this.taken++;
+    const { renderer, scene } = asked, group = asked.group(), hidden: Object3D[] = [], seen = group?.visible; if (group) group.visible = true;
     scene.traverse((o) => { if (fleeting(o) && o.visible) { o.visible = false; hidden.push(o); } });
-    const p = (this.pmrem ??= new PMREMGenerator(renderer)), m = this.uniforms.uMid!.value as Vector3, old = this.uniforms.uRoom!.value as { dispose(): void } | null;
-    const shot = p.fromScene(scene, 0, 0.15, 90, { position: m, size: 256 });
-    this.uniforms.uRoom!.value = shot.texture; this.uniforms.uRoomLod!.value = shot.texture.mipmaps!.length - 1; this.uniforms.uRoomPower!.value = 1; old?.dispose();
+    mirror.aside(renderer, scene, () => { this.shot = renderer.getPMREMGenerator().fromScene(scene, 0, 0.15, 90, { position: u.uMid.value, size: 256, renderTarget: this.shot }); });
+    u.uRoom.value = this.shot!.texture; u.uRoomPower.value = 1;
     for (const o of hidden) o.visible = true; if (group) group.visible = seen!;
-    renderer.shadowMap.autoUpdate = shadows; scene.overrideMaterial = over; renderer.setRenderTarget(target); mirror.busy = false;
+    return true;
   }
 }
 
-let wear: DataTexture | undefined;
+let grain: DataTexture | undefined;
 /** Finer noise than the scene's for things seen from close by: no direction in it, more detail, but as much light and dark as the other, so both can stand in for each other. B is grain. */
 export function wearTexture(like: Texture): DataTexture {
-  if (wear) return wear;
+  if (grain) return grain;
   const size = 512, count = size * size, v = new Float32Array(count), data = new Uint8Array(count * 4); let seed = 77; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let o = 0, p = 4, a = 1; o < 7; o++, p *= 2, a *= 0.56) { const g = Array.from({ length: p * p }, () => { const t = random() * 6.2832; return [Math.cos(t), Math.sin(t)] as const; });
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const u = x * p / size, w = y * p / size, i = Math.floor(u), j = Math.floor(w), fx = u - i, fy = w - j, at = (e: number, f: number) => { const q = g[((j + f) % p) * p + (i + e) % p]!; return q[0] * (fx - e) + q[1] * (fy - f); }, sx = fx * fx * fx * (fx * (fx * 6 - 15) + 10), sy = fy * fy * fy * (fy * (fy * 6 - 15) + 10), top = at(0, 0) + (at(1, 0) - at(0, 0)) * sx, low = at(0, 1) + (at(1, 1) - at(0, 1)) * sx; v[y * size + x]! += (top + (low - top) * sy) * a; } }
   // The same share of light and dark as in the other noise.
   const old = like.image as { data: Uint8Array }, levels: number[] = []; for (let n = 0; n < old.data.length; n += 4) levels.push(old.data[n]!); levels.sort((a, b) => a - b);
   const order = Array.from(v.keys()).sort((a, b) => v[a]! - v[b]!); order.forEach((at, k) => { data[at * 4] = levels[Math.floor(k / count * levels.length)]!; data[at * 4 + 1] = data[at * 4]!; data[at * 4 + 2] = random() * 255; data[at * 4 + 3] = 255; });
-  wear = new DataTexture(data, size, size, RGBAFormat); wear.wrapS = wear.wrapT = RepeatWrapping; wear.magFilter = LinearFilter; wear.minFilter = LinearMipmapLinearFilter; wear.generateMipmaps = true; wear.anisotropy = 8; wear.needsUpdate = true; return wear;
+  grain = new DataTexture(data, size, size, RGBAFormat); grain.wrapS = grain.wrapT = RepeatWrapping; grain.magFilter = LinearFilter; grain.minFilter = LinearMipmapLinearFilter; grain.generateMipmaps = true; grain.anisotropy = 8; grain.needsUpdate = true; return grain;
 }
 
 /** The picture that a calm wet floor shows: the room seen from below. One height at a time. */
 export class Mirror {
   readonly floors: { mesh: Mesh; y: number }[] = [];
-  readonly uniforms = { uMirror: { value: null as unknown }, uMirrorM: { value: new Matrix4() }, uMirrorOn: { value: 0 }, uMirrorY: { value: 0 } };
-  busy = false; private fresh = false;
-  private readonly camera = new PerspectiveCamera(); private target?: WebGLRenderTarget; private readonly size = new Vector2();
-  constructor(stage: Stage) { stage.each(() => { this.fresh = true; }); }
-  draw(renderer: WebGLRenderer, scene: Scene, camera: Camera, y: number) {
-    if (!this.fresh || LITE.value > 0 || !(camera as PerspectiveCamera).isPerspectiveCamera || scene.overrideMaterial) { if (LITE.value > 0) this.uniforms.uMirrorOn.value = 0; return; }
-    this.fresh = false;
-    const from = new Vector3().setFromMatrixPosition(camera.matrixWorld); if (from.y <= y + 0.05) { this.uniforms.uMirrorOn.value = 0; return; }
-    const w = renderer.getDrawingBufferSize(this.size), t = this.target ??= new WebGLRenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: 2 });
+  readonly rooms: RoomLight[] = [];
+  readonly uniforms: Record<string, N> = { uMirror: texture(NOTHING), uMirrorM: uniform(new Matrix4()), uMirrorOn: uniform(0), uMirrorY: uniform(0) };
+  /** A picture of its own is being drawn. */
+  busy = false;
+  /** The floor that was seen first in the last picture. */
+  asked?: { renderer: WebGPURenderer; scene: Scene; camera: PerspectiveCamera; y: number };
+  private readonly camera = new PerspectiveCamera(); private target?: RenderTarget; private readonly size = new Vector2();
+  /** Draws what the last picture asked for. Call it once before every picture, when everything has its place. */
+  draw() {
+    this.rooms.some((r) => r.capture()); // One at a time.
+    const { asked } = this; this.asked = undefined; if (asked && LITE.value === 0) this.reflect(asked.renderer, asked.scene, asked.camera, asked.y); else this.uniforms.uMirrorOn.value = 0;
+  }
+  /** Draws another picture of the scene than the main one: without its openness, and without a mirror in it. */
+  aside(renderer: WebGPURenderer, scene: Scene, draw: () => void) {
+    const { uMirror, uMirrorOn } = this.uniforms, target = renderer.getRenderTarget(), open = SHARE.ao.value as Texture; this.busy = true; uMirror.value = NOTHING; uMirrorOn.value = 0; SHARE.ao.value = OPEN;
+    scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; draw(); scene.matrixWorldAutoUpdate = true;
+    SHARE.ao.value = open; renderer.setRenderTarget(target); this.busy = false;
+  }
+  private reflect(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, y: number) {
+    const { uniforms: u, camera: c } = this; camera.updateMatrixWorld();
+    const from = new Vector3().setFromMatrixPosition(camera.matrixWorld); if (from.y <= y + 0.05) { u.uMirrorOn.value = 0; return; }
+    const w = renderer.getDrawingBufferSize(this.size), t = this.target ??= new RenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: 4 });
     t.setSize(Math.max(4, Math.round(w.x * 0.6)), Math.max(4, Math.round(w.y * 0.6)));
     // The same way as Reflector in three: the camera under the floor, with the floor as its near plane.
-    const c = this.camera, turn = new Matrix4().extractRotation(camera.matrixWorld), look = new Vector3(0, 0, -1).applyMatrix4(turn), up = new Vector3(0, 1, 0).applyMatrix4(turn);
-    c.position.set(from.x, 2 * y - from.y, from.z); look.y *= -1; up.y *= -1; c.up.copy(up); c.lookAt(look.add(c.position)); c.far = (camera as PerspectiveCamera).far; c.updateMatrixWorld();
-    c.projectionMatrix.copy((camera as PerspectiveCamera).projectionMatrix); c.projectionMatrix.elements[8]! *= -1;
-    this.uniforms.uMirrorM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    const turn = new Matrix4().extractRotation(camera.matrixWorld), look = new Vector3(0, 0, -1).applyMatrix4(turn), up = new Vector3(0, 1, 0).applyMatrix4(turn), near = renderer.coordinateSystem === WebGPUCoordinateSystem;
+    c.position.set(from.x, 2 * y - from.y, from.z); look.y *= -1; up.y *= -1; c.up.copy(up); c.lookAt(look.add(c.position)); c.far = camera.far; c.updateMatrixWorld();
+    c.coordinateSystem = renderer.coordinateSystem; c.projectionMatrix.copy(camera.projectionMatrix); c.projectionMatrix.elements[8]! *= -1;
+    u.uMirrorM.value.copy(toPicture(renderer)).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    // Depth starts at 0 on WebGPU and at -1 on the other backend.
     const plane = new Plane(new Vector3(0, 1, 0), -y - 0.004).applyMatrix4(c.matrixWorldInverse), e = c.projectionMatrix.elements, clip = new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
-    const q = new Vector4((Math.sign(clip.x) + e[8]!) / e[0]!, (Math.sign(clip.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); clip.multiplyScalar(2 / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w;
-    const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, was = this.floors.map((f) => f.mesh.visible); this.busy = true; this.uniforms.uMirrorOn.value = 0;
-    renderer.shadowMap.autoUpdate = false; for (const f of this.floors) if (f.y === y) f.mesh.visible = false;
-    renderer.setRenderTarget(t); renderer.state.buffers.depth.setMask(true); if (!renderer.autoClear) renderer.clear(); renderer.render(scene, c);
-    this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); renderer.shadowMap.autoUpdate = shadows; renderer.setRenderTarget(target); this.busy = false;
-    this.uniforms.uMirror.value = t.texture; this.uniforms.uMirrorOn.value = 1; this.uniforms.uMirrorY.value = y;
+    const q = new Vector4((Math.sign(clip.x) + e[8]!) / e[0]!, (Math.sign(clip.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); clip.multiplyScalar((near ? 1 : 2) / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + (near ? 0 : 1); e[14] = clip.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const was = this.floors.map((f) => f.mesh.visible); for (const f of this.floors) if (f.y === y) f.mesh.visible = false;
+    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); renderer.render(scene, c); });
+    this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); u.uMirror.value = t.texture; u.uMirrorOn.value = 1; u.uMirrorY.value = y;
   }
 }
 
@@ -132,39 +200,3 @@ export function swarm(stage: Stage, mesh: InstancedMesh, move: (n: number, m: Ma
   const all = (time: number, seconds: number) => { for (let n = 0; n < mesh.count; n++) { move(n, m, time, seconds); mesh.setMatrixAt(n, m); } mesh.instanceMatrix.needsUpdate = true; };
   all(0, 0); stage.each(({ time, seconds }) => { if (seen()) all(time, seconds); }); return mesh;
 }
-
-const PARS = `varying vec3 vRoom; varying float vEdge;
-uniform vec4 uLampP[${LAMPS}]; uniform vec3 uLampC[${LAMPS}]; uniform vec3 uShadeA[${SHADES}], uShadeB[${SHADES}]; uniform vec3 uHer, uSpinC, uLo, uHi, uMid; uniform vec4 uSpin;
-uniform sampler2D pWear; uniform samplerCube uRoom; uniform float uRoomLod, uRoomPower; uniform sampler2D uMirror; uniform mat4 uMirrorM; uniform float uMirrorOn, uMirrorY;
-/* How much light gets from a lamp to this point past the big things and past her. */
-float roomLit(vec3 from, vec3 dir, float far) {
-  float s = 1.0; vec3 inv = 1.0 / (dir + vec3(1e-5));
-  for (int n = 0; n < ${SHADES}; n++) { vec3 a = (uShadeA[n] - from) * inv, b = (uShadeB[n] - from) * inv, lo = min(a, b), hi = max(a, b); float t0 = max(max(lo.x, max(lo.y, lo.z)), 0.02), t1 = min(min(hi.x, min(hi.y, hi.z)), far); s *= 1.0 - smoothstep(0.0, 0.1 + 0.16 * t0, t1 - t0) * step(uShadeA[n].x + 0.01, uShadeB[n].x); }
-  vec3 h = uHer - from; float t = dot(h, dir); if (t > 0.0 && t < far) { float k = length(h - dir * t), soft = 0.12 + 0.22 * t / far; s *= 1.0 - 0.8 * (1.0 - smoothstep(0.42 - soft, 0.55 + soft, k)); }
-  return s;
-}`;
-const MIRROR = `if (uMirrorOn > 0.5 && worldN.y > 0.5 && abs(vRoom.y - uMirrorY) < 0.05) { vec4 q = uMirrorM * vec4(vRoom, 1.0); vec2 at = q.xy / q.w + (viewMatrix * vec4(worldN.x, 0.0, worldN.z, 0.0)).xy * vec2(-0.22, 0.3);
-  vec3 m = textureLod(uMirror, clamp(at, 0.002, 0.998), roughness * 7.0).rgb; c = mix(m, c, smoothstep(0.5, 0.8, roughness)); }`;
-const IBL = `\n#ifdef USE_ENVMAP
-vec3 getIBLIrradiance(const in vec3 normal) { vec3 n = normalize((vec4(normal, 0.0) * viewMatrix).xyz); return PI * textureLod(uRoom, n, uRoomLod).rgb * uRoomPower; }
-vec3 getIBLRadiance(const in vec3 viewDir, const in vec3 normal, const in float roughness) {
-  vec3 worldN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), r = reflect(-viewDir, normal); r = normalize(mix(r, normal, pow4(roughness))); r = normalize((vec4(r, 0.0) * viewMatrix).xyz);
-  vec3 inv = 1.0 / (r + vec3(1e-5)), far = max((uHi - vRoom) * inv, (uLo - vRoom) * inv); float t = max(0.0, min(far.x, min(far.y, far.z))); vec3 to = vRoom + r * t - uMid;
-  vec3 c = textureLod(uRoom, to, uRoomLod * roughness * (2.0 - roughness)).rgb * uRoomPower;
-  /*mirror*/
-  return c;
-}
-#endif`;
-const DIRECT = `\n{ vec3 worldN = normalize((vec4(geometryNormal, 0.0) * viewMatrix).xyz), from = vRoom + worldN * 0.03, soft = vec3(0.0); IncidentLight l; l.visible = true;
-  for (int n = 0; n < ${LAMPS}; n++) {
-    float power = uLampP[n].w; if (power < 0.01) continue; vec3 to = uLampP[n].xyz - vRoom; float d2 = dot(to, to), d = sqrt(d2); vec3 dir = to / d; float cut = clamp(1.0 - pow4(d / 20.0), 0.0, 1.0); soft += uLampC[n] * power * cut * cut / (d2 + 7.0);
-    if (dot(worldN, dir) <= 0.0) continue; l.direction = normalize((viewMatrix * vec4(dir, 0.0)).xyz); l.color = uLampC[n] * power * cut * cut / (d2 + 0.9) * roomLit(from, dir, d - 0.12);
-    RE_Direct(l, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-  }
-  if (uSpinC.r > 0.0) { vec3 to = uSpin.xyz - vRoom; float d2 = dot(to, to), d = sqrt(d2); vec3 dir = to / d; vec2 flat2 = normalize(-dir.xz + 1e-5); float k = pow(max(0.0, dot(flat2, vec2(cos(uSpin.w), sin(uSpin.w)))), 40.0) + 0.02;
-    l.direction = normalize((viewMatrix * vec4(dir, 0.0)).xyz); l.color = uSpinC * k / (d2 * 0.25 + 1.0) * roomLit(from, dir, d - 0.1); RE_Direct(l, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
-  /*mirror*/
-  irradiance += soft * 0.08;
-  // She keeps the light from the ground under her.
-  vec3 h = (vRoom - uHer) * vec3(1.0, 0.7, 1.0); irradiance *= 1.0 - 0.6 * smoothstep(1.15, 0.3, length(h));
-}`;
