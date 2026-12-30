@@ -15,9 +15,9 @@ class Fake implements Line {
   close(code = 1000) { this.closed = code; }
   last<T extends FromServer['t']>(t: T) { return this.all.findLast((m) => m.t === t) as Of<T>; }
 }
-function party(count: number) {
+function party(count: number, computers = 0) {
   const room = new Room('ABCDE'), lines = Array.from({ length: count }, () => new Fake()), ids = lines.map((l, n) => room.join(l, `P${n}`, null, [])!);
-  ids.forEach((id) => room.hear(id, { t: 'ready' }));
+  ids.forEach((id) => room.hear(id, { t: 'ready' })); room.hear(ids[0]!, { t: 'computers', count: computers });
   return { room, lines, ids };
 }
 
@@ -27,12 +27,27 @@ describe('room', () => {
     expect(new Set(lines[0]!.last('room').players.map((p) => p.color)).size).toBe(8);
     expect(room.join(new Fake(), 'late', null, [])).toBeNull();
   });
-  it('starts only for the host and only with two who have loaded', () => {
-    const { room, ids } = party(1), other = new Fake(), id = room.join(other, 'B', null, [])!;
-    room.hear(ids[0]!, { t: 'start' }); expect(room.phase).toBe('lobby');
-    room.hear(id, { t: 'ready' });
-    room.hear(id, { t: 'start' }); expect(room.phase).toBe('lobby');
-    room.hear(ids[0]!, { t: 'start' }); expect(room.phase).toBe('race');
+  it('starts only for the host and only once someone has loaded', () => {
+    const room = new Room('ABCDE'), [a, b] = [new Fake(), new Fake()].map((l, n) => room.join(l, `P${n}`, null, [])!) as [number, number];
+    room.hear(a, { t: 'start' }); expect(room.phase).toBe('lobby');
+    room.hear(a, { t: 'ready' }); room.hear(b, { t: 'ready' });
+    room.hear(b, { t: 'start' }); expect(room.phase).toBe('lobby');
+    room.hear(a, { t: 'start' }); expect(room.phase).toBe('race');
+  });
+  it('fills up with as many computer bears as the host wants and there is room for', () => {
+    const { room, lines, ids } = party(3, 7), seen = () => lines[1]!.last('room');
+    expect(seen().players).toHaveLength(8); expect(new Set(seen().players.map((p) => p.color)).size).toBe(8); expect(seen().computers).toBe(7);
+    room.hear(ids[1]!, { t: 'computers', count: 0 }); expect(seen().computers).toBe(7);
+    for (const count of [-1, 8, 1.5, '2']) room.hear(ids[0]!, { t: 'computers', count: count as number }); expect(seen().computers).toBe(7);
+    // People go before computers.
+    room.join(new Fake(), 'late', null, []); expect(seen().players.filter((p) => p.computer)).toHaveLength(4);
+  });
+  it('lets one person race against computer bears, who drive to the finish by themselves', () => {
+    const { room, lines, ids } = party(1, 4); let seq = 0;
+    room.hear(ids[0]!, { t: 'start' }); const { grid } = lines[0]!.last('room'); expect(grid).toHaveLength(5);
+    for (let n = 0; n < 200 * RATE && room.phase === 'race'; n++) { room.hear(ids[0]!, { t: 'keys', seq: ++seq, keys: [bot(room.race!.boats[grid.indexOf(ids[0]!)]!, 0, true)] }); room.tick(); lines[0]!.all.splice(0, lines[0]!.all.length - 5); }
+    const { results } = lines[0]!.last('room');
+    expect(results).toHaveLength(5); expect(results.every((r) => r.time! > 65 && r.time! < 125)).toBe(true); expect(new Set(results.map((r) => r.name)).size).toBe(5);
   });
   it('runs a whole race for eight and gives the results, then another race', () => {
     const { room, lines, ids } = party(8), seq = ids.map(() => 0);
@@ -127,7 +142,7 @@ describe('server', () => {
   it('runs a race between two real connections that use the same link', async () => {
     const a = await client(null, 'Åsa 🐻'), { race, id } = await a.wait('you'), b = await client(race, 'Bo'), { id: other } = await b.wait('you');
     expect(other).not.toBe(id);
-    a.say({ t: 'ready' }); b.say({ t: 'ready' });
+    a.say({ t: 'ready' }); b.say({ t: 'ready' }); a.say({ t: 'computers', count: 0 });
     const room = await a.wait('room', (m) => m.players.length === 2 && m.players.every((p) => p.ready));
     expect(room.players.map((p) => p.name)).toEqual(['Åsa 🐻', 'Bo']);
     a.say({ t: 'start' });

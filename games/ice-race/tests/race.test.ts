@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOOST, decode, encode, IDLE, isControl, LAPS, MOST_FISH, newRace, pack, ranking, RATE, speedOf, step, TAP, unpack, type Race } from '../src/sim/race.ts';
+import { BOOST, decode, encode, IDLE, isControl, LAPS, MOST_FISH, newRace, pack, ranking, RATE, slipstream, speedOf, step, TAP, unpack, type Race } from '../src/sim/race.ts';
 import { COLLAPSES, collapsesAt, CRUMBLES, fallsAt, LASTS, NEVER, SPOTS, swell, WARNING } from '../src/sim/calving.ts';
 import { FISH, FISH_AWAY, leapAt } from '../src/sim/fish.ts';
 import { bank, between, distanceToLine, LENGTH, LINE, locate, OBSTACLES, onRamp, pointAt, RAMP, rampHeight, RAMPS, SAMPLES, SHORE, slushFrom } from '../src/sim/track.ts';
@@ -86,7 +86,7 @@ describe('race', () => {
     let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const race = newRace(8), keys = race.boats.map(() => IDLE); go(race);
     for (let n = 0; n < 120 * RATE; n++) {
-      race.boats.forEach((_, i) => { if (random() < 0.03) keys[i] = encode(random() < 0.8 ? 1 : -1, Math.floor(random() * 3) - 1, random() < 0.4); });
+      race.boats.forEach((_, i) => { if (random() < 0.03) keys[i] = encode(random() < 0.8 ? 1 : -1, Math.floor(random() * 3) - 1, random() < 0.4, random() < 0.1, random() < 0.05); });
       step(race, keys);
       for (const b of race.boats) { expect(Math.abs(b.side)).toBeLessThan(bank(b.progress, b.side < 0 ? -1 : 1).edge); expect(distanceToLine(b.x, b.z)).toBeLessThan(SHORE + 0.5); expect(speedOf(b)).toBeLessThan(45); }
     }
@@ -147,8 +147,12 @@ describe('race', () => {
     expect(straight.boats[0]!.fish).toBe(1); expect(straight.boats[0]!.boost).toBeGreaterThan(0);
     for (let n = 0; n < 12; n++) step(straight, [encode(1, 0, n % 4 < 2)]);
     expect(straight.boats[0]!.fish).toBe(1);
-    const bend = start(); for (let n = 0; n < TAP + 10; n++) step(bend, [encode(1, 1, true)]); step(bend, [encode(1, 1)]);
-    expect(bend.boats[0]!.fish).toBe(2); expect(bend.boats[0]!.boost).toBe(0);
+    // However short: whoever steers meanwhile only drifts. The other key always works.
+    for (const long of [1, 3, TAP, TAP + 10]) {
+      const bend = start(); for (let n = 0; n < long; n++) step(bend, [encode(1, n ? 1 : +(long === 1), true)]); step(bend, [encode(1, 1)]); step(bend, [encode(1, 0)]);
+      expect([bend.boats[0]!.fish, bend.boats[0]!.boost]).toEqual([2, 0]);
+    }
+    const other = start(); step(other, [encode(1, 1, false, true)]); expect(other.boats[0]!.fish).toBe(1); expect(other.boats[0]!.boost).toBeGreaterThan(0);
   });
   it('turns tighter while drifting, with the stern out, and gains no speed by it', () => {
     const turned = (space: boolean) => {
@@ -160,11 +164,44 @@ describe('race', () => {
     const plain = turned(false), drift = turned(true);
     expect(drift.way).toBeGreaterThan(plain.way * 1.2); expect(drift.slip).toBeGreaterThan(plain.slip * 1.5); expect(drift.speed).toBeLessThan(30);
   });
+  it('gives nobody more fish for being in front, and lets the lead change', () => {
+    let front = 0, back = 0, changes = 0;
+    for (let k = 0; k < 5; k++) {
+      const race = newRace(8, k * 7919 + 1), had = race.boats.map(() => 0), got = race.boats.map(() => 0); let first = -1;
+      while (race.boats.some((b) => !b.finish) && race.tick < 200 * RATE) { step(race, race.boats.map((b, n) => bot(b, lines[(n + k) % 8]))); race.boats.forEach((b, n) => { if (b.fish > had[n]!) got[n]!++; had[n] = b.fish; }); const l = ranking(race.boats)[0]!; if (race.tick > 300 && !race.boats[l]!.finish && l !== first) { if (first >= 0) changes++; first = l; } }
+      const order = ranking(race.boats); front += got[order[0]!]! + got[order[1]!]!; back += got[order[6]!]! + got[order[7]!]!;
+    }
+    expect(front).toBeLessThan(back * 1.4); expect(changes / 5).toBeGreaterThan(4);
+  }, 20_000);
+  it('pulls a boat along behind another one, but not beside it or far away', () => {
+    const behind = (back: number, aside: number) => { const race = newRace(2), p = pointAt(0.97 * LENGTH, 0); race.tick = 1; const yaw = Math.atan2(p.tx, p.tz); [[0, 0], [-back, aside]].forEach(([s, a], n) => Object.assign(race.boats[n]!, { x: p.x + p.tx * s! - p.tz * a!, z: p.z + p.tz * s! + p.tx * a!, yaw, vx: p.tx * 26, vz: p.tz * 26, progress: 0.97 * LENGTH + s!, side: a })); return [slipstream(race, 0), slipstream(race, 1)]; };
+    expect(behind(8, 0)).toEqual([0, 1]); expect(behind(8, 4)[1]).toBe(0); expect(behind(30, 0)[1]).toBe(0);
+  });
+  it('turns off the ice by itself with only the gas held', () => {
+    for (let part = 0.02; part < 1; part += 0.07) for (const side of [1, -1]) {
+      const race = newRace(1), b = race.boats[0]!, p = pointAt(part * LENGTH, side * 9); race.tick = 1; race.fish.fill(Infinity);
+      Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) - (side * Math.PI) / 2, progress: part * LENGTH, side: side * 9 });
+      for (let n = 0; n < 6 * RATE; n++) step(race, [encode(1, 0)]);
+      expect(b.progress, `at ${part.toFixed(2)} ${side}`).toBeGreaterThan(part * LENGTH + 18);
+    }
+  });
+  it('puts a boat back in the middle, but gives nobody at speed anything', () => {
+    for (let part = 0.02; part < 1; part += 0.005) {
+      const race = newRace(1), b = race.boats[0]!, p = pointAt(part * LENGTH, -9); race.tick = 1; race.fish.fill(Infinity);
+      Object.assign(b, { x: p.x, z: p.z, yaw: 1, vx: -8 * p.tx, vz: -8 * p.tz, progress: part * LENGTH, side: -9 }); step(race, [encode(0, 0, false, false, true)]);
+      const at = pointAt(b.progress); expect(Math.abs(b.side)).toBeLessThan(7); expect(b.y).toBe(0); expect(speedOf(b)).toBeLessThan(0.5); expect(Math.cos(b.yaw - Math.atan2(at.tx, at.tz))).toBeGreaterThan(0.99); expect(b.progress).toBeLessThan(part * LENGTH + 1);
+      Object.assign(b, { vx: at.tx * 20, vz: at.tz * 20 }); const { x, z } = b; step(race, [encode(1, 0, false, false, true)]); expect(Math.hypot(b.x - x, b.z - z)).toBeGreaterThan(0.2);
+    }
+  });
+  it('rewards a straight landing only', () => {
+    const land = (turn: number) => { const race = newRace(1), b = race.boats[0]!, p = pointAt(0.97 * LENGTH); race.tick = 1; race.fish.fill(Infinity); Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) + turn, vx: p.tx * 26, vz: p.tz * 26, progress: 0.97 * LENGTH, side: 0, y: 0.05, vy: -4 }); step(race, [IDLE]); return speedOf(b); };
+    expect(land(0)).toBeGreaterThan(31); expect(land(0.7)).toBeLessThan(27);
+  });
   it('gives a fish to the nearest bear only, and to nobody who has finished', () => {
     let tick = 1; while (!leapAt(2, tick + 1) || leapAt(2, tick + 1)!.part < 0.3) tick++;
     const f = leapAt(2, tick + 1)!, p = locate(f.x, f.z, FISH[2]!.s);
     const race = newRace(3); race.tick = tick;
-    [1.6, -1.2, 0].forEach((off, n) => Object.assign(race.boats[n]!, { x: f.x + off * p.tx, z: f.z + off * p.tz, yaw: Math.atan2(p.tz, -p.tx), progress: p.s + off, side: p.side, finish: n === 2 ? 1 : 0 }));
+    [0.7, -0.5, 0].forEach((off, n) => Object.assign(race.boats[n]!, { x: f.x + off * p.tx, z: f.z + off * p.tz, yaw: Math.atan2(p.tz, -p.tx), progress: p.s + off, side: p.side, finish: n === 2 ? 1 : 0 }));
     step(race, []);
     expect(race.boats.filter((b) => b.fish).length).toBe(1);
     expect(race.boats[2]!.fish).toBe(0);
@@ -250,10 +287,10 @@ describe('race', () => {
     expect(Math.hypot(race.boats[0]!.x - spot.x, race.boats[0]!.z - spot.z)).toBeGreaterThan(3);
     for (const [n, b] of race.boats.entries()) expect(Math.hypot(b.x - from[n]!.x, b.z - from[n]!.z)).toBeLessThan(20);
   });
-  it('only knows eighteen controls', () => {
-    for (const gas of [-1, 0, 1]) for (const wheel of [-1, 0, 1]) for (const space of [false, true]) expect(decode(encode(gas, wheel, space))).toEqual({ gas, wheel, space });
-    expect([0, 17].every(isControl)).toBe(true);
-    expect([-1, 18, 1.5, NaN, '1', null].some(isControl)).toBe(false);
+  it('only knows its own controls', () => {
+    for (const gas of [-1, 0, 1]) for (const wheel of [-1, 0, 1]) for (const space of [false, true]) for (const boost of [false, true]) for (const back of [false, true]) expect(decode(encode(gas, wheel, space, boost, back))).toEqual({ gas, wheel, space, boost, back });
+    expect([0, 71].every(isControl)).toBe(true);
+    expect([-1, 72, 1.5, NaN, '1', null].some(isControl)).toBe(false);
     expect(LAPS).toBe(3);
   });
 });

@@ -3,18 +3,20 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private out!: GainNode; private noise!: AudioBuffer;
   private motor!: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode }; private rush!: { filter: BiquadFilterNode; gain: GainNode };
-  muted = false;
+  muted = false; private volume = 0.8;
+  /** From 0 to 1. */
+  set level(v: number) { this.volume = v; this.mute(this.muted); }
 
   /** Browsers only allow this after a click or a key. */
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
-    const c = this.ctx = new AudioContext(), out = this.out = c.createGain(); out.gain.value = this.muted ? 0 : 0.7; out.connect(c.createDynamicsCompressor()).connect(c.destination);
+    const c = this.ctx = new AudioContext(), out = this.out = c.createGain(); out.gain.value = this.muted ? 0 : this.volume * 0.88; out.connect(c.createDynamicsCompressor()).connect(c.destination);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let n = 0; n < d.length; n++) d[n] = Math.random() * 2 - 1;
     const a = c.createOscillator(), b = c.createOscillator(), filter = c.createBiquadFilter(), gain = c.createGain(); a.type = 'sawtooth'; b.type = 'square'; filter.type = 'lowpass'; filter.Q.value = 1.5; gain.gain.value = 0;
     a.connect(filter); b.connect(filter); filter.connect(gain).connect(out); a.start(); b.start(); this.motor = { a, b, filter, gain };
     const s = c.createBufferSource(), wash = c.createBiquadFilter(), loud = c.createGain(); s.buffer = this.noise; s.loop = true; wash.type = 'bandpass'; wash.frequency.value = 700; wash.Q.value = 0.6; loud.gain.value = 0; s.connect(wash).connect(loud).connect(out); s.start(); this.rush = { filter: wash, gain: loud };
   }
-  mute(on: boolean) { this.muted = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : 0.7, this.ctx.currentTime, 0.05); }
+  mute(on: boolean) { this.muted = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : this.volume * 0.88, this.ctx.currentTime, 0.05); }
   /** The engine and the water along the hull; `on` is false when there is no race. In the air the propeller spins freely. */
   drive(on: boolean, gas: number, speed: number, flying = false, drift = false) {
     if (!this.ctx) return;

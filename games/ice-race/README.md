@@ -1,6 +1,6 @@
 # Ice Race
 
-A multiplayer race for two to eight players in the browser. Everyone is a polar bear in a race boat; three laps through a channel in the pack ice. One player creates a race and sends the link; whoever opens it is in.
+A multiplayer race for one to eight players in the browser, with computer bears for the empty places. Everyone is a polar bear in a race boat; three laps through a channel in the pack ice. One player creates a race and sends the link; whoever opens it is in.
 
 It is separate from [Arctic Leap](../arctic-leap/README.md) and [Last Ice](../last-ice/README.md) and changes nothing there. It reads four of the [models approved by the owner](../arctic-leap/docs/owner-approved-models.md) from Arctic Leap's folder when it is built, unchanged and without a second copy: the bear, the fish, one floe and the iceberg. The boats, the banks, the mountains and landmarks, the seals and gulls, the water and the sound are made in code.
 
@@ -46,25 +46,35 @@ Open the run's **Artifacts** section and download `ice-race-scenery-<commit>`. U
 | W or arrow up | Gas |
 | A and D, or arrow left and right | Steer |
 | S or arrow down | Brake, then reverse |
-| Space, held while steering | Drift: the boat turns tighter |
-| Space, tapped | Use a fish for a boost |
+| Space, while steering | Drift: the boat turns tighter |
+| Space, without steering | Use a fish for a boost |
+| E | Use a fish for a boost, also while steering |
+| R | Back to the middle, standing still; only for a boat that is stuck or goes the wrong way |
+| Gamepad | Right trigger gas, left trigger brake, left stick or cross steers, A drifts, X or right shoulder boosts, Y goes back to the middle |
 | M | Sound on or off |
 
 - The ice itself shows the way. Headlands narrow the channel, mostly on the inside of bends, and broken ice is piled up highest on them and on the outside of bends.
 - Each part of the lap has its landmark: the arch at the start, a village on a stony shore, a glacier front, basalt columns, dark cliffs with gulls, a tunnel through the ice, a ship stuck among towers of old blue ice, walruses, and a lighthouse. Seals lie along the banks. None of these can be hit.
-- Seven floes have been pushed up on one side: ramps. Two red flags mark each one, and the map shows them as arrows. Drive up the low end and the boat flies for 25 metres or more, over ice and other boats. In the air it keeps its speed but hardly turns. The sides and the high end stop a boat. There is a way past on both sides.
+- Seven floes have been pushed up on one side: ramps. Two red flags mark each one, and the map shows them as arrows. Drive up the low end and the boat flies for 25 metres or more, over ice and other boats. In the air it keeps its speed but hardly turns. The sides and the high end stop a boat. Landing with the bow straight ahead gives a push. There is a way past on both sides.
 - Nothing else lies in the middle; a few lumps of clear ice lie along the sides.
 - Ice breaks off the glacier and the cliffs, about every nine seconds at each. It cracks and shakes loose first. The splash sends out waves that lift, turn and push boats, and the ice that comes up again throws them aside.
 - In the second and the third lap a whole part of the glacier comes down as the leader gets near: ice pours out of the cracks, the front slumps into a cloud of ice dust, and two large waves follow. It leaves a blue scar, rubble and drifting ice. The rubble cannot be hit.
-- Fish leap out of the water at thirteen places. Rings in the water show where. Drive close enough and your bear catches one and keeps it, three at most. Each gives 3 seconds of extra power, building up over the first two, when you tap the space bar; held on a straight it does the same after a quarter of a second. The nearest bear gets the fish, which stays away for 4 seconds after that.
+- Fish leap out of the water at thirteen places. Rings in the water show where. Drive close enough and your bear catches one and keeps it, three at most. Each gives 3 seconds of extra power, building up over the first two, when you use it. The nearest bear gets the fish; bears at the back reach further than those in front. The fish stays away for 4 seconds after that.
 - Slush along the banks slows a boat down.
 - Boats bump each other and all of this ice. Boats that have finished no longer touch anyone.
 - The first player is the host and starts the race; when the host leaves, the next one is. The places at the start are drawn by lot.
-- 45 seconds after the first one has finished, the race is over for the others too.
+- Close behind another boat, its slipstream pulls you along.
+- At full speed a boat turns wide. Sharp bends go best with a drift, or with less gas.
+- A boat that pushes against the ice turns along it by itself.
+- The host chooses how many computer bears join, up to seven; they make room for people. They differ in speed. One person can race alone too.
+- The race display shows your last and best lap, and the best one ever in this browser.
+- After the finish you watch the first boat that is still racing.
+- 30 seconds after the first one has finished, the race is over for the others too.
 - Someone who loses the connection or reloads the page gets the same boat back within 2 seconds; after that the boat is out of the race. Someone who opens the link during a race watches, and is in the next one.
 
 ## How it is built
 - `src/sim` holds the rules and the track and uses no browser or drawing code. It runs in fixed steps of 1/60 second, on the server and in every browser.
+- `src/sim/autopilot.ts` drives the computer bears, on the server, and boats that have finished. They follow the same rules as everyone and get no extra speed.
 - `server` decides where the boats are. Browsers only send which keys are down, one per step, so a changed browser cannot drive faster. It keeps everything in memory, uses nothing but Node itself, and runs the TypeScript files as they are.
 - `src/net/pilot.ts` hides the delay: it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.
 - Where a fish is follows from the time in the race alone (`src/sim/fish.ts`); the server only passes on which ones were caught.

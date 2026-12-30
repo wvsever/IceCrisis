@@ -11,9 +11,10 @@
 <div id="hud" hidden>
   <div id="place"><strong></strong><span></span></div>
   <ol id="order"></ol>
-  <div id="clock"><strong></strong><span></span></div>
+  <div id="clock"><strong></strong><span></span><div id="laps" hidden></div></div>
   <canvas id="map" width="400" height="330" aria-hidden="true"></canvas>
   <div id="boost" role="img"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.5 4 13.6h6.2L8.8 22.5 20 9.4h-6.9z"/></svg></i><div><b id="fish"></b><kbd>Space</kbd></div></div>
+  <p id="watch" role="status"></p>
   <div id="speed"><strong></strong><span>km/h</span></div>
 </div>
 <p id="big" aria-live="assertive"></p>
@@ -22,7 +23,7 @@
   <section id="panel">
     <h1>Ice Race</h1>
     <form id="enter">
-      <p id="pitch">Polar bears, race boats, three laps through the pack ice. Create a race and send the link to up to seven others.</p>
+      <p id="pitch">Polar bears, race boats, three laps through the pack ice. Race the computer, or send the link to up to seven others.</p>
       <label for="name">Your name</label>
       <div class="row"><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false"><button id="join">Create race</button></div>
     </form>
@@ -34,18 +35,29 @@
       </div>
       <h2 id="title"></h2>
       <ol id="players"></ol>
+      <div id="computers"><span>Computer bears</span><button id="fewer" class="quiet" type="button" aria-label="One computer bear less">−</button><output id="many"></output><button id="more" class="quiet" type="button" aria-label="One computer bear more">+</button></div>
       <button id="start" type="button"></button>
       <p id="wait"></p>
     </div>
   </section>
+  <div id="help">
+  <ul id="tips">
+    <li><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M2 11C8 2 20 2 27 10L35 4V18L27 12C20 20 8 20 2 11Z"/></svg>Steer into leaping fish. Each one is a boost.</li>
+    <li><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M6 1h2v20H6zM8 2h12v8H8zM32 1h2v20h-2zM20 2h12v8H20z"/></svg>Red flags mark a ramp. Land straight for extra speed.</li>
+    <li><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M2 5h22v2H2zM8 10h26v2H8zM2 15h22v2H2z"/></svg>Stay close behind a boat. It pulls you along.</li>
+  </ul>
   <dl id="keys">
     <div><dt><kbd>W</kbd> or <kbd>↑</kbd></dt><dd>Gas</dd></div>
     <div><dt><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
     <div><dt><kbd>S</kbd> or <kbd>↓</kbd></dt><dd>Brake, reverse</dd></div>
-    <div><dt>Hold <kbd>Space</kbd></dt><dd>Drift while you steer</dd></div>
-    <div><dt>Tap <kbd>Space</kbd></dt><dd>Use a caught fish for a boost</dd></div>
+    <div><dt><kbd>Space</kbd></dt><dd>Drift while you steer, boost when you go straight</dd></div>
+    <div><dt><kbd>E</kbd></dt><dd>Boost at any time</dd></div>
+    <div><dt><kbd>R</kbd></dt><dd>Back to the middle</dd></div>
     <div><dt><kbd>M</kbd></dt><dd>Sound on or off</dd></div>
+    <div><dt><label for="volume">Volume</label></dt><dd><input id="volume" type="range" min="0" max="100" step="5"></dd></div>
+    <div><dt>Gamepad</dt><dd>Triggers, stick, A to drift, X to boost, Y to go back</dd></div>
   </dl>
+  </div>
 </main>
 <script type="module" src="/src/main.ts"></script>
 </body>
