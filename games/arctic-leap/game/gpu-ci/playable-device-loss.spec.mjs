@@ -17,6 +17,16 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-09 actual gameplay device 
     });
     await page.addInitScript(()=>{
       const contexts=new WeakMap(), devices=new WeakMap();
+      const request=GPUAdapter.prototype.requestDevice;
+      window.__wg09RejectReplacement=false;
+      window.__wg09Rejections=0;
+      GPUAdapter.prototype.requestDevice=async function(...args){
+        if(window.__wg09RejectReplacement){
+          window.__wg09Rejections++;
+          throw Error('WG-09 injected replacement device rejection');
+        }
+        return Reflect.apply(request,this,args);
+      };
       const get=HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext=function(type,...args){
         const result=Reflect.apply(get,this,[type,...args]);
@@ -63,6 +73,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-09 actual gameplay device 
     await page.click('#start');
     const before=await ready();
     const old=await page.evaluateHandle(()=>window.__wg09Capture());
+    await page.evaluate(()=>{window.__wg09RejectReplacement=true;});
     const lossReason=await old.evaluate(async ({device})=>{
       if(!device)throw Error('Missing actual configured gameplay device');
       const lost=device.lost;
@@ -70,14 +81,23 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-09 actual gameplay device 
       return (await lost).reason;
     });
     expect(lossReason).toBe('destroyed');
-    await expect.poll(async()=>{const s=await snapshot();return s.graphics.phase==='lost' && !!s.graphics.gpuFailure;}).toBe(true);
-    const dialog=page.getByRole('dialog',{name:'Paused'});
-    await expect(dialog).toBeVisible();
+    await expect.poll(async()=>{const s=await snapshot();return s.graphics.phase==='lost' && s.graphics.recovery?.phase==='failed' && !!s.graphics.gpuFailure;},{timeout:70000}).toBe(true);
+    const failurePanel=page.getByRole('dialog',{name:'Graphics recovery failed'});
+    await expect(failurePanel).toBeVisible();
     const frozen=await snapshot();
+    const replacementRejections=await page.evaluate(()=>window.__wg09Rejections);
+    expect(replacementRejections).toBeGreaterThan(0);
+    const controls={
+      resume:await failurePanel.getByRole('button',{name:'Resume'}).count(),
+      restart:await failurePanel.getByRole('button',{name:'Restart'}).count(),
+      exit:await failurePanel.getByRole('button',{name:'Exit'}).count()
+    };
+    expect(controls).toEqual({resume:0,restart:0,exit:1});
     const assertFrozen=async()=>{
-      await expect(dialog).toBeVisible();
+      await expect(failurePanel).toBeVisible();
       const s=await snapshot();
       expect(s.graphics.phase).toBe('lost');
+      expect(s.graphics.recovery.phase).toBe('failed');
       expect(s.state).toEqual(frozen.state);
       return s;
     };
@@ -85,11 +105,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-09 actual gameplay device 
     await page.waitForTimeout(300);
     await page.keyboard.up('KeyW');
     const afterInput=await assertFrozen();
-    await dialog.getByRole('button',{name:'Resume'}).click();
-    const afterResume=await assertFrozen();
-    await dialog.getByRole('button',{name:'Restart'}).click();
-    const afterRestart=await assertFrozen();
-    await dialog.getByRole('button',{name:'Exit'}).click();
+    await failurePanel.getByRole('button',{name:'Exit'}).click();
     await expect(page.locator('#game canvas')).toHaveCount(0);
     const disposed=await old.evaluate(({canvas,view})=>({phase:view.graphics().phase,canvasDetached:!canvas.isConnected,state:structuredClone(view.state())}));
     expect(disposed.phase).toBe('disposed');
@@ -97,7 +113,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-09 actual gameplay device 
     expect(disposed.state).toEqual(frozen.state);
     await expect(page.locator('#title')).toBeVisible();
     // Discard the public stale debug pointer, but retain the old objects in the handle.
-    await page.evaluate(()=>{delete window.arcticLeap;});
+    await page.evaluate(()=>{delete window.arcticLeap;window.__wg09RejectReplacement=false;});
     await page.click('#start');
     const fresh=await ready();
     expect(fresh.state.bear.floe).toBe(0);
@@ -119,6 +135,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-09 actual gameplay device 
     await old.dispose();
     const last=await page.evaluateHandle(()=>window.__wg09Capture());
     await page.keyboard.press('Escape');
+    const dialog=page.getByRole('dialog',{name:'Paused'});
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button',{name:'Exit'}).click();
     await expect(page.locator('#game canvas')).toHaveCount(0);
@@ -130,8 +147,8 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-09 actual gameplay device 
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
     await info.attach('playable-device-loss',{contentType:'application/json',body:JSON.stringify({
-      head:process.env.HEAD_SHA??null,requested:'webgpu',status:'terminal-loss-fresh-session',fixture:'diagnostic-shapes',
-      before,lossReason,frozen,afterInput,afterResume,afterRestart,disposed,oldAfterFresh,fresh,freshFinal,...identity,
+      head:process.env.HEAD_SHA??null,requested:'webgpu',status:'replacement-rejected-fresh-session',fixture:'diagnostic-shapes',
+      before,lossReason,frozen,afterInput,replacementRejections,controls,disposed,oldAfterFresh,fresh,freshFinal,...identity,
       freshDisposed,freshLossReason,errors,external
     })});
   } finally {await browser.close();}
