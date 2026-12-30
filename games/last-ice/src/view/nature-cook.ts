@@ -1,81 +1,93 @@
-import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
+import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RenderTarget, RepeatWrapping, RGBAFormat, UnsignedByteType, type Texture } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
+import { place, Step } from './light-screen';
+import { abs, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, mod, pow, sin, smoothstep, sqrt, step, vec2, vec3, vec4, type N } from './tsl';
 
 /** Shapes that the graphics card works out once at the start, seamless and finer than a photograph. Shared by all ice and snow. */
-export const COOKED = {
+export const COOKED: { readonly snow: N; readonly cliff: N; readonly inside: N } = {
   /** Wind-packed snow. RG: the way it leans, B: height, A: how much a hollow is hidden. */
-  snow: { value: null as Texture | null },
+  snow: place(),
   /** Faces of broken ice, as if split with a chisel. RG: lean, from 0 to 1, B: height, A: crevices. */
-  cliff: { value: null as Texture | null },
+  cliff: place(),
   /** What one sees inside ice. R: planes of old fractures, G: bubbles, B: milky veils, A: fine lumps and frost. */
-  inside: { value: null as Texture | null },
+  inside: place(),
 };
 /** Metres that the snow covers before it repeats, and how high it is. */
 export const SNOW_TILE = 7.5, SNOW_HIGH = 0.075;
 
-const NOISE = `
-  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-  vec2 hash2(vec2 p) { return vec2(hash(p + 17.3), hash(p + 91.7)); }
-  float value(vec2 p, vec2 per, float s) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    vec2 a = mod(i, per) + s, b = mod(i + 1.0, per) + s; return mix(mix(hash(a), hash(vec2(b.x, a.y)), f.x), mix(hash(vec2(a.x, b.y)), hash(b), f.x), f.y); }
-  float fbm(vec2 u, vec2 per, float s) { float v = 0.0, a = 0.5; for (int n = 0; n < 5; n++) { v += a * value(u * per, per, s + float(n) * 13.0); per *= 2.0; a *= 0.5; } return v / 0.97; }
-  // x: distance to the nearest edge between cells, y: to the middle, z: chance of the cell.
-  vec3 cells(vec2 u, vec2 per, float s) { vec2 p = u * per, i = floor(p); float a = 9.0, b = 9.0, id = 0.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = i + vec2(x, y), m = mod(c, per) + s, q = c + 0.1 + 0.8 * hash2(m) - p; float d = dot(q, q); if (d < a) { b = a; a = d; id = hash(m + 5.0); } else if (d < b) b = d; }
-    return vec3(sqrt(b) - sqrt(a), sqrt(a), id); }`;
+/** A function of the shader, so that its lines are there only once. `takes`: a letter for each input, 2 for a vec2 and 1 for a number. */
+const word = (name: string, type: string, takes: string, body: (...a: N[]) => N): ((...a: N[]) => N) => Fn((a: N[]) => body(...a)).setLayout({ name, type, inputs: [...takes].map((t, n) => ({ name: `i${n}`, type: t === '2' ? 'vec2' : 'float' })) });
+const hash = word('cookHash', 'float', '2', (p) => { const q = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar(); q.addAssign(dot(q, q.yzx.add(33.33))); return fract(q.x.add(q.y).mul(q.z)); });
+const hash2 = (p: N): N => vec2(hash(p.add(17.3)), hash(p.add(91.7)));
+const value = word('cookValue', 'float', '221', (p, per, s) => {
+  const i = floor(p).toVar(), f = fract(p).toVar(); f.assign(f.mul(f).mul(f).mul(f.mul(f.mul(6).sub(15)).add(10)));
+  const a = mod(i, per).add(s).toVar(), b = mod(i.add(1), per).add(s).toVar(); return mix(mix(hash(a), hash(vec2(b.x, a.y)), f.x), mix(hash(vec2(a.x, b.y)), hash(b), f.x), f.y);
+});
+const fbm = word('cookFbm', 'float', '221', (u, per, s) => { let v: N = float(0); for (let n = 0; n < 5; n++) v = v.add(value(u.mul(per).mul(2 ** n), per.mul(2 ** n), s.add(n * 13)).mul(0.5 ** (n + 1))); return v.div(0.97); });
+/** x: distance to the nearest edge between cells, y: to the middle, z: chance of the cell. */
+const cells = word('cookCells', 'vec3', '221', (u, per, s) => {
+  const p = u.mul(per).toVar(), i = floor(p).toVar(), a = float(9).toVar(), b = float(9).toVar(), id = float(0).toVar();
+  for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+    const c = i.add(vec2(x, y)).toVar(), m = mod(c, per).add(s).toVar(), q = c.add(0.1).add(hash2(m).mul(0.8)).sub(p).toVar(), d = dot(q, q).toVar();
+    If(d.lessThan(a), () => { b.assign(a); a.assign(d); id.assign(hash(m.add(5))); }).ElseIf(d.lessThan(b), () => { b.assign(d); });
+  }
+  return vec3(sqrt(b).sub(sqrt(a)), sqrt(a), id);
+});
+const v2 = (x: number, y = x) => vec2(x, y), wave = (u: N, per: N, s: number): N => fbm(u, per, float(s));
 
-const SNOW = `${NOISE}
-  float high(vec2 u) {
-    vec2 w = u + (vec2(fbm(u, vec2(4.0), 3.0), fbm(u, vec2(4.0), 9.0)) - 0.5) * vec2(0.09, 0.05);
-    // Ridges along the wind: steep on one side, with a long tail.
-    float a = value(w * vec2(5.0, 19.0), vec2(5.0, 19.0), 1.0), b = value(w * vec2(9.0, 41.0) + a * 0.8, vec2(9.0, 41.0), 2.0), ridges = pow(1.0 - abs(2.0 * a - 1.0), 2.2) * 0.62 + pow(1.0 - abs(2.0 * b - 1.0), 2.0) * 0.26;
-    float where = smoothstep(0.34, 0.62, fbm(u, vec2(3.0), 21.0)), h = 0.24 * fbm(w, vec2(5.0, 9.0), 31.0) + ridges * mix(0.12, 0.62, where);
-    // A crust that the wind has broken away in scales.
-    float edge = fbm(u, vec2(6.0, 9.0), 41.0) + (fbm(u, vec2(40.0), 43.0) - 0.5) * 0.12; h += smoothstep(0.5, 0.512, edge) * 0.13 + smoothstep(0.6, 0.61, edge) * 0.09;
-    // Lumps that rolled and froze on.
-    vec3 c = cells(u, vec2(46.0), 51.0), d = cells(u, vec2(120.0), 61.0);
-    h += step(0.9, c.z) * sqrt(max(0.0, 1.0 - pow(c.y / (0.16 + 0.24 * fract(c.z * 77.0)), 2.0))) * 0.17 + step(0.82, d.z) * sqrt(max(0.0, 1.0 - pow(d.y / 0.33, 2.0))) * 0.07;
-    return h + (fbm(u, vec2(90.0), 71.0) - 0.5) * 0.075 + (value(u * 700.0, vec2(700.0), 81.0) - 0.5) * 0.016;
-  }
-  void main() { gl_FragColor = vec4(high(u)); }`;
-const CLIFF = `${NOISE}
-  // The outside of many tilted planes: sharp creases, never a step.
-  float facets(vec2 u, vec2 per, float s, float steep) { vec2 p = u * per, i = floor(p); float top = -9.0;
-    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 c = i + vec2(x, y), m = mod(c, per) + s, q = p - c - hash2(m), t = hash2(m + 31.0) - 0.5; top = max(top, hash(m + 7.0) * 0.55 + dot(q, t) * 1.1 - length(q) * steep); }
-    return top; }
-  float high(vec2 u) {
-    vec2 w = u + (vec2(fbm(u, vec2(6.0), 3.0), fbm(u, vec2(6.0), 9.0)) - 0.5) * 0.025;
-    float soft = smoothstep(0.35, 0.65, fbm(u, vec2(3.0), 77.0));
-    float h = facets(w, vec2(5.0, 3.0), 1.0, 0.42) * 0.62 + facets(w, vec2(12.0, 8.0), 2.0, 0.5) * 0.3 * (0.35 + soft) + facets(w, vec2(31.0, 23.0), 3.0, 0.55) * 0.11 * soft;
-    return h * 0.85 + fbm(u, vec2(5.0, 9.0), 5.0) * 0.14 + (fbm(u, vec2(60.0, 80.0), 6.0) - 0.5) * 0.028 + (fbm(u, vec2(160.0), 7.0) - 0.5) * 0.008;
-  }
-  void main() { gl_FragColor = vec4(high(u)); }`;
-const lean = (tile: number, tall: number, packed: boolean) => `uniform sampler2D from; void main() { vec2 e = vec2(1.0 / SIZE, 0.0); float k = ${(tall / tile / 2).toFixed(6)} * SIZE, h = texture2D(from, u).r, low = 0.0;
-    for (int n = 0; n < 24; n++) { float a = float(n) * 2.399, r = (4.0 + float(n) * 1.3) / SIZE; low += max(0.0, texture2D(from, u + vec2(cos(a), sin(a)) * r).r - h); }
-    gl_FragColor = vec4((texture2D(from, u - e.xy).r - texture2D(from, u + e.xy).r) * k, (texture2D(from, u - e.yx).r - texture2D(from, u + e.yx).r) * k, h, clamp(1.0 - low / 24.0 * 9.0, 0.0, 1.0));${packed ? ' gl_FragColor.rg = clamp(gl_FragColor.rg, -1.0, 1.0) * 0.5 + 0.502;' : ''} }`;
-const INSIDE = `${NOISE}
-  float line(float d, float w) { return exp(-d * d / (w * w)); }
-  void main() {
-    vec2 w = u + (vec2(fbm(u, vec2(3.0), 5.0), fbm(u, vec2(3.0), 6.0)) - 0.5) * 0.16 + (vec2(fbm(u, vec2(22.0), 7.0), fbm(u, vec2(22.0), 8.0)) - 0.5) * 0.02;
-    vec3 a = cells(w, vec2(3.0, 2.0), 11.0), b = cells(w + 0.37, vec2(7.0, 5.0), 12.0), c = cells(w * vec2(1.0) + 0.71, vec2(15.0, 17.0), 13.0);
-    float m = smoothstep(0.42, 0.6, fbm(u, vec2(4.0), 15.0)), k = smoothstep(0.45, 0.62, fbm(u + 0.4, vec2(5.0), 16.0));
-    // Thin lines, some with a feathered plane beside them.
-    float cracks = line(a.x, 0.012) * 0.9 + line(b.x, 0.017) * m * 0.8 + line(c.x, 0.03) * m * k * 0.5 + smoothstep(0.2, 0.0, a.x) * k * 0.22 * fbm(u, vec2(30.0, 9.0), 17.0);
-    // Bubbles in strings, as air freezes in.
-    float bubbles = 0.0; for (int n = 0; n < 4; n++) { float f = float(n); vec2 per = vec2(38.0, 20.0) * (1.0 + f * 0.9); vec3 q = cells(u + f * 0.13, per, 20.0 + f); float r = 0.09 + 0.16 * fract(q.z * 91.0); bubbles += step(0.62, q.z) * (smoothstep(r, r * 0.5, q.y) * 0.45 + line(q.y - r * 0.85, 0.04)) * smoothstep(0.38, 0.62, fbm(u + f * 0.21, vec2(5.0, 3.0), 30.0 + f)); }
-    gl_FragColor = vec4(min(cracks, 1.0), min(bubbles, 1.0), smoothstep(0.36, 0.72, fbm(w, vec2(4.0, 6.0), 40.0)) * (0.55 + 0.45 * fbm(u, vec2(9.0, 40.0), 41.0)), fbm(u, vec2(24.0), 50.0));
-  }`;
+const snow = (u: N): N => {
+  const w = u.add(vec2(wave(u, v2(4), 3), wave(u, v2(4), 9)).sub(0.5).mul(vec2(0.09, 0.05))).toVar();
+  // Ridges along the wind: steep on one side, with a long tail.
+  const a = value(w.mul(vec2(5, 19)), v2(5, 19), float(1)).toVar(), b = value(w.mul(vec2(9, 41)).add(a.mul(0.8)), v2(9, 41), float(2)).toVar(), ridge = (v: N, k: number) => pow(abs(v.mul(2).sub(1)).oneMinus(), k), ridges = ridge(a, 2.2).mul(0.62).add(ridge(b, 2).mul(0.26));
+  const where = smoothstep(0.34, 0.62, wave(u, v2(3), 21)), h = wave(w, v2(5, 9), 31).mul(0.24).add(ridges.mul(mix(0.12, 0.62, where))).toVar();
+  // A crust that the wind has broken away in scales.
+  const edge = wave(u, v2(6, 9), 41).add(wave(u, v2(40), 43).sub(0.5).mul(0.12)).toVar(); h.addAssign(smoothstep(0.5, 0.512, edge).mul(0.13).add(smoothstep(0.6, 0.61, edge).mul(0.09)));
+  // Lumps that rolled and froze on.
+  const c = cells(u, v2(46), float(51)).toVar(), d = cells(u, v2(120), float(61)).toVar(), ball = (r: N) => sqrt(max(0, r.mul(r).oneMinus()));
+  h.addAssign(step(0.9, c.z).mul(ball(c.y.div(fract(c.z.mul(77)).mul(0.24).add(0.16)))).mul(0.17).add(step(0.82, d.z).mul(ball(d.y.div(0.33))).mul(0.07)));
+  return h.add(wave(u, v2(90), 71).sub(0.5).mul(0.075)).add(value(u.mul(700), v2(700), float(81)).sub(0.5).mul(0.016));
+};
+/** The outside of many tilted planes: sharp creases, never a step. */
+const facets = word('cookFacets', 'float', '2211', (u, per, s, steep) => {
+  const p = u.mul(per).toVar(), i = floor(p).toVar(), top = float(-9).toVar();
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const c = i.add(vec2(x, y)).toVar(), m = mod(c, per).add(s).toVar(), q = p.sub(c).sub(hash2(m)).toVar(), t = hash2(m.add(31)).sub(0.5); top.assign(max(top, hash(m.add(7)).mul(0.55).add(dot(q, t).mul(1.1)).sub(length(q).mul(steep)))); }
+  return top;
+});
+const cliff = (u: N): N => {
+  const w = u.add(vec2(wave(u, v2(6), 3), wave(u, v2(6), 9)).sub(0.5).mul(0.025)).toVar(), soft = smoothstep(0.35, 0.65, wave(u, v2(3), 77)).toVar(), planes = (x: number, y: number, s: number, steep: number) => facets(w, v2(x, y), float(s), float(steep));
+  const h = planes(5, 3, 1, 0.42).mul(0.62).add(planes(12, 8, 2, 0.5).mul(0.3).mul(soft.add(0.35))).add(planes(31, 23, 3, 0.55).mul(0.11).mul(soft));
+  return h.mul(0.85).add(wave(u, v2(5, 9), 5).mul(0.14)).add(wave(u, v2(60, 80), 6).sub(0.5).mul(0.028)).add(wave(u, v2(160), 7).sub(0.5).mul(0.008));
+};
+const inside = (u: N): N => {
+  const line = (d: N, w: number) => exp(d.mul(d).negate().div(w * w)), w = u.add(vec2(wave(u, v2(3), 5), wave(u, v2(3), 6)).sub(0.5).mul(0.16)).add(vec2(wave(u, v2(22), 7), wave(u, v2(22), 8)).sub(0.5).mul(0.02)).toVar();
+  const a = cells(w, v2(3, 2), float(11)).toVar(), b = cells(w.add(0.37), v2(7, 5), float(12)), c = cells(w.add(0.71), v2(15, 17), float(13)), m = smoothstep(0.42, 0.6, wave(u, v2(4), 15)).toVar(), k = smoothstep(0.45, 0.62, wave(u.add(0.4), v2(5), 16)).toVar();
+  // Thin lines, some with a feathered plane beside them.
+  const cracks = line(a.x, 0.012).mul(0.9).add(line(b.x, 0.017).mul(m).mul(0.8)).add(line(c.x, 0.03).mul(m).mul(k).mul(0.5)).add(smoothstep(0, 0.2, a.x).oneMinus().mul(k).mul(0.22).mul(wave(u, v2(30, 9), 17)));
+  // Bubbles in strings, as air freezes in.
+  const bubbles = float(0).toVar();
+  for (let n = 0; n < 4; n++) { const per = 1 + n * 0.9, q = cells(u.add(n * 0.13), v2(38 * per, 20 * per), float(20 + n)).toVar(), r = fract(q.z.mul(91)).mul(0.16).add(0.09).toVar(); bubbles.addAssign(step(0.62, q.z).mul(smoothstep(r.mul(0.5), r, q.y).oneMinus().mul(0.45).add(line(q.y.sub(r.mul(0.85)), 0.04))).mul(smoothstep(0.38, 0.62, wave(u.add(n * 0.21), v2(5, 3), 30 + n)))); }
+  return vec4(min(cracks, 1), min(bubbles, 1), smoothstep(0.36, 0.72, wave(w, v2(4, 6), 40)).mul(wave(u, v2(9, 40), 41).mul(0.45).add(0.55)), wave(u, v2(24), 50));
+};
 
 /** Works the pictures out; they stay for the next level. */
-export function cook(renderer: WebGLRenderer) {
-  if (COOKED.snow.value) return;
-  const scene = new Scene(), quad = new Mesh(new PlaneGeometry(2, 2)), camera = new OrthographicCamera(), before = renderer.getRenderTarget(); quad.frustumCulled = false; scene.add(quad);
-  const paint = (size: number, fragment: string, type: typeof HalfFloatType | typeof UnsignedByteType, from?: Texture): WebGLRenderTarget => {
-    const t = new WebGLRenderTarget(size, size, { type, format: RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 });
-    const m = new ShaderMaterial({ depthTest: false, depthWrite: false, blending: NoBlending, uniforms: { from: { value: from ?? null } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `#define SIZE ${size.toFixed(1)}\nprecision highp float; varying vec2 u; ${fragment}` });
-    quad.material = m; renderer.setRenderTarget(t); renderer.render(scene, camera); m.dispose(); return t;
+export function cook(renderer: WebGPURenderer) {
+  if (COOKED.snow.value !== COOKED.snow.none) return;
+  const before = renderer.getRenderTarget();
+  const paint = (size: number, type: typeof HalfFloatType | typeof UnsignedByteType, inputs: Record<string, unknown>, how: (u: Record<string, N>, at: N) => N): RenderTarget => {
+    const t = new RenderTarget(size, size, { type, format: RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 }), s = new Step(inputs, how);
+    s.draw(renderer, t); s.dispose(); return t;
   };
-  const size = 2048, high = paint(size, SNOW, HalfFloatType); COOKED.snow.value = paint(size, lean(SNOW_TILE, SNOW_HIGH, false), HalfFloatType, high.texture).texture; high.dispose();
-  const face = paint(1024, CLIFF, HalfFloatType); COOKED.cliff.value = paint(1024, lean(10.9, 2.1, true), HalfFloatType, face.texture).texture; face.dispose();
-  COOKED.inside.value = paint(1024, INSIDE, UnsignedByteType).texture;
-  renderer.setRenderTarget(before); quad.geometry.dispose();
+  /** From heights: the way it leans, the height, and how deep a place lies between its neighbours. */
+  const lean = (size: number, high: (u: N) => N, tile: number, tall: number, packed: boolean): Texture => {
+    const raw = paint(size, HalfFloatType, {}, (_, u) => vec4(high(u))), t = paint(size, HalfFloatType, { from: raw.texture }, ({ from }, u) => {
+      const at = (p: N) => from.sample(p).level(0).r, e = 1 / size, h = at(u).toVar(), low = float(0).toVar();
+      Loop(24, ({ i }: N) => { const a = float(i).mul(2.399).toVar(), r = float(i).mul(1.3).add(4).div(size); low.addAssign(max(0, at(u.add(vec2(cos(a), sin(a)).mul(r))).sub(h))); });
+      const way = (x: number, y: number) => at(u.sub(vec2(x, y))).sub(at(u.add(vec2(x, y)))), g = vec2(way(e, 0), way(0, e)).mul((tall / tile / 2) * size);
+      return vec4(packed ? clamp(g, -1, 1).mul(0.5).add(0.502) : g, h, clamp(low.div(24).mul(9).oneMinus(), 0, 1));
+    });
+    raw.dispose(); return t.texture;
+  };
+  COOKED.snow.value = lean(2048, snow, SNOW_TILE, SNOW_HIGH, false); COOKED.cliff.value = lean(1024, cliff, 10.9, 2.1, true);
+  COOKED.inside.value = paint(1024, UnsignedByteType, {}, (_, u) => inside(u)).texture;
+  renderer.setRenderTarget(before);
 }

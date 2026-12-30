@@ -60,6 +60,8 @@ jobs:
         run: |
           "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile full --out "$RUNNER_TEMP/landscape"
           python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/landscape/build-report.json"
+      - name: Refuse copies of these files in games
+        run: python3 arctic-factory/tests/release_guard.py --clean-checkout --store "$RUNNER_TEMP/landscape/store"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

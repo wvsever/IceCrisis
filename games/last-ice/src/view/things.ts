@@ -1,7 +1,10 @@
-import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, RingGeometry, SkinnedMesh, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
+import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, Group, IcosahedronGeometry, Mesh, RingGeometry, SkinnedMesh, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
 import { glowTexture } from './effects';
 import { type Stage } from './stage';
 import { iceMaterial } from './materials';
+import { Solid } from './solid';
+import { mix, smoothstep, vec3 } from './tsl';
+import type { Extra } from './photos';
 import { altar, BOWLS, carved, menhir, pebble } from './nature-carve';
 import { chunk, icicle, rough, wornBox } from './terrain';
 
@@ -20,17 +23,20 @@ function starTexture(): CanvasTexture {
   x.putImageData(d, 0, 0); return new CanvasTexture(c);
 }
 
+/** Pale flecks in granite. */
+const SPECKLED: Extra = ({ albedo, grain }) => { albedo.assign(mix(albedo, vec3(0.34, 0.37, 0.4), smoothstep(0.6, 0.75, grain).mul(0.4))); };
+
 /** What she finds: hearts, altar, fish, memory stones, plates and icicles. */
 export function things(stage: Stage, ice: Material) {
   const { level } = stage.game, glow = glowTexture(), scene = stage.scene;
   const rime = rimeTexture(), star = starTexture(), halo = (color: number, size: number, opacity = 0.3) => { const s = new Sprite(new SpriteMaterial({ map: glow, color, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity })); s.scale.setScalar(size); return s; };
-  const splinter = chunk(4, 0), hearts = new Map<string, Group>(), fish: Object3D[] = [], stones = new Map<string, MeshStandardMaterial>(), plates = new Map<string, MeshStandardMaterial>(), icicles: Mesh[] = [], { game, noise, models } = stage;
+  const splinter = chunk(4, 0), hearts = new Map<string, Group>(), fish: Object3D[] = [], stones = new Map<string, Solid>(), plates = new Map<string, Solid>(), icicles: Mesh[] = [], { game, noise, models } = stage;
   // Hearts.
   for (const h of level.hearts) {
     // Old clear ice with the light deep inside; its hue tells the three apart.
     const g = new Group(), color = HEART_COLORS[h.id]!, hue = new Color(color).lerp(new Color(0xdff2f8), 0.25), look = { snow: 0, deep: hue.clone().multiplyScalar(0.4).getHex(), light: new Color(0xffffff).lerp(hue, 0.35).getHex(), glow: 0.32, wet: 1, own: true, size: 0.3, dust: 0, clear: 1 }, m = iceMaterial(noise, look, models.photos), shell = iceMaterial(noise, look, models.photos); shell.transparent = true; shell.opacity = 0.62;
     // Cut like a pebble that has been licked by water, not like a jewel.
-    const core = new Mesh(pebble(0.2, new IcosahedronGeometry(1, 4)), new MeshStandardMaterial({ color: 0x0a1418, emissive: color, emissiveIntensity: 1.5, roughness: 0.4 })), body = new Mesh(pebble(0.44, new IcosahedronGeometry(1, 12)), shell); core.rotation.set(0.4, 0.9, 0.3); body.renderOrder = 2;
+    const core = new Mesh(pebble(0.2, new IcosahedronGeometry(1, 4)), new Solid({ color: 0x0a1418, emissive: color, emissiveIntensity: 1.5, roughness: 0.4 })), body = new Mesh(pebble(0.44, new IcosahedronGeometry(1, 12)), shell); core.rotation.set(0.4, 0.9, 0.3); body.renderOrder = 2;
     g.add(core, body, halo(color, 1.7, 0.2));
     // Splinters that hang around it, too cold to fall.
     for (let n = 0; n < 5; n++) { const s = new Mesh(splinter, m), a = n * 0.9 + 0.3 * Math.sin(n * 5); s.position.set(Math.cos(a) * 0.68, Math.sin(a * 2.3) * 0.3, Math.sin(a) * 0.68); s.scale.set(0.05, 0.1 + (n % 3) * 0.05, 0.04); s.rotation.set(n, a, n * 2); g.add(s); }
@@ -50,12 +56,12 @@ export function things(stage: Stage, ice: Material) {
     if (!swims) { f.rotation.set(0, n * 2.4, 0); f.rotateZ(n % 2 ? 1.42 : -1.42); f.rotateX(-0.05); f.position.y = at[1] + 0.055; } }
   // Memory stones.
   // Dark granite that the ice has carried here, speckled, with snow on its head.
-  const stone = stage.photo('sea-ice', { paint: 1, tint: 0x5d656b, size: 0.9, relief: 1.6, rough: 1.1, metal: 0, round: true, snow: 0.9, extra: 'albedo = mix(albedo, vec3(0.34, 0.37, 0.4), smoothstep(0.6, 0.75, grain) * 0.4);' });
+  const stone = stage.photo('sea-ice', { paint: 1, tint: 0x5d656b, size: 0.9, relief: 1.6, rough: 1.1, metal: 0, round: true, snow: 0.9, extra: SPECKLED });
   const snowy = iceMaterial(noise, { snow: 4, clear: 0, dust: 0, own: true }, models.photos);
   for (const s of level.stones) {
     const g = new Group(), rock = new Mesh(menhir(Math.abs(s.at[0] % 7)), stone);
     // Light glows in the frost at the bottom of the carved paw.
-    const mark = new MeshStandardMaterial({ color: 0x86a7b2, emissive: 0x7fc4da, emissiveIntensity: 0.8, roughness: 0.8, map: rime, emissiveMap: rime, alphaMap: rime, transparent: true }); rock.position.y = 0.75; g.add(rock);
+    const mark = new Solid({ color: 0x86a7b2, emissive: 0x7fc4da, emissiveIntensity: 0.8, roughness: 0.8, map: rime, emissiveMap: rime, alphaMap: rime, transparent: true }); rock.position.y = 0.75; g.add(rock);
     const drift = new Mesh(pebble(1, new IcosahedronGeometry(1, 5)), snowy); drift.scale.set(0.95, 0.09, 0.62); drift.position.y = 0.01; g.add(drift);
     for (const side of [-1, 1]) for (const [x, y, w, h, t] of [[0, 0.79, 0.13, 0.095, 0], [-0.198, 1.01, 0.034, 0.052, 0.4], [-0.073, 1.1, 0.04, 0.06, 0.12], [0.073, 1.1, 0.04, 0.06, -0.12], [0.198, 1.01, 0.034, 0.052, -0.4]] as const) { const d = new Mesh(new CircleGeometry(1, 20), mark); d.position.set(x * side, y, side * 0.187); d.scale.set(w * 1.55, h * 1.5, 1); d.rotation.z = t; if (side < 0) { d.rotation.y = Math.PI; } g.add(d); }
     g.position.set(s.at[0], s.at[1], s.at[2] + (s.id === 'stone-hall' ? 0 : 1.1)); g.rotation.y = Math.PI; stage.add(g); stones.set(s.id, mark);
@@ -65,7 +71,7 @@ export function things(stage: Stage, ice: Material) {
   // In the old hall they are slabs of dark ice with a paw, in a worn curb.
   const slabIce = iceMaterial(noise, { snow: 1, deep: 0x1f4f66, light: 0x8fb4c2, glow: 0.03, wet: 0.7, own: true, size: 0.5, dust: 0.1, clear: 1 }, models.photos), old = level.id === 1;
   for (const p of level.plates) {
-    const m = new MeshStandardMaterial({ color: 0x14252c, emissive: 0x8fd4ea, emissiveIntensity: 0.6, roughness: 0.4 }), x = (p.min[0] + p.max[0]) / 2, z = (p.min[2] + p.max[2]) / 2, y = p.min[1], slab = new Mesh(old ? carved([1.66, 1.66, 0.16], 0.03, x, -0.08, 0.6, 0.035, 0.04) : wornBox([1.72, 0.09, 1.72], 0.02, 3), old ? slabIce : worn), gap = new Mesh(new RingGeometry(1.19, 1.25, 4, 1, Math.PI / 4), m);
+    const m = new Solid({ color: 0x14252c, emissive: 0x8fd4ea, emissiveIntensity: 0.6, roughness: 0.4 }), x = (p.min[0] + p.max[0]) / 2, z = (p.min[2] + p.max[2]) / 2, y = p.min[1], slab = new Mesh(old ? carved([1.66, 1.66, 0.16], 0.03, x, -0.08, 0.6, 0.035, 0.04) : wornBox([1.72, 0.09, 1.72], 0.02, 3), old ? slabIce : worn), gap = new Mesh(new RingGeometry(1.19, 1.25, 4, 1, Math.PI / 4), m);
     if (old) { slab.rotation.x = -Math.PI / 2; slab.rotation.z = Math.PI; } slab.position.set(x, y + (old ? -0.03 : 0.02), z); gap.rotation.x = -Math.PI / 2; gap.position.set(x, y + 0.035, z); scene.add(gap); stage.add(slab); plates.set(p.id, m);
     for (const [n, [dx, dz]] of ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).entries()) { const curb = new Mesh(wornBox([1.98, 0.16, 0.15], old ? 0.045 : 0.015, n + x, 0.05), old ? slabIce : worn); curb.position.set(x + dx * 0.965, y - 0.025, z + dz * 0.965); curb.rotation.y = dx ? Math.PI / 2 : 0; stage.add(curb); }
   }

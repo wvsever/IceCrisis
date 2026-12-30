@@ -8,7 +8,7 @@ import {
   PerspectiveCamera, Plane, PlaneGeometry, RenderTarget, Vector2, Vector3, Vector4, WebGPUCoordinateSystem,
 } from 'three/webgpu';
 import {
-  Fn, cameraPosition, cameraViewMatrix, float, max, mix, normalize, positionWorld, pow, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4,
+  Fn, cameraPosition, cameraViewMatrix, float, max, mix, normalize, positionWorld, pow, screenUV, smoothstep, texture, textureSize, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 
 // Red carries metres: where nothing was drawn the sea is deep and open.
@@ -43,10 +43,16 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   const distance = positionWorld.sub(cameraPosition).length().toVar();
   const view = normalize(cameraPosition.sub(positionWorld)).toVar();
   // Three wave scales; mip mapping averages out what a pixel cannot resolve.
-  const layer = (metres, sx, sy, weight) => texture(waves, positionWorld.xz.div(metres).add(vec2(sx, sy).mul(phase))).rg.mul(2).sub(1).mul(weight);
+  const layer = (metres, sx, sy, weight, blur) => {
+    const t = texture(waves, positionWorld.xz.div(metres).add(vec2(sx, sy).mul(phase)));
+    return (blur ? t.bias(blur) : t).rg.mul(2).sub(1).mul(weight);
+  };
   const calm = smoothstep(0.25, 0.75, texture(noise, positionWorld.xz.div(1900).add(0.13)).r).toVar(); // wind lanes
   const wind = mix(0.30, 1, calm);
   const slope = layer(2.3, 0.05, 0.09, 0.024).add(layer(7.3, 0.021, 0.034, 0.055)).add(layer(29, -0.008, 0.017, 0.05)).add(layer(131, 0.003, 0.006, 0.035)).mul(wind).toVar();
+  // Mirror images bend with waves longer than about a metre. Shorter ones fold the image many times over, which draws
+  // rings around every bright and dark shape; their slopes blur the image instead (see `spread`).
+  const swell = layer(7.3, 0.021, 0.034, 0.055, 3.2).add(layer(29, -0.008, 0.017, 0.04, 2)).add(layer(131, 0.003, 0.006, 0.025, 0.5)).mul(wind).add(slope.mul(0.15)).toVar();
   const lost = smoothstep(80, 3500, distance).mul(wind).toVar(); // slope variance hidden below the pixel scale
   const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
@@ -62,14 +68,17 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
 
   const reflected = Fn(() => {
     // An angular ripple of 2 * slope, expressed in screen units of the mirrored view.
-    const tilt = cameraViewMatrix.transformDirection(vec3(normal.x, 0, normal.z).add(vec3(0, 1e-5, 0))).mul(vec3(normal.x, 0, normal.z).length());
+    const lean = vec3(swell.x.negate(), 0, swell.y.negate()).toVar();
+    const tilt = cameraViewMatrix.transformDirection(lean.add(vec3(0, 1e-5, 0))).mul(lean.length());
     // Far away only facets leaning towards the viewer are seen, and nothing may sample across the waterline.
     const down = mix(tilt.y.negate(), tilt.y.mul(tilt.y).add(2.5e-5).sqrt(), /* rounded: a crease here would draw contours */ smoothstep(40, 400, distance));
     const uv = vec2(screenUV.x.oneMinus(), screenUV.y).add(vec2(tilt.x.negate(), down).mul(projectionScale)).toVar();
     // A ripple steep enough to fold the mirror image over itself draws a bright contour around every dark shape. Real
     // eyes and pixels average across such folds, so the image is filtered over the spread of the slopes themselves.
-    const spread = projectionScale.mul(wind).mul(0.022).mul(smoothstep(0, 60, distance).mul(0.65).add(0.35)).toVar();
-    const level = lost.mul(1.4).add(1.5);
+    const spread = projectionScale.mul(wind).mul(0.022).mul(smoothstep(0, 60, distance).mul(0.45).add(0.55)).toVar();
+    // Where neighbouring pixels see distant parts of the image, the mip level has to cover the gap.
+    const texels = vec2(textureSize(texture(reflection.texture), 0)), step = max(uv.dFdx().mul(texels).length(), uv.dFdy().mul(texels).length());
+    const level = max(lost.mul(1.4).add(1.5), step.max(1).log2().add(0.6)).min(5).toVar();
     // Blurred samples also reach past the waterline into empty mirror sky: step away by their footprint.
     uv.y.addAssign(level.mul(0.0055).add(0.0035));
     // Unresolved waves stretch reflections towards the viewer, not sideways.

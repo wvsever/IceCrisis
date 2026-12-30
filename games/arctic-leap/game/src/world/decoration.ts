@@ -1,6 +1,6 @@
 import { floePose, toLocal, type Course } from '../simulation/course';
 import { createRandom, headingOf, lerp, wrapAngle, type Point } from '../simulation/math';
-import { edgeInfo, FLOE_SHAPES } from '../simulation/shapes';
+import { edgeInfo, FLOE_SHAPES, type FloeModel } from '../simulation/shapes';
 
 /**
  * Where the scenery stands. It has no part in the rules: nothing here collides, and the course never reads it.
@@ -29,10 +29,10 @@ export const CLEARANCE = {
   smallSize: 0.4,
 } as const;
 
-/** Highest that drifting ice may reach above flat water; the floes rise to 0.25 m and more. */
+/** Highest that drifting ice may reach above flat water; all of a floe to land on lies about as high. */
 export const ICE_TOP = 0.25;
-/** Radius of a circle around either floe model, lip included. */
-const FLOE_RADIUS = 3.1;
+/** Radius of a circle around each floe model, lip included. A and B share one, so that their courses keep their scenery. */
+export const FLOE_RADIUS: Record<FloeModel, number> = { 'ice-floe-a': 3.1, 'ice-floe-b': 3.1, 'ice-floe-c': 3.2, 'ice-floe-d': 2.75, 'ice-floe-e': 3.35 };
 /** Radius of a circle around the iceberg model at its natural size. */
 const BERG_RADIUS = 13.5;
 const PIECES_PER_FLOE = 40;
@@ -81,7 +81,7 @@ function hopDistance(course: Course, i: number, x: number, z: number): number {
 /** Free water between a circle and everything the player uses, less the required clearance; negative is too close. */
 export function spare(course: Course, x: number, z: number, radius: number): number {
   let best = Infinity;
-  for (const f of course.floes) best = Math.min(best, Math.hypot(x - f.anchor.x, z - f.anchor.z) - FLOE_RADIUS - Math.hypot(f.driftX.amplitude, f.driftZ.amplitude) - CLEARANCE.floe);
+  for (const f of course.floes) best = Math.min(best, Math.hypot(x - f.anchor.x, z - f.anchor.z) - FLOE_RADIUS[f.model] - Math.hypot(f.driftX.amplitude, f.driftZ.amplitude) - CLEARANCE.floe);
   for (const f of course.fish) best = Math.min(best, Math.hypot(x - f.center.x, z - f.center.z) - f.span / 2 - CLEARANCE.fish);
   return Math.min(best, routeDistance(course, x, z) - CLEARANCE.hop) - radius;
 }

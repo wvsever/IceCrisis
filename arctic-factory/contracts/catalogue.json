@@ -5,8 +5,8 @@
     {
       "id": "AF-TERRAIN-001",
       "category": "AF-01",
-      "target": "Geographic terrain tiles",
-      "dependency": "Licensed DEM",
+      "target": "Terrain tiles",
+      "dependency": "Original synthetic source; a DEM needs a licence and approval",
       "status": "planned"
     },
     {

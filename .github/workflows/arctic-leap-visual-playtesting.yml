@@ -25,7 +25,7 @@ on:
         options: [targeted, comprehensive, preflight]
         default: targeted
       catalogue_slice:
-        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, or engine
+        description: Comprehensive only - all, orchestration-qualification, anatomy:profile, animation:scenario, environment:slice, engine, or engine:camera-batch
         type: string
         required: false
         default: all
@@ -261,12 +261,18 @@ jobs:
                   if any(presence) and not all(presence):
                       raise ValueError("Unrecognized partial extended environment registry")
                   extra = all(presence)
-              return profiles, extra
+              animation = game / "e2e/visual-capture-animation-profile.ts"
+              side_on = animation.is_file() and all(marker in animation.read_text() for marker in
+                  ("'locomotion-side-left'", "'locomotion-side-right'"))
+              witness = game / "e2e/visual-capture.vpt.ts"
+              batch = witness.is_file() and all(marker in witness.read_text() for marker in
+                  ("VPT_CAMERA_BATCH", "camera-batch-comparison.json", "diagnosticCameraBatch: true"))
+              return profiles, extra, side_on, batch
 
           known_profiles = {"full", "preview", "slice", "extended", "reference", "geometry",
                             "wireframe", "metrics", "skeleton", "features",
                             "isolated", "isolated-geometry", "isolated-topology"}
-          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False):
+          def plan(profile, requested, selected="all", anatomy_profiles=None, extended_environment=False, side_on=False, camera_batch=False):
               anatomy_profiles = anatomy_profiles if anatomy_profiles is not None else {"full", "preview", "slice"}
               if profile not in ("targeted", "comprehensive", "preflight") or requested not in ("both", "webgpu", "webgl2"):
                   raise ValueError("Unknown capture profile/backend")
@@ -304,6 +310,20 @@ jobs:
                       dict(backend=qualification_backend, suite="animation", case="locomotion-qualification"),
                       dict(backend=qualification_backend, suite="environment", case="landscape-daylight-low"),
                   ]
+                  if side_on:
+                      # Qualify the new camera on the primary backend when requested.
+                      lanes.append(dict(backend="webgpu" if "webgpu" in backends else backends[0],
+                                        suite="animation", case="locomotion-side-left"))
+                  if camera_batch:
+                      lanes.extend(dict(backend=backend, suite="engine", case="camera-batch") for backend in backends)
+              elif profile == "comprehensive" and selected in ("animation:locomotion-side-left", "animation:locomotion-side-right"):
+                  if not side_on:
+                      raise ValueError("Pinned game does not support side-on animation")
+                  lanes = [dict(backend=backend, suite="animation", case=selected.split(":", 1)[1]) for backend in backends]
+              elif profile == "comprehensive" and selected == "engine:camera-batch":
+                  if not camera_batch:
+                      raise ValueError("Pinned camera-batch witness is unavailable")
+                  lanes = [dict(backend=backend, suite="engine", case="camera-batch") for backend in backends]
               elif profile == "comprehensive" and selected.startswith("anatomy:"):
                   case = selected.split(":", 1)[1]
                   if case not in anatomy_profiles or case not in known_profiles:
@@ -354,8 +374,39 @@ jobs:
                   pass
               else:
                   raise AssertionError("Unavailable pinned profile was accepted")
-          profiles, extended = contracts() if sys.argv[1] == "comprehensive" else (None, False)
-          print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended)}, separators=(",", ":")))
+          assert len(plan("comprehensive", "both", "orchestration-qualification", side_on=True)) == 6
+          assert len(plan("comprehensive", "webgpu", "orchestration-qualification", side_on=True)) == 5
+          assert plan("comprehensive", "both", "animation:locomotion-side-right", side_on=True) == [
+              dict(backend="webgpu", suite="animation", case="locomotion-side-right"),
+              dict(backend="webgl2", suite="animation", case="locomotion-side-right")]
+          assert next(x for x in plan("comprehensive", "both", "orchestration-qualification", side_on=True)
+                      if x["case"] == "locomotion-side-left")["backend"] == "webgpu"
+          try:
+              plan("comprehensive", "both", "animation:locomotion-side-left")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Unavailable pinned animation profile was accepted")
+          assert len(plan("comprehensive", "both", "orchestration-qualification", camera_batch=True)) == 7
+          assert len(plan("comprehensive", "webgpu", "orchestration-qualification", camera_batch=True)) == 5
+          assert len(plan("targeted", "both", camera_batch=True)) == 2
+          assert len(plan("comprehensive", "both", extended_environment=True, camera_batch=True)) == 54
+          assert plan("comprehensive", "both", "engine:camera-batch", camera_batch=True) == [
+              dict(backend=backend, suite="engine", case="camera-batch") for backend in ("webgpu", "webgl2")]
+          try:
+              plan("comprehensive", "both", "engine:camera-batch")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("Unavailable camera-batch witness was accepted")
+          assert len(plan("comprehensive", "both", "orchestration-qualification", side_on=True, camera_batch=True)) == 8
+          assert len(plan("comprehensive", "webgpu", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
+          assert len(plan("comprehensive", "webgl2", "orchestration-qualification", side_on=True, camera_batch=True)) == 6
+          assert len(plan("targeted", "both", side_on=True, camera_batch=True)) == 2
+          assert len(plan("comprehensive", "both", extended_environment=True, side_on=True, camera_batch=True)) == 54
+          profiles, extended, side_on, batch = contracts() if sys.argv[1] == "comprehensive" else (None, False, False, False)
+          print(json.dumps({"include": plan(*sys.argv[1:], anatomy_profiles=profiles, extended_environment=extended,
+                                      side_on=side_on, camera_batch=batch)}, separators=(",", ":")))
           PY
           )"
           printf 'head=%s\nrevision=%s\nstage=%s\nmodel_sha256=%s\nselection_commit=%s\nstage_manifest_sha256=%s\nprofile=%s\nmatrix=%s\nproceed=%s\nadapter=%s\ndiagnostic=%s\ncatalogue_slice=%s\n' \
@@ -837,13 +888,23 @@ jobs:
           cp "$VPT_BUILD_ORIGIN" "$VPT_OUTPUT/ci-build-origin.json"
           date +%s > "$RUNNER_TEMP/vpt-start"
           test "$VPT_ADAPTER" = playwright
-          unset VPT_SMOKE
+          unset VPT_SMOKE VPT_CAMERA_BATCH VPT_CAMERA_BATCH_SURFACE
           config=playwright.visual-capture.config.mjs
           results=test-results/visual-capture
           expected=repeatability.json
           args=()
           case "$VPT_SUITE" in
-            engine) ;;
+            engine)
+              case "$VPT_CASE" in
+                witness) ;;
+                camera-batch)
+                  [[ "$VPT_DIAGNOSTIC_BUILD" == true ]]
+                  export VPT_CAMERA_BATCH=1 VPT_CAMERA_BATCH_SURFACE=geometry
+                  expected=camera-batch-comparison.json
+                  ;;
+                *) exit 1 ;;
+              esac
+              ;;
             anatomy)
               test "$VPT_DIAGNOSTIC_BUILD" = true
               config=playwright.bear-anatomy.config.mjs
@@ -872,6 +933,11 @@ jobs:
                 locomotion-qualification)
                   [[ "$VPT_CATALOGUE_SLICE" == orchestration-qualification ]]
                   export VPT_ANIMATION_PROFILE=locomotion-qualification
+                  scenario=locomotion
+                  ;;
+                locomotion-side-left|locomotion-side-right)
+                  [[ "$VPT_CATALOGUE_SLICE" == "animation:$VPT_CASE" || "$VPT_CATALOGUE_SLICE" == orchestration-qualification ]]
+                  export VPT_ANIMATION_PROFILE="$VPT_CASE"
                   scenario=locomotion
                   ;;
                 *) exit 1 ;;
@@ -1125,10 +1191,67 @@ jobs:
           require(receipts, "No successful capture receipts")
           unsupported = []
           if suite == "engine":
-              single("repeatability.json")
-              require(len(receipts) == 2 and {p.parent.name for p in receipts} == {"first", "second"}
-                      and all(ids == {"engine-spawn", "engine-tick-2"} for ids in receipts.values()),
-                      "Incomplete targeted repeat witness")
+              if case == "camera-batch":
+                  _, comparison = single("camera-batch-comparison.json")
+                  views = {"batch-0": "front", "batch-1": "left", "batch-2": "rear"}
+                  expected = set(views)
+                  sessions = {p.parent.name: (load(p), ids) for p, ids in receipts.items()}
+                  require(len(receipts) == 4 and set(sessions) == {"reused", *("fresh-" + x for x in expected)},
+                          "Incomplete or duplicate batch session inventory")
+                  require(comparison.get("schema") == 1 and comparison.get("surface", "geometry") == "geometry"
+                          and comparison.get("reusedContexts") == 1 and comparison.get("freshContexts") == 3,
+                          "Wrong camera-batch comparison contract")
+                  def finite_ms(value):
+                      import math
+                      return type(value) in (int, float) and math.isfinite(value) and value >= 0
+                  require(all(finite_ms(comparison.get(key)) for key in ("freshMs", "reusedMs")),
+                          "Invalid camera-batch elapsed times")
+                  reused, reused_ids = sessions["reused"]
+                  require(reused_ids == expected, "Missing reused camera cases")
+                  for name, (receipt, ids) in sessions.items():
+                      settings = receipt["settings"]
+                      ledger = receipt.get("cameraBatch", {})
+                      require(settings.get("diagnosticCameraBatch") is True
+                              and settings.get("diagnosticSurface") == "geometry"
+                              and settings.get("diagnosticEnvironment") == "isolated"
+                              and settings.get("diagnosticLight") == "neutral"
+                              and not settings.get("diagnosticPose")
+                              and ledger.get("schema") == 1 and ledger.get("contexts") == 1
+                              and ledger.get("cameraRedraws") == (2 if name == "reused" else 0)
+                              and all(finite_ms(ledger.get(key)) for key in ("startupMs", "captureMs")),
+                              "Wrong frozen camera-batch session configuration or ledger")
+                      require(all(c["tick"] == 0 and c["hud"] is False
+                                  and c.get("diagnosticView") == views[c["id"]]
+                                  and c["frame"]["camera"]["diagnostic"]["view"] == views[c["id"]]
+                                  for c in receipt["captures"]), "Wrong camera-batch frame or view")
+                      if name != "reused":
+                          require(ids == {name.removeprefix("fresh-")}, "Wrong fresh camera case")
+                  matched = comparison.get("matches", [])
+                  require(len(matched) == len(expected) and {m["id"] for m in matched} == expected,
+                          "Incomplete camera-batch comparison")
+                  for item in matched:
+                      cid = item["id"]
+                      actual = next(c for c in reused["captures"] if c["id"] == cid)
+                      fresh, _ = sessions["fresh-" + cid]
+                      other = fresh["captures"][0]
+                      require(all(item.get(k) is True for k in ("samePixels", "sameState", "sameCamera", "sameModel"))
+                              and item["reusedSha256"] == actual["sha256"] == other["sha256"] == item["freshSha256"]
+                              and actual["stateSha256"] == other["stateSha256"]
+                              and actual["frame"]["camera"] == other["frame"]["camera"]
+                              and actual["frame"]["bearProvenance"] == other["frame"]["bearProvenance"]
+                              and reused["courseSha256"] == fresh["courseSha256"]
+                              and reused["tapeSha256"] == fresh["tapeSha256"],
+                              "Fresh/reused camera original or provenance mismatch")
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                      summary.write(f"\nCamera batch: 1 reused / 3 fresh contexts; "
+                                    f"{comparison['reusedMs']:.0f} / {comparison['freshMs']:.0f} ms observed. "
+                                    "Synthetic capture timing only, not hardware performance.\n")
+              else:
+                  require(case == "witness", "Unknown engine case")
+                  single("repeatability.json")
+                  require(len(receipts) == 2 and {p.parent.name for p in receipts} == {"first", "second"}
+                          and all(ids == {"engine-spawn", "engine-tick-2"} for ids in receipts.values()),
+                          "Incomplete targeted repeat witness")
           elif suite == "anatomy":
               path, index = single("anatomy-index.json")
               require(index["profile"] == case and index["backend"] == backend, "Wrong anatomy profile")
@@ -1143,14 +1266,30 @@ jobs:
               _, index = single("animation-index.json")
               _, plan = single("animation-plan.json")
               expected = {c["id"] for c in plan["cases"]}
-              profile = "locomotion-qualification" if case == "locomotion-qualification" else "full"
-              scenario = "locomotion" if profile == "locomotion-qualification" else case
+              bounded = ("locomotion-qualification", "locomotion-side-left", "locomotion-side-right")
+              profile = case if case in bounded else "full"
+              scenario = "locomotion" if profile in bounded else case
               require(index["profile"] == plan["profile"] == profile, "Wrong animation profile")
-              if profile == "locomotion-qualification":
-                  require(os.environ["VPT_CATALOGUE_SLICE"] == "orchestration-qualification"
-                          and expected == {f"animation-locomotion-{tick:05d}" for tick in (0, 59, 60, 61, 62, 63, 64)}
+              if profile in bounded:
+                  require(expected == {f"animation-locomotion-{tick:05d}" for tick in (0, 59, 60, 61, 62, 63, 64)}
                           and [c["tick"] for c in plan["cases"]] == [0, 59, 60, 61, 62, 63, 64],
                           "Incomplete locomotion qualification checkpoints")
+                  if profile == "locomotion-qualification":
+                      require(os.environ["VPT_CATALOGUE_SLICE"] == "orchestration-qualification", "Wrong qualification route")
+                  else:
+                      view = "left" if profile == "locomotion-side-left" else "right"
+                      require(os.environ["VPT_CATALOGUE_SLICE"] in ("orchestration-qualification", "animation:" + profile)
+                              and index.get("diagnosticView") == plan.get("diagnosticView") == view
+                              and len(receipts) == 1, "Wrong side-on profile")
+                      side_receipt = load(next(iter(receipts)))
+                      require(side_receipt["settings"].get("diagnosticView") == view
+                              and side_receipt["settings"].get("diagnosticPose") == "metrics"
+                              and all(c["frame"]["camera"]["diagnostic"]["view"] == view
+                                      and c["frame"]["camera"]["diagnostic"]["pose"]["mode"] == "metrics"
+                                      for c in side_receipt["captures"])
+                              and side_receipt.get("motionAnalysis", {}).get("status") == "screened-for-review"
+                              and side_receipt["motionAnalysis"] == index.get("motionAnalysis"),
+                              "Missing matching side-on motion evidence")
               require(index["scenario"] == scenario and index["backend"] == backend
                       and plan["scenario"] == scenario and len(expected) == len(plan["cases"])
                       and len(receipts) == 1 and next(iter(receipts.values())) == expected,

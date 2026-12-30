@@ -99,14 +99,15 @@ test('GLB gate refuses URIs, extensions and truncation', async () => {
   assert.throws(() => inspectGlb(wrap({ asset, buffers: [{}], extensionsUsed: ['KHR_draco_mesh_compression'] })), /extensions/);
 });
 
-test('packaging tool output is byte-verified and loads', async () => {
-  const { execFileSync } = await import('node:child_process');
-  const out = await mkdtemp(join(tmpdir(), 'af-pack-')), tool = new URL('../tools/package.mjs', import.meta.url).pathname;
-  try {
-    const args = [tool, '--store', dir, '--scene', scene.sceneId, '--revision', scene.revision, '--out', out];
-    execFileSync(process.execPath, args);
-    const previous = dir; dir = out;
-    try { assert.equal((await load()).receipt.scene.revision, scene.revision); } finally { dir = previous; }
-    assert.throws(() => execFileSync(process.execPath, args, { stdio: 'pipe' }), /not empty/);
-  } finally { await rm(out, { recursive: true, force: true }); }
+test('packaging tool refuses a store that the contracts do not resolve', async () => {
+  // Its passing case needs a real registry and source receipts: see Packaging in scenes/tests/test_scenes.py.
+  const { spawnSync } = await import('node:child_process');
+  const out = join(dir, 'packaged'), tool = new URL('../tools/package.mjs', import.meta.url).pathname;
+  const registry = new URL('../../contracts/registry.json', import.meta.url).pathname;
+  const args = ['--store', dir, '--scene', scene.sceneId, '--revision', scene.revision, '--out', out];
+  const run = extra => spawnSync(process.execPath, [tool, ...args, ...extra], { encoding: 'utf8' });
+  assert.match(run([]).stderr, /--registry is required/);
+  const refusal = run(['--registry', registry]);
+  assert.equal(refusal.status, 1); assert.match(refusal.stderr, /not packaged: error: .*is not a registered revision/);
+  await assert.rejects(readFile(join(out, 'af-package.json')));
 });

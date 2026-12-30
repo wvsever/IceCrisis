@@ -77,6 +77,25 @@ describe('layers', () => {
     fur.dispose();
   });
 
+  test('fixed main-pass reuse preserves bound coat inputs after distance-adaptive rendering', () => {
+    const { model } = bear(), fur = Fur.grow(model, { layers: 16, mirror: 4, triangles: 4000 })!;
+    const camera = new PerspectiveCamera();
+    fur.weather({ time: 3, mode: 'ice', wet: 0.3, line: 0.2, snow: 0.1, coatSnow: 0.4 });
+    fur.lit(0.7);
+    fur.float(() => 0.2, 1, 2, 3);
+    fur.use('main');
+    const before = fur.presentationInputs(), material = fur.shell.material;
+    expect(before).toMatchObject({ pipeline: 'webgl2-glsl', layers: fur.layers.main, wet: 0.3, wetLine: 0.2,
+      snow: 0.1, coatSnow: 0.4, bounce: 0.7, sea: [0.2, 0, 0], lap: 3 });
+    camera.position.set(0, 0, 14); fur.use('main', camera);
+    expect(fur.presentationInputs().layers).toBeLessThan(before.layers);
+    fur.use('main');
+    expect(fur.presentationInputs()).toEqual(before);
+    expect(fur.shell.material).toBe(material);
+    expect(fur.drawn().shellLayers).toBe(fur.layers.main);
+    fur.dispose();
+  });
+
   test('a model without hair data stays as it is', () => {
     const { model, body, coat } = bear();
     body.geometry.deleteAttribute('uv2');

@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { AssetLibrary } from '../assets/loader';
 import { observeDecodedBear, prepareBearFurEvidence } from '../assets/bear-provenance';
+import { observeSceneAssets } from '../assets/scene-asset-provenance';
 import { SceneResourceCleanup } from './resource-cleanup';
 import { groundSpeed, sampleGroundStride } from '../feedback/moments';
 import { CameraObstacles, CameraObstruction } from '../camera/obstruction';
@@ -143,7 +144,25 @@ export class SceneView {
     if (this.disposed || this.bear.parent !== this.scene || this.cameraEvidence.snapshot().latest?.tick !== presented.tick)
       throw Error('Bear presentation changed while awaiting provenance');
     const instance = observeDecodedBear(this.bear, this.fur?.shell);
-    return instance ? { tick: presented.tick, instance, coat: this.fur?.drawn() ?? null, surface: this.diagnosticSurface } : null;
+    if (!instance) return null;
+    const sceneAssets = observeSceneAssets(this.scene, [
+      { root: this.bear, id: 'polar-bear-cub' },
+      ...this.floes.map((root, index) => ({ root, id: this.course.floes[index]!.model })),
+      ...this.fish.map(root => ({ root, id: 'arctic-fish' as const })),
+      ...this.scenery.icebergs.map(root => ({ root, id: 'iceberg' as const })),
+    ]);
+    // Read readiness from the actual backend, not requested settings. The
+    // browser harness drains WebGL work; native presentation already awaits
+    // queue completion. CPU texture-init counts are not GPU storage proof.
+    const preparation = this.preparationReport;
+    const programs = this.graphics instanceof LegacyGraphics ?
+      this.graphics.legacy.info.programs as unknown as { isReady(): boolean }[] | null : null;
+    const readiness = this.graphics instanceof LegacyGraphics ?
+      { backend: 'webgl2' as const, texturePreparation: preparation ? {
+        distinctTextures: preparation.distinctTextures, initialized: preparation.initialized, interrupted: preparation.interrupted,
+      } : null, programs: programs ? { count: programs.length, ready: programs.filter(program => program.isReady()).length } : null } :
+      { backend: 'webgpu' as const, stage: this.nodePresentation?.stage ?? null, completedFrames: this.nodePresentation?.completedFrames ?? 0 };
+    return { tick: presented.tick, instance, coat: this.fur?.drawn() ?? null, surface: this.diagnosticSurface, sceneAssets, readiness };
   }
   bearLightingReport() { return this.presentedBearLighting ? structuredClone(this.presentedBearLighting) : null; }
   animationReport() { return this.presentedAnimation ? structuredClone(this.presentedAnimation) : null; }
@@ -292,7 +311,7 @@ export class SceneView {
     if (diagnosticEnvironment && (!diagnosticView || profile.name !== 'vpt-neutral-v1'))
       throw Error('Isolated scene requires authorized neutral diagnostic view');
     this.isolation = diagnosticEnvironment === 'isolated' ? new DiagnosticIsolation(this.scene, this.bear, this.poseDiagnostics?.overlay ?? null) : null;
-    if (cameraBatch && (!this.isolation || !diagnosticView || diagnosticSurface !== 'geometry' || diagnosticPose || !debug))
+    if (cameraBatch && (!this.isolation || !diagnosticView || (diagnosticSurface !== 'geometry' && diagnosticSurface !== 'coat') || diagnosticPose || !debug || (diagnosticSurface === 'coat' && !this.fur)))
       throw Error('Invalid isolated camera batch scene');
   }
 
@@ -480,7 +499,7 @@ export class SceneView {
       const hidden = [this.nodeEnvironment.sky, ...this.unreflected(), ...this.fish.filter((f) => f.position.y < SUBMERGED)];
       const picture = (which: Picture) => {
         this.detail.use(which, camera, this.cameraBatch ? this.bearDetailIndex : bear.floe);
-        this.fur?.use(which, camera);
+        this.fur?.use(which, this.cameraBatch ? undefined : camera);
       };
       picture('main');
       this.isolation?.apply();
@@ -526,7 +545,7 @@ export class SceneView {
         this.stats?.drew('mirror');
       }, () => {
         this.detail.use('main', camera, this.cameraBatch ? this.bearDetailIndex : bear.floe);
-        this.fur?.use('main', camera);
+        this.fur?.use('main', this.cameraBatch ? undefined : camera);
         this.isolation?.apply();
         this.graphics.render(this.scene, camera);
         this.stats?.drew('main');
@@ -551,6 +570,8 @@ export class SceneView {
       { x: this.bear.position.x, y: this.bear.position.y + BEAR_CAPSULE.center[1], z: this.bear.position.z }, posed.landing);
     evidence.diagnostic = diagnostic;
     this.detail.use('main', camera, this.bearDetailIndex);
+    // Identical quality-budgeted main-pass coat on every angle; no weather/lighting update.
+    this.fur?.use('main');
     this.isolation.apply();
     const publish = () => {
       if (this.disposed || this.graphics.diagnostics.phase !== 'ready') throw Error('Diagnostic redraw lost its renderer');

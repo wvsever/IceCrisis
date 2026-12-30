@@ -4,7 +4,7 @@ Planning inventory, not a registry of existing assets. AF-01–13 are categories
 
 | Category | Target | Example first ID | Dependency |
 | --- | --- | --- | --- |
-| AF-01 | Geographic terrain tiles | AF-TERRAIN-001 | Licensed DEM |
+| AF-01 | Terrain tiles | AF-TERRAIN-001 | Original synthetic source; a DEM needs a licence and approval |
 | AF-02 | Mountain ranges | AF-MOUNTAIN-001 | Terrain |
 | AF-03 | Fjords and valleys | AF-FJORD-001 | Terrain |
 | AF-04 | Glaciers and crevasses | AF-GLACIER-001 | Terrain, ice materials |

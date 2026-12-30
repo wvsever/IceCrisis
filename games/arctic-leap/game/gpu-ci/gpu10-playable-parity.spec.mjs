@@ -4,7 +4,8 @@ import { startReplay, driveTape, restartAndExit } from '../e2e/replay-harness';
 import { compareReplays, REPLAY_CONTRACT_VERSION } from '../e2e/replay-contract';
 import { writeRuntimeEvidence, sha256 } from '../e2e/runtime-evidence.mjs';
 import { cleanScreenshot } from '../e2e/clean-screenshot';
-import { MODEL_IDS } from '../src/assets/ids';
+import { modelsFor } from '../src/assets/ids';
+import { generateCourse } from '../src/world/generate';
 import { writeFile } from 'node:fs/promises';
 import { expectedReplayModelPaths } from './playable-parity-contract.mjs';
 import { summarizeBearLighting } from '../e2e/bear-lighting-witness';
@@ -23,7 +24,7 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backen
     ...Array.from({ length: 60 }, () => ({ ...idle })),
   ];
   const { channel, launchOptions, viewport, baseURL } = info.project.use;
-  const expectedPaths = MODEL_IDS.flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
+  const expectedPaths = modelsFor(generateCourse(seed)).flatMap(id => ['models/' + id + '.glb', 'models/' + id + '.levels']);
   expect([...expectedPaths].sort()).toEqual([...expectedReplayModelPaths].sort());
   const phases = {};
   const run = async backend => {

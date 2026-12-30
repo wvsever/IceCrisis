@@ -99,6 +99,7 @@ export async function writeRuntimeEvidence(path, evidence, assetWitness, staged)
   }
   const provenance = evidence.captureProtocol === undefined ? undefined : verifyCaptureProvenance(evidence, build, runtimeAssets, {
     expectedHead: expected, expectedBackend: process.env.GPU_CI_BACKEND, requireSoftware: !!process.env.CI,
+    expectedPaths: assetWitness?.expectedPaths,
   });
   await writeFile(path, JSON.stringify({
     ...evidence,

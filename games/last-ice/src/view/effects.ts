@@ -1,4 +1,5 @@
-import { AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type Material, type WebGLRenderer } from 'three';
+import { AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, RingGeometry, Vector3, type Material } from 'three';
+import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { Pool, smokeAtlas } from './light-smoke';
 import { chunk } from './terrain';
@@ -24,10 +25,10 @@ export class Effects {
   private readonly shards: InstancedMesh; private readonly pieces: { p: Vector3; v: Vector3; q: Quaternion; w: Vector3; s: number; left: number }[] = [];
   private nextShard = 0;
   private flakes = 0; private dt = 1 / 60;
-  constructor(ice: Material, renderer: WebGLRenderer) {
+  constructor(ice: Material, renderer: WebGPURenderer) {
     const smoke = smokeAtlas(renderer);
     this.soft = new Pool(3600, null, false, 0.05); this.bright = new Pool(600, null, true, 0.1); this.powder = new Pool(2000, smoke, false, 0.3); this.vapour = new Pool(3600, smoke, false, 0.7);
-    this.ring = new Mesh(new RingGeometry(0.93, 1, 96), new MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
+    this.ring = new Mesh(new RingGeometry(0.93, 1, 96), new MeshBasicNodeMaterial({ color: 0xcdeeff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
     this.ring.rotation.x = -Math.PI / 2;
     this.shards = new InstancedMesh(chunk(5, 0), ice, 90);
     this.shards.frustumCulled = false; this.shards.castShadow = true;
@@ -94,7 +95,7 @@ export class Effects {
     this.dt = dt; this.soft.update(dt, 0.9); this.bright.update(dt, 0.9); this.powder.update(dt, 1); this.vapour.update(dt, 1);
     this.ringTime += dt;
     const r = this.ringTime / 0.8;
-    this.ring.visible = r < 1; this.ring.scale.setScalar(1 + r * 12); (this.ring.material as MeshBasicMaterial).opacity = 0.22 * (1 - r) ** 2;
+    this.ring.visible = r < 1; this.ring.scale.setScalar(1 + r * 12); (this.ring.material as MeshBasicNodeMaterial).opacity = 0.22 * (1 - r) ** 2;
     const m = new Matrix4(), q = new Quaternion(), s = new Vector3();
     this.pieces.forEach((p, n) => {
       if (p.left <= 0 && p.s === 0) return;

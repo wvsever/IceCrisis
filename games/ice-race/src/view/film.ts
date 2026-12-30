@@ -8,7 +8,8 @@ import type { Node } from 'three/webgpu';
 import { acesFilmicToneMapping, densityFogFactor, float, Fn, mix, output, sRGBTransferOETF, vec3, vec4 } from 'three/tsl';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
-const EXPOSURE = 0.95, HAZE = 0xb4c8d6, DENSITY = 0.0021;
+// Slightly stronger cool aerial perspective; the nearby racing channel remains clear.
+const EXPOSURE = 0.95, HAZE = 0xb4c8d6, DENSITY = 0.00235;
 
 /** The colour in the finished picture that this light gives (ACES film, sRGB). */
 export const shownOf = (light: Vec3) => sRGBTransferOETF(acesFilmicToneMapping(light, float(EXPOSURE)) as unknown as Vec3) as unknown as Vec3;

@@ -574,6 +574,29 @@ class BearMotion(unittest.TestCase):
             self.assertAlmostEqual(forward(0) - forward(duty), stride)
             self.assertAlmostEqual(forward(0), forward(1))
 
+    def test_gait_lateral_and_toe_velocity_settle_at_contacts(self):
+        # Fore/hind channels for both authored gaits: preserve the excursion,
+        # but match the zero lateral and toe-turn velocity of stance.
+        h = 1e-6
+        for duty, speed, frames, out, toe, base in (
+                (.72, .39, 26, .036, -.16, -.012),
+                (.72, .39, 26, .012, .06, -.006),
+                (.43, 1.85, 13, .020, -.10, -.028),
+                (.43, 1.85, 13, .015, .05, .022)):
+            stride = speed * frames / bear_motion.FPS * duty
+
+            def channels(t):
+                return np.array(bear_motion.step(t, duty, stride, .06,
+                                                 out=out, toe=toe, base=base)[3:])
+
+            for contact in (0., duty, 1.):
+                with self.subTest(duty=duty, toe=toe, contact=contact):
+                    at = channels(contact)
+                    np.testing.assert_allclose(at, (base, 0), atol=1e-12)
+                    np.testing.assert_allclose((at - channels(contact - h)) / h, 0, atol=1e-4)
+                    np.testing.assert_allclose((channels(contact + h) - at) / h, 0, atol=1e-4)
+            np.testing.assert_allclose(channels((duty + 1) / 2), (base + out, toe), atol=1e-12)
+
     def test_planted_paws_move_back_at_the_documented_speed(self):
         for clip, speed, least in (("walk", .39, 15), ("run", 1.85, 4)):
             for tip in ("fingers.L", "fingers.R", "toes.L", "toes.R"):

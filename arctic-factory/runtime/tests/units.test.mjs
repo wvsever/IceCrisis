@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import { Matrix4, PerspectiveCamera, Plane, Vector3, Vector4 } from 'three/webgpu';
 import { canonicalJson, descriptorIdentity, parseStrictJson, sha256Hex } from '../src/canonical.js';
 import { exposureFromEv100, normalizeLighting, skyIlluminance, sunDirection } from '../src/lighting.js';
-import { distanceToBox, parseLodNode, projectedErrorPixels, selectLod } from '../src/lod.js';
+import { chooseLevel, distanceToBox, parseLodNode, projectedErrorPixels, selectLod, summarizeLods } from '../src/lod.js';
 import { MATERIAL_NAMES, normalizeMaterials } from '../src/materials.js';
+import { createCellTexture } from '../src/noise.js';
 import { cascadeSplits, createSun } from '../src/shadows.js';
 import { obliqueProjection } from '../src/water.js';
 import { parseArguments, planCases, verifyCase } from '../capture.mjs';
@@ -54,6 +55,33 @@ test('LOD selection follows projected error and is deterministic', () => {
   assert.equal(distanceToBox([0, 5, 0], [-1, 0, -1], [1, 2, 1]), 3);
   assert.deepEqual(parseLodNode('AF-TERRAIN-001/tile_0_1/lod2'), { assetId: 'AF-TERRAIN-001', part: 'tile_0_1', lod: 2 });
   assert.equal(parseLodNode('terrain/lod0'), null);
+});
+
+test('the LOD policy of the descriptor is obeyed', () => {
+  const levels = [0, 5, 20].map((geometricErrorMetres, lod) => ({ lod, geometricErrorMetres }));
+  const view = distance => ({ distance, verticalFovDegrees: 50, viewportHeight: 1080, pixelThreshold: 1 });
+  const policy = { type: 'distance', switchDistancesMetres: [800, 2500] };
+  assert.deepEqual([0, 799.9, 800, 2499, 2500, 9000].map(d => chooseLevel(policy, levels, view(d)).lod), [0, 0, 1, 1, 2, 2]);
+  // The policy wins over the runtime's own pixel threshold, and the receipt says what the choice costs.
+  const at = chooseLevel(policy, levels, view(1000));
+  assert.equal(at.policy, 'distance'); near(at.projectedErrorPixels, projectedErrorPixels(5, 1000, 50, 1080), 0.01); assert.ok(at.projectedErrorPixels > 1);
+  assert.equal(chooseLevel({ type: 'fixed', level: 2 }, levels, view(1)).lod, 2);
+  assert.deepEqual([chooseLevel(undefined, levels, view(1000)).lod, chooseLevel(null, levels, view(1000)).policy], [0, 'projected-error']);
+  for (const [bad, message] of [[{ type: 'distance', switchDistancesMetres: [900, 800] }, /increase/], [{ type: 'distance' }, /increase/],
+    [{ type: 'distance', switchDistancesMetres: [1, 2, 3] }, /switches to 4/], [{ type: 'latest' }, /Unknown LOD policy/]]) assert.throws(() => chooseLevel(bad, levels, view(5)), message);
+  assert.deepEqual(summarizeLods([{ node: 'AF-A-001/x', lod: 0 }, { node: 'AF-A-001/y', lod: 0 }, { node: 'AF-B-001/x', lod: 2 }]), { 'AF-A-001': { lod0: 2 }, 'AF-B-001': { lod2: 1 } });
+});
+
+test('cell texture tiles, is deterministic and has crisp joints', () => {
+  const make = () => createCellTexture({ size: 128, cells: 8 }).image.data, d = make(), at = (x, y, c) => d[((y & 127) * 128 + (x & 127)) * 4 + c];
+  assert.deepEqual(make(), d);
+  // The step across the wrap is no larger than steps inside.
+  const step = x => { let s = 0; for (let y = 0; y < 128; y++) s += Math.abs(at(x, y, 2) - at(x + 1, y, 2)); return s; };
+  assert.ok(step(127) <= Math.max(...Array.from({ length: 127 }, (_, x) => step(x))));
+  const joints = d.filter((v, i) => i % 4 === 2 && v < 40).length, faces = d.filter((v, i) => i % 4 === 2 && v > 250).length;
+  assert.ok(joints > 200 && faces > joints);
+  const mean = c => d.reduce((s, v, i) => i % 4 === c ? s + v : s, 0) / (128 * 128);
+  near(mean(0), 127.5, 8); near(mean(1), 127.5, 8); // no lean on average, so nothing is relit as a whole
 });
 
 test('mirror clip plane is exact for conventional and reversed depth', () => {

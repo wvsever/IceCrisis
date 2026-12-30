@@ -18,3 +18,10 @@ export async function resolveCaptureStage(stage, selectionCommit, gameCommit) {
   const repo = fileURLToPath(new URL('../../../../', import.meta.url));
   return selectStaticBear({ stage, commit: selectionCommit, gameCommit, read: factory.gitReader(repo) }).receipt;
 }
+
+/** Node worker only; maxRSS is the lifetime high-water mark, not a browser or session peak. */
+export function captureWorkerResources() {
+  const { maxRSS, userCPUTime, systemCPUTime } = process.resourceUsage();
+  return { rssBytes: process.memoryUsage.rss(), lifetimePeakRssBytes: maxRSS * 1024,
+    userCpuMicros: userCPUTime, systemCpuMicros: systemCPUTime };
+}

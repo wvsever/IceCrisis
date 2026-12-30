@@ -1,9 +1,11 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Group, Material, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, TubeGeometry, Vector3, type Texture } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Group, Material, Matrix4, Mesh, PlaneGeometry, SRGBColorSpace, TubeGeometry, Vector3, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { V3 } from '../sim/solid';
 import { Batch } from './kit';
-import { photo, type Look, type Photo } from './photos';
+import { photo, type Extra, type Look, type Photo } from './photos';
+import { own, Solid } from './solid';
 import type { Stage } from './stage';
+import { abs, attribute, clamp, cos, dFdx, dFdy, dot, exp, float, floor, Fn, fract, fwidth, If, length, max, min, mix, mod, normalize, positionGeometry, positionLocal, pow, select, sin, smoothstep, step, uniform, uv, varying, vec2, vec3, vec4, type N } from './tsl';
 
 /** What the open air does to a part: nothing, snow on top, snow and frost on the windward side, or it is a small light with its own glow. */
 export type Cover = 0 | 1 | 2 | 3;
@@ -22,91 +24,117 @@ export class Tone extends Material {
   private get pure(): number { const c = [this.paint >> 16, (this.paint >> 8) & 255, this.paint & 255], hi = Math.max(...c), lo = Math.min(...c); return c.reduce((n, v) => n * 256 + (hi - lo < 14 ? 235 : Math.round(16 + 224 * ((v - lo) / (hi - lo)) ** 1.6)), 0); }
 }
 
-type Shared = { value: number };
-interface Running { power: Shared; time: Shared; wind: Shared }
-const HEAD = 'varying vec3 vTone; varying vec4 vFeel; varying vec2 vMore;';
+/** What the machines do now, for every shader of the station: power from 1 to 0, seconds, wind. There is one level at a time. */
+const POWER = uniform(1), TIME = uniform(0), WIND = uniform(1);
+/** From 1 below `lo` down to 0 above `hi`. */
+const fall = (lo: number, hi: number, x: N): N => smoothstep(lo, hi, x).oneMinus();
+/** A picture inside a branch of a shader, which needs to be told how fast its place changes. */
+const sampled = (name: string, at: N, dx: N, dy: N): N => own(name, 'texture').sample(at).grad(dx, dy);
+
 /** Colour, roughness, metal, wear, cover and dirt travel in the texture coordinates, which the photographs do not need. */
-const UNPACK = `{ float a = uv.x, b = uv.y; vTone = pow(vec3(floor(a / 65536.), mod(floor(a / 256.), 256.), mod(a, 256.)) / 255., vec3(2.2)); vFeel = vec4(mod(b, 32.) / 31., mod(floor(b / 32.), 32.) / 31., mod(floor(b / 1024.), 32.) / 31., mod(floor(b / 32768.), 4.)); vMore = vec2(mod(floor(b / 131072.), 32.) / 31., floor(b / 4194304.) / 3.); }`;
-/** Rust starts where the wear is high (edges, seams, dents) and grows ragged from there; everywhere else the paint only fades. */
-const STEEL = `
-  { float lum = clamp(dot(albedo, vec3(.3333)) * pMul.z, .45, 2.2); vec2 q2 = aN.y > .6 ? P.xz : aN.x > aN.z ? P.zy : P.xy;
-    if (vFeel.w > 2.5) { float beat = vMore.x < .02 ? 1. : step(fract(uTime * .55 + vMore.x * 2.7), .14); glow = vTone * 6. * (vMore.y > .5 ? (1. - uPower) * (.55 + .45 * sin(uTime * 2.4)) : uPower * beat); albedo = vTone * .22; rough = .35; metal = 0.; }
-    else {
-    float n0 = texture2D(pNoise, q2 * .083 + .7).r, n1 = texture2D(pNoise, q2 * .37).r, n3 = texture2D(pNoise, q2 * 2.3).r, n4 = texture2D(pNoise, q2 * 7.1 + .2).r;
-    float wear = vFeel.z, eaten = wear * .92 + (n1 - .5) * .5 + (n3 - .5) * .55 + (n4 - .5) * .42 + (1. - min(lum, 1.)) * .16, has = step(.02, wear), wide = fwidth(eaten);
-    float rusty = smoothstep(.5 - wide * .5, .54 + wide * .5, eaten) * has, bare = smoothstep(.44 - wide, .5, eaten) * has;
+const A = uv().x, B = uv().y, five = (from: number): N => mod(floor(B.div(from)), 32).div(31);
+const TONE = varying(pow(vec3(floor(A.div(65536)), mod(floor(A.div(256)), 256), mod(A, 256)).div(255), vec3(2.2))), FEEL = varying(vec4(five(1), five(32), five(1024), mod(floor(B.div(32768)), 4))), MORE = vec2(five(131072), floor(B.div(4194304)).div(3)), DIRT = varying(MORE);
+/** Rust starts where the wear is high (edges, seams, dents) and grows ragged from there; everywhere else the paint only fades. A cable that `sways` uses its dirt for that. */
+const steel = (sways: boolean): Extra => ({ albedo, rough, metal, lean, glow, shade, arm, P, aN, W, N: up, grain, noise, mul }) => {
+  const pick = (v: N) => select(aN.y.greaterThan(0.6), v.xz, select(aN.x.greaterThan(aN.z), v.zy, v.xy)), q = pick(P).toVar(), qx = pick(dFdx(P)).toVar(), qy = pick(dFdy(P)).toVar(), wx = dFdx(W.xz).toVar(), wy = dFdy(W.xz).toVar(), dirt = sways ? float(0) : DIRT.x, extra = DIRT.y;
+  const lum = clamp(dot(albedo, vec3(0.3333)).mul(mul.z), 0.45, 2.2).toVar(), n0 = noise(q.mul(0.083).add(0.7)).r.toVar(), n1 = noise(q.mul(0.37)).r.toVar(), n3 = noise(q.mul(2.3)).r.toVar(), n4 = noise(q.mul(7.1).add(0.2)).r.toVar(), rust = own('rustColor', 'texture').sample(q.mul(0.83)).rgb.mul(vec3(1.35, 1.05, 0.9)).mul(n1.mul(0.9).add(0.6)).toVar();
+  const wear = FEEL.z, eaten = wear.mul(0.92).add(n1.sub(0.5).mul(0.5)).add(n3.sub(0.5).mul(0.55)).add(n4.sub(0.5).mul(0.42)).add(min(lum, 1).oneMinus().mul(0.16)).toVar(), has = step(0.02, wear).toVar(), wide = fwidth(eaten).toVar();
+  If(FEEL.w.greaterThan(2.5), () => {
+    const beat = select(dirt.lessThan(0.02), 1, step(fract(TIME.mul(0.55).add(dirt.mul(2.7))), 0.14));
+    glow.assign(TONE.mul(6).mul(select(extra.greaterThan(0.5), POWER.oneMinus().mul(sin(TIME.mul(2.4)).mul(0.45).add(0.55)), POWER.mul(beat)))); albedo.assign(TONE.mul(0.22)); rough.assign(0.35); metal.assign(0);
+  }).Else(() => {
+    const rusty = smoothstep(wide.mul(-0.5).add(0.5), wide.mul(0.5).add(0.54), eaten).mul(has).toVar(), bare = smoothstep(wide.negate().add(0.44), 0.5, eaten).mul(has).toVar();
     // Sun and drifting snow have taken colour out of the paint, unevenly.
-    float grey = dot(vTone, vec3(.3333)); vec3 coat = mix(vTone, vec3(grey * 1.25 + .035), (.1 + .38 * smoothstep(.36, .64, n0 * .7 + n1 * .3)) * has); coat *= .92 + .26 * n1;
+    const grey = dot(TONE, vec3(0.3333)), coat = mix(TONE, vec3(grey.mul(1.25).add(0.035)), smoothstep(0.36, 0.64, n0.mul(0.7).add(n1.mul(0.3))).mul(0.38).add(0.1).mul(has)).mul(n1.mul(0.26).add(0.92)).toVar();
     // Dirty water that runs down from the edges.
-    if (vMore.x > .01) { float s1 = texture2D(pNoise, vec2(q2.x * .83, q2.y * .021) + .37).r, s2 = texture2D(pNoise, vec2(q2.x * 3.1, q2.y * .07) + .11).r, s = s1 * .5 + s2 * .5, k = vMore.x;
-      coat *= 1. - .38 * k * smoothstep(.42, .72, s); coat = mix(coat, coat * .55 + vec3(.075, .03, .012), k * smoothstep(.56, .74, s * .72 + n3 * .28)); }
-    albedo = coat * mix(1., lum, .55);
-    rough = clamp(vFeel.x + (arm.g - .5) * .3 + (n1 - .5) * .22 + (n4 - .5) * .1, .12, 1.); metal = vFeel.y; shade = mix(1., arm.r, .5);
-    vec3 rust = texture2D(pRustC, q2 * .83).rgb * vec3(1.35, 1.05, .9) * (.6 + n1 * .9);
-    albedo = mix(albedo, albedo * .5 + rust * .55, bare); albedo = mix(albedo, rust, rusty); rough = mix(rough, .92, rusty); metal *= 1. - bare;
-    if (rusty > .01) { vec2 r = texture2D(pRustN, q2 * .83).xy * 2. - 1.; pLean = mix(pLean, leanOf(r, aN.y > .6 ? 1 : aN.x > aN.z ? 0 : 2) * 1.5, rusty); }
-    vec3 up = normalize(vN1); float lies = 0.;
-    if (vFeel.w > .5) {
-      float soft = grain * .5 + texture2D(pNoise, W.xz * .31).r * .4 + n3 * .2; lies = smoothstep(.5, .9, up.y) * smoothstep(.3, .5, soft + .14 * up.y - max(0., wear - .45) * .25);
-      if (vFeel.w > 1.5) lies = max(lies, .55 * smoothstep(.1, .95, dot(up, vec3(-.72, .2, -.66))) * smoothstep(.3, .85, n1 * .35 + n3 * .5 + min(W.y, 26.) * .012));
-    }
+    if (!sways) If(dirt.greaterThan(0.01), () => {
+      const runs = (x: number, y: number, from: number) => { const k = vec2(x, y); return sampled('noise', q.mul(k).add(from), qx.mul(k), qy.mul(k)).r; }, s = runs(0.83, 0.021, 0.37).mul(0.5).add(runs(3.1, 0.07, 0.11).mul(0.5)).toVar();
+      coat.mulAssign(dirt.mul(0.38).mul(smoothstep(0.42, 0.72, s)).oneMinus()); coat.assign(mix(coat, coat.mul(0.55).add(vec3(0.075, 0.03, 0.012)), dirt.mul(smoothstep(0.56, 0.74, s.mul(0.72).add(n3.mul(0.28))))));
+    });
+    albedo.assign(coat.mul(mix(1, lum, 0.55)));
+    rough.assign(clamp(FEEL.x.add(arm.g.sub(0.5).mul(0.3)).add(n1.sub(0.5).mul(0.22)).add(n4.sub(0.5).mul(0.1)), 0.12, 1)); metal.assign(FEEL.y); shade.assign(mix(1, arm.r, 0.5));
+    albedo.assign(mix(albedo, albedo.mul(0.5).add(rust.mul(0.55)), bare)); albedo.assign(mix(albedo, rust, rusty)); rough.assign(mix(rough, 0.92, rusty)); metal.mulAssign(bare.oneMinus());
+    If(rusty.greaterThan(0.01), () => { const r = sampled('rustNormal', q.mul(0.83), qx.mul(0.83), qy.mul(0.83)).xy.mul(2).sub(1).toVar(); lean.assign(mix(lean, select(aN.y.greaterThan(0.6), vec3(r.x, 0, r.y), select(aN.x.greaterThan(aN.z), vec3(0, r.y, r.x), vec3(r.x, r.y, 0))).mul(1.5), rusty)); });
+    const lies = float(0).toVar();
+    If(FEEL.w.greaterThan(0.5), () => {
+      const soft = grain.mul(0.5).add(sampled('noise', W.xz.mul(0.31), wx.mul(0.31), wy.mul(0.31)).r.mul(0.4)).add(n3.mul(0.2)); lies.assign(smoothstep(0.5, 0.9, up.y).mul(smoothstep(0.3, 0.5, soft.add(up.y.mul(0.14)).sub(max(0, wear.sub(0.45)).mul(0.25)))));
+      If(FEEL.w.greaterThan(1.5), () => { lies.assign(max(lies, smoothstep(0.1, 0.95, dot(up, vec3(-0.72, 0.2, -0.66))).mul(0.55).mul(smoothstep(0.3, 0.85, n1.mul(0.35).add(n3.mul(0.5)).add(min(W.y, 26).mul(0.012)))))); });
+    });
     // Frost creeps up from the snow it stands in.
-    float foot = vMore.y, g0 = W.y - uFloor.x, g1 = W.y - uFloor.y; foot = max(foot, step(-.2, g0) * smoothstep(.55, .0, g0)); foot = max(foot, step(-.2, g1) * smoothstep(.5, .0, g1) * step(uFloor.z, W.z));
-    float frost = smoothstep(.12, .95, foot * .75 + (n1 - .5) * .7 + (n3 - .5) * .4 + .04) * step(.01, foot) * (1. - .5 * up.y); lies = max(lies, frost * .8);
-    albedo = mix(albedo, vec3(.72, .775, .84), lies); rough = mix(rough, .93, lies); metal *= 1. - lies; pLean *= 1. - lies * .6; shade = mix(shade, 1., lies); }
-  }`;
+    const floors = own('floor', 'vec3'), g0 = W.y.sub(floors.x), g1 = W.y.sub(floors.y), foot = max(extra, step(-0.2, g0).mul(fall(0, 0.55, g0))).toVar(); foot.assign(max(foot, step(-0.2, g1).mul(fall(0, 0.5, g1)).mul(step(floors.z, W.z))));
+    const frost = smoothstep(0.12, 0.95, foot.mul(0.75).add(n1.sub(0.5).mul(0.7)).add(n3.sub(0.5).mul(0.4)).add(0.04)).mul(step(0.01, foot)).mul(up.y.mul(0.5).oneMinus()); lies.assign(max(lies, frost.mul(0.8)));
+    albedo.assign(mix(albedo, vec3(0.72, 0.775, 0.84), lies)); rough.assign(mix(rough, 0.93, lies)); metal.mulAssign(lies.oneMinus()); lean.mulAssign(lies.mul(0.6).oneMinus()); shade.assign(mix(shade, 1, lies));
+  });
+};
+const STEEL = steel(false), SWAYING = steel(true);
+/** Cables swing around where they hang. */
+const SWAY = positionLocal.add(vec3(sin(TIME.mul(1.35).add(positionGeometry.x.mul(0.21)).add(positionGeometry.z.mul(0.17))), sin(TIME.mul(2.1).add(positionGeometry.z.mul(0.3))).mul(0.35), cos(TIME.mul(1.05).add(positionGeometry.z.mul(0.19)))).mul(MORE.x).mul(0.2).mul(WIND));
+
+const dusts = new Map<number, Extra>();
 /** Thin snow on a floor that people walk on: soft at its edges, swept off here and there. `more` from -0.2 to 0.2. */
-export const dusted = (more = 0) => `{ float s0 = texture2D(pNoise, W.xz * .057 + .4).r * .5 + texture2D(pNoise, W.xz * .31 + .3).r * .3 + texture2D(pNoise, W.xz * 1.9).r * .2, high = smoothstep(.2, .8, dot(albedo, vec3(.3333)) * 5.); float s1 = clamp(.42 + ${more.toFixed(2)} + (s0 - .5) * 2.1, 0., .93) * step(.6, N.y); s1 *= mix(1., .55 + .45 * smoothstep(.75, .3, high), 1. - smoothstep(.6, .9, s1)); albedo = mix(albedo, vec3(.69, .75, .82), s1); rough = mix(rough, .9, s1); metal *= 1. - s1; pLean *= 1. - s1 * .8; }`;
-/** What lies flat on the snow. The whole part of u is the kind, the rest is across; v runs along in metres (0 to 1 for the round patches).
- *  0 meltwater, 1 oil and dirt, 2 the belts of a snow vehicle, 3 rust water, 4 boots, 5 a trodden path. Heights in metres give the prints their depth. */
-const STAIN_HEAD = `
-  float ell(vec2 p, vec2 c, vec2 r) { return 1. - smoothstep(.72, 1.05, length((p - c) / r)); }
-  float boot(vec2 p) { p.x -= .012 * sin(p.y * 9.); float s = max(ell(p, vec2(0., .06), vec2(.056, .1)), ell(p, vec2(0., -.095), vec2(.044, .056))); s = max(s, .8 * ell(p, vec2(0., -.03), vec2(.034, .08))); return s * (1. - .22 * step(.45, fract(p.y * 34.))); }
-  float hash1(float n) { return fract(sin(n * 91.7) * 4375.5); }
-  float walk(float x, float v, float seed) { float c = floor(v / .39), s = 0.; for (float k = -1.; k <= 1.; k++) { float i = c + k, side = mod(i, 2.) < .5 ? -1. : 1., h = hash1(i + seed); vec2 p = vec2(x - side * .1 - (h - .5) * .05, v - (i + .5) * .39 - (hash1(i * 3. + seed) - .5) * .08); float t = side * -.14 + (h - .5) * .3; p = vec2(p.x * cos(t) - p.y * sin(t), p.x * sin(t) + p.y * cos(t)); s = max(s, boot(p)); } return s; }
-  // Belts 0.62 m wide with a bar every 0.13 m, a groove for the guides, and crumbs pushed up at the sides.
-  float belts(float x, float v) { float d = abs(abs(x) - .82), in_ = smoothstep(.335, .285, d), bar = abs(fract(v / .13 + .06 * sin(x * 9.)) - .5) * 2.;
-    float crumbs = texture2D(pNoise, vec2(x, v) * 1.7).r; return in_ * (-.05 + .02 * smoothstep(.55, .85, bar) * smoothstep(.29, .24, d) + .016 * smoothstep(.06, .03, d)) + (.045 * smoothstep(.34, .52, crumbs) + .012) * exp(-pow((d - .37) / .055, 2.)); }
-  float path(float x, float v) { float lane = sin(v * .31) * .12; float a = walk(x - lane, v, 1.), b = walk(-(x - .24 + lane), -v + .17, 7.), c = walk(x + .27 + lane * .5, v + .3, 13.), d = walk(-(x + .05), -v + .5, 23.); return max(max(a, b), max(c * .8, d * .6)); }
-  float kindHigh(float kind, float x, float v) { return kind < 2.5 ? belts(x, v) : kind < 4.5 ? -.034 * walk(x, v, 3.) : -.03 * path(x, v) - .02 * smoothstep(.75, .3, abs(x)); }`;
-const STAIN = `
-  { float kind = floor(vUv0.x), u = fract(vUv0.x), v = vUv0.y; float n1 = texture2D(pNoise, W.xz * .11).r, n2 = texture2D(pNoise, W.xz * .47 + .3).r, n3 = texture2D(pNoise, W.xz * 1.9).r; float a;
-    if (kind > 1.5 && kind < 2.5 || kind > 3.5) {
-      vec2 ux = dFdx(vUv0), uy = dFdy(vUv0); vec3 wx = dFdx(W), wy = dFdy(W); float det = ux.x * uy.y - ux.y * uy.x; det = abs(det) < 1e-12 ? 1e-12 : det;
-      vec3 across = (wx * uy.y - wy * ux.y) / det, along = (wy * ux.x - wx * uy.x) / det; float wide = max(length(across), .01), x = (u - .5) * wide, px = max(length(wx), length(wy)), e = max(.006, px * .7);
-      // The wind has filled it in here and there.
-      float kept = smoothstep(.3, .56, n1 * .62 + n2 * .38) * smoothstep(.1, .9, vN1.y), near = smoothstep(.09, .02, px);
-      float h = kindHigh(kind, x, v), hx = kindHigh(kind, x + e, v), hv = kindHigh(kind, x, v + e);
-      pLean = (texture2D(pNormal, W.xz * .8).xyy * 2. - 1.) * vec3(.18, 0., .18) - (across / wide * (hx - h) + normalize(along) * (hv - h)) / e * 1.25 * mix(.45, 1., near);
-      float deep = clamp(-h * 24., 0., 1.); albedo = mix(vec3(.72, .775, .835), vec3(.74, .79, .84), n2) * (1. - .34 * deep); albedo = mix(albedo, albedo * vec3(.74, .72, .7), kind > 4.5 ? .75 * smoothstep(.3, .62, n2 * .5 + n3 * .5) : kind < 2.5 ? .35 * deep * smoothstep(.4, .7, n2) : .15 * deep);
-      rough = .86 - .12 * deep; shade = 1.;
-      a = kind < 2.5 ? smoothstep(.5, .36, abs(abs(x) - .82)) : kind < 4.5 ? smoothstep(.0, .4, deep) : smoothstep(.95, .4, abs(x) + (n3 - .5) * .5) * .92; a *= kept;
-    }
-    else { float r = length(vec2(u, v) * 2. - 1.), body = 1. - r + (n1 - .5) * .9 + (n2 - .5) * .55; a = smoothstep(.02, kind < .5 ? .5 : .4, body) * smoothstep(1., .8, r);
-      if (kind < .5) { // Grey slush at the rim, dark clear water in the middle that trembles while the pumps run.
-        float wet = smoothstep(.22, .62, body + (n3 - .5) * .22); albedo = mix(vec3(.47, .55, .61) * (.8 + n3 * .4), vec3(.1, .145, .17), wet); rough = mix(.62, .045, wet); a *= mix(.8, .93, wet); shade = 1.;
-        vec2 t = vec2(uTime * .035, -uTime * .027) * uPower, w1 = texture2D(pNoise, W.xz * .9 + t).rg - texture2D(pNoise, W.xz * .9 + t + .013).rg, w2 = texture2D(pNoise, W.zx * 2.1 - t * 1.7).rg - texture2D(pNoise, W.zx * 2.1 - t * 1.7 + .013).rg;
-        pLean = mix(pLean * .3, vec3(w1.x + w2.x * .6, 0., w1.x - w2.x) * .28 * (.25 + .75 * uPower), wet); }
-      else if (kind < 2.) { float core = smoothstep(.38, .75, body + (n3 - .5) * .3); albedo = mix(vec3(.3, .26, .215), vec3(.04, .036, .034), core) * (.7 + n2 * .6); rough = mix(.88, .28, core); a *= mix(.34 + .3 * n3, .86, core); pLean *= .16; shade = 1.; }
-      else { albedo = vec3(.36, .19, .09); rough = .9; a *= .26 * (.4 + n3); pLean *= .4; shade = 1.; } }
-    metal = 0.; diffuseColor.a *= a; }`;
+export const dusted = (more = 0): Extra => {
+  let dust = dusts.get(more);
+  if (!dust) dusts.set(more, dust = ({ albedo, rough, metal, lean, W, Q, noise }) => {
+    const s0 = noise(W.xz.mul(0.057).add(0.4)).r.mul(0.5).add(noise(W.xz.mul(0.31).add(0.3)).r.mul(0.3)).add(noise(W.xz.mul(1.9)).r.mul(0.2)), high = smoothstep(0.2, 0.8, dot(albedo, vec3(0.3333)).mul(5));
+    const s1 = clamp(s0.sub(0.5).mul(2.1).add(0.42 + more), 0, 0.93).mul(step(0.6, Q.y)).toVar(); s1.mulAssign(mix(1, fall(0.3, 0.75, high).mul(0.45).add(0.55), fall(0.6, 0.9, s1)));
+    albedo.assign(mix(albedo, vec3(0.69, 0.75, 0.82), s1)); rough.assign(mix(rough, 0.9, s1)); metal.mulAssign(s1.oneMinus()); lean.mulAssign(s1.mul(0.8).oneMinus());
+  });
+  return dust;
+};
+
+// What lies flat on the snow. The whole part of u is the kind, the rest is across; v runs along in metres (0 to 1 for the round patches).
+// 0 meltwater, 1 oil and dirt, 2 the belts of a snow vehicle, 3 rust water, 4 boots, 5 a trodden path. Heights in metres give the prints their depth.
+const ell = (p: N, x: number, y: number, a: number, b: number): N => fall(0.72, 1.05, length(p.sub(vec2(x, y)).div(vec2(a, b))));
+const boot = (at: N): N => { const p = vec2(at.x.sub(sin(at.y.mul(9)).mul(0.012)), at.y).toVar(); return max(max(ell(p, 0, 0.06, 0.056, 0.1), ell(p, 0, -0.095, 0.044, 0.056)), ell(p, 0, -0.03, 0.034, 0.08).mul(0.8)).mul(step(0.45, fract(p.y.mul(34))).mul(0.22).oneMinus()); };
+const hash1 = (n: N): N => fract(sin(n.mul(91.7)).mul(4375.5));
+const walk = Fn(([x, v, seed]: N[]) => {
+  const c = floor(v.div(0.39)).toVar(), s = float(0).toVar();
+  for (const k of [-1, 0, 1]) {
+    const i = c.add(k).toVar(), side = select(mod(i, 2).lessThan(0.5), -1, 1).toVar(), h = hash1(i.add(seed)).toVar(), p = vec2(x.sub(side.mul(0.1)).sub(h.sub(0.5).mul(0.05)), v.sub(i.add(0.5).mul(0.39)).sub(hash1(i.mul(3).add(seed)).sub(0.5).mul(0.08))).toVar();
+    const t = side.mul(-0.14).add(h.sub(0.5).mul(0.3)).toVar(); s.assign(max(s, boot(vec2(p.x.mul(cos(t)).sub(p.y.mul(sin(t))), p.x.mul(sin(t)).add(p.y.mul(cos(t)))))));
+  }
+  return s;
+}).setLayout({ name: 'walk', type: 'float', inputs: [{ name: 'x', type: 'float' }, { name: 'v', type: 'float' }, { name: 'seed', type: 'float' }] });
+const path = Fn(([x, v]: N[]) => { const lane = sin(v.mul(0.31)).mul(0.12).toVar(); return max(max(walk(x.sub(lane), v, 1), walk(x.sub(0.24).add(lane).negate(), v.negate().add(0.17), 7)), max(walk(x.add(0.27).add(lane.mul(0.5)), v.add(0.3), 13).mul(0.8), walk(x.add(0.05).negate(), v.negate().add(0.5), 23).mul(0.6))); })
+  .setLayout({ name: 'path', type: 'float', inputs: [{ name: 'x', type: 'float' }, { name: 'v', type: 'float' }] });
+/** Belts 0.62 m wide with a bar every 0.13 m, a groove for the guides, and crumbs pushed up at the sides. */
+const belts = (x: N, v: N, dx: N, dy: N): N => {
+  const d = abs(abs(x).sub(0.82)).toVar(), bar = abs(fract(v.div(0.13).add(sin(x.mul(9)).mul(0.06))).sub(0.5)).mul(2), crumbs = sampled('noise', vec2(x, v).mul(1.7), dx.mul(1.7), dy.mul(1.7)).r;
+  return fall(0.285, 0.335, d).mul(smoothstep(0.55, 0.85, bar).mul(0.02).mul(fall(0.24, 0.29, d)).add(fall(0.03, 0.06, d).mul(0.016)).sub(0.05)).add(smoothstep(0.34, 0.52, crumbs).mul(0.045).add(0.012).mul(exp(d.sub(0.37).div(0.055).pow2().negate())));
+};
+const STAIN: Extra = ({ color, albedo, rough, metal, lean, shade, W, noise }) => {
+  const at = uv().toVar(), kind = floor(at.x).toVar(), u = fract(at.x).toVar(), v = at.y, n1 = noise(W.xz.mul(0.11)).r.toVar(), n2 = noise(W.xz.mul(0.47).add(0.3)).r.toVar(), n3 = noise(W.xz.mul(1.9)).r.toVar(), a = float(0).toVar();
+  const ux = dFdx(at).toVar(), uy = dFdy(at).toVar(), wx = dFdx(W).toVar(), wy = dFdy(W).toVar(), ground = (name: string, k: number, p: N, turned = false) => sampled(name, p, (turned ? wx.zx : wx.xz).mul(k), (turned ? wy.zx : wy.xz).mul(k));
+  If(kind.greaterThan(1.5).and(kind.lessThan(2.5)).or(kind.greaterThan(3.5)), () => {
+    const area = ux.x.mul(uy.y).sub(ux.y.mul(uy.x)).toVar(), det = select(abs(area).lessThan(1e-12), 1e-12, area).toVar(), across = wx.mul(uy.y).sub(wy.mul(ux.y)).div(det).toVar(), along = wy.mul(ux.x).sub(wx.mul(uy.x)).div(det).toVar();
+    const wide = max(length(across), 0.01).toVar(), x = u.sub(0.5).mul(wide).toVar(), px = max(length(wx), length(wy)).toVar(), e = max(0.006, px.mul(0.7)).toVar(), dx = vec2(ux.x.mul(wide), ux.y).toVar(), dy = vec2(uy.x.mul(wide), uy.y).toVar();
+    // The wind has filled it in here and there.
+    const kept = smoothstep(0.3, 0.56, n1.mul(0.62).add(n2.mul(0.38))).mul(smoothstep(0.1, 0.9, attribute('fade', 'float'))), near = fall(0.02, 0.09, px);
+    const h = float(0).toVar(), hx = float(0).toVar(), hv = float(0).toVar(), high = (f: (x: N, v: N) => N) => { h.assign(f(x, v)); hx.assign(f(x.add(e), v)); hv.assign(f(x, v.add(e))); };
+    If(kind.lessThan(2.5), () => high((p, q) => belts(p, q, dx, dy))).ElseIf(kind.lessThan(4.5), () => high((p, q) => walk(p, q, 3).mul(-0.034))).Else(() => high((p, q) => path(p, q).mul(-0.03).sub(fall(0.3, 0.75, abs(p)).mul(0.02))));
+    lean.assign(ground('normal', 0.8, W.xz.mul(0.8)).xyy.mul(2).sub(1).mul(vec3(0.18, 0, 0.18)).sub(across.div(wide).mul(hx.sub(h)).add(normalize(along).mul(hv.sub(h))).div(e).mul(1.25).mul(mix(0.45, 1, near))));
+    const deep = clamp(h.mul(-24), 0, 1).toVar(); albedo.assign(mix(vec3(0.72, 0.775, 0.835), vec3(0.74, 0.79, 0.84), n2).mul(deep.mul(0.34).oneMinus()));
+    albedo.assign(mix(albedo, albedo.mul(vec3(0.74, 0.72, 0.7)), select(kind.greaterThan(4.5), smoothstep(0.3, 0.62, n2.mul(0.5).add(n3.mul(0.5))).mul(0.75), select(kind.lessThan(2.5), deep.mul(0.35).mul(smoothstep(0.4, 0.7, n2)), deep.mul(0.15)))));
+    rough.assign(deep.mul(-0.12).add(0.86)); shade.assign(1);
+    a.assign(select(kind.lessThan(2.5), fall(0.36, 0.5, abs(abs(x).sub(0.82))), select(kind.lessThan(4.5), smoothstep(0, 0.4, deep), fall(0.4, 0.95, abs(x).add(n3.sub(0.5).mul(0.5))).mul(0.92))).mul(kept));
+  }).Else(() => {
+    const r = length(vec2(u, v).mul(2).sub(1)).toVar(), body = r.oneMinus().add(n1.sub(0.5).mul(0.9)).add(n2.sub(0.5).mul(0.55)).toVar(); a.assign(smoothstep(0.02, select(kind.lessThan(0.5), 0.5, 0.4), body).mul(fall(0.8, 1, r)));
+    If(kind.lessThan(0.5), () => { // Grey slush at the rim, dark clear water in the middle that trembles while the pumps run.
+      const wet = smoothstep(0.22, 0.62, body.add(n3.sub(0.5).mul(0.22))).toVar(); albedo.assign(mix(vec3(0.47, 0.55, 0.61).mul(n3.mul(0.4).add(0.8)), vec3(0.1, 0.145, 0.17), wet)); rough.assign(mix(0.62, 0.045, wet)); a.mulAssign(mix(0.8, 0.93, wet)); shade.assign(1);
+      const t = vec2(TIME.mul(0.035), TIME.mul(-0.027)).mul(POWER).toVar(), p1 = W.xz.mul(0.9).add(t).toVar(), p2 = W.zx.mul(2.1).sub(t.mul(1.7)).toVar();
+      const w1 = ground('noise', 0.9, p1).rg.sub(ground('noise', 0.9, p1.add(0.013)).rg).toVar(), w2 = ground('noise', 2.1, p2, true).rg.sub(ground('noise', 2.1, p2.add(0.013), true).rg).toVar();
+      lean.assign(mix(lean.mul(0.3), vec3(w1.x.add(w2.x.mul(0.6)), 0, w1.x.sub(w2.x)).mul(0.28).mul(POWER.mul(0.75).add(0.25)), wet));
+    }).ElseIf(kind.lessThan(2), () => { const core = smoothstep(0.38, 0.75, body.add(n3.sub(0.5).mul(0.3))).toVar(); albedo.assign(mix(vec3(0.3, 0.26, 0.215), vec3(0.04, 0.036, 0.034), core).mul(n2.mul(0.6).add(0.7))); rough.assign(mix(0.88, 0.28, core)); a.mulAssign(mix(n3.mul(0.3).add(0.34), 0.86, core)); lean.mulAssign(0.16); shade.assign(1); })
+      .Else(() => { albedo.assign(vec3(0.36, 0.19, 0.09)); rough.assign(0.9); a.mulAssign(n3.add(0.4).mul(0.26)); lean.mulAssign(0.4); shade.assign(1); });
+  });
+  metal.assign(0); color.a.mulAssign(a);
+};
 
 /** A photographed material whose shader also reads the texture coordinates. */
-function mixed(stage: Stage, name: Photo, look: Look, run: Running, unpack: boolean, sway = false): MeshStandardMaterial {
-  const m = photo(stage.models.photos[name], stage.noise, look), before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey(), rust = stage.models.photos.rust;
+function mixed(stage: Stage, name: Photo, look: Look): Solid {
+  const m = photo(stage.models.photos[name], stage.noise, look), { rust } = stage.models.photos;
   // Where the snow lies that things stand in: the crater floor and the platform in the north; or the ship's deck.
-  const floor = { value: stage.first ? new Vector3(2, 5, 75) : new Vector3(9, -99, 0) };
-  m.customProgramCacheKey = () => `station ${unpack} ${sway} ${key}`;
-  m.onBeforeCompile = (s, r) => {
-    before(s, r); Object.assign(s.uniforms, { uPower: run.power, uTime: run.time, uWind: run.wind, uFloor: floor, pRustC: { value: rust.color }, pRustN: { value: rust.normal } });
-    const vary = `${unpack ? HEAD : 'varying vec2 vUv0;'} varying vec3 vN1; `;
-    if (!unpack) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n float fade = objectNormal.y; objectNormal = vec3(0., 1., 0.);');
-    s.vertexShader = s.vertexShader.replace('varying vec3 vP,', `${vary} uniform float uTime, uWind; varying vec3 vP,`).replace('#include <begin_vertex>', `#include <begin_vertex>\n vN1 = ${unpack ? 'mat3(modelMatrix) * objectNormal' : 'vec3(0., fade, 0.)'}; ${unpack ? UNPACK : 'vUv0 = uv;'}
-      ${sway ? 'transformed += vec3(sin(uTime * 1.35 + position.x * .21 + position.z * .17), .35 * sin(uTime * 2.1 + position.z * .3), cos(uTime * 1.05 + position.z * .19)) * vMore.x * .2 * uWind; vMore.x = 0.;' : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('varying vec3 vP,', `${vary}uniform float uPower, uTime; uniform vec3 uFloor; uniform sampler2D pRustC, pRustN; ${look.own && !s.fragmentShader.includes('uniform mat3 normalMatrix') ? 'uniform mat3 normalMatrix; ' : ''}varying vec3 vP,`);
-    if (!unpack) s.fragmentShader = s.fragmentShader.replace('void main() {', `${STAIN_HEAD}\nvoid main() {`);
-  };
-  return m;
+  Object.assign(m.own, { rustColor: rust.color, rustNormal: rust.normal, floor: stage.first ? new Vector3(2, 5, 75) : new Vector3(9, -99, 0) }); return m;
 }
 
 /** A box with worn, slightly rounded edges that catch the light; `wear` tells the paint that rust starts there. */
@@ -143,12 +171,12 @@ export class Parts extends Batch {
       const { width: w, height: h, depth: l } = geometry.parameters; geometry.computeBoundingBox(); const s = geometry.boundingBox!.getSize(new Vector3());
       if (Math.abs(s.x - w) + Math.abs(s.y - h) + Math.abs(s.z - l) < 1e-4 && Math.min(w, h, l) > 0.018) shape = worn([w, h, l], geometry.boundingBox!.getCenter(new Vector3()));
     }
-    const count = shape.attributes.position!.count, uv = new Float32Array(count * 2), { wear, more, shade, frost } = shape.attributes, five = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 31), dirt = material.cover !== 3;
+    const count = shape.attributes.position!.count, data = new Float32Array(count * 2), { wear, more, shade, frost } = shape.attributes, five = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 31), dirt = material.cover !== 3;
     for (let n = 0; n < count; n++) {
       let paint = material.paint; if (shade) { const k = shade.getX(n), c = (v: number) => Math.min(255, Math.round((v & 255) * k)); paint = (c(paint >> 16) << 16) + (c(paint >> 8) << 8) + c(paint); }
-      uv[n * 2] = paint; uv[n * 2 + 1] = five(material.rough) + 32 * five(material.metal) + 1024 * five(material.wear && material.wear + (wear ? wear.getX(n) : 0)) + 32768 * material.cover + 131072 * five(material.more + (more && dirt ? more.getX(n) : 0)) + 4194304 * Math.round(Math.min(1, material.extra + (frost && dirt ? frost.getX(n) : 0)) * 3);
+      data[n * 2] = paint; data[n * 2 + 1] = five(material.rough) + 32 * five(material.metal) + 1024 * five(material.wear && material.wear + (wear ? wear.getX(n) : 0)) + 32768 * material.cover + 131072 * five(material.more + (more && dirt ? more.getX(n) : 0)) + 4194304 * Math.round(Math.min(1, material.extra + (frost && dirt ? frost.getX(n) : 0)) * 3);
     }
-    if (shape === geometry) shape = geometry.clone(); shape.setAttribute('uv', new BufferAttribute(uv, 2));
+    if (shape === geometry) shape = geometry.clone(); shape.setAttribute('uv', new BufferAttribute(data, 2));
     return super.put(this.steel, shape, m);
   }
   /** Pipes bend as one smooth skin, unlike the pieces that the plain batch uses. */
@@ -176,15 +204,16 @@ export class Parts extends Batch {
 
 /** The materials and collections that station and machines share. */
 export class Kit {
-  readonly power: Shared = { value: 1 }; readonly time: Shared = { value: 0 }; readonly wind: Shared = { value: 1 };
+  /** Nodes for shaders; read and change their `value`. */
+  readonly power = POWER; readonly time = TIME; readonly wind = WIND;
   /** Steel fixed to the world, steel that moves with its part, and cables that swing. */
-  readonly steel: MeshStandardMaterial; readonly moving: MeshStandardMaterial;
-  readonly signs: MeshStandardMaterial;
-  readonly stain: MeshStandardMaterial;
-  readonly snow: MeshStandardMaterial;
+  readonly steel: Solid; readonly moving: Solid;
+  readonly signs: Solid;
+  readonly stain: Solid;
+  readonly snow: Solid;
   /** Clear ice for icicles. */
-  readonly clear: MeshStandardMaterial;
-  readonly heat = new MeshStandardMaterial({ color: 0x140805, emissive: 0xff5a1c, emissiveMap: embers(), emissiveIntensity: 0.5, roughness: 0.9 });
+  readonly clear: Solid;
+  readonly heat = new Solid({ color: 0x140805, emissive: 0xff5a1c, emissiveMap: embers(), emissiveIntensity: 0.5, roughness: 0.9 });
   /** Everything that stands still: `solid` casts shadows, `fine` is too small for that, `flat` lies on other things. */
   readonly solid: Parts; readonly fine: Parts; readonly flat: Parts; readonly hung: Parts;
   /** Photographed props: every kind has its own picture, so they are not split by place. */
@@ -192,15 +221,14 @@ export class Kit {
   /** Snow that the wind has piled against things; drawn with the snow of the ground itself. */
   readonly drifts: BufferGeometry[] = [];
   constructor(readonly stage: Stage) {
-    const look: Look = { size: 1.7, relief: 0.6, extra: STEEL };
-    this.steel = mixed(stage, 'paint', look, this, true); this.moving = mixed(stage, 'paint', { ...look, own: true }, this, true);
-    this.stain = mixed(stage, 'snow-crust', { size: 2.5, extra: STAIN }, this, false);
+    POWER.value = WIND.value = 1; TIME.value = 0; const look: Look = { size: 1.7, relief: 0.6, extra: STEEL };
+    this.steel = mixed(stage, 'paint', look); this.moving = mixed(stage, 'paint', { ...look, own: true });
+    this.stain = mixed(stage, 'snow-crust', { size: 2.5, extra: STAIN });
     Object.assign(this.stain, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.signs = new MeshStandardMaterial({ map: atlas(), transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    this.snow = photo(stage.models.photos.snow, stage.noise, { size: 1.6, own: true, round: true, tint: 0xf2f7ff, relief: 1.2 }); const before = this.snow.onBeforeCompile.bind(this.snow);
-    this.snow.onBeforeCompile = (s, r) => { before(s, r); if (!s.fragmentShader.includes('uniform mat3 normalMatrix')) s.fragmentShader = `uniform mat3 normalMatrix;\n${s.fragmentShader}`; };
-    this.clear = new MeshStandardMaterial({ color: 0xc3dbe6, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.72, emissive: 0x9cc6d8, emissiveIntensity: 0.05 });
-    this.solid = new Parts(this.steel); this.fine = new Parts(this.steel); this.flat = new Parts(this.steel, 60); this.props = new Parts(this.steel, 60); this.hung = new Parts(mixed(stage, 'paint', look, this, true, true), 60);
+    this.signs = new Solid({ map: atlas(), transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    this.snow = photo(stage.models.photos.snow, stage.noise, { size: 1.6, own: true, round: true, tint: 0xf2f7ff, relief: 1.2 });
+    this.clear = new Solid({ color: 0xc3dbe6, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.72, emissive: 0x9cc6d8, emissiveIntensity: 0.05 });
+    this.solid = new Parts(this.steel); this.fine = new Parts(this.steel); this.flat = new Parts(this.steel, 60); this.props = new Parts(this.steel, 60); this.hung = new Parts(Object.assign(mixed(stage, 'paint', { ...look, extra: SWAYING }), { positionNode: SWAY }), 60);
     stage.each(({ time }) => { const on = stage.hot.emissiveIntensity / 3; this.power.value = on; this.time.value = time; this.wind.value = 0.15 + 0.85 * on; this.heat.emissiveIntensity = on * (0.75 + Math.sin(time * 2.1) * 0.08 + Math.sin(time * 5.3) * 0.04); });
   }
   /** Draws what stands still. Called once, after every part of the scene has added its own. */

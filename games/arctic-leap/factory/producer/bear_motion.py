@@ -111,7 +111,9 @@ def step(phase, duty, stride, lift, peel=.55, center=0, fold=.45, out=0, toe=0, 
     tangent = u * (1 - u) * (1 - 2 * u)
     travel = (float(smoothstep(0, 1, u)) + ground * tangent
               + (slope - ground) * tangent * (1 - 2 * u)**4)
-    arc, reach = np.sin(np.pi * u), float(smoothstep(.55, 1, u))
+    # Lateral excursion and toe turn must also enter and leave stance at rest.
+    # Preserve the mid-swing maximum, but avoid the contact velocity jump of sin(pi*u).
+    arc, reach = np.sin(np.pi * u) ** 2, float(smoothstep(.55, 1, u))
     return paw(center + stride * (-.5 + travel), lift * np.sin(np.pi * u ** .85) ** 1.5 + .13 * np.sin(strike) * reach,
                peel * float(smoothstep(.75, .15, u)) + fold * np.sin(np.pi * min(u / .75, 1)) ** 2 - strike * reach
                - .14 * np.sin(np.pi * max(u - .7, 0) / .3) ** 2, base + out * arc, toe * arc)

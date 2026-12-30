@@ -19,7 +19,7 @@ type Fittings = Record<Room, { still: Shared; moving: () => Shared }>;
 const fittings = new WeakMap<Stage, Fittings>();
 function fittingsOf(stage: Stage): Fittings {
   let all = fittings.get(stage); if (all) return all;
-  const mirror = new Mirror(stage), letters = signs();
+  const mirror = new Mirror(), letters = signs();
   all = Object.fromEntries((Object.keys(ROOMS) as Room[]).map((name) => { const light = new RoomLight(stage, name, ...ROOMS[name], mirror); let moving: Shared | undefined; return [name, { still: shared(stage, light, letters), moving: () => moving ??= shared(stage, light, letters, true) }]; })) as Fittings;
   // Screens and small lamps go dark with the power.
   stage.each(({ seconds }) => { const on = stage.game.powerOff ? 0 : 0.9; letters.lit.emissiveIntensity += (on - letters.lit.emissiveIntensity) * Math.min(1, seconds * 4); });
@@ -30,7 +30,7 @@ function fittingsOf(stage: Stage): Fittings {
 export const drawInside = (stage: Stage): Draw => {
   const machines: Object3D[] = [];
   // No sunlight gets down to the engine room, so its machines throw no shadows, and from outside nobody sees them.
-  if (!stage.first) stage.each(({ eye }) => { const seen = eye.y < 21 && eye.z > 13 && eye.z < 69 && Math.abs(eye.x) < 9; for (const g of machines) for (const m of g.children) { m.visible = seen; m.castShadow = false; } });
+  if (!stage.first) stage.each(({ eye }) => { const seen = stage.whole || eye.y < 21 && eye.z > 13 && eye.z < 69 && Math.abs(eye.x) < 9; for (const g of machines) for (const m of g.children) { m.visible = seen; m.castShadow = false; } });
   return (b, size) => {
     if (stage.first) return undefined;
     const s = fittingsOf(stage);
@@ -48,9 +48,10 @@ export function shipInside(stage: Stage, walls: Record<Room, BufferGeometry>) {
   stage.each(({ eye }) => {
     // The fittings of a room are drawn only from where they can be seen; the steel around them always is.
     const { x, y, z } = eye, below = y < 9 && z > 13 && z < 69 && Math.abs(x) < 9, up = z > 60 && y > 5 && y < 21 && Math.abs(x) < 7;
-    rooms.hold.visible = below && z < 52 || y >= 9 && Math.abs(x) < 12 && z > 8 && z < 46;
-    rooms.engine.visible = below && z > 34 || up && y < 17.5;
-    rooms.shaft.visible = below && z > 44 || up || y > 16 && z > 46 && z < 69 && Math.abs(x) < 7;
-    rooms.bridge.visible = y > 9 && z > -20 && z < 69;
+    rooms.hold.visible = stage.whole || below && z < 52 || y >= 9 && Math.abs(x) < 12 && z > 8 && z < 46;
+    rooms.engine.visible = stage.whole || below && z > 34 || up && y < 17.5;
+    rooms.shaft.visible = stage.whole || below && z > 44 || up || y > 16 && z > 46 && z < 69 && Math.abs(x) < 7;
+    rooms.bridge.visible = stage.whole || y > 9 && z > -20 && z < 69;
+    s.hold.still.room.mirror.draw();
   });
 }

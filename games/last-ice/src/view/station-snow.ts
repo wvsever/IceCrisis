@@ -1,7 +1,10 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, ConeGeometry, Float32BufferAttribute, Matrix4, PlaneGeometry, Points, Quaternion, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, ConeGeometry, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three';
+import { NodeMaterial } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
+import { SHARE } from './light-shade';
 import type { Kit, Parts } from './station-steel';
 import { icicle } from './terrain';
+import { attribute, cameraProjectionMatrix, clamp, color, Discard, dot, float, Fn, fract, max, mod, modelViewMatrix, positionGeometry, step, uv, varying, vec2, vec3, vec4 } from './tsl';
 
 /** A number from 0 to 1 that is always the same for the same place. */
 export const chance = (n: number) => { const v = Math.sin(n * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
@@ -65,30 +68,33 @@ export function drift(kit: Kit, x0: number, x1: number, z0: number, z1: number, 
 
 /** A stain on the snow, flat. `kind`: 0 meltwater, 1 oil and dirt, 3 rust. */
 export function stain(kit: Kit, kind: 0 | 1 | 3, x: number, z: number, wide: number, long: number, turn = 0, y = 2.035) {
-  const g = new PlaneGeometry(wide, long).rotateX(-Math.PI / 2), uv = g.attributes.uv!;
-  for (let n = 0; n < uv.count; n++) uv.setX(n, kind + 0.001 + uv.getX(n) * 0.998);
+  const g = new PlaneGeometry(wide, long).rotateX(-Math.PI / 2), at = g.attributes.uv!;
+  for (let n = 0; n < at.count; n++) at.setX(n, kind + 0.001 + at.getX(n) * 0.998);
+  g.setAttribute('fade', new Float32BufferAttribute(new Array(at.count).fill(1), 1));
   kit.flat.put(kit.stain, g, new Matrix4().makeRotationY(turn).setPosition(x, y + kind * 0.003, z));
 }
 const WIDE = { 2: 2.6, 4: 0.62, 5: 1.9 } as const; let layer = 0;
-/** Prints along a path; they fade at both ends, which the lean of the normals tells the shader: 2 the belts of the snow vehicle, 4 the boots of one person, 5 a path that many have trodden. */
+/** Prints along a path; they fade at both ends: 2 the belts of the snow vehicle, 4 the boots of one person, 5 a path that many have trodden. */
 export function prints(kit: Kit, kind: 2 | 4 | 5, points: [number, number][], y = 2, wide: number = WIDE[kind]) {
-  const curve = new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal'), long = curve.getLength(), n = Math.max(2, Math.round(long / 0.3)), p: number[] = [], uv: number[] = [], normal: number[] = [], index: number[] = [], high = y + 0.022 + (layer++ % 9) * 0.0016;
+  const curve = new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal'), long = curve.getLength(), n = Math.max(2, Math.round(long / 0.3)), p: number[] = [], across: number[] = [], normal: number[] = [], fades: number[] = [], index: number[] = [], high = y + 0.022 + (layer++ % 9) * 0.0016;
   for (let k = 0; k <= n; k++) {
     const at = curve.getPointAt(k / n), d = curve.getTangentAt(k / n), v = (k / n) * long, fade = Math.min(1, v / 1.1, (long - v) / 1.1) * 0.95 + 0.05;
-    for (const s of [0, 1]) { p.push(at.x + d.z * (s - 0.5) * wide, high, at.z - d.x * (s - 0.5) * wide); uv.push(kind + 0.001 + s * 0.998, v); normal.push(Math.sqrt(1 - fade * fade), fade, 0); }
+    for (const s of [0, 1]) { p.push(at.x + d.z * (s - 0.5) * wide, high, at.z - d.x * (s - 0.5) * wide); across.push(kind + 0.001 + s * 0.998, v); normal.push(0, 1, 0); fades.push(fade); }
     if (k) { const b = k * 2; index.push(b - 2, b, b - 1, b - 1, b, b + 1); }
   }
-  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new Float32BufferAttribute(normal, 3)); g.setIndex(index); kit.flat.put(kit.stain, g);
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('uv', new Float32BufferAttribute(across, 2)); g.setAttribute('normal', new Float32BufferAttribute(normal, 3)); g.setAttribute('fade', new Float32BufferAttribute(fades, 1)); g.setIndex(index); kit.flat.put(kit.stain, g);
 }
 
 /** Drops that fall from icicles while there is heat. Each source: where from, and how far down. */
 export function drips(kit: Kit, sources: [V3, number][]) {
-  const g = new BufferGeometry(), p: number[] = [], look: number[] = []; for (const [at, fall] of sources) for (let n = 0; n < 2; n++) { p.push(...at); look.push(fall, chance(at[0] * 3 + at[2] + n * 0.37) * 7); }
-  g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('look', new Float32BufferAttribute(look, 2));
-  const m = new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: kit.time, power: kit.power, tone: { value: new Color(0xd8ecf4) } },
-    vertexShader: 'attribute vec2 look; uniform float time, power; varying float a; void main(){ float t = mod(time + look.y, 2.6 + fract(look.y) * 2.), d = 4.9 * t * t; vec3 q = position; q.y -= d; a = step(d, look.x) * step(.5, power); vec4 e = modelViewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * e; gl_PointSize = clamp(26. / max(.3, -e.z), 1.5, 14.); }',
-    fragmentShader: 'uniform vec3 tone; varying float a; void main(){ vec2 q = (gl_PointCoord - .5) * vec2(3.2, 1.5); float r = dot(q, q); if (a < .5 || r > .5) discard; gl_FragColor = vec4(tone * (1. - r), .8); }' });
-  const drops = new Points(g, m); drops.frustumCulled = false; kit.stage.scene.add(drops);
+  const g = new InstancedBufferGeometry(), p: number[] = [], look: number[] = []; for (const [at, fall] of sources) for (let n = 0; n < 2; n++) { p.push(...at); look.push(fall, chance(at[0] * 3 + at[2] + n * 0.37) * 7); }
+  const card = new PlaneGeometry(1, 1); g.index = card.index; g.attributes = { ...card.attributes }; g.setAttribute('root', new InstancedBufferAttribute(new Float32Array(p), 3)); g.setAttribute('look', new InstancedBufferAttribute(new Float32Array(look), 2)); g.instanceCount = p.length / 3;
+  // Each drop is a card that faces the camera, 1.5 to 14 points wide.
+  const from = attribute('look', 'vec2'), t = mod(kit.time.add(from.y), fract(from.y).mul(2).add(2.6)), down = t.mul(t).mul(4.9), eye = modelViewMatrix.mul(vec4(attribute('root', 'vec3').sub(vec3(0, down, 0)), 1)), there = varying(step(down, from.x).mul(step(0.5, kit.power)));
+  const m = Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, fog: false });
+  m.vertexNode = Fn(() => { const e = eye.toVar(), c = cameraProjectionMatrix.mul(e).toVar(), wide = clamp(float(26).div(max(0.3, e.z.negate())), 1.5, 14); return vec4(c.xy.add(positionGeometry.xy.mul(wide).mul(2).div(SHARE.size).mul(c.w)), c.zw); })();
+  m.fragmentNode = Fn(() => { const q = uv().sub(0.5).mul(vec2(3.2, 1.5)), r = dot(q, q).toVar(); Discard(there.lessThan(0.5).or(r.greaterThan(0.5))); return vec4(color(0xd8ecf4).mul(r.oneMinus()), 0.8); })();
+  const drops = new Mesh(g, m); drops.frustumCulled = false; kit.stage.scene.add(drops);
 }
 export const cone = (r: number, h: number, sides = 12) => new ConeGeometry(r, h, sides);
 /** Snow that lies along the top of a pipe, a tank or a cable tray: thickest in the middle, broken where it has slid off. */

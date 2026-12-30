@@ -2,12 +2,13 @@ import { describe, expect, test } from 'vitest';
 import { SCENERY } from '../src/rendering/scenery';
 import { fishPose, floePose } from '../src/simulation/course';
 import { createRandom, headingOf, wrapAngle } from '../src/simulation/math';
-import { edgeInfo, FLOE_SHAPES, ICE_EDGE } from '../src/simulation/shapes';
+import { edgeInfo, FLOE_SHAPES, ICE_EDGE, type FloeModel } from '../src/simulation/shapes';
 import { CALM, CLEARANCE, decorate, ICE_TOP, icePose, iceTop, placeHorizon, routeDistance, spare } from '../src/world/decoration';
-import { DEFAULT_SEED, generateCourse } from '../src/world/generate';
+import { DEFAULT_SEED, LAUNCH_SEED, generateCourse } from '../src/world/generate';
 
-const courses = [1, 3, 7, DEFAULT_SEED].map((seed) => generateCourse(seed));
-const edge = Math.max(...ICE_EDGE['ice-floe-a'], ...ICE_EDGE['ice-floe-b']);
+const courses = [1, 3, 7, DEFAULT_SEED, LAUNCH_SEED].map((seed) => generateCourse(seed));
+// A and B are both measured with the wider of the two.
+const edge = (model: FloeModel) => Math.max(...ICE_EDGE[model], ...(model === 'ice-floe-a' ? ICE_EDGE['ice-floe-b'] : []));
 
 describe.each(courses.map((course) => [course.seed, course] as const))('scenery of seed %i', (_, course) => {
   // The part shown now, and the whole course.
@@ -29,10 +30,10 @@ describe.each(courses.map((course) => [course.seed, course] as const))('scenery 
     test('keeps clear of floes, jumps and fish through four minutes of drift', () => {
       let floe = Infinity, fish = Infinity, hop = Infinity;
       for (let t = 0; t <= 240; t += 1.5) {
-        const poses = course.floes.map((f) => floePose(f, t)), swimmers = course.fish.map((f) => fishPose(f, t));
+        const poses = course.floes.map((f) => ({ ...floePose(f, t), edge: edge(f.model) })), swimmers = course.fish.map((f) => fishPose(f, t));
         for (const piece of ice) {
           const p = icePose(piece, t), radius = piece.size / 2;
-          for (const f of poses) floe = Math.min(floe, Math.hypot(p.x - f.x, p.z - f.z) - edge - radius);
+          for (const f of poses) floe = Math.min(floe, Math.hypot(p.x - f.x, p.z - f.z) - f.edge - radius);
           for (const s of swimmers) fish = Math.min(fish, Math.hypot(p.x - s.x, p.z - s.z) - radius);
           for (let i = 0; i + 1 < poses.length; i++) {
             const a = poses[i]!, b = poses[i + 1]!, u = Math.min(1, Math.max(0, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / ((b.x - a.x) ** 2 + (b.z - a.z) ** 2)));

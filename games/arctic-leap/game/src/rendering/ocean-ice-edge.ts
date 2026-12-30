@@ -1,7 +1,7 @@
 import { DataTexture, LinearFilter, RGBAFormat, UnsignedByteType, Vector4 } from 'three';
 import type { Node } from 'three/webgpu';
 import { float, mix, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
-import { ICE_EDGE, type FloeModel } from '../simulation/shapes';
+import { FLOE_MODELS as MODELS, ICE_EDGE, type FloeModel } from '../simulation/shapes';
 import { valueNoise2D } from './shaders/noise';
 import { DAYLIGHT, type LightProfile } from './light';
 import type { QualityName } from './quality';
@@ -14,13 +14,12 @@ export interface OceanIceEdge {
   x: number; z: number; yaw: number; strength: number;
 }
 export const ICE_EDGE_SLOTS: Readonly<Record<QualityName, number>> = { low: 1, medium: 2, high: 3 };
-const MODELS = ['ice-floe-a', 'ice-floe-b'] as const;
 const SAMPLES = 32, WIDTH = SAMPLES + 1, RANGE = 4;
 const encode = (radius: number) => Math.round(radius / RANGE * 255);
 const decode = (byte: number) => byte * RANGE / 255;
 
 /** Duplicate the first texel at the seam. Unorm8 radius error <= 8 mm.
- * Two rows share the texture without filtering across model boundaries.
+ * One row for each model shares the texture without filtering across model boundaries.
  */
 export function iceEdgeProfileBytes() {
   const data = new Uint8Array(WIDTH * MODELS.length * 4);

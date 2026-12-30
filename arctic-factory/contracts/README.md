@@ -50,14 +50,15 @@ registry["entries"].append(build.registry_entry(descriptor))
 
 ## What the guard does
 
-- `resolve` needs an exact ID, revision, stage and build kind. It verifies the registry, revocations, source receipts, catalogue, every descriptor, every file's size and SHA-256, and the whole closure. It refuses symbolic links, undeclared files, cycles and two revisions of one asset.
-- TST needs one unrevoked receipt whose closure equals the verified one.
+- `resolve` needs an exact ID, revision, stage and build kind. A build's `--registry` is added to the committed registry.json, whose revocations always apply. To revoke an unregistered build revision, commit its entry together with the revocation. `resolve` verifies the registry, revocations, source receipts, catalogue, every descriptor, every file's size and SHA-256, and the whole closure. It refuses symbolic links, undeclared files, cycles and two revisions of one asset.
+- TST needs one unrevoked receipt whose closure equals the verified one. A dependency listed as TST needs its own receipt, checked the same way at every depth.
 - A release build accepts PRD only, and PRD always fails because no authority exists. No release can currently include Arctic Factory content.
-- `verify-package` fails on Factory IDs, revisions, mask attributes and documents in any file, and on archives it cannot look into.
+- `verify-package` fails on Factory IDs, revisions, mask attributes and documents in any file, also in UTF-16 and UTF-32 text, and on archives it cannot look into.
 
 ## Limits
 
-- `verify-package` finds a renamed binary without identifying text, such as a texture, only with `--store` and only if its bytes are unchanged. It does not decode base64 or minified encodings.
+- `verify-package` finds a renamed binary without identifying text, such as a texture, only with `--store` and only if its bytes are unchanged.
+- It cannot detect a texture or model that was re-encoded, resized, cropped or edited, or one appended to another file. It does not decode base64, encryption, `\x41`-style escapes outside JSON, or IDs assembled from pieces at run time.
 - A technical qualification is a reference and hash. Its existence and content are not checked.
 - Receipts are not signed. Content-derived IDs detect edits, not a forged receipt; the registry relies on repository review.
 - Rules stricter than INTERFACES.md: paths may not contain `:`, `%`, `?`, `#`, invisible characters, reserved device names or segments ending in a dot or edge whitespace. Integral numbers beyond ±(2^53−1) are rejected in any spelling, including `1e21`.

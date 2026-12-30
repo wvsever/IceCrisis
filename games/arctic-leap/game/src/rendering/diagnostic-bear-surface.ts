@@ -11,6 +11,7 @@ export interface DiagnosticSurfaceFrame {
   shellLayers: number;
   furLocks: number;
   hiddenLocks: number;
+  coatInputs?: ReturnType<Fur['presentationInputs']>;
   meshes: { name: string; vertices: number; triangles: number; lod: number | null; wireframe: boolean }[];
 }
 
@@ -67,5 +68,6 @@ export function observeDiagnosticSurface(model: Object3D, mode: DiagnosticSurfac
   if (mode === 'wireframe' && meshes.some(mesh => !mesh.wireframe)) throw Error('Incomplete wireframe material binding');
   return { surface: mode, light: { profile: profile.name, exposure: profile.exposure,
     sunDirection: profile.sun.direction.toArray(), sunColor: profile.sun.color.toArray(), sunIntensity: profile.sun.intensity },
-    shellLayers: coat?.shellLayers ?? 0, furLocks: coat?.locks ?? 0, hiddenLocks: hidden.length, meshes };
+    shellLayers: coat?.shellLayers ?? 0, furLocks: coat?.locks ?? 0, hiddenLocks: hidden.length, meshes,
+    ...(fur ? { coatInputs: fur.presentationInputs() } : {}) };
 }

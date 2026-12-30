@@ -3,7 +3,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from af_contracts import build, canonical
 from af_contracts.errors import ContractError
@@ -41,6 +43,15 @@ class Package(StoreCase):
         self.leak("escaped.json", rb'{"id":"\u0041F-TERRAIN-001"}', "JSON text contains")
         self.leak("AF-TERRAIN-001/x.png", b"x", "path names")
         self.leak(self.terrain["revision"] + ".png", b"x", "path names")
+
+    def test_wide_text_encodings(self):
+        for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"):
+            with self.subTest(encoding):
+                self.leak("notes.txt", "see AF-TERRAIN-001".encode(encoding), "marker AF-TERRAIN-001")
+                self.leak("odd.bin", b"\x01" + self.terrain["revision"].encode(encoding), "marker r-")
+                self.leak("escaped.json", r'{"id":"\u0041F-TERRAIN-001"}'.encode(encoding), "JSON text contains")
+        self.leak("bom.json", b"\xef\xbb\xbf" + rb'{"id":"\u0041F-TERRAIN-001"}', "JSON text contains")
+        self.leak("registry.json", (CONTRACTS / "registry.json").read_text().encode("utf-16"), "registry document")
 
     def test_archives_cannot_be_inspected(self):
         self.leak("assets.zip", b"x", "cannot be inspected")
@@ -113,6 +124,29 @@ class CommandLine(StoreCase):
         self.assert_fails(self.run_cli(*arguments, "--registry", registry, "--stage", "DEV", "--build", "release"), "PRD only")
         self.assert_fails(self.run_cli(*arguments, "--stage", "DEV", "--build", "isolated"), "not a registered revision")
         self.assertEqual(self.run_cli(*arguments, "--stage", "DEV").returncode, 2)
+
+    def test_resolve_applies_the_committed_revocations(self):
+        """A generated registry cannot hide a revocation. Runs on a copy with a changed committed registry."""
+        copy = Path(tempfile.mkdtemp(dir=self.scratch)) / "contracts"
+        shutil.copytree(CONTRACTS, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        shutil.copy(FIXTURES / "valid" / "catalogue.json", copy)
+        receipts, registry = self.scratch / "receipts", self.scratch / "registry.json"
+        receipts.mkdir()
+        shutil.copy(FIXTURES / "valid" / "source-receipt.json", receipts / f"{self.source['receiptId']}.json")
+        registry.write_bytes(canonical.serialize(self.registry))
+        committed = {**self.registry, "entries": [build.registry_entry(self.material)]}
+        for revoked in (False, True):
+            if revoked:
+                committed["revocations"] = [{"type": "revision", "assetId": "AF-MATERIAL-001", "reason": "fixture defect",
+                                             "revision": self.material["revision"], "revokedOn": "2026-12-30"}]
+            (copy / "registry.json").write_bytes(canonical.serialize(committed))
+            result = subprocess.run([sys.executable, "-B", "-m", "af_contracts", "resolve", "AF-LANDSCAPE-001", self.scene["revision"],
+                                     "--stage", "DEV", "--build", "isolated", "--store", self.store, "--registry", registry,
+                                     "--source-receipts", receipts], cwd=copy, capture_output=True, text=True)
+            if revoked:
+                self.assert_fails(result, "revoked: fixture defect")
+            else:
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_verify_package(self):
         package = self.scratch / "package"

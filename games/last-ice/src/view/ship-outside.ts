@@ -15,7 +15,8 @@ import type { Stage } from './stage';
 
 /** The outside of the icebreaker: hull, deck, crane, bridge building, boats and lamps. `bare` is the steel of the level, seen from outside. */
 export function shipOutside(stage: Stage, bare: BufferGeometry) {
-  const first = stage.scene.children.length, paint = new Paint(stage), signs = new Signs(paint), drops = paint.drops = new Icicles(), { game } = stage, { steel, dark, white, red } = paint;
+  const first = stage.scene.children.length, paint = new Paint(stage), signs = new Signs(), drops = paint.drops = new Icicles(), { game } = stage, { steel, dark, white, red } = paint;
+  stage.gone.push(() => paint.grime.map.dispose());
   const low = new ShipBatch(), high = new ShipBatch(), rig = new ShipBatch(), trim = new ShipBatch(), frost = new ShipBatch();
   const parts = split(bare); stage.add(new Mesh(parts.rim, red)); stage.add(new Mesh(parts.house, paint.house)); plating(stage, paint); trimHull(paint, low);
   for (const s of [-1, 1]) {
@@ -52,7 +53,7 @@ export function shipOutside(stage: Stage, bare: BufferGeometry) {
   flood([0, 14.3, 3.45], Math.PI, 0.2); stage.lamp([0, 13.4, 1.9], warm, 9); flood([0, 20.68, 45.5], Math.PI, 0.1); stage.lamp([0, 20.6, 43.4], warm, 8); stage.lamp([0, 12.2, 74], warm, 9);
   for (const s of [-1, 1]) { spotAt(trim, paint, -3.1, 8.3, s).flood(bulb, 0.35); stage.lamp(skin(-4, 7.6, s, 2.6), warm, 13); }
   for (const s of [-1, 1]) for (let z = 5.5; z < 76; z += LAMPS_EVERY) spotAt(low, paint, z, 8.5, s).box(dark, [0.36, 0.1, 0.2], [0, 0, 0.12]).box(steel, [0.42, 0.02, 0.24], [0, 0.06, 0.13]).box(bulb, [0.28, 0.02, 0.12], [0, -0.055, 0.13]);
-  shafts(stage, paint, [...[-1, 1].flatMap((x) => [{ at: [x * 7.8, 16.4, 9.8], to: [x * 5.6, 14, 10.2], long: 6 }, { at: [x * 6.3, 16.15, 45.4], to: [x * 6.2, 14, 43.4], long: 5 }, { at: skin(-3.1, 8.2, x, 0.5), to: skin(-3.1, 6, x, 2.4), long: 5 }, { at: [x * 7.45, 12.8, 64.2], to: [x * 8.6, 11, 64.2], long: 3 }] as { at: V3; to: V3; long: number }[]), { at: [0, 14.2, 3.1], to: [0, 12.2, 1.5], long: 4 }]);
+  shafts(stage, [...[-1, 1].flatMap((x) => [{ at: [x * 7.8, 16.4, 9.8], to: [x * 5.6, 14, 10.2], long: 6 }, { at: [x * 6.3, 16.15, 45.4], to: [x * 6.2, 14, 43.4], long: 5 }, { at: skin(-3.1, 8.2, x, 0.5), to: skin(-3.1, 6, x, 2.4), long: 5 }, { at: [x * 7.45, 12.8, 64.2], to: [x * 8.6, 11, 64.2], long: 3 }] as { at: V3; to: V3; long: number }[]), { at: [0, 14.2, 3.1], to: [0, 12.2, 1.5], long: 4 }]);
   // Battery lamps for the time without power: few, small and red.
   for (const [x, y, z, turn] of [[3.9, 11.62, 45.99, Math.PI], [-6.4, 12.6, 45.99, Math.PI], [0, 13.5, 5.59, Math.PI], [-7.01, 11.5, 51.6, -Math.PI / 2], [7.01, 11.5, 51.6, Math.PI / 2], [7.01, 11.5, 65.4, Math.PI / 2], [0, 11.6, 70.01, 0]] as const) { const o = new Spot(trim, paint, [x, y, z], turn); o.box(dark, [0.3, 0.12, 0.07], [0.3, 0, 0.035]).box(paint.spare, [0.24, 0.07, 0.03], [0.3, 0, 0.07]); stage.lamp(o.to([0.3, -0.4, 1.4]), 0xff8a58, 4.5, () => (game.powerOff ? 1 : 0)); }
 

@@ -5,9 +5,11 @@ import type { Course } from '../src/simulation/course';
 import type { GraphicsBackend } from '../src/rendering/graphics';
 import type { QualityName } from '../src/rendering/quality';
 import type { LightName } from '../src/rendering/light-names';
-import { createGame, stepGame, type Controls, type GameState } from '../src/simulation/simulation';
-import { canonicalTape, divergence, requireGameplayBackend, requireReplayCourse } from './replay-contract';
-import { generateCourse } from '../src/world/generate';
+import { createGame, type Controls, type GameState } from '../src/simulation/simulation';
+import { advanceReplayOracle, canonicalTape, divergence, requireGameplayBackend, requireReplayCourse } from './replay-contract';
+import { courseProfile, generateCourse } from '../src/world/generate';
+import { canonicalCourseIdentity, COURSE_IDENTITY_VERSION } from '../src/simulation/course-identity';
+import { sha256 } from './runtime-evidence.mjs';
 import type { BearLightingFrame } from '../src/rendering/bear-snow-bounce';
 import { requireBearLightingFrame } from './bear-lighting-witness';
 
@@ -68,6 +70,7 @@ export interface ReplayConfiguration {
 export async function startReplay(page: Page, config: ReplayConfiguration) {
   const expected = independentCourse(config.seed);
   expectedByPage.delete(page);
+  underWay.delete(page);
   const params = new URLSearchParams(config.backendParameters);
   params.set('debug', '');
   params.set('quality', config.quality);
@@ -124,7 +127,11 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
   expect(initial.tick).toBe(0);
   expect(divergence(initial, createGame(expected)), 'independent tick-zero state').toBeNull();
   expectedByPage.set(page, expected);
-  return { identity: { ...identity, light }, initial };
+  const profile = courseProfile(config.seed);
+  const courseIdentity = { schema: COURSE_IDENTITY_VERSION, profile,
+    plannedSha256: sha256(canonicalCourseIdentity(expected, profile)),
+    observedSha256: sha256(canonicalCourseIdentity(identity.course, profile)) };
+  return { identity: { ...identity, light, courseIdentity }, initial, expectedCourse: structuredClone(expected) };
 }
 
 const underWay = new WeakMap<Page, GameState>();
@@ -151,12 +158,13 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
   requireReplayCourse(course, expected);
   const oracle = underWay.get(page) ?? createGame(expected), actualControls: Controls[] = [], trace: GameState[] = [];
   underWay.delete(page);
+  expect(divergence(await read(page), oracle), 'independent replay start/continuation state').toBeNull();
   const lightingFrames: BearLightingFrame[] = [];
   if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(await page.evaluate(() => (window as unknown as Harness).arcticLeap.bearLighting()), oracle, course, capture.lighting));
   // The witness supplies world-space swimming directions. Translate them into W plus
   // drag-to-aim DOM input, preserving the fixed tick schedule. Fractional mouse deltas
   // are test-only synthetic inputs; they do not represent physical mouse precision.
-  // Read actual aim from the game and use it to independently compute the oracle input.
+  // Reconstruct the DOM-derived aim for comparison; only the planned tape advances the oracle.
   const ticks = [...(capture?.ticks ?? [])];
   if (ticks.some((tick, i) => !Number.isInteger(tick) || tick < 0 || tick > canonical.length || (i > 0 && tick <= ticks[i - 1]!)))
     throw new Error('Invalid checkpoint schedule');
@@ -224,11 +232,8 @@ export async function driveTape(page: Page, course: Course, tape: readonly Contr
     }, { chunk: canonical.slice(offset, end), delta: tickMs, observeLighting: !!capture?.lighting, paceSoftwarePresentation: !!capture?.paceSoftwarePresentation });
     for (const frame of frames) {
       const planned = canonical[actualControls.length]!;
-      expect(divergence(frame.input, planned, 'control'), 'input tick ' + (actualControls.length + 1)).toBeNull();
+      advanceReplayOracle(expected, oracle, planned, frame.input, frame.state);
       actualControls.push(frame.input);
-      stepGame(expected, oracle, frame.input);
-      expect(frame.state.tick).toBe(oracle.tick);
-      expect(divergence(frame.state, oracle), 'replay tick ' + frame.state.tick).toBeNull();
       trace.push(frame.state);
       if (capture?.lighting) lightingFrames.push(requireBearLightingFrame(frame.lighting, frame.state, course, capture.lighting, lightingFrames.at(-1)));
     }

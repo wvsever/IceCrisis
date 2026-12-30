@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch } from './tools/browser.mjs';
 import { decodePng, pixelStatistics } from './tools/png.mjs';
 import { serve } from './tools/serve.mjs';
+import { loadScenePackage } from './src/loader.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -66,26 +67,54 @@ export function verifyCase(plan, { page, png, receipt, commit }) {
 }
 
 const git = (...args) => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim();
-export async function buildPage(commit) {
+const runtimeIsDirty = () => git('status', '--porcelain', '--', ROOT) !== '';
+const DIST = join(ROOT, 'dist'), BUILD_RECORD = 'af-build.json';
+
+/** Builds the page into `dist` and records there what it was built from. */
+export async function buildPage(commit, dist = DIST) {
   const { build } = await import('vite');
   process.env.VITE_AF_COMMIT = commit;
-  await build({ root: ROOT, configFile: join(ROOT, 'vite.config.js'), logLevel: 'warn' });
+  await build({ root: ROOT, configFile: join(ROOT, 'vite.config.js'), logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
+  await writeFile(join(dist, BUILD_RECORD), JSON.stringify({ commit, workingTreeDirty: runtimeIsDirty() }) + '\n');
+}
+
+/** For --no-build: refuses a page from another commit, or of unknown origin, before anything starts. */
+export async function readBuild(commit, dist = DIST) {
+  let build;
+  try { build = JSON.parse(await readFile(join(dist, BUILD_RECORD))); }
+  catch { throw new Error(`--no-build: ${dist} has no ${BUILD_RECORD}; run once without --no-build`); }
+  if (build?.commit !== commit) throw new Error(`--no-build: ${dist} was built from ${build?.commit}, not ${commit}`);
+  return build;
+}
+
+/**
+ * Which commits produced the revisions of a loaded package, and whether any came from a modified worktree.
+ * The loader has already proved that every descriptor is the content its revision names. The composer records a
+ * modified worktree as a limitation (af_scenes.compose.DIRTY), because a descriptor has no field for it.
+ */
+export function packageProducer({ scene, assets }) {
+  const descriptors = [scene, ...[...assets.values()].map(a => a.descriptor)];
+  return {
+    commits: [...new Set(descriptors.map(d => d.producer?.commit ?? null))].sort(),
+    workingTreeDirty: descriptors.some(d => (d.limitations ?? []).some(l => l.startsWith('Built from a worktree with uncommitted changes'))),
+  };
 }
 
 export async function capture(options) {
-  const out = resolve(options.out), packageDir = resolve(options.package);
-  await mkdir(out, { recursive: true });
-  if ((await readdir(out)).length) throw new Error(`Output directory is not empty: ${out}`);
+  const out = resolve(options.out), packageDir = resolve(options.package), dist = options.dist ?? DIST;
   const commit = process.env.AF_COMMIT ?? git('rev-parse', 'HEAD');
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('AF_COMMIT must be a full commit hash');
-  const dirty = git('status', '--porcelain', '--', ROOT) !== '';
-  if (!options['no-build']) await buildPage(commit);
-  const manifest = JSON.parse(await readFile(join(packageDir, 'af-package.json')));
-  const scene = JSON.parse(await readFile(join(packageDir, manifest.scene.assetId, manifest.scene.revision, 'descriptor.json')));
-  const plan = planCases(scene, options);
-  const server = await serve({ dist: join(ROOT, 'dist'), packageDir });
-  const browser = await launch(options.backend, options), results = [];
+  const built = options['no-build'] ? await readBuild(commit, dist) : null;
+  await mkdir(out, { recursive: true });
+  if ((await readdir(out)).length) throw new Error(`Output directory is not empty: ${out}`);
+  if (!built) await buildPage(commit, dist);
+  const dirty = runtimeIsDirty() || Boolean(built?.workingTreeDirty), results = [];
+  const server = await serve({ dist, packageDir });
+  let browser, scene, plan, producer;
   try {
+    const loaded = await loadScenePackage(`${server.origin}/package/`, { origin: server.origin });
+    scene = loaded.scene; plan = planCases(scene, options); producer = packageProducer(loaded);
+    browser = await launch(options.backend, options);
     for (const item of plan) {
       const problems = [], external = [];
       const context = await browser.newContext({ viewport: { width: options.width, height: options.height }, deviceScaleFactor: 1 });
@@ -105,7 +134,7 @@ export async function capture(options) {
       if (external.length) problems.push(`external requests: ${external.join(', ')}`);
       const verdict = verifyCase({ ...item, ...options }, { page: problems, png, receipt, commit });
       const record = { caseId: item.id, passed: verdict.problems.length === 0, problems: verdict.problems, image: { path: `${item.id}.png`, bytes: png.length, sha256: sha256(png), width: options.width, height: options.height, ...verdict.statistics },
-        commit, workingTreeDirty: dirty, browser: browser.version(), environment: options.hardware ? 'hardware as reported by adapter' : 'CPU software rendering; no hardware performance claim', host: { cpus: cpus().length }, receipt };
+        commit, workingTreeDirty: dirty, packageProducer: producer, browser: browser.version(), environment: options.hardware ? 'hardware as reported by adapter' : 'CPU software rendering; no hardware performance claim', host: { cpus: cpus().length }, receipt };
       if (png.length) await writeFile(join(out, `${item.id}.png`), png);
       const text = JSON.stringify(record, null, 2) + '\n';
       await writeFile(join(out, `${item.id}.json`), text);
@@ -113,9 +142,9 @@ export async function capture(options) {
       console.log(`${record.passed ? 'PASS' : 'FAIL'} ${item.id} ${receipt?.backend?.actual} ${receipt?.timingsMs?.totalMs ?? '-'} ms${record.problems.length ? `\n  ${record.problems.join('\n  ')}` : ''}`);
       await context.close();
     }
-  } finally { await browser.close(); await server.close(); }
+  } finally { await browser?.close(); await server.close(); }
   const missing = plan.filter(p => !results.some(r => r.caseId === p.id)).map(p => p.id);
-  const summary = { schemaVersion: 1, commit, workingTreeDirty: dirty, sceneRevision: scene.revision, backend: options.backend, expected: plan.map(p => p.id), missing, passed: missing.length === 0 && results.every(r => r.passed), cases: results };
+  const summary = { schemaVersion: 1, commit, workingTreeDirty: dirty, packageProducer: producer, sceneRevision: scene.revision, backend: options.backend, expected: plan.map(p => p.id), missing, passed: missing.length === 0 && results.every(r => r.passed), cases: results };
   await writeFile(join(out, 'captures.json'), JSON.stringify(summary, null, 2) + '\n');
   return summary;
 }

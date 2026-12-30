@@ -81,6 +81,7 @@ start.addEventListener('click', async () => {
       ...(isLight(light.value) ? { light: light.value } : {}),
       ...(isCameraProfile(camera.value) ? { camera: camera.value } : {}),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
+      ...(parameters.has('course') ? { course: parameters.get('course')! } : {}),
       // Read by the browser test and by playtest scripts; the game itself never uses it.
       ...(parameters.has('debug') ? { onDebug: (view: DebugView) => Object.assign(window, { arcticLeap: view }) } : {}),
     });

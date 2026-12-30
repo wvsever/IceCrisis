@@ -9,13 +9,15 @@ on:
         options:
           - persistence
           - sampling-threads
+          - parallel-workers
         default: persistence
   push:
     branches:
-      - perf/02-sampling-thread-sweep
+      - perf/02-parallel-inspection
     paths:
       - '.github/workflows/arctic-perf02-render-qualification.yml'
       - 'games/arctic-leap/factory/pb11_render_benchmark.py'
+      - 'games/arctic-leap/factory/pb11_parallel_render_benchmark.py'
 
 permissions:
   contents: read
@@ -34,7 +36,7 @@ jobs:
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
       SOURCE_HEAD: '5fed6fa04f7a75893c827d785e270477f853a407'
       SOURCE_ARTIFACT: '18250150747'
-      EXPERIMENT_SUITE: ${{ inputs.suite || 'sampling-threads' }}
+      EXPERIMENT_SUITE: ${{ inputs.suite || 'parallel-workers' }}
       SOURCE_ARCHIVE_SHA256: '6d19add739ce3254de299fa31eb43603e86cbf1e6f09bf11bfea7b9403cde3bd'
     steps:
       - uses: actions/checkout@v4
@@ -112,12 +114,16 @@ jobs:
           case "$EXPERIMENT_SUITE" in
             persistence) trials=(forward reverse no-persistence) ;;
             sampling-threads) trials=(samples-4 samples-2 threads-2) ;;
+            parallel-workers) trials=(parallel-forward parallel-reverse) ;;
             *) echo 'Unknown experiment suite' >&2; exit 1 ;;
           esac
           printf '%s\n' "${trials[@]}" > "$evidence/trials.txt"
           for trial in "${trials[@]}"; do
             args=()
             trial_threads="$threads"
+            script=pb11_render_benchmark.py
+            if [[ "$trial" == parallel-* ]]; then script=pb11_parallel_render_benchmark.py; fi
+            if [[ "$trial" == parallel-reverse ]]; then args+=(--candidate-first); fi
             if [[ "$trial" == samples-4 ]]; then args+=(--candidate-samples 4); fi
             if [[ "$trial" == samples-2 ]]; then args+=(--candidate-samples 2 --candidate-first); fi
             if [[ "$trial" == threads-2 ]]; then trial_threads=$((threads < 2 ? threads : 2)); fi
@@ -125,7 +131,7 @@ jobs:
             if [[ "$trial" == no-persistence ]]; then args+=(--disable-persistent); fi
             /usr/bin/time -v -o "$evidence/$trial-resource.txt" \
               "$BLENDER_BIN" -b --factory-startup --disable-autoexec --python-exit-code 1 \
-              -P games/arctic-leap/factory/pb11_render_benchmark.py -- \
+              -P "games/arctic-leap/factory/$script" -- \
               --expected-head "$GITHUB_SHA" --source-head "$SOURCE_HEAD" \
               --assembly-root "$ASSEMBLY_ROOT" --out "$evidence/$trial" \
               --threads "$trial_threads" "${args[@]}" 2>&1 | tee "$evidence/$trial.log"

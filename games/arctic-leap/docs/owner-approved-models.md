@@ -1,6 +1,6 @@
 # Models approved by the owner
 
-On 28 December 2026 the owner of the repository decided that five models may ship with the game, as an exception to the production stop (#60, #70). They are in [`game/public/models/`](../game/public/models), and the legacy prototype build includes them. Explicit non-release staged builds replace only the bear with a selected DEV/TST runtime pair; this does not approve the replacement or extend the owner exception.
+On 28 December 2026 the owner of the repository decided that five models may ship with the game, as an exception to the production stop (#60, #70). On 30 December 2026 the owner allowed new ice floe models as well ([below](#three-more-ice-floes)). All eight are in [`game/public/models/`](../game/public/models), and the legacy prototype build includes them. Explicit non-release staged builds replace only the bear with a selected DEV/TST runtime pair; this does not approve the replacement or extend the owner exception.
 
 | File | SHA-256 | Factory revision |
 |---|---|---|
@@ -8,7 +8,15 @@ On 28 December 2026 the owner of the repository decided that five models may shi
 | `arctic-fish.glb` | `41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729` | `208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933` |
 | `ice-floe-a.glb` | `6e73074c028490c200841179f54dfd64c49f31850cbf52c806691febb9e78c88` | `ab9e8c91a68592b982c0448d77ecf77c4f2514e98658190a44c2c5159ee8fcae` |
 | `ice-floe-b.glb` | `1795639896604d3492af6f40d23e66dfa29231bf6e250e5176317d7e294d13d6` | `76e1fd83689ab20bb7f1aa5ab2b4463ea7c04caa381ac2d558383f8870d30073` |
+| `ice-floe-c.glb` | `5d51333f0cf013970afe150516eccc4344155478ba4fb98b62dee421068d83ad` | `3fcea8f1b7bb2255bc6d817d5559abca3ead917f2b1a98627804fa8e26ed254c` |
+| `ice-floe-d.glb` | `00ef84b062c1957a72c99b5e01bab1104f16781b94408d8e085b8a6dd27fecbf` | `fb608f3d469a8ba8ee5dd227bc6c9c7fb7742bb67b68225f2785f179666bf27d` |
+| `ice-floe-e.glb` | `5438b527a34b40d15552fc88901b746e5d8a27c87354d611c87644e169f2b7ad` | `43d0f70d707f8fa3c151c15c05336199328bbffd27a2d28ccd2ac7870c28c08d` |
 | `iceberg.glb` | `1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0` | `d0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5` |
+
+## Three more ice floes
+The ten floes of a course shared two models, so the ice looked repetitive (#325). On 30 December 2026 the owner was asked "for #325, do you want to allow new ice floe models that change the courses?" and answered "Yes, you can create different types of floes".
+
+That is permission to make new floe models and to change courses with them. It is not approval of exact files. The owner approves the three files `ice-floe-c.glb`, `ice-floe-d.glb` and `ice-floe-e.glb`, with the hashes above, by merging the pull request that adds them; until then they are a proposal. The five earlier files are unchanged.
 
 ## What the exception covers
 - Exactly these files, and the `.levels` files that `npm run models` calculates from them. A changed model needs the owner's approval again, and its new hash in this table. The bear was replaced seven times, each time by a version that the owner approved.
@@ -22,4 +30,4 @@ Agents may develop and merge review-only source and model components under the [
 The models passed the structural validator, but no independent reviewer has accepted them, and they have no acceptance receipt. The exception does not complete or replace #60 or #70.
 
 ## Origin
-Original procedural work by the [producer](producer.md) in this repository, without outside images, models or textures. Built with Blender 4.5.14: the bear from commit `820725ea`, the other four from commit `1106c665`.
+Original procedural work by the [producer](producer.md) in this repository, without outside images, models or textures. Built with Blender 4.5.14: the bear from commit `820725ea`, the fish, floes A and B and the iceberg from commit `1106c665`, and floes C, D and E from the commit "Produce three more ice floe models (#325)".

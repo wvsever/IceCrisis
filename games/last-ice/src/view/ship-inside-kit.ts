@@ -1,10 +1,15 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Path, Shape, TorusGeometry, Vector2, Vector3, type Material } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, Path, Shape, TorusGeometry, Vector2, Vector3, type Material, type MeshStandardMaterial } from 'three';
 import type { V3 } from '../sim/solid';
 import type { PropName } from './assets';
 import { Batch } from './kit';
-import type { SignName, Signs } from './ship-inside-signs';
+import type { Extra } from './photos';
 import { swarm, type RoomLight } from './ship-inside-light';
+import type { SignName, Signs } from './ship-inside-signs';
+import { blend, edge, less, lightOf, onFace, worn } from './ship-inside-tsl';
+import { Solid } from './solid';
 import type { Stage } from './stage';
+import { clamp, If, max, mix, smoothstep, step, vec2, vec3 } from './tsl';
+
 /** How much brighter the lamps are for her than for the rooms: fur drinks more light than painted steel. */
 const HERS = 4;
 
@@ -48,54 +53,22 @@ export class RoomBatch extends Batch {
   override build(): Group { const g = super.build(); g.position.set(-this.far, 0, -this.far); g.traverse((m) => { m.castShadow = false; }); return g; }
 }
 
-const n = (v: number) => v.toFixed(3);
-/** GLSL for the walls of a room. */
-export const glsl = {
-  /** What is near a corner gets less light. */
-  corners: (lo: V3, hi: V3, reach = 1.6, least = 0.42) => `{ vec3 dd = min(W - vec3(${lo.map(n).join()}), vec3(${hi.map(n).join()}) - W) + step(0.5, aN) * 99.0; dd = 1.0 - (1.0 - smoothstep(-0.2, ${n(reach)}, dd)) * ${n(1 - least)}; albedo *= dd.x * dd.y * dd.z; }`,
-  /**
-   * Ship's plate under many coats of paint: welded from plates of `wide` by `high` starting at `low`, pulled in a little between the frames,
-   * glossy with brush marks, chipped where things hit it, with rust that starts at seams and runs down.
-   */
-  steel: (o: { /** Changes `vec3 coat`, the colour of the paint. */ coat?: string; wide: number; high: number; low: number; frame?: number; rust?: number; chips?: number; gloss?: number; deck?: number }) => `{
-    bool alongZ = aN.x > aN.z; float h = alongZ ? W.z : W.x; vec2 q = aN.y > 0.6 ? W.xz : vec2(h, W.y); vec3 along = alongZ ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), upw = aN.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0); if (aN.y > 0.6) along = vec3(1.0, 0.0, 0.0);
-    float mid = texture2D(pWear, q * 0.13 + 0.3).r, fine = texture2D(pWear, q * 0.9).r, tiny = texture2D(pWear, q * 5.3 + 0.7).r, wet = fwidth(q.x) + fwidth(q.y);
-    float light = dot(albedo, vec3(0.333)) / max(1e-3, dot(pTint, vec3(0.333))); vec3 coat = pTint; ${o.coat ?? ''} albedo = coat * mix(1.0, clamp(light, 0.6, 1.3), 0.25) * (0.86 + 0.28 * mid); metal = 0.0; pLean *= 0.12; shade = mix(1.0, shade, 0.4);
-    vec2 lean = vec2(sin(h * ${n(6.2832 / (o.frame ?? 1))}) * 0.045, sin(q.y * ${n(6.2832 / 0.68)}) * 0.03) * (0.3 + 1.4 * mid) + (vec2(texture2D(pWear, q * vec2(3.1, 0.7)).r, texture2D(pWear, q * 1.9 + 0.5).r) - 0.5) * 0.05;
-    rough = ${n(o.gloss ?? 0.34)} + (mid - 0.5) * 0.3 + (tiny - 0.5) * 0.14;
-    /* seams */
-    float row = floor((q.y - ${n(o.low)}) / ${n(o.high)}), dy = q.y - ${n(o.low)} - row * ${n(o.high)}, up = ${n(o.high)} - dy, x = q.x / ${n(o.wide)} + 0.37 * mod(row, 2.0), dx = (fract(x) - 0.5) * ${n(o.wide)}; dx = (0.5 * ${n(o.wide)} - abs(dx)) * sign(dx);
-    float sy = min(dy, up) == dy ? dy : -up, ny = 1.0 - smoothstep(0.012, 0.016 + wet, abs(sy)), nx = 1.0 - smoothstep(0.012, 0.016 + wet, abs(dx)), clear = 1.0 - smoothstep(0.004, 0.012, wet);
-    lean.y -= ny * clamp(sy / 0.014, -1.0, 1.0) * 0.8; lean.x -= nx * clamp(dx / 0.014, -1.0, 1.0) * 0.8; lean += clear * vec2(ny * sin(q.x * 420.0), nx * sin(q.y * 420.0)) * 0.28;
-    shade *= 1.0 - 0.3 * max(smoothstep(0.05, 0.014, abs(sy)), smoothstep(0.05, 0.014, abs(dx)));
-    /* old doubler plates: a few squares of newer paint */
-    vec2 cell = floor(q / vec2(3.7, 2.3)), in2 = fract(q / vec2(3.7, 2.3)) * vec2(3.7, 2.3) - vec2(1.0, 0.7), rnd = fract(sin(vec2(dot(cell, vec2(12.7, 78.2)), dot(cell, vec2(39.3, 11.1)))) * 43758.5); vec2 e2 = vec2(0.35, 0.28) + rnd.yx * 0.35 - abs(in2 - rnd); float ed = min(e2.x, e2.y); if (rnd.x > 0.62 && aN.y < 0.6) { albedo *= 1.0 + 0.09 * step(0.0, ed); float rim = smoothstep(0.02, 0.006, abs(ed)); shade *= 1.0 - rim * 0.45; lean += rim * 0.35 * sign(in2 - rnd) * vec2(step(e2.x, e2.y), step(e2.y, e2.x)); }
-    /* hands, shoulders and boots */
-    float over = W.y - ${n(o.deck ?? o.low)}; if (aN.y < 0.6) { float hands = smoothstep(0.5, 0.72, texture2D(pWear, q * 0.47 + 0.11).r * 0.55 + tiny * 0.45) * smoothstep(0.7, 1.1, over) * smoothstep(2.3, 1.6, over); albedo *= 1.0 - hands * 0.45; rough += hands * 0.22;
-      float kick = smoothstep(0.52, 0.66, texture2D(pWear, vec2(q.x * 0.33, q.y * 2.6)).r) * smoothstep(0.75, 0.2, over); albedo *= 1.0 - kick * 0.6; albedo *= 0.55 + 0.45 * smoothstep(0.0, 0.5, over + mid * 0.3); }
-    /* chips down to red lead and rust */
-    float near = max(smoothstep(0.35, 0.0, abs(sy)), smoothstep(0.25, 0.0, abs(dx))), c = fine * 0.45 + tiny * 0.4 + mid * 0.25, edge = ${n(0.785 - 0.05 * (o.chips ?? 1))} - near * 0.055 - smoothstep(0.9, 0.1, over) * 0.05, chip = smoothstep(edge, edge + 0.012 + wet, c), lip = smoothstep(edge - 0.03, edge, c) - chip;
-    albedo = mix(albedo, albedo * 1.35, lip * 0.5); albedo = mix(albedo, mix(vec3(0.16, 0.05, 0.028), vec3(0.055, 0.026, 0.016), smoothstep(edge + 0.02, edge + 0.07, c)), chip); rough = mix(rough, 0.85, chip); lean -= lip * 0.25;
-    /* rust weeps from the seams and from the chips on them */
-    if (aN.y < 0.6) { float src = smoothstep(${n(0.66 - 0.12 * (o.rust ?? 1))}, 0.86, texture2D(pWear, vec2(q.x * 0.21, row * 0.37)).r * 0.55 + texture2D(pWear, vec2(q.x * 1.3, row * 0.71)).r * 0.55), run = texture2D(pWear, vec2(q.x * 2.1, q.y * 0.05 + row * 0.3)).r, wide2 = texture2D(pWear, vec2(q.x * 7.0, q.y * 0.11)).r, len = src * (0.35 + 2.2 * run * run);
-      float weep = src * smoothstep(len, 0.0, up) * smoothstep(0.32, 0.62, run * 0.6 + wide2 * 0.5) * ${n(o.rust ?? 1)}; weep = clamp(weep * 1.5, 0.0, 1.0);
-      albedo = mix(albedo, albedo * vec3(0.72, 0.42, 0.24) + vec3(0.025, 0.008, 0.0), weep * 0.85); albedo = mix(albedo, vec3(0.13, 0.05, 0.022), weep * smoothstep(0.35, 0.02, up) * 0.8); rough = mix(rough, 0.75, weep * 0.8); }
-    pLean += along * lean.x + upw * lean.y; }`,
-  /** Painted panels of 1.2 m with narrow strips between them, for rooms where people live; darker below the handrail, scuffed by boots, yellowed by smoke above. */
-  cabin: `{ float h = aN.x > aN.z ? W.z : W.x, e = abs(fract(h / 1.2) - 0.5) * 1.2, w = fwidth(h); vec2 c = vec2(h, W.y); float a = texture2D(pWear, c * 0.21).r, d = texture2D(pWear, c * 2.9).r, f = texture2D(pWear, c * 9.0).r;
-    albedo = vec3(0.402, 0.413, 0.371) * (0.88 + 0.14 * a + 0.05 * d); metal = 0.0; pLean *= 0.1; rough = 0.42 + (d - 0.5) * 0.2; shade = 1.0; float strip = smoothstep(0.572 - w, 0.576, e); albedo *= 1.0 - strip * 0.3; pLean += (aN.x > aN.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * smoothstep(0.58, 0.572, e) * smoothstep(0.56, 0.572, e) * sign(fract(h / 1.2) - 0.5) * 0.7;
-    vec2 g = vec2(e - 0.588, (fract(W.y / 0.42) - 0.5) * 0.42); albedo *= 1.0 - 0.5 * smoothstep(0.008 + w, 0.006, length(g));
-    albedo = mix(albedo, albedo * vec3(0.9, 0.82, 0.64), smoothstep(19.2, 20.4, W.y + (a - 0.5) * 1.5) * 0.7);
-    float hands = smoothstep(0.52, 0.72, texture2D(pWear, c * 0.5 + 0.1).r * 0.5 + d * 0.5) * smoothstep(17.9, 18.2, W.y) * smoothstep(19.4, 18.7, W.y); albedo *= 1.0 - hands * 0.35;
-    if (W.y < 18.02) { albedo = vec3(0.075, 0.1, 0.1) * (0.8 + 0.4 * a); rough = 0.36 + d * 0.2; float scuff = smoothstep(0.56, 0.66, texture2D(pWear, vec2(h * 0.35, W.y * 2.4)).r * 0.8 + f * 0.2) * smoothstep(17.8, 17.2, W.y); albedo = mix(albedo, vec3(0.012), scuff * 0.5); float chip = smoothstep(0.75, 0.77, d * 0.5 + f * 0.5); albedo = mix(albedo, vec3(0.2, 0.19, 0.17), chip); } if (W.y < 17.12) { albedo = vec3(0.012); rough = 0.4; } }`,
-  /** White frost and damp above a height, thickest in corners and on bolts. */
-  frost: (mask: string) => `{ float a = texture2D(pWear, (aN.x > aN.z ? W.zy : W.xy) * 0.35).r, b = texture2D(pWear, (aN.x > aN.z ? W.zy : W.xy) * 1.3).r * 0.65 + texture2D(pWear, (aN.x > aN.z ? W.yz : W.yx) * 3.1).r * 0.35, k = smoothstep(0.35, 0.75, (${mask}) + (a - 0.5) * 0.9 + (b - 0.5) * 0.45); albedo = mix(albedo, vec3(0.5, 0.58, 0.64) * (0.45 + b * 0.9), k * 0.8); rough = mix(rough, 0.55 + b * 0.4, k); pLean += k * (b - 0.5) * vec3(0.7); metal *= 1.0 - k; }`,
-  /** Black and yellow stripes, scraped off by use, where `mask` is above zero. */
-  stripes: (mask: string) => `{ float s = (W.x + W.y + W.z) * 1.9, w = fwidth(s) + 0.02, t = abs(fract(s) - 0.5) - 0.25, a = texture2D(pWear, (aN.y > 0.6 ? W.xz : aN.x > aN.z ? W.zy : W.xy) * 0.37).r, b = texture2D(pWear, (aN.y > 0.6 ? W.xz : aN.x > aN.z ? W.zy : W.xy) * 3.1).r, m = clamp(${mask}, 0.0, 1.0) * smoothstep(0.63, 0.57, a * 0.6 + b * 0.4);
-    albedo = mix(albedo, mix(vec3(0.014), vec3(0.42, 0.26, 0.03), smoothstep(-w, w, t)) * (0.65 + 0.7 * b), m * 0.94); rough = mix(rough, 0.45, m); metal *= 1.0 - m; }`,
-};
 /** Paint on small things: worn through at the edges, dusty on top, a chip here and there. */
-const WORN = '{ vec2 c = aN.y > 0.6 ? P.xz : aN.x > aN.z ? P.zy : P.xy; float a = texture2D(pWear, c * 1.3 + P.yx * 0.2).r, b = texture2D(pWear, c * 7.3 + 0.3).r, chip = max(vEdge * smoothstep(0.4, 0.5, a * 0.6 + b * 0.4), smoothstep(0.7, 0.73, a * 0.5 + b * 0.5)); float light = dot(albedo, vec3(0.333)) / max(1e-3, dot(pTint, vec3(0.333))); albedo = pTint * mix(1.0, clamp(light, 0.5, 1.4), 0.35) * (0.72 + 0.5 * a); metal *= 0.3; pLean *= 0.35; shade = mix(1.0, shade, 0.5); rough = 0.36 + (b - 0.5) * 0.25 + (a - 0.5) * 0.2; albedo = mix(albedo, mix(vec3(0.1, 0.04, 0.02), vec3(0.2, 0.19, 0.18), step(0.55, b)), chip * 0.9); rough = mix(rough, 0.6, chip); metal = mix(metal, 0.6, chip * step(0.55, b)); if (vN0.y > 0.6) { albedo = mix(albedo, vec3(0.16, 0.14, 0.11), 0.3 * smoothstep(0.3, 0.7, a)); rough += 0.2; } }';
+const WORN: Extra = (p) => {
+  const { albedo, rough, metal, shade, tint, P, Q } = p, c = onFace(p), a = worn(c.mul(1.3).add(P.yx.mul(0.2))).toVar(), b = worn(c.mul(7.3).add(0.3)).toVar(), bare = step(0.55, b).toVar(), light = lightOf(p).toVar();
+  const chip = max(edge.mul(smoothstep(0.4, 0.5, a.mul(0.6).add(b.mul(0.4)))), smoothstep(0.7, 0.73, a.mul(0.5).add(b.mul(0.5)))).toVar();
+  albedo.assign(tint.mul(mix(1, clamp(light, 0.5, 1.4), 0.35)).mul(a.mul(0.5).add(0.72))); metal.mulAssign(0.3); p.lean.mulAssign(0.35); shade.assign(mix(1, shade, 0.5)); rough.assign(b.sub(0.5).mul(0.25).add(a.sub(0.5).mul(0.2)).add(0.36));
+  blend(albedo, mix(vec3(0.1, 0.04, 0.02), vec3(0.2, 0.19, 0.18), bare), chip.mul(0.9)); blend(rough, 0.6, chip); blend(metal, 0.6, chip.mul(bare));
+  If(Q.y.greaterThan(0.6), () => { blend(albedo, vec3(0.16, 0.14, 0.11), smoothstep(0.3, 0.7, a).mul(0.3)); rough.addAssign(0.2); });
+};
+const STEEL: Extra = ({ albedo, rough, metal, grain, P }) => { albedo.mulAssign(grain.mul(0.5).add(0.75)); const r = smoothstep(0.62, 0.74, worn(P.xz.add(P.yy).mul(0.9)).mul(0.6).add(grain.mul(0.4))).toVar(); blend(albedo, vec3(0.12, 0.05, 0.025), r.mul(0.8)); less(metal, r); blend(rough, 0.9, r); };
+const TIN: Extra = ({ albedo, rough, metal, lean, tint, grain, P }) => { metal.assign(0.85); rough.assign(grain.mul(0.25).add(0.34)); const b = worn(P.xz.mul(1.1).add(P.yy.mul(0.9))).toVar(); albedo.assign(tint.mul(b.mul(0.5).add(0.6))); lean.addAssign(vec3(b, worn(P.zy.mul(1.3)), worn(P.xy.mul(1.2))).sub(0.5).mul(0.35)); };
+const LAGGING: Extra = ({ albedo, tint, grain, P }) => { albedo.assign(tint.mul(grain.mul(0.6).add(0.6)).mul(mix(vec3(1), vec3(0.45, 0.32, 0.2), smoothstep(0.58, 0.72, worn(P.xz.mul(0.9).add(P.yy.mul(0.7))))))); };
+const WOOD: Extra = (p) => {
+  const { albedo, rough, metal, shade, tint } = p, c = onFace(p), a = worn(c.yx.mul(vec2(5, 0.35))), b = worn(c.yx.mul(vec2(17, 0.7)).add(0.3)), d = worn(c.mul(1.7)).toVar();
+  albedo.assign(tint.mul(smoothstep(0.25, 0.75, a.mul(0.6).add(b.mul(0.4))).mul(0.9).add(0.35)).mul(d.mul(0.3).add(0.8))); blend(albedo, albedo.mul(1.6).add(0.02), edge.mul(0.6)); rough.assign(d.mul(0.25).add(0.3)); metal.assign(0); shade.assign(1);
+};
+const LEATHER: Extra = ({ albedo, rough, tint, P }) => { const b = worn(P.xz.mul(2.1).add(P.yy)).toVar(); albedo.assign(tint.mul(b.mul(0.8).add(edge.mul(1.4)).add(0.6))); rough.assign(b.mul(0.25).add(0.38)); };
 
 /** Splits a room's steel: `name` gets the way a face looks and its middle. */
 export function split(g: BufferGeometry, name: (n: Vector3, p: Vector3) => string): Record<string, BufferGeometry> {
@@ -111,18 +84,18 @@ export function split(g: BufferGeometry, name: (n: Vector3, p: Vector3) => strin
 export type Shared = ReturnType<typeof shared>;
 /** Materials and lettering for the things of one room. `own`: for things that move. */
 export function shared(stage: Stage, room: RoomLight, letters: Signs, own = false) {
-  const paint = (tint: number, size = 1) => room.photo('paint', { size, tint, paint: 1, round: true, own, extra: WORN }), plain = (color: number, roughness: number, metalness = 0, emissive = 0) => room.dress(new MeshStandardMaterial({ color, roughness, metalness, emissive }));
-  const inked = (m: MeshStandardMaterial) => room.dress(m.clone());
+  const paint = (tint: number, size = 1) => room.photo('paint', { size, tint, paint: 1, round: true, own, extra: WORN }), plain = (color: number, roughness: number, metalness = 0, emissive = 0) => room.dress(new Solid({ color, roughness, metalness, emissive }));
+  const inked = (m: Solid) => room.dress(m.clone());
   return {
     stage, room, live: [] as { m: Matrix4; turn: number; shake: number }[],
     signs: { quad: letters.quad, print: inked(letters.print), lit: letters.lit },
     paint,
-    steel: room.photo('plates', { size: 1.1, tint: 0xa3a7a8, paint: 0.8, round: true, own, metal: 0.85, rough: 0.85, extra: 'albedo *= 0.75 + grain * 0.5; { float b = texture2D(pWear, (P.xz + P.yy) * 0.9).r; float r = smoothstep(0.62, 0.74, b * 0.6 + grain * 0.4); albedo = mix(albedo, vec3(0.12, 0.05, 0.025), r * 0.8); metal *= 1.0 - r; rough = mix(rough, 0.9, r); }' }),
+    steel: room.photo('plates', { size: 1.1, tint: 0xa3a7a8, paint: 0.8, round: true, own, metal: 0.85, rough: 0.85, extra: STEEL }),
     dark: paint(0x24292b), grey: paint(0x8a938e), white: paint(0xb9bcb2), red: paint(0x8e2417, 0.8), yellow: paint(0xa87a14, 0.8), blue: paint(0x25445c), green: paint(0x3f5a4c), orange: paint(0xa84a14),
     /** Sheet metal around insulation: dull, dented, taped. */
-    tin: room.photo('panel', { size: 0.9, tint: 0xb4b7b6, paint: 1, round: true, own, metal: 1.6, rough: 0.8, relief: 1.2, extra: 'metal = 0.85; rough = 0.34 + grain * 0.25; { float b = texture2D(pWear, P.xz * 1.1 + P.yy * 0.9).r; albedo = pTint * (0.6 + 0.5 * b); pLean += (vec3(b, texture2D(pWear, P.zy * 1.3).r, texture2D(pWear, P.xy * 1.2).r) - 0.5) * 0.35; }' }),
-    lagging: room.photo('snow-crust', { size: 0.6, tint: 0xa79f8a, paint: 1, round: true, own, relief: 0.35, rough: 1.1, metal: 0, extra: 'albedo = pTint * (0.6 + grain * 0.6); { float b = texture2D(pWear, P.xz * 0.9 + P.yy * 0.7).r; albedo *= mix(vec3(1.0), vec3(0.45, 0.32, 0.2), smoothstep(0.58, 0.72, b)); }' }),
-    rubber: plain(0x0d0e0f, 0.72), chrome: plain(0xa9aeb0, 0.14, 1), brass: plain(0x9a7433, 0.32, 0.9), copper: plain(0x9a5433, 0.3, 0.9), wood: room.photo('paint', { size: 1, tint: 0x553620, paint: 1, own, metal: 0, relief: 0, extra: '{ vec2 c = aN.y > 0.6 ? P.xz : aN.x > aN.z ? P.zy : P.xy; float a = texture2D(pWear, c.yx * vec2(5.0, 0.35)).r, b = texture2D(pWear, c.yx * vec2(17.0, 0.7) + 0.3).r, d = texture2D(pWear, c * 1.7).r; albedo = pTint * (0.35 + 0.9 * smoothstep(0.25, 0.75, a * 0.6 + b * 0.4)) * (0.8 + 0.3 * d); albedo = mix(albedo, albedo * 1.6 + 0.02, vEdge * 0.6); rough = 0.3 + d * 0.25; metal = 0.0; shade = 1.0; }' }), black: plain(0x070809, 0.34), leather: room.photo('snow-crust', { size: 0.35, tint: 0x1a1614, paint: 1, round: true, own, metal: 0, relief: 0.25, extra: '{ float b = texture2D(pWear, P.xz * 2.1 + P.yy).r; albedo = pTint * (0.6 + b * 0.8 + vEdge * 1.4); rough = 0.38 + b * 0.25; }' }), cloth: plain(0x4a1d14, 0.95), navy: plain(0x141d2b, 0.95), glass: plain(0x0a1114, 0.06), paper: plain(0xb8b29c, 0.9),
+    tin: room.photo('panel', { size: 0.9, tint: 0xb4b7b6, paint: 1, round: true, own, metal: 1.6, rough: 0.8, relief: 1.2, extra: TIN }),
+    lagging: room.photo('snow-crust', { size: 0.6, tint: 0xa79f8a, paint: 1, round: true, own, relief: 0.35, rough: 1.1, metal: 0, extra: LAGGING }),
+    rubber: plain(0x0d0e0f, 0.72), chrome: plain(0xa9aeb0, 0.14, 1), brass: plain(0x9a7433, 0.32, 0.9), copper: plain(0x9a5433, 0.3, 0.9), wood: room.photo('paint', { size: 1, tint: 0x553620, paint: 1, own, metal: 0, relief: 0, extra: WOOD }), black: plain(0x070809, 0.34), leather: room.photo('snow-crust', { size: 0.35, tint: 0x1a1614, paint: 1, round: true, own, metal: 0, relief: 0.25, extra: LEATHER }), cloth: plain(0x4a1d14, 0.95), navy: plain(0x141d2b, 0.95), glass: plain(0x0a1114, 0.06), paper: plain(0xb8b29c, 0.9),
     /** Oil behind glass with a lamp at its back. */
     amber: plain(0x3a1c04, 0.1, 0, 0x8a3c08),
     bulbs: stage.bulbs,
@@ -204,14 +177,14 @@ export function tubes(s: Shared, b: RoomBatch, at: V3, along: 'x' | 'z', color: 
 }
 /** A battery lamp that takes over when the power is cut: a green one over doors, a red one elsewhere. */
 export function emergency(s: Shared, _b: RoomBatch, w: Side, u: number, y: number, color: number, power = 9) {
-  const m = new MeshStandardMaterial({ color: 0x120404, emissive: color, emissiveIntensity: 0.2 }), off = () => (s.stage.game.powerOff ? 1 : 0.04);
+  const m = new Solid({ color: 0x120404, emissive: color, emissiveIntensity: 0.2 }), off = () => (s.stage.game.powerOff ? 1 : 0.04);
   s.stage.each(({ seconds }) => { m.emissiveIntensity += (off() * 5 - m.emissiveIntensity) * Math.min(1, seconds * 3); });
   w.box(s.dark, u, y, 0.34, 0.16, 0.05).box(m, u, y, 0.28, 0.1, 0.04, 0.05); s.room.lamp(w.at(u, y, 0.3), color, power, off); s.stage.lamp(w.at(u, y, 1.2), color, power * 0.25, () => (s.stage.game.powerOff ? 1 : 0));
 }
 
 /** Photographed things in the light of this room. The same thing always gives the same material. */
 export function props(s: Shared, b: RoomBatch) {
-  const made = new Map<Material, MeshStandardMaterial>();
+  const made = new Map<Material, Solid>();
   return (name: PropName, at: V3, turn: number | V3 = 0, scale = 1) => {
     const p = s.stage.prop(name); p.position.set(...at); if (typeof turn === 'number') p.rotation.y = turn; else p.rotation.set(...turn); p.scale.multiplyScalar(scale); p.updateMatrixWorld(true);
     p.traverse((o) => { if (!(o instanceof Mesh)) return; const from = o.material as MeshStandardMaterial; let m = made.get(from); if (!m) { made.set(from, m = s.room.dress(from.clone())); if (name === 'sack') m.color.set(0x8d8a84); /* years of dust */ } b.put(m, o.geometry, o.matrixWorld); });

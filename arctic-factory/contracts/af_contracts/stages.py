@@ -51,6 +51,20 @@ def check_registry(registry: Any) -> None:
             raise ContractError(f"$.revocations[{index}]: names an unknown {item['type']}")
 
 
+def merge_registries(committed: Any, generated: Any) -> dict[str, Any]:
+    """The committed registry plus the revisions of one build, checked as a whole.
+
+    Every revocation of either side applies. Nothing in `generated` can remove or replace a committed item.
+    """
+    for registry in (committed, generated):
+        check_document(registry, "registry")
+    merged = {"schemaVersion": 1, "kind": "registry"}
+    for field in ("entries", "stageReceipts", "revocations"):
+        merged[field] = [*committed[field], *(item for item in generated[field] if item not in committed[field])]
+    check_registry(merged)
+    return merged
+
+
 def check_request(stage: str, build: str) -> None:
     """The release guard: which stages a build kind may ask for at all."""
     if build not in BUILD_KINDS:
@@ -92,7 +106,7 @@ def resolve(
         except ContractError as error:
             raise ContractError(f"{member.asset_id} {member.revision}: {error}") from None
     if stage == "TST":
-        _check_nomination(registry, members)
+        _check_nomination(registry, members[-1], {member.asset_id: member for member in members}, set())
     return Resolution(asset_id, revision, stage, tuple(members))
 
 
@@ -118,16 +132,33 @@ def _active_receipt(registry: dict[str, Any], asset_id: str, revision: str) -> d
     return found[0]
 
 
-def _check_nomination(registry: dict[str, Any], members: list[Member]) -> None:
-    """The TST receipt must list exactly the closure that was loaded and verified."""
-    root = members[-1]
+def _dependencies(root: Member, members: Mapping[str, Member]) -> dict[str, Member]:
+    """Every transitive dependency of one member of a verified closure."""
+    found: dict[str, Member] = {}
+    pending = [root]
+    while pending:
+        for dependency in pending.pop().descriptor["dependencies"]:
+            if dependency["assetId"] not in found:
+                found[dependency["assetId"]] = members[dependency["assetId"]]
+                pending.append(members[dependency["assetId"]])
+    return found
+
+
+def _check_nomination(registry: dict[str, Any], root: Member, members: Mapping[str, Member], checked: set[str]) -> None:
+    """The TST receipt must list exactly the closure that was loaded and verified.
+
+    A dependency listed as TST is a nomination of its own, so its receipt must pass the same check.
+    """
+    if root.asset_id in checked:
+        return
+    checked.add(root.asset_id)
     receipt = _active_receipt(registry, root.asset_id, root.revision)
     nominated = {(item["assetId"], item["revision"], item["contentSha256"]) for item in receipt["closure"]}
-    actual = {(member.asset_id, member.revision, member.content_sha256) for member in members[:-1]}
+    actual = {(member.asset_id, member.revision, member.content_sha256) for member in _dependencies(root, members).values()}
     if nominated != actual:
         missing = sorted(item[0] for item in actual - nominated)
         extra = sorted(item[0] for item in nominated - actual)
-        raise ContractError(f"{receipt['receiptId']}: closure is not exact; missing {missing}, unexpected {extra}")
+        raise ContractError(f"{root.asset_id} {receipt['receiptId']}: closure is not exact; missing {missing}, unexpected {extra}")
     for item in receipt["closure"]:
         if item["stage"] == "TST":
-            _active_receipt(registry, item["assetId"], item["revision"])
+            _check_nomination(registry, members[item["assetId"]], members, checked)
