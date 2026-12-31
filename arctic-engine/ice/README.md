@@ -6,4 +6,12 @@ Used by Ice Race, Last Bear Standing and Arctic Rescue. Moved from Ice Race unch
 - [`frozen.ts`](frozen.ts): the surface of ice and snow.
 - [`ice-shapes.ts`](ice-shapes.ts): plates, pancakes, chunks and remnants.
 
-**Still to do:** The picture of clouds in `frozen.ts` is made once and shared (AE-04B). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+Floes that hold somebody up, for Last Bear Standing and Arctic Rescue. Moved from `games/common/view/`:
+
+- [`floes.ts`](floes.ts): `IceView` draws exactly the ice of the rules in [`sim/floes.ts`](../sim/floes.ts), lets it crack and split, and lets go of it. The game passes in the height of its sea.
+- [`floe-shape.ts`](floe-shape.ts): a floe from any convex outline, in three levels of detail. Nothing lies outside the outline.
+- [`floe-surface.ts`](floe-surface.ts), [`floe-pictures.ts`](floe-pictures.ts): snow packed by the wind, bare ice, layers in the sides, and cracks that open.
+- [`hummock.ts`](hummock.ts): heaps of pressed-up ice that nobody walks through.
+- [`prints.ts`](prints.ts): `Prints`, for paws in the snow that stay with their floe and fill in, and the shade under a paw or a body. The game says where a paw came down.
+
+**Still to do:** `ice.ts` and `floe-surface.ts` both have a function `iceMaterial`: one for ice far away and on the sea, one for ice under your feet. The picture of clouds in `frozen.ts` is made once and shared (AE-04B). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).

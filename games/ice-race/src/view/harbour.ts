@@ -14,7 +14,7 @@ import { iceMaterial } from './ice.ts';
 import { bar, joined, Kit, ring, rod, rope, Yard } from './kit.ts';
 import { mountains } from './mountain.ts';
 import { bedded, seated, skerry } from './rocks.ts';
-import { NOISE } from './noise.ts';
+import { SLOPES } from './slopes.ts';
 import { bent, bollard, gantry, quay } from './quays.ts';
 import type { Setting } from './setting.ts';
 
@@ -42,7 +42,7 @@ export const HARBOUR_SETTING: Setting = {
   isOpen: (s, side) => outside(s, side) < 0.5,
   isTaken: (x, z) => Math.hypot(x - LIGHT.x, z - LIGHT.z) < 16 || ROOM.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < p.r2),
   isBuilt: (x, z) => nearest(x, z).far < 46,
-  async load() { objects ??= await openObjects(NOISE); },
+  async load() { objects ??= await openObjects(SLOPES); },
   async build({ noise, height, banner }) {
     const root = new Group(), show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; root.add(o); return o; };
     const many = (g: BufferGeometry, m: Material, at: readonly Matrix4[]) => { const o = new InstancedMesh(g, m, at.length); at.forEach((p, n) => o.setMatrixAt(n, p)); o.castShadow = o.receiveShadow = true; root.add(o); };
