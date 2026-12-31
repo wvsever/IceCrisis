@@ -15,23 +15,23 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) |
 | [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 merged in [#958](https://github.com/wvsever/IceCrisis/pull/958) |
-| [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1; the first move: AE-10 step 1 | In progress: package, contracts and the check on imports merged in [#965](https://github.com/wvsever/IceCrisis/pull/965); the first drawing files are in the engine |
-| [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | AE-01 | Waiting |
-| [AE-03](statements/AE-03.md) | Shared TSL functions | AE-01 | Waiting |
-| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-01, AE-03 | Waiting |
-| [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-01, AE-03 | Waiting |
-| [AE-05A](statements/AE-05A.md) | One last pass | AE-01 | Waiting |
-| [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-01, AE-03 | Waiting |
-| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-01, AE-02 | Waiting |
-| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
-| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
+| [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | - | Merged: package, contracts and import check in [#965](https://github.com/wvsever/IceCrisis/pull/965), first drawing files in [#973](https://github.com/wvsever/IceCrisis/pull/973) |
+| [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | - | In progress |
+| [AE-03](statements/AE-03.md) | Shared TSL functions | - | In progress |
+| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-03 for optics only | Ready |
+| [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only | Ready |
+| [AE-05A](statements/AE-05A.md) | One last pass | - | Ready |
+| [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only | Ready |
+| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | Ready |
+| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | - | In progress: core, rules, networking and rooms merged in [#970](https://github.com/wvsever/IceCrisis/pull/970); Ice Race follows in [#974](https://github.com/wvsever/IceCrisis/pull/974) |
+| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | - | Ready |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | In progress: [baseline](baselines/README.md) of four games; Last Ice and steps 2 to 6 open |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 4 merged, the code is in `3d-factory/`; next: 4b of the [plan](../../3d-factory/docs/extraction-plan.md#steps) |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AE-09 |
-| [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | AF-R01, AF-R03 | Waiting |
+| [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | - | In progress |
 | [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open |
-| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-01, AE-08, AE-09 step 1 | Waiting |
-| [GM-02](statements/GM-02.md) | Ice Race | AE-01, AE-08 | Waiting |
+| [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-09 step 1 for the client only | Ready: scenery first |
+| [GM-02](statements/GM-02.md) | Ice Race | AE-08 step 3 | Waiting |
 | [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 | Waiting |
 | [GM-01](statements/GM-01.md) | Arctic Leap | AF-R01, modules proven by two games | Waiting |
 | [INT-01](statements/INT-01.md) | Independent integration and acceptance | First merged move | Waiting |
