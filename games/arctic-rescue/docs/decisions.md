@@ -40,6 +40,6 @@ Known limits: computer bears finish in 3:20 to 5:35, under the planned 8 to 12 m
 | ID | Decision | Consequence |
 |---|---|---|
 | O01 | Everything is in development; no release is planned | Release gates wait. They no longer block work |
-| O02 | Photographic visuals with full use of WebGPU | [Shared plan](../../common/docs/photographic-visuals.md). No effect is dropped for the sake of WebGL 2 or before it has been measured |
+| O02 | Photographic visuals with full use of WebGPU | [Shared plan](../../../docs/programme/photographic-visuals.md). No effect is dropped for the sake of WebGL 2 or before it has been measured |
 | O03 | Full use of the Arctic Factory | Factory content in development builds. Replaces the earlier rule to use only approved assets in ordinary builds. The stand-in cub no longer blocks anything but a release |
 | O04 | "No limits" | Read as: no ceiling on the ambition and cost of the picture. Not read as: weaker security, hidden hazards, unlicensed sources or paid services; those would need a separate word from the owner |

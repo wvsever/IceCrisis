@@ -14,7 +14,7 @@ The bears, their coat and their movement are in [`arctic-engine/creatures/`](../
 ## Landscape of a development build
 An ordinary build has scenery made in code by each game. A development build adds the landscape of the Arctic Factory: a glacier bay in Last Bear Standing, a rocky shore under mountains in Arctic Rescue. It is under review and not for release, and the menu says so. `content.ts` takes the folder named in `DEVELOPMENT_CONTENT`, checks every hash, and writes `dist-development/`; [how to make that folder](../../arctic-factory/runtime/README.md#a-landscape-in-a-game). The server and the rules never load it.
 
-The [plan for photographic visuals](docs/photographic-visuals.md) says how native WebGPU and the Arctic Factory change that. Known faults are in the [findings of the review](docs/review-findings.md).
+The [plan for photographic visuals](../../docs/programme/photographic-visuals.md) says how native WebGPU and the Arctic Factory change that. Known faults are in the [findings of the review](../../docs/programme/review-findings.md).
 
 ## Rules
 The renderer follows the [WebGPU-first policy](../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games): WebGPU without being asked, WebGL 2 through the same `WebGPURenderer` when WebGPU is missing or only software, and no fallback at all when `?debug&backend=webgpu` asks for it.
