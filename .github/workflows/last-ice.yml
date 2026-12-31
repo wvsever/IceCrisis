@@ -1,17 +1,20 @@
 name: Last Ice
 on:
+  workflow_call: # by the daily run
   pull_request:
     paths:
-      - 'arctic-engine/tsl/**'
+      - 'arctic-engine/**'
+      - '!arctic-engine/**/*.md'
+      - '!arctic-engine/tests/**'
       - 'games/last-ice/**'
       - 'games/arctic-leap/game/public/models/**'
       - '.github/workflows/last-ice.yml'
 permissions:
   contents: read
 env:
-  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 concurrency:
-  group: last-ice-${{ github.event.pull_request.number }}
+  group: last-ice-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
   test:
@@ -43,8 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # start: what starts, falls back and stops. whole: every shader of both levels.
-        part: [start, whole]
+        # quick: starts and draws with WebGPU. start: what starts, falls back and stops. whole: every shader of both levels.
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '["quick"]' || '["start","whole"]') }}
     defaults:
       run:
         working-directory: games/last-ice

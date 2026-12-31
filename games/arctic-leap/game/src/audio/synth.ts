@@ -5,7 +5,7 @@ import type { SoundName } from './mapping';
 export const RATE = 44100;
 /** Length of the generated ambience. */
 const BED = 23;
-/** Pace and length of the shake that dries the coat, as in `rendering/bear-shake.ts`; a test compares them. */
+/** Pace and length of the shake that dries the coat, as in `creatures/shake.ts` of the engine; a test compares them. */
 export const SHAKING = { rate: 4.2, seconds: 1.5 };
 /** Seconds from the start of a climb at which each paw comes down in the `climb` clip, and how much its claws scrape. */
 export const CLIMB_GRIPS = [[0.29, 1], [0.38, 1], [1, 0.8], [1, 0.5], [1.17, 0.8], [1.21, 0.5]] as const;

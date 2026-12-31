@@ -10,8 +10,8 @@ import {
 import { SHIP } from '../sim/passage.ts';
 import type { Course, Obstacle } from '../sim/track.ts';
 import { fairway, fairwayAt, sail, SAILING, type Fairway } from './brash.ts';
-import type { Veil } from './picture.ts';
-import { FILM, hazed, horizon, shownOf } from './film.ts';
+import { pictureOf, type Veil } from './picture.ts';
+import { hazed, horizon, shownOf } from './film.ts';
 import { clouds } from './frozen.ts';
 import { NOW } from './light.ts';
 import type { Ground, Traffic } from './setting.ts';
@@ -44,7 +44,7 @@ export class Smoke {
     this.root = new Group(); this.root.userData.moves = true;
     // WebGL 2 cannot copy the depth of the picture on the page here, so there the fog is a stack of thin sheets that things stand in.
     const solid = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
-    this.veil = solid && FILM.open ? this.steam(water) : null;
+    this.veil = solid && pictureOf(renderer) ? this.steam(water) : null;
     this.fog = this.veil ? null : solid ? new Mesh(new BoxGeometry(2, 2, 2), this.box(water)) : new Mesh(new PlaneGeometry(FAR * 2, FAR * 2).rotateX(-Math.PI / 2), this.sheets(water)); if (this.fog && !solid) (this.fog as unknown as { count: number }).count = SHEETS;
     if (this.fog) { this.fog.frustumCulled = false; this.fog.renderOrder = 4; this.fog.name = 'sea smoke'; this.root.add(this.fog); }
     this.root.add(this.plume(funnel));

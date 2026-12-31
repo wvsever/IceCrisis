@@ -2,7 +2,7 @@ import type { AnimationFrame } from '../src/rendering/animation-evidence';
 import { ANIMATION_LANDMARKS } from '../src/rendering/animation-evidence';
 import { DT } from '../src/simulation/constants';
 import type { BearMode } from '../src/simulation/simulation';
-import { SHAKE_LENGTH } from '../src/rendering/bear-shake';
+import { SHAKE_LENGTH } from '../../../../arctic-engine/creatures/shake.ts';
 
 const requiredClips = ['idle','walk','run','crouch','launch','airborne','catch','land','swim','climb'];
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
