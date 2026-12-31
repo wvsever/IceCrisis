@@ -1,9 +1,9 @@
 /** Pictures that may be on their way at once. One is being drawn while the page prepares the next; more would only make the controls feel late. */
-const IN_FLIGHT = 2;
+export const MAX_GPU_FRAMES_IN_FLIGHT = 2;
 
 /**
  * Hands pictures to WebGPU without waiting for each to be finished, and checks every one.
- * The first is drawn alone, as it also makes the pipelines. A slow graphics card never gets a longer queue than `IN_FLIGHT`.
+ * The first is drawn alone, as it also makes the pipelines. A slow graphics card never gets a longer queue than `MAX_GPU_FRAMES_IN_FLIGHT`.
  */
 export class GpuFrames {
   private pending = 0;
@@ -29,7 +29,7 @@ export class GpuFrames {
   }
 
   /** No room for another picture yet. */
-  get busy() { return this.pending >= (this.done ? IN_FLIGHT : 1); }
+  get busy() { return this.pending >= (this.done ? MAX_GPU_FRAMES_IN_FLIGHT : 1); }
 
   /** Counts are session-local. Rejected calls do not execute their render callback. */
   diagnostics() {
