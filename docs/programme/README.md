@@ -27,7 +27,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | Ready |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | In progress: steps 1 and 2, [the index](../../tools/assets/README.md) |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | AF-R01, AF-R03 | Waiting |
-| [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | Ready |
+| [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: gateway, first of three pull requests |
 | [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-01, AE-08, AE-09 step 1 | Waiting |
 | [GM-02](statements/GM-02.md) | Ice Race | AE-01, AE-08 | Waiting |
 | [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 | Waiting |

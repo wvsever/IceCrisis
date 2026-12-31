@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 ROOT = Path(__file__).resolve().parent
 REGISTRY = json.loads((ROOT / "operations.json").read_text(encoding="utf-8"))
-MAX_REQUEST_BYTES = REGISTRY["operations"]["visual.capture"]["limits"]["maxRequestBytes"]
+MAX_REQUEST_BYTES = REGISTRY["limits"]["maxRequestBytes"]
 
 
 def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -49,3 +49,10 @@ def validate_request(raw: bytes, branch: str, path: str) -> tuple[dict[str, Any]
 
 def validate_response(response: dict[str, Any]) -> None:
     _validator("response.schema.json").validate(response)
+
+
+def parameters_allowed(operation: str, parameters: dict[str, Any]) -> bool:
+    """The registry lists every value of every parameter. `selection` is checked by the resolver."""
+    allowed = REGISTRY["operations"][operation]["parameters"]
+    given = {k: v for k, v in parameters.items() if k != "selection"}
+    return set(given) == set(allowed) and all(given[k] in values for k, values in allowed.items())

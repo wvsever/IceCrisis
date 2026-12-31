@@ -1,8 +1,8 @@
 """Git-backed atomic REF ledger, projections and append-only event paths.
 
-The owner must pre-provision/protect remote-factory/responses with an
-initialized ledger. No force pushes, no checkout of request code, no retry of
-uncertain writes. A competing forward commit rejects the stale parent push.
+The gateway creates the branch the first time. No force pushes, no checkout of
+request code, no retry of uncertain writes. A competing commit makes the push of
+a stale parent fail.
 """
 import json
 import os
@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import uuid
 
-from ledger import Scheduler, Conflict, Blocked
+from ledger import Scheduler, Conflict, Stale, Blocked, initial
 
 BRANCH = "refs/heads/remote-factory/responses"
 STATE = "state/ledger.json"
@@ -42,6 +42,19 @@ class GitStore:
             raise Blocked("git operation failed: " + args[0])
         return p
 
+    def initialise(self):
+        """Create the response branch if it does not exist. Harmless if it does."""
+        if self.git("ls-remote", "--heads", self.remote, BRANCH).stdout.strip():
+            return False
+        blob = self.git("hash-object", "-w", "--stdin", data=encode(initial())).stdout.decode().strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            index = Path(tmp) / "index"
+            self.git("update-index", "--add", "--cacheinfo", "100644," + blob + "," + STATE, index=index)
+            tree = self.git("write-tree", index=index).stdout.decode().strip()
+        commit = self.git("commit-tree", tree, "-m", "Start the REF ledger").stdout.decode().strip()
+        # Without force: if another worker was first, this fails and its branch stays.
+        return self.git("push", "--porcelain", self.remote, commit + ":" + BRANCH, check=False).returncode == 0
+
     def read(self):
         self.git("fetch", "--no-tags", "--no-write-fetch-head", self.remote, "+" + BRANCH + ":" + self.ref)
         tip = self.git("rev-parse", self.ref).stdout.decode().strip()
@@ -64,11 +77,15 @@ class GitStore:
             return result
         entries = {STATE: encode(state)}
         for key, seq, event in sched.events:
-            if seq is None:
+            if seq == "refusal":
+                path = "refusals/" + key + ".json"
+            elif seq is None:
                 path = "events/" + key + "/conflict-" + str(event["ledgerRevision"]) + ".json"
             else:
                 path = "events/" + key + "/" + str(seq).zfill(12) + ".json"
                 entries["responses/" + key + ".json"] = encode(state["records"][key]["response"])
+            if seq == "refusal" and self.git("ls-tree", parent, "--", path).stdout:
+                return result  # already answered
             if self.git("ls-tree", parent, "--", path).stdout or path in entries:
                 raise Conflict("event path already exists")
             entries[path] = encode(event)
@@ -84,7 +101,7 @@ class GitStore:
         # protects the advertised old ref. Never allow a branch rewind.
         pushed = self.git("push", "--porcelain", self.remote, commit + ":" + BRANCH, check=False)
         if pushed.returncode:
-            raise Conflict("push not confirmed; reread, never blindly replay dispatch")
+            raise Stale("push not confirmed; reread, never blindly replay dispatch")
         self.tip = commit
         return result
 

@@ -4,9 +4,10 @@ import { createHash } from 'node:crypto';
 import { selectionFor, frostRegistration, dispatchInputs } from './visual-capture.mjs';
 const main='a'.repeat(40), other='b'.repeat(40), revision='c'.repeat(64);
 const request={operation:'visual.capture',baseCommit:main,parameters:{game:'arctic-leap',stage:'DEV',model:'frost',backend:'both',profile:'adult-dev-initial'}};
-test('alias freezes trusted main and rejects stale alias',()=>{
+test('without a selection the base commit decides, also when main has moved on',()=>{
   assert.deepEqual(selectionFor(request,main),{gameCommit:main,selectionCommit:main});
-  assert.throws(()=>selectionFor(request,other),/stale alias/);
+  assert.deepEqual(selectionFor(request,other),{gameCommit:main,selectionCommit:main});
+  assert.throws(()=>selectionFor({...request,baseCommit:'main'},other),/immutable/);
 });
 test('exact explicit selection and wrong operation',()=>{
   const selection={gameCommit:other,selectionCommit:main,revision};

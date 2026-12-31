@@ -58,9 +58,19 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_request(raw, branch, path)
 
-    def test_registry_disabled(self):
+    def test_registry(self):
+        limits = REGISTRY["limits"]
+        for name, op in REGISTRY["operations"].items():
+            with self.subTest(operation=name):
+                self.assertIn(op["activation"], ("enabled", "disabled"))
+                self.assertEqual((op["dispatchRef"], op["authority"]), ("main", "non-release-review-only"))
+                self.assertTrue((ROOT.parents[1] / ".github/workflows" / op["workflow"]).is_file())
+                self.assertTrue((ROOT.parent / "adapters" / op["resolver"]).is_file())
+                self.assertLess(op["measured"]["minutes"], op["budget"]["minutes"])
+                self.assertLess(op["measured"]["bytes"], op["budget"]["bytes"])
+                self.assertLessEqual(op["budget"]["minutes"], limits["dailyMinutes"])
+        self.assertTrue(all(type(v) is int and v > 0 for v in limits.values()))
         entry = REGISTRY["operations"]["visual.capture"]
-        self.assertEqual(entry["activation"], "disabled-until-owner-approval-and-live-qualification")
         self.assertEqual(entry["fixedInputs"]["model_stage"], "DEV")
         self.assertEqual(entry["fixedInputs"]["backend"], "both")
         self.assertEqual(entry["fixedInputs"]["catalogue_slice"], "adult-dev-initial")

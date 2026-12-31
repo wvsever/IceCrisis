@@ -1,22 +1,36 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.1.0",
+  "limits": {
+    "globalActive": 2,
+    "operationActive": 1,
+    "gameActive": 1,
+    "maxQueuedRuns": 40,
+    "maxRequestsPerDay": 24,
+    "dailyMinutes": 240,
+    "artifactBytes": 2000000000,
+    "artifactDays": 14,
+    "maxAttempts": 2,
+    "maxAgeSeconds": 86400,
+    "attemptTimeoutSeconds": 21600,
+    "abandonSeconds": 86400,
+    "maxRequestBytes": 8192,
+    "maxRequestsPerCommit": 4,
+    "maxBranchCommits": 128
+  },
   "operations": {
     "visual.capture": {
-      "activation": "disabled-until-owner-approval-and-live-qualification",
-      "adapter": "arctic-leap-vpt",
+      "activation": "disabled",
+      "component": "arctic-leap",
+      "resolver": "visual-capture-cli.mjs",
       "workflow": "arctic-leap-visual-playtesting.yml",
       "dispatchRef": "main",
-      "requestSchema": "request.schema.json",
-      "responseSchema": "response.schema.json",
-      "allowedStages": [
-        "DEV"
-      ],
-      "allowedGames": [
-        "arctic-leap"
-      ],
-      "allowedModels": [
-        "frost"
-      ],
+      "parameters": {
+        "game": ["arctic-leap"],
+        "stage": ["DEV"],
+        "model": ["frost"],
+        "backend": ["both"],
+        "profile": ["adult-dev-initial"]
+      },
       "fixedInputs": {
         "model_stage": "DEV",
         "profile": "comprehensive",
@@ -31,11 +45,15 @@
         "model_selection_commit": "selectionCommit"
       },
       "expectedCaseCount": 14,
-      "limits": {
-        "maxRequestBytes": 8192,
-        "maxRequestsPerCommit": 4
+      "budget": {
+        "minutes": 40,
+        "bytes": 80000000
       },
-      "resourceBudgets": "unset-block-admission-until-REF-04-qualifies",
+      "measured": {
+        "run": 52960226870,
+        "minutes": 12,
+        "bytes": 52450067
+      },
       "authority": "non-release-review-only"
     }
   },
