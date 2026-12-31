@@ -3,7 +3,7 @@ import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { cameraPosition, Fn, If, float, mix, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { horizonNode, whiteUnder } from './horizon-node';
 import { DAYLIGHT, type LightProfile } from './light';
-import { valueNoise2D as noise } from './shaders/noise';
+import { valueNoise2D as noise } from '../../../../../arctic-engine/tsl/value-noise.ts';
 
 /** Slope above the water up to which there is anything but the picture, and metres from the bear to the cylinder that shows it. */
 const FOOT = 0.05, RADIUS = 1000;

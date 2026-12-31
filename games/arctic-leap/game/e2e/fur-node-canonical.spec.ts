@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 import type { CoatRecoveryStage } from '../src/rendering/fur-node-recovery-witness';
-import type { Weathering } from '../src/rendering/fur-weather';
+import type { Weathering } from '../../../../arctic-engine/creatures/fur-weather.ts';
 
 interface RecoveryFrame { stage: CoatRecoveryStage; tick: number; mode: string; charge: number; floe: number; energy: number; outcome: string | null; events: string[]; weather: Weathering; stateUnchanged: boolean; actual: string; seed: number; draws: number; triangles: number; layers: number; lockCount: number }
 interface AnatomyMaterial { name: string; physical: boolean; roughness: number; clearcoat: number; clearcoatRoughness: number; mapped: boolean }

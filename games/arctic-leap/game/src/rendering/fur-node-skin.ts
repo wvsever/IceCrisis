@@ -1,8 +1,8 @@
 import { Data3DTexture, DoubleSide, LinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, type BufferGeometry } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, dot, float, fwidth, materialAO, materialColor, materialRoughness, mix, normalGeometry, normalLocal, positionGeometry, positionLocal, smoothstep, texture3D, uniform, varying, vec3 } from 'three/tsl';
-import type { Weathering } from './fur-weather';
-import { STRAND_TILE, strandField } from './fur-strands';
+import type { Weathering } from '../../../../../arctic-engine/creatures/fur-weather.ts';
+import { STRAND_TILE, strandField } from '../../../../../arctic-engine/creatures/strands.ts';
 
 /** First GPU-03 slice: the skinned base coat, not shell coverage or a replacement for Fur.
  * The caller must select a qualified node renderer before installing this material.

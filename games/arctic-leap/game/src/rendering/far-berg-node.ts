@@ -2,7 +2,7 @@ import { Mesh, type BufferGeometry } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraPosition, dFdx, dFdy, float, Fn, fwidth, If, mix, normalWorldGeometry, positionWorld, select, smoothstep, vec2, vec3 } from 'three/tsl';
 import { DAYLIGHT, type LightProfile } from './light';
-import { skyHash2D as hash, skyNoise2D as noise } from './shaders/noise';
+import { skyHash2D as hash, skyNoise2D as noise } from '../../../../../arctic-engine/tsl/value-noise.ts';
 import { BERG_AIR } from './film';
 import { horizonNode, skyShade } from './horizon-node';
 import { daylightHazeNode } from './shaders/atmosphere';

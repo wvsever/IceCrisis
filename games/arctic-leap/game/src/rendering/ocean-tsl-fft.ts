@@ -1,6 +1,6 @@
 import { StorageBufferAttribute, type Node } from 'three/webgpu';
 import { Fn, float, fract, instanceIndex, mix, storage, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import type { NativeCompute } from './native-compute';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { createOceanSpectrum, SPECTRAL_GRID as N, SPECTRAL_PATCH_METRES, type SeaState } from './ocean-spectrum';
 
 const COUNT = N*N, BITS = Math.log2(N);

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { FUR_MOTION_LIMIT, FurMotionHistory } from '../src/rendering/fur-motion';
-import { CoatHistory, dryCoat } from '../src/rendering/fur-weather';
+import { FUR_MOTION_LIMIT, FurMotionHistory } from '../../../../arctic-engine/creatures/fur-motion.ts';
+import { CoatHistory, dryCoat } from '../../../../arctic-engine/creatures/fur-weather.ts';
 import { createGame } from '../src/simulation/simulation';
 import { makeCourse, makeFloe } from './helpers';
 
