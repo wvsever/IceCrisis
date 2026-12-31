@@ -46,6 +46,25 @@ const current = (s: FurMotionSnapshot): FurMotionSample => ({
   short: copy(s.short.offset), long: copy(s.long.offset),
 });
 
+/** Fixed-tick forcing shared with the native compute solver. */
+export interface FurMotionForcing extends FurMotionSample { shortRate: number; longRate: number }
+export function furMotionForcing(state: GameState, coat: Weathering, lastVelocity: Horizontal): FurMotionForcing {
+    const { bear, tick } = state, { x, z } = bear.velocity, yaw = bear.yaw;
+    const t = tick * DT;
+    const wet = Math.max(0, Math.min(1, coat.wet)), snow = Math.max(0, Math.min(1, coat.coatSnow));
+    // Broad gusts, not high-frequency oscillations. Water suppresses wind.
+    const wind = bear.mode === 'swim' ? 0 : 0.025 + 0.012 * Math.sin(t * 0.73) + 0.006 * Math.sin(t * 1.91);
+    const acceleration = bounded([(x - lastVelocity[0]) / DT, (z - lastVelocity[1]) / DT], 8);
+    const force = bounded([wind * Math.cos(t * 0.13) - 0.012 * x - 0.006 * acceleration[0],
+      wind * Math.sin(t * 0.13) - 0.012 * z - 0.006 * acceleration[1]], FUR_MOTION_LIMIT);
+    const c = Math.cos(yaw), n = Math.sin(yaw);
+    const local: Horizontal = [c * force[0] - n * force[1], n * force[0] + c * force[1]];
+    const weight = 1 + 0.8 * wet + 0.25 * snow;
+    const gain = (1 - 0.45 * wet) * (1 - 0.20 * snow);
+    const target = (scale: number): Horizontal => [local[0] * gain * scale, local[1] * gain * scale];
+    return { short: target(0.35), long: target(1), shortRate: 16 / weight, longRate: 8 / weight };
+}
+
 /** A deterministic, bounded regional-guide reference. No per-strand CPU work.
  * Wind is a provisional synthetic ambient field, not a meteorological model.
  * Input velocity is world-space; guide displacement is in the bear root frame.
@@ -70,22 +89,11 @@ export class FurMotionHistory {
     const s = this.state, { bear, tick } = state;
     const { x, z } = bear.velocity, yaw = bear.yaw;
     if (tick !== s.tick + 1 || ![x, z, yaw, coat.wet, coat.coatSnow].every(Number.isFinite)) return false;
-    const t = tick * DT;
-    const wet = Math.max(0, Math.min(1, coat.wet)), snow = Math.max(0, Math.min(1, coat.coatSnow));
-    // Broad gusts, not high-frequency oscillations. Water suppresses wind.
-    const wind = bear.mode === 'swim' ? 0 : 0.025 + 0.012 * Math.sin(t * 0.73) + 0.006 * Math.sin(t * 1.91);
-    const acceleration = bounded([(x - s.lastVelocity[0]) / DT, (z - s.lastVelocity[1]) / DT], 8);
-    const force = bounded([wind * Math.cos(t * 0.13) - 0.012 * x - 0.006 * acceleration[0],
-      wind * Math.sin(t * 0.13) - 0.012 * z - 0.006 * acceleration[1]], FUR_MOTION_LIMIT);
-    const c = Math.cos(yaw), n = Math.sin(yaw);
-    const local: Horizontal = [c * force[0] - n * force[1], n * force[0] + c * force[1]];
-    const weight = 1 + 0.8 * wet + 0.25 * snow;
-    const gain = (1 - 0.45 * wet) * (1 - 0.20 * snow);
-    const target = (scale: number): Horizontal => [local[0] * gain * scale, local[1] * gain * scale];
+    const input = furMotionForcing(state, coat, s.lastVelocity);
     this.state = {
       tick, previous: current(s),
-      short: spring(s.short, target(0.35), 16 / weight),
-      long: spring(s.long, target(1), 8 / weight),
+      short: spring(s.short, input.short, input.shortRate),
+      long: spring(s.long, input.long, input.longRate),
       lastVelocity: [x, z],
     };
     return true;
