@@ -43,7 +43,60 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          node --test remote-factory/adapters/visual-capture.test.mjs
+          node --test remote-factory/adapters/visual-capture.test.mjs remote-factory/adapters/visual-capture-cli.test.mjs
           python -m pip install Pillow==11.3.0
           python -m unittest discover -s remote-factory/adapters -p 'test_visual_capture_evidence.py'
           (cd games/arctic-leap/game/ci && python -m unittest test_vpt_evidence)
+  registered-dev-readback:
+    name: Verify actual registered DEV bytes (read only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Use the immutable main base of this PR, not executable request-branch code.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            remote-factory/adapters
+            remote-factory/contracts
+            games/arctic-leap/game
+            games/arctic-leap/factory
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve actual registered Frost DEV against trusted main
+        env:
+          TRUSTED_MAIN: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TRUSTED_MAIN"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { appendFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { resolveCapture } from './remote-factory/adapters/visual-capture.mjs';
+          const main=process.env.TRUSTED_MAIN;
+          const path='games/arctic-leap/development/assets/polar-bear-cub/manifest.json';
+          const pointer=JSON.parse(execFileSync('git',['show',main+':'+path],{encoding:'utf8'}));
+          assert.match(pointer.revision,/^[a-f0-9]{64}$/);
+          const request={operation:'visual.capture',baseCommit:main,parameters:{
+            game:'arctic-leap',stage:'DEV',model:'frost',backend:'both',profile:'adult-dev-initial'}};
+          const result=resolveCapture(request,main);
+          assert.equal(result.resolved.gameCommit,main);
+          assert.equal(result.resolved.selectionCommit,main);
+          assert.equal(result.resolved.revision,pointer.revision);
+          assert.match(result.resolved.glbSha256,/^[a-f0-9]{64}$/);
+          assert.match(result.resolved.levelsSha256,/^[a-f0-9]{64}$/);
+          assert.equal(result.workflow,'arctic-leap-visual-playtesting.yml');
+          assert.equal(result.dispatchRef,'main');
+          assert.deepEqual(result.inputs,{model_stage:'DEV',profile:'comprehensive',
+            catalogue_slice:'adult-dev-initial',backend:'both',build_run:'off',resource_report:false,
+            commit:main,model_revision:pointer.revision,model_selection_commit:main});
+          const witness={schemaVersion:1,status:'VERIFIED_REGISTERED_BYTES_ONLY',...result,
+            execution:'NOT_DISPATCHED',visualInspection:'NOT_ATTESTED',productionApproval:'NOT_GRANTED'};
+          console.log(JSON.stringify(witness,null,2));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Registered Frost byte readback (no browser execution)\n\n'+
+            Object.entries(result.resolved).map(([k,v])=>'- '+k+': `'+v+'`').join('\n')+'\n');
+          JS
