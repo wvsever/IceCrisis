@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:engine-module:1",
+  "title": "Module of the Arctic Engine, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "assetId",
+    "title",
+    "revision",
+    "stage",
+    "stageReceipt",
+    "consumers",
+    "dependencies",
+    "files",
+    "limitations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "engine-module"
+    },
+    "assetId": {
+      "type": "string",
+      "pattern": "^arctic-engine/[a-z]+$"
+    },
+    "title": {
+      "$ref": "#/$defs/text"
+    },
+    "revision": {
+      "description": "SHA-256 of the canonical descriptor without revision, stage and stageReceipt. A record of the bear keeps its own.",
+      "$ref": "#/$defs/sha256"
+    },
+    "stage": {
+      "description": "Anything but DEV is rejected unless a matching stage receipt is supplied; PRD always is.",
+      "enum": [
+        "DEV",
+        "TST",
+        "PRD"
+      ]
+    },
+    "stageReceipt": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/stageReceiptId"
+        }
+      ]
+    },
+    "consumers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      },
+      "uniqueItems": true
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dependency"
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "role",
+          "bytes",
+          "sha256",
+          "commit"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/text"
+          },
+          "role": {
+            "enum": [
+              "module",
+              "test"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "commit": {
+            "$ref": "#/$defs/commit"
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^ ]"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([_-]+[a-z0-9]+)*$"
+    },
+    "stageReceiptId": {
+      "type": "string",
+      "pattern": "^sr-[0-9a-f]{32}$"
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assetId",
+        "revision",
+        "contentSha256",
+        "role"
+      ],
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "pattern": "^(AF-[A-Z]+-[0-9]{3}|(arctic-engine/)?[a-z0-9]+(-[a-z0-9]+)*)$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^(r-[0-9a-f]{32}|[0-9a-f]{64})$"
+        },
+        "contentSha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "role": {
+          "$ref": "#/$defs/slug"
+        }
+      }
+    }
+  }
+}

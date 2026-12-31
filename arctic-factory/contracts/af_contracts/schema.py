@@ -15,7 +15,7 @@ from . import canonical
 from .errors import ContractError
 
 SCHEMA_DIRECTORY = Path(__file__).resolve().parent.parent / "schemas"
-KINDS = ("asset", "scene", "source-receipt", "stage-receipt", "registry", "catalogue")
+KINDS = ("asset", "scene", "source-receipt", "stage-receipt", "registry", "catalogue", "model", "engine-module", "qualification")
 _ANNOTATIONS = {"$schema", "$id", "$defs", "title", "description"}
 _KEYWORDS = {
     "$ref", "anyOf", "const", "enum", "type", "pattern", "minLength", "minimum", "maximum",

@@ -97,7 +97,9 @@ def check_stage_receipt(receipt: Any) -> None:
 
 
 def check_identity(entry: Mapping[str, Any], where: str) -> None:
-    if entry["revision"] != canonical.revision_from_hash(entry["contentSha256"]):
+    content_hash = entry["contentSha256"]
+    expected = canonical.revision_from_hash(content_hash) if entry["assetId"].startswith("AF-") else content_hash
+    if entry["revision"] != expected:
         raise ContractError(f"{where}: revision and contentSha256 disagree")
 
 
