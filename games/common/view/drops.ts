@@ -1,5 +1,5 @@
 import { Group, InstancedMesh, OctahedronGeometry, PlaneGeometry, Vector4 } from 'three';
-import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, exp, float, Fn, hash, instanceIndex, length, max, min, mix, mod, normalize, positionGeometry, pow, select, sin, smoothstep, step, texture, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, exp, float, Fn, hash, If, instanceIndex, length, max, min, mix, mod, normalize, positionGeometry, pow, select, sin, smoothstep, step, texture, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, NodeMaterial, type Node } from 'three/webgpu';
 import { NOISE } from '../../ice-race/src/view/noise.ts';
 import { grey, hazeAt, toSun } from './finish.ts';
@@ -15,6 +15,11 @@ const around = (p: V3, box: V3, middle: V3) => mod(p.sub(middle), box).sub(box.m
 /** 1 inside the box and 0 at its walls. */
 const inside = (p: V3, box: V3, middle: V3) => { const d = p.sub(middle).abs().div(box.mul(0.5)); return smoothstep(0.98, 0.78, max(d.x, d.z)).mul(smoothstep(1, 0.85, d.y)) as unknown as F; };
 
+/** Whether something at `p`, and what it leaves behind while the shutter is open, can be in the picture. Most of a box around the camera is not. */
+const inView = (p: V3) => { const at = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1))).toVar(), room = at.w.add(1.2); return at.w.greaterThan(0).and(at.x.abs().lessThan(room)).and(at.y.abs().lessThan(room.add(1))); };
+/** Works something out only for what can be seen: the rest of the snow stays at 0, and is then not drawn. */
+const when = (seen: ReturnType<typeof inView>, make: () => F) => { const v = float(0).toVar(); If(seen, () => { v.assign(make()); }); return v as unknown as F; };
+
 /** Falling snow in three depths: a few large soft flakes close by, many ahead, and fine snow far away. Thin close to the eye, so it never hides the ice ahead. */
 const falling = () => {
   const kind = mod(n, 32).toVar(), near = kind.lessThan(0.5), mid = kind.lessThan(12.5), eye = cameraPosition;
@@ -23,9 +28,9 @@ const falling = () => {
   // The wind takes each flake along at nearly its own speed. Eddies move it to and fro, and gusts press it down and forward.
   const carried = windGone.mul(heavy.mul(-0.22).add(1.04)), eddy = vec3(sin(sway).mul(0.45), sin(sway.mul(0.7).add(2)).mul(0.25), cos(sway.mul(0.83)).mul(0.45));
   const p = around(vec3(s1, s2, s3).mul(box).add(vec3(windWay.x.mul(carried), time.mul(fall).negate(), windWay.y.mul(carried))).add(eddy) as unknown as V3, box, middle).toVar();
-  const s = along(p.x as unknown as F, p.z as unknown as F), c = across(p.x as unknown as F, p.z as unknown as F), g = (gust(s, c) as unknown as F).toVar(), far = length(p.sub(eye)).toVar(), speed = windSpeed.mul(g.mul(0.5).add(0.7));
+  const s = along(p.x as unknown as F, p.z as unknown as F), c = across(p.x as unknown as F, p.z as unknown as F), seen = inView(p as unknown as V3).toVar(), g = when(seen as unknown as ReturnType<typeof inView>, () => gust(s, c) as unknown as F), far = length(p.sub(eye)).toVar(), speed = windSpeed.mul(g.mul(0.5).add(0.7));
   const run = vec3(windWay.x.mul(speed).add(cos(sway).mul(0.35)), fall.negate().mul(g.mul(0.5).add(0.8)), windWay.y.mul(speed)).mul(select(near, 0.012, 0.02));
-  const alpha = inside(p, box, middle).mul(smoothstep(1.1, 4.2, far)).mul(select(near, 0.42, 1)).mul(mix(float(1), g.mul(1.1).add(0.45), storm.mul(0.75).add(0.1))).mul(hazeAt(p).oneMinus().mul(0.85).add(0.15));
+  const alpha = when(seen as unknown as ReturnType<typeof inView>, () => inside(p as unknown as V3, box, middle).mul(smoothstep(1.1, 4.2, far)).mul(select(near, 0.42, 1)).mul(mix(float(1), g.mul(1.1).add(0.45), storm.mul(0.75).add(0.1))).mul(hazeAt(p as unknown as V3).oneMinus().mul(0.85).add(0.15)) as unknown as F);
   return { at: p, run: run as unknown as V3, wide: select(near, 0.04, select(mid, 0.034, 0.044)).mul(pow(chance(5), 2).mul(0.85).add(0.45)) as unknown as F, colour: mix(vec3(grey as unknown as V3), white, 0.86) as unknown as V3, alpha: min(alpha, 1) as unknown as F };
 };
 
@@ -47,7 +52,7 @@ const grains = () => {
   const q = around(vec3(chance(1).mul(LANE).add(windGone.mul(pace)), 0.5, chance(2).mul(LANE)) as unknown as V3, box, mine).toVar(), s = q.x as unknown as F, c = q.z as unknown as F, bend = snake(s, c).toVar();
   const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = groundAt(flat.x as unknown as F, flat.y as unknown as F).toVar(), hop = sin(time.mul(chance(5).mul(5).add(5)).add(chance(6).mul(6.28))).abs();
   const p = vec3(flat.x, min(ground, 1).max(0.4).add(0.025).add(high.mul(hop.mul(0.5).add(0.5))), flat.y).toVar() as unknown as V3, lean = snake(s.add(0.4) as unknown as F, c).sub(bend).div(0.4), ahead = back(float(1) as unknown as F, lean as unknown as F).mul(windSpeed.mul(0.021).add(0.02));
-  const alpha = gathered(s, c).mul(inside(q, box, mine)).mul(overIce(ground)).mul(smoothstep(1.6, 4.5, length(p.sub(cameraPosition)))).mul(storm.mul(0.1).add(0.6)).mul(hazeAt(p).oneMinus());
+  const alpha = when(inView(p), () => gathered(s, c).mul(inside(q as unknown as V3, box, mine)).mul(overIce(ground)).mul(smoothstep(1.6, 4.5, length(p.sub(cameraPosition)))).mul(storm.mul(0.1).add(0.6)).mul(hazeAt(p).oneMinus()) as unknown as F);
   return { at: p, run: vec3(ahead.x, 0, ahead.y) as unknown as V3, wide: chance(7).mul(0.022).add(0.02) as unknown as F, colour: white as unknown as V3, alpha: alpha as unknown as F };
 };
 /** The streams themselves: long soft bands of the finest snow, that bend with the wind and lie on the ice whatever its height. */
@@ -60,8 +65,10 @@ function streams(count: number) {
     const flat = back(s, c.add(bend) as unknown as F).toVar(), ground = groundAt(flat.x as unknown as F, flat.y as unknown as F).toVar(), p = vec3(flat.x, min(ground, 0.95).max(0.42), flat.y).toVar(), lean = back(float(1) as unknown as F, snake(s.add(0.3) as unknown as F, c).sub(bend).div(0.3) as unknown as F);
     // It turns to the eye, and its lower edge stays on the ice, or the ice would cut it off in a hard line.
     const toEye = cameraPosition.sub(p).toVar(), far = length(toEye).toVar(), side = normalize(cross(vec3(lean.x, 0, lean.y), toEye)).toVar();
-    const lifted = p.add(vec3(0, side.y.abs().mul(wide).add(0.012), 0)).add(side.mul(v).mul(wide)).toVar();
-    look.assign(vec4(vec2(v, u), gathered(s, c).mul(inside(q, box, mine)).mul(overIce(ground)).mul(smoothstep(3, 10, far)).mul(storm.mul(0.04).add(0.4)).mul(float(1).sub(wide.mul(1.6))).mul(hazeAt(lifted as unknown as V3).oneMinus()), 0));
+    // Where no snow blows the band has no width, and costs nothing.
+    const much = gathered(s, c).mul(inside(q as unknown as V3, box, mine)).mul(overIce(ground)).mul(smoothstep(3, 10, far)).toVar(), broad = wide.mul(step(0.002, much)).toVar();
+    const lifted = p.add(vec3(0, side.y.abs().mul(broad).add(0.012), 0)).add(side.mul(v).mul(broad)).toVar();
+    look.assign(vec4(vec2(v, u), much.mul(storm.mul(0.04).add(0.4)).mul(float(1).sub(wide.mul(1.6))).mul(hazeAt(lifted as unknown as V3).oneMinus()), 0));
     thread.assign(vec2(s.sub(windGone.mul(0.85)).mul(0.09).add(chance(6)), v.mul(wide).mul(0.28).add(chance(7))));
     return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(lifted, 1)));
   })();

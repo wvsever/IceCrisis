@@ -7,7 +7,7 @@ import type { Models } from './assets.ts';
 import { Bursts, Snow } from './drops.ts';
 import { finished } from './finish.ts';
 import { seeGround } from './ground.ts';
-import { IceView } from './ice.ts';
+import { IceView, SHADE } from './ice.ts';
 import { FINE, Reflection } from './reflection.ts';
 import { Shore } from './shore.ts';
 import { seaHeight, seaTime } from './swell.ts';
@@ -32,7 +32,7 @@ export class Stage {
     this.sea = new Mesh(new PlaneGeometry(1400, 1400, 280, 280), waterMaterial(NOISE)); this.sea.rotation.x = -Math.PI / 2; this.sea.receiveShadow = true;
     // Water and sky come after everything solid, so no work goes into what is hidden behind ice and land.
     this.sea.renderOrder = 0.4;
-    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 190 });
+    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 190 }); for (const layer of [0, FINE, SHADE]) sun.shadow.camera.layers.enable(layer);
     scene.add(this.dome, this.cloud, this.sea, sun, sun.target, this.fill, this.ice.root, this.snow.root, this.bursts.root, this.scenery);
     this.tracks = new Tracks(this.direction); scene.add(this.tracks.root);
   }
@@ -48,7 +48,7 @@ export class Stage {
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
     weather.storm = storm; seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; wind.value = storm; camera.layers.enable(FINE);
-    this.sky.time.value = seconds; setWeather(seconds, storm, this.direction, this.scene, this.sun, this.fill); seeGround(this.renderer, this.ice.root, camera.position);
+    this.sky.time.value = seconds; setWeather(seconds, storm, this.direction, this.scene, this.sun, this.fill); this.ice.grade(null); seeGround(this.renderer, this.ice.root, camera.position);
     this.snow.set(storm, quality); this.bursts.update(passed); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position);
     // In steps of its own squares, so the waves do not swim along with the camera.
     this.sea.position.set(Math.round(camera.position.x / 5) * 5, 0, Math.round(camera.position.z / 5) * 5);
@@ -57,6 +57,6 @@ export class Stage {
   }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
-    const { renderer, scene } = this; this.shore.draw(renderer); this.reflection.render(renderer, scene, camera, this.sun, [this.sea, this.snow.root, this.bursts.root, this.tracks.root]); const last = lastPass(); if (last) last.draw(scene, camera); else renderer.render(scene, camera);
+    const { renderer, scene } = this; this.shore.draw(renderer); this.ice.grade(camera.position, 1); this.reflection.render(renderer, scene, camera, this.sun, [this.sea, this.snow.root, this.bursts.root, this.tracks.root]); this.ice.grade(camera.position); const last = lastPass(); if (last) last.draw(scene, camera); else renderer.render(scene, camera);
   }
 }
