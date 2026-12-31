@@ -2,7 +2,7 @@
 
 Shared runtime modules for the 3D games of this repository: TypeScript on Three.js, native WebGPU and TSL.
 
-**Status, 31 December 2026:** Ice Race, Last Bear Standing and Arctic Rescue draw through `gpu/`, `tsl/`, `ice/`, `land/`, `water/`, `sky/` and `picture/`, which came from Ice Race. The multiplayer games use `core/`, `sim/`, `net/` and `server/`. All but Arctic Leap load their models with `assets/`. The rest still lives inside the games, mostly in Ice Race, Arctic Leap and `games/common/`.
+**Status, 31 December 2026:** Ice Race, Last Bear Standing and Arctic Rescue draw through `gpu/`, `tsl/`, `ice/`, `land/`, `water/`, `sky/` and `picture/`, which came from Ice Race. The multiplayer games use `core/`, `sim/`, `net/` and `server/`. All but Arctic Leap load their models with `assets/` and take sound and keys from `audio/` and `input/`. The rest still lives inside the games, mostly in Ice Race, Arctic Leap and `games/common/`.
 
 - [Architecture and modules](docs/architecture.md)
 - [Instructions for agents](AGENTS.md)
