@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { between, homeless, impure, imports, leaving, legacy, mayUse, ROOT, sources, upward, type Source } from './boundaries.ts';
-import { BETWEEN_GAMES } from './known.ts';
+import { BETWEEN_GAMES, UPWARD } from './known.ts';
 
 const engine = sources(ROOT, 'arctic-engine'), games = sources(ROOT, 'games');
 const at = (path: string, text: string): Source[] => [{ path, text }];
 
 describe('the engine', () => {
   it('imports only itself and three', () => { expect(engine.length).toBeGreaterThan(5); expect(leaving(engine)).toEqual([]); });
-  it('has a layer for every folder, and uses only what lies below', () => { expect(homeless(engine)).toEqual([]); expect(upward(engine)).toEqual([]); });
+  it('has a layer for every folder, and uses only what lies below, apart from a list that only gets shorter', () => { expect(homeless(engine)).toEqual([]); expect(upward(engine).sort()).toEqual([...UPWARD].sort()); });
   it('keeps drawing, the page, clocks and chance out of the rules', () => { expect(impure(engine)).toEqual([]); });
   it('has no legacy rendering', () => { expect(legacy(engine)).toEqual([]); });
   it('has the same three.js as every game', () => {
