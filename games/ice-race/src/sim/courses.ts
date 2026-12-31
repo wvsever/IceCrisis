@@ -1,10 +1,11 @@
 import { HARBOUR } from './harbour.ts';
 import { PACK_ICE } from './pack-ice.ts';
+import { SLALOM } from './slalom.ts';
 import type { Course } from './track.ts';
 
 const all: Course[] = [PACK_ICE, HARBOUR];
 /** Courses that are not for players yet. Only a test build shows them, see `tryOut`. */
-export const TRIALS: readonly Course[] = [];
+export const TRIALS: readonly Course[] = [SLALOM];
 /** All courses, in the order in which the host sees them. The first one is there when a race is made. */
 export const COURSES: readonly Course[] = all;
 export const courseOf = (id: unknown) => COURSES.find((c) => c.id === id);

@@ -6,6 +6,8 @@ import {
 } from 'three/tsl';
 import { SUN } from './film.ts';
 import { mirrored } from './mirror.ts';
+import type { Sea } from '../sim/sea.ts';
+import { cellAt, crests, oceanOf } from './ocean.ts';
 import { falls, MOST, swell } from './swell.ts';
 import { STEEPEST, waveTexture } from './water-waves.ts';
 
@@ -29,7 +31,7 @@ const LAYERS = [
 let waves: Texture | undefined;
 
 /** Open water: wind waves that mirror the sky over a dark, cold body. Near ice it is clear and turquoise, with froth that laps at the edge and thin new ice. */
-export function waterMaterial(noise: Texture, shore: Shore): { material: MeshStandardNodeMaterial; time: { value: number } } {
+export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea): { material: MeshStandardNodeMaterial; time: { value: number } } {
   const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.15, metalness: 0 }), time = uniform(0), picture = waves ??= waveTexture();
   // Water mirrors half as much as three.js takes for granted when you look straight down on it.
   Object.assign(m, { setupSpecular() { specularColor.assign(vec3(0.02)); specularColorBlended.assign(vec3(0.02)); specularF90.assign(1); } });
@@ -38,6 +40,8 @@ export function waterMaterial(noise: Texture, shore: Shore): { material: MeshSta
     const at = p.sub(vec2(shore.x, shore.z)).div(vec2(shore.w, shore.h)).toVar(), read = texture(shore.map, at).level(float(0)).xyz.mul(vec3(shore.far, shore.far, shore.line));
     return select(at.x.greaterThan(0).and(at.y.greaterThan(0)).and(at.x.lessThan(1)).and(at.y.lessThan(1)), read, vec3(shore.far, shore.far, shore.line));
   };
+  /** Height and slope of the waves of falling ice, or of those of an open sea. */
+  const open = sea && oceanOf(sea), waves_ = (p: Vec2, room: Node<'float'>, cell?: Node<'float'>) => (open ? open(p, cell) : swell(p, room)) as Node<'vec3'>;
   const froth = (p: Vec2) => float(texture(picture, p).b);
   // The colour is worked out first and leaves these for the roughness and the normal.
   const foam = property('float', 'waterFoam'), wave = property('vec3', 'waterWave'), tilt = property('vec2', 'waterTilt'), mirror = property('vec4', 'waterMirror'), surfaceRough = property('float', 'waterSurfaceRough'), swing = property('vec2', 'waterSwing');
@@ -45,7 +49,7 @@ export function waterMaterial(noise: Texture, shore: Shore): { material: MeshSta
   // The water lies flat in the model, so its height is z there.
   m.positionNode = Fn(() => {
     const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar();
-    return positionGeometry.add(vec3(0, 0, swell(vec2(p.x, p.y), float(distances(p).y)).x));
+    return positionGeometry.add(vec3(0, 0, waves_(vec2(p.x, p.y), float(distances(p).y), cellAt(length(positionGeometry.xy))).x));
   })();
 
   m.colorNode = Fn(() => {
@@ -92,7 +96,10 @@ export function waterMaterial(noise: Texture, shore: Shore): { material: MeshSta
     // A thin, torn ring where piles and hulls stand in the water.
     const ring = away.z.sub(lace.mul(0.3)).toVar(); foam.assign(max(foam, smoothstep(0.02, 0.24, ring).oneMinus().mul(smoothstep(0.25, 0.6, young)).mul(0.7)));
     // Falling ice: green light through the crests, white tops, and churned water where it went in.
-    wave.assign(swell(vec2(p.x, p.y), float(away.y))); c.assign(mix(c, vec3(0.035, 0.24, 0.28), wave.x.mul(0.55).clamp(0, 0.7)));
+    wave.assign(waves_(vec2(p.x, p.y), float(away.y)));
+    if (sea) crests(sea, { c, foam, wave, lost, eye, gust, old, young, covered });
+    else {
+    c.assign(mix(c, vec3(0.035, 0.24, 0.28), wave.x.mul(0.55).clamp(0, 0.7)));
     foam.assign(max(foam, covered(smoothstep(0.4, 1.7, wave.x).mul(0.8)).mul(smoothstep(0.35, 0.8, wave.x))));
     Loop(MOST, ({ i }) => {
       const f = falls.element(i);
@@ -101,6 +108,7 @@ export function waterMaterial(noise: Texture, shore: Shore): { material: MeshSta
         foam.assign(max(foam, covered(d.mul(-0.55).add(1.15).sub(f.z.mul(0.1)).clamp(0, 1)).mul(smoothstep(0.75, 1.15, d).oneMinus()).mul(smoothstep(4.5, 7.5, f.z).oneMinus())));
       });
     });
+    }
     // The light of the sun and the picture of the sky spread as wide as the waves that are too small to see.
     surfaceRough.assign(pow(lost.add(m.roughness ** 4).add(grease.mul(0.012)), 0.25));
 

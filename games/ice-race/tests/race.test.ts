@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BOOST, decode, encode, IDLE, fallsOf, isControl, LAPS, MOST_FISH, newRace as raceOn, pack, ranking, RATE, slipstream, speedOf, step, TAP, unpack, type Boat, type Race } from '../src/sim/race.ts';
+import { BOOST, decode, encode, IDLE, fallsOf, isControl, isFlying, LAPS, MOST_FISH, newRace as raceOn, pack, ranking, RATE, slipstream, speedOf, step, TAP, unpack, type Boat, type Race } from '../src/sim/race.ts';
 import { COLLAPSES, collapsesAt, CRUMBLES, fallsAt, LASTS, NEVER, SPOTS, swell, WARNING } from '../src/sim/calving.ts';
 import { FISH_AWAY, leapAt as leapOn } from '../src/sim/fish.ts';
 import { COURSES, TRIALS } from '../src/sim/courses.ts';
+import { seaAt } from '../src/sim/sea.ts';
+import { LEG_PLACES, SLALOM } from '../src/sim/slalom.ts';
 import { PACK_ICE } from '../src/sim/pack-ice.ts';
 import { HARBOUR } from '../src/sim/harbour.ts';
 import { SIZES, SPOTS as PLAN, type Spot } from '../src/view/harbour-plan.ts';
@@ -190,7 +192,7 @@ describe('race', () => {
     for (let part = 0.02; part < 1; part += 0.07) for (const side of [1, -1]) {
       const race = newRace(1), b = race.boats[0]!, p = pointAt(part * LENGTH, side * 9); race.tick = 1; race.fish.fill(Infinity);
       Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) - (side * Math.PI) / 2, progress: part * LENGTH, side: side * 9 });
-      for (let n = 0; n < (course === PACK_ICE ? 6 : 10) * RATE; n++) step(race, [encode(1, 0)]);
+      for (let n = 0; n < (course === PACK_ICE ? 6 : course.sea ? 14 : 10) * RATE; n++) step(race, [encode(1, 0)]);
       expect(b.progress, `at ${part.toFixed(2)} ${side}`).toBeGreaterThan(part * LENGTH + 18);
     }
   });
@@ -206,13 +208,13 @@ describe('race', () => {
     for (let part = 0.02; part < 1; part += 0.005) {
       const race = newRace(1), b = race.boats[0]!, p = pointAt(part * LENGTH, -9); race.tick = 1; race.fish.fill(Infinity);
       Object.assign(b, { x: p.x, z: p.z, yaw: 1, vx: -8 * p.tx, vz: -8 * p.tz, progress: part * LENGTH, side: -9 }); step(race, [encode(0, 0, false, false, true)]);
-      const at = pointAt(b.progress); expect(Math.abs(b.side)).toBeLessThan(7); expect(b.y).toBe(0); expect(speedOf(b)).toBeLessThan(0.5); expect(Math.cos(b.yaw - Math.atan2(at.tx, at.tz))).toBeGreaterThan(0.99); expect(b.progress).toBeLessThan(part * LENGTH + 1);
+      const at = pointAt(b.progress); expect(Math.abs(b.side)).toBeLessThan(7); if (course.sea) expect(b.y).toBeLessThan(0.05); else expect(b.y).toBe(0); expect(speedOf(b)).toBeLessThan(0.5); expect(Math.cos(b.yaw - Math.atan2(at.tx, at.tz))).toBeGreaterThan(0.99); expect(b.progress).toBeLessThan(part * LENGTH + 1);
       Object.assign(b, { vx: at.tx * 20, vz: at.tz * 20 }); const { x, z } = b; step(race, [encode(1, 0, false, false, true)]); expect(Math.hypot(b.x - x, b.z - z)).toBeGreaterThan(0.2);
     }
   });
   it('rewards a straight landing only', () => {
     const land = (turn: number) => { const race = newRace(1), b = race.boats[0]!, p = pointAt(0.97 * LENGTH); race.tick = 1; race.fish.fill(Infinity); Object.assign(b, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) + turn, vx: p.tx * 26, vz: p.tz * 26, progress: 0.97 * LENGTH, side: 0, y: 0.05, vy: -4 }); step(race, [IDLE]); return speedOf(b); };
-    expect(land(0)).toBeGreaterThan(31); expect(land(0.7)).toBeLessThan(27);
+    expect(land(0)).toBeGreaterThan(course.sea ? 26.8 : 31); expect(land(0.7)).toBeLessThan(course.sea ? 26 : 27);
   });
   it('gives a fish to the nearest bear only, and to nobody who has finished', () => {
     let tick = 1; while (!leapAt(2, tick + 1) || leapAt(2, tick + 1)!.part < 0.3) tick++;
@@ -312,6 +314,31 @@ describe('falling ice', () => {
   it('is nowhere else', () => {
     for (const c of COURSES) if (!c.calves) { const race = raceOn(c, 1); expect(race.great).toEqual([]); for (let tick = 0; tick < 100 * RATE; tick += 7) expect(fallsOf(race, tick)).toEqual([]); }
   });
+});
+
+describe('the open sea', () => {
+  const sea = SLALOM.sea!, run = (from: number, to: number) => {
+    const race = raceOn(SLALOM, 1), b = race.boats[0]!; let air = 0, all = 0, top = 0;
+    while (!b.finish && race.tick < 200 * RATE) { step(race, [botOn(SLALOM, b)]); const part = SLALOM.wrap(b.progress) / SLALOM.LENGTH; if (race.tick < 0 || part < from || part > to) continue; all++; if (isFlying(SLALOM, b)) air++; top = Math.max(top, b.y); }
+    return { air: air / all, top };
+  };
+  it('has waves that slope, rise and run on as their height says', () => {
+    for (const [x, z, t] of [[8, 3, 2], [-60, 90, 31], [140, -50, 77.7]] as const) {
+      const e = 1e-4, w = seaAt(sea, t, x, z); expect((seaAt(sea, t, x + e, z).h - w.h) / e).toBeCloseTo(w.sx, 3); expect((seaAt(sea, t, x, z + e).h - w.h) / e).toBeCloseTo(w.sz, 3); expect((seaAt(sea, t + e, x, z).h - w.h) / e).toBeCloseTo(w.up, 2);
+      expect(swell(fallsOf({ ...raceOn(SLALOM, 1), tick: 0 }, t * RATE), x, z, 1).h).toBeCloseTo(w.h, 9);
+    }
+    let high = 0, low = 0; for (let n = 0; n < 40_000; n++) { const { h } = seaAt(sea, n * 0.05, n * 0.31, n * 0.17); high = Math.max(high, h); low = Math.min(low, h); }
+    expect(high).toBeGreaterThan(1.4); expect(high).toBeLessThanOrEqual(sea.top); expect(low).toBeGreaterThan(-sea.top);
+  });
+  it('makes boats jump against the waves, and carries them with the waves', () => {
+    const against = run(0.28, 0.72), along = run(0.02, 0.2); expect(against.air).toBeGreaterThan(0.12); expect(against.top).toBeGreaterThan(0.6); expect(against.top).toBeLessThan(5); expect(along.air).toBeLessThan(0.08);
+  });
+  it('has a leg of a platform exactly where the rules have one, all inside the measured water', () => {
+    const legs = SLALOM.OBSTACLES.filter((o) => o.high > 50); expect(legs.length).toBe(LEG_PLACES.length);
+    legs.forEach((o, n) => { const p = LEG_PLACES[n]!; expect(Math.hypot(o.x - p.x, o.z - p.z)).toBeLessThan(0.35); });
+    for (const { x, z } of SLALOM.LINE) { expect(Math.abs(x + 0.5)).toBeLessThan(187 - 24); expect(Math.abs(z + 4.5)).toBeLessThan(147 - 24); }
+  });
+  it('is for a test build only', () => { expect(TRIALS).toContain(SLALOM); expect(COURSES).not.toContain(SLALOM); });
 });
 
 describe('the harbour', () => {

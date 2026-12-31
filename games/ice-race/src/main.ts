@@ -3,7 +3,7 @@ import { Group, MathUtils, PerspectiveCamera, Vector3, type Texture } from 'thre
 import { Connection, ticket } from './net/connection.ts';
 import { Pilot, type Pose } from './net/pilot.ts';
 import { cleanName, isCode, type FromServer } from './net/protocol.ts';
-import { collapsesAt, swell, type Fall } from './sim/calving.ts';
+import { collapsesAt, seaOf, swell, type Fall } from './sim/calving.ts';
 import { COURSES, courseOf } from './sim/courses.ts';
 import { leapAt } from './sim/fish.ts';
 import { boostPower, drifts, DT, encode, fallsOf, lapOf, LAST_CALL, LAPS, MAX_PLAYERS, newRace, ranking, RATE, slipstream, speedOf, type Race } from './sim/race.ts';
@@ -242,7 +242,8 @@ function frame(stamp: number) {
     pilot.settle(seconds);
   }
   const race = pilot?.race ?? null, part = due / DT;
-  falls = race ? fallsOf(race, race.tick - 1 + part) : []; collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
+  falls = race ? fallsOf(race, race.tick - 1 + part) : seaOf(course, now * RATE); collapses = race ? collapsesAt(race.great, race.tick - 1 + part) : [];
+  spray.level = course.sea ? (x, z) => swell(falls, x, z, 9).h : () => 0;
   // The ground shakes when ice hits the water near by.
   for (const f of falls) if (f.t > (f.big ? -1.5 : 0) && f.t < (f.big ? 1.5 : 0.12)) shake = Math.max(shake, (f.big && f.t < 0 ? 0.6 : 1.1) - Math.hypot(f.spot.x - camera.position.x, f.spot.z - camera.position.z) / 70);
   if (race && pilot) {
@@ -373,7 +374,7 @@ if (captureMode) {
       camera.fov = fov; camera.updateProjectionMatrix();
       focus.copy(camera.position).lerp(new Vector3(...target), 0.5);
       const { renderer, canvas, backend, reason, gpu } = graphics, { world } = stage;
-      world.update(time, camera.position, focus, canvas.height, [], [], 0);
+      world.update(time, camera.position, focus, canvas.height, seaOf(course, time * RATE), [], 0);
       renderer.info.reset(); world.draw(renderer, camera); frames++;
       // The picture has to be read in the same task, before the browser clears it.
       const png = canvas.toDataURL('image/png'), { drawCalls: draws, triangles } = renderer.info.render;

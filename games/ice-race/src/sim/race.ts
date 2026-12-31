@@ -1,6 +1,7 @@
 import { autopilot } from './autopilot.ts';
-import { BLOCK, COLLAPSES, CRUMBLES, fallsAt, NEVER, swell, type Fall } from './calving.ts';
+import { BLOCK, COLLAPSES, CRUMBLES, fallsAt, NEVER, seaOf, swell, type Fall } from './calving.ts';
 import { FISH_AWAY, isThere, leapAt, REACH, SPREAD } from './fish.ts';
+import { seaAt } from './sea.ts';
 import { heart, onRamp, RAMP, rampHeight, type Course } from './track.ts';
 
 /** The rules. The server and every browser run exactly this code, so a browser can show its own boat without waiting for the server. */
@@ -17,7 +18,7 @@ export const TAP = 5;
 export const BOOST = 3 * RATE;
 /** How strong the boost is by now, 0 to 1: it builds up over two seconds. */
 export const boostPower = (b: Boat) => (b.boost > 0 ? Math.min(1, (BOOST - b.boost) / (2 * RATE)) : 0);
-const TUNE = { thrust: 15, boost: 17, brake: 13, reverse: 7, drag: 0.0127, resist: 0.12, slush: 1.5, grip: 3.1, turn: 1.45, /** How much less it turns at speed. */ heavy: 0.5, bounce: 0.45, tow: 5, wave: 24, shove: 26, gravity: 15, /** How fast a boat turns off the ice, and the speed a clean landing gives. */ free: 2.4, landing: 7 };
+const TUNE = { thrust: 15, boost: 17, brake: 13, reverse: 7, drag: 0.0127, resist: 0.12, slush: 1.5, grip: 3.1, turn: 1.45, /** How much less it turns at speed. */ heavy: 0.5, bounce: 0.45, tow: 5, wave: 24, shove: 26, gravity: 15, /** How fast a boat turns off the ice, and the speed a clean landing gives. */ free: 2.4, landing: 7, /** The same after a jump from a wave, of which there are many. */ crest: 1.2 };
 /** Drifting: the stern lets go, the boat turns faster, and part of what it loses sideways pushes it on. */
 const DRIFT = { from: 9, grip: 1.9, turn: 1.75, carry: 0.75 };
 /** In the air a boat keeps its speed and hardly turns. */
@@ -51,7 +52,7 @@ export function gridBoat(course: Course, place: number): Boat {
 }
 export const newRace = (course: Course, boats: number, seed = 1): Race => ({ course, tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => gridBoat(course, n)), fish: course.FISH.map(() => -COUNTDOWN - 1e4), seed, great: course.calves ? COLLAPSES.map(() => NEVER) : [] });
 /** What is falling or making waves in this race at a tick. */
-export const fallsOf = (race: Race, tick: number): Fall[] => (race.course.calves ? fallsAt(race.seed, tick, race.great) : []);
+export const fallsOf = (race: Race, tick: number): Fall[] => (race.course.calves ? fallsAt(race.seed, tick, race.great) : seaOf(race.course, tick));
 
 /** The ice under a boat that is on a ramp: how high it is and how fast it rises under the boat. Zero on the water. */
 function ground(course: Course, b: Boat) {
@@ -76,11 +77,12 @@ function press(b: Boat, space: boolean, wheel: number, boost: boolean) {
 }
 
 /** Puts a boat that hardly moves, or goes the wrong way, back in the middle, pointing the right way and standing still. */
-function putBack({ pointAt, RAMPS }: Course, b: Boat) {
+function putBack({ pointAt, RAMPS, sea }: Course, b: Boat) {
   const p = pointAt(b.progress), way = b.vx * p.tx + b.vz * p.tz;
-  if (b.y > 0 || way > 6) return;
+  // On the open sea a boat leaves the water a little all the time.
+  if (b.y > (sea ? 0.5 : 0) || way > 6) return;
   const ramp = RAMPS.find((r) => Math.abs(onRamp(r, p.x, p.z).along) < RAMP.half + 3 && Math.abs(r.side) < 5), side = ramp ? ramp.side - (ramp.side < 0 ? -6.5 : 6.5) : 0, at = pointAt(b.progress, side);
-  Object.assign(b, { x: at.x, z: at.z, yaw: Math.atan2(at.tx, at.tz), vx: 0, vz: 0, spin: 0, helm: 0, side });
+  Object.assign(b, { x: at.x, z: at.z, yaw: Math.atan2(at.tx, at.tz), vx: 0, vz: 0, spin: 0, helm: 0, side, ...(sea ? { y: 0, vy: 0 } : {}) });
 }
 
 function drive(course: Course, b: Boat, control: number, tow: number) {
@@ -186,14 +188,16 @@ function hitRamps(course: Course, b: Boat, gas: number) {
   }
   return power;
 }
-/** Up the ramps, through the air and down again. */
-function fall(course: Course, b: Boat) {
-  const { high, rise } = ground(course, b);
-  b.vy -= TUNE.gravity * DT; b.y += b.vy * DT;
+/** How fast the water under a boat rises, which on the open sea also comes from its own speed. */
+function lift({ sea }: Course, b: Boat, tick: number) { if (!sea) return 0; const w = seaAt(sea, tick * DT, b.x, b.z); return w.up + w.sx * b.vx + w.sz * b.vz; }
+/** Up the ramps and over the crests, through the air and down again. `vy` is the speed in the world, `y` the height above the water. */
+function fall(course: Course, b: Boat, tick: number) {
+  const { high, rise } = ground(course, b), up = lift(course, b, tick);
+  b.vy -= TUNE.gravity * DT; b.y += (b.vy - up) * DT;
   if (b.y > high) return;
   // Coming down on the water with the bow where it flies to gives a push.
-  if (!high && b.vy < -2.5) { const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), speed = speedOf(b); if (b.vx * fx + b.vz * fz > speed * 0.94) { b.vx += fx * TUNE.landing; b.vz += fz * TUNE.landing; } }
-  b.y = high; b.vy = rise;
+  if (!high && b.vy - up < -2.5) { const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), speed = speedOf(b); if (b.vx * fx + b.vz * fz > speed * 0.94) { const push = course.sea ? TUNE.crest : TUNE.landing; b.vx += fx * push; b.vz += fz * push; } }
+  b.y = high; b.vy = rise + up;
 }
 
 /** Keeps a boat in the channel and counts the metres it has raced. */
@@ -252,7 +256,7 @@ export function step(race: Race, controls: readonly number[]): Bump[] {
     const { gas } = decode(keys[n]!), ice = hitIce(course, b, gas);
     // Between a jetty and the bank only the way round the jetty counts.
     const power = Math.max(ice.power, hitRamps(course, b, gas), follow(course, b, ice.held ? 0 : gas));
-    fall(course, b);
+    fall(course, b, race.tick);
     if (power) bumps.push({ boat: n, power });
     const goal = LAPS * LENGTH;
     if (!b.finish && b.progress >= goal) b.finish = race.tick - (b.progress - goal) / Math.max(1e-6, b.progress - before[n]!);

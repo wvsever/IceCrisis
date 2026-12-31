@@ -124,12 +124,15 @@ export class BoatView {
     const fast = clamp(Math.abs(ahead) / 28, 0, 1);
     this.pitch = damp(this.pitch, -0.03 - 0.09 * fast * (1 - fast * 0.45) - clamp(gain, -12, 12) * 0.006, 4, seconds);
     // The bow follows the ramp up and the flight down.
-    this.nose = damp(this.nose, Math.atan2(boat.vy, Math.max(8, Math.abs(ahead))) * 0.85, pose.y > 0.02 ? 9 : 14, seconds);
+    if (!course.sea || pose.y > 0.12) this.nose = damp(this.nose, Math.atan2(boat.vy, Math.max(8, Math.abs(ahead))) * 0.85, pose.y > 0.02 ? 9 : 14, seconds);
     const flying = pose.y > 0.3; this.peak = Math.max(this.peak, pose.y); const landed = pose.y < 0.05 && this.peak > 0.8 ? this.peak : 0; if (pose.y < 0.05) this.peak = 0;
     this.roll = damp(this.roll, clamp(-boat.spin * 0.3 * fast, -0.34, 0.34), 7, seconds);
-    const room = roomOf(course, boat), wave = swell(falls, pose.x, pose.z, room); this.lift = damp(this.lift, wave.h, 16, seconds); this.up = damp(this.up, wave.sx * fx + wave.sz * fz, 9, seconds); this.lean = damp(this.lean, wave.sx * fz - wave.sz * fx, 9, seconds);
+    const room = roomOf(course, boat), wave = swell(falls, pose.x, pose.z, room), off = course.sea && pose.y > 0.12 ? 0 : 1;
+    // On the open sea the bow follows the water, and what the boat does in the air only while it is there. Its height is that above the water, everywhere.
+    if (course.sea) this.nose = off ? damp(this.nose, 0, 9, seconds) : this.nose;
+    this.lift = course.sea ? wave.h : damp(this.lift, wave.h, 16, seconds); this.up = damp(this.up, (wave.sx * fx + wave.sz * fz) * off, 9, seconds); this.lean = damp(this.lean, (wave.sx * fz - wave.sz * fx) * off, 9, seconds);
     const chop = 0.012 + 0.022 * fast;
-    this.root.position.set(pose.x, 0.1 + fast * 0.12 + Math.sin(t * 1.7) * 0.035 + Math.sin(t * 9.1) * chop + Math.max(this.lift, pose.y), pose.z);
+    this.root.position.set(pose.x, 0.1 + fast * 0.12 + Math.sin(t * 1.7) * 0.035 + Math.sin(t * 9.1) * chop + (course.sea ? this.lift + pose.y : Math.max(this.lift, pose.y)), pose.z);
     this.root.rotation.y = pose.yaw;
     // Leaning into the bend: turning left (spin above zero) lowers the left side.
     this.body.rotation.set(this.pitch - this.nose - Math.atan(this.up) * 0.8 + Math.sin(t * 7.3) * chop, 0, this.roll + Math.atan(this.lean) * 0.8 + Math.sin(t * 1.3) * 0.02);

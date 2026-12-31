@@ -12,6 +12,7 @@ export interface Landscape { root: Object3D; update(time: number, eye: Vector3, 
 /** How the land around a course looks. `s` is the place on the lap, `side` is 1 for the right bank and -1 for the left one. All numbers go from 0 to 1 unless it says otherwise. */
 export interface Setting {
   course: Course;
+  /** No land and no pack ice around the course, only water with waves; see `sea` in the plan of the course. */ openSea?: boolean;
   /** How bare the ground is. */ stony(s: number, side: number): number;
   /** How flat the land is, so houses can stand on it. */ level(s: number, side: number): number;
   /** Old blue ice along the banks. */ deepIce(s: number): number;

@@ -7,10 +7,16 @@ const HARBOUR = {
   boat: ['fishing_boat'], trawler: ['trawler'], buoy: ['buoy_navigation'],
 };
 
+/** The same for the platform course. */
+const SLALOM = {
+  gravity: ['platform_gravity'], jackup: ['platform_jackup'], wellhead: ['platform_wellhead'], supply: ['supply_ship'], icebreaker: ['icebreaker'],
+  trawler: ['trawler'], boat: ['fishing_boat'], rescue: ['rescue_boat'], buoy: ['buoy_navigation'],
+};
+
 /**
  * Landscapes that get Factory objects. `view`: the module in games/ice-race/src/view that builds it; its import of a module named `...-objects.ts` is replaced.
  * `course`: which trial or course it belongs to, only to say so when it starts.
  */
-export const SCENERY = { harbour: { view: 'harbour.ts', course: 'Harbour Run', parts: HARBOUR } };
+export const SCENERY = { harbour: { view: 'harbour.ts', course: 'Harbour Run', parts: HARBOUR }, slalom: { view: 'slalom.ts', course: 'Platform Slalom', parts: SLALOM } };
 /** The parts that a landscape uses, each once. */
 export const partsOf = name => [...new Set(Object.values(SCENERY[name].parts).flat())];

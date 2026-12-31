@@ -19,6 +19,7 @@ import type { Landscape, Setting } from './setting.ts';
 import { skyMaterial } from './sky.ts';
 import type { Spray } from './spray.ts';
 import { shadeEverything, show, Still, SunShadow } from './still.ts';
+import { disc, SEA_TIME } from './ocean.ts';
 import { FALLS } from './swell.ts';
 import { waterMaterial, type Shore } from './water.ts';
 
@@ -64,6 +65,8 @@ export class World {
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0xa5d3e0, deep: 0x2f7c9f, glow: 0.12, rough: 0.16 });
   private water!: ReturnType<typeof waterMaterial>;
+  /** The open sea, which goes along with the camera. */
+  private around: Mesh | null = null;
   private edges!: Shore;
   /** Is there once everything stands in its place. */
   mirror: Mirror | null = null;
@@ -98,15 +101,15 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
     scene.add(this.sun, this.sun.target);
 
-    this.edges = await this.shore(); this.water = waterMaterial(this.noise, this.edges); await breathe();
-    { const sea = new Mesh(this.sea(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
-    const pack = new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
-    this.slush(); await breathe(); await this.ridges(); this.growlers(); await breathe();
+    this.edges = await this.shore(); this.water = waterMaterial(this.noise, this.edges, this.course.sea); await breathe();
+    { const sea = new Mesh(setting.openSea ? disc() : this.sea(), this.water.material); if (setting.openSea) this.around = sea; sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
+    const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
+    this.growlers(); await breathe();
     this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth() }); scene.add(this.landscape.root);
     this.still = new Still(this.course, SUN, pack);
     // The mountains stand around everything, so the map around the player leaves them out.
     const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
-    this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.sun && o !== this.sun.target), far);
+    this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.around && o !== this.sun && o !== this.sun.target), far);
     this.sun.shadow.shadowNode = new SunShadow(this.sun, this.still);
   }
 
@@ -119,9 +122,10 @@ export class World {
     return (data[(r0 + i0) * 4]! / 255 * (1 - u + i) + data[(r0 + i1) * 4]! / 255 * (u - i)) * (1 - v + j) + (data[(r1 + i0) * 4]! / 255 * (1 - u + i) + data[(r1 + i1) * 4]! / 255 * (u - i)) * (v - j);
   }
   /** Metres from the edge of the ice; below zero over water. */
-  private inland(x: number, z: number, spot = this.course.nearest(x, z)) { return spot.far - (spot.far < 40 ? this.course.bank(spot.s, spot.side).edge : this.course.SHORE) + (this.wave(x, z, 0.06) - 0.5) * 1.6 * (1 - this.setting.quay(spot.s, spot.side)); }
+  private inland(x: number, z: number, spot = this.course.nearest(x, z)) { return this.setting.openSea ? -99 : spot.far - (spot.far < 40 ? this.course.bank(spot.s, spot.side).edge : this.course.SHORE) + (this.wave(x, z, 0.06) - 0.5) * 1.6 * (1 - this.setting.quay(spot.s, spot.side)); }
   /** Height of the snow; `rim` is lower where the pack ice ends. */
   private ground(x: number, z: number, rim = 1, spot = this.course.nearest(x, z), d = this.inland(x, z, spot)) {
+    if (this.setting.openSea) return 0;
     const rough = spot.far < 60 ? 1 - 0.93 * this.setting.level(spot.s, spot.side < 0 ? -1 : 1) * (1 - smooth(48, 60, spot.far)) : 1;
     // The picture is too rough for hills from near by, so they come from a wider average.
     const soft = (x: number, z: number) => { let sum = 0; for (const [a, b] of AROUND) sum += this.wave(x + a, z + b, 0.017); return sum / 9; };
@@ -186,7 +190,7 @@ export class World {
     const W = 384, H = 304, K = 4, x = -188, z = -152, w = 375, h = 295, far = 7, line = 1.2, rough = new Float32Array(W * H * 2), data = new Uint8Array(W * H * K * K * 4);
     for (let j = 0, n = 0; j < H; j++, await breathe()) for (let i = 0; i < W; i++, n += 2) {
       const px = x + ((i + 0.5) / W) * w, pz = z + ((j + 0.5) / H) * h; let d = -this.inland(px, pz); rough[n + 1] = Math.max(0, Math.min(1, d / far)) * 255;
-      if (d > 0) for (const o of this.course.GROWLERS) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
+      if (d > 0 || this.setting.openSea) for (const o of this.course.GROWLERS) d = Math.min(d, Math.hypot(o.x - px, o.z - pz) - o.radius * 0.95);
       if (d > 0) for (const r of this.course.RAMPS) { const { along, across } = onRamp(r, px, pz); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(along) - RAMP.half * 0.95), Math.max(0, Math.abs(across) - RAMP.wide * 0.95))); }
       rough[n] = Math.max(0, Math.min(1, d / far)) * 255;
     }
@@ -337,7 +341,7 @@ export class World {
   draw(renderer: WebGPURenderer, camera: Camera) { if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else wipe(renderer); renderer.render(this.scene, camera); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
-    const waves = falls.filter((f) => f.t > 0); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
+    const waves = falls.filter((f) => f.t > 0 && !f.sea), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
     this.landscape.update(time, eye, height, falls, collapses, seconds);
     // A front that has come down throws no shadow any more; its rubble does, once it lies still.
     const fallen = collapses.map((t) => (t > 27 ? 2 : t > 4 ? 1 : 0)).join('').replace(/0+$/, ''); if (fallen !== this.fallen) { this.fallen = fallen; this.still.changed(); }

@@ -1,3 +1,5 @@
+import type { Sea } from './sea.ts';
+
 /** What a course is made of. All distances are in metres; boats race in the direction of the line. */
 export interface Plan {
   id: string; name: string;
@@ -9,6 +11,7 @@ export interface Plan {
   /** Ramps: place on the lap and metres to the right. */ ramps: readonly (readonly [number, number])[];
   /** Places on the lap with two fish each, `apart` metres to the left and the right of the middle. */ fish: readonly number[]; apart: number;
   /** Ice falls off the glacier and the cliffs here. */ calves: boolean;
+  /** Waves that never stop, on a course over open sea. */ sea?: Sea;
 }
 export interface Block { kind: string; part: number; side: number; half: number; radius: number; turn?: number; high: number }
 export const SAMPLES = 512;
@@ -143,5 +146,5 @@ export function makeCourse(plan: Plan) {
   ];
   /** Two fish at each place, one left and one right of the middle. While one of the two is under water, the other one is in the air. */
   const FISH: readonly FishSpot[] = plan.fish.flatMap((part, n) => [-plan.apart, plan.apart].map((side, k) => { const s = part * LENGTH; return { s, side, a: pointAt(s - 1.5, side - 2.6), b: pointAt(s + 1.5, side + 2.6), shift: n * 47 + k * (PERIOD / 2) }; }));
-  return { id: plan.id, name: plan.name, calves: plan.calves, LENGTH, LANE, SHORE, LINE, HEADLANDS, GROWLERS, RAMPS, OBSTACLES, FISH, wrap, between, pointAt, locate, bank, slushFrom, nearest, distanceToLine };
+  return { id: plan.id, name: plan.name, calves: plan.calves, sea: plan.sea, LENGTH, LANE, SHORE, LINE, HEADLANDS, GROWLERS, RAMPS, OBSTACLES, FISH, wrap, between, pointAt, locate, bank, slushFrom, nearest, distanceToLine };
 }
