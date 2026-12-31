@@ -2,6 +2,7 @@
  * Review pictures of the built game: the same moments, seeds and cameras for every commit, so that two commits can be laid side by side.
  * The way to a moment is drawn small and only the picture itself at full size; a software adapter would need minutes otherwise.
  *
+ * LOOK_BACKEND=webgl2 takes them with the older renderer instead.
  * LOOK_SHOTS=spawn,splash takes only those moments, and drives no further than the last of them.
  *
  *   LOOK_OUT=/tmp/before LOOK_LIGHTS=daylight,overcast LOOK_SCENES=spawn,run LOOK_QUALITY=high \
@@ -18,7 +19,7 @@ import { DT } from '../src/simulation/constants';
 import { driveTape, startReplay } from './replay-harness';
 import { environment, join, mkdir, writeFile } from './visual-capture-io.mjs';
 
-const { LOOK_OUT = 'test-results/look-pictures', LOOK_LIGHTS = 'daylight', LOOK_SCENES = '', LOOK_QUALITY = 'high', LOOK_SIZE = '1920x1080', LOOK_PORT = '4173', LOOK_SHOTS = '' } = environment;
+const { LOOK_OUT = 'test-results/look-pictures', LOOK_LIGHTS = 'daylight', LOOK_SCENES = '', LOOK_QUALITY = 'high', LOOK_SIZE = '1920x1080', LOOK_PORT = '4173', LOOK_SHOTS = '', LOOK_BACKEND = 'webgpu' } = environment;
 const [width, height] = LOOK_SIZE.split('x').map(Number) as [number, number];
 const SMALL = { width: 160, height: 90 };
 
@@ -76,7 +77,7 @@ const SCENES: Record<string, () => Scene> = {
   },
 };
 
-type Driver = Window & { arcticLeap: { graphics(): { gpuFramesCompleted?: number; gpuFailure?: string | null } }; gpu10Frame(delta: number): void };
+type Driver = Window & { arcticLeap: { graphics(): { backend?: string; gpuFramesCompleted?: number; gpuFailure?: string | null } }; gpu10Frame(delta: number): void };
 
 /** One more picture of the same moment at this size. */
 async function draw(page: Page, size: { width: number; height: number }) {
@@ -85,6 +86,7 @@ async function draw(page: Page, size: { width: number; height: number }) {
     const h = window as unknown as Driver;
     window.dispatchEvent(new Event('resize'));
     await new Promise((resolve) => setTimeout(resolve, 100));
+    if (document.querySelector('#game canvas') && h.arcticLeap.graphics().backend !== 'webgpu') { h.gpu10Frame(0); h.gpu10Frame(0); return; }
     // The first picture may still be of the old size.
     for (let i = 0; i < 2; i++) {
       const before = h.arcticLeap.graphics().gpuFramesCompleted ?? 0;
@@ -107,14 +109,14 @@ for (const light of LOOK_LIGHTS.split(',') as LightName[]) for (const name of LO
     const planned = SCENES[name]!(), shots = LOOK_SHOTS ? planned.shots.filter((s) => LOOK_SHOTS.split(',').includes(s.name)) : planned.shots;
     test.skip(!shots.length, 'None of the asked moments is in this scene');
     const scene = { ...planned, shots, tape: planned.tape.slice(0, Math.max(1, shots.at(-1)!.tick)) };
-    const { identity } = await startReplay(page, { seed: scene.seed, quality: LOOK_QUALITY as QualityName, light, expectedBackend: 'webgpu', backendParameters: { backend: 'webgpu', camera: 'auto' } });
+    const { identity } = await startReplay(page, { seed: scene.seed, quality: LOOK_QUALITY as QualityName, light, expectedBackend: LOOK_BACKEND as 'webgpu' | 'webgl2', backendParameters: { backend: LOOK_BACKEND, camera: 'auto' } });
     await mkdir(LOOK_OUT, { recursive: true });
     await page.evaluate(() => { const sheet = new CSSStyleSheet(); sheet.replaceSync('#stats { visibility: hidden !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; });
     await driveTape(page, identity.course, scene.tape, {
       ticks: scene.shots.map((s) => s.tick),
       async at(tick) {
         await draw(page, { width, height });
-        const file = `${light}-${scene.shots.find((s) => s.tick === tick)!.name}-${LOOK_QUALITY}`;
+        const file = `${light}-${scene.shots.find((s) => s.tick === tick)!.name}-${LOOK_QUALITY}${LOOK_BACKEND === 'webgpu' ? '' : '-' + LOOK_BACKEND}`;
         await writeFile(join(LOOK_OUT, file + '.png'), await page.screenshot({ timeout: 90_000 }));
         await draw(page, SMALL);
       },
