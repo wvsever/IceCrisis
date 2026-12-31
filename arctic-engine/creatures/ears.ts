@@ -1,5 +1,6 @@
-import { Quaternion, Vector3, type Object3D } from 'three';
-import { clamp } from '../simulation/math';
+import { MathUtils, Quaternion, Vector3, type Object3D } from 'three';
+
+const { clamp } = MathUtils;
 
 /** A short, smooth ear adjustment within a longer quiet interval. Independent of particle RNG. */
 export function earFlick(time: number, side: 0 | 1): number {

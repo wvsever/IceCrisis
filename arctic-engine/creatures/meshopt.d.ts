@@ -1,4 +1,4 @@
-/** The part of the simplifier in Three.js that the game uses; @types/three does not describe it. */
+/** The part of the simplifier in Three.js that this module and the games use; @types/three does not describe it. */
 declare module 'three/examples/jsm/libs/meshopt_simplifier.module.js' {
   export const MeshoptSimplifier: {
     readonly ready: Promise<void>;

@@ -17,7 +17,10 @@ export class BearLook {
   private readonly world = new Quaternion();
   private readonly none = new Quaternion();
 
-  constructor(private readonly model: Object3D) {
+  private readonly model: Object3D;
+
+  constructor(model: Object3D) {
+    this.model = model;
     for (const [name, share] of SHARES) {
       const joint = model.getObjectByName(name);
       if (joint) this.joints.push({ joint, share, pose: joint.quaternion.clone() });

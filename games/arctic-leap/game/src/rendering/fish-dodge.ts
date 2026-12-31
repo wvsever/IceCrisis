@@ -3,7 +3,7 @@ import { FISH, GRAVITY } from '../simulation/constants';
 import { fishPose, type Fish } from '../simulation/course';
 import type { Vec3 } from '../simulation/math';
 import { FISH_LENGTH } from '../simulation/shapes';
-import type { Limb } from './bear-body';
+import type { Limb } from '../../../../../arctic-engine/creatures/body.ts';
 
 /** Half the height of a fish with its fins, and a little air. */
 const GIRTH = 0.095;

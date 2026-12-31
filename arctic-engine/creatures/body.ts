@@ -1,6 +1,6 @@
 import { Vector3, type Object3D } from 'three';
 
-/** A rounded stick: every point within `radius` of the line from `a` to `b`. */
+/** A rounded stick: every point within `radius` of the line between `a` and `b`. */
 export interface Limb { readonly a: Vector3; readonly b: Vector3; readonly radius: number }
 
 type End = readonly [joint: string, along: number];
