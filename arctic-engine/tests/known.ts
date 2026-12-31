@@ -34,7 +34,6 @@ export const BETWEEN_GAMES: readonly string[] = [
   'games/common/view/tracks.ts -> games/ice-race/src/view/film.ts',
   'games/common/view/tracks.ts -> games/ice-race/src/view/noise.ts',
   'games/common/view/tracks.ts -> games/ice-race/src/view/picture.ts',
-  'games/common/view/water.ts -> games/ice-race/src/view/water-waves.ts',
   'games/common/view/weather.ts -> games/ice-race/src/view/noise.ts',
   'games/last-bear-standing/e2e/still.ts -> games/ice-race/src/view/picture.ts',
   'games/last-bear-standing/e2e/still.ts -> games/ice-race/src/view/renderer.ts',

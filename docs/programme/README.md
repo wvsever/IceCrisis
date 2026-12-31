@@ -16,7 +16,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1; the first move: AE-10 step 1 | In progress: package, contracts and the check on imports merged in [#965](https://github.com/wvsever/IceCrisis/pull/965); the first drawing files are in the engine |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | AE-01 | Waiting |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | AE-01 | Waiting |
-| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-01, AE-03 | Waiting |
+| [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-01, AE-03 | Under way: Ice Race and the games on foot share the surface of the water |
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-01, AE-03 | Waiting |
 | [AE-05A](statements/AE-05A.md) | One last pass | AE-01, AE-10 | Waiting |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-01, AE-03 | Waiting |
