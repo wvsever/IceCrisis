@@ -15,6 +15,7 @@ import { gamepad } from './pad.ts';
 import { LapBook } from './laps.ts';
 import { call, get, newHud, ordinal, showLaps, showLoading, showRace, showRoom, text, time as clock } from './ui.ts';
 import { AIR } from './view/air.ts';
+import { comb, FUR, warm } from './view/fur.ts';
 import { BoatView, spreadNames } from './view/boat.ts';
 import { Shoal } from './view/fish.ts';
 import { loadModels, type Models } from './view/models.ts';
@@ -113,6 +114,7 @@ if ((query.has('debug') || captureMode) && query.get('mirror') === '0') MIRROR.o
 if ((query.has('debug') || captureMode) && query.get('live') === '0') LIVE.on = false;
 if ((query.has('debug') || captureMode) && query.get('spray') === '0') SPRAY.on = false;
 if ((query.has('debug') || captureMode) && query.get('air') === '0') AIR.on = false;
+const furry = !(query.has('debug') || captureMode) || query.get('fur') !== '0';
 if (query.has('debug') || captureMode) for (const part of Object.keys(PICTURE) as (keyof typeof PICTURE)[]) if (query.get(part) === '0') PICTURE[part] = false;
 const LOSSES = 'ice-race:graphics', MEMORY = 10 * 60_000;
 /** When the graphics card was lost in this tab, as far as that still matters. */
@@ -302,7 +304,7 @@ function frame(stamp: number) {
   try {
     world.update(now, camera.position, focus, graphics.canvas.height, falls, collapses, seconds, { tick: race ? race.tick - 1 + part : 0, boats: race?.boats ?? [], ...(race && watched >= 0 ? { own: watched } : {}) });
     if (!stage.open) return;
-    world.draw(graphics.renderer, camera); frames++;
+    comb(graphics.renderer, camera, now, seconds); world.draw(graphics.renderer, camera); frames++;
   } catch (e) { console.error(e); return lost('The race could not be drawn.', true); }
   if (stage.shoal && !stage.drawn) { stage.drawn = drawn = true; ready(); }
 }
@@ -340,7 +342,7 @@ async function make(to: Course) {
     // One boat of each kind stays behind the scenes, so the programs for boats are kept.
     const props = new Group(), fish = over?.fish(m) ?? new Shoal(to, m, spray); props.add(fish.root); if (!over) props.add(m.floe, m.berg, distant(m));
     for (const mine of [true, false]) { const v: Racer = over?.racer(m, 'Ice Race', 0, mine) ?? new BoatView(m, foam, 'Ice Race', 0, mine); props.add(v.root); if (v.wake) props.add(v.wake.mesh); }
-    await prepare(g.renderer, props, camera, w.scene);
+    warm(g.renderer); await prepare(g.renderer, props, camera, w.scene);
     w.furnish(m); w.scene.add(fish.root); s.shoal = fish; models = m;
   });
   await Promise.all([landscape, furniture]);
@@ -350,7 +352,7 @@ async function show(loading: Promise<Models | null>) {
   furnishing = loading;
   // Building the landscape holds up the page. Someone who comes back in a race first gets their boat again, as it is kept for only two seconds.
   if (connection) await Promise.race([welcome, new Promise((done) => setTimeout(done, 1500))]);
-  const g = graphics = await opening; void g.lost.then((why) => lost(why)); resize();
+  const g = graphics = await opening; FUR.on = furry && g.backend === 'webgpu'; void g.lost.then((why) => lost(why)); resize();
   // Before the first picture there is still time for another way to draw.
   void g.fault.then((what) => { fault = what; if (!drawn) lost(what, true); });
   await build(course);

@@ -10,6 +10,7 @@ export interface Racer {
   readonly root: Object3D;
   /** The name over it, and how far that was lifted to stay readable. */ readonly tag: Sprite | null; lifted: number;
   /** How high waves carry it. */ readonly lift: number;
+  /** Where its bear looks besides, in radians to the left. */ glance: number;
   /** What it leaves behind it in the water. */ readonly wake?: { readonly mesh: Object3D; clear(): void };
   update(course: Course, pose: Pose, boat: Boat, time: number, seconds: number, eye: Vector3, falls: readonly Fall[]): Moments;
   dispose(): void;

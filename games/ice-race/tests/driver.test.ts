@@ -22,3 +22,11 @@ describe('the bear at the wheel', () => {
     expect(at('pawL').distanceTo(a.pawL)).toBeGreaterThan(0.3); expect(at('forearmL').distanceTo(a.elbow)).toBeGreaterThan(0.05); expect(at('footL').distanceTo(a.foot)).toBe(0);
   });
 });
+
+it('keeps its paws on the wheel while it looks around and leans against the engine', () => {
+  const driver = new Driver({ scene: bones(), animations: [new AnimationClip('idle', 1, [])] }, false), at = (name: string) => { driver.root.updateMatrixWorld(true); return driver.root.getObjectByName(name)!.getWorldPosition(new Vector3()); };
+  for (const helm of [-1, -0.4, 0, 0.7, 1]) for (const brace of [-1, 1]) {
+    driver.steer(helm); const want = [at('pawL'), at('pawR')], head = at('head');
+    driver.look(helm, 0.6, brace, 0, true); [at('pawL'), at('pawR')].forEach((p, n) => expect(p.distanceTo(want[n]!)).toBeLessThan(0.03)); expect(at('head').distanceTo(head)).toBeGreaterThan(0.01);
+  }
+});

@@ -1,9 +1,13 @@
-import { AnimationMixer, Group, Mesh, Quaternion, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
+import { AnimationMixer, Group, Mesh, Quaternion, SkinnedMesh, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { Models } from './models';
+import { breath } from './breath.ts';
+import { Forms } from './bear-forms.ts';
+import { FUR, Fur } from './fur.ts';
+import type { Models } from './models.ts';
 
 const SIZE = 1.75, RIGHT = new Vector3(1, 0, 0), UP = new Vector3(0, 1, 0), AHEAD = new Vector3(0, 0, 1);
 
+const SIDES = [['L', 1], ['R', -1]] as const, goal = new Vector3();
 /** Height of the floor in a boat. */
 export const FLOOR = 0.12;
 /** What the bear steers with, measured from the floor under it: where its left paw holds it (the right one mirrors that), the line that it turns around, and how far it turns at full helm, in radians. */
@@ -20,14 +24,18 @@ const known = new WeakMap<Object3D, Map<Hold, Arms>>();
 export class Driver {
   readonly root = new Group();
   private readonly model: Object3D;
-  private readonly rest = new Map<Object3D, Quaternion>();
+  private readonly rest = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>();
+  private air: ReturnType<typeof breath> | null = null;
 
-  private readonly found = new Map<string, Object3D | undefined>();
+  /** Real fur, where the graphics can do that. */
+  readonly fur: Fur | null = null; private readonly forms: Forms;
   private upright?: Quaternion;
   private readonly arms: { bone: Object3D; places: Quaternion[] }[];
+  private readonly grip: Hold;
 
-  /** The fur costs a lot to draw, so only the player's own bear has it. */
-  constructor(bear: Models['bear'], fur: boolean, hold: Hold = WHEEL) {
+  /** Without real fur, only the player's own bear has the fur of the model, as that costs a lot to draw. */
+  constructor(bear: Models['bear'], mine: boolean, hold: Hold = WHEEL) {
+    this.grip = hold;
     const model = this.model = clone(bear.scene);
     const mixer = new AnimationMixer(model); mixer.clipAction(bear.animations.find((a) => a.name === 'idle')!).play(); mixer.update(0);
     model.traverse((o) => {
@@ -35,13 +43,13 @@ export class Driver {
       if (!(o instanceof Mesh)) return;
       const m = o.material as MeshStandardMaterial; m.envMapIntensity = 0.7;
       o.receiveShadow = true; o.castShadow = m.name !== 'bear-fur';
-      if (m.name === 'bear-fur') { m.alphaTest = 0.4; o.visible = fur; }
+      if (m.name === 'bear-fur') { m.alphaTest = 0.4; o.visible = mine && !FUR.on; }
     });
     model.scale.setScalar(SIZE);
     this.root.add(model);
     // Upright: the whole bear leans back, then its hind paws are put on the floor and its front paws on the wheel.
     model.rotation.x = -0.95; model.position.set(0, 0.29 * SIZE, 0.58 * SIZE - 0.62);
-    for (const [side, x] of [['L', 1], ['R', -1]] as const) {
+    for (const [side, x] of SIDES) {
       this.reach([`shin${side}`, `thigh${side}`], `foot${side}`, new Vector3(0.24 * x, 0.15, -0.68)); this.aim(`foot${side}`, `toes${side}`, new Vector3(0.1 * x, -0.3, 1));
     }
     this.bend('neck1', 0.32); this.bend('neck2', 0.26); this.bend('head', 0.2);
@@ -51,6 +59,8 @@ export class Driver {
     this.arms = arms[0]!.map(([name], k) => ({ bone: this.bone(name)!, places: arms.map((a) => a[k]![1]) }));
     this.steer(0);
     model.traverse((o) => this.rest.set(o, o.quaternion.clone()));
+    if (FUR.on) { let skin: SkinnedMesh | undefined; model.traverse((o) => { if (o instanceof SkinnedMesh && (o.material as MeshStandardMaterial).name === 'bear-coat') skin = o; }); if (skin) this.fur = new Fur(this.root, skin, SIZE, mine); }
+    const skins: SkinnedMesh[] = []; model.traverse((o) => { if (o instanceof SkinnedMesh && (o.material as MeshStandardMaterial).name !== 'bear-fur') skins.push(o); }); this.forms = new Forms(skins, SIZE, !!this.fur);
   }
 
   /** Between the jaws, in the world. */
@@ -76,22 +86,35 @@ export class Driver {
     const at = Math.max(0, Math.min(PLACES - 1, ((helm + 1) / 2) * (PLACES - 1))), n = Math.min(PLACES - 2, Math.floor(at));
     for (const { bone, places } of this.arms) bone.quaternion.slerpQuaternions(places[n]!, places[n + 1]!, at - n);
   }
-  /** Looks into the bend; `helm` is -1 to 1, right is positive. */
-  look(helm: number) {
-    for (const [name, part] of [['neck1', 0.12], ['neck2', 0.16], ['head', 0.22]] as const) { const b = this.bone(name); if (b) { b.quaternion.copy(this.rest.get(b)!); this.turn(b, UP, -helm * part); } }
+  /**
+   * Looks into the bend; `helm` is -1 to 1, right is positive. `gaze`: where it looks besides, in radians to the left. `brace`: how hard the boat speeds
+   * up, 1, or brakes, -1; the back bends against that. It comes after `steer`: seen from near by (`close`) the paws then find the wheel again.
+   */
+  look(helm: number, gaze: number, brace: number, time: number, close: boolean) {
+    const back = -brace * 0.1 + Math.sin(time * 2.6) * 0.012, chest = this.bone('chest'); if (chest) this.turn(chest, RIGHT, back);
+    for (const [name, part, yaw, nod] of [['neck1', 0.12, 0.2, back * -0.3], ['neck2', 0.16, 0.26, back * -0.3], ['head', 0.22, 0.34, back * -0.4 + Math.abs(gaze) * 0.05]] as const) {
+      const b = this.bone(name); if (!b) continue; b.quaternion.copy(this.rest.get(b)!); this.turn(b, RIGHT, nod); this.turn(b, UP, gaze * yaw - helm * part);
+    }
+    const { paw, middle, axis, turn } = this.grip;
+    if (close) { this.root.updateWorldMatrix(true, true); for (const [side, x] of SIDES) this.reach([`forearm${side}`, `upperarm${side}`], `paw${side}`, this.root.localToWorld(goal.set(paw.x * x, paw.y, paw.z).sub(middle).applyAxisAngle(axis, helm * turn).add(middle)), 3); }
   }
+  /** From how far it is seen decides how much of it is drawn. */
+  seen(far: number) { this.forms.seen(far); }
+  dispose() { this.fur?.dispose(); this.forms.dispose(); }
+  /** Its breath shows in the cold air. */
+  breathe(time: number, fast: number) { if (!this.air) { this.air = breath(); this.root.add(this.air.mesh); } this.air.update(this.root.worldToLocal(this.mouth(goal)), time, fast); }
   // The loader removes dots from names.
-  private bone(name: string) { if (!this.found.has(name)) this.found.set(name, this.model.getObjectByName(name)); return this.found.get(name); }
+  private bone(name: string) { let b = this.bones.get(name); if (!b) { b = this.model.getObjectByName(name); if (b) this.bones.set(name, b); } return b; }
   private bend(name: string, angle: number) { const b = this.bone(name); if (b) this.turn(b, RIGHT, angle); }
   /** Turns two bones until the end of the limb is at a point. */
-  private reach(chain: string[], end: string, goal: Vector3) {
-    for (let n = 0; n < 30; n++) for (const name of chain) this.swing(this.bone(name), this.bone(end), (from) => goal.clone().sub(from));
+  private reach(chain: string[], end: string, goal: Vector3, times = 30) {
+    for (let n = 0; n < times; n++) for (const name of chain) this.swing(this.bone(name), this.bone(end), (from) => goal.clone().sub(from));
   }
   /** Points a bone, seen to its child, in a direction. */
   private aim(name: string, child: string, direction: Vector3) { this.swing(this.bone(name), this.bone(child), () => direction.clone()); }
   private swing(b: Object3D | undefined, end: Object3D | undefined, to: (from: Vector3) => Vector3) {
     if (!b || !end) return;
-    this.root.updateMatrixWorld(true);
+    b.updateWorldMatrix(true, true);
     const from = b.getWorldPosition(new Vector3()), now = end.getWorldPosition(new Vector3()).sub(from).normalize(), turn = new Quaternion().setFromUnitVectors(now, to(from).normalize());
     const above = b.parent!.getWorldQuaternion(new Quaternion());
     b.quaternion.premultiply(above.clone().invert().multiply(turn).multiply(above));
