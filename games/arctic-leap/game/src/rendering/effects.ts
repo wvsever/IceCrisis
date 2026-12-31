@@ -1,6 +1,7 @@
 import { Group, InstancedBufferGeometry, Mesh, PlaneGeometry, Vector2, Vector4 } from 'three';
 import type { ComputeBursts } from './effects/burst-compute';
-import { spindriftRadius, type Spindrift } from './effects/spindrift-compute';
+import type { Spindrift } from './effects/spindrift-compute';
+import { spindriftRadius } from './effects/spindrift-support';
 import type { Moment, Paw } from '../feedback/moments';
 import type { SwimWake } from '../feedback/swim-wake';
 import { directionToWorld, floePose, floeTop, toLocal, toWorld, type Course, type FloePose } from '../simulation/course';
