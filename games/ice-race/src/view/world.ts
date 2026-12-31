@@ -1,12 +1,12 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RGFormat, Scene, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Object3D,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
 import { heart, onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
-import { finished } from './film.ts';
+import { finished, SUN } from './film.ts';
 import { roomAt, rough } from './calving.ts';
 import { iceMaterial } from './ice.ts';
 import type { Models } from './models.ts';
@@ -14,10 +14,11 @@ import { NOISE } from './noise.ts';
 import type { Landscape, Setting } from './setting.ts';
 import { skyMaterial } from './sky.ts';
 import type { Spray } from './spray.ts';
+import { shadeEverything, show, Still, SunShadow } from './still.ts';
 import { FALLS } from './swell.ts';
 import { waterMaterial, type Shore } from './water.ts';
 
-const SUN = new Vector3(-0.55, 0.42, -0.5).normalize(), UP = new Vector3(0, 1, 0);
+const UP = new Vector3(0, 1, 0);
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** The chequered cloth over the start. */
@@ -35,7 +36,7 @@ function bannerCloth() {
 export class World {
   readonly scene = new Scene();
   readonly noise = NOISE;
-  private readonly sun = new DirectionalLight(0xffdcae, 3);
+  private readonly sun = new DirectionalLight(0xffe3c0, 4.3);
   private readonly ice = iceMaterial(this.noise, { light: 0xbfe6f0, deep: 0x2a7da6, glow: 0.07 });
   /** Old ice without air in it: darker and without snow. */
   private readonly clear = iceMaterial(this.noise, { snow: 0.25, light: 0x9fdcec, deep: 0x1d6f9c, glow: 0.16 });
@@ -47,26 +48,35 @@ export class World {
   private readonly sky: ReturnType<typeof skyMaterial>;
   private readonly dome: Mesh;
   private readonly floes: Object3D[] = [];
+  /** The shadows and the sky light of all that stands still. */
+  private readonly still: Still;
+  private fallen = '';
   private seed = 5;
 
   constructor(renderer: WebGPURenderer, setting: Setting, spray: Spray, sound: Sound) {
     const { scene } = this; this.setting = setting; this.course = setting.course;
     scene.fogNode = finished();
-    this.sky = skyMaterial(this.noise, SUN);
+    shadeEverything(renderer);
+    this.sky = skyMaterial(renderer);
     this.dome = new Mesh(new SphereGeometry(700, 48, 24), this.sky.material); this.dome.renderOrder = -1;
-    const skies = new Scene(), light = new Mesh(this.dome.geometry, skyMaterial(this.noise, SUN, true).material); skies.add(light);
-    const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
+    const skies = new Scene(), light = new Mesh(this.dome.geometry, skyMaterial(renderer, true).material); skies.add(light);
+    const pmrem = new PMREMGenerator(renderer); scene.environment = pmrem.fromScene(skies, 0, 1, 2000).texture; scene.environmentIntensity = 1.15; pmrem.dispose(); light.material.dispose();
     scene.add(this.dome);
 
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.05;
-    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
-    scene.add(this.sun, this.sun.target, new HemisphereLight(0xc8e4f5, 0x5d8296, 0.7));
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.05;
+    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
+    scene.add(this.sun, this.sun.target);
 
     this.water = waterMaterial(this.noise, this.shore());
     for (const g of this.sea()) { const sea = new Mesh(g, this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = new Mesh(this.packIce(), iceMaterial(this.noise, { light: 0xbfe6f0, deep: 0x2a7da6, glow: 0.07, bare: true })); pack.receiveShadow = pack.castShadow = true; scene.add(pack);
     this.slush(); this.ridges(); this.growlers();
     this.landscape = setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth() }); scene.add(this.landscape.root);
+    this.still = new Still(this.course, SUN, pack);
+    // The mountains stand around everything, so the map around the player leaves them out.
+    const far: Object3D[] = []; this.landscape.root.traverse((o) => { if (!(o instanceof Mesh) || o instanceof InstancedMesh) return; const g = o.geometry as BufferGeometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius > 300) { o.receiveShadow = true; far.push(o); } });
+    this.still.add(scene.children.filter((o) => o !== this.dome && o !== this.sun && o !== this.sun.target), far);
+    this.sun.shadow.shadowNode = new SunShadow(this.sun, this.still);
   }
 
   private random() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
@@ -180,7 +190,7 @@ export class World {
 
   /** Adds what comes from the model files. */
   furnish(models: Models) {
-    const { distanceToLine, RAMPS, SHORE } = this.course, { isBuilt, isTaken } = this.setting;
+    const { distanceToLine, RAMPS, SHORE } = this.course, { isBuilt, isTaken } = this.setting, before = this.scene.children.length;
     for (const r of RAMPS) {
       const o = models.floe.clone(), stand = new Group(); o.traverse((m) => { if (m instanceof Mesh) m.castShadow = m.receiveShadow = true; });
       // The model is longest along x, which points down the ramp here.
@@ -195,11 +205,15 @@ export class World {
       placed.push([x, z]); put(x, z, s, -0.4);
     }
     for (let n = 0; n < 12; n++) { const a = (n / 12) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90; put(Math.cos(a) * r, Math.sin(a) * r, 1.8 + this.random() * 1.8, -2); }
+    this.still.add(this.scene.children.slice(before));
   }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number) {
     const waves = falls.filter((f) => f.t > 0); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
     this.landscape.update(time, eye, height, falls, collapses, seconds);
+    // A front that has come down throws no shadow any more; its rubble does, once it lies still.
+    const fallen = collapses.map((t) => (t > 27 ? 2 : t > 4 ? 1 : 0)).join('').replace(/0+$/, ''); if (fallen !== this.fallen) { this.fallen = fallen; this.still.changed(); }
+    show(this.still);
     this.sky.time.value = time; this.water.time.value = time;
     this.dome.position.copy(eye);
     this.floes.forEach((f, n) => {
@@ -208,6 +222,6 @@ export class World {
     });
     // The shadow map moves in whole steps, so edges do not crawl.
     const grid = 52 / 2048 * 16, x = Math.round(focus.x / grid) * grid, z = Math.round(focus.z / grid) * grid;
-    this.sun.target.position.set(x, 0, z); this.sun.position.set(x, 0, z).addScaledVector(SUN, 60);
+    this.sun.target.position.set(x, 0, z); this.sun.position.set(x, 0, z).addScaledVector(SUN, 120);
   }
 }
