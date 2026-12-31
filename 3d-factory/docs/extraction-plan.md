@@ -70,4 +70,4 @@ Frost evidence was copied on the same day: 214 archives that documents, issues o
 
 The README beside the copies lists what was not copied, such as test builds.
 
-The shared project files are a working copy and not a home. This is too much for Git. Where the evidence goes is a question for the owner; the proposal is a GitHub pre-release that holds evidence only and is marked as such. The FR2 workflows that name a run by number stop working on those dates in any case.
+The evidence is too much for Git. The owner decided on 31 December 2026 that it stays in the shared project files and is not published. GitHub workflows and agents outside the project cannot reach it there. The FR2 workflows that name a run by number therefore stop working on those dates, and AF-R01 retires them or gives them newly produced inputs.

@@ -80,7 +80,7 @@ New regressions get a row with: first bad commit, game, view or test, owner, sta
 | The engine becomes a framework | Two users before anything moves; no central class; INT-01 reads for it |
 | Pull requests pass alone and break `main` together | Daily run of all games (CI-01) |
 | A shared change slows a game | Timers by pass; one measurement for each game after its migration |
-| Originals disappear with CI artifacts | [Saved copies](../../3d-factory/docs/extraction-plan.md#originals-to-keep) need a lasting home |
+| Originals disappear with CI artifacts | [Saved copies](../../3d-factory/docs/extraction-plan.md#originals-to-keep) are in the shared project files, where the owner keeps the Frost evidence. Workflows cannot read them there |
 | Runners are full | At most two workstreams with Arctic Leap suites at once |
 
 ## Questions for the owner
@@ -90,7 +90,8 @@ Nothing waits for these except where it says so. Until there is an answer, the l
 | Question | Why | Until then |
 |---|---|---|
 | Is the editable Blender file of the approved bear still on the computer that built it? | It is not in the repository. Without it the approved bear can be used, not edited | Work goes on with Frost and the Linux baseline |
-| May the saved Frost evidence (2.5 GB that is referred to, 3.3 GB that is not) go into a GitHub pre-release that is marked as evidence only? It would be public, as the repository is | The originals expire in January 2027 | It stays in the shared project files |
 | May workflows of finished bear experiments be deleted? Results and history stay | 34 workflows, many edits for every move | CI-01 prepares the pull request and waits |
 | Shall `main` require one check before a merge? | Nothing stops a red merge today | It stays a habit |
 | May about 600 branches of merged pull requests be deleted? | It makes real work easier to find | Nothing is deleted |
+
+Answered on 31 December 2026: the saved Frost evidence stays in the shared project files only, and nothing of it is published.

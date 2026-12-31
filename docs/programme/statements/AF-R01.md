@@ -31,7 +31,7 @@ Not yours:
 
 ## Deliverables
 
-- **Step 0, with a date:** commit the saved masters with their record, using the lossless transfer of the root AGENTS.md. The archive and its manifest are in the shared project files under `refac-00/bear-master/`. The Linux baseline bear is not the approved bear. The Frost evidence that expires is copied to `refac-00/frost-evidence/`; put it where the owner decides. Before 29 January 2027, retire the FR2 workflows that download a run by number, or give them a lasting source.
+- **Step 0, with a date:** commit the saved masters with their record, using the lossless transfer of the root AGENTS.md. The archive and its manifest are in the shared project files under `refac-00/bear-master/`. The Linux baseline bear is not the approved bear. The Frost evidence that expires is copied to `refac-00/frost-evidence/`; the owner decided that it stays there and is not published. GitHub workflows cannot read the project files, so before 29 January 2027 retire the FR2 workflows that download a run by number, or give them newly produced inputs.
 - **Step 1:** Blender setup to `tools/`.
 - **Step 2:** own pinned mesh simplifier.
 - **Step 3:** one helper for the repository root. Places found: `produce.py`, `pb11_assemble.py`, `pb11_recover.py`, `runtime_preview.py`, `publish_candidate.py`, `claims.py`, `verify_acceptance.py`, `structural_ci_scope.py`, `optimize_glb.cjs`, `pb11_baseline.cjs`, `polar_bear_stages.cjs`. Search again. List every module that code outside the factory imports.
