@@ -17,7 +17,7 @@ import { SLOPES } from '../slopes.ts';
 import { place } from '../../../../../arctic-engine/gpu/order.ts';
 import { QUIET, type Landscape } from '../setting.ts';
 import { skyMaterial } from '../../../../../arctic-engine/sky/sky.ts';
-import { shadeEverything, show, Still, SunShadow } from '../still.ts';
+import { shadeEverything, show, Still, SunShadow } from '../../../../../arctic-engine/light/still.ts';
 import { skyLight } from '../world.ts';
 import { heightsOf, SnowGround } from './ground.ts';
 import { HungFish } from './hung.ts';

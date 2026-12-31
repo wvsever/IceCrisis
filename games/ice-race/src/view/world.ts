@@ -25,7 +25,7 @@ import { drawScene } from '../../../../arctic-engine/picture/picture.ts';
 import { QUIET, type Landscape, type Setting, type Traffic } from './setting.ts';
 import { skyMaterial } from '../../../../arctic-engine/sky/sky.ts';
 import type { Spray } from './spray.ts';
-import { shadeEverything, show, Still, SunShadow } from './still.ts';
+import { shadeEverything, show, Still, SunShadow } from '../../../../arctic-engine/light/still.ts';
 import { FoamField } from '../../../../arctic-engine/water/foam-field.ts';
 import { disc } from '../../../../arctic-engine/water/wave-trains.ts';
 import { SEA_TIME } from './ocean.ts';

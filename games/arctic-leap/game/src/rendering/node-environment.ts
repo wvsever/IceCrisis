@@ -17,7 +17,7 @@ import type { Quality } from './quality';
 import { SnowNodeMaterials } from './snow-node';
 import { ReliefPrints } from '../../../../../arctic-engine/ice/relief-prints.ts';
 import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
-import { StableSunShadow } from './stable-sun-shadow';
+import { StableSunShadow } from '../../../../../arctic-engine/light/stable-sun-shadow.ts';
 import { colourBelowSky, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, skyAboveWater, useNodeFilm } from './webgpu-lighting';
 
 /** Shared node-renderer environment composition. The scene owner still owns
