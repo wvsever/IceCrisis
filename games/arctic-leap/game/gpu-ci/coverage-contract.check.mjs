@@ -20,7 +20,13 @@ test('missing test, duplicate test, skipped test, wrong backend and invalid JSON
     x => x.tests.pop(),
     x => x.tests.push(x.tests[0]),
     x => { x.tests[0].attempts[0].status = 'skipped'; },
-    x => { x.tests[0].attempts[0].witnesses[0].body = '{"actual":"webgpu","status":"rendered"}'; },
+    x => {
+      // Derive the wrong backend from the selected witness, not inventory order.
+      const witness = x.tests[0].attempts[0].witnesses[0];
+      const value = JSON.parse(witness.body);
+      value.actual = value.actual === 'webgpu' ? 'webgl2' : 'webgpu';
+      witness.body = JSON.stringify(value);
+    },
     x => { x.tests[0].attempts[0].witnesses[0].body = '{'; },
     x => { x.head = null; },
     x => { x.tests[0].attempts.push(x.tests[0].attempts[0]); },
