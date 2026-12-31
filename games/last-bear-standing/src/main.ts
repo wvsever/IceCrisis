@@ -2,6 +2,7 @@ import { Group, MathUtils, Mesh, Vector3 } from 'three';
 import { centre, floeOf, RATE, TOP } from '../../common/sim/floes.ts';
 import { ADULT } from '../../common/sim/walker.ts';
 import { run, type Game } from '../../common/view/client.ts';
+import { release } from '../../common/view/ice.ts';
 import type { Result } from '../server/mode.ts';
 import { advance, icePart, newSurvival, phaseOf, TUNE, unpack, type Shapes, type State, type World } from './sim/survival.ts';
 import './style.css';
@@ -22,10 +23,10 @@ const game: Game<World, Shapes, State, Result> = {
     const seen = new Set<number>();
     for (const f of world.fish) {
       const ice = floeOf(world.field, f.on); if (!ice) continue; seen.add(f.id);
-      let g = fish.get(f.id); if (!g) { g = new Group(); const body = models.fish.scene.clone(); body.scale.setScalar(3); body.rotation.z = Math.PI / 2; body.traverse((o) => { if (o instanceof Mesh) o.castShadow = true; }); g.add(body); g.rotation.y = f.id * 2.4; stage.scene.add(g); fish.set(f.id, g); }
+      let g = fish.get(f.id); if (!g) { g = new Group(); const body = models.fish.scene.clone(); body.scale.setScalar(3); body.rotation.z = Math.PI / 2; body.traverse((o) => { if (o instanceof Mesh) o.castShadow = true; }); g.add(body); g.rotation.y = f.id * 2.4; g.userData.on = f.on; stage.scene.add(g); fish.set(f.id, g); }
       const c = centre(world.field, ice, world.tick), hop = Math.max(0, Math.sin(now * 7 + f.id) * Math.sin(now * 1.7 + f.id)); g.position.set(c.x + f.x, TOP + 0.13 + stage.ice.bob(world.field, ice, world.tick, now) + hop * 0.22, c.z + f.z); g.children[0]!.rotation.x = Math.sin(now * 14 + f.id) * 0.22;
     }
-    for (const [id, g] of fish) if (!seen.has(id)) { stage.scene.remove(g); fish.delete(id); if (world.bears.length && world.tick > 0 && world.bears[watched] && Math.hypot(g.position.x - pose(watched).x, g.position.z - pose(watched).z) < 2) sound.play('good'); }
+    for (const [id, g] of fish) if (!seen.has(id)) { stage.scene.remove(g); release(g); fish.delete(id); if (floeOf(world.field, g.userData.on as number) && world.bears.length && world.tick > 0 && world.bears[watched] && Math.hypot(g.position.x - pose(watched).x, g.position.z - pose(watched).z) < 2) sound.play('good'); }
   },
   hud({ world, mine, player, watched, big, sound }) {
     const now = Math.max(0, world.tick / RATE), left = world.out.filter((o) => !o).length, me = world.bears[mine], gone = mine >= 0 && !!world.out[mine], name = phaseOf(world.tick);
