@@ -50,9 +50,10 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const camera = new PerspectiveCamera(58, 1, 0.1, 2200), views = new Map<string, BearView>(), demo = game.demo(), pings: { from: number; what: Ping; x: number; z: number; until: number }[] = [];
   const note = (s: string) => { get('note').textContent = trouble || s; };
 
+  let welcomed = () => {}; const welcome = new Promise<void>((done) => { welcomed = done; });
   // The connection.
   const hear = (m: FromServer) => {
-    if (m.t === 'you') { me = m.id; pilot?.renew(); history.replaceState(null, '', `${location.pathname}${location.search}#${m.code}`); get('code').textContent = m.code; note(''); }
+    if (m.t === 'you') { me = m.id; welcomed(); pilot?.renew(); history.replaceState(null, '', `${location.pathname}${location.search}#${m.code}`); get('code').textContent = m.code; note(''); }
     else if (m.t === 'room') {
       const before = room?.phase; room = m as Room<R>;
       const mine = room.slots.indexOf(me), key = `${room.slots.join()}|${mine}`;
@@ -193,7 +194,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
 
     // Another match has other ice, though its floes may have the same numbers.
     const owner = live ? pilot : null; if (owner !== shownFor) { stage.ice.clear(); stage.tracks.clear(); shownFor = owner; }
-    stage.ice.update(field, tick, now, seconds, calm); stage.tracks.update(field, stage.ice, tick, now, camera.position); stage.update(now, seconds, camera, focus, game.storm(world), quality); sound.storm(game.storm(world));
+    stage.ice.update(field, tick, now, seconds, calm); stage.tracks.update(field, stage.ice, tick, now, camera.position); stage.shore.update(field, tick, camera.position); stage.update(now, seconds, camera, focus, game.storm(world), quality); sound.storm(game.storm(world));
     for (const t of tags.values()) t.used = false; placed = [];
     if (now > boxesDue) { boxesDue = now + 0.5; boxes = ['top', 'side', 'low'].map((id) => get(id).getBoundingClientRect()).filter((b) => b.width > 0); }
     const scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player: (n) => room?.players.find((p) => p.id === room!.slots[n]), lift, tag, big };
@@ -218,13 +219,15 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   }
 
   async function show() {
+    // Someone who comes back is announced first: getting everything ready can keep the page busy for longer than the server keeps a bear.
+    if (invited() && ticket(game.id, invited()!)) await Promise.race([welcome, new Promise((done) => setTimeout(done, 3000))]);
     note('Loading…'); const loading = loadModels(); loading.catch(() => {});
     const g = graphics = await opening; void g.lost.then(lost); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what); }); resize();
     const s = new Stage(g.renderer, game.sun), m = await loading; await game.furnish(s, m);
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.bursts.add(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
     // Everything that may appear is made ready first, so nothing holds up the game later.
-    const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView(m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.tracks.update(game.field(demo), s.ice, 0, 0, camera.position); s.update(0, 0, camera, focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
+    const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView(m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.tracks.update(game.field(demo), s.ice, 0, 0, camera.position); s.shore.update(game.field(demo), 0, camera.position); s.update(0, 0, camera, focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
     await prepare(g.renderer, s.scene, camera, s.scene); for (const v of bears) s.scene.remove(v.root);
     stage = s; models = m;
   }

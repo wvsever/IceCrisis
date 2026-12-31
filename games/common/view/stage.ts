@@ -7,16 +7,18 @@ import type { Models } from './assets.ts';
 import { Bursts, Snow } from './drops.ts';
 import { finished, haze, hazeColor } from './finish.ts';
 import { IceView } from './ice.ts';
-import { seaTime } from './swell.ts';
+import { FINE, Reflection } from './reflection.ts';
+import { Shore } from './shore.ts';
+import { seaHeight, seaTime } from './swell.ts';
 import { weather } from './coat.ts';
 import { Tracks } from './tracks.ts';
-import { waterMaterial } from './water.ts';
+import { waterMaterial, wind } from './water.ts';
 
 /** Sky, light, sea, ice and snow: what both games have around their bears. */
 export class Stage {
   readonly scene = new Scene(); readonly ice = new IceView(NOISE); readonly snow = new Snow(); readonly bursts = new Bursts(); readonly scenery = new Group();
-  private readonly sun = new DirectionalLight(0xffe0b8, 3.1); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8, 0.75); private readonly direction: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly dome: Mesh; private readonly cloud: Mesh; private readonly grey = uniform(0); private readonly sea: Mesh;
-  private readonly renderer: WebGPURenderer;
+  private readonly sun = new DirectionalLight(0xffddb0, 3.7); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8, 0.4); private readonly direction: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly dome: Mesh; private readonly cloud: Mesh; private readonly grey = uniform(0); private readonly sea: Mesh;
+  /** Where the ice is, for the water. */ readonly shore = new Shore(); private readonly reflection = new Reflection(); private readonly renderer: WebGPURenderer;
   /** What bears leave in the snow and in the air. */ readonly tracks: Tracks;
   constructor(renderer: WebGPURenderer, direction: Vector3) {
     this.renderer = renderer;
@@ -40,13 +42,15 @@ export class Stage {
   /** `storm` is 0 to 1. */
   update(seconds: number, passed: number, camera: PerspectiveCamera, focus: Vector3, storm: number, quality: number) {
     weather.storm = storm;
-    seaTime.value = seconds; this.sky.time.value = seconds; haze.value = 0.0022 + storm * storm * 0.013;
-    this.sun.intensity = 3.1 - storm * 1.9; this.fill.intensity = 0.75 + storm * 0.5; this.snow.set(storm, quality); this.bursts.update(passed); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position); this.grey.value = Math.min(0.96, storm * 1.15);
+    seaTime.value = seconds; seaHeight.value = 1 + storm * storm * 2.2; wind.value = storm; camera.layers.enable(FINE); this.sky.time.value = seconds; haze.value = 0.0022 + storm * storm * 0.013;
+    this.sun.intensity = 3.7 - storm * 2.8; this.fill.intensity = 0.4 + storm * 0.85; this.snow.set(storm, quality); this.bursts.update(passed); this.dome.position.copy(camera.position); this.cloud.position.copy(camera.position); this.grey.value = Math.min(0.96, storm * 1.15);
     // In steps of its own squares, so the waves do not swim along with the camera.
     this.sea.position.set(Math.round(camera.position.x / 5) * 5, 0, Math.round(camera.position.z / 5) * 5);
     // In steps as well, or the edges of shadows crawl.
     this.sun.target.position.set(Math.round(focus.x * 2) / 2, 0, Math.round(focus.z * 2) / 2); this.sun.position.copy(this.sun.target.position).addScaledVector(this.direction, 90);
   }
   /** Draws one picture, with everything that has to be drawn before it. */
-  render(camera: PerspectiveCamera) { this.renderer.render(this.scene, camera); }
+  render(camera: PerspectiveCamera) {
+    const { renderer, scene } = this; this.shore.draw(renderer); this.reflection.render(renderer, scene, camera, this.sun, [this.sea, this.snow.sprite, this.bursts.root, this.tracks.root]); renderer.render(scene, camera);
+  }
 }

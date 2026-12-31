@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, Data3DTexture, DoubleSide, LinearFilter, MathUtils, MeshStandardMaterial, RepeatWrapping, RGBAFormat, SkinnedMesh, Vector3, Vector4, type Camera, type Group, type Object3D } from 'three';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, instanceIndex, materialNormal, materialRoughness, max, mix, normalize, normalLocal, normalView, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, property, smoothstep, tangentGeometry, tangentLocal, tangentView, texture, texture3D, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
+import { FINE } from './reflection.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu';
 import { furBases } from '../../arctic-leap/game/src/rendering/fur-base.ts';
 import type { Walker } from '../sim/walker.ts';
@@ -190,7 +191,7 @@ export class Coat {
     this.closely = closely; this.body = body; let skin!: SkinnedMesh, cards!: SkinnedMesh;
     body.traverse((o: Object3D) => { if (!(o instanceof SkinnedMesh)) return; const { name } = o.material as MeshStandardMaterial; if (name === 'bear-coat') skin = o; else if (name === 'bear-fur') cards = o; });
     const kit = kitOf(skin, cards), far = (camera: Camera) => eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(here.setFromMatrixPosition(body.matrixWorld)) / size;
-    const shell = this.shell = new SkinnedMesh(kit.layer, kit.shell); shell.name = 'coat'; shell.bind(skin.skeleton, skin.bindMatrix); skin.parent!.add(shell);
+    const shell = this.shell = new SkinnedMesh(kit.layer, kit.shell); shell.name = 'coat'; shell.bind(skin.skeleton, skin.bindMatrix); skin.parent!.add(shell); shell.layers.set(FINE); cards.layers.set(FINE);
     skin.geometry = kit.bare; skin.material = kit.skin; cards.geometry = kit.cards; cards.material = kit.lock; cards.visible = true;
     for (const o of [skin, cards, shell]) { o.userData.coat = this.state; o.frustumCulled = false; o.receiveShadow = true; o.castShadow = o === skin; }
     // After the marks in the snow, so those never lie over its paws.

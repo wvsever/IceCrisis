@@ -1,35 +1,103 @@
 import type { Texture } from 'three';
-import { attribute, cameraViewMatrix, Fn, length, mix, modelWorldMatrix, normalViewGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import {
+  cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, length, max, min, mix, modelWorldMatrix, normalViewGeometry, normalize, positionGeometry, positionWorld, pow, property, sin, smoothstep, specularColor, specularColorBlended, specularF90, sqrt,
+  texture, uniform, vec2, vec3, vec4,
+} from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { slopeOf } from '../../ice-race/src/view/noise.ts';
+import { STEEPEST, waveTexture } from '../../ice-race/src/view/water-waves.ts';
+import { mirrored } from './reflection.ts';
+import { FAR, shoreAt } from './shore.ts';
 import { seaTime as time, swell } from './swell.ts';
 
-type Vec2 = Node<'vec2'>;
-/** Cold open water that mirrors the sky. The plane it is for lies flat, so its height is z. */
+type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
+/** The wind on the water, from 0 to 1. */
+export const wind = uniform(0.1);
+/** Where the wind blows to, in the plane of the water, in radians. */
+const WIND = 0.38;
+/** The picture of waves of Ice Race at four sizes: metres that it covers, away from the wind, metres per second, and how much the water slopes. */
+const LAYERS = [{ size: 34, turn: 0.2, speed: 2.6, steep: 0.05 }, { size: 14.3, turn: -0.52, speed: 1.7, steep: 0.062 }, { size: 5.3, turn: 0.71, speed: 1.05, steep: 0.07 }, { size: 2.1, turn: -0.17, speed: 0.6, steep: 0.075 }] as const;
+let waves: Texture | undefined;
+
+/**
+ * Open water between ice: wind waves that mirror what stands around, over a dark and cold body. Along the floes the ice goes on below the surface,
+ * with froth that laps at its edge. The plane it is for lies flat, so its height is z.
+ */
 export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ roughness: 0.16, metalness: 0 }), slopes = slopeOf(noise), cloud = (p: Vec2) => texture(noise, p).r, lean = (p: Vec2) => texture(slopes, p).rg.mul(2).sub(1.004);
+  const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.13, metalness: 0 }), picture = waves ??= waveTexture(), froth = (p: Vec2) => float(texture(picture, p).b); m.name = 'sea';
+  // Water mirrors half as much as three.js takes for granted when you look straight down on it.
+  Object.assign(m, { setupSpecular() { specularColor.assign(vec3(0.02)); specularColorBlended.assign(vec3(0.02)); specularF90.assign(1); } });
+  // The colour is worked out first and leaves these for the rest.
+  const foam = property('float', 'seaFoam'), tilt = property('vec2', 'seaTilt'), rough = property('float', 'seaRough'), glow = property('vec3', 'seaGlow');
   m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(); return positionGeometry.add(vec3(0, 0, swell(p.x, p.y).x)); })();
+
+  /** Ice below the water, where a look into it with this direction meets it: its light, and how much of it there is. The foot of a floe slopes out from its edge. */
+  const below = Fn(([p, down]: [Vec2, Vec3]) => {
+    const z = float(0).toVar(), step = down.xz.div(down.y.negate()).toVar(), hit = float(0).toVar(), depth = float(3).toVar();
+    for (let k = 0; k < 9; k++) {
+      const deep = 0.12 + k * 0.24 + k * k * 0.012; z.assign(deep);
+      const q = p.add(step.mul(z)).toVar(), s = shoreAt(q as Vec2).toVar(), rag = float(texture(noise, q.mul(0.13)).r).sub(0.5).toVar();
+      // Wider under some floes than under others, worn and uneven.
+      const reach = s.y.mul(0.7).add(0.45).add(rag.mul(1.3)), top = max(s.x.add(rag.mul(0.2)), 0).mul(2.1).add(rag.mul(0.6)).add(0.1), solid = smoothstep(-0.2, 0.2, z.sub(top)).mul(smoothstep(0, 0.5, reach.sub(s.x)));
+      const add = solid.mul(hit.oneMinus()).toVar(); depth.assign(mix(depth, z, add)); hit.addAssign(add);
+    }
+    // Water takes away red first, on the way down as well as on the way back to the eye.
+    const way = depth.mul(length(vec3(step.x, 1, step.y)).mul(0.8).add(1)), ice = vec3(0.5, 0.68, 0.74).mul(exp(way.mul(vec3(-1.5, -0.5, -0.43))));
+    return vec4(ice.mul(0.42), hit);
+  });
+
   m.colorNode = Fn(() => {
-    const p = positionWorld.xz, a = cloud(p.mul(0.017).add(time.mul(vec2(0.005, 0.003)))), b = cloud(p.mul(0.06).sub(time.mul(vec2(0.009, 0.012))));
-    return vec4(mix(vec3(0.012, 0.05, 0.075), vec3(0.03, 0.12, 0.15), a.mul(0.65).add(b.mul(0.35))), 1);
+    const p = positionWorld.xz.toVar() as unknown as Vec2, shore = shoreAt(p).toVar(), ice = shore.x.toVar() as unknown as Float, open = smoothstep(0.3, FAR * 0.95, ice).toVar();
+    const along = vec2(p.x.mul(Math.cos(WIND)).add(p.y.mul(Math.sin(WIND))), p.y.mul(Math.cos(WIND)).sub(p.x.mul(Math.sin(WIND))));
+    // Gusts: wide, slow patches where the wind ruffles the water, and calmer water in between. Ice shelters the water beside it.
+    const gust = float(texture(noise, along.mul(vec2(0.0075, 0.0125)).sub(time.mul(vec2(0.008, 0)))).r).toVar(), blow = smoothstep(0.34, 0.62, gust).mul(wind.mul(0.8).add(0.5)).toVar();
+    const old = froth(p.mul(0.171).add(time.mul(vec2(0.011, 0.007))) as Vec2).toVar(), young = froth(vec2(p.y.mul(0.43), p.x.mul(-0.43)).add(time.mul(vec2(-0.016, 0.013))) as Vec2).toVar(), lace = old.mul(0.55).add(young.mul(0.45)).toVar();
+    /** Froth that covers about this share of the water. */
+    const covered = (share: Float) => smoothstep(share.mul(0.82).add(0.09).oneMinus(), share.mul(0.82).oneMinus().add(0.24), lace);
+    // New ice, like grease, in torn patches between the floes: it calms the ripples and dulls the mirror.
+    const near = smoothstep(0.4, 5, ice).oneMinus().toVar(), grease = smoothstep(0.62, 0.84, near.mul(0.3).add(gust.mul(0.6)).add(lace.mul(0.24))).mul(near).mul(wind.mul(0.5).oneMinus()).toVar();
+
+    const g = vec2(0).toVar(), lost = float(0).toVar(), shelter = mix(0.5, 1, open).toVar();
+    LAYERS.forEach(({ size, turn, speed, steep }, n) => {
+      const c = Math.cos(WIND + turn), s = Math.sin(WIND + turn), at = vec2(p.x.mul(c).add(p.y.mul(s)), p.y.mul(c).sub(p.x.mul(s))).div(size).sub(vec2(time.mul(speed / size), n * 0.37));
+      const read = texture(picture, at).toVar(), lean = read.rg.mul(2).sub(256 / 255).mul(STEEPEST).toVar();
+      const much = mix(1, blow.mul(0.95).add(0.42), (n + 1) / 4).mul(wind.mul(0.75).add(0.75)).mul(shelter).mul(grease.mul(0.2 + n * 0.22).oneMinus()).mul(steep).toVar();
+      g.addAssign(vec2(lean.x.mul(c).sub(lean.y.mul(s)), lean.x.mul(s).add(lean.y.mul(c))).mul(much));
+      // What the picture averaged away within this pixel makes the water rougher.
+      lost.addAssign(max(float(read.a).mul(STEEPEST * STEEPEST).sub(lean.dot(lean)).sub(0.04), 0).mul(much).mul(much));
+    });
+    const eye = cameraPosition.sub(positionWorld).toVar(), flat = max(length(eye.xz), 0.01).toVar(), facing = eye.xz.div(flat).toVar(), long = swell(p.x, p.y).toVar();
+    // Seen from low, a wave shows the side that is turned to you and hides the other one.
+    g.subAssign(facing.mul(max(g.dot(facing).sub(eye.y.div(flat).mul(0.7)), 0).mul(0.96))); g.subAssign(facing.mul(min(lost.mul(flat).div(max(eye.y, 0.3)), sqrt(lost).mul(0.9)))); tilt.assign(g.add(long.yz));
+
+    // Froth that laps at the edge, loose rests of it farther out, and white tops where the wind is strong and the water open.
+    const lap = sin(time.mul(0.87).add(gust.mul(40)).add(p.x.add(p.y).mul(0.21))).mul(0.2).add(0.5).toVar();
+    const bubbles = smoothstep(0.25, 0.85, froth(p.mul(1.35).add(time.mul(0.012)) as Vec2)).mul(0.75).add(0.25).toVar();
+    foam.assign(covered(smoothstep(0, lap.mul(1.3), ice).oneMinus().mul(0.42) as Float).mul(smoothstep(lap.mul(0.5), lap.mul(1.3), ice).oneMinus()).mul(0.9));
+    foam.assign(max(foam, covered(smoothstep(0.5, 3.6, ice).oneMinus().mul(blow.mul(0.12).add(0.05)) as Float).mul(smoothstep(2, 3.6, ice).oneMinus()).mul(0.5)));
+    const crest = float(texture(noise, along.mul(vec2(0.052, 0.021)).sub(time.mul(vec2(0.05, 0)))).r); foam.assign(max(foam, covered(smoothstep(0.52, 0.72, crest).mul(smoothstep(0.3, 0.9, wind)).mul(0.55) as Float).mul(open).mul(0.75)).mul(bubbles));
+    rough.assign(pow(lost.add(m.roughness ** 4).add(grease.mul(0.012)), 0.25));
+
+    // Mirror: the look goes on along the mirrored ray, for about as far as the next thing is, and there into the picture.
+    const up = normalize(vec3(tilt.x.negate(), 1, tilt.y.negate())).toVar(), look = normalize(eye).toVar(), cosine = max(up.dot(look), 0.02).toVar(), ray = up.mul(cosine.mul(2)).sub(look).toVar(); ray.y.assign(max(ray.y, 0.02));
+    const reach = ice.max(0).mul(1.6).add(1).mul(mix(1, 6, smoothstep(FAR * 0.7, FAR, ice))).toVar(), there = positionWorld.add(ray.mul(reach)) as unknown as Vec3;
+    const spread = sqrt(lost.mul(0.5).add(0.0003)).toVar(), smear = spread.mul(reach).mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y).div(max(length(eye).add(reach), 1)).mul(1.4).clamp(0.003, 0.14).toVar();
+    // A rough sea mirrors less at a low angle than a smooth one.
+    const share = float(0.02).add(pow(cosine.oneMinus(), exp(spread.mul(-2.69)).mul(5)).mul(0.98).div(pow(spread, 1.5).mul(22.7).add(1))).mul(grease.mul(0.45).oneMinus()).mul(foam.oneMinus()).toVar();
+    const image = mirrored(there, vec2(smear.mul(0.22), smear) as unknown as Vec2);
+
+    // Into the water: the look bends down.
+    const calm = normalize(mix(vec3(0, 1, 0), up, 0.3)).toVar(), bent = normalize(look.negate().div(1.333).add(calm.mul(float(cosine).div(1.333).sub(sqrt(float(1).sub(float(1).sub(cosine.mul(cosine)).div(1.777))))))).toVar(), under = below(p, vec3(bent.x, min(bent.y, -0.2), bent.z) as unknown as Vec3).toVar();
+    const deep = vec3(0.0075, 0.036, 0.05).mul(gust.mul(0.5).add(0.75)).add(vec3(0.004, 0.05, 0.055).mul(pow(near, 2).mul(0.7))).add(vec3(0.004, 0.03, 0.032).mul(long.x.mul(3).clamp(0, 1))).toVar(), day = wind.mul(-0.25).add(1);
+    const body = mix(mix(deep, under.rgb, under.a), vec3(0.13, 0.21, 0.245), grease.mul(0.32)).mul(day);
+    glow.assign(image.mul(share).add(body.mul(share.oneMinus()).mul(foam.oneMinus())).add(vec3(0.3, 0.39, 0.46).mul(foam)));
+    // Only froth and slush have a surface of their own for the lamp to shine on.
+    return vec4(mix(vec3(0.004, 0.014, 0.018).add(grease.mul(0.06)), vec3(0.62, 0.7, 0.76), foam), 1);
   })();
-  m.roughnessNode = cloud(positionWorld.xz.mul(0.03)).mul(0.16).add(0.12);
-  m.normalNode = Fn(() => {
-    const p = positionWorld.xz, s = swell(p.x, p.y), near = p.mul(vec2(0.055, 0.083)).sub(time.mul(vec2(0.012, 0.016))), turned = vec2(p.x.mul(0.8).add(p.y.mul(0.6)), p.y.mul(0.8).sub(p.x.mul(0.6)));
-    const g = lean(near).mul(0.17).add(lean(turned.mul(0.19).add(time.mul(vec2(-0.024, 0.018)))).mul(0.14)).div(length(positionView).mul(0.013).add(1)).toVar();
-    const n = normalViewGeometry, v = cameraViewMatrix.mul(vec4(g.x.add(s.y), 0, g.y.add(s.z), 0)).xyz.toVar();
-    return n.sub(v.sub(n.mul(v.dot(n)))).normalize();
-  })();
+  m.roughnessNode = mix(rough, 0.9, foam); m.emissiveNode = glow;
+  // The light of the sky is in the mirror and in the colour of the water already.
+  m.aoNode = float(0);
+  m.normalNode = Fn(() => { const n = normalViewGeometry, v = cameraViewMatrix.mul(vec4(tilt.x.mul(foam.mul(0.5).oneMinus()), 0, tilt.y.mul(foam.mul(0.5).oneMinus()), 0)).xyz.toVar(); return n.sub(v.sub(n.mul(v.dot(n)))).normalize(); })();
   return m;
 }
-/** The water right beside the ice: turquoise from the ice below, with foam that laps at the edge. `rim` is 1 at the ice and 0 where it ends. */
-export function rimMaterial(noise: Texture): MeshBasicNodeMaterial {
-  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), rim = attribute('rim', 'float') as unknown as Node<'float'>;
-  m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(); return positionGeometry.add(vec3(0, swell(p.x, p.y).x, 0)); })();
-  m.colorNode = Fn(() => {
-    const p = positionWorld.xz, fine = texture(noise, p.mul(0.3).add(time.mul(vec2(0.012, -0.009)))).r, wide = texture(noise, p.mul(0.07)).r, lap = time.mul(0.9).add(wide.mul(14)).sin().mul(0.12);
-    const foam = smoothstep(0.62, 1.05, rim.mul(0.85).add(fine.sub(0.5).mul(0.9)).add(lap)).mul(smoothstep(0, 0.45, rim));
-    return vec4(mix(vec3(0.05, 0.3, 0.36), vec3(0.72, 0.82, 0.87), foam), rim.mul(rim).mul(0.6).add(foam.mul(0.45)).clamp(0, 0.8));
-  })();
-  return m;
-}
+/** The sea draws its edge itself now, from the map of the shore. */
+export function rimMaterial(_noise: Texture): MeshBasicNodeMaterial { const m = new MeshBasicNodeMaterial(); m.visible = false; return m; }

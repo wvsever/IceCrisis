@@ -56,13 +56,16 @@ async function show() {
   const look = () => {
     const b = s.bears[who]!, yaw = chosen.turn === -99 ? Math.atan2(sun.x, sun.z) + 0.25 : b.yaw + chosen.turn; focus.set(b.x, Math.max(0.2, b.y * 0.45 + 0.3) + (chosen.far < 5 ? 0.55 : 1.05), b.z);
     camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
-    camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); eye.copy(camera.position);
+    camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); stage.shore.update(s.field, s.tick, camera.position); eye.copy(camera.position);
   };
   live(); look(); while (s.tick < end) { run(); live(); look(); }
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);
-  await graphics.renderer.compileAsync(stage.scene, camera); let times: number[] = [];
-  for (let n = 0; n < Number(query.get('frames') ?? 3); n++) { await new Promise(requestAnimationFrame); const t = performance.now(); draw(); times.push(performance.now() - t); }
-  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, calls: graphics.renderer.info.render.drawCalls, triangles: graphics.renderer.info.render.triangles, times } });
+  await graphics.renderer.compileAsync(stage.scene, camera); const times: number[] = [];
+  // Each picture is waited for, so the time is what the processor and the graphics card need together. The first ones make programs ready and do not count.
+  let cost = { calls: 0, triangles: 0 }; const count = Number(query.get('frames') ?? 3), device = (graphics.renderer.backend as { device?: GPUDevice }).device;
+  for (let n = 0; n < count; n++) { await new Promise(requestAnimationFrame); if (count > 20) stage.update(now + n / RATE, 1 / RATE, camera, focus, storm(), 1); const t = performance.now(); draw(); const { drawCalls, triangles } = graphics.renderer.info.render; cost = { calls: drawCalls, triangles }; await device?.queue.onSubmittedWorkDone(); if (count <= 20 || n >= 20) times.push(performance.now() - t); }
+  times.sort((x, y) => x - y); const part = (p: number) => Math.round(times[Math.floor((times.length - 1) * p)]! * 100) / 100;
+  Object.assign(window, { still: { done: true, backend: graphics.backend, gpu: graphics.gpu, tick: s.tick, bear: who, furnished, ...cost, ms: { median: part(0.5), p95: part(0.95), pictures: times.length } } });
 }
 show().catch((e: unknown) => { console.error(e); Object.assign(window, { still: { failure: String(e) } }); });
