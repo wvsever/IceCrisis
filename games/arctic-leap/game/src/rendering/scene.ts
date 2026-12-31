@@ -292,7 +292,8 @@ export class SceneView {
       inspectBareBear(this.bear, diagnosticSurface) : [];
     this.fur = diagnosticView && diagnosticSurface !== 'coat' ? null :
       Fur.grow(this.bear, quality.fur, debug && !diagnosticView ? layersAsked(location.search) : null, parts?.nodeHair);
-    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean?.reflection ?? null, () => this.sharpness.share) : new Stats(container, renderer!, quality.name, this.fur?.describe());
+    this.stats = !debug ? null : nodes ? new NodeStats(nodes.nodes, quality.name, () => this.fur?.drawn() ?? null, () => this.nodeOcean?.reflection ?? null, () => this.sharpness.share,
+      () => ({ presentation: this.nodePresentation?.targetAccounting ?? null, reflection: this.nodeOcean?.targetAccounting ?? null })) : new Stats(container, renderer!, quality.name, this.fur?.describe());
 
     this.cues = new Cues(course, profile.night?.marks, parts, parts ? markShare(profile) : 1);
     this.scene.add(this.cues.group);
