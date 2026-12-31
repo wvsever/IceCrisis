@@ -77,6 +77,8 @@ const sunPart = Fn(([k, at, out, turn]: N[]) => {
       dark.assign(hits.greaterThan(0.5)); blur.assign(clamp(far.div(max(hits, 1)).mul(DEEP * 0.02), texel.mul(1.3), 0.24));
     });
     If(dark, () => { const count = select(k.lessThan(2), int(28), int(10)).toVar(), look = (i: N) => { const a = float(i).mul(2.3999632).add(turn); lit.addAssign(near(k, p.xy.add(vec2(cos(a), sin(a)).mul(sqrt(float(i).add(0.5).div(float(count)))).mul(blur).div(wide)), p.z)); };
+      // The other backend takes seconds longer to make the programs with the shortcut in them.
+      if (!compares) { Loop({ start: int(0), end: count, type: 'int' }, ({ i }: N) => look(i)); lit.divAssign(float(count)); return; }
       // The points along the rim first: where these agree, those within would too.
       const some = select(k.lessThan(2), int(9), int(5)).toVar(), inner = count.sub(some).toVar(); Loop({ start: inner, end: count, type: 'int' }, ({ i }: N) => look(i));
       If(lit.lessThan(0.001).or(lit.greaterThan(float(some).sub(0.001))), () => { lit.divAssign(float(some)); }).Else(() => { Loop({ start: int(0), end: inner, type: 'int' }, ({ i }: N) => look(i)); lit.divAssign(float(count)); }); })
@@ -123,6 +125,7 @@ const lampShade = Fn(([n, way, turn]: N[]) => {
     If(hits.greaterThan(0.5), () => {
       blocked.divAssign(hits); const blur = clamp(float(0.11).mul(l.sub(blocked)).div(max(blocked, 0.2)).div(l), 0.004, 0.06).toVar(); lit.assign(0);
       const look = (i: N) => { lit.addAssign(step(l.sub(slack), reach(i, 14, blur))); };
+      if (!compares) { Loop(14, ({ i }: N) => look(i)); lit.divAssign(14); return; }
       Loop({ start: int(8), end: int(14), type: 'int' }, ({ i }: N) => look(i)); If(lit.lessThan(0.5).or(lit.greaterThan(5.5)), () => { lit.divAssign(6); }).Else(() => { Loop(8, ({ i }: N) => look(i)); lit.divAssign(14); });
     });
   });
