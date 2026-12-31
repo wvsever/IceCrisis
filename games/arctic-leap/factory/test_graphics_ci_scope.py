@@ -45,13 +45,14 @@ OPERATIONS = {
     "test_revocation_witness.py",
     "test_verify_acceptance.py",
 }
-SHARED = ["tools/publish_artwork.py","tools/transfer_binary.py","tools/artwork_scope.py"]
+SHARED = ["tools/blender_archive.py","tools/publish_artwork.py","tools/transfer_binary.py","tools/artwork_scope.py"]
+SETUP = ".github/actions/setup-blender/"
 # Explicit subprocess entry points plus the scripts/tests named by CI.
 GRAPHICS_ROOTS = {
     "produce", "produce_review", "producer_ci_review", "test_producer", "test_producer_ci_review",
     "worker", "source_verify", "source_verify_worker", "source_verify_defect",
     "rigged_lifecycle", "rigged_blender_fixture", "scene_preview", "scene_render",
-    "visual_qa", "visual_render", "blender_archive", "test_blender_archive",
+    "visual_qa", "visual_render", "blender_archive",
     "test_contact_metrics", "test_crossing_metrics", "test_joint_metrics",
     "test_scene_sequence", "test_scene_effects",
 }
@@ -105,6 +106,10 @@ class ScopeTests(unittest.TestCase):
                 pats = patterns(workflow)
                 expected = {PREFIX + "**", ".github/workflows/" + workflow + ".yml", *SHARED,
                             *("!" + PREFIX + p for p in OPERATIONS)}
+                # Source verification unpacks Blender itself, next to its other setup.
+                if workflow != "arctic-leap-source-verification":
+                    expected.add(SETUP + "**")
+                    self.assertTrue(selects(pats, [SETUP + "action.yml"]))
                 if workflow == "arctic-leap-visual":
                     expected.add("games/arctic-leap/candidates/**")
                 self.assertEqual(set(pats), expected)

@@ -36,6 +36,7 @@ on:
       - '!games/arctic-leap/factory/test_revocation_witness.py'
       - '!games/arctic-leap/factory/test_verify_acceptance.py'
       # Shared isolated publication dependencies (including transitive artwork scope).
+      - 'tools/blender_archive.py'
       - 'tools/publish_artwork.py'
       - 'tools/transfer_binary.py'
       - 'tools/artwork_scope.py'
@@ -99,7 +100,7 @@ jobs:
           echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
           (
             set -euo pipefail
-            python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+            python3 tools/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
             tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
             echo "Verified Blender acquisition and extraction seconds: $((SECONDS-started))"
           ) &
