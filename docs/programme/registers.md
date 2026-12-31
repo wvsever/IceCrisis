@@ -25,11 +25,11 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | Three.js | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 |
 | `gpu` | own | engine | own, near copy | engine | engine |
 | `picture` | own | engine | own | engine | engine |
-| `tsl` | own | engine | own, near copy of noise | engine | engine |
+| `tsl` | own | engine | own, noise from engine | engine | engine |
 | `water` | engine's live water and mirror camera, own surface | own, waves from engine | own | common, waves from engine | common, waves from engine |
 | `ice`, `land` | own | engine and own | own | common and engine | common and engine |
 | `sky`, `light` | own | engine and own | own | common and engine | common and engine |
-| `creatures` | own | own | own | common and Arctic Leap | common and Arctic Leap |
+| `creatures` | own | own | movement from engine, own coat | common and Arctic Leap | common and Arctic Leap |
 | `net`, `server` | none | engine, own messages | none | engine | engine |
 | `core`, `sim` | own | own | own | engine | engine |
 | `audio`, `input` | own | own | own | common | common |
