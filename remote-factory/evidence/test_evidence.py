@@ -18,9 +18,9 @@ class DiscoveryTests(unittest.TestCase):
                         conclusion="success", head_sha="b" * 40,
                         repository=dict(id=1, full_name=e.REPO),
                         head_repository=dict(id=1, full_name=e.REPO))
-        self.response = dict(requestId="rf-test", requestSha256="f"*64, resolved=dict(gameCommit=self.head),
+        self.response = dict(requestId="rf-test", operation="visual.capture", requestSha256="f"*64, resolved=dict(gameCommit=self.head),
                              runs=[dict(workflow=e.WORKFLOW, runId=19, attempt=2)])
-        self.run["display_title"] = "REF rf-test:" + "f"*64
+        self.run["display_title"] = "REF rf-test:" + "f"*32
         self.rows = [dict(id=i, name=f"vpt-{self.head}-comprehensive-{b}-{suffix}-2",
                           size_in_bytes=10, expired=False, expires_at="2099-01-01T00:00:00Z",
                           workflow_run=dict(id=19, head_sha="b"*40, repository_id=1,

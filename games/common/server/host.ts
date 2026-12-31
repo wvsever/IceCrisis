@@ -10,8 +10,8 @@ import { DT } from '../sim/floes.ts';
 import { GRACE, Room, type Mode } from './room.ts';
 
 const MAX_ROOMS = 60, MAX_SOCKETS = 600, SILENT = 6000;
-/** An empty room is kept this long: longer than a bear waits for someone who lost the connection. */
-const FORGET = GRACE + 10_000;
+/** An empty room is kept this much longer than a bear waits for someone who lost the connection. */
+const FORGET = 10_000;
 /** Someone who opens a connection has this long to join a room. */
 const HESITATE = 10_000;
 /** How much one address may have at once. A server behind a proxy sees only one address, so this computer's own has no limit. */
@@ -23,8 +23,8 @@ export function isAllowed(origin: string | undefined, host: string | undefined, 
   try { return new URL(origin).host === host || more.split(',').map((o) => o.trim()).includes(origin); } catch { return false; }
 }
 
-/** Runs all rooms of a game on a web server, at the address `ws`. `alone`: nothing else on the server opens sockets. Returns a function that stops it. */
-export function runRooms(server: Server, mode: Mode, alone = false, own: readonly string[] = OWN) {
+/** Runs all rooms of a game on a web server, at the address `ws`. `alone`: nothing else on the server opens sockets. `grace` is how long a bear waits. Returns a function that stops it. */
+export function runRooms(server: Server, mode: Mode, alone = false, own: readonly string[] = OWN, grace = GRACE) {
   const rooms = new Map<string, Room>(), sockets = new Map<Socket, string>(), makers = new Map<string, string>(), outside = new Map<Socket, number>();
   const count = (all: Map<unknown, string>, from: string) => { let n = 0; if (!own.includes(from)) for (const a of all.values()) if (a === from) n++; return n; };
   const forget = (code: string) => { rooms.delete(code); makers.delete(code); };
@@ -40,7 +40,7 @@ export function runRooms(server: Server, mode: Mode, alone = false, own: readonl
       if (m.v !== PROTOCOL) return refuse('version');
       let code = isCode(m.code) ? m.code : null; while (!code) { const c = makeCode(randomInt); if (!rooms.has(c)) code = c; }
       let found = rooms.get(code);
-      if (!found) { if (rooms.size >= MAX_ROOMS || count(makers, from) >= MAX_FROM.rooms) return refuse('busy'); rooms.set(code, found = new Room(code, mode)); makers.set(code, from); }
+      if (!found) { if (rooms.size >= MAX_ROOMS || count(makers, from) >= MAX_FROM.rooms) return refuse('busy'); rooms.set(code, found = new Room(code, mode, grace)); makers.set(code, from); }
       const joined = found.join(socket, m.name, m.token); if (joined === null) return refuse('full');
       room = found; id = joined; outside.delete(socket);
     };
@@ -58,13 +58,13 @@ export function runRooms(server: Server, mode: Mode, alone = false, own: readonl
   const clock = setInterval(() => { const now = performance.now(); due = Math.min(due + (now - last) / 1000, 0.25); last = now; for (; due >= DT; due -= DT) for (const [code, room] of rooms) try { room.tick(); } catch (e) { failed(code, room, e); } }, 5);
   const care = setInterval(() => {
     const now = Date.now(); for (const s of sockets.keys()) if (now - s.heard > SILENT || now - (outside.get(s) ?? now) > HESITATE) s.close(1001); else s.ping();
-    for (const [code, room] of rooms) try { room.tidy(now); if (room.abandoned && now - room.empty > FORGET) forget(code); } catch (e) { failed(code, room, e); }
+    for (const [code, room] of rooms) try { room.tidy(now); if (room.abandoned && now - room.empty > grace + FORGET) forget(code); } catch (e) { failed(code, room, e); }
   }, 1000);
   return () => { clearInterval(clock); clearInterval(care); server.off('upgrade', upgrade); for (const s of sockets.keys()) s.close(1001); };
 }
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' };
-/** The built page and the rooms, on one port. */
+/** The built page and the rooms, on one port. `GRACE_SECONDS` is for checks in software, where loading a page again can take longer than a player is waited for. */
 export function serve(name: string, root: string, port: number, mode: Mode) {
   if (!existsSync(join(root, 'index.html'))) { console.error('The game is not built yet. Run "npm start", or "npm run build" first.'); process.exit(1); }
   const server = createServer(async (request, response) => {
@@ -81,7 +81,7 @@ export function serve(name: string, root: string, port: number, mode: Mode) {
       pipeline(createReadStream(file), response, () => {});
     } catch { if (!response.headersSent) refuse(400); else response.destroy(); }
   });
-  const stop = runRooms(server, mode, true);
+  const stop = runRooms(server, mode, true, OWN, process.env.GRACE_SECONDS ? Number(process.env.GRACE_SECONDS) * 1000 : GRACE);
   server.on('error', (e: NodeJS.ErrnoException) => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. Choose another one with the PORT variable.` : e); process.exit(1); });
   server.listen(port, () => console.log(`\n${name} is running. Open http://localhost:${port}\nStop with Ctrl+C.\n`));
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { stop(); server.close(); server.closeAllConnections(); });

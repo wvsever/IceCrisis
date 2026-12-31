@@ -52,6 +52,11 @@ export const rooms = (mode: Mode) => describe('rooms', () => {
     room.tidy(now + GRACE - 1000); expect(a!.last('room').players.find((p) => p.id === b!.id)?.online).toBe(false);
     room.tidy(now + GRACE + 1000); expect(a!.last('room').players.some((p) => p.id === b!.id)).toBe(false); play(room, 60);
   });
+  it('waits 20 seconds, or as long as the server was told', () => {
+    expect(GRACE).toBe(20_000); const room = new Room('ABCDE', { ...mode, usual: 0 }, 90_000), a = new Person(room), b = new Person(room), online = () => a.last('room').players.map((p) => p.online);
+    a.join('A'); b.join('B'); b.say({ t: 'ready', on: true }); a.say({ t: 'start' }); expect(room.phase).toBe('active'); const now = Date.now(); room.leave(b.id, b, now);
+    room.tidy(now + 89_000); expect(online()).toEqual([true, false]); room.tidy(now + 91_000); expect(online()).toEqual([true]);
+  });
   it('does not believe impossible keys', () => {
     const { room, all: [a] } = start(mode, 1, 1); play(room, 300); const { era } = a!.last('room'), bad = (m: object) => a!.say({ era, ...m } as FromClient);
     for (const keys of [['x'], [-1], [1.5], [1e9], 'no', Array(61).fill(0), [null]]) bad({ t: 'keys', seq: 10, keys }); bad({ t: 'keys', seq: 1e15, keys: [0] }); bad({ t: 'keys', seq: 'a', keys: [0] }); bad({ t: 'nonsense' }); bad({ t: 'ping', what: '<b>' });

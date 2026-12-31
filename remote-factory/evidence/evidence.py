@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "remote-factory" / "contracts"))
 sys.path.insert(0, str(ROOT / "remote-factory" / "adapters"))
 sys.path.insert(0, str(ROOT / "games" / "arctic-leap" / "game" / "ci"))
-from validate import validate_response, validate_request
+from validate import REGISTRY, validate_response, validate_request
 from vpt_evidence import read_bundle, compare, MAX_BYTES, MAX_FILES
 from vpt_anatomy_slice import SLICE
 from visual_capture_evidence import summarize_verified_lanes
@@ -83,20 +83,45 @@ def identity(response, request_bytes):
     return resolved
 
 
-def discover(response, run, listing):
-    """Inputs come from the trusted response branch and authenticated Actions API."""
-    binding = {"workflow": WORKFLOW, "runId": run["id"], "attempt": run["run_attempt"]}
+def check_run(response, run):
+    """The run that the ledger bound to this request, finished without error."""
+    workflow = REGISTRY["operations"][response["operation"]]["workflow"]
+    binding = {"workflow": workflow, "runId": run["id"], "attempt": run["run_attempt"]}
     check(response["runs"].count(binding) == 1, "RUN_MISMATCH", "unbound run/attempt")
-    check(run["path"] == ".github/workflows/" + WORKFLOW and
+    check(run["path"] == ".github/workflows/" + workflow and
           run["event"] == "workflow_dispatch" and run["head_branch"] == "main",
           "RUN_MISMATCH", "not a trusted-main dispatch")
-    check(run.get("display_title") == f'REF {response["requestId"]}:{response["requestSha256"]}',
+    check(re.fullmatch(rf'REF {re.escape(response["requestId"])}:[0-9a-f]{{32}}', run.get("display_title") or ""),
           "RUN_MISMATCH", "wrong REF correlation name")
     check(run["status"] == "completed" and run["conclusion"] == "success",
           "EXECUTION_INCOMPLETE", "workflow did not finish successfully")
     check(run["repository"]["full_name"] == REPO and
           run["head_repository"]["full_name"] == REPO,
           "RUN_MISMATCH", "wrong repository")
+
+
+def check_artifact(a, run):
+    """Belongs to this run, still exists, and is not too large."""
+    check(a["workflow_run"]["id"] == run["id"] and
+          a["workflow_run"]["head_sha"] == run["head_sha"] and
+          a["workflow_run"]["repository_id"] == run["repository"]["id"] and
+          a["workflow_run"]["head_repository_id"] == run["head_repository"]["id"],
+          "RUN_MISMATCH", "artifact belongs to a different run")
+    expiry = datetime.fromisoformat(a["expires_at"].replace("Z", "+00:00"))
+    check(a["expired"] is False and expiry > datetime.now(timezone.utc),
+          "ARTIFACT_EXPIRED", a["name"])
+    check(type(a["size_in_bytes"]) is int and 0 < a["size_in_bytes"] <= MAX_BYTES,
+          "BUDGET_EXCEEDED", a["name"])
+
+
+def artifact_row(artifact, digest):
+    return dict(artifactId=artifact["id"], name=artifact["name"], sizeBytes=artifact["size_in_bytes"],
+                expiresAt=artifact["expires_at"].split(".")[0].rstrip("Z") + "Z", sha256=digest)
+
+
+def discover(response, run, listing):
+    """Inputs come from the trusted response branch and authenticated Actions API."""
+    check_run(response, run)
     rows = listing["artifacts"]
     check(listing["total_count"] == len(rows) and len({a["id"] for a in rows}) == len(rows),
           "INVENTORY_INCOMPLETE", "incomplete or duplicate API inventory")
@@ -108,16 +133,7 @@ def discover(response, run, listing):
         matches = [a for a in rows if a["name"] == name]
         check(len(matches) == 1, "ARTIFACT_MISSING" if not matches else "INVENTORY_INVALID", name)
         a = matches[0]
-        check(a["workflow_run"]["id"] == run["id"] and
-              a["workflow_run"]["head_sha"] == run["head_sha"] and
-              a["workflow_run"]["repository_id"] == run["repository"]["id"] and
-              a["workflow_run"]["head_repository_id"] == run["head_repository"]["id"],
-              "RUN_MISMATCH", "artifact belongs to a different run")
-        expiry = datetime.fromisoformat(a["expires_at"].replace("Z", "+00:00"))
-        check(a["expired"] is False and expiry > datetime.now(timezone.utc),
-              "ARTIFACT_EXPIRED", name)
-        check(type(a["size_in_bytes"]) is int and 0 < a["size_in_bytes"] <= MAX_BYTES,
-              "BUDGET_EXCEEDED", name)
+        check_artifact(a, run)
         result[lane] = a
     check(sum(a["size_in_bytes"] for a in result.values()) <= MAX_TOTAL,
           "BUDGET_EXCEEDED", "aggregate archive budget")
@@ -201,7 +217,7 @@ def verify(response, request_bytes, run, listing, archives, out):
     out.parent.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=".ref-evidence-", dir=out.parent))
     try:
-        records, manifests = [], []
+        records, manifests, pictures = [], [], []
         for (backend, suite), artifact in sorted(selected.items()):
             aid = artifact["id"]
             archive = archives / f"{aid}.zip"
@@ -213,9 +229,11 @@ def verify(response, request_bytes, run, listing, archives, out):
                 dest.write_bytes(data)
                 check(sha(dest.read_bytes()) == sha(data), "ARTIFACT_CORRUPT", "extraction readback")
             manifests.append({"directory": folder, "manifest": manifest})
-            record = dict(artifactId=aid, name=artifact["name"], sizeBytes=artifact["size_in_bytes"],
-                          expiresAt=artifact["expires_at"], sha256=sha(archive.read_bytes()))
-            records.append(record)
+            records.append(artifact_row(artifact, sha(archive.read_bytes())))
+            pictures.extend(dict(artifact=artifact["name"], file=row["original"],
+                                 case=f'{row["session"]}/{row["caseId"]}', backend=row["actualBackend"],
+                                 width=row["width"], height=row["height"], bytes=row["bytes"],
+                                 sha256=row["sha256"]) for row in manifest["cases"])
         count = sum(len(m["manifest"]["cases"]) for m in manifests)
         check(count == 14, "CAPTURE_INVALID", "expected exactly 14 original cases")
         receipt = dict(schemaVersion=1, requestId=response["requestId"], sessionId=response["sessionId"],
@@ -228,6 +246,7 @@ def verify(response, request_bytes, run, listing, archives, out):
         aggregate, summary = summarize_verified_lanes(
             resolved, run["id"], run["run_attempt"], run["head_sha"],
             {(m["manifest"]["backend"], m["manifest"]["suite"]): m["manifest"] for m in manifests})
+        summary = {**summary, "pictures": pictures}
         receipt["manifestSha256"] = summary["manifestSha256"]
         if response["status"] == "SUCCEEDED":
             check(response["evidence"] == summary and
@@ -239,10 +258,24 @@ def verify(response, request_bytes, run, listing, archives, out):
         (temp / "receipt.sha256").write_text(sha(canonical(receipt)) + "\n", encoding="ascii")
         (temp / "summary.json").write_bytes(canonical(summary))
         temp.rename(out)
-        return summary
+        return summary, records
     finally:
         if temp.exists():
             shutil.rmtree(temp)
+
+
+def verify_operation(response, request_bytes, run, artifacts, folder, download):
+    """For the gateway: fetch the archives of a finished run and check them.
+    Returns the evidence and the artifact rows of the receipt."""
+    if response["operation"] == "landscape.capture":
+        import landscape
+        return landscape.verify(response, request_bytes, run, artifacts, folder, download)
+    archives = folder / "archives"
+    archives.mkdir()
+    listing = {"total_count": len(artifacts), "artifacts": artifacts}
+    for artifact in discover(response, run, listing).values():
+        download(artifact, archives / f"{artifact['id']}.zip")
+    return verify(response, request_bytes, run, listing, archives, folder / "verified")
 
 
 def load_local_receipt(path):
@@ -253,7 +286,7 @@ def load_local_receipt(path):
     aggregate, expected = summarize_verified_lanes(
         receipt["resolved"], receipt["runId"], receipt["attempt"], receipt["workflowHead"],
         {(m["manifest"]["backend"], m["manifest"]["suite"]): m["manifest"] for m in receipt["manifests"]})
-    check(summary == expected and receipt["manifestSha256"] == expected["manifestSha256"] and
+    check({k: v for k, v in summary.items() if k != "pictures"} == expected and receipt["manifestSha256"] == expected["manifestSha256"] and
           (path.parent / "manifest.json").read_bytes() == canonical(aggregate),
           "MANIFEST_MISMATCH", "canonical aggregate mismatch")
     for item in receipt["manifests"]:
@@ -308,7 +341,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "verify":
-            result = verify(parse(args.response.read_bytes()), args.request.read_bytes(),
+            result, _ = verify(parse(args.response.read_bytes()), args.request.read_bytes(),
                             parse(args.run.read_bytes()), parse(args.listing.read_bytes()),
                             args.archives, args.out)
         else:

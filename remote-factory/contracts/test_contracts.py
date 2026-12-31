@@ -58,12 +58,49 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_request(raw, branch, path)
 
-    def test_registry_disabled(self):
+    def test_registry(self):
+        limits = REGISTRY["limits"]
+        for name, op in REGISTRY["operations"].items():
+            with self.subTest(operation=name):
+                self.assertIn(op["activation"], ("enabled", "disabled"))
+                self.assertEqual((op["dispatchRef"], op["authority"]), ("main", "non-release-review-only"))
+                self.assertTrue((ROOT.parents[1] / ".github/workflows" / op["workflow"]).is_file())
+                self.assertTrue((ROOT.parent / "adapters" / op["resolver"]).is_file())
+                if "measured" in op:
+                    self.assertLess(op["measured"]["minutes"], op["budget"]["minutes"])
+                    self.assertLess(op["measured"]["bytes"], op["budget"]["bytes"])
+                self.assertLessEqual(op["budget"]["minutes"], limits["dailyMinutes"])
+        self.assertTrue(all(type(v) is int and v > 0 for v in limits.values()))
         entry = REGISTRY["operations"]["visual.capture"]
-        self.assertEqual(entry["activation"], "disabled-until-owner-approval-and-live-qualification")
         self.assertEqual(entry["fixedInputs"]["model_stage"], "DEV")
         self.assertEqual(entry["fixedInputs"]["backend"], "both")
         self.assertEqual(entry["fixedInputs"]["catalogue_slice"], "adult-dev-initial")
+
+    def test_registry_and_schemas_allow_the_same(self):
+        request = json.loads((ROOT / "request.schema.json").read_text())
+        response = json.loads((ROOT / "response.schema.json").read_text())
+        operations = REGISTRY["operations"]
+        self.assertEqual(request["properties"]["operation"]["enum"], list(operations))
+        self.assertEqual(response["properties"]["operation"]["enum"], list(operations))
+        self.assertEqual(response["properties"]["runs"]["items"]["properties"]["workflow"]["enum"],
+                         [op["workflow"] for op in operations.values()])
+        for branch in request["oneOf"]:
+            name = branch["properties"]["operation"]["const"]
+            fields = branch["properties"]["parameters"]["properties"]
+            self.assertEqual({k: v.get("enum", [v.get("const")]) for k, v in fields.items() if k != "selection"},
+                             operations[name]["parameters"])
+
+    def test_landscape_request(self):
+        raw = (ROOT / "examples/landscape-capture.request.json").read_bytes()
+        request = json.loads(raw)
+        self.branch = "remote-factory/requests/" + request["sessionId"]
+        self.path = "factory-requests/" + request["requestId"] + ".json"
+        self.check(request)
+        for change in ({"camera": "free"}, {"stage": "PRD"}, {"profile": "adult-dev-initial"}):
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                self.check({**request, "parameters": {**request["parameters"], **change}})
+        with self.assertRaises(ValidationError):
+            self.check({**request, "operation": "visual.capture"})
 
     def test_receipt_requires_verified_success(self):
         _, digest = self.check(self.req)

@@ -1,8 +1,9 @@
-"""REF-03 read-only security preflight. Never grants execution authority.
+"""Who may ask, and what a request branch may contain.
 
-Only call from trusted main, with GitHub-service metadata acquired independently
-of request files. This module does not authenticate its own caller or perform
-network calls, ledger writes, cancellation, dispatch or activation.
+Development policy: whoever may write to this repository is a trusted colleague
+(docs/intake-security-decision.md). Forks, readers, bots and the request itself
+are not trusted. Call only from a checkout of main, with the push event and the
+permission as GitHub reports them, never with values from a request.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Mapping
 
-from validate import REGISTRY, validate_request
+from validate import REGISTRY, parameters_allowed, validate_request
 
 REPOSITORY_ID = 1511689361
 REPOSITORY = "wvsever/IceCrisis"
@@ -21,12 +22,10 @@ SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 REF = re.compile(r"refs/heads/remote-factory/requests/([A-Za-z0-9][A-Za-z0-9_-]{3,63})")
 PATH = re.compile(rb"factory-requests/rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json")
-MAX_HISTORY = 128
-MAX_BATCH = 4
-MAX_BYTES = 8192
-# Intentionally empty. Owner-qualified identity/installation and runtime evidence
-# must be introduced by reviewed changes, not by a requester or a workflow variable.
-APPROVED_IDENTITIES: frozenset[tuple[int, str, int]] = frozenset()
+MAX_HISTORY = REGISTRY["limits"]["maxBranchCommits"]
+MAX_BATCH = REGISTRY["limits"]["maxRequestsPerCommit"]
+MAX_BYTES = REGISTRY["limits"]["maxRequestBytes"]
+ZERO = "0" * 40
 
 
 class Denied(ValueError):
@@ -45,11 +44,8 @@ def sha(value: str) -> str:
 
 @dataclass(frozen=True)
 class Push:
-    """Normalized, independently retrieved GitHub-service event metadata.
-
-    An installation ID must be observed and verified by trusted ingestion.
-    A commit author, JSON actor, pusher name, guessed bot login or session ID
-    is not a substitute. Missing fields are rejection, not anonymous fallback.
+    """One push as GitHub reports it. The permission is looked up, not read from
+    the event. A commit author, pusher name or session ID is no identity.
     """
     repository_id: int
     repository: str
@@ -59,9 +55,7 @@ class Push:
     sender_id: int
     sender_login: str
     sender_kind: str
-    installation_id: int
     actor_permission: str
-    installation_verified: bool
     event_name: str
     forced: bool = False
     deleted: bool = False
@@ -75,19 +69,14 @@ def verify_identity(event: Push) -> None:
     require(isinstance(event.ref, str) and REF.fullmatch(event.ref) is not None,
             "INVALID_REQUEST_REF")
     require(type(event.sender_id) is int and event.sender_id > 0 and
-            event.sender_kind in {"User", "Bot"} and
+            event.sender_kind == "User" and
             isinstance(event.sender_login, str) and
-            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,99}(?:\[bot\])?", event.sender_login)
+            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,99}", event.sender_login)
             is not None, "UNKNOWN_ACTOR")
-    require(type(event.installation_id) is int and event.installation_id > 0 and
-            event.installation_verified is True, "UNVERIFIED_INSTALLATION")
     require(event.actor_permission in {"write", "maintain", "admin"}, "NOT_REPOSITORY_WRITER")
-    require((event.sender_id, event.sender_login, event.installation_id)
-            in APPROVED_IDENTITIES, "IDENTITY_NOT_ALLOWLISTED")
     sha(event.before)
     sha(event.after)
-    require(event.before != "0" * 40 and event.after != "0" * 40 and
-            event.before != event.after, "INVALID_PUSH_TRANSITION")
+    require(event.after != ZERO and event.before != event.after, "INVALID_PUSH_TRANSITION")
 
 
 class Git:
@@ -98,7 +87,7 @@ class Git:
     def run(self, *args: str) -> bytes:
         result = subprocess.run(
             ["git", "--no-replace-objects", "-C", str(self.root), *args],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180,
             check=False,
         )
         require(result.returncode == 0, "GIT_OBJECT_UNAVAILABLE")
@@ -155,11 +144,11 @@ class Candidate:
     blob: str
     digest: str
     actor_id: int
-    installation_id: int
+    path: str
 
 
 def inspect_history(git: Git, main: str, event: Push) -> list[Candidate]:
-    """Preflight single-commit append. Multi-commit pushes/refresh are not admitted.
+    """One push adds one commit; a push of several commits is refused.
 
     Strictly linear branch from a main ancestor; every historical commit must
     be an append of bounded, regular JSON files. No net-diff masking.
@@ -174,7 +163,7 @@ def inspect_history(git: Git, main: str, event: Push) -> list[Candidate]:
     require(git.run("rev-parse", "--verify", "refs/remotes/origin/main").strip().decode() == main,
             "NOT_PINNED_MAIN")
     require(not git.ancestor(after, main), "REQUEST_IS_MAIN_HISTORY")
-    for oid in (main, before, after):
+    for oid in (main, after, *(() if before == ZERO else (before,))):
         require(git.run("cat-file", "-t", oid).strip() == b"commit", "NOT_COMMIT")
     bases = git.run("merge-base", "--all", main, after).decode("ascii").splitlines()
     require(len(bases) == 1, "AMBIGUOUS_MERGE_BASE")
@@ -183,7 +172,9 @@ def inspect_history(git: Git, main: str, event: Push) -> list[Candidate]:
     history = git.run("rev-list", "--reverse", "--max-count=" + str(MAX_HISTORY + 1),
                       base + ".." + after).decode().splitlines()
     require(0 < len(history) <= MAX_HISTORY and history[-1] == after, "HISTORY_LIMIT")
-    require(before == (history[-2] if len(history) > 1 else base), "NOT_SINGLE_APPEND")
+    # A new branch pushed together with its first request has no "before".
+    require(before == (history[-2] if len(history) > 1 else base) or
+            (before == ZERO and len(history) == 1), "NOT_SINGLE_APPEND")
     parent = base
     candidates = []
     for commit in history:
@@ -206,39 +197,36 @@ def inspect_history(git: Git, main: str, event: Push) -> list[Candidate]:
             if commit == after:
                 candidates.append(Candidate(request["requestId"], request["sessionId"],
                                             commit, oid, digest, event.sender_id,
-                                            event.installation_id))
+                                            path.decode("ascii")))
         parent = commit
     return candidates
 
 
 @dataclass(frozen=True)
 class PreflightDecision:
-    """Redacted, non-authorizing result; persist only through trusted REF-04."""
+    """What was decided, without any text from the requester."""
     code: str
-    repository_id: int
     actor_id: int | None
-    installation_id: int | None
     ref: str | None
-    before: str | None
     after: str | None
     trusted_main: str | None
-    observed_tip: str | None
     candidates: tuple[Candidate, ...] = ()
-    dispatch_enabled: bool = False
+
+    @property
+    def accepted(self) -> bool:
+        return self.code == "ACCEPTED"
 
     def audit(self) -> dict:
         return asdict(self)
 
 
 def preflight(git: Git, main: str, event: Push, event_sha: str) -> PreflightDecision:
-    """One read-only entry point for REF-02/04, never an admission capability.
+    """Check sender and content of one push.
 
-    Caller must independently acquire GitHub service identity and permission
-    evidence, event SHA, and fetch the exact branch into origin tracking ref.
-    For the first slice a moved branch fails closed; recovery needs its own
-    durable authenticated event, not reattribution to a later actor.
+    The caller fetches the branch into its origin tracking ref first. The branch
+    may have moved on since: only the commit of this event is judged, and a later
+    commit is never attributed to this sender.
     """
-    tip = None
     candidates = ()
     try:
         verify_identity(event)
@@ -246,79 +234,50 @@ def preflight(git: Git, main: str, event: Push, event_sha: str) -> PreflightDeci
         main = sha(main)
         tracking = "refs/remotes/origin/" + event.ref.removeprefix("refs/heads/")
         tip = sha(git.run("rev-parse", "--verify", tracking).strip().decode("ascii"))
-        require(tip == event.after, "REQUEST_TIP_MOVED")
+        require(git.ancestor(event.after, tip), "REQUEST_NOT_ON_BRANCH")
         candidates = tuple(inspect_history(git, main, event))
-        code = "PREFLIGHT_VALID_EXECUTOR_DISABLED"
+        code = "ACCEPTED"
     except Denied as exc:
         code = str(exc)
     except (OSError, ValueError, TypeError, UnicodeError, subprocess.SubprocessError):
         code = "PREFLIGHT_EVIDENCE_UNAVAILABLE"
+
     def safe_sha(value):
         return value if isinstance(value, str) and SHA.fullmatch(value) else None
 
-    def safe_id(value):
-        return value if type(value) is int and value > 0 else None
-
     return PreflightDecision(
-        code, REPOSITORY_ID,
-        safe_id(event.sender_id), safe_id(event.installation_id),
+        code, event.sender_id if type(event.sender_id) is int and event.sender_id > 0 else None,
         event.ref if isinstance(event.ref, str) and REF.fullmatch(event.ref) else None,
-        safe_sha(event.before), safe_sha(event.after), safe_sha(main), safe_sha(tip),
-        candidates,
-    )
-
-
-def replay_decision(candidate: Candidate, existing: Candidate | None) -> str:
-    """Pure comparison; REF-04 must make the lookup/insert atomic and durable."""
-    if existing is None:
-        return "NEW_UNADMITTED"
-    require(candidate == existing, "REQUEST_SUBSTITUTION")
-    return "EXISTING_RECEIPT_ONLY"
+        safe_sha(event.after), safe_sha(main), candidates)
 
 
 def check_dispatch_mapping(request: dict, resolved: Mapping[str, str]) -> dict:
-    """Build only the initial fixed registry mapping, never invoke a workflow.
+    """The inputs of the workflow: fixed, chosen from the list, or resolved; all named in the registry.
 
-    Caller must supply a trusted resolver's verified DEV model and hashes.
-    Syntax validation is not model eligibility or ancestry verification.
+    `resolved` comes from the resolver of the component, never from the request.
     """
-    require(request.get("operation") == "visual.capture", "OPERATION_NOT_ALLOWED")
-    p = request.get("parameters", {})
-    require(set(p) in ({"game", "stage", "model", "backend", "profile"},
-                       {"game", "stage", "model", "backend", "profile", "selection"})
-            and all(p.get(k) == v for k, v in
-                    {"game": "arctic-leap", "stage": "DEV", "model": "frost",
-                     "backend": "both", "profile": "adult-dev-initial"}.items()),
-            "PARAMETERS_NOT_ALLOWED")
-    op = REGISTRY["operations"]["visual.capture"]
-    require(op["workflow"] == "arctic-leap-visual-playtesting.yml" and
-            op["dispatchRef"] == "main" and op["authority"] == "non-release-review-only",
+    operation = request.get("operation")
+    require(operation in REGISTRY["operations"], "OPERATION_NOT_ALLOWED")
+    op = REGISTRY["operations"][operation]
+    parameters = request.get("parameters") or {}
+    require(parameters_allowed(operation, parameters), "PARAMETERS_NOT_ALLOWED")
+    require(op["dispatchRef"] == "main" and op["authority"] == "non-release-review-only",
             "REGISTRY_AUTHORITY_MISMATCH")
-    require(op["fixedInputs"] == {"model_stage": "DEV", "profile": "comprehensive",
-            "catalogue_slice": "adult-dev-initial", "backend": "both",
-            "build_run": "off", "resource_report": False} and
-            op["resolvedInputMapping"] == {"commit": "gameCommit", "model_revision": "revision",
-                                          "model_selection_commit": "selectionCommit"},
-            "REGISTRY_MAPPING_MISMATCH")
-    for field in ("gameCommit", "selectionCommit"):
-        sha(resolved.get(field))
-    for field in ("revision", "glbSha256", "levelsSha256"):
-        value = resolved.get(field)
-        require(isinstance(value, str) and DIGEST.fullmatch(value) is not None,
-                "INVALID_RESOLVED_DIGEST")
-    if "selection" in p:
-        require(p["selection"] == {k: resolved[k] for k in
-                ("gameCommit", "selectionCommit", "revision")}, "SELECTION_SUBSTITUTION")
-    return {**op["fixedInputs"], **{k: resolved[v] for k, v in op["resolvedInputMapping"].items()}}
+    for field, value in resolved.items():
+        if field.endswith("Commit"):
+            sha(value)
+        else:
+            require(isinstance(value, str) and DIGEST.fullmatch(value) is not None,
+                    "INVALID_RESOLVED_DIGEST")
+    require(set(op["resolvedInputMapping"].values()) <= set(resolved), "INCOMPLETE_RESOLUTION")
+    if "selection" in parameters:
+        require(all(resolved.get(k) == v for k, v in parameters["selection"].items()),
+                "SELECTION_SUBSTITUTION")
+    return {**op["fixedInputs"], **{k: parameters[v] for k, v in op.get("parameterInputMapping", {}).items()},
+            **{k: resolved[v] for k, v in op["resolvedInputMapping"].items()}}
 
 
-def authorize_cancel(*_args, **_kwargs) -> None:
-    # Not in REF-01 registry. No user/owner/session exception in v1.
-    raise Denied("CANCELLATION_NOT_ENABLED")
-
-
-def authorize_execution(*_args, **_kwargs) -> None:
-    # Hard stop even if preflight, a repo variable, a registry edit, or a mock
-    # claims success. Replace only in separately reviewed owner activation PR
-    # after external bootstrap/response protection and REF-04/08 qualification.
-    raise Denied("EXECUTOR_DISABLED")
+def authorize_execution(operation: str) -> None:
+    """The switch is the registry on main; changing it takes a pull request."""
+    require(REGISTRY["operations"].get(operation, {}).get("activation") == "enabled",
+            "EXECUTOR_DISABLED")

@@ -22,8 +22,9 @@ export function selectionFor(request, trustedMain) {
     assert(hex(gameCommit,40) && hex(selectionCommit,40) && hex(revision,64), 'invalid explicit selection');
     return {gameCommit,selectionCommit,revision};
   }
-  assert(request.baseCommit === trustedMain, 'stale alias: submit against observed trusted main');
-  return {gameCommit:trustedMain,selectionCommit:trustedMain};
+  // Without a selection the request means: Frost as registered at baseCommit. Main may
+  // move on before the request is handled; the resolver checks that baseCommit is on main.
+  return {gameCommit:request.baseCommit,selectionCommit:request.baseCommit};
 }
 
 export function frostRegistration(record, read) {

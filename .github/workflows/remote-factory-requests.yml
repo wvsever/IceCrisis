@@ -1,32 +1,63 @@
-# REF-02: the pushed workflow definition itself is untrusted until REF-03
-# proves repository-side protection. Do not remove the literal false guard.
-name: Remote Factory requests (inactive)
+name: Remote Factory requests
+# An agent adds factory-requests/<id>.json to its branch remote-factory/requests/<session>;
+# the answer appears on the branch remote-factory/responses. See remote-factory/docs/agent-instructions.md.
+# The code always comes from main. This file comes from the request branch, which only
+# people who may write to the repository can push: remote-factory/docs/intake-security-decision.md.
 on:
   push:
     branches: ['remote-factory/requests/**']
     paths: ['factory-requests/**']
+  workflow_run:
+    workflows: ['Arctic Leap visual playtesting (optional)', 'Remote Factory landscape capture']
+    types: [completed]
+  schedule:
+    - cron: '23 */2 * * *'
   workflow_dispatch:
     inputs:
       request_branch:
-        description: Exact request branch for operator recovery
+        description: Take in a request that was missed (empty = collect results and start what waits)
         type: string
-        required: true
+        default: ''
       request_commit:
-        description: Immutable request snapshot commit
+        description: The commit that added it
         type: string
-        required: true
+        default: ''
 permissions:
   contents: read
 jobs:
-  route:
-    # No runner or token with write authority is allocated for request pushes.
-    if: ${{ false }}
+  gateway:
+    # Of the capture workflows, only runs that the gateway itself started matter.
+    if: >-
+      github.repository == 'wvsever/IceCrisis' && !github.event.deleted &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'workflow_dispatch' &&
+      startsWith(github.event.workflow_run.display_title, 'REF rf-')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: write # the ledger on remote-factory/responses
+      actions: write # start and cancel the registered workflows
+    concurrency:
+      # Sweeps take turns. Pushes never wait: a waiting run can be dropped, and with it a request.
+      group: remote-factory-${{ github.event_name == 'push' && github.run_id || 'sweep' }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
           fetch-depth: 0
-      - run: python3 -m pip install -r remote-factory/contracts/requirements.txt
+          filter: blob:none
+          sparse-checkout: |
+            remote-factory
+            games/arctic-leap/game
+            games/arctic-leap/factory
+            arctic-engine
+            3d-factory
+            arctic-factory/tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 -m pip install -r remote-factory/contracts/requirements.txt Pillow==11.3.0
       - run: python3 remote-factory/contracts/gateway.py
+        env:
+          GH_TOKEN: ${{ github.token }}
