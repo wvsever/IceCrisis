@@ -1,9 +1,15 @@
-# Independent acceptance
+# DEV operational smoke and acceptance
 
-Status: not implemented or qualified. REF-08 remains independent of implementation and must report exact evidence and unresolved blockers.
+REF-08 reviews integration separately from implementation where practical. Another agent under the same owner account can review DEV evidence; distinct security identities and formal release certification are not prerequisites. State limitations and do not claim independent identity.
 
-First milestone: from a normal connected GitHub session, create a permitted request branch and commit a typed Frost visual.capture request without direct dispatch, CLI, PAT, issue-comment command or manual launch. Show the resulting actual push-triggered worker, authenticated admission, pinned game and DEV selection, correlated VPT run, terminal receipt and original 1920x1080 gameplay and anatomy PNGs from separately verified software WebGPU and WebGL 2. Verify actual loaded GLB/levels and backend, exact original hashes/dimensions, required case inventory (currently adult-dev-initial expects 14 PNGs; reconcile versioned catalogue), and display original images to owner. No legacy fallback. Compare matched baseline when available; formal artistic review remains separate.
+## First useful milestone
 
-Negative tests: wrong/unknown model, invalid SHA, unsupported operation, unknown actor, fork, executable or workflow changes on request branch, malicious input, duplicate identical and changed-ID payload, concurrent requests, expired budget, ambiguous dispatch, interrupted/cancelled worker recovery, wrong backend, missing/corrupt artifact and expired artifact. Prove branch protections before enabling; observe actual rejection with no unauthorized execution. Demonstrate bounded resources and unaffected mandatory CI. Verify actual connector-origin event delivery, not a manual simulation.
+From a normal connected GitHub session submit a typed Frost visual.capture request; observe actual connector-origin execution, authorized writer admission, exact game and DEV model selection, correlated VPT run and receipt. Retrieve and display an original WebGPU gameplay PNG (1920x1080 where supported) and verify actual backend, loaded model hashes and original file integrity. Software WebGPU is labelled as such; no legacy substitution. A manual launch does not prove connector execution.
 
-Record exact commits, run IDs, receipts and failures. Missing evidence is incomplete. No automatic production authorization, stage promotion, paid service or independent reviewer claim from shared identity. Owner activation only after verified security and end-to-end review.
+Start with the smallest supported capture profile and bounded resources; if the currently integrated adapter only supports adult-dev-initial, use its existing catalogue within the budget rather than circumventing contracts. Complete anatomy and WebGL 2 evidence incrementally, or in one run if practical. Full catalogue completeness and matched comparisons are required only when claiming those profiles completed, not for the first useful DEV witness.
+
+## Focused safeguards
+
+Before enabling the implementation PR, verify closed schemas, allowed writer/repository/ref and paths, fixed operation mapping, immutable selection, duplicate/substituted ID handling, concurrency, timeout/budget and no production authority. Test representative malformed/unauthorized input, wrong revision/backend, missing/corrupt artifact and recovery. No real malicious privileged payloads. Record known trusted-writer limitations without demanding unavailable enterprise rulesets or separate identities.
+
+After merge, run the bounded live smoke, record exact commits/run/attempt/receipt and original evidence; report partial or failed capture honestly and fix defects. Successful screenshot execution is not artistic acceptance. No second owner activation or per-run approval is required for allowed DEV operations. Existing mandatory CI and PRD release controls stay intact.
