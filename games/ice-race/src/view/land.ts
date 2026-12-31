@@ -48,18 +48,20 @@ function cliffs() {
     const end = Math.min(1, Math.min(i, long - i) / (long * 0.2)), rise = Math.sqrt(end * (2 - end)) * (0.78 + 0.34 * value(s * 0.05, 3)), foot = bank(s, -1).edge + 3.6;
     // Bays and buttresses, and here and there a chimney where the rock between two joints has gone.
     const bay = value(s * 0.075, 1) * 6 + value(s * 0.19, 2.5) * 2.2, fault = Math.floor(joint / 6 + hash(Math.floor(joint / 6), 15) * 0.5), chimney = hash(joint, 13) < 0.13 ? 1.3 + hash(joint, 14) * 1.4 : 0, crest = (value(s * 0.11, 8) - 0.4) * 8 + hash(joint, 3) * 1.5 + (hash(fault, 16) - 0.5) * 3;
-    const pile = (1.6 + 3.8 * value(s * 0.1, 21) + chimney) * rise; let back = 0, last = -1, y = 0, out = 0;
+    const pile = (1.6 + 3.8 * value(s * 0.1, 21) + chimney) * rise; let back = 0, calm = 0, last = -1, y = 0, out = 0;
     for (const { y: v, bed, part } of up) {
       // Beds are not level, are moved up or down along faults, and draw back by more in one place than in another.
-      if (bed !== last) { if (last >= 0) back += 0.03 + 3.4 * smooth(0.56, 0.86, value(s * 0.13 + bed * 3.7, bed * 1.9, 5)) * (0.35 + hash(joint >> 1, bed, 6)); last = bed; }
+      if (bed !== last) { if (last >= 0) { const ledge = 3.4 * smooth(0.56, 0.86, value(s * 0.13 + bed * 3.7, bed * 1.9, 5)); back += 0.03 + ledge * (0.35 + hash(joint >> 1, bed, 6)); calm += 0.03 + ledge * 0.85; } last = bed; }
       const group = hash(joint, bed, 1) < 0.4 ? joint - 1 : joint, block = (hash(group, bed, 2) - 0.5) * 0.9 + (hash(joint, Math.floor((bed + joint % 3) / 4), 4) - 0.5) * 1.7;
       y = -1 + (HEIGHT * rise + 1) * v + (crest + (value(s * 0.06, 6) - 0.5) * 3) * rise * v + (hash(fault, 17) - 0.5) * 2.4 * rise * Math.min(1, v * 6) * Math.min(1, (1 - v) * 6); out = 3.4 + back + bay * v + chimney * (0.5 + 0.5 * v) - block + (value(s * 1.4, y * 1.4, 7) - 0.5) * 0.22 + (part === 0.5 ? -0.07 : 0);
       // Fallen stone and snow lie against the foot at the slope at which they come to rest.
       const lies = (pile - y) * 1.35 + (value(s * 0.8, y * 0.9, 17) - 0.5) * 0.5; if (y < pile) out = Math.max(0.1, out - Math.max(0, lies));
       const p = pointAt(s, -(foot + out + (1 - rise) * 3)); at.push(p.x, y, p.z);
     }
+    // On top the snow hides the joints: within a few metres of the edge the land is the same for all blocks.
+    const level = HEIGHT * rise + ((value(s * 0.11, 8) - 0.4) * 8 + 0.75 + (value(s * 0.06, 6) - 0.5) * 3) * rise;
     for (let k = 1; k <= TOP; k++) {
-      const f = k / TOP, p = pointAt(s, -(foot + out + (1 - rise) * 3 + f * BACK)), high = y + 0.25 + f * (1 - f) * HEIGHT * 0.75 * rise + (value(s * 0.2, k * 0.7, 9) - 0.5) * 0.9 * rise - (HEIGHT * rise + 5) * Math.max(0, f - 0.55) / 0.45; at.push(p.x, high, p.z);
+      const f = (k / TOP) ** 1.5, joined = smooth(0, 0.11, f), p = pointAt(s, -(foot + out + (3.4 + calm + bay - out) * joined + (1 - rise) * 3 + f * BACK)), high = y + (level - y) * joined + 0.12 + f * (1 - f) * HEIGHT * 0.4 * rise + (value(s * 0.12, k * 0.7, 9) - 0.5) * 0.8 * rise * joined - (HEIGHT * rise + 5) * Math.max(0, f - 0.55) / 0.45; at.push(p.x, high, p.z);
     }
     // Blocks that came down, the largest at the bottom.
     if (rise > 0.4) for (let n = 0; n < 2; n++) {
@@ -144,7 +146,7 @@ export class Land {
     const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x286d91, glow: 0.09, snow: 0.95, geology: 'glacier' }), old = iceMaterial(noise, { light: 0xd3e8ef, deep: 0x4984a1, glow: 0.06, snow: 1, geology: 'glacier' }), broken = brokenGlacier();
     this.slabs = broken.slabs; this.old = old;
     const show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; this.root.add(o); return o; };
-    this.root.add(mountains(noise)); this.walls = [show(broken.stay, old), show(cliffs(), rock)]; show(tunnel(), blue);
+    this.root.add(mountains()); this.walls = [show(broken.stay, old), show(cliffs(), rock)]; show(tunnel(), blue);
     const blocks = rubble(ground), foot = new InstancedMesh(chunk(6), iceMaterial(noise, { light: 0xd0e2e8, deep: 0x5f9cb8, glow: 0.06 }), blocks.length); blocks.forEach((m, n) => foot.setMatrixAt(n, m)); foot.castShadow = foot.receiveShadow = true; this.root.add(foot);
 
     // Seals, each turned a little towards the water.

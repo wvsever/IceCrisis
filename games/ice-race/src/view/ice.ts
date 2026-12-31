@@ -19,8 +19,8 @@ export interface Look {
   floats?: boolean;
   /** Ground without snow where the attribute `bare` is above zero. */
   bare?: boolean;
-  /** Rock, or the ice of a glacier in layers. A glacier needs the attribute `deep`, see `frozen`. */
-  geology?: 'rock' | 'glacier';
+  /** Rock, basalt in columns, which needs the attribute `column`, or the ice of a glacier in layers. A glacier needs the attribute `deep`, see `frozen`. */
+  geology?: 'rock' | 'basalt' | 'glacier';
   /** Only for rock: how strongly it is banded, 1 for gneiss and near 0 for basalt. */
   bands?: number;
 }
@@ -40,7 +40,7 @@ const lifted = (() => {
 /** The nodes of one kind of ice. All materials of that kind use the same ones, and so the same programs. */
 function surface({ floats, bare, geology }: Look) {
   const uSnow = own('snow', 'float'), uGlow = own('glow', 'float'), uRough = own('rough', 'float'), uScale = own('scale', 'float'), uDeep = own('deep', 'color'), uLight = own('light', 'color');
-  if (geology === 'rock') return { ...rockSurface({ snow: uSnow, rough: uRough, bands: own('bands', 'float'), deep: uDeep, light: uLight }), positionNode: floats ? lifted : null };
+  if (geology === 'rock' || geology === 'basalt') return { ...rockSurface({ snow: uSnow, rough: uRough, bands: own('bands', 'float'), deep: uDeep, light: uLight }, geology === 'basalt'), positionNode: floats ? lifted : null };
   return { ...frozen({ snow: uSnow, glow: uGlow, rough: uRough, scale: uScale, deep: uDeep, light: uLight }, geology === 'glacier', bare ?? false), positionNode: floats ? lifted : null };
 }
 

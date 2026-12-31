@@ -8,7 +8,7 @@ import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import { settlement, type Plan, type Plot } from './houses.ts';
 import { iceMaterial } from './ice.ts';
 import { joined } from './kit.ts';
-import { boulder, columns, skerry, type Column } from './rocks.ts';
+import { bedded, columns, seated, skerry, type Column } from './rocks.ts';
 import { steamer } from './vessels.ts';
 import { weathered } from './weathered.ts';
 import { wreckSteel } from './wreck-steel.ts';
@@ -69,6 +69,9 @@ export function lighthouse() {
   return mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }))!;
 }
 
+/** The masses of basalt: middle and radius along the shore and inland, and height. */
+const MASSES = [[-6, 1.6, 5.2, 4.3, 9.4], [-10.8, 2.6, 4, 3.6, 6.9], [-0.8, 3, 4.4, 3.4, 7.9], [3.9, 2.2, 3.5, 3.7, 5.3], [-14.6, 2, 2.8, 3, 3.9], [8.2, 3.2, 3, 2.9, 3.2], [12.7, 1.8, 3.2, 3, 4.7], [16, 2.6, 1.9, 2.2, 2.1], [-4.2, -3.6, 4.6, 2, 3], [1.9, -3.2, 2.7, 1.9, 1.7], [-11.4, -2.4, 2.8, 1.9, 2], [8.6, -1.8, 2.6, 1.8, 1.1], [13.4, -2.2, 2.4, 1.6, 1.8]] as const;
+
 export class Coast {
   readonly root = new Group();
   private readonly time = uniform(0);
@@ -76,7 +79,7 @@ export class Coast {
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
     seed = 29; // Identical scenery when the view is reconstructed.
-    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), basalt = iceMaterial(noise, { light: 0x605c58, deep: 0x2b2b2d, glow: 0, rough: 0.69, snow: 0.92, geology: 'rock', bands: 0.1 });
+    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), basalt = iceMaterial(noise, { light: 0x96918b, deep: 0x4b4a4d, glow: 0, rough: 0.69, snow: 0.92, geology: 'basalt', bands: 0.1 });
     const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
     const show = (g: BufferGeometry, m: Material, to = this.root) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     const spread = (g: BufferGeometry, m: Material, list: Matrix4[]) => { if (!list.length) return; const o = new InstancedMesh(g, m, list.length); list.forEach((q, n) => o.setMatrixAt(n, q)); o.castShadow = o.receiveShadow = true; this.root.add(o); };
@@ -114,24 +117,32 @@ export class Coast {
     rest.forEach((g) => g.deleteAttribute('uv')); show(mergeGeometries(rest)!, plain);
 
     // Boulders and outcrops along the stony shores, larger further inland.
-    const stones = [2, 9, 15].map((n) => boulder(n)), lists: Matrix4[][] = [[], [], []];
+    const stones = [2, 9, 15].map(bedded), lists: Matrix4[][] = [[], [], []];
     for (let s = 0; s < LENGTH; s += 0.8) for (const side of [1, -1]) {
       const much = stony(s, side); if (much < 0.2 || isOpen(s, side) || Math.abs(between(LIGHT.s, s)) < 3) continue; const houses = level(s, side) > 0.1;
-      for (const [chance, from, deep, least, most] of [[0.85, 0.7, 2.6, 0.25, 0.8], [0.4, 1.8, 4, 0.6, 1.5], [houses ? 0 : 0.13, 7, 24, 1.2, 3.6]] as const) if (random() < chance * much) { const p = place(s, side, from + random() * deep), size = least + random() ** 2 * (most - least); if (bankClear(p.x, p.z, size)) lists[Math.floor(random() * 3)]!.push(turned(p.x, ground(p.x, p.z) + size * 0.12, p.z, random() * 6, size * (0.9 + random() * 0.5), size * (0.55 + random() * 0.4), size)); }
+      for (const [chance, from, deep, least, most] of [[0.85, 0.7, 2.6, 0.25, 0.8], [0.4, 1.8, 4, 0.6, 1.5], [houses ? 0 : 0.13, 7, 24, 1.2, 3.6]] as const) if (random() < chance * much) {
+        const off = from + random() * deep, size = least + random() ** 2 * (most - least), list = lists[Math.floor(random() * 3)]!, turn = random() * 6, wide = size * (0.9 + random() * 0.5), tall = size * (0.55 + random() * 0.4);
+        // On a bank that is too steep a stone would have rolled away, so it lies a little further inland, or not at all.
+        for (let k = 0; k < 6; k++) { const p = place(s, side, off + k * 0.6); if (!bankClear(p.x, p.z, size)) continue; const y = seated(ground, p.x, p.z, wide, tall); if (y === null) continue; list.push(turned(p.x, y, p.z, turn, wide, tall, size)); break; }
+      }
     }
     stones.forEach((g, n) => spread(g, rock, lists[n]!));
 
-    // Basalt columns in steps, highest in the middle. Neighbours share their sides, so the corners of the honeycomb move for both.
-    const flow: Column[] = [], mid = place(COLUMNS.s, COLUMNS.side, 9), moved = (n: number) => { const h = Math.sin(n) * 43758.5453; return (h - Math.floor(h) - 0.5) * 0.3; };
+    // Basalt columns: a few masses with nearly level tops, steep towards the water, with broken terraces in front. Neighbours share their sides, so the corners of the honeycomb move for both.
+    const flow: Column[] = [], mid = place(COLUMNS.s, COLUMNS.side, 9), shore = ground(mid.x, mid.z), moved = (n: number) => { const h = Math.sin(n) * 43758.5453; return (h - Math.floor(h) - 0.5) * 0.3; };
     for (let i = -17; i <= 17; i++) for (let j = -7; j <= 7; j++) {
-      const x = (i + (j % 2 ? 0.5 : 0)) * 1.2, z = j * 1.04, far = Math.hypot(x / 19, z / 7.4) + (random() - 0.5) * 0.16; if (far > 1) continue;
-      const wx = mid.x + mid.tx * x - mid.tz * z, wz = mid.z + mid.tz * x + mid.tx * z; if (!bankClear(wx, wz, 0.4)) continue; const high = Math.max(0.6, Math.round((1 - Math.max(0, far) ** 1.7) * 9.5 * (0.72 + 0.28 * Math.sin(x * 0.23 + z * 0.3 + 2.4)) * 2.2) / 2.2 + random() * 0.55);
-      const gap = 0.93 + random() * 0.04, broken = random() < 0.2 ? 0.55 : 0.14, lean = random() * 6.3, foot = ground(wx, wz) - 0.5;
+      const x = (i + (j % 2 ? 0.5 : 0)) * 1.2, z = j * 1.04, ragged = (random() - 0.5) * 0.22, jitter = random(), snapped = random(), gap = 0.93 + random() * 0.04, broken = random() < 0.25 ? 0.5 : 0.12, lean = random() * 6.3;
+      let high = 0, edge = 9; for (const [mx, mz, rx, rz, tall] of MASSES) { const far = Math.hypot((x - mx) / rx, (z - mz) / rz) + ragged; edge = Math.min(edge, far); if (far < 1) high = Math.max(high, tall * (1 - 0.1 * far * far) + (x - mx) * 0.09); }
+      const wx = mid.x + mid.tx * x - mid.tz * z, wz = mid.z + mid.tz * x + mid.tx * z; if (edge > 1.22 || !bankClear(wx, wz, 0.4)) continue;
+      // Many have lost their upper part at one of the cross joints; at the edge only stumps are left.
+      if (!high) high = 0.3 + jitter * 0.9; else high = high * (snapped < 0.17 ? 0.42 + snapped * 2.6 : 1) + (jitter - 0.5) * 0.5;
+      const foot = ground(wx, wz) - 0.5;
       const corners = Array.from({ length: 6 }, (_, k) => {
         const a = -(k + 0.5) * Math.PI / 3, cx = x + Math.cos(a) * 0.693, cz = z + Math.sin(a) * 0.693, name = Math.round(cx * 5) * 12.9898 + Math.round(cz * 5) * 78.233, px = (cx + moved(name) - x) * gap, pz = (cz + moved(name + 3.7) - z) * gap;
         return [mid.tx * px - mid.tz * pz, mid.tz * px + mid.tx * pz] as const;
       });
-      flow.push({ corners, x: wx, z: wz, from: foot, to: foot + high + 0.5, sx: Math.cos(lean) * broken * 0.6, sz: Math.sin(lean) * broken * 0.6 });
+      // They stand like a fan that opens upwards, as the flow cooled from a hollow in the ground.
+      const fan = x * 0.011, back = z * 0.008 + 0.02; flow.push({ corners, x: wx, z: wz, from: foot, to: Math.max(foot + 0.8, shore + high), sx: Math.cos(lean) * broken * 0.6, sz: Math.sin(lean) * broken * 0.6, lx: mid.tx * fan - mid.tz * back, lz: mid.tz * fan + mid.tx * back });
     }
     show(columns(flow), basalt);
 
@@ -141,7 +152,7 @@ export class Coast {
     hold.position.set(at.x, ground(at.x, at.z) - 1.9, at.z); hold.rotation.set(-0.07, Math.atan2(-at.tx, -at.tz) - 0.42, 0.2, 'YXZ'); this.root.add(hold);
 
     // The lighthouse on its rock.
-    const l = place(LIGHT.s, LIGHT.side, LIGHT.off), foot = ground(l.x, l.z), base = show(skerry(), rock); base.position.set(l.x, foot, l.z);
+    const l = place(LIGHT.s, LIGHT.side, LIGHT.off), foot = ground(l.x, l.z), base = show(skerry((x, z) => ground(l.x + x, l.z + z) - foot), rock); base.position.set(l.x, foot, l.z);
     const tower = new Group(); tower.position.set(l.x, foot + 1.6, l.z); show(lighthouse(), plain, tower); const lamp = show(new CylinderGeometry(0.62, 0.62, 1.4, 16).translate(0, 11.8, 0), this.lamp, tower); lamp.castShadow = false;
 this.root.add(tower);
     // All houses, with the hut of the keeper. Smoke from two out of three chimneys.
