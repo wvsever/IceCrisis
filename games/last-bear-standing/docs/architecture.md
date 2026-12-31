@@ -24,7 +24,7 @@ Server owns match seed, tick, immutable ruleset version, participant identity, i
 Target runtime/tooling: align with current Ice Race Node/TypeScript/Vite conventions and pinned Three.js compatibility after inventory. Separate game entry and port; HTTPS/WSS behind Keystone/VPN only after deployment review. Do not assume VPN confers authentication or secure context.
 
 ## Picture and Factory
-As built, the shared code is in [`games/common`](../../common/README.md). For the [photographic picture](../../common/docs/photographic-visuals.md) the following is added:
+As built, the shared code is in [`games/common`](../../common/README.md). For the [photographic picture](../../../docs/programme/photographic-visuals.md) the following is added:
 
 - A development build reads a package with Factory assets, checks every hash and hands geometry, surfaces and light recipes to `common/view`. The server and the rules never load it.
 - General parts of the Arctic Leap renderer (compute, ocean, fur strands, cloud, snow, temporal passes) move to a shared place in small steps, each with the tests of Arctic Leap. No copies.

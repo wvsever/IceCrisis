@@ -1,6 +1,6 @@
 # Rendering and assets
 
-The shared programme is [photographic visuals](../../common/docs/photographic-visuals.md); this page holds what is special to this game. The [root policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) applies: native WebGPU first, one `WebGPURenderer`, TSL. WebGL 2 stays playable and may look simpler.
+The shared programme is [photographic visuals](../../../docs/programme/photographic-visuals.md); this page holds what is special to this game. The [root policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) applies: native WebGPU first, one `WebGPURenderer`, TSL. WebGL 2 stays playable and may look simpler.
 
 ## The picture
 - **The way home:** from an open drift field, past two shelters, to a rocky shore under a fjord wall. The shore is seen from the start as a far landmark and grows.
