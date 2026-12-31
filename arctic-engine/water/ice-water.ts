@@ -1,58 +1,36 @@
-import { Vector4, type Texture } from 'three';
+import type { Texture } from 'three';
 import {
   Break, cameraPosition, cameraProjectionMatrix, exp, float, Fn, If, length, Loop, max, min, mix, modelWorldMatrix, normalize, positionGeometry, positionWorld, pow, property, sin, smoothstep, sqrt,
-  texture, uniform, uniformArray, vec2, vec3, vec4,
+  texture, vec2, vec3, vec4,
 } from 'three/tsl';
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { tornFoam, type LiveWater } from '../../../arctic-engine/water/live-water.ts';
-import { lace as laceOf, mirrorShare, mirrorsLikeWater, roughWater, seenSlope, tilted, windWaves } from '../../../arctic-engine/water/surface.ts';
-import { waveTexture } from '../../../arctic-engine/water/water-waves.ts';
-import { reflections } from './reflection.ts';
-import { FAR, shoreAt } from './shore.ts';
-import { seaTime as time, swell } from './swell.ts';
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { tornFoam, type LiveWater } from './live-water.ts';
+import type { LongWaves } from './long-waves.ts';
+import type { Reflections } from './reflections.ts';
+import type { ShoreMap } from './shore-map.ts';
+import { lace as laceOf, mirrorShare, mirrorsLikeWater, roughWater, seenSlope, tilted, windWaves, type Layer } from './surface.ts';
+import type { Trails } from './trails.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
-/** The wind on the water, from 0 to 1. */
-export const wind = uniform(0.1);
-/** Where the wind blows to, in the plane of the water, in radians. */
-const WIND = 0.38;
-/** The picture of waves at four sizes. */
-const LAYERS = [{ size: 34, turn: 0.2, speed: 2.6, steep: 0.05 }, { size: 14.3, turn: -0.52, speed: 1.7, steep: 0.062 }, { size: 5.3, turn: 0.71, speed: 1.05, steep: 0.07 }, { size: 2.1, turn: -0.17, speed: 0.6, steep: 0.075 }] as const;
-/** Bears in the water: place (x and z), the way they face, and how strongly they stir it; 0 is nobody. */
-export const SWIMMERS = Array.from({ length: 8 }, () => new Vector4(0, 0, 0, 0));
-const swimmers = uniformArray<'vec4'>(SWIMMERS, 'vec4');
-/** Whether anyone swims. */ export const swimming = uniform(0);
-/** What swimmers do to the water at a place, where nothing can compute it: its slopes in x and y, the share of froth in z. */
-const wakes = Fn(([p]: [Vec2]) => {
-  const sum = vec3(0).toVar();
-  If(swimming.greaterThan(0), () => { Loop(SWIMMERS.length, ({ i }) => {
-    const s = swimmers.element(i), d = p.sub(s.xy).toVar();
-    If(s.w.greaterThan(0).and(d.dot(d).lessThan(190)), () => {
-      const ahead = vec2(s.z.sin(), s.z.cos()).toVar(), side = vec2(ahead.y, ahead.x.negate()).toVar(), along = d.dot(ahead).toVar(), across = d.dot(side).toVar(), behind = along.negate().add(0.7).toVar();
-      // Two arms that open behind the bear, short waves in them, and rings where it treads the water.
-      const arm = across.abs().sub(behind.max(0).mul(0.34)).sub(0.32).toVar(), much = smoothstep(-0.2, 0.7, behind).mul(exp(behind.max(0).mul(-0.24))).mul(exp(arm.mul(arm).mul(-2.6))).mul(s.w).toVar();
-      sum.xy.addAssign(side.mul(across.sign()).sub(ahead.mul(0.4)).mul(sin(arm.mul(6.5).add(0.6)).mul(much).mul(0.34)));
-      const body = length(vec2(across.div(0.62), along.div(1.35))).toVar(), ring = exp(body.sub(1).mul(-1.3)).mul(smoothstep(0.7, 1.1, body)).mul(s.w.mul(0.6).add(0.4)).toVar();
-      sum.xy.addAssign(d.div(length(d).max(0.2)).mul(sin(body.mul(7).sub(time.mul(5.5))).mul(ring).mul(0.2)));
-      const churned = smoothstep(1.55, 1, body).mul(0.62).max(smoothstep(0.55, 0.1, across.abs().sub(behind.max(0).mul(0.07))).mul(smoothstep(0, 0.6, behind)).mul(exp(behind.max(0).mul(-0.55))).mul(0.6)).max(much.mul(smoothstep(0.35, 0, arm.abs())).mul(0.42));
-      sum.z.assign(max(sum.z, churned.mul(s.w)));
-    });
-  }); });
-  return sum;
-});
-let waves: Texture | undefined;
+/** What the water borrows from the game. It releases none of it. */
+export interface IceWater {
+  /** Slow, seamless noise for gusts and worn edges. */ noise: Texture; /** What `waveTexture` made. */ picture: Texture;
+  /** Where the wind blows to, in the plane of the water, in radians. */ way: number; /** The wind waves, large to small. */ layers: readonly Layer[]; /** The wind on the water, from 0 to 1. */ wind: Float;
+  waves: LongWaves; shore: ShoreMap; reflections: Reflections;
+  /** Water that answers to what moves in it, or null where nothing can compute it. */ live: LiveWater | null; /** What draws a trail then. */ trails?: Trails;
+}
 
 /**
  * Open water between ice: wind waves that mirror what stands around, over a dark and cold body. Along the floes the ice goes on below the surface,
  * with froth that laps at its edge. The plane it is for lies flat, so its height is z.
  */
-export function waterMaterial(noise: Texture, live: LiveWater | null): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.13, metalness: 0 }), picture = waves ??= waveTexture(); m.name = 'sea';
+export function iceWater({ noise, picture, way, layers, wind, waves, shore, reflections, live, trails }: IceWater): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ color: 0x0a2a31, roughness: 0.13, metalness: 0 }), { time } = waves, { far: FAR } = shore; m.name = 'sea';
   mirrorsLikeWater(m);
   // The colour is worked out first and leaves these for the rest.
   const foam = property('float', 'seaFoam'), tilt = property('vec2', 'seaTilt'), rough = property('float', 'seaRough'), glow = property('vec3', 'seaGlow');
   const veiled = property('float', 'seaVeiled');
-  m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(); return positionGeometry.add(vec3(0, 0, swell(p.x, p.y).x)); })();
+  m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(); return positionGeometry.add(vec3(0, 0, waves.at(p as unknown as Vec2).x)); })();
 
   /** Ice below the water, where a look into it with this direction meets it: its light, and how much of it there is. The foot of a floe slopes out from its edge. */
   const below = Fn(([p, down, far]: [Vec2, Vec3, Float]) => {
@@ -63,7 +41,7 @@ export function waterMaterial(noise: Texture, live: LiveWater | null): MeshStand
     // taking the step itself would draw a terrace for each of them along the floe.
     const before = vec2(0, -1).toVar(), nearest = float(-9).toVar();
     Loop({ start: 0, end: 9, type: 'int', condition: '<' }, ({ i }: { i: Node<'int'> }) => {
-      const k = float(i), z = k.mul(k.mul(0.012).add(0.24)).add(0.12).toVar(), q = p.add(step.mul(z)).toVar(), s = shoreAt(q as Vec2).toVar(), rag = float(texture(noise, q.mul(0.13)).level(level).r).sub(0.5).toVar();
+      const k = float(i), z = k.mul(k.mul(0.012).add(0.24)).add(0.12).toVar(), q = p.add(step.mul(z)).toVar(), s = shore.at(q as Vec2).toVar(), rag = float(texture(noise, q.mul(0.13)).level(level).r).sub(0.5).toVar();
       // Worn and uneven, and only a little wider under some floes: halfway between two of them that difference shows as a line.
       const reach = s.y.mul(0.16).add(0.72).add(rag.mul(1.5)), top = max(s.x.add(rag.mul(0.2)), 0).mul(2.1).add(rag.mul(0.6)).add(0.1), inside = min(z.sub(top), reach.sub(s.x).mul(0.8)).toVar();
       If(inside.greaterThan(0), () => { depth.assign(mix(before.x, z, before.y.div(before.y.sub(inside)))); nearest.assign(0); Break(); });
@@ -71,24 +49,24 @@ export function waterMaterial(noise: Texture, live: LiveWater | null): MeshStand
     });
     const hit = smoothstep(-0.4, 0, nearest);
     // Water takes away red first, on the way down as well as on the way back to the eye.
-    const way = depth.mul(length(vec3(step.x, 1, step.y)).mul(0.8).add(1)), ice = vec3(0.5, 0.68, 0.74).mul(exp(way.mul(vec3(-1.5, -0.5, -0.43))));
+    const through = depth.mul(length(vec3(step.x, 1, step.y)).mul(0.8).add(1)), ice = vec3(0.5, 0.68, 0.74).mul(exp(through.mul(vec3(-1.5, -0.5, -0.43))));
     
     // The water in front of deep ice glows like any other water, or the foot of a floe would end in a dark line.
-    veiled.assign(exp(way.mul(-0.43)).oneMinus()); return vec4(ice.mul(0.42), hit);
+    veiled.assign(exp(through.mul(-0.43)).oneMinus()); return vec4(ice.mul(0.42), hit);
   });
 
   m.colorNode = Fn(() => {
-    const p = positionWorld.xz.toVar() as unknown as Vec2, shore = shoreAt(p).toVar(), ice = shore.x.toVar() as unknown as Float, open = smoothstep(0.3, FAR * 0.95, ice).toVar();
-    const along = vec2(p.x.mul(Math.cos(WIND)).add(p.y.mul(Math.sin(WIND))), p.y.mul(Math.cos(WIND)).sub(p.x.mul(Math.sin(WIND))));
+    const p = positionWorld.xz.toVar() as unknown as Vec2, ice = shore.at(p).x.toVar() as unknown as Float, open = smoothstep(0.3, FAR * 0.95, ice).toVar();
+    const along = vec2(p.x.mul(Math.cos(way)).add(p.y.mul(Math.sin(way))), p.y.mul(Math.cos(way)).sub(p.x.mul(Math.sin(way))));
     // Gusts: wide, slow patches where the wind ruffles the water, and calmer water in between. Ice shelters the water beside it.
     const gust = float(texture(noise, along.mul(vec2(0.0075, 0.0125)).sub(time.mul(vec2(0.008, 0)))).r).toVar(), blow = smoothstep(0.34, 0.62, gust).mul(wind.mul(0.8).add(0.5)).toVar();
     const { froth, both: lace, covered } = laceOf(picture, p, time, 0.43);
     // New ice, like grease, in torn patches between the floes: it calms the ripples and dulls the mirror.
     const near = smoothstep(0.4, 5, ice).oneMinus().toVar(), grease = smoothstep(0.62, 0.84, near.mul(0.3).add(gust.mul(0.6)).add(lace.mul(0.24))).mul(near).mul(wind.mul(0.5).oneMinus()).toVar();
 
-    const wake = (live ? live.seen(p) : vec4(wakes(p), 0)).toVar(), shelter = mix(0.5, 1, open).toVar();
-    const { slope: g, lost } = windWaves(p, { picture, way: WIND, time, layers: LAYERS, much: (n) => mix(1, blow.mul(0.95).add(0.42), (n + 1) / 4).mul(wind.mul(0.75).add(0.75)).mul(shelter).mul(grease.mul(0.2 + n * 0.22).oneMinus()) });
-    const eye = cameraPosition.sub(positionWorld).toVar(), long = swell(p.x, p.y).toVar();
+    const wake = (live ? live.seen(p) : trails ? vec4(trails.seen(p), 0) : vec4(0)).toVar(), shelter = mix(0.5, 1, open).toVar();
+    const { slope: g, lost } = windWaves(p, { picture, way, time, layers, much: (n) => mix(1, blow.mul(0.95).add(0.42), (n + 1) / 4).mul(wind.mul(0.75).add(0.75)).mul(shelter).mul(grease.mul(0.2 + n * 0.22).oneMinus()) });
+    const eye = cameraPosition.sub(positionWorld).toVar(), long = waves.at(p).toVar();
     tilt.assign(seenSlope(g, lost, eye).add(long.yz).add(wake.xy));
 
     // Froth that laps at the edge, loose rests of it farther out, and white tops where the wind is strong and the water open.
@@ -123,5 +101,3 @@ export function waterMaterial(noise: Texture, live: LiveWater | null): MeshStand
   m.normalNode = Fn(() => tilted(tilt.mul(foam.mul(0.5).oneMinus())))();
   return m;
 }
-/** The sea draws its edge itself now, from the map of the shore. */
-export function rimMaterial(_noise: Texture): MeshBasicNodeMaterial { const m = new MeshBasicNodeMaterial(); m.visible = false; return m; }

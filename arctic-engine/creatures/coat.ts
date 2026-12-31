@@ -1,10 +1,10 @@
-/// <reference path="../../../arctic-engine/creatures/meshopt.d.ts" />
+/// <reference path="./meshopt.d.ts" />
 import { BufferAttribute, BufferGeometry, Data3DTexture, DoubleSide, LinearFilter, MathUtils, MeshStandardMaterial, RepeatWrapping, RGBAFormat, SkinnedMesh, Sphere, Vector3, Vector4, type Camera, type Group, type Object3D } from 'three';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, instanceIndex, materialNormal, materialRoughness, max, mix, normalize, normalLocal, normalView, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, property, smoothstep, tangentGeometry, tangentLocal, tangentView, texture, texture3D, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
-import { FINE } from './reflection.ts';
+import { FINE } from '../contracts/layers.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu';
-import { furBases } from '../../../arctic-engine/creatures/fur-base.ts';
+import { furBases } from './fur-base.ts';
 import type { Walker } from '../sim/walker.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;

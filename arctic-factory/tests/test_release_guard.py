@@ -234,7 +234,7 @@ class ReleaseGuard(unittest.TestCase):
         text = (REPO / ".github/workflows/arctic-factory-release-guard.yml").read_text()
         self.assertIn("ref: ${{ github.event.pull_request.base.ref || github.sha }}\n          path: trusted", text)
         self.assertIn("python3 -I trusted/arctic-factory/tests/release_guard.py --root head ", text)
-        self.assertNotIn("python3 -I head", text)
+        self.assertNotIn("head/arctic-factory", text)  # other checks may come from the head, the guard may not
         for folder in ("games", *guard.SHARED):
             self.assertIn(f"- '{folder}/**'\n", text)
 

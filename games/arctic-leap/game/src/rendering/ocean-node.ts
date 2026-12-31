@@ -144,7 +144,7 @@ export class NodeOcean {
     // The surface follows the moving water where its triangles are small enough, right around the bear, and never far: a deep hollow would stand there as a funnel.
     const stirred = (height: Float) => {
       if (!this.interactive) return height;
-      const out = length(positionGeometry.xz), sunk = this.interactive.at(base.xz).z;
+      const out = length(positionGeometry.xz), sunk = this.interactive.height(base.xz).toVar();
       // It never falls away from the bear itself, whose wet coat below the water would lie dry in the hollow.
       const moved = max(sunk, sunk.mul(smoothstep(0.6, 1.5, out))).toVar();
       return height.add(moved.div(moved.abs().mul(9).add(1)).mul(smoothstep(2.5, 5, out).oneMinus()));
@@ -202,8 +202,8 @@ export class NodeOcean {
       }
       if (soft) slope.mulAssign(1 - 0.45 * soft);
       // Rings around the bear, the fish and the ice, a little steeper than they are, so that they show among the wind waves. These die down on a clean ring, and boil where the water is full of air.
-      const moved = this.interactive ? this.interactive.at(p).toVar() : vec4(0), steep = length(moved.xy).toVar();
-      slope.assign(slope.mul(steep.mul(1.6).sub(moved.w.mul(3)).clamp(-0.9, 0.45).oneMinus()).add(moved.xy.mul(1.8).div(steep.mul(1.3).add(1))));
+      const moved = this.interactive ? this.interactive.seen(p).toVar() : vec4(0), heave = this.interactive ? this.interactive.height(p) : float(0), steep = length(moved.xy).toVar();
+      slope.assign(slope.mul(steep.mul(1.6).sub(moved.z.mul(3)).clamp(-0.9, 0.45).oneMinus()).add(moved.xy.mul(1.8).div(steep.mul(1.3).add(1))));
       const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
       // Fresnel averaged over the waves that are too small to draw. They are higher in a gust, so it lies on the far sea as a dark patch between bright calm ones.
@@ -259,7 +259,7 @@ export class NodeOcean {
       const ice = vec3(9, 0, 0).toVar();
       If(distance.lessThan(60), () => { ice.assign(shore(p)); });
       const edge = ice.x, nearIce = exp(edge.max(0).mul(-1.5)).toVar();
-      const crest = height.add(moved.z).mul(5).add(0.45).clamp(0, 1).toVar();
+      const crest = height.add(heave).mul(5).add(0.45).clamp(0, 1).toVar();
       // Light scattered back out of the water, stronger in the crests and beside the ice.
       const deep = own(OCEAN.deep).add(own(OCEAN.crest).mul(crest)).add(own(OCEAN.shore).mul(nearIce)).toVar();
       // A low sun behind a thin crest shines through the side that faces the eye.
@@ -280,7 +280,7 @@ export class NodeOcean {
 
       // Foam: how much of it lies here, from 0 to a little over 1. The sea washes it against the side of a floe that meets the wind. On the
       // other side it drifts off in streaks, and in between there is none, so no floe has a white outline.
-      const [wx, wz] = WIND, foam = moved.w.toVar();
+      const [wx, wz] = WIND, foam = moved.z.toVar();
       If(edge.lessThan(3.2), () => {
         const against = ice.y.mul(-wx).add(ice.z.mul(-wz)).toVar(), wash = edge.sub(sin(time.mul(1.3).add(p.x.mul(1.7)).add(p.y.mul(1.1))).mul(0.05)).sub(height.mul(0.5)).toVar();
         const patch = smoothstep(0.36, 0.70, r1.z.mul(0.6).add(broad.z.mul(0.4)).add(against.mul(0.20))).toVar();
@@ -354,9 +354,9 @@ export class NodeOcean {
   /** Forgets the previous run. */
   reset() { this.interactive?.reset(); }
 
-  /** `share`: how far the picture lies between the last two ticks. Submits compute work, so call it before any pass begins. */
-  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[], share: number) {
-    this.interactive?.prepare(share);
+  /** Submits compute work, so call it before any pass begins. */
+  update(time: number, at: Vec3, yaw: number, afloat: number, poses: readonly FloePose[]) {
+    this.interactive?.prepare();
     this.time.value = time;
     this.mesh.position.set(at.x, 0, at.z);
     poses.forEach((p, i) => this.floes[i]!.set(p.x, p.z, p.cos, p.sin));

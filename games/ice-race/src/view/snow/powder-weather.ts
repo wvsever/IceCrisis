@@ -1,13 +1,13 @@
 /** Snow that the wind moves on a clear day: veils over the ground, snow blown off the crests, and crystals that glitter in the air. All of it follows from the time alone. */
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, Mesh } from 'three';
 import { NodeMaterial } from 'three/webgpu';
-import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, floor, fract, instanceIndex, length, max, min, mix, mod, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, floor, fract, instanceIndex, length, max, min, mix, mod, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { clouds } from '../frozen.ts';
 import { cloud, inPoint, whole } from '../particles.ts';
 import { dusted, sunny, SUNWAY, WIND, within, type Float, type Vec2, type Vec3, type Vec4 } from './powder-land.ts';
 import { puffMesh } from './powder-puff.ts';
 
-type Land = (at: Vec2) => Vec4; type Uniform = ReturnType<typeof uniform<'float', number>>;
+type Land = (at: Vec2) => Vec4; type Uniform = Float;
 const WAY = vec2(WIND.x, WIND.z), ACROSS = vec2(-WIND.z, WIND.x);
 
 /** Snow that slides over the ground in long bands, a hand above it. A round net goes with the camera. */
