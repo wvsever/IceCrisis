@@ -18,7 +18,8 @@ export class Sound {
   }
   mute(on: boolean) { this.muted = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : this.volume * 0.88, this.ctx.currentTime, 0.05); }
   /** The engine and the water along the hull; `on` is false when there is no race. In the air the propeller spins freely. */
-  drive(on: boolean, gas: number, speed: number, flying = false, drift = false) {
+  drive(on: boolean, gas: number, speed: number, flying = false, drift = false, /** How icy the ground is under a snow scooter; null in a boat. */ ice: number | null = null) {
+    void ice;
     if (!this.ctx) return;
     const t = this.ctx.currentTime, hz = 42 + speed * 3.1 + (gas ? (flying ? 34 : 10) : 0);
     this.motor.a.frequency.setTargetAtTime(hz, t, 0.09); this.motor.b.frequency.setTargetAtTime(hz * 0.503, t, 0.09); this.motor.filter.frequency.setTargetAtTime(260 + speed * 34 + (gas ? 260 : 0), t, 0.1);
@@ -41,7 +42,7 @@ export class Sound {
     else if (name === 'roar') { noise(0, 6.5, 'lowpass', 260, 45, 1.1); noise(0.2, 5, 'bandpass', 900, 300, 0.4); for (const at of [0.4, 0.9, 1.3, 1.9]) noise(at, 0.5, 'lowpass', 520, 90, 0.6); }
     else { noise(0, 3.4, 'lowpass', 420, 50, 1); noise(0.03, 2.2, 'bandpass', 1500, 420, 0.55); noise(0.5, 3, 'bandpass', 700, 260, 0.25); this.tone(0, 1.1, 62, 28, 0.5 * loud); }
   }
-  play(name: 'ready' | 'go' | 'lap' | 'finish' | 'bump' | 'fish' | 'boost' | 'splash', power = 1) {
+  play(name: 'ready' | 'go' | 'lap' | 'finish' | 'bump' | 'fish' | 'boost' | 'splash' | 'thud', power = 1) {
     if (!this.ctx) return;
     if (name === 'ready') this.tone(0, 0.22, 440, 440, 0.22, 'triangle');
     else if (name === 'go') this.tone(0, 0.7, 880, 880, 0.26, 'triangle');
@@ -49,6 +50,7 @@ export class Sound {
     else if (name === 'finish') [523, 659, 784, 1047].forEach((f, n) => this.tone(n * 0.13, 0.9, f, f, 0.18));
     else if (name === 'fish') { this.tone(0, 0.12, 520, 180, 0.24); this.tone(0.09, 0.5, 260, 1050, 0.17, 'triangle'); this.tone(0.17, 0.5, 390, 1575, 0.09); }
     else if (name === 'boost') { this.tone(0, 2.2, 70, 520, 0.16, 'sawtooth'); this.tone(0.2, 2, 210, 1575, 0.07, 'triangle'); }
+    else if (name === 'thud') this.tone(0, 0.25, 90, 40, Math.min(0.5, 0.2 * power));
     else if (name === 'splash') { this.far('splash', Math.min(1, power * 0.45)); this.tone(0, 0.25, 90, 40, 0.35); }
     else {
       const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime, loud = Math.min(0.6, power * 0.05);

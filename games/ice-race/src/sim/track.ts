@@ -1,3 +1,5 @@
+import type { Boat, Bump, Race } from './race.ts';
+
 /** What a course is made of. All distances are in metres; boats race in the direction of the line. */
 export interface Plan {
   id: string; name: string;
@@ -65,7 +67,9 @@ export const rampHeight = (along: number) => (RAMP.high * (Math.max(-RAMP.half, 
 export function heart(o: Obstacle, x: number, z: number) { const k = Math.max(-o.half, Math.min(o.half, (x - o.x) * o.ax + (z - o.z) * o.az)), at = { x: o.x + o.ax * k, z: o.z + o.az * k }, out = o.shut ? Math.max(0, Math.min(o.gap, (x - at.x) * o.ox + (z - at.z) * o.oz)) : 0; return { x: at.x + o.ox * out, z: at.z + o.oz * out }; }
 
 /** A course as the rules and the drawing use it. */
-export type Course = ReturnType<typeof makeCourse>;
+export type Course = ReturnType<typeof makeCourse> & { /** Only for courses that are not raced in boats. */ readonly rules?: Rules };
+/** How another vehicle moves. Without these a course is raced in boats, by the rules in race.ts. */
+export interface Rules { step(race: Race, controls: readonly number[]): Bump[]; /** Whether it is in the air. */ flying(course: Course, b: Boat): boolean; /** Puts one on the ground at the start. */ place(course: Course, b: Boat): void }
 export function makeCourse(plan: Plan) {
   const { lane: LANE, shore: SHORE } = plan, fine = [...plan.line, plan.line[0]!], steps = fine.length - 1, along = [0];
   for (let n = 1; n <= steps; n++) along.push(along[n - 1]! + Math.hypot(fine[n]![0] - fine[n - 1]![0], fine[n]![1] - fine[n - 1]![1]));

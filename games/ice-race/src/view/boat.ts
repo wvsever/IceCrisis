@@ -12,6 +12,7 @@ import { Driver } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
 import type { Models } from './models.ts';
+import type { Racer } from './snow/racer.ts';
 import { hazed } from './film.ts';
 
 function label(name: string, color: string) {
@@ -70,7 +71,7 @@ class Wake {
 export interface Moments { caught: boolean; fired: boolean; landed: number }
 
 /** Lifts names that would cover one another, seen from the camera; the nearest boat keeps its place. */
-export function spreadNames(views: Iterable<BoatView>, camera: PerspectiveCamera, seconds: number) {
+export function spreadNames(views: Iterable<Racer>, camera: PerspectiveCamera, seconds: number) {
   const taken: { x: number; y: number; w: number; h: number }[] = [], at = new Vector3(), tags = [...views].flatMap((v) => (v.tag?.visible ? [{ v, tag: v.tag, far: camera.position.distanceTo(v.root.position) }] : [])).sort((a, b) => a.far - b.far);
   for (const { v, tag, far } of tags) {
     const k = 1 / (far * Math.tan((camera.fov * Math.PI) / 360)), w = (tag.scale.x * k) / camera.aspect, h = tag.scale.y * k; tag.getWorldPosition(at).project(camera); if (at.z > 1) continue;

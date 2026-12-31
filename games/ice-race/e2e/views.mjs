@@ -2,15 +2,30 @@
 import { courseOf } from '../src/sim/courses.ts';
 
 /** The size of every picture, and the time in the world at which it is taken. */
-export const width = 1920, height = 1080, time = 12;
+export const [width, height] = (process.env.SIZE ?? '1920x1080').split('x').map(Number), time = 12;
 
 /** All views of a course: [name, position, target, field of view]. They do not depend on frame rate or driving. */
 export function viewsOf(course) {
-  const { LENGTH, pointAt, bank } = courseOf(course);
-  const point = (fraction, offset, y) => { const p = pointAt(fraction * LENGTH, offset); return [p.x, y, p.z]; };
+  const { LENGTH, pointAt, bank, snow } = courseOf(course);
+  const point = (fraction, offset, y) => { const p = pointAt(fraction * LENGTH, offset); return [p.x, y + (snow?.height(p.x, p.z) ?? 0), p.z]; };
   const shore = (fraction, side, inland) => side * (bank(fraction * LENGTH, side).edge + inland);
   // Locations are in track fractions and offsets: camera, offset, height, what it looks at, offset, height, field of view.
-  const cases = course === 'harbour' ? [
+  const cases = course === 'fjell' ? [
+    ['01-start', .965, 0, 2.6, .02, 0, 2, 64],
+    ['02-village', .985, -7, 3, .03, shore(.03,1,20), 3, 66],
+    ['03-lake', .075, 0, 2.6, .14, 0, 1, 64],
+    ['04-ice-near', .11, -2, 1.3, .125, 3, 0, 58],
+    ['05-climb', .23, 0, 2.6, .3, 0, 1, 64],
+    ['06-hairpin', .335, -6, 3, .39, 0, 2, 64],
+    ['07-valley', .45, 0, 2.6, .52, 0, 2, 66],
+    ['08-top', .575, -5, 3, .61, shore(.61,-1,10), 3, 62],
+    ['09-view-down', .64, 2, 4, .74, 0, 0, 68],
+    ['10-snow-near', .5, 9, 1.1, .507, 4, .1, 55],
+    ['11-descent', .74, 0, 2.6, .8, 0, 1, 64],
+    ['12-last-bends', .87, 0, 2.6, .93, 0, 1, 66],
+    ['13-above', .93, 0, 38, .1, 0, 0, 62],
+    ['14-tracks', .985, 0, 1.5, .0, 0, .1, 58],
+  ] : course === 'harbour' ? [
     ['01-start', .955, 0, 3.5, .02, 0, 4, 64],
     ['02-village', .985, -9, 5, .03, shore(.03,1,20), 4, 66],
     ['03-freight-quay', .015, 8, 4, .05, shore(.05,-1,6), 3, 60],

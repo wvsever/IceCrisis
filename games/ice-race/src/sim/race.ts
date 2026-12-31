@@ -49,7 +49,7 @@ export function gridBoat(course: Course, place: number): Boat {
   const s = -5 - Math.floor(place / 2) * 7 - (place % 2) * 2.5, side = place % 2 ? 4 : -4, p = course.pointAt(s, side);
   return { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz), vx: 0, vz: 0, spin: 0, helm: 0, progress: s, side, finish: 0, boost: 0, fish: 0, hold: 0, y: 0, vy: 0 };
 }
-export const newRace = (course: Course, boats: number, seed = 1): Race => ({ course, tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => gridBoat(course, n)), fish: course.FISH.map(() => -COUNTDOWN - 1e4), seed, great: course.calves ? COLLAPSES.map(() => NEVER) : [] });
+export const newRace = (course: Course, boats: number, seed = 1): Race => ({ course, tick: -COUNTDOWN, boats: Array.from({ length: boats }, (_, n) => { const b = gridBoat(course, n); course.rules?.place(course, b); return b; }), fish: course.FISH.map(() => -COUNTDOWN - 1e4), seed, great: course.calves ? COLLAPSES.map(() => NEVER) : [] });
 /** What is falling or making waves in this race at a tick. */
 export const fallsOf = (race: Race, tick: number): Fall[] => (race.course.calves ? fallsAt(race.seed, tick, race.great) : []);
 
@@ -62,12 +62,12 @@ function ground(course: Course, b: Boat) {
   }
   return { high: 0, rise: 0 };
 }
-export const isFlying = (course: Course, b: Boat) => b.y > ground(course, b).high + 0.05;
+export const isFlying = (course: Course, b: Boat) => course.rules ? course.rules.flying(course, b) : b.y > ground(course, b).high + 0.05;
 /** Whether a boat drifts with these keys. */
 export const drifts = (course: Course, b: Boat, control: number) => { const { wheel, space } = decode(control); return space && wheel !== 0 && b.vx * Math.sin(b.yaw) + b.vz * Math.cos(b.yaw) > DRIFT.from && !isFlying(course, b); };
 
 /** The space bar does two things: with the wheel straight it uses a fish, while steering it drifts. The other key always uses a fish. */
-function press(b: Boat, space: boolean, wheel: number, boost: boolean) {
+export function press(b: Boat, space: boolean, wheel: number, boost: boolean) {
   const use = () => { if (b.fish > 0 && b.boost <= 0) { b.fish--; b.boost = BOOST; } };
   if (boost) use();
   if (!space) { if (b.hold > 0 && b.hold <= TAP) use(); b.hold = 0; return; }
@@ -121,7 +121,7 @@ function ride(course: Course, b: Boat, falls: readonly Fall[]) {
 /** How much a boat is pulled along by one just ahead of it, 0 to 1. */
 export function slipstream(race: Race, n: number) {
   const b = race.boats[n]!, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw); let most = 0;
-  if (b.finish || b.y > 0.3) return 0;
+  if (b.finish || (race.course.rules ? isFlying(race.course, b) : b.y > 0.3)) return 0;
   race.boats.forEach((o, k) => {
     if (k === n || o.finish) return;
     const dx = o.x - b.x, dz = o.z - b.z, ahead = dx * fx + dz * fz, aside = Math.abs(dz * fx - dx * fz);
@@ -162,7 +162,7 @@ function rebound(course: Course, b: Boat, nx: number, nz: number, gas: number, r
 
 /** A boat that lands on ice or on another boat, or clips the corner of a ramp, slides off: at most this many metres a tick. */
 const SLIP = 0.12;
-function hitIce(course: Course, b: Boat, gas: number) {
+export function hitIce(course: Course, b: Boat, gas: number) {
   let power = 0, held = false;
   for (const f of course.OBSTACLES) if (b.y < f.high && Math.abs(f.x - b.x) < 6 + f.half && Math.abs(f.z - b.z) < 6 + f.half) for (const end of [HULL.apart, -HULL.apart]) {
     const x = b.x + Math.sin(b.yaw) * end, z = b.z + Math.cos(b.yaw) * end, at = heart(f, x, z), dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz) || 1, deep = f.radius + HULL.radius - d;
@@ -197,7 +197,7 @@ function fall(course: Course, b: Boat) {
 }
 
 /** Keeps a boat in the channel and counts the metres it has raced. */
-function follow(course: Course, b: Boat, gas: number) {
+export function follow(course: Course, b: Boat, gas: number) {
   const { bank, LENGTH, locate, wrap } = course;
   const p = locate(b.x, b.z, b.progress), sign = p.side < 0 ? -1 : 1, { edge, slope } = bank(p.s, sign), limit = edge - HULL.radius - 0.4;
   let power = 0;
@@ -213,7 +213,7 @@ function follow(course: Course, b: Boat, gas: number) {
   return power;
 }
 
-function hitBoats(a: Boat, b: Boat) {
+export function hitBoats(a: Boat, b: Boat) {
   if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5 || Math.abs(a.y - b.y) > 0.9) return 0;
   let deep = 0, nx = 0, nz = 0, ea = 0, eb = 0;
   for (const i of [HULL.apart, -HULL.apart]) for (const j of [HULL.apart, -HULL.apart]) {
@@ -234,8 +234,12 @@ function hitBoats(a: Boat, b: Boat) {
 /** Boats that have finished go on at an easy pace, each on its own line. */
 function cruise(course: Course, b: Boat, n: number) { const { gas, wheel } = decode(autopilot(course, b, (n - 3.5) * 2.2)); return encode(speedOf(b) > 11 ? 0 : gas, wheel); }
 
+/** Notes when a boat crosses the line for the last time, between two ticks. */
+export function finishOf(race: Race, b: Boat, before: number) { const goal = LAPS * race.course.LENGTH; if (!b.finish && b.progress >= goal) b.finish = race.tick - (b.progress - goal) / Math.max(1e-6, b.progress - before); }
+
 /** Moves the race one tick on. Boats that have finished no longer touch others. */
 export function step(race: Race, controls: readonly number[]): Bump[] {
+  if (race.course.rules) return race.course.rules.step(race, controls);
   const bumps: Bump[] = [], { boats, course } = race, { LENGTH } = course;
   race.tick++;
   if (race.tick <= 0) return bumps;
@@ -254,8 +258,7 @@ export function step(race: Race, controls: readonly number[]): Bump[] {
     const power = Math.max(ice.power, hitRamps(course, b, gas), follow(course, b, ice.held ? 0 : gas));
     fall(course, b);
     if (power) bumps.push({ boat: n, power });
-    const goal = LAPS * LENGTH;
-    if (!b.finish && b.progress >= goal) b.finish = race.tick - (b.progress - goal) / Math.max(1e-6, b.progress - before[n]!);
+    finishOf(race, b, before[n]!);
   });
   if (course.calves) COLLAPSES.forEach((c, n) => { if (race.great[n] === NEVER && boats.some((b) => b.progress >= c.at * LENGTH)) race.great[n] = race.tick + CRUMBLES * RATE; });
   catchFish(race);

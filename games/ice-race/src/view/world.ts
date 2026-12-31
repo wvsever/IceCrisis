@@ -46,7 +46,7 @@ export function distant({ berg, bergs }: Models) { const m = new InstancedMesh(b
 
 let sunlit: { renderer: WebGPURenderer; map: Texture } | null = null;
 /** The light of the sky on everything, the same for all courses. */
-function skyLight(renderer: WebGPURenderer, dome: BufferGeometry) {
+export function skyLight(renderer: WebGPURenderer, dome: BufferGeometry) {
   if (sunlit?.renderer === renderer) return sunlit.map;
   const skies = new Scene(), light = new Mesh(dome, skyMaterial(renderer, true).material); skies.add(light);
   const pmrem = new PMREMGenerator(renderer), map = pmrem.fromScene(skies, 0, 1, 2000).texture; pmrem.dispose(); light.material.dispose();
