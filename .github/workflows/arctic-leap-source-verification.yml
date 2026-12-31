@@ -3,38 +3,40 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'games/arctic-leap/factory/**'
+      - '3d-factory/**'
+      - '!3d-factory/**/*.md'
+      - '!3d-factory/development/**'
       # Exact audited operations-only exceptions; unknown factory paths still run.
-      - '!games/arctic-leap/factory/acceptance_evidence.py'
-      - '!games/arctic-leap/factory/acceptance_revocation.py'
-      - '!games/arctic-leap/factory/acceptance_set.py'
-      - '!games/arctic-leap/factory/authority.py'
-      - '!games/arctic-leap/factory/authority_audit.py'
-      - '!games/arctic-leap/factory/authority_client.py'
-      - '!games/arctic-leap/factory/authority_remote.py'
-      - '!games/arctic-leap/factory/authority_service.py'
-      - '!games/arctic-leap/factory/authority_witness.py'
-      - '!games/arctic-leap/factory/claims.py'
-      - '!games/arctic-leap/factory/historical_impact.py'
-      - '!games/arctic-leap/factory/orphan_ref_inventory.py'
-      - '!games/arctic-leap/factory/projection_recovery.py'
-      - '!games/arctic-leap/factory/readiness.py'
-      - '!games/arctic-leap/factory/recovery_journal.py'
-      - '!games/arctic-leap/factory/restoration_candidate.py'
-      - '!games/arctic-leap/factory/revocation_witness.py'
-      - '!games/arctic-leap/factory/successor_revalidation.py'
-      - '!games/arctic-leap/factory/test_acceptance_evidence.py'
-      - '!games/arctic-leap/factory/test_acceptance_revocation.py'
-      - '!games/arctic-leap/factory/test_acceptance_set.py'
-      - '!games/arctic-leap/factory/test_authority.py'
-      - '!games/arctic-leap/factory/test_authority_service.py'
-      - '!games/arctic-leap/factory/test_claims.py'
-      - '!games/arctic-leap/factory/test_orphan_ref_inventory.py'
-      - '!games/arctic-leap/factory/test_projection_recovery.py'
-      - '!games/arctic-leap/factory/test_publish_candidate.py'
-      - '!games/arctic-leap/factory/test_readiness.py'
-      - '!games/arctic-leap/factory/test_revocation_witness.py'
-      - '!games/arctic-leap/factory/test_verify_acceptance.py'
+      - '!3d-factory/acceptance_evidence.py'
+      - '!3d-factory/acceptance_revocation.py'
+      - '!3d-factory/acceptance_set.py'
+      - '!3d-factory/authority.py'
+      - '!3d-factory/authority_audit.py'
+      - '!3d-factory/authority_client.py'
+      - '!3d-factory/authority_remote.py'
+      - '!3d-factory/authority_service.py'
+      - '!3d-factory/authority_witness.py'
+      - '!3d-factory/claims.py'
+      - '!3d-factory/historical_impact.py'
+      - '!3d-factory/orphan_ref_inventory.py'
+      - '!3d-factory/projection_recovery.py'
+      - '!3d-factory/readiness.py'
+      - '!3d-factory/recovery_journal.py'
+      - '!3d-factory/restoration_candidate.py'
+      - '!3d-factory/revocation_witness.py'
+      - '!3d-factory/successor_revalidation.py'
+      - '!3d-factory/test_acceptance_evidence.py'
+      - '!3d-factory/test_acceptance_revocation.py'
+      - '!3d-factory/test_acceptance_set.py'
+      - '!3d-factory/test_authority.py'
+      - '!3d-factory/test_authority_service.py'
+      - '!3d-factory/test_claims.py'
+      - '!3d-factory/test_orphan_ref_inventory.py'
+      - '!3d-factory/test_projection_recovery.py'
+      - '!3d-factory/test_publish_candidate.py'
+      - '!3d-factory/test_readiness.py'
+      - '!3d-factory/test_revocation_witness.py'
+      - '!3d-factory/test_verify_acceptance.py'
       # Shared isolated publication dependencies (including transitive artwork scope).
       - 'tools/blender_archive.py'
       - 'tools/publish_artwork.py'
@@ -81,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false
           # Independent setup tasks share this existing CPU runner; neither may fail.
           started=$SECONDS
           (
@@ -117,12 +119,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 games/arctic-leap/factory/rigged_lifecycle.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-source/rigged-lifecycle.json"
+          python3 3d-factory/rigged_lifecycle.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-source/rigged-lifecycle.json"
       - name: Verify real editable fixture masters and reject a defective master
         shell: bash
         run: |
           set -euo pipefail
-          python3 games/arctic-leap/factory/source_verify.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-source/fixture.json"
+          python3 3d-factory/source_verify.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-source/fixture.json"
       - name: Verify explicitly selected immutable production candidate
         if: github.event_name == 'workflow_dispatch' && (inputs.asset != '' || inputs.revision != '')
         env:
@@ -132,7 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$ASSET" && test -n "$REVISION"
-          python3 games/arctic-leap/factory/source_verify.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --asset "$ASSET" --revision "$REVISION" --out "$RUNNER_TEMP/arctic-source/production.json"
+          python3 3d-factory/source_verify.py --blender "$BLENDER_DIR/blender" --head "$HEAD_SHA" --asset "$ASSET" --revision "$REVISION" --out "$RUNNER_TEMP/arctic-source/production.json"
       - name: Remove temporary Blender installation
         if: always()
         shell: bash

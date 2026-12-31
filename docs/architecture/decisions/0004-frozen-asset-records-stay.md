@@ -1,6 +1,6 @@
 # 0004 Frozen asset records keep their paths
 
-**Context.** Stage records of the bear name a commit, a path and a SHA-256 for each file. `games/arctic-leap/factory/polar_bear_stages.cjs` checks the bytes at that commit. Editable masters, evidence and hashes refer to each other by these paths.
+**Context.** Stage records of the bear name a commit, a path and a SHA-256 for each file. `3d-factory/polar_bear_stages.cjs` checks the bytes at that commit. Editable masters, evidence and hashes refer to each other by these paths.
 
 **Decision.** The factory's **code** moves to `3d-factory/`. Existing revisions, masters, evidence and the registered runtime models stay where they are, byte for byte. New revisions are written below `3d-factory/` once its catalogue can find both places; their masters stay out of Git ([0006](0006-large-files-stay-out-of-git.md)). No identifier changes: the adult bear keeps the ID `polar-bear-cub`.
 

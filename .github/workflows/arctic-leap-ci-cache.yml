@@ -6,7 +6,7 @@ on:
       - 'games/arctic-leap/game/package-lock.json'
       - 'games/arctic-leap/game/package.json'
       - 'games/arctic-leap/game/.npmrc'
-      - 'games/arctic-leap/factory/package.json'
+      - '3d-factory/package.json'
       - 'requirements.txt'
       - '.github/workflows/runtime-review.yml'
       - '.github/workflows/arctic-leap-ci-cache.yml'
@@ -35,10 +35,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             games/arctic-leap/game
-            games/arctic-leap/factory
+            3d-factory
             .github/workflows
             arctic-engine
-            3d-factory
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -57,9 +56,9 @@ jobs:
         with:
           node-version: '22.14.0'
           cache: npm
-          cache-dependency-path: games/arctic-leap/factory/package.json
+          cache-dependency-path: 3d-factory/package.json
       - name: Populate validator download cache
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
   artwork:
     if: github.ref == 'refs/heads/main'

@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: '22.14.0'
       - run: npm ci --prefix games/arctic-leap/game --ignore-scripts --no-audit --no-fund
-      - run: npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - run: npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false
       - run: node remote-factory/adapters/arctic-leap/model-review.cjs model.validate "$SELECTION" "$REVISION" "$HEAD_SHA" "$RUNNER_TEMP/ref06-validate"
       - uses: actions/upload-artifact@v4
         with:
@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          python3 tools/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
           tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/blender-$BLENDER_VERSION-linux-x64/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 4 -P remote-factory/adapters/arctic-leap/render-master.py -- --input "$RUNNER_TEMP/ref06-render"
       - uses: actions/upload-artifact@v4
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
-      - run: npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - run: npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false
       - run: node remote-factory/adapters/arctic-leap/model-review.cjs blender.render "$SELECTION" "$REVISION" "$HEAD_SHA" "$RUNNER_TEMP/ref06-source"
       - uses: actions/cache/restore@v4
         with:
@@ -117,7 +117,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends bubblewrap
           fi
           archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          python3 tools/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
           install_root="$(mktemp -d /tmp/ref06-blender.XXXXXXXX)"
           chmod 755 "$install_root"
           tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"

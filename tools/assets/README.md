@@ -16,7 +16,7 @@ Node 22, no packages. [`index.json`](index.json) is **made from the inventories 
 
 | Inventory | Gives |
 |---|---|
-| `games/arctic-leap/factory/manifest.json` | IDs and kinds of the 3D Factory |
+| `3d-factory/manifest.json` | IDs and kinds of the 3D Factory |
 | [Files approved by the owner](../../games/arctic-leap/docs/owner-approved-models.md) | Approved models and pictures, revisions, hashes |
 | Stage records of the bear, below `games/arctic-leap/development/`, `test/` and `production/` | Development revisions and which one is chosen |
 | `arctic-factory/contracts/catalogue.json` and `registry.json` | IDs and status of the Arctic Factory |

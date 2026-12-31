@@ -87,7 +87,7 @@ jobs:
       - name: Unpack the canonical Python
         run: |
           release="blender-$BLENDER_VERSION-linux-x64"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$release.tar.xz"
+          python3 tools/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$release.tar.xz"
           mkdir "$RUNNER_TEMP/blender"
           tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender" "$release/${BLENDER_VERSION%.*}/python"
           echo "BLENDER_PYTHON=$RUNNER_TEMP/blender/$release/${BLENDER_VERSION%.*}/python/bin/python3.11" >> "$GITHUB_ENV"

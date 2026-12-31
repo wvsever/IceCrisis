@@ -3,8 +3,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'games/arctic-leap/factory/pb11_assemble.py'
-      - 'games/arctic-leap/factory/pb11_qualify_assembly.py'
+      - '3d-factory/pb11_assemble.py'
+      - '3d-factory/pb11_qualify_assembly.py'
       - 'games/arctic-leap/development/assets/polar-bear-cub/pb-03/head-v4/head_profile_v4.py'
       - 'games/arctic-leap/development/assets/polar-bear-cub/pb-05/limb-v1/limb_profile.py'
       - 'games/arctic-leap/development/assets/polar-bear-cub/pb-08/finer-cards-v2/card_profile.py'
@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           archive="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-          python3 games/arctic-leap/factory/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
+          python3 tools/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$archive"
           install_root="$(mktemp -d "$RUNNER_TEMP/pb11-blender.XXXXXXXX")"
           tar -xJf "$RUNNER_TEMP/$archive" -C "$install_root"
           echo "BLENDER_DIR=$install_root/blender-$BLENDER_VERSION-linux-x64" >> "$GITHUB_ENV"
@@ -48,13 +48,13 @@ jobs:
         run: |
           set -euo pipefail
           for variant in integrated frost; do
-            "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/factory/pb11_assemble.py -- --expected-head "$HEAD_SHA" --variant "$variant" --out "$RUNNER_TEMP/pb11/$variant"
+            "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P 3d-factory/pb11_assemble.py -- --expected-head "$HEAD_SHA" --variant "$variant" --out "$RUNNER_TEMP/pb11/$variant"
           done
       - name: Validate source export and compatibility
         run: |
           set -euo pipefail
-          npm --prefix games/arctic-leap/factory install --ignore-scripts --no-audit --no-fund --package-lock=false
-          python3 games/arctic-leap/factory/pb11_qualify_assembly.py --head "$HEAD_SHA" --root "$RUNNER_TEMP/pb11" --blender "$BLENDER_DIR/blender" --comparison frost
+          npm --prefix 3d-factory install --ignore-scripts --no-audit --no-fund --package-lock=false
+          python3 3d-factory/pb11_qualify_assembly.py --head "$HEAD_SHA" --root "$RUNNER_TEMP/pb11" --blender "$BLENDER_DIR/blender" --comparison frost
       - uses: actions/upload-artifact@v4
         if: always()
         with:

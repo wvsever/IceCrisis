@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
-FACTORY = ROOT / "games/arctic-leap/factory"
+FACTORY = ROOT / "3d-factory"
 PREFIX = "games/arctic-leap/"
 PRODUCER = PREFIX + "factory/producer/"
 GROOM = PREFIX + "development/assets/polar-bear-cub/pb-08/groom-review-v1/"

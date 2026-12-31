@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import factory from '../factory/polar_bear_stages.cjs';
+import factory from '../../../3d-factory/polar_bear_stages.cjs';
 import { selectStaticBear } from './static-bear.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -84,7 +84,7 @@ function main(args) {
   const [gameCommit, stage, baseCommit, baseRevision, correctionCommit, correctionRevision] = args;
   const git = (...arguments_) => execFileSync('git', ['-C', root, ...arguments_], { encoding: 'utf8' }).trim();
   require(isCommit(gameCommit) && git('rev-parse', 'HEAD') === gameCommit, 'run from exact game checkout');
-  require(!git('status', '--porcelain', '--untracked-files=normal', '--', 'games/arctic-leap/game', 'games/arctic-leap/factory'),
+  require(!git('status', '--porcelain', '--untracked-files=normal', '--', 'games/arctic-leap/game', '3d-factory'),
     'game and Factory checkout must be clean');
   const plan = planAdultPair({ gameCommit, baseline: { stage, commit: baseCommit, revision: baseRevision },
     correction: { stage, commit: correctionCommit, revision: correctionRevision }, read: factory.gitReader(root) });

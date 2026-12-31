@@ -3,7 +3,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'games/arctic-leap/factory/**'
+      - '3d-factory/**'
+      - '!3d-factory/**/*.md'
+      - '!3d-factory/development/**'
       - 'tools/publish_artwork.py'
       - 'tools/transfer_binary.py'
       - '.github/workflows/arctic-leap-claims.yml'
@@ -27,5 +29,5 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: test "$(git rev-parse HEAD)" = "$HEAD"
       - name: Test exclusive lease transitions without credentials
-        working-directory: games/arctic-leap/factory
+        working-directory: 3d-factory
         run: python3 -m unittest -v test_claims
