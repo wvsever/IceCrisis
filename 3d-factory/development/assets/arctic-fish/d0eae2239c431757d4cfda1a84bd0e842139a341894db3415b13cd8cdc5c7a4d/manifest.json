@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "id": "arctic-fish",
+  "revision": "d0eae2239c431757d4cfda1a84bd0e842139a341894db3415b13cd8cdc5c7a4d",
+  "state": "model approved by the owner",
+  "license": "Proprietary - IceCrisis project",
+  "storage": "shared project files",
+  "note": "The model has the bytes of the approved file; the register knows it as revision 208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933. So this record differs from the registered one, and this is the best known master, not proven to be the original one.",
+  "origin": {
+    "sourceCommit": "820725ea9b8581d800546b9ede4f0bfa30e6fa71",
+    "run": "https://github.com/wvsever/IceCrisis/actions/runs/52551637891",
+    "artifact": 18157732929,
+    "artifactExpires": "2027-01-28",
+    "tool": "Blender 4.5.14 glTF exporter",
+    "built": "2026-12-29",
+    "saved": "2026-12-31"
+  },
+  "runtime": {
+    "path": "games/arctic-leap/game/public/models/arctic-fish.glb",
+    "sha256": "41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729",
+    "registeredRevision": "208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933",
+    "sameBytes": true
+  },
+  "opened": {
+    "blender": "4.5.14",
+    "date": "2026-12-31",
+    "sha256AfterOpening": "unchanged",
+    "triangles": 14600,
+    "joints": 11,
+    "clips": 2
+  },
+  "files": [
+    {
+      "role": "master",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/wildlife/arctic-fish/d0eae2239c431757d4cfda1a84bd0e842139a341894db3415b13cd8cdc5c7a4d/master.blend",
+      "bytes": 2972477,
+      "sha256": "915af7e8d76f45d2ac3b0fb5cb9ff453122e00e00da046fec00f1822b5b59f43"
+    },
+    {
+      "role": "model",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/wildlife/arctic-fish/d0eae2239c431757d4cfda1a84bd0e842139a341894db3415b13cd8cdc5c7a4d/model.glb",
+      "bytes": 1182572,
+      "sha256": "41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729"
+    },
+    {
+      "role": "record",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "archiveMember": "candidates/wildlife/arctic-fish/d0eae2239c431757d4cfda1a84bd0e842139a341894db3415b13cd8cdc5c7a4d/candidate.json",
+      "bytes": 851,
+      "sha256": "2ede49f072acbe7588fd6de36346a179c571a2f841be253a39744ec1177ee6a0"
+    },
+    {
+      "role": "archive",
+      "path": "refac-00/bear-master/arctic-leap-producer-input-820725ea.zip",
+      "bytes": 77334861,
+      "sha256": "945ec14f92e235a1342180d60d8ac2dc958d0a30bf688fbcb8d9bda2559ca47a"
+    }
+  ]
+}

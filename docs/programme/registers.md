@@ -48,7 +48,7 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | D6 | Arctic Leap has two sets of materials | Double work, and a WebGL 2 picture that differs | GM-01 |
 | D7 | The 3D Factory and Arctic Leap need each other | Neither can move | AF-R01 |
 | D8 | 2D artwork checks import a file of the 3D Factory | A move turns every pull request red | CI-01, AF-R01 |
-| D9 | 34 nearly equal review workflows; ten need artifacts that expire | They stop working from 29 January 2027 | CI-01, AF-R01 |
+| D9 | 24 nearly equal review workflows. Ten more, which needed expiring artifacts, are [removed](../../3d-factory/docs/extraction-plan.md#originals-to-keep) | Every move has to edit them | CI-01 |
 | D10 | Code in Arctic Leap that is built but not in play | It ages without anybody noticing. Keep the tests, decide at the end of the programme | GM-01 |
 | D11 | Factory objects are large: about 177 MB in the Ice Race trial build ([#949](https://github.com/wvsever/IceCrisis/issues/949)) | Loading; not a problem during development | Arctic Factory |
 | D12 | Stages exist for one bear and in an empty registry | The lifecycle is policy more than practice | AF-R04 |
@@ -89,12 +89,12 @@ Nothing waits for these except where it says so. Until there is an answer, the l
 
 | Question | Why | Until then |
 |---|---|---|
-| May workflows of finished bear experiments be deleted? Results and history stay | 34 workflows, many edits for every move | CI-01 prepares the pull request and waits |
+| May workflows of finished bear experiments be deleted? Results and history stay | 24 workflows, many edits for every move | CI-01 prepares the pull request and waits |
 | Shall `main` require one check before a merge? | Nothing stops a red merge today | It stays a habit |
 | May about 600 branches of merged pull requests be deleted? | It makes real work easier to find | Nothing is deleted |
 
 Answered on 31 December 2026:
 
 - The saved Frost evidence stays in the shared project files only, and nothing of it is published.
-- The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. [AF-R01](statements/AF-R01.md) writes its manifest.
+- The editable Blender file of the approved bear was found on the owner's computer and copied to the shared project files. Its [manifest](../../3d-factory/development/assets/polar-bear-cub/9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad/manifest.json) is in Git.
 - Large files are not stored in Git. [Decision 0006](../architecture/decisions/0006-large-files-stay-out-of-git.md) has the rule and proposes the limits.

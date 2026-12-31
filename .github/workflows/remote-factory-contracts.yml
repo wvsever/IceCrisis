@@ -22,8 +22,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Run REF-01 and REF-02 contract fixtures
+      - name: Contracts, transport and the whole gateway on local fixtures
         working-directory: remote-factory/contracts
         run: |
-          python3 -m pip install -r requirements.txt
-          python3 -m unittest -v test_contracts test_route test_dispatch_transport
+          python3 -m pip install -r requirements.txt Pillow==11.3.0
+          python3 -m unittest -v test_contracts test_dispatch_transport test_gateway

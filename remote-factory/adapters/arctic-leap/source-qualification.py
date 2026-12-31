@@ -92,7 +92,7 @@ def historical(identity):
     ancestor(original,snapshot)
     ancestor(derivative,snapshot)
     require(registration["schemaVersion"]==1 and assembly["schemaVersion"]==1 and
-            registration["variant"]==assembly["variant"]==qualification["variant"]=="frost" and
+            registration.get("variant","frost")==assembly["variant"]==qualification["variant"]=="frost" and
             assembly["head"]==qualification["head"]==original,"Historical assembly identity mismatch")
     require(assembly["files"]["master.blend"]["sha256"]==source["sha256"] and
             assembly["files"]["model.glb"]["sha256"]==identity["runtime"]["sha256"] and
@@ -100,20 +100,11 @@ def historical(identity):
             qualification["runtimeSha256"]==identity["runtime"]["sha256"] and
             qualification["revision"]==identity["candidateRevision"] and qualification["freshReexport"] is True,
             "Historical qualification identity mismatch")
-    require(registration["producerInputs"]==assembly["producerInputs"] and
-            registration["componentInputs"]==assembly["componentInputs"],"Producer receipt mismatch")
     component_refs={d["path"]:d for d in identity["dependencies"] if d["commit"]==original}
-    components=registration["componentInputs"]
-    require(all(row["applied"] is True and row["path"] in component_refs and
-                row["sha256"]==component_refs[row["path"]]["sha256"] for row in components),
-            "Component not bound to stage dependency")
-    counts={
-        "assemblyTools":verify_rows(registration["assemblyTools"],ASSEMBLY_TOOLS,original),
-        "derivativeTools":verify_rows(registration["derivativeTools"],DERIVATIVE_TOOLS,derivative),
-        "producerFiles":verify_rows(registration["producerInputs"],python_inventory(original,PRODUCER),original),
-        "groomReviewFiles":verify_rows(assembly["visualReview"]["renderInputs"],python_inventory(original,GROOM),original),
-        "components":verify_rows(components,set(component_refs),original,components=True),
-    }
+    if "historicalInputs" in registration:
+        counts=successor(registration,assembly,component_refs,original)
+    else:
+        counts=first_registration(registration,assembly,component_refs,original,derivative)
     return {"classification":"historical-receipt-and-git-byte-verification",
             "identity":identity,"assemblyCommit":original,"derivativeCommit":derivative,
             "originalAssemblyRun":registration["assemblyRun"],"originalArtifactId":registration["artifactId"],
@@ -121,6 +112,43 @@ def historical(identity):
             "limitations":["Historical archive not downloaded by this operation",
                            "Recorded source inventories verified, not a proof of all transitive imports or environment reproducibility"],
             "published":False}
+
+def first_registration(registration, assembly, component_refs, original, derivative):
+    """Format of the first registered Frost: one list for each kind of input."""
+    require(registration["producerInputs"]==assembly["producerInputs"] and
+            registration["componentInputs"]==assembly["componentInputs"],"Producer receipt mismatch")
+    components=registration["componentInputs"]
+    require(all(row["applied"] is True and row["path"] in component_refs and
+                row["sha256"]==component_refs[row["path"]]["sha256"] for row in components),
+            "Component not bound to stage dependency")
+    return {
+        "assemblyTools":verify_rows(registration["assemblyTools"],ASSEMBLY_TOOLS,original),
+        "derivativeTools":verify_rows(registration["derivativeTools"],DERIVATIVE_TOOLS,derivative),
+        "producerFiles":verify_rows(registration["producerInputs"],python_inventory(original,PRODUCER),original),
+        "groomReviewFiles":verify_rows(assembly["visualReview"]["renderInputs"],python_inventory(original,GROOM),original),
+        "components":verify_rows(components,set(component_refs),original,components=True),
+    }
+
+def successor(registration, assembly, component_refs, original, reader=read, inventory=python_inventory):
+    """Format since FR2-01: one list with every input of the assembly commit. It
+    must hold what the assembly receipt names, with the same hashes, and the
+    whole producer folder."""
+    rows=registration["historicalInputs"]
+    listed={row["path"]:row["sha256"] for row in rows}
+    components=assembly["componentInputs"]
+    require(all(row["applied"] is True and row["path"] in component_refs for row in components),
+            "Component not bound to stage dependency")
+    named=components+assembly["producerInputs"]+assembly["visualReview"]["renderInputs"]
+    require(all(listed.get(row["path"])==row["sha256"] for row in named),"Producer receipt mismatch")
+    require(all(listed.get(path)==ref["sha256"] for path,ref in component_refs.items()),
+            "Stage dependency missing from historical inputs")
+    require({row["path"] for row in assembly["producerInputs"]}==inventory(original,PRODUCER) and
+            {row["path"] for row in assembly["visualReview"]["renderInputs"]}==inventory(original,GROOM),
+            "Incomplete provenance inventory")
+    tools={PREFIX+"factory/"+name for name in ("pb11_assemble.py","pb11_qualify_assembly.py",
+           "pb11_compatibility.cjs","derive_lods.cjs")} | {PREFIX+"game/package-lock.json"}
+    expected=tools|{row["path"] for row in named}|set(component_refs)
+    return {"historicalInputs":verify_rows(rows,expected,original,reader),"components":len(components)}
 
 def write(path, result):
     with path.open("x") as stream:
