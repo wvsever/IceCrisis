@@ -7,7 +7,7 @@ import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type WebGPU
 import { abs, attribute, cameraPosition, cameraViewMatrix, dot, exp, float, length, max, mix, normalize, normalView, normalWorldGeometry, output, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { sunThrough } from '../sky/drift.ts';
 import { horizon, passOf, shownOf } from '../picture/film.ts';
-import { clouds } from '../ice/frozen.ts';
+import { clouds } from '../tsl/clouds.ts';
 import { DAY, NOW } from '../sky/light.ts';
 
 /** Where the sun stands in Ice Race by day. */

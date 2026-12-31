@@ -6,7 +6,7 @@ import type { Slab } from './collapse.ts';
 import { brokenGlacier, GLACIER, rubble, TUNNEL, tunnel } from './glacier.ts';
 import { iceMaterial } from './ice.ts';
 import { mountains } from './mountain.ts';
-import { boulder, heap } from './rocks.ts';
+import { boulder, heap, rockSurface } from './rocks.ts';
 import { chunk } from './ice-shapes.ts';
 import { Air, type Flight } from './air.ts';
 import { resting, type Rest } from './animals.ts';
@@ -83,7 +83,7 @@ export class Land {
   private readonly air: Air;
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
-    const rock = iceMaterial(noise, { light: 0x776f67, deep: 0x2c2b2a, glow: 0, rough: 0.65, snow: 1, geology: 'rock' });
+    const rock = iceMaterial(noise, { light: 0x776f67, deep: 0x2c2b2a, glow: 0, rough: 0.65, snow: 1, geology: rockSurface });
     const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x286d91, glow: 0.09, snow: 0.95, geology: 'glacier' }), old = iceMaterial(noise, { light: 0xd3e8ef, deep: 0x4984a1, glow: 0.06, snow: 1, geology: 'glacier' }), broken = brokenGlacier();
     this.slabs = broken.slabs; this.old = old;
     const show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; this.root.add(o); return o; };
