@@ -17,12 +17,12 @@ import sys
 from email.utils import parsedate_to_datetime
 from urllib.request import Request, urlopen
 
-from factory_paths import FACTORY_PATH, ROOT
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the factory itself
+from factory_paths import FACTORY as HERE, FACTORY_PATH, ROOT
 from publish_candidate import API, token, optional_ref, lookup, read_remote, MANIFEST, PREFIX
 from transfer_binary import git_blob_sha
 from verify_acceptance import strict_json, canonical, load_policy, numeric_id, need
 
-HERE = Path(__file__).resolve().parent
 REPO = "wvsever/IceCrisis"
 REF_PREFIX = "arctic-leap/claims/"
 HEX = re.compile(r"[0-9a-f]{64}")

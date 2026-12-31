@@ -2,7 +2,7 @@
 
 The read-only workflow Arctic Leap operational readiness produces JSON and Markdown artifacts keyed by exact Git head. It enumerates committed candidate revisions from actual Git trees, runs the canonical structural validator on the complete exact-head inventory, and reports open canonical candidate PRs and observed claim states where the claim module is installed. It preserves unknown states when remote evidence is unavailable; a candidate PR is not a committed candidate, and a committed revision is not a verified publication receipt.
 
-    python3 3d-factory/readiness.py --head HEAD --out /output/readiness
+    python3 3d-factory/release/readiness.py --head HEAD --out /output/readiness
 
 Use an authorized read-only job token for GitHub observations; --no-remote produces an explicitly incomplete offline report. The canonical structural report, actual validator exit code, current-run latency, processed revision count and rate are retained. The report never grants artistic or runtime acceptance, treats global structural findings as blocking, and always sets releaseReady=false. No unverified visual findings or performance measurements are invented.
 
