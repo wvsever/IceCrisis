@@ -8,7 +8,6 @@ import { DAYLIGHT, speckLight, type LightProfile } from '../light';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 import { snowfallGust } from './snowfall-wind';
-import type { ComputeSnowfall } from './snowfall-compute';
 
 /**
  * GPU-07: isolated TSL port of the ambient snowfall pass.
@@ -16,7 +15,7 @@ import type { ComputeSnowfall } from './snowfall-compute';
  * node-capable renderer; the existing WebGLRenderer still uses snowfallMaterial.
  * All movement is analytic from gameplay time, not the renderer's wall clock.
  */
-export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfile = DAYLIGHT, computed?: ComputeSnowfall) {
+export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfile = DAYLIGHT) {
   const time = uniform(uniforms.uTime.value);
   const pixels = uniform(uniforms.uPixels.value);
   const gust = uniform(new Vector2());
@@ -40,8 +39,8 @@ export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfi
   ));
   // fract, unlike a signed remainder, wraps negative world positions correctly.
   const gustOffset = vec3(gust.x, 0, gust.y).mul(own.mul(0.30).add(0.85));
-  const world = computed ? computed.sample.xyz : seed.xyz.mul(box).add(drift.mul(time)).add(sway).add(gustOffset);
-  const size = computed ? computed.sample.w : seed.w;
+  const world = seed.xyz.mul(box).add(drift.mul(time)).add(sway).add(gustOffset);
+  const size = seed.w;
   const off = fract(world.sub(center).div(box))
     .sub(0.5).mul(box);
   const at = center.add(off);
@@ -54,26 +53,17 @@ export function snowfallNodeMaterial(uniforms: EffectUniforms, light: LightProfi
   const alpha = edge.x.mul(edge.y).mul(edge.z).mul(0.95)
     .mul(smoothstep(2, 3.6, away)).mul(smoothstep(0, 0.3, at.y))
     .mul(max(size.div(wide), 0.75));
-  // Stretch the existing flake sprites along the projected wind in storms.
-  // Normal snowfall retains the original geometry and opacity.
-  const wind = cameraViewMatrix.mul(vec4(0.928, 0, 0.371, 0)).xy;
-  const windLength = wind.length();
-  const along = wind.div(max(windLength, 0.001));
-  const corner = positionGeometry.xy.mul(wide).add(computed
-    ? along.mul(positionGeometry.xy.dot(along)).mul(wide).mul(computed.storm).mul(2.5).mul(smoothstep(0.01, 0.1, windLength))
-    : positionGeometry.xy.mul(0));
+  const corner = positionGeometry.xy.mul(wide);
   material.vertexNode = cameraProjectionMatrix.mul(vec4(
     view.x.add(corner.x), view.y.add(corner.y), view.z, view.w,
   ));
   const white = vec3(...speckLight(light));
   const haze = vec3(light.haze.r, light.haze.g, light.haze.b);
   material.colorNode = mix(white, haze, smoothstep(40, 420, varying(distance)));
-  material.opacityNode = texture(uniforms.uSprites.value, uv()).r.mul(varying(alpha))
-    .mul(computed ? computed.storm.mul(0.25).add(1) : 1);
+  material.opacityNode = texture(uniforms.uSprites.value, uv()).r.mul(varying(alpha));
 
   return {
     material,
-    prepare: computed?.prepare,
     /** Explicitly synchronized once per render by the owning effect pass. */
     sync() {
       time.value = uniforms.uTime.value;

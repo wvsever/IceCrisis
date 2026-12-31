@@ -77,10 +77,22 @@ const scattered = (open: Float) => {
   return max(vec3(open), a.mul(open).add(b).mul(open).add(d).mul(open));
 };
 
+/** Light goes round the body by this much inside the coat. Hair in front of the sun lets this share of it through, from this wide an angle. */
+const ROUND = 0.14, THROUGH = 0.75, HALO = 3;
+/** At its outline the coat is a thin fringe. The sun shines through it from behind, so it looks its shadow up this many metres further out. */
+const FRINGE = 0.035;
+/** Snow on the side that is turned from the sun lies in the shadow of the bear itself, and throws up this share. */
+const SHADED_SNOW = 0.5;
+/** Diffuse light of the sky enters the hollow, clear hairs from all sides and is scattered among them until it has lost the cream that a direct look at
+ * a hair shows: under clouds the coat is white, and on its shaded side it takes the blue of the sky. */
+const SKY_IN_HAIR = [1.25, 1.33, 1.50] as const;
+
 const lambert = () => diffuseColor.rgb.mul(metalness.oneMinus()).div(Math.PI);
 type Direct = Parameters<PhysicalLightingModel['direct']>[0];
 
 class FurLight extends PhysicalLightingModel {
+  /** How far the coat is turned to the first light, which is the sun by day. */
+  private facing?: Float;
   constructor(private readonly bare: boolean, private readonly bounce: Vec3) { super(); }
 
   override direct(data: Direct, builder: NodeBuilder) {
@@ -93,9 +105,11 @@ class FurLight extends PhysicalLightingModel {
       directDiffuse.addAssign(diffuse.mul(share.oneMinus()));
       directSpecular.addAssign(specular.mul(share.oneMinus()));
     }
-    const nl = n.dot(l).toVar(), tl = t.dot(l).toVar();
+    const nl = n.dot(l).toVar();
+    this.facing ??= nl;
+    const tl = t.dot(l).toVar();
     // Light goes round the body a little, inside the coat.
-    const wrapped = nl.add(0.28).div(1.28).clamp(0, 1), across = tl.mul(tl).oneMinus().max(0).sqrt();
+    const wrapped = nl.add(ROUND).div(1 + ROUND).clamp(0, 1), across = tl.mul(tl).oneMinus().max(0).sqrt();
     const diffuse = wrapped.mul(mix(1, across, 0.35));
     // Grazing light travels farther through buried fibers. Reuse local
     // coat openness and depth; no extra shadow map or strand lookup.
@@ -105,8 +119,8 @@ class FurLight extends PhysicalLightingModel {
     // Radial agreement about the fiber axis distinguishes surface reflection
     // from forward transmission, independently of longitudinal inclination.
     const azimuth = fiberAzimuthNode(tl, t.dot(v), l.dot(v), seen.far);
-    const against = pow(v.negate().dot(l).clamp(0, 1), 5), rim = pow(n.dot(v).clamp(0, 1).oneMinus(), 2);
-    const transmitted = seen.thin.mul(0.38).mul(mix(0.35, 1, guard)).mul(wet.mul(0.6).oneMinus()).mul(seen.powder.mul(0.8).oneMinus()).mul(against).mul(rim).mul(azimuth.transmission);
+    const against = pow(v.negate().dot(l).clamp(0, 1), HALO), rim = pow(n.dot(v).clamp(0, 1).oneMinus(), 2);
+    const transmitted = seen.thin.mul(THROUGH).mul(mix(0.35, 1, guard)).mul(wet.mul(0.6).oneMinus()).mul(seen.powder.mul(0.8).oneMinus()).mul(against).mul(rim).mul(azimuth.transmission);
     // Reserve a bounded share of the diffuse response for direct fiber glints.
     // These are artistic amplitude budgets, not a normalized cylinder BSDF.
     const primaryWeight = mix(mix(FIBER_OPTICS.dryUnder, FIBER_OPTICS.dryGuard, guard),
@@ -133,10 +147,10 @@ class FurLight extends PhysicalLightingModel {
   override indirect(builder: NodeBuilder) {
     super.indirect(builder);
     const { reflectedLight, irradiance } = (builder as unknown as { context: { reflectedLight: Record<'indirectDiffuse' | 'indirectSpecular', Vec3>; irradiance: Vec3 } }).context, { share, guard } = seen;
-    reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), scattered(mix(mix(0.64, 0.84, seen.far), 1, seen.depth.add(seen.tip).mul(0.5)).mul(seen.light.mul(0.5).add(0.5))), share));
+    reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), scattered(mix(mix(0.64, 0.84, seen.far), 1, seen.depth.add(seen.tip).mul(0.5)).mul(seen.light.mul(0.5).add(0.5))).mul(vec3(...SKY_IN_HAIR)), share));
     // Sunlit snow fills the half of the view below the horizon: an upright flank sees half as much of it as the belly. The sky light does not know about the ground.
     const down = normalWorld.y.mul(-0.5).add(0.5);
-    reflectedLight.indirectDiffuse.addAssign(this.bounce.mul(down).mul(scattered(mix(0.35, 1, seen.light))).mul(lambert()).mul(share));
+    reflectedLight.indirectDiffuse.addAssign(this.bounce.mul(this.facing ? mix(SHADED_SNOW, 1.1, smoothstep(-0.6, 0.5, this.facing)) : float(1)).mul(down).mul(scattered(mix(0.35, 1, seen.light))).mul(lambert()).mul(share));
     reflectedLight.indirectSpecular.mulAssign(mix(1, mix(mix(mix(0.12, 0.38, guard), 0.85, seen.soaked), 0.08, seen.powder), share));
     // A film of water on the hair mirrors the sky where one looks along it.
     const graze = normalView.dot(positionViewDirection).clamp(0, 1).oneMinus();
@@ -245,7 +259,11 @@ export function nodeHair(): Hair {
     if (skin) m.castShadowPositionNode = positionLocal.add(turned(normalGeometry.mul(rest.mul(SHADE))));
     const buried = lock ? float(0.03) : standAt.mul(float(SHADE / GUARD).sub(layerAt).max(0));
     // Deeper layers look their shadow up out where the coat throws it, or they would lie in that of their own coat.
-    m.receivedShadowPositionNode = positionWorld.add(varying(normalize(mat3(modelWorldMatrix as never).mul(turned(normalGeometry)) as unknown as Vec3).mul(buried)));
+    const outwards = normalize(mat3(modelWorldMatrix as never).mul(turned(normalGeometry)) as unknown as Vec3).toVar();
+    const edge = pow(outwards.dot(normalize(cameraPosition.sub(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz))).abs().oneMinus(), 2);
+    // Smoothed edges take a pixel's values from its middle, even where that lies outside a narrow triangle, and then look the shadow up in the wrong place:
+    // bright dots in the shade. Taken from the covered part of the pixel they are right.
+    m.receivedShadowPositionNode = varying(positionWorld.add(outwards.mul(skin ? buried : buried.add(edge.mul(FRINGE))))).setInterpolation('perspective', 'centroid');
     const root = varying(positionGeometry), restNormal = varying(normalGeometry), flow = varying(flowAt), stand = varying(standAt), layer = varying(layerAt), clumping = varying(lock ? float(0.5) : groom.y).clamp(0, 1), wet = varying(wetAt);
     const lockAt = varying(furLock), hairSeen = varying(mat3(modelViewMatrix as never).mul(turned(along)) as unknown as Vec3);
     const eyeAway = transpose(mat3(modelWorldMatrix as never)).mul(cameraPosition.sub(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz)) as unknown as Vec3;
@@ -276,12 +294,16 @@ export function nodeHair(): Hair {
       if (lock) {
         // Softened by hand: the picture's own edge is one texel wide.
         const length1 = lockAt.x.toVar(), a = (source.map ? texture(source.map).a : float(1)).toVar();
-        // Small in the picture, a tuft averages with the gaps around it; judged as strictly as up close it would vanish.
-        alpha.assign(a.sub(mix(0.42, 0.20, far)).div(fwidth(a).clamp(0.02, 0.4)).add(0.5).clamp(0, 1).mul(smoothstep(0, 0.2, length1)));
-        // From afar the thin ends would flicker as single dots.
-        alpha.mulAssign(far.mul(0.6).mul(smoothstep(0.75, 1, length1)).oneMinus());
-        const px = dFdx(positionView), py = dFdy(positionView), u = uv().x, ux = dFdx(u), uy = dFdy(u), vx = dFdx(length1), vy = dFdy(length1);
+        const near = a.sub(0.42).div(fwidth(a).clamp(0.02, 0.4)).add(0.5).clamp(0, 1);
+        // Small in the picture, a tuft is many hairs and gaps in one pixel, and `a` is already the share of hair among them. Cut at a threshold it would
+        // fall apart into single bright dots along the outline; as it is, it stays a thin veil that the sun shines through.
+        alpha.assign(mix(near, a.mul(1.3).clamp(0, 1), far).mul(smoothstep(0, 0.2, length1)));
+        // The ends thin out into the air.
+        alpha.mulAssign(far.mul(0.75).mul(smoothstep(0.45, 1, length1)).oneMinus());
+        const px = dFdx(positionView).toVar(), py = dFdy(positionView).toVar(), u = uv().x, ux = dFdx(u), uy = dFdy(u), vx = dFdx(length1), vy = dFdy(length1);
         seen.tangent.assign(normalize(py.mul(ux).sub(px.mul(uy)).mul(ux.mul(vy).sub(uy.mul(vx)).add(1e-12).sign()).add(1e-9)));
+        // A card seen along its edge is a sliver narrower than a pixel, which the samples of the picture hit or miss.
+        alpha.mulAssign(mix(1, smoothstep(0.04, 0.32, normalize(px.cross(py)).dot(positionViewDirection).abs()), far));
         tone.assign(strand(at.mul(LOCK), detail, LOCK).a);
         // A lock that shows low in the coat lies where the hair around it is short.
         seen.depth.assign(lockAt.y.div(GUARD).clamp(0.32, 1));

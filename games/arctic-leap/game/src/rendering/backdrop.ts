@@ -1,7 +1,7 @@
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
 import type { LightProfile } from './light';
 import { isLight } from './light-names';
-import { clearness, landOnCylinder, rangeOf, risesFromMist } from './panorama';
+import { landOnCylinder, rangeOf, risesFromMist } from './panorama';
 import { horizonRadiance } from './sky';
 
 /** The pictures cover a slope of 0 to REACH above the horizon. White is a radiance of RANGE, and a distance of 255 is FARTHEST km. */
@@ -10,6 +10,11 @@ const REACH = 0.3, RANGE = 1.4, FARTHEST = 18;
 export const EDGE = -1.85 + 117 * Math.PI / 180;
 /** The night was photographed as moonlight is: like a low sun of this colour, exposed for the moon. */
 const DAY_SUN = [1, 0.94, 0.86] as const;
+
+/** Kilometres of air that take away most of the light of the land, for red, green and blue. Air scatters blue the most, so
+ * distant rock turns blue and distant snow keeps a warm white, instead of both going grey. */
+const AIR = [25, 20, 15] as const, GREY_AIR = [19, 19, 18.5] as const;
+export const throughAir = (km: number, channel: 0 | 1 | 2, grey = false) => Math.exp(-((km / (grey ? GREY_AIR : AIR)[channel]) ** 1.15));
 
 /** RGBA in rows from the top down. */
 export interface Pixels { readonly width: number; readonly height: number; readonly data: ArrayLike<number> }
@@ -24,17 +29,21 @@ export function composeBackdrop(colour: Pixels, land: Pixels, light: LightProfil
   const srgb = (v: number) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   const seen = tint.map((t) => Float32Array.from({ length: 256 }, (_, i) => srgb(i / 255) * RANGE * t / range * 4096));
   const encode = Uint8Array.from({ length: 4097 }, (_, i) => { const v = i / 4096; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
-  const through = Float32Array.from({ length: 256 }, (_, i) => clearness(i / 255 * FARTHEST));
+  const through = ([0, 1, 2] as const).map((n) => Float32Array.from({ length: 256 }, (_, i) => throughAir(i / 255 * FARTHEST, n, light.greyAir)));
+  // Only what a low sun reaches is redder than blue in the picture.
+  const { sunlitLand = 0 } = light;
   // Headings grow the other way than the pictures run, so the columns change order.
   const haze = new Float32Array(columns * 3);
   for (let c = 0; c < columns; c++) horizonRadiance(EDGE + 2 * Math.PI * (c + 0.5) / columns, light).forEach((v, n) => { haze[c * 3 + n] = v / range * 4096; });
   for (let y = 0; y < rows; y++) {
     const rise = risesFromMist((y + 0.5) / rows * REACH), row = (rows - 1 - y) * columns;
     for (let c = 0; c < columns; c++) {
-      const from = (row + columns - 1 - c) * 4, to = (y * columns + c) * 4, clear = through[land.data[from]!]! * rise;
+      const from = (row + columns - 1 - c) * 4, to = (y * columns + c) * 4, far = land.data[from]!;
+      const red = seen[0]![colour.data[from]!]!, blue = seen[2]![colour.data[from + 2]!]!;
+      const gain = sunlitLand ? 1 + sunlitLand * Math.min(1, Math.max(0, (red / (blue + 4) - 1) / 0.45)) : 1;
       for (let n = 0; n < 3; n++) {
         const air = haze[c * 3 + n]!;
-        data[to + n] = encode[Math.min(4096, Math.round(air + (seen[n]![colour.data[from + n]!]! - air) * clear))]!;
+        data[to + n] = encode[Math.max(0, Math.min(4096, Math.round(air + (seen[n]![colour.data[from + n]!]! * gain - air) * through[n]![far]! * rise)))]!;
       }
       data[to + 3] = land.data[from + 1]!;
     }
