@@ -27,7 +27,7 @@ Each step is one pull request that leaves everything working.
 |---|---|---|
 | 0 | Commit a manifest for each saved master, see [below](#originals-to-keep). The files themselves stay in the project files | Size and SHA-256 of each file agree with its manifest |
 | 1 | Move `blender_archive.py` to `tools/`, with one reusable action, [`setup-blender`](../../.github/actions/setup-blender/action.yml). The bear review workflows keep calling the forwarding file, because an edit would start all of them again | A producer run and an Arctic Factory run |
-| 2 | Give the factory its own pinned mesh simplifier | All eight `.levels` files come out byte for byte the same |
+| 2 | Give the factory its own mesh simplifier: the exact file of Three.js 0.188.0, in `factory/vendor/`. The npm package `meshoptimizer` 1.1.1 has other bytes, and the digest is part of the records of Frost | The levels of all eight models come out byte for byte the same as before |
 | 3 | One helper finds the repository root. No file moves | All factory tests |
 | 4 | Move the code to `3d-factory/`. Change every path filter and every clean-checkout check in the same pull request. The dormant release code goes along unchanged into its own subfolder | The tests from the trial, one hosted producer run, and proof that an edit in `3d-factory/` starts the same workflows as before |
 | 5 | The resolver also accepts new revisions below `3d-factory/development/assets/<id>/` (AF-R04) | Frost gives the same revision as before |

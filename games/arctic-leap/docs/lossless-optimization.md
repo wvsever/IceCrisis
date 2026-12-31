@@ -61,10 +61,9 @@ Optimization evidence now records `geometryReferencedViewBytes` for all declared
 
 ## Derived levels of detail (lossy, review only)
 
-`derive_lods.cjs` makes simpler levels of a verified candidate. It is separate from the lossless profiles above. It uses the mesh simplifier that the game already pins, so install the game's packages first:
+`derive_lods.cjs` makes simpler levels of a verified candidate. It is separate from the lossless profiles above. It uses its own copy of the mesh simplifier, the exact file that Three.js 0.188.0 ships:
 
 ```sh
-(cd games/arctic-leap/game && npm ci --ignore-scripts)
 node games/arctic-leap/factory/derive_lods.cjs CANDIDATE_DIR NEW_OUTPUT_DIR
 node games/arctic-leap/factory/derive_lods.cjs verify CANDIDATE_DIR OUTPUT_DIR
 ```
