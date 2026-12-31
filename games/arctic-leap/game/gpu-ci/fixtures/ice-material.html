@@ -151,7 +151,11 @@ async function initialize() {
     // for every ordinary capture so case order cannot contaminate comparisons.
     if (!['standard', 'grazing'].includes(lighting)) throw Error('Invalid lighting profile');
     sun.position.set(-3, lighting === 'grazing' ? 0.65 : 5, 2);
-    if (kind === 'waterline') waterlineBox.position.y = waterline?.elevation ?? 0;
+    if (kind === 'waterline') {
+      waterlineBox.position.y = waterline?.elevation ?? 0;
+      // Diagnostic-only physical rim scale; reset for every ordinary capture.
+      waterlineBox.scale.y = waterline?.rimScale ?? 1;
+    }
     scene.add(object);
     camera.position.set(distance * 0.48, waterline?.wallOnly ? 0 : distance * 0.40, distance * 0.78);
     camera.lookAt(0, 0, 0);

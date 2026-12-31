@@ -53,10 +53,14 @@ export class ComputeProfile {
   }
 }
 
-/** WebGPU timestamps are unsigned nanoseconds. Subtract as bigint before conversion. */
-export function timestampMilliseconds(start: bigint, end: bigint): number | null {
-  if (start < 0n || end <= start) return null;
+/** WebGPU timestamps are unsigned 64-bit nanoseconds. Subtract as bigint before
+ * conversion. Preserve the existing isolated-probe positive-duration contract;
+ * persistent sampling may explicitly retain quantized zero as a valid sample.
+ * Neither interpretation proves useful physical timing resolution. */
+export function timestampMilliseconds(start: bigint, end: bigint,
+  zero: 'discard' | 'allow-quantized' = 'discard'): number | null {
+  if (start < 0n || end < start || end > ((1n << 64n) - 1n)) return null;
   const delta = end - start;
-  if (delta > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  if ((delta === 0n && zero !== 'allow-quantized') || delta > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   return Number(delta) / 1e6;
 }

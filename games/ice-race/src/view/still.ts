@@ -138,7 +138,9 @@ export class Still {
       }
       return vec4(sky.div(TURNS).mul(cover.div(TURNS * 3).clamp(0, 0.85).oneMinus()), low, here.x, 1);
     })());
-    for (const t of [...heights, solid]) t.dispose(); old?.dispose();
+    for (const t of [...heights, solid]) t.dispose();
+    // This runs in the middle of a frame, and what was drawn before it in that frame still reads the old picture.
+    if (old) setTimeout(() => old.dispose(), 1000);
   }
 }
 

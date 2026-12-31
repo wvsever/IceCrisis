@@ -20,6 +20,23 @@ export interface SnowNodeFeatures {
   readonly filteredStrata?: boolean;
   readonly wetSnowResponse?: boolean;
   readonly powderDiffusion?: boolean;
+  readonly rimOpticalPath?: boolean;
+}
+
+/** Read only the original local vertex positions; do not populate or mutate
+ * geometry bounding boxes. A flat or invalid mesh retains legacy optics.
+ * Vertical extent is a rim-envelope proxy, not a ray thickness measurement. */
+export function iceVerticalSpan(geometry: Mesh['geometry']): readonly [number, number] | null {
+  const positions = geometry.getAttribute('position');
+  if (!positions || positions.itemSize < 3 || positions.count === 0) return null;
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < positions.count; i++) {
+    const y = positions.getY(i);
+    if (!Number.isFinite(y)) return null;
+    low = Math.min(low, y);
+    high = Math.max(high, y);
+  }
+  return high - low > 0.001 ? [low, high] : null;
 }
 
 /**
@@ -48,6 +65,7 @@ export class SnowNodeMaterials {
       supports: contact.supportHeights.map((v) => uniform(v)),
     };
     const patterns = snowPatterns(seed, floes.length);
+    const spans = new WeakMap<Mesh['geometry'], readonly [number, number] | null>();
     for (const [i, floe] of floes.entries()) {
       floe.traverse((object) => {
         const mesh = object as Mesh, original = mesh.material;
@@ -56,14 +74,15 @@ export class SnowNodeMaterials {
         if (!mesh.isMesh || !(original instanceof MeshStandardMaterial) ||
             original.type !== 'MeshStandardMaterial' || !original.map ||
             original.transparent || original.alphaTest > 0) return;
-        const material = this.make(original, patterns[i]!, detail, features);
+        if (!spans.has(mesh.geometry)) spans.set(mesh.geometry, iceVerticalSpan(mesh.geometry));
+        const material = this.make(original, patterns[i]!, detail, features, spans.get(mesh.geometry) ?? null);
         mesh.material = material;
         this.owned.push({ mesh, original, material });
       });
     }
   }
 
-  private make(source: MeshStandardMaterial, pattern: SnowPattern, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures) {
+  private make(source: MeshStandardMaterial, pattern: SnowPattern, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures, span: readonly [number, number] | null) {
     const m = new MeshStandardNodeMaterial();
     // Standard material state (maps, transforms, colors, side, fog, depth etc.)
     // is copied without cloning shared GLB textures. Node graphs are set below.
@@ -174,7 +193,7 @@ export class SnowNodeMaterials {
     const crack = coverage.mul(bridge.oneMinus()).mul(smoothstep(seamWide.sub(seamSoft), seamWide.add(seamSoft), seamAway).oneMinus())
       .mul(seamWide.div(seamSoft).min(1));
     // A bounded absorption-inspired tint on bare, steep ice. Not actual
-    // transmission or measured ice thickness; the water renderer owns refraction.
+    // scene transmission; the water renderer owns water refraction.
     const wall = float(1).sub(smoothstep(0.2, 0.75, abs(normalWorldGeometry.y))).mul(float(1).sub(snow));
     // Same cosmetic wave height and origin as the ocean surface. Limit this
     // response to a thin steep-face band, not the playable snowy top or deep
@@ -198,7 +217,23 @@ export class SnowNodeMaterials {
     const distance = toEye.length();
     const facing = normalWorldGeometry.dot(toEye.div(distance.max(0.001))).abs().clamp(0, 1);
     const optics = features.iceOptics !== false;
-    const opticalPath = optics ? path.div(facing.max(0.35)).min(2.5) : path;
+    const legacyOpticalPath = path.div(facing.max(0.35)).min(2.5);
+    // The local rim envelope gives the ice an intrinsic optical scale instead
+    // of tying all of its colour to absolute depth below world zero. Near the
+    // top/bottom of the envelope a shorter interior path preserves edge tint.
+    // This is not a ray intersection, nor does it sample scene/background colour.
+    let opticalPath = optics ? legacyOpticalPath : path;
+    if (optics && span) {
+      const bounds = uniform(new Vector2(span[0], span[1]));
+      const nearEdge = min(positionLocal.y.sub(bounds.x), bounds.y.sub(positionLocal.y)).max(0);
+      const verticalScale = modelWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz.length();
+      const rimMetres = nearEdge.mul(2).mul(verticalScale).mul(0.65).add(0.06).min(1.5);
+      // Snell's law, air into ice (approximate index 1.31). The internal
+      // direction cannot approach a grazing angle as rapidly as the air ray.
+      const refractedCos = float(1).sub(float(1).sub(facing.mul(facing)).div(1.31 * 1.31)).max(0).sqrt();
+      const rimPath = rimMetres.div(refractedCos.max(0.60)).min(2.5);
+      opticalPath = mix(legacyOpticalPath, rimPath, uniform(features.rimOpticalPath !== false ? 1 : 0));
+    }
     const absorption = absorptionTransmission(vec3(0.95, 0.28, 0.12), opticalPath);
     const absorbed = mix(base, base.mul(absorption), wall.mul(0.65));
     // Bounded in-scattering tint for internal frost/bubbles. The standard

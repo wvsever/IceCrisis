@@ -46,6 +46,9 @@ def index(manifest, originals):
 
 def reference(manifest, row):
     return dict(repository=manifest["repository"], checkout=manifest["checkout"],
+                workflowHead=manifest.get("workflowHead", manifest["checkout"]),
+                selectionVerification=manifest.get("selectionVerification", "NO_EXTERNAL_SELECTION"),
+                expectedSelection=manifest.get("expectedSelection"),
                 run=manifest["workflowRun"], attempt=manifest["runAttempt"],
                 artifactId=manifest["artifactId"], artifactUrl=manifest["artifactUrl"],
                 expiresAt=manifest["artifactExpiresAt"], original=row["original"],
@@ -134,11 +137,13 @@ def write_comparison(out, before, before_bytes, after, after_bytes, report):
 
 
 def main():
-    from vpt_evidence import read_bundle
+    from vpt_evidence import read_bundle, selection_args
     parser = argparse.ArgumentParser(description=__doc__)
     for side in ("before", "after"):
         parser.add_argument("--" + side + "-archive", type=Path, required=True)
         parser.add_argument("--" + side + "-metadata", type=Path, required=True)
+        parser.add_argument("--" + side + "-selection", type=Path,
+                            help="Exact trusted Factory DEV resolution JSON for this side")
     parser.add_argument("--backend", choices=["webgpu", "webgl2"], required=True)
     parser.add_argument("--profile", choices=["targeted", "comprehensive"], default="targeted")
     parser.add_argument("--suite", choices=["engine", "anatomy"], default="engine")
@@ -147,7 +152,8 @@ def main():
     def load(side):
         return read_bundle(getattr(args, side + "_archive"),
                            json.loads(getattr(args, side + "_metadata").read_text()),
-                           args.backend, args.profile, args.suite)
+                           args.backend, args.profile, args.suite,
+                           **selection_args(getattr(args, side + "_selection")))
     before, before_bytes = load("before")
     after, after_bytes = load("after")
     report = compare_verified(before, before_bytes, after, after_bytes)

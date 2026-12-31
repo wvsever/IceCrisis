@@ -72,3 +72,55 @@ export async function reviewBearSelection(head, env = process.env) {
   };
   return { identity: { stage, selectionCommit: commit, revision }, plugins: [plugin], assetSha256 };
 }
+
+
+// Verify the actual loopback responses at the Playwright routing boundary,
+// before forwarding those same bytes to Chromium. CDP's response-body cache
+// can evict large GLBs during navigation or successive review sessions.
+export async function loadReviewAssets(page, fixtureUrl, selection) {
+  const origin = new URL(fixtureUrl).origin;
+  const names = ['polar-bear-cub.glb', 'polar-bear-cub.levels'];
+  const urls = names.map(name => origin + '/models/' + name);
+  const expected = new Map(await Promise.all(names.map(async (name, i) =>
+    [urls[i], { name, sha256: await selection.assetSha256(name) }])));
+  const seen = new Map();
+  const match = url => expected.has(url.href);
+  let rejectTransport;
+  const failure = new Promise((_, reject) => { rejectTransport = reject; });
+  const handler = async route => {
+    const request = route.request(), url = request.url(), entry = expected.get(url);
+    let response;
+    try {
+      if (!entry || request.method() !== 'GET' || request.redirectedFrom() || seen.has(url))
+        throw Error('Unexpected or duplicate PB-10 model request: ' + url);
+      seen.set(url, null);
+      response = await route.fetch({ maxRedirects: 0, timeout: 30_000 });
+      if (response.status() !== 200 || response.url() !== url)
+        throw Error('PB-10 model response status or origin mismatch: ' + url);
+      const body = await response.body(), digest = sha256(body);
+      if (digest !== entry.sha256) throw Error('PB-10 model response digest mismatch: ' + entry.name);
+      const headers = response.headers();
+      delete headers['content-encoding'];
+      delete headers['content-length'];
+      delete headers['transfer-encoding'];
+      seen.set(url, { name: entry.name, bytes: body.length, sha256: digest });
+      await route.fulfill({ status: response.status(), headers, body });
+    } catch (error) {
+      rejectTransport(error);
+      await route.abort().catch(() => {});
+    } finally { if (response) await response.dispose(); }
+  };
+  await page.route(match, handler);
+  try {
+    const delivered = urls.map(url => page.waitForResponse(r => r.url() === url, { timeout: 120_000 }));
+    const [, ...responses] = await Promise.race([
+      Promise.all([page.goto(fixtureUrl), ...delivered]), failure,
+    ]);
+    return responses.map((response, i) => {
+      const receipt = seen.get(urls[i]);
+      if (response.status() !== 200 || !receipt)
+        throw Error('PB-10 verified model response not delivered: ' + names[i]);
+      return receipt;
+    });
+  } finally { await page.unroute(match, handler); }
+}

@@ -102,3 +102,39 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test('WG-05 native reflection cover
     await server.close();
   }
 });
+
+
+// Synthetic native GTAO qualification; no playable default or legacy feature.
+if (process.env.GPU_CI_BACKEND === 'webgpu') test('AR-08 native GTAO changes indirect but not direct illumination', async ({ browser }, info) => {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  const page = await browser.newPage();
+  const errors = [];
+  let result;
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw Error('No fixture TCP address');
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('http://127.0.0.1:' + address.port + '/gpu-ci/fixtures/ar08-gtao.html');
+    await page.waitForFunction(() => window.gtaoResult !== undefined, undefined, { timeout: 90000 });
+    result = await page.evaluate(() => window.gtaoResult);
+    expect(result.status, JSON.stringify(result)).toBe('rendered');
+    expect(result.actual).toBe('webgpu');
+    expect(result.errors).toEqual([]);
+    expect(result.bypass.maxDelta).toBeLessThanOrEqual(2);
+    expect(result.indirect.darker).toBeGreaterThan(0);
+    expect(result.indirect.brighter).toBe(0);
+    expect(result.direct.maxDelta).toBeLessThanOrEqual(2);
+    expect(result.mask.min).toBeLessThan(250);
+    expect(result.mask.max).toBeGreaterThanOrEqual(253);
+    expect(errors).toEqual([]);
+    for (const name of ['ao-bypass', 'ao-off', 'ao-on', 'ao-map', 'direct-off', 'direct-on']) {
+      await page.locator('#' + name).screenshot({ path: info.outputPath('ar08-' + name + '.png') });
+    }
+  } finally {
+    await info.attach('ar08-gtao-witness', { body: JSON.stringify({ head: process.env.HEAD_SHA ?? null,
+      requested: 'webgpu', result, errors, environment: 'synthetic software CI; not playable or physical hardware' }), contentType: 'application/json' });
+    await page.close();
+    await server.close();
+  }
+});

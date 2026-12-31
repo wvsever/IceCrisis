@@ -34,6 +34,11 @@ if (process.env.GPU_CI_BACKEND === 'webgpu') test(AR01_TEST, async ({ browser },
     expect(result.schedule.value).toBe(159);
     expect(result.schedule.order).toEqual(['add','multiply']);
     expect(result.scheduleValidation).toBeNull();
+    expect(result.schedule.afterRuns.submissions).toBe(3);
+    expect(result.residentValidation).toBeNull();
+    expect(result.resident.first.values).toEqual([2581,3245,3189,2589]);
+    expect(result.resident.replay.values).toEqual(result.resident.first.values);
+    expect(result.resident.alternate.values).toEqual([3221,2557,2613,3213]);
     expect(result.scheduleDisposed.reservedBytes).toBe(0);
     expect(result.beforeRelease.profiling.encoded).toMatchObject({ directDispatches: 1, indirectDispatches: 1 });
     expect(result.beforeRelease.profiling.workloads).toEqual(expect.arrayContaining([

@@ -1,0 +1,32 @@
+/**
+ * Pictures to compare: the same match, moment and place to look from, every time.
+ * node e2e/views.mjs [folder] [--gpu] [--only=name,name] [--size=1920x1080] [--backend=webgl2]. Needs a build in dist/.
+ */
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { launch, open, seen, serve } from '../../common/e2e/browser.mjs';
+import { VIEWS, world } from './views.ts';
+
+const words = process.argv.slice(2), option = (name) => words.find((w) => w.startsWith(`--${name}=`))?.slice(name.length + 3), gpu = words.includes('--gpu'), folder = resolve(words.find((w) => !w.startsWith('--')) ?? 'test-results/views');
+const only = option('only')?.split(','), [width, height] = (option('size') ?? '1920x1080').split('x').map(Number), backend = option('backend') ?? 'webgpu'; await mkdir(folder, { recursive: true });
+const server = await serve(), pictures = [], problems = [];
+try {
+  const browser = await launch(gpu);
+  try {
+    const at = await open(browser, `${server.url}/?debug&backend=${backend}`, { size: { width, height } }), { page } = at;
+    await page.waitForFunction(() => { const g = window.game?.graphics; if (g?.failure) throw new Error(g.failure); return g?.frames > 3; }, null, { timeout: 300_000 });
+    await page.addStyleTag({ content: '#menu, #hud { display: none !important }' });
+    for (const [name, view] of Object.entries(VIEWS)) {
+      if (only && !only.includes(name)) continue;
+      const { world: w, eye, at: to } = world(view); await page.evaluate((s) => { window.game.still = s; }, { world: w, now: view.now ?? 20, eye, at: to, fov: view.fov });
+      // Long enough for the bears to take the pose they should have, and the quality not to drop on the way.
+      await page.waitForFunction((n) => window.game.graphics.frames > n, 4, { timeout: 300_000 });
+      const file = join(folder, `${name}.png`); await page.screenshot({ path: file, timeout: 300_000 }); const data = await readFile(file); pictures.push({ name, sha256: createHash('sha256').update(data).digest('hex'), ...view, tick: w.tick, eye, at: to }); console.log(name);
+    }
+    const g = await seen(page); problems.push(...at.problems, ...g.errors); const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+    await writeFile(join(folder, 'record.json'), JSON.stringify({ commit: git('rev-parse', 'HEAD'), changed: git('status', '--porcelain', '--', '.', '../common', '../ice-race') !== '', backend: g.context, adapter: g.adapter, graphics: gpu ? 'graphics card' : 'software', browser: browser.version(), size: [width, height], problems, pictures }, null, 1));
+  } finally { await browser.close(); }
+} finally { server.stop(); }
+if (problems.length) { console.log(problems.slice(0, 5).join('\n')); process.exitCode = 1; }

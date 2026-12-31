@@ -273,6 +273,21 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
       expect(slabSky.second[3]).toBe(255);
       expect(slabSky.first.slice(0, 3)).not.toEqual(slabSky.second.slice(0, 3));
       await info.attach('ar07-overcast-sky-witness', { body: JSON.stringify(slabSky), contentType: 'application/json' });
+      const shafts = await page.evaluate(requested => {
+        const fixture = window as unknown as { crepuscularWitness(backend: string): Promise<{
+          actual: string; first: number[]; second: number[]; steadyModules: number;
+        }> };
+        return fixture.crepuscularWitness(requested);
+      }, backend);
+      expect(shafts.actual).toBe(backend);
+      expect(shafts.steadyModules).toBe(0);
+      expect(shafts.first[0]!).toBeGreaterThan(100);
+      expect(Math.abs(shafts.first[0]! - shafts.first[1]!)).toBeLessThanOrEqual(2);
+      expect(shafts.first[2]!).toBeLessThanOrEqual(1);
+      expect(shafts.first[3]).toBe(255);
+      expect(Math.max(...shafts.second.slice(0, 3))).toBeLessThanOrEqual(1);
+      expect(shafts.second[3]).toBe(255);
+      await info.attach('ar07-crepuscular-witness', { body: JSON.stringify(shafts), contentType: 'application/json' });
       const opticalParity = await page.evaluate(async requested => {
         const fixture = window as unknown as { opticsConsolidationWitness(backend: string): Promise<{
           name: string; actual: string; first: number[]; second: number[]; steadyModules: number;

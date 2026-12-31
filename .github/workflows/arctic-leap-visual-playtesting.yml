@@ -1,4 +1,6 @@
 name: Arctic Leap visual playtesting (optional)
+# Correlation is a label, never admission or authorization.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.ref_correlation != '' && format('REF {0}', inputs.ref_correlation) || 'Arctic Leap visual playtesting (optional)' }}
 on:
   workflow_dispatch:
     inputs:
@@ -38,6 +40,11 @@ on:
         description: Successful exact-head Game QA run ID (blank = auto, off = fresh)
         type: string
         required: false
+      ref_correlation:
+        description: Optional REF attempt correlation (request ID and fence; not authorization)
+        type: string
+        required: false
+        default: ''
       resource_report:
         description: Allocate a final resource-report runner (comprehensive manual runs always report)
         type: boolean
@@ -58,6 +65,8 @@ on:
       - 'games/arctic-leap/game/ci/test_vpt_evidence.py'
       - 'games/arctic-leap/game/ci/vpt_resource_report.py'
       - 'games/arctic-leap/game/ci/test_vpt_resource_report.py'
+      - 'games/arctic-leap/game/ci/vpt_capture_process_resources.py'
+      - 'games/arctic-leap/game/ci/test_vpt_capture_process_resources.py'
       - 'games/arctic-leap/game/e2e/visual-capture*'
       - 'games/arctic-leap/game/e2e/bear-anatomy-catalogue*'
       - 'games/arctic-leap/game/e2e/visual-provenance*'
@@ -92,6 +101,7 @@ jobs:
       REQUESTED_REVISION: ${{ inputs.model_revision }}
       REQUESTED_SELECTION: ${{ github.event_name == 'push' && github.sha || inputs.model_selection_commit }}
       REQUESTED_RUN: ${{ inputs.build_run }}
+      REF_CORRELATION: ${{ inputs.ref_correlation }}
       PROFILE: ${{ github.event_name == 'push' && 'comprehensive' || inputs.profile || 'targeted' }}
       BACKENDS: ${{ inputs.backend || 'both' }}
       CATALOGUE_SLICE: ${{ github.event_name == 'push' && 'adult-dev-initial' || inputs.catalogue_slice || 'all' }}
@@ -115,6 +125,13 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ -n "$REF_CORRELATION" ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main &&
+               "$REF_CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ &&
+               "$REQUESTED_STAGE" == DEV && "$PROFILE" == comprehensive &&
+               "$CATALOGUE_SLICE" == adult-dev-initial && "$BACKENDS" == both &&
+               "$REQUESTED_RUN" == off ]] || { echo "::error::Invalid REF correlation or capture scope"; exit 1; }
+          fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{64}$ ]]
           fi
@@ -164,7 +181,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           cd games/arctic-leap/game/ci
-          python3 -m unittest test_vpt_resource_report
+          python3 -m unittest test_vpt_resource_report test_vpt_capture_process_resources
       - name: Freeze exact checkout, model and capture scope
         id: plan
         env:
@@ -1132,15 +1149,36 @@ jobs:
             *) exit 1 ;;
           esac
           printf 'VPT_RESULTS=%s\n' "$results" >> "$GITHUB_ENV"
-          set +e
+          command=(npx --no-install playwright test --config "$config" --forbid-only "${args[@]}")
           if [[ "$GPU_CI_BACKEND" == webgpu ]]; then
-            xvfb-run -a -s '-screen 0 1920x1080x24' npx --no-install playwright test --config "$config" --forbid-only "${args[@]}" 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
-          else
-            npx --no-install playwright test --config "$config" --forbid-only "${args[@]}" 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
+            command=(xvfb-run -a -s '-screen 0 1920x1080x24' "${command[@]}")
           fi
+          # Historical immutable checkouts may not contain the advisory sampler.
+          if [[ -f ci/vpt_capture_process_resources.py ]]; then
+            command=(python3 ci/vpt_capture_process_resources.py --out "$VPT_OUTPUT/capture-process-resources.json" -- "${command[@]}")
+          else
+            echo 'Process-tree sampling unavailable for this pinned checkout' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          set +e
+          "${command[@]}" 2>&1 | tee "$VPT_OUTPUT/ci-capture.log"
           status=$?
           set -e
-          if [[ -d "$results" ]]; then cp -a "$results" "$VPT_OUTPUT/visual-capture"; fi
+          if [[ -d "$results" ]]; then
+            # The command has exited; transfer ownership of the exact result tree
+            # rather than duplicating original PNGs on the same filesystem.
+            target="$VPT_OUTPUT/visual-capture"
+            test ! -e "$target" && test ! -L "$target"
+            transfer_start="$(date +%s%N)"
+            if [[ "$(stat -c %d "$results")" == "$(stat -c %d "$VPT_OUTPUT")" ]]; then
+              mv -T -- "$results" "$target"
+              method=rename
+            else
+              cp -a -- "$results" "$target"
+              method=copy
+            fi
+            transfer_end="$(date +%s%N)"
+            printf 'Capture result transfer: %s; elapsed milliseconds: %s\n' "$method" "$(( (transfer_end - transfer_start) / 1000000 ))" >> "$GITHUB_STEP_SUMMARY"
+          fi
           printf 'Playwright exit status: %s\n' "$status" >> "$GITHUB_STEP_SUMMARY"
           [[ "$status" == 0 ]]
           test -n "$(find "$VPT_OUTPUT" -type f -name capture-run.json -print -quit)"
@@ -1278,6 +1316,89 @@ jobs:
               paths = list(root.rglob(name))
               require(len(paths) == 1, "Missing or ambiguous " + name)
               return paths[0], load(paths[0])
+          # Bind the fixed initial slice independently of its producer index.
+          # These are reviewed VPT-01C case IDs, not inferred from output.
+          initial_anatomy = {
+              "pb-preview-left": ("full body", "diagnostic-preview", "left", False),
+              "pb-preview-face": ("head and face", "diagnostic-preview", "face", False),
+              "pb-gameplay-steady": ("gameplay readability", "gameplay", None, True),
+          }
+          def fixed_settings(settings):
+              require(settings.get("seed") == 20261227 and settings.get("quality") == "low"
+                      and settings.get("light") == "daylight" and settings.get("camera") == "steady"
+                      and settings.get("viewport") == {"width": 1920, "height": 1080} and settings.get("dpr") == 1
+                      and not any(settings.get(k) for k in ("diagnosticLight", "diagnosticSurface", "diagnosticPose",
+                          "diagnosticEnvironment", "diagnosticCameraBatch", "diagnosticCameraSequence")),
+                      "Wrong initial capture configuration")
+          def expect_rejected(label, check):
+              try:
+                  check()
+              except SystemExit:
+                  return
+              raise SystemExit("Negative publication fixture accepted: " + label)
+          def verify_repeat(report, first, second):
+              expected = {"engine-spawn": (0, True), "engine-tick-2": (2, False)}
+              for receipt in (first, second):
+                  fixed_settings(receipt["settings"])
+                  require(not receipt["settings"].get("diagnosticView")
+                          and len(receipt["captures"]) == len(expected)
+                          and {c["id"] for c in receipt["captures"]} == set(expected)
+                          and all((c["tick"], c["hud"]) == expected[c["id"]]
+                                  and c["frame"]["camera"]["tick"] == c["tick"]
+                                  and c["frame"]["camera"].get("diagnostic") is None
+                                  for c in receipt["captures"]), "Wrong gameplay witness checkpoints")
+              require(first["settings"] == second["settings"] and first["checkout"] == second["checkout"]
+                      and first["assets"]["digest"] == second["assets"]["digest"]
+                      and first["courseSha256"] == second["courseSha256"] and first["tapeSha256"] == second["tapeSha256"]
+                      and all(report.get(k) is True for k in ("sameCheckout", "sameModel", "sameCourse", "sameTape")),
+                      "Gameplay repeatability identity mismatch")
+              rows = report["checkpoints"]
+              require(len(rows) == len(expected) and {c["id"] for c in rows} == set(expected),
+                      "Incomplete gameplay repeatability report")
+              a, b = ({c["id"]: c for c in r["captures"]} for r in (first, second))
+              for row in rows:
+                  left, right = a[row["id"]], b[row["id"]]
+                  require(all(row.get(k) is True for k in ("sameCase", "sameState", "sameCamera", "samePixels"))
+                          and row["firstSha256"] == left["sha256"] == right["sha256"] == row["secondSha256"]
+                          and left["stateSha256"] == right["stateSha256"]
+                          and left["frame"]["camera"] == right["frame"]["camera"],
+                          "Gameplay repeatability original or state/camera mismatch")
+          def verify_initial_anatomy(index_path, index, captures):
+              require(index.get("complete") is True and "execution" not in index
+                      and index.get("seed") == 20261227 and index.get("quality") == "low"
+                      and index.get("baseLight", index.get("light")) == "daylight"
+                      and index.get("viewport") == {"width": 1920, "height": 1080} and index.get("dpr") == 1,
+                      "Incomplete or wrong initial anatomy index")
+              specs = {c["id"]: c for c in index["cases"]}
+              results = {c["id"]: c for c in index["results"]}
+              require(len(index["cases"]) == len(index["results"]) == len(initial_anatomy)
+                      and set(specs) == set(results) == set(initial_anatomy),
+                      "Initial anatomy must contain all three registered cases")
+              expected_paths = {index_path.parent / cid / "capture-run.json" for cid in initial_anatomy}
+              require(set(captures) == expected_paths, "Initial anatomy receipt path inventory mismatch")
+              for cid, (region, kind, view, hud) in initial_anatomy.items():
+                  spec, result = specs[cid], results[cid]
+                  receipt = captures[index_path.parent / cid / "capture-run.json"]
+                  settings = receipt["settings"]
+                  fixed_settings(settings)
+                  require(spec.get("region") == region and spec.get("kind") == kind and spec.get("view") == view
+                          and spec.get("tick") == 0 and spec.get("hud") is hud and spec.get("profile") == "steady"
+                          and not any(k in spec for k in ("blockedBy", "requiredBackend", "diagnosticLight",
+                              "diagnosticSurface", "diagnosticPose", "diagnosticEnvironment", "diagnosticCameraBatch")),
+                          "Initial anatomy case specification mismatch")
+                  require(result.get("status") == "captured" and result.get("checkout") == receipt["checkout"]
+                          and result.get("receipt") == cid + "/capture-run.json"
+                          and result.get("png") == cid + "/" + cid + ".png"
+                          and settings["model"] == index["model"] and settings["backend"] == index["backend"]
+                          and settings.get("diagnosticView") == view and "cameraBatch" not in receipt
+                          and len(receipt["captures"]) == 1, "Initial anatomy index/receipt mismatch")
+                  frame = receipt["captures"][0]
+                  camera = frame["frame"]["camera"]
+                  require(frame["id"] == cid and frame["tick"] == camera["tick"] == 0 and frame["hud"] is hud
+                          and frame["sha256"] == result["sha256"]
+                          and (camera.get("diagnostic") is None if view is None else
+                               isinstance(camera.get("diagnostic"), dict) and camera["diagnostic"].get("view") == view),
+                          "Initial anatomy original or presented camera mismatch")
           # Select the reviewed schema/status pair from the exact game checkout,
           # not from a receipt's self-declared version. Never accept a downgrade.
           schemas = {
@@ -1455,10 +1576,23 @@ jobs:
                                     "Synthetic capture timing only, not hardware performance.\n")
               else:
                   require(case == "witness", "Unknown engine case")
-                  single("repeatability.json")
-                  require(len(receipts) == 2 and {p.parent.name for p in receipts} == {"first", "second"}
-                          and all(ids == {"engine-spawn", "engine-tick-2"} for ids in receipts.values()),
-                          "Incomplete targeted repeat witness")
+                  report_path, report = single("repeatability.json")
+                  require(len(receipts) == 2 and set(receipts) == {
+                      report_path.parent / name / "capture-run.json" for name in ("first", "second")}
+                      and all(ids == {"engine-spawn", "engine-tick-2"} for ids in receipts.values()),
+                      "Incomplete targeted repeat witness")
+                  first = load(report_path.parent / "first/capture-run.json")
+                  second = load(report_path.parent / "second/capture-run.json")
+                  verify_repeat(report, first, second)
+                  # Mutate in memory only. Keep the actual original files unchanged.
+                  expect_rejected("mutually incomplete gameplay report", lambda: verify_repeat(
+                      dict(report, checkpoints=report["checkpoints"][:1]), first, second))
+                  wrong_hash = dict(report, checkpoints=[
+                      dict(report["checkpoints"][0], firstSha256="0"*64), *report["checkpoints"][1:]])
+                  expect_rejected("substituted repeatability digest", lambda: verify_repeat(wrong_hash, first, second))
+                  changed_state = dict(second, captures=[
+                      dict(second["captures"][0], stateSha256="0"*64), *second["captures"][1:]])
+                  expect_rejected("changed repeatability state", lambda: verify_repeat(report, first, changed_state))
           elif suite == "anatomy":
               path, index = single("anatomy-index.json")
               require(index["profile"] == case and index["backend"] == backend, "Wrong anatomy profile")
@@ -1469,6 +1603,22 @@ jobs:
               require(all(c["status"] == "captured" for c in results), "Anatomical catalogue incomplete")
               require(len(receipts) == len(expected) and set().union(*receipts.values()) == expected,
                       "Incomplete anatomical originals")
+              if case == "slice":
+                  anatomy_receipts = {p: load(p) for p in receipts}
+                  verify_initial_anatomy(path, index, anatomy_receipts)
+                  omitted = "pb-preview-face"
+                  incomplete = dict(index, cases=[c for c in index["cases"] if c["id"] != omitted],
+                                    results=[c for c in index["results"] if c["id"] != omitted])
+                  reduced = {p:r for p,r in anatomy_receipts.items() if p.parent.name != omitted}
+                  expect_rejected("mutually incomplete anatomy roster", lambda: verify_initial_anatomy(path, incomplete, reduced))
+                  wrong_index = dict(index, results=[
+                      dict(index["results"][0], sha256="0"*64), *index["results"][1:]])
+                  expect_rejected("substituted anatomy digest", lambda: verify_initial_anatomy(path, wrong_index, anatomy_receipts))
+                  wrong_receipts = dict(anatomy_receipts)
+                  target = path.parent / omitted / "capture-run.json"
+                  wrong_receipts[target] = dict(anatomy_receipts[target],
+                      settings=dict(anatomy_receipts[target]["settings"], diagnosticView="left"))
+                  expect_rejected("substituted anatomy view", lambda: verify_initial_anatomy(path, index, wrong_receipts))
           elif suite == "animation":
               _, index = single("animation-index.json")
               _, plan = single("animation-plan.json")

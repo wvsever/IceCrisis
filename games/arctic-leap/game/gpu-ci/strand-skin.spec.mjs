@@ -13,7 +13,8 @@ if(process.env.GPU_CI_BACKEND==='webgpu')test('AR-02 adult DEV roots follow inde
   const server=await createServer({plugins:[{name:'ar02-exact-adult-test-only',configureServer(server){
     server.middlewares.use('/__ar02-frost.glb',(_req,res)=>{res.setHeader('Content-Type','model/gltf-binary');res.end(bytes);});
   }}],server:{host:'127.0.0.1',port:0,strictPort:true}});
-  const page=await browser.newPage(),errors=[],frames=[];
+  const page=await browser.newPage(),errors=[],frames=[],dynamics=[];
+  test.setTimeout(180000);
   let status;
   try{
     await server.listen();const address=server.httpServer?.address();if(!address||typeof address==='string')throw Error('Missing fixture address');
@@ -37,9 +38,44 @@ if(process.env.GPU_CI_BACKEND==='webgpu')test('AR-02 adult DEV roots follow inde
     expect(frames[2].frameHash).not.toBe(frames[3].frameHash);
     expect(frames[2].frameHash).toBe(frames[4].frameHash);
     expect(frames[2].pixelHash).toBe(frames[4].pixelHash);
+    // AR-03 uses the same immutable bytes, pose, camera and skinned frame.
+    // The disabled-motion control isolates deformation from the skin dispatch.
+    const dry={alpha:1,strength:1,wetness:0,waterline:0,snow:0};
+    const enabled=await page.evaluate(()=>window.enableFrostDynamics());
+    expect(enabled.reservedBytes).toBe(frames[0].logicalBytes+64);
+    const capture=async(name,time,input=dry)=>{
+      const f=await page.evaluate(({time,input})=>window.drawFrostStrands(time,false,true,input),{time,input});
+      const path=info.outputPath(name+'.png');
+      await page.locator('canvas').screenshot({path});
+      dynamics.push({...f,name:name+'.png',sha256:createHash('sha256').update(await readFile(path)).digest('hex')});
+      expect(f.actual).toBe('webgpu');expect(f.finite).toBe(true);
+      expect(f.maxRootError).toBeLessThan(0.0001);expect(f.maxError).toBeLessThan(0.001);
+      expect(f.snapshot.reservedBytes).toBe(enabled.reservedBytes);
+      expect(f.snapshot.uncapturedErrors).toBe(0);
+      return f;
+    };
+    const rest=await capture('ar03-adult-rest',t);
+    await page.evaluate(()=>window.advanceFrostGuides(60,1));
+    const bent=await capture('ar03-adult-bent',t);
+    expect(bent.frameHash).toBe(rest.frameHash);
+    expect(bent.pixelHash).not.toBe(rest.pixelHash);
+    const repeated=await capture('ar03-adult-repeat',t);
+    expect(repeated.pixelHash).toBe(bent.pixelHash);
+    const disabled=await capture('ar03-adult-disabled',t,{...dry,strength:0});
+    expect(disabled.pixelHash).toBe(rest.pixelHash);
+    const wet=await capture('ar03-adult-wet',t,{...dry,wetness:1,waterline:10});
+    expect(wet.pixelHash).not.toBe(bent.pixelHash);
+    expect(wet.frameHash).toBe(bent.frameHash);
+    await page.evaluate(()=>window.advanceFrostGuides(61,-1));
+    const previous=await capture('ar03-adult-previous',t,{...dry,alpha:0});
+    expect(previous.pixelHash).toBe(bent.pixelHash);
+    const posed=await capture('ar03-adult-animated',0);
+    expect(posed.frameHash).not.toBe(bent.frameHash);
+    expect(posed.guideTick).toBe(61);
+    expect(posed.snapshot.tslDispatches).toBe(frames.length+dynamics.length+61);
     expect(errors).toEqual([]);await page.evaluate(()=>window.disposeFrostStrands());
   }finally{
-    await writeFile(info.outputPath('ar02-adult-strand-skin.json'),JSON.stringify({head:process.env.HEAD_SHA??null,environment:'software WebGPU, exact adult DEV GLB; unlit strand witness, not optical acceptance',status,frames,errors},null,2));
+    await writeFile(info.outputPath('ar02-adult-strand-skin.json'),JSON.stringify({head:process.env.HEAD_SHA??null,environment:'software WebGPU, exact adult DEV GLB; unlit strand witness, not optical acceptance',status,frames,dynamics,errors},null,2));
     await page.close();await server.close();
   }
 });

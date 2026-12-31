@@ -50,6 +50,15 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(result["status"], "MATCHED_CONFIGURATION_AND_STATE")
         self.assertTrue(result["cases"][0]["metrics"]["pixelsEqual"])
 
+    def test_workflow_and_selection_reference(self):
+        self.after["workflowHead"] = "f"*40
+        self.after["selectionVerification"] = "EXPECTED_DEV_SELECTION_MATCHED"
+        self.after["expectedSelection"] = {"gameCommit": self.after["checkout"]}
+        reference = self.compare()["cases"][0]["after"]
+        self.assertEqual(reference["workflowHead"], "f"*40)
+        self.assertEqual(reference["checkout"], self.after["checkout"])
+        self.assertEqual(reference["expectedSelection"], self.after["expectedSelection"])
+
     def test_course_mismatch_even_if_state_matches(self):
         self.after["cases"][0]["config"]["course"] = "f"*64
         result = self.compare()

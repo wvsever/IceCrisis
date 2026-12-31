@@ -1,6 +1,6 @@
 # Arctic Rescue
 
-**Status: in development, playable first version. No release is planned.** The look is still simple; the target is a photographic picture, see the [plan for the visuals](../common/docs/photographic-visuals.md).
+**Status: in development, playable first version. No release is planned.** The target is a photographic picture, see the [plan for the visuals](../common/docs/photographic-visuals.md).
 
 Two to four polar bears look for a stranded cub, calm it and lead it home over ice that breaks behind them. The ice is the opponent; there is one result for the whole team. A browser game on its own, separate from [Last Bear Standing](../last-bear-standing/README.md), [Ice Race](../ice-race/README.md) and [Last Ice](../last-ice/README.md).
 
@@ -20,10 +20,11 @@ Open http://localhost:8092, enter a name and open a room. Send the link to other
 | `npm run dev` | Page and rooms while you change the code |
 | `npm test` | Rules, rooms, sockets and architecture |
 | `npm run build` | Types and build |
+| `npm run build:development`, then `npm run serve:development` | The game in the [landscape under review](../common/README.md#landscape-of-a-development-build); needs `DEVELOPMENT_CONTENT` |
 | `npm run test:browser` | Backends, two players, loss of the graphics device, results; needs a build |
 
 ## How it plays
-W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E calms, guides, helps over wide water and pulls up an exhausted bear. The menu lists all keys. Follow the calls of the cub, which only say roughly where it is. It follows the bear that calmed it, slowly, and cannot jump far. Shelters give warmth. Someone who does nothing for 45 seconds is played by the computer until the next key. Everyone and the cub have to reach the shore within 15 minutes.
+W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E calms, guides, helps over wide water and pulls up an exhausted bear. The menu lists all keys; Escape opens it while the game goes on. Follow the calls of the cub, which only say roughly where it is. It follows the bear that calmed it, slowly, and cannot jump far. Shelters give warmth. Someone who does nothing for 45 seconds is played by the computer until the next key. Everyone and the cub have to reach the shore within 15 minutes.
 
 ## Where things are
 Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`games/common`](../common/README.md).

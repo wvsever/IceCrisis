@@ -275,23 +275,29 @@ def build(texture=2048, lock_count=3450, step=.0055, skin_triangles=28600):
 
     # Texture: everything is authored in space and baked, so no seam can show.
     baked, mask = core.rasterize(uv, np.arange(len(uv)).reshape(-1, 3),
-                                 np.concatenate([verts, normals, kind[:, None]], 1).astype(np.float32), tri, texture)
+                                 np.concatenate([verts, normals, kind[:, None]], 1).astype(np.float32), tri, texture,
+                                 max_batch_pixels=750_000)
     profile.mark("texture-rasterize")
     points = baked[mask].astype(np.float64)
     points[:, 3:6] /= np.maximum(np.linalg.norm(points[:, 3:6], axis=1, keepdims=True), 1e-6)
     made = [bear_coat.coat(x[:, :3], x[:, 3:6], np.rint(x[:, 6])) for x in np.array_split(points, len(points) // 400_000 + 1)]
     color, rough, occ, relief = (np.concatenate(x) for x in zip(*made))
+    del points, made
     profile.mark("texture-coat-evaluation")
     height = np.zeros(mask.shape, np.float32)
     height[mask] = relief
     normal = core.normal_from_height(height, mask, baked[..., :3], .8)
     maps = np.zeros((*mask.shape, 6), np.float32)
     maps[mask] = np.concatenate([color, occ[:, None], rough[:, None], np.zeros((len(occ), 1))], 1)
+    # The baked attributes and coat intermediates are no longer needed.
+    del baked, height, color, rough, occ, relief
     profile.mark("texture-normal-and-map-assembly")
     maps = sparse_dilate(maps, mask)
+    del mask
     profile.mark("texture-atlas-padding")
     body = bio.mesh_object("Bear body", export_verts, tri, uv, export_n)
     body.data.materials.append(bio.material("bear-coat", core.to8(maps[..., :3]), core.to8(maps[..., 3:]), core.encode_normal(normal)))
+    del maps, normal
     profile.mark("texture-encode-and-material")
     tip = hair(verts, normals) * (kind == FUR)[:, None]
     tip = soften(tri, tip, np.linalg.norm(tip, axis=1) < 1e-6, 3)

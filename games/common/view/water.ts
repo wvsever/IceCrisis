@@ -1,6 +1,6 @@
 import { Vector4, type Texture } from 'three';
 import {
-  cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, length, Loop, max, min, mix, modelWorldMatrix, normalViewGeometry, normalize, positionGeometry, positionWorld, pow, property, sin, smoothstep, specularColor, specularColorBlended, specularF90, sqrt,
+  Break, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, length, Loop, max, min, mix, modelWorldMatrix, normalViewGeometry, normalize, positionGeometry, positionWorld, pow, property, sin, smoothstep, specularColor, specularColorBlended, specularF90, sqrt,
   texture, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
@@ -54,16 +54,20 @@ export function waterMaterial(noise: Texture): MeshStandardNodeMaterial {
 
   /** Ice below the water, where a look into it with this direction meets it: its light, and how much of it there is. The foot of a floe slopes out from its edge. */
   const below = Fn(([p, down, far]: [Vec2, Vec3, Float]) => {
-    const z = float(0).toVar(), step = down.xz.div(down.y.negate()).toVar(), hit = float(0).toVar(), depth = float(3).toVar();
+    const step = down.xz.div(down.y.negate()).toVar(), depth = float(3).toVar();
     // Reads inside a branch have to name their level: about one point of the picture for each point of the screen.
     const level = max(far.mul(0.11).log2(), 0).toVar();
-    for (let k = 0; k < 9; k++) {
-      const deep = 0.12 + k * 0.24 + k * k * 0.012; z.assign(deep);
-      const q = p.add(step.mul(z)).toVar(), s = shoreAt(q as Vec2).toVar(), rag = float(texture(noise, q.mul(0.13)).level(level).r).sub(0.5).toVar();
-      // Wider under some floes than under others, worn and uneven.
-      const reach = s.y.mul(0.7).add(0.45).add(rag.mul(1.3)), top = max(s.x.add(rag.mul(0.2)), 0).mul(2.1).add(rag.mul(0.6)).add(0.1), solid = smoothstep(-0.2, 0.2, z.sub(top)).mul(smoothstep(0, 0.5, reach.sub(s.x)));
-      const add = solid.mul(hit.oneMinus()).toVar(); depth.assign(mix(depth, z, add)); hit.addAssign(add);
-    }
+    // How far inside the ice the look is at each step, below 0 while it is still in the water. The place where it went in lies between two steps:
+    // taking the step itself would draw a terrace for each of them along the floe.
+    const before = vec2(0, -1).toVar(), nearest = float(-9).toVar();
+    Loop({ start: 0, end: 9, type: 'int', condition: '<' }, ({ i }: { i: Node<'int'> }) => {
+      const k = float(i), z = k.mul(k.mul(0.012).add(0.24)).add(0.12).toVar(), q = p.add(step.mul(z)).toVar(), s = shoreAt(q as Vec2).toVar(), rag = float(texture(noise, q.mul(0.13)).level(level).r).sub(0.5).toVar();
+      // Worn and uneven, and only a little wider under some floes: halfway between two of them that difference shows as a line.
+      const reach = s.y.mul(0.16).add(0.72).add(rag.mul(1.5)), top = max(s.x.add(rag.mul(0.2)), 0).mul(2.1).add(rag.mul(0.6)).add(0.1), inside = min(z.sub(top), reach.sub(s.x).mul(0.8)).toVar();
+      If(inside.greaterThan(0), () => { depth.assign(mix(before.x, z, before.y.div(before.y.sub(inside)))); nearest.assign(0); Break(); });
+      If(inside.greaterThan(nearest), () => { nearest.assign(inside); depth.assign(z); }); before.assign(vec2(z, inside));
+    });
+    const hit = smoothstep(-0.4, 0, nearest);
     // Water takes away red first, on the way down as well as on the way back to the eye.
     const way = depth.mul(length(vec3(step.x, 1, step.y)).mul(0.8).add(1)), ice = vec3(0.5, 0.68, 0.74).mul(exp(way.mul(vec3(-1.5, -0.5, -0.43))));
     return vec4(ice.mul(0.42), hit);

@@ -1,6 +1,7 @@
 /** What stands on and above the sea, seen in it: the scene itself, drawn from below the water into a smaller picture before each frame. */
 import { DirectionalLight, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, PerspectiveCamera, RenderTarget, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type Object3D, type Scene } from 'three';
 import { mat3, sRGBTransferEOTF, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { exposure } from './finish.ts';
 import { RendererUtils, type Node, type WebGPURenderer } from 'three/webgpu';
 
 type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>;
@@ -17,7 +18,7 @@ const inverse = (...m: [number, number, number, number, number, number, number, 
 const INPUT = inverse(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777), OUTPUT = inverse(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602), EXPOSURE = 0.95;
 export const lightOf = (shown: Vec3): Vec3 => {
   const y = OUTPUT.mul(sRGBTransferEOTF(shown.clamp(0, 0.985)) as unknown as Vec3).clamp(0, 0.985).toVar() as unknown as Vec3, a = y.mul(-0.983729).add(1).toVar(), b = y.mul(-0.432951).add(0.0245786).toVar(), c = y.mul(0.238081).add(0.000090537);
-  return INPUT.mul(b.negate().add(b.mul(b).add(a.mul(c).mul(4)).sqrt()).div(a.mul(2))).mul(0.6 / EXPOSURE).max(0) as unknown as Vec3;
+  return INPUT.mul(b.negate().add(b.mul(b).add(a.mul(c).mul(4)).sqrt()).div(a.mul(2))).mul(0.6 / EXPOSURE).div(exposure).max(0) as unknown as Vec3;
 };
 /** The light that comes from a place in the world by way of the water, smeared by `smear`: parts of the picture sideways and upwards. */
 export const mirrored = (place: Vec3, smear: Vec2): Vec3 => { const seen = look.mul(vec4(place, 1)).toVar(), at = seen.xy.div(seen.w.max(0.05)).mul(vec2(0.5, -0.5)).add(0.5); return lightOf((texture(picture.texture, at as unknown as Vec2).grad(vec2(smear.x, 0), vec2(0, smear.y)) as unknown as Node<'vec4'>).rgb as unknown as Vec3); };
