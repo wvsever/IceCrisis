@@ -1,9 +1,10 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import type { HdrTargetReport } from './hdr-target-accounting';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { Recent } from '../../../../../arctic-engine/gpu/recent.ts';
 import type { Drawn, Report } from './stats';
-import { FrameCadence, type FrameCadenceReport } from './frame-cadence';
-import { WebGPUFrameTiming } from './webgpu-frame-timing';
+import { FrameCadence, type FrameCadenceReport } from '../../../../../arctic-engine/debug/frame-cadence.ts';
+import { WebGPUFrameTiming } from '../../../../../arctic-engine/debug/pass-timing.ts';
 import type { StartupTimingReport } from './startup-timing';
 import type { ShadowTrackingDiagnostics } from './stable-sun-shadow';
 
@@ -14,7 +15,13 @@ export interface NodeCoatReport { shellLayers: number; shellBudget: number; lock
 /** The mirror image on the water: size, pictures drawn so far, and what they show: the scene itself, or simplified stand-ins that are counted. */
 export type NodeReflectionReport = { dimensions: readonly [number, number]; passes: number } & ({ source: 'scene' } | { source: 'proxies'; proxies: number; visibleProxies: number; triangles: number })
 
-/** Splits the renderer's draw counters by picture, like Stats does for WebGL. These are
+/** What WebGL calls the graphics card. */
+function cardOf(renderer: WebGPURenderer): string {
+  const gl = renderer.domElement.getContext('webgl2'), named = gl?.getExtension('WEBGL_debug_renderer_info');
+  return String(gl?.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? 'WebGL 2');
+}
+
+/** Splits the renderer's draw counters by picture. These are
  * counts only: do not claim independent shadow or mirror timings, or GPU elapsed
  * measurements, from CPU submission time. */
 export class NodeStats {
@@ -30,12 +37,14 @@ export class NodeStats {
   /** What already belongs to a picture. */
   private seen = nothing();
   private shadowFocus: ShadowTrackingDiagnostics | undefined;
+  private readonly name: string;
   private readonly render: WebGPURenderer['render'];
   private drawing = false;
   constructor(private readonly renderer: WebGPURenderer, private readonly quality: string,
     private readonly coatReport: () => NodeCoatReport | null = () => null,
     private readonly reflectionReport: () => NodeReflectionReport | null = () => null, private readonly share: () => number = () => 1,
     private readonly targets: () => TargetAccountingReport = () => ({ presentation: null, reflection: null })) {
+    this.name = observedBackend(renderer.backend) === 'webgl2' ? cardOf(renderer) : 'WebGPU';
     renderer.info.autoReset = false;
     // Three draws a shadow map from inside the first picture that needs it, so a picture within a picture is a shadow.
     this.render = renderer.render;
@@ -86,7 +95,7 @@ export class NodeStats {
   /** `share` is the part of the full width and height that the scene is drawn at. */
   report(): Report & { nodeCoat: NodeCoatReport | null; nodeReflection: NodeReflectionReport | null; share: number; frameCadence: FrameCadenceReport; targetAccounting: TargetAccountingReport } {
     const { width, height } = this.renderer.domElement;
-    return structuredClone({ renderer: 'WebGPU',
+    return structuredClone({ renderer: this.name,
       targetAccounting: this.targets(), nodeCoat: this.coatReport(), nodeReflection: this.reflectionReport(), share: this.share(), quality: this.quality, width, height, pixelRatio: this.renderer.getPixelRatio(),
       frame: this.frames.spread(), frameCadence: this.frames.report(), cpu: this.cpu.spread(), webgpuTiming: this.timing.report(),
       ...(this.startup ? { webgpuStartup: this.startup } : {}),

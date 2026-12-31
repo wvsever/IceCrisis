@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Mesh, PerspectiveCamera, PlaneGeometry, SphereGeometry, type WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, PerspectiveCamera, PlaneGeometry, SphereGeometry } from 'three';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { addLevels } from '../src/assets/simplify';
 import { chooseLevel, Detail, hiddenByWater, hideFish, SUBMERGED, type Level } from '../src/rendering/lod';
@@ -77,15 +77,13 @@ describe('models with levels', () => {
 
   const camera = (distance: number) => { const c = new PerspectiveCamera(58, 1); c.position.set(0, 0, distance); return c; };
   const setUp = () => {
-    const seen: { geometry: BufferGeometry; castShadow: boolean }[] = [], mesh = new Mesh(bumpy.geometry), plain = new Mesh(new SphereGeometry(1, 6, 5));
-    mesh.castShadow = plain.castShadow = true;
-    const shadowMap = { render: () => { seen.push({ geometry: mesh.geometry, castShadow: mesh.castShadow }); } };
-    const detail = new Detail({ shadowMap } as unknown as WebGLRenderer, [{ model: mesh, radius: 1, tolerance: 1.5 }, { model: plain, radius: 1, tolerance: 1.5 }]);
-    return { detail, mesh, plain, seen, shadowMap, original: bumpy.geometry };
+    const mesh = new Mesh(bumpy.geometry), plain = new Mesh(new SphereGeometry(1, 6, 5));
+    const detail = new Detail([{ model: mesh, radius: 1, tolerance: 1.5 }, { model: plain, radius: 1, tolerance: 1.5 }]);
+    return { detail, mesh, plain, original: bumpy.geometry };
   };
 
   test('a fish under water is drawn more simply than the same fish in the air', () => {
-    const mesh = new Mesh(bumpy.geometry), detail = new Detail({ shadowMap: { render() {} } } as unknown as WebGLRenderer, [{ model: mesh, radius: 0, tolerance: 1.5, dives: true }]);
+    const mesh = new Mesh(bumpy.geometry), detail = new Detail([{ model: mesh, radius: 0, tolerance: 1.5, dives: true }]);
     const drawn = (y: number, distance: number) => { mesh.position.y = y; detail.use('main', camera(distance), -1); return triangles(mesh.geometry); };
     const distances = Array.from({ length: 40 }, (_, i) => 0.6 * 1.15 ** i), air = distances.map((d) => drawn(0, d)), water = distances.map((d) => drawn(SUBMERGED - 0.1, d));
     water.forEach((n, i) => expect(n).toBeLessThanOrEqual(air[i]!));
@@ -133,35 +131,21 @@ describe('models with levels', () => {
     }
   });
 
-  test('shadows use their own level, only of what is above water, and the view gets its own back', () => {
-    const { detail, mesh, seen, shadowMap, original } = setUp();
-    detail.use('main', camera(1.2), -1);
-    shadowMap.render();
-    expect(triangles(seen[0]!.geometry)).toBeLessThan(triangles(original));
-    expect(seen[0]!.castShadow).toBe(true);
-    mesh.position.y = SUBMERGED - 0.1;
-    shadowMap.render();
-    expect(seen[1]!.castShadow).toBe(false);
-    expect(mesh).toMatchObject({ geometry: original, castShadow: true });
-  });
-
   test('leaving releases every level', () => {
-    const { detail, seen, shadowMap } = setUp(), released = new Set<BufferGeometry>();
+    const { detail } = setUp(), released = new Set<BufferGeometry>();
     for (const { geometry } of levels) geometry.addEventListener('dispose', () => released.add(geometry));
     detail.dispose();
     expect(released.size).toBe(levels.length);
-    shadowMap.render();
-    expect(seen).toHaveLength(1);
   });
 });
 
 
 describe('native reflection geometry viewpoint', () => {
-  function fixture(renderer: WebGLRenderer | null = null) {
+  function fixture() {
     const original = new PlaneGeometry(1, 1, 4, 4), simple = new PlaneGeometry(1, 1);
     original.userData.levels = [{ geometry: original, error: 0 }, { geometry: simple, error: 0.04 }] satisfies Level[];
     const mesh = new Mesh(original);
-    const detail = new Detail(renderer, [{ model: mesh, radius: 0.75, tolerance: 1.5 }]);
+    const detail = new Detail([{ model: mesh, radius: 0.75, tolerance: 1.5 }]);
     const camera = new PerspectiveCamera(58, 1);
     camera.position.set(0, 10, 0);
     mesh.position.set(0, 8, 2);
@@ -186,26 +170,6 @@ describe('native reflection geometry viewpoint', () => {
     expect(s.mesh.geometry).toBe(s.simple);
     s.camera.position.y = 1;
     s.mesh.position.set(0, 0, 2);
-    s.detail.use('mirror', s.camera, -1);
-    expect(s.mesh.geometry).toBe(s.original);
-    s.detail.dispose();
-  });
-
-  test('a subject at the water plane keeps the same mirror level as before', () => {
-    const native = fixture(), legacy = fixture({ shadowMap: { render() {} } } as unknown as WebGLRenderer);
-    for (const z of [2, 8, 20, 40, 100, 8, 2]) {
-      for (const s of [native, legacy]) {
-        s.mesh.position.set(0, 0, z);
-        s.detail.use('mirror', s.camera, -1);
-      }
-      expect(triangles(native.mesh.geometry)).toBe(triangles(legacy.mesh.geometry));
-    }
-    native.detail.dispose();
-    legacy.detail.dispose();
-  });
-
-  test('legacy mirror selection retains its established main-eye distance', () => {
-    const s = fixture({ shadowMap: { render() {} } } as unknown as WebGLRenderer);
     s.detail.use('mirror', s.camera, -1);
     expect(s.mesh.geometry).toBe(s.original);
     s.detail.dispose();

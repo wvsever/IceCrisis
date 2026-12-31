@@ -1,6 +1,6 @@
 # AE-04B: Ice, snow, land and falling snow
 
-**State.** In progress: floes, falling snow, bursts, paw prints and breath are in the engine.
+**State.** The shared parts are in the engine and three games draw with them: floes, cracks and hummocks, falling and blowing snow, bursts, powder, paw prints, ski and belt tracks, and the landscape of a development build. Arctic Leap uses the engine's relief prints, which came from it. Its snow surface, snowfall and bursts stay its own for now: no other game uses them, and GM-01 is changing the renderer around them. Open: pictures of a factory as input for a surface, which Last Ice has in `materials.ts` and GM-03 can bring along; and one pass on a real graphics card.
 
 **Objective.** Surfaces and shapes for ice, snow and rock that hold up at two metres and at two kilometres.
 

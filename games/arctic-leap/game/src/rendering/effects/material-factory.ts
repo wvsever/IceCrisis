@@ -4,7 +4,7 @@ import { airMaterial, foamMaterial, printMaterial, snowfallMaterial, type Effect
 
 import { snowfallGust } from './snowfall-wind';
 import type { ComputeBursts } from './burst-compute';
-import type { SnowTracks } from '../snow-tracks';
+import type { ReliefPrints } from '../../../../../../arctic-engine/ice/relief-prints.ts';
 import type { BurstAmounts } from './burst-kinds';
 import type { Spindrift } from './spindrift-compute';
 
@@ -27,7 +27,7 @@ export interface EffectMaterialFactory {
   /** Flakes in the air, if not as many as the quality level says. */
   flakes?: number;
   /** Takes over the paw prints: they are pressed into the snow itself, and the pass `prints` stays empty. */
-  tracks?: Pick<SnowTracks, 'add' | 'reset'>;
+  tracks?: Pick<ReliefPrints, 'add' | 'reset'>;
   spindrift?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: Spindrift };
 }
 

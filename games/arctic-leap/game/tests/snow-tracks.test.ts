@@ -1,9 +1,9 @@
 import { LinearMipmapLinearFilter } from 'three';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { NativeCompute } from '../../../../arctic-engine/gpu/compute/native-compute.ts';
-import { SnowTracks, touching, TRACK_SPAN, TRACK_SIZE, type PawMark } from '../src/rendering/snow-tracks';
+import { ReliefPrints, touching, TRACK_SPAN, type PawMark } from '../../../../arctic-engine/ice/relief-prints.ts';
 import { FLOE_SHAPES, ICE_EDGE } from '../src/simulation/shapes';
-import { COMPUTE_BYTES } from '../src/rendering/compute-bytes';
+import { COMPUTE_BYTES, TRACK_SIZE } from '../src/rendering/compute-bytes';
 
 const mark = (born: number, x = 0, z = 0, floe = 0): PawMark => ({ floe, x, z, turn: 0.4, left: true, hind: false, force: 1, born });
 const fake = () => {
@@ -11,7 +11,7 @@ const fake = () => {
   const compute = { registerTsl: vi.fn((_: string, __: unknown, bytes: number) => { reserved.push(bytes); }), submitTsl: vi.fn((id: string) => { submitted.push(id); }) };
   return { submitted, reserved, compute: compute as unknown as NativeCompute };
 };
-let tracks: SnowTracks | undefined;
+let tracks: ReliefPrints | undefined;
 afterEach(() => { tracks?.dispose(); tracks = undefined; });
 
 describe('tracks in the snow', () => {
@@ -22,7 +22,7 @@ describe('tracks in the snow', () => {
 
   test('a print shows from its game time on, once, and a pause adds nothing', () => {
     const { compute, submitted } = fake();
-    tracks = new SnowTracks(compute, 3, 'low');
+    tracks = new ReliefPrints(compute, 3, TRACK_SIZE.low);
     tracks.add(mark(1));
     tracks.update(0.99);
     expect(submitted).toEqual([]);
@@ -38,7 +38,7 @@ describe('tracks in the snow', () => {
 
   test('few and many pictures press the same prints in the same order', () => {
     const orders = [[0.4, 0.7, 1.1, 5], [5]].map((times) => {
-      const { compute } = fake(), each = new SnowTracks(compute, 1, 'low');
+      const { compute } = fake(), each = new ReliefPrints(compute, 1, TRACK_SIZE.low);
       for (const m of [mark(0.66), mark(0.5, 0.1), mark(1, 0.2)]) each.add(m);
       for (const t of times) each.update(t);
       const order = each.snapshot().map((m) => m.born);
@@ -50,7 +50,7 @@ describe('tracks in the snow', () => {
   });
 
   test('level snow is filtered like the maps that replace it, because the shader is made with it', () => {
-    tracks = new SnowTracks(fake().compute, 1, 'low');
+    tracks = new ReliefPrints(fake().compute, 1, TRACK_SIZE.low);
     const { minFilter, magFilter } = tracks.maps[0]!.value;
     tracks.add(mark(0)); tracks.update(0);
     expect({ minFilter, magFilter }).toEqual({ minFilter: tracks.maps[0]!.value.minFilter, magFilter: tracks.maps[0]!.value.magFilter });
@@ -59,7 +59,7 @@ describe('tracks in the snow', () => {
 
   test('a new run starts on fresh snow and reuses the texture', () => {
     const { compute, submitted } = fake();
-    tracks = new SnowTracks(compute, 2, 'low');
+    tracks = new ReliefPrints(compute, 2, TRACK_SIZE.low);
     const level = tracks.maps[0]!.value;
     tracks.add(mark(0)); tracks.update(0);
     const used = tracks.maps[0]!.value;
@@ -78,12 +78,12 @@ describe('tracks in the snow', () => {
   });
 
   test('another renderer can take the prints over', () => {
-    const first = new SnowTracks(fake().compute, 2, 'low');
+    const first = new ReliefPrints(fake().compute, 2, TRACK_SIZE.low);
     first.add(mark(0)); first.add(mark(4, 1)); first.update(1);
     const kept = first.snapshot();
     first.dispose();
     const { compute, submitted } = fake();
-    tracks = new SnowTracks(compute, 2, 'low');
+    tracks = new ReliefPrints(compute, 2, TRACK_SIZE.low);
     tracks.restore(kept);
     tracks.update(1);
     expect(submitted).toEqual(['snow-tracks-blank', 'snow-tracks']);
@@ -100,7 +100,7 @@ describe('tracks in the snow', () => {
 
   test('refuses broken places and stays far inside the memory of the session', () => {
     const { compute, reserved } = fake();
-    tracks = new SnowTracks(compute, 10, 'high');
+    tracks = new ReliefPrints(compute, 10, TRACK_SIZE.high);
     expect(() => tracks!.add(mark(0, NaN))).toThrow(RangeError);
     expect(() => tracks!.add(mark(0, 0, 0, 10))).toThrow(RangeError);
     expect(TRACK_SIZE.high).toBe(512);

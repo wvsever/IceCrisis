@@ -37,7 +37,7 @@ The two games on foot draw through the engine since GM-04 began. No rules of a r
 | Last pass and film | Ice Race with the games on foot; Last Ice; Arctic Leap; factory viewer. Three ways to turn light into colour | AE-05A |
 | Noise | Five. Last Ice has a near copy of Ice Race's | AE-03 |
 | Water | Two simulations on the graphics card, five kinds of reflection, five surfaces with the factory viewer | AE-04A |
-| Prints in snow | Three | AE-04B |
+| Prints in snow | Three, now all in the engine, for different ground | AE-04B |
 | Particles on the graphics card | Two | AE-04A, AE-04B |
 | Sky, aurora, shadows | Five skies, two auroras, four approaches to shadow | AE-05B |
 | Bear: coat and movement | Four of each | AE-06 |

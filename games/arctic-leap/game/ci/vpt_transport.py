@@ -173,10 +173,11 @@ def verify_provenance(receipt, backend, origin):
                                 a.get('glbSha256') and a.get('levelsSha256') for i, a in enumerate(assets)), 'scene asset witness mismatch')
                     ready = witness.get('readiness', {})
                     require(ready.get('backend') == backend, 'backend readiness mismatch')
-                    if backend == 'webgpu':
+                    if ready.get('stage') is not None or backend == 'webgpu':
                         require(ready.get('stage') == 'presented' and ready.get('completedFrames', 0) > 0 and
                                 ready['completedFrames'] == c['frame']['graphics'].get('nodePresentedFrames'), 'native readiness mismatch')
                     else:
+                        # Receipts from before the one renderer for both backends.
                         textures, programs = ready.get('texturePreparation') or {}, ready.get('programs') or {}
                         require(textures.get('interrupted') is False and textures.get('distinctTextures', 0) > 0 and
                                 textures['distinctTextures'] == textures.get('initialized') and programs.get('count', 0) > 0 and

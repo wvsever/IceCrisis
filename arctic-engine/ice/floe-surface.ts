@@ -26,7 +26,7 @@ const sunward = () => {
  * Snow on top and blue ice on the sides. The cracks open as `userData.warn` of a mesh goes from 0 to 1.
  * A floe has the attribute `face`: metres along and across its surface, then 1 for the top, 0 for the sides and 0.5 for loose pieces, then how thin the ice is.
  */
-export function iceMaterial(noise: Texture): MeshStandardNodeMaterial {
+export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ metalness: 0 }), { snow, ice, breaks } = pictures(), sun = sunward();
   const read = (t: Texture, p: V2) => texture(t, p) as unknown as V4, tilt = (t: V4, steep: number) => t.xy.mul(2).sub(1.004).mul(steep) as unknown as V2;
   const warn = own(0, (o) => o.userData.warn as number | undefined), place = own(PLAIN.place, (o) => (o.userData.look as Look | undefined)?.place), turn = own(PLAIN.breaks, (o) => (o.userData.look as Look | undefined)?.breaks);

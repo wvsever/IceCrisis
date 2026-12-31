@@ -20,17 +20,15 @@ const materialWitness = material => typeof material.type === 'string' &&
   Array.isArray(material.textures) && material.textures.every(texture => hex(texture.sha256, 64) &&
     ['rgba8-canvas', 'typed-array'].includes(texture.encoding) && texture.width > 0 && texture.height > 0);
 
-const furWitness = (variant, backend) => {
+const furWitness = variant => {
   const texture = variant.strandTexture, shader = variant.shader, dims = texture?.dimensions;
   return ['shell', 'skin', 'lock'].includes(variant.part) && typeof variant.soft === 'boolean' &&
     Number.isInteger(variant.steps) && variant.steps > 0 && hex(texture?.sha256, 64) &&
     texture.encoding === 'rgba8-volume' && Array.isArray(dims) && dims.length === 3 &&
     dims.every(v => Number.isSafeInteger(v) && v > 0) && texture.bytes === dims.reduce((a,b) => a*b, 4) &&
     texture.bytes <= 32 * 1024 * 1024 && Array.isArray(shader?.nodeSlots) &&
-    (backend === 'webgl2' ? shader.pipeline === 'webgl2-glsl' &&
-      shader.programKey === `fur-pb09-${variant.part}-${variant.steps}` && shader.nodeSlots.length === 0 :
-      shader.pipeline === 'webgpu-tsl' && shader.programKey === null &&
-      ['positionNode', 'colorNode', 'roughnessNode', 'outputNode'].every(slot => shader.nodeSlots.includes(slot)));
+    shader.pipeline === 'webgpu-tsl' && shader.programKey === null &&
+    ['positionNode', 'colorNode', 'roughnessNode', 'outputNode'].every(slot => shader.nodeSlots.includes(slot));
 };
 
 export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) {
@@ -134,12 +132,8 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
     require(Array.isArray(policy.expectedSceneIds) && policy.expectedSceneIds.length === assets.length &&
       policy.expectedSceneIds.every((id, index) => assets[index].id === id),
       'scene asset roster differs from independently planned course');
-    require(ready?.backend === backend && (backend === 'webgpu' ?
-      ready.stage === 'presented' && ready.completedFrames === graphics.nodePresentedFrames && ready.completedFrames > 0 :
-      ready.texturePreparation?.interrupted === false &&
-      Number.isSafeInteger(ready.texturePreparation.distinctTextures) && ready.texturePreparation.distinctTextures > 0 &&
-      ready.texturePreparation.initialized === ready.texturePreparation.distinctTextures &&
-      Number.isSafeInteger(ready.programs?.count) && ready.programs.count > 0 && ready.programs.ready === ready.programs.count),
+    require(ready?.backend === backend && ready.stage === 'presented' &&
+      ready.completedFrames === graphics.nodePresentedFrames && ready.completedFrames > 0,
       'incomplete actual backend asset or pipeline readiness');
     const surface = settings.diagnosticSurface ?? 'coat';
     require(instance.meshes.every(mesh => mesh.materials.every(material => surface === 'wireframe' ?
@@ -155,7 +149,7 @@ export function verifyCaptureProvenance(evidence, build, runtimeAssets, policy) 
       witness.coat === null && instance.shell === null), 'wrong actual coat/surface binding');
     const coatVariants = [...instance.meshes, ...(instance.shell ? [instance.shell] : [])]
       .flatMap(mesh => mesh.materials).map(material => material.variant).filter(variant => variant.kind === 'fur');
-    require(coatVariants.every(variant => furWitness(variant, backend)), 'invalid procedural strand or shader provenance');
+    require(coatVariants.every(variant => furWitness(variant)), 'invalid procedural strand or shader provenance');
     require(surface !== 'coat' || (coatVariants.length > 0 && coatVariants.every(variant =>
       JSON.stringify(variant.strandTexture) === JSON.stringify(coatVariants[0].strandTexture))),
       'inconsistent procedural coat texture');

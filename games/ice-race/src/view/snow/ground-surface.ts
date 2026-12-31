@@ -7,11 +7,10 @@ import { SUN } from '../../../../../arctic-engine/picture/film.ts';
 import { clouds } from '../../../../../arctic-engine/ice/frozen.ts';
 import { NOW } from '../../../../../arctic-engine/sky/light.ts';
 import type { Lay } from './ground-lay.ts';
+import { WIND } from './wind.ts';
 import { DEEPEST, FAR_POINT, type Tracks } from '../../../../../arctic-engine/land/tracks.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
-/** The wind that has shaped the snow; the same as on everything else here. */
-const WIND = [0.83, 0.558] as const;
 /** The slopes in the picture of the clouds, as the slope of its heights when one repeat is a metre long. */
 const STEEP = 13;
 /** Metres between two ridges of the groomer, how high they are, and the width of one pass. */
@@ -53,9 +52,9 @@ class Lit extends PhysicalLightingModel {
 }
 class SnowSurface extends MeshStandardNodeMaterial { override setupLightingModel() { return new Lit(); } }
 
-const across = (p: Vec2) => vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1]))) as unknown as Vec2;
+const across = (p: Vec2) => vec2(p.x.mul(WIND.x).add(p.y.mul(WIND.z)), p.y.mul(WIND.x).sub(p.x.mul(WIND.z))) as unknown as Vec2;
 /** From a slope along and across the wind back to one along x and z. */
-const back = (s: Vec2) => vec2(s.x.mul(WIND[0]).sub(s.y.mul(WIND[1])), s.x.mul(WIND[1]).add(s.y.mul(WIND[0]))) as unknown as Vec2;
+const back = (s: Vec2) => vec2(s.x.mul(WIND.x).sub(s.y.mul(WIND.z)), s.x.mul(WIND.z).add(s.y.mul(WIND.x))) as unknown as Vec2;
 /** Lumps in the walls of the plough and beyond: metres of height for a full step of the clouds, and repeats a metre. */
 export const CLODS = [[0.34, 0.23], [0.13, 0.71]] as const;
 /** How much of a wall is here, by the metres beyond the bank. */

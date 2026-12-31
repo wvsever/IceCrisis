@@ -71,7 +71,7 @@ function requireFrame(frame: Snapshot, settings: CaptureSettings, tick: number) 
       const inputs = presentation.coatInputs, coat = frame.bearProvenance.coat;
       if (!inputs || !coat || !Number.isSafeInteger(inputs.layers) || inputs.layers <= 0 ||
           inputs.layers !== presentation.shellLayers || inputs.layers !== coat.shellLayers || inputs.layers !== coat.shellBudget ||
-          inputs.pipeline !== (settings.backend === 'webgpu' ? 'webgpu-tsl' : 'webgl2-glsl') ||
+          inputs.pipeline !== 'webgpu-tsl' ||
           ![inputs.wet, inputs.wetLine, inputs.snow, inputs.coatSnow, inputs.bounce, inputs.lap,
             ...inputs.ground, ...inputs.sea].every(Number.isFinite))
         throw Error('Missing or inconsistent fixed batch coat inputs');

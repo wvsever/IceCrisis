@@ -2,6 +2,7 @@ import { Color, Mesh, type BufferGeometry, type Camera, type Object3D, type Pers
 import type { WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { NightIllumination } from './night-illumination';
+import { TRACK_SIZE } from './compute-bytes';
 import { atmosphereTime } from './atmosphere-time';
 import type { Vec3 } from '../simulation/math';
 import { Contact } from './contact';
@@ -14,7 +15,7 @@ import { createOceanReflection, type OceanReflection } from './ocean-reflection'
 import { NodeReflectionScene } from './node-reflection-scene';
 import type { Quality } from './quality';
 import { SnowNodeMaterials } from './snow-node';
-import { SnowTracks } from './snow-tracks';
+import { ReliefPrints } from '../../../../../arctic-engine/ice/relief-prints.ts';
 import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 import { StableSunShadow } from './stable-sun-shadow';
 import { colourBelowSky, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, skyAboveWater, useNodeFilm } from './webgpu-lighting';
@@ -42,7 +43,7 @@ export class NodeEnvironment {
   private readonly contact;
   private readonly snow;
   /** Tracks in the snow of the game's floes. */
-  readonly tracks?: SnowTracks;
+  readonly tracks?: ReliefPrints;
   private disposed = false;
 
   constructor(
@@ -110,7 +111,7 @@ export class NodeEnvironment {
         this.sun.removeFromParent(); this.sun.target.removeFromParent(); this.sun.shadow.dispose();
       });
       this.contact = new Contact(bear);
-      if (compute) { const tracks = this.tracks = new SnowTracks(compute, floes.length, quality.name); this.releases.push(() => tracks.dispose()); }
+      if (compute) { const tracks = this.tracks = new ReliefPrints(compute, floes.length, TRACK_SIZE[quality.name]); this.releases.push(() => tracks.dispose()); }
       this.snow = new SnowNodeMaterials(floes, seed, this.contact, quality.name, {}, this.tracks, profile);
       this.releases.push(() => this.snow.dispose());
       scene.add(this.water.mesh, this.sky, this.sun, this.sun.target);

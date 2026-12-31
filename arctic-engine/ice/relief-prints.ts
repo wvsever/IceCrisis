@@ -1,16 +1,14 @@
+/** Prints that really go into the snow of a floe: a map of slopes and heights for its surface, with depth, a pushed-up wall and scratches of claws. Needs WebGPU. `prints.ts` is the light kind, which lies on top and also runs on WebGL 2. */
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector4, type Texture } from 'three';
 import { StorageTexture, type Node } from 'three/webgpu';
 import { float, Fn, If, instanceIndex, int, Loop, max, mix, smoothstep, storageTexture, texture, textureStore, uint, uniform, uniformArray, uvec2, vec2, vec4 } from 'three/tsl';
-import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
-import type { QualityName } from './quality';
+import type { NativeCompute } from '../gpu/compute/native-compute.ts';
 
 /** One paw in the snow of a floe, in the floe's own directions and metres; `turn` is where the paw points, `born` the game time at which it shows. */
 export interface PawMark { floe: number; x: number; z: number; turn: number; left: boolean; hind: boolean; force: number; born: number }
 
 /** Side of the square of a floe that has tracks, in metres: the widest floe that the bear can stand on fits in. */
 export const TRACK_SPAN = 6.4;
-/** Texels along that side. */
-export const TRACK_SIZE: Record<QualityName, number> = { low: 256, medium: 512, high: 512 };
 /** What the texture holds: slope along x and z in red and green, height in blue, scratches in the ice in alpha. Level snow is `FLAT`. */
 export const FLAT = 128 / 255, SLOPE_RANGE = 5, HEIGHT_RANGE = 2.6;
 /** A height of 1 in the texture is this many metres of loose snow. */
@@ -42,12 +40,13 @@ export function touching(marks: readonly PawMark[], mark: PawMark): PawMark[] {
  * short list; whenever one is added, the graphics card works out the small square around it again from that list. So nothing has to be read back,
  * the same prints always give the same picture, and a new renderer can draw them again.
  */
-export class SnowTracks {
+export class ReliefPrints {
   /** One node for each floe. It shows level snow until the bear has been there. */
   readonly maps: ReturnType<typeof texture2D>[];
   /** 1 for a floe with tracks: the others need no look at the texture. */
   readonly trodden;
-  readonly size: number;
+  /** Texels along the side of the square. */ readonly size: number;
+  private readonly compute: NativeCompute;
   private readonly level = new DataTexture(new Uint8Array([128, 128, 128, 0]), 1, 1);
   private readonly textures: (StorageTexture | undefined)[];
   private readonly spare: StorageTexture[] = [];
@@ -61,8 +60,9 @@ export class SnowTracks {
   private readonly kinds = uniformArray(this.sorts);
   private readonly blank;
 
-  constructor(private readonly compute: NativeCompute, floes: number, quality: QualityName) {
-    this.size = TRACK_SIZE[quality];
+  /** `size`: texels along the side of the square; 512 shows single toes. */
+  constructor(compute: NativeCompute, floes: number, size: number) {
+    this.compute = compute; this.size = size;
     // The shader is made with this one. With the nearest texel, as a data texture has by default, it would never smooth the real maps that follow.
     this.level.magFilter = LinearFilter;
     this.level.minFilter = LinearMipmapLinearFilter;
@@ -74,7 +74,7 @@ export class SnowTracks {
     const first = this.make();
     this.spare.push(first);
     this.target = storageTexture(first);
-    const { size } = this, metres = TRACK_SPAN / size, side = 2 * Math.ceil(REACH / metres);
+    const metres = TRACK_SPAN / size, side = 2 * Math.ceil(REACH / metres);
     const cell = uvec2(instanceIndex.mod(uint(side)), instanceIndex.div(uint(side)));
     const stamp = Fn(() => {
       const texel = this.corner.xy.add(vec2(cell)).toVar(), at = texel.add(0.5).mul(metres).sub(TRACK_SPAN / 2).toVar();
