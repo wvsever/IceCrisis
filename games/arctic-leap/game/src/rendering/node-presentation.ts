@@ -6,6 +6,7 @@ import type { NodeStats } from './node-stats';
 import type { Stats } from './stats';
 import { ResolutionTiming } from './resolution-timing';
 import { StartupTiming } from './startup-timing';
+import type { TimedRenderPass, WebGPUFrameTiming } from './webgpu-frame-timing';
 
 /**
  * A playable frame has two explicitly ordered passes. Keep linear HDR scene
@@ -96,10 +97,10 @@ export class NodePresentation {
       scene.matrixWorldAutoUpdate = false;
       // Timed apart: between the two the graphics card may be done and wait for the page.
       if (mirror) {
-        timed(timer, times, () => mirror.draw());
+        timed(timer, times, () => mirror.draw(), 'mirror', timing, () => this.live());
         stats?.drew('mirror');
       }
-      timed(timer, times, () => renderer.render(scene, camera));
+      timed(timer, times, () => renderer.render(scene, camera), 'scene', timing, () => this.live());
       startup?.mark('sceneSubmission', performance.now());
       if (first) await device.queue.onSubmittedWorkDone();
       startup?.mark('sceneFence', performance.now());
@@ -165,10 +166,16 @@ export class NodePresentation {
 type PassTime = { delta: number } | null;
 
 /** Measures the passes that `draw` submits, if there is a timer. */
-function timed(timer: GPUTimer | undefined, times: Promise<PassTime>[], draw: () => void) {
+function timed(timer: GPUTimer | undefined, times: Promise<PassTime>[], draw: () => void,
+  pass: TimedRenderPass, timing: WebGPUFrameTiming | undefined, live: () => boolean) {
   if (!timer) { draw(); return; }
   timer.begin();
-  try { draw(); } finally { times.push(timer.end()); }
+  let submitted = false;
+  try { draw(); submitted = true; } finally {
+    const result = timer.end();
+    times.push(result);
+    if (submitted) timing?.observePass(pass, result, live);
+  }
 }
 
 /** Milliseconds of all parts together, or undefined if one of them could not be measured. */
