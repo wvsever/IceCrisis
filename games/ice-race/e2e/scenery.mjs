@@ -23,6 +23,8 @@ try {
   server = build ? await files(build) : await serve();
   browser = await launch({ gpu, backend });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  // The menu scene stands still until the first picture. Otherwise the ice that drifts by is somewhere else after a slow start than after a quick one, and is seen like that in the mirror.
+  await page.addInitScript(() => { const real = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => real(() => f(0)); });
   await witness(page); listen(page, p => issues.push(p));
   page.on('requestfailed', r => issues.push('request failed: ' + r.url() + ' ' + r.failure()?.errorText));
   await page.goto(server.url + '/?capture=1&course=' + course + '&backend=' + backend, { timeout: 120_000 });

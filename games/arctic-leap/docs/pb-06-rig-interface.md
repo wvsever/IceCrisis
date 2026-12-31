@@ -11,7 +11,7 @@ It has an origin root, body/pelvis/chest, two articulated neck joints,
 head/jaw/tongue, bilateral lids/ears/scapulae, four four-segment limb chains
 and belly/ham/tail secondary motion. Author-space metres, +X left, +Y up,
 +Z forward; Blender conversion and quaternion export remain as implemented
-in `factory/producer/blender_io.py`. Joint names, parent relationships,
+in `3d-factory/producer/blender_io.py`. Joint names, parent relationships,
 evaluation ordering and clip names are stable. No rest coordinates are
 changed by this increment. Existing paw and toes are aggregate joints,
 not five individually articulated digits; PB-05 and PB-07 must agree
@@ -40,7 +40,7 @@ editable master, weights and all ten clips even with stable joint names.
 From the repository root, with NumPy installed:
 
 ```sh
-python games/arctic-leap/factory/producer/bear_rig_review.py --out /tmp/pb06
+python 3d-factory/producer/bear_rig_review.py --out /tmp/pb06
 ```
 
 This produces a side/front SVG skeleton contact sheet and a JSON report

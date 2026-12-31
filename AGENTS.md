@@ -7,7 +7,7 @@ Rules for every agent in this repository: five Arctic 3D games, a shared engine,
 | Folder | What it is | Read before you work there |
 |---|---|---|
 | `arctic-engine/` | Shared runtime modules. Specification now, code from AE-01 on | [Instructions](arctic-engine/AGENTS.md), [architecture](arctic-engine/docs/architecture.md) |
-| `3d-factory/` | Characters, animals, their rigs, clips and fur. The working code is still in `games/arctic-leap/factory/` | [Instructions](3d-factory/AGENTS.md) |
+| `3d-factory/` | Characters, animals, their rigs, clips and fur | [Instructions](3d-factory/AGENTS.md) |
 | `arctic-factory/` | Land, ice, structures, surfaces, scenes | [Instructions](arctic-factory/AGENTS.md) |
 | `remote-factory/` | Remote runs with receipts | [Instructions](remote-factory/AGENTS.md) |
 | `games/<game>/` | One game each, independent of the others | The `AGENTS.md` of that game |
@@ -19,7 +19,9 @@ Rules for every agent in this repository: five Arctic 3D games, a shared engine,
 - **Look before you build.** If the engine, a factory or another game has it, move or use that. No second engine, factory, catalogue or authority.
 - **A move changes nothing else.** Improvements come in the next pull request. [How code moves](docs/architecture/migration.md).
 - **Start from the latest `main`** and look at open pull requests for the same files. One purpose for each pull request.
-- **Merging:** an agent may merge a routine pull request when the checks of the affected parts pass and the description shows the evidence. GitHub does not enforce this today, so check it yourself. The owner decides about releases, approved files and their hashes, paid services, and destroying what Git does not keep.
+- **Nothing is approved and nothing is released** (owner, 31 December 2026). No work waits for an approval, and any model or picture may be replaced in an ordinary pull request. This goes before every older sentence, here or elsewhere, that asks for approval. Keep what was made: masters, revisions, evidence. [Decision 0007](docs/architecture/decisions/0007-nothing-is-approved-yet.md).
+- **Merging:** an agent merges its own pull request when the checks that started have passed, or when it explains there why a failure does not come from it. [Which checks run when](docs/architecture/ci-and-regression.md). Whoever sees a run on `main` fail fixes it, or reverts the change that caused it.
+- **Ask the owner only** before a public release or publication, a paid service, or destroying what neither Git nor the project files keep.
 - **No large files in Git** (owner, 31 December 2026). New files over 10 MiB, more than 25 MiB in one pull request, and new `.blend` masters, archives and full capture sets go to the shared project files. Git gets a manifest with path, size, SHA-256 and origin. [Decision 0006](docs/architecture/decisions/0006-large-files-stay-out-of-git.md).
 - **Report truthfully:** what ran, on which commit and backend, and what was not checked. Do not call work started, accepted or finished without a pull request, run or picture that shows it.
 
@@ -43,7 +45,7 @@ Scope includes original renders and reference images, sprites and 2D artwork, 3D
 | --- | --- | --- |
 | DEV | Candidate under development | Agents may experiment and improve freely in authorized development lanes, maintain multiple candidates, and generate full photographic-quality evidence. Record identity, revision and provenance. |
 | TST | Immutable candidate submitted for qualification | Nominate the exact revision and complete dependency closure; perform applicable technical, artistic, functional, visual and integration checks. Record original evidence, defects and independent review. Nomination and CI success alone are not acceptance. |
-| PRD | Accepted reusable baseline | Promote only the exact qualified revision after applicable independent acceptance and authorized promotion. Protect accepted bytes and dependencies; consumers may explicitly pin accepted revisions. PRD acceptance is not permission for public deployment or release. |
+| PRD | Accepted reusable baseline | Promote only the exact qualified revision after applicable independent acceptance and authorized promotion. No component is in PRD today. Protect accepted bytes and dependencies; consumers may explicitly pin accepted revisions. PRD acceptance is not permission for public deployment or release. |
 
 ### Revision identity, dependency closure and evidence
 
@@ -57,7 +59,7 @@ Scope includes original renders and reference images, sprites and 2D artwork, 3D
 ### Agent-driven qualification and authority
 
 - Prefer free/open-source tooling, existing producers and GitHub Actions/REF operations when authorized. Reuse verified artifacts and evidence for identical inputs, qualify affected dependency closures incrementally, and bound duplicate jobs and retries. Do not establish three separate paid infrastructures for the stages.
-- Separate implementation from independent review. Agents may automate routine verification and prepare promotion proposals; do not misrepresent another session of the same identity as a distinct authorized reviewer. For DEV and TST, a second agent under the same owner account may review evidence; preserve distinct authorization requirements for PRD where applicable, owner approval of registered models, 2D artwork rules, stage guards, exact-head CI and protected production authority. Escalate artistic disputes and decisions reserved to the owner.
+- Separate implementation from independent review. Agents may automate routine verification and prepare promotion proposals; do not misrepresent another session of the same identity as a distinct authorized reviewer. For DEV and TST, a second agent under the same owner account may review evidence; preserve distinct authorization requirements for PRD where applicable, 2D artwork rules, stage guards, exact-head CI and protected production authority. Escalate artistic disputes and decisions reserved to the owner.
 - PRD component acceptance, PRD integrated-game acceptance and public release are separate decisions. All games remain in development; no public release is authorized. Existing Arctic Factory PRD publication remains blocked until its trusted authority and promotion mechanisms are separately approved and implemented. Do not relabel existing outputs, bypass guards or infer acceptance from merging a PR.
 - [How the lifecycle applies to each kind of component](docs/architecture/lifecycle.md) is the plan for this. Extend existing lifecycle contracts, registries and selectors incrementally rather than replacing working pipelines or duplicating infrastructure. Reconcile scoped AGENTS.md files, component inventories and CI with this policy through reviewed implementation PRs. Until migration is qualified, existing release and stage-isolation guards remain binding; missing lifecycle coverage must be reported as a gap, not treated as approval. Routine DEV execution follows the proportionate controls below.
 
@@ -67,7 +69,7 @@ Owner direction (31 December 2026): IceCrisis is an open-source game in intensiv
 
 - DEV: agents may autonomously create, modify, assemble, render, build, playtest, benchmark and inspect models, sprites, scenery, shaders, engines and game code using approved non-release paths. No per-run owner approval, production lease, formal independent acceptance or release readiness prerequisite. Failed experiments are normal; record useful results and fix failures.
 - TST: nominate an immutable integrated revision when technical checks and appropriate visual evidence support comparison. A second agent may review evidence under the same owner account; do not misrepresent that as independent security identity. TST is not release approval.
-- PRD: explicit owner authorization, existing accepted-asset and release controls; no current release plan. Do not modify accepted bytes, production authority, release guards or registered approved runtime assets without the applicable approval.
+- PRD: asleep until the owner plans a release. Nothing is in it and nothing waits for it. Runtime models and pictures may change in ordinary pull requests that update their hashes ([decision 0007](docs/architecture/decisions/0007-nothing-is-approved-yet.md)).
 - Keep ordinary engineering safeguards: scoped branches/PRs, existing CI, source licences, exact revisions and original evidence, safe handling of credentials, bounded concurrency and spending. Use existing free GitHub resources; no paid services or runners without owner approval. Do not bypass actual security controls, execute arbitrary request-supplied commands, expose secrets or perform destructive repository operations.
 - Authorized repository writers acting under the owner's GitHub account are trusted development collaborators, not mutually isolated adversarial tenants. Protect against public/fork input and malformed requests. Document residual writer risk and actual controls; do not require unavailable enterprise path rulesets, separate identities, a new mailbox repository or production-grade isolation merely for routine DEV work.
 
@@ -83,10 +85,10 @@ Owner direction (30 December 2026): WebGPU is the mandatory default rendering ta
 
 - Use Three.js `WebGPURenderer` and TSL/node materials for new rendering work. Attempt actual native WebGPU automatically on normal startup, without a debug flag, on a secure context with a qualified adapter/device. Classify initialization failures and recover or fall back safely.
 - WebGL 2 is compatibility-only, never the default development target. Prefer the shared WebGL backend of WebGPURenderer where qualified. The only legacy renderer left is the WebGL 2 path of Arctic Leap; it may remain until its replacement is proven, and is not extended. New legacy `WebGLRenderer`, `ShaderMaterial`, `RawShaderMaterial` and `onBeforeCompile` implementations are prohibited unless explicitly approved by the owner for a bounded migration exception.
-- Share renderer lifecycle, TSL materials and visual components through the [Arctic Engine](arctic-engine/docs/architecture.md); keep authoritative simulation, gameplay and networking independent of backend. Reuse the Arctic Leap [rendering strategy](games/arctic-leap/docs/rendering-strategy.md) as the technical reference without importing game-specific state or unapproved assets.
+- Share renderer lifecycle, TSL materials and visual components through the [Arctic Engine](arctic-engine/docs/architecture.md); keep authoritative simulation, gameplay and networking independent of backend. Reuse the Arctic Leap [rendering strategy](games/arctic-leap/docs/rendering-strategy.md) as the technical reference without importing game-specific state.
 - Verify actual initialized backend and rendered frames, shader/pipeline readiness, device loss, disposal and fallback. Forced WebGPU qualification must fail if WebGPU is unavailable or falls back. Software WebGL screenshots, an API probe or requested backend flags are not WebGPU evidence. Record exact commit, actual backend and original screenshot evidence.
 - Add scoped automated architecture checks against new legacy implementations and backend-specific browser tests; keep existing mandatory CI and exact-head verification intact. Use GitHub Free CPU runners where supported; explicitly report unavailable native coverage and obtain separate physical-device evidence. Do not equate software rendering with hardware performance.
-- Document remaining legacy debt in the [registers](docs/programme/registers.md). No silent downgrade, parallel legacy feature development or undocumented exceptions. Preserve gameplay, asset approvals, security, and release gates.
+- Document remaining legacy debt in the [registers](docs/programme/registers.md). No silent downgrade, parallel legacy feature development or undocumented exceptions. Preserve gameplay and security.
 
 This is a binding development policy. All five games try WebGPU first today; none has been independently qualified on it.
 
@@ -98,13 +100,13 @@ Owner direction (31 December 2026): "It's all development phase for the moment. 
 - The target is a photographic picture from the game camera. Use what native WebGPU offers, such as compute, storage buffers, indirect draws and temporal passes. Do not leave an effect out because WebGL 2 lacks it; WebGL 2 gets a simpler picture that is still playable.
 - Arctic Factory content may be used in development builds of every 3D game, at an exact revision with its hashes. Release builds keep refusing it. The [tested route for development builds](arctic-factory/docs/lifecycle.md#use-in-development-builds-of-the-games) exists for the games on foot; other games extend it and do not go around the guard.
 - Advanced rendering that works and has been looked at may be on by default in development builds. Record what it costs on a real graphics card when one is available.
-- Unchanged: authoritative rules and networking, readable hazards, licences and recorded sources, lossless transfer, truthful evidence, approval of registered model files by the owner, no paid services without asking, and the 2D artwork rules.
+- Unchanged: authoritative rules and networking, readable hazards, licences and recorded sources, lossless transfer, truthful evidence, no paid services without asking, and the 2D artwork rules.
 
 The programme for the games on foot is in [photographic visuals](games/common/docs/photographic-visuals.md).
 
 ## Arctic Factory scope
 
-The [Arctic Factory](arctic-factory/README.md) makes land, ice, structures, surfaces and scenes for all five 3D games. It works, for development only. [Who makes what](docs/architecture/factories.md) divides the work with the 3D Factory. Follow [its agent instructions](arctic-factory/AGENTS.md) for all changes in that directory. Approval rules and production authority are unchanged, and no release is authorized. Root WebGPU-first and lossless binary transfer rules apply.
+The [Arctic Factory](arctic-factory/README.md) makes land, ice, structures, surfaces and scenes for all five 3D games. It works, for development only. [Who makes what](docs/architecture/factories.md) divides the work with the 3D Factory. Follow [its agent instructions](arctic-factory/AGENTS.md) for all changes in that directory. No release is authorized. Root WebGPU-first and lossless binary transfer rules apply.
 
 ## Arctic Leap development exception
 

@@ -10,7 +10,7 @@ Five Arctic 3D games for the browser, the shared parts they are made of, and the
 | [Last Bear Standing](games/last-bear-standing/README.md) | The last bear on shrinking ice wins; first version for testing |
 | [Arctic Rescue](games/arctic-rescue/README.md) | Bring a lost cub home together; first version for testing |
 | [Arctic Engine](arctic-engine/README.md) | Shared modules for these games. Planned; its code still lives in the games |
-| [3D Factory](3d-factory/README.md) | Makes characters and animals. Works in [Arctic Leap's folder](games/arctic-leap/factory/) until it moves |
+| [3D Factory](3d-factory/README.md) | Makes characters and animals |
 | [Arctic Factory](arctic-factory/README.md) | Makes land, ice, buildings and scenes. Used in development builds |
 | [Remote Execution Factory](remote-factory/README.md) | Runs work through GitHub Actions on request. Built in parts, switched off |
 

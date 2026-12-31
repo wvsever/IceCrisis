@@ -102,7 +102,7 @@ def capture(path, identity, out, suite="locomotion"):
 
     # Reuse the Factory's existing imported animation/NLA handling, not a
     # competing implementation or the game's runtime animator.
-    sys.path.insert(0, str(static.ROOT / "games/arctic-leap/factory"))
+    sys.path.insert(0, str(static.ROOT / "3d-factory"))
     from visual_render import animation_sources, activate_clip, mute_all, world_geometry
     from contact_metrics import read_contacts, measure_contacts
     from visual_qa import apng

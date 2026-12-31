@@ -27,7 +27,7 @@ Rest-pose reporting must specify whether rig bind/rest and authored neutral stan
 
 ## 2. Landmark-to-interface crosswalk
 
-The named source joints below were inspected in `factory/producer/bear_rig.py` and `bear_rig_contract.py` at baseline. Source-space semantic mapping is proposed; an actual exported endpoint must be witnessed in the integrated asset before using it as a measurement. `.L` and `.R` are producer bone suffixes; LM IDs keep the standard's `_L`/`_R` suffixes. Use `bear_rig_contract.landmarks(skeleton())` as the existing source of joint endpoints, never duplicate their numeric constants.
+The named source joints below were inspected in `3d-factory/producer/bear_rig.py` and `bear_rig_contract.py` at baseline. Source-space semantic mapping is proposed; an actual exported endpoint must be witnessed in the integrated asset before using it as a measurement. `.L` and `.R` are producer bone suffixes; LM IDs keep the standard's `_L`/`_R` suffixes. Use `bear_rig_contract.landmarks(skeleton())` as the existing source of joint endpoints, never duplicate their numeric constants.
 
 | PB-01 landmark(s) | Current source mapping or method | Mapping confidence / limitation |
 | --- | --- | --- |
