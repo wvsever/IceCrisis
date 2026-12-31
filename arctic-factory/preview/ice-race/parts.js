@@ -20,8 +20,8 @@ const SLALOM = {
  * that reaches below `under` and lies in one of the `boxes` [x from, x to, z from, z to], in metres from the middle of the part.
  */
 export const LEFT_OUT = {
-  platform_gravity: { under: 10, boxes: [[-15.2, 15.2, -40, 40]] },
-  platform_jackup: { under: 10, boxes: [[-28, -20, -7, 1], [-7, 1, -26, -18]] },
+  platform_gravity: { under: 22.5, boxes: [[-15.2, 15.2, -40, 40]] },
+  platform_jackup: { under: 14.5, boxes: [[-28, -20, -7, 1], [-7, 1, -26, -18]] },
 };
 
 /**

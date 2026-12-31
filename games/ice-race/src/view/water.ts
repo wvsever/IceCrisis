@@ -98,7 +98,7 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
     const ring = away.z.sub(lace.mul(0.3)).toVar(); foam.assign(max(foam, smoothstep(0.02, 0.24, ring).oneMinus().mul(smoothstep(0.25, 0.6, young)).mul(0.7)));
     // Falling ice: green light through the crests, white tops, and churned water where it went in.
     wave.assign(waves_(vec2(p.x, p.y), away));
-    if (sea && openSea) crests(sea, { p, c, foam, wave, lost, eye, gust, old, young, covered }, field);
+    if (sea && openSea) crests(sea, { p, c, foam, wave, lost, eye, gust, old, young, covered, froth }, field);
     else {
     c.assign(mix(c, vec3(0.035, 0.24, 0.28), wave.x.mul(0.55).clamp(0, 0.7)));
     foam.assign(max(foam, covered(smoothstep(0.4, 1.7, wave.x).mul(0.8)).mul(smoothstep(0.35, 0.8, wave.x))));
@@ -131,7 +131,8 @@ export function waterMaterial(noise: Texture, shore: Shore, sea?: Sea, openSea =
 
   m.roughnessNode = mix(surfaceRough, 0.9, foam);
 
-  m.emissiveNode = mirror.rgb;
+  // Below a deck the water mirrors no sky, but daylight that came in around it still shines out of it.
+  m.emissiveNode = openSea ? mirror.rgb.add(vec3(0.006, 0.03, 0.036).add(foam.mul(0.2)).mul(mirror.a)) : mirror.rgb;
   // Where something stands in the way, the water does not see the sky.
   m.aoNode = mirror.a.oneMinus();
   // Waves bend the edges of shadows. The step towards the sun changes no shadow, but tells `still.ts` to make the edges soft, so they do not cut the path of the sun.

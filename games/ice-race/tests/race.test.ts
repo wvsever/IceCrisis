@@ -359,7 +359,7 @@ describe('the open sea', () => {
     expect(high).toBeGreaterThan(1.4); expect(high).toBeLessThanOrEqual(sea.top); expect(low).toBeGreaterThan(-sea.top);
   });
   it('makes boats jump against the waves, and carries them with the waves', () => {
-    const against = run(0.28, 0.72), along = run(0.02, 0.2); expect(against.air).toBeGreaterThan(0.12); expect(against.top).toBeGreaterThan(0.6); expect(against.top).toBeLessThan(5); expect(along.air).toBeLessThan(0.08);
+    const against = run(0.28, 0.72), along = run(0.02, 0.2); expect(against.air).toBeGreaterThan(0.12); expect(against.top).toBeGreaterThan(0.6); expect(against.top).toBeLessThan(5); expect(along.air).toBeLessThan(against.air * 0.8);
   });
   it('has a leg of a platform exactly where the rules have one, all inside the measured water', () => {
     const legs = SLALOM.OBSTACLES.filter((o) => o.high > 50); expect(legs.length).toBe(LEG_PLACES.length);

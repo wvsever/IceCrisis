@@ -54,14 +54,15 @@ class Wake {
   update(p: Pose, speed: number, seconds: number, falls: readonly Fall[], room: number, open: boolean) {
     this.power = MathUtils.damp(this.power, MathUtils.clamp(speed / 16, 0, 1), falls.some((f) => f.sea) ? 7 : 1000, seconds);
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), fresh = { x: p.x + fx * STERN * 0.8, z: p.z + fz * STERN * 0.8, nx: -fz, nz: fx, age: 0, power: this.power, way: this.way };
-    // On an open sea the foam on the water itself is the long trail. This one stays narrow there, and high enough that no wave comes through between its corners.
+    // On an open sea the foam on the water itself is the trail.
+    this.mesh.visible = !open; if (open) return;
     if (this.points[0] && Math.hypot(this.points[0].x - fresh.x, this.points[0].z - fresh.z) > 9) this.clear();
     for (const o of this.points) o.age += seconds;
     this.way += speed * seconds; fresh.way = this.way; this.wait -= seconds;
     if (this.wait <= 0 || !this.points.length) { this.wait = 0.05; this.points.unshift(fresh); if (this.points.length > TRAIL) this.points.pop(); } else this.points[0] = fresh;
     for (let n = 0; n < TRAIL; n++) {
-      const o = this.points[Math.min(n, this.points.length - 1)]!, half = 0.55 + o.age * (open ? 0.8 : 1.25), life = MathUtils.clamp(1 - o.age / 2.7, 0, 1);
-      const y = (k: number) => (open ? 0.03 + half * 0.07 : 0.05) + (falls.length ? swell(falls, o.x + o.nx * half * k, o.z + o.nz * half * k, room).h : 0);
+      const o = this.points[Math.min(n, this.points.length - 1)]!, half = 0.55 + o.age * 1.25, life = MathUtils.clamp(1 - o.age / 2.7, 0, 1);
+      const y = (k: number) => 0.05 + (falls.length ? swell(falls, o.x + o.nx * half * k, o.z + o.nz * half * k, room).h : 0);
       this.at.set([o.x + o.nx * half, y(1), o.z + o.nz * half, o.x - o.nx * half, y(-1), o.z - o.nz * half], n * 6);
       this.tint[n * 8 + 3] = this.tint[n * 8 + 7] = n >= this.points.length ? 0 : life * o.power * 0.95;
       this.uv.set([0, o.way * 0.11, 1, o.way * 0.11], n * 4);

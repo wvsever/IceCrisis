@@ -28,8 +28,11 @@ const plan = {
   // Old ice that has drifted in, and in the first bend and on the way home a buoy on each side of the best line.
   growlers: [[0.075, 12.5, 1.5], [0.083, 14.6, 1], [0.415, -13, 1.6], [0.72, 12, 1.4], [0.728, 14.4, 1], [0.925, -13.5, 1.5]] as const,
   fish: [0.05, 0.125, 0.2, 0.265, 0.36, 0.44, 0.495, 0.555, 0.615, 0.69, 0.765, 0.87, 0.95], apart: 4,
-  /** Wind and waves come from the left of the start and run against the boats on the far side: with them you surf, against them you jump. */
-  sea: makeSea([{ long: 52, high: 0.95, way: 0.5 }, { long: 38, high: 0.45, way: 0.95 }, { long: 74, high: 1, way: 0.2 }, { long: 21, high: 0.2, way: 0.05 }]),
+  /** Wind and waves come from the left of the start and run against the boats on the far side: with them you surf, against them you jump. Trains of nearly the same length add up and cancel in turn, so high waves come in sets, as at sea. */
+  sea: makeSea([
+    { long: 52, high: 0.72, way: 0.45 }, { long: 57.5, high: 0.48, way: 0.6 }, { long: 74, high: 0.55, way: 0.2 }, { long: 83, high: 0.3, way: 0.05 }, { long: 38, high: 0.5, way: 0.95 },
+    { long: 27, high: 0.13, way: -0.15 }, { long: 19, high: 0.07, way: 0.75 }, { long: 13, high: 0.04, way: -0.5 },
+  ]),
 };
 /** The legs lie where the platforms stand, so their places on the lap are looked up on the bare course. */
 const bare = makeCourse(plan), legs = LEG_PLACES.map(({ platform, x, z, radius }): Block => { const p = bare.locate(x, z, bare.nearest(x, z).s); return { kind: platform.kind, part: p.s / bare.LENGTH, side: p.side, half: 0, radius, high: 99 }; });

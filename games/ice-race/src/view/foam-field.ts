@@ -40,7 +40,7 @@ export class FoamField {
       fresh.assign(max(fresh, foot.mul(wash)));
       Loop(BOATS, ({ i }) => {
         const way = ways.element(i), has = much.element(i), step = way.zw.sub(way.xy).toVar(), k = p.sub(way.xy).dot(step).div(max(step.dot(step), 0.0001)).clamp(0, 1), d = length(p.sub(way.xy).sub(step.mul(k)));
-        fresh.assign(max(fresh, smoothstep(has.x.mul(0.35), max(has.x, 0.01), d).oneMinus().mul(has.y)));
+        fresh.assign(max(fresh, smoothstep(has.x.mul(0.2), max(has.x, 0.01), d.add(old.sub(0.5).mul(0.9))).oneMinus().mul(has.y)));
       });
       const white = max(was.x.mul(exp(this.pace.mul(-1 / 1.1))), fresh).toVar();
       return vec4(white, min(was.y.mul(exp(this.pace.mul(-1 / 9))).add(white.mul(white).mul(this.pace).mul(0.75)), 1), 0, 1);
