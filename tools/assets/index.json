@@ -1,0 +1,1002 @@
+{
+  "schemaVersion": 1,
+  "kind": "asset-index",
+  "assets": [
+    {
+      "id": "polar-bear-cub",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "characters",
+      "state": "available",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad",
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "model",
+              "path": "games/arctic-leap/game/public/models/polar-bear-cub.glb",
+              "bytes": 6094416,
+              "sha256": "d86e532d5623f518baa8fa63ea48d09b697bbaf15d3e9cad491f658377c7512a"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/polar-bear-cub.levels",
+              "bytes": 650280,
+              "sha256": "8757b2dd72bec3be34c850fe2c83b1149ec3912a271f44fdaa417aa4432ee0db"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            },
+            {
+              "game": "ice-race",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-bear-standing",
+              "build": "ordinary"
+            },
+            {
+              "game": "arctic-rescue",
+              "build": "ordinary"
+            }
+          ]
+        },
+        {
+          "revision": "4af7d06f4fa18c1ca75cf15b9adf00dfae74fd0992ba7d024be0d1e21f327682",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "games/arctic-leap/development/assets/polar-bear-cub/integration/4af7d06f4fa18c1ca75cf15b9adf00dfae74fd0992ba7d024be0d1e21f327682/stage.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "master",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/214a7324c8bf619ba1a8756595e1a65628107a67afb3129d93947e7ecb2f42ab/master.blend",
+              "bytes": 18216302,
+              "sha256": "6ac5f9e8a56a23922c1748ed56a5207283da77f32e87a325a67212caebb37de1"
+            },
+            {
+              "role": "model",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/214a7324c8bf619ba1a8756595e1a65628107a67afb3129d93947e7ecb2f42ab/model.glb",
+              "bytes": 6071000,
+              "sha256": "9a1efd5be8ca476e1d83631ed00fe98b675f549122d5714dd64ee06cc0c8f0e5"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/214a7324c8bf619ba1a8756595e1a65628107a67afb3129d93947e7ecb2f42ab/model.levels",
+              "bytes": 361544,
+              "sha256": "5c1f15d3c43942cdd414604fbc1d1359c7f51d2cf359ddad17b38744b1c2752d"
+            }
+          ],
+          "consumers": []
+        },
+        {
+          "revision": "51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "games/arctic-leap/development/assets/polar-bear-cub/integration/51af657afaad8ab5760dc554696909d59b331854398c84f97a3f0104eb1f588d/stage.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "master",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/master.blend",
+              "bytes": 18274371,
+              "sha256": "470f1158fc6d375af50756197567a4a06c84b2b9b2dcb9d93980d9b78d47557e"
+            },
+            {
+              "role": "model",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/model.glb",
+              "bytes": 6130960,
+              "sha256": "c74c44f436088cd3c6719153b7c65e1b439c453170a4c6a274091a4359ec6711"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/85fbc1f35e56e37f0d66c3d038bb704060a5ba006553969b3e73b5092f40619f/model.levels",
+              "bytes": 361592,
+              "sha256": "30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c6c5b13f4fe4a32f522d990"
+            }
+          ],
+          "consumers": []
+        },
+        {
+          "revision": "e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "games/arctic-leap/development/assets/polar-bear-cub/integration/e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9/stage.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "master",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/master.blend",
+              "bytes": 18275076,
+              "sha256": "a1d1396de468a63bbb8e7d9cbbafd9e2dc192b1bbbe4a920abec7576e12f67f4"
+            },
+            {
+              "role": "model",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/model.glb",
+              "bytes": 6131668,
+              "sha256": "493f6f32ec488970f829a7ca326e3072f96830895c18e130dc12a90ecbc556ad"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/development/assets/polar-bear-cub/integration/c18e57867f8c3a177433c84d1bf1a811e820aece3864bd5eb59434241ecb44bb/model.levels",
+              "bytes": 361592,
+              "sha256": "30b4d3642f036560bb3c0045f68a06e34d2ebe9c6c6c5b13f4fe4a32f522d990"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "development"
+            }
+          ]
+        }
+      ],
+      "stages": {
+        "DEV": "e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9",
+        "TST": null,
+        "PRD": null
+      }
+    },
+    {
+      "id": "arctic-fish",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "wildlife",
+      "state": "available",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "208b831f29a9a6dda25c60aeef893e3c56e948f1316f0049f5778cdfe6cc5933",
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "model",
+              "path": "games/arctic-leap/game/public/models/arctic-fish.glb",
+              "bytes": 1182572,
+              "sha256": "41d83920da183074a540d5ffd44fce6d8c1afbad4029aba946800c132aced729"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/arctic-fish.levels",
+              "bytes": 149544,
+              "sha256": "825c399d068a63bb0645f71c548f4ece6185111c001e0154342639e5e002855b"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            },
+            {
+              "game": "ice-race",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-bear-standing",
+              "build": "ordinary"
+            },
+            {
+              "game": "arctic-rescue",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ice-floe-a",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "environment",
+      "state": "available",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "ab9e8c91a68592b982c0448d77ecf77c4f2514e98658190a44c2c5159ee8fcae",
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "model",
+              "path": "games/arctic-leap/game/public/models/ice-floe-a.glb",
+              "bytes": 2922988,
+              "sha256": "6e73074c028490c200841179f54dfd64c49f31850cbf52c806691febb9e78c88"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/ice-floe-a.levels",
+              "bytes": 243936,
+              "sha256": "d32401fa3d862a26dfd71d89ce103fa2482b4538ed494e580770b9017458d2f1"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            },
+            {
+              "game": "ice-race",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ice-floe-b",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "environment",
+      "state": "available",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "76e1fd83689ab20bb7f1aa5ab2b4463ea7c04caa381ac2d558383f8870d30073",
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "model",
+              "path": "games/arctic-leap/game/public/models/ice-floe-b.glb",
+              "bytes": 2874480,
+              "sha256": "1795639896604d3492af6f40d23e66dfa29231bf6e250e5176317d7e294d13d6"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/ice-floe-b.levels",
+              "bytes": 243792,
+              "sha256": "c82b5a821f79955d22a7185a19bc45d55731d9424ec7c5942d2abf4c343886dc"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ice-floe-c",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "environment",
+      "state": "available",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "3fcea8f1b7bb2255bc6d817d5559abca3ead917f2b1a98627804fa8e26ed254c",
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "model",
+              "path": "games/arctic-leap/game/public/models/ice-floe-c.glb",
+              "bytes": 2231032,
+              "sha256": "5d51333f0cf013970afe150516eccc4344155478ba4fb98b62dee421068d83ad"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/ice-floe-c.levels",
+              "bytes": 183432,
+              "sha256": "1fce7964ecec0260bd8d0001aed6cbdeabf5044f422496778985c84a7a6585fc"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ice-floe-d",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "environment",
+      "state": "available",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "fb608f3d469a8ba8ee5dd227bc6c9c7fb7742bb67b68225f2785f179666bf27d",
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "model",
+              "path": "games/arctic-leap/game/public/models/ice-floe-d.glb",
+              "bytes": 2298084,
+              "sha256": "00ef84b062c1957a72c99b5e01bab1104f16781b94408d8e085b8a6dd27fecbf"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/ice-floe-d.levels",
+              "bytes": 195228,
+              "sha256": "7721c61ef850c16b750022333f6aaadccd54870749553dff9280e0476f4e30ff"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ice-floe-e",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "environment",
+      "state": "available",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "43d0f70d707f8fa3c151c15c05336199328bbffd27a2d28ccd2ac7870c28c08d",
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "model",
+              "path": "games/arctic-leap/game/public/models/ice-floe-e.glb",
+              "bytes": 2235680,
+              "sha256": "5438b527a34b40d15552fc88901b746e5d8a27c87354d611c87644e169f2b7ad"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/ice-floe-e.levels",
+              "bytes": 182904,
+              "sha256": "3497bef64c4caa8294486ee77921e1f35f4d8a8e05f15ce477c56881c58601fa"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iceberg",
+      "maker": "3d-factory",
+      "kind": "model",
+      "category": "environment",
+      "state": "available",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": [
+        {
+          "revision": "d0e7795a8cfa4c0f5165d33e3e716af755bc50f407afcc03a68361ce24dc8fb5",
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "model",
+              "path": "games/arctic-leap/game/public/models/iceberg.glb",
+              "bytes": 1913128,
+              "sha256": "1762917cac509e6176b67d5bc54b76fc8959c471c034cdbfdf903b7118d278e0"
+            },
+            {
+              "role": "levels",
+              "path": "games/arctic-leap/game/public/models/iceberg.levels",
+              "bytes": 315776,
+              "sha256": "b8eee24fb14ca411a9f09c2d2fd4235b54ecd728695419a78ea67cc9474dc73c"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            },
+            {
+              "game": "ice-race",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-ice",
+              "build": "ordinary"
+            },
+            {
+              "game": "last-bear-standing",
+              "build": "ordinary"
+            },
+            {
+              "game": "arctic-rescue",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "snow",
+      "maker": "3d-factory",
+      "kind": "material",
+      "category": "textures",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "ice",
+      "maker": "3d-factory",
+      "kind": "material",
+      "category": "textures",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "water",
+      "maker": "3d-factory",
+      "kind": "material",
+      "category": "textures",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "fur",
+      "maker": "3d-factory",
+      "kind": "material",
+      "category": "textures",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "wet-surface",
+      "maker": "3d-factory",
+      "kind": "material",
+      "category": "textures",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "splash",
+      "maker": "3d-factory",
+      "kind": "effect",
+      "category": "effects",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "foam",
+      "maker": "3d-factory",
+      "kind": "effect",
+      "category": "effects",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "snow-particles",
+      "maker": "3d-factory",
+      "kind": "effect",
+      "category": "effects",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "arctic-ambience",
+      "maker": "3d-factory",
+      "kind": "audio",
+      "category": "audio",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "gameplay-effects",
+      "maker": "3d-factory",
+      "kind": "audio",
+      "category": "audio",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "game-hud",
+      "maker": "3d-factory",
+      "kind": "ui",
+      "category": "ui",
+      "state": "producer",
+      "source": "games/arctic-leap/factory/manifest.json",
+      "revisions": []
+    },
+    {
+      "id": "fjord-daylight",
+      "maker": "arctic-factory",
+      "kind": "picture",
+      "category": "backdrops",
+      "state": "available",
+      "source": "games/arctic-leap/docs/owner-approved-models.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "picture",
+              "path": "games/arctic-leap/game/public/backdrops/fjord-daylight.webp",
+              "bytes": 471946,
+              "sha256": "2a7424ef7f65aebe6bc2c2190c65d03c117b19b5ccecb61a9d044c1582dca65c"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fjord-overcast",
+      "maker": "arctic-factory",
+      "kind": "picture",
+      "category": "backdrops",
+      "state": "available",
+      "source": "games/arctic-leap/docs/owner-approved-models.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "picture",
+              "path": "games/arctic-leap/game/public/backdrops/fjord-overcast.webp",
+              "bytes": 419848,
+              "sha256": "7f3b89da1ffc1a00816af7eb2e9a60811f9d8a01ec84b2c71540054f604fb277"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fjord-golden-hour",
+      "maker": "arctic-factory",
+      "kind": "picture",
+      "category": "backdrops",
+      "state": "available",
+      "source": "games/arctic-leap/docs/owner-approved-models.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "picture",
+              "path": "games/arctic-leap/game/public/backdrops/fjord-golden-hour.webp",
+              "bytes": 417098,
+              "sha256": "80450ad05591aa6b065026b67562def5430131922f6b7ab89421316d5960e1cb"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fjord-aurora",
+      "maker": "arctic-factory",
+      "kind": "picture",
+      "category": "backdrops",
+      "state": "available",
+      "source": "games/arctic-leap/docs/owner-approved-models.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "picture",
+              "path": "games/arctic-leap/game/public/backdrops/fjord-aurora.webp",
+              "bytes": 430542,
+              "sha256": "39b2f67aecc76adf6f5bc93b3c3df5d3f4c5cae7834b56bcbc5e589643cd2ada"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fjord-land",
+      "maker": "arctic-factory",
+      "kind": "picture",
+      "category": "backdrops",
+      "state": "available",
+      "source": "games/arctic-leap/docs/owner-approved-models.md",
+      "revisions": [
+        {
+          "revision": null,
+          "stage": "DEV",
+          "ownerApproved": true,
+          "licence": "Original procedural work of this repository",
+          "source": "games/arctic-leap/docs/owner-approved-models.md",
+          "levels": null,
+          "files": [
+            {
+              "role": "picture",
+              "path": "games/arctic-leap/game/public/backdrops/fjord-land.png",
+              "bytes": 235367,
+              "sha256": "7410e29443a5ce9ae2bb8925caf203f7e5fae45bfa4c011ae17a20ce0f204e33"
+            }
+          ],
+          "consumers": [
+            {
+              "game": "arctic-leap",
+              "build": "ordinary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AF-TERRAIN-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-01",
+      "title": "Terrain tiles",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-MOUNTAIN-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-02",
+      "title": "Mountain ranges",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-FJORD-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-03",
+      "title": "Fjords and valleys",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-GLACIER-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-04",
+      "title": "Glaciers and crevasses",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-ICEBERG-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-05",
+      "title": "Icebergs",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-SEAICE-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-06",
+      "title": "Sea ice and pressure ridges",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-SNOWFIELD-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-07",
+      "title": "Snow-covered landscapes",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-COAST-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-08",
+      "title": "Rocky coastlines and cliffs",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-CAVE-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-09",
+      "title": "Ice caves and tunnels",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-LANDMARK-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Settlements and landmarks",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-MATERIAL-001",
+      "maker": "arctic-factory",
+      "kind": "material",
+      "category": "AF-11",
+      "title": "Environmental PBR",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-LIGHT-001",
+      "maker": "arctic-factory",
+      "kind": "light",
+      "category": "AF-12",
+      "title": "Sky and HDR lighting inputs",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-LANDSCAPE-001",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "Cinematic compositions",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-HOUSE-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Greenlandic and Norwegian houses",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-PLATFORM-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Drilling platforms",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-SHIP-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Static ships",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-PROP-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Harbour, storage and settlement scenery",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-TERRAIN-002",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-01",
+      "title": "Review islet for single objects",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-MATERIAL-002",
+      "maker": "arctic-factory",
+      "kind": "material",
+      "category": "AF-11",
+      "title": "Structure surfaces: painted wood, steel, concrete, roofing",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-LANDSCAPE-002",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "Fjord settlement with harbour, ships and platform",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-LANDSCAPE-003",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "Object review scene, generated on demand",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-SEAICE-002",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-06",
+      "title": "Ridge and edge kits for any convex floe outline",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-COAST-002",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-08",
+      "title": "Rocky shore with snow, landing place",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-CAVE-002",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-09",
+      "title": "Snow shelter and hollow of blue ice",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-PROP-002",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Remains of an expedition camp",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-MATERIAL-003",
+      "maker": "arctic-factory",
+      "kind": "material",
+      "category": "AF-11",
+      "title": "Close-up snow, sea ice, broken edge, wet rim, slush",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-LANDSCAPE-004",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "Glacier bay for Last Bear Standing",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-LANDSCAPE-005",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "Way home for Arctic Rescue",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    }
+  ]
+}
