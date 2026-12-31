@@ -16,7 +16,7 @@ import { breathe } from './breathe.ts';
 import { clouds } from './frozen.ts';
 import { chunk, creased, pancake, plate, smooth, value } from './ice-shapes.ts';
 import { NOW } from './light.ts';
-import { NOISE } from './noise.ts';
+import { SLOPES } from './slopes.ts';
 import type { Ground, Traffic } from './setting.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Uint = Node<'uint'>;
@@ -51,7 +51,7 @@ const LAND = { x: -188, z: -152, w: 376, h: 296 } as const;
 export const DEEP = 24;
 /** The noise picture as heights, as the world uses it for the edge of the ice. */
 function edgeNoise(x: number, z: number) {
-  const { data, width: size } = NOISE.image as unknown as { data: Uint8Array; width: number }, at = (a: number) => (((a * 0.06) % 1) + 1) % 1 * size, u = at(x), v = at(z), i = Math.floor(u) % size, j = Math.floor(v) % size, a = u - Math.floor(u), b = v - Math.floor(v), k = (i + 1) % size, l = (j + 1) % size;
+  const { data, width: size } = SLOPES.image as unknown as { data: Uint8Array; width: number }, at = (a: number) => (((a * 0.06) % 1) + 1) % 1 * size, u = at(x), v = at(z), i = Math.floor(u) % size, j = Math.floor(v) % size, a = u - Math.floor(u), b = v - Math.floor(v), k = (i + 1) % size, l = (j + 1) % size;
   return ((data[(j * size + i) * 4]! * (1 - a) + data[(j * size + k) * 4]! * a) * (1 - b) + (data[(l * size + i) * 4]! * (1 - a) + data[(l * size + k) * 4]! * a) * b) / 255;
 }
 const maps = new WeakMap<Course, Promise<Fairway>>();

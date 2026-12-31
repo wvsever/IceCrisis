@@ -7,7 +7,7 @@ import { ball, bent, limb } from './animals.ts';
 import type { Course } from '../sim/track.ts';
 import { hazed, shownOf } from './film.ts';
 import { WIND } from './jets.ts';
-import { NOISE } from './noise.ts';
+import { SLOPES } from './slopes.ts';
 import { oceanOf } from './ocean.ts';
 import { cloud, inPoint, litDrop, SHADE, whole } from './particles.ts';
 
@@ -104,7 +104,7 @@ export class Air {
     m.positionNode = select(strong.greaterThan(0.004), middle.add(across.mul(q.x).mul(long)).add(vec3(0, q.y.mul(high), 0)), middle);
     const look = varying(vec3(k.y.mul(23).sub(t.mul(select(sea, 0.12, 0.5))), k.y.mul(7), k.x));
     m.colorNode = Fn(() => {
-      const n = texture(NOISE, vec2(q.x.mul(mix(0.2, 0.12, look.z)).add(look.x), q.y.mul(mix(0.28, 0.1, look.z)).add(look.y))).r, top = n.mul(0.8).add(0.25), body = smoothstep(0, 0.14, q.y).mul(smoothstep(top.mul(0.4), top.add(0.2), q.y).oneMinus()), ends = q.x.mul(q.x).oneMinus();
+      const n = texture(SLOPES, vec2(q.x.mul(mix(0.2, 0.12, look.z)).add(look.x), q.y.mul(mix(0.28, 0.1, look.z)).add(look.y))).r, top = n.mul(0.8).add(0.25), body = smoothstep(0, 0.14, q.y).mul(smoothstep(top.mul(0.4), top.add(0.2), q.y).oneMinus()), ends = q.x.mul(q.x).oneMinus();
       return vec4(hazed(light as unknown as Node<'vec3'>), much.mul(body).mul(ends).mul(smoothstep(0.2, 0.62, n)).min(0.7));
     })();
     const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.userData.mirrored = false; mesh.userData.moves = true; return mesh;

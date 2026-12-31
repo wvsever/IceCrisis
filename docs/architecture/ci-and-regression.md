@@ -49,7 +49,7 @@ Which engine modules a game uses is read from its imports, not kept by hand.
 
 - [`arctic-engine.yml`](../../.github/workflows/arctic-engine.yml) starts for every change in `arctic-engine/`. While the folder holds only documents it checks the boundary and stops. With code it also needs `package.json` and `package-lock.json`, and runs `npm run types` and `npm test` there.
 - `tools/ci/engine_imports.py boundary` refuses an import that leaves the engine. Modules may import `three`; `server/` also Node and `ws`; tests and settings any package. Finer rules are tests of the engine itself.
-- Ice Race and the two games on foot are tested when engine code changes, not when its documents change. **Last Ice and Arctic Leap are not listed yet**, because they do not use the engine and Arctic Leap's suites are the most expensive ones. The pull request in which a game first imports the engine adds `- 'arctic-engine/**'` to its workflows; `engine_imports.py consumers` runs with the release guard and names the workflows that lack it.
+- Ice Race, the two games on foot and Arctic Leap are tested when engine code changes, not when its documents change. **Last Ice is not listed yet**, because it does not use the engine. The pull request in which a game first imports the engine adds `- 'arctic-engine/**'` to its workflows; `engine_imports.py consumers` runs with the release guard and names the workflows that lack it.
 - Partial checkouts that build Arctic Leap fetch `arctic-engine/` and `3d-factory/` already.
 
 ## Which checks a change needs
