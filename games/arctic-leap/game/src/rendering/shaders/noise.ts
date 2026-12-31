@@ -63,8 +63,12 @@ export const skyHash2D = Fn(([p]: [Node<'vec2'>]) => {
 });
 export const skyNoise2D = Fn(([p]: [Node<'vec2'>]) => {
   const i = p.floor().toVar(), f = p.fract().toVar(), u = f.mul(f).mul(vec2(3, 3).sub(f.mul(2))).toVar();
-  return mix(mix(skyHash2D(i), skyHash2D(i.add(vec2(1, 0))), u.x),
-    mix(skyHash2D(i.add(vec2(0, 1))), skyHash2D(i.add(vec2(1, 1))), u.x), u.y);
+  // `skyHash2D` at the four corners in XYZW lanes, (0,0), (1,0), (0,1), (1,1). They share two columns and two rows.
+  const across = vec2(i.x, i.x.add(1)).mul(0.1031).fract().toVar(), up = vec2(i.y, i.y.add(1)).mul(0.1031).fract().toVar();
+  const x = across.xyxy.toVar(), y = up.xxyy.toVar(), xs = x.add(33.33).toVar();
+  const sum = x.mul(y.add(33.33)).add(y.mul(xs)).add(x.mul(xs)).toVar(), z = x.add(sum).toVar();
+  const corners = z.add(y.add(sum)).mul(z).fract().toVar();
+  return mix(mix(corners.x, corners.y, u.x), mix(corners.z, corners.w, u.x), u.y);
 });
 
 /** The sine noise of the pack ice and the slush around icebergs. */
