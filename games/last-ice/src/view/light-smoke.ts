@@ -66,7 +66,9 @@ const stand = (bright: boolean): N => Fn(() => {
   if (!bright) { vSun.assign(vec3(0)); vLamp.assign(vec3(0)); vLampWay.assign(vec3(0, 0, 0.001)); vSunWay.assign(seen(SHARE.toSun)); }
   If(look.y.greaterThan(0), () => {
     const off = vec2(q.x.mul(c).sub(q.y.mul(s)), q.x.mul(s).add(q.y.mul(c))).mul(look.x).toVar();
-    If(way.w.greaterThan(0), () => { const l = seen(way.xyz).xy.mul(way.w).toVar(), far = length(l).toVar(), d = select(far.greaterThan(0.001), l.div(max(far, 0.001)), vec2(0, 1)).toVar(); off.assign(vec2(d.y, d.x.negate()).mul(q.x).mul(look.x).add(d.mul(q.y).mul(look.x.add(far)))); });
+    If(way.w.greaterThan(0), () => { const l = seen(way.xyz).xy.mul(way.w).toVar(), far = length(l).toVar(), d = select(far.greaterThan(0.001), l.div(max(far, 0.001)), vec2(0, 1)).toVar(); off.assign(vec2(d.y, d.x.negate()).mul(q.x).mul(look.x).add(d.mul(q.y).mul(look.x.add(far))));
+      // The cloud is turned inside its picture instead, or all of a jet would show the same four clouds upright; the light turns with it.
+      vQ.assign(vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s))).add(0.5)); vTurn.assign(vec2(c.mul(d.y).add(s.mul(d.x)), s.mul(d.y).sub(c.mul(d.x)))); });
     middle.xy.addAssign(off); vAt.assign(middle);
     if (!bright) {
       const lit = float(0).toVar();

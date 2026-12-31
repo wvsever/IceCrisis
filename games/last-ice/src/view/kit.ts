@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Group, Matrix4, Mesh, Quaternion, TubeGeometry, Vector3, type Material } from 'three';
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Group, Matrix4, Mesh, Quaternion, TubeGeometry, Vector3, type Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { V3 } from '../sim/solid';
 
@@ -85,8 +85,10 @@ export class Batch {
   }
   /** Everything collected so far as meshes that cast and receive shadows. */
   build(shadows = true): Group {
-    const group = new Group();
-    for (const [material, chunks] of this.parts) for (const list of chunks.values()) { const m = new Mesh(mergeGeometries(list), material); m.castShadow = m.receiveShadow = shadows; group.add(m); for (const g of list) g.dispose(); }
+    const group = new Group(), all = [...this.parts.values()].flatMap((chunks) => [...chunks.values()].flat()), size = all.reduce((b, g) => b.union(g.boundingBox!), new Box3()).getSize(new Vector3());
+    // Something small around its own middle would otherwise fall into four pieces.
+    const whole = Math.max(size.x, size.z) < this.chunk / 2;
+    for (const [material, chunks] of this.parts) for (const list of whole ? [[...chunks.values()].flat()] : chunks.values()) { const m = new Mesh(mergeGeometries(list), material); m.castShadow = m.receiveShadow = shadows; group.add(m); for (const g of list) g.dispose(); }
     this.parts.clear();
     return group;
   }

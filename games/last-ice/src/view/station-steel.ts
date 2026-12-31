@@ -2,6 +2,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { V3 } from '../sim/solid';
 import { Batch } from './kit';
+import { packed } from './nature-cook';
 import { photo, type Extra, type Look, type Photo } from './photos';
 import { own, Solid } from './solid';
 import type { Stage } from './stage';
@@ -81,6 +82,9 @@ export const dusted = (more = 0): Extra => {
   });
   return dust;
 };
+
+/** Snow on a flat top has the shapes of the snow on the ground; the photograph, which repeats soon, stays on what hangs over the edge. */
+const LYING: Extra = ({ albedo, shade, lean, P, Q }) => { const { fine, wide, lean: rut } = packed(P.xz), up = smoothstep(0.55, 0.9, Q.y).toVar(); lean.assign(mix(lean, rut, up)); albedo.mulAssign(mix(1, wide.b.mul(0.35).add(0.86), up)); shade.assign(mix(shade, fine.a, up)); };
 
 // What lies flat on the snow. The whole part of u is the kind, the rest is across; v runs along in metres (0 to 1 for the round patches).
 // 0 meltwater, 1 oil and dirt, 2 the belts of a snow vehicle, 3 rust water, 4 boots, 5 a trodden path. Heights in metres give the prints their depth.
@@ -226,7 +230,7 @@ export class Kit {
     this.stain = mixed(stage, 'snow-crust', { size: 2.5, extra: STAIN });
     Object.assign(this.stain, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.signs = new Solid({ map: atlas(), transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    this.snow = photo(stage.models.photos.snow, stage.noise, { size: 1.6, own: true, round: true, tint: 0xf2f7ff, relief: 1.2 });
+    this.snow = photo(stage.models.photos.snow, stage.noise, { size: 1.6, own: true, tint: 0xf2f7ff, extra: LYING });
     this.clear = new Solid({ color: 0xc3dbe6, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.72, emissive: 0x9cc6d8, emissiveIntensity: 0.05 });
     this.solid = new Parts(this.steel); this.fine = new Parts(this.steel); this.flat = new Parts(this.steel, 60); this.props = new Parts(this.steel, 60); this.hung = new Parts(Object.assign(mixed(stage, 'paint', { ...look, extra: SWAYING }), { positionNode: SWAY }), 60);
     stage.each(({ time }) => { const on = stage.hot.emissiveIntensity / 3; this.power.value = on; this.time.value = time; this.wind.value = 0.15 + 0.85 * on; this.heat.emissiveIntensity = on * (0.75 + Math.sin(time * 2.1) * 0.08 + Math.sin(time * 5.3) * 0.04); });

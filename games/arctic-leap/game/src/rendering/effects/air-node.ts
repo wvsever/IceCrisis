@@ -10,22 +10,21 @@ import { mixedCoverNode, type FoamSurfaceNode } from './foam-node';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
 import { WIND_ALONG, WIND_CROSS } from './snowfall-wind';
-import type { ComputeBursts } from './burst-compute';
 
 /**
  * GPU-07: the existing air pool's five sprite kinds, using analytic drag and
  * the shared cosmetic water-height contract. The caller owns all buffers and
  * the sprite texture. Activate only with a qualified node renderer.
  */
-export function airNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSurfaceNode, light: LightProfile = DAYLIGHT, bursts?: ComputeBursts) {
+export function airNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSurfaceNode, light: LightProfile = DAYLIGHT) {
   const time = uniform(uniforms.uTime.value);
   const origin = uniform(uniforms.uWaterOrigin.value);
   const pixels = uniform(uniforms.uPixels.value);
   const material = new MeshBasicNodeMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, fog: false, alphaTest: 0.001,
   });
-  const from = bursts?.from ?? attribute(EFFECT_ORIGIN_ATTRIBUTE, 'vec4'), go = bursts?.go ?? attribute('go', 'vec4');
-  const look = bursts?.look ?? attribute('look', 'vec4'), more = bursts?.more ?? attribute('more', 'vec4');
+  const from = attribute(EFFECT_ORIGIN_ATTRIBUTE, 'vec4'), go = attribute('go', 'vec4');
+  const look = attribute('look', 'vec4'), more = attribute('more', 'vec4');
   const elapsed = time.sub(from.w);
   const active = step(0, elapsed).mul(float(1).sub(step(go.w, elapsed))).mul(step(0.0001, go.w));
   // Zeroed, delayed and expired slots must still yield finite expressions.

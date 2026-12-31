@@ -1,3 +1,4 @@
+import { packed } from './nature-cook';
 import type { Extra, Print } from './photos';
 import { own, type Skin } from './solid';
 import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, dot, exp, float, floor, Fn, fract, fwidth, If, length, max, min, mix, mod, normalGeometry, normalize, positionGeometry, select, sign, sin, smoothstep, sqrt, step, uniform, uv, vec2, vec3, type N } from './tsl';
@@ -157,14 +158,16 @@ export const DECK: Extra = ({ albedo, rough, metal, shade, lean, glow, P, W }) =
   }
   albedo.mulAssign(close.mul(0.4).oneMinus());
   // Snow: tongues that the wind has drawn out, swept thin where people walk, trodden to ice with prints in it.
-  const dust = S1(vec2(p.x.mul(0.05).add(0.1), p.y.mul(0.19))).mul(0.75).add(N1(vec2(p.x.mul(0.09), p.y.mul(0.4))).mul(0.25));
-  const depth = drift.mul(0.62).add(dust.mul(0.46)).add(S1(p.mul(0.041)).mul(0.26)).add(n4.mul(0.08)).add(n5.mul(0.05)).add(smoothstep(7.4, 9, p.x).mul(0.14)).add(smoothstep(-6, 9, p.y).oneMinus().mul(0.18)).sub(walk.mul(0.13)).sub(smoothstep(0.2, 1.2, hatch).oneMinus().mul(0.1)).toVar(), lies = smoothstep(0.545, 0.63, depth).mul(step(0, hatch)).toVar();
-  const film = smoothstep(0.34, 0.62, depth.add(grit2.sub(0.5).mul(0.16))).mul(step(0, hatch)).toVar(), trod = lies.mul(smoothstep(0.35, 0.8, walk)).toVar(), way = vec2(p.x.sub(select(abs(p.x).greaterThan(2.6), sign(p.x).mul(sin(p.y.mul(0.23)).mul(0.4).add(4.3)), sin(p.y.mul(0.4)).mul(0.9))), p.y).toVar(), stepN = floor(way.y.div(0.72)).toVar();
+  const dust = S1(vec2(p.x.mul(0.05).add(0.1), p.y.mul(0.19))).mul(0.75).add(0.125), { fine, wide, lean: rut } = packed(p);
+  const depth = drift.mul(0.62).add(dust.mul(0.46)).add(S1(p.mul(0.041)).mul(0.26)).add(n4.mul(0.08)).add(0.025).add(wide.b.sub(0.32).mul(0.24)).add(smoothstep(7.4, 9, p.x).mul(0.14)).add(smoothstep(-6, 9, p.y).oneMinus().mul(0.18)).sub(walk.mul(0.13)).sub(smoothstep(0.2, 1.2, hatch).oneMinus().mul(0.1)).toVar(), high = fine.b.sub(0.32).toVar();
+  // It thins out before it ends: ridges and grains still lie where the hollows between them show the steel.
+  const lies = smoothstep(0, 1, depth.sub(0.55).mul(11).add(high.mul(2.4)).add(grit.sub(0.5).mul(0.5))).mul(step(0, hatch)).toVar();
+  const film = smoothstep(0.34, 0.62, depth.add(grit2.sub(0.5).mul(0.16)).add(high.mul(0.3))).mul(step(0, hatch)).toVar(), trod = lies.mul(smoothstep(0.35, 0.8, walk)).toVar(), way = vec2(p.x.sub(select(abs(p.x).greaterThan(2.6), sign(p.x).mul(sin(p.y.mul(0.23)).mul(0.4).add(4.3)), sin(p.y.mul(0.4)).mul(0.9))), p.y).toVar(), stepN = floor(way.y.div(0.72)).toVar();
   const odd = mod(stepN, 2).mul(2).sub(1), foot = vec2(way.x.sub(odd.mul(0.17)).sub(luck(vec2(stepN, 2)).sub(0.5).mul(0.3)), fract(way.y.div(0.72)).sub(0.5).mul(0.72)).toVar(), sole = min(length(foot.mul(vec2(1, 0.55)).sub(vec2(0, 0.05))).sub(0.062), length(foot.mul(vec2(1, 0.9)).add(vec2(0, 0.12))).sub(0.047));
   const prints = smoothstep(-0.012, 0.012, sole).oneMinus().mul(step(luck(vec2(stepN, floor(p.x.div(3)))), 0.8));
-  albedo.assign(mix(albedo, vec3(0.42, 0.48, 0.53), film.mul(0.46).mul(grit.mul(0.65).add(0.35)))); rough.assign(mix(rough, 0.8, film.mul(0.6))); albedo.assign(mix(albedo, mix(vec3(0.62, 0.69, 0.77).mul(n4.mul(0.26).add(0.84)), vec3(0.4, 0.45, 0.49).mul(n4.mul(0.5).add(0.7)), trod.mul(0.75)), lies));
-  albedo.assign(mix(albedo, albedo.mul(0.62), prints.mul(lies).mul(0.8))); rough.assign(mix(rough, mix(0.94, 0.6, trod), lies)); metal.mulAssign(lies.oneMinus()); const EPS = 0.05, hill = vec2(N1(p.add(vec2(EPS, 0)).mul(0.83)).sub(n4), N1(p.add(vec2(0, EPS)).mul(0.83)).sub(n4)).div(EPS).toVar();
-  lean.assign(mix(lean, vec3(hill.x.negate(), 0, hill.y.negate()).mul(0.07).add(vec3(n5.sub(0.5), 0, N1(p.mul(2.9).add(0.5)).sub(0.5)).mul(0.35)), lies.mul(0.9))); const bank = lies.mul(lies.oneMinus()).mul(4); shade.assign(mix(shade, 1, lies).mul(bank.mul(0.15).oneMinus()));
+  albedo.assign(mix(albedo, vec3(0.42, 0.48, 0.53), film.mul(0.46).mul(grit.mul(0.65).add(0.35)))); rough.assign(mix(rough, 0.8, film.mul(0.6))); albedo.assign(mix(albedo, mix(mix(vec3(0.5, 0.58, 0.68), vec3(0.7, 0.755, 0.81), smoothstep(0.12, 0.62, wide.b.mul(0.65).add(fine.b.mul(0.35)))).mul(mix(vec3(0.7, 0.81, 0.92), vec3(1), fine.a)).mul(grit.mul(0.1).add(0.95)), vec3(0.4, 0.45, 0.49).mul(n4.mul(0.5).add(0.7)), trod.mul(0.75)), lies));
+  albedo.assign(mix(albedo, albedo.mul(0.62), prints.mul(lies).mul(0.8))); rough.assign(mix(rough, mix(0.94, 0.6, trod), lies)); metal.mulAssign(lies.oneMinus());
+  lean.assign(mix(lean, rut.add(vec3(grit.sub(0.5), 0, grit2.sub(0.5)).mul(0.16).mul(near)), lies.mul(0.95))); const bank = lies.mul(lies.oneMinus()).mul(4); shade.assign(mix(shade, 1, lies).mul(bank.mul(0.15).oneMinus()));
   glow.assign(albedo.mul(wash(W, vec3(0, 1, 0))));
 };
 

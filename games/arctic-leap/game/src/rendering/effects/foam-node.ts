@@ -1,10 +1,11 @@
+import { waterLight } from '../ocean-palette';
 import { Color, DoubleSide } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, positionGeometry,
   positionWorld, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { DAYLIGHT, markShare, underSky, type LightProfile } from '../light';
+import { DAYLIGHT, markShare, type LightProfile } from '../light';
 import { coverStrength, groundLight } from '../picture-mix';
 import type { EffectUniforms } from './materials';
 import { EFFECT_ORIGIN_ATTRIBUTE } from './pool';
@@ -61,7 +62,7 @@ export function foamNodeMaterial(uniforms: EffectUniforms, surfaceHeight: FoamSu
     .add(texture(uniforms.uSprites.value, pattern.mul(2.7).add(0.3)).b.mul(0.35));
   const gone = r.mul(r).mul(0.34).add(u.mul(u).mul(0.42)).add(0.40);
   // WGSL smoothstep requires ordered bounds; express inverse fades explicitly.
-  const color = underSky(light, 1, 1.18, 1.30), share = markShare(light);
+  const color = waterLight(light).foam, share = markShare(light);
   const cover = smoothstep(gone, gone.add(0.16), net)
     .mul(float(1).sub(smoothstep(0.6, 1, r)))
     .mul(float(1).sub(smoothstep(0.7, 1, u)))

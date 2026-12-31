@@ -215,7 +215,7 @@ test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', asyn
     const actualWebGPU = await page.locator('#game canvas').evaluate(canvas => canvas.getContext('webgpu') !== null);
     expect(actualWebGPU).toBe(true);
     const mirror = report.drawn.nodeReflection;
-    // The mirror shows the scene itself, at half the size of the picture that Sharpness allows.
+    // The mirror shows the scene itself, at half the size of the picture that Sharpness allows, and reaches past its sides by 14 percent (MIRROR_WIDER).
     expect(mirror.source).toBe('scene');
     expect(mirror.valid).toBe(true);
     expect(mirror.skipped).toBeGreaterThanOrEqual(0);
@@ -225,7 +225,7 @@ test('GPU-01 playable medium WebGPU draws the scene mirrored on the water', asyn
     const { width, height, share } = report.drawn;
     expect(share).toBeGreaterThanOrEqual(0.6);
     expect(share).toBeLessThanOrEqual(1);
-    expect(mirror.dimensions).toEqual([width, height].map(side => Math.max(1, Math.round(Math.max(1, Math.round(side * share)) * 0.5))));
+    expect(mirror.dimensions).toEqual([width, height].map((side, i) => Math.max(1, Math.round(Math.round(Math.max(1, Math.round(side * share)) * 0.5) * (i ? 1 : 1.14)))));
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
     await page.locator('#game canvas').screenshot({ path: info.outputPath('playable-medium-reflection.png') });

@@ -4,9 +4,11 @@ import { agxToneMapping, cameraPosition, cameraProjectionMatrix, float, Fn, fog,
 import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
+import { sunShadowFilter } from './sun-shadow-filter';
 import { valueNoise2D } from './shaders/noise';
 import { crepuscularFactorNode, shaftGain } from './shaders/crepuscular';
 import { cloudSlabCoverageNode, cloudSlabOpacityNode, cloudSlabSteps } from './shaders/cloud-slab';
+import { horizonNode } from './horizon-node';
 import { daylightHazeNode } from './shaders/atmosphere';
 import { combineMistNode, seaMistOpacityNode } from './shaders/sea-mist';
 export { DAYLIGHT_EXTINCTION, daylightHazeFactor, daylightHazeNode } from './shaders/atmosphere';
@@ -167,7 +169,8 @@ export function createDaylightFog(light: LightProfile = DAYLIGHT, strength: Node
   const amount = enableSeaMist && light.name === 'overcast'
     ? combineMistNode(baseline, seaMistOpacityNode(depth, cameraPosition.y.abs(), positionWorld.y))
     : baseline;
-  return fog(vec3(light.haze.r, light.haze.g, light.haze.b), amount.mul(strength.clamp(0, 1)));
+  // The same air as in front of the land and over the water, not one colour all around.
+  return fog(horizonNode(positionWorld.sub(cameraPosition), light), amount.mul(strength.clamp(0, 1)));
 }
 
 /** Rows of the sphere of the sky, and how many of them, from the top, reach to where it has only one colour left. */
@@ -212,6 +215,7 @@ export function createDaylightSun(quality: Quality, light: LightProfile = DAYLIG
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
   sun.shadow.bias = -0.0001;
+  (sun.shadow as { filterNode?: unknown }).filterNode = sunShadowFilter(quality.name === 'high' ? 16 : 10);
   return sun;
 }
 

@@ -1,4 +1,4 @@
-import { Color, GreaterDepth, LessEqualDepth } from 'three';
+import { Color, CustomBlending, GreaterDepth, LessEqualDepth, OneMinusSrcAlphaFactor, SrcAlphaFactor, ZeroFactor } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { abs, cameraPosition, float, fwidth, max, min, mix, positionLocal, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
 import { MARK_LIGHT } from './cue-light';
@@ -46,7 +46,9 @@ export function createNodeMark(hidden: boolean, share = 1) {
     .mul(smoothstep(0, 0.001, outline));
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false,
     depthFunc: hidden ? GreaterDepth : LessEqualDepth, fog: false, toneMapped: false,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, alphaTest: 0.004 });
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, alphaTest: 0.004,
+    // A mark lowers the alpha of the picture, which is 1 everywhere else: `glare.ts` leaves it out by that.
+    blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneMinusSrcAlphaFactor });
   const paint = mix(color, vec3(MARK_LIGHT.rim.r, MARK_LIGHT.rim.g, MARK_LIGHT.rim.b), dark.mul(float(1).sub(fill)));
   // Wanted is the mixture of the picture colours. The graphics card mixes light, so give it the light behind that mixture.
   const cover = max(fill, dark.mul(0.85)).mul(opacity), wanted = behind(mix(shown(ground), shown(paint), cover)).toVar();
