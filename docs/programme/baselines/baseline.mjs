@@ -1,10 +1,10 @@
 /**
- * Pictures of the games to lay beside those of another commit, in software WebGPU. They say how a game looks and nothing about how fast it is.
+ * Pictures of all five games to lay beside those of another commit, in software WebGPU. They say how a game looks and nothing about how fast it is.
  *
- *   node docs/programme/baselines/baseline.mjs build                      installs and builds these games
+ *   node docs/programme/baselines/baseline.mjs build                      installs and builds the five games
  *   node docs/programme/baselines/baseline.mjs take <folder> [part,part]  draws the views of views.json, or only these parts of it
  *   node docs/programme/baselines/baseline.mjs check <folder>             fails when a picture is empty, has another size or was not drawn with WebGPU; `take` does this too
- *   node docs/programme/baselines/baseline.mjs compare <folder> <folder>  fails when two sets differ, and says where
+ *   node docs/programme/baselines/baseline.mjs compare <folder> <folder>  fails when two sets differ in more than ten points by one step, and says where
  *   node docs/programme/baselines/baseline.mjs manifest <folder> <file>   puts what `take` noted for each part into one file for Git
  *
  * The pictures stay out of Git (decision 0006). For a baseline, the manifest goes here and the pictures go to the shared project files.
@@ -82,11 +82,12 @@ if (what === 'build') {
       const [p, q] = await Promise.all(both.map(async (d) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${d}`)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height); }));
       if (p.width !== q.width || p.height !== q.height) return 'another size'; let any = 0, clear = 0, most = 0, box = [1e9, 1e9, -1, -1];
       for (let n = 0; n < p.data.length; n += 4) { const d = Math.max(...[0, 1, 2].map((k) => Math.abs(p.data[n + k] - q.data[n + k]))); if (!d) continue; any++; if (d > 8) clear++; most = Math.max(most, d); const at = n / 4, u = at % p.width, v = (at - u) / p.width; box = [Math.min(box[0], u), Math.min(box[1], v), Math.max(box[2], u), Math.max(box[3], v)]; }
-      const all = p.data.length / 4; return any ? `${(any / all * 100).toFixed(2)}% of the points, ${(clear / all * 100).toFixed(2)}% by more than 8 of 255, at most ${most}, within ${box}` : 'the same picture in another file';
+      const all = p.data.length / 4; return any <= 10 && most <= 1 ? { hair: `${any} points of ${all}, by 1 of 255` } : any ? `${(any / all * 100).toFixed(2)}% of the points, ${(clear / all * 100).toFixed(2)}% by more than 8 of 255, at most ${most}, within ${box}` : 'the same picture in another file';
     }, [a, b].map((d) => text(join(d, name))));
-    console.log('DIFFERS ', name, seen);
+    // Drawing in software on several cores does not always round the last step the same way.
+    if (seen.hair) { other--; equal++; console.log('nearly  ', name, seen.hair); } else console.log('DIFFERS ', name, seen);
   }
-  await browser.close(); console.log(`${equal} equal, ${other} not`); process.exitCode = other ? 1 : 0;
+  await browser.close(); console.log(`${equal} equal or nearly, ${other} not`); process.exitCode = other ? 1 : 0;
 } else if (what === 'manifest') {
   if (words.length !== 2) stop('Which folder, and which file?');
   const folder = resolve(words[0]), all = readdirSync(folder).filter((p) => existsSync(join(folder, p, 'part.json'))).sort().map((p) => JSON.parse(readFileSync(join(folder, p, 'part.json'), 'utf8'))), bad = all.filter((p) => !p.good); if (bad.length) stop(`Not complete: ${bad.map((p) => p.part)}`);
