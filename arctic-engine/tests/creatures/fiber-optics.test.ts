@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIBER_OPTICS as c, fiberAzimuth } from '../src/rendering/shaders/fiber-optics';
+import { FIBER_OPTICS as c, fiberAzimuth } from '../../creatures/fiber-optics.ts';
 
 describe('AR-04 fiber radial response', () => {
   it('distinguishes reflection and transmission about the same fiber axis', () => {
