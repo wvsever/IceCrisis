@@ -24,7 +24,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only |
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | In progress: movement and coat of Arctic Leap ([#981](https://github.com/wvsever/IceCrisis/pull/981)), one driver ([#997](https://github.com/wvsever/IceCrisis/pull/997)) and the bear of the games on foot are in the engine. One coat for near (simulated locks, also of Ice Race) and far (layers). Next: Arctic Leap on it, with GM-01 |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | - |
-| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | - |
+| [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Steps 1 to 5: the client in parts [#984](https://github.com/wvsever/IceCrisis/pull/984), one loader and one Vite plugin for models, sound, keys, mouse and camera shake in the engine. Clear view stays in two games: [why](../../arctic-engine/camera/README.md) |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 |
 | [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 |

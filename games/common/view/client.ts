@@ -42,9 +42,9 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     ping: (from, what, x, z) => hud.ping(from, what, x, z, session.player(from)?.name ?? '', now), net: (text) => { get('net').textContent = text; }, ended: quit,
   });
   const lobby = new Lobby(game, session, {
-    enter, quit, retry: () => { forget(); location.reload(); }, release: () => input.clear(), touched: () => sound.start(), volume: (part) => { sound.level = part; },
+    enter, quit, retry: () => { forget(); location.reload(); }, release: () => input.held.clear(), touched: () => sound.start(), volume: (part) => { sound.level = part; },
   });
-  const input = new Input({
+  const input = new Input(() => get('view'), {
     playing: () => session.playing, away: () => lobby.away, aside: (on) => lobby.aside(on), touched: () => sound.start(), ping: (what) => session.send({ t: 'ping', what }),
     mute: () => { sound.mute(!sound.muted); hud.say(sound.muted ? 'Sound off' : 'Sound on'); }, watch: (step) => { if (!isOut()) return false; watch(step); return true; }, turn: (x, y) => { follow.turn(x, y); follow.free = 2.5; },
   });
@@ -96,7 +96,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     });
     for (const [k, v] of views) if (Number(k.split(':')[0]) >= all.length) { stage.scene.remove(v.root); v.dispose(); views.delete(k); }
 
-    const { watched } = follow; if (live && all[watched]) follow.behind(poseOf(watched), all[watched].walker, watched === mine, input, seconds); else follow.around(game.look, now, calm);
+    const { watched } = follow; if (live && all[watched]) follow.behind(poseOf(watched), all[watched].walker, watched === mine, input.held, seconds); else follow.around(game.look, now, calm);
     if (still) follow.hold(still.eye, still.at, still.fov);
     camera.updateMatrixWorld();
     const wide = get('menu').hidden || innerWidth < 900 ? 0 : get('menu').clientWidth; if (wide) camera.setViewOffset(innerWidth + wide, innerHeight, 0, 0, innerWidth, innerHeight); else if (camera.view?.enabled) { camera.aspect = innerWidth / innerHeight; camera.clearViewOffset(); } // The offset had changed the shape of the picture.
@@ -133,6 +133,6 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   if (debug) (window as unknown as { game: unknown }).game = {
     get room() { return session.room; }, get still() { return still; }, set still(v: typeof still) { still = v; frames = 0; }, get me() { return session.me; }, get pilot() { return session.pilot; }, get camera() { return camera; }, turn: (x: number, y: number) => follow.turn(x, y), get stage() { return stage; }, get renderer() { return graphics?.renderer; },
     get graphics() { return { backend: null, requested, reason: '', gpu: '', ...(graphics && describe(graphics)), frames, failure, fault, ratio: ratio(), quality: quality(), land }; },
-    /** Plays by itself, for checks. */ press: (codes: string[]) => { input.clear(); for (const c of codes) input.held.add(c); }, face: (a: number) => { follow.yaw = a; follow.free = 9; }, get pitch() { return follow.pitch; }, set pitch(v: number) { follow.pitch = v; },
+    /** Plays by itself, for checks. */ press: (codes: string[]) => { input.held.clear(); for (const c of codes) input.held.press(c); }, face: (a: number) => { follow.yaw = a; follow.free = 9; }, get pitch() { return follow.pitch; }, set pitch(v: number) { follow.pitch = v; },
   };
 }
