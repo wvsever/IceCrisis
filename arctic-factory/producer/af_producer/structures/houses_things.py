@@ -91,24 +91,29 @@ def skis(k, u, y=0.0, z=.05, tint=(.62, .30, .16), poles=True):
         x = u + .24 + i * .06; _tube(k, [(x, y, z + .2), (x + .05, y + 1.25, z)], .008, (.7, .7, .72)); k.cylinder((x + .004, y + .1, z + .19), (x + .004, y + .108, z + .19), .045, "moulded", DARK, .2, 8)
 
 
-def sled(k, u, y=0.0, z=.08, length=2.3):
-    """Dog sled put upright against a wall, runners outwards."""
+def sled(k, x, y, z, turn=0.0, length=2.2):
+    """Dog sled standing on the snow at (x, y, z), its curved runners towards the turned +X; not in a wall frame."""
     if k.detail == 2:
         return
-    wood = (.80, .66, .48)
-    with k.at((u, y, z), pitch=-9), k.at((0, 0, .2)):
+    wood = (.74, .60, .43); bar = lambda a, b, w, h, up=(0, 1, 0): k.beam(a, b, w, h, TIMBER, wood, .45, up=up, caps=k.detail == 0)
+    with k.at((x, y - .02, z), -turn):
+        l = length / 2
         for s in (-1, 1):
-            pts = [(s * .3, 0, .10), (s * .3, length - .35, .10), (s * .3, length - .12, .06), (s * .3, length, -.05)]
-            for p, q in zip(pts[::1 if k.detail == 0 else 3], pts[1:] if k.detail == 0 else pts[3:]):
-                k.beam(p, q, .035, .13, TIMBER, wood, .45, up=(0, 0, 1))
-            if k.detail == 0:                                          # uprights at the rear and the steel under the runner
-                k.beam((s * .27, .28, 0), (s * .25, .06, -.40), .035, .05, TIMBER, wood, .4)
-                k.beam((s * .3, 0, .168), (s * .3, length - .35, .168), .035, .006, "metal", STEEL, .6)
-        for i in range(16 if k.detail == 0 else 4):
-            k.box((0, .15 + i * (length - .5) / (15 if k.detail == 0 else 3), .01), (.7, .098, .025), TIMBER, tuple(c * k.rand(("sl", i), .85, 1.1) for c in wood), .45, "x")
-        if k.detail == 0:
-            k.beam((-.3, .05, -.39), (.3, .05, -.39), .04, .04, TIMBER, wood, .4)
-            k.rope((-.28, 1.5, .03), (.28, .3, .03), .0, .012, "moulded", (.24, .33, .42), .5, 4, 5); k.rope((.28, 1.5, .03), (-.28, .3, .03), .0, .012, "moulded", (.24, .33, .42), .5, 4, 5)
+            line = [(-l, .07, s * .3), (l - .45, .07, s * .3), (l - .15, .12, s * .3), (l, .24, s * .3), (l - .05, .34, s * .3)]
+            for p, q in zip(line, line[1:]) if k.detail == 0 else ((line[0], line[2]), (line[2], line[3])):
+                bar(p, q, .04, .12)
+            bar((-l + .35, .1, s * .28), (-l + .02, .98, s * .24), .035, .05, (1, 0, 0))            # the uprights one steers by
+            if k.detail == 0:
+                bar((-l + .06, .86, s * .245), (-l + .8, .20, s * .28), .03, .035)
+        bar((-l + .02, .97, -.29), (-l + .02, .97, .29), .04, .04)
+        if k.detail:
+            k.box((-.1, .19, 0), (length - .75, .03, .68), TIMBER, wood, .45, "z"); return
+        for i in range(9):
+            q = -l + .22 + i * (length - .72) / 8; k.box((q, .19, 0), (.13, .025, .70), TIMBER, tuple(c * k.rand(("sl", i), .85, 1.1) for c in wood), .45, "z")
+        k.pipe([(-.55, .26, -.2), (.35, .26, -.17), (.42, .27, .18), (-.5, .27, .21)], .10, "moulded", (.23, .31, .36), .5, 8, closed=True)      # rolled hides and tarpaulin
+        for q in (-.3, .15):
+            k.rope((q, .2, -.36), (q, .2, .36), -.21, .011, "moulded", (.60, .52, .34), .5, 8, 5)
+        pillow(k, (-.1, .335, 0), (.75, .42), .07, "sled")
 
 
 def hatch(k, u, y, w=.85, h=.62, tint=(.40, .36, .32), out=-.045):

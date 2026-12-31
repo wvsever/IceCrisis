@@ -7,6 +7,7 @@ import numpy as np
 from ..mesh import unit
 
 SNOW, FLOWN = "snow", (.93, .95, .98)
+RIM = .25                           # a drift dives this far below the ground before its skirt begins
 
 
 def noise(k, key, x, y):
@@ -37,6 +38,51 @@ def sheet(k, p, surface=SNOW, tint=FLOWN, wear=.1, keep=None):
     for c in range(4):
         np.add.at(n, q[:, c], fn)
     k.add(v, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), unit(n + [0, 1e-9, 0]), v[:, [0, 2]], surface, tint, wear)
+
+
+def cut(k, top, base, g, keep=None, round_=.8, rows=1):
+    """The part of a grid where g > 0, cut along the true line g = 0, with a wall from there down to `base`.
+
+    A sheet that merely dips below its bed ends in the steps of its grid; this one ends in a smooth line and shows its
+    thickness. `top` and `base` are (rows, columns, 3); `round_` bends the light over the rim. `rows` divides the wall.
+    """
+    R, C = g.shape; i = np.arange(R * C).reshape(R, C); v, w, e = top.reshape(-1, 3), base.reshape(-1, 3), np.asarray(g, float).reshape(-1)
+    q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+    if keep is not None:
+        q = q[keep.reshape(-1)[q].any(1)]
+    q = q[(e[q] > 0).any(1)]
+    if not len(q):
+        return
+    fn = np.cross(v[q[:, 2]] - v[q[:, 0]], v[q[:, 3]] - v[q[:, 1]]); n = np.zeros_like(v)
+    for c in range(4):
+        np.add.at(n, q[:, c], fn)
+    n = unit(n + [0, 1e-9, 0]); tri = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); inside = (e[tri] > 0).sum(1)
+    out = [tuple(t) for t in tri[inside == 3]]; at, ends, rims = {}, [], []
+    def cross(a, b):
+        a, b = (a, b) if a < b else (b, a)
+        if (a, b) not in at:
+            at[a, b] = len(ends); ends.append((a, b, float(np.clip(e[a] / (e[a] - e[b]), .02, .98))))
+        return len(v) + at[a, b]
+    for t in tri[(inside > 0) & (inside < 3)].tolist():
+        poly, on = [], []
+        for a, b in zip(t, t[1:] + t[:1]):
+            if e[a] > 0:
+                poly.append(a)
+            if (e[a] > 0) != (e[b] > 0):
+                poly.append(cross(a, b)); on.append((poly[-1], e[a] > 0))
+        out += [(poly[0], poly[j], poly[j + 1]) for j in range(1, len(poly) - 1)]
+        rims.append((on[0][0], on[1][0]) if on[0][1] else (on[1][0], on[0][0]))
+    if ends:
+        a, b, f = (np.array(x) for x in zip(*ends)); f = f[:, None]; m = len(v)
+        t, u, nn = v[a] + (v[b] - v[a]) * f, w[a] + (w[b] - w[a]) * f, n[a] + (n[b] - n[a]) * f
+        r = np.array(rims) - m; side = np.zeros_like(t); face = np.cross(u[r[:, 0]] - t[r[:, 0]], u[r[:, 1]] - t[r[:, 0]]) + np.cross(u[r[:, 1]] - t[r[:, 0]], t[r[:, 1]] - t[r[:, 0]])
+        for c in range(2):
+            np.add.at(side, r[:, c], face)
+        side = unit(side); c = len(t); wall = np.concatenate([np.stack([r[:, 0], r[:, 0] + c, r[:, 1] + c], 1), np.stack([r[:, 0], r[:, 1] + c, r[:, 1]], 1)])
+        p = np.concatenate([t + (u - t) * j / rows for j in range(rows + 1)]); nw = np.concatenate([side + nn * round_ * .5, *[side] * rows])
+        k.add(p, np.concatenate([wall + j * c for j in range(rows)]), unit(nw), p[:, [0, 2]], SNOW, FLOWN, .1)
+        v, n = np.concatenate([v, t]), np.concatenate([n, unit(nn + side * round_)])
+    k.add(v, np.array(out), n, v[:, [0, 2]], SNOW, FLOWN, .1)
 
 
 def pillow(k, centre, size, thick, key="p"):
@@ -80,21 +126,20 @@ def roof_snow(k, b):
     key = f"snow/{b.w}/{b.l}/{b.floor}"; n = lambda salt, x, y: noise(k, key + salt, x + 50, y + 50)
     n1, n2, n3 = n("a", s / 1.9, z / 2.3), n("b", s / .8, z / .9), n("c", s / .33, z / .42) if d == 0 else .5
     want = np.where(s > 0, *covers); want = want + (max(covers) - want) * (1 - smooth(0, .8, A)) * .6
-    g = want * 1.9 - .85 + (n1 - .5) * 1.3 + (n2 - .5) * .25 + .3 * (A / L - .5)
+    g = want * 1.9 - .85 + (n1 - .5) * 1.3 + (n2 - .5) * .14 + .3 * (A / L - .5)
     windward = np.sign(covers[1] - covers[0])                       # the slope with less snow faces the wind
     if windward and len(b.sides) == 2 and big == 1:
         strip = 2.3 * n("r", z * 0, z / 1.7) - .95                  # width of the bare strip under the ridge
-        g = np.where(side == windward, np.minimum(g, (A - strip) * 1.6 + (n2 - .5) * .7), g)
+        g = np.where(side == windward, np.minimum(g, (A - strip) * 1.6 + (n2 - .5) * .4), g)
     for x, zz, r in b.melt:                                         # a hollow round the chimney, and the wet track below it
         c = s * np.cos(a) - x; low = np.maximum(0, c * np.sign(x or 1)); w = np.hypot(np.minimum(c * np.sign(x or 1), 0), z - zz)
         g = np.minimum(g, (np.where(low > 0, np.hypot(np.maximum(0, low - r), (z - zz) * (1 + .1 * low)), w) / r - 1) * 1.2 + (n2 - .5) * .5)
-    thin = 1.0
-    for which, z0, z1, crown in b.slides:                            # wider below; streaks of old snow stay frozen to the roofing
-        wob = (n2 - .5) * .7 + (n3 - .5) * .22
-        fan = .16 * np.maximum(A - crown, 0)
-        ins = np.minimum(np.minimum(z - z0 + wob + fan, z1 - z - wob * .8 + fan * .6), A - crown - (n("k", z * 0, z / .7) - .5) * .9)
-        g = np.where(side == which, np.minimum(g, -ins * 5), g); rest = (n("w", s / 1.1, z / .42) - .66) * 1.3
-        old = (side == which) & (ins > .1) & (A < L - .15) & (rest > g); g = np.where(old, rest, g); thin = np.where(old, .22, thin)
+    slab = np.full(s.shape, .07)                                     # height of the broken edge; where the wind wore the snow away it thins out
+    for which, z0, z1, crown in b.slides:                            # a scar with an arched crown, wavering flanks, wider below
+        u = (z - (z0 + z1) / 2) / (z1 - z0) * 2; low = np.maximum(A - crown, 0)
+        left, right = ((n(c, A / 1.25, z * 0 + 7) - .5) * .9 for c in "ij"); rough = (n2 - .5) * .22 + (n3 - .5) * .10
+        ins = np.minimum(np.minimum(z - z0 + left + .24 * low, z1 - z + right + .13 * low), (A - crown) * .9 - .42 * u * u - (n("k", z * 0, z / .8) - .5) * .7) + rough
+        near = (side == which) & (g > -ins * 3); g = np.where(side == which, np.minimum(g, -ins * 3), g); slab = np.where(near, .55 * smooth(-.05, .5, A - crown + .4), slab)
     # the lip: how far the snow stands over the roofing at the eaves and at the verges
     chip = lambda q, salt, size: np.vectorize(lambda j, o: k.rand((key, salt, int(j), int(o))))(np.floor(q / size + .35 * np.sin(q * 2.1)).astype(int), side)
     c1 = chip(z, "chip", .95 * big)
@@ -114,8 +159,7 @@ def roof_snow(k, b):
         at = L * .55 + (n("t", z * 0, z / 1.6) - .5) * 1.1             # a tension crack across the deeper slope, open for part of its length
         gap = np.exp(-((A - at) / .085) ** 2) * smooth(.42, .6, n("u", z * 0, z / 1.9)) * (side != windward) if d == 0 else 0
         creep = creep * (1 - .75 * gap) + np.where(side != windward, .16 * smooth(-.1, .1, A - at), 0)
-    h = T * (1 + lumps) * creep * full * thin * np.where(g > 0, np.tanh(5 * g), 5 * g)      # crosses the roof surface in a clean line
-    h = np.maximum(h, -.7 * b.thick); pull = (1 - smooth(0, .25, g)) * (ov + lap + .2)
+    h = T * (1 + lumps) * creep * full * (slab + (1 - slab) * np.tanh(3.5 * np.maximum(g, 0))); pull = (1 - smooth(0, .25, g)) * (ov + lap + .2)
     A2 = np.minimum(A2, L + ov + .2 - pull); z2 = np.clip(z2, za - ov - .2 + pull, zb + ov + .2 - pull)
     if d < 2:                                                        # underside of the overhang
         pad = lambda q: np.pad(q, 1, mode="edge")
@@ -124,11 +168,12 @@ def roof_snow(k, b):
     top = b.thick + (.026 if d == 0 else .01)
     lean = smooth(0, .45, A2) * a                                    # the ridge of the drift is round
     out = np.maximum(0, A2 - L); beyond = np.maximum(0, np.maximum(za - z2, z2 - zb))
-    x = A2 * np.cos(a) + top * np.sin(a) * smooth(0, .1, A2) + h * np.sin(lean) - out * .25 * np.cos(a)
-    y = b.ridge - A2 * np.sin(a) + top / np.cos(a) - top * (1 / np.cos(a) - np.cos(a)) * smooth(0, .1,
-        A2) + h * np.cos(lean) * (1 + .25 * (1 - smooth(0, .4, A2))) - out * .45 - 1.2 * beyond ** 1.5        # the lip sags
-    p = np.stack([x * side, y, z2], -1)
-    sheet(k, p.transpose(1, 0, 2)[::-1], keep=(g > 0).T[::-1])
+    def lay(h):
+        x = A2 * np.cos(a) + top * np.sin(a) * smooth(0, .1, A2) + h * np.sin(lean) - out * .25 * np.cos(a)
+        y = b.ridge - A2 * np.sin(a) + top / np.cos(a) - top * (1 / np.cos(a) - np.cos(a)) * smooth(0, .1,
+            A2) + h * np.cos(lean) * (1 + .25 * (1 - smooth(0, .4, A2))) - out * .45 - 1.2 * beyond ** 1.5        # the lip sags
+        return np.stack([x * side, y, z2], -1).transpose(1, 0, 2)[::-1]
+    cut(k, lay(h), lay(np.minimum(h, -.035)), g.T[::-1])
     icicles(k, b, za, zb)
 
 
@@ -157,7 +202,10 @@ def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift"
     """Blown snow round a footprint of rectangles (x0, z0, x1, z1), as one height field that ends below the ground.
 
     `wind` is the direction (x, z) it comes from. `paths` are ([(x, z), ...], half width), shovelled down to trodden snow
-    with a ridge on either side; `heaps` are ([(x, z), ...], radius, height) of snow that fell off a roof.
+    with broken lumps on either side; `heaps` are ([(x, z), ...], radius, height) of snow that fell off a roof. From its
+    rim a skirt runs on outwards and down, buried on level ground, for places where the ground falls away. It is steeper (63
+    degrees) than the 52 of a rock fill, or it would never meet the side of one.
+    Returns the height of the snow as a function of (x, z).
     """
     r = np.array(rects, float); far = reach * 1.35 + .3
     lo, hi = r[:, :2].min(0) - far, r[:, 2:].max(0) + far
@@ -181,6 +229,7 @@ def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift"
     h = H * (lee * fill + (1 - lee) * .75 * moat) + .10 * (mid - .5) * smooth(0, .3, d) + .025 * (fine - .5)
     h = h + ((mid - .5) * .34 + (fine - .5) * .16) * smooth(W * .45, W, d)      # a frayed rim
     h = h - .05 - .5 * smooth(W * .75, W * 1.2 + .25, d) - .6 * smooth(reach, reach * 1.35, d)
+    edge = np.zeros(X.shape, bool); edge[[0, -1]] = True; edge[:, [0, -1]] = True
     for p, w, top in heaps:                                         # lumps of old roof snow, sharp where they broke
         q = _segments(p, X, Z); lump = .45 + .55 * mid + .5 * np.abs(fine - .5) * 2 * smooth(1, .5, q / w)
         h = np.maximum(h, top * np.clip(1 - (q / w) ** 2, -.8, 1) * lump)
@@ -188,11 +237,16 @@ def drifts(k, rects, wind, height=.6, reach=1.5, paths=(), heaps=(), key="drift"
         ends = [np.array(e, float) for e in p]; ends[0] = ends[0] * 1.6 - ends[1] * .6; e = ends[-1] - ends[-2]
         ends[-1] = ends[-1] + e / np.hypot(*e) * 2.5                   # carved on past its end, so that the ridges stay open there
         q = _segments(ends, X, Z) + (mid - .5) * .16; bed = _segments(p, X, Z) + (mid - .5) * .66
-        h = np.maximum(h, .20 * np.clip(1 - (bed / (w + .85)) ** 2, -3, 1) * (.7 + .6 * fine))      # what the shovel left on bare rock
-        h = h + .20 * (.2 + mid) * np.exp(-((q - w - .3) / .17) ** 2) * smooth(-.2, .1, h); h = np.minimum(h, -.22 + (h + .22) * smooth(w - .1, w + .16, q))
-    sheet(k, np.stack([X, h, Z], -1), keep=(h > -.55) & (sd > -1.6 * step))
+        h = np.maximum(h, np.clip(1 - (bed / (w + .6)) ** 2, -3, 1) * .13 * (1.7 * mid + .9 * fine - .55) - .03)      # what the shovel left on bare rock
+        h = h + .17 * smooth(.45, .75, .6 * mid + .4 * fine) * np.exp(-((q - w - .3) / .2) ** 2) * smooth(-.05, .2, h); h = np.minimum(h, -.22 + (h + .22) * smooth(w - .1, w + .16, q))
+    soft = h                                                         # the skirt follows the broad shape of the rim, not its fraying
+    for _ in range((6, 2, 1)[k.detail]):
+        e = np.pad(soft, 1, mode="edge"); soft = (e[:-2, 1:-1] + e[2:, 1:-1] + e[1:-1, :-2] + e[1:-1, 2:] + 2 * soft) / 6
+    dz, dx = np.gradient(soft, Z[:, 0], X[0]); s = np.maximum(np.hypot(dx, dz), 1e-6)
+    cut(k, np.stack([X, h, Z], -1), np.stack([X - dx / s * 2.0, h * 0 - RIM - 4.0, Z - dz / s * 2.0], -1), np.where(edge, -.01, h + RIM), sd > -1.6 * step, rows=(2, 1, 1)[k.detail])
     for i, (p, w) in enumerate(paths):
         trail(k, p, w, f"{key}{i}")
+    return lambda x, z: float(h[np.abs(Z[:, 0] - z).argmin(), np.abs(X[0] - x).argmin()])
 
 
 def trail(k, points, half, key):
@@ -202,7 +256,7 @@ def trail(k, points, half, key):
     p = np.array(points, float); leg = np.linalg.norm(np.diff(p, axis=0), axis=1); far = np.concatenate([[0], np.cumsum(leg)])
     s = np.arange(0, far[-1] + .06, .075); c = np.linspace(-1, 1, 15); mid = np.stack([np.interp(s, far, p[:, i]) for i in range(2)], 1)
     t = np.gradient(mid, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); side = np.stack([-t[:, 1], t[:, 0]], 1)
-    S, C = np.meshgrid(s, c * half * 1.15, indexing="ij"); y = .055 + .05 * (noise(k, key + "t", S / .5 + 9, C / .4 + 9) - .5) * 2
+    S, C = np.meshgrid(s, c * half * 1.15, indexing="ij"); y = .02 + .15 * (noise(k, key + "t", S / .55 + 9, C / .4 + 9) - .5)
     y = y - .22 * smooth(.72, 1.1, np.abs(c))[None] - .2 * smooth(far[-1] - .6, far[-1], S)
     for i in range(int(far[-1] / .27)):
         at, off = .15 + i * .27 + k.rand((key, i), -.07, .07), (.12 if i % 2 else -.12) + k.rand((key, i, "o"), -.1, .1)
@@ -211,13 +265,15 @@ def trail(k, points, half, key):
     sheet(k, np.stack([q[..., 0], y, q[..., 1]], -1).transpose(1, 0, 2)[::-1])
 
 
-def lumps(k, points, spread, count, key, size=.16):
-    """Blocks of packed snow that lie where a slide came to rest."""
+def lumps(k, lie, points, spread, count, key, size=.16):
+    """Blocks of packed snow that lie where a slide came to rest; `lie` is what drifts() returned."""
     if k.detail:
         return
     p = np.array(points, float)
     for i in range(count):
         t = k.rand((key, i, "t")) * (len(p) - 1); j = int(t); q = p[j] + (p[j + 1] - p[j]) * (t - j)
         x, z = q + (k.rand((key, i, "x"), -spread, spread), k.rand((key, i, "z"), -spread, spread)); r = size * k.rand((key, i, "r"), .35, 1.2)
-        with k.at((x, r * .25, z), k.rand((key, i, "y"), 0, 360), k.rand((key, i, "p"), -25, 25), scale=(1, .7, k.rand((key, i, "l"), .7, 1.3))):
+        if lie(x, z) < .04:                                       # off the heap: the ground there may be lower
+            continue
+        with k.at((x, lie(x, z) + r * .2, z), k.rand((key, i, "y"), 0, 360), k.rand((key, i, "p"), -25, 25), scale=(1, .7, k.rand((key, i, "l"), .7, 1.3))):
             k.lathe([(0, -r), (r * .9, -r * .7), (r, r * .3), (r * .7, r * .75), (0, r * .85)], SNOW, FLOWN, .1, 6, crease=28)

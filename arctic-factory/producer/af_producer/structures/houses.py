@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 import numpy as np
 from . import houses_things as things
-from .houses_snow import FLOWN, SNOW, drifts, lumps, noise, pillow, roof_snow, sheet, smooth
+from .houses_snow import FLOWN, SNOW, cut, drifts, lumps, noise, pillow, roof_snow, smooth
 from .kit import Part
 
 BOARDS, TIMBER = "painted-boards", "timber"
@@ -314,6 +314,7 @@ def room(k, o, u0, u1, v0, v1, z, behind, lit, cloth, key, lived):
     k.add(p, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.broadcast_to((0, 0, 1.0), p.shape), p[:, :2] * (1, -1), "glass", np.clip(tone, 0, 1),
         lit * (.25 + .9 * glow[:, 0]) if lit else 0)
     flat = lambda pts, tint, glow=0.0, dz=.004: k.poly([(x, y, z + dz) for x, y in pts], "glass", tint, glow)
+    solid = lambda pts, tint, dz: k.poly([(x, y, z + dz) for x, y in pts], "moulded", tuple(x * .75 for x in tint), .2)      # glass would grow frost on a leaf
     if 0 < o.curtain < 1 and h > .6:                                 # pleated, drawn aside towards the sill
         c = w * o.curtain / 2; tied = k.rand(f"{key}/tied", .55, 1); m = 5
         for s, e in ((u0, 1), (u1, -1)):
@@ -329,7 +330,7 @@ def room(k, o, u0, u1, v0, v1, z, behind, lit, cloth, key, lived):
         return
     y = v0 + .055
     if lit and pick < .55:                                           # candle arch
-        c = o.u + k.rand(f"{key}/cx", -.1, .1) * w; r = min(.24, w * .3); flat([(c - r, y), (c + r, y), (c + r, y + .03), (c - r, y + .03)], (.30, .17, .09), 0, .010)
+        c = o.u + k.rand(f"{key}/cx", -.1, .1) * w; r = min(.24, w * .3); solid([(c - r, y), (c + r, y), (c + r, y + .03), (c - r, y + .03)], (.30, .17, .09), .010)
         for j in range(7):
             x = c + r * .92 * (j - 3) / 3; e = y + .05 + .15 * (1 - ((j - 3) / 3.6) ** 2)
             flat([(x - .009, y + .03), (x + .009, y + .03), (x + .009, e), (x - .009, e)], (.50, .44, .34), .1, .010)
@@ -343,11 +344,11 @@ def room(k, o, u0, u1, v0, v1, z, behind, lit, cloth, key, lived):
     elif pick < .85 and not lit and pick > .35:                      # pot plants
         for i in range(1 + (pick > .6)):
             c = o.u + (k.rand(f"{key}/px{i}", .10, .3) * (1 if i else -1)) * w; t = k.choice(f"{key}/pot{i}", ((.34, .17, .10), (.42, .42, .40), (.14, .24, .34)))
-            flat([(c - .05, y), (c + .05, y), (c + .065, y + .11), (c - .065, y + .11)], t, 0, .010); r = k.rand(f"{key}/pr{i}", .14, .3)
+            solid([(c - .05, y), (c + .05, y), (c + .065, y + .11), (c - .065, y + .11)], t, .010); r = k.rand(f"{key}/pr{i}", .14, .3)
             for j in range(9):
                 a = np.pi * (.1 + .8 * j / 8) + k.rand(f"{key}/pa{i}{j}", -.12, .12); l = r * k.rand(f"{key}/pl{i}{j}", .6, 1.15); d = np.array((np.cos(a), np.sin(a))); e = np.array((-d[1], d[0]))
                 at = np.array((c, y + .09)); q = [at, at + d * l * .55 - e * l * .13, at + d * l, at + d * l * .55 + e * l * .13]
-                g = k.rand(f"{key}/pg{i}{j}", .7, 1.3); flat([tuple(x) for x in q], (.10 * g, .19 * g, .07 * g), 0, .012 + .0004 * j)
+                g = k.rand(f"{key}/pg{i}{j}", .7, 1.3); solid([tuple(x) for x in q], (.14 * g, .26 * g, .10 * g), .012 + .0004 * j)
 
 
 def leaf(k, o, u0, u1, v0, v1, r, wear):
@@ -787,10 +788,11 @@ def greenland_red(k):
     with face(k, b, "L"):
         vents(k, (-2.4, 2.2), .75); dish(k, 3.4, 3.6); oil_tank(k, -.2)
     with face(k, b, "B"):
-        things.sled(k, .05, .05); things.hatch(k, 2.0, .62); things.gas(k, -2.35, .05); things.grille(k, -2.5, 3.3)
-    drifts(k, [(-3.2, -4.1, 3.2, 4.1), (3.2, -.5, 5.4, 3.5)], (-1, .35), .75, 1.4,
-        [([(4.1, -4.8), (5.0, -5.0), (5.8, -6.0)], .55), ([(4.55, -2.5), (5.0, -3.7), (5.3, -4.9)], .45)], [([(3.72, -2.75), (3.8, -1.5)], .75, .62)])
-    lumps(k, [(3.9, -2.9), (4.0, -1.2)], .45, 9, "fall")
+        things.hatch(k, 2.0, .62); things.gas(k, -2.35, .05); things.grille(k, -2.5, 3.3)
+    lie = drifts(k, [(-3.2, -4.1, 3.2, 4.1), (3.2, -.5, 5.4, 3.5)], (-1, .35), .75, 1.2,
+        [([(4.1, -4.8), (4.9, -5.0), (5.1, -5.8)], .55), ([(4.55, -2.5), (5.0, -3.7), (5.3, -4.9)], .45)], [([(3.72, -2.75), (3.8, -1.5)], .75, .62)])
+    lumps(k, lie, [(3.9, -2.9), (4.0, -1.2)], .45, 9, "fall")
+    things.sled(k, .2, max(lie(.2, 5.3), 0) + .05, 5.3, 4)
 
 
 def greenland_blue(k):
@@ -806,7 +808,7 @@ def greenland_blue(k):
         with face(k, b, "L"):
             oil_tank(k, 1.3); dish(k, -1.6, 3.4); things.grille(k, .9, 3.4)
         with face(k, b, "B"):
-            things.meter(k, 2.55, 2.75, 4.0, .9); things.hatch(k, .9, .72, tint=(.30, .36, .42)); things.grille(k, -2.1, 3.5); things.sled(k, -1.9, .1)
+            things.meter(k, 2.55, 2.75, 4.0, .9); things.hatch(k, .9, .72, tint=(.30, .36, .42)); things.grille(k, -2.1, 3.5)
         with face(k, b, "F"):
             things.gas(k, 2.3, .1); things.ladder(k, -2.75, 0, 3.6)
         with face(k, b, "R"):
@@ -818,9 +820,9 @@ def greenland_blue(k):
         block(k, p, "porch")
         with face(k, p, "L"):
             entrance(k, -.1, 1.45, "out", 1.6, 1.1, "h"); lamp(k, .62, 3.4); things.scraper(k, -.72, 1.43, .85)
-    drifts(k, [(-4.4, -3.1, 4.4, 3.1), (-1.15, -4.8, 1.15, -3)], (.45, -1), .85, 1.35, [([(-4.4, -3.75), (-5.3, -4.0), (-6.0, -5.0)], .55)],
+    lie = drifts(k, [(-4.4, -3.1, 4.4, 3.1), (-1.15, -4.8, 1.15, -3)], (.45, -1), .85, 1.35, [([(-4.4, -3.75), (-5.3, -4.0), (-6.0, -5.0)], .55)],
         [([(-3.1, 3.75), (-1.5, 3.8)], .75, .6)])
-    lumps(k, [(-3.2, 3.9), (-1.4, 3.9)], .45, 8, "fall")
+    lumps(k, lie, [(-3.2, 3.9), (-1.4, 3.9)], .45, 8, "fall")
 
 
 def greenland_yellow(k):
@@ -847,9 +849,9 @@ def greenland_yellow(k):
             block(k, s, "shed")
             with face(k, s, "B"):
                 entrance(k, -1.2, 1.1, "out", 1.1, .5, "", flight=1.0); things.gas(k, .9, .05)
-        drifts(k, [(-3.3, -4.2, 3.3, 4.2), (-5.2, -3.5, -3.2, .1)], (1, .35), .75, 1.35,
+        lie = drifts(k, [(-3.3, -4.2, 3.3, 4.2), (-5.2, -3.5, -3.2, .1)], (1, .35), .75, 1.35,
             [([(-4.3, -4.95), (-5.6, -5.2), (-6.3, -6.0)], .55), ([(-4.5, 2.2), (-4.7, 3.4), (-5.4, 4.6)], .45)], [([(3.95, 1.8), (3.95, 3.1)], .72, .6)])
-        lumps(k, [(4.05, 1.7), (4.05, 3.2)], .4, 9, "fall")
+        lumps(k, lie, [(4.05, 1.7), (4.05, 3.2)], .4, 9, "fall")
     with k.at((.2, 0, -1.55)):                                       # dormer, its floor inside the roof
         d = replace(b, w=2.0, l=3.0, floor=4.35, eave=1.8, pitch=40, over=.18, gable=.2, walls="FRL", ends="F", plinth=None, melt=(), slides=(), weather="F", ice=(.3, .3),
             snow=(.17, 1, 1),
@@ -889,11 +891,11 @@ def greenland_green(k):
         firewood(k, -2.35, -.45, .30, y + .09, .66); things.skis(k, 2.35, y, tint=(.66, .52, .30)); things.scraper(k, 1.42, y, 1.35)
         k.icicles((-2.8, y + 2.42, z1 + .18), (2.8, y + 2.42, z1 + .18), .4, "veranda", .1, .5)
     with face(k, b, "B"):
-        things.sled(k, -.6, .1, 2.5); things.hatch(k, -2.1, .7, tint=(.20, .30, .23)); things.meter(k, -2.55, 2.75, 4.05, .9); things.antlers(k, 0, 3.7)
+        things.hatch(k, -2.1, .7, tint=(.20, .30, .23)); things.meter(k, -2.55, 2.75, 4.05, .9); things.antlers(k, 0, 3.7)
     with face(k, b, "L"):
         oil_tank(k, -.45, 0, 1.4, (.50, .47, .40)); things.grille(k, 2.4, 3.5)
-    drifts(k, [(-3, -3.8, 3, 3.8), (3, -.75, 5.2, 2.95)], (-1, .3), .85, 1.4, [([(-.9, -7.3), (-.6, -8.0), (.1, -9.0)], .55)], [([(3.6, -3.2), (3.6, -1.9)], .72, .62)])
-    lumps(k, [(3.7, -3.3), (3.75, -1.7)], .45, 9, "fall")
+    lie = drifts(k, [(-3, -3.8, 3, 3.8), (3, -.75, 5.2, 2.95)], (-1, .3), .85, 1.2, [([(-.9, -7.3), (-.7, -7.9), (-.4, -8.5)], .55)], [([(3.6, -3.2), (3.6, -1.9)], .72, .62)])
+    lumps(k, lie, [(3.7, -3.3), (3.75, -1.7)], .45, 9, "fall")
     with face(k, b, "F"):
         with k.at((0, 0, 0), 90):                                   # shed roof: the slope that looks away from the wall
             v = replace(b, w=2 * z1 - .1, l=5.7, floor=y + 2.4, eave=.06, pitch=14, over=.3, gable=.18, walls="", melt=(), plinth=None, sides=(-1,),
@@ -974,9 +976,9 @@ def greenland_large(k):
                 k.rail([(s * 1.5, top - .02, .12), (s * 1.5, top - .02, 1.45), (s * 1.5, 0, 1.45 + 5.9 * run)], 1.0, 1.4, "metal", STEEL, .3, 2)
                 lamp(k, s * 1.35, top + 2.25)
             hood(k, 0, top + 2.68, 3.0, 1.25, c); things.sign(k, -1.72, top + 1.5, .52, .74)
-    drifts(k, [(-8, -4.5, 8, 4.5), (-2.2, -5.55, 2.2, -4)], (-.45, 1), 1.0, 1.7,
+    lie = drifts(k, [(-8, -4.5, 8, 4.5), (-2.2, -5.55, 2.2, -4)], (-.45, 1), 1.0, 1.7,
         [([(0, -8.6), (.1, -9.6), (.6, -10.6)], .9), ([(-2.6, 5.35), (-3.6, 5.7), (-4.6, 6.8)], .5), ([(8.75, -5.9), (8.3, -7.4)], .5)], [([(4.1, -5.3), (6.0, -5.3)], .95, .85)])
-    lumps(k, [(3.9, -5.5), (6.3, -5.5)], .55, 14, "fall", .2)
+    lumps(k, lie, [(3.9, -5.5), (6.3, -5.5)], .55, 14, "fall", .2)
 
 
 def norway_farmhouse(k):
@@ -1119,8 +1121,8 @@ def spire(k, half, y, apex, tint, eave=.32, wear=.3, wind=(1, 0)):
         lap = .02 if d == 0 else 0; r0, r1 = prof(a) + lap, max(prof(b), .03); lo, hi = q(r0, y + H * a), q(r1, y + H * b); under = q(r0 - .03, y + H * a)
         for j in range(4):
             c, e, f, g = lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j]; m = max(1, int(2 * r0 / .34)) if d == 0 else 1
-            cut = [0, *[(x + k.rand(f"cut{i}{j}{x}", -.3, .3)) / m for x in range(1, m)], 1]
-            for x, (u, v) in enumerate(zip(cut, cut[1:])):
+            seam = [0, *[(x + k.rand(f"cut{i}{j}{x}", -.3, .3)) / m for x in range(1, m)], 1]
+            for x, (u, v) in enumerate(zip(seam, seam[1:])):
                 tone = tuple(t * k.rand(f"sh{i}{j}{x}", .78, 1.18) for t in tint); drop = np.array((0, k.rand(f"sd{i}{j}{x}", -.028, .008) if d == 0 and i else 0, 0))
                 p0, p1 = c + (e - c) * u + drop, c + (e - c) * v + drop
                 with k.using(snow=.35):
@@ -1132,15 +1134,16 @@ def spire(k, half, y, apex, tint, eave=.32, wear=.3, wind=(1, 0)):
     for c in range(4 if d == 0 else 0):
         k.pipe([q(prof(t) + .02, y + H * t + .01)[c] for t in hips], .038, "metal", (.36, .37, .39), .6, 6)
     out = ((1, 0, 0), (0, 0, -1), (-1, 0, 0), (0, 0, 1)); w = np.array((wind[0], 0, wind[1])) / np.hypot(*wind)
-    T, U = np.meshgrid(np.linspace(-.004, .8, 58) if d == 0 else (-.004, .02, .08, .15, .24, .33, .45)[::d], np.linspace(0, 1, (15, 5, 3)[d]), indexing="ij")
+    T, U = np.meshgrid(np.linspace(-.004, .72, 76) if d == 0 else (-.004, .02, .08, .15, .24, .33, .45) if d == 1 else (-.004, .06, .16, .30), np.linspace(0, 1, (21, 5, 3)[d]), indexing="ij")
     for j, o in enumerate(out):
         face_, lee = np.array(o, float), -float(np.dot(o, w))
-        g = .84 - 3.1 * np.maximum(T, 0) ** .75 + .34 * lee + 1.5 * (noise(k, f"sp{j}", T * 13, U * 2.5) - .5) + .7 * (noise(k, f"sq{j}", T * 34, U * 6) - .5)
+        g = .84 - 3.1 * np.maximum(T, 0) ** .75 + .34 * lee + 1.5 * (noise(k, f"sp{j}", T * 13, U * 1.7 + j) - .5) + .28 * (noise(k, f"sq{j}", T * 40, U * 5) - .5)
         g = np.minimum(g, np.minimum(U, 1 - U) * 9 + .1 - .5 * T); deep = np.where(T < .16, .15 - .55 * T, .05)
-        h = deep * np.where(g > 0, np.tanh(3 * g), 3 * g) * (.7 + .6 * noise(k, f"sr{j}", T * 20, U * 4)); h = np.where(T < 0, -.03, np.maximum(h, -.05))
+        h = deep * (.3 + .7 * np.tanh(3 * np.maximum(g, 0))) * (.7 + .6 * noise(k, f"sr{j}", T * 20, U * 4)); h = np.where(T < 0, -.03, h)
         rr = np.vectorize(prof)(np.maximum(T, 0)) + .035; a, b = (np.array([q(1, 0)[(j + x) % 4] * (1, 0, 1) for x in (0, 1)]))
-        p = (a + (b - a) * U[..., None]) * rr[..., None] + face_ * (h * .8)[..., None]; p[..., 1] += y + H * np.maximum(T, 0) + .02 + h * np.where(T < .16, .9, .45)
-        sheet(k, p, keep=g > 0)
+        def lay(h):
+            p = (a + (b - a) * U[..., None]) * rr[..., None] + face_ * (h * .8)[..., None]; p[..., 1] += y + H * np.maximum(T, 0) + .02 + h * np.where(T < .16, .9, .45); return p
+        cut(k, lay(h), lay(h * 0 - .06), g)
     for (x0, z0), (x1, z1) in (((r, r), (r, -r)), ((r, -r), (-r, -r)), ((-r, -r), (-r, r))):
         k.icicles((x0, y + .01, z0), (x1, y + .01, z1), .45, f"spire{x0:.1f}{z0:.1f}", .09, .45)
 
@@ -1240,9 +1243,9 @@ def church(k):
             hood(k, 0, f + 3.32, 2.3, 1.15, replace(w, paint=white, snow=(.2, 1, 1), ice=(.3, .3))); things.scraper(k, -.95, f - .03, 1.05)
         with face(k, w, "R"):
             things.sign(k, 1.0, f + 1.35, .62, .85)
-    drifts(k, [(-3.5, -4.3, 3.5, 5.1), (-2.4, 4.9, 2.4, 8.7), (-1.6, -7.15, 1.6, -4)], (-1, -.35), .95, 1.6,
+    lie = drifts(k, [(-3.5, -4.3, 3.5, 5.1), (-2.4, 4.9, 2.4, 8.7), (-1.6, -7.15, 1.6, -4)], (-1, -.35), .95, 1.6,
         [([(0, -8.7), (.1, -9.5), (.4, -10.7)], .9), ([(-4.2, 5.85), (-4.8, 6.3), (-5.2, 7.4)], .5)], [([(4.15, 1.7), (4.15, 3.3)], .85, .75)])
-    lumps(k, [(4.3, 1.5), (4.3, 3.6)], .5, 11, "fall", .18)
+    lumps(k, lie, [(4.3, 1.5), (4.3, 3.6)], .5, 11, "fall", .18)
 
 
 def logwall(k, half, y0, rows, step, holes, tint, odd, over=.24):
@@ -1313,9 +1316,8 @@ def hut(k):
     roof(k, b); roof_snow(k, b); flue(k, .55, .9, b.ridge + .75, b.ridge - .9, .075); things.stay(k, .55, .9, b.ridge + .75, b)
     with face(k, b, "F"), k.at((0, 0, .12)):
         things.antlers(k, .1, 2.62, .85); things.shovel(k, .28, .1, .1, (.42, .40, .36)); things.coil(k, 1.42, 1.65, .13)
-    with face(k, b, "L"), k.at((0, 0, .1)):
-        things.sled(k, .5, .1, .12, 2.1)
-    drifts(k, [(-1.7, -2.2, 1.7, 2.2)], (-1, .3), .8, 1.3, [([(.62, -2.6), (.85, -3.9), (.4, -5.0)], .55)])
+    lie = drifts(k, [(-1.7, -2.2, 1.7, 2.2)], (-1, .3), .8, 1.3, [([(.62, -2.6), (.85, -3.9), (.4, -5.0)], .55)])
+    things.sled(k, -3.1, max(lie(-3.1, .3), 0) + .05, .3, 84)
     with face(k, b, "R"):
         firewood(k, .05, 2.0, .46, .16, 1.15)
     with face(k, b, "F"):
