@@ -15,6 +15,10 @@ Planning only. Register issues and reconcile active work before claiming impleme
 | AF-INT | runtime adapters and integration | ARCH + qualified scene; actual WebGPU and isolation |
 | AF-PERF | profiling and performance | Baseline from producers/capture; measured comparable improvements |
 
+## Development priorities
+
+Use the root development-first policy: prioritize usable DEV scenery, game integration and actual screenshots. Run existing free workflows autonomously within bounds. Formal production authority and release qualification are not prerequisites for DEV. Keep technical checks, licensing and immutable revisions; defer PRD activation until explicitly requested.
+
 ## Milestones
 
 - M0: documentation, isolated folders, scoped ownership (this PR).

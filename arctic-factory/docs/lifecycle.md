@@ -10,7 +10,11 @@ Status: the stage registry, resolver, TST receipts, revocations and release guar
 
 Proposed paths: development/assets/<asset-id>/<revision>/ for immutable development content; TST is a receipt naming a revision, not a copied mutable asset; assets/<asset-id>/<revision>/ reserved for authorized production. Stage receipts and registry format are implemented by AF-ARCH; no placeholders in these paths. Development binaries use root verified lossless transfer. Never resolve a stage by directory modification time, latest tag, missing-file fallback or user-supplied path. Explicit DEV/TST selection is permitted only in isolated non-release builds once guards exist; no default game package inclusion or automatic promotion. PRD inventory begins empty.
 
-Independent review must use a distinct authorized identity and original evidence; another agent under the same account is not independently authorized. Maintain defect and revocation records; supersede rather than mutate accepted revisions. A missing, revoked or mismatched dependency fails closed. Production activation and any shared authority design require a separate reviewed decision. A merge of these plans is not activation.
+DEV and TST technical/artistic evidence may be reviewed by another agent using the same owner account; disclose shared identity and never claim independent security authorization. Distinct authorization requirements remain for PRD where applicable. Maintain defect and revocation records; supersede rather than mutate accepted revisions. A missing, revoked or mismatched dependency fails closed. Production activation and any shared authority design require a separate reviewed decision. A merge of these plans is not activation.
+
+## Development-first application
+
+Routine DEV creation, rendering, build, playtesting and iteration are authorized by the [root policy](../../AGENTS.md#development-first-policy--proportionate-controls); no per-run owner approval or production authority is needed. TST nominations require evidence and tested packaging isolation. PRD and release authorization are unchanged.
 
 ## Use in development builds of the games
 

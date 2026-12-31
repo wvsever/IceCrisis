@@ -1,5 +1,7 @@
 # REF-03 security gate and owner qualification (31 December 2026)
 
+> Historical implementation record. The [revised trusted-writer DEV decision](intake-security-decision.md) supersedes the earlier enterprise-isolation and separate-owner-activation requirements below. Preserve observed limitations and useful tests; apply the current [practical controls](security.md) and [smoke criteria](acceptance-criteria.md). The existing code remains disabled until its tested integration PR enables it.
+
 **BLOCKED — no live request executor authority.** This increment introduces a read-only preflight and adversarial fixtures, not a protected transport. Never use a successful preflight as admission. The execution gate always denies; the approved identity list is empty. No secrets, token grants, branch changes or live requests.
 
 ## Observed configuration
