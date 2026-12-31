@@ -4,16 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: 'Experiment suite (reduced samples are diagnostic only)'
+        description: 'Experiment suite (quality changes are diagnostic only)'
         type: choice
         options:
           - persistence
           - sampling-threads
           - parallel-workers
+          - denoise-adaptive
         default: persistence
   push:
     branches:
-      - perf/02-parallel-inspection
+      - perf/02-denoise-adaptive
     paths:
       - '.github/workflows/arctic-perf02-render-qualification.yml'
       - 'games/arctic-leap/factory/pb11_render_benchmark.py'
@@ -36,7 +37,7 @@ jobs:
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
       SOURCE_HEAD: '5fed6fa04f7a75893c827d785e270477f853a407'
       SOURCE_ARTIFACT: '18250150747'
-      EXPERIMENT_SUITE: ${{ inputs.suite || 'parallel-workers' }}
+      EXPERIMENT_SUITE: ${{ inputs.suite || 'denoise-adaptive' }}
       SOURCE_ARCHIVE_SHA256: '6d19add739ce3254de299fa31eb43603e86cbf1e6f09bf11bfea7b9403cde3bd'
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +116,7 @@ jobs:
             persistence) trials=(forward reverse no-persistence) ;;
             sampling-threads) trials=(samples-4 samples-2 threads-2) ;;
             parallel-workers) trials=(parallel-forward parallel-reverse) ;;
+            denoise-adaptive) trials=(denoise-off denoise-fast adaptive-relaxed) ;;
             *) echo 'Unknown experiment suite' >&2; exit 1 ;;
           esac
           printf '%s\n' "${trials[@]}" > "$evidence/trials.txt"
@@ -124,6 +126,9 @@ jobs:
             script=pb11_render_benchmark.py
             if [[ "$trial" == parallel-* ]]; then script=pb11_parallel_render_benchmark.py; fi
             if [[ "$trial" == parallel-reverse ]]; then args+=(--candidate-first); fi
+            if [[ "$trial" == denoise-off ]]; then args+=(--candidate-denoise off --disable-persistent); fi
+            if [[ "$trial" == denoise-fast ]]; then args+=(--candidate-denoise fast-prefilter --disable-persistent --candidate-first); fi
+            if [[ "$trial" == adaptive-relaxed ]]; then args+=(--candidate-adaptive relaxed --disable-persistent); fi
             if [[ "$trial" == samples-4 ]]; then args+=(--candidate-samples 4); fi
             if [[ "$trial" == samples-2 ]]; then args+=(--candidate-samples 2 --candidate-first); fi
             if [[ "$trial" == threads-2 ]]; then trial_threads=$((threads < 2 ? threads : 2)); fi

@@ -53,8 +53,8 @@ window.capturePanorama = async o => {
   }
   const report = runtime.report(), { columns, rows, reach } = o, texels = columns * rows;
   if (report.errors.length) throw new Error(report.errors.join('; '));
-  // Sunlight of `light.sunIlluminanceLux` on white, evenly scattering ground becomes 1.
-  const unit = Math.PI / (light.sunIlluminanceLux * report.lighting.exposure);
+  // White, evenly scattering ground becomes 1 under this illuminance: that of the sun, unless the sky outshines it.
+  const unit = Math.PI / ((o.white ?? light.sunIlluminanceLux) * report.lighting.exposure);
   const colour = new Uint8Array(texels * 3), data = new Uint8Array(texels * 3); let clipped = 0, covered = 0;
   const spread = Math.max(1, height / (2 * Math.tan(faces[0].verticalFovDegrees * Math.PI / 360)) / (rows / reach));
   const n = Math.max(1, Math.ceil(spread));

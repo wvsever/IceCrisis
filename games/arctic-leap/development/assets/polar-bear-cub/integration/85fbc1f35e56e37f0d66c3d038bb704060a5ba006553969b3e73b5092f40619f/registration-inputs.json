@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "variant": "frost",
+  "assemblyCommit": "5fed6fa04f7a75893c827d785e270477f853a407",
+  "registrationBase": "58e83e04b453603c9f70f34dc1bb27e0ca7abcb1",
+  "assemblyRun": 52770737396,
+  "artifactId": 18250150747,
+  "archiveSHA256": "6d19add739ce3254de299fa31eb43603e86cbf1e6f09bf11bfea7b9403cde3bd",
+  "assemblyTools": [
+    {
+      "path": "games/arctic-leap/factory/pb11_assemble.py",
+      "sha256": "65144661b13751d6aa5cba88696103c4223f0202222618a7a57b7e9dbb2008ff"
+    },
+    {
+      "path": "games/arctic-leap/factory/pb11_qualify_assembly.py",
+      "sha256": "859afd443a5a639bfd790023d5433257872170f19d2b70dd7f4bf9d27606ce73"
+    },
+    {
+      "path": "games/arctic-leap/factory/produce.py",
+      "sha256": "c215a4599c5d2ea5f98cdbf14f9c763bf64c6e86239d6a6ddb4ddfe032610917"
+    },
+    {
+      "path": "games/arctic-leap/factory/pb11_compatibility.cjs",
+      "sha256": "0b7b0dd7dbb45017c1bce83031a5b77b9b0fc157f1d7d19fdd4515a4305e9243"
+    }
+  ],
+  "derivativeTools": [
+    {
+      "path": "games/arctic-leap/factory/derive_lods.cjs",
+      "sha256": "ee344deb64c6036102da9c743491eab63732a12ca90ac8e2b3f676ead802a22c"
+    },
+    {
+      "path": "games/arctic-leap/factory/optimize_glb.cjs",
+      "sha256": "d8d10f58bf2cea468d4251c50e6f84fccd2f484f1cfcb5dd0a2634d759883389"
+    },
+    {
+      "path": "games/arctic-leap/factory/validate.cjs",
+      "sha256": "adee644d1553b0d8a4e86dd782d06f58ba77cf255f35725ff856d574a32e3ad8"
+    },
+    {
+      "path": "games/arctic-leap/game/package-lock.json",
+      "sha256": "9e65af5f87cbcfc53ff02785526b420183ffe7cb87cf243a409258472fc63626"
+    }
+  ],
+  "componentInputs": [
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-02/torso-v2/adult_body_profile.py",
+      "sha256": "d662a28db03cf937e579fd2c6e44d65bc5e7407eb6269ac095745c2c5eb08801",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-06/shoulder-weights-v1/shoulder_weights.py",
+      "sha256": "9beac53f08605bc36509d779488e565b343450c2a78af84e39d8a5811885c743",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-03/head-v4/head_profile_v4.py",
+      "sha256": "11e506c5ec7736dc6fd971c38d0089e559ab0b41dfa5f0241ab195e187807cc1",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-05/limb-v1/limb_profile.py",
+      "sha256": "07ff96eaa2075bcbbf8400b6dcadf179f1488bdc31fd36a0c44f38e6f4def949",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/finer-cards-v2/card_profile.py",
+      "sha256": "5d58ae4de7864638e9f529786efe47d94797d4b76efa34eb181ef3fb78d224f9",
+      "applied": true
+    },
+    {
+      "path": "games/arctic-leap/development/assets/polar-bear-cub/pb-08/compact-regions-v3/length_profile.py",
+      "sha256": "93d340dd8c3d5f0a55c914a5836ccddf8e999ccbb9a34818ffb8451754334487",
+      "applied": true
+    }
+  ],
+  "producerInputs": [
+    {
+      "path": "games/arctic-leap/factory/producer/audio.py",
+      "sha256": "f26c1458078a3a23a032000bd191126efa5d78018197fa6e6ed31edceb6402f2"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear.py",
+      "sha256": "60c393bdd1e2d198b9cc9eeda525c69fb6e46f9cb0cd8efc3796284d1d16eb79"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_coat.py",
+      "sha256": "93d73e905e39d21d8b164e28f02f6cfb3846af66816b0c57a64e1a53de33f502"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_distal.py",
+      "sha256": "929266fbd52fe5d1e96881224d75920e8b618fa3d5442e4b46314fbeac630507"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_face.py",
+      "sha256": "678b52ade02157560879a48da4eb0ca94091c8cb47661b86b7d709eb9c297e95"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_groom_cards.py",
+      "sha256": "16a6c4986d46ff1e3b2c1709312c0b7519611bc4675dd1789e8ba4ce1a60cdb6"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_groom_rest.py",
+      "sha256": "a580fec543a433afe13d73563d921826185d16cebf77d830e5fb91dea82f7900"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_motion.py",
+      "sha256": "7900dd4e3b7f96d476d9d9e8ecb6583ff308ef644b18add4b1e3831c8929091d"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_pad_material.py",
+      "sha256": "5c49a1508e2e5d72b70d97bd89d0d8dcfeee6a822b3b476187d38e9042fdb09a"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_rig.py",
+      "sha256": "0f7e0ebbec77f7b1d4b1466e7115cdedbc94b93a1658ad8ac591519b91fe4413"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_rig_contract.py",
+      "sha256": "41f922ed2262305e0404b568e2bdb52f385d98a095b2974a6d531aeccecffde1"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_rig_review.py",
+      "sha256": "740cff46e2a201865dae7a6960f4425b78955cc30ad2c5d4b29c3fe5fa730af7"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/bear_weights.py",
+      "sha256": "9f6a5a9cf36529612b238ce0224d5c6846bb5ed6aa032d2dc5de4660199a4a91"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/blender_io.py",
+      "sha256": "32f60b682d5e4a31ac1705b2bebda7fb58032338f22aa4e50f53a7b5982f38bb"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/core.py",
+      "sha256": "dd03c77b1549c3c56708e1f747f5575ac7892ffcaf1f3e154476b6a3a2c94020"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/fish.py",
+      "sha256": "d818dedbdb8584c9617445e49a9976965ae1de65eac7d53a3f77f66632acc053"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/flat.py",
+      "sha256": "a580fa5559093265a44930f5d71fbedfa4a14a0bbac2e59f74f71464b4ac5b0f"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/ice.py",
+      "sha256": "3e1460cc458910ba30e7dd91097864b48e1c556bbe832c0b1873aed5601ab098"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/pb03_head.py",
+      "sha256": "8f8d1e3ccca73a5ace91b8d4c3100285818d611d63c059e4f2dcc8493022add8"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/pb03_review.py",
+      "sha256": "55f5ab53491a03ac1e6d92b0dab9f3cd858c65d1028199dc0af4126c9b73341f"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/rig.py",
+      "sha256": "89e1bcea374060452a9bb611b4d3969a754d8282c8b2b090f519aff1eaafea30"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/test_pb04_face.py",
+      "sha256": "6d4e7a07540e52f7521f56dd7a52f3ad1de8f2b601d4d4928c18b0a7cfd0f444"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/test_pb08_groom_cards.py",
+      "sha256": "324add8fdb4fd6f39d2838ae787f945cef7356334b3502f077d2fcd6b91902a6"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/test_pb08_groom_rest.py",
+      "sha256": "8c5388f44349bfa4baadaf7972edd9af9e88657ef2a1594a28f8f6615eca6415"
+    },
+    {
+      "path": "games/arctic-leap/factory/producer/worker.py",
+      "sha256": "c777ae85165eebc5780682a04529d5f9480b7b020823f78cd8f68bfaded45cc9"
+    }
+  ],
+  "technicalState": "original fresh-export and structural evidence; matched offline images; runtime and independent artistic checks pending"
+}

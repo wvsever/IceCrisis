@@ -98,6 +98,14 @@ export async function startReplay(page: Page, config: ReplayConfiguration) {
   await expect(page.locator('#game canvas')).toHaveCount(1, { timeout: 60_000 });
   await expect.poll(() => page.evaluate(() => 'arcticLeap' in window), { timeout: 60_000 }).toBe(true);
   await page.evaluate(() => (window as unknown as Harness).gpu10Frame(0));
+  // Reject an actual fallback before waiting for native GPU-only frame counters.
+  // The final identity check below still runs after the expected backend is ready.
+  const startupBackend = await page.evaluate(() => {
+    const h = window as unknown as Harness;
+    return { graphics: h.arcticLeap.graphics(), context: h.gpu10Context() };
+  });
+  requireGameplayBackend(config.expectedBackend, startupBackend.graphics.backend,
+    startupBackend.context, startupBackend.graphics.phase);
   if (config.expectedBackend === 'webgpu') {
     // GPU-01 holds one asynchronous native submission in flight. A synthetic
     // RAF clock must not issue its next tick until the previous frame completes.

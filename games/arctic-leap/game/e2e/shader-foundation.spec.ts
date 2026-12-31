@@ -217,6 +217,19 @@ for (const backend of ['webgl2', 'webgpu'] as const) {
         modules: h.generated.modules, totalCharacters: h.generated.totalCharacters,
         fragmentCharacters: h.generated.shaders.filter(s => s.stage.includes('fragment')).reduce((n, s) => n + s.metrics.characters, 0),
         steadyModules: h.steadyModules }))));
+      const mist = await page.evaluate(requested => {
+        const fixture = window as unknown as { seaMistWitness(backend: string): Promise<{
+          actual: string; first: number[]; second: number[]; steadyModules: number;
+        }> };
+        return fixture.seaMistWitness(requested);
+      }, backend);
+      expect(mist.actual).toBe(backend);
+      expect(mist.steadyModules).toBe(0);
+      expect(mist.first[0]!).toBeGreaterThan(mist.first[1]!);
+      expect(mist.first[2]!).toBeLessThanOrEqual(1);
+      expect(Math.abs(mist.second[0]! - mist.second[1]!)).toBeLessThanOrEqual(1);
+      expect(mist.second[2]!).toBeLessThanOrEqual(1);
+      await info.attach('ar07-sea-mist-shader-witness', { body: JSON.stringify(mist), contentType: 'application/json' });
       const opticalParity = await page.evaluate(async requested => {
         const fixture = window as unknown as { opticsConsolidationWitness(backend: string): Promise<{
           name: string; actual: string; first: number[]; second: number[]; steadyModules: number;

@@ -1,7 +1,6 @@
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { cameraPosition, float, fwidth, modelPosition, modelWorldMatrix, positionGeometry, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { SWELL_FADE } from './water-surface';
-import { oceanSwellNode, oceanSurfaceHeightNode } from './ocean-surface-node';
+import { oceanFadedSwellNode, oceanSurfaceHeightNode } from './ocean-surface-node';
 import { createSubmergedIceOptics, type SubmergedIceSection } from './ocean-optics';
 import { fresnelSchlick } from './shaders/optics';
 import type { OceanReflection } from './ocean-reflection';
@@ -31,13 +30,8 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
   const height = oceanSurfaceHeightNode(base.xz, time, modelPosition.xz);
   material.positionNode = positionGeometry.add(vec3(0, height, 0));
 
-  // Derivative of the actual faded height field, including the radial fade.
-  // The tiny denominator floor defines a stable slope at the mesh centre.
-  const fragment = oceanSwellNode(positionWorld.xz, time);
-  const offset = positionWorld.xz.sub(modelPosition.xz);
-  const radius = offset.length();
-  const fade = radius.mul(-SWELL_FADE).exp();
-  const slope = fragment.slope.sub(offset.div(radius.max(0.0001)).mul(fragment.height.mul(SWELL_FADE))).mul(fade).toVar();
+  // Share the actual displacement gradient with the playable node ocean.
+  const slope = oceanFadedSwellNode(positionWorld.xz, time, modelPosition.xz).slope.toVar();
   const toEye = cameraPosition.sub(positionWorld);
   const distance = toEye.length();
   // Static quality variants: distance and projected phase footprint both

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { verifyCaptureProvenance } from '../e2e/visual-provenance.mjs';
+import { inventoryDigest } from '../e2e/runtime-evidence.mjs';
 
 const head = 'a'.repeat(40), hash = 'b'.repeat(64), revision = 'c'.repeat(64);
 function fixture() {
@@ -14,16 +15,27 @@ function fixture() {
   const frame = { graphics, context: 'webgpu', bearProvenance: { tick: 0, surface: 'coat', sceneAssets: ['polar-bear-cub', 'ice-floe-a'].map((id, index) => ({ index, id, meshes: 1, glbSha256: hash, levelsSha256: hash })), readiness: { backend: 'webgpu', stage: 'presented', completedFrames: 1, texturePreparation: null as null | { distinctTextures: number; initialized: number; interrupted: boolean }, programs: null as null | { count: number; ready: number } }, coat: { shellLayers: 1 }, instance: { schemaVersion: 3, source: { glbSha256: hash, levelsSha256: hash }, animationClips: ['idle'], meshes: [{ index: 0, lod: 0, lodCount: 1, positions: 3, triangles: 1, visible: true, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'decoded-source' }, textures: [] }] }], shell: { visible: true, base: { kind: 'lod', index: 0 }, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'fur', part: 'shell', soft: true, steps: 4, strandTexture: { sha256: hash, bytes: 4, encoding: 'rgba8-volume', dimensions: [1,1,1] }, shader: { pipeline: 'webgpu-tsl', programKey: null as string | null, nodeSlots: ['positionNode', 'colorNode', 'roughnessNode', 'outputNode'] } }, textures: [] }] } } }, state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
   const evidence = { captureProtocol: 1, status: 'captured', checkout: head, settings: { backend: 'webgpu',
     model: { stage: 'legacy-approved', revision, sha256: hash } }, stageManifest: { schemaVersion: 1, stage: 'LEGACY', releaseEligible: false, qualification: 'UNVERIFIED' },
-    stageManifestSha256: hash, servedBuild: { buildInventorySha256: hash, responses: ['document', 'script', 'stylesheet'].map((type, i) => ({ type, path: ['index.html', 'assets/main.js', 'assets/main.css'][i]!, status: 200, bytes: 42, sha256: hash })) }, assets: { digest: hash }, browser: 'Chromium', userAgent: 'test',
+    stageManifestSha256: hash, servedBuild: { buildInventorySha256: hash, responses: ['document', 'script', 'stylesheet'].map((type, i) => ({ type, path: ['index.html', 'assets/main.js', 'assets/main.css'][i]!, status: 200, bytes: 42, sha256: hash })) }, assets: { digest: hash, count: files.length, files: [...files] }, browser: 'Chromium', userAgent: 'test',
     captures: [{ id: 'spawn', tick: 0, sha256: hash, frame }] };
-  const policy = { expectedHead: head, expectedBackend: 'webgpu', requireSoftware: true, expectedPaths: files.map(file => file.path) };
-  return { evidence, build, runtime, policy, graphics, frame };
+  const policy = { expectedHead: head, expectedBackend: 'webgpu', requireSoftware: true, expectedPaths: files.map(file => file.path), expectedSceneIds: ['polar-bear-cub', 'ice-floe-a'] };
+  const f = { evidence, build, runtime, policy, graphics, frame };
+  bindInventories(f);
+  return f;
+}
+function bindInventories(f: { evidence: { servedBuild: { buildInventorySha256: string; responses: { type: string; path: string; status: number; bytes: number; sha256: string }[] }; assets: { digest: string; count: number; files: {path:string; bytes:number; sha256:string}[] } }; build: { digest: string; files: {path:string; bytes:number; sha256:string}[] }; runtime: {sessions: { digest: string; count: number; files: {path:string; bytes:number; sha256:string}[] }[]} }) {
+  const session = f.runtime.sessions[0]!;
+  f.build.digest = f.evidence.servedBuild.buildInventorySha256 = inventoryDigest(f.build.files);
+  session.digest = f.evidence.assets.digest = inventoryDigest(session.files);
+  session.count = f.evidence.assets.count = session.files.length;
+  f.evidence.assets.files = structuredClone(session.files);
+  f.evidence.servedBuild.responses = [...f.evidence.servedBuild.responses.filter(row => !row.path.startsWith('models/')),
+    ...session.files.map(file => ({ ...file, type: 'fetch', status: 200 }))];
 }
 const verify = (f: ReturnType<typeof fixture>) => verifyCaptureProvenance(f.evidence, f.build, f.runtime, f.policy);
 describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
   it('binds native WebGPU and the observed model bytes without claiming physical GPU performance', () => {
     const result = verify(fixture());
-    expect(result.status).toBe('verified-served-build-scene-assets-fur-and-backend');
+    expect(result.status).toBe('verified-crossbound-scene-asset-provenance');
     expect(result.model.observedGlbSha256).toBe(hash);
     expect(result.frames[0]?.environment).toBe('software-observed');
   });
@@ -90,13 +102,44 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     const extra = ['glb', 'levels'].map(ext => ({ path: 'models/ice-floe-c.' + ext, bytes: 42, sha256: hash }));
     f.build.files.push(...extra);
     // A packaged but unused floe need not be fetched by this course.
-    expect(verify(f).schemaVersion).toBe(6);
+    bindInventories(f);
+    expect(verify(f).schemaVersion).toBe(7);
     f.policy.expectedPaths.push(...extra.map(file => file.path));
     f.runtime.sessions[0]!.files.push(...extra);
     f.runtime.sessions[0]!.count += extra.length;
-    expect(verify(f).schemaVersion).toBe(6);
+    bindInventories(f);
+    expect(verify(f).schemaVersion).toBe(7);
     f.runtime.sessions[0]!.files.pop();
     expect(() => verify(f)).toThrow('inventory');
+  });
+  it('rejects incomplete scene rosters, omitted served assets and forged matching inventory digests', () => {
+    let f = fixture(); f.policy.expectedSceneIds.push('arctic-fish');
+    expect(() => verify(f)).toThrow('scene asset roster');
+    f = fixture(); f.evidence.servedBuild.responses.pop();
+    expect(() => verify(f)).toThrow('ledgers disagree');
+    f = fixture(); f.runtime.sessions[0]!.digest = f.evidence.assets.digest = 'f'.repeat(64);
+    expect(() => verify(f)).toThrow('runtime asset ledger');
+    f = fixture(); f.build.digest = f.evidence.servedBuild.buildInventorySha256 = 'f'.repeat(64);
+    expect(() => verify(f)).toThrow('static build inventory digest');
+  });
+  it('checks unused staged companions and the complete DEV/TST stage inventory', () => {
+    const f = fixture();
+    const extra = ['glb', 'levels'].map(ext => ({ path: 'models/ice-floe-c.' + ext, bytes: 42, sha256: hash }));
+    f.build.files.push(...extra);
+    bindInventories(f);
+    const selectionCommit = 'd'.repeat(40);
+    Object.assign(f.evidence.settings.model, { stage: 'DEV', selectionCommit });
+    const assets = Object.fromEntries(f.build.files.filter(file => file.path.startsWith('models/')).map(file => [file.path, file.sha256]));
+    Object.assign(f.evidence.stageManifest, { stage: 'DEV', selectionCommit, revision, gameCheckoutCommit: head, recordedGameCommit: null, assets });
+    expect(verify(f).schemaVersion).toBe(7);
+    assets['models/ice-floe-c.glb'] = 'f'.repeat(64);
+    expect(() => verify(f)).toThrow('stage inventory');
+    assets['models/ice-floe-c.glb'] = hash;
+    Object.assign(f.evidence.settings.model, { stage: 'TST' });
+    Object.assign(f.evidence.stageManifest, { stage: 'TST', recordedGameCommit: head });
+    expect(verify(f).schemaVersion).toBe(7);
+    Object.assign(f.evidence.stageManifest, { recordedGameCommit: selectionCommit });
+    expect(() => verify(f)).toThrow('stage or model selection');
   });
   it('does not infer software from a CI flag or a generic WebGPU label', () => {
     const f = fixture(); f.graphics.rendererIdentity.adapter.architecture = 'unknown';

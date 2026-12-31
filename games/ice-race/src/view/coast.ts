@@ -4,10 +4,11 @@ import {
 } from 'three';
 import { attribute, cameraViewMatrix, float, fract, length, max, min, sin, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bank, between, LENGTH, nearest, pointAt } from '../sim/track.ts';
+import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import { rough } from './calving.ts';
 import { surface } from './land.ts';
 import { iceMaterial } from './ice.ts';
+import { wreckSteel } from './wreck-steel.ts';
 import { cloud, inPoint, whole } from './particles.ts';
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -31,14 +32,14 @@ export const isOpen = (s: number, side: number) => side < 0 && (Math.abs(between
 
 const flat = (g: BufferGeometry) => { const f = g.toNonIndexed(); f.computeVertexNormals(); return f; };
 let seed = 29; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const paint = (g: BufferGeometry, colour: number) => { const flat = g.index ? g.toNonIndexed() : g, c = new Color(colour), n = flat.attributes.position!.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); flat.setAttribute('color', new BufferAttribute(a, 3)); return flat; };
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, colour); };
-const pole = (r: number, a: Vector3, b: Vector3, colour: number, r2 = r) => { const d = b.clone().sub(a), g = new CylinderGeometry(r2, r, d.length(), 7); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z); return paint(g, colour); };
+export const paint = (g: BufferGeometry, colour: number) => { const flat = g.index ? g.toNonIndexed() : g, c = new Color(colour), n = flat.attributes.position!.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); flat.setAttribute('color', new BufferAttribute(a, 3)); return flat; };
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, colour); };
+export const pole = (r: number, a: Vector3, b: Vector3, colour: number, r2 = r) => { const d = b.clone().sub(a), g = new CylinderGeometry(r2, r, d.length(), 7); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z); return paint(g, colour); };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 const TRIM = 0xd8d6ca, WOOD = 0x6d5a45, SNOW = 0xe4ecf2;
 /** A wooden house with its long side along x and its front towards +z. Returns the walls, and what is not made of boards. */
-function house(w: number, d: number, h: number, colour: number) {
+export function house(w: number, d: number, h: number, colour: number) {
   const top = h + d * 0.48, walls: BufferGeometry[] = [], rest: BufferGeometry[] = [], shell = new BoxGeometry(w, h, d); shell.translate(0, h / 2, 0);
   // Boards run level: one repeat of the picture is a metre.
   const uv = (g: BufferGeometry) => { const f = g.index ? g.toNonIndexed() : g, p = f.attributes.position!, n = f.attributes.normal!, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) a.set([Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) : p.getX(i), p.getY(i)], i * 2); f.setAttribute('uv', new BufferAttribute(a, 2)); return paint(f, colour); };
@@ -75,7 +76,7 @@ function house(w: number, d: number, h: number, colour: number) {
 }
 
 /** An old steamer: 32 metres long, bow towards +z, keel at the bottom. */
-function ship() {
+export function ship() {
   const N = 36, M = 9, H = 5.4, at: number[] = [], deck: number[] = [], beam = (t: number) => 3.7 * Math.min(1, Math.pow(Math.max(0, t) * 5, 0.45) * 0.93 + t * 0.07) * Math.pow(Math.max(0, 1 - Math.max(0, (t - 0.6) / 0.4) ** 2.2), 0.75) + 0.04, sheer = (t: number) => 1.5 * Math.max(0, (t - 0.45) / 0.55) ** 2 + 0.5 * Math.max(0, (0.25 - t) / 0.25) ** 2;
   for (let i = 0; i <= N; i++) for (let j = -M; j <= M; j++) { const t = i / N, a = (Math.abs(j) / M) * Math.PI * 0.5, y = (H + sheer(t)) * (1 - Math.cos(a)) ** 0.8, fine = 0.55 + 0.45 * smooth(0, 0.6, y / H) * 1, x = Math.sign(j) * beam(t) * Math.sin(a) ** 0.55 * (t > 0.7 || t < 0.15 ? fine : 1), rake = t > 0.8 ? ((t - 0.8) / 0.2) * (y / H) * 2.2 : t < 0.12 ? -((0.12 - t) / 0.12) * (y / H) * 1.4 : 0; at.push(x, y, (t - 0.5) * 32 + rake); }
   for (let i = 0; i <= N; i++) for (let j = -1; j <= 1; j++) { const t = i / N, rake = t > 0.8 ? ((t - 0.8) / 0.2) * 2.1 : t < 0.12 ? -((0.12 - t) / 0.12) * 1.3 : 0; deck.push(j * beam(t) * 0.985, H + sheer(t) - 0.75 + (j ? 0 : 0.12), (t - 0.5) * 32 + rake); }
@@ -83,6 +84,24 @@ function ship() {
   const plain = (w: number, h: number, d: number, x: number, y: number, z: number) => { const g = new BoxGeometry(w, h, d); g.translate(x, y, z); return g; }, tube = (r: number, h: number, x: number, y: number, z: number, lean = 0) => { const g = new CylinderGeometry(r * 0.94, r, h, 16); g.translate(0, h / 2, 0); g.rotateX(lean); g.translate(x, y, z); return g; };
   const pale = upper([plain(5, 2.4, 9, 0, H + 0.6, -6.5), plain(5.8, 0.16, 10, 0, H + 1.88, -6.5), plain(3.8, 2.1, 3.6, 0, H + 3, -3.9), plain(4.5, 0.16, 4.4, 0, H + 4.12, -3.9), plain(2.2, 0.9, 2.6, 0, H, 6)]);
   const dark: BufferGeometry[] = [];
+  // Follow the actual hull mesh for the rubbing strakes and accommodation portholes.
+  const hullPoint = (row: number, column: number) => { const i = (row * (M * 2 + 1) + column + M) * 3; return v(at[i]!, at[i + 1]!, at[i + 2]!); };
+  for (const k of [-1, 1]) {
+    for (let i = 3; i < N - 2; i++) {
+      const a = hullPoint(i, k * M), b = hullPoint(i + 1, k * M);
+      a.x += k * 0.035; b.x += k * 0.035;
+      dark.push(pole(0.055, a, b, 0x392c25));
+    }
+    for (const i of [6, 8, 10, 12, 14]) {
+      const a = hullPoint(i, k * (M - 1)); a.x += k * 0.035;
+      const b = a.clone().add(v(k * 0.055, 0, 0));
+      dark.push(pole(0.14, a, b, 0x5d493b), pole(0.095, b, b.clone().add(v(k * 0.025, 0, 0)), 0x161b1c));
+    }
+    // Empty lifeboat davits and a short ladder on the accommodation block.
+    for (const z of [-8.7, -5.8]) dark.push(pole(0.075, v(k * 2.8, H + 0.1, z), v(k * 2.8, H + 2.2, z), 0x58463a), pole(0.055, v(k * 2.8, H + 2.2, z), v(k * 3.4, H + 2.6, z), 0x58463a));
+    for (const z of [-10.2, -9.65]) dark.push(pole(0.035, v(k * 2.59, H - 0.25, z), v(k * 2.59, H + 1.65, z), 0x51483e));
+    for (let i = 0; i < 7; i++) dark.push(pole(0.026, v(k * 2.64, H - 0.12 + i * 0.26, -10.2), v(k * 2.64, H - 0.12 + i * 0.26, -9.65), 0x51483e));
+  }
   // Deck fittings, cargo hatches, paired bollards and weathered rail stanchions.
   for (const z of [1.5, 4.1, 10.4]) {
     dark.push(box(2.2, 0.24, 1.45, 0, H - 0.45, z, 0x4d4136), box(2.05, 0.08, 1.28, 0, H - 0.28, z, 0x746657));
@@ -95,7 +114,7 @@ function ship() {
 }
 
 /** A tower of 13 metres with red and white bands, a gallery and a lantern. */
-function lighthouse() {
+export function lighthouse() {
   const parts: BufferGeometry[] = [], round = (points: [number, number][], colour: number) => paint(new LatheGeometry(points.map(([r, y]) => new Vector2(r, y)), 28), colour), wide = (y: number) => 2.15 - y * 0.085;
   for (let n = 0; n < 5; n++) parts.push(round([[wide(n * 2.1), n * 2.1], [wide(n * 2.1 + 2.1), n * 2.1 + 2.1]], n % 2 ? 0xd2cec4 : 0x8a2620));
   parts.push(round([[1.2, 10.5], [2, 10.7], [2, 10.95], [0, 10.95]], 0x2c2f33), round([[1.35, 12.75], [1.3, 13], [0.7, 13.7], [0.12, 14], [0.1, 14.6], [0, 14.7]], 0x6f1d18));
@@ -105,7 +124,7 @@ function lighthouse() {
 }
 
 /** Level boards with a gap between them. */
-function boards(noise: Texture) {
+export function boards(noise: Texture) {
   const { data, width: size } = noise.image as { data: Uint8Array; width: number }, c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!, p = x.createImageData(256, 256);
   for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const row = Math.floor(j / 51.2), part = (j / 51.2) % 1, grain = data[(((j * 5) % size) * size + ((i + row * 71) % size)) * 4]! / 255, k = (part < 0.07 ? 0.42 : part < 0.14 ? 0.8 : 1) * (0.78 + grain * 0.3 + ((row * 37) % 5) * 0.02); p.data.set([255 * Math.min(1, k), 255 * Math.min(1, k), 255 * Math.min(1, k), 255], (j * 256 + i) * 4); }
   x.putImageData(p, 0, 0); const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
@@ -142,6 +161,20 @@ export class Coast {
     for (const x of [-0.88, 0.88]) g.push(box(0.18, 0.23, 7.3, x, 0.81, -1.85, 0x51483b), pole(0.055, v(x, -0.1, -3.4), v(x, 0.77, -1), 0x6a5947), pole(0.055, v(x, 0.77, -1), v(x, -0.1, 1.5), 0x6a5947));
     put(rest, g, turned(p.x, 0, p.z, face(p), 1)); }
     for (const part of [0.1035, 0.1245, 0.1555]) { const p = place(part * LENGTH, -1, 4), g = new IcosahedronGeometry(1, 3), q = g.attributes.position!; for (let n = 0; n < q.count; n++) q.setXYZ(n, q.getX(n) * 0.75 * (1 - (q.getZ(n) * 0.55) ** 2 * 0.6), Math.max(0, q.getY(n)) * 0.55, q.getZ(n) * 2); g.computeVertexNormals(); put(rest, [paint(g, part < 0.11 ? 0xd8d3c4 : 0x8f3a28), box(0.08, 0.08, 3.8, 0, 0.54, 0, WOOD)], turned(p.x, ground(p.x, p.z), p.z, random() * 6, 1)); }
+    // Fixed fishing gear on land, independent of the scenery RNG and clear of the race channel.
+    for (const [part, offset] of [[0.109, 3.4], [0.127, 3.9], [0.145, 3.8]] as const) {
+      const p = place(part * LENGTH, -1, offset); if (!bankClear(p.x, p.z, 1.4)) continue;
+      const gear: BufferGeometry[] = [];
+      for (const x of [-0.8, 0.8]) gear.push(pole(0.085, v(x, 0, 0), v(x, 1.05, 0), WOOD));
+      gear.push(pole(0.055, v(-0.95, 0.95, 0), v(0.95, 0.95, 0), WOOD));
+      // Sagging lines and bundled net floats; fixed segments, not a physics simulation.
+      for (let i = 0; i < 8; i++) {
+        const x = -0.75 + i * 0.2, y = 0.78 - 0.24 * Math.sin(i / 8 * Math.PI);
+        gear.push(pole(0.026, v(x, y, 0.06), v(x + 0.19, 0.78 - 0.24 * Math.sin((i + 1) / 8 * Math.PI), 0.06), 0x91816a));
+        if (i % 2 === 0) gear.push(paint(new IcosahedronGeometry(0.095, 0).translate(x, y - 0.09, 0.06), 0xc39754));
+      }
+      put(rest, gear, turned(p.x, ground(p.x, p.z), p.z, face(p), 1));
+    }
     for (const list of [rest, panes]) list.forEach((g) => g.deleteAttribute('uv'));
     show(mergeGeometries(walls)!, wood); show(mergeGeometries(rest)!, plain); show(mergeGeometries(panes)!, glass);
     this.smoke(smoke);
@@ -173,7 +206,7 @@ export class Coast {
     }
 
     // The ship, leaning over with its bow towards those who come from the tunnel.
-    const s = ship(), hold = new Group(), at = place(SHIP.s, SHIP.side, SHIP.off), rust = iceMaterial(noise, { light: 0x6b4231, deep: 0x1c1b1e, glow: 0, rough: 0.7, snow: 0.8, scale: 1.7 }), white = iceMaterial(noise, { light: 0xc9c4b6, deep: 0x7b5139, glow: 0, rough: 0.7, snow: 1 }), black = iceMaterial(noise, { light: 0x7a3426, deep: 0x1d1918, glow: 0, rough: 0.6, snow: 0.8 });
+    const s = ship(), hold = new Group(), at = place(SHIP.s, SHIP.side, SHIP.off), rust = wreckSteel(noise), white = iceMaterial(noise, { light: 0xc9c4b6, deep: 0x7b5139, glow: 0, rough: 0.7, snow: 1 }), black = iceMaterial(noise, { light: 0x7a3426, deep: 0x1d1918, glow: 0, rough: 0.6, snow: 0.8 });
     rust.side = DoubleSide; show(s.hull, rust, hold); show(s.pale, white, hold); show(s.funnel, black, hold); s.dark.deleteAttribute('uv'); show(s.dark, plain, hold);
     hold.position.set(at.x, ground(at.x, at.z) - 1.9, at.z); hold.rotation.set(-0.07, Math.atan2(-at.tx, -at.tz) - 0.42, 0.2, 'YXZ'); this.root.add(hold);
 

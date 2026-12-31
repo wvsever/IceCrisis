@@ -116,33 +116,59 @@ jobs:
           root="repos/$GITHUB_REPOSITORY"
           dir="$RUNNER_TEMP/vpt-negative-source"
           mkdir -p "$dir"
+          # A successful producer run alone does not establish consumer-schema compatibility.
+          # Explicit artifact requests remain strict; automatic discovery requires a verified baseline.
+          resolve_source() {
+            local id run
+            jq -e --arg b "$REQUESTED_BACKEND" '
+              .expired == false and .size_in_bytes > 0 and .size_in_bytes <= 104857600 and
+              (.name | test("^vpt-[0-9a-f]{40}-targeted-" + $b + "-[1-9][0-9]*$"))
+            ' "$dir/metadata.json" >/dev/null || return 1
+            id="$(jq -er .id "$dir/metadata.json")" || return 1
+            run="$(jq -er .workflow_run.id "$dir/metadata.json")" || return 1
+            gh api "$root/actions/runs/$run" > "$dir/run.json" || return 1
+            jq -e --arg head "$(jq -er .workflow_run.head_sha "$dir/metadata.json")" '
+              .conclusion == "success" and .head_sha == $head and
+              .path == ".github/workflows/arctic-leap-visual-playtesting.yml"
+            ' "$dir/run.json" >/dev/null || return 1
+            gh api "$root/actions/artifacts/$id/zip" > "$dir/source.zip" || return 1
+          }
           if [[ -n "$REQUESTED_ARTIFACT" ]]; then
             [[ "$REQUESTED_ARTIFACT" =~ ^[1-9][0-9]*$ ]]
             gh api "$root/actions/artifacts/$REQUESTED_ARTIFACT" > "$dir/metadata.json"
+            resolve_source
           else
             gh api "$root/actions/workflows/arctic-leap-visual-playtesting.yml/runs?status=success&per_page=15" > "$dir/runs.json"
+            selected=false
+            : > "$dir/discovery.log"
             while read -r run; do
               gh api "$root/actions/runs/$run/artifacts?per_page=100" > "$dir/list.json"
-              jq -e --arg b "$REQUESTED_BACKEND" '
-                [.artifacts[] | select(.expired == false and
+              while read -r candidate; do
+                printf '%s\n' "$candidate" > "$dir/metadata.json"
+                id="$(jq -er .id "$dir/metadata.json")"
+                printf 'Checking candidate artifact %s from run %s\n' "$id" "$run" | tee -a "$dir/discovery.log"
+                if resolve_source &&
+                  python games/arctic-leap/game/ci/vpt_negative_artifact.py \
+                    --archive "$dir/source.zip" --artifact-metadata "$dir/metadata.json" \
+                    --backend "$REQUESTED_BACKEND" --baseline-only >> "$dir/discovery.log" 2>&1; then
+                  selected=true
+                  break 2
+                fi
+                printf 'Rejected candidate %s: unavailable or incompatible baseline\n' "$id" | tee -a "$dir/discovery.log"
+              done < <(jq -c --arg b "$REQUESTED_BACKEND" '
+                .artifacts[] | select(.expired == false and
                   (.name | test("^vpt-[0-9a-f]{40}-targeted-" + $b + "-[1-9][0-9]*$")) and
-                  .size_in_bytes > 0 and .size_in_bytes <= 104857600)] | first // empty
-              ' "$dir/list.json" > "$dir/metadata.json" && break
+                  .size_in_bytes > 0 and .size_in_bytes <= 104857600)
+              ' "$dir/list.json")
             done < <(jq -r '.workflow_runs[].id' "$dir/runs.json")
+            if [[ "$selected" != true ]]; then
+              cat "$dir/discovery.log"
+              echo "::error::No verified compatible VPT baseline found in recent successful runs"
+              exit 1
+            fi
           fi
-          test -s "$dir/metadata.json"
-          jq -e --arg b "$REQUESTED_BACKEND" '
-            .expired == false and .size_in_bytes > 0 and .size_in_bytes <= 104857600 and
-            (.name | test("^vpt-[0-9a-f]{40}-targeted-" + $b + "-[1-9][0-9]*$"))
-          ' "$dir/metadata.json"
           id="$(jq -er .id "$dir/metadata.json")"
           run="$(jq -er .workflow_run.id "$dir/metadata.json")"
-          gh api "$root/actions/runs/$run" > "$dir/run.json"
-          jq -e --arg head "$(jq -er .workflow_run.head_sha "$dir/metadata.json")" '
-            .conclusion == "success" and .head_sha == $head and
-            .path == ".github/workflows/arctic-leap-visual-playtesting.yml"
-          ' "$dir/run.json"
-          gh api "$root/actions/artifacts/$id/zip" > "$dir/source.zip"
           printf 'Source run %s, immutable artifact %s, backend %s\n' "$run" "$id" "$REQUESTED_BACKEND" >> "$GITHUB_STEP_SUMMARY"
       - name: Execute classified faults on isolated archive copies
         run: |
@@ -160,5 +186,6 @@ jobs:
             ${{ runner.temp }}/vpt-negative-report/
             ${{ runner.temp }}/vpt-negative-source/metadata.json
             ${{ runner.temp }}/vpt-negative-source/run.json
+            ${{ runner.temp }}/vpt-negative-source/discovery.log
           retention-days: 7
           if-no-files-found: warn

@@ -92,6 +92,62 @@
       "target": "Cinematic compositions",
       "dependency": "Exact accepted component revisions",
       "status": "planned"
+    },
+    {
+      "id": "AF-HOUSE-001",
+      "category": "AF-10",
+      "target": "Greenlandic and Norwegian houses",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-PLATFORM-001",
+      "category": "AF-10",
+      "target": "Drilling platforms",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-SHIP-001",
+      "category": "AF-10",
+      "target": "Static ships",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-PROP-001",
+      "category": "AF-10",
+      "target": "Harbour, storage and settlement scenery",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-TERRAIN-002",
+      "category": "AF-01",
+      "target": "Review islet for single objects",
+      "dependency": "Original synthetic source",
+      "status": "planned"
+    },
+    {
+      "id": "AF-MATERIAL-002",
+      "category": "AF-11",
+      "target": "Structure surfaces: painted wood, steel, concrete, roofing",
+      "dependency": "Original maps",
+      "status": "planned"
+    },
+    {
+      "id": "AF-LANDSCAPE-002",
+      "category": "AF-13",
+      "target": "Fjord settlement with harbour, ships and platform",
+      "dependency": "Exact accepted component revisions",
+      "status": "planned"
+    },
+    {
+      "id": "AF-LANDSCAPE-003",
+      "category": "AF-13",
+      "target": "Object review scene, generated on demand",
+      "dependency": "Exact component revisions",
+      "status": "planned"
     }
   ]
 }

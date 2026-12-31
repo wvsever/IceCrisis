@@ -44,3 +44,47 @@ test('bounded independent rolling distributions exclude invalid measurements', (
   expect(r.timestamp.elapsed.p99).toBe(2082);
   expect(r.timestamp.pending).toBe(0);
 });
+
+test('pass queries settle independently of aggregate timing and other passes', async () => {
+  const t = new WebGPUFrameTiming();
+  t.capability(true);
+  let resolve!: (value: { delta: number }) => void;
+  t.observePass('mirror', new Promise(r => { resolve = r; }), () => true);
+  t.observePass('scene', Promise.reject(new Error('query failed')), () => true);
+  expect(t.report().renderPasses.mirror.pending).toBe(1);
+  await Promise.resolve();
+  expect(t.report().renderPasses.scene).toMatchObject({ pending: 0, discarded: 1, elapsed: { samples: 0 } });
+  resolve({ delta: 3 });
+  await Promise.resolve();
+  expect(t.report().renderPasses.mirror).toEqual({ status: 'available', pending: 0, discarded: 0,
+    elapsed: { samples: 1, p50: 3, p95: 3, p99: 3 } });
+  expect(t.report().timestamp.elapsed.samples).toBe(0);
+});
+
+test('unsupported, invalid and retired pass samples do not become GPU timings', async () => {
+  const t = new WebGPUFrameTiming();
+  expect(t.report().renderPasses.scene.status).toBe('unknown');
+  t.capability(false);
+  t.observePass('scene', Promise.resolve({ delta: 5 }), () => true);
+  expect(t.report().renderPasses.scene.status).toBe('unsupported');
+  t.capability(true);
+  for (const delta of [0, -1, NaN, Infinity]) {
+    t.observePass('scene', Promise.resolve({ delta }), () => true);
+  }
+  t.observePass('scene', Promise.resolve(null), () => true);
+  t.observePass('scene', Promise.resolve({ delta: 5 }), () => false);
+  await Promise.resolve();
+  expect(t.report().renderPasses.scene).toMatchObject({ status: 'awaiting-samples', pending: 0, discarded: 6,
+    elapsed: { samples: 0 } });
+  expect(t.report().renderPasses.mirror.discarded).toBe(0);
+});
+
+test('individual pass distributions are bounded and independent', async () => {
+  const t = new WebGPUFrameTiming();
+  t.capability(true);
+  for (let i = 1; i <= 700; i++) t.observePass('scene', Promise.resolve({ delta: i }), () => true);
+  t.observePass('mirror', Promise.resolve({ delta: 2 }), () => true);
+  await Promise.resolve();
+  expect(t.report().renderPasses.scene.elapsed).toEqual({ samples: 600, p50: 400, p95: 670, p99: 694 });
+  expect(t.report().renderPasses.mirror.elapsed).toEqual({ samples: 1, p50: 2, p95: 2, p99: 2 });
+});

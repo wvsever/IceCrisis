@@ -1203,6 +1203,7 @@ jobs:
               4: ("verified-served-build-decoded-material-bindings-and-backend", 2),
               5: ("verified-served-build-decoded-fur-pipeline-and-backend", 3),
               6: ("verified-served-build-scene-assets-fur-and-backend", 3),
+              7: ("verified-crossbound-scene-asset-provenance", 3),
           }
           def pinned_provenance_schema(source):
               matches = re.findall(r"return\s*\{\s*schemaVersion:\s*([0-9]+),\s*status:\s*'([^']+)'", source)
@@ -1253,6 +1254,16 @@ jobs:
                           and isinstance(served.get("responseCount"), int)
                           and served["responseCount"] == len(served.get("responses", [])) > 0,
                           "Missing or inconsistent pinned comprehensive VPT-01F provenance")
+                  if expected_schema >= 7:
+                      scene = provenance.get("scenePlan", {})
+                      scene_ids = scene.get("ids")
+                      require(isinstance(scene_ids, list) and len(scene_ids) > 1
+                              and all(isinstance(s, str) and re.fullmatch(r"[a-z0-9-]+", s) for s in scene_ids)
+                              and scene_ids[0] == "polar-bear-cub"
+                              and scene.get("sha256") == hashlib.sha256(json.dumps(scene_ids, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+                              and provenance.get("runtimeAssetInventorySha256") == receipt["assets"]["digest"]
+                              and re.fullmatch(r"[0-9a-f]{64}", provenance["runtimeAssetInventorySha256"]),
+                              "Missing or inconsistent schema-7 cross-bound inventory")
                   witnesses = provenance.get("frames", [])
                   require(len(witnesses) == len(receipt["captures"])
                           and all(w.get("id") == c["id"] and w.get("tick") == c["tick"]
@@ -1269,6 +1280,7 @@ jobs:
                                       and w.get("bearInstance") == c["frame"].get("bearProvenance")
                                       and len(w["bearInstance"].get("sceneAssets", [])) > 1
                                       and w["bearInstance"].get("readiness", {}).get("backend") == backend))
+                                  and (expected_schema < 7 or [a["id"] for a in w["bearInstance"]["sceneAssets"]] == scene_ids)
                                   for w, c in zip(witnesses, receipt["captures"])),
                           "Inconsistent per-frame VPT-01F provenance")
               cases = receipt["captures"]
@@ -1309,6 +1321,12 @@ jobs:
                       return type(value) in (int, float) and math.isfinite(value) and value >= 0
                   require(all(finite_ms(comparison.get(key)) for key in ("freshMs", "reusedMs")),
                           "Invalid camera-batch elapsed times")
+                  # Historical producers counted only changes after the initial view.
+                  # Current producers explicitly redraw each requested view, including the first.
+                  batch_source = Path("e2e/visual-capture.vpt.ts").read_text()
+                  every_view = "expect(reused.cameraBatch?.cameraRedraws).toBe(cases.length)" in batch_source
+                  require(not every_view or comparison.get("sequence") is False,
+                          "Unexpected sequence mode for fixed-view qualification")
                   reused, reused_ids = sessions["reused"]
                   require(reused_ids == expected, "Missing reused camera cases")
                   for name, (receipt, ids) in sessions.items():
@@ -1320,7 +1338,7 @@ jobs:
                               and settings.get("diagnosticLight") == "neutral"
                               and not settings.get("diagnosticPose")
                               and ledger.get("schema") == 1 and ledger.get("contexts") == 1
-                              and ledger.get("cameraRedraws") == (2 if name == "reused" else 0)
+                              and ledger.get("cameraRedraws") == ((3 if name == "reused" else 1) if every_view else (2 if name == "reused" else 0))
                               and all(finite_ms(ledger.get(key)) for key in ("startupMs", "captureMs")),
                               "Wrong frozen camera-batch session configuration or ledger")
                       require(all(c["tick"] == 0 and c["hud"] is False
@@ -1341,7 +1359,11 @@ jobs:
                               and item["reusedSha256"] == actual["sha256"] == other["sha256"] == item["freshSha256"]
                               and actual["stateSha256"] == other["stateSha256"]
                               and actual["frame"]["camera"] == other["frame"]["camera"]
-                              and actual["frame"]["bearProvenance"] == other["frame"]["bearProvenance"]
+                              and isinstance(actual["frame"].get("bearProvenance"), dict)
+                              and isinstance(other["frame"].get("bearProvenance"), dict)
+                              and dict(actual["frame"]["bearProvenance"], readiness=None) == dict(other["frame"]["bearProvenance"], readiness=None)
+                              and reused["assets"]["digest"] == fresh["assets"]["digest"]
+                              and (not every_view or (item.get("sameAnimation") is True and actual["frame"].get("animation") == other["frame"].get("animation")))
                               and reused["courseSha256"] == fresh["courseSha256"]
                               and reused["tapeSha256"] == fresh["tapeSha256"],
                               "Fresh/reused camera original or provenance mismatch")

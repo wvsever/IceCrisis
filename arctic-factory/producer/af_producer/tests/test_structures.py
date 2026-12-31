@@ -1,0 +1,133 @@
+"""AF structures: the modelling kit, every generator and the surface sets. Run from producer/."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+import numpy as np
+from af_producer.glb import read_glb, validate, write_glb
+from af_producer.mesh import edge_use, signed_volume
+from af_producer.structures import build as b
+from af_producer.structures.assets import HOUSES, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
+from af_producer.structures.kit import Kit, Part, _ears
+from af_producer.structures.surfaces import INDEX, SURFACES
+from af_producer.structures.textures import ASSET_ID, write_library
+
+
+def volume(draw):
+    k = Kit(); draw(k)
+    return sum(signed_volume(c[0], c[6]) for c in k.chunks)
+
+
+class KitTest(unittest.TestCase):
+    def test_solids_are_closed_and_face_outwards(self):
+        """Volume by the divergence theorem is right only for closed surfaces wound outwards."""
+        n = 64; circle = n / 2 * np.sin(2 * np.pi / n)
+        cases = {
+            "box": (lambda k: k.box((3, 1, 2), (1, 2, 3), "timber"), 6),
+            "beam": (lambda k: k.beam((0, 0, 0), (1, 2, 3), .5, .4, "timber"), 14 ** .5 * .2),
+            "prism": (lambda k: k.prism([(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)], 0, 1, "timber"), 3),
+            "upright cylinder": (lambda k: k.cylinder((0, 0, 0), (0, 2, 0), 1, "timber", sides=n), 2 * circle),
+            "lying cylinder": (lambda k: k.cylinder((0, 5, 0), (2, 5, 0), 1, "timber", sides=n), 2 * circle),
+            "bent pipe": (lambda k: k.pipe([(0, 0, 0), (0, 3, 0), (3, 3, 0), (3, 3, 4)], .2, "metal", sides=n), 10 * circle * .04),
+        }
+        for name, (draw, expected) in cases.items():
+            with self.subTest(name):
+                self.assertAlmostEqual(volume(draw) / expected, 1, delta=.02)
+
+        def mirrored(k):
+            with k.at((4, 0, 0), yaw=30, pitch=20), k.mirror("x"):
+                k.box((1, 0, 0), (1, 2, 3), "timber")
+        self.assertAlmostEqual(volume(mirrored), 6, places=6)
+
+    def test_panel_leaves_its_holes_open_and_joins_without_cracks(self):
+        k = Kit(); k.panel((0, 0, 0), (6, 0, 0), (0, 3, 0), "timber", holes=[(1, 1, 2, 2), (4, .5, 5, 2.5)])
+        p, *_, tri = k.chunks[0]; c = p[tri]
+        area = np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1).sum() / 2
+        self.assertAlmostEqual(area, 18 - 1 - 2)
+        self.assertEqual(edge_use(tri)[1:], (0, 0))
+        inside = (np.abs(c.mean(1)[:, 0] - 1.5) < .5) & (np.abs(c.mean(1)[:, 1] - 1.5) < .5)
+        self.assertFalse(inside.any())
+
+    def test_concave_polygon_and_crossing_refused(self):
+        q = np.array([(0, 0), (4, 0), (4, 4), (2, 1), (0, 4)], float); t = q[_ears(q)]
+        cross = (t[:, 1, 0] - t[:, 0, 0]) * (t[:, 2, 1] - t[:, 0, 1]) - (t[:, 2, 0] - t[:, 0, 0]) * (t[:, 1, 1] - t[:, 0, 1])
+        self.assertTrue((cross > 0).all()); self.assertAlmostEqual(cross.sum() / 2, 10)
+
+    def test_random_numbers_depend_on_the_key_only(self):
+        a, c = Kit(3, 0, "x"), Kit(3, 2, "x"); a.rand("other")
+        self.assertEqual(a.rand("k"), c.rand("k")); self.assertNotEqual(a.rand("k"), Kit(4, 0, "x").rand("k"))
+        v = np.array([a.rand(i) for i in range(4000)])
+        self.assertTrue(v.min() >= 0 and v.max() < 1 and abs(v.mean() - .5) < .03)
+
+    def test_masks(self):
+        """Snow lies on the roof, not under it; the covered corner is darker; the surface index survives a round trip."""
+        def shed(k):
+            k.box((0, 3, 0), (4, .2, 4), "roofing"); k.box((0, .1, 0), (4, .2, 4), "timber"); k.box((9, 1, 0), (1, 1, 1), "glass", wear=.5)
+        k = Kit(); shed(k); m = k.mesh(Part("shed", "Shed", "land", shed), (32, 40_000)); m.name = "AF-PROP-001/shed/lod0"
+        up = m.normals[:, 1] > .9
+        top, floor = up & (m.positions[:, 1] > 3), up & (np.abs(m.positions[:, 1] - .2) < .01) & (np.abs(m.positions[:, [0, 2]]).max(1) < 1.5)
+        self.assertGreater(m.colors[top, 0].min(), 200); self.assertLess(m.colors[floor, 0].max(), 60)
+        self.assertLess(m.colors[floor, 1].mean(), m.colors[top, 1].mean() - 40)
+        self.assertEqual(set(m.colors[:, 3]), {INDEX["roofing"], INDEX["timber"], INDEX["glass"]})
+        again = read_glb(write_glb([m]))[0]
+        self.assertTrue(np.array_equal(again.tints, m.tints) and np.array_equal(again.colors, m.colors)); self.assertEqual(validate([again]), [])
+        again.tints = None
+        self.assertRegex(validate([again])[0], "belong together")
+
+
+class AssetTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        scratch = tempfile.TemporaryDirectory(); cls.addClassCleanup(scratch.cleanup)
+        cls.root = Path(scratch.name)
+        cls.info = b.build("fixture", out=str(cls.root / "a"))
+
+    def test_every_part_has_three_shrinking_levels_and_measured_errors(self):
+        for asset in MODULES:
+            self.assertEqual([p["part"] for p in self.info[asset]["parts"]], sorted(p.name for p in parts_of(asset)))
+            for part in self.info[asset]["parts"]:
+                with self.subTest(part["part"]):
+                    triangles, errors = ([level[key] for level in part["lods"]] for key in ("triangles", "geometricErrorMetres"))
+                    self.assertEqual(len(triangles), 3); self.assertGreater(triangles[0], 2 * triangles[1]); self.assertGreater(triangles[1], triangles[2])
+                    self.assertEqual(errors[0], 0); self.assertTrue(0 < errors[1] <= errors[2] < 5, errors)
+
+    def test_parts_reach_below_ground_or_water(self):
+        """Terrain is uneven and the sea has no hull-shaped hole, so nothing may end at Y = 0."""
+        surface_only = {"snowmobile_sled", "crates_pile", "boat_ashore", "container_red", "container_blue", "container_white", "container_stack"}
+        for asset in MODULES:
+            for part in self.info[asset]["parts"]:
+                if part["part"] not in surface_only:
+                    self.assertLess(part["bounds"][0][1], -.8, part["part"])
+
+    def test_files_are_valid_and_a_second_build_is_identical(self):
+        subset = {SHIPS: "fishing_boat", HOUSES: "hut", PROPS: "drying_rack", PLATFORMS: "platform_wellhead"}
+        for run in ("b", "c"):
+            b.build("fixture", out=str(self.root / run), assets=tuple(subset), parts=list(subset.values()), workers=1 if run == "c" else None)
+        for asset in subset:
+            stem = asset.split("-")[1].lower()
+            for k in range(3):
+                name = f"{asset}/{stem}-lod{k}.glb"
+                self.assertEqual((self.root / "b" / name).read_bytes(), (self.root / "c" / name).read_bytes(), name)
+        for asset in (*MODULES, YARD):
+            for k in range(3):
+                meshes = read_glb(str(self.root / "a" / asset / f"{asset.split('-')[1].lower()}-lod{k}.glb"))
+                self.assertEqual(validate(meshes), [])
+                for m in meshes:
+                    self.assertEqual(m.tints is not None, m.material == "af-structure")
+                    if m.tints is not None:
+                        self.assertLess(int(m.colors[:, 3].max()), len(SURFACES))
+
+
+class SurfaceTest(unittest.TestCase):
+    def test_sets_are_complete_and_repeatable(self):
+        with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
+            meta = write_library(one, "fixture"); write_library(two, "fixture")
+            self.assertEqual(json.loads((Path(one) / "materials.json").read_text(encoding="utf-8"))["assetId"], ASSET_ID)
+            self.assertEqual({m["name"]: m["surfaceIndex"] for m in meta["materials"]}, {n: i for i, (n, tile) in enumerate(SURFACES) if tile})
+            for m in meta["materials"]:
+                for record in m["maps"].values():
+                    self.assertEqual((Path(one) / record["path"]).read_bytes(), (Path(two) / record["path"]).read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

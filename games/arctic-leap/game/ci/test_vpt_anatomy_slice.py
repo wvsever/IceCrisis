@@ -35,10 +35,10 @@ class AnatomySliceTests(unittest.TestCase):
         index, plan = self.plan()
         self.assertEqual(len(plan), 3)
         self.index["baseLight"] = self.index.pop("light")
-        for version in (3, 4, 5, 6, 7):
+        for version in (3, 4, 5, 6, 7, 8):
             self.index["catalogueVersion"] = version
             self.assertEqual(len(self.plan()[1]), 3)
-        self.index["catalogueVersion"] = 8
+        self.index["catalogueVersion"] = 9
         with self.assertRaises(ValueError):
             self.plan()
 
