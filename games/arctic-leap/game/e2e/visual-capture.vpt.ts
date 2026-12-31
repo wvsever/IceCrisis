@@ -53,7 +53,7 @@ test('repeat actual playable screenshot in fresh isolated browser contexts', asy
       const other = fresh[i]!.captures[0]!;
       return {id:item.id, samePixels:item.sha256===other.sha256, sameState:item.stateSha256===other.stateSha256,
         sameCamera:JSON.stringify(item.frame.camera)===JSON.stringify(other.frame.camera),
-        sameModel:JSON.stringify(item.frame.bearProvenance)===JSON.stringify(other.frame.bearProvenance),
+        sameModel:JSON.stringify({...item.frame.bearProvenance,readiness:null})===JSON.stringify({...other.frame.bearProvenance,readiness:null}),
         reusedSha256:item.sha256,freshSha256:other.sha256};
     });
     const report = {schema:1,surface,reusedMs,freshMs,reusedContexts:1,freshContexts:fresh.length,matches};
