@@ -88,8 +88,8 @@ def main():
     parser.add_argument("--event", required=True)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[3]
-    result = classify(root, args.head, args.base, args.event)
+    from factory_paths import ROOT
+    result = classify(ROOT, args.head, args.base, args.event)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print("run_lifecycle=" + str(result["runLifecycle"]).lower())
 

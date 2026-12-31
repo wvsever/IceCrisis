@@ -10,6 +10,7 @@ import tempfile
 import time
 import zipfile
 
+from factory_paths import FACTORY_PATH
 import runtime_preview as p
 
 
@@ -200,7 +201,7 @@ def main():
     args = parser.parse_args()
     source = p.GitSource(args.head)
     p.require(not source.git("status", "--porcelain", "--untracked-files=no", "--",
-                             "games/arctic-leap/factory").strip(), "Modified factory checkout")
+                             FACTORY_PATH).strip(), "Modified factory checkout")
     if args.mode in ("build", "select-smallest"):
         p.require(0 < args.selection.stat().st_size <= 65536, "Selection size limit")
         # No optimized archive may be written into the checkout.

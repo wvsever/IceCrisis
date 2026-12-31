@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+from factory_paths import FACTORY_PATH
 from runtime_preview import GitSource, parse, canonical, HEX, ID, PREFIX
 from publish_candidate import API, token
 
@@ -252,7 +253,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     source = GitSource(args.head)
     need(not source.git("status", "--porcelain", "--untracked-files=no", "--",
-                        "games/arctic-leap/factory", "tools").strip(), "Modified factory checkout")
+                        FACTORY_PATH, "tools").strip(), "Modified factory checkout")
     raw = source.inventory()
     inventory = parse(raw)
     specs = {s["id"]: s for s in inventory["assets"]}
