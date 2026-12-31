@@ -1,8 +1,8 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshStandardMaterial, SkinnedMesh, Sprite, Vector3, type AnimationMixer, type Material, type Texture, type PerspectiveCamera,
 } from 'three';
-import { MeshBasicNodeMaterial, SpriteNodeMaterial } from 'three/webgpu';
-import { attribute, texture, vec3, vec4 } from 'three/tsl';
+import { MeshBasicNodeMaterial, SpriteNodeMaterial, type Node } from 'three/webgpu';
+import { attribute, exp, max, positionWorld, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
 import { swell, type Fall } from '../sim/calving.ts';
@@ -11,7 +11,9 @@ import type { Course } from '../sim/track.ts';
 import { Driver } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
+import { live, type Hull } from './live.ts';
 import type { Models } from './models.ts';
+import { wavesOnce } from './water.ts';
 import { hazed } from './film.ts';
 
 function label(name: string, color: string) {
@@ -27,39 +29,45 @@ function label(name: string, color: string) {
   return s;
 }
 
-const TRAIL = 56;
-/** Foam that a boat leaves behind. */
+const TRAIL = 56, EVERY = 0.075, LASTS = 4;
+/** White water that a boat leaves behind. Near by, live water makes it (see live.ts); this ribbon is for boats outside of that, and for WebGL 2. */
 class Wake {
   readonly mesh: Mesh;
   private readonly at = new Float32Array(TRAIL * 6);
   private readonly tint = new Float32Array(TRAIL * 8).fill(1);
   private readonly uv = new Float32Array(TRAIL * 4);
-  private readonly points: { x: number; z: number; nx: number; nz: number; age: number; power: number; way: number }[] = [];
-  private way = 0;
+  private readonly points: { x: number; z: number; nx: number; nz: number; age: number; power: number }[] = [];
+  private readonly hull: Hull = { x: 0, z: 0, fx: 0, fz: 1, oldX: 0, oldZ: 0, fast: 0, slip: 0, wet: false };
   private wait = 0;
-  constructor(foam: Texture) {
+  constructor() {
     const g = new BufferGeometry(), index: number[] = [];
     for (let n = 0; n < TRAIL - 1; n++) { const k = n * 2; index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
     for (const [name, data, size] of [['position', this.at, 3], ['color', this.tint, 4], ['uv', this.uv, 2]] as const) { const a = new BufferAttribute(data, size); a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); }
     g.setIndex(index);
     const m = new MeshBasicNodeMaterial({ transparent: true, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: DoubleSide });
-    m.colorNode = vec4(hazed(vec3(223 / 255, 224 / 255, 225 / 255)), texture(foam).a.mul(attribute<'vec4'>('color', 'vec4').a));
+    // Froth of the open water, dense behind the propeller and along both edges, that tears into lace as it gets old.
+    const p = positionWorld.xz, froth = (q: Node<'vec2'>) => (texture(wavesOnce(), q) as unknown as Node<'vec4'>).z, lace = froth(p.mul(0.171)).mul(0.55).add(froth(vec2(p.y.mul(0.41), p.x.mul(-0.41))).mul(0.45));
+    const across = uv().x.sub(0.5).abs().mul(2), wash = smoothstep(0.55, 0.05, across).mul(0.85), edge = across.sub(0.72).div(0.16), share = attribute<'vec4'>('color', 'vec4').a.mul(max(wash, exp(edge.mul(edge).negate()).mul(0.8))).mul(0.82);
+    m.colorNode = vec4(hazed(vec3(223 / 255, 224 / 255, 225 / 255)), smoothstep(share.add(0.09).oneMinus(), share.oneMinus().add(0.24), lace).mul(smoothstep(0.02, 0.15, share)).mul(0.9));
     this.mesh = new Mesh(g, m);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
   clear() { this.points.length = 0; }
-  update(p: Pose, speed: number, seconds: number, falls: readonly Fall[], room: number) {
-    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), fresh = { x: p.x + fx * STERN * 0.8, z: p.z + fz * STERN * 0.8, nx: -fz, nz: fx, age: 0, power: MathUtils.clamp(speed / 16, 0, 1), way: this.way };
+  update(p: Pose, boat: Boat, speed: number, seconds: number, falls: readonly Fall[], room: number) {
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), near = live(), covered = !!near?.covers(p.x, p.z);
+    if (near) { const h = this.hull; h.x = p.x; h.z = p.z; h.fx = fx; h.fz = fz; h.fast = MathUtils.clamp(speed / 26, 0, 1); h.slip = boat.vx * fz - boat.vz * fx; h.wet = p.y < 0.3; near.press(h); }
+    const fresh = { x: p.x + fx * STERN * 0.8, z: p.z + fz * STERN * 0.8, nx: -fz, nz: fx, age: 0, power: covered ? 0 : MathUtils.clamp(speed / 16, 0, 1) };
     if (this.points[0] && Math.hypot(this.points[0].x - fresh.x, this.points[0].z - fresh.z) > 9) this.clear();
     for (const o of this.points) o.age += seconds;
-    this.way += speed * seconds; fresh.way = this.way; this.wait -= seconds;
-    if (this.wait <= 0 || !this.points.length) { this.wait = 0.05; this.points.unshift(fresh); if (this.points.length > TRAIL) this.points.pop(); } else this.points[0] = fresh;
+    this.wait -= seconds;
+    if (this.wait <= 0 || !this.points.length) { this.wait = EVERY; this.points.unshift(fresh); if (this.points.length > TRAIL) this.points.pop(); } else this.points[0] = fresh;
+    this.mesh.visible = this.points.some((o) => o.power > 0 && o.age < LASTS); if (!this.mesh.visible) return;
     for (let n = 0; n < TRAIL; n++) {
-      const o = this.points[Math.min(n, this.points.length - 1)]!, half = 0.55 + o.age * 1.25, life = MathUtils.clamp(1 - o.age / 2.7, 0, 1);
+      const o = this.points[Math.min(n, this.points.length - 1)]!, half = 0.9 + o.age * 0.8, life = MathUtils.clamp(1 - o.age / LASTS, 0, 1);
       const y = (k: number) => 0.05 + (falls.length ? swell(falls, o.x + o.nx * half * k, o.z + o.nz * half * k, room).h : 0);
       this.at.set([o.x + o.nx * half, y(1), o.z + o.nz * half, o.x - o.nx * half, y(-1), o.z - o.nz * half], n * 6);
-      this.tint[n * 8 + 3] = this.tint[n * 8 + 7] = n >= this.points.length ? 0 : life * o.power * 0.95;
-      this.uv.set([0, o.way * 0.11, 1, o.way * 0.11], n * 4);
+      this.tint[n * 8 + 3] = this.tint[n * 8 + 7] = n >= this.points.length ? 0 : life * o.power;
+      this.uv.set([0, 0, 1, 0], n * 4);
     }
     for (const a of Object.values(this.mesh.geometry.attributes)) a.needsUpdate = true;
   }
@@ -100,7 +108,7 @@ export class BoatView {
   readonly tag: Sprite | null; /** How far its name was lifted to stay readable. */ lifted = 0;
   private roll = 0; private pitch = 0; private helm = 0; private speed = 0; private readonly phase = Math.random() * 9;
 
-  constructor(models: Models, foam: Texture, name: string, color: number, mine: boolean) {
+  constructor(models: Models, _foam: Texture, name: string, color: number, mine: boolean) {
     const paint = lacquer(new Color(COLORS[color] ?? COLORS[0]).multiplyScalar(0.62)), badge = new MeshStandardMaterial({ map: numberPicture(color + 1), roughness: 0.35, alphaTest: 0.5, side: DoubleSide }), body = this.body;
     this.own = [paint, badge];
     const add = (g: BufferGeometry, m: Material, to: Group = body) => { const mesh = new Mesh(g, m); mesh.castShadow = m !== MATERIALS.glass && m !== badge; mesh.receiveShadow = m !== MATERIALS.glass; to.add(mesh); return mesh; };
@@ -114,7 +122,7 @@ export class BoatView {
     this.prey = swimmer(models, 1.7); this.prey.root.visible = false; body.add(this.prey.root);
     this.tag = mine ? null : label(name, `#${new Color(COLORS[color]).getHexString()}`);
     if (this.tag) this.root.add(this.tag);
-    this.root.add(body); this.wake = new Wake(foam);
+    this.root.add(body); this.wake = new Wake();
   }
 
   /** Returns true when the bear has just caught a fish. */
@@ -135,7 +143,7 @@ export class BoatView {
     this.body.rotation.set(this.pitch - this.nose - Math.atan(this.up) * 0.8 + Math.sin(t * 7.3) * chop, 0, this.roll + Math.atan(this.lean) * 0.8 + Math.sin(t * 1.3) * 0.02);
     this.wheel.rotation.z = this.helm * 1.3; this.engine.rotation.y = this.helm * 0.35; this.propeller.rotation.z -= (4 + Math.abs(ahead)) * seconds * 2;
     this.driver.look(this.helm); this.driver.root.rotation.z = -this.roll * 0.35;
-    this.wake.update(pose, flying ? 0 : Math.abs(ahead), seconds, falls, room);
+    this.wake.update(pose, boat, flying ? 0 : Math.abs(ahead), seconds, falls, room); if (landed) live()?.drop(pose.x, pose.z, 1.3, 3 + landed * 2);
     if (this.tag) { const far = eye.distanceTo(this.root.position), s = Math.min(far * 0.026, 2.4); this.tag.scale.set(s * 5.33 * 1.5, s * 1.5, 1); this.tag.position.y = 2.55 + s + this.lifted; this.tag.visible = far > 9 && far < 170; }
     // A correction from the server can take a fish away and give it back: that is still one catch, or one use.
     const caught = boat.fish > this.fish && time - this.last.caught > 0.4, fired = boat.boost > this.boost + 9 && time - this.last.fired > 0.6;

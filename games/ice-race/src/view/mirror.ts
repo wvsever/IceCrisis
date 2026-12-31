@@ -135,8 +135,8 @@ export class Mirror {
           else if (ice) snow = ice.snow * soft(0.45, 0.78, ny);
           red += (SNOW[0] - red) * snow; green += (SNOW[1] - green) * snow; blue += (SNOW[2] - blue) * snow;
           if (B) { const earth = soft(0.45, 0.8, B[n0]!); red += (EARTH[0] - red) * earth; green += (EARTH[1] - green) * earth; blue += (EARTH[2] - blue) * earth; }
-          // The low sun, and the sky that is brighter above than below. Large faces count for more than narrow ones.
-          const sun = Math.max(0, nx * SUN.x + ny * SUN.y + nz * SUN.z), sky = 0.4 + 0.22 * ny; red *= area * (sun * 1.3 + sky * 0.78); green *= area * (sun * 1.05 + sky * 0.95); blue *= area * (sun * 0.72 + sky * 1.2);
+          // The low sun, and the sky that is brighter above than below. Light comes through ice, also from below. Large faces count for more than narrow ones.
+          const sun = Math.max(0, nx * SUN.x + ny * SUN.y + nz * SUN.z), sky = (ice || berg ? 0.62 : 0.5) + 0.2 * ny; red *= area * (sun * 1.3 + sky * 0.78); green *= area * (sun * 1.05 + sky * 0.95); blue *= area * (sun * 0.72 + sky * 1.2);
           const a = grid.find(ax, Math.max(0, ay), az), b = grid.find(bx, Math.max(0, by), bz), d = grid.find(cx, Math.max(0, cy), cz);
           points.tint(a, red, green, blue, area); points.tint(b, red, green, blue, area); points.tint(d, red, green, blue, area);
           if (a === b || b === d || a === d) continue;
