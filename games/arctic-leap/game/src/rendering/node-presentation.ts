@@ -6,6 +6,7 @@ import type { NodeStats } from './node-stats';
 import type { Stats } from './stats';
 import { ResolutionTiming } from './resolution-timing';
 import { StartupTiming } from './startup-timing';
+import { TemporalSequence, type TemporalReset } from './temporal-sequence';
 import type { TimedRenderPass, WebGPUFrameTiming } from './webgpu-frame-timing';
 
 /**
@@ -40,6 +41,10 @@ export class NodePresentation {
   private presented = 0;
   private timer?: GPUTimer;
   private readonly resolutionTiming = new ResolutionTiming();
+  private readonly temporal = new TemporalSequence();
+  /** Bookkeeping only until the reconstruction pass is qualified. */
+  get temporalDiagnostics() { return this.temporal.diagnostics(); }
+  resetTemporal(reason: TemporalReset) { this.temporal.invalidate(reason); }
   /** Graphics time of a picture. Return true if the sample selected a new resolution, immediately fencing old queries. */
   onTime?: (milliseconds: number, begun: number) => boolean | void;
   /** Actual render or canvas dimensions changed, so the adaptation window must restart. */
@@ -55,7 +60,10 @@ export class NodePresentation {
     const w = Math.max(1, Math.round(width * share)), h = Math.max(1, Math.round(height * share));
     if (this.disposed) return { width: w, height: h };
     if (w !== this.target.width || h !== this.target.height) this.target.setSize(w, h);
-    if (this.resolutionTiming.resize(w, h, width, height)) this.onResolutionChange?.();
+    if (this.resolutionTiming.resize(w, h, width, height)) {
+      this.resetTemporal('resolution');
+      this.onResolutionChange?.();
+    }
     return { width: w, height: h };
   }
 
@@ -65,7 +73,24 @@ export class NodePresentation {
 
   /** Resolves to true when this very picture has been shown. */
   async render(scene: Scene, camera: Camera, stats?: NodeStats | Stats, mirror?: EarlierPass): Promise<boolean> {
-    if (!this.live()) return false;
+    if (!this.live()) {
+      if (!this.disposed && this.graphics.diagnostics.phase === 'lost' && this.temporalDiagnostics.lastReset !== 'device-loss')
+        this.resetTemporal('device-loss');
+      return false;
+    }
+    const sample = this.temporal.begin();
+    try {
+      const shown = await this.renderFrame(scene, camera, stats, mirror);
+      if (shown) this.temporal.complete(sample);
+      return shown;
+    } finally {
+      // A completed or superseded ticket is a no-op. No rejected frame may
+      // advance the sequence, including device loss during a queue fence.
+      this.temporal.abort(sample, this.graphics.diagnostics.phase === 'lost' ? 'device-loss' : 'failed-frame');
+    }
+  }
+
+  private async renderFrame(scene: Scene, camera: Camera, stats?: NodeStats | Stats, mirror?: EarlierPass): Promise<boolean> {
     const { nodes: renderer, device } = this.graphics;
     const first = !this.compiled, { matrixWorldAutoUpdate } = scene;
     const nodeStats = stats && 'timingForFrame' in stats ? stats : undefined;
@@ -156,6 +181,7 @@ export class NodePresentation {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.resetTemporal('disposed');
     this.graphics.nodes.setRenderTarget(null);
     this.material.dispose();
     this.target.dispose();
