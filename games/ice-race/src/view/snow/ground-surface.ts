@@ -14,7 +14,7 @@ const WIND = [0.83, 0.558] as const;
 /** The slopes in the picture of the clouds, as the slope of its heights when one repeat is a metre long. */
 const STEEP = 13;
 /** Metres between two ridges of the groomer, how high they are, and the width of one pass. */
-const RIDGE = 0.13, RISE = 0.012, PASS = 4.25;
+const RIDGE = 0.045, RISE = 0.006, PASS = 4.25;
 
 const wrapped = (data: Uint8Array, size: number, soft: boolean) => { const t = new DataTexture(data as Uint8Array<ArrayBuffer>, size, size, RGBAFormat); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = soft ? LinearFilter : NearestFilter; t.minFilter = soft ? LinearMipmapLinearFilter : NearestFilter; t.generateMipmaps = soft; t.anisotropy = soft ? 4 : 1; t.needsUpdate = true; return t; };
 /** Four random numbers a point: for the crystals that glint. */
