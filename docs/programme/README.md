@@ -2,7 +2,7 @@
 
 One page for the state of the refactoring: which work there is, who owns which folder, what waits for what, and how far it is. [The architecture](../architecture/README.md) says what we are building; the [statements](statements/) are complete instructions for one agent each.
 
-**State on 31 December 2026.** REFAC-00, this specification, is a pull request. **No workstream below has been started.** At the start there were no open pull requests in the repository, so nothing had to be reconciled with work in progress.
+**State.** REFAC-00, this specification, was merged on 31 December 2026 and the work has begun. The table shows how far each workstream is.
 
 - [What exists today](inventory.md): implementations, duplicates, imports between games
 - [Registers](registers.md): contracts, compatibility, technical debt, regressions, risks, questions for the owner
@@ -11,9 +11,9 @@ One page for the state of the refactoring: which work there is, who owns which f
 
 | ID | What | Waits for | State |
 |---|---|---|---|
-| REFAC-00 | Architecture, plans and statements | - | In review |
-| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 is [#958](https://github.com/wvsever/IceCrisis/pull/958) |
-| [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1; the first move: AE-10 step 1 | In progress: package, contracts and the check on imports |
+| REFAC-00 | Architecture, plans and statements | - | Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) |
+| [CI-01](statements/CI-01.md) | Checks that cover the new folders and stop wasting runners | REFAC-00 | In progress: step 1 merged in [#958](https://github.com/wvsever/IceCrisis/pull/958) |
+| [AE-01](statements/AE-01.md) | Engine boundaries, contracts, first move | CI-01 step 1; the first move: AE-10 step 1 | In progress: package, contracts and the check on imports merged in [#965](https://github.com/wvsever/IceCrisis/pull/965) |
 | [AE-02](statements/AE-02.md) | Opening WebGPU, limits, compute, loss of the device | AE-01 | Waiting |
 | [AE-03](statements/AE-03.md) | Shared TSL functions | AE-01 | Waiting |
 | [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-01, AE-03 | Waiting |
@@ -21,13 +21,13 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AE-05A](statements/AE-05A.md) | One last pass | AE-01, AE-10 | Waiting |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-01, AE-03 | Waiting |
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-01, AE-02 | Waiting |
-| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01 | Waiting |
+| [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01 | In progress |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | Ready |
-| [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 1 merged, step 2 in [#964](https://github.com/wvsever/IceCrisis/pull/964) |
-| [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | In progress: steps 1 and 2, [the index](../../tools/assets/README.md) |
+| [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 2 merged, step 3 in [#966](https://github.com/wvsever/IceCrisis/pull/966) |
+| [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | Steps 1 and 2 merged, [the index](../../tools/assets/README.md); step 3 waits for AF-R01 step 4 and AE-09 |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | AF-R01, AF-R03 | Waiting |
-| [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: [gateway](https://github.com/wvsever/IceCrisis/pull/960) merged; next: switched on, with a second route |
+| [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open |
 | [GM-04](statements/GM-04.md) | Last Bear Standing and Arctic Rescue | AE-01, AE-08, AE-09 step 1 | Waiting |
 | [GM-02](statements/GM-02.md) | Ice Race | AE-01, AE-08 | Waiting |
 | [GM-03](statements/GM-03.md) | Last Ice | AE-02, AE-03, AE-09 step 2 | Waiting |
@@ -126,16 +126,7 @@ Their numbers stay valid for what they started. New work in this programme uses 
 
 ## Pull requests
 
-| Pull request | Workstream | State |
-|---|---|---|
-| [#958](https://github.com/wvsever/IceCrisis/pull/958) | CI-01, step 1 | Open |
-| [#956](https://github.com/wvsever/IceCrisis/pull/956) | REFAC-00 | Open |
-| [#957](https://github.com/wvsever/IceCrisis/pull/957) | AF-R03 step 1 | Merged |
-| [#961](https://github.com/wvsever/IceCrisis/pull/961) | AF-R01 step 0 | Merged |
-| [#963](https://github.com/wvsever/IceCrisis/pull/963) | AF-R01 step 1 | Merged |
-| [#964](https://github.com/wvsever/IceCrisis/pull/964) | AF-R01 step 2 | Open |
-
-Add a row when you open one and set the state when it is merged. GitHub is right when this table disagrees.
+GitHub keeps the list: [open](https://github.com/wvsever/IceCrisis/pulls), [merged since the start](https://github.com/wvsever/IceCrisis/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-12-31). There is no table here, because every agent would change the same lines. Name the workstream and step in the title, and link the pull request in your own row above.
 
 ## How it is coordinated
 

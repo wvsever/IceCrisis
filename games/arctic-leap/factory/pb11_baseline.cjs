@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const manifest = require('./manifest.json');
 const ID = 'polar-bear-cub';
 const prefix = 'games/arctic-leap/';
-const root = path.resolve(__dirname, '../../..');
+const root = require('./factory_paths.cjs').ROOT;
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const check = (v, m) => { if (!v) throw new Error(m); };
 const hex = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);

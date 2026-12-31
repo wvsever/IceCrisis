@@ -130,7 +130,7 @@ function gitReader(repo) {
 module.exports = { resolveStage, verifyRecord, revisionOf, recordPath, stageRoot, sha256, gitReader };
 if (require.main === module) {
   try {
-    const [stage, commit, repo = path.resolve(__dirname, '../../..')] = process.argv.slice(2);
+    const [stage, commit, repo = require('./factory_paths.cjs').ROOT] = process.argv.slice(2);
     const result = resolveStage(gitReader(repo), stage, commit);
     console.log(JSON.stringify({ stage: result.stage, status: result.status, revision: result.record?.revision ?? null }));
   } catch (error) {

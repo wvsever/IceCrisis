@@ -8,7 +8,7 @@
 - **At any size**, new editable 3D masters (`.blend`), archives and full sets of captures go to the project files too. A few pictures that show a result may be committed.
 - **Files that a game or a hosted build loads** stay in Git while they are below the limit, because GitHub workflows cannot read the project files. Above the limit: make the file smaller, or ask the owner. Do not split a file to get below it.
 
-The owner made the rule. The two limits and the lines about masters and loaded files are a proposal of REFAC-00. The largest runtime model today, the bear, is 6 MB; its master is 18 MB.
+The owner made the rule. The two limits and the lines about masters and loaded files were proposed in REFAC-00 and accepted when the owner merged it. The largest runtime model today, the bear, is 6 MB; its master is 18 MB.
 
 **The manifest** is a `manifest.json` where the file would have been, such as `3d-factory/development/assets/<id>/<revision>/manifest.json`. For each file it gives the path below the project files, size in bytes, SHA-256, and origin: source commit or run, tool version, licence, date, and the revision it belongs to. Whoever uses the file compares size and SHA-256 first. A stored file is never overwritten; a new version gets a new folder.
 
