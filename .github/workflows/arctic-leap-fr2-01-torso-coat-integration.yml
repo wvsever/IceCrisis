@@ -43,7 +43,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 games/arctic-leap/development/assets/polar-bear-cub/fr2-01-torso-coat-integration-v1/test_torso_coat_review.py
-          "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/pb-02/torso-v3/test_torso_refinement.py
+          python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
+          (cd games/arctic-leap/development/assets/polar-bear-cub/pb-02/torso-v3 && "$python" -m unittest -v test_torso_refinement)
+          (cd games/arctic-leap/development/assets/polar-bear-cub/pb-02/torso-v3-review-v1 && python3 -m unittest -v test_measure_body)
           "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/pb-08/guard-winding-v5/test_winding.py
           "$BLENDER_DIR/blender" -b --factory-startup --disable-autoexec -t 1 --python-exit-code 1 -P games/arctic-leap/development/assets/polar-bear-cub/pb-09/atlas-coverage-v1/test_atlas_coverage_profile.py
       - name: Generate matched Frost source/runtime drafts
