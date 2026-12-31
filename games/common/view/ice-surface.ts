@@ -94,7 +94,7 @@ export function iceMaterial(noise: Texture): MeshStandardNodeMaterial {
   // Snow stays on every step of the side, and on top of loose pieces.
   const dusted = smoothstep(0.5, 0.72, wn.y.add(milk.mul(0.6))).mul(foot.oneMinus()).toVar() as unknown as F, bare = mix(max(dusted, side.mul(smoothstep(0.335, 0.365, level))), swept.oneMinus(), top).toVar() as unknown as F;
   const icy = mix(mix(loose, wall, side), window, top).mul(mix(vec3(1), vec3(0.42, 0.6, 0.68), foot)).toVar() as unknown as V3;
-  const inGap = mix(vec3(0.18, 0.4, 0.49), vec3(0.01, 0.04, 0.06), max(crack.y, side.mul(0.45))).mul(broken.b.add(0.5));
+  const inGap = mix(vec3(0.18, 0.4, 0.49), vec3(0.01, 0.04, 0.06), max(crack.y.mul(side.mul(0.7).oneMinus()), side.mul(0.16))).mul(broken.b.add(0.5));
   m.colorNode = Fn(() => {
     const c = mix(icy, mix(vec3(0.82, 0.865, 0.89), snowy, top), bare).mul(mix(skylit, vec3(1), top)).toVar();
     c.assign(mix(c, vec3(0.9, 0.93, 0.945), hump.mul(top).mul(0.75))); c.assign(mix(c, c.mul(vec3(0.2, 0.33, 0.42)), soaked.mul(0.85)));
@@ -102,8 +102,8 @@ export function iceMaterial(noise: Texture): MeshStandardNodeMaterial {
   })();
   const matt = bare.mul(soaked.mul(0.45).oneMinus()).toVar() as unknown as F;
   m.roughnessNode = mix(mix(mix(0.24, 0.46, broken.b).add(top.mul(0.1)), 0.1, foot), mix(0.9, 0.62, one.a), matt).add(open.mul(0.3)).min(1);
-  // Neither the sun nor much of the sky gets down into a crack.
-  m.aoNode = open.mul(0.8).oneMinus();
+  // Neither the sun nor much of the sky gets down into a crack. Where it comes out at the side it is a blue notch with light in it, not a hole.
+  m.aoNode = open.mul(side.mul(-0.45).add(0.8)).oneMinus();
   m.normalNode = Fn(() => {
     const slope = mix(mix(rubble, tilt(broken, ICE_STEEP).mul(0.07), top), drift, matt.mul(top)).add(lip).mul(open.oneMinus()).toVar();
     // On the top along x and z; on a side along its foot and upwards.
@@ -117,6 +117,6 @@ export function iceMaterial(noise: Texture): MeshStandardNodeMaterial {
   const against = max(dot(ray, sun), 0), through = face.w.mul(against.mul(against).mul(0.5).add(0.02)).mul(max(side, 0.3)).mul(bare.mul(0.75).oneMinus()).mul(foot.mul(0.6).oneMinus());
   m.emissiveNode = vec3(0.1, 0.42, 0.52).mul(through).mul(abs(milk).mul(0.8).add(0.7));
   // Light seeps through snow, so shade on it is blue, not grey.
-  m.receivedShadowNode = Fn(([shade]: [V3]) => mix(vec3(0.015, 0.05, 0.1), vec3(1), shade.mul(mix(1, lit, matt.mul(top)))).mul(open.mul(0.85).oneMinus()))  as unknown as typeof m.receivedShadowNode;
+  m.receivedShadowNode = Fn(([shade]: [V3]) => mix(vec3(0.015, 0.05, 0.1), vec3(1), shade.mul(mix(1, lit, matt.mul(top)))).mul(open.mul(side.mul(-0.4).add(0.85)).oneMinus()))  as unknown as typeof m.receivedShadowNode;
   return m;
 }
