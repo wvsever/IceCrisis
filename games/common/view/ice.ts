@@ -1,9 +1,9 @@
-import { BufferAttribute, BufferGeometry, Group, IcosahedronGeometry, Mesh, type Texture } from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BufferAttribute, BufferGeometry, Group, Mesh, type Texture } from 'three';
 import { cameraViewMatrix, Fn, max, mix, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { slopeOf } from '../../ice-race/src/view/noise.ts';
-import { centre, RATE, TOP, type Field, type Floe, type Rock } from '../sim/floes.ts';
+import { centre, RATE, TOP, type Field, type Floe } from '../sim/floes.ts';
+import { hummockGeometry, hummockMaterial } from './hummock.ts';
 import { rimMaterial } from './water.ts';
 import { swellAt } from './swell.ts';
 
@@ -68,12 +68,6 @@ function rimGeometry(f: Floe): BufferGeometry {
   for (let r = 0; r < 2; r++) for (let k = 0; k < n; k++) { const a = r * n + k, b = r * n + ((k + 1) % n); index.push(a, b, a + n, b, b + n, a + n); }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('rim', new BufferAttribute(new Float32Array(rim), 1)); g.setIndex(index); return g;
 }
-/** A hummock of pressed ice, as high as it is wide. */
-export function rockGeometry(k: Rock, seed: number): BufferGeometry {
-  const ball = new IcosahedronGeometry(1, 5); ball.deleteAttribute('normal'); ball.deleteAttribute('uv'); const g = mergeVertices(ball, 1e-3), p = g.attributes.position!;
-  for (let n = 0; n < p.count; n++) { const x = p.getX(n), y = p.getY(n), z = p.getZ(n), d = 0.86 + 0.16 * Math.sin(x * 4.1 + seed) * Math.cos(z * 3.7 - seed) + 0.1 * Math.sin(y * 7 + x * 5 + seed * 2); p.setXYZ(n, x * k.r * d * 1.05, Math.max(-0.2, y * k.r * d * 1.5), z * k.r * d); }
-  g.computeVertexNormals(); return g;
-}
 
 interface Piece { ice: Mesh; rim: Mesh; floe: Floe }
 /** Draws exactly the ice that the server knows. What has gone sinks, for the eye only. */
@@ -93,7 +87,7 @@ export class IceView {
   update(field: Field, tick: number, seconds: number, passed: number, calm: boolean) {
     if (field.rev !== this.rev) {
       const first = this.rev < 0; this.rev = field.rev; const now = new Set(field.floes.map((f) => f.id));
-      if (!this.rocks.length) (field.rocks ?? []).forEach((k, n) => { const r = new Mesh(rockGeometry(k, n * 1.7), this.material); r.position.set(k.x, TOP - 0.1, k.z); r.castShadow = r.receiveShadow = true; this.rocks.push(r); this.root.add(r); });
+      if (!this.rocks.length) (field.rocks ?? []).forEach((k) => { const r = new Mesh(hummockGeometry(k), hummockMaterial()); r.position.set(k.x, TOP, k.z); r.castShadow = r.receiveShadow = true; this.rocks.push(r); this.root.add(r); });
       for (const [id, p] of this.pieces) if (!now.has(id)) {
         const c = p.ice.position, halves = field.floes.some((f) => !this.pieces.has(f.id) && Math.hypot(f.x - p.floe.x, f.z - p.floe.z) < p.floe.r);
         this.onBreak(c.x, c.z, p.floe.r * p.floe.scale); this.pieces.delete(id);
