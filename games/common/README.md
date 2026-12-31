@@ -4,7 +4,7 @@ What [Last Bear Standing](../last-bear-standing/README.md) and [Arctic Rescue](.
 | Folder | What is in it |
 |---|---|
 | `sim/`, `net/`, `server/` | Moved to the engine: [`core`](../../arctic-engine/core/README.md), [`sim`](../../arctic-engine/sim/README.md), [`net`](../../arctic-engine/net/README.md) and [`server`](../../arctic-engine/server/README.md). Only forwarding files are left here |
-| `view/` | Drawing, sound, input, HUD and menu. `client.ts` runs a game that is described as one object |
+| `view/` | Drawing, sound, input, HUD and menu. `client.ts` runs a game that is described as one object (`game.ts`) and keeps the frame loop. Its parts: `session.ts` the room and the pilot, `lobby.ts` the menu, `hud.ts` words over the picture, `input.ts` keys and mouse, `follow.ts` the camera, `page.ts` the elements |
 | `tests/`, `e2e/` | Checks that both games run |
 
 Drawing comes from the [Arctic Engine](../../arctic-engine/README.md). `view/client.ts` still reaches it through old paths in Ice Race, which only forward. Whoever changes a file of the engine should run the tests of all games that use it.

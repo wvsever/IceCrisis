@@ -1,5 +1,7 @@
 # AF-R05: Remote requests that really run
 
+**State.** In progress: gateway switched on, with a second route, in [#962](https://github.com/wvsever/IceCrisis/pull/962); the first real request is open.
+
 **Objective.** An agent that can only commit files gets original pictures back, first of Frost, then of any game.
 
 **Why.** The parts exist and are tested, but the request workflow has never run. It is switched off in the workflow, and its registry still asks for an approval that the owner's policy has replaced.
@@ -57,4 +59,4 @@ Not yours:
 - Nothing waits for an approval ([decision 0007](../../architecture/decisions/0007-nothing-is-approved-yet.md)). Ask the owner only before a public release, a paid service, or destroying what neither Git nor the project files keep.
 - No large files, new `.blend` masters or capture sets in Git: they go to the project files, with a [manifest](../../architecture/decisions/0006-large-files-stay-out-of-git.md).
 - Say what you ran, on which commit and backend, and what you did not check. Software drawing is no evidence for speed.
-- When a pull request is merged, update your row in the [programme](../README.md) and any [register](../registers.md) that changed.
+- Keep the line "State" at the top of this page true, in the same pull request as the work. Leave the table of the [programme](../README.md) alone. Update a [register](../registers.md) only when a line there became wrong.
