@@ -7,6 +7,7 @@ Functions for shaders that all materials can use. They keep no state: what belon
 | [`optics.ts`](optics.ts) | Mirror share after Schlick, light lost in water and air | Arctic Leap |
 | [`value-noise.ts`](value-noise.ts) | Noise that is worked out in the shader, in one size or several. `skyNoise2D` and `sineNoise2D` match Arctic Leap's older GLSL; new work takes `valueNoise2D` | Arctic Leap |
 | [`noise.ts`](noise.ts) | One seamless picture of noise, and its slopes | All games but Arctic Leap |
+| [`clouds.ts`](clouds.ts), [`gravel.ts`](gravel.ts) | Two seamless pictures: slopes, soft clouds and cracks; and stones. Each is made once | Ice Race, Last Bear Standing, Arctic Rescue |
 | [`film.ts`](film.ts) | The curves from light to a finished colour, and back | nobody yet; `picture/film.ts` follows |
 | [`haze.ts`](haze.ts) | How thick air is at a height and along a way, how much it hides, light at the horizon | nobody yet; `picture/film.ts` follows |
 | [`finish.ts`](finish.ts) | The two ways to end a material: linear light, or on the curve of the film ([decision 0005](../../docs/architecture/decisions/0005-materials-give-light.md)) | nobody yet |

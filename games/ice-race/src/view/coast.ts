@@ -8,7 +8,7 @@ import { bank, between, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import { settlement, type Plan, type Plot } from './houses.ts';
 import { iceMaterial } from './ice.ts';
 import { joined } from './kit.ts';
-import { bedded, columns, seated, skerry, type Column } from './rocks.ts';
+import { basaltSurface, bedded, type Column, columns, rockSurface, seated, skerry } from './rocks.ts';
 import { steamer } from './vessels.ts';
 import { weathered } from './weathered.ts';
 import { wreckSteel } from './wreck-steel.ts';
@@ -80,7 +80,7 @@ export class Coast {
 
   constructor(noise: Texture, ground: (x: number, z: number) => number) {
     seed = 29; // Identical scenery when the view is reconstructed.
-    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: 'rock' }), basalt = iceMaterial(noise, { light: 0x96918b, deep: 0x4b4a4d, glow: 0, rough: 0.69, snow: 0.92, geology: 'basalt', bands: 0.1 });
+    const rock = iceMaterial(noise, { light: 0x8d867d, deep: 0x3a3837, glow: 0, rough: 0.6, snow: 0.95, geology: rockSurface }), basalt = iceMaterial(noise, { light: 0x96918b, deep: 0x4b4a4d, glow: 0, rough: 0.69, snow: 0.92, geology: basaltSurface, bands: 0.1 });
     const plain = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
     const show = (g: BufferGeometry, m: Material, to = this.root) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     const spread = (g: BufferGeometry, m: Material, list: Matrix4[]) => { if (!list.length) return; const o = new InstancedMesh(g, m, list.length); list.forEach((q, n) => o.setMatrixAt(n, q)); o.castShadow = o.receiveShadow = true; this.root.add(o); };
