@@ -5,9 +5,8 @@ import { centre, depth, floeOf, TOP, type Field, type Floe } from '../sim/floes.
 import type { Walker } from '../sim/walker.ts';
 import type { BearView } from './bear.ts';
 import { weather } from './coat.ts';
-import type { Body, LiveWater } from '../../../arctic-engine/water/live-water.ts';
-import { swimmer } from './live.ts';
-import { SWIMMERS, swimming } from './water.ts';
+import type { Body } from '../../../arctic-engine/water/live-water.ts';
+import { swimmer, type Sea } from './sea.ts';
 import type { IceView } from './ice.ts';
 
 const { clamp } = MathUtils;
@@ -20,9 +19,9 @@ const NEAR = PRINTS_NEAR, at = new Vector3(), down = new Vector3(0, -1, 0);
 export class Tracks {
   readonly root = new Group(); private readonly followers = new WeakMap<BearView, Follower>(); private readonly prints: Prints; private readonly breath = new Breath(); private readonly ray = new Raycaster(new Vector3(), down, 0, 6);
   private eye = new Vector3(); private now = 0;
-  private readonly contact: boolean; private readonly live: LiveWater | null;
+  private readonly contact: boolean; private readonly sea: Sea;
   /** `contact`: whether a last pass darkens what lies close together. */
-  constructor(sun: Vector3, live: LiveWater | null, contact = false) { this.live = live; this.contact = contact; this.prints = new Prints(sun); this.root.add(this.prints.mesh, this.breath.mesh); }
+  constructor(sun: Vector3, sea: Sea, contact = false) { this.sea = sea; this.contact = contact; this.prints = new Prints(sun); this.root.add(this.prints.mesh, this.breath.mesh); }
   /** How far the drawn snow lies above the height of the rules, which is flat. */
   private rise(ice: IceView, x: number, z: number): number | null {
     this.ray.ray.origin.set(x, 3, z); const hit = this.ray.intersectObject(ice.root).find((h) => h.object.receiveShadow); if (!hit) return null; const y = hit.object.worldToLocal(at.copy(hit.point)).y - TOP; return Math.abs(y) < 0.25 ? y : null;
@@ -33,13 +32,9 @@ export class Tracks {
     f = { paws, ribs: bone('belly'), jaw: bone('jaw'), breath: Math.abs(base * 7.7 + v.root.position.x) % 3, puffs: 0, tired: 0, height: 0, body: swimmer() }; this.followers.set(v, f); return f;
   }
   /** Call for every bear that is shown, after its `update`. */
-  /** Swimmers since the last picture, for their waves in the water. */ private swims = 0;
   follow(v: BearView, w: Walker, size: number, ice: IceView, field: Field, tick: number, seconds: number) {
     const f = this.know(v), { position: p } = v.root, floe = w.on ? floeOf(field, w.on) : null, speed = Math.hypot(w.vx, w.vz); if (Math.hypot(p.x - this.eye.x, p.z - this.eye.z) > NEAR) return;
-    if ((w.mode === 'swim' || w.mode === 'out') && this.swims < SWIMMERS.length) {
-      SWIMMERS[this.swims++]!.set(p.x, p.z, v.root.rotation.y, 0.3 + Math.min(0.7, speed / 2.7) * 0.7);
-      const b = f.body, yaw = v.root.rotation.y; if (Math.hypot(p.x - b.oldX, p.z - b.oldZ) > 3) { b.oldX = p.x; b.oldZ = p.z; } b.x = p.x; b.z = p.z; b.fx = Math.sin(yaw); b.fz = Math.cos(yaw); b.much = Math.min(1, speed / 2.7); this.live?.press(b);
-    }
+    if (w.mode === 'swim' || w.mode === 'out') this.sea.swims(f.body, p.x, p.z, v.root.rotation.y, speed);
     const stands = w.mode === 'ground' && floe; f.height = stands ? this.rise(ice, p.x, p.z) ?? f.height : 0; v.ground = MathUtils.damp(v.ground, f.height, 12, seconds);
     if (floe && (stands || w.mode === 'air' || w.mode === 'climb')) this.touch(v, f, w, size, ice, field, floe, tick);
     else if (w.mode === 'air') { const under = this.rise(ice, p.x, p.z); if (under !== null) this.prints.shade(p.x, TOP + under + 0.02, p.z, v.root.rotation.y, 0.5 * size, 0.75 * size, 0.3 * clamp(1.2 - (p.y - TOP) / 1.4, 0.2, 1), 0, 1, 9); for (const paw of f.paws) paw.down = false; }
@@ -68,7 +63,6 @@ export class Tracks {
   }
   /** Call once for each picture, after the ice and all bears. */
   update(field: Field, ice: IceView, tick: number, now: number, eye: Vector3) {
-    swimming.value = this.swims; for (let k = this.swims; k < SWIMMERS.length; k++) SWIMMERS[k]!.w = 0; this.swims = 0;
     this.now = now; this.eye.copy(eye); this.breath.update(now);
     this.prints.update(new Map(field.floes.map((f) => { const { x, z } = centre(field, f, tick); return [f.id, { x, z, scale: f.scale, lift: ice.bob(field, f, tick, now) - (f.crack ? Math.max(0.12, Math.min(1, (tick - f.crack) / (f.due - f.crack))) * 0.07 : 0) }]; })), now, eye, weather.storm);
   }

@@ -61,19 +61,19 @@ async function show() {
   const look = () => {
     const b = s.bears[who]!, yaw = chosen.turn === -99 ? Math.atan2(sun.x, sun.z) + 0.25 : b.yaw + chosen.turn; focus.set(b.x, Math.max(0.2, b.y * 0.45 + 0.3) + (chosen.far < 5 ? 0.55 : 1.05), b.z);
     camera.position.set(focus.x - Math.sin(yaw) * Math.cos(chosen.pitch) * chosen.far, Math.max(0.75, focus.y + Math.sin(chosen.pitch) * chosen.far), focus.z - Math.cos(yaw) * Math.cos(chosen.pitch) * chosen.far);
-    camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); stage.shore.update(s.field, s.tick, camera.position); eye.copy(camera.position);
+    camera.lookAt(focus.x + Math.sin(yaw) * 1.5, focus.y, focus.z + Math.cos(yaw) * 1.5); camera.updateMatrixWorld(); stage.update(now, 1 / RATE, camera, focus, storm(), 1); stage.water.shore.update(s.field, s.tick, camera.position); eye.copy(camera.position);
   };
   live(); look(); while (s.tick < end) { run(); live(); look(); stage.flow(); }
   graphics.renderer.setPixelRatio(1); graphics.renderer.setSize(innerWidth, innerHeight, false);
   const draw = () => stage.render(camera);
   // To measure what a part costs: the same picture without it.
-  const inner = stage as unknown as { sun: DirectionalLight; sea: Mesh; dome: Mesh; shore: { draw(): void } }, [land, bergs, drift] = stage.scenery.children, without = left === 'picture' || left in passParts ? '' : left;
+  const inner = stage as unknown as { sun: DirectionalLight; sea: Mesh; dome: Mesh; water: { shore: { draw(): void } } }, [land, bergs, drift] = stage.scenery.children, without = left === 'picture' || left in passParts ? '' : left;
   const hide = (o: Object3D | undefined) => { if (o) o.visible = false; }, fur = (each: (o: Object3D) => void) => views.forEach((v) => v.root.traverse((o) => { if (o.layers.isEnabled(1) && o !== v.root) each(o); }));
   const parts: Record<string, () => void> = {
-    mirror: () => { reflections.render = () => {}; }, shore: () => { inner.shore.draw = () => {}; }, sea: () => hide(inner.sea), sky: () => hide(inner.dome), shadows: () => { inner.sun.shadow.autoUpdate = false; }, land: () => hide(land), bergs: () => hide(bergs), drift: () => hide(drift),
+    mirror: () => { reflections.render = () => {}; }, shore: () => { inner.water.shore.draw = () => {}; }, sea: () => hide(inner.sea), sky: () => hide(inner.dome), shadows: () => { inner.sun.shadow.autoUpdate = false; }, land: () => hide(land), bergs: () => hide(bergs), drift: () => hide(drift),
     fur: () => fur(hide), bears: () => views.forEach((v) => hide(v.root)), ice: () => hide(stage.ice.root), snow: () => hide(stage.snow.root), tracks: () => hide(stage.tracks.root),
     // A quarter of the points of the screen: what stays does not depend on them.
-    pixels: () => graphics.renderer.setSize(innerWidth / 2, innerHeight / 2, false), nothing: () => { for (const o of stage.scene.children) if (o instanceof Mesh || o === stage.scenery || o === stage.ice.root || o === stage.tracks.root) hide(o); views.forEach((v) => hide(v.root)); hide(stage.snow.root); reflections.render = inner.shore.draw = () => {}; },
+    pixels: () => graphics.renderer.setSize(innerWidth / 2, innerHeight / 2, false), nothing: () => { for (const o of stage.scene.children) if (o instanceof Mesh || o === stage.scenery || o === stage.ice.root || o === stage.tracks.root) hide(o); views.forEach((v) => hide(v.root)); hide(stage.snow.root); reflections.render = inner.water.shore.draw = () => {}; },
   };
   if (without) { if (!parts[without]) throw new Error(`No part ${without}`); stage.render(camera); parts[without](); }
   await graphics.renderer.compileAsync(stage.scene, camera); const own: number[] = [], times: number[] = [];
