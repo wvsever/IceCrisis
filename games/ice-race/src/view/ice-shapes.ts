@@ -27,7 +27,11 @@ function rings(sides: number, list: readonly ((k: number, a: number) => readonly
 /** A piece of a broken floe, about 1 across: an uneven outline, a worn upper edge and a slanted break. One that is `afloat` has no underside. */
 export function plate(seed: number, sides: number, thick: number, afloat = false) {
   const r = (k: number) => 0.36 + 0.22 * hash(k, seed), t = thick / 2, tilt = (k: number, a: number) => Math.cos(a + seed) * thick * 0.12 + (hash(k, seed, 4) - 0.5) * thick * 0.16;
-  return rings(sides, [(k, a) => [r(k) * 0.86, t + tilt(k, a)], (k, a) => [r(k), t * 0.6 + tilt(k, a)], (k) => [r(k) * (0.8 + 0.26 * hash(k, seed, 2)), -t]], (k) => ((k + (hash(k, seed, 1) - 0.5) * 0.75) / sides) * Math.PI * 2, t * 1.06, afloat ? null : -t, 0.5);
+  const g = rings(sides, [(k, a) => [r(k) * 0.86, t + tilt(k, a)], (k, a) => [r(k), t * 0.6 + tilt(k, a)], (k) => [r(k) * (0.88 + 0.12 * hash(k, seed, 2)), -t]], (k) => ((k + (hash(k, seed, 1) - 0.5) * 0.75) / sides) * Math.PI * 2, t * 1.06, afloat ? null : -t, 0.65);
+  // A break is one plane between two corners. Without this the line across each of its squares would show.
+  const n = g.attributes.normal!, each = afloat ? 5 : 6, one = new Vector3(), two = new Vector3();
+  for (let k = 0; k < sides; k++) for (const quad of [1, 3]) { const from = (k * each + quad) * 3; one.set(0, 0, 0); for (let c = 0; c < 6; c++) one.add(two.fromBufferAttribute(n, from + c)); one.normalize(); for (let c = 0; c < 6; c++) n.setXYZ(from + c, one.x, one.y, one.z); }
+  return g;
 }
 
 /** Pancake ice, about 1 across: round from knocking against its neighbours, with a raised rim. */
@@ -49,27 +53,54 @@ export function chunk(seed: number, detail = 1) {
   return creased(g, 0.45);
 }
 
-/** One standing block: a few uneven upright breaks with worn corners, and a sloping top. It goes from -1 up to `high`. */
-function block(seed: number, x: number, z: number, wide: number, high: number, slope: number, at: number[], index: number[]) {
-  const SIDES = 12, ROWS = [0, 0.32, 0.66, 0.95, 1, 1], first = at.length / 3, faces = 4 + (seed % 2), lean = hash(seed, 1) * 6.28, flat = 0.72 + 0.28 * hash(seed, 2), turn = hash(seed, 3) * 6.28, tilt = hash(seed, 4) * 6.28;
-  const way = Array.from({ length: faces }, (_, n) => ((n + (hash(n, seed, 5) - 0.5) * 0.7) / faces) * 6.28), far = way.map((_, n) => 0.62 + 0.3 * hash(n, seed, 6)), taper = way.map((_, n) => 0.5 * (hash(n, seed, 7) - 0.2));
-  ROWS.forEach((u, j) => { for (let k = 0; k < SIDES; k++) {
-    const a = (k / SIDES) * 6.2832; let r = 0.98; for (let n = 0; n < faces; n++) { const c = Math.cos(a - way[n]!); if (c > 0.05) r = Math.min(r, (far[n]! - taper[n]! * (u - 0.3)) / c); }
-    // The rim is worn, more on one side than on the other. A shallow undercut runs around the foot.
-    r = wide * (r + (value(k * 0.8 + 3, u * 3.5, seed) - 0.5) * 0.16 - (j === 4 ? 0.1 + 0.08 * hash(k, seed, 8) : j === 5 ? 0.45 : 0) + 0.12 * (1 - smooth(0, 0.3, u)));
-    const px = Math.cos(a) * r, pz = Math.sin(a) * r * flat, qx = px * Math.cos(turn) - pz * Math.sin(turn), qz = px * Math.sin(turn) + pz * Math.cos(turn), over = (qx * Math.cos(tilt) + qz * Math.sin(tilt)) * slope * smooth(0.3, 1, u);
-    const y = -1 + (high + 1) * (u - (j === 3 ? 0.02 : 0)) + over + (j === 4 ? 0.02 : j === 5 ? 0.055 : 0) * wide + (value(k * 0.9, 5, seed) - 0.5) * 0.07 * wide * smooth(0.7, 1, u);
-    at.push(x + qx + Math.cos(lean) * 0.12 * u * u, y, z + qz + Math.sin(lean) * 0.12 * u * u);
-    const n = first + j * SIDES + k, l = first + j * SIDES + ((k + 1) % SIDES); if (j + 1 < ROWS.length) index.push(n, n + SIDES, l, l, n + SIDES, l + SIDES); else index.push(n, first + ROWS.length * SIDES, l);
-  } });
-  const top = [0, 0, 0]; for (let k = 0; k < SIDES; k++) for (let n = 0; n < 3; n++) top[n]! += at[(first + (ROWS.length - 1) * SIDES + k) * 3 + n]! / SIDES; at.push(...top);
-}
+/** Soft union of two distances: ice that has melted together. */
+const melted = (a: number, b: number, k: number) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - h * h * k * 0.25; };
 
-/** A serac, 2 high around its middle and about 1 from its axis at most: one tall block with lower ones that have split off it. `broken` ends in a steep break. */
-export function serac(seed: number, broken: boolean) {
-  const at: number[] = [], index: number[] = [], a = hash(seed, 21) * 6.28, b = a + 1.7 + 1.6 * hash(seed, 22);
-  block(seed, Math.cos(a) * -0.16, Math.sin(a) * -0.16, 0.74, broken ? 0.6 : 0.92, broken ? 0.75 : 0.3, at, index);
-  block(seed + 1, Math.cos(a) * 0.46, Math.sin(a) * 0.46, 0.5, 0.05 + 0.5 * hash(seed, 23), 0.45, at, index);
-  block(seed + 2, Math.cos(b) * 0.5, Math.sin(b) * 0.5, 0.4, -0.45 + 0.35 * hash(seed, 24), 0.6, at, index);
-  return made(at, index, 0.5);
+/**
+ * What is left of a serac or a small berg: about 1 high above the snow, which lies at 0, and about as wide. A few uneven lobes have melted together, the
+ * sea has eaten into the foot, pieces have broken out of it, and `low` ones are worn down to a hump. The attribute `deep` is above zero in
+ * hollows and fresh breaks, where the ice is blue, and below zero where the weather has turned it white.
+ */
+export function remnant(seed: number, low = false, detail = 4) {
+  const rnd = (n: number, salt: number) => hash(n, seed, salt), turn = rnd(0, 1) * 6.28, lobes = [0, 1, 2, 3].map((n) => {
+    // The first is the highest. The others lean on it, or have parted from it.
+    const a = turn + n * 2.1 + rnd(n, 2), out = n ? 0.2 + 0.2 * rnd(n, 3) : 0.08, top = n ? (low ? 0.3 : 0.24) + (low ? 0.35 : 0.52) * rnd(n, 4) : low ? 0.72 : 0.94, way = a + (rnd(n, 5) - 0.5) * 2, lean = 0.05 + 0.2 * rnd(n, 6);
+    return { x: Math.cos(a) * out, z: Math.sin(a) * out, top, r: n ? 0.2 + 0.12 * rnd(n, 7) : 0.3, lx: Math.cos(way) * lean, lz: Math.sin(way) * lean, slope: 0.4 + 0.7 * rnd(n, 8), to: rnd(n, 9) * 6.28 };
+  });
+  const bites = [0, 1, 2].map((n) => { const a = turn + 1 + n * 2.3 + rnd(n, 10), r = 0.13 + 0.12 * rnd(n, 11); return { x: Math.cos(a) * 0.42, y: 0.25 + 0.5 * rnd(n, 12), z: Math.sin(a) * 0.42, r }; });
+  const breaks = [0, 1].map((n) => { const a = turn + 2.6 + n * 2.7 + rnd(n, 13); return { way: new Vector3(Math.cos(a), 0.25 + 0.5 * rnd(n, 14), Math.sin(a)).normalize(), far: 0.36 + 0.1 * rnd(n, 15) }; });
+  const inside = (x: number, y: number, z: number) => {
+    const a = Math.atan2(z, x), foot = 0.08 * Math.exp(-(((y - 0.09) / 0.07) ** 2)) * (0.4 + value(a * 1.3 + 9, 1, seed));
+    let d = Math.hypot(x * 0.9, (y + 0.12) * 3.4, z) - 0.5;
+    for (const l of lobes) {
+      const t = Math.max(0, y), dx = x - l.x - l.lx * t, dz = z - l.z - l.lz * t, side = Math.hypot(dx, dz) - l.r * (1.32 - 0.62 * t / l.top), over = (y - l.top + (dx * Math.cos(l.to) + dz * Math.sin(l.to)) * l.slope) * 0.8;
+      d = melted(d, side > -0.07 && over > -0.07 ? Math.hypot(side + 0.07, over + 0.07) - 0.07 : Math.max(side, over), 0.07);
+    }
+    d += foot + (value(a * 1.6 + 20, y * 4.2, seed + 1) - 0.5) * 0.1 + (value(x * 7 + 30, y * 7 + z * 7 + 30, seed + 2) - 0.5) * 0.055;
+    for (const b of bites) d = -melted(-d, Math.hypot(x - b.x, (y - b.y) * 0.8, z - b.z) - b.r, 0.05);
+    return d;
+  };
+  const g = new IcosahedronGeometry(1, detail), p = g.attributes.position!, found = new Map<string, number>(), at: number[] = [], index: number[] = [], fresh: number[] = [], v = new Vector3();
+  for (let n = 0; n < p.count; n++) {
+    v.fromBufferAttribute(p, n); const name = v.toArray().map((c) => Math.round(c * 1e4)).join(' '); let k = found.get(name);
+    if (k === undefined) {
+      found.set(name, k = found.size); v.y += 0.22 * (1 - v.y * v.y); v.normalize();
+      let r = 1.3; while (r > 0.05 && inside(v.x * r, 0.2 + v.y * r, v.z * r) > 0) r -= 0.02;
+      for (let step = 0.01; step > 1e-3; step /= 2) r += inside(v.x * r, 0.2 + v.y * r, v.z * r) > 0 ? -step : step;
+      v.multiplyScalar(r); let cutting = 0; for (const b of breaks) { const out = v.dot(b.way) - b.far; if (out > 0) { v.addScaledVector(b.way, -out); cutting = 1; } }
+      at.push(v.x, Math.max(-0.16, v.y + 0.2), v.z); fresh.push(cutting);
+    }
+    index.push(k);
+  }
+  // What lies in the snow is left out.
+  for (let n = index.length - 3; n >= 0; n -= 3) if ([0, 1, 2].every((k) => at[index[n + k]! * 3 + 1]! < -0.1)) index.splice(n, 3);
+  // Hollow or round: how a point lies against its neighbours.
+  const mean = new Float32Array(at.length), many = new Uint8Array(fresh.length), deep = new Float32Array(fresh.length), shape = new BufferGeometry();
+  for (let n = 0; n < index.length; n += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) { const from = index[n + a]!, to = index[n + b]!; many[from]!++; for (let k = 0; k < 3; k++) mean[from * 3 + k]! += at[to * 3 + k]!; }
+  for (let n = 0; n < deep.length; n++) {
+    const x = at[n * 3]!, y = at[n * 3 + 1]! - 0.2, z = at[n * 3 + 2]!, l = Math.hypot(x, y, z), m = many[n]! || 1, hollow = ((mean[n * 3]! / m - x) * x + (mean[n * 3 + 1]! / m - y - 0.2) * y + (mean[n * 3 + 2]! / m - z) * z) / l;
+    deep[n] = Math.max(-1, Math.min(1, hollow * 26 - 0.45 + fresh[n]! * 0.75));
+  }
+  shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); shape.setAttribute('deep', new BufferAttribute(deep, 1)); shape.setIndex(index);
+  return creased(shape, 0.75);
 }
