@@ -1,9 +1,10 @@
-import { BufferAttribute, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Mesh, OneFactor, OneMinusSrcAlphaFactor, Raycaster, RGBAFormat, SrcAlphaFactor, Vector3, ZeroFactor, type Object3D } from 'three';
+import { BufferAttribute, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, SrcAlphaFactor, Vector3, ZeroFactor, type Object3D } from 'three';
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, Fn, length, max, mix, positionGeometry, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { NOISE } from '../../ice-race/src/view/noise.ts';
 import { centre, depth, floeOf, TOP, type Field, type Floe } from '../sim/floes.ts';
 import type { Walker } from '../sim/walker.ts';
+import { groundAt } from '../../../arctic-engine/creatures/ground.ts';
 import type { BearView } from './bear.ts';
 import { weather } from './coat.ts';
 import { SWIMMERS, swimming } from './water.ts';
@@ -71,13 +72,15 @@ function breathMaterial(clock: F): MeshBasicNodeMaterial {
 
 interface Print { floe: number; x: number; y: number; z: number; yaw: number; wide: number; long: number; born: number; deep: number; nx: number; nz: number; d: number }
 interface Follower { paws: { bone: Object3D; rest: number; down: boolean; front: boolean }[]; ribs: Object3D; jaw: Object3D; breath: number; puffs: number; tired: number; height: number }
-const NEAR = 48, LAST = 75, MOST = 900, SHADES = 60, at = new Vector3(), down = new Vector3(0, -1, 0);
+/** Closer than this it is seen whether a paw stands on the snow or in it. */
+const CLOSE = 12;
+const NEAR = 48, LAST = 75, MOST = 900, SHADES = 60, at = new Vector3();
 /**
  * What bears do to the snow and the air around them: footprints that stay with their ice, shade under the paws and the body,
  * and breath. It also finds out how high the drawn snow lies, so nobody hovers over it. For the eye only.
  */
 export class Tracks {
-  readonly root = new Group(); private readonly prints: Print[] = []; private readonly followers = new WeakMap<BearView, Follower>(); private readonly marks: Decals; private readonly breath: Decals; private readonly clock = uniform(0); private readonly ray = new Raycaster(new Vector3(), down, 0, 6);
+  readonly root = new Group(); private readonly prints: Print[] = []; private readonly followers = new WeakMap<BearView, Follower>(); private readonly marks: Decals; private readonly breath: Decals; private readonly clock = uniform(0);
   private readonly shades: number[][] = []; private eye = new Vector3(); private puff = 0; private now = 0;
   private readonly contact: boolean;
   /** `contact`: whether a last pass darkens what lies close together. */
@@ -87,7 +90,7 @@ export class Tracks {
   }
   /** How far the drawn snow lies above the height of the rules, which is flat. */
   private rise(ice: IceView, x: number, z: number): number | null {
-    this.ray.ray.origin.set(x, 3, z); const hit = this.ray.intersectObject(ice.root).find((h) => h.object.receiveShadow); if (!hit) return null; const y = hit.object.worldToLocal(at.copy(hit.point)).y - TOP; return Math.abs(y) < 0.25 ? y : null;
+    const y = groundAt(ice.root, x, z); return y !== null && Math.abs(y - TOP) < 0.25 ? y - TOP : null;
   }
   private know(v: BearView): Follower {
     let f = this.followers.get(v); if (f) return f; const bone = (n: string) => v.root.getObjectByName(n)!, paws = ['fingersL', 'fingersR', 'toesL', 'toesR'].map((n, k) => ({ bone: bone(n), rest: 0, down: true, front: k < 2 }));
@@ -97,9 +100,9 @@ export class Tracks {
   /** Call for every bear that is shown, after its `update`. */
   /** Swimmers since the last picture, for their waves in the water. */ private swims = 0;
   follow(v: BearView, w: Walker, size: number, ice: IceView, field: Field, tick: number, seconds: number) {
-    const f = this.know(v), { position: p } = v.root, floe = w.on ? floeOf(field, w.on) : null, speed = Math.hypot(w.vx, w.vz); if (Math.hypot(p.x - this.eye.x, p.z - this.eye.z) > NEAR) return;
+    const f = this.know(v), { position: p } = v.root, floe = w.on ? floeOf(field, w.on) : null, speed = Math.hypot(w.vx, w.vz), far = Math.hypot(p.x - this.eye.x, p.z - this.eye.z); v.higher = null; if (far > NEAR) return;
     if ((w.mode === 'swim' || w.mode === 'out') && this.swims < SWIMMERS.length) SWIMMERS[this.swims++]!.set(p.x, p.z, v.root.rotation.y, 0.3 + Math.min(0.7, speed / 2.7) * 0.7);
-    const stands = w.mode === 'ground' && floe; f.height = stands ? this.rise(ice, p.x, p.z) ?? f.height : 0; v.ground = MathUtils.damp(v.ground, f.height, 12, seconds);
+    const stands = w.mode === 'ground' && floe; f.height = stands ? this.rise(ice, p.x, p.z) ?? f.height : 0; v.ground = MathUtils.damp(v.ground, f.height, 12, seconds); if (stands && far < CLOSE) v.higher = (x, z) => (this.rise(ice, x, z) ?? v.ground) - v.ground;
     if (floe && (stands || w.mode === 'air' || w.mode === 'climb')) this.touch(v, f, w, size, ice, field, floe, tick);
     else if (w.mode === 'air') { const under = this.rise(ice, p.x, p.z); if (under !== null) this.shade(p.x, TOP + under + 0.02, p.z, v.root.rotation.y, 0.5 * size, 0.75 * size, 0.3 * clamp(1.2 - (p.y - TOP) / 1.4, 0.2, 1), 0, 1, 9); for (const paw of f.paws) paw.down = false; }
     // Breath: slow at rest, fast after a run.
@@ -116,7 +119,7 @@ export class Tracks {
     const own = this.contact ? 0.1 : 1; v.root.updateMatrixWorld(true);
     if (w.mode === 'ground') { f.ribs.getWorldPosition(at); const e = near(at.x, at.z); this.shade(at.x, base + 0.02, at.z, yaw, 0.3 * size, 0.55 * size, 0.72 * own, e.nx, e.nz, e.d); }
     for (const paw of f.paws) {
-      paw.bone.getWorldPosition(at); const up = (at.y - base - paw.rest) / size, x = at.x + Math.sin(yaw) * 0.02 * size, z = at.z + Math.cos(yaw) * 0.02 * size, e = near(x, z); if (e.d < 0.02) continue;
+      paw.bone.getWorldPosition(at); const up = (at.y - base - paw.rest - v.mover.raised(paw.bone)) / size, x = at.x + Math.sin(yaw) * 0.02 * size, z = at.z + Math.cos(yaw) * 0.02 * size, e = near(x, z); if (e.d < 0.02) continue;
       if (up < 0.13) this.shade(x, base + 0.02, z, yaw, 0.14 * size, 0.16 * size, 0.9 * own * (1 - up / 0.13) ** 2, e.nx, e.nz, e.d);
       if (up > 0.045) paw.down = false;
       else if (!paw.down && up < 0.02 && w.mode === 'ground') {

@@ -57,6 +57,9 @@ export class PawLevel {
 
   reset() { for (const leg of this.legs) leg.offset = 0; }
 
+  /** How far the leg that ends in these toes is lifted now, for who wants to know when its paw is down. */
+  raised(toes: Object3D) { return this.legs.find((leg) => leg.toes === toes)?.offset ?? 0; }
+
   /** Call before the clips are applied, like the springs. */
   release() { for (const { upper, lower, foot, pose } of this.legs) { upper.quaternion.copy(pose[0]); lower.quaternion.copy(pose[1]); foot.quaternion.copy(pose[2]); } }
 
