@@ -1,4 +1,5 @@
 import { Matrix4 } from 'three';
+import { MAX_GPU_FRAMES_IN_FLIGHT } from './gpu-frames';
 
 /** CPU bookkeeping only. No history texture or temporal filtering is implied. */
 export type TemporalReset = 'initial' | 'resolution' | 'replay' | 'camera-cut' |
@@ -47,13 +48,15 @@ export function jitteredProjection(projection: Matrix4, jitter: readonly [number
   return result;
 }
 
-/** Tickets fence completion across async submissions and resets.
- * A ticket is accepted at most once, after a successful presentation fence.
- * No pending or stale ticket can advance the sample sequence. */
+/** Tickets fence completion across asynchronous queue fences and resets.
+ * Match the existing bounded GPU submission pipeline: after warm-up two
+ * frames may be in flight. Assign distinct sample indices at submission,
+ * but advance the committed phase only over an ordered completed prefix.
+ * This is CPU bookkeeping, not a validation receipt or a history texture. */
 export class TemporalSequence {
   private epoch=0;
   private count=0;
-  private pending: TemporalSample | undefined;
+  private pending: { ticket: TemporalSample; completed: boolean }[]=[];
   private reason: TemporalReset='initial';
   private terminal=false;
 
@@ -65,28 +68,41 @@ export class TemporalSequence {
     if (this.terminal) return;
     this.epoch++;
     this.count=0;
-    this.pending=undefined;
+    this.pending=[];
     this.reason=reason;
     this.terminal=reason==='disposed';
   }
 
   begin(): TemporalSample {
     if (this.terminal) throw Error('Temporal sequence disposed');
-    if (this.pending) this.invalidate('overlap');
-    const jitter=Object.freeze(temporalJitter(this.count));
-    const ticket=Object.freeze({generation:this.epoch,index:this.count,jitter});
-    this.pending=ticket;
+    // A caller exceeding the bounded outstanding window (including a
+    // completed successor waiting for its predecessor) must not grow a
+    // history queue or reuse indices in the same generation. Fail closed.
+    if (this.pending.length>=MAX_GPU_FRAMES_IN_FLIGHT) this.invalidate('overlap');
+    const index=this.count+this.pending.length;
+    const jitter=Object.freeze(temporalJitter(index));
+    const ticket=Object.freeze({generation:this.epoch,index,jitter});
+    this.pending.push({ticket,completed:false});
     return ticket;
   }
 
+  /** True means the exact outstanding ticket was marked completed once.
+   * A successor may be buffered until the preceding ticket completes. */
   complete(ticket: TemporalSample): boolean {
-    if (this.terminal || ticket !== this.pending) return false;
-    this.pending=undefined;
-    this.count++;
+    if (this.terminal) return false;
+    const entry=this.pending.find(entry=>entry.ticket===ticket);
+    if (!entry || entry.completed) return false;
+    entry.completed=true;
+    while (this.pending[0]?.completed) {
+      this.pending.shift();
+      this.count++;
+    }
     return true;
   }
 
   abort(ticket: TemporalSample, reason: 'failed-frame' | 'device-loss' = 'failed-frame') {
-    if (ticket===this.pending) this.invalidate(reason);
+    // The presentation finally block calls abort even after completion.
+    // A completed successor buffered behind its predecessor is not a failure.
+    if (this.pending.some(entry=>entry.ticket===ticket && !entry.completed)) this.invalidate(reason);
   }
 }
