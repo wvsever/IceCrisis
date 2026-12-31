@@ -31,7 +31,10 @@ test('AR-09 static reprojection executes on actual native WebGPU', async ({page}
     await info.attach('ar09-static-reprojection-witness',{body:JSON.stringify(result,null,2),contentType:'application/json'});
     // Only the ordinary browser suite may lack native coverage. The explicit
     // SwiftShader WebGPU lane must fail if actual native execution is absent.
-    if(result.status==='unsupported' && process.env.GPU_CI_BACKEND!=='webgpu') test.skip(true,result.reason);
+    // Playwright runs this test in Node, while the shared TS config deliberately
+    // excludes Node ambient types. Narrow only the runner environment we read.
+    const runner = globalThis as typeof globalThis & { process: { env: Record<string, string | undefined> } };
+    if(result.status==='unsupported' && runner.process.env.GPU_CI_BACKEND!=='webgpu') test.skip(true,result.reason);
     expect(result.status).toBe('rendered');
     expect(result.actual).toBe('webgpu');
     expect(result.results).toHaveLength(cases.length);
