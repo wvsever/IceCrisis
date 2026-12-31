@@ -1,5 +1,5 @@
 {
-  "about": "Which checks a pull request needs. Read by select_checks.py. \"paths\" work like the paths of a workflow: the last pattern that matches decides. \"imports\" are folders whose relative imports are followed, so a file or engine module that they use counts as their own. \"known\" are paths that need no check of their own; a path that is neither there nor in a check starts every check.",
+  "about": "Which checks a pull request needs. Read by select_checks.py. \"paths\" work like the paths of a workflow: the last pattern that matches decides. \"imports\" are folders whose relative imports are followed, so a file or engine module that they use counts as their own. \"known\" are paths that need no check of their own; a path that is neither there nor in a check starts every check. \"daily\": true is a full suite that runs on main once a day and never on a pull request; \"both\": true runs in both, in full only daily.",
   "known": [
     "docs/**",
     "**/*.md",
@@ -8,6 +8,7 @@
   ],
   "checks": {
     "ice-race": {
+      "both": true,
       "imports": [
         "games/ice-race"
       ],
@@ -20,6 +21,7 @@
       ]
     },
     "ice-race-scenery": {
+      "daily": true,
       "imports": [
         "games/ice-race"
       ],
@@ -31,6 +33,7 @@
       ]
     },
     "games-on-foot": {
+      "both": true,
       "imports": [
         "games/common",
         "games/last-bear-standing",
@@ -46,6 +49,7 @@
       ]
     },
     "last-ice": {
+      "both": true,
       "imports": [
         "games/last-ice"
       ],
@@ -56,7 +60,21 @@
         ".github/workflows/last-ice.yml"
       ]
     },
+    "arctic-leap-quick": {
+      "imports": [
+        "games/arctic-leap/game"
+      ],
+      "paths": [
+        "games/arctic-leap/game/**",
+        "!**/*.md",
+        "3d-factory/polar_bear_stages.cjs",
+        "3d-factory/factory_paths.cjs",
+        "games/arctic-leap/factory/polar_bear_stages.cjs",
+        ".github/workflows/arctic-leap-quick.yml"
+      ]
+    },
     "arctic-leap-game": {
+      "daily": true,
       "imports": [
         "games/arctic-leap/game"
       ],
@@ -68,6 +86,7 @@
       ]
     },
     "arctic-leap-gpu-capabilities": {
+      "daily": true,
       "imports": [
         "games/arctic-leap/game"
       ],
@@ -79,12 +98,7 @@
       ]
     },
     "arctic-leap-visual-playtesting": {
-      "imports": [
-        "games/arctic-leap/game/src"
-      ],
       "paths": [
-        "games/arctic-leap/game/src/**",
-        "games/arctic-leap/game/public/**",
         "games/arctic-leap/game/ci/visual-playtesting/**",
         "games/arctic-leap/game/ci/vpt_evidence.py",
         "games/arctic-leap/game/ci/test_vpt_evidence.py",
@@ -101,13 +115,6 @@
         "games/arctic-leap/game/playwright.visual-capture-environment.config.mjs",
         "games/arctic-leap/game/e2e/runtime-evidence*",
         "games/arctic-leap/game/playwright.visual-capture.config.mjs",
-        "games/arctic-leap/game/playwright.gpu-ci.config.mjs",
-        "games/arctic-leap/docs/owner-approved-models.md",
-        "games/arctic-leap/game/package*.json",
-        "games/arctic-leap/game/vite.config.ts",
-        "games/arctic-leap/game/staged-bear.mjs",
-        "games/arctic-leap/game/static-bear.mjs",
-        "3d-factory/polar_bear_stages.cjs",
         ".github/workflows/arctic-leap-visual-playtesting.yml"
       ]
     },
@@ -217,6 +224,12 @@
         ".github/workflows/action-pilot-reference.yml"
       ]
     },
+    "bear-review": {
+      "paths": [
+        "games/arctic-leap/development/assets/**",
+        ".github/workflows/bear-review.yml"
+      ]
+    },
     "arctic-leap-structural": {
       "paths": [
         "games/arctic-leap/**",
@@ -282,6 +295,7 @@
       ]
     },
     "arctic-leap-producer": {
+      "both": true,
       "paths": [
         "3d-factory/**",
         "!3d-factory/**/*.md",

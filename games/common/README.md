@@ -7,7 +7,7 @@ What [Last Bear Standing](../last-bear-standing/README.md) and [Arctic Rescue](.
 | `view/` | Drawing, sound, input, HUD and menu. `client.ts` runs a game that is described as one object |
 | `tests/`, `e2e/` | Checks that both games run |
 
-Drawing comes from the [Arctic Engine](../../arctic-engine/README.md). `view/client.ts` and `tracks.ts` still reach it through old paths in Ice Race, which only forward. Whoever changes a file of the engine should run the tests of all games that use it.
+Drawing comes from the [Arctic Engine](../../arctic-engine/README.md). `view/client.ts` still reaches it through old paths in Ice Race, which only forward. Whoever changes a file of the engine should run the tests of all games that use it.
 
 The coat of the bears uses `creatures/fur-base.ts` of the engine.
 

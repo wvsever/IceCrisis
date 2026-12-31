@@ -31,6 +31,7 @@ class EngineImports(unittest.TestCase):
         self.assertEqual(check.check_boundary(self.root), [])
 
     def test_allowed_imports(self):
+        self.write("arctic-engine/ice/floes.ts", "/** Seen from `eye`. */")
         self.write("arctic-engine/ice/ice.ts", "import { Mesh } from 'three';\nimport { a } from 'three/tsl';\nexport * from '../tsl/noise.ts';\nfetch('https://x.y');")
         self.write("arctic-engine/server/host.ts", "import { createServer } from 'node:http';\nimport { WebSocketServer } from 'ws';")
         self.write("arctic-engine/tests/ice.test.ts", "import { it } from 'vitest';\nimport { readFileSync } from 'node:fs';")

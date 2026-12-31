@@ -12,5 +12,6 @@ Floes that hold somebody up, for Last Bear Standing and Arctic Rescue. Moved fro
 - [`floe-shape.ts`](floe-shape.ts): a floe from any convex outline, in three levels of detail. Nothing lies outside the outline.
 - [`floe-surface.ts`](floe-surface.ts), [`floe-pictures.ts`](floe-pictures.ts): snow packed by the wind, bare ice, layers in the sides, and cracks that open.
 - [`hummock.ts`](hummock.ts): heaps of pressed-up ice that nobody walks through.
+- [`prints.ts`](prints.ts): `Prints`, for paws in the snow that stay with their floe and fill in, and the shade under a paw or a body. The game says where a paw came down.
 
 **Still to do:** `ice.ts` and `floe-surface.ts` both have a function `iceMaterial`: one for ice far away and on the sea, one for ice under your feet. The picture of clouds in `frozen.ts` is made once and shared (AE-04B). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).

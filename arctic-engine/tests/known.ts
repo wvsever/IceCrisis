@@ -3,7 +3,6 @@ export const BETWEEN_GAMES: readonly string[] = [
   'games/common/view/client.ts -> games/ice-race/src/view/picture.ts',
   'games/common/view/client.ts -> games/ice-race/src/view/prepare.ts',
   'games/common/view/client.ts -> games/ice-race/src/view/renderer.ts',
-  'games/common/view/tracks.ts -> games/ice-race/src/view/noise.ts',
 ];
 
 /** Imports in the engine that go against the layers. The files came from Ice Race unchanged, with these in them. Take a line out when its import is gone. Add none. */
