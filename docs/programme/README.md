@@ -9,6 +9,8 @@ One page for the state of the refactoring: which work there is, who owns which f
 
 ## Workstreams
 
+Nothing waits for pictures from before or for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)). "Waits for" names the files that somebody else moves first. If they are on an open branch, build on that branch.
+
 | ID | What | Waits for | State |
 |---|---|---|---|
 | REFAC-00 | Architecture, plans and statements | - | Merged: [#956](https://github.com/wvsever/IceCrisis/pull/956) |
@@ -18,7 +20,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AE-03](statements/AE-03.md) | Shared TSL functions | AE-01 | Waiting |
 | [AE-04A](statements/AE-04A.md) | Water, reflections, foam, spray | AE-01, AE-03 | Waiting |
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-01, AE-03 | Waiting |
-| [AE-05A](statements/AE-05A.md) | One last pass | AE-01, AE-10 | Waiting |
+| [AE-05A](statements/AE-05A.md) | One last pass | AE-01 | Waiting |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-01, AE-03 | Waiting |
 | [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-01, AE-02 | Waiting |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01: the package | In progress: steps 1 and 2, the move, in [#970](https://github.com/wvsever/IceCrisis/pull/970) |
@@ -45,19 +47,18 @@ States: ready, waiting, in progress with a link to the pull request, merged, don
 | AE-04 is split into water and ice | Too much for one agent, and hardly any files in common. Particles had no owner and are divided between them |
 | AE-05 is split into last pass and sky | The last pass touches every material and is needed early |
 | CI-01 is new | Without it, moved code loses its checks |
-| AE-10 starts first | Nobody can show that a move is harmless without pictures from before |
+| AE-10 holds nobody up | It makes tools. The owner wants no pictures from before the refactoring |
 
 ## What waits for what
 
 ```mermaid
 graph LR
   R[REFAC-00] --> CI[CI-01]
-  R --> AE10[AE-10 baseline]
+  R --> AE10[AE-10 tools]
   R --> AFR1[AF-R01]
   R --> AFR3[AF-R03 index]
   R --> AFR5[AF-R05]
   CI --> AE1[AE-01]
-  AE10 --> AE1
   CI --> AFR1
   AE1 --> AE2[AE-02]
   AE1 --> AE3[AE-03]
@@ -131,8 +132,8 @@ GitHub keeps the list: [open](https://github.com/wvsever/IceCrisis/pulls), [merg
 ## How it is coordinated
 
 - **Starting:** the coordinator gives one statement to one agent and writes "in progress" with a link here when a pull request exists, not before.
-- **How many at once:** about five agents, of which at most two whose changes start Arctic Leap's browser suites. That suite and its graphics checks take about 70% of the runner time, and 20 jobs can run at a time.
-- **Merging:** routine pull requests may be merged by an agent when the affected checks pass and the evidence named in the statement is in the description. Changes to approved files, the release guard's list of approved files, or anything in the owner's list below wait for the owner.
+- **How many at once:** as many as have files of their own. At most two whose changes start Arctic Leap's browser suites. That suite and its graphics checks take about 70% of the runner time, and 20 jobs can run at a time.
+- **Merging:** agents merge their own pull requests, as the root [AGENTS.md](../../AGENTS.md) says. The evidence named in the statement is in the description. Nothing waits for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)).
 - **Conflicts about an interface:** the owner of the module decides, writes it in the module's README, and tells its users. A change that breaks a second module needs a [decision](../architecture/decisions/README.md).
 - **After each wave:** INT-01 looks at all games, this page is brought up to date, and the next wave starts.
 

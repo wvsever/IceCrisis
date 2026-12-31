@@ -45,7 +45,7 @@ A module may use its own layer and the layers below it. Two exceptions make the 
 | `assets/` | AE-09 | Loading a package by ID and hash, levels, sharing and releasing, streaming when a game needs it | `games/common/content.ts`, `view/assets.ts`; Arctic Leap `assets/` |
 | `audio/`, `input/`, `camera/` | AE-09 | Sound synthesis and mixing; keys, pointer and pad; camera obstruction and smoothing | `games/common/view/sound.ts`; Arctic Leap `audio/`, `camera/obstruction.ts`; Ice Race `pad.ts` |
 
-"Comes from" is a list of candidates. Which one becomes the module is decided by the owner of the module with matched pictures, and written in the module's README.
+"Comes from" is a list of candidates. Which one becomes the module is decided by the owner of the module by looking at them in the games, and written in the module's README.
 
 ## Contracts that everyone needs first
 
