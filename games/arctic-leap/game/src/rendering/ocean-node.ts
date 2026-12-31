@@ -46,6 +46,8 @@ export function reflectionEdgeCoverageNode(uv: Vec2, w: Float, width: Vec2) {
  * This is a bounded mip bias, not a calibrated roughness-to-BRDF convolution.
  * At the minimum sigma preserve the previous 0.4 bias and edge width. */
 const REFLECTION_SIGMA_MIN = 0.10, REFLECTION_SIGMA_MAX = 0.20;
+/** Share of the sway of unresolved waves, and of rings that the bear makes, that a pixel blurs the reflection by. */
+const WAVE_BLUR = 0.25;
 const REFLECTION_BASE_BIAS = 0.4, REFLECTION_EXTRA_BIAS = 1;
 
 /** CPU witness of the node policy; no renderer or allocation required. */
@@ -118,6 +120,8 @@ export class NodeOcean {
   // Only a successfully submitted, correctly clipped image may contribute to the water.
   private readonly mirrorValid = uniform(0);
   private readonly mirrorEdgeWidth = uniform(new Vector2(reflectionEdgeWidth(1), reflectionEdgeWidth(1)));
+  /** Size of the mirror image in pixels. */
+  private readonly mirrorSize = uniform(new Vector2(1, 1));
   private readonly above = new Plane(new Vector3(0, 1, 0), -0.01);
   private readonly target = new Vector3();
   private readonly previousClear = new Color();
@@ -213,15 +217,19 @@ export class NodeOcean {
       const mirror = this.mirror;
       if (mirror) If(this.mirrorValid.greaterThan(0.5), () => {
         const q = this.mirrorMatrix.mul(vec4(p.x, 0, p.y, 1)).toVar();
+        const still = q.xy.div(max(q.w, float(0.0001))).toVar(), sway = vec2(0.12 / MIRROR_WIDER, 0.40).div(distance.mul(0.05).add(1)).toVar();
         // Reflected ice stands close to the water that mirrors it, so waves shift it less the further away it is.
-        const uv = q.xy.div(max(q.w, float(0.0001))).add(slope.mul(vec2(0.12 / MIRROR_WIDER, 0.40)).div(distance.mul(0.05).add(1)));
+        const uv = still.add(slope.mul(sway));
         // Objects only, already weighted by their coverage; the sky between them varies with every wave.
         const sampleUV = vec2(uv.x, uv.y.oneMinus()).toVar();
         // Unresolved waves broaden reflection detail. Reuse the existing
         // mipmapped target and one filtered RGBA lookup; RGB and coverage
         // must be filtered together to avoid dark object silhouettes.
         const filter = reflectionFilterNode(sigma);
-        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).bias(filter.bias.add(1.4 * soft)).toVar();
+        // How much of the image one pixel sees: that of level water, and what the waves within the pixel spread. Left to the graphics card it would follow
+        // the difference between neighbours, which jumps with every ripple: sharp and blurred squares of two by two pixels.
+        const size = this.mirrorSize, seen = max(length(dFdx(still).mul(size)), length(dFdy(still).mul(size))).add(length(sway.mul(size)).mul(sigma.add(steep).mul(WAVE_BLUR)));
+        const objects = texture(mirror.texture, sampleUV.clamp(0, 1)).level(max(seen, 1).log2().add(filter.bias).add(1.4 * soft)).toVar();
         // Broader filtering also needs a wider sky transition at the capture
         // boundary. Do not extend coverage beyond the captured rectangle.
         const coverage = reflectionEdgeCoverageNode(sampleUV, q.w, this.mirrorEdgeWidth.mul(filter.edgeScale));
@@ -334,6 +342,7 @@ export class NodeOcean {
       this.mirrorValid.value = 0;
       this.mirror.setSize(w, h);
       this.mirrorAccounting?.configured(this.mirror.width, this.mirror.height);
+      this.mirrorSize.value.set(w, h);
       this.mirrorEdgeWidth.value.set(reflectionEdgeWidth(w), reflectionEdgeWidth(h));
     }
   }

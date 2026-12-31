@@ -7,7 +7,7 @@ import { printNodeMaterial } from '../src/rendering/effects/print-node';
 import { snowfallNodeMaterial } from '../src/rendering/effects/snowfall-node';
 import { spriteTexture } from '../src/rendering/effects/texture';
 import { moonlitFishNodes } from '../src/rendering/fish-node';
-import { AURORA, DAYLIGHT, dimmed, LIGHTS, markShare, speckLight, underSky, type LightProfile } from '../src/rendering/light';
+import { AURORA, DAYLIGHT, dimmed, LIGHTS, markShare, skyShade, speckLight, underSky, type LightProfile } from '../src/rendering/light';
 import { airAt } from '../src/rendering/film';
 import { Ocean } from '../src/rendering/ocean';
 import { OCEAN, waterLight } from '../src/rendering/ocean-palette';
@@ -94,4 +94,10 @@ test('fish get a material of the night that keeps what the loader made, once for
   expect([wet.color.getHex(), wet.roughness, wet.iridescence, wet.type]).toEqual([0x336699, 0.3, 0.16, 'MeshPhysicalNodeMaterial']);
   expect(wet.emissiveNode).toBeTruthy();
   expect((skin as { emissiveNode?: unknown }).emissiveNode).toBeUndefined();
+});
+
+test('spray and flakes under thick cloud take the grey of the clouds, not the blue of a clear sky', () => {
+  const [r, , b] = skyShade(LIGHTS.overcast);
+  expect(b / r).toBeLessThan(1.4);
+  expect(skyShade(DAYLIGHT)).toEqual([0.20, 0.28, 0.38]);
 });
