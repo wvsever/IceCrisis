@@ -36,6 +36,8 @@ jobs:
         with:
           run-id: '52847406788'
           artifact-ids: '18282295608'
+          # ID-based downloads otherwise create an artifact-name subdirectory.
+          merge-multiple: true
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/fr2-v5-source
       - name: Generate isolated index-only experiments
