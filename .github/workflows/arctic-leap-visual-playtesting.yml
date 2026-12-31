@@ -1268,6 +1268,83 @@ jobs:
               paths = list(root.rglob(name))
               require(len(paths) == 1, "Missing or ambiguous " + name)
               return paths[0], load(paths[0])
+          # Bind the fixed initial slice independently of its producer index.
+          # These are reviewed VPT-01C case IDs, not inferred from output.
+          initial_anatomy = {
+              "pb-preview-left": ("full body", "diagnostic-preview", "left", False),
+              "pb-preview-face": ("head and face", "diagnostic-preview", "face", False),
+              "pb-gameplay-steady": ("gameplay readability", "gameplay", None, True),
+          }
+          def fixed_settings(settings):
+              require(settings.get("seed") == 20261227 and settings.get("quality") == "low"
+                      and settings.get("light") == "daylight" and settings.get("camera") == "steady"
+                      and settings.get("viewport") == {"width": 1920, "height": 1080} and settings.get("dpr") == 1
+                      and not any(settings.get(k) for k in ("diagnosticLight", "diagnosticSurface", "diagnosticPose",
+                          "diagnosticEnvironment", "diagnosticCameraBatch", "diagnosticCameraSequence")),
+                      "Wrong initial capture configuration")
+          def verify_repeat(report, first, second):
+              expected = {"engine-spawn": (0, True), "engine-tick-2": (2, False)}
+              for receipt in (first, second):
+                  fixed_settings(receipt["settings"])
+                  require(not receipt["settings"].get("diagnosticView")
+                          and len(receipt["captures"]) == len(expected)
+                          and {c["id"] for c in receipt["captures"]} == set(expected)
+                          and all((c["tick"], c["hud"]) == expected[c["id"]]
+                                  and c["frame"]["camera"]["tick"] == c["tick"]
+                                  and c["frame"]["camera"].get("diagnostic") is None
+                                  for c in receipt["captures"]), "Wrong gameplay witness checkpoints")
+              require(first["settings"] == second["settings"] and first["checkout"] == second["checkout"]
+                      and first["assets"]["digest"] == second["assets"]["digest"]
+                      and first["courseSha256"] == second["courseSha256"] and first["tapeSha256"] == second["tapeSha256"]
+                      and all(report.get(k) is True for k in ("sameCheckout", "sameModel", "sameCourse", "sameTape")),
+                      "Gameplay repeatability identity mismatch")
+              rows = report["checkpoints"]
+              require(len(rows) == len(expected) and {c["id"] for c in rows} == set(expected),
+                      "Incomplete gameplay repeatability report")
+              a, b = ({c["id"]: c for c in r["captures"]} for r in (first, second))
+              for row in rows:
+                  left, right = a[row["id"]], b[row["id"]]
+                  require(all(row.get(k) is True for k in ("sameCase", "sameState", "sameCamera", "samePixels"))
+                          and row["firstSha256"] == left["sha256"] == right["sha256"] == row["secondSha256"]
+                          and left["stateSha256"] == right["stateSha256"]
+                          and left["frame"]["camera"] == right["frame"]["camera"],
+                          "Gameplay repeatability original or state/camera mismatch")
+          def verify_initial_anatomy(index_path, index, captures):
+              require(index.get("complete") is True and "execution" not in index
+                      and index.get("seed") == 20261227 and index.get("quality") == "low"
+                      and index.get("baseLight", index.get("light")) == "daylight"
+                      and index.get("viewport") == {"width": 1920, "height": 1080} and index.get("dpr") == 1,
+                      "Incomplete or wrong initial anatomy index")
+              specs = {c["id"]: c for c in index["cases"]}
+              results = {c["id"]: c for c in index["results"]}
+              require(len(index["cases"]) == len(index["results"]) == len(initial_anatomy)
+                      and set(specs) == set(results) == set(initial_anatomy),
+                      "Initial anatomy must contain all three registered cases")
+              expected_paths = {index_path.parent / cid / "capture-run.json" for cid in initial_anatomy}
+              require(set(captures) == expected_paths, "Initial anatomy receipt path inventory mismatch")
+              for cid, (region, kind, view, hud) in initial_anatomy.items():
+                  spec, result = specs[cid], results[cid]
+                  receipt = captures[index_path.parent / cid / "capture-run.json"]
+                  settings = receipt["settings"]
+                  fixed_settings(settings)
+                  require(spec.get("region") == region and spec.get("kind") == kind and spec.get("view") == view
+                          and spec.get("tick") == 0 and spec.get("hud") is hud and spec.get("profile") == "steady"
+                          and not any(k in spec for k in ("blockedBy", "requiredBackend", "diagnosticLight",
+                              "diagnosticSurface", "diagnosticPose", "diagnosticEnvironment", "diagnosticCameraBatch")),
+                          "Initial anatomy case specification mismatch")
+                  require(result.get("status") == "captured" and result.get("checkout") == receipt["checkout"]
+                          and result.get("receipt") == cid + "/capture-run.json"
+                          and result.get("png") == cid + "/" + cid + ".png"
+                          and settings["model"] == index["model"] and settings["backend"] == index["backend"]
+                          and settings.get("diagnosticView") == view and "cameraBatch" not in receipt
+                          and len(receipt["captures"]) == 1, "Initial anatomy index/receipt mismatch")
+                  frame = receipt["captures"][0]
+                  camera = frame["frame"]["camera"]
+                  require(frame["id"] == cid and frame["tick"] == camera["tick"] == 0 and frame["hud"] is hud
+                          and frame["sha256"] == result["sha256"]
+                          and (camera.get("diagnostic") is None if view is None else
+                               isinstance(camera.get("diagnostic"), dict) and camera["diagnostic"].get("view") == view),
+                          "Initial anatomy original or presented camera mismatch")
           # Select the reviewed schema/status pair from the exact game checkout,
           # not from a receipt's self-declared version. Never accept a downgrade.
           schemas = {
@@ -1445,10 +1522,13 @@ jobs:
                                     "Synthetic capture timing only, not hardware performance.\n")
               else:
                   require(case == "witness", "Unknown engine case")
-                  single("repeatability.json")
-                  require(len(receipts) == 2 and {p.parent.name for p in receipts} == {"first", "second"}
-                          and all(ids == {"engine-spawn", "engine-tick-2"} for ids in receipts.values()),
-                          "Incomplete targeted repeat witness")
+                  report_path, report = single("repeatability.json")
+                  require(len(receipts) == 2 and set(receipts) == {
+                      report_path.parent / name / "capture-run.json" for name in ("first", "second")}
+                      and all(ids == {"engine-spawn", "engine-tick-2"} for ids in receipts.values()),
+                      "Incomplete targeted repeat witness")
+                  verify_repeat(report, load(report_path.parent / "first/capture-run.json"),
+                                load(report_path.parent / "second/capture-run.json"))
           elif suite == "anatomy":
               path, index = single("anatomy-index.json")
               require(index["profile"] == case and index["backend"] == backend, "Wrong anatomy profile")
@@ -1459,6 +1539,8 @@ jobs:
               require(all(c["status"] == "captured" for c in results), "Anatomical catalogue incomplete")
               require(len(receipts) == len(expected) and set().union(*receipts.values()) == expected,
                       "Incomplete anatomical originals")
+              if case == "slice":
+                  verify_initial_anatomy(path, index, {p: load(p) for p in receipts})
           elif suite == "animation":
               _, index = single("animation-index.json")
               _, plan = single("animation-plan.json")
