@@ -1,6 +1,7 @@
 import { BufferAttribute, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Texture } from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, length, max, modelViewMatrix, positionGeometry, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { NOW } from './light.ts';
 
 const COUNT = 5000, KINDS = 4;
 /** A few handfuls of water, each torn into drops of all sizes with thin mist between them. */
@@ -33,7 +34,7 @@ export class Spray {
     const wide = look.x.mul(2.1), long = wide.mul(1.1).add(speed.mul(0.02)), corner = way.mul(positionGeometry.y.mul(long)).add(vec2(way.y, way.x.negate()).mul(positionGeometry.x.mul(wide)));
     m.transparent = true; m.depthWrite = false; m.fog = false; m.vertexNode = cameraProjectionMatrix.mul(vec4(view.xy.add(corner), view.zw));
     const spot = varying(vec2(attribute<'float'>('kind', 'float').add(positionGeometry.x).add(0.5).div(KINDS), positionGeometry.y.add(0.5))), alpha = texture(splashes(), spot).a.mul(varying(look.y.mul(smoothstep(1, 4, away))));
-    m.maskNode = alpha.greaterThan(0.004); m.colorNode = vec4(vec3(0.86, 0.91, 0.94), alpha.mul(float(1)));
+    m.maskNode = alpha.greaterThan(0.004); m.colorNode = vec4(vec3(0.86, 0.91, 0.94).mul(NOW.air), alpha.mul(float(1)));
     this.points = new Mesh(g, m); this.points.frustumCulled = false; this.points.renderOrder = 3;
   }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, seconds: number) {

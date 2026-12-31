@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Group, MathUtils, Mesh, MeshStandardMaterial, SkinnedMesh, Sprite, Vector3, type AnimationMixer, type Material, type Texture, type PerspectiveCamera,
 } from 'three';
-import { MeshBasicNodeMaterial, SpriteNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, SpriteNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, texture, vec3, vec4 } from 'three/tsl';
 import { COLORS } from '../net/protocol.ts';
 import type { Pose } from '../net/pilot.ts';
@@ -11,6 +11,7 @@ import type { Course } from '../sim/track.ts';
 import { Driver, WHEEL_AT, WHEEL_LEAN, WHEEL_TURN } from './driver.ts';
 import { swimmer } from './fish.ts';
 import { COWL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLOOR, lacquer, MATERIALS, numberPicture, NUMBERS, PAINTED, PROPELLER, STERN, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
+import { NOW } from './light.ts';
 import type { Models } from './models.ts';
 import type { Racer } from './snow/racer.ts';
 import { hazed } from './film.ts';
@@ -46,7 +47,7 @@ class Wake {
     for (const [name, data, size] of [['position', this.at, 3], ['color', this.tint, 4], ['uv', this.uv, 2]] as const) { const a = new BufferAttribute(data, size); a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); }
     g.setIndex(index);
     const m = new MeshBasicNodeMaterial({ transparent: true, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: DoubleSide });
-    m.colorNode = vec4(hazed(vec3(223 / 255, 224 / 255, 225 / 255)), texture(foam).a.mul(attribute<'vec4'>('color', 'vec4').a));
+    m.colorNode = vec4(hazed(vec3(223 / 255, 224 / 255, 225 / 255).mul(NOW.air) as Node<'vec3'>), texture(foam).a.mul(attribute<'vec4'>('color', 'vec4').a));
     this.mesh = new Mesh(g, m);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
