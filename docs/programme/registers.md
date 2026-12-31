@@ -23,12 +23,12 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 | Module | Arctic Leap | Ice Race | Last Ice | Last Bear Standing | Arctic Rescue |
 |---|---|---|---|---|---|
 | Three.js | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 |
-| `gpu` | own | own | own, near copy | from Ice Race | from Ice Race |
-| `picture` | own | own | own | from Ice Race | from Ice Race |
-| `tsl` | own | own | own, near copy of noise | from Ice Race | from Ice Race |
-| `water` | own | own | own | common, waves from Ice Race | common, waves from Ice Race |
-| `ice`, `land` | own | own | own | common and Ice Race | common and Ice Race |
-| `sky`, `light` | own | own | own | common and Ice Race | common and Ice Race |
+| `gpu` | own | engine | own, near copy | engine | engine |
+| `picture` | own | engine | own | engine | engine |
+| `tsl` | own | engine | own, near copy of noise | engine | engine |
+| `water` | own | own, waves from engine | own | common, waves from engine | common, waves from engine |
+| `ice`, `land` | own | engine and own | own | common and engine | common and engine |
+| `sky`, `light` | own | engine and own | own | common and engine | common and engine |
 | `creatures` | own | own | own | common and Arctic Leap | common and Arctic Leap |
 | `net`, `server` | none | own | none | common, socket from Ice Race | common, socket from Ice Race |
 | `sim` | own | own | own | common | common |
@@ -40,8 +40,8 @@ Which game uses which shared module. `own` is its own code, `from X` is taken fr
 
 | No. | Debt | Risk | Owner |
 |---|---|---|---|
-| D1 | Drawing files of Ice Race import rules of its courses; the games on foot get them too | A change in a race course can break two other games | AE-01 |
-| D2 | Globals `PICTURE`, `FILM`, `NOW`, `NOISE` | Black screen without an error; result depends on load order | AE-01, AE-02, AE-03, AE-05A |
+| D1 | The games on foot still draw some scenery of Ice Race's courses (`kit`, `houses`, `harbour-gear`, `weathered`). The shared drawing files no longer import a course | A change in a race course can break two other games | GM-04 |
+| D2 | Globals `PICTURE`, `FILM`, `NOW`, `NOISE`, now in the engine, and [12 imports against its layers](../../arctic-engine/tests/known.ts) | Black screen without an error; result depends on load order | AE-02, AE-03, AE-04B, AE-05A, AE-05B |
 | D3 | Use of undocumented parts of Three.js in at least eight files | An update breaks them without a warning | AE-02 |
 | D4 | `games/common/view/client.ts` does everything | Nobody can change one part safely | AE-09 |
 | D5 | Ice Race's server: no version or origin check, no limits for each address, and an error in one race can end the server | Fine for tests among friends, not beyond | AE-08 |
