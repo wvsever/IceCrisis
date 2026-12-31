@@ -54,6 +54,18 @@ const SCENES: Record<string, () => Scene> = {
     const out = moment(states, (s, t) => t > climb && s.bear.mode === 'ice');
     return { seed, tape: controls.slice(0, out + 12), shots: [{ name: 'splash', tick: splash + 12 }, { name: 'swimming', tick: Math.round((splash + climb) / 2) }, { name: 'climbing', tick: climb + 40 }, { name: 'out', tick: out + 12 }] };
   },
+  /** Once around the fresh snow of the first floe, and a look back at the tracks: walking, then running. */
+  tracks: () => {
+    const seed = 12, course = generateCourse(seed), tape: Controls[] = [];
+    for (let t = 0; t < 230; t++) {
+      const round = -0.6 + t * 0.021;
+      tape.push({ ...looking(-1.05), moveX: Math.sin(round), moveZ: Math.cos(round), walk: t < 90 });
+    }
+    const states = played(course, tape);
+    if (states.some((s) => s.bear.mode !== 'ice')) throw Error('The bear leaves the floe');
+    tape.push(looking(-2.6), looking(-2.6), looking(0.4), looking(0.4));
+    return { seed, tape, shots: [{ name: 'walked', tick: 88 }, { name: 'tracks', tick: 230 }, { name: 'tracks-back', tick: 232 }, { name: 'tracks-side', tick: 234 }] };
+  },
 };
 
 type Driver = Window & { arcticLeap: { graphics(): { gpuFramesCompleted?: number; gpuFailure?: string | null } }; gpu10Frame(delta: number): void };

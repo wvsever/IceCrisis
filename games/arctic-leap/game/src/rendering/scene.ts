@@ -59,6 +59,7 @@ import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeEnvironment } from './node-environment';
 import type { NativeCompute } from './native-compute';
 import type { NodeOcean } from './ocean-node';
+import type { SnowTracks } from './snow-tracks';
 import { NodeStats } from './node-stats';
 import type { NodePresentation } from './node-presentation';
 import type { NodeScene } from './node-scene';
@@ -82,6 +83,7 @@ export interface SceneRecoveryHistory {
   obstruction: number;
   water: ReturnType<Afloat['snapshot']>;
   cues: ReturnType<Cues['snapshot']>;
+  tracks?: ReturnType<SnowTracks['snapshot']>;
 }
 
 /** Draws a game state. Reads the simulation, never changes it. */
@@ -275,7 +277,7 @@ export class SceneView {
       this.nodeWater = surface(...quality.ocean, 1100);
       this.nodeOcean = new parts.NodeOcean(course, quality, this.nodeWater, profile, this.nodeCompute!);
       this.nodeEnvironment = new parts.NodeEnvironment(this.scene, nodes.nodes, this.nodeWater, this.floes,
-        this.bear, course.seed, quality, profile, undefined, this.nodeOcean);
+        this.bear, course.seed, quality, profile, undefined, this.nodeOcean, this.nodeCompute);
       if (profile.night) parts.moonlitFishNodes(this.fish, this.nodeOcean.floes, profile.night.shimmer);
     } else {
       this.snow = new Snow(this.floes, course.seed, this.contact, quality.name === 'high', profile);
@@ -299,7 +301,7 @@ export class SceneView {
 
     this.cues = new Cues(course, profile.night?.marks, parts, parts ? markShare(profile) : 1);
     this.scene.add(this.cues.group);
-    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createGameEffects(this.nodeCompute!, quality.name));
+    this.effects = new Effects(course, quality.name, (floe, x, z) => this.levels.get(course.floes[floe]!.model)!.at(x, z), profile, parts?.createGameEffects(this.nodeCompute!, quality.name, this.nodeEnvironment!.tracks));
     this.scene.add(this.effects.group);
 
     const wire = new LineBasicMaterial({ color: 0xff2fd0, depthTest: false });
@@ -381,7 +383,7 @@ export class SceneView {
       afloat: this.afloat, afloatCues: this.afloatCues, sunk: this.sunk, raised: this.raised,
       stride: this.stride, lean: this.lean, bounce: this.bounce,
       cameraLanding: this.cameraLanding && { ...this.cameraLanding },
-      obstruction: this.cameraObstruction.snapshot(), water: this.water.snapshot(), cues: this.cues.snapshot() };
+      obstruction: this.cameraObstruction.snapshot(), water: this.water.snapshot(), cues: this.cues.snapshot(), tracks: this.nodeEnvironment?.tracks?.snapshot() };
   }
 
   /** Apply before the replacement's validated first picture, never afterward. */
@@ -395,6 +397,7 @@ export class SceneView {
     this.cameraObstruction.restore(history.obstruction);
     this.water.restore(history.water);
     this.cues.restore(history.cues);
+    if (history.tracks) this.nodeEnvironment?.tracks?.restore(history.tracks);
   }
 
   /** What the last picture shows, for the sound. */

@@ -68,6 +68,7 @@ export class Effects {
   private readonly floes: Vector4[];
   private readonly size = new Vector2();
   private snowfallPrepare?: (time: number) => void;
+  private readonly tracks?: EffectMaterialFactory['tracks'];
   private nativeBursts?: { workload: ComputeBursts; mesh: Mesh };
   private random = createRandom(1);
   private wakeRandom = createRandom(1);
@@ -103,6 +104,7 @@ export class Effects {
       this.snowfallPrepare = pass.prepare;
       this.add(snowfallPool(level.flakes), pass, 2);
     }
+    this.tracks = materials.tracks;
     if (materials.burst) {
       const pass = materials.burst(this.uniforms, light);
       if (pass.workload.capacity !== level.air) throw new RangeError('Native burst capacity mismatch');
@@ -133,6 +135,7 @@ export class Effects {
   /** Clears the last run. */
   reset() {
     for (const { pool, mesh } of this.meshes) { pool.clear(); mesh.visible = false; }
+    this.tracks?.reset();
     this.uniforms.uTime.value = 0;
     this.snowfallPrepare?.(0);
     if (this.nativeBursts) { this.nativeBursts.workload.reset(); this.nativeBursts.mesh.visible = false; }
@@ -359,12 +362,14 @@ export class Effects {
   }
 
   /** Marks one paw in the snow, unless it came down beyond the edge. The print shows once the paw has left it. */
-  private print(x: number, z: number, yaw: number, paw: Paw, on: number, time: number, delay: number): boolean {
+  private print(x: number, z: number, yaw: number, paw: Paw, on: number, time: number, delay: number, force = 1): boolean {
     const floe = this.course.floes[on]!, pose = floePose(floe, time), local = toLocal(pose, x, z);
     if (edgeInfo(FLOE_SHAPES[floe.model].outline, local.x, local.z).inset < PRINT_INSET) return false;
-    const slot = this.prints.add(time + delay, PRINT_SECONDS), left = paw[1] === 'L';
     // Paws turn in a little, and no two prints lie quite alike.
-    const turn = yaw - pose.yaw + (left ? -0.12 : 0.12) + this.between(-0.08, 0.08);
+    const left = paw[1] === 'L', turn = yaw - pose.yaw + (left ? -0.12 : 0.12) + this.between(-0.08, 0.08);
+    // Real tracks in the snow, where the renderer has them, instead of a picture on top of it.
+    if (this.tracks) { this.tracks.add({ floe: on, x: local.x, z: local.z, turn, left, hind: paw[0] === 'H', force, born: time + delay }); return true; }
+    const slot = this.prints.add(time + delay, PRINT_SECONDS);
     this.prints.set(slot, 0, local.x, (this.snowAt?.(on, local.x, local.z) ?? floeTop(floe)) + 0.006, local.z);
     this.prints.set(slot, 1, on, paw[0] === 'H' ? 0.185 : 0.16, turn);
     this.prints.set(slot, 2, this.between(0.6, 0.8), 0.145, left ? 1 : -1, 0);
@@ -373,7 +378,7 @@ export class Effects {
 
   private landed(at: Vec3, yaw: number, floe: number, time: number) {
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
-    for (const [paw, side, ahead] of LANDING) this.print(at.x + cos * side + sin * ahead, at.z - sin * side + cos * ahead, yaw, paw, floe, time, 0.3);
+    for (const [paw, side, ahead] of LANDING) this.print(at.x + cos * side + sin * ahead, at.z - sin * side + cos * ahead, yaw, paw, floe, time, 0.3, 1.3);
   }
 
   private step(moment: { position: Vec3; yaw: number; paw: Paw; floe: number; running: boolean }, time: number) {

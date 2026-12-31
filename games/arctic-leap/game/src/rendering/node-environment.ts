@@ -14,6 +14,8 @@ import { createOceanReflection, type OceanReflection } from './ocean-reflection'
 import { NodeReflectionScene } from './node-reflection-scene';
 import type { Quality } from './quality';
 import { SnowNodeMaterials } from './snow-node';
+import { SnowTracks } from './snow-tracks';
+import type { NativeCompute } from './native-compute';
 import { StableSunShadow } from './stable-sun-shadow';
 import { colourBelowSky, createDaylightFog, createDaylightSun, createNodeSky, createNodeSkyLight, skyAboveWater, useNodeFilm } from './webgpu-lighting';
 
@@ -39,6 +41,8 @@ export class NodeEnvironment {
   private readonly tracking;
   private readonly contact;
   private readonly snow;
+  /** Tracks in the snow of the game's floes. */
+  readonly tracks?: SnowTracks;
   private disposed = false;
 
   constructor(
@@ -48,6 +52,8 @@ export class NodeEnvironment {
     floeModels?: readonly FloeModel[],
     /** Water of the game, instead of the plain waves. It is moved and disposed here, its mirror image and floes are up to the caller. */
     private readonly ocean?: NodeOcean,
+    /** For tracks in the snow; without it the snow stays untrodden. */
+    compute?: NativeCompute,
   ) {
     if (floeModels && floeModels.length !== floes.length) throw Error('Ocean floe identity count mismatch');
     this.quality = quality;
@@ -104,7 +110,8 @@ export class NodeEnvironment {
         this.sun.removeFromParent(); this.sun.target.removeFromParent(); this.sun.shadow.dispose();
       });
       this.contact = new Contact(bear);
-      this.snow = new SnowNodeMaterials(floes, seed, this.contact, quality.name);
+      if (compute) { const tracks = this.tracks = new SnowTracks(compute, floes.length, quality.name); this.releases.push(() => tracks.dispose()); }
+      this.snow = new SnowNodeMaterials(floes, seed, this.contact, quality.name, {}, this.tracks, profile);
       this.releases.push(() => this.snow.dispose());
       scene.add(this.water.mesh, this.sky, this.sun, this.sun.target);
       if (this.reflection) {
@@ -139,6 +146,7 @@ export class NodeEnvironment {
     this.sun.shadow.needsUpdate = true;
     this.contact.update(this.bear, supportTop, higher, over);
     this.snow.updateContact();
+    this.tracks?.update(time);
     this.snow.updateWaterline(time, anchor.x, anchor.z);
   }
 

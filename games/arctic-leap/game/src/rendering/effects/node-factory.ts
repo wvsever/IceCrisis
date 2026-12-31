@@ -8,6 +8,7 @@ import { snowfallNodeMaterial } from './snowfall-node';
 import { createComputeSnowfall, type ComputeSnowfall } from './snowfall-compute';
 import { createComputeBursts, type ComputeBursts } from './burst-compute';
 import type { NativeCompute } from '../native-compute';
+import type { SnowTracks } from '../snow-tracks';
 import { EFFECTS } from '../effects';
 import type { QualityName } from '../quality';
 
@@ -39,7 +40,7 @@ export function createNodeEffectMaterials(surface: FoamSurfaceNode = effectsWate
 }
 
 /** The effects of the playable game: snowfall and bursts of snow and water are moved by the graphics card. */
-export function createGameEffects(compute: NativeCompute, quality: QualityName): EffectMaterialFactory {
+export function createGameEffects(compute: NativeCompute, quality: QualityName, tracks?: SnowTracks): EffectMaterialFactory {
   const { flakes, air } = EFFECTS[quality];
-  return createNodeEffectMaterials(effectsWaterSurface, flakes ? createComputeSnowfall(compute, flakes) : undefined, createComputeBursts(compute, air));
+  return Object.assign(createNodeEffectMaterials(effectsWaterSurface, flakes ? createComputeSnowfall(compute, flakes) : undefined, createComputeBursts(compute, air)), { tracks });
 }

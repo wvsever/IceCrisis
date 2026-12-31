@@ -4,6 +4,7 @@ import { agxToneMapping, cameraPosition, cameraProjectionMatrix, float, Fn, fog,
 import { FILM_SHOULDER } from './film';
 import { DAYLIGHT, underSky, type LightProfile, type Radiance } from './light';
 import type { Quality } from './quality';
+import { sunShadowFilter } from './sun-shadow-filter';
 import { valueNoise2D } from './shaders/noise';
 import { cloudSlabCoverageNode, cloudSlabOpacityNode, cloudSlabSteps } from './shaders/cloud-slab';
 import { daylightHazeNode } from './shaders/atmosphere';
@@ -203,6 +204,7 @@ export function createDaylightSun(quality: Quality, light: LightProfile = DAYLIG
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = (32 / quality.shadowSize) * 1.5;
   sun.shadow.bias = -0.0001;
+  (sun.shadow as { filterNode?: unknown }).filterNode = sunShadowFilter(quality.name === 'high' ? 16 : 10);
   return sun;
 }
 

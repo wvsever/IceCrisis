@@ -1,14 +1,35 @@
 import { MeshStandardMaterial, Vector2, Vector4, type Mesh, type Object3D } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import {
-  abs, cameraPosition, cameraViewMatrix, dot, float, Fn, fwidth, If, materialAO, materialColor,
-  materialNormal, materialRoughness, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionLocal,
-  positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
+  abs, cameraPosition, cameraViewMatrix, dot, float, Fn, fwidth, If, int, materialAO, materialColor,
+  materialNormal, materialRoughness, max, min, mix, modelWorldMatrix, normalWorldGeometry, output, positionLocal,
+  positionWorld, smoothstep, specularColor, specularColorBlended, specularF90, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { oceanSurfaceHeightNode } from './ocean-surface-node';
 import { absorptionTransmission, extinctionTransmission, fresnelSchlick } from './shaders/optics';
 import { CONTACT_AO_HEIGHT, type Contact } from './contact';
+import { DAYLIGHT, type LightProfile } from './light';
+import { SOFT_SHADOW } from './sun-shadow-filter';
+import { FLAT, HEIGHT_RANGE, SLOPE_RANGE, TRACK_DEPTH, TRACK_SPAN, type SnowTracks } from './snow-tracks';
 import { reliefTexture, SNOW_LAYERS, snowPatterns, type SnowPattern } from './snow-pattern';
+
+const fractOf = (v: Node<'float'>) => v.fract();
+
+/** Grains of snow lie every way, so loose snow has no surface that mirrors a low sun: without this it burns out to an even white towards the sun. */
+class SnowNodeMaterial extends MeshStandardNodeMaterial {
+  /** Share of an ordinary surface's reflection. */
+  mirrorNode: Node<'float'> | null = null;
+  override setupSpecular() {
+    super.setupSpecular();
+    if (!this.mirrorNode) return;
+    specularColor.assign(specularColor.mul(this.mirrorNode));
+    specularColorBlended.assign(specularColorBlended.mul(this.mirrorNode));
+    specularF90.assign(specularF90.mul(this.mirrorNode));
+  }
+}
+
+/** Light that is thrown back is held between these two, before the exposure of the picture. Snow in full sun lies just below the first. */
+const GLARE = { knee: 2.2, most: 4.2 } as const;
 
 /** Static feature switches for controlled comparisons; default enables the qualified quality profile. */
 export interface SnowNodeFeatures {
@@ -36,6 +57,7 @@ export class SnowNodeMaterials {
 
   constructor(
     floes: readonly Object3D[], seed: number, private readonly contact: Contact, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures = {},
+    private readonly tracks?: SnowTracks, private readonly light: LightProfile = DAYLIGHT,
   ) {
     this.wetnessEnabled = features.waterlineWetness !== false;
     // Reuse the world-space contact positions and heading, rather than invent a
@@ -56,18 +78,19 @@ export class SnowNodeMaterials {
         if (!mesh.isMesh || !(original instanceof MeshStandardMaterial) ||
             original.type !== 'MeshStandardMaterial' || !original.map ||
             original.transparent || original.alphaTest > 0) return;
-        const material = this.make(original, patterns[i]!, detail, features);
+        const material = this.make(original, patterns[i]!, detail, features, i);
         mesh.material = material;
         this.owned.push({ mesh, original, material });
       });
     }
   }
 
-  private make(source: MeshStandardMaterial, pattern: SnowPattern, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures) {
-    const m = new MeshStandardNodeMaterial();
+  private make(source: MeshStandardMaterial, pattern: SnowPattern, detail: 'low' | 'medium' | 'high', features: SnowNodeFeatures, floe: number) {
+    const m = new SnowNodeMaterial();
     // Standard material state (maps, transforms, colors, side, fog, depth etc.)
     // is copied without cloning shared GLB textures. Node graphs are set below.
     MeshStandardMaterial.prototype.copy.call(m, source);
+    m.userData = { ...m.userData, [SOFT_SHADOW]: true };
     const place = uniform(pattern.place), seam = uniform(pattern.seam);
     // Same deterministic history as the legacy material. The zero control
     // retains identical graph topology and consumes no extra random stream.
@@ -116,26 +139,42 @@ export class SnowNodeMaterials {
       If(past.x.greaterThan(0), () => {
         // The wind clears lanes, not round spots, and snow stays lying along the rim, where the edge of the floe has to be clear.
         const patchy = laneRelief().z.mul(0.72).add(low.mul(0.28));
-        const swept = mix(-0.60, 0.55, past.x).sub(patchy).sub(high.sub(0.5).mul(0.24)).sub(chipRelief().z.sub(0.5).mul(0.11))
+        const swept = mix(-0.60, 0.55, past.x).sub(patchy).sub(high.sub(0.5).mul(0.34)).sub(chipRelief().z.sub(0.5).mul(0.20))
           .sub(smoothstep(1.9, 2.4, p.length()).mul(0.07)).toVar();
-        // Old cracks in the bare ice run nearly straight, in three directions, and fade out here and there. Each is a white sheet that goes down into the ice.
+        // Old cracks in the bare ice run nearly straight, in three directions. Each is a white sheet that goes down into the ice: wide and white in
+        // places, elsewhere only a hair, and gone where it has healed.
         const cracks = [0, 1, 2].map((i) => {
-          const turn = seam.x.add(0.5 + i * 1.15), way = vec2(turn.cos(), turn.sin()), along = p.y.mul(way.x).sub(p.x.mul(way.y));
-          const lane = dot(p, way).mul(0.95 + 0.45 * i).add(place.x).add(height(along.mul(0.11), place.y.add(i * 0.37)).sub(0.5).mul(0.5)).toVar();
-          const side = lane.fract().sub(0.5).toVar(), soft = fwidth(lane).max(0.004), shift = into.dot(way).mul(0.95 + 0.45 * i).toVar();
-          const there = smoothstep(0.36, 0.52, height(along.mul(0.21).add(lane.floor().mul(0.31)), seam.y));
-          const line = smoothstep(0.004, soft.add(0.004), abs(side)).oneMinus().mul(float(0.02).div(soft).min(1));
-          // Share of the depth at which one sees the sheet here.
+          const scale = 0.95 + 0.45 * i, turn = seam.x.add(0.5 + i * 1.15), way = vec2(turn.cos(), turn.sin()), along = p.y.mul(way.x).sub(p.x.mul(way.y)).toVar();
+          const bend = texture(this.relief, vec2(along.mul(0.11), place.y.add(i * 0.37)));
+          const lane = dot(p, way).mul(scale).add(place.x).add(bend.b.sub(0.5).mul(0.62)).add(bend.r.sub(0.5).mul(0.05)).toVar();
+          const side = lane.fract().sub(0.5).toVar(), soft = fwidth(lane).max(0.003).toVar(), shift = into.dot(way).mul(scale).toVar();
+          const story = texture(this.relief, vec2(along.mul(0.27).add(lane.floor().mul(0.31)), seam.y.add(i * 0.21))).toVar();
+          const there = smoothstep(0.40, 0.62, story.b).toVar();
+          // Mostly a hair, with a few wider, chipped places.
+          const width = there.mul(smoothstep(0.52, 0.80, story.r)).mul(0.0052).add(there.mul(0.0018)).add(0.0008).toVar();
+          const line = smoothstep(width, width.add(soft), abs(side)).oneMinus().mul(width.mul(2.2).div(soft).min(1)).mul(there.mul(0.5).add(0.5));
+          // Share of the depth at which one sees the sheet here. It is broken into streaks and the deeper, the bluer.
           const deep = side.negate().mul(shift.sign()).div(abs(shift).max(0.002)).toVar();
-          const sheet = smoothstep(0, 0.08, deep).mul(deep.clamp(0, 1).oneMinus().pow(1.6));
-          return vec2(line, sheet).mul(there);
+          const streaks = height(along.mul(1.9).add(deep.mul(0.12)), deep.mul(0.05).add(i * 0.4)).toVar();
+          const sheet = smoothstep(0, 0.05, deep).mul(deep.add(streaks.sub(0.5).mul(0.9)).clamp(0, 1).oneMinus().pow(1.7)).mul(smoothstep(0.25, 0.75, streaks).mul(0.75).add(0.25));
+          return vec2(line, sheet.mul(there)).mul(smoothstep(0.22, 0.44, story.b));
         }).reduce((a, b) => max(a, b));
         const iceHue = mix(vec3(0.25, 0.53, 0.68), vec3(0.36, 0.57, 0.65), past.w);
         // Clouds of small bubbles froze into the ice well below its surface; between them it is clear and dark.
-        const cloud = smoothstep(0.22, 0.86, relief(p.add(into.mul(0.8)), 0.62, 0.27).z.add(relief(p.add(into.mul(0.5)), 2.3, 1.3).z.sub(0.5).mul(0.9)));
+        const wisps = relief(p.add(into.mul(0.5)), 2.3, 1.3).z.sub(0.5).toVar();
+        const cloud = smoothstep(0.22, 0.86, relief(p.add(into.mul(0.8)), 0.62, 0.27).z.add(wisps.mul(0.9))).toVar();
+        // Gas that rose and was frozen in, one flat bubble above the other: they slide apart as one walks past.
+        const bubbles = [[0.30, 0.0], [0.52, 0.37], [0.78, 0.71]].map(([depth, odd]) => {
+          const at = p.add(into.mul(depth!)).mul(20).toVar(), cell = at.floor().toVar();
+          const dice = vec3(cell.dot(vec2(12.98, 78.23)), cell.dot(vec2(39.34, 11.13)), cell.dot(vec2(73.15, 52.23))).sin().mul(43758.5453).fract().toVar();
+          const size = fractOf(dice.z.mul(7.3).add(odd!)).pow(3).mul(0.24).add(0.05), away = at.sub(cell).sub(dice.xy.mul(0.4).add(0.3)).length();
+          const blur = fwidth(at.x).add(fwidth(at.y)).max(0.05);
+          return smoothstep(size, size.add(blur), away).oneMinus().mul(smoothstep(0.50, 0.95, dice.z.add(wisps.mul(1.6)))).mul(size.div(blur).min(1)).mul(1 - depth! * 0.75);
+        }).reduce((a, b) => max(a, b)).mul(smoothstep(0.35, 0.75, cloud).oneMinus());
         // Only broad lanes are that clear: a small dark spot would look like a hole.
-        const clear = mix(iceHue.mul(vec3(1.3, 1.2, 1.15)), mix(iceHue.mul(vec3(0.24, 0.45, 0.50)), iceHue.mul(vec3(0.72, 0.84, 0.84)), cloud), smoothstep(0.01, 0.13, swept));
-        found.assign(vec4(mix(mix(clear, vec3(0.55, 0.77, 0.86), cracks.y.mul(0.7)), vec3(0.88, 0.94, 0.97), cracks.x.mul(0.9)), swept));
+        const clear = mix(iceHue.mul(vec3(1.3, 1.2, 1.15)), mix(iceHue.mul(vec3(0.20, 0.40, 0.46)), iceHue.mul(vec3(0.72, 0.84, 0.84)), cloud), smoothstep(0.01, 0.16, swept.add(wisps.mul(0.06))));
+        const filledIce = mix(mix(clear, vec3(0.60, 0.78, 0.85), bubbles.mul(0.34)), vec3(0.50, 0.75, 0.86), cracks.y.mul(0.8));
+        found.assign(vec4(mix(filledIce, vec3(0.86, 0.93, 0.97), cracks.x.mul(0.85)), swept));
       });
       return found;
     })().toVar();
@@ -151,7 +190,11 @@ export class SnowNodeMaterials {
     })().toVar();
     // Small bare spots still have some snow on them, or they would look like stains. On some of the ice it lies as thin as a veil.
     const bare = coverage.mul(smoothstep(-0.02, 0.02, swept)).mul(mix(0.15, 1, smoothstep(0, 0.055, swept)))
-      .mul(smoothstep(0.66, 0.76, drift.add(edge.z)).mul(0.8).oneMinus());
+      .mul(smoothstep(0.66, 0.76, drift.add(edge.z)).mul(0.8).oneMinus())
+      // Blown grains lie on the ice beside the snow, fewer and fewer.
+      .mul(smoothstep(0.50, 0.66, grain.z.sub(swept.max(0).mul(2))).mul(0.6).oneMinus());
+    const track = this.tracks && this.trackAt(floe, p);
+    // Loose snow takes a deep print, snow that the wind has packed only a flat one, and ice none.
     const snow = coverage.mul(bare.oneMinus());
     const fill = bridge.mul(originalSnow.oneMinus());
     // The sea washes over the rim of some floes and leaves grey, wet slush, in tongues of uneven length.
@@ -238,9 +281,9 @@ export class SnowNodeMaterials {
     const soiled = mix(washed, washed.mul(vec3(0.50, 0.40, 0.28)), dirt.mul(0.8));
     const dryColor = mix(soiled, vec3(0.50, 0.73, 0.85), crack.mul(0.75));
     const snowColor = mix(dryColor, dryColor.mul(vec3(0.67, 0.81, 0.89)), waterWet.mul(0.8));
-    const dryRoughness = mix(mix(mix(materialRoughness, 0.88, coverage.mul(0.55)), 0.62, hard.mul(0.6)), 0.34, glaze.mul(0.8));
+    const dryRoughness = mix(mix(mix(materialRoughness, 0.88, coverage.mul(0.55)), 0.62, hard.mul(0.6)), 0.46, glaze.mul(0.8));
     const washRoughness = mix(mix(dryRoughness, 0.27, wet.mul(0.85)), 0.46, wetSnow);
-    const historyRoughness = mix(washRoughness, 0.16, bare.mul(0.92));
+    const historyRoughness = mix(washRoughness, 0.14, bare.mul(0.94));
     const baseRoughness = mix(historyRoughness, 0.22, waterWet.mul(0.85));
     // A single mipmapped fine sample is shared by relief and crystal roughness.
     // Roughness variation creates real light-dependent highlights, not emissive
@@ -259,7 +302,9 @@ export class SnowNodeMaterials {
     // The sole gate is in world metres: it prevents a paw on one level from
     // imprinting an unrelated surface below or above it.
     const compressionEnabled = uniform(features.contactCompression !== false ? 1 : 0);
-    let compact = float(0).mul(1), rim = vec2(0).mul(1);
+    let compact = float(0).mul(1), rim = vec2(0).mul(1), under = float(1).mul(1);
+    // Snow is pushed up in lumps, not in a ring: this breaks the line of the rim and leaves gaps in it.
+    const lumps = grain.z.mul(0.6).add(drift.mul(0.4)).sub(0.5).toVar();
     let shade = float(1).mul(1);
     for (const [i, center] of this.contacts.positions.entries()) {
       const delta = positionWorld.xz.sub(center.xy);
@@ -277,16 +322,26 @@ export class SnowNodeMaterials {
       if (i < 4) {
         const heightGate = smoothstep(0.06, 0.14, abs(positionWorld.y.sub(this.contacts.soles[i]!))).oneMinus();
         const pressure = depth.mul(heightGate).mul(compressionEnabled);
-        const off = radius.sub(0.72).div(0.17);
+        const off = radius.add(lumps.mul(0.55)).sub(0.62).div(0.13);
+        // The dark line where the paw meets what it stands on, as narrow on snow as on ice.
+        // The joint lies over the toes, and the foot reaches back from there.
+        const foot = ellipse.mul(center.zw).add(vec2(0, i < 2 ? 0.02 : 0.052)).div(vec2(0.072, i < 2 ? 0.092 : 0.118)).length();
+        under = under.mul(pressure.div(0.6).pow(2).mul(smoothstep(0.72, 1.22, foot).oneMinus()).mul(0.5).oneMinus());
         compact = max(compact, pressure.mul(weight));
         // Slope of the snow that the paw has pushed up, in world directions.
-        rim = rim.sub(delta.add(1e-5).normalize().mul(off).mul(off.mul(off).negate().exp()).mul(pressure).mul(0.8));
+        rim = rim.sub(delta.add(1e-5).normalize().mul(off).mul(off.mul(off).negate().exp()).mul(pressure).mul(smoothstep(-0.10, 0.12, lumps)).mul(0.62));
       }
     }
-    const packed = compact.mul(snow);
+    const loose = snow.mul(hard.mul(0.45).oneMinus()).mul(max(glaze.mul(0.5), wet.mul(0.6)).oneMinus()).mul(up).toVar();
+    const pressed = track ? track.relief.z.negate().clamp(0, 1.2).toVar() : float(0), hole = pressed.mul(loose).toVar();
+    const packed = max(compact.mul(snow), hole.mul(0.8));
     // Compression changes diffuse albedo and roughness, not gameplay height.
     // No persistent footprints here: VQ-09 owns their event-driven lifetime.
-    m.colorNode = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65));
+    const trodden = mix(snowColor, snowColor.mul(vec3(0.79, 0.85, 0.91)), packed.mul(0.65)).mul(mix(vec3(1), vec3(0.80, 0.90, 0.97), hole.clamp(0, 1)));
+    // On bare ice only the claws leave a mark, and the pads a little of the snow that stuck to them.
+    const scratches = track ? track.relief.w.mul(bare).mul(up) : float(0);
+    m.colorNode = mix(trodden, vec3(0.80, 0.89, 0.93), track ? max(scratches.mul(0.55), pressed.mul(bare).mul(up).mul(smoothstep(0.42, 0.62, grain.z)).mul(0.28)) : float(0)).mul(under);
+    if (track) m.receivedShadowNode = ((shadow: Node<'float'>) => shadow.mul(track.lit(loose))) as never;
     // Multiple scattering in dry powder reduces high-frequency normal contrast.
     // Approximate that spatial averaging before the existing direct/indirect
     // BRDF, with no additive radiance or view-dependent albedo. Keep compressed,
@@ -297,20 +352,51 @@ export class SnowNodeMaterials {
     // Broadening the effective microfacet distribution avoids replacing the
     // softened relief with an artificially sharp specular surface.
     const powderRoughness = mix(baseRoughness, max(baseRoughness, 0.92), powder.mul(0.35));
-    m.roughnessNode = mix(mix(powderRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8));
+    m.roughnessNode = mix(mix(powderRoughness, 0.27, crystals.mul(0.58)), 0.48, packed.mul(0.8)).add(scratches.mul(0.25)).min(1);
+    m.mirrorNode = snow.mul(glaze.mul(0.35).oneMinus()).mul(crystals.oneMinus()).mul(0.8).oneMinus();
+    // The sun in bare ice is far brighter than the picture can show. It ends below plain white, and the grain stays in it.
+    const most = GLARE.most / this.light.exposure, knee = GLARE.knee / this.light.exposure;
+    const top = max(output.r, max(output.g, output.b)), over = top.sub(knee).max(0), room = grain.z.sub(0.5).mul(0.9).add(1).mul(most - knee);
+    const held = min(top, knee).add(room.mul(over.div(room).negate().exp().oneMinus()));
+    m.outputNode = vec4(output.rgb.mul(held.div(top.max(1e-4))), output.a);
     // The slopes come with the samples above. Glazed, bare and washed places are smooth; the snow in a crack is level.
     const mesoSlope = driftRelief.xy.mul(0.85).mul(powder.mul(0.30).oneMinus());
     const microSlope = grain.xy.mul(0.055).mul(hard.mul(1.4).add(1))
       .mul(powder.mul(0.60).oneMinus());
     const slope = mesoSlope.add(broadRelief.xy.mul(1.2)).add(microSlope)
       .add(cut.mul(powder.mul(0.35).oneMinus()))
-      .mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage));
+      .mul(max(glaze, wet).mul(0.75).oneMinus()).mul(bare.mul(0.88).oneMinus()).add(edge.xy.mul(coverage)).add(track ? track.relief.xy.mul(loose) : vec2(0));
     // From the floe's own directions to the world's: floes only drift and turn.
-    const lean = modelWorldMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz.add(vec3(rim.x, 0, rim.y));
+    const lean = modelWorldMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz.add(vec3(rim.x, 0, rim.y).mul(loose));
     const level = mix(materialNormal as unknown as Node<'vec3'>, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, max(fill, bare).mul(0.85)).normalize();
     m.normalNode = level.sub(cameraViewMatrix.mul(vec4(lean, 0)).xyz.mul(coverage)).normalize();
-    m.aoNode = materialAO.mul(mix(1, shade, up));
+    m.aoNode = materialAO.mul(mix(1, shade, up)).mul(hole.mul(0.4).oneMinus());
     return m;
+  }
+
+  /** The tracks at a place on a floe: slope in xy, height in z, scratches in w, and how much of the sun reaches the bottom of a print. */
+  private trackAt(floe: number, p: Node<'vec2'>) {
+    const map = this.tracks!.maps[floe]!, trodden = this.tracks!.trodden[floe]!, at = p.div(TRACK_SPAN).add(0.5);
+    const relief = Fn(() => {
+      const found = vec4(0).toVar();
+      If(trodden.greaterThan(0), () => {
+        const t = map.sample(at);
+        found.assign(vec4(t.xy.sub(FLAT).mul(SLOPE_RANGE), t.z.sub(FLAT).mul(HEIGHT_RANGE), t.w));
+      });
+      return found;
+    })().toVar();
+    const { x, y, z } = this.light.sun.direction, level = Math.max(1e-4, Math.hypot(x, z)), rise = y / level;
+    const lit = (loose: Node<'float'>) => Fn(() => {
+      const light = float(1).toVar();
+      If(trodden.greaterThan(0).and(loose.greaterThan(0.02)), () => {
+        // The rim and the wall of a print stand between its bottom and a low sun.
+        const sun = vec3(x / level, 0, z / level), towards = vec2(modelWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz.dot(sun), modelWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz.dot(sun));
+        const above = [0.03, 0.075].map((far) => map.sample(at.add(towards.mul(far / TRACK_SPAN))).level(int(0)).z.sub(FLAT).mul(HEIGHT_RANGE).sub(relief.z).mul(TRACK_DEPTH).sub(far * rise));
+        light.assign(smoothstep(-0.004, 0.010, max(above[0]!, above[1]!)).mul(loose).mul(0.85).oneMinus());
+      });
+      return light;
+    })();
+    return { relief, lit };
   }
 
   /** Call after Contact.update, before rendering any view of the same frame. */
