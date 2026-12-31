@@ -35,7 +35,7 @@ export class IceView {
   bob(field: Field, f: Floe, tick: number, seconds: number) { if (f.firm) return 0; const c = centre(field, f, tick); return this.swell(c.x, c.z, seconds) * 0.7; }
   clear() { for (const p of this.pieces.values()) this.drop(p); for (const s of this.sinking) this.drop(s.piece); this.pieces.clear(); this.sinking = []; for (const r of this.rocks.splice(0)) { this.root.remove(r); release(r); r.geometry.dispose(); } this.rev = -1; }
   private drop(p: Piece) { this.root.remove(p.ice); release(p.ice); for (const g of p.forms) g.dispose(); }
-  /** Picks the form of each floe for the next picture, seen from `eye`, or lighter ones by `more` steps. Without an eye all get the lightest. */
+  /** Picks the form of each floe for the next picture, seen from the place `eye`, or lighter ones by `more` steps. Without an eye all get the lightest. */
   grade(eye: Vector3 | null, more = 0) {
     const pick = ({ ice, floe, forms }: Piece) => {
       const away = eye ? Math.hypot(eye.x - ice.position.x, eye.z - ice.position.z) - floe.r * floe.scale : Infinity; let n = more; for (const l of LIGHTER) if (away > l) n++;
