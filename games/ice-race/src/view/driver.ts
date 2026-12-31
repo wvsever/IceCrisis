@@ -2,7 +2,7 @@ import { AnimationMixer, Group, Mesh, Quaternion, SkinnedMesh, Vector3, type Mes
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { breath } from './breath.ts';
 import { Forms } from './bear-forms.ts';
-import { FUR, Fur } from './fur.ts';
+import { Coat, FUR, type Fur } from './fur.ts';
 import type { Models } from './models.ts';
 
 const SIZE = 1.75, RIGHT = new Vector3(1, 0, 0), UP = new Vector3(0, 1, 0), AHEAD = new Vector3(0, 0, 1);
@@ -28,7 +28,7 @@ export class Driver {
   private air: ReturnType<typeof breath> | null = null;
 
   /** Real fur, where the graphics can do that. */
-  readonly fur: Fur | null = null; private readonly forms: Forms;
+  private readonly coat: Coat | null = null; readonly fur: Fur | null = null; private readonly forms: Forms;
   private upright?: Quaternion;
   private readonly arms: { bone: Object3D; places: Quaternion[] }[];
   private readonly grip: Hold;
@@ -59,8 +59,10 @@ export class Driver {
     this.arms = arms[0]!.map(([name], k) => ({ bone: this.bone(name)!, places: arms.map((a) => a[k]![1]) }));
     this.steer(0);
     model.traverse((o) => this.rest.set(o, o.quaternion.clone()));
-    if (FUR.on) { let skin: SkinnedMesh | undefined; model.traverse((o) => { if (o instanceof SkinnedMesh && (o.material as MeshStandardMaterial).name === 'bear-coat') skin = o; }); if (skin) this.fur = new Fur(this.root, skin, SIZE, mine); }
-    const skins: SkinnedMesh[] = []; model.traverse((o) => { if (o instanceof SkinnedMesh && (o.material as MeshStandardMaterial).name !== 'bear-fur') skins.push(o); }); this.forms = new Forms(skins, SIZE, !!this.fur);
+    // Its simulated locks up close, and layers of hair from afar.
+    const small: SkinnedMesh[] = []; model.traverse((o) => { if (o instanceof SkinnedMesh && !['bear-fur', 'bear-coat'].includes((o.material as MeshStandardMaterial).name)) small.push(o); });
+    if (FUR.on) { this.coat = new Coat(model as Group, SIZE, true, this.root, mine); this.fur = this.coat.locks; }
+    const skins: SkinnedMesh[] = []; model.traverse((o) => { if (o instanceof SkinnedMesh && (o.material as MeshStandardMaterial).name !== 'bear-fur') skins.push(o); }); this.forms = new Forms(FUR.on ? small : skins, SIZE, !!this.fur);
   }
 
   /** Between the jaws, in the world. */
@@ -99,8 +101,8 @@ export class Driver {
     if (close) { this.root.updateWorldMatrix(true, true); for (const [side, x] of SIDES) this.reach([`forearm${side}`, `upperarm${side}`], `paw${side}`, this.root.localToWorld(goal.set(paw.x * x, paw.y, paw.z).sub(middle).applyAxisAngle(axis, helm * turn).add(middle)), 3); }
   }
   /** From how far it is seen decides how much of it is drawn. */
-  seen(far: number) { this.forms.seen(far); }
-  dispose() { this.fur?.dispose(); this.forms.dispose(); }
+  seen(far: number) { this.forms.seen(far); if (this.fur) this.coat!.state.set(this.fur.wet, 1, 0, 0); }
+  dispose() { this.coat?.dispose(); this.forms.dispose(); }
   /** Its breath shows in the cold air. */
   breathe(time: number, fast: number) { if (!this.air) { this.air = breath(); this.root.add(this.air.mesh); } this.air.update(this.root.worldToLocal(this.mouth(goal)), time, fast); }
   // The loader removes dots from names.

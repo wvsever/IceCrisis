@@ -2,7 +2,7 @@ import { AnimationMixer, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, 
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Forms } from '../bear-forms.ts';
 import { breath } from '../breath.ts';
-import { FUR, Fur } from '../fur.ts';
+import { Coat, FUR, type Fur } from '../fur.ts';
 import type { Models } from '../models.ts';
 import { BOARD, TAILS, WOOL, type Own } from './scooter-parts.ts';
 
@@ -44,7 +44,7 @@ export class Rider {
   readonly root = new Group();
   private readonly model: Object3D; private readonly bones = new Map<string, Bone>();
   private readonly legs: Limb[]; private readonly arms: Limb[]; private readonly hip = new Vector3();
-  private readonly coat: SkinnedMesh; private readonly forms: Forms; private air: ReturnType<typeof breath> | null = null; readonly fur: Fur | null = null; private readonly neck: Object3D; private readonly knot: Vector3; private readonly tails: Mesh; private readonly little: SkinnedMesh[] = [];
+  private readonly coat: SkinnedMesh; private readonly forms: Forms; private air: ReturnType<typeof breath> | null = null; private readonly hair: Coat | null = null; readonly fur: Fur | null = null; private readonly neck: Object3D; private readonly knot: Vector3; private readonly tails: Mesh; private readonly little: SkinnedMesh[] = [];
 
   /** Without real fur, only the player's own bear has the fur of the model, as that costs a lot to draw. */
   constructor(bear: Models['bear'], mine: boolean, own: Own) {
@@ -56,7 +56,7 @@ export class Rider {
       o.boundingSphere = new Sphere(new Vector3(0, 0.4, 0), 1.3);
       if (m.name === 'bear-fur') { m.alphaTest = 0.4; o.visible = mine && !FUR.on; } else if (m.name === 'bear-coat') coat = o; else { o.castShadow = false; this.little.push(o); }
     });
-    this.coat = coat!; if (FUR.on) { this.fur = new Fur(this.root, this.coat, SIZE, mine); this.fur.dry = true; } this.forms = new Forms([this.coat, ...this.little], SIZE, !!this.fur);
+    this.coat = coat!; if (FUR.on) { this.hair = new Coat(model as Group, SIZE, true, this.root, mine); this.fur = this.hair.locks; if (this.fur) this.fur.dry = true; } this.forms = new Forms(FUR.on ? this.little : [this.coat, ...this.little], SIZE, !!this.fur);
     model.updateMatrixWorld(true);
     const inverse = model.getWorldQuaternion(new Quaternion()).invert(), next: Record<string, string> = { shin: 'foot', thigh: 'shin', foot: 'toes', upperarm: 'forearm', forearm: 'paw', paw: 'fingers', neck1: 'neck2', neck2: 'head' };
     model.traverse((o) => {
@@ -132,5 +132,5 @@ export class Rider {
   seen(far: number) { this.forms.seen(far); }
   /** Its breath shows in the cold air. */
   breathe(time: number, fast: number) { if (!this.air) { this.air = breath(); this.root.add(this.air.mesh); } this.air.update(this.root.worldToLocal(this.mouth(this.goal)), time, fast); }
-  dispose() { this.fur?.dispose(); this.forms.dispose(); }
+  dispose() { this.hair?.dispose(); this.forms.dispose(); }
 }

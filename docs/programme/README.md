@@ -22,7 +22,7 @@ Nothing waits for pictures from before or for an approval ([decision 0007](../ar
 | [AE-04B](statements/AE-04B.md) | Ice, snow, land, falling snow | AE-03 for optics only |
 | [AE-05A](statements/AE-05A.md) | One last pass | - |
 | [AE-05B](statements/AE-05B.md) | Sky, weather, sun, shadows, lamps | AE-03 for scattering only |
-| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only | In progress: movement and coat of Arctic Leap ([#981](https://github.com/wvsever/IceCrisis/pull/981)), one driver ([#997](https://github.com/wvsever/IceCrisis/pull/997)) and the bear of the games on foot are in the engine. One coat for near (simulated locks, also of Ice Race) and far (layers). Next: Arctic Leap on it, with GM-01 |
+| [AE-06](statements/AE-06.md) | Fur, movement, feet on the ice | AE-02 for compute only |
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | - |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | - |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 |
