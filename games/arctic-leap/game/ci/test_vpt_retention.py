@@ -57,6 +57,26 @@ class RetentionTests(unittest.TestCase):
         self.snap['artifacts'][1]['workflow_run']['head_sha']='c'*40
         self.assertEqual(self.report()['references'][0]['availability'],'IDENTITY_MISMATCH')
 
+    def test_distinct_workflow_and_game_commits(self):
+        self.refs[1]["workflowHead"] = "c"*40
+        self.snap["artifacts"][1]["workflow_run"]["head_sha"] = "c"*40
+        self.assertEqual(self.report()["references"][0]["availability"], "EXPIRING_METADATA_ONLY")
+
+    def test_wrong_game_commit_in_artifact_name(self):
+        self.refs[1]["workflowHead"] = "c"*40
+        self.snap["artifacts"][1]["workflow_run"]["head_sha"] = "c"*40
+        self.snap["artifacts"][1]["name"] = "vpt-"+"c"*40+"-targeted-webgpu-1"
+        self.assertEqual(self.report()["references"][0]["availability"], "IDENTITY_MISMATCH")
+
+    def test_non_capture_artifact_name(self):
+        self.snap["artifacts"][1]["name"] = "vpt-"+"a"*40+"-not-a-capture"
+        self.assertEqual(self.report()["references"][0]["availability"], "IDENTITY_MISMATCH")
+
+    def test_invalid_workflow_head(self):
+        self.refs[1]["workflowHead"] = "main"
+        with self.assertRaises(ValueError):
+            self.report()
+
     def test_duplicate_reference(self):
         self.refs.append(copy.deepcopy(self.refs[0]))
         with self.assertRaises(ValueError):

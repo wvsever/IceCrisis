@@ -1,6 +1,8 @@
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { cameraPosition, float, fwidth, modelPosition, modelWorldMatrix, positionGeometry, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, float, fwidth, modelPosition, modelWorldMatrix, positionGeometry, positionWorld, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { oceanFadedSwellNode, oceanSurfaceHeightNode } from './ocean-surface-node';
+import { SWELL_FADE } from './water-surface';
+import type { TslSpectralOcean } from './ocean-tsl-fft';
 import { createSubmergedIceOptics, type SubmergedIceSection } from './ocean-optics';
 import { fresnelSchlick } from './shaders/optics';
 import type { OceanReflection } from './ocean-reflection';
@@ -19,7 +21,7 @@ import type { QualityName } from './quality';
  * Not yet integrated into the playable scene or a qualified renderer.
  */
 export function createOceanWaveMaterial(quality: QualityName = 'medium', light: LightProfile = DAYLIGHT,
-  options: { submergedIce?: boolean; reflection?: OceanReflection; iceEdges?: boolean } = {}) {
+  options: { submergedIce?: boolean; reflection?: OceanReflection; iceEdges?: boolean; spectral?: TslSpectralOcean } = {}) {
   const time = uniform(0);
   const optics = options.submergedIce ? createSubmergedIceOptics() : null;
 
@@ -27,11 +29,21 @@ export function createOceanWaveMaterial(quality: QualityName = 'medium', light: 
   const material = new MeshBasicNodeMaterial();
   if (iceEdges) material.addEventListener('dispose', () => iceEdges.dispose());
   const base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
-  const height = oceanSurfaceHeightNode(base.xz, time, modelPosition.xz);
+  // Experimental storage consumer: replace, never add to, the macro swell.
+  // Keep the existing radial envelope and derive its product-rule slope.
+  // Vertex sampling avoids requiring fragment storage bindings; interpolated
+  // slopes are combined with the existing fragment-only directional ripples.
+  const sample = options.spectral?.sample(base.xz);
+  const offset = base.xz.sub(modelPosition.xz);
+  const radius = offset.length();
+  const fade = radius.mul(-SWELL_FADE).exp();
+  const height = sample ? sample.w.mul(fade) : oceanSurfaceHeightNode(base.xz, time, modelPosition.xz);
   material.positionNode = positionGeometry.add(vec3(0, height, 0));
 
-  // Share the actual displacement gradient with the playable node ocean.
-  const slope = oceanFadedSwellNode(positionWorld.xz, time, modelPosition.xz).slope.toVar();
+  const slope = (sample
+    ? varying(sample.xz.negate().div(sample.y.max(0.0001))
+        .sub(offset.div(radius.max(0.0001)).mul(sample.w.mul(SWELL_FADE))).mul(fade))
+    : oceanFadedSwellNode(positionWorld.xz, time, modelPosition.xz).slope).toVar();
   const toEye = cameraPosition.sub(positionWorld);
   const distance = toEye.length();
   // Static quality variants: distance and projected phase footprint both

@@ -8,7 +8,12 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def check(path, spec, manifest):
+def check(path, spec, manifest, *, decoded_cells=None, frame_digests=None):
+    """Optionally return occupied cell crops and normalized pose hashes from the same decode.
+
+    Callers must discard the optional outputs whenever validation reports errors.
+    Existing callers and the structural report schema are unchanged.
+    """
     errors, frames = [], []
     try:
         with Image.open(path) as im:
@@ -50,6 +55,10 @@ def check(path, spec, manifest):
                 if digest in seen:
                     errors.append(f"Cell {i} ({frame}): exact cropped duplicate of cell {seen[digest]}")
                 seen[digest] = i
+                if decoded_cells is not None:
+                    decoded_cells[frame] = im.crop((x0,y0,x1,y1))
+                if frame_digests is not None:
+                    frame_digests[frame] = digest
     except (OSError, ValueError) as exc:
         errors.append(str(exc))
     return errors, frames

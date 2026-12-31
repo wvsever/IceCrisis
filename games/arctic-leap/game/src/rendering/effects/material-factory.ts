@@ -6,6 +6,7 @@ import { snowfallGust } from './snowfall-wind';
 import type { ComputeBursts } from './burst-compute';
 import type { SnowTracks } from '../snow-tracks';
 import type { BurstAmounts } from './burst-kinds';
+import type { Spindrift } from './spindrift-compute';
 
 export type EffectPassName = 'prints' | 'foam' | 'air' | 'snowfall';
 
@@ -27,6 +28,7 @@ export interface EffectMaterialFactory {
   flakes?: number;
   /** Takes over the paw prints: they are pressed into the snow itself, and the pass `prints` stays empty. */
   tracks?: Pick<SnowTracks, 'add' | 'reset'>;
+  spindrift?: (uniforms: EffectUniforms, light: LightProfile) => EffectMaterialPass & { workload: Spindrift };
 }
 
 export const legacyEffectMaterials: EffectMaterialFactory = (kind, uniforms, floes, light) => {

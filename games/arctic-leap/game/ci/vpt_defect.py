@@ -77,6 +77,9 @@ def record_defect(manifest, originals, session, case, issue, observation, now=No
                   issue=f"https://github.com/{REPO}/issues/{issue}",
                   recordedAt=now.isoformat(), visualInspection="REVIEWER_REPORTED_NOT_AUTHENTICATED",
                   acceptance="NOT_ASSESSED", checkout=manifest["checkout"], scope=manifest["scope"],
+                  workflowHead=manifest.get("workflowHead", manifest["checkout"]),
+                  selectionVerification=manifest.get("selectionVerification", "NO_EXTERNAL_SELECTION"),
+                  expectedSelection=manifest.get("expectedSelection"),
                   backend=manifest["backend"], session=session, caseId=case,
                   workflowRun=run, runAttempt=manifest["runAttempt"], artifactId=artifact,
                   artifactUrl=url, artifactExpiresAt=manifest["artifactExpiresAt"],
@@ -108,6 +111,7 @@ def main():
     create.add_argument("--backend", choices=["webgpu", "webgl2"], required=True)
     create.add_argument("--profile", choices=["targeted", "comprehensive"], default="targeted")
     create.add_argument("--suite", choices=["engine", "anatomy"], default="engine")
+    create.add_argument("--selection", type=Path, help="Exact trusted Factory DEV resolution JSON")
     create.add_argument("--session", required=True)
     create.add_argument("--case", required=True)
     create.add_argument("--issue", type=int, required=True)
@@ -118,9 +122,9 @@ def main():
     check.add_argument("--png", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "record":
-        from vpt_evidence import read_bundle
+        from vpt_evidence import read_bundle, selection_args
         manifest, originals = read_bundle(args.archive, json.loads(args.artifact_metadata.read_text()),
-                                          args.backend, args.profile, args.suite)
+                                          args.backend, args.profile, args.suite, **selection_args(args.selection))
         record, data = record_defect(manifest, originals, args.session, args.case, args.issue,
                                      json.loads(args.observation.read_text()))
         args.out.mkdir(parents=True, exist_ok=False)

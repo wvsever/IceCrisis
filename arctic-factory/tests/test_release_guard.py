@@ -1,6 +1,7 @@
 """The guard passes on this repository and fails on every violation. Violations exist only in temporary copies."""
 
 import contextlib
+import hashlib
 import io
 import json
 import shutil
@@ -11,6 +12,8 @@ import unittest
 from pathlib import Path
 
 import release_guard as guard
+from af_contracts.errors import ContractError
+from af_contracts.package import verify_package
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIGS = ("vite.config.ts", "package.json", "index.html")
@@ -203,6 +206,77 @@ class ReleaseGuard(unittest.TestCase):
     def test_relative_paths_between_games_stay_allowed(self):
         self.write(self.game / "src/a.ts", "const x = import.meta.glob('../../arctic-leap/*.glb');")
         self.assertEqual(guard.check_games(self.repo), [])
+
+    def development_build(self, kind="development"):
+        """What the build of a game writes, with a tiny package."""
+        out, asset, revision = self.game / "dist-development", "AF-SEAICE-001", "r-" + "a" * 32
+        package = {"af-package.json": b"{}", f"{asset}/{revision}/descriptor.json": b'{"assetId":"AF-SEAICE-001"}', f"{asset}/{revision}/ice.glb": b"glTF ice"}
+        content = {"contentVersion": 1, "stage": "DEV", "revisions": [{"assetId": asset, "revision": revision, "contentSha256": "a" * 64}],
+                   "files": [{"path": f"package/{path}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()} for path, data in package.items()]
+                   + [{"path": "module/land.js", "bytes": 1, "sha256": "b" * 64}]}
+        for path, data in package.items():
+            self.write(out / "content" / "package" / path, data)
+        listing = json.dumps(content).encode()
+        self.write(out / "content" / "content.json", listing)
+        self.write(out / "build.json", json.dumps({"kind": kind, "contentSha256": hashlib.sha256(listing).hexdigest()}))
+        self.write(out / "assets" / "index.js", 'throw Error("_AFMASK")')
+        self.write(self.game / "src" / "main.ts", "export {}")
+        return out, asset, revision
+
+    def test_marked_development_build_is_accepted(self):
+        out, _, _ = self.development_build()
+        self.assertEqual(guard.check_games(self.repo), [])
+        self.assertEqual(self.main(), 0)
+        with self.assertRaisesRegex(ContractError, "release package fails"):  # and never as a release
+            verify_package(out)
+
+    def test_unmarked_development_build_is_refused(self):
+        out, _, _ = self.development_build(kind="ordinary")
+        self.rejects(guard.check_games, "does not say that this is a development build")
+        (out / "build.json").unlink()
+        self.rejects(guard.check_games, "no build.json")
+
+    def test_content_in_an_ordinary_build_is_refused(self):
+        out, _, _ = self.development_build()
+        shutil.move(out, self.game / "dist")
+        self.rejects(guard.check_games, "carries Arctic Factory marker")
+        shutil.move(self.game / "dist", self.game / "src" / "dist-development")
+        self.rejects(guard.check_games, "carries Arctic Factory marker")
+
+    def test_changed_content_is_refused(self):
+        out, asset, revision = self.development_build()
+        ice = out / "content" / "package" / asset / revision / "ice.glb"
+        ice.write_bytes(b"glTF Ice")
+        self.rejects(guard.check_games, "other bytes than listed")
+        ice.unlink()
+        self.rejects(guard.check_games, "listed but missing")
+        ice.write_bytes(b"glTF ice")
+        self.write(out / "models" / "ice.glb", b"glTF ice")
+        self.rejects(guard.check_games, "content outside content/")
+        (out / "models" / "ice.glb").unlink()
+        self.write(out / "content" / "more.bin", b"x")
+        self.rejects(guard.check_games, "not in the content list")
+        (out / "content" / "more.bin").unlink()
+        listing = out / "content" / "content.json"
+        listing.write_bytes(listing.read_bytes() + b" ")
+        self.rejects(guard.check_games, "names another content list")
+
+    def test_revoked_content_is_refused(self):
+        _, asset, revision = self.development_build()
+        path = self.factory / "contracts" / "registry.json"
+        registry = json.loads(path.read_text())
+        entry = {"assetId": asset, "revision": revision, "contentSha256": "a" * 64}
+        registry["entries"].append(entry)
+        path.write_text(json.dumps(registry))
+        self.assertEqual(guard.check_games(self.repo), [])
+        registry["revocations"].append({"type": "revision", "assetId": asset, "revision": revision, "reason": "test", "revokedOn": "2026-12-31"})
+        path.write_text(json.dumps(registry))
+        self.rejects(guard.check_games, "revoked")
+
+    def test_development_build_is_never_committed(self):
+        self.development_build()
+        self.assertEqual(self.main("--clean-checkout", "--games-only"), 1)
+        self.assertIn("may not be committed", self.output)
 
     def test_no_games_is_not_a_pass(self):
         shutil.rmtree(self.repo / "games")

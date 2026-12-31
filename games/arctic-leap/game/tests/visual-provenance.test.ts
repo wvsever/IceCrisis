@@ -7,6 +7,7 @@ import provenanceSource from '../e2e/visual-provenance.mjs?raw';
 import { selectedSchema, stagedBuild, type StagedReceipt } from './staged-build.mjs';
 
 const head = 'a'.repeat(40), hash = 'b'.repeat(64), revision = 'c'.repeat(64);
+const clipNames = ['idle', 'walk', 'run', 'crouch', 'launch', 'airborne', 'land', 'catch', 'swim', 'climb'];
 function fixture() {
   const files = ['polar-bear-cub', 'arctic-fish', 'ice-floe-a', 'ice-floe-b', 'iceberg']
     .flatMap(id => ['glb', 'levels'].map(ext => ({ path: 'models/' + id + '.' + ext, bytes: 42, sha256: hash })));
@@ -16,7 +17,7 @@ function fixture() {
     gpuStage: 'ready', gpuFramesCompleted: 1, nodePresentedFrames: 1, gpuFailure: null as string | null, lastDeviceLoss: null as object | null,
     rendererIdentity: { threeRevision: '188', adapter: { vendor: 'google', architecture: 'swiftshader', device: '', description: '' },
       device: { features: [], maxTextureDimension2D: 8192, maxBindGroups: 4 } } };
-  const frame = { graphics, context: 'webgpu', bearProvenance: { tick: 0, surface: 'coat', sceneAssets: ['polar-bear-cub', 'ice-floe-a'].map((id, index) => ({ index, id, meshes: 1, glbSha256: hash, levelsSha256: hash })), readiness: { backend: 'webgpu', stage: 'presented', completedFrames: 1, texturePreparation: null as null | { distinctTextures: number; initialized: number; interrupted: boolean }, programs: null as null | { count: number; ready: number } }, coat: { shellLayers: 1 }, instance: { schemaVersion: 3, source: { glbSha256: hash, levelsSha256: hash }, animationClips: ['idle'], meshes: [{ index: 0, lod: 0, lodCount: 1, positions: 3, triangles: 1, visible: true, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'decoded-source' }, textures: [] }] }], shell: { visible: true, base: { kind: 'lod', index: 0 }, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'fur', part: 'shell', soft: true, steps: 4, strandTexture: { sha256: hash, bytes: 4, encoding: 'rgba8-volume', dimensions: [1,1,1] }, shader: { pipeline: 'webgpu-tsl', programKey: null as string | null, nodeSlots: ['positionNode', 'colorNode', 'roughnessNode', 'outputNode'] } }, textures: [] }] } } }, state: { tick: 0 }, camera: { tick: 0 }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
+  const frame = { graphics, context: 'webgpu', bearProvenance: { tick: 0, surface: 'coat', sceneAssets: ['polar-bear-cub', 'ice-floe-a'].map((id, index) => ({ index, id, meshes: 1, glbSha256: hash, levelsSha256: hash })), readiness: { backend: 'webgpu', stage: 'presented', completedFrames: 1, texturePreparation: null as null | { distinctTextures: number; initialized: number; interrupted: boolean }, programs: null as null | { count: number; ready: number } }, coat: { shellLayers: 1 }, instance: { schemaVersion: 3, source: { glbSha256: hash, levelsSha256: hash }, animationClips: [...clipNames], rig: { schemaVersion: 1, skeletons: [{ index: 0, bones: [{ name: 'root', parent: -1 }] }], meshBindings: [{ index: 0, skeleton: 0 }], shellSkeleton: 0, clips: clipNames.map(name => ({ name, duration: 1, tracks: 1, targets: 1, keys: 2 })) }, meshes: [{ index: 0, lod: 0, lodCount: 1, positions: 3, triangles: 1, visible: true, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'decoded-source' }, textures: [] }] }], shell: { visible: true, base: { kind: 'lod', index: 0 }, materials: [{ type: 'MeshStandardMaterial', variant: { kind: 'fur', part: 'shell', soft: true, steps: 4, strandTexture: { sha256: hash, bytes: 4, encoding: 'rgba8-volume', dimensions: [1,1,1] }, shader: { pipeline: 'webgpu-tsl', programKey: null as string | null, nodeSlots: ['positionNode', 'colorNode', 'roughnessNode', 'outputNode'] } }, textures: [] }] } } }, state: { tick: 0 }, camera: { tick: 0 }, animation: { schema: 1, tick: 0, clips: clipNames.map((name, i) => ({ name, duration: 1, time: 0, weight: i === 0 ? 1 : 0 })) }, drawn: { renderer: 'WebGPU', main: { calls: 1, triangles: 1 }, hair: null, quality: 'low' } };
   const evidence = { captureProtocol: 1, status: 'captured', checkout: head, settings: { backend: 'webgpu',
     model: { stage: 'legacy-approved', revision, sha256: hash } }, stageManifest: { schemaVersion: 1, stage: 'LEGACY', releaseEligible: false, qualification: 'UNVERIFIED' },
     stageManifestSha256: hash, servedBuild: { buildInventorySha256: hash, responses: ['document', 'script', 'stylesheet'].map((type, i) => ({ type, path: ['index.html', 'assets/main.js', 'assets/main.css'][i]!, status: 200, bytes: 42, sha256: hash })) }, assets: { digest: hash, count: files.length, files: [...files] }, browser: 'Chromium', userAgent: 'test',
@@ -144,6 +145,18 @@ describe('VPT-01F capture provenance gate (synthetic receipt fixtures)', () => {
     expect(verify(f).schemaVersion).toBe(7);
     Object.assign(f.evidence.stageManifest, { recordedGameCommit: selectionCommit });
     expect(() => verify(f)).toThrow('stage or model selection');
+  });
+  it('rejects missing rig, wrong shell skeleton, substituted clip and stale mixer state', () => {
+    let f = fixture(); f.frame.bearProvenance.instance.rig.skeletons = [];
+    expect(() => verify(f)).toThrow('decoded skeleton');
+    f = fixture(); f.frame.bearProvenance.instance.rig.shellSkeleton = 2;
+    expect(() => verify(f)).toThrow('coat skeleton');
+    f = fixture(); f.frame.bearProvenance.instance.rig.clips[0]!.name = 'fake-idle';
+    expect(() => verify(f)).toThrow('decoded animation clips');
+    f = fixture(); f.frame.animation.tick = 2;
+    expect(() => verify(f)).toThrow('mixer state');
+    f = fixture(); f.frame.animation.clips[0]!.weight = 0;
+    expect(() => verify(f)).toThrow('mixer state');
   });
   it('does not infer software from a CI flag or a generic WebGPU label', () => {
     const f = fixture(); f.graphics.rendererIdentity.adapter.architecture = 'unknown';

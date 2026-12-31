@@ -46,3 +46,14 @@ test('snow-rich candidate changes only bounded daylight bounce; night and disabl
   expect(bearReviewBounce(bearReviewLight('polar-night'),true,0.75).strength).toBe(AURORA.night!.bounce);
   for (const invalid of [-0.01,1.01,NaN,Infinity]) expect(()=>bearReviewBounce(light,true,invalid)).toThrow('coverage');
 });
+
+ test('gameplay-night exposure changes only the authored night exposure, not the fixed review', () => {
+  const fixed = bearReviewLight('polar-night');
+  const gameplay = bearReviewLight('polar-night', 'gameplay-night');
+  expect(gameplay.exposure).toBe(AURORA.exposure);
+  expect(gameplay).toEqual({ ...fixed, exposure: AURORA.exposure });
+  expect(bearReviewLight('polar-night')).toEqual(fixed);
+  for (const profile of BEAR_REVIEW_LIGHTS.filter(p => p !== 'polar-night')) {
+    expect(() => bearReviewLight(profile, 'gameplay-night')).toThrow('polar-night');
+  }
+});

@@ -205,6 +205,10 @@ export class BearAnimation {
     // share the clock high-water mark, including paused and backward samples.
     clips.at('idle', poseTime, true);
     if (bear.mode !== this.mode) {
+      // The final climb tick switches to ice before rendering. Sample the
+      // completed authored climb instead of fading a stale pre-completion pose.
+      if (this.mode === 'climb' && bear.mode === 'ice' && bear.climb.time >= RECOVERY.climbTime - 1e-9)
+        clips.at('climb', clips.length('climb'));
       if (bear.mode === 'air') this.flight = 0;
       this.landed = this.mode === 'air' && bear.mode === 'ice' ? REACH : Infinity;
       if (this.mode === 'air') this.arrival = Infinity;
@@ -221,6 +225,10 @@ export class BearAnimation {
     this.catchTime = bear.catchTime;
     this.flight += elapsed;
     this.landed += elapsed;
+    // During an interrupted landing the outgoing clip still contributes to
+    // the pose. Continue its compression/recovery until it fades out, using
+    // the same simulation clock, even when locomotion or charge takes over.
+    if (bear.mode === 'ice' && Number.isFinite(this.landed)) clips.at('land', this.landed);
 
     const wanted: Record<string, number> = {};
     if (bear.mode === 'swim') {
@@ -245,7 +253,6 @@ export class BearAnimation {
       clips.at('crouch', bear.charge * clips.length('crouch'));
       wanted.crouch = 1;
     } else if (this.landed < clips.length('land') && (speed < 0.3 || this.landed < 0.35 + REACH)) {
-      clips.at('land', this.landed);
       wanted.land = 1;
     } else {
       // Walk and run share one phase, and each step covers the ground it should, so the paws do not slide.

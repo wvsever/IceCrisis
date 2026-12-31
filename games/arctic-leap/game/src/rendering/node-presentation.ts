@@ -6,6 +6,7 @@ import type { WebGPUGraphics } from './webgpu-graphics';
 import type { NodeStats } from './node-stats';
 import type { Stats } from './stats';
 import { ResolutionTiming } from './resolution-timing';
+import { HdrTargetAccounting } from './hdr-target-accounting';
 import { StartupTiming } from './startup-timing';
 import { TemporalSequence, type TemporalReset } from './temporal-sequence';
 import type { TimedRenderPass, WebGPUFrameTiming } from './webgpu-frame-timing';
@@ -40,6 +41,8 @@ const SHARPEN = 0.42;
 
 export class NodePresentation {
   private readonly target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+  private readonly accounting = new HdrTargetAccounting(4, false);
+  get targetAccounting() { return this.accounting.report(); }
   private readonly material = new MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false });
   private readonly quad = new QuadMesh(this.material);
   private readonly glare = new Glare(this.target);
@@ -62,14 +65,17 @@ export class NodePresentation {
   get completedFrames() { return this.presented; }
   stage: 'idle' | 'compile' | 'scene' | 'present' | 'presented' = 'idle';
 
-  constructor(private readonly graphics: WebGPUGraphics) {}
+  constructor(private readonly graphics: WebGPUGraphics) { this.accounting.configured(this.target.width, this.target.height); }
 
   /** Returns the size of the picture of the scene. */
   resize(share = 1) {
     const { width, height } = this.graphics.canvas;
     const w = Math.max(1, Math.round(width * share)), h = Math.max(1, Math.round(height * share));
     if (this.disposed) return { width: w, height: h };
-    if (w !== this.target.width || h !== this.target.height) this.target.setSize(w, h);
+    if (w !== this.target.width || h !== this.target.height) {
+      this.target.setSize(w, h);
+      this.accounting.configured(this.target.width, this.target.height);
+    }
     this.glare.resize();
     this.texel.value.set(1 / w, 1 / h);
     this.sharpen.value = SHARPEN * Math.min(1, Math.max(0, 1 - w / width) / 0.4 + (w < width ? 0.4 : 0));
@@ -218,7 +224,7 @@ export class NodePresentation {
     this.graphics.nodes.setRenderTarget(null);
     this.material.dispose();
     this.glare.dispose();
-    this.target.dispose();
+    try { this.target.dispose(); } finally { this.accounting.release(); }
     // QuadMesh uses Three's shared fullscreen geometry. Do not dispose it.
   }
 }

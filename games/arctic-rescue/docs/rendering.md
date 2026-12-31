@@ -1,12 +1,27 @@
-# Rendering and asset strategy
+# Rendering and assets
 
-Follow [mandatory root WebGPU-first policy](../../../AGENTS.md) and [Arctic Leap rendering strategy](../../arctic-leap/docs/rendering-strategy.md). One WebGPURenderer and shared TSL node materials. Attempt actual WebGPU automatically on admitted secure-context devices; qualified WebGL 2 compatibility only. Forced WebGPU qualification fails on fallback. Verify frames, adapter/software classification, pipelines, disposal and device-loss recovery; render loss must not alter mission state, rejoin from authoritative snapshot. No new legacy shaders or competing engines.
+The shared programme is [photographic visuals](../../common/docs/photographic-visuals.md); this page holds what is special to this game. The [root policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) applies: native WebGPU first, one `WebGPURenderer`, TSL. WebGL 2 stays playable and may look simpler.
 
-Visual priorities: natural adult bear/cub appearance and locomotion, readable terrain and rescue targets, sea ice translucency/cracks, snow, Arctic ocean, weather, lighting and clear interaction cues. Use qualified AR/WG components only after merged evidence. Avoid excessive fog or particle effects that conceal mandatory route or hazard cues. Weather presentation cannot change server rules. Preserve cue parity on fallback and low quality, stable model LOD and player identification without unrealistic fur recoloring. Provide neutral inspection profiles separate from cinematic gameplay.
+## The picture
+- **The way home:** from an open drift field, past two shelters, to a rocky shore under a fjord wall. The shore is seen from the start as a far landmark and grows.
+- **Fifteen minutes of weather:** still cold light during the search, haze, the first squall, a break in the clouds, then the storm. In the whiteout the route, the cub, teammates and cracks stay readable by contrast, contours and sound.
+- **Hero moments:** the first sight of the cub against the light, calming it nose to nose, the pull out of the water, shelter in a hollow of blue ice, everyone on the shore.
+- **The cub:** a real cub of three to four months, round head, short legs, soft coat, its own gait and fear. It is package V9 and needs the owner's approval of the model. Until then the stand-in keeps its label.
 
-Asset provenance: consult [owner-approved models](../../arctic-leap/docs/owner-approved-models.md), [Arctic Factory](../../../arctic-factory/README.md) and source licensing. Adult models may be reused only within documented authorization; cub requires verified approved model/rig or a review-only placeholder clearly labelled during greybox. Do not scale an adult and claim cub anatomical correctness. Do not release unapproved cub, rescue props or candidate Frost revisions. Record source path/commit, model ID/digest, approval, LOD and any permitted development lane. Shared assets read unchanged rather than copying binaries.
+## Rules for the picture
+- It only reads the state of the server. Losing the graphics never changes a match; the page reloads and returns to the same bear.
+- Every piece of ice that looks as if a bear could stand on it within reach is ice of the server, with the same outline. The browser check compares them.
+- Cracks, edges and gaps are seen in time in every light, weather and quality level. Pretty weather gives way to that, not the other way round.
+- Bears are told apart by name and sign, not by dyed fur.
+- A forced WebGPU run fails when it falls back.
 
-Capture fixed cases: mission briefing, initial search, cub discovery, guide/escort, climbing assistance, fracture warning, swimming, shelter, whiteout cue readability, extraction, result, compatibility and device-loss recovery. Manifest records exact commit, mission digest, seed/tick, camera, actual backend, adapter class, quality profile, model revisions and original PNG SHA-256. Software captures are functional/visual regression evidence; independent physical GPU acceptance and measured budgets are separate. No paid GPU CI.
+## Assets
+- [Arctic Factory](../../../arctic-factory/README.md): land, glacier, bergs, shore, shelters, camp, drift field, surfaces and light, in development builds, at exact revisions with hashes. The list is in the shared plan.
+- [Registered models](../../arctic-leap/docs/owner-approved-models.md) of Arctic Leap are read unchanged. Better revisions of the bear from its development lane may be tried in a development build under their own name and hash.
+- Outside photographs are for comparison only.
+
+## Pictures to take
+Briefing, search, first sight of the cub, escort, help over the water, cracked floe, swimming, shelter, whiteout, shore, result, WebGL 2, return after loss. Each with commit, seed, tick, camera, light, backend, adapter, model hashes and the SHA-256 of the original PNG.
 
 ## As implemented
 `WebGPURenderer` from Ice Race, TSL materials in `games/common/view`, models read unchanged from Arctic Leap. Cracks, shapes and sinking follow the ticks of the server. The pictures of the browser check come with `record.json`. Not there yet: reflections, quality settings by hand, neutral inspection light, and the full list of capture cases above.

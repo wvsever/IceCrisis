@@ -66,6 +66,11 @@ def plan(refs, snapshots, byte_budget, artifact_budget, warning_hours=48, now=No
                 positive(ref["artifactId"]) and HEAD.fullmatch(ref["checkout"]) and
                 DIGEST.fullmatch(ref["artifactDigest"]) and ref["priority"] in PRIORITY,
                 "invalid selected reference")
+        # A manual dispatch can execute an immutable game checkout different from its
+        # workflow head. Older records without workflowHead are same-head only.
+        workflow_head = ref.get("workflowHead", ref["checkout"])
+        require(isinstance(workflow_head, str) and HEAD.fullmatch(workflow_head),
+                "invalid expected workflow head")
         run, aid = ref["run"], ref["artifactId"]
         require(aid not in seen, "duplicate selected artifact")
         seen.add(aid)
@@ -82,11 +87,13 @@ def plan(refs, snapshots, byte_budget, artifact_budget, warning_hours=48, now=No
             else:
                 live = indexed[aid]
                 identity = live["workflow_run"]
-                same = (identity["head_sha"] == ref["checkout"] and
+                same = (identity["head_sha"] == workflow_head and
                         live.get("digest") == ref["artifactDigest"] and
                         timestamp(live["expires_at"]) == expiry and
                         isinstance(live["name"], str) and
-                        live["name"].startswith("vpt-" + ref["checkout"] + "-") and
+                        re.fullmatch(r"vpt-" + ref["checkout"] +
+                                     r"-(targeted|comprehensive)-(webgpu|webgl2)(?:-[a-z0-9-]+)?-[1-9][0-9]*",
+                                     live["name"]) is not None and
                         positive(live["size_in_bytes"]) and type(live["expired"]) is bool)
                 if not same:
                     row["availability"] = "IDENTITY_MISMATCH"

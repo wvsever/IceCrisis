@@ -29,16 +29,35 @@ export function orderComputeSteps(steps: readonly ComputeStep[]): readonly Compu
   return Object.freeze(ordered);
 }
 
+type NativeStep = Extract<ComputeStep, {kind:'native'}>;
+type Segment = {kind:'native'; steps:NativeStep[]; labels:string[]; label:string} |
+  {kind:'tsl'; workload:string};
+
+/** Partition once; native passes stay separate within one submission. TSL owns
+ * its encoder and submission, so it is an explicit segment boundary. */
+function segments(ordered: readonly ComputeStep[]): Segment[] {
+  const result: Segment[]=[];
+  for (const step of ordered) {
+    if (step.kind==='tsl') { result.push({kind:'tsl',workload:step.workload}); continue; }
+    const last=result.at(-1);
+    if (last?.kind==='native') { last.steps.push(step); last.labels.push(step.id); }
+    else result.push({kind:'native',steps:[step],labels:[step.id],label:'schedule:'+step.id});
+  }
+  return result;
+}
+
 /** Persistent plan. Callbacks bind already-created resources; never allocate GPU
- * resources or await inside a step. Each step submits before its dependent step. */
+ * resources, submit recursively, write queue data or await inside a step. */
 export class ComputeSchedule {
   private readonly ordered: readonly ComputeStep[];
+  private readonly segments: Segment[];
   private running = false;
   private runs = 0;
   private lastTick: number | null = null;
   constructor(private readonly compute: NativeCompute, steps: readonly ComputeStep[]) {
     this.ordered = orderComputeSteps(steps);
     if (!this.ordered.length) throw new Error('Empty compute schedule');
+    this.segments=segments(this.ordered);
   }
   get order() { return this.ordered.map(s => s.id); }
   snapshot() { return { runs: this.runs, lastTick: this.lastTick }; }
@@ -50,11 +69,13 @@ export class ComputeSchedule {
     this.running = true;
     try {
       let reading: Promise<void> | undefined;
-      for (const step of this.ordered) {
-        if (step.kind === 'tsl') this.compute.submitTsl(step.workload);
+      for (const segment of this.segments) {
+        if (segment.kind==='tsl') this.compute.submitTsl(segment.workload);
         else {
-          const pending = this.compute.submitPass(step.id, pass => step.encode(pass, tick), step.id === sampleId);
-          if (pending) reading = pending;
+          const sampled=sampleId!==undefined && segment.labels.includes(sampleId) ? sampleId : undefined;
+          const pending=this.compute.submitPassBatch(segment.label,
+            (pass,index)=>segment.steps[index]!.encode(pass,tick),segment.labels,sampled);
+          if (pending) reading=pending;
         }
       }
       this.runs++;

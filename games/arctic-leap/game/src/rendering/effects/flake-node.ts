@@ -36,7 +36,8 @@ export function flakeNodeMaterial(uniforms: EffectUniforms, light: LightProfile,
   const strength = edge.x.mul(edge.y).mul(edge.z).mul(smoothstep(0.8, 1.9, distance)).mul(smoothstep(0, 0.3, at.y)).mul(clear)
     .mul(spread.mul(spread)).mul(thin.pow(mix(float(0.75), float(0.5), far))).mul(mix(float(1), float(1), far));
   // Drawn out along its way, and tumbling: seen from its edge a flake is narrow.
-  const fall = vec3(0.45, 0, 0.18).add(vec3(gust.x, -0.8, gust.y)), path = cameraViewMatrix.mul(vec4(fall, 0)).xy, speed = path.length(), along = path.div(max(speed, 0.05));
+  const storm = computed.storm, blown = storm.mul(5).add(1), gusty = storm.mul(2).add(1);
+  const fall = vec3(blown.mul(0.45).add(gust.x.mul(gusty)), -0.8, blown.mul(0.18).add(gust.y.mul(gusty))), path = cameraViewMatrix.mul(vec4(fall, 0)).xy, speed = path.length(), along = path.div(max(speed, 0.05));
   const turn = time.mul(own.mul(5).add(2)).add(own.mul(50)), edgeOn = mix(turn.sin().abs().mul(0.4).add(0.6), float(1), far);
   const corner = vec2(positionGeometry.x.mul(wide.add(speed.mul(SHUTTER))), positionGeometry.y.mul(max(wide.mul(edgeOn), least)));
   material.vertexNode = cameraProjectionMatrix.mul(vec4(view.xy.add(along.mul(corner.x)).add(vec2(along.y.negate(), along.x).mul(corner.y)), view.z, view.w));

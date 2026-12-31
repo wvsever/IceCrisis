@@ -1,3 +1,4 @@
+import { HdrTargetAccounting } from './hdr-target-accounting';
 import { Color, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Plane, Vector2, Vector3, Vector4, WebGPUCoordinateSystem, type BufferGeometry, type Object3D, type Scene } from 'three';
 import { MeshBasicNodeMaterial, RenderTarget, type Node, type WebGPURenderer } from 'three/webgpu';
 import {
@@ -110,6 +111,8 @@ export class NodeOcean {
   readonly floes: readonly Vector4[];
   private readonly swimmer = uniform(new Vector4());
   private readonly mirror: RenderTarget | null;
+  private readonly mirrorAccounting: HdrTargetAccounting | null;
+  get targetAccounting() { return this.mirrorAccounting?.report() ?? null; }
   private readonly eye = new PerspectiveCamera();
   private readonly mirrorMatrix = uniform(new Matrix4());
   // Only a successfully submitted, correctly clipped image may contribute to the water.
@@ -129,6 +132,8 @@ export class NodeOcean {
     this.mirror = quality.mirror ? new RenderTarget(1, 1, {
       type: HalfFloatType, samples: quality.mirror === 1 ? 4 : 0, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, resolveDepthBuffer: false,
     }) : null;
+    this.mirrorAccounting = this.mirror ? new HdrTargetAccounting(this.mirror.samples, true) : null;
+    if (this.mirror) this.mirrorAccounting?.configured(this.mirror.width, this.mirror.height);
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
     const base = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
     // The surface follows the moving water where its triangles are small enough, right around the bear, and never far: a deep hollow would stand there as a funnel.
@@ -328,6 +333,7 @@ export class NodeOcean {
     if (this.mirror.width !== w || this.mirror.height !== h) {
       this.mirrorValid.value = 0;
       this.mirror.setSize(w, h);
+      this.mirrorAccounting?.configured(this.mirror.width, this.mirror.height);
       this.mirrorEdgeWidth.value.set(reflectionEdgeWidth(w), reflectionEdgeWidth(h));
     }
   }
@@ -428,6 +434,6 @@ export class NodeOcean {
     this.ripples.dispose();
     this.lace.dispose();
     this.interactive?.dispose();
-    this.mirror?.dispose();
+    try { this.mirror?.dispose(); } finally { this.mirrorAccounting?.release(); }
   }
 }

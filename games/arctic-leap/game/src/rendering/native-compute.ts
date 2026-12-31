@@ -12,6 +12,10 @@ type Reservation = { bytes: number; buffer?: GPUBuffer; node?: ComputeNode };
 export class ComputeBudget {
   private used = 0;
   private high = 0;
+  private reservations = 0;
+  private releases = 0;
+  private cumulativeReservedBytes = 0;
+  private cumulativeReleasedBytes = 0;
   constructor(readonly limit: number) {
     if (!Number.isSafeInteger(limit) || limit < 4) throw new RangeError('Invalid compute budget');
   }
@@ -19,14 +23,20 @@ export class ComputeBudget {
     if (!Number.isSafeInteger(bytes) || bytes < 4 || bytes % 4 || bytes > this.limit - this.used)
       throw new RangeError('Compute allocation exceeds budget or alignment');
     this.used += bytes;
+    this.reservations++;
+    this.cumulativeReservedBytes += bytes;
     this.high = Math.max(this.high, this.used);
   }
   release(bytes: number) {
     if (!Number.isSafeInteger(bytes) || bytes < 4 || bytes % 4 || bytes > this.used)
       throw new RangeError('Invalid compute release');
     this.used -= bytes;
+    this.releases++;
+    this.cumulativeReleasedBytes += bytes;
   }
   snapshot() { return { limit: this.limit, reservedBytes: this.used, peakReservedBytes: this.high }; }
+  activity() { return { reservations: this.reservations, releases: this.releases,
+    cumulativeReservedBytes: this.cumulativeReservedBytes, cumulativeReleasedBytes: this.cumulativeReleasedBytes }; }
 }
 
 export function checkDispatch(groups: readonly number[], limit: number) {
@@ -46,6 +56,7 @@ export function computeAvailable(backend: unknown): boolean {
 export class NativeCompute {
   private phase: Phase = 'ready';
   private readonly resources = new Map<string, Reservation>();
+  private readonly buffers = new Set<GPUBuffer>();
   private readonly budget: ComputeBudget;
   private timing?: ComputePassTiming;
   private readonly profile = new ComputeProfile();
@@ -90,7 +101,15 @@ export class NativeCompute {
       indirectDispatch: true, indirectDraw: true };
   }
   snapshot() {
-    return { phase: this.phase, ...this.budget.snapshot(), resourceCount: this.resources.size,
+    let ownedBufferBytes = 0, declaredTslBytes = 0, ownedBuffers = 0, tslRegistrations = 0;
+    for (const entry of this.resources.values()) {
+      if (entry.buffer) { ownedBufferBytes += entry.bytes; ownedBuffers++; }
+      else { declaredTslBytes += entry.bytes; tslRegistrations++; }
+    }
+    const isolatedProbeBytes = this.timestampResources ? 32 : 0;
+    return { resourceAccounting: { kind: 'logical-reservations' as const, ownedBufferBytes, declaredTslBytes,
+      ownedBuffers, tslRegistrations, isolatedProbeBytes, ...this.budget.activity(), actualResidentBytes: null },
+      phase: this.phase, ...this.budget.snapshot(), resourceCount: this.resources.size,
       submissions: this.submissions, tslDispatches: this.tslDispatches,
       lastCpuSubmitMs: this.lastCpuSubmitMs, profiling: this.profile.report(), uncapturedErrors: this.errorCount, lastError: this.lastError };
   }
@@ -103,6 +122,7 @@ export class NativeCompute {
     try {
       const buffer = this.device.createBuffer({ label: id, size: bytes, usage });
       this.resources.set(id, { bytes, buffer });
+      this.buffers.add(buffer);
       return buffer;
     } catch (error) { this.budget.release(bytes); throw error; }
   }
@@ -132,12 +152,13 @@ export class NativeCompute {
     const entry = this.resources.get(id);
     if (!entry?.buffer) throw new Error('Only owned native buffers can be released individually');
     entry.buffer.destroy();
+    this.buffers.delete(entry.buffer);
     this.resources.delete(id);
     this.budget.release(entry.bytes);
   }
   private owned(buffer: GPUBuffer, usage: number, offset: number, bytes: number) {
     this.assertReady();
-    if (![...this.resources.values()].some(entry => entry.buffer === buffer) ||
+    if (!this.buffers.has(buffer) ||
         (buffer.usage & usage) !== usage || !Number.isSafeInteger(offset) || offset < 0 ||
         offset % 4 || !Number.isSafeInteger(bytes) || bytes < 4 || bytes % 4 || bytes > buffer.size - offset)
       throw new RangeError('Invalid or foreign compute buffer range/usage');
@@ -181,7 +202,7 @@ export class NativeCompute {
       return true;
     } catch (error) {
       if (resolve) this.releaseOwned('@ar01/timestamp-resolve');
-      if (read) this.release('@ar01/timestamp-read');
+      if (read) this.releaseOwned('@ar01/timestamp-read');
       queries.destroy();
       throw error;
     }
@@ -190,24 +211,40 @@ export class NativeCompute {
     return this.timing?.report() ?? { status: this.device.features.has('timestamp-query') ? 'disabled' : 'unsupported',
       pending: 0, samples: 0, skipped: 0, discarded: 0, last: null };
   }
-  /** Explicit native pass boundary, optionally sample one previously enabled slot.
-   * A busy slot skips instrumentation, never the workload. */
-  submitPass(label: string, encode: (pass: GPUComputePassEncoder) => void, sample = false): Promise<void> | undefined {
+  /** Explicit initialization/checkpoint upload; not a per-tick simulation path. */
+  initializeBuffer(buffer: GPUBuffer, data: ArrayBuffer) {
+    this.owned(buffer, GPUBufferUsage.COPY_DST, 0, data.byteLength);
+    if (data.byteLength !== buffer.size) throw new RangeError('Expected complete buffer initialization');
+    this.device.queue.writeBuffer(buffer, 0, data);
+  }
+  /** Separate pass scopes preserve GPU hazards while one encoder/queue submission
+   * covers an adjacent native segment. No TSL operations inside this callback. */
+  submitPassBatch(label: string, encode: (pass: GPUComputePassEncoder, index: number) => void,
+    labels: readonly string[], sampleId?: string): Promise<void> | undefined {
     this.assertReady();
-    const timer = sample ? this.timing : undefined;
+    if (!labels.length || (sampleId !== undefined && !labels.includes(sampleId)))
+      throw new Error('Invalid compute batch');
+    const timer = sampleId !== undefined ? this.timing : undefined;
     const writes = timer?.begin();
     try {
       this.submit(label, encoder => {
-        const pass = encoder.beginComputePass(writes ? { label, timestampWrites: writes } : { label });
-        encode(pass);
-        pass.end();
+        for (let i=0; i<labels.length; i++) {
+          const passLabel=labels[i]!;
+          const pass=encoder.beginComputePass(writes && passLabel===sampleId
+            ? {label:passLabel,timestampWrites:writes} : {label:passLabel});
+          try { encode(pass,i); } finally { pass.end(); }
+        }
         if (writes) timer!.encode(encoder);
       });
     } catch (error) {
       if (writes) timer!.cancel();
       throw error;
     }
-    return writes ? timer!.collect(label) : undefined;
+    return writes ? timer!.collect(sampleId!) : undefined;
+  }
+  /** Single-pass compatibility interface. */
+  submitPass(label: string, encode: (pass: GPUComputePassEncoder) => void, sample = false): Promise<void> | undefined {
+    return this.submitPassBatch(label, encode, [label], sample ? label : undefined);
   }
   /** Encoder creation is per submission; pipelines, bind groups and buffers are persistent. */
   submit(label: string, encode: (encoder: GPUCommandEncoder) => void) {
@@ -322,5 +359,6 @@ export class NativeCompute {
       this.budget.release(entry.bytes);
     }
     this.resources.clear();
+    this.buffers.clear();
   }
 }
