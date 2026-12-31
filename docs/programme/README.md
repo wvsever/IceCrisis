@@ -24,7 +24,7 @@ One page for the state of the refactoring: which work there is, who owns which f
 | [AE-08](statements/AE-08.md) | Networking, rooms, shared rules core (with AE-07) | AE-01 | Waiting |
 | [AE-09](statements/AE-09.md) | Client shell, sound, input, camera, loading | AE-01 | Waiting |
 | [AE-10](statements/AE-10.md) | Baselines, timers, capture, performance | REFAC-00 | Ready |
-| [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 1 merged, step 2 in [#964](https://github.com/wvsever/IceCrisis/pull/964) |
+| [AF-R01](statements/AF-R01.md) | Move the 3D Factory | REFAC-00; step 4: CI-01 step 1 | In progress: steps 0 to 2 merged, step 3 in [#966](https://github.com/wvsever/IceCrisis/pull/966) |
 | [AF-R03](statements/AF-R03.md) | One catalogue (with the rest of AF-R02) | REFAC-00; step 3: AF-R01, AE-09 | In progress: steps 1 and 2, [the index](../../tools/assets/README.md) |
 | [AF-R04](statements/AF-R04.md) | The lifecycle for more than one bear | AF-R01, AF-R03 | Waiting |
 | [AF-R05](statements/AF-R05.md) | Remote requests that really run | - | In progress: [gateway](https://github.com/wvsever/IceCrisis/pull/960) merged; next: switched on, with a second route |
@@ -132,7 +132,8 @@ Their numbers stay valid for what they started. New work in this programme uses 
 | [#957](https://github.com/wvsever/IceCrisis/pull/957) | AF-R03 step 1 | Merged |
 | [#961](https://github.com/wvsever/IceCrisis/pull/961) | AF-R01 step 0 | Merged |
 | [#963](https://github.com/wvsever/IceCrisis/pull/963) | AF-R01 step 1 | Merged |
-| [#964](https://github.com/wvsever/IceCrisis/pull/964) | AF-R01 step 2 | Open |
+| [#964](https://github.com/wvsever/IceCrisis/pull/964) | AF-R01 step 2 | Merged |
+| [#966](https://github.com/wvsever/IceCrisis/pull/966) | AF-R01 step 3 | Open |
 
 Add a row when you open one and set the state when it is merged. GitHub is right when this table disagrees.
 
