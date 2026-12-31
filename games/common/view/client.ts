@@ -1,8 +1,10 @@
+/// <reference path="./development-content.d.ts" />
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { prepare } from '../../ice-race/src/view/prepare.ts';
 import { openGraphics, type Graphics, type Requested } from '../../ice-race/src/view/renderer.ts';
 import { Connection, ticket, type Status } from '../net/connection.ts';
 import { Pilot, type Model, type Pose } from '../net/pilot.ts';
+import { openLand, type Afloat } from 'virtual:development-content';
 import { cleanName, isCode, MARKS, NAME_LENGTH, PINGS, type FromServer, type Ping, type Player } from '../net/protocol.ts';
 import { DT, floeOf, RATE, TOP, type Field } from '../sim/floes.ts';
 import { encode, type Walker } from '../sim/walker.ts';
@@ -23,7 +25,7 @@ export interface Actor { walker: Walker; size: number; /** Ticks for a climb. */
 export interface Scene<W, R> {
   world: W; room: Room<R> | null; /** The player's own bear, or -1. */ mine: number; /** The bear that is watched. */ watched: number; models: Models; stage: Stage; sound: Sound;
   seconds: number; now: number; pose(n: number): Pose; player(n: number): Player | undefined; lift(w: Walker): number;
-  /** A word at a place in the world; `keep` holds it on the screen when the place is not. */ tag(id: string, text: string, x: number, y: number, z: number, look?: 'goal' | 'alarm' | '', keep?: boolean): void;
+  /** A word at a place in the world; `keep` holds it on the screen when the place is not. */ tag(id: string, text: string, x: number, y: number, z: number, look?: 'goal' | 'alarm' | '', keep?: boolean, /** Of the player it is about. */ color?: string): void;
   big(text: string, seconds: number, less?: boolean, alarm?: boolean): void;
 }
 export interface Meter { name: string; value: number; low: boolean }
@@ -32,7 +34,9 @@ export interface Game<W extends World, T, S, R> {
   sun: Vector3; field(w: W): Field;
   /** Bears of players first, in their order, then others. */ actors(w: W): Actor[]; storm(w: W): number;
   /** The scene behind the menu. */ demo(): W; look: { at: Vector3; far: number; high: number };
-  furnish(stage: Stage, models: Models): void; draw(s: Scene<W, R>): void;
+  furnish(stage: Stage, models: Models): void;
+  /** Where the game lies in the landscape of a development build, and which loose ice may stand around it. */ land: { at: readonly [number, number]; /** Where the sun stands there, if mountains would hide it. */ sun?: Vector3; eyes: readonly (readonly [number, number, number])[]; keep(kind: Afloat, x: number, z: number, radius: number): boolean };
+  draw(s: Scene<W, R>): void;
   hud(s: Scene<W, R>): { phase: string; clock: string; side: string[]; meters: Meter[]; prompt: string; part: number };
   /** Heading, and what stands under it. */ results(r: R, room: Room<R>, me: number): { title: string; lines: string[]; table: { player: Player | undefined; text: string }[]; good: boolean };
 }
@@ -47,7 +51,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const asked = debug ? query.get('backend') : null, requested: Requested = asked === 'webgpu' || asked === 'webgl2' ? asked : 'auto';
   build(game);
   let room: Room<R> | null = null, era = 0, me = 0, connection: Connection | null = null, pilot: Pilot<W, T, S> | null = null, slots = '', trouble = '', settled = false;
-  let graphics: Graphics | null = null, stage: Stage | null = null, models: Models | null = null, frames = 0, failure = '', fault = '', leaving = false;
+  let graphics: Graphics | null = null, stage: Stage | null = null, models: Models | null = null, frames = 0, failure = '', fault = '', leaving = false, land: unknown = null;
   const camera = new PerspectiveCamera(58, 1, 0.1, 2200), views = new Map<string, BearView>(), demo = game.demo(), pings: { from: number; what: Ping; x: number; z: number; until: number }[] = [];
   const note = (s: string) => { get('note').textContent = trouble || s; };
 
@@ -68,13 +72,18 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     get('net').textContent = s === 'lost' ? 'Connection lost. Trying to get back to your bear…' : '';
     if (s === 'lost') note(room ? 'Connection lost. Trying again…' : 'The game server does not answer. Trying again…'); else if (s === 'elsewhere') { note('Your bear is played in another tab now.'); quit(); }
   };
-  function quit() { connection?.close(); connection = null; room = null; pilot = null; slots = ''; get('join').hidden = false; get('lobby').hidden = get('results').hidden = true; }
+  function quit() { connection?.close(); connection = null; room = null; pilot = null; slots = ''; get('join').hidden = false; get('lobby').hidden = get('results').hidden = true; aside(false); get('menu').hidden = false; get('hud').hidden = true; }
   function enter(code: string | null) { if (failure) return; const name = cleanName((get('name') as HTMLInputElement).value); store.write('bear-name', name); quit(); note('Connecting…'); connection = new Connection(game.id, code, name, hear, status); }
 
-  // The menu.
+  // The menu. During a match it opens over the game, which goes on.
+  let away = false;
+  function aside(on: boolean) {
+    away = on; get('pause').hidden = !on; held.clear(); if (on && document.pointerLockElement) document.exitPointerLock();
+    if (room?.phase === 'active') { get('menu').hidden = !on; if (on) get('back').focus(); else if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }
+  }
   function lobby() {
     if (!room) return; const host = room.host === me, idle = room.phase !== 'active', self = room.players.find((p) => p.id === me), people = room.players.filter((p) => !p.bot);
-    if (!get('join').hidden) { get('join').hidden = true; (get('controls') as HTMLDetailsElement).open = false; } get('lobby').hidden = room.phase !== 'lobby'; get('results').hidden = room.phase !== 'results'; get('menu').hidden = !idle; get('hud').hidden = idle;
+    if (!get('join').hidden) { get('join').hidden = true; (get('controls') as HTMLDetailsElement).open = false; } get('lobby').hidden = room.phase !== 'lobby'; get('results').hidden = room.phase !== 'results'; get('menu').hidden = !idle && !away; get('hud').hidden = idle;
     get('players').replaceChildren(...room.players.map((p) => { const li = element('li'), sign = element('span', MARKS[p.mark]!.sign, 'sign'); sign.style.color = MARKS[p.mark]!.color; sign.ariaHidden = 'true'; const what = p.bot ? 'computer' : !p.online ? 'connection lost' : p.watching ? 'watches' : p.id === room!.host ? 'host' : p.ready ? 'ready' : 'not ready'; li.append(sign, element('span', p.name + (p.id === me ? ' (you)' : '')), element('small', what)); if (host && !p.bot && p.id !== me) { const b = element('button', 'Remove', 'plain'); b.type = 'button'; b.ariaLabel = `Remove ${p.name}`; b.addEventListener('click', () => connection?.send({ t: 'remove', id: p.id })); li.append(b); } return li; }));
     get('bots').textContent = String(room.bots); for (const id of ['less', 'more']) get(id).hidden = !host; (get('less') as HTMLButtonElement).disabled = room.bots <= 0; (get('more') as HTMLButtonElement).disabled = room.bots >= game.most - 1;
     const waits = people.filter((p) => p.online && !p.watching && p.id !== room!.host && !p.ready).length, count = room.players.filter((p) => p.online && !p.watching).length, start = get('start') as HTMLButtonElement, ready = get('ready') as HTMLButtonElement;
@@ -83,6 +92,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     get('again').hidden = !host; get('again-wait').hidden = host;
   }
   function phase(before: string | undefined) {
+    aside(false);
     held.clear(); act = false; shown = 99; get('big').textContent = '';
     if (room!.phase === 'active') { get('view-text').textContent = 'The game has started.'; if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }
     else {
@@ -104,14 +114,19 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   get('start').addEventListener('click', () => { sound.start(); connection?.send({ t: 'start' }); }); get('ready').addEventListener('click', () => { sound.start(); connection?.send({ t: 'ready', on: !room?.players.find((p) => p.id === me)?.ready }); });
   get('less').addEventListener('click', () => connection?.send({ t: 'bots', count: (room?.bots ?? 0) - 1 })); get('more').addEventListener('click', () => connection?.send({ t: 'bots', count: (room?.bots ?? 0) + 1 })); get('again').addEventListener('click', () => connection?.send({ t: 'lobby' }));
   get('copy').addEventListener('click', () => { void navigator.clipboard?.writeText(location.origin + location.pathname + location.hash).then(() => { get('copy').textContent = 'Copied'; }, () => {}); });
+  get('back').addEventListener('click', () => aside(false)); get('leave').addEventListener('click', () => { quit(); note('You left the room. Your bear waits a while for you.'); get('name').focus(); });
+  get('retry').addEventListener('click', () => { store.write(LOSSES, '[]', session); location.reload(); });
   (get('volume') as HTMLInputElement).addEventListener('input', (e) => { sound.level = Number((e.target as HTMLInputElement).value) / 100; });
 
   // Keys and the camera.
   let shownFor: object | null = null;
   const held = new Set<string>(); let act = false, yaw = 0, pitch = 0.32, free = 0, watched = 0, fresh = true;
   const playing = () => room?.phase === 'active' && !!pilot;
+  // Escape first lets go of the mouse: the browser keeps that press for itself, but tells that the mouse is free.
+  let locked = false; document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; if (locked && !on && playing() && !away && document.hasFocus()) aside(true); locked = on; });
   addEventListener('keydown', (e) => {
-    if (!playing() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.code === 'Escape' || (e.code === 'KeyP' && !(e.target instanceof HTMLInputElement))) && !e.repeat && playing()) { aside(!away); e.preventDefault(); return; }
+    if (away || !playing() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM' && !e.repeat) { sound.mute(!sound.muted); get('said').textContent = sound.muted ? 'Sound off' : 'Sound on'; }
     const ping = PINGS[Number(/^Digit([1-5])$/.exec(e.code)?.[1] ?? 0) - 1]; if (ping && !e.repeat) connection?.send({ t: 'ping', what: ping });
     if (e.code === 'Tab' && isOut()) { watch(e.shiftKey ? -1 : 1); e.preventDefault(); }
@@ -136,16 +151,16 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     if (failure || leaving) return; failure = why; console.warn(`Graphics lost: ${why}`);
     const all = [...losses(), Date.now()]; store.write(LOSSES, JSON.stringify(all), session);
     if (losses().length && all.length <= (requested === 'webgpu' ? 1 : 2)) { store.write('graphics-return', '1', session); location.reload(); return; }
-    graphics?.close(); trouble = 'The graphics stopped working. Close other programs and reload the page.'; note(''); get('menu').hidden = false;
+    graphics?.close(); trouble = 'The graphics stopped working. Close other programs and try again.'; note(''); get('menu').hidden = get('retry').hidden = false;
   }
   const opening = openGraphics(get('view') as HTMLCanvasElement, requested, requested === 'auto' && losses().length >= 2 ? 'repeated-loss' : '');
 
   // The picture.
   let placed: { x: number; y: number; wide: number }[] = [], boxes: DOMRect[] = [], boxesDue = 0;
   const tags = new Map<string, { root: HTMLElement; text: HTMLElement; used: boolean; /** Half its width on the screen, or 0 when that is not known. */ wide: number }>(), at = new Vector3(), focus = new Vector3(), eye = new Vector3(), aim = new Vector3();
-  const tag: Scene<W, R>['tag'] = (id, text, x, y, z, look = '', keep = false) => {
+  const tag: Scene<W, R>['tag'] = (id, text, x, y, z, look = '', keep = false, color = '') => {
     at.set(x, y, z).project(camera); const behind = at.z > 1; if (!keep && (behind || Math.abs(at.x) > 1 || Math.abs(at.y) > 1)) return;
-    let t = tags.get(id); if (!t) { const root = element('div'), span = element('span'); root.append(span); get('tags').append(root); tags.set(id, t = { root, text: span, used: true, wide: 0 }); }
+    let t = tags.get(id); if (!t) { const root = element('div'), span = element('span'); root.append(span); get('tags').append(root); if (color) span.style.borderLeft = `.3rem solid ${color}`; if (look === 'alarm') aloud(text); tags.set(id, t = { root, text: span, used: true, wide: 0 }); }
     let px = behind ? -at.x : at.x, py = behind ? -1 : at.y; const over = Math.max(Math.abs(px) / 0.9, Math.abs(py) / 0.82); if (keep && (over > 1 || behind)) { const k = Math.max(over, 0.001); px /= k; py /= k; }
     t.root.className = `tag ${look}`; if (t.text.textContent !== text) { t.text.textContent = text; t.wide = 0; } const wide = t.wide ||= t.text.offsetWidth / 2 + 8;
     let sx = ((px + 1) / 2) * innerWidth, sy = ((1 - py) / 2) * innerHeight; if (keep) sx = clamp(sx, wide, Math.max(wide, innerWidth - wide));
@@ -202,7 +217,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     const scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player: (n) => room?.players.find((p) => p.id === room!.slots[n]), lift, tag, big };
     game.draw(scene);
     if (live && playing()) {
-      all.forEach((a, n) => { const p = scene.player(n); if (!p || a.hidden || n === mine) return; const q = poseOf(n), m = MARKS[p.mark]!; tag(`bear${n}`, `${m.sign} ${p.name}${p.online ? '' : ' (away)'}`, q.x, q.y + 1.75, q.z); });
+      all.forEach((a, n) => { const p = scene.player(n); if (!p || a.hidden || n === mine) return; const q = poseOf(n), m = MARKS[p.mark]!; tag(`bear${n}`, `${m.sign} ${p.name}${p.online ? '' : ' (away)'}`, q.x, q.y + 1.75, q.z, '', false, m.color); });
       for (let n = pings.length - 1; n >= 0; n--) { const p = pings[n]!; if (now > p.until) pings.splice(n, 1); else tag(`ping${p.from}`, `${{ regroup: '⦿', help: '✋', danger: '⚠', safe: '➜', found: '◎' }[p.what]} ${SAY[p.what]}`, p.x, 2.4, p.z, p.what === 'danger' || p.what === 'help' ? 'alarm' : 'goal', true); }
       const count = world.tick < 0 ? Math.ceil(-world.tick / RATE) : 0; if (count !== shown) { if (count > 0 && count < 4) sound.play('count'); if (count === 0 && shown < 9) { sound.play('go'); big('Go', 1); } shown = count; } if (count > 0) big(count > 3 ? 'Get ready' : String(count), 0.2);
       const own = all[mine]?.walker, f = own?.on ? floeOf(field, own.on) : null; if (f?.crack && !all[mine]!.hidden) { big(`⚠ This ice breaks in ${Math.max(1, Math.ceil(secondsLeft(f, world.tick)))}`, 0.2, true, true); if (now > crackNote) { crackNote = now + 1; sound.play('crack', 0.6); } }
@@ -213,17 +228,20 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     try { graphics.renderer.render(stage.scene, camera); frames++; } catch (e) { console.error(e); lost('The game could not be drawn.'); }
     if (frames === 3) { settled = true; lobby(); if (!room) note(''); }
   }
+  // Read out once, not again for each second that is counted down in it.
+  let spoken = ''; function aloud(text: string) { const plain = text.replace(/\d+/g, ''); if (plain === spoken) return; spoken = plain; get('view-text').textContent = text; }
   const put = (id: string, text: string) => { const e = get(id); if (e.textContent !== text) e.textContent = text; };
   function hud(h: ReturnType<typeof game.hud>, out: boolean) {
     put('phase', h.phase); put('clock', h.clock); put('side', ''); get('side').replaceChildren(...h.side.map((s) => element('span', s)));
     get('meters').hidden = out; h.meters.forEach((m, n) => { let e = get('meters').children[n] as HTMLElement | undefined; if (!e) { e = element('div', '', 'meter'); const i = element('i'); i.append(element('b')); e.append(element('span', m.name), i); get('meters').append(e); } e.classList.toggle('low', m.low); (e.lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${clamp(m.value, 0, 1)})`; e.role = 'meter'; e.ariaLabel = m.name; e.ariaValueNow = String(Math.round(m.value * 100)); });
-    get('prompt').hidden = !h.prompt; put('prompt-text', h.prompt); (get('prompt').lastElementChild as HTMLElement).hidden = h.part <= 0; (get('prompt').lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${h.part})`;
+    get('prompt').hidden = !h.prompt; put('prompt-text', h.prompt); if (h.prompt) aloud(h.prompt); (get('prompt').lastElementChild as HTMLElement).hidden = h.part <= 0; (get('prompt').lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${h.part})`;
   }
 
   async function show() {
     note('Loading…'); const loading = loadModels(); loading.catch(() => {});
     const g = graphics = await opening; void g.lost.then(lost); void g.fault.then((what) => { fault = what; if (frames < 3) lost(what); }); resize();
-    const s = new Stage(g.renderer, game.sun), m = await loading; game.furnish(s, m);
+    const s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun), m = await loading; game.furnish(s, m);
+    if (openLand) { note('Loading the landscape…'); const l = await openLand(new URL('content/package/', document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, scale: g.backend === 'webgpu' ? 1 : 2 }); s.wide(l.root, camera); land = l.receipt; }
     s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.bursts.add(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6); };
     s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
     // Everything that may appear is made ready first, so nothing holds up the game later.
@@ -232,12 +250,12 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     stage = s; models = m;
   }
   requestAnimationFrame(frame);
-  show().catch((e: unknown) => { if (failure) return; console.error(e); failure = e instanceof Error ? e.message : String(e); trouble = graphics ? 'The game could not be loaded. Reload the page to try again.' : 'This browser cannot draw the game. Turn on hardware acceleration, or use a current version of Chrome, Edge or Firefox.'; note(''); quit(); for (const id of ['enter', 'fresh']) (get(id) as HTMLButtonElement).disabled = true; });
+  show().catch((e: unknown) => { if (failure) return; console.error(e); failure = e instanceof Error ? e.message : String(e); trouble = graphics && openLand ? `The landscape of this development build could not be used: ${failure}` : graphics ? 'The game could not be loaded. Reload the page to try again.' : 'This browser cannot draw the game. Turn on hardware acceleration, or use a current version of Chrome, Edge or Firefox.'; note(''); quit(); for (const id of ['enter', 'fresh']) (get(id) as HTMLButtonElement).disabled = true; });
   // Back after a reload: straight to the bear that is waiting.
   const back = invited(); if (back && ticket(game.id, back)) enter(back);
   if (debug) (window as unknown as { game: unknown }).game = {
     get room() { return room; }, get me() { return me; }, get pilot() { return pilot; }, get camera() { return camera; }, turn: turnBy, get stage() { return stage; }, get renderer() { return graphics?.renderer; },
-    get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault, ratio: ratio(), quality: quality() }; },
+    get graphics() { return { backend: graphics?.backend ?? null, requested, reason: graphics?.reason ?? '', gpu: graphics?.gpu ?? '', frames, failure, fault, ratio: ratio(), quality: quality(), land }; },
     /** Plays by itself, for checks. */ press: (codes: string[]) => { held.clear(); for (const c of codes) held.add(c); }, face: (a: number) => { yaw = a; free = 9; }, get pitch() { return pitch; }, set pitch(v: number) { pitch = v; },
   };
 }
@@ -253,7 +271,9 @@ function build(game: { title: string; lead: string; keys: readonly (readonly [st
       <section id="lobby" class="stack" tabindex="-1" aria-label="Room" hidden><div class="row"><span>Room <span class="code" id="code"></span></span><button type="button" class="plain" id="copy">Copy invite link</button></div><ul id="players" class="players"></ul>
         <div class="row"><span>Computer bears</span><button type="button" id="less" aria-label="One computer bear less">−</button><span class="count" id="bots" aria-live="polite"></span><button type="button" id="more" aria-label="One computer bear more">+</button></div><button class="main" id="start" type="button">Start</button><button class="main" id="ready" type="button">Ready</button><p id="wait" role="status"></p></section>
       <section id="results" class="stack" hidden><h2 id="result-title" tabindex="-1"></h2><div id="result-lines" class="stack"></div><ul id="result-table" class="players"></ul><button class="main" id="again" type="button">Back to the lobby</button><p id="again-wait">The host opens the next round.</p></section>
+      <section id="pause" class="stack" aria-label="Menu" hidden><p>The game goes on without you.</p><button class="main" id="back" type="button">Back to the game</button><button type="button" id="leave">Leave the room</button></section><button class="main" id="retry" type="button" hidden>Try again</button>
       <details id="controls" open><summary>Controls</summary><dl id="keys"></dl></details><label>Sound volume<input type="range" id="volume" min="0" max="100" value="70"></label></main><div id="view-text" role="status" style="position:absolute;clip-path:inset(50%)"></div>`;
+  if (openLand) get('lead').after(element('p', 'Development build. The landscape is still under review and not for release.', 'under-review'));
   get('title').textContent = game.title; get('lead').textContent = game.lead;
-  for (const [k, what] of [['W A S D', 'Move'], ['Space', 'Jump; in the water, climb out'], ['Shift', 'Walk'], ['Mouse or arrows', 'Look around'], ['C', 'Look ahead'], ...game.keys, ['M', 'Sound on or off']] as const) { const dt = element('dt'), kbd = element('kbd', k); dt.append(kbd); get('keys').append(dt, element('dd', what)); }
+  for (const [k, what] of [['W A S D', 'Move'], ['Space', 'Jump; in the water, climb out'], ['Shift', 'Walk'], ['Mouse or arrows', 'Look around'], ['C', 'Look ahead'], ...game.keys, ['M', 'Sound on or off'], ['Esc or P', 'Menu, with the volume and the way out']] as const) { const dt = element('dt'), kbd = element('kbd', k); dt.append(kbd); get('keys').append(dt, element('dd', what)); }
 }

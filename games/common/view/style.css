@@ -8,7 +8,7 @@ button { border: 0; border-radius: 3px; padding: .6em 1.1em; background: var(--d
 button.main { background: var(--signal); font-size: 1.1em; } button.main:hover:not(:disabled) { filter: brightness(1.1); background: var(--signal); } button.plain { background: transparent; color: var(--deep); padding: .6em .2em; text-decoration: underline; text-underline-offset: .2em; }
 #lobby:focus, #result-title:focus { outline: none; }
 :focus-visible { outline: 3px solid #ffb020; outline-offset: 2px; }
-#menu { position: fixed; inset: 0 auto 0 0; width: min(27rem, 100%); overflow: auto; padding: clamp(1.4rem, 4vh, 3rem) 2rem; background: var(--ice); display: flex; flex-direction: column; gap: 1.1rem; }
+#menu { position: fixed; z-index: 1; inset: 0 auto 0 0; width: min(27rem, 100%); overflow: auto; padding: clamp(1.4rem, 4vh, 3rem) 2rem; background: var(--ice); display: flex; flex-direction: column; gap: 1.1rem; }
 #menu h1 { font-size: 4rem; margin: 0; text-transform: uppercase; text-wrap: balance; } #menu h2 { font-size: 2.3rem; margin: 0; } #menu p { margin: 0; max-width: 36ch; } #menu ul { margin: 0; padding: 0; list-style: none; }
 form, .stack { display: flex; flex-direction: column; gap: .8rem; align-items: stretch; } .row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
 label { display: flex; flex-direction: column; gap: .25rem; font-weight: 600; } input[type=text] { padding: .55em .7em; border: 1.5px solid var(--dim); border-radius: 3px; background: #fff; }
@@ -18,7 +18,7 @@ label { display: flex; flex-direction: column; gap: .25rem; font-weight: 600; } 
 .code { font-weight: 700; letter-spacing: .14em; user-select: all; } .count { font-size: 1.7rem; min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
 kbd { font: 600 .85em/1 inherit; padding: .22em .45em; border: 1.5px solid currentColor; border-radius: 3px; white-space: nowrap; } details summary { cursor: pointer; font-weight: 600; } details dl { display: grid; grid-template-columns: auto 1fr; gap: .45em 1em; margin: .7em 0 0; align-items: center; } details dd { margin: 0; }
 #note { font-weight: 600; color: #9c2a0c; min-height: 1.4em; }
-#hud { position: fixed; inset: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 2px #06141ccc, 0 0 10px #06141c88; }
+#hud { position: fixed; inset: 0; pointer-events: none; color: #fff; }
 #top { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); text-align: center; } #clock { font-size: 3.1rem; font-variant-numeric: tabular-nums; } #phase { font-weight: 600; }
 #side { position: absolute; top: 1.1rem; left: 1.3rem; display: grid; gap: .3rem; font-weight: 600; } #net { position: absolute; top: 1.1rem; right: 1.3rem; text-align: right; font-weight: 600; }
 #low { position: absolute; bottom: 1.6rem; left: 50%; transform: translateX(-50%); width: min(23rem, 80vw); display: grid; gap: .5rem; } .meter { display: grid; grid-template-columns: 5.2em 1fr; gap: .7em; align-items: center; font-weight: 600; } .meter i { display: block; height: .75rem; border-radius: 2px; background: #06141caa; box-shadow: 0 0 0 1.5px #ffffffcc; overflow: hidden; } .meter b { display: block; height: 100%; width: 100%; background: #f3f8fa; transform-origin: left; } .meter.low b { background: repeating-linear-gradient(115deg, #ff7a45 0 7px, #fff 7px 11px); }
@@ -26,4 +26,8 @@ kbd { font: 600 .85em/1 inherit; padding: .22em .45em; border: 1.5px solid curre
 #big { position: absolute; top: 24%; left: 0; right: 0; text-align: center; font-size: 5.6rem; white-space: pre-line; } #big.less { font-size: 2.9rem; } #big.alarm { color: #ffd9c9; }
 .tag { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 600; font-size: .92rem; will-change: transform; } .tag > span { display: block; transform: translate(-50%, -100%); text-align: center; } .tag.goal { font-size: 1.05rem; } .tag.alarm { color: #ffd2bf; font-size: 1.15rem; }
 @media (max-height: 640px) { #menu h1 { font-size: 3rem; } #big { font-size: 4rem; } }
-@media (prefers-contrast: more) { #hud { text-shadow: none; } #top, #side, #net, .tag > span, #prompt, #big { background: #06141ce6; padding: .2em .5em; } }
+/* On snow, white text needs a dark ground of its own. */
+#clock, #phase, #side > span, #net:not(:empty), #said:not(:empty), .meter, #prompt, .tag > span { background: #06141cd9; border-radius: 3px; padding: .12em .5em; text-shadow: none; } #side > span { justify-self: start; } #clock { display: inline-block; padding: .06em .25em; } #phase { width: max-content; margin: .2rem auto 0; } #said { justify-self: center; } .meter { padding: .3em .6em; }
+.tag.goal > span { background: #0b3a4df0; } .tag.alarm > span, #big.alarm:not(:empty) { background: #a32a08f2; color: #fff; } #big.alarm:not(:empty) { width: max-content; max-width: 94vw; margin: 0 auto; padding: .12em .4em; border-radius: 3px; } #big { text-shadow: 0 0 2px #06141c, 0 2px 14px #06141ccc; }
+.under-review { font-size: .9em; padding: .5em .7em; border-left: .3em solid #ffb020; background: #fff; }
+@media (prefers-contrast: more) { #hud { text-shadow: none; } #clock, #phase, #side > span, #net:not(:empty), .meter, #prompt, .tag > span { background: #06141c; } #big:not(:empty) { background: #06141c; } }

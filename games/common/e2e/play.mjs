@@ -57,6 +57,7 @@ export async function play({ name, late }) {
       const other = await launch(gpu); try { const b = await open(other, server.url + query + new URL(a.page.url()).hash, { size: { width: 800, height: 450 } }); await drawn(b.page); await enter(b.page, 'Bo');
       check((await a.page.textContent('#players')).includes('Bo'), 'together: the host sees who comes in'); check(await a.page.isDisabled('#start'), 'together: waits for everyone');
       await b.page.click('#ready'); await a.page.waitForSelector('#start:not([disabled])'); await a.page.click('#start'); await Promise.all([begun(a.page), begun(b.page)]); await ice(a.page, 'together');
+      await a.page.keyboard.press('Escape'); await a.page.waitForSelector('#pause:not([hidden])'); check(await a.page.isVisible('#volume') && await a.page.isVisible('#leave'), 'together: Escape opens the menu, with the volume and the way out'); await shot(a.page, 'menu'); await a.page.click('#back'); check(!(await a.page.isVisible('#menu')), 'together: back to the game');
       const spot = () => b.page.evaluate(() => { const g = window.game, w = g.pilot.world.bears[g.room.slots.findIndex((s) => (s.player ?? s.id ?? s) === g.me)] ?? g.pilot.world.bears[1]; return [w.x, w.z]; });
       const from = await spot(), far = async () => { const to = await spot(); return Math.hypot(to[0] - from[0], to[1] - from[1]); }; await b.page.evaluate(() => window.game.press(['KeyW']));
       // In software it may draw only a few times a second.

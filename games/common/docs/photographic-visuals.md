@@ -46,7 +46,7 @@ Check main and the open pull requests again before each package. "On main" means
 The owner allows Factory content in development builds of all 3D games. How:
 
 - Build from an exact commit with the Factory's own commands; the game package names the asset, revision and SHA-256 of every file it takes. Generated files stay out of Git; exceptions go through the lossless transfer in the root AGENTS.md.
-- The Factory's release guard now refuses any mention of the Factory in `games/`. Package V0 gives it a development route: allowed for an explicit development build, still refused for a release build. Tests stay for both.
+- The release guard refuses any mention of the Factory in the code of `games/`. A development build is the one exception: marked, in `dist-development/`, with every file checked by hash. [How to make one](../README.md#landscape-of-a-development-build).
 - The Factory runtime is read, not copied: its materials, light and level-of-detail code move to a place both can import, or stay behind a small adapter. No second engine.
 - **Scenery never pretends to be ground.** Bears stand only on ice that the server knows. Factory sea ice inside or near the play area is used as surface and edge detail on the server's shapes, not as extra floes. Drift ice as scenery begins where no bear can swim to, and looks different: brash, ridges, bergs.
 
@@ -83,6 +83,8 @@ Each is one or more small pull requests with before and after pictures from the 
 | V9 | Cub: own model, rig, coat and movement | Approved by the owner from pictures | 3D Factory |
 | V10 | Speed: GPU culling, levels of detail, compressed textures, async pipelines, quality levels made from the best picture | Measured on integrated and discrete cards; the targets are set from V1 numbers | all |
 | V11 | Photo mode and replay camera | Free camera, light and lens on a stopped match, full-size PNG | V8 |
+
+State on 31 December 2026: V0 is built, with the whole landscape instead of one berg. VA is built but for the points left in the findings. The water already mirrors the scene, a first part of V4, and each game has its place in AF-LANDSCAPE-001, a first part of V6. All of it was seen only in software WebGPU: what it costs on a graphics card is not known. The landscape casts and receives no shadows beyond the play area, and its level of detail does not follow the player.
 
 Order: VA first, then V0 and V1. The quickest gain from the Factory is the four finished fjord pictures as a horizon: they come with V0 and give way to real land in V6. Then V2, then V3, V4 and V6 side by side, V5 and V9 beside them. V7 and V8 follow; V10 runs through all of them; V11 last.
 
