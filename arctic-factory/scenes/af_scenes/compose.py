@@ -35,7 +35,7 @@ SOURCES = {
 }
 TITLES = {
     TERRAIN: "Synthetic Greenland-inspired fjord terrain", GLACIER: "Synthetic tidewater glacier front and tongue",
-    SEAICE: "Synthetic sea-ice floes and brash", MATERIAL: "Procedural rock, snow, sea-ice and glacial-ice materials",
+    SEAICE: "Synthetic sea-ice floes, brash and icebergs", MATERIAL: "Procedural rock, snow, sea-ice and glacial-ice materials",
     LIGHT: "Lighting recipes for the reference fjord",
     HOUSES: "Greenlandic and Norwegian timber houses", PLATFORMS: "Offshore drilling platforms", SHIPS: "Moored and anchored ships",
     PROPS: "Harbour, storage and settlement scenery", YARD: "Review islet for single objects",

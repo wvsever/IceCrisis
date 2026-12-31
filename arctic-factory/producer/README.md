@@ -19,7 +19,7 @@ Run these from `producer/`. The build needs only NumPy and refuses an `--out` in
 | --- | --- |
 | `fields.py`, `erosion.py` | Seeded noise, grids, drainage, incision, glacial carving, debris cones, gullies |
 | `terrain.py` | `build_terrain(profile, seed)`, `Terrain.heightAt(x, z)`, `centreline(z)` |
-| `glacier.py`, `seaice.py` | Calving front and tongue; closed floes and their placements |
+| `glacier.py`, `seaice.py` | Calving front and tongue; closed floes, icebergs, brash and their placements |
 | `lod.py` | `GridLod`: adaptive levels with locked borders; exact vertex-to-surface error |
 | `shore.py` | Refined foreshore near the landings, worn boulders |
 | `mesh.py`, `glb.py` | `Mesh`, `write_glb`, `read_glb`, `validate` |
@@ -29,7 +29,7 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 
 - **Terrain:** 12 x 12 tiles of 1 km, cut from a 3.9 m working grid. Triangles concentrate on cliffs near the channel; ground that cannot be seen from the water is coarser. Ledges are shifted sideways, so `heightAt` undoes that shift and is approximate under overhangs. The outer edges are open.
 - **Borders:** all levels of a tile share its LOD0 border vertices, normals and masks. Any mix of levels closes without skirts.
-- **LOD error:** `geometricErrorMetres` is the largest exact distance from an LOD0 vertex, boulders included, to the triangles of the coarser surface, per tile. Floe errors compare equal surface parameters, which can only overstate them.
+- **LOD error:** `geometricErrorMetres` is the largest exact distance from an LOD0 vertex, boulders included, to the triangles of the coarser surface, per tile. Ice parts are measured the same way.
 - **Rock structure:** bed thickness, dip, faults and lateral pinch-out all vary, and chutes cut through the ledges. `fields.facets` breaks faces into blocks with sharp joints and drops stones of 15 to 34 m spacing on the aprons. The 3.9 m grid cannot hold smaller blocks; the runtime material adds them.
 - **High relief:** above 130 m, fading in up to 330 m, wall drainage cuts branching couloirs between buttresses, single horns lose their tips and one broken massif closes the valley head. Ground below 130 m does not change with any of this.
 - **Snow map:** `snow.png` is one snow field for the whole terrain, 3.9 m a texel, 0.5 at the edge of the cover. It holds snow on ledges and gentle ground, lets it slide off steep faces into gullies, couloirs and cones, and lets wind from -X scour crests and fill lee sides. `ground.png` is the height under it. `snowMap` in `terrain.json` gives the scale. No level of detail affects either. Both files total 9 MB; `snow.png` is 16-bit grey with an empty low byte.
@@ -39,6 +39,10 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 - **Terrain masks:** R is a coarse snow cover for tools and boulder placement; the runtime draws the snow map. A is 0 on rock and scree and 0.4 on the crusted plateau ice cap.
 - **Glacier:** fracture spacing is uneven and rows are staggered; seracs tilt, lean or have collapsed, split along secondary cracks, and the face carries flutes and fracture facets. Grid samples crowd onto crevasse walls. Conchoidal breaks of 13, 5 and 2 m and melt lumps are solid 3D fields pushed along the normal, so they do not streak down walls; sheets that would fold over sag back. Snow is a body that levels hollows, not only a mask. LOD0 keeps relief of about 0.3 m at the front and relaxes up-glacier.
 - **Glacier masks:** A is the relative path of light in the ice: about 0.4 on weathered crust, up to 1 in fresh breaks and deep crevasses, below 0.3 on debris. G comes from how enclosed the final shape is, plus the depth of the crevasses. Moraines are separate ribbons along the flow with low snow (R) and darkened occlusion (G).
+- **Floes:** angular plates with matching jagged joints, frozen into a thinner sheet whose foot reaches out under water, with tilted ridge blocks and rafted plates. Each is a closed shell; shells overlap instead of being merged. Freeboards and ridge heights are artistic estimates.
+- **Icebergs:** `iceberg_14` tabular, `_15` pinnacled, `_16` tilted with old waterlines, and `growler_17` to `_20`, all in af-glacial-ice with 87% of the volume under water. `raft_21` to `_24` are patches of loose brash in one mesh.
+- **Sea ice masks:** B above 0.25 on level ice marks slush hollows; A rises from 0.2 under snow to 0.9 in the submerged foot, which the water uses to tell ice from rock.
+- **Drift:** `concentration` sets patches, streaks, shore belts and the melange at the front. Large ice stands at fixed `SITES`. An occupancy grid of `outlineMetres` (48 directions, +X towards +Z) keeps pieces apart.
 - **Floe placement:** rotate by yaw about +Y, scale uniformly, then translate to (x, 0, z). No floe enters the 85 m either side of the centreline.
 - **Reproducibility:** repeated runs give identical bytes with the same NumPy build on the same machine. NumPy 2.5.3 and Blender's 1.26.4 do not match each other, so pin the interpreter that makes a revision.
 

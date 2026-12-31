@@ -14,7 +14,7 @@ import zlib
 
 import numpy as np
 
-from af_producer import __main__ as cli, build as b, erosion, glacier, lod, shore
+from af_producer import __main__ as cli, build as b, erosion, glacier, lod, seaice, shore
 from af_producer.fields import facets
 from af_producer.glb import GlbError, read_glb, validate, write_glb
 from af_producer.mesh import Mesh, edge_use, signed_volume, unit
@@ -364,6 +364,46 @@ class SeaIce(Fixture):
         gap = np.abs(q[:, 0] - centreline(q[:, 1])) - q[:, 2]
         self.assertGreater(gap.min(), info["clearChannelHalfWidthMetres"] - .01)
         self.assertLess(self.terrain.height_at(q[:, 0], q[:, 1]).max(), 0)
+
+    def test_placements_do_not_overlap(self):
+        info = self.info[b.SEAICE]; shape = {f["part"]: np.array(f["outlineMetres"]) for f in info["floes"]}
+        q = np.array([[p["x"], p["z"], shape[p["part"]].max() * p["scale"]] for p in info["placements"]]); a = np.arange(seaice.BINS) * 2 * np.pi / seaice.BINS
+        near = 0
+        for i, p in enumerate(info["placements"]):
+            r = shape[p["part"]] * p["scale"]; t = a - p["yawRadians"]
+            edge = q[i, :2] + np.stack([r * np.cos(t), r * np.sin(t)], 1)
+            for j in np.flatnonzero(np.hypot(*(q[:, :2] - q[i, :2]).T) < q[:, 2] + q[i, 2]):
+                if j != i:
+                    o = info["placements"][j]; d = edge - q[j, :2]; near += 1
+                    k = np.floor((np.arctan2(d[:, 1], d[:, 0]) + o["yawRadians"]) / (2 * np.pi) * seaice.BINS + .5).astype(int) % seaice.BINS
+                    self.assertTrue((np.hypot(*d.T) > shape[o["part"]][k] * o["scale"]).all(), (i, j))
+        self.assertGreater(near, 0)
+
+    def test_outlines_contain_the_mesh_as_placed(self):
+        """The angle convention of outlineMetres: +X first, towards +Z."""
+        info = {f["part"]: f for f in self.info[b.SEAICE]["floes"]}
+        for m in self.meshes[b.SEAICE][0]:
+            p = m.positions; k = np.floor(np.arctan2(p[:, 2], p[:, 0]) / (2 * np.pi) * seaice.BINS + .5).astype(int) % seaice.BINS
+            self.assertTrue((np.hypot(p[:, 0], p[:, 2]) <= np.array(info[m.name.split("/")[1]]["outlineMetres"])[k] + .01).all(), m.name)
+
+    def test_part_order_and_icebergs(self):
+        names = [f["part"] for f in self.info[b.SEAICE]["floes"]]
+        self.assertEqual(names[:14], [f"floe_{i:02d}" for i in range(10)] + [f"brash_{i}" for i in range(10, 14)])   # layouts name these
+        placed = {p["part"] for p in self.info[b.SEAICE]["placements"]}
+        for m in self.meshes[b.SEAICE][0]:
+            part = m.name.split("/")[1]; ice = part.startswith(("iceberg", "growler"))
+            self.assertEqual(m.material, "af-glacial-ice" if ice else "af-sea-ice")
+            if ice:
+                self.assertGreater(seaice.submerged(m.positions.astype(np.float64), m.indices), .7); self.assertLess(seaice.submerged(m.positions.astype(np.float64), m.indices), .92)
+                self.assertGreater(m.colors[:, 3].min(), .33 * 255)                                                   # less would be drawn as debris
+        self.assertTrue({"iceberg_14", "iceberg_15", "iceberg_16"} <= placed)
+
+    def test_level_errors_are_measured(self):
+        fine = {m.name.split("/")[1]: m for m in self.meshes[b.SEAICE][0]}
+        for level in self.meshes[b.SEAICE][1:]:
+            for m in level[::4]:
+                e = lod.measured_error(fine[m.name.split("/")[1]].positions.astype(np.float64), m.positions[m.indices].astype(np.float64))
+                self.assertAlmostEqual(e, m.extras["geometricErrorMetres"], delta=.002, msg=m.name)
 
 
 class Glb(unittest.TestCase):

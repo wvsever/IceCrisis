@@ -282,7 +282,7 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS):
 
     if SEAICE in assets:
         levels, table = si.build_seaice(prof, seed, tile_metres("af-sea-ice"))
-        place = si.place_floes(t, table, seed, (900, 900) if prof.n > 1000 else (60, 40)); clock("seaice.build")
+        place = si.place_floes(t, table, seed, (1500, 2400) if prof.n > 1000 else (60, 40)); clock("seaice.build")
         files = _emit(out, SEAICE, "seaice", levels)
         info = {**base, "assetId": SEAICE, "files": files, "floes": table, "placements": place,
                 "placementConvention": "Origin at the waterline; rotate yaw about +Y, uniform scale, translate to (x, 0, z).",
