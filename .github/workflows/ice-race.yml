@@ -8,6 +8,7 @@ on:
       - 'games/ice-race/**'
       - 'games/arctic-leap/game/public/models/**'
       - 'tools/assets/vite.ts'
+      - 'tools/assets/index.json'
       - '.github/workflows/ice-race.yml'
 permissions:
   contents: read

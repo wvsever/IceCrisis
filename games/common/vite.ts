@@ -1,10 +1,10 @@
 import type { Server } from 'node:http';
 import { sharedModels } from '../../tools/assets/vite.ts';
+import { MODELS } from './models.ts';
 import { developmentContent } from './content.ts';
 import type { Mode } from './server/room.ts';
 import { runRooms } from './server/host.ts';
 
-const MODELS = ['polar-bear-cub.glb', 'iceberg.glb', 'arctic-fish.glb'];
 interface Dev { httpServer: unknown }
 
 /** What the two games on foot share in how they are built. */

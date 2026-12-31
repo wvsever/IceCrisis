@@ -11,13 +11,13 @@ const FACTORY = '3d-factory/manifest.json', APPROVED = `${LEAP}/docs/owner-appro
 const CREDITS = 'games/last-ice/public/CREDITS.md', ARTWORK = 'manifest.json';
 const LANES = { DEV: 'development', TST: 'test', PRD: 'production' };
 const CATALOGUE = 'arctic-factory/contracts/catalogue.json', REGISTRY = 'arctic-factory/contracts/registry.json';
-/** Where each game says which approved models it takes, as a list of names between brackets. */
+/** Where each game says which models it takes: IDs with a revision, or for Arctic Leap, which holds the files itself, a list of IDs. */
 const USES = {
   'arctic-leap': [`${LEAP}/game/src/assets/ids.ts`, 'MODEL_IDS'],
-  'ice-race': ['games/ice-race/vite.config.ts', 'MODELS'],
-  'last-ice': ['games/last-ice/vite.config.ts', 'MODELS'],
-  'last-bear-standing': ['games/common/vite.ts', 'MODELS'],
-  'arctic-rescue': ['games/common/vite.ts', 'MODELS'],
+  'ice-race': ['games/ice-race/models.ts', 'MODELS'],
+  'last-ice': ['games/last-ice/models.ts', 'MODELS'],
+  'last-bear-standing': ['games/common/models.ts', 'MODELS'],
+  'arctic-rescue': ['games/common/models.ts', 'MODELS'],
 };
 /** Categories of the Arctic Factory that are not models. */
 const KINDS = { 'AF-11': 'material', 'AF-12': 'light', 'AF-13': 'scene' };
@@ -44,9 +44,14 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
 
   // 2. The register of files that the owner approved: hashes, revisions, and who uses them.
   const uses = Object.entries(USES).map(([game, [path, name]]) => {
-    const list = new RegExp(`\\b${name} = \\[([^\\]]*)\\]`).exec(text(path))?.[1];
+    const [, list, pins] = new RegExp(`\\b${name} = (?:\\[([^\\]]*)\\]|\\{([^}]*)\\})`).exec(text(path)) ?? [];
+    if (pins) {
+      const models = [...pins.matchAll(/([\w-]+)'?: '([0-9a-f]{64})'/g)].map(([, id, revision]) => ({ id, revision }));
+      need(models.length && models.length === pins.split(':').length - 1, `${path}: ${name} has a line that is not an ID with a revision of 64 hexadecimal digits`);
+      return { game, path, models };
+    }
     need(list, `${path}: no list ${name}, from which the index reads what ${game} uses`);
-    return { game, ids: [...list.matchAll(/'([^']+)'/g)].map(([, m]) => m.replace(/\.glb$/, '')) };
+    return { game, path, models: [...list.matchAll(/'([^']+)'/g)].map(([, id]) => ({ id })) };
   });
   const register = text(APPROVED), rows = [...register.matchAll(/^\| `([\w-]+)\.(\w+)` \| `([0-9a-f]{64})` \|(?: `([0-9a-f]{64})` \|)?$/gm)];
   need(register.includes('Original procedural work'), `${APPROVED}: no longer says where the files come from`);
@@ -57,7 +62,7 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
       assets.get(id).revisions.push({
         revision, ...approved, levels: 'index-lists',
         files: [file('model', `${PUBLIC}/models/${id}.glb`, hash), file('levels', `${PUBLIC}/models/${id}.levels`)],
-        consumers: uses.filter((u) => u.ids.includes(id)).map(({ game }) => ({ game, build: 'ordinary' })),
+        consumers: [],
       });
     } else {
       add({ id, maker: 'arctic-factory', kind: 'picture', category: 'backdrops', state: 'producer', source: APPROVED });
@@ -66,7 +71,6 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
   }
   const listed = new Set([...assets.values()].flatMap((a) => a.revisions.flatMap((r) => r.files.map((f) => f.path))));
   for (const folder of ['models', 'backdrops']) for (const name of readdirSync(join(root, PUBLIC, folder))) need(listed.has(`${PUBLIC}/${folder}/${name}`), `${PUBLIC}/${folder}/${name}: not in ${APPROVED}`);
-  for (const { game, ids } of uses) for (const id of ids) need(assets.get(id)?.revisions.length, `${game} uses ${id}, which is not in ${APPROVED}`);
 
   // 3. The stage records of the bear. A record is checked against its files here; `polar_bear_stages.cjs` checks it against its commit.
   const bear = assets.get(BEAR), lane = (stage) => `${LEAP}/${LANES[stage]}/assets/${BEAR}`; need(bear, `${FACTORY}: no ${BEAR}`);
@@ -105,9 +109,26 @@ export function buildIndex(root, open = (path) => readFileSync(join(root, path))
     asset.revisions.push({
       revision, stage: nominated ? 'TST' : 'DEV', ownerApproved: Boolean(shipped), licence: record.licence?.name ?? null, source, levels: record.files.some((f) => f.role === 'levels') ? 'index-lists' : null,
       files: record.files.map(({ role, path, bytes, sha256: hash, commit }) => ({ role, path, bytes, sha256: hash, commit })),
-      consumers: engine ? record.consumers.map((user) => ({ game: user.replace(/^games\//, ''), build: 'ordinary' })) : shipped?.consumers ?? [],
+      needs: record.dependencies.map((d) => ({ id: d.assetId, revision: d.revision })),
+      consumers: engine ? record.consumers.map((user) => ({ game: user.replace(/^games\//, ''), build: 'ordinary' })) : [],
     });
   }
+
+  // Who uses what. Arctic Leap takes the file in its own folder, the others an exact revision.
+  for (const { game, path, models } of uses) for (const { id, revision } of models) {
+    const used = assets.get(id)?.revisions.find((r) => (revision ? r.revision === revision : r.source === APPROVED));
+    need(used, `${path}: ${game} uses ${id}${revision ? ` at revision ${revision}` : ''}, which no inventory has`);
+    used.consumers.push({ game, build: 'ordinary' });
+  }
+  // What is in use, and all that it needs, has to exist and may not be revoked.
+  const sound = (id, revision, user, seen) => {
+    const name = `${id} ${revision}`; if (seen.has(name)) return; seen.add(name);
+    need(!revoked.has(name), `${user} uses ${id} at revision ${revision}, which is revoked in ${REGISTRY}`);
+    const found = assets.get(id)?.revisions.find((r) => r.revision === revision);
+    need(found, `${user} needs ${id} at revision ${revision}, which no inventory has`);
+    for (const n of found.needs ?? []) sound(n.id, n.revision, `${user}, through ${id},`, seen);
+  };
+  for (const { id, revisions } of assets.values()) for (const r of revisions) for (const { game } of r.consumers) sound(id, r.revision, game, new Set());
 
   // 5. The CC0 photographs and props of Last Ice. A name there is a folder and a name, and a photograph is three pictures.
   const credits = text(CREDITS), folder = 'games/last-ice/public', found = new Set(['CREDITS.md']); need(credits.includes('released under CC0 1.0'), `${CREDITS}: no longer says CC0 1.0`);
