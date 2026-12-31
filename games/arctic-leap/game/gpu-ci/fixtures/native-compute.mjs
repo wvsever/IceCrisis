@@ -79,6 +79,23 @@ try {
   const witness = fresh.allocate('fresh', 4, GPUBufferUsage.COPY_DST);
   device !== session.device && session.device.queue.writeBuffer(witness, 0, new Uint32Array([42]));
   await fresh.completed();
+  // Independent AR-12 probe on the replacement device, after the existing empty-session receipt.
+  const timingBuffer = fresh.allocate('timing-args', 12, GPUBufferUsage.STORAGE);
+  const timingKernel = await fresh.compile('ar12-initialize', `
+    @group(0) @binding(0) var<storage, read_write> args: array<u32>;
+    @compute @workgroup_size(1) fn main() { args[0] = 4u; args[1] = 1u; args[2] = 1u; }`);
+  const timingBind = session.device.createBindGroup({ layout: timingKernel.pipeline.getBindGroupLayout(0),
+    entries: [{ binding: 0, resource: { buffer: timingBuffer } }] });
+  session.device.pushErrorScope('validation');
+  try {
+    result.profileProbe = await fresh.profileComputePass('ar12-initialize', pass => {
+      pass.setPipeline(timingKernel.pipeline); pass.setBindGroup(0, timingBind); fresh.dispatch(pass, 1);
+    });
+    await fresh.completed();
+    fresh.release('timing-args');
+    result.profileAfter = fresh.snapshot();
+    result.profileTimestampSupported = session.device.features.has('timestamp-query');
+  } finally { result.profileValidation = (await session.device.popErrorScope())?.message ?? null; }
   result.replacementDevice = device !== session.device;
   result.status = 'executed';
 } catch (error) { result.errors.push(String(error)); }
