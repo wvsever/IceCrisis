@@ -4,8 +4,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       # No release is planned, so the report is made by hand. Its own code is still tested.
-      - '3d-factory/readiness.py'
-      - '3d-factory/test_readiness.py'
+      - '3d-factory/release/readiness.py'
+      - '3d-factory/release/test_readiness.py'
       - '.github/workflows/arctic-leap-readiness.yml'
   workflow_dispatch:
 permissions:
@@ -40,12 +40,12 @@ jobs:
         working-directory: 3d-factory
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Readiness contract tests
-        working-directory: 3d-factory
+        working-directory: 3d-factory/release
         run: python3 -m unittest -v test_readiness
       - name: Generate full exact-head operational report
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 3d-factory/readiness.py --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-leap-readiness"
+        run: python3 3d-factory/release/readiness.py --head "$HEAD_SHA" --out "$RUNNER_TEMP/arctic-leap-readiness"
       - name: Upload readiness evidence
         if: always()
         uses: actions/upload-artifact@v4
