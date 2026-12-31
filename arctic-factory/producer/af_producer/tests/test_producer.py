@@ -10,6 +10,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from collections import Counter
 import zlib
 
 import numpy as np
@@ -130,7 +131,10 @@ class Lods(Fixture):
                 for m in level:
                     raw = zip(m.positions.view("V12").ravel().tolist(), m.normals.view("V12").ravel().tolist(),
                               m.colors.view("V4").ravel().tolist())
+                    uses = Counter(m.positions.view("V12").ravel().tolist())
                     for p, n, c in raw:
+                        if uses[p] > 1:                  # an edge of a separate ice block, sharp inside one mesh
+                            self.assertEqual(asset, b.GLACIER); continue
                         if p in seen:
                             shared += 1; self.assertEqual(seen[p], (n, c))
                         else:
@@ -271,14 +275,26 @@ class Landscape(Fixture):
         self.assertGreater(jump.sum(), 10); self.assertLess(gap[:-1][jump].max(), .02)
         self.assertLess(np.abs(np.diff(tilt))[~jump].max(), .02)
 
-    def test_solid_breaks_jump_at_joints_and_look_alike_on_every_axis(self):
+    def test_solid_breaks_meet_in_edges_without_steps(self):
         t = np.linspace(0, 40, 8001, dtype=np.float32); swing = []
         for axis in range(3):
             p = np.full((len(t), 3), .4, np.float32); p[:, axis] = t
-            depth, gap, _ = glacier.breaks3(p, (2, 2, 2), 1); jump = np.abs(np.diff(depth)) > .05
-            self.assertGreater(jump.sum(), 5); self.assertLess(gap[:-1][jump].max(), .1)
+            h, gap, _ = glacier.shells3(p, (2, 2, 2), 1); slope = np.diff(h) / (t[1] - t[0])
+            self.assertLess(np.abs(slope).max(), 3)                       # a step would fold the sheet
+            edge = np.abs(np.diff(slope)) > .3
+            self.assertGreater(edge.sum(), 5); self.assertLess(np.median(gap[1:-1][edge]), .02)
             swing.append(np.abs(np.diff(glacier.noise3(p, (2, 2, 2), 1))).mean())
         self.assertLess(max(swing), 1.6 * min(swing))
+
+    def test_separate_blocks_are_closed_and_stand_in_the_ice(self):
+        p, masks, _, info = glacier.build_glacier(self.terrain, self.profile)
+        blocks = glacier.seracs(p, masks, info["faceRows"], (8, 20))
+        self.assertGreater(len(blocks), 20)
+        for b in blocks:
+            for v, n, c, tri in filter(None, (b["fine"], b["coarse"])):
+                _, weld = np.unique(np.round(v, 3), axis=0, return_inverse=True)
+                self.assertEqual(edge_use(weld.reshape(-1)[tri]), (0, 0, 0)); self.assertGreater(signed_volume(v, tri), 0)
+                base = p[b["sample"]]; self.assertTrue((v.min(0) < base).all() and (v.max(0) > base).all())
 
     def test_samples_crowd_onto_a_wall_and_stay_in_order(self):
         y = np.where(np.arange(200)[:, None] < 100, 0, 30).repeat(40, 1).astype(np.float32)
