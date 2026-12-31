@@ -15,6 +15,7 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `body.ts` | The drawn body as rounded limbs, for things that must go round it |
 | `skeletons.ts` | One skeleton for all surfaces of an animal |
 | `coat.ts` | `Coat`: layers of hair whose number follows from the size of the bear on the screen, with water and snow in it. All bears of a model share one set of materials |
+| `simulated-fur.ts` | Thousands of locks that swing in one compute pass, only on WebGPU. Ice Race uses it. Room for eight bears of 41 bones |
 | `fur-base.ts` | Simpler skins for the layers of hair, which keep the lie and height of the hair |
 | `fur.ts` | `Fur`: layers of hair over the skin, with loose locks, in one shading. Fewer layers from afar |
 | `fur-node.ts`, `fur-inputs.ts` | The hair of `Fur` in TSL, and the values it reads. `nodeHair()` makes one |
@@ -22,11 +23,11 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `strands.ts`, `locks.ts` | The repeating cube of hair, and how each loose lock lies in the coat |
 | `fur-weather.ts`, `fur-motion.ts` | What water, snow and wind do to the coat, step by step with the rules. They only read them |
 
-`bear.ts` and `coat.ts` came from the games on foot, the rest from Arctic Leap, which had the fullest set. They behave as they did there. Two things are now passed in: the speeds that the clips were made for (`Pace`) and what the animal is doing (`Doing`). `fur-base.ts` and `mover.ts` are used by Last Bear Standing and Arctic Rescue.
+`bear.ts` and `coat.ts` came from the games on foot, `simulated-fur.ts` from Ice Race, the rest from Arctic Leap, which had the fullest set. They behave as they did there. Two things are now passed in: the speeds that the clips were made for (`Pace`) and what the animal is doing (`Doing`). `fur-base.ts` and `mover.ts` are used by Last Bear Standing and Arctic Rescue.
 
 `Fur` gets its hair from the game: `nodeHair` for `WebGPURenderer`, on both of its backends. Arctic Leap also has one in GLSL for its older WebGL 2 path, which stays in that game. The strands on the graphics card (`strand-*.ts`, `fur-motion-compute.ts`) stay there too until a game shows them to players.
 
-`coat.ts` keeps one thing for the whole page: `weather.storm`, which the game sets. It waits for the simplifier of three.js when it is loaded.
+`simulated-fur.ts` keeps its buffers and places for eight bears for the whole page, so for one renderer. `coat.ts` keeps one thing for the whole page: `weather.storm`, which the game sets. It waits for the simplifier of three.js when it is loaded.
 
 Known limits: `fur-weather.ts` takes 1.85 m/s as a full run and steps of 1/60 s. `Fur` finds loose locks and eyes by the material names `bear-fur` and `bear-eye`.
 

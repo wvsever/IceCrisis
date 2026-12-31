@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from . import canonical, paths
 from .descriptor import DESCRIPTOR_FILE, check_descriptor, descriptor_id
 from .errors import ContractError
+
+if TYPE_CHECKING:
+    from .repository import Repository
 
 
 @dataclasses.dataclass(frozen=True)
@@ -21,6 +24,7 @@ class Member:
     content_sha256: str
     directory: Path
     descriptor: dict[str, Any]
+    unchecked: tuple[str, ...] = ()  # files outside Git that could not be opened here
 
 
 def verify_files(directory: Path, descriptor: dict[str, Any]) -> None:
@@ -57,24 +61,37 @@ def load_revision(store: Path, asset_id: str, revision: str) -> Member:
     return Member(asset_id, revision, canonical.content_sha256(descriptor), directory, descriptor)
 
 
-def load_closure(store: Path, asset_id: str, revision: str) -> list[Member]:
-    """Return the verified transitive closure, dependencies first and the root last."""
+def load_closure(store: Path | None, asset_id: str, revision: str, repository: Repository | None = None) -> list[Member]:
+    """Return the verified transitive closure, dependencies first and the root last.
+
+    Assets of the Arctic Factory come from `store`, models and engine modules from `repository`.
+    """
     members: dict[str, Member] = {}
-    _visit(Path(store), asset_id, revision, [], members)
+
+    def load(member_id: str, member_revision: str) -> Member:
+        if not member_id.startswith("AF-"):
+            if repository is None:
+                raise ContractError(f"{member_id}: is kept in the repository, and none was given")
+            return repository.load(member_id, member_revision)
+        if store is None:
+            raise ContractError(f"{member_id}: is kept in a store, and none was given")
+        return load_revision(Path(store), member_id, member_revision)
+
+    _visit(load, asset_id, revision, [], members)
     return list(members.values())
 
 
-def _visit(store: Path, asset_id: str, revision: str, trail: list[str], members: dict[str, Member]) -> Member:
+def _visit(load: Callable[[str, str], Member], asset_id: str, revision: str, trail: list[str], members: dict[str, Member]) -> Member:
     if asset_id in trail:
         raise ContractError(f"cyclic dependency: {' -> '.join([*trail, asset_id])}")
     if asset_id in members:
         if members[asset_id].revision != revision:
             raise ContractError(f"closure needs two revisions of {asset_id}: {members[asset_id].revision} and {revision}")
         return members[asset_id]
-    member = load_revision(store, asset_id, revision)
+    member = load(asset_id, revision)
     direct = {}
     for dependency in member.descriptor["dependencies"]:
-        found = _visit(store, dependency["assetId"], dependency["revision"], [*trail, asset_id], members)
+        found = _visit(load, dependency["assetId"], dependency["revision"], [*trail, asset_id], members)
         if found.content_sha256 != dependency["contentSha256"]:
             raise ContractError(f"{asset_id}: contentSha256 of dependency {found.asset_id} does not match its content")
         direct[found.asset_id] = found

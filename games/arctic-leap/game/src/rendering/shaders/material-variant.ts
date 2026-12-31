@@ -1,4 +1,4 @@
-import { shaderCapabilities, supportsShader, type ShaderRequirement } from './capabilities';
+import { shaderCapabilities, supportsShader, type ShaderRequirement } from '../../../../../../arctic-engine/gpu/capabilities.ts';
 import { checkMaterialBindings, type MaterialBindingBudget } from './binding-budget';
 
 /** Only finite, explicitly enumerated topology choices; uniforms and object

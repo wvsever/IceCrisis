@@ -6,7 +6,7 @@ import { RenderPipeline, RenderTarget } from 'three/webgpu';
 import { builtinAOContext, float, mix, mrt, normalView, pass, screenUV, uniform, vec4 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
-import { observedBackend } from '../../src/rendering/shaders/capabilities.ts';
+import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { gtaoReviewPolicy } from '../../src/rendering/gtao-review-policy.ts';
 
 async function run() {

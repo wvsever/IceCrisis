@@ -1,7 +1,66 @@
 {
   "schemaVersion": 1,
   "kind": "registry",
-  "entries": [],
-  "stageReceipts": [],
+  "entries": [
+    {
+      "assetId": "polar-bear-cub",
+      "revision": "e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9",
+      "contentSha256": "e2b7ec1689c2fe05ddf0c4c14af29b432ba9a34bcf201d95e37883db7dc19de9"
+    },
+    {
+      "assetId": "arctic-fish",
+      "revision": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd",
+      "contentSha256": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd"
+    },
+    {
+      "assetId": "arctic-engine/core",
+      "revision": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035",
+      "contentSha256": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035"
+    }
+  ],
+  "stageReceipts": [
+    {
+      "schemaVersion": 1,
+      "kind": "stage-receipt",
+      "stage": "TST",
+      "subject": {
+        "assetId": "arctic-fish",
+        "revision": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd",
+        "contentSha256": "0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd"
+      },
+      "closure": [],
+      "technicalQualification": {
+        "reference": "3d-factory/development/assets/arctic-fish/0ea9561cfeda9b5c898d0a665da7d156c76ba2b0b0fd4212dba389f7121ca5cd/qualification.json",
+        "sha256": "4f358730fc664e676604fd5896a95d80951fefbc0540462ef5c0e9c0dfe30f91"
+      },
+      "issuedBy": "Claude, for AF-R04",
+      "issuedOn": "2026-12-31",
+      "limitations": [
+        "A nomination for comparison and further tests. Not an acceptance or a release."
+      ],
+      "receiptId": "sr-1269aa357d5d615e8975828e27f4c1cd"
+    },
+    {
+      "schemaVersion": 1,
+      "kind": "stage-receipt",
+      "stage": "TST",
+      "subject": {
+        "assetId": "arctic-engine/core",
+        "revision": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035",
+        "contentSha256": "6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035"
+      },
+      "closure": [],
+      "technicalQualification": {
+        "reference": "arctic-engine/development/core/6d0cfbeb542f5230bd94a1d3dc9bc5c3f494ea71cb0e3dafa098bdabd9b7a035/qualification.json",
+        "sha256": "d240d8e8f242cbce7575dc84218b21bab0bf04af77a230344130ae7532b85d50"
+      },
+      "issuedBy": "Claude, for AF-R04",
+      "issuedOn": "2026-12-31",
+      "limitations": [
+        "A nomination for comparison and further tests. Not an acceptance or a release."
+      ],
+      "receiptId": "sr-44397378b3f5a29f843f28fe048a4652"
+    }
+  ],
   "revocations": []
 }

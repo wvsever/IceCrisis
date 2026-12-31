@@ -3,9 +3,9 @@ import type { NodeMaterial } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import { Fur } from '../src/rendering/fur';
 import { refineBearAnatomyMaterials } from '../src/rendering/bear-anatomy-materials';
-import { levelPlace, nodeHair, strandAtlas } from '../src/rendering/fur-node';
-import { STRAND_TEXELS, strandField } from '../src/rendering/fur-strands';
-import { dryCoat } from '../src/rendering/fur-weather';
+import { levelPlace, nodeHair, strandAtlas } from '../../../../arctic-engine/creatures/fur-node.ts';
+import { STRAND_TEXELS, strandField } from '../../../../arctic-engine/creatures/strands.ts';
+import { dryCoat } from '../../../../arctic-engine/creatures/fur-weather.ts';
 
 const WIDE = 196, HIGH = 130;
 

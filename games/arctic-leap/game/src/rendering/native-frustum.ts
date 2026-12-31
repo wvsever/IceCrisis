@@ -1,5 +1,5 @@
 import type { Frustum, Sphere } from 'three';
-import type { NativeCompute } from './native-compute';
+import type { NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 
 const GROUP = 64;
 // Numeric input domain, not a scene-size or performance target. Reject

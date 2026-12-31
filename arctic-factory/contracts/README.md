@@ -1,10 +1,10 @@
 # contracts
 
-Version 1 of the Arctic Factory contracts, owned by AF-ARCH. [INTERFACES.md](INTERFACES.md) is the frozen agreement; this directory implements it.
+Version 1 of the contracts of the Arctic Factory, owned by AF-ARCH. Models of the 3D Factory and modules of the Arctic Engine use them too: one contract for all stages. [INTERFACES.md](INTERFACES.md) is the frozen agreement; this directory implements it.
 
 | Path | Contents |
 | --- | --- |
-| schemas/ | JSON Schema 2020-12 for asset, scene, source-receipt, stage-receipt, registry and catalogue. The only definition of document structure. |
+| schemas/ | JSON Schema 2020-12 for asset, scene, model, engine-module, qualification, source-receipt, stage-receipt, registry and catalogue. The only definition of document structure. |
 | af_contracts/ | Validator, hashing, closure, stage guard, builder and CLI. Python 3.11+, standard library only. Reads schemas/ at run time and adds the rules a schema cannot express. |
 | registry.json | Stage registry. Empty: no revision is registered. |
 | catalogue.json | IDs from [docs/catalogue.md](../docs/catalogue.md). Status `planned`: a name only. `producer`: code in this repository makes it. Neither means that a revision is registered or accepted. |
@@ -20,6 +20,8 @@ python -m unittest discover -t . -s tests
 python -m af_contracts validate [--with-files] [--stage-receipt FILE] FILE...
 python -m af_contracts hash FILE
 python -m af_contracts resolve ASSET_ID REVISION --stage DEV --build isolated --store DIR [--registry FILE]
+python -m af_contracts resolve ID REVISION --stage DEV --build isolated [--project-files DIR]
+python -m af_contracts verify-registry [--project-files DIR]
 python -m af_contracts verify-package DIR [--store DIR]
 python -m af_contracts verify-development DIR [--registry FILE]
 ```
@@ -48,6 +50,35 @@ registry["entries"].append(build.registry_entry(descriptor))
 - Everything in a descriptor changes the revision. Keep build time and peak memory in an evidence report outside `out`, or identical output gets a new revision on every run.
 - The store layout is `<store>/<assetId>/<revision>/descriptor.json` plus the inventoried files. Scenes use `build_scene_descriptor` and `store_revision(None, ...)`.
 - Stored descriptors always say `DEV`. A TST nomination is a receipt from `build_test_receipt`, added to `registry.stageReceipts`.
+
+## Models and engine modules
+
+A model (kind `model`, ID such as `arctic-fish`) and an engine module (kind `engine-module`, ID such as `arctic-engine/core`) are not copied to a store. Their files stay in Git, and the descriptor names each with path, commit, size and SHA-256.
+
+| Kind | Descriptor | Files it may name |
+| --- | --- | --- |
+| `model` | `3d-factory/development/assets/<id>/<revision>/descriptor.json` | Below that model's folder there or in `games/arctic-leap/development/assets/<id>/`, and its shipped `.glb` and `.levels` |
+| `engine-module` | `arctic-engine/development/<module>/<revision>/descriptor.json` | All files of the module at one commit, and tests of the engine |
+
+- **Only something that somebody will review needs a descriptor.** Everything without one is DEV.
+- The revision is the whole SHA-256 of the canonical descriptor, 64 characters, as the 3D Factory has always written it.
+- Commit the files first, then the descriptor that names their commit. Merge with a merge commit: squashing would lose it.
+- A master outside Git is an item of `outside`. The `manifest.json` that says where it is must be one of `files`. `--project-files /mnt/project-files/` compares the bytes; without it the master is listed under `notCheckedHere`, never as passed.
+- The bear's frozen records (`games/arctic-leap/development/assets/polar-bear-cub/integration/<revision>/stage.json`) are shown as models. They keep their place, bytes and revision; the record is the identity, not the view of it. `3d-factory/polar_bear_stages.cjs` still serves Arctic Leap's build tools. New bear revisions go to the new place.
+
+```python
+from af_contracts import build
+from af_contracts.repository import Repository, finish, revision_folder
+
+repository = Repository(root)
+files = [repository.file_reference(commit, path, "module") for path in repository.listing(commit, "arctic-engine/core")]
+descriptor = finish({"kind": "engine-module", "assetId": "arctic-engine/core", "title": "...", "consumers": ["games/common"],
+                     "dependencies": [], "files": files, "limitations": []})
+folder = revision_folder(descriptor["assetId"], descriptor["revision"])  # write descriptor.json here
+registry["entries"].append(build.registry_entry(descriptor))
+```
+
+To nominate it for TST, put `qualification.json` in the same folder: what was checked and how, and a review by somebody else, with `sameAccount` true if that is another agent of the same owner. Then add a receipt from `build_test_receipt` that names this file and its SHA-256. A check that failed, or a reviewer who says no, stops it; what was not checked is only shown.
 
 ## What the guard does
 

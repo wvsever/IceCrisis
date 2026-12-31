@@ -1,4 +1,4 @@
-import { observedBackend } from './capabilities';
+import { observedBackend } from '../../../../../../arctic-engine/gpu/capabilities.ts';
 
 /** Available per-stage sampled-texture and sampler bindings after reserving
  * renderer, shadow and environment bindings. Counts are not texture memory.

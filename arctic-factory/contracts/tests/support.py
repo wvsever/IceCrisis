@@ -36,7 +36,7 @@ def apply_case(case: dict) -> dict:
         else:
             target[last] = change["value"]
     if not case.get("keepIdentity"):
-        if case["base"] in ("asset", "scene"):
+        if case["base"] in ("asset", "scene", *canonical.REPOSITORY_KINDS):
             document["revision"] = canonical.revision_of(document)
         elif case["base"] == "stage-receipt":
             document["receiptId"] = stage_receipt_id(document)

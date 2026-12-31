@@ -4,7 +4,7 @@ import { indirectDrawWitness } from './native-compute-draw.mjs';
 import { StorageBufferAttribute } from 'three/webgpu';
 import { Fn, instanceIndex, storage, uint } from 'three/tsl';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
-import { computeAvailable, NativeCompute } from '../../src/rendering/native-compute.ts';
+import { computeAvailable, NativeCompute } from '../../../../../arctic-engine/gpu/compute/native-compute.ts';
 
 const result = { status: 'failed', actual: null, errors: [] };
 let session;

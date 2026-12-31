@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:qualification:1",
+  "title": "What was checked before a nomination to TST, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "subject",
+    "checks",
+    "review"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "qualification"
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assetId",
+        "revision",
+        "contentSha256"
+      ],
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "pattern": "^(AF-[A-Z]+-[0-9]{3}|(arctic-engine/)?[a-z0-9]+(-[a-z0-9]+)*)$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^(r-[0-9a-f]{32}|[0-9a-f]{64})$"
+        },
+        "contentSha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "status",
+          "method",
+          "result"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/slug"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "not-checked"
+            ]
+          },
+          "method": {
+            "$ref": "#/$defs/text"
+          },
+          "result": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewer",
+        "sameAccount",
+        "reviewedOn",
+        "verdict",
+        "findings"
+      ],
+      "properties": {
+        "reviewer": {
+          "$ref": "#/$defs/text"
+        },
+        "sameAccount": {
+          "description": "True when the reviewer works under the same account as the maker.",
+          "type": "boolean"
+        },
+        "reviewedOn": {
+          "$ref": "#/$defs/date"
+        },
+        "verdict": {
+          "enum": [
+            "ready-for-test",
+            "not-ready"
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          },
+          "minItems": 1
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^ ]"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([_-]+[a-z0-9]+)*$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    }
+  }
+}
