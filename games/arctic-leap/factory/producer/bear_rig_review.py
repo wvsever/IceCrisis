@@ -6,10 +6,14 @@ import argparse
 import html
 import json
 from pathlib import Path
+import sys
 import numpy as np
 from bear_rig import skeleton, export_skeleton
 from bear_motion import clips
 from bear_rig_contract import landmarks, pose_diagnostics, validate_rest
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from factory_paths import ROOT
 
 
 def sheet(bones, samples):
@@ -42,7 +46,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     output = args.out.resolve()
-    repo = Path(__file__).resolve().parents[4]
+    repo = ROOT
     if output == repo or repo in output.parents:
         parser.error("review evidence must be generated outside the repository")
     output.mkdir(parents=True, exist_ok=True)

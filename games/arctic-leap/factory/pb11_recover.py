@@ -10,7 +10,8 @@ from pathlib import Path
 import tempfile
 import zipfile
 
-REPO = Path(__file__).resolve().parents[3]
+from factory_paths import ROOT as REPO
+
 ARCHIVE_SHA = "945ec14f92e235a1342180d60d8ac2dc958d0a30bf688fbcb8d9bda2559ca47a"
 REVISION = "5c66629f306dd3b132c2552da3e45870746c56844cc64b3c75c552daa24c8a29"
 APPROVED_REVISION = "9459e9e3329bdb04b0bacd0de84122f9ca0b723aba0388b3ecad1d9329cba4ad"

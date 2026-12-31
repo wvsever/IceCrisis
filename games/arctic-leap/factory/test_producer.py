@@ -15,6 +15,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "producer"))
+from factory_paths import ASSETS
 import audio
 import core
 import flat
@@ -648,7 +649,7 @@ class BearMotion(unittest.TestCase):
             self.assertAlmostEqual(pose.rot[paw][1, 1], 1, places=3, msg=tip)  # flat
 
     def test_climbing_paws_hold_the_ice_along_the_path_of_the_game(self):
-        game = HERE.parent / "game/src/simulation"
+        game = ASSETS / "game/src/simulation"
         source = (game / "constants.ts").read_text() + (game / "shapes.ts").read_text()
 
         def constants(name):
@@ -1008,10 +1009,10 @@ class Orchestrator(unittest.TestCase):
 
     def test_output_inside_the_repository_is_refused(self):
         run = subprocess.run([sys.executable, str(HERE / "produce.py"), "--blender", "unused", "--out",
-                              str(HERE.parent / "candidates" / "refused")], capture_output=True, text=True)
+                              str(ASSETS / "candidates" / "refused")], capture_output=True, text=True)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("outside the repository", run.stderr)
-        self.assertFalse((HERE.parent / "candidates" / "refused").exists())
+        self.assertFalse((ASSETS / "candidates" / "refused").exists())
 
     def test_symlinked_output_into_the_repository_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

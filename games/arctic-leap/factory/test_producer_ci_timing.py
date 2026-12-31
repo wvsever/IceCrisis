@@ -1,9 +1,9 @@
 """Synthetic timing observations; no network and no hosted-run claims."""
 import copy
-from pathlib import Path
 import re
 import unittest
 
+from factory_paths import ROOT
 from producer_ci_timing import compare, observe
 from scene_blend import blend_plan
 from scene_effects import CONTROL_SAMPLE, EFFECTS
@@ -11,7 +11,7 @@ from scene_render_profile import profile
 from scene_sequence import plan
 
 HEAD = "a" * 40
-WORKFLOW = Path(__file__).resolve().parents[3] / ".github/workflows/arctic-leap-producer.yml"
+WORKFLOW = ROOT / ".github/workflows/arctic-leap-producer.yml"
 
 
 def fixture(sharded, run_id=1, name="pr-regression", both=False):

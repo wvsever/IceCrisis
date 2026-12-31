@@ -31,7 +31,9 @@ node docs/programme/baselines/baseline.mjs compare /mnt/project-files/ae-10/base
 
 ## Two sets of the same commit
 
-On one machine, 4 cores with SwiftShader, browser 159.0.8154.112, with other captures running beside it: **50 of the 54 pictures were taken twice, and all 50 are equal byte for byte.** The four of Arctic Leap in the water (`splash`, `swimming`, `climbing`, `out`) have been taken once so far.
+On one machine, 4 cores with SwiftShader, browser 159.0.8154.112, with other captures running beside it: **50 of the 54 pictures are equal byte for byte.**
+
+**Four are not, and cannot be used yet:** Arctic Leap in the water (`splash`, `swimming`, `climbing`, `out`). The likely cause is that the game draws fewer pixels when drawing takes long. New ones follow with a corrected capture script.
 
 This was not so at first. Two capture scripts let time and chance into the picture, and were corrected before the baseline was taken:
 
@@ -40,7 +42,7 @@ This was not so at first. Two capture scripts let time and chance into the pictu
 | Ice Race | Drifting ice in the mirror of the water: it moved on from loading until the first picture | The clock of the page stands still |
 | Arctic Rescue | Snow, bears and frames that were left out when drawing was slow | Seeded chance, a fixed clock, each frame waited for |
 
-Last Bear Standing and Arctic Leap already gave equal pictures.
+Last Bear Standing, and Arctic Leap outside the water, already gave equal pictures.
 
 ## What it does not say
 
