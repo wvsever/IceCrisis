@@ -1,6 +1,6 @@
 # Rendering and assets
 
-The shared programme is [photographic visuals](../../common/docs/photographic-visuals.md); this page holds what is special to this game. The [root policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) applies: native WebGPU first, one `WebGPURenderer`, TSL. WebGL 2 stays playable and may look simpler.
+The shared programme is [photographic visuals](../../../docs/programme/photographic-visuals.md); this page holds what is special to this game. The [root policy](../../../AGENTS.md#mandatory-webgpu-first-policy-for-all-3d-games) applies: native WebGPU first, one `WebGPURenderer`, TSL. WebGL 2 stays playable and may look simpler.
 
 ## The picture
 - **Arena:** a sheltered bay in front of a glacier. Fjord walls stand on both sides, open sea with drift ice behind. All eight starts see an equally readable field; the landscape gives no start an advantage.
